@@ -194,6 +194,8 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["sweepsOf", 53],
   ["withSweepWatch", 53],
   ["questionsOf", 55],
+  ["BOARD_CALL_REGIONS", 55],
+  ["CALL_REGIONS", 55],
 ]
 
 export const GONE: readonly (readonly [name: string, since: number, goneAt: number])[] = [

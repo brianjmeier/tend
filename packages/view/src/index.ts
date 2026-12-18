@@ -5,6 +5,7 @@ import {
   workWords,
   roleNameOf,
   type ArchivedLine,
+  type WantsKind,
   type RowAsks,
   type RowGroup,
   type RowProgress,
@@ -241,6 +242,10 @@ export type AskQuestionView = { readonly key: string; readonly words: string; re
 
 export type ShownPage = { readonly show: Extract<Act, { readonly kind: "show" }>; readonly title: string | null; readonly page: { readonly tendy: TendyId; readonly page: PageId } }
 
+export type LookShows = { readonly kind: "page"; readonly page: ShownPage } | { readonly kind: "link"; readonly url: string } | { readonly kind: "file"; readonly path: string } | { readonly kind: "none" }
+
+export type AskWants = { readonly kind: Exclude<WantsKind, "look"> } | { readonly kind: "look"; readonly shows: LookShows }
+
 export type AskView = {
   readonly key: string
   readonly ask: CallId
@@ -253,6 +258,7 @@ export type AskView = {
   readonly title: string
   readonly line: string
   readonly why: string | null
+  readonly wants: AskWants
   readonly questions: readonly AskQuestionView[]
   readonly sendsOnPick: boolean
   readonly raisedBy: AskRaisedBy
@@ -278,7 +284,7 @@ export type Trouble = { readonly who: string; readonly words: string }
 
 export type WaitingLine = { readonly key: string; readonly what: string; readonly machine: string; readonly since: string; readonly refused: string | null; readonly drop: Act }
 
-export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[]; readonly waiting: readonly WaitingLine[] }
+export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[]; readonly waiting: readonly WaitingLine[]; readonly none: string }
 
 export type MoveAsked = { readonly tendy: TendyId; readonly name: string; readonly from: string; readonly into: string; readonly question: string; readonly why: string; readonly changes: readonly string[] }
 

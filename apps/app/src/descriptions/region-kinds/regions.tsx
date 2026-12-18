@@ -28,6 +28,7 @@ import type {
 } from "../../../../../packages/view/src/index"
 import { Sprite } from "../../face/sprite"
 import { AskCard } from "../../asks/ask-card"
+import { CallCard, COUNTED_AS } from "../../asks/call-card"
 import { ClearTogether } from "../../asks/clear-all"
 import { clearAllsOf } from "../../../../../packages/view/src/asks"
 import { RoleChip } from "../../kit/role-chip"
@@ -199,6 +200,15 @@ function WentAhead({ assumption, asks }: { readonly assumption: string; readonly
   )
 }
 
+const countedWords = (view: AsksView, refused: number): readonly string[] => {
+  const counts = new Map<string, number>()
+  const add = (words: string, count: number) => counts.set(words, (counts.get(words) ?? 0) + count)
+  add(COUNTED_AS.trouble, view.troubles.length + refused)
+  for (const ask of view.asks) add(COUNTED_AS[ask.wants.kind], 1)
+  const said = [...counts].filter(([, count]) => count > 0).map(([words, count]) => `${count} ${words}`)
+  return said.length === 0 ? [view.none] : said
+}
+
 function NeedsYou({ title, view }: { readonly title: string | null; readonly view: AsksView }) {
   const act = usePresses().send
   const refused = view.waiting.filter((line) => line.refused !== null).length
@@ -211,7 +221,7 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
       <RegionHeading
         title={title}
         count={waiting}
-        said={[`${waiting} waiting on you`, ...(wentAhead === 0 ? [] : [`${wentAhead} went ahead`])].join(", ")}
+        said={[...countedWords(view, refused), ...(wentAhead === 0 ? [] : [`${wentAhead} went ahead`])].join(", ")}
         voice={waiting === 0 ? "quiet" : "loud"}
         end={
           wentAhead === 0 ? null : (
@@ -221,14 +231,14 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
           )
         }
       />
-      {shown === 0 ? <Quiet words="Nothing waits on you." /> : null}
+      {shown === 0 ? <Quiet words={view.none} /> : null}
       {view.troubles.map((trouble) => (
         <TroubleLine key={trouble.who} trouble={trouble} />
       ))}
       <ClearTogether alls={clearAllsOf(blocking)} said="named" onAct={act} />
       <div className="divide-y divide-line">
         {blocking.map((ask) => (
-          <AskCard key={ask.key} ask={ask} onAct={act} opens rows={HeldSettings} />
+          <CallCard key={ask.key} ask={ask} onAct={act} opens rows={HeldSettings} />
         ))}
         {view.waiting.map((line) => (
           <WaitingCallLine key={line.key} line={line} />

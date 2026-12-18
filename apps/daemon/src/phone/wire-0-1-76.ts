@@ -9,7 +9,7 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "z76zoywoo2eru"
+export const PROVEN_ON = "4w34qmresnjoe"
 
 type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board" | "before-switches"
 

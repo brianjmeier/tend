@@ -1,4 +1,4 @@
-import { actsFor, atRest, ComponentId, decodeWith, defineToolkit, done, factKey, filledSince, flag, gardenCalled, getTendy, list, loopThrough, loopWords, nullable, outcomeOf, own, quoted, refused, standingOf, standingWords, struct, text, treeBelow, union, valueOf, whole, words as oneOf, type Answer, type Fact, type Seen, type Standing, type Ending, type Json, type Outcome, type Region, type Roster, type RosterEntry, type Tend, type TendyId, type Trouble } from "tend"
+import { actsFor, atRest, BOARD_CALL_REGIONS, ComponentId, decodeWith, defineToolkit, done, factKey, filledSince, flag, gardenCalled, getTendy, list, loopThrough, loopWords, nullable, outcomeOf, own, quoted, refused, standingOf, standingWords, struct, text, treeBelow, union, valueOf, whole, words as oneOf, type Answer, type Fact, type Seen, type Standing, type Ending, type Json, type Outcome, type Region, type Roster, type RosterEntry, type Tend, type TendyId, type Trouble } from "tend"
 
 import { resultCodec, type Result } from "../build/index"
 import { shape, type Mergeable } from "../github/facts"
@@ -1358,7 +1358,7 @@ export default defineToolkit({
       regions: [
         { id: "flow", title: null, component: "bound-graph", source: own("review-loop.flow") },
         { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
-        { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+        ...BOARD_CALL_REGIONS,
         { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
       ],
       template: HEAD,

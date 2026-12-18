@@ -93,7 +93,7 @@ import { SetupTour } from "../setup-tour"
 import { Banner } from "../kit/banner"
 import { MachineAwayBanner, retryOf, useMachineAway } from "../reach/away"
 import { machineSignInCalls } from "../reach/sign-in"
-import { AskCard } from "../asks/ask-card"
+import { CallCard } from "../asks/call-card"
 import { ClearPress, ClearTogether } from "../asks/clear-all"
 
 export type Held = { readonly draft: string; readonly quotes: readonly string[]; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null; readonly notes: readonly Note[] }
@@ -952,7 +952,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                 <div data-conversation-asks="" className="min-h-0 divide-y divide-line overflow-y-auto pt-2">
                   <ClearTogether alls={clearTogether} said="press" onAct={onAct} />
                   {asks.map((ask) => (
-                    <AskCard key={ask.key} ask={ask} onAct={onAct} opens={false} rows={null} />
+                    <CallCard key={ask.key} ask={ask} onAct={onAct} opens={false} rows={null} />
                   ))}
                 </div>
               </Guard>

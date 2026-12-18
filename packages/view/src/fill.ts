@@ -1,6 +1,9 @@
 import {
   bindsSource,
+  callKindsOf,
+  callPlaceOf,
   coreSourceOf,
+  type WantsKind,
   expandedBoard,
   listed,
   pressesIn,
@@ -705,10 +708,12 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return trouble === null ? [] : [{ tendy, trouble }]
   })
   const refusedHere = new Set(troubled.flatMap(({ tendy, trouble }) => (trouble.kind === "refused" && ownIds.has(tendy.id) ? [trouble.call.id] : [])))
-  const asks: AsksView = {
-    asks: called.flatMap(({ tendy, call }) => (call.wants.kind === "trouble" ? [] : [askViewOf(data, tendy, call, now)])),
-    troubles: troubled.flatMap(({ tendy, trouble }) => (isStateTrouble(trouble) ? [{ who: shownNameOf(data, tendy), words: stateCallWords(tendy, trouble) }] : [])),
-    waiting: data.waiting.filter((call) => (call.refused === null ? inGarden(call) : refusedHere.has(call.id))).map(lineOfCall),
+  const asks = called.flatMap(({ tendy, call }) => (call.wants.kind === "trouble" ? [] : [askViewOf(data, tendy, call, now)]))
+  const troubles = troubled.flatMap(({ tendy, trouble }) => (isStateTrouble(trouble) ? [{ who: shownNameOf(data, tendy), words: stateCallWords(tendy, trouble) }] : []))
+  const waiting = data.waiting.filter((call) => (call.refused === null ? inGarden(call) : refusedHere.has(call.id))).map(lineOfCall)
+  const asksOf = (kinds: readonly WantsKind[]): AsksView => {
+    const troubling = kinds.includes("trouble")
+    return { asks: asks.filter((ask) => kinds.includes(ask.wants.kind)), troubles: troubling ? troubles : [], waiting: troubling ? waiting : [], none: callPlaceOf(kinds).none }
   }
   const { header, running, holds } = gardenFactsOf(subject, data, now)
 
@@ -749,7 +754,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
       case "tendies":
         return { shape: "tendies", view: { tendies: startedOf(owner.id).map(rowOf) } }
       case "asks":
-        return { shape: "asks", view: asks }
+        return { shape: "asks", view: asksOf(callKindsOf(region.source)) }
       case "running":
         return { shape: "running", view: running }
       case "drawing": {

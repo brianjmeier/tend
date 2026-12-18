@@ -142,7 +142,7 @@ function QuestionBlock({ ask, question, at, chosen, held, pressed, onPick, answe
   )
 }
 
-function ShowPress({ shown, asker, onAct }: { readonly shown: ShownPage; readonly asker: string; readonly onAct: (act: Act) => Promise<void> | void }) {
+export function ShowPress({ shown, asker, onAct }: { readonly shown: ShownPage; readonly asker: string; readonly onAct: (act: Act) => Promise<void> | void }) {
   const { word, sentence } = useShowWords(shown, asker)
   return (
     <Tip detail={null} keys={null} text={sentence}>

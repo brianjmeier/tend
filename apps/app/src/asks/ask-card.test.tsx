@@ -28,6 +28,7 @@ const CARD: AskView = {
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
   why: null,
+  wants: { kind: "answer" },
   questions: [{ key: "cap-0", words: "Cap per endpoint, or per plan?", options: [{ key: "A", label: "Per endpoint", consequence: "", lean: false }, { key: "B", label: "Per plan", consequence: "", lean: true }], several: false, ownWords: "none", asides: "none", settings: null }],
   sendsOnPick: true,
   raisedBy: "itself",

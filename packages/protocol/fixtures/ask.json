@@ -231,5 +231,24 @@
         "kind": "blocks"
       }
     }
+  },
+  {
+    "id": "ask-look",
+    "from": "quiet-heron",
+    "askedBy": "tendy",
+    "key": "import-done",
+    "holdsUp": null,
+    "version": 2,
+    "changes": [{ "at": "2026-10-28T10:20:00Z", "why": "what it shows changed", "options": "kept" }],
+    "overdue": false,
+    "argument": { "kind": "none" },
+    "context": "Both sources are read; the GitHub links are kept.",
+    "raisedAt": "2026-10-28T10:10:00Z",
+    "answerBy": "2026-10-28T10:10:00Z",
+    "wants": {
+      "kind": "look",
+      "what": "The ticket import finished",
+      "at": { "kind": "page", "region": "plan" }
+    }
   }
 ]

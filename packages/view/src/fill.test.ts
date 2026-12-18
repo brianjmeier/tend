@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { questionsOf, withQuestions, addRegion, CallId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type NewHome, NEW_HOME_UNSAID, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead, type MoveWaiting } from "../../protocol/src/index"
-import { BACKYARD, backyardsFixture, CATALOGUE, FIXTURE_AT, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
+import { BACKYARD, backyardsFixture, CATALOGUE, snoozedFixture, wokenIn, FIXTURE_AT, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
 import { piecesOf, type Piece } from "./press"
 import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, stateWordsOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { laddersFor } from "./set-up"
@@ -72,7 +72,7 @@ describe("the board filled for Home", () => {
   test("is Home's Tendy's board, its regions in their order, every core source bound", () => {
     expect(home.of).toBe(JUNIPER)
     expect(home.id).toBe("board.home")
-    expect(home.regions.map(({ region }) => region.id)).toEqual(["gardens", "asks", "databases"])
+    expect(home.regions.map(({ region }) => region.id)).toEqual(["gardens", "asks", "looks", "databases"])
     expect(home.layout).toEqual({ kind: "locked" })
     expect(ids(viewOf(home, "gardens", "tendies").tendies)).toEqual([
       [MOSS, [TIDAL_WREN, [QUIET_HERON, [CALM_MOTH]], DUSK_OTTER, REED]],
@@ -95,6 +95,7 @@ describe("the board filled for Home", () => {
           title: "Cap per endpoint, or per plan?",
           line: "Cap per endpoint, or per plan?",
           why: "The rate limiter takes one cap.",
+          wants: { kind: "answer" },
           questions: [
             {
               asides: "offered",
@@ -122,6 +123,7 @@ describe("the board filled for Home", () => {
       ],
       troubles: [],
       waiting: [],
+      none: "Nothing waits on you.",
     })
   })
 
@@ -183,7 +185,7 @@ describe("the board filled for a Tendy", () => {
 
   test("draws its own board: its conversation and what it drew, and a list of it lists the Tendies it started", () => {
     expect(moss.of).toBe(MOSS)
-    expect(moss.regions.map(({ region }) => region.id)).toEqual(["canvas", "asks", "conversation", "plan"])
+    expect(moss.regions.map(({ region }) => region.id)).toEqual(["canvas", "asks", "looks", "conversation", "plan"])
     expect(viewOf(moss, "conversation", "conversation").tendy).toBe(MOSS)
     expect(ids(startedRows(data, MOSS, FIXTURE_NOW))).toEqual([TIDAL_WREN, [QUIET_HERON, [CALM_MOTH]], DUSK_OTTER, REED])
     expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null, emptyLine: "" })
@@ -766,6 +768,42 @@ describe("where a row may move", () => {
   })
 })
 
+describe("calls on a board, by kind", () => {
+  const woken = wokenIn(snoozedFixture())
+  const moss = filled(woken, opened(MOSS))
+  const kindsIn = (board: Board, region: string) => viewOf(board, region, "asks").asks.map((ask) => [ask.key, ask.wants.kind])
+
+  test("a look stands in its own region to look at, and the asks and troubles in the one that needs you", () => {
+    const looks = viewOf(moss, "looks", "asks")
+    expect([kindsIn(moss, "asks").some(([, kind]) => kind === "look"), kindsIn(moss, "looks"), looks.troubles, looks.waiting, looks.none, viewOf(moss, "asks", "asks").none]).toEqual([
+      false,
+      [["ask-woke", "look"]],
+      [],
+      [],
+      "Nothing to look at.",
+      "Nothing waits on you.",
+    ])
+  })
+
+  test("a look reads as what it shows, why as its context, and clears as seen without telling its Tendy", () => {
+    const [look] = viewOf(moss, "looks", "asks").asks
+    expect([look?.title, look?.line, look?.why, look?.questions, look?.wants, look?.clear]).toEqual([
+      "Back from the Backyard: 2 decisions made alone, 1 question waiting.",
+      "Back from the Backyard: 2 decisions made alone, 1 question waiting.",
+      "It is back in Moss, after Linden.",
+      [],
+      { kind: "look", shows: { kind: "none" } },
+      { act: { kind: "dismiss", ask: CallId.spelled("ask-woke") }, says: "Seen: it clears, and Rowan is not told", asks: null },
+    ])
+  })
+
+  test("a board kept from before calls had kinds shows every kind in its one region", () => {
+    const kept = filled(onBoard(woken, MOSS, withRegions(boardOf(woken, opened(MOSS))!, [regionAt("all", "needs-you", "garden.asks")])), opened(MOSS))
+    const byKey = (one: readonly unknown[], other: readonly unknown[]) => String(one[0]).localeCompare(String(other[0]))
+    expect([...kindsIn(kept, "all")].sort(byKey)).toEqual([...kindsIn(kept, "asks"), ...kindsIn(kept, "looks")].sort(byKey))
+  })
+})
+
 describe("proposals on a board", () => {
   const data = fixture()
   const proposal = (id: string, edit: Proposal["edit"], by: Proposal["by"]): Proposal => ({ id, edit, by, at: "2026-11-11T11:10:00Z" })
@@ -780,6 +818,7 @@ describe("proposals on a board", () => {
     expect(board.regions.map(({ region, proposals }) => [region.id, proposals])).toEqual([
       ["canvas", []],
       ["asks", []],
+      ["looks", []],
       ["conversation", [{ id: "p-1", change: "remove", by: "Linden" }]],
       ["note", [{ id: "p-2", change: "add", by: "Fixer" }]],
     ])

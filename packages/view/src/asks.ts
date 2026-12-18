@@ -1,5 +1,5 @@
-import { questionsOf, waitOf, asidesOf, keptReplyOf, raisedInName, sameJson, shownRegions, type AnsweredCall, type RaisedInName, type Call, type CallClosed, type CallReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type Question, type SettingEdit, type TendyId, type Wait } from "../../protocol/src/index"
-import { HOME_NAME, homeOf, roleWordsIn, isListed, shownNameOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
+import { questionsOf, waitOf, asidesOf, keptReplyOf, raisedInName, sameJson, shownRegions, type AnsweredCall, type RaisedInName, type Call, type CallArgument, type CallClosed, type CallReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type LookAt, type Question, type SettingEdit, type TendyId, type Wait } from "../../protocol/src/index"
+import { HOME_NAME, homeOf, roleWordsIn, isListed, shownNameOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWants, type AskWho, type LookShows, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
 import { isAboutKept, isWaiting } from "./waiting"
@@ -42,6 +42,7 @@ const wentAheadOn = (waited: Wait): string | null => (waited.kind === "assumptio
 export const askerWords = (name: string): string => `${name} asks`
 
 const titleOf = (ask: Call): string => {
+  if (ask.wants.kind === "look") return firstLine(ask.wants.what)
   const [first, ...rest] = questionsOf(ask)
   if (first === undefined) return ask.context
   if (ask.wants.kind === "secret" && ask.context.trim() !== "") return firstLine(ask.context)
@@ -72,6 +73,7 @@ export const turnOpen = (data: Data, tendy: TendyId): boolean => {
 }
 
 export const askLineOf = (ask: Call): string => {
+  if (ask.wants.kind === "look") return firstLine(ask.wants.what)
   const [first, ...rest] = questionsOf(ask)
   if (first === undefined) return firstLine(ask.context)
   return rest.length === 0 ? firstLine(first.question) : `${firstLine(first.question)} ${moreWords(rest.length)}`
@@ -90,9 +92,9 @@ const drawsCanvas = (data: Data, tendy: Tendy): boolean => {
   return described === undefined || partsIn(described.text).some((one) => one.part === "Conversation")
 }
 
-const shownPageOf = (data: Data, tendy: Tendy, ask: Call): ShownPage | null => {
-  if (ask.argument.kind === "none" || !drawsCanvas(data, tendy)) return null
-  const { region } = ask.argument
+const shownPageOf = (data: Data, tendy: Tendy, argument: CallArgument): ShownPage | null => {
+  if (argument.kind === "none" || !drawsCanvas(data, tendy)) return null
+  const { region } = argument
   const shown = shownRegions(tendy.board).find((one) => one.id === region)
   const drawn = data.drawn.find((one) => one.by === tendy.id && one.region === region)
   if (shown === undefined || drawn === undefined || drawn.view.kind !== "page") return null
@@ -100,6 +102,18 @@ const shownPageOf = (data: Data, tendy: Tendy, ask: Call): ShownPage | null => {
 }
 
 const clearing = (ask: Call): Act => ({ kind: "dismiss", ask: ask.id })
+
+const lookShows = (data: Data, tendy: Tendy, at: LookAt): LookShows => {
+  if (at.kind !== "page") return at
+  const page = shownPageOf(data, tendy, at)
+  return page === null ? { kind: "none" } : { kind: "page", page }
+}
+
+const wantsOf = (data: Data, tendy: Tendy, ask: Call): AskWants => {
+  const { wants } = ask
+  if (wants.kind === "look") return { kind: "look", shows: lookShows(data, tendy, wants.at) }
+  return { kind: wants.kind }
+}
 
 
 const IN_NAME: { readonly [K in RaisedInName]: { readonly count: (count: number) => string; readonly after: (name: string) => string; readonly alone: (name: string) => string } } = {
@@ -129,7 +143,10 @@ const clearAllOf = (data: Data, tendy: Tendy, ask: Call): ClearAll | null => {
   return { press: `Clear the ${what}`, named: `Clear ${tendy.name}'s ${what}`, title: `Clear these ${what}?`, body: IN_NAME[kind].after(tendy.name), acts: together.map(clearing) }
 }
 
+const seenWords = (name: string): string => `Seen: it clears, and ${name} is not told`
+
 const clearOne = (tendy: Tendy, ask: Call): ClearOne => {
+  if (ask.wants.kind === "look") return { act: clearing(ask), says: seenWords(tendy.name), asks: null }
   const kind = raisedInName(ask.askedBy)
   if (kind !== null) return { act: clearing(ask), says: IN_NAME[kind].alone(tendy.name), asks: null }
   return { act: clearing(ask), says: `Clear without answering: ${tendy.name} is told you cleared it`, asks: { title: `Clear ${tendy.name}'s question?`, body: `It closes without an answer, and ${tendy.name} is told you cleared it.` } }
@@ -149,13 +166,14 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Call, now: number): Ask
   title: titleOf(ask),
   line: askLineOf(ask),
   why: whyOf(ask),
+  wants: wantsOf(data, tendy, ask),
   questions: questionsOf(ask).map((question, index) => questionView(ask, question, index)),
   sendsOnPick: sendsOnPick(ask),
   raisedBy: raisedInName(ask.askedBy) === null ? "itself" : "tend",
   clear: clearOne(tendy, ask),
   clearAll: clearAllOf(data, tendy, ask),
   open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
-  argument: shownPageOf(data, tendy, ask),
+  argument: shownPageOf(data, tendy, ask.argument),
   waitsFor: waitsFor(data, ask),
   wentAheadOn: wentAheadOn(waitOf(ask)),
 })

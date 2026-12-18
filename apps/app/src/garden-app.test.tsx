@@ -2165,7 +2165,7 @@ describe("a question from a Tendy you are not looking at", () => {
     await show(snoozedFixture())
     const asleep = world.notes.length
     await show(wokenIn(snoozedFixture()))
-    expect([asleep, world.notes, notices().map((one) => one.textContent)]).toEqual([0, [{ title: "Rowan", body: "Back from the Backyard: 2 decisions made alone, 1 question waiting." }], ["RowanBack from the Backyard: 2 decisions made alone, 1 question waiting.Open"]])
+    expect([asleep, world.notes, notices().map((one) => one.textContent)]).toEqual([0, [{ title: "Rowan", body: "Look: Back from the Backyard: 2 decisions made alone, 1 question waiting." }], ["RowanBack from the Backyard: 2 decisions made alone, 1 question waiting.Open"]])
   })
 
   test("a tab in a window of its own raises no corner notice and posts nothing", async () => {

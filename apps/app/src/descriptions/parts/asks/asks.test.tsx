@@ -55,6 +55,15 @@ const withAsks = (asks: readonly Call[]): Data => {
 
 const answering = (id: string, replies: readonly CallReply[]): Act => ({ kind: "answer", ask: CallId.spelled(id), version: 1, replies })
 
+test("a worker's own look stands apart under To look at, beside its questions, with what it shows, a press to show its page, and Seen", () => {
+  const look: Call = { ...asked("ask-look", "unused", {}, CHOICE, "tendy"), context: "", wants: { kind: "look", what: "The cap is in", at: { kind: "page", region: RegionId.spelled("nowhere") } } }
+  const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks([asked("ask-one", "One cap?", {}, CHOICE, "tendy"), look]), WREN)
+  const looks = within(view.container.querySelector("[data-looks]") as HTMLElement)
+  expect([looks.getByRole("heading").getAttribute("aria-label"), looks.getByText("The cap is in") !== null, looks.getAllByRole("button").map((one) => one.textContent), view.getByRole("region", { name: "One cap?" }) !== null]).toEqual(["To look at: 1 to look at", true, ["Seen"], true])
+  fireEvent.click(looks.getByRole("button", { name: "Seen: it clears, and Linden is not told" }))
+  expect(seen.acts).toEqual([{ kind: "dismiss", ask: CallId.spelled("ask-look") }])
+})
+
 test("a worker's template draws each of its own questions as a kit Decision, and every kind of answer reaches the asks call", () => {
   const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks(EVERY_KIND), WREN)
   expect(view.container.querySelector("article[data-ask]")).toBeNull()

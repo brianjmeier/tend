@@ -78,6 +78,7 @@ describe("the fixture", () => {
     const fed: Record<string, boolean> = {
       "garden.tendies": data.tendies.length > 0,
       "garden.asks": data.asks.length > 0,
+      "garden.calls": data.asks.length > 0,
       "garden.canvas": true,
       "garden.conversation": true,
       "garden.drawing": data.drawn.length > 0,

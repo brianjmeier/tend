@@ -88,6 +88,7 @@ const ASK: AskView = {
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
   why: null,
+  wants: { kind: "answer" },
   questions: [],
   sendsOnPick: false,
   raisedBy: "itself",
@@ -121,7 +122,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
   })
 
   test("what needs you says so when nothing does", () => {
-    drawn(withView(homeBoard(SAMPLE_SCENE, STARTER_HOME), "asks", { shape: "asks", view: { asks: [], troubles: [], waiting: [] } }))
+    drawn(withView(homeBoard(SAMPLE_SCENE, STARTER_HOME), "asks", { shape: "asks", view: { asks: [], troubles: [], waiting: [], none: "Nothing waits on you." } }))
 
     expect(region("asks").textContent).toBe("Needs you0Nothing waits on you.")
   })

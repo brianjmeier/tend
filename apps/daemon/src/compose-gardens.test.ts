@@ -1427,7 +1427,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     const line = lines.find((one) => one.id === keeper)!
     expect([restored.body, [line.parent, line.machine, String(line.role)], kindOfBody(said.body)]).toEqual([{ kind: "done", done: { restored: keeper } }, [home, "devbox", "keeper"], "done"])
     expect([relaunched.map((plan) => plan.cwd), homeLaunches, archives]).toEqual([[`${pair.far().under}/worktrees/${keeper}`], 0, [[], []]])
-    expect(boardBefore?.template.regions.map((one) => one.id)).toEqual(["canvas", "conversation", "databases"])
+    expect(boardBefore?.template.regions.map((one) => one.id)).toEqual(["canvas", "looks", "conversation", "databases"])
     expect([data.tendies.find((one) => one.id === keeper)?.board, data.pages.map((one) => [one.tendy, one.page]), page]).toEqual([boardBefore, [[keeper, PLAN]], PAGE_READ])
   })
 
@@ -2415,7 +2415,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     await daemon.stop()
     expect(boardOn(first.data, home).proposals).toEqual([])
     expect(boardOn(waiting.data, home).proposals.map((one) => one.id)).toEqual([proposal])
-    expect(boardOn(waiting.data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks"])
+    expect(boardOn(waiting.data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks", "looks"])
     expect(locked.body).toEqual({ kind: "changed" })
     expect(after.sequence).toBeGreaterThan(waiting.sequence)
     expect(boardOn(after.data, home).template.regions).toContainEqual(alwaysRunning)
@@ -2434,7 +2434,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     await daemon.stop()
     expect(gone.body).toEqual({ kind: "refused", reasons: ["That proposal is no longer waiting on this board."] })
     expect(discarded.body).toEqual({ kind: "changed" })
-    expect([board.template.regions.map((one) => one.id), board.proposals]).toEqual([["gardens", "asks", "pantry"], []])
+    expect([board.template.regions.map((one) => one.id), board.proposals]).toEqual([["gardens", "asks", "looks", "pantry"], []])
   })
 
   test("Again on a source a board shows is the person's: read a moment ago it answers when, a source the board does not show is refused in words, and a Tendy's credential is refused", async () => {
@@ -2527,8 +2527,8 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     const settings = await rpc(daemon, "boards.lock", daemon.app, { board: { kind: "settings" } })
     const { data } = await firstData(daemon)
     await daemon.stop()
-    expect(boardOn(data, builder).template.regions.map((one) => one.id)).toEqual(["canvas", "asks", "conversation", "running"])
-    expect(boardOn(data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks", "running"])
+    expect(boardOn(data, builder).template.regions.map((one) => one.id)).toEqual(["canvas", "asks", "looks", "conversation", "running"])
+    expect(boardOn(data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks", "looks", "running"])
     expect(settings.body).toEqual({ kind: "refused", reasons: ["The settings page has no board to change: a board is Home's or a Tendy's."] })
   })
 
@@ -2566,7 +2566,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     const part = opened.writer.doc().part(partKey(["boards", builder]))
     await opened.writer.close()
     expect(ended.body).toEqual({ kind: "refused", reasons: [`${name} has ended, so its board is not changed: restore ${name} first.`] })
-    expect(restored).toEqual(["canvas", "asks", "conversation", "running"])
+    expect(restored).toEqual(["canvas", "asks", "looks", "conversation", "running"])
     expect(kindOfBody(forgotten.body)).toBe("done")
     expect(unknown.body).toEqual({ kind: "refused", reasons: [`No Tendy ${builder} is kept here, so it has no board to change.`] })
     expect(part).toBeNull()
@@ -2851,7 +2851,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     await daemon.stop()
     const board = data.tendies.find((one) => one.id === tendy)!.board
     expect([byTendy.status, kept.body, again.body]).toEqual([401, { kind: "changed" }, { kind: "refused", reasons: ["That proposal is no longer waiting on this board."] }])
-    expect([kindOfBody(filled), board.template.regions.map((one) => one.id), board.proposals.map((one) => one.id)]).toEqual(["done", ["canvas", "asks", "conversation", "databases", "sketch"], [proposalOf(running)]])
+    expect([kindOfBody(filled), board.template.regions.map((one) => one.id), board.proposals.map((one) => one.id)]).toEqual(["done", ["canvas", "asks", "looks", "conversation", "databases", "sketch"], [proposalOf(running)]])
   })
 
   test("a Builder's two region proposals wait as two questions on its proposals card, each naming its region, while the board draws them as they would stand; one answer drops one and keeps the other", async () => {

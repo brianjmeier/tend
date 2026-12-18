@@ -5248,7 +5248,7 @@ export const erasing = (make: MakeErasingBench, board: Toolkit): void => {
       const regions = b.board(own).template.regions.length
       const note = await eraser.call("board.erase", { kind: "note", name: "plan" })
       const region = await eraser.call("board.erase", { kind: "region", name: "frost" })
-      expect([kindOf(note), whyOf(note), kindOf(region), whyOf(region).startsWith("frost is not a region of your board: its regions are canvas, asks, conversation"), b.board(own).template.regions.length === regions, b.noted(own)]).toEqual(["invalid", 'your board holds no note, so "plan" is not taken off', "invalid", true, true, []] as never)
+      expect([kindOf(note), whyOf(note), kindOf(region), whyOf(region).startsWith("frost is not a region of your board: its regions are canvas, asks, looks, conversation"), b.board(own).template.regions.length === regions, b.noted(own)]).toEqual(["invalid", 'your board holds no note, so "plan" is not taken off', "invalid", true, true, []] as never)
     })
   })
 }

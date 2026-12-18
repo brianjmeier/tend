@@ -19,10 +19,12 @@ const cut = (line: string): string => ([...line].length > NOTE_LINE_AT_MOST ? `$
 
 export const pastTimeNoteOf = (name: string, ask: Call): AskNote => ({ title: name, body: `Past its time, still waiting: ${cut(askLineOf(ask))}` })
 
-export const askNoteOf = (name: string, ask: Call): AskNote => {
-  const line = cut(askLineOf(ask))
-  return { title: name, body: waitOf(ask).kind === "blocks" ? `Waiting: ${line}` : line }
+const noteBody = (ask: Call, line: string): string => {
+  if (ask.wants.kind === "look") return `Look: ${line}`
+  return waitOf(ask).kind === "blocks" ? `Waiting: ${line}` : line
 }
+
+export const askNoteOf = (name: string, ask: Call): AskNote => ({ title: name, body: noteBody(ask, cut(askLineOf(ask))) })
 
 const noticeOf = (rows: readonly AskRow[]): AskNotice => {
   const [only] = rows

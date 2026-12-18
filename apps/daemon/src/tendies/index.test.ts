@@ -893,7 +893,7 @@ describe("the roster", () => {
     starts.set(locked, home)
     const placed = b.roster.boardPlace(running)
     expect([before[0], shown(running), placed.kind === "here" ? placed.starter : placed.kind]).toEqual([startingBoard("garden"), startingBoard("home"), startingBoard("home")])
-    expect([shown(locked), shown(locked).template.regions.map((region) => region.id)]).toEqual([before[1]!, ["asks", "conversation"]])
+    expect([shown(locked), shown(locked).template.regions.map((region) => region.id)]).toEqual([before[1]!, ["asks", "looks", "conversation"]])
     await b.stop()
   })
 

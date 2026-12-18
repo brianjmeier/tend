@@ -263,6 +263,14 @@ test("with the window away each new question goes to the system once; with it in
   expect(world.notes).toHaveLength(2)
 })
 
+test("a look a Tendy raises goes to the system as Look: and what it shows, never as waiting", async () => {
+  const world = worldOf()
+  const { frame } = mount(world, [])
+  world.focused = false
+  await frame([{ ...ask("ask-look", FIXER, { context: "" }), wants: { kind: "look", what: "The release notes are drafted\nOn the plan page", at: { kind: "none" } } }])
+  expect(world.notes).toEqual([{ title: "Fixer", body: "Look: The release notes are drafted" }])
+})
+
 test("coming back to Tend after one system notice opens the Tendy it named, and after several the place where every question stands; their corner notices are dropped", async () => {
   const world = worldOf()
   world.focused = false

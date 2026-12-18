@@ -34,6 +34,7 @@ const CAP_ASK: AskView = {
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
   why: null,
+  wants: { kind: "answer" },
   questions: [{ key: "cap-0", words: "Cap per endpoint, or per plan?", options: lettered(["Per endpoint", "Per plan"]), several: false, ownWords: "none", asides: "none", settings: null }],
   sendsOnPick: true,
   raisedBy: "itself",
@@ -57,6 +58,7 @@ const SPLIT_ASK: AskView = {
   title: "Two questions",
   line: "Which slice goes first? And one more question.",
   why: null,
+  wants: { kind: "answer" },
   questions: [
     { key: "split-0", words: "Which slice goes first?", options: lettered(["Schema", "Pages"]), several: false, ownWords: "none", asides: "none", settings: null },
     { key: "split-1", words: "Who reviews it?", options: lettered(["Fern", "Moss"]), several: false, ownWords: "none", asides: "none", settings: null },
@@ -70,6 +72,24 @@ const SPLIT_ASK: AskView = {
   waitsFor: null,
   wentAheadOn: null,
 }
+
+const DEMO = CallId.spelled("ask-demo")
+
+const LOOK: AskView = {
+  ...CAP_ASK,
+  key: DEMO,
+  ask: DEMO,
+  holdsUp: null,
+  title: "The refunds page demo is up",
+  line: "The refunds page demo is up",
+  why: "It covers the partial refund path.",
+  wants: { kind: "look", shows: { kind: "link", url: "https://example.com/refunds-demo" } },
+  questions: [],
+  sendsOnPick: false,
+  clear: { act: { kind: "dismiss", ask: DEMO }, says: "Seen: it clears, and Linden is not told", asks: null },
+}
+
+const LOOKS_NONE = "Nothing to look at."
 
 const picked = (ask: CallId, ...labels: readonly string[]): Act => ({ kind: "answer", ask, version: 1, replies: labels.map((label) => ({ kind: "picked", labels: [label], words: "" })) })
 
@@ -102,9 +122,32 @@ function NeedsYouOf({ view }: { readonly view: AsksView }) {
 const region = (): HTMLElement => document.querySelector('[data-region="asks"]') as HTMLElement
 const card = (key: string): HTMLElement => region().querySelector(`[data-ask="${key}"]`) as HTMLElement
 
+describe("To look at", () => {
+  test("a look draws its own card with who shows it, what to look at and why, a press to open what it points at, and Seen, which clears it at once; the heading counts it as to look at", async () => {
+    const { acts } = drawn({ asks: [LOOK], troubles: [], waiting: [], none: LOOKS_NONE })
+    const look = within(region().querySelector(`[data-look="${DEMO}"]`) as HTMLElement)
+    expect([region().querySelector("[aria-label]")?.getAttribute("aria-label"), look.getByText("Linden") !== null, look.getByText("The refunds page demo is up") !== null, look.getByText("It covers the partial refund path.") !== null]).toEqual(["Needs you: 1 to look at", true, true, true])
+    expect([look.getByRole("link", { name: "Open link" }).getAttribute("href"), look.getAllByRole("button").map((button) => button.textContent), region().querySelectorAll("[data-ask]").length]).toEqual(["https://example.com/refunds-demo", ["Seen", "Open"], 0])
+    await act(async () => {
+      fireEvent.click(look.getByRole("button", { name: "Seen: it clears, and Linden is not told" }))
+    })
+    expect(acts).toEqual([{ kind: "dismiss", ask: DEMO }])
+  })
+
+  test("a region with no look says there is nothing to look at", () => {
+    drawn({ asks: [], troubles: [], waiting: [], none: LOOKS_NONE })
+    expect(region().textContent).toContain(LOOKS_NONE)
+  })
+
+  test("beside asks and troubles, the heading counts what waits on you and what is to look at apart", () => {
+    drawn({ asks: [CAP_ASK, LOOK], troubles: [{ who: "Pantry", words: "disk 94%" }], waiting: [], none: "Nothing waits on you." })
+    expect([region().querySelector("[aria-label]")?.getAttribute("aria-label"), region().querySelectorAll("[data-ask]").length, region().querySelectorAll("[data-look]").length]).toEqual(["Needs you: 2 waiting on you, 1 to look at", 1, 1])
+  })
+})
+
 describe("Needs you", () => {
   test("draws a card for each open ask with who asks, how long ago, the question and its lettered options, under a heading that counts asks and troubles together", () => {
-    drawn({ asks: [CAP_ASK, SPLIT_ASK], troubles: [{ who: "Pantry", words: "disk 94%" }], waiting: [] })
+    drawn({ asks: [CAP_ASK, SPLIT_ASK], troubles: [{ who: "Pantry", words: "disk 94%" }], waiting: [], none: "Nothing waits on you." })
     expect(region().querySelector("header")!.textContent).toBe("Needs you3")
     expect([region().querySelector("header span")!.className.includes("text-waits-text"), region().querySelector("header span")!.className.includes("amber")]).toEqual([true, false])
     expect(region().textContent).not.toContain("Nothing waits on you.")
@@ -121,7 +164,7 @@ describe("Needs you", () => {
   })
 
   test("a lettered option pressed sends exactly one answer with its ask and label, and the card holds the other options until it leaves", async () => {
-    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [] })
+    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [], none: "Nothing waits on you." })
     const press = within(card(CAP)).getByRole("radio", { name: "Per plan" })
     await act(async () => {
       fireEvent.click(press)
@@ -134,7 +177,7 @@ describe("Needs you", () => {
   })
 
   test("letters can change the keyboard pick until Enter sends exactly once", async () => {
-    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [] })
+    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [], none: "Nothing waits on you." })
     card(CAP).focus()
     await act(async () => {
       fireEvent.keyDown(card(CAP), { key: "a" })
@@ -150,7 +193,7 @@ describe("Needs you", () => {
   })
 
   test("a refused answer frees the card for another press", async () => {
-    const { acts, pending } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [] })
+    const { acts, pending } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [], none: "Nothing waits on you." })
     await act(async () => {
       fireEvent.click(within(card(CAP)).getByRole("radio", { name: "Per endpoint" }))
     })
@@ -166,7 +209,7 @@ describe("Needs you", () => {
   })
 
   test("a group is titled by how many questions it holds, shows every question once with its own lettered options and one Send answer, which says how many are left and sends a reply for each question once all are picked", async () => {
-    const { acts } = drawn({ asks: [SPLIT_ASK], troubles: [], waiting: [] })
+    const { acts } = drawn({ asks: [SPLIT_ASK], troubles: [], waiting: [], none: "Nothing waits on you." })
     const split = within(card(SPLIT))
     expect([split.getByText("Two questions"), split.getAllByText("Which slice goes first?").length, split.getByText("Who reviews it?")]).toEqual([expect.anything(), 1, expect.anything()])
     expect(split.getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["SchemaA", "PagesB", "FernA", "MossB"])
@@ -187,7 +230,7 @@ describe("Needs you", () => {
   })
 
   test("who asks, pressed, opens the asker of an ask the card can answer too", async () => {
-    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [] })
+    const { acts } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [], none: "Nothing waits on you." })
     await act(async () => {
       fireEvent.click(within(card(CAP)).getByRole("button", { name: "Open Linden" }))
     })
@@ -195,7 +238,7 @@ describe("Needs you", () => {
   })
 
   test("with no ask and no trouble, the quiet line", () => {
-    drawn({ asks: [], troubles: [], waiting: [] })
+    drawn({ asks: [], troubles: [], waiting: [], none: "Nothing waits on you." })
     expect(region().textContent).toBe("Needs you0Nothing waits on you.")
     expect(region().querySelector("[data-ask]")).toBeNull()
   })
@@ -209,7 +252,7 @@ const callLine = (key: string): HTMLElement => region().querySelector(`[data-wai
 
 describe("Needs you, calls that wait for a link", () => {
   test("a waiting call reads as pending: what it is, the link it waits for and how long, and no alert; it is not counted as needing you", () => {
-    drawn({ asks: [], troubles: [], waiting: [SAYING] })
+    drawn({ asks: [], troubles: [], waiting: [SAYING], none: "Nothing waits on you." })
     const line = callLine("call-1")
     expect(line.textContent).toBe("Words to ThistleWaits for the link to devbox5mDrop")
     expect(line.getAttribute("data-refused")).toBeNull()
@@ -219,7 +262,7 @@ describe("Needs you, calls that wait for a link", () => {
   })
 
   test("a call refused when it landed says why and is counted as needing you", () => {
-    drawn({ asks: [CAP_ASK], troubles: [], waiting: [SAYING, RENAMING] })
+    drawn({ asks: [CAP_ASK], troubles: [], waiting: [SAYING, RENAMING], none: "Nothing waits on you." })
     const line = callLine("call-2")
     expect(line.getAttribute("data-refused")).toBe("")
     expect(within(line).getByRole("alert").textContent).toBe("Refused on devbox: Thistle has ended on devbox")
@@ -227,7 +270,7 @@ describe("Needs you, calls that wait for a link", () => {
   })
 
   test("each line has one press with a glyph that drops it, sent once and held until it settles; a refused drop frees it", async () => {
-    const { acts, pending } = drawn({ asks: [], troubles: [], waiting: [SAYING, RENAMING] })
+    const { acts, pending } = drawn({ asks: [], troubles: [], waiting: [SAYING, RENAMING], none: "Nothing waits on you." })
     const drop = within(callLine("call-1")).getByRole("button", { name: "Drop Words to Thistle" })
     expect([within(callLine("call-1")).getAllByRole("button").length, drop.querySelector("svg") !== null]).toEqual([1, true])
     await act(async () => {
@@ -248,7 +291,7 @@ describe("Needs you, calls that wait for a link", () => {
 
 describe("Needs you, an ask whose answer waits", () => {
   test("is shown as answered and waiting: it says so and holds its presses, and frees them when the answer no longer waits", async () => {
-    const { acts, rendered } = drawn({ asks: [{ ...CAP_ASK, waitsFor: "devbox" }], troubles: [], waiting: [] })
+    const { acts, rendered } = drawn({ asks: [{ ...CAP_ASK, waitsFor: "devbox" }], troubles: [], waiting: [], none: "Nothing waits on you." })
     expect(within(card(CAP)).getByRole("status").textContent).toBe("Your answer waits for the link to devbox.")
     const per = within(card(CAP)).getByRole("radio", { name: "Per plan" }) as HTMLButtonElement
     expect(per.disabled).toBe(true)
@@ -260,7 +303,7 @@ describe("Needs you, an ask whose answer waits", () => {
     rendered.rerender(
       <PressesIn presses={pressPort({ sent: () => {}, answers: UNSCRIPTED })}>
         <section data-region="asks">
-          <NeedsYouOf view={{ asks: [CAP_ASK], troubles: [], waiting: [] }} />
+          <NeedsYouOf view={{ asks: [CAP_ASK], troubles: [], waiting: [], none: "Nothing waits on you." }} />
         </section>
       </PressesIn>,
     )
@@ -269,7 +312,7 @@ describe("Needs you, an ask whose answer waits", () => {
   })
 
   test("an answer pressed and answered as waiting stays held, and is freed again when the waiting answer is refused", async () => {
-    const { pending, rendered, acts } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [] })
+    const { pending, rendered, acts } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [], none: "Nothing waits on you." })
     await act(async () => {
       fireEvent.click(within(card(CAP)).getByRole("radio", { name: "Per endpoint" }))
     })
@@ -280,7 +323,7 @@ describe("Needs you, an ask whose answer waits", () => {
       rendered.rerender(
         <PressesIn presses={pressPort({ sent: (each: Acted) => void acts.push(each), answers: UNSCRIPTED })}>
           <section data-region="asks">
-            <NeedsYouOf view={{ asks: [ask], troubles: [], waiting: [] }} />
+            <NeedsYouOf view={{ asks: [ask], troubles: [], waiting: [], none: "Nothing waits on you." }} />
           </section>
         </PressesIn>,
       )

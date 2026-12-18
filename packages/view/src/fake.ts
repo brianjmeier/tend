@@ -598,9 +598,9 @@ const wokeAsk = (): Call => ({
   overdue: false,
   argument: { kind: "none" },
   context: "It is back in Moss, after Linden.",
-  wants: { kind: "answer", questions: [{ question: wokeQuestion({ alone: 2, waiting: 1 }), options: [{ label: "Noted", consequence: "The notice clears.", lean: false, whole: null }], several: false, ownWords: "each option", settings: null }], wait: { kind: "nothing" } },
+  wants: { kind: "look", what: wokeQuestion({ alone: 2, waiting: 1 }), at: { kind: "none" } },
   raisedAt: "2026-11-11T10:45:00Z",
-  answerBy: "2026-11-12T10:45:00Z",
+  answerBy: "2026-11-11T10:45:00Z",
 })
 
 export const wokenIn = (asleep: Data): Data => ({

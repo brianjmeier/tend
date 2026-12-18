@@ -64,23 +64,27 @@ export const addedOneByOne = (template: { readonly id: string; readonly regions:
 export const MAIN_REGIONS = {
   home: [
     { id: "gardens", title: "Gardens", component: "gardens", source: own("garden.tendies") },
-    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+    { id: "asks", title: "Needs you", component: "needs-you", source: { name: "garden.calls", params: { kinds: "answer secret signIn trouble" } } },
+    { id: "looks", title: "To look at", component: "needs-you", source: { name: "garden.calls", params: { kinds: "look" } } },
   ],
   garden: [
     { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
-    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+    { id: "asks", title: "Needs you", component: "needs-you", source: { name: "garden.calls", params: { kinds: "answer secret signIn trouble" } } },
+    { id: "looks", title: "To look at", component: "needs-you", source: { name: "garden.calls", params: { kinds: "look" } } },
     { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
   ],
   "pull-request": [
     { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
-    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+    { id: "asks", title: "Needs you", component: "needs-you", source: { name: "garden.calls", params: { kinds: "answer secret signIn trouble" } } },
+    { id: "looks", title: "To look at", component: "needs-you", source: { name: "garden.calls", params: { kinds: "look" } } },
     { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
     { id: "pipeline", title: "Pull requests", component: "bound-columns", source: own("pr.pipeline") },
   ],
   blank: [],
   agent: [
     { id: "header", title: null, component: "tendy-header", source: own("garden.tendy") },
-    { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+    { id: "asks", title: "Needs you", component: "needs-you", source: { name: "garden.calls", params: { kinds: "answer secret signIn trouble" } } },
+    { id: "looks", title: "To look at", component: "needs-you", source: { name: "garden.calls", params: { kinds: "look" } } },
     { id: "chat", title: null, component: "conversation", source: own("garden.conversation") },
     { id: "card", title: null, component: "drawn", source: { name: "garden.drawing", params: { drawing: "card" } } },
     { id: "helpers", title: "Helpers", component: "tendies-started", source: own("garden.tendies") },
