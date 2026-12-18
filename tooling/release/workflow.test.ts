@@ -246,6 +246,16 @@ test("Android builds old and new in parallel, caches Cargo dependencies, and tes
   expect(runs("android").indexOf("shasum -a 256 -c")).toBeLessThan(runs("android").indexOf("rehearse-apks"))
 })
 
+test("every phone upgrade pairs the old app with a peer from the old release's own source", () => {
+  for (const name of ["android", "ios", "signed-android"]) {
+    const run = runs(name)
+    const checkout = jobs[name]!.steps!.find(step => step.uses?.startsWith("actions/checkout@"))
+    expect(checkout?.with?.["fetch-depth"]).toBe(0)
+    expect(run).toContain("bash tooling/release/old-source.sh")
+    expect(run.indexOf("old-source.sh")).toBeLessThan(run.search(/BASE_DIR="\$RUNNER_TEMP\/current" bash tooling\/release\/(android|mobile)-upgrade\.sh/))
+  }
+})
+
 test("Linux distro checks depend only on Linux desktop builds and every Rust build job caches Cargo outputs", () => {
   expect(jobs.linux!.needs).toEqual(["plan", "package-linux"])
   expect(jobs.linux!.needs).not.toContain("package-mac")

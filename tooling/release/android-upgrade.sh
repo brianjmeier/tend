@@ -41,6 +41,7 @@ if [[ "$1" == build ]]; then
   (cd "$RUNNER_TEMP" && shasum -a 256 "android-$2.apk" > "android-$2.apk.sha256")
   exit 0
 elif [[ "$1" == rehearse-apks ]]; then
+  : "${BASE_DIR:?}"
   [[ $# == 3 && -s "$2" && ! -L "$2" && -s "$3" && ! -L "$3" ]] || exit 2
   keytool -genkeypair -keystore "$rehearsal/key.jks" -storepass disposable -keypass disposable -keyalg RSA -alias ci -dname "CN=Tend upgrade test" -validity 1
   trap 'rm -f "$rehearsal/key.jks"' EXIT
@@ -50,7 +51,7 @@ elif [[ "$1" == rehearse-apks ]]; then
   "$tools/apksigner" sign --ks "$rehearsal/key.jks" --ks-pass pass:disposable --out "$rehearsal/new.apk" "$rehearsal/new-aligned.apk"
   rm -f -- "$rehearsal/old-aligned.apk" "$rehearsal/new-aligned.apk"
 elif [[ "$1" == signed ]]; then
-  : "${DISTRIBUTION:?}" "${ANDROID_CERT_SHA256:?}"
+  : "${DISTRIBUTION:?}" "${ANDROID_CERT_SHA256:?}" "${BASE_DIR:?}"
   if [[ "${PUBLISHED:?}" == true ]]; then
     curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "https://github.com/$DISTRIBUTION/releases/download/v$CURRENT/Tend-$OLD_NUMBER.apk" -o "$rehearsal/old.apk"
   else

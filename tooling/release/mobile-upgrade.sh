@@ -30,6 +30,7 @@ is_newer() {
   return 1
 }
 is_newer "$old_version" "$new_version" || refuse "$new_version is not newer than $old_version"
+[[ "${BASE_DIR:-}" == /* && -f "$BASE_DIR/tooling/release/mobile-peer.ts" ]] || refuse "BASE_DIR must name the absolute source folder of $old_version, whose Home the old app pairs with"
 
 scratch=""
 make_scratch() {
@@ -109,8 +110,9 @@ peer_wrote() {
 }
 
 start_peer() {
-  local step=$1
-  bun "$here/mobile-peer.ts" "$peer" "$step" "$android_tls" >"$scratch/peer.log" 2>&1 &
+  local step=$1 from=$here
+  if [[ "$step" == old ]]; then from=$BASE_DIR/tooling/release; fi
+  bun "$from/mobile-peer.ts" "$peer" "$step" "$android_tls" >"$scratch/peer.log" 2>&1 &
   peer_pid=$!
   poll 45 peer_wrote "$step.ready" || fail "the $step pairing fixture did not become ready"
 }

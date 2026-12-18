@@ -134,6 +134,8 @@ echo probe >> "$LOG"`)
     expect(Bun.spawnSync(["bash", join(release, "android-upgrade.sh"), "build", "new"], { cwd: checkout, env }).exitCode).toBe(0)
     expect(existsSync(join(runner, "android-old.apk.sha256"))).toBe(true)
     expect(existsSync(join(runner, "android-new.apk.sha256"))).toBe(true)
+    const { BASE_DIR: _, ...withoutOld } = env
+    expect(Bun.spawnSync(["bash", join(release, "android-upgrade.sh"), "rehearse-apks", join(runner, "android-old.apk"), join(runner, "android-new.apk")], { cwd: checkout, env: withoutOld, stderr: "pipe" }).exitCode).toBe(1)
     expect(Bun.spawnSync(["bash", join(release, "android-upgrade.sh"), "rehearse-apks", join(runner, "android-old.apk"), join(runner, "android-new.apk")], { cwd: checkout, env }).exitCode).toBe(0)
     expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["build 1077", "build 1078", "probe"])
     expect(existsSync(join(runner, "apk-test/key.jks"))).toBe(false)

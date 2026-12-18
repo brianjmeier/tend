@@ -5,6 +5,7 @@ import { join, resolve } from "node:path"
 
 const script = resolve(import.meta.dir, "mobile-upgrade.sh")
 let shared = ""
+let oldSource = ""
 let root = ""
 let calls = ""
 
@@ -19,7 +20,7 @@ const loggedStub = (path: string, name: string, body: string) =>
 
 const run = (args: readonly string[], env: Record<string, string> = {}) => {
   const done = Bun.spawnSync(["bash", script, ...args], {
-    env: { PATH: `${shared}/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root, OLD_NUMBER: "2", BUILD_NUMBER: "3", TMPDIR: `${root}/tmp`, STUB_CALLS: calls, ...env },
+    env: { PATH: `${shared}/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root, BASE_DIR: oldSource, OLD_NUMBER: "2", BUILD_NUMBER: "3", TMPDIR: `${root}/tmp`, STUB_CALLS: calls, ...env },
     stdout: "pipe",
     stderr: "pipe",
   })
@@ -28,6 +29,8 @@ const run = (args: readonly string[], env: Record<string, string> = {}) => {
 
 beforeAll(() => {
   shared = mkdtempSync(join(tmpdir(), "mobile-upgrade-stubs-"))
+  oldSource = join(shared, "old-source")
+  writeStub(join(oldSource, "tooling/release/mobile-peer.ts"), "")
   loggedStub(join(shared, "bin/xcrun"), "xcrun", "exit 1")
   loggedStub(join(shared, "sdk-tools/emulator/emulator"), "emulator", "exit 1")
   loggedStub(join(shared, "sdk-tools/platform-tools/adb"), "adb", "exit 0")
@@ -60,6 +63,13 @@ describe("the request names a platform, two absolute builds and two increasing v
   test("a relative build path is refused", () => {
     const { code, said } = run(["android", "old.apk", "/new.apk", "0.1.77", "0.1.78"])
     expect([code, said]).toEqual([2, "mobile-upgrade refused: old.apk is not an absolute path\n"])
+  })
+
+  test("without the absolute source folder of the old release, whose peer the old app pairs with, it is refused", () => {
+    for (const BASE_DIR of ["", "old-source", join(shared, "sdk-tools")]) {
+      const { code, said } = run(["android", "/a.apk", "/b.apk", "0.1.77", "0.1.78"], { BASE_DIR })
+      expect([code, said]).toEqual([2, "mobile-upgrade refused: BASE_DIR must name the absolute source folder of 0.1.77, whose Home the old app pairs with\n"])
+    }
   })
 
   test("the same build twice is refused", () => {
@@ -223,7 +233,7 @@ test("both platforms require a stable post-upgrade board and never print the pee
 
 const probe = (body: string, dir = root) => {
   const check = Bun.spawnSync(["bash", "-x", "-c", 'source "$1" ios /old /new 0.1.77 0.1.78\n' + body, "fixture", script], {
-    env: { PATH: "/usr/bin:/bin", HOME: dir, TMPDIR: dir },
+    env: { PATH: "/usr/bin:/bin", HOME: dir, TMPDIR: dir, BASE_DIR: oldSource },
     stdout: "pipe", stderr: "pipe",
   })
   return { code: check.exitCode, log: check.stdout.toString() + check.stderr.toString() }
@@ -231,12 +241,27 @@ const probe = (body: string, dir = root) => {
 
 const probeAsync = async (body: string, dir: string) => {
   const child = Bun.spawn(["bash", "-x", "-c", 'source "$1" ios /old /new 0.1.77 0.1.78\n' + body, "fixture", script], {
-    env: { PATH: "/usr/bin:/bin", HOME: dir, TMPDIR: dir },
+    env: { PATH: "/usr/bin:/bin", HOME: dir, TMPDIR: dir, BASE_DIR: oldSource },
     stdout: "pipe", stderr: "pipe",
   })
   const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   return { code, log: out + err }
 }
+
+test("the old app pairs with the old release's peer and the upgraded app reconnects to the current one", () => {
+  const result = probe(`
+    scratch="$TMPDIR"
+    peer="$TMPDIR/peer"
+    mkdir "$peer"
+    bun() { echo "$1" >>"$TMPDIR/peers"; printf ready >"$2/$3.ready"; exec sleep 5; }
+    start_peer old
+    stop_peer
+    start_peer new
+    stop_peer
+  `)
+  expect(result.code).toBe(0)
+  expect(readFileSync(join(root, "peers"), "utf8")).toBe(`${oldSource}/tooling/release/mobile-peer.ts\n${import.meta.dir}/mobile-peer.ts\n`)
+})
 
 test("a stuck screen reader cannot outlive the deadline even when it ignores termination", () => {
   const result = probe(`
