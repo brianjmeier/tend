@@ -75,7 +75,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.choose("repository", "/source")
     const args = ["-C", "/source", "remote", "get-url", "origin"]
     g.world.processes.scriptOnce("git", args, { kind: "runs" })
-    const { waited } = await drive(g, g.advance(LOOK_MS), 500, 30_000)
+    const { waited } = await drive(g, g.advance(LOOK_MS), 500, 19_500)
     expect(waited).toBeGreaterThan(0)
     expect(living()).toEqual(before)
     g.world.processes.scriptArgs("git", args, ends(0, REPOSITORY))
