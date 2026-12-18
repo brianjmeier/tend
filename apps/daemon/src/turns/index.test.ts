@@ -13,6 +13,7 @@ import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-
 import { readHeld, writeHeld } from "./held"
 import { BACK_CUT, BACK_NOT_YOURS, CARRY_ON_AFTER_MOVE, BACK_UNSETTLED, BACK_WORDS_WAIT, HANDED_BEFORE_RESTART, NEVER_READ, NO_LONGER_QUEUED, SAYS_KEPT, STALL_SILENCE_MS, noLongerAsked, conversations, routeNamesOf, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
 import { DRAFT_FILE, SENT_BYTES, SENT_KEPT } from "./draft"
+import { IDLE_COMPACTION_NOTE } from "./idle-compaction"
 import { followed } from "./live"
 import { KEPT_BYTES } from "./caps"
 import { rowLine, type WholeRead } from "./transcript"
@@ -2283,6 +2284,67 @@ describe("which turns end as work and which as a compaction", () => {
     await settle()
     await settle()
     expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work", how: "itself", on: ON_FAKE, begun: { kind: "program" }, after: "nothing" }, { kind: "ended", of: "work", how: "itself", on: ON_FAKE, begun: { kind: "program" }, after: "nothing" }])
+  })
+})
+
+describe("a conversation left idle compacts before its prompt cache expires (from T3 Code's idle compaction)", () => {
+  const HOUR = 3_600_000
+  const contextOf = (used: number): ProgramEvent => ({ kind: "facts", facts: [{ id: "context", label: "context", value: "", gauge: { used, size: 1_000_000, percent: 25 } }] })
+
+  const idleAfter = async (events: readonly ProgramEvent[]) => {
+    const b = bench(COMPACTS, null)
+    const fed = fedRunning()
+    let compactions = 0
+    const running: Running = { ...fed.running, compact: async () => { compactions += 1; return { kind: "taken" } } }
+    const conversation = b.kept.open(BUILDER, running, COMPACTS, FOUR_IMAGES, ON_FAKE)
+    await settle()
+    for (const event of [{ kind: "turn-started" } as const, ...events, { kind: "turn-ended" } as const]) fed.feed(event)
+    await until(() => conversation.settled())
+    await settle()
+    const after = async (ms: number): Promise<number> => {
+      b.w.clock.advance(ms)
+      await settle()
+      await settle()
+      return compactions
+    }
+    return { b, fed, conversation, after }
+  }
+
+  test("a large conversation compacts two minutes before its hour-long cache expires, not sooner, and says why", async () => {
+    const { b, conversation, after } = await idleAfter([{ kind: "cache-kept", forMs: HOUR }, contextOf(250_000)])
+    expect(await after(HOUR - 2 * 60_000 - 1)).toBe(0)
+    expect(await after(1)).toBe(1)
+    expect([conversation.state(), (await b.rows()).at(-1)]).toEqual([{ kind: "working", verb: "compacting", silentFor: null }, { kind: "note", words: IDLE_COMPACTION_NOTE, detail: null }])
+  })
+
+  test("a five-minute cache compacts at three minutes", async () => {
+    const { after } = await idleAfter([{ kind: "cache-kept", forMs: 300_000 }, contextOf(250_000)])
+    expect(await after(3 * 60_000 - 1)).toBe(0)
+    expect(await after(1)).toBe(1)
+  })
+
+  test("a conversation under 200K tokens, or whose last request kept no cache it could name, is left alone", async () => {
+    const small = await idleAfter([{ kind: "cache-kept", forMs: HOUR }, contextOf(199_999)])
+    const unknown = await idleAfter([{ kind: "cache-kept", forMs: HOUR }, { kind: "cache-kept", forMs: null }, contextOf(250_000)])
+    expect([await small.after(HOUR), await unknown.after(HOUR)]).toEqual([0, 0])
+  })
+
+  test("a turn that starts before the time cancels the compaction, and the next idle spell times it from that turn's cache", async () => {
+    const { fed, conversation, after } = await idleAfter([{ kind: "cache-kept", forMs: HOUR }, contextOf(250_000)])
+    expect(await after(30 * 60_000)).toBe(0)
+    expect(await conversation.deliver(person("one more thing"))).toEqual({ kind: "started" })
+    for (const event of [{ kind: "turn-started" }, { kind: "cache-kept", forMs: HOUR }, contextOf(260_000), { kind: "turn-ended" }] as const) fed.feed(event)
+    await until(() => conversation.settled())
+    await settle()
+    expect(await after(30 * 60_000)).toBe(0)
+    expect(await after(28 * 60_000)).toBe(1)
+  })
+
+  test("a conversation that is still busy when the time comes is not compacted", async () => {
+    const { fed, conversation, after } = await idleAfter([{ kind: "cache-kept", forMs: HOUR }, contextOf(250_000)])
+    expect(await conversation.deliver(person("keep going"))).toEqual({ kind: "started" })
+    fed.feed({ kind: "turn-started" })
+    expect(await after(HOUR)).toBe(0)
   })
 })
 

@@ -224,6 +224,14 @@ const LOCAL_ECHO = /^\s*<(command-name|local-command-stdout|local-command-stderr
 
 const contextOf = (usage: Fields): number => (countOf(usage.input_tokens) ?? 0) + (countOf(usage.cache_creation_input_tokens) ?? 0) + (countOf(usage.cache_read_input_tokens) ?? 0)
 
+const CACHE_KEPT_MS: readonly (readonly [string, number])[] = [["ephemeral_1h_input_tokens", 60 * 60_000], ["ephemeral_5m_input_tokens", 5 * 60_000]]
+
+const cacheKept = (usage: Fields): readonly ProgramEvent[] => {
+  if (usage.cache_creation === undefined) return []
+  const made = fieldsOf(usage.cache_creation)
+  return [{ kind: "cache-kept", forMs: CACHE_KEPT_MS.find(([field]) => (countOf(made[field]) ?? 0) > 0)?.[1] ?? null }]
+}
+
 const resetOf = (seconds: number | null): At | null => (seconds === null || Math.abs(seconds) > LATEST_EPOCH_SECONDS ? null : stampOf(seconds * 1000))
 
 const windowOf = (said: unknown): WindowName => {
@@ -446,7 +454,7 @@ export const following = (spent: SpentSigns): Follow => {
       if (message !== null) streamed.add(message)
       parts.clear()
       writing.clear()
-      return []
+      return cacheKept(fieldsOf(started.usage))
     }
     if (index === null) return []
     if (event.type === "content_block_start") return started(index, fieldsOf(event.content_block))

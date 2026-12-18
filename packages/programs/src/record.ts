@@ -193,6 +193,10 @@ export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
     const fits = exactly(value, ["kind", "inputTokens", "outputTokens"]) !== null && isCount(value.inputTokens) && isCount(value.outputTokens)
     return fits ? { kind: "usage", inputTokens: value.inputTokens as number, outputTokens: value.outputTokens as number } : null
   }
+  if (value.kind === "cache-kept") {
+    const fields = exactly(value, ["kind", "forMs"])
+    return fields === null || (fields.forMs !== null && !isCount(fields.forMs)) ? null : { kind: "cache-kept", forMs: fields.forMs as number | null }
+  }
   if (value.kind === "facts") {
     const facts = exactly(value, ["kind", "facts"]) === null ? null : decodeFacts(value.facts)
     return facts === null ? null : { kind: "facts", facts }

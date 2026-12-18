@@ -323,6 +323,21 @@ describe("Claude Code's stream, read along one run", () => {
     expect(follow(RESULT)).toEqual(translate(RESULT))
     expect(follow(TEXT)).toEqual(translate(TEXT))
   })
+
+  test("each request says how long its prompt cache is kept: an hour, five minutes, or unknown when it wrote nothing to the cache, and a sub-agent's request says nothing", () => {
+    const follow = following(NO_SIGNS)
+    const request = (made: object, parent: string | null = null): string => streamed({ type: "message_start", message: { id: "msg_cached", role: "assistant", content: [], usage: { input_tokens: 3, cache_read_input_tokens: 250_000, cache_creation_input_tokens: 900, cache_creation: made } } }, parent)
+    expect([
+      request({ ephemeral_1h_input_tokens: 900, ephemeral_5m_input_tokens: 0 }),
+      request({ ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 900 }),
+      request({ ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 0 }),
+      request({ ephemeral_1h_input_tokens: 900, ephemeral_5m_input_tokens: 0 }, "toolu_parent"),
+    ].flatMap(follow)).toEqual([
+      { kind: "cache-kept", forMs: 3_600_000 },
+      { kind: "cache-kept", forMs: 300_000 },
+      { kind: "cache-kept", forMs: null },
+    ])
+  })
 })
 
 describe("the frames written to Claude Code", () => {
