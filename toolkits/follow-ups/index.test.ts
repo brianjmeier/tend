@@ -178,6 +178,12 @@ const MERGED = { state: "MERGED", mergedAt: "2026-01-05T09:00:00Z", mergedBy: { 
 
 const DAY_MS = 24 * 60 * 60_000
 
+const aDayAfterMerge = (g: Garden): void => g.clock.stepWall(Date.parse(MERGED.mergedAt) + DAY_MS - g.clock.now())
+
+const QUIET_MERGE = { ...MERGED, reviews: startOf([{ id: "R1", author: ana, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: head(1, 1) } }]) }
+
+const LATE = "<!-- review:follow-up head=abc1234 -->\nThe lock should be renamed before the next release."
+
 describe("follow-ups, carried by the Fixers of a garden", () => {
   test("the words a person wrote in an approval are a source: one look starts one Reader, which is shown them quoted from GitHub with the pull request's ticket and asked for tickets", async () => {
     const { look, written, shownBoard } = await planted(factsOf({}))
@@ -525,6 +531,31 @@ describe("the life of a follow-up", () => {
     await look()
     await look()
     expect([readers().length, named("TicketFile").length, replies().length, asks().length]).toEqual([1, 2, 1, 2])
+  })
+})
+
+describe("what is left on a pull request after it merged", () => {
+  const leftLate = async (late: (g: Garden) => void) => {
+    const planted_ = await planted(factsOf(QUIET_MERGE), 40)
+    const { g, fixer, look, drained, serve } = planted_
+    await look()
+    expect((await g.tendOf(fixer).call("pr.leave", { owner: "o", repo: "r", number: 1, why: "It landed." })).kind).toBe("done")
+    await drained()
+    late(g)
+    serve(factsOf({ ...QUIET_MERGE, comments: { nodes: [commentBy("C9", "ana", LATE)] } }), 300)
+    await look()
+    await look()
+    return planted_
+  }
+
+  test("a comment someone leaves within a day of the merge, after its Fixer left it, is read as a source like one left before", async () => {
+    const { readers, shownBoard } = await leftLate(() => undefined)
+    expect([await shownBoard(), readers().length]).toEqual([[["Waiting for words", `comment:C9 on ${LINK}`, null]], 1])
+  })
+
+  test("a day after the merge, the pull request is forgotten and what is left on it later is never read", async () => {
+    const { readers, shownBoard, kept } = await leftLate(aDayAfterMerge)
+    expect([await shownBoard(), readers().length, await kept()]).toEqual([[], 0, []])
   })
 })
 

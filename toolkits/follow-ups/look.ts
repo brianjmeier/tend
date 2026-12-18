@@ -5,12 +5,24 @@ import { client } from "../github/client"
 import { alive, callerOf } from "../pr/tender"
 import { fresh, SETTLED } from "../pr/reads"
 import { ticketsOfPull } from "../tickets/word"
-import { allDone, allFollows, changed, failedWith, followOf, followsIn, overCap, placedOf, placeOf, pull, unreadable, withSource, withTicket, writtenOf, type Follow, type Placed, type Changed, type Pull, type Source, type Ticket } from "./kept"
+import { allDone, allFollows, readsOn, changed, failedWith, followOf, followsIn, overCap, placedOf, placeOf, pull, unreadable, withSource, withTicket, writtenOf, type Follow, type Placed, type Changed, type Pull, type Source, type Ticket } from "./kept"
 import { toRead, type Read } from "./reading"
 
 export const LOOK_MS = 5 * 60_000
 
 const ASK_WITHIN_MS = 7 * 24 * 60 * 60_000
+
+const READ_AFTER_MERGE_MS = 24 * 60 * 60_000
+
+const readsUntilOf = (facts: PrFacts): number | null => {
+  const merged = facts.state === "merged" && facts.endedAt !== null ? Date.parse(facts.endedAt) : Number.NaN
+  return Number.isNaN(merged) ? null : merged + READ_AFTER_MERGE_MS
+}
+
+const stillReads = (tend: Tend, facts: PrFacts): boolean => {
+  const until = readsUntilOf(facts)
+  return until !== null && tend.world.clock.now() < until
+}
 
 export const NO_TICKET = "its pull request names no Linear ticket in its branch, title or description, so nothing is filed until it does"
 
@@ -59,12 +71,14 @@ const recorded = async (tend: Tend, held: Pull, facts: PrFacts): Promise<Outcome
   const own = ownBodies(facts)
   const markedSources = namedIn(own, SOURCES_MARKER)
   const garden = tend.caller.garden
+  const readsUntil = readsUntilOf(facts)
+  const reads = stillReads(tend, facts)
   const done = await changed(tend, held.link, (now) => {
-    const was: Follow = now ?? { pull: held, garden, state: facts.state, sources: [], handled: [], filed: [...namedIn(own, MARKER)], waits: null, mover: null }
+    const was: Follow = now ?? { pull: held, garden, state: facts.state, sources: [], handled: [], filed: [...namedIn(own, MARKER)], waits: null, mover: null, readsUntil }
     const added = named.filter((source) => !was.handled.includes(source) && !was.sources.some((one) => one.source === source) && !markedSources.has(source))
-    if (now === null && added.length === 0) return "same"
-    if (now !== null && added.length === 0 && now.garden === garden && now.state === facts.state && now.waits === null) return "same"
-    return { ...was, garden, state: facts.state, waits: null, sources: [...was.sources, ...added.map((source): Source => ({ source, stage: { kind: "words" }, waits: null }))] }
+    if (now === null && added.length === 0 && !reads) return "same"
+    if (now !== null && added.length === 0 && now.garden === garden && now.state === facts.state && now.waits === null && now.readsUntil === readsUntil) return "same"
+    return { ...was, garden, state: facts.state, waits: null, readsUntil, sources: [...was.sources, ...added.map((source): Source => ({ source, stage: { kind: "words" }, waits: null }))] }
   })
   return kept(done, SETTLED)
 }
@@ -335,18 +349,22 @@ const untended = async (tend: Tend, held: Pull): Promise<boolean> => {
   return read.kind === "value" && read.value === null
 }
 
-const forgotten = async (tend: Tend, held: Pull): Promise<Outcome> => {
+type Forgets = "now" | "afterReading"
+
+const forgettable = (tend: Tend, one: Follow, forgets: Forgets): boolean => allDone(one) && (forgets === "now" || !readsOn(one, tend.world.clock.now()))
+
+const forgotten = async (tend: Tend, held: Pull, forgets: Forgets): Promise<Outcome> => {
   const now = await followOf(tend, held.link)
-  if (now === null || !allDone(now) || !(await untended(tend, held))) return SETTLED
-  return kept(await changed(tend, held.link, (was) => (was !== null && allDone(was) ? null : "same")), SETTLED)
+  if (now === null || !forgettable(tend, now, forgets) || !(await untended(tend, held))) return SETTLED
+  return kept(await changed(tend, held.link, (was) => (was !== null && forgettable(tend, was, forgets) ? null : "same")), SETTLED)
 }
 
 const movedUntended = async (tend: Tend, held: Pull, run: Run, reads: Reads): Promise<Outcome> => {
   const facts = await read(tend, held, reads)
   if (facts.kind === "failed") return facts.outcome
-  const outcome = await seen(tend, held, facts.facts)
+  const outcome = stillReads(tend, facts.facts) ? await recorded(tend, held, facts.facts) : await seen(tend, held, facts.facts)
   const moved = outcome.kind === "settled" ? await stepped(tend, held, facts.facts, run) : outcome
-  return moved.kind === "settled" ? forgotten(tend, held) : moved
+  return moved.kind === "settled" ? forgotten(tend, held, run === LOOKING ? "afterReading" : "now") : moved
 }
 
 const askerGone = (tend: Tend, ticket: Ticket): boolean => ticket.answered.kind === "asked" && !alive(tend, ticket.answered.by)
@@ -373,7 +391,7 @@ export const finishedUntended = async (tend: Tend, ended: string): Promise<void>
   const until = tend.world.clock.now() + ENDED_WITHIN_MS
   const ending: Run = { inTime: () => tend.world.clock.now() < until, whenHeld: failedWith(ANOTHER_MOVE) }
   for (const one of await followsIn(tend, tend.caller.garden)) {
-    const outcome = !ending.inTime() ? failedWith(RAN_OUT) : !(await untended(tend, one.pull)) ? SETTLED : owesWork(tend, one) ? await movedUntended(tend, one.pull, ending, new Map()) : await forgotten(tend, one.pull)
+    const outcome = !ending.inTime() ? failedWith(RAN_OUT) : !(await untended(tend, one.pull)) ? SETTLED : owesWork(tend, one) ? await movedUntended(tend, one.pull, ending, new Map()) : await forgotten(tend, one.pull, "now")
     if (outcome.kind === "failed") await changed(tend, one.pull.link, (now) => (now === null ? "same" : { ...now, waits: waitsForAFixer(outcome.refusal.why) }))
   }
 }
@@ -407,6 +425,6 @@ export const askedFor = async (tend: Tend, ticket: string): Promise<Asked> => {
 
 export const answered = async (tend: Tend, asked: AskedOne, answer: "started" | "later"): Promise<boolean> => {
   if (!(await ticketAs(tend, asked.follow.pull.link, asked.placed, (ticket) => (askedHere(tend.caller.garden, ticket) ? { ...ticket, answered: { kind: answer } } : ticket)))) return false
-  await forgotten(tend, asked.follow.pull)
+  await forgotten(tend, asked.follow.pull, "now")
   return true
 }
