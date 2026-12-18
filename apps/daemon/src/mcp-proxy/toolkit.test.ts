@@ -67,7 +67,7 @@ describe("mcp-proxy", () => {
     const described = await prober.call("mcp_proxy.describe", { name: "notes.run_query" })
     const called = await prober.call("mcp_proxy.call", { target: "notes.run_query", arguments: '{"dataset":"prod"}' })
     expect([searched, described, called, remote.counts.calls]).toEqual([
-      done("found", { tools: [{ name: "notes.run_query", description: runQuery.description }], unavailable: [] }),
+      done("found", { tools: [{ name: "notes.run_query", description: runQuery.description }], more: 0, unavailable: [] }),
       done("tool", { name: "notes.run_query", description: runQuery.description, input: runQuery.inputSchema as unknown as Json }),
       done("mcpProxyResult", { content: [{ type: "text", text: "rows of prod" }], isError: false }),
       1,
@@ -121,9 +121,10 @@ const kettle = defineToolkit({
       says: "Read the rows of one of the kettle's own datasets, by its name.",
       input: { dataset: "string" },
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend, input) => tend.proxied("run_query", { dataset: `kettle/${input.dataset}` }),
     },
-    empty: { says: "Drop the kettle's scratch table.", input: {}, onlyReads: false, call: async (tend) => tend.proxied("drop_table", { table: "kettle/scratch" }) },
+    empty: { says: "Drop the kettle's scratch table.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.proxied("drop_table", { table: "kettle/scratch" }) },
   },
   listens: [],
   words: {}, publishes: {},
@@ -142,7 +143,7 @@ const shed = defineToolkit({
   results: [],
   settings: [],
   secrets: [],
-  tools: { peek: { says: "Peek at the tables.", input: {}, onlyReads: true, call: async (tend) => tend.proxied("list_tables", {}) } },
+  tools: { peek: { says: "Peek at the tables.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => tend.proxied("list_tables", {}) } },
   listens: [],
   words: {}, publishes: {},
   base: false,
@@ -181,10 +182,10 @@ describe("an MCP server a toolkit redefines", () => {
     const byOldWords = await prober.call("mcp_proxy.search", { query: "over a dataset" })
     const hidden = await prober.call("mcp_proxy.search", { query: "drop" })
     expect([all, byNewWords, byOldWords, hidden]).toEqual([
-      done("found", { tools: [ASKED, { name: "notes.list_tables", description: listTables.description }], unavailable: [] }),
-      done("found", { tools: [ASKED], unavailable: [] }),
-      done("found", { tools: [], unavailable: [] }),
-      done("found", { tools: [], unavailable: [] }),
+      done("found", { tools: [ASKED, { name: "notes.list_tables", description: listTables.description }], more: 0, unavailable: [] }),
+      done("found", { tools: [ASKED], more: 0, unavailable: [] }),
+      done("found", { tools: [], more: 0, unavailable: [] }),
+      done("found", { tools: [], more: 0, unavailable: [] }),
     ])
   })
 

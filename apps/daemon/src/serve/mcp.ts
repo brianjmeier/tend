@@ -1,4 +1,5 @@
-import { isRecord, MCP_PROXY_RESULT, type Answer, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { closest, isRecord, MCP_PROXY_RESULT, type Answer, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { refused } from "../../../../packages/tend/src/answers"
 import type { Listed } from "../registry/index"
 
 export type McpDoor = {
@@ -40,8 +41,7 @@ const called = async (door: McpDoor, tendy: TendyId, id: Json, params: unknown, 
   const tools = await door.list(tendy)
   const found = tools.find((one) => one.mcp === params.name)
   if (found === undefined) {
-    const answer: Answer = { kind: "refused", refusal: { kind: { kind: "unknown", closest: tools.map((one) => one.mcp) }, why: `${params.name} is not one of your tools` } }
-    return answered(id, toolResult(answer))
+    return answered(id, toolResult(refused({ kind: "unknown", closest: closest(params.name, tools.map((one) => one.mcp)) }, `${params.name} is not one of your tools`)))
   }
   return answered(id, toolResult(await door.call(tendy, found, input, signal)))
 }

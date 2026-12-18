@@ -58,6 +58,7 @@ const configuredHolding = (code: Registry, carried: Carried, servers: readonly M
     holds: (entry) => exposed(held.holds(entry)),
     starting: (role, under) => exposed(held.starting(role, under)),
     everyRoleReads: (call) => !internal.has(call) && held.everyRoleReads(call),
+    calledBy: held.calledBy,
   }
 }
 
@@ -75,6 +76,7 @@ export const holdingWithServers = (registry: () => Registry, carried: Carried, c
     holds: (entry) => current().holds(entry),
     starting: (role, under) => current().starting(role, under),
     everyRoleReads: (call) => current().everyRoleReads(call),
+    calledBy: (call) => current().calledBy(call),
   }
 }
 

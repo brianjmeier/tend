@@ -110,8 +110,6 @@ const forget = async (tend: Tend, id: string): Promise<Answer> => {
 
 const READ_HERE = "memory.readHere"
 
-const READ_HERE_BY_TEND = `${READ_HERE} is run by memory.recall and memory.snapshot, in Tend's hand, on each machine that keeps memories: call those`
-
 type Work =
   | { readonly kind: "worktree"; readonly remote: string; readonly branch: string; readonly paths: readonly string[]; readonly cut: boolean }
   | { readonly kind: "none" }
@@ -186,7 +184,6 @@ const PARTS = ["memories", "snapshot"] as const
 type Part = (typeof PARTS)[number]
 
 const readHere = async (tend: Tend, part: Part, tendies: readonly string[]): Promise<Answer> => {
-  if (tend.caller.kind !== "toolkit") return refused("denied", READ_HERE_BY_TEND)
   if (part === "snapshot") return doneAll({ working: (await workingHere(tend, tendies)).map((one): Json => ({ tendy: one.tendy, work: workJson(one.work) })) })
   const here = await keptHere(tend)
   return doneAll({ memories: here.gardens.flatMap((garden) => garden.memories.map(memoryJson)), rose: here.rose.map((one): Json => ({ ...one })) })
@@ -387,30 +384,35 @@ export default defineToolkit({
       says: `Keeps a memory in your own garden, for whoever works near it later: a decision and its why, a lesson, a trap, what was tried. about is one line of at most ${ABOUT_AT_MOST} characters; words at most ${WORDS_AT_MOST}; paths the repository paths it is about (at most ${PATHS_AT_MOST}), or []. Those nearest your garden read it first. When you end, your garden's memories rise into the garden you stand in. A garden keeps its newest ${KEPT_AT_MOST}. Keep what is not in the code or its history; what is, the next reader finds there.`,
       input: { about: "string", words: "string", paths: { type: "array", items: "string" } },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => keep(tend, input.about, input.words, input.paths),
     },
     recall: {
       says: `Before you start on something, read what was kept about it: a decision, a trap, what was tried. Reads the memories kept in every garden, nearest yours first: your own garden, then the garden you stand in and your own Tendies' gardens, then those beside you, and so on; Home's reaches every garden. The nearest ${IN_FULL} come whole; the next ${LISTED_AT_MOST} as their about line, with their id; beyond counts the rest; byGarden counts every memory that matches by the garden it is read as, nearest first. about narrows to the memories that say every word of it ("" for all); touching narrows to those about any of these paths or the folders around them ([] for all). A machine that did not answer is listed as unread.`,
       input: { about: "string", touching: { type: "array", items: "string" } },
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend, input) => recall(tend, input.about, input.touching),
     },
     snapshot: {
       says: "Who works on what now, nearest your garden first: each Tendy's role, the garden it stands in, its state, and, read from its worktree now, where its worktree pushes, its branch and the paths it changed since the default branch. Nobody writes it, so it is never stale.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => snapshot(tend),
     },
     forget: {
       says: "Forgets a memory you kept, by the id memory.keep or memory.recall answered. The person forgets any.",
       input: { id: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => forget(tend, input.id),
     },
     readHere: {
-      says: "Answers, on the machine it runs on, the memories it keeps or what the Tendies named that it hosts work on. memory.recall and memory.snapshot run it in Tend's hand; a Tendy calls those instead, and is refused this.",
+      says: "Answers, on the machine it runs on, the memories it keeps or what the Tendies named that it hosts work on. memory.recall and memory.snapshot run it in Tend's hand.",
       input: { part: { type: "string", enum: PARTS }, tendies: { type: "array", items: "string" } },
       onlyReads: true,
+      calledBy: "toolkits",
       call: async (tend, input) => readHere(tend, input.part, input.tendies),
     },
   },

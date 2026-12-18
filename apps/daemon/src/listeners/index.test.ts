@@ -64,7 +64,7 @@ const guarding = (supervisors: readonly Supervisor[]): Toolkit =>
     needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
-    tools: { rules: { says: "What the guard rules on.", input: {}, onlyReads: true, call: async () => done("rules", "counting") } },
+    tools: { rules: { says: "What the guard rules on.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("rules", "counting") } },
     listens: [],
     words: {}, publishes: {},
     base: false,
@@ -97,7 +97,7 @@ const tally = (version: string, t: Tally, listener: string): Toolkit =>
     needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
-    tools: { count: { says: "The count so far.", input: {}, onlyReads: true, call: async (tend) => done("count", (await tend.store.get("n")) ?? 0) } },
+    tools: { count: { says: "The count so far.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("count", (await tend.store.get("n")) ?? 0) } },
     listens: [
       {
         id: listener,
@@ -1572,7 +1572,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
   })
 
   test("a call queued on anything but Safety, as a delivery, is an ordinary answer and the listener's run has worked", async () => {
-    const post = defineToolkit({ id: "post", name: "Post", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { send: { says: "Send a note.", input: {}, onlyReads: true, call: async () => queued("Moss to wake", "delivery") } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
+    const post = defineToolkit({ id: "post", name: "Post", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { send: { says: "Send a note.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => queued("Moss to wake", "delivery") } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
     const w = watched()
     const outcomes: string[] = []
     w.then = async (tend) => {
@@ -1591,7 +1591,7 @@ const bell = defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
-  tools: { ring: { says: "Rings the bell.", input: {}, onlyReads: false, call: async () => done("rung", true) } },
+  tools: { ring: { says: "Rings the bell.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("rung", true) } },
   listens: [],
   words: {}, publishes: {},
   base: false,

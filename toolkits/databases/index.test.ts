@@ -1565,6 +1565,7 @@ describe("where a database is kept", () => {
           says: "Keeps a lease as an older Tend kept it.",
           input: { needs: "string" },
           onlyReads: false,
+          calledBy: "anyone",
           call: async (tend, input) => {
             const tendy = idOf(tend)
             const kept: Json = { [tendy]: { tendy, needs: input.needs, wanted: "older", built: { digest: "older", needs: input.needs, seeded: null, login: firstToken }, block: 7, workdir: chosen(tendy), envFile: null, usedAt: 0, kept: false, state: { kind: "stopped", unusedFor: 7_200_000 } } }
@@ -2442,6 +2443,7 @@ const olderWrote = async (shape: (tendy: string) => Json) => {
         says: "Keeps a lease as another Tend kept it.",
         input: { needs: "string" },
         onlyReads: false,
+        calledBy: "anyone",
         call: async (tend) => {
           const tendy = idOf(tend)
           await tend.store.update("leases", () => ({ [tendy]: shape(tendy) }))

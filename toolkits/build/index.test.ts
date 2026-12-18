@@ -27,18 +27,20 @@ const SEAM = defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    go: { says: "Assigns work through build.", input: { key: "string", role: "string", work: { type: "schema", schema: {} }, then: { type: "schema", schema: {} } }, onlyReads: false, call: async (tend, input) => tend.call("build.assign", input as unknown as Json) },
-    give: { says: "Gives a Tendy more work by letter.", input: { to: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.assign(input.to as TendyId, input.words) },
+    go: { says: "Assigns work through build.", input: { key: "string", role: "string", work: { type: "schema", schema: {} }, then: { type: "schema", schema: {} } }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.call("build.assign", input as unknown as Json) },
+    give: { says: "Gives a Tendy more work by letter.", input: { to: "string", words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.assign(input.to as TendyId, input.words) },
     external: {
       says: "Returns a custom address.",
       input: { key: "string", round: "number", result: { type: "schema", schema: {} } },
       onlyReads: false,
+      calledBy: "anyone",
       call: async () => done("url", "https://example.test/notes"),
     },
     receive: {
       says: "Receives a result.",
       input: { key: "string", round: "number", result: { type: "schema", schema: {} } },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         if (refusing.now) return refused("invalid", "the seam is not ready")
         if (findingFirst.now) {
@@ -521,7 +523,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
   })
 
   test("a receipt kept by a version before receipts were marked released reads as released: the same hand-in answers what it answered and receives nothing again", async () => {
-    const older = { ...build, tools: { ...build.tools, older: { says: "Keeps work as an older version did.", input: { key: "string" }, onlyReads: false, call: async (tend: Tend, input: { readonly key: string }) => {
+    const older = { ...build, tools: { ...build.tools, older: { says: "Keeps work as an older version did.", input: { key: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend: Tend, input: { readonly key: string }) => {
       const { release: _release, ...was } = (await tend.store.get(`work/${input.key}`)) as { readonly [field: string]: Json }
       await tend.store.put(`work/${input.key}`, was as Json)
       return done("kept", Object.keys(was).includes("release"))

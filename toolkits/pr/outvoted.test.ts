@@ -341,7 +341,7 @@ const judging = (rule: (call: GatedCall) => Promise<Ruling>, on: readonly string
     needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
-    tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => done("rules", "merges and dismissals") } },
+    tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("rules", "merges and dismissals") } },
     listens: [],
     words: {},
     publishes: {},

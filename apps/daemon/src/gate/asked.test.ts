@@ -26,8 +26,8 @@ const SHELF = defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    put: { says: "Puts one item on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => doneAll({ put: input.item }) },
-    take: { says: "Takes one item off the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => doneAll({ taken: input.item }) },
+    put: { says: "Puts one item on the shelf.", input: { item: "string" }, onlyReads: false, calledBy: "anyone", call: async (_tend, input) => doneAll({ put: input.item }) },
+    take: { says: "Takes one item off the shelf.", input: { item: "string" }, onlyReads: false, calledBy: "anyone", call: async (_tend, input) => doneAll({ taken: input.item }) },
   },
   listens: [],
   words: {}, publishes: {},

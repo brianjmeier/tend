@@ -5,7 +5,7 @@ import { carriedByOf } from "./derived"
 import { callName, toolkitOf, toolOf, type CallName, type ToolkitId, type ToolName } from "./ids"
 import { getTendy, type Gated, type Roster, type RosterEntry } from "./ports"
 import type { Role } from "./role"
-import type { Tool } from "./tool"
+import type { CalledBy, Tool } from "./tool"
 import type { Toolkit } from "./toolkit"
 
 export type HeldTool = { readonly call: CallName; readonly tool: Tool | null }
@@ -22,6 +22,7 @@ export type Holding = {
   holds(entry: RosterEntry): Held
   starting(role: RoleId, under: RosterEntry | null): Held
   everyRoleReads(call: CallName): boolean
+  calledBy(call: CallName): CalledBy | null
 }
 
 export type Code = {
@@ -41,7 +42,7 @@ export const resultOwedRefusal = (calls: readonly CallName[], within: ToolkitId 
 
 export const NOTHING_HELD: Held = { toolkits: [], why: [], tools: [], listens: [], skills: [] }
 
-const toolsOf = (toolkit: Toolkit): readonly HeldTool[] => Object.keys(toolkit.tools).map((name) => ({ call: callName(toolkit.id, name as ToolName), tool: toolkit.tools[name]! }))
+export const toolsOf = (toolkit: Toolkit): readonly HeldTool[] => Object.entries(toolkit.tools).flatMap(([name, tool]) => (tool.calledBy === "anyone" ? [{ call: callName(toolkit.id, name as ToolName), tool }] : []))
 
 type Toolkits = Pick<Code, "toolkit">
 
@@ -110,7 +111,7 @@ export const carriedRefusal = (roles: readonly Role[], toolkits: readonly Toolki
   return carriedByOf(toolkit) === "gardenHead" ? `${toolkit.name} is carried only by the head of a garden, as its declaration says, so a garden does not add it to ${pair.role}` : null
 }
 
-export const carriable = (toolkit: Toolkit): boolean => !toolkit.base && carriedByOf(toolkit) === "anyRole" && (Object.keys(toolkit.tools).length > 0 || toolkit.listens.length > 0)
+export const carriable = (toolkit: Toolkit): boolean => !toolkit.base && carriedByOf(toolkit) === "anyRole" && (toolsOf(toolkit).length > 0 || toolkit.listens.length > 0)
 
 export type KeptCarry = Carried & { readonly at: TendyId }
 
@@ -140,6 +141,7 @@ export const holding = (code: () => Code, carried: (entry: RosterEntry) => reado
     const now = code()
     return now.toolkit(toolkitOf(call))?.base === true && toolOfCall(now, call)?.onlyReads === true
   },
+  calledBy: (call) => toolOfCall(code(), call)?.calledBy ?? null,
 })
 
 const ownCallWords = (gated: Exclude<Gated, { readonly kind: "tool" }>): string => (gated.kind === "command" ? `the command \`${gated.line}\`` : `its ${gated.tool}`)

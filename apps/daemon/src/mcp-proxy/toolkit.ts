@@ -2,7 +2,7 @@ import { MCP_PROXY_RESULT, type Answer, type Json } from "../../../../packages/p
 import { refused } from "../../../../packages/tend/src/answers"
 import { defineToolkit, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import { thrownWords } from "../../../../packages/world/src/index"
-import { noToolWords, proxiedAnswer, type McpProxy } from "./index"
+import { MCP_PROXY_SEARCH_AT_MOST, noToolWords, proxiedAnswer, type McpProxy } from "./index"
 import type { Route } from "./redefined"
 
 const parsedArguments = (text: string): { readonly kind: "read"; readonly value: Json } | { readonly kind: "unread"; readonly why: string } => {
@@ -31,21 +31,24 @@ export const mcpProxyToolkit = (proxying: Pick<McpProxy, "search" | "describe" |
     secrets: [],
     tools: {
       search: {
-        says: "Search the MCP servers Tend signs in to on this machine for their tools, by words in a tool's name or description; every word must match, and an empty query lists them all, at most 50. Each is named <server>.<tool>: read its input with mcp_proxy.describe, then call it with mcp_proxy.call. A server that cannot answer is listed under unavailable, with why.",
+        says: `Search the MCP servers Tend signs in to on this machine for their tools, by words in a tool's name or description; every word must match, and an empty query lists them all. At most ${MCP_PROXY_SEARCH_AT_MOST} are answered, and more counts the matches left out: add words to narrow them. Each is named <server>.<tool>: read its input with mcp_proxy.describe, then call it with mcp_proxy.call. A server that cannot answer is listed under unavailable, with why.`,
         input: { query: "string" },
         onlyReads: true,
+        calledBy: "anyone",
         call: async (_tend, input) => proxiedAnswer(await proxying.search(input.query), "found"),
       },
       describe: {
         says: "Describe one tool found with mcp_proxy.search, by its <server>.<tool> name: what it does and the input it takes.",
         input: { name: "string" },
         onlyReads: true,
+        calledBy: "anyone",
         call: async (_tend, input) => proxiedAnswer(await proxying.describe(input.name), "tool"),
       },
       call: {
         says: "Call one tool of an MCP server Tend signs in to, by its <server>.<tool> name as target, with its arguments as a JSON object written out as text. The server's answer comes back as it gave it.",
         input: { target: "string", arguments: "string" },
         onlyReads: false,
+        calledBy: "anyone",
         call: async (tend, input) => {
           const read = parsedArguments(input.arguments)
           if (read.kind === "unread") return refused("invalid", `the arguments of ${input.target} are a JSON object written out as text, and these do not read: ${read.why}`)

@@ -62,6 +62,7 @@ const errands = (reads: boolean) =>
         says: "Waits for a sender's reply in a thread after a cursor before an action.",
         input: { action: "string", thread: "string", sender: "string", after: "string", followUpInMs: "number" },
         onlyReads: false,
+        calledBy: "anyone",
         call: async (tend, input) => {
           const owner = callerOf(tend)
           if (owner === null) return refused("denied", "a Tendy waits")
@@ -74,6 +75,7 @@ const errands = (reads: boolean) =>
         says: "Waits for another Tendy's next result before an action.",
         input: { action: "string", tendy: "string" },
         onlyReads: false,
+        calledBy: "anyone",
         call: async (tend, input) => {
           const owner = callerOf(tend)
           if (owner === null) return refused("denied", "a Tendy waits")
@@ -84,7 +86,7 @@ const errands = (reads: boolean) =>
           return kept.kind === "written" ? done("waits", input.action) : refused("unreachable", "not kept")
         },
       },
-      waits: { says: "What each errand waits for, as the board shows it.", input: {}, onlyReads: true, call: async (tend) => doneAll({ waits: await linesOf(tend) }) },
+      waits: { says: "What each errand waits for, as the board shows it.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => doneAll({ waits: await linesOf(tend) }) },
     },
     listens: [
       {

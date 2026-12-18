@@ -911,7 +911,7 @@ describe("MCP servers through the composed daemon", () => {
     expect(signedOut).toEqual({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: SIGNED_OUT } })
     expect(listed).toEqual(["mcp_proxy_search", "mcp_proxy_describe", "mcp_proxy_call", "notes_list_boards"])
     expect([searched, described, called]).toEqual([
-      { kind: "done", done: { found: { tools: [{ name: "notes.run_query", description: RUN_QUERY.description }], unavailable: [] } } },
+      { kind: "done", done: { found: { tools: [{ name: "notes.run_query", description: RUN_QUERY.description }], more: 0, unavailable: [] } } },
       { kind: "done", done: { tool: { name: "notes.run_query", description: RUN_QUERY.description, input: RUN_QUERY.inputSchema } } },
       { kind: "done", done: { mcpProxyResult: { content: [{ type: "text", text: "rows of prod" }], isError: false } } },
     ])
@@ -929,7 +929,7 @@ describe("MCP servers through the composed daemon", () => {
     const searched = (await rpc(daemon, "tools.call", builder, { call: "mcp_proxy.search", input: { query: "query" } })).body
     await daemon.stop()
     expect(listed.slice(-4)).toEqual(["mcp_proxy_search", "mcp_proxy_describe", "mcp_proxy_call", "notes_list_boards"])
-    expect(searched).toEqual({ kind: "done", done: { found: { tools: [{ name: "notes.run_query", description: RUN_QUERY.description }], unavailable: [] } } })
+    expect(searched).toEqual({ kind: "done", done: { found: { tools: [{ name: "notes.run_query", description: RUN_QUERY.description }], more: 0, unavailable: [] } } })
   })
 
   test("a gated Tendy's MCP call goes through the gate with the Tendy and the tool named, and a refusal stops it before the server", async () => {
@@ -1123,7 +1123,7 @@ describe("a machine's accounts and its own settings are answered by that machine
     const homeFiles = await filesUnder(pair.home.under)
     expect([added, keptSecret, signed]).toEqual([{ kind: "done", done: { written: "mcpProxy.servers" } }, { kind: "done", done: { kept: "chat" } }, { kind: "done", done: { signedIn: "chat" } }])
     expect(onDevbox).toEqual({ kind: "done", done: { mcpProxyResult: { content: [{ type: "text", text: "rows of prod" }], isError: false } } })
-    expect(onHome).toEqual({ kind: "done", done: { found: { tools: [], unavailable: [] } } })
+    expect(onHome).toEqual({ kind: "done", done: { found: { tools: [], more: 0, unavailable: [] } } })
     expect(secretOfRows(rows)).toEqual(["kept"])
     expect([[...(kept.get("devbox")?.keys() ?? [])].sort(), [...(kept.get("home")?.keys() ?? [])]]).toEqual([["mcpProxy:devbox:chat", "mcpProxy:devbox:chat:client"], []])
     expect([kept.get("devbox")?.get("mcpProxy:devbox:chat:client")?.includes(CHAT_SECRET), homeFiles.filter((one) => one.includes(CHAT_SECRET)), remote.counts.registrations]).toEqual([true, [], 0])
@@ -1840,19 +1840,20 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    here: { says: "This machine, its build, and the commit that build was made from.", input: {}, onlyReads: true, call: async (tend) => done("here", { machine: tend.machine, build: tend.build, builtFrom: tend.builtFrom }) },
-    atHome: { says: "The machine keeping Home and its build.", input: {}, onlyReads: true, call: async (tend) => tend.onMachine("local", "facts.here", {}) },
-    runsOn: { says: "What each Tendy on the roster runs on.", input: {}, onlyReads: true, call: async (tend) => done("runsOn", tend.roster().entries.map((entry) => [entry.id, entry.runsOn]) as unknown as Json) },
+    here: { says: "This machine, its build, and the commit that build was made from.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("here", { machine: tend.machine, build: tend.build, builtFrom: tend.builtFrom }) },
+    atHome: { says: "The machine keeping Home and its build.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => tend.onMachine("local", "facts.here", {}) },
+    runsOn: { says: "What each Tendy on the roster runs on.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("runsOn", tend.roster().entries.map((entry) => [entry.id, entry.runsOn]) as unknown as Json) },
     troubles: {
       says: "Health's troubles on this machine.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => {
         const read = tend.troubles()
         return read.kind === "troubles" ? done("groups", read.groups as unknown as Json) : refused("denied", read.why)
       },
     },
-    crash: { says: "Throws once so Health records a trouble.", input: {}, onlyReads: true, call: async () => { throw new Error("the pantry shelf stuck") } },
+    crash: { says: "Throws once so Health records a trouble.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => { throw new Error("the pantry shelf stuck") } },
   },
   listens: [],
   words: {}, publishes: {},
@@ -1944,7 +1945,7 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    fetched: { says: "Asks Tend to fetch this garden's repository.", input: {}, onlyReads: true, call: async (tend) => done("fetched", await tend.fetched()) },
+    fetched: { says: "Asks Tend to fetch this garden's repository.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("fetched", await tend.fetched()) },
   },
   listens: [],
   words: {}, publishes: {},

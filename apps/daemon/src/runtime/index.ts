@@ -40,7 +40,7 @@ import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, noToolWords, notIts
 import { nowAt, sleep, stampOf, TIP, type BuiltFrom, type MachineId, type ReadingAt, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
-import { gate, keptRefusals, refusedSeen, type Check, type KeptRefusal, type GateTurns, type Refusing, type Asking, type Heard, type Safety } from "../gate/index"
+import { gate, keptRefusals, LATE_PASS_MS, refusedSeen, type Check, type KeptRefusal, type GateTurns, type Refusing, type Asking, type Heard, type Safety } from "../gate/index"
 import { outages, type HeldOutage } from "../gate/outage"
 import { REVIEWER_ROLE } from "../../../../packages/view/src/safety-setup"
 import { toolkitsInUse, type Registry } from "../registry/index"
@@ -614,7 +614,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     told: (tendy) => told(tendy),
     refused: (tend) => refusedSeen(judged.refusals(), seenBy(lookup.now(), tend.caller.who)),
     supervises: (toolkit) => (registry().toolkit(toolkit)?.supervises ?? null) !== null,
-    declares: (call) => toolOfCall(registry(), call) !== null,
+    pressable: (call) => toolOfCall(registry(), call)?.calledBy === "anyone",
     calls: (tend, tendy): CallsRead => {
       const entry = getTendy(lookup.now(), tendy)
       if (entry === null || !reaches(lookup.now(), tend.caller.who, tendy)) return { kind: "refused", why: unseenCallsWords(tendy) }
@@ -684,7 +684,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (own.kind === "allowed") return { kind: "allow" }
     if (own.kind === "refused") return { kind: "refuse", reason: own.reason }
     if (own.kind === "cancelled") return { kind: "refuse", reason: `the call was cancelled before the gate decided: ${wordsOf(signal.reason)}` }
-    return { kind: "refuse", reason: `the gate had not decided ${own.check} when it stopped waiting, so the call did not run` }
+    return { kind: "refuse", reason: `the gate had not decided ${own.check} when it stopped waiting, so the call did not run. Safety keeps judging it: make the same call again to wait on that judgment. Once Safety allows it, the same call runs at once for the next ${LATE_PASS_MS / 60_000} minutes, unless the person speaks first` }
   }
 
   const acts: OwnActs = { stopped: life.signal, entry: (tendy) => getTendy(lookup.now(), tendy), folder: options.folderOf, judged: ownJudged }

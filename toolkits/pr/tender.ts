@@ -340,7 +340,6 @@ export const leave = async (tend: Tend, ref: PrRef, why: string): Promise<Wrote>
 }
 
 export const leaveFor = async (tend: Tend, ref: PrRef, why: string, by: string): Promise<Wrote> => {
-  if (tend.caller.kind !== "toolkit") return { kind: "refused", refusing: "denied", why: "only pr's own code leaves a pull request for a Tendy on another machine: call pr.leave" }
   const head = getTendy(tend.roster(), by as TendyId)
   if (head === null) return invalid(`no Tendy ${by} is on the roster`)
   if (!(await known(tend)).some((one) => sameRef(one.tending.pull, ref))) return { kind: "refused", refusing: "gone", why: `${tend.machine} keeps no tender for ${named(ref)}` }

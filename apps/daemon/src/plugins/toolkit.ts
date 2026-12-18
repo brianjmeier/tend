@@ -58,12 +58,14 @@ export const pluginsToolkit = (plugins: Plugins): Toolkit =>
         says: "Looks at a plugin before anything is written: to install, its name and version, where it came from (a git address is read at its newest commit), every file it would place in the person's folder and the ids its plugin.json says it brings, which the install checks against what the placed code defines and takes out again if they differ; to update, what changed at its source, file by file; to remove, which roles and gardens carry its toolkits, which Tendies run on its roles, and every file it deletes. A plugin that would clash with what the folder holds or write outside it, and an update of a copy the person changed by hand, are refused in words.",
         input: { what: WHAT, plugin: PLUGIN },
         onlyReads: false,
+        calledBy: "anyone",
         call: (tend, input) => lookAt(plugins, input.what, input.plugin, tend.signal),
       },
       propose: {
         says: "Puts a plugin up in a region of your board, as plugins.look answers it, with a press only the person can press. Nothing is written until they press it.",
         input: { region: "string", what: WHAT, plugin: PLUGIN },
         onlyReads: false,
+        calledBy: "anyone",
         call: async (tend, input) => {
           const looked = await lookAt(plugins, input.what, input.plugin, tend.signal)
           if (looked.kind !== "done") return looked
@@ -75,6 +77,7 @@ export const pluginsToolkit = (plugins: Plugins): Toolkit =>
         says: "The person's press on a plugin put up with plugins.propose: installs, updates or removes what it showed. An agent proposes; only the person presses.",
         input: { pressing: { type: "string", description: "The press a look answered, written out as JSON." } },
         onlyReads: false,
+        calledBy: "anyone",
         call: async (tend, input) => {
           if (tend.caller.kind !== "person") return refused("denied", ONLY_YOUR_PRESS)
           if (!drawnByPlugins(tend.madeBy)) return refused("denied", ONLY_ITS_OWN_PRESS)

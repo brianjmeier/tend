@@ -11,6 +11,7 @@ export default defineToolkit({
       says: "Starts a Tendy wearing a role, with a brief: inside the caller's own garden, or beside the caller in the garden it stands in.",
       input: { role: "string", brief: "string", place: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const place = parsePlace(input.place)
         if (place === null) return refused("invalid", placeWords(input.place))
@@ -22,12 +23,14 @@ export default defineToolkit({
       says: "Changes the caller's own role to the one named.",
       input: { role: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => tend.takeRole(input.role),
     },
     mail: {
       says: "Mails a Tendy the caller can see, named by its id or name.",
       input: { to: "string", body: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const roster = tend.roster()
         const to = findTendy(roster, input.to)

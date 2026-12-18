@@ -1,10 +1,11 @@
 import type { RoleId } from "../../protocol/src/index"
 import type { Role } from "./role"
 import type { Base, Toolkit } from "./toolkit"
-import { callName, toolkitOf, type ToolName, type CallName, type ToolkitId } from "./ids"
+import { toolkitOf, type CallName, type ToolkitId } from "./ids"
+import { toolsOf } from "./holding"
 
 const callsIn = (toolkits: readonly Toolkit[]): readonly CallName[] =>
-  [...toolkits].sort((a, b) => a.id.localeCompare(b.id)).flatMap((one) => Object.keys(one.tools).map((tool) => callName(one.id, tool as ToolName)))
+  [...toolkits].sort((a, b) => a.id.localeCompare(b.id)).flatMap((one) => toolsOf(one).map((held) => held.call))
 
 const holdsBase = (role: Role, toolkit: Toolkit): boolean => toolkit.base === true || (toolkit.base === "withProgramTools" && role.programTools === "all")
 

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { GARDENER, RoleId, TendyId, ToolkitId, type Answer, type Json, type Refusal } from "../../protocol/src/index"
 import { done } from "./answers"
 import { defineRole, type Role } from "./role"
-import { defineToolkit, type SupervisorDeclaration } from "./toolkit"
+import { defineToolkit, type SupervisorDeclaration, type Toolkit } from "./toolkit"
 import { CallName } from "./ids"
 import { personCaller, tendyCaller, type Admission, type Admit, type Caller, type RosterEntry } from "./ports"
 import type { Tend } from "./tend"
@@ -11,6 +11,7 @@ import { garden, type Garden } from "./testing/index"
 import { fakeRoster } from "./testing/fakes"
 import { localMachine } from "../../world/src/index"
 import { admission, admit, listing, reachTendy } from "./admission"
+import { onlyToolkitsWords } from "./tool"
 
 
 type Verdict = "admitted" | Refusal
@@ -40,9 +41,9 @@ const planted = () => {
     settings: [],
     secrets: [],
     tools: {
-      put: { says: "Puts an item on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => done("put", input.item) },
-      peek: { says: "What is on the shelf.", input: {}, onlyReads: true, call: async () => done("items", []) },
-      count: { says: "How many items the shelf holds.", input: {}, onlyReads: true, call: async () => done("count", 0) },
+      put: { says: "Puts an item on the shelf.", input: { item: "string" }, onlyReads: false, calledBy: "anyone", call: async (_tend, input) => done("put", input.item) },
+      peek: { says: "What is on the shelf.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("items", []) },
+      count: { says: "How many items the shelf holds.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("count", 0) },
     },
     listens: [],
     words: {}, publishes: {},
@@ -69,7 +70,7 @@ const planted = () => {
     needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
-    tools: { seen: { says: "What the watch has seen.", input: {}, onlyReads: true, call: async () => done("seen", []) } },
+    tools: { seen: { says: "What the watch has seen.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("seen", []) } },
     listens: [],
     words: {}, publishes: {},
     base: false,
@@ -183,13 +184,13 @@ describe("admit, beside the fake garden", () => {
     const ledger = toolkitOf(
       "ledger",
       {
-        look: { says: "Reads the ledger.", input: {}, onlyReads: true, call: async () => done("lines", []) },
-        write: { says: "Writes the ledger.", input: {}, onlyReads: false, call: async () => done("written", true) },
+        look: { says: "Reads the ledger.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("lines", []) },
+        write: { says: "Writes the ledger.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("written", true) },
       },
       true,
       null,
     )
-    const notes = toolkitOf("notes", { read: { says: "Reads the notes.", input: {}, onlyReads: true, call: async () => done("notes", []) } }, false, null)
+    const notes = toolkitOf("notes", { read: { says: "Reads the notes.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("notes", []) } }, false, null)
     const hearing: SupervisorDeclaration<unknown> = {
       id: "hear",
       when: async () => true,
@@ -198,7 +199,7 @@ describe("admit, beside the fake garden", () => {
         return { kind: "allow", reason: "heard", words: null }
       },
     }
-    const watch = toolkitOf("watch", { seen: { says: "What the watch has seen.", input: {}, onlyReads: true, call: async () => done("seen", []) } }, false, { covers: "owner", supervisors: [hearing], helpers: [] })
+    const watch = toolkitOf("watch", { seen: { says: "What the watch has seen.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("seen", []) } }, false, { covers: "owner", supervisors: [hearing], helpers: [] })
     const g = garden({ toolkits: [ledger, notes, watch], roles: [role("builder", ["notes.read"])] })
     const port = admission(() => g.roster.roster(), () => g)
     await g.wear("builder").call("notes.read", {})
@@ -269,6 +270,67 @@ describe("listing", () => {
     const listed = listing(tendyOf(builder), g.roster.roster(), g).tools.map((one) => one.call)
     const admitted = [...listed, CallName.spelled("shelf.count")].filter((call) => admit({ caller: builder.caller, within: null, call, input: {} }, g.roster.roster(), g).kind === "admitted")
     expect(admitted).toEqual(listed)
+  })
+})
+
+describe("a tool only toolkits call", () => {
+  const inside = CallName.spelled("vault.inside")
+  const shut: Verdict = { kind: { kind: "denied" }, why: onlyToolkitsWords(inside) }
+  const reaching = (id: string, tools: Toolkit["tools"], made: Made[]): Toolkit =>
+    defineToolkit({
+      id,
+      name: id,
+      needs: "Needs nothing beside it.",
+      settings: [],
+      secrets: [],
+      tools,
+      listens: [],
+      words: {}, publishes: {},
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      results: [],
+      ended: async (tend) => {
+        made.push({ caller: tend.caller, answers: { "vault.inside": await tend.call("vault.inside", {}) } })
+      },
+    })
+  const vaulted = (thieving: boolean) => {
+    const byVault: Made[] = []
+    const byThief: Made[] = []
+    const vault = reaching("vault", {
+      open: { says: "Opens the vault.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => tend.call("vault.inside", {}) },
+      inside: { says: "What the vault holds, read by its own code.", input: {}, onlyReads: true, calledBy: "toolkits", call: async () => done("held", ["gold"]) },
+    }, byVault)
+    const thief = reaching("thief", { pick: { says: "Picks the vault.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => tend.call("vault.inside", {}) } }, byThief)
+    const toolkits = thieving ? [vault, thief] : [vault]
+    const g: Garden = garden({ toolkits, roles: [carrying("keeper", [], toolkits.map((one) => one.id))] })
+    return { g, byVault, byThief, port: admission(() => g.roster.roster(), () => g) }
+  }
+
+  test("is left out of what a role carrying its toolkit is listed, and refused to that Tendy and to the person", async () => {
+    const { g, port } = vaulted(false)
+    const keeper = g.wear("keeper")
+    expect(listing(tendyOf(keeper), g.roster.roster(), g).tools.map((one) => one.call)).toEqual([CallName.spelled("vault.open")])
+    expect([ask(port, keeper.caller, "vault.inside"), ask(port, personCaller(g.home), "vault.inside"), fromGarden(await keeper.call("vault.inside", {}))]).toEqual([shut, shut, shut])
+  })
+
+  test("is admitted to its toolkit's own code, which reads it for a Tendy that calls the tool listed to it", async () => {
+    const { g, port, byVault } = vaulted(false)
+    const keeper = g.wear("keeper")
+    const opened = await keeper.call("vault.open", {})
+    await g.leave(tendyOf(keeper), { kind: "person" })
+    const made = byVault[0]!
+    const own = fromAdmission(port.admit({ caller: made.caller, within: ToolkitId.spelled("vault"), call: inside, input: {} }))
+    expect([made.caller.kind, own, fromGarden(made.answers["vault.inside"]!), opened]).toEqual(["toolkit", "admitted", "admitted", done("held", ["gold"])])
+  })
+
+  test("is refused to another toolkit's code, in its own hand or calling it for a Tendy", async () => {
+    const { g, byThief } = vaulted(true)
+    const keeper = g.wear("keeper")
+    const picked = await keeper.call("thief.pick", {})
+    await g.leave(tendyOf(keeper), { kind: "person" })
+    expect([fromGarden(picked), fromGarden(byThief[0]!.answers["vault.inside"]!)]).toEqual([shut, shut])
   })
 })
 

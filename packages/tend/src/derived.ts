@@ -26,7 +26,7 @@ export const derivedAsking = <N extends ToolProcedureName, A>(name: N, toolkitNa
     const read = inputRead(asked, given, "this tool")
     return read.kind === "decoded" ? port(tend, read.value) : Promise.resolve(read.answer)
   }
-  const derived: ToolDeclaration<ToolInputSchema> = { says: tool.says, input: toolSchemaOf(asked), onlyReads: tool.onlyReads, call }
+  const derived: ToolDeclaration<ToolInputSchema> = { says: tool.says, input: toolSchemaOf(asked), onlyReads: tool.onlyReads, calledBy: "anyone", call }
   const toolkit = defineToolkit({
     id: toolkitIdOf(tool.calls[0]),
     name: toolkitName,

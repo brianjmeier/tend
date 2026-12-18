@@ -56,10 +56,10 @@ const keep = (tend: Tend, about: string, paths: readonly string[]): Promise<Answ
 const abouts = (answer: Answer): readonly Json[] => listOf(answer, "inFull").map((one) => field(one, "about"))
 
 describe("memory, a toolkit every role holds", () => {
-  test("a role that picks none of its tools holds all five", () => {
+  test("a role that picks none of its tools holds the four a Tendy calls", () => {
     const g = planted()
     const lead = g.wear("lead")
-    expect(g.holds(getTendy(g.roster.roster(), idOf(lead))!).tools.map((one) => String(one.call))).toEqual(["memory.keep", "memory.recall", "memory.snapshot", "memory.forget", "memory.readHere"])
+    expect(g.holds(getTendy(g.roster.roster(), idOf(lead))!).tools.map((one) => String(one.call))).toEqual(["memory.keep", "memory.recall", "memory.snapshot", "memory.forget"])
   })
 })
 
@@ -262,7 +262,7 @@ describe("a machine the roster names besides this one", () => {
 
   test("memory.readHere is refused to a Tendy, which reads with memory.recall", async () => {
     const { lead } = await tree()
-    expect(whyOf(await lead.call("memory.readHere", { part: "memories", tendies: [] }))).toBe("denied: memory.readHere is run by memory.recall and memory.snapshot, in Tend's hand, on each machine that keeps memories: call those")
+    expect(whyOf(await lead.call("memory.readHere", { part: "memories", tendies: [] }))).toBe("denied: memory.readHere is called only from toolkits' own code, never directly")
   })
 
   test("is asked what its own Tendies work on, which its git reads there", async () => {

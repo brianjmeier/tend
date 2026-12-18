@@ -6,11 +6,7 @@ import { keyOf, reasonOf, type PrRecord, type Reason } from "./record"
 import type { PrRef, Refused } from "./reads"
 import { named, wrote, type Wrote } from "./send"
 
-const PR = "pr"
-
 const WAITS_HERE = "pr.waitsHere"
-
-const BY_TEND = `${WAITS_HERE} is run by pr.block and pr.trainEdge, in Tend's hand, on each machine linked to this one: call those`
 
 type Kept = { readonly waits: readonly WaitsFor<PrRef>[] }
 
@@ -136,7 +132,6 @@ export const owedIn = async (tend: Tend): Promise<readonly OwedAt[]> => {
 }
 
 const waitsHere = async (tend: Tend, owner: string, repo: string): Promise<Answer> => {
-  if (tend.caller.kind !== "toolkit" || tend.madeBy.kind !== "toolkit" || tend.madeBy.toolkit !== PR) return refused("denied", BY_TEND)
   const pull = { owner, repo, number: 0 }
   const read = await commitWaits(tend, pull, (now) => (now.unreadable.length > 0 ? { kind: "refused", refusing: "invalid", why: `what pr keeps for ${now.unreadable.join(", ")} does not read here` } : unedited(waitsIn(now))))
   return read.kind === "committed" ? doneAll({ waits: read.value as unknown as Json }) : refused(read.refusing, read.why)
@@ -147,6 +142,7 @@ export const farTools = {
     says: "The pull request waits this machine keeps in one repository, read by Tend from another machine before a new wait is written, so a loop across machines is refused like one here.",
     input: { owner: "string", repo: "string" },
     onlyReads: true,
+    calledBy: "toolkits",
     call: async (tend, input) => waitsHere(tend, input.owner, input.repo),
   }),
 }

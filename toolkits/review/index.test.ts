@@ -22,11 +22,12 @@ const SEAM = defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    go: { says: "Assigns a change through review.", input: { key: "string", role: "string", change: { type: "schema", schema: {} }, round: "number", against: "string", then: { type: "schema", schema: {} } }, onlyReads: false, call: async (tend, input) => tend.call("review.assign", input as unknown as Json) },
+    go: { says: "Assigns a change through review.", input: { key: "string", role: "string", change: { type: "schema", schema: {} }, round: "number", against: "string", then: { type: "schema", schema: {} } }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.call("review.assign", input as unknown as Json) },
     receive: {
       says: "Receives a review.",
       input: { key: "string", change: { type: "schema", schema: {} }, round: "number", review: { type: "schema", schema: {} } },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         if (held.gate !== null) await held.gate
         if (refusing.now) return refused("invalid", "the seam is not ready")

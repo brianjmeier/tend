@@ -7,7 +7,7 @@ import type { FetchLike } from "@modelcontextprotocol/client"
 
 import { fakeOAuthMcpServer, NO_SECRET_CARRIED, type FakeOAuthMcpServer, type FakeTool } from "./fake-server"
 import { CallName } from "../../../../packages/tend/src/ids"
-import { fetchOver, MCP_PROXY_CALL, MCP_PROXY_LIST_PAGES_AT_MOST, MCP_PROXY_REDIRECT_URL, mcpProxy, mcpProxyPress } from "./index"
+import { fetchOver, MCP_PROXY_CALL, MCP_PROXY_LIST_PAGES_AT_MOST, MCP_PROXY_REDIRECT_URL, MCP_PROXY_SEARCH_AT_MOST, mcpProxy, mcpProxyPress } from "./index"
 import { redefining } from "./redefined"
 
 const MACHINE = "mac"
@@ -126,11 +126,19 @@ test("a revoked refresh token marks the server signed out, and its calls say whe
   expect(JSON.parse(secrets.kept.get("mcpProxy:mac:notes")!).tokens).toBeNull()
 })
 
+test("a search with more matches than it answers says how many it left out", async () => {
+  const many: readonly FakeTool[] = Array.from({ length: MCP_PROXY_SEARCH_AT_MOST + 3 }, (_, at) => ({ ...listBoards, name: `list_${at}` }))
+  const { proxying, signIn } = world(many)
+  await signIn()
+  const found = answered(await proxying.search("list"))
+  expect([found.tools.length, found.more]).toEqual([MCP_PROXY_SEARCH_AT_MOST, 3])
+})
+
 test("search finds a tool as <server>.<tool> and describe answers its schema", async () => {
   const { proxying, signIn } = world()
-  expect(answered(await proxying.search("query"))).toEqual({ tools: [], unavailable: [{ server: "notes", reason: `The MCP server "notes" is signed out on mac: sign in under ${PRESS}.` }] })
+  expect(answered(await proxying.search("query"))).toEqual({ tools: [], more: 0, unavailable: [{ server: "notes", reason: `The MCP server "notes" is signed out on mac: sign in under ${PRESS}.` }] })
   await signIn()
-  expect(answered(await proxying.search("notes query"))).toEqual({ tools: [{ name: "notes.run_query", description: runQuery.description }], unavailable: [] })
+  expect(answered(await proxying.search("notes query"))).toEqual({ tools: [{ name: "notes.run_query", description: runQuery.description }], more: 0, unavailable: [] })
   expect(answered(await proxying.describe("notes.run_query"))).toEqual({ name: "notes.run_query", description: runQuery.description, input: runQuery.inputSchema })
   expect(await proxying.tools(["notes.list_boards", "elsewhere.thing"])).toEqual([{ name: "notes.list_boards", description: listBoards.description, input: listBoards.inputSchema }])
   expect(why(await proxying.describe("notes.missing"))).toBe('The MCP server "notes" has no tool "notes.missing": find one with mcp_proxy.search.')

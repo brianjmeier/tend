@@ -51,6 +51,7 @@ export const settingsFor = (override: (garden: string, id: string, inherited: Js
       says: "Read the requested garden setting.",
       input: { garden: "string", find: "string" },
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend, { garden, find }) => {
         const current = tend.setting(find, json)
         if (current.kind !== "value") return current

@@ -335,7 +335,7 @@ export type Host = {
   told(tendy: TendyId): Promise<Telling>
   refused(tend: Tend): readonly RefusedCall[]
   supervises(toolkit: ToolkitId): boolean
-  declares(call: CallName): boolean
+  pressable(call: CallName): boolean
   calls(tend: Tend, tendy: TendyId): CallsRead
   troubles(tend: Tend): readonly ReportedGroup[]
   openAsks(tend: Tend): readonly Call[]
@@ -509,7 +509,7 @@ export const openTend = (opening: Opening): Opened => {
   const act = (verb: () => Promise<Answer>): Promise<Answer> =>
     ending.signal.aborted ? Promise.resolve(refused("gone", CALL_ENDED)) : verb()
   const ownCalls = (own: ToolkitId, calls: readonly OfferedCall[], labels: readonly (readonly string[])[], verb: () => Promise<Answer>): Promise<Answer> => {
-    const refusing = callsRefusal(own, calls, labels, (tool) => host.declares(tool as CallName))
+    const refusing = callsRefusal(own, calls, labels, (tool) => host.pressable(tool as CallName))
     return refusing !== null ? Promise.resolve(refusing) : act(verb)
   }
   const shown = (own: ToolkitId, as: TendyId, trouble: Trouble, named: TroubleIn): Promise<Answer> => {

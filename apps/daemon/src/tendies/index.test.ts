@@ -1281,7 +1281,7 @@ describe("what a Tendy holds is kept with it", () => {
   })
 
   test("a toolkit's own skills are launched with every Tendy whose role carries it, after its role's own", async () => {
-    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, results: [], ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, calledBy: "anyone", call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, results: [], ended: async () => {} })
     const carrying: Setup = { ...OWN, registry: { ...OWN.registry, toolkit: (id) => (id === lamp.id ? lamp : OWN.registry.toolkit(id)), role: (id) => (id === BUILDER ? { ...REGISTRY.role(id)!, carries: [lamp.id] } : REGISTRY.role(id)) } }
     const b = await bench(fakeWorld(FAKE_START), carrying)
     const lead = await builderUnder(b, b.roster.root()!)
@@ -1291,7 +1291,7 @@ describe("what a Tendy holds is kept with it", () => {
   })
 
   test("a Tendy whose role carries a toolkit that lists results reads owing open from its start and missed once finishing keeps its round missed, with the stall it kept; one that owes nothing reads nothing", async () => {
-    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: ["light"], ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, calledBy: "anyone", call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: ["light"], ended: async () => {} })
     const owing = (b: Bench, tendy: TendyId) => {
       const entry = b.roster.roster().entries.find((one) => one.id === tendy)
       return [entry?.owing, entry?.stall]
@@ -1313,7 +1313,7 @@ describe("what a Tendy holds is kept with it", () => {
   })
 
   test("a head whose own garden carries a toolkit by its setting is launched again with that toolkit's skills, as it holds its tools", async () => {
-    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, results: [], ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, calledBy: "anyone", call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, results: [], ended: async () => {} })
     const loaded: Setup = { ...OWN, registry: { ...OWN.registry, toolkit: (id) => (id === lamp.id ? lamp : OWN.registry.toolkit(id)) } }
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake, loaded)
@@ -1329,7 +1329,7 @@ describe("what a Tendy holds is kept with it", () => {
   })
 
   describe("what a live Tendy holds changes between its turns", () => {
-    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, results: [], ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, calledBy: "anyone", call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, results: [], ended: async () => {} })
     const withLamp = (registry: Registry): Registry => ({ ...registry, toolkit: (id) => (id === lamp.id ? lamp : registry.toolkit(id)) })
 
     const nextTurn = async (b: Bench, tendy: TendyId): Promise<void> => {

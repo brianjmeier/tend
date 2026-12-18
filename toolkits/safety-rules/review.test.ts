@@ -48,14 +48,14 @@ const shelf = defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    put: { says: "Puts a thing on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => {
+    put: { says: "Puts a thing on the shelf.", input: { item: "string" }, onlyReads: false, calledBy: "anyone", call: async (_tend, input) => {
         if (input.item === "glass") return refused("invalid", "glass breaks on the shelf")
         return input.item === "later" ? queued("the shelf. Allow every check of this Tendy", "gate") : done("shelved", input.item)
       },
     },
-    approve: { says: "Approves a plan for the shelf.", input: { plan: "string" }, onlyReads: false, call: async (_tend, input) => done("approved", input.plan) },
-    sweep: { says: "Sweeps the shelf, judged as the command it runs.", input: {}, onlyReads: false, call: async () => done("swept", "shelf") },
-    jam: { says: "Refuses every plan: the shelf is jammed.", input: { plan: "string" }, onlyReads: false, call: async () => refused("invalid", "the shelf is jammed") },
+    approve: { says: "Approves a plan for the shelf.", input: { plan: "string" }, onlyReads: false, calledBy: "anyone", call: async (_tend, input) => done("approved", input.plan) },
+    sweep: { says: "Sweeps the shelf, judged as the command it runs.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("swept", "shelf") },
+    jam: { says: "Refuses every plan: the shelf is jammed.", input: { plan: "string" }, onlyReads: false, calledBy: "anyone", call: async () => refused("invalid", "the shelf is jammed") },
   },
   listens: [],
   words: {}, publishes: {},

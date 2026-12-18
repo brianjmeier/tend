@@ -1,7 +1,7 @@
 import { decodedOr, keptModels, type At, type Json, type KeptModels, type ModelOffer, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import type { ModelsAnswer } from "../../../../packages/programs/src/index"
-import { nowAt, type Clock, type MachineId } from "../../../../packages/world/src/index"
+import { nowAt, thrownWords, type Clock, type MachineId } from "../../../../packages/world/src/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { PartKey, Writer } from "../state/index"
@@ -103,7 +103,7 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
       watch.timer = null
       return handled(key, entry, watch).catch((error: unknown): ModelsAnswer => {
         report(`asking ${entry.name} for its models`, error)
-        return { kind: "unavailable", why: `asking ${entry.name} for its models broke` }
+        return { kind: "unavailable", why: `asking ${entry.name} for its models broke: ${thrownWords(error)}` }
       })
     })
 

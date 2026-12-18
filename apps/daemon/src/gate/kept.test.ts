@@ -19,7 +19,7 @@ const SHELF = defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
-  tools: { put: { says: "Puts one item on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => doneAll({ put: input.item }) } },
+  tools: { put: { says: "Puts one item on the shelf.", input: { item: "string" }, onlyReads: false, calledBy: "anyone", call: async (_tend, input) => doneAll({ put: input.item }) } },
   listens: [],
   words: {}, publishes: {},
   base: false,
@@ -103,7 +103,7 @@ describe("a call a toolkit's own code makes is judged by Safety's rules as that 
     needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
-    tools: { look: { says: "Looks at the stock.", input: {}, onlyReads: true, call: async () => doneAll({ looked: true }) } },
+    tools: { look: { says: "Looks at the stock.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => doneAll({ looked: true }) } },
     listens: [],
     words: {}, publishes: {
       stock: {
@@ -148,7 +148,7 @@ describe("a call a pressed tool makes is judged as the person's", () => {
     needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
-    tools: { knock: { says: "Puts a knock on the shelf.", input: {}, onlyReads: false, call: async (tend) => tend.call("shelf.put", { item: "knock" }) } },
+    tools: { knock: { says: "Puts a knock on the shelf.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.call("shelf.put", { item: "knock" }) } },
     listens: [],
     words: {}, publishes: {},
     base: false,

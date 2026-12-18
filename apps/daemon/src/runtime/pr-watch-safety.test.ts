@@ -43,7 +43,7 @@ const judge = (heard: GatedCall[], rule: () => Ruling | Promise<Ruling>): Toolki
     needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
-    tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => done("rules", "dismissals") } },
+    tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("rules", "dismissals") } },
     listens: [],
     words: {},
     publishes: {},

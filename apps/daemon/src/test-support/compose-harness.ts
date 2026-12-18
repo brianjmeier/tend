@@ -485,8 +485,8 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    draw: { says: "Draws a press on the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", { kind: "press", label: "Who pressed", tool: "presser.who", input: { note: "jam" }, open: [], glyph: null }, "own") },
-    who: { says: "Answers who called it.", input: { note: "string" }, onlyReads: true, call: async (tend, input) => done("caller", { kind: tend.caller.kind, note: input.note }) },
+    draw: { says: "Draws a press on the caller's canvas.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.draw("canvas", { kind: "press", label: "Who pressed", tool: "presser.who", input: { note: "jam" }, open: [], glyph: null }, "own") },
+    who: { says: "Answers who called it.", input: { note: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend, input) => done("caller", { kind: tend.caller.kind, note: input.note }) },
   },
   listens: [],
   words: {}, publishes: {},
@@ -511,11 +511,11 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    set: { says: "Sets what the ledger reads next.", input: { mode: "string" }, onlyReads: false, call: async (_tend, input) => {
+    set: { says: "Sets what the ledger reads next.", input: { mode: "string" }, onlyReads: false, calledBy: "anyone", call: async (_tend, input) => {
       shelf.mode = input.mode
       return done("set", input.mode)
     } },
-    open: { says: "Opens an item, for the person alone.", input: { item: "string" }, onlyReads: true, call: async (tend, input) => (tend.caller.kind === "person" ? done("opened", { item: input.item, drawnBy: tend.madeBy.kind === "pressed" ? tend.madeBy.pressed.drawnBy : null }) : refused("denied", "only the person opens an item")) },
+    open: { says: "Opens an item, for the person alone.", input: { item: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend, input) => (tend.caller.kind === "person" ? done("opened", { item: input.item, drawnBy: tend.madeBy.kind === "pressed" ? tend.madeBy.pressed.drawnBy : null }) : refused("denied", "only the person opens an item")) },
   },
   listens: [],
   words: {}, publishes: {
@@ -546,11 +546,12 @@ export default defineToolkit({
   settings: [{ id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }, { value: "blue", words: "Blue" }] }, refuses: refusesNothing, critical: null }],
   secrets: [],
   tools: {
-    send: { says: "Mails a Tendy by its id.", input: { to: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.to as never, input.body) },
+    send: { says: "Mails a Tendy by its id.", input: { to: "string", body: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.mail(input.to as never, input.body) },
     colour: {
       says: "Reads the colour.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => {
         const read = tend.setting("post.colour", { decode: (value: unknown) => String(value) })
         return read.kind === "value" ? done("colour", read.value) : { kind: "refused", refusal: read.refusal }
@@ -653,7 +654,7 @@ export default defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: ${secrets},
-  tools: { read: { says: "Reads the signed sign-in.", input: {}, onlyReads: true, call: async (tend) => tokenOf(tend) } },
+  tools: { read: { says: "Reads the signed sign-in.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => tokenOf(tend) } },
   listens: [],
   words: {}, publishes: {},
   base: false,
@@ -677,6 +678,7 @@ export default defineToolkit({
       says: "Ends a Tendy, named by its id or name.",
       input: { tendy: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const found = findTendy(tend.roster(), input.tendy)
         return found === null ? refused({ kind: "unknown", closest: [] }, "no Tendy goes by " + input.tendy) : tend.end(found.id, "its work is done")
@@ -773,7 +775,7 @@ export default defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
-  tools: { note: { says: "Notes what to do with keep's helper.", input: { act: "string" }, onlyReads: true, call: async (tend) => done("checked", [String(await tend.store.get("acted"))]) } },
+  tools: { note: { says: "Notes what to do with keep's helper.", input: { act: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend) => done("checked", [String(await tend.store.get("acted"))]) } },
   listens: [],
   words: {}, publishes: {},
   base: false,
@@ -1226,9 +1228,9 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    result: { says: "Leaves the caller's result.", input: {}, onlyReads: false, call: async (tend) => tend.leaveResult("landed", "The shelf holds.") },
-    name: { says: "Proposes a name for the caller's garden.", input: {}, onlyReads: false, call: async (tend) => tend.proposeName("jam shelf") },
-    stand: { says: "Says where the caller's work stands.", input: {}, onlyReads: false, call: async (tend) => tend.stand("Tests pass; the pull request is open.") },
+    result: { says: "Leaves the caller's result.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.leaveResult("landed", "The shelf holds.") },
+    name: { says: "Proposes a name for the caller's garden.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.proposeName("jam shelf") },
+    stand: { says: "Says where the caller's work stands.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.stand("Tests pass; the pull request is open.") },
   },
   listens: [],
   words: {}, publishes: {},
@@ -1269,18 +1271,19 @@ export default defineToolkit({
       says: "Reads what a Tendy was told.",
       input: { tendy: "string" },
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const read = await tend.told(input.tendy as never)
         return read.kind === "told" ? done("told", read.told) : { kind: "refused", refusal: read.refusal }
       },
     },
-    end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(input.tendy as never, "done") },
-    once: { says: "Starts a Tendy once for a key, in the place named.", input: { key: "string", role: "string", brief: "string", place: "string" }, onlyReads: false, call: async (tend, input) => tend.start({ role: input.role, parent: input.place === "beside" ? tend.caller.garden : actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, works: { kind: "garden" }, once: input.key, reads: { kind: "tip" }, tells: "nobody" }) },
-    draw: { says: "Draws on the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", { kind: "prose", markdown: "plan" }, "own") },
-    page: { says: "Pages into the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", "plan", { kind: "markdown", markdown: "plan" }) },
-    propose: { says: "Proposes taking the caller's asks off its board.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "remove", region: "asks" }) },
-    name: { says: "Proposes a name for the caller's garden.", input: {}, onlyReads: false, call: async (tend) => tend.proposeName("jam shelf") },
-    roster: { says: "The roster as the caller sees it.", input: {}, onlyReads: true, call: async (tend) => done("roster", tend.roster().entries.map((one) => ({ id: one.id, name: one.name, parent: one.parent, machine: one.machine }))) },
+    end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.end(input.tendy as never, "done") },
+    once: { says: "Starts a Tendy once for a key, in the place named.", input: { key: "string", role: "string", brief: "string", place: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.start({ role: input.role, parent: input.place === "beside" ? tend.caller.garden : actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, works: { kind: "garden" }, once: input.key, reads: { kind: "tip" }, tells: "nobody" }) },
+    draw: { says: "Draws on the caller's canvas.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.draw("canvas", { kind: "prose", markdown: "plan" }, "own") },
+    page: { says: "Pages into the caller's canvas.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.page("canvas", "plan", { kind: "markdown", markdown: "plan" }) },
+    propose: { says: "Proposes taking the caller's asks off its board.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.propose({ kind: "remove", region: "asks" }) },
+    name: { says: "Proposes a name for the caller's garden.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.proposeName("jam shelf") },
+    roster: { says: "The roster as the caller sees it.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("roster", tend.roster().entries.map((one) => ({ id: one.id, name: one.name, parent: one.parent, machine: one.machine }))) },
   },
   listens: [],
   words: {}, publishes: {},
@@ -1445,7 +1448,7 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    land: { says: "Lands your worktree's head on the default branch, as a fast-forward.", input: {}, onlyReads: false, call: async (tend) => tend.land() },
+    land: { says: "Lands your worktree's head on the default branch, as a fast-forward.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.land() },
   },
   listens: [],
   words: {}, publishes: {},
@@ -1989,7 +1992,7 @@ export default defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [{ id: "vault.key", label: "Vault key" }],
-  tools: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, call: async () => done("peeked", null) } },
+  tools: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("peeked", null) } },
   listens: [],
   words: {}, publishes: {},
   base: false,
@@ -2065,7 +2068,7 @@ export default defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
-  tools: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "no MCP call") } },
+  tools: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("lets", "no MCP call") } },
   listens: [],
   words: {}, publishes: {},
   base: false,
@@ -2323,8 +2326,8 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    start: { says: "Starts a Builder through tend.start.", input: {}, onlyReads: false, call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }) },
-    startOnce: { says: "Starts a Builder once by key through tend.start.", input: {}, onlyReads: false, call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: "floor", reads: { kind: "tip" }, tells: "nobody" }) },
+    start: { says: "Starts a Builder through tend.start.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }) },
+    startOnce: { says: "Starts a Builder once by key through tend.start.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: "floor", reads: { kind: "tip" }, tells: "nobody" }) },
   },
   listens: [],
   words: {}, publishes: {},
@@ -2370,6 +2373,7 @@ export default defineToolkit({
       says: "Tries to start a Tendy without garden.start.",
       input: { parent: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const way = (tend as unknown as Readonly<Record<string, unknown>>).procedure
         if (typeof way !== "function") return refused("denied", "no way around garden.start")
@@ -2400,12 +2404,14 @@ export default defineToolkit({
       says: "Draws a press that starts a Builder with the brief given.",
       input: { label: "string", parent: "string", brief: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => tend.draw("canvas", { kind: "press", label: input.label, tool: "garden.start", input: { role: "builder", parent: input.parent, name: input.label, brief: input.brief, machine: null, route: null, works: { kind: "garden" }, once: null }, open: [], glyph: null }, "own"),
     },
     away: {
       says: "Draws a press that starts a Builder on the machine named.",
       input: { label: "string", parent: "string", brief: "string", machine: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => tend.draw("canvas", { kind: "press", label: input.label, tool: "garden.start", input: { role: "builder", parent: input.parent, name: input.label, brief: input.brief, machine: input.machine, route: null, works: { kind: "garden" }, once: null }, open: [], glyph: null }, "own"),
     },
   },
@@ -2428,7 +2434,7 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    start: { says: "Starts a Tendy from the toolkit's own code.", input: { asked: "string" }, onlyReads: false, call: async (tend, input) => tend.start(JSON.parse(input.asked) as never) },
+    start: { says: "Starts a Tendy from the toolkit's own code.", input: { asked: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.start(JSON.parse(input.asked) as never) },
   },
   listens: [],
   words: {}, publishes: {},
@@ -2455,12 +2461,14 @@ export default defineToolkit({
       says: "Asks the person which shelf, under a key.",
       input: { key: "string" },
       onlyReads: false,
-      call: async (tend, input) => tend.ask({ key: input.key, holdsUp: "the shelf", context: "Which shelf?", questions: [question], wait: { kind: "assumption", assumption: "the top shelf" }, answerBy: stampOf(tend.world.clock.now() + 3_600_000), argument: { kind: "none" } }),
+      calledBy: "anyone",
+      call: async (tend, input) => tend.ask({ key: input.key, holdsUp: "the shelf", context: "Which shelf?", questions: [question], wait: { kind: "assumption", assumption: "the top shelf" }, answerBy: stampOf(tend.world.clock.now() + 3_600_000), argument: { kind: "none" }, field: { kind: "choice" } }),
     },
     open: {
       says: "Reads the open asks.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => {
         const read = tend.openAsks()
         return read.kind === "asks" ? done("open", read.asks.map((one) => ({ key: one.key, ask: one.ask }))) : refused("denied", read.why)

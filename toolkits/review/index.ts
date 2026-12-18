@@ -378,6 +378,7 @@ export default defineToolkit({
         then: { type: "schema", schema: { type: ["string", "null"] }, description: "the tool that receives the review, or null" },
       },
       onlyReads: false,
+      calledBy: "anyone",
       call: assign,
     },
     post: {
@@ -389,12 +390,14 @@ export default defineToolkit({
         findings: { type: "schema", schema: { type: "array" }, description: "[{ path, line, body }]" },
       },
       onlyReads: false,
+      calledBy: "anyone",
       call: post,
     },
     reviewed: {
       says: "The reviews kept under a key, in order: { reviewer, change, rounds: [{ head, round, review }] }, review null while it waits, or null for a key never assigned. They are kept after the Reviewer ends.",
       input: { key: "string" },
       onlyReads: true,
+      calledBy: "anyone",
       call: (tend, input) => reviewed(tend, input.key),
     },
   },

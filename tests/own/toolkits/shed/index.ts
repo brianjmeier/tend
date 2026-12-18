@@ -45,6 +45,7 @@ export default defineToolkit({
       says: "Keeps the Shed's tickets, written as a JSON list of tickets, each a key, title, team, who, status (Todo, In progress, In review or Done), tags and link, in place of those it held.",
       input: { tickets: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const read = decodeWith(list(ticket), JSON.parse(input.tickets) as Json)
         if (read.kind === "refused") return refused("invalid", read.why)

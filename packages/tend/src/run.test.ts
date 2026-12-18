@@ -22,7 +22,7 @@ const host = new Proxy({} as Host, {
 
 const openingIn = (fake: FakeWorld): Opening => ({ host, caller: toolkitCaller(TendyId.spelled("t-fern")), madeBy: { kind: "caller" }, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fake.world, folders: "/under/toolkits", store, toolkit: ToolkitId.spelled("shelf") })
 
-const toolOf = (call: (tend: Tend) => Promise<Answer>): Tool => ({ says: "Counts the shelf.", input: { shelf: "string" }, onlyReads: true, call })
+const toolOf = (call: (tend: Tend) => Promise<Answer>): Tool => ({ says: "Counts the shelf.", input: { shelf: "string" }, onlyReads: true, calledBy: "anyone", call })
 
 const never = (): Promise<Answer> => new Promise<Answer>(() => {})
 

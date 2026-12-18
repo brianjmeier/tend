@@ -695,9 +695,15 @@ describe("board.component", () => {
     expect([regionsOf(await yard.call("board.component", { tendy: sleeping })), regionsOf(await m.call("board.component", { tendy: sleeping }))]).toEqual([shown, shown] as never)
   })
 
-  test("its words make it the call that reads a board's regions, and add and show send a Tendy there first", () => {
-    const first = "Read your board's regions first with board.component, naming yourself: never guess a region's name."
-    expect([board.tools.component.says.startsWith("Answers the regions of a board as it shows now: call it naming yourself before you propose a change to your own board."), [board.tools.add, board.tools.show].map((tool) => tool.says.includes(first))]).toEqual([true, [true, true]])
+  test("its words make it the call that reads a board's regions, and the tools that name a region say what they refuse without sending a Tendy to a tool it may not hold", () => {
+    const unknown = "A name your board does not have is refused with the names it has."
+    const taken = "An id a region of your board already has is refused."
+    expect([
+      board.tools.component.says.startsWith("Answers the regions of a board as it shows now: call it naming yourself before you propose a change to your own board."),
+      [board.tools.erase.says.includes("kind note and kind region refuse a name your board does not have with the names it has."), board.tools.move.says.includes(unknown)],
+      [board.tools.add, board.tools.show].map((tool) => tool.says.includes(taken)),
+      [board.tools.erase, board.tools.move, board.tools.add, board.tools.show].some((tool) => tool.says.includes("board.component")),
+    ]).toEqual([true, [true, true], [true, true], false])
   })
 
   test("writes one region to a line, a source with its parameters and a component with its own", () => {

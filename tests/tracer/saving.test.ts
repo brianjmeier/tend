@@ -26,7 +26,7 @@ export default defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
-  tools: { lit: { says: "Says whether the lamp of the named owner is lit.", input: { owner: "string" }, onlyReads: true, call: async (_tend, input) => done("lit", { owner: input.owner, lit: ${lit} }) } },
+  tools: { lit: { says: "Says whether the lamp of the named owner is lit.", input: { owner: "string" }, onlyReads: true, calledBy: "anyone", call: async (_tend, input) => done("lit", { owner: input.owner, lit: ${lit} }) } },
   listens: [],
   words: {}, publishes: {},
   base: false,

@@ -238,8 +238,6 @@ const set = async (tend: Tend, name: string, to: string): Promise<Answer> => {
 
 const READ_HERE = "values.readHere"
 
-const READ_HERE_BY_TEND = `${READ_HERE} is run by values.read, in Tend's hand, on the machine that hosts the gardens above: call values.read`
-
 type HeldThere = { readonly garden: string; readonly values: readonly Kept[]; readonly names: readonly string[] }
 
 type Unhosted = { readonly garden: string; readonly why: string }
@@ -261,7 +259,6 @@ const unhostedWords = (tend: Tend, garden: TendyId, machine: string): string => 
 }
 
 const readHere = async (tend: Tend, name: string, gardens: readonly TendyId[]): Promise<Answer> => {
-  if (tend.caller.kind !== "toolkit") return refused("denied", READ_HERE_BY_TEND)
   const hosts = (garden: string): boolean => getTendy(tend.roster(), garden as TendyId)?.machine === tend.machine
   const read = await Promise.all(gardens.filter(hosts).map((garden) => heldThere(tend, garden, name)))
   const held = read.filter((one) => hosts(one.garden))
@@ -322,24 +319,28 @@ export default defineToolkit({
       says: `Makes a named value in your own garden that the person sets on your board: its name (lowercase letters, digits and dashes, at most ${NAME_AT_MOST}), the label the person reads (at most ${LABEL_AT_MOST} characters), its control (a toggle, set to on or off; a choice of ${OPTIONS_AT_LEAST} to ${OPTIONS_AT_MOST} options you state, each at most ${OPTION_AT_MOST} characters; or words, at most ${WORDS_AT_MOST} characters, with options []), its first setting, who sets it (the person alone, or the person and you) and the region of your board it is drawn in. That region is given to your garden's values: what you draw there yourself replaces them until your next make or set. Your garden reads it with values.read, and so do the gardens below it. Making the same name again with the same control and the same who sets it changes its label and leaves its setting.`,
       input: { name: "string", label: "string", control: { type: "string", enum: [...CONTROLS] }, options: { type: "array", items: "string" }, setting: "string", setBy: { type: "string", enum: [...SETTERS] }, region: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => make(tend, { name: input.name, label: input.label, control: input.control, options: input.options, setting: input.setting, setBy: input.setBy, region: input.region }),
     },
     set: {
       says: "Sets the value of a name your own garden holds, never one of a garden above it, to what its control takes: on or off for a toggle, one of its options for a choice, or words. The person sets any value from the board; a Tendy sets only one it made, and only when it made it to be set by the person and itself.",
       input: { name: "string", to: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => set(tend, input.name, input.to),
     },
     read: {
       says: "Reads every value of a name in your own garden and each garden above it, nearest first: each with the garden that holds it, its maker, label, control, options, setting and who sets it; a garden above hosted on another machine is read there, at the time of the read. Each garden above that could not be read just now, because its machine did not answer, runs an older Tend or no longer hosts it, is listed as unread, with why. No value of the name in reach is an answer too: values is empty, and closest names the values in reach nearest to it. There may be more than one: code that holds something while a value is on holds while any is on, while anything is unread, and whenever the read is refused, as it is when your garden or a garden above it is not on the roster; a refusal is never a setting.",
       input: { name: "string" },
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend, input) => read(tend, input.name),
     },
     readHere: {
-      says: "Answers, on the machine it runs on, the values of a name in the gardens named that this machine hosts, and why each other garden named is not answered. values.read runs it in Tend's hand on the machine that hosts a garden above; a Tendy calls values.read instead, and is refused this.",
+      says: "Answers, on the machine it runs on, the values of a name in the gardens named that this machine hosts, and why each other garden named is not answered. values.read runs it in Tend's hand on the machine that hosts a garden above.",
       input: { name: "string", gardens: { type: "array", items: "string" } },
       onlyReads: true,
+      calledBy: "toolkits",
       call: async (tend, input) => readHere(tend, input.name, input.gardens as readonly TendyId[]),
     },
   },

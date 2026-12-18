@@ -12,16 +12,16 @@ export default defineToolkit({
   id: "notes", name: "Notes", needs: "Needs notes.example.",
   redefines: { host: "notes.example", tools: { run_query: { kind: "changed", to: "query" }, ${boards === "hidden" ? 'list_boards: { kind: "hidden" }' : ""} } },
   tools: {
-    query: { says: "Read a named collection.", input: { collection: "string" }, onlyReads: true,
+    query: { says: "Read a named collection.", input: { collection: "string" }, onlyReads: true, calledBy: "anyone",
       call: async (tend, input) => {
         if (input.collection === "private") return refused("gone", "Unread message mentions notes.query.")
         return tend.proxied("run_query", { dataset: "mine/" + input.collection })
       } },
     ${boards === "pinned" ? `
-    run_query: { says: "Local query.", input: {}, onlyReads: true, call: async () => done("local", true) },
-    recent_notes: { says: "Local notes.", input: {}, onlyReads: true, call: async () => done("local", true) },
-    list_boards: { says: "Local boards.", input: {}, onlyReads: true, call: async () => done("local", true) },` : ""}
-    recent: { says: "Recent collections.", input: {}, onlyReads: true, call: async () => done("recent", []) },
+    run_query: { says: "Local query.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("local", true) },
+    recent_notes: { says: "Local notes.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("local", true) },
+    list_boards: { says: "Local boards.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("local", true) },` : ""}
+    recent: { says: "Recent collections.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("recent", []) },
   },
   base: "withProgramTools", settings: [], secrets: [],
   listens: [{ id: "updates", every: 60_000, when: async () => null, then: async () => ({ kind: "settled" }) }],

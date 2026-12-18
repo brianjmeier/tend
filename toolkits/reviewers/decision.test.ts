@@ -12,11 +12,11 @@ const setup = () => {
     id: "reviewers", name: "Reviewers", needs: "Test", settings: [], secrets: [],
     tools: {
       check: {
-        says: "Check this decision.", input: { round: "number", waiting: "boolean" }, onlyReads: false,
+        says: "Check this decision.", input: { round: "number", waiting: "boolean" }, onlyReads: false, calledBy: "anyone",
         call: (tend, input) => syncDecision(tend, "decision", input.waiting ? decisionFor(pr, held, input.round, tend.world.clock.now()) : null),
       },
       approve: {
-        says: "Post the approval.", input: { pullRequest: "string", head: "string" }, onlyReads: false,
+        says: "Post the approval.", input: { pullRequest: "string", head: "string" }, onlyReads: false, calledBy: "anyone",
         call: async (tend, input) => {
           if (tend.caller.kind !== "person" || tend.madeBy.kind !== "offered") return refused("denied", "Choose the approval.")
           posted.push({ ...input })

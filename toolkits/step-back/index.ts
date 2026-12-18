@@ -330,6 +330,7 @@ export default defineToolkit({
       says: CONSIDER_SAYS,
       input: { pull: "string", take: { type: "string", enum: ["step back", "carry on"] }, why: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: (tend, input) => consider(tend, input),
     },
   },

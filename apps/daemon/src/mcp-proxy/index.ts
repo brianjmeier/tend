@@ -33,7 +33,7 @@ export type McpProxyTool = { readonly name: string; readonly description: string
 
 export type McpProxyFound = { readonly name: string; readonly description: string }
 
-export type McpProxySearch = { readonly tools: readonly McpProxyFound[]; readonly unavailable: readonly { readonly server: string; readonly reason: string }[] }
+export type McpProxySearch = { readonly tools: readonly McpProxyFound[]; readonly more: number; readonly unavailable: readonly { readonly server: string; readonly reason: string }[] }
 
 export type Proxying<T> = { readonly kind: "answered"; readonly value: T } | { readonly kind: "refused"; readonly why: string }
 
@@ -464,7 +464,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
       if (tools.kind === "refused") unavailable.push({ server, reason: tools.why })
       if (tools.kind === "answered") found.push(...tools.value.filter((tool) => matches(terms, tool)).map((tool) => ({ name: tool.name, description: tool.description })))
     }
-    return { tools: found.slice(0, MCP_PROXY_SEARCH_AT_MOST), unavailable }
+    return { tools: found.slice(0, MCP_PROXY_SEARCH_AT_MOST), more: Math.max(0, found.length - MCP_PROXY_SEARCH_AT_MOST), unavailable }
   }
 
   const describe = async (name: string): Promise<McpProxyTool> => {

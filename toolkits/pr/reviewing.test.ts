@@ -230,8 +230,8 @@ const RELAY = defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    reviewed: { says: "Hands a review to pr.reviewed as its caller.", input: { key: "string", head: "string" }, onlyReads: false, call: async (tend, input) => tend.call("pr.reviewed", { key: input.key, change: { repository: REMOTE, base: head(0, 1), head: input.head, from: { kind: "clone" } }, round: 1, review: { verdict: "approve", summary: "Fine.", findings: [] } }) },
-    assign: { says: "Assigns a change through review, then pr.reviewed.", input: { head: "string" }, onlyReads: false, call: async (tend, input) => tend.call("review.assign", { key: "elsewhere", role: "reviewer", change: { repository: REMOTE, base: head(0, 1), head: input.head, from: { kind: "clone" } }, round: 1, against: "", then: "pr.reviewed" }) },
+    reviewed: { says: "Hands a review to pr.reviewed as its caller.", input: { key: "string", head: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.call("pr.reviewed", { key: input.key, change: { repository: REMOTE, base: head(0, 1), head: input.head, from: { kind: "clone" } }, round: 1, review: { verdict: "approve", summary: "Fine.", findings: [] } }) },
+    assign: { says: "Assigns a change through review, then pr.reviewed.", input: { head: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.call("review.assign", { key: "elsewhere", role: "reviewer", change: { repository: REMOTE, base: head(0, 1), head: input.head, from: { kind: "clone" } }, round: 1, against: "", then: "pr.reviewed" }) },
   },
   listens: [],
   base: false,

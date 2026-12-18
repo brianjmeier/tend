@@ -27,7 +27,7 @@ const moduleOf = async (files: Files, text: string): Promise<unknown> => {
   if ("role" in spec) return { default: defineRole({ id: spec.role, tools: spec.tools, listens: [], skills: [], settings: [], secrets: [], board: "shelf.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) }
   const says = spec.says === null ? "Counts." : new TextDecoder().decode(await files.read(spec.says))
   const tools = Object.fromEntries(
-    spec.tools.map((name) => [name, { says, input: {}, onlyReads: true, call: async () => done("count", 0) }]),
+    spec.tools.map((name) => [name, { says, input: {}, onlyReads: true, calledBy: "anyone" as const, call: async () => done("count", 0) }]),
   )
   return { default: defineToolkit({ id: spec.toolkit, name: `Toolkit ${spec.toolkit}`, needs: "Needs nothing beside it.", settings: [], secrets: [], tools, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { garden: [] }, results: [], ended: async () => {} }) }
 }
@@ -241,7 +241,7 @@ describe("the loader", () => {
   })
 
   test("a toolkit the daemon provides is held after a reload as before it", async () => {
-    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], words: {}, publishes: {}, base: true, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("lit", true) } }, listens: [], words: {}, publishes: {}, base: true, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
     const { files, clock, code, stop } = await planted({}, [lamp], ["/code"])
     const before = builderCalls(code.now())
     await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.count"]))
@@ -660,7 +660,7 @@ describe("the loader over what a toolkit writes in a component's region", () => 
     })
     const declare = defineToolkit as (declaration: unknown) => unknown
     const declared = new Map<string, () => unknown>([
-      ["/code/toolkits/shelf.ts", () => defineToolkit({ id: "shelf", name: "Shelf", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { count: { says: "Counts.", input: {}, onlyReads: true, call: async () => done("count", 0) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { desk: [] }, results: [], ended: async () => {} })],
+      ["/code/toolkits/shelf.ts", () => defineToolkit({ id: "shelf", name: "Shelf", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { count: { says: "Counts.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("count", 0) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { desk: [] }, results: [], ended: async () => {} })],
       ["/code/roles/gardener.ts", () => defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })],
       ...cases.map((one) => [one.file, () => declare({ id: one.id, name: "Notes", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: { kept: { shape: "list", every: 60000, params: ["kind"], read: async () => ({ from: "notes", items: [] }) } }, base: false, supervises: null, skills: [], components: structuredClone(componentsWith(one.id, one.where, one.region)), results: [], ended: async () => {} })] as const),
     ])

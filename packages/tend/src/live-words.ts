@@ -1,8 +1,8 @@
-import { canonical, isRecord, decodeWith, WORD_BODY_LIMIT, wordDetail, liveWord, type Answer, type WordAsked, type WordDetail, type WordOpened, type WordPressed, type FoundWord, type Json, type WordsFound } from "../../protocol/src/index"
+import { canonical, declaredIn, isRecord, decodeWith, WORD_BODY_LIMIT, wordDetail, liveWord, type Answer, type WordAsked, type WordDetail, type WordOpened, type WordPressed, type FoundWord, type Json, type WordsFound } from "../../protocol/src/index"
 import { refused } from "./answers"
 import { callsRefusal, type OfferedCall } from "./offer"
 import type { Timers } from "../../world/src/index"
-import type { ToolkitId } from "./ids"
+import { toolOf, type CallName, type ToolkitId } from "./ids"
 import { readSource, type Opening } from "./tend"
 import type { LiveWords, Toolkit } from "./toolkit"
 
@@ -81,7 +81,7 @@ export const detailOfWord = async (words: Words, said: string): Promise<Offer | 
       actions.some(one => !one.label.trim() || !one.confirm.trim() || (one.prompt !== null && (!one.prompt.trim() || !isRecord(one.call.input) || "body" in one.call.input)))) {
     throw new Error("The provider returned an invalid card.")
   }
-  const mistake = callsRefusal(toolkit.id, actions.map(one => one.call), [actions.map(one => one.label)], tool => Object.hasOwn(toolkit.tools, tool.slice(toolkit.id.length + 1)))
+  const mistake = callsRefusal(toolkit.id, actions.map(one => one.call), [actions.map(one => one.label)], tool => declaredIn(toolkit.tools, toolOf(tool as CallName))?.calledBy === "anyone")
   if (mistake !== null) throw new Error("The card must offer distinct actions from its own toolkit.")
   return { toolkit: toolkit.id, detail: shown, current }
 }

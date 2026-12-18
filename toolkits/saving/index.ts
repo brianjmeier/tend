@@ -108,6 +108,7 @@ export default defineToolkit({
         "Answers, for this machine, where what you save goes: the person's folder; what Settings says of it now (loaded, with any notes, the toolkits and roles it holds, and each toolkit or role of it that was refused, by name, with why, or refused whole, and why) and each plugin installed in it, with its version, where it came from and whether its files are as placed or were changed by hand; each file under its toolkits and roles that still names a Tendy you can see, one that ended under you, or a path of this garden, with the words it names, and each it could not read; the exact line that type-checks it and the exact line that runs its tests, to run as given from your own shell; and the folder of examples the app carries, with its README and the same two lines for it. Call it before you write, and again after.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => {
         const code = await tend.code()
         return whereOf(tend.world.program, code, async (folder) => {

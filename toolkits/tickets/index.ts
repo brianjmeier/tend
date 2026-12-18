@@ -311,12 +311,14 @@ export default defineToolkit({
       says: "A Linear team's open tickets as plan rows: identifier, title, state, project, the open tickets that block it, and how many follow-ups deep Tend filed it.",
       input: { team: { type: "string", description: "The Linear team's key, such as GAR." } },
       onlyReads: true,
+      calledBy: "anyone",
       call: (tend, input) => rows(tend, input.team),
     },
     led: {
       says: "The open Linear projects the person whose API key this is leads.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: (tend) => led(tend),
     },
     file: {
@@ -328,6 +330,7 @@ export default defineToolkit({
         description: "string",
       },
       onlyReads: false,
+      calledBy: "anyone",
       call: (tend, input) => {
         const as = decodeWith(filedAs, input.as)
         if (as.kind !== "decoded") return Promise.resolve(refused("invalid", `as is { kind: "flake", team } or { kind: "followUp", follows }: ${as.why}`))
@@ -338,12 +341,14 @@ export default defineToolkit({
       says: "The words of the latest 100 comments the Linear API key's own user wrote on a Linear ticket, named by its identifier such as GAR-12.",
       input: { ticket: "string" },
       onlyReads: true,
+      calledBy: "anyone",
       call: (tend, input) => commentsOn(tend, input.ticket),
     },
     closed: {
       says: "Of the tickets named, those no longer open, each with how it closed: done, canceled, gone, or a duplicate of the ticket it went into.",
       input: { tickets: { type: "array", items: "string", description: "Ticket identifiers, such as GAR-12." } },
       onlyReads: true,
+      calledBy: "anyone",
       call: (tend, input) => closed(tend, input.tickets),
     },
   },

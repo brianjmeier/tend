@@ -9,7 +9,7 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    greet: { says: "Greets someone by name.", input: { name: "string" }, onlyReads: true, call: async (_tend, input) => done("greeting", greetingFor(input.name)) },
+    greet: { says: "Greets someone by name.", input: { name: "string" }, onlyReads: true, calledBy: "anyone", call: async (_tend, input) => done("greeting", greetingFor(input.name)) },
   },
   listens: [],
   words: {}, publishes: {},

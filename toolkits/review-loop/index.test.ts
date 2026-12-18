@@ -35,12 +35,13 @@ const SEAM = defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    ask: { says: "Calls a tool.", input: { call: "string", input: { type: "schema", schema: {} } }, onlyReads: false, call: async (tend, input) => tend.call(input.call, input.input as Json) },
-    take: { says: "Takes a pull request.", input: { owner: "string", repo: "string", number: "number" }, onlyReads: false, call: async (tend, input) => tend.call("pr.take", input as unknown as Json) },
+    ask: { says: "Calls a tool.", input: { call: "string", input: { type: "schema", schema: {} } }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.call(input.call, input.input as Json) },
+    take: { says: "Takes a pull request.", input: { owner: "string", repo: "string", number: "number" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.call("pr.take", input as unknown as Json) },
     receive: {
       says: "Receives a result.",
       input: { key: "string", round: "number", result: { type: "schema", schema: {} } },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (_tend, input) => {
         receipts.push(input as unknown as Json)
         return done("received", input.round)
@@ -551,7 +552,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       tools: {
         limit: {
           says: "Replay a fourth hand-in from a garden kept by Tend 0.1.80.",
-          input: {}, onlyReads: false,
+          input: {}, onlyReads: false, calledBy: "anyone",
           call: async tend => {
             await tend.store.update(`${head}/${built}`, value => {
               if (!isRecord(value)) throw new Error("Missing previous review")
@@ -1513,6 +1514,7 @@ describe("the flow lands what it approved, from the head's look", () => {
           says: "Keeps each loop as an older Tend kept it.",
           input: {},
           onlyReads: false,
+          calledBy: "anyone",
           call: async (tend) => {
             const later = ["askedAt", "toldAt", "readiedAt", "handedBackAt", "adr"]
             for (const key of await tend.store.keys()) await tend.store.update(key, (now) => (now !== null && typeof now === "object" && !Array.isArray(now) ? Object.fromEntries(Object.entries(now).filter(([field]) => !later.includes(field))) : now))
@@ -2098,7 +2100,7 @@ describe("the plan says what waits on what", () => {
       tools: {
         keep: {
           says: "Keeps two waiting tickets as the earlier version did, one of them no longer readable.",
-          input: {}, onlyReads: false,
+          input: {}, onlyReads: false, calledBy: "anyone",
           call: async (tend: Tend) => {
             await tend.store.put(`wait/${head}/jars`, { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"], ask: "none", starting: false })
             await tend.store.put(`wait/${head}/lids`, { key: "lids", brief: 3, waitsOn: "shelf" })

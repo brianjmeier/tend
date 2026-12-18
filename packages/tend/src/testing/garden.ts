@@ -1561,7 +1561,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return refusals.filter((one) => seen.has(one.tendy))
     },
     supervises: (toolkit) => (toolkits.get(toolkit)?.supervises ?? null) !== null,
-    declares: (call) => toolAt(call) !== null,
+    pressable: (call) => toolAt(call)?.calledBy === "anyone",
     calls: readCalls,
     troubles: () => [...troubles],
     openAsks: () => kept.asks.filter((one) => openAsks.has(one.id)),
@@ -2098,6 +2098,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     holds: held.holds,
     starting: held.starting,
     everyRoleReads: held.everyRoleReads,
+    calledBy: held.calledBy,
     proxying: (real) => {
       proxied = real
     },

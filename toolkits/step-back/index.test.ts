@@ -92,7 +92,7 @@ const plantLegacy = async (tend: Tend): Promise<Answer> => {
   return done("planted", true)
 }
 
-const PLANTING = { ...stepBack, tools: { ...stepBack.tools, plant: { says: "Keeps a hold as step-back kept it before it asked the Fixer.", input: {}, onlyReads: false, call: plantLegacy } } } as Toolkit
+const PLANTING = { ...stepBack, tools: { ...stepBack.tools, plant: { says: "Keeps a hold as step-back kept it before it asked the Fixer.", input: {}, onlyReads: false, calledBy: "anyone", call: plantLegacy } } } as Toolkit
 
 const plantedWith = async (fixer: typeof FIXER, kit: Toolkit, carried: boolean, reads: number) => {
   const g: Garden = gardenDescribedBy({ toolkits: [kit, pr, github, push, gardenToolkit, tendyToolkit, messages, board], roles: [LEAD, fixer, PUSHER, agent] }, BY_LINE)

@@ -26,8 +26,8 @@ const pr = defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    view: { says: "Reads a pull request.", input: {}, onlyReads: true, call: async () => done("viewed", null) },
-    requestReview: { says: "Asks for reviewers.", input: { reviewers: { type: "array", items: "string" } }, onlyReads: false, call: async (tend) => done("checked", "checked" in tend) },
+    view: { says: "Reads a pull request.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("viewed", null) },
+    requestReview: { says: "Asks for reviewers.", input: { reviewers: { type: "array", items: "string" } }, onlyReads: false, calledBy: "anyone", call: async (tend) => done("checked", "checked" in tend) },
   },
   listens: [],
   words: {}, publishes: {},
@@ -256,9 +256,9 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       settings: [],
       secrets: [],
       tools: {
-        view: { says: "Reads a pull request.", input: {}, onlyReads: true, call: async () => done("viewed", null) },
-        tidy: { says: "Tidies a pull request's labels.", input: {}, onlyReads: false, call: async () => done("tidied", null) },
-        keepBlocks: { says: "Keeps what blocks a pull request.", input: {}, onlyReads: false, call: async () => done("kept", null) },
+        view: { says: "Reads a pull request.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("viewed", null) },
+        tidy: { says: "Tidies a pull request's labels.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("tidied", null) },
+        keepBlocks: { says: "Keeps what blocks a pull request.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("kept", null) },
       },
       listens: [
         {

@@ -102,7 +102,7 @@ const refusingKeeps: Toolkit = defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
-  tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => doneAll({ rules: "keeps" }) } },
+  tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => doneAll({ rules: "keeps" }) } },
   listens: [],
   words: {}, publishes: {},
   base: false,

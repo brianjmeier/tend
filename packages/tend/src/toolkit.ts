@@ -1,10 +1,10 @@
-import { ComponentId, decodeWith, isRecord, KNOWN_BY, type LiveWord, type WordDetail, knownByLines, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Hand, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
+import { ComponentId, declaredIn, decodeWith, isRecord, KNOWN_BY, type LiveWord, type WordDetail, knownByLines, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Hand, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { callName, type CallName, ListenerId, PublishedName, ToolkitId, ToolName } from "./ids"
 import type { GatedCall, Ruling } from "./ports"
 import { skillsOf, type SkillDeclaration } from "./role"
 import type { Tend } from "./tend"
-import { declaredTool, type Tool, type ToolDeclaration, type ToolInputs } from "./tool"
+import { declaredTool, onlyToolkitsWords, type Tool, type ToolDeclaration, type ToolInputs } from "./tool"
 
 export type Supervisor<T = unknown> = {
   readonly id: ListenerId
@@ -139,25 +139,31 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const toolSkills: readonly ToolSkill[] = declaredSkills.flatMap((one, index) => {
       if (!("withTools" in one)) return []
       const field = `skills[${index}].withTools`
-      const tools = listed<string>(one.withTools, field, fault).map((tool) => (names.includes(tool) ? callName(id, spelledAs(ToolName, tool, field, fault)) : fault(field, `names ${tool}, which is not one of this toolkit's tools`)))
-      return [{ skill: skills[index]!, tools }]
+      return [{ skill: skills[index]!, tools: listed<string>(one.withTools, field, fault).map((tool) => heldCall(tool, id, tools, field, fault)) }]
     })
     const components = componentsOf(declaration.components, id, fault)
     const templates = templatesOf(declaration.components, fault)
     const name = namedOf(declaration.name, fault)
     const needs = needsOf(declaration.needs, fault)
-    const results = resultsOf(declaration.results, id, names, fault)
-    const redefines = "redefines" in declaration && declaration.redefines !== null ? redefiningOf(declaration.redefines, id, names, fault) : null
+    const results = resultsOf(declaration.results, id, tools, fault)
+    const redefines = "redefines" in declaration && declaration.redefines !== null ? redefiningOf(declaration.redefines, id, tools, fault) : null
     if (names.length === 0 && listens.length === 0 && publishes.length === 0 && words.length === 0 && supervises === null && skills.length === 0 && Object.keys(components).length === 0) fault("tools", HOLDS_NOTHING)
     return { id, name, needs, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, words, base, supervises, skills, toolSkills, components, templates, redefines, results, ended: fn(declaration.ended, "ended", fault) }
   })
 
 const RESULTS_WORDS = "must list the tools whose call leaves the result its role's Tendy owes, as results: [\"handIn\"], or [] when no tool of it leaves one"
 
-const resultsOf = (declared: unknown, id: ToolkitId, names: readonly string[], fault: Fault): readonly CallName[] => {
+const heldCall = (tool: string, id: ToolkitId, tools: Readonly<Record<string, Tool>>, field: string, fault: Fault): CallName => {
+  const found = declaredIn(tools, tool)
+  if (found === null) return fault(field, `names ${tool}, which is not one of this toolkit's tools`)
+  if (found.calledBy !== "anyone") return fault(field, `names ${tool}, and ${onlyToolkitsWords(tool)}`)
+  return callName(id, spelledAs(ToolName, tool, field, fault))
+}
+
+const resultsOf = (declared: unknown, id: ToolkitId, tools: Readonly<Record<string, Tool>>, fault: Fault): readonly CallName[] => {
   if (!Array.isArray(declared) || !declared.every((one) => typeof one === "string")) return fault("results", RESULTS_WORDS)
   once(declared, "results", fault)
-  return declared.map((tool) => (names.includes(tool) ? callName(id, spelledAs(ToolName, tool, "results", fault)) : fault("results", `names ${tool}, which is not one of this toolkit's tools`)))
+  return declared.map((tool) => heldCall(tool, id, tools, "results", fault))
 }
 
 const NAME_WORDS = 'must be the toolkit\'s name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr'
@@ -172,20 +178,20 @@ const REDEFINED_TOOL_WORDS = 'must be { kind: "hidden" }, for a tool no Tendy is
 
 const isHost = (host: unknown): host is string => typeof host === "string" && URL.canParse(`https://${host}/`) && new URL(`https://${host}/`).host === host
 
-const redefinedOf = (declared: unknown, toolkit: ToolkitId, names: readonly string[], field: string, fault: Fault): RedefinedTool => {
+const redefinedOf = (declared: unknown, toolkit: ToolkitId, tools: Readonly<Record<string, Tool>>, field: string, fault: Fault): RedefinedTool => {
   if (!isRecord(declared)) return fault(field, REDEFINED_TOOL_WORDS)
   if (declared.kind === "hidden") return { kind: "hidden" }
   if (declared.kind !== "changed" || typeof declared.to !== "string") return fault(field, REDEFINED_TOOL_WORDS)
-  return names.includes(declared.to) ? { kind: "changed", to: callName(toolkit, spelledAs(ToolName, declared.to, `${field}.to`, fault)) } : fault(`${field}.to`, `names ${declared.to}, which is not one of this toolkit's tools`)
+  return { kind: "changed", to: heldCall(declared.to, toolkit, tools, `${field}.to`, fault) }
 }
 
-const redefiningOf = (declared: unknown, toolkit: ToolkitId, names: readonly string[], fault: Fault): Redefining => {
+const redefiningOf = (declared: unknown, toolkit: ToolkitId, tools: Readonly<Record<string, Tool>>, fault: Fault): Redefining => {
   if (!isRecord(declared) || !isRecord(declared.tools)) return fault("redefines", REDEFINES_WORDS)
   const host = isHost(declared.host) ? declared.host : fault("redefines.host", REDEFINED_HOST_WORDS)
-  const { tools } = declared
-  const real = Object.keys(tools)
+  const changes = declared.tools
+  const real = Object.keys(changes)
   if (real.length === 0) fault("redefines.tools", "is empty: a toolkit that redefines a server hides or changes at least one of its tools")
-  return { host, tools: Object.fromEntries(real.map((name) => [name, redefinedOf(tools[name], toolkit, names, `redefines.tools.${name}`, fault)])) }
+  return { host, tools: Object.fromEntries(real.map((name) => [name, redefinedOf(changes[name], toolkit, tools, `redefines.tools.${name}`, fault)])) }
 }
 
 const NEEDS_WORDS = 'must say in a sentence what this toolkit needs beside it to work, which another Tendy reads before it sets the toolkit up, as needs: "Carried by the head of a garden with pr and github; the garden needs a repository and Automations on", or needs: "Needs nothing beside it."'

@@ -20,12 +20,13 @@ export const keeping = {
       says: "Keeps a value as pr kept it before.",
       input: { key: "string", value: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => {
         const kept = await tend.store.put(input.key, JSON.parse(input.value) as Json)
         return kept.kind === "written" ? doneAll({ kept: input.key }) : refused("unreachable", "not kept")
       },
     },
-    peek: { says: "Reads a value pr keeps.", input: { key: "string" }, onlyReads: true, call: async (tend: Tend, input: { readonly key: string }) => doneAll({ value: await tend.store.get(input.key) }) },
+    peek: { says: "Reads a value pr keeps.", input: { key: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend: Tend, input: { readonly key: string }) => doneAll({ value: await tend.store.get(input.key) }) },
   },
 } as typeof pr
 
@@ -40,7 +41,7 @@ const allowing = (id: string, on: string, rule: (call: GatedCall) => Ruling): To
     needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
-    tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => done("rules", "reviewer requests") } },
+    tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("rules", "reviewer requests") } },
     listens: [],
     words: {}, publishes: {},
     base: false,

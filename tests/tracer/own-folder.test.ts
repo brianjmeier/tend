@@ -15,7 +15,7 @@ export default defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
-  tools: { lit: { says: "Says whether the lamp is lit.", input: {}, onlyReads: true, call: async () => done("lit", true) } },
+  tools: { lit: { says: "Says whether the lamp is lit.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("lit", true) } },
   listens: [],
   words: {}, publishes: {},
   base: false,

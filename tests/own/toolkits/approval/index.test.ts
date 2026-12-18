@@ -61,11 +61,12 @@ const lookalike = defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    approve: { says: "Approves nothing; it only shares approval.approve's input.", input: { what: "string", items: ITEMS }, onlyReads: false, call: async (_tend, input) => done("approved", { what: input.what, items: [...input.items] }) },
+    approve: { says: "Approves nothing; it only shares approval.approve's input.", input: { what: "string", items: ITEMS }, onlyReads: false, calledBy: "anyone", call: async (_tend, input) => done("approved", { what: input.what, items: [...input.items] }) },
     ask: {
       says: "Puts up its own press.",
       input: { region: "string", what: "string", items: ITEMS },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => tend.draw(input.region, { kind: "press", label: "Approve", tool: "lookalike.approve", input: { what: input.what, items: [...input.items] }, open: [], glyph: "play" }, "own"),
     },
   },
