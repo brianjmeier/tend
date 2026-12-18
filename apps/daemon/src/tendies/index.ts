@@ -104,7 +104,7 @@ import type { KnownByOf } from "./known-by"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { chooserRefusal } from "../../../../packages/tend/src/repository"
-import { noRoleWords, startableOf, type Role, type Startable } from "../../../../packages/tend/src/role"
+import { noRoleWords, startableOf, type Role, type RoleOffered } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId } from "../../../../packages/tend/src/ids"
 import { programToolsOf, type Forking, type Held as Worn, type Holding } from "../../../../packages/tend/src/holding"
@@ -228,7 +228,7 @@ export type Tendies = {
   goBack(tendy: TendyId, row: number, by: Hand): Promise<Answer>
   bringBack(tendy: TendyId, by: Hand): Promise<Answer>
   takeRole(taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer>
-  startable(): readonly Startable[]
+  startable(): readonly RoleOffered[]
   opensRole(tendy: TendyId): boolean
   leaveResult(tendy: TendyId, outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyId): Answer
@@ -2243,7 +2243,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const takeable = (): readonly RoleId[] => registry().roles().filter((info) => info.pickable).map((info) => info.id)
 
-  const startable = (): readonly Startable[] => takeable().flatMap((id) => {
+  const startable = (): readonly RoleOffered[] => takeable().flatMap((id) => {
     const role = registry().role(id)
     return role === null ? [] : [startableOf(role)]
   })

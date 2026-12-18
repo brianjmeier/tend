@@ -355,7 +355,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["Standing", 48, "cd16f2bdb70ecd98"],
   ["Stands", 23, "2fb2a40e69dd8890"],
   ["StartAsked", 54, "15498a867ce1ce2d"],
-  ["Startable", 23, "9efb35d582be5fc4"],
+  ["Startable", 55, "3371b3ad62cb47da"],
   ["Store", 44, "0586d06334dc4368"],
   ["Stored", 44, "c95cdaeaeec061cd"],
   ["Supervising", 23, "e39cb58b79c09ca6"],

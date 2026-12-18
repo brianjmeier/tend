@@ -142,7 +142,7 @@ import { chooserRefusal, choiceRefusal, HERE, heldRefusal, repositoriesAnswer, R
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "./machines"
 import { alreadyAnswer, landedAnswer, movedAnswer } from "../land"
 import { fetchedIn, fetchesOf, UNREACHED_WORDS, type Fetching } from "../fetched"
-import { defineRole, isOpening, noRoleWords, startableOf, type Role, type Startable } from "../role"
+import { defineRole, isOpening, noRoleWords, startableOf, type Role, type RoleOffered, type Startable } from "../role"
 import { type Tool } from "../tool"
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit"
 import { callName, sourceName, toolkitOf, CallName, type ToolName, type ListenerId, type ToolkitId } from "../ids"
@@ -652,8 +652,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const machineOf = (tendy: TendyId): MachineId => getTendy(roster.roster(), tendy)?.machine ?? HOST
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, toolkit: ToolkitId | null, machine: MachineId): Opening => ({ host, caller, madeBy, machine, build: BUILT, builtFrom: daemonBuilt.from, world: fake.world, folders: `/machines/${machine}/toolkits`, store, toolkit })
   const toolkitOpening = (garden: TendyId, toolkit: ToolkitId, machine: MachineId): Opening => opening(toolkitCaller(garden), { kind: "toolkit", toolkit }, toolkitStore(toolkit, machine), toolkit, machine)
-  const startable = (): readonly Startable[] => [...roles.values()].filter((one) => startersOf(toolkits.values(), one.id).length === 0).sort((a, b) => (a.id < b.id ? -1 : 1)).map(startableOf)
-  const startableIn = (garden: TendyId): readonly Startable[] => startable().map((one) => ({ ...one, picks: held.starting(one.role, getTendy(roster.roster(), garden)).tools.map((tool) => tool.call) }))
+  const startable = (): readonly RoleOffered[] => [...roles.values()].filter((one) => startersOf(toolkits.values(), one.id).length === 0).sort((a, b) => (a.id < b.id ? -1 : 1)).map(startableOf)
+  const startableIn = (garden: TendyId): readonly Startable[] => startable().map((one) => ({ ...one, holds: held.starting(one.role, getTendy(roster.roster(), garden)).tools.map((tool) => tool.call) }))
 
   const owesAt = (role: RoleId, under: RosterEntry | null): Pick<RosterEntry, "owing" | "generation"> => (resultsHeld(code, held.starting(role, under)).length > 0 ? { owing: "open", generation: 1 } : { owing: "nothing", generation: 0 })
 

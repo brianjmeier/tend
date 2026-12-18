@@ -52,7 +52,7 @@ import { briefRefusal, type ListenerHeld, type ListenerSource } from "../../../.
 import { givenRoleRefusal, notOnRoster, programToolRefusal, resultOwedRefusal, resultsHeld, stillHeld, toolOfCall, type Forking, type Holding } from "../../../../packages/tend/src/holding"
 import { chooserRefusal, repositoryOf } from "../../../../packages/tend/src/repository"
 import type { Describing } from "../../../../packages/tend/src/describe"
-import type { Startable } from "../../../../packages/tend/src/role"
+import type { RoleOffered } from "../../../../packages/tend/src/role"
 import type { Offered, OfferedCall } from "../../../../packages/tend/src/offer"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
@@ -147,7 +147,7 @@ export type RuntimeOptions = {
   readonly listening: (tendy: TendyId) => readonly ListenerHeld[]
   readonly automations: (tendy: TendyId) => Automations
   readonly root: () => TendyId | null
-  readonly startable: () => readonly Startable[]
+  readonly startable: () => readonly RoleOffered[]
   readonly opensRole: (tendy: TendyId) => boolean
   readonly onMachine: (machine: string, within: ToolkitId, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
   readonly proxied: (toolkit: ToolkitId, tool: string, input: Json) => Promise<Answer>
@@ -608,7 +608,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     setting: (tend, id) => setting(tend.caller.garden, id),
     items: (tend, id) => items(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
-    startable: (tend) => startable().map((one) => ({ ...one, picks: holding.starting(one.role, getTendy(lookup.now(), actsFor(tend.caller))).tools.map((tool) => tool.call) })),
+    startable: (tend) => startable().map((one) => ({ ...one, holds: holding.starting(one.role, getTendy(lookup.now(), actsFor(tend.caller))).tools.map((tool) => tool.call) })),
     opensRole: (tend) => asTendy(tend.caller, false, (tendy) => opensRole(tendy)),
     covered: (tend) => coveredFor(lookup.now(), tend.caller),
     told: (tendy) => told(tendy),
