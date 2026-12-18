@@ -60,7 +60,7 @@ const plantedAs = async (guarding: Guarding, role: GuardianRole, carried: Carrie
   const fern = idOf(g.wear(role))
   g.roster.put({ ...getTendy(g.roster.roster(), fern)!, name: "Fern", worktree: "/w/fern" })
   for (const toolkit of ["reviewers", "pr"]) expect(g.carry(fern, role, toolkit).kind).toBe("done")
-  expect([g.carry(fern, role, "ticking").kind, ...(carried === "both" ? reviewersIn(g, fern) : [])]).toEqual(carried === "both" ? ["done", "done", "done", "done"] : ["done"])
+  expect(carried === "both" ? reviewersIn(g, fern) : []).toEqual(carried === "both" ? ["done", "done", "done"] : [])
   expect((await g.tendOf(fern).chooseRepository("own", REPOSITORY)).kind).toBe("done")
   scripted(g, { folder: "/w/fern", branch: "fern/kettle", changed: "src/kettle.ts\nsrc/other.ts\n" })
   const looker = lookerOn(g)
