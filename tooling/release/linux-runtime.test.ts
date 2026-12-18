@@ -66,7 +66,7 @@ beforeAll(() => {
   mkdirSync(join(sharedBin, "with-nix"))
   writeStub(join(sharedBin, "base"), "uname", `[[ "$1" == -m ]] && echo "$STUB_ARCH" || echo "$STUB_KERNEL"`)
   writeStub(join(sharedBin, "base"), "id", `[[ "$1" == -un ]] && echo runner || { [[ "$1" == -g ]] && echo 118 || echo "$STUB_UID"; }`)
-  writeStub(join(sharedBin, "base"), "docker", `printf 'docker %s\\n' "$*" >> "$STUB_CALLS"\ncase "$STUB_DOCKER" in\n  fail7) exit 7 ;;\n  fail3) [[ "$1" == build ]] && exit 0; exit 3 ;;\n  *) [[ "$1" == build ]] && if [[ " $* " == *" -f - "* ]]; then cat > "$STUB_DOCKERFILE"; else cp "\${*: -1}/Dockerfile" "$STUB_DOCKERFILE"; fi; exit 0 ;;\nesac`)
+  writeStub(join(sharedBin, "base"), "docker", `printf 'docker %s\\n' "$*" >> "$STUB_CALLS"\ncase "$STUB_DOCKER" in\n  fail7) exit 7 ;;\n  fail3) [[ "$1" == run ]] && exit 3; [[ "$1" == build ]] && cat > "$STUB_DOCKERFILE"; exit 0 ;;\n  *) [[ "$1" == build ]] && if [[ " $* " == *" -f - "* ]]; then cat > "$STUB_DOCKERFILE"; else cp "\${*: -1}/Dockerfile" "$STUB_DOCKERFILE"; fi; exit 0 ;;\nesac`)
   writeStub(join(sharedBin, "with-nix"), "nix", `printf 'nix %s\\n' "$*" >> "$STUB_CALLS"\n[[ "$STUB_NIX" == fail5 ]] && exit 5\necho /nix/store/abc-tend-nix-runtime`)
 })
 
@@ -132,36 +132,33 @@ describe("nothing runs until the request, the runner and the fixture are right",
 })
 
 describe("a distro runs the real probe in its own non-root container", () => {
-  const images = [
-    ["ubuntu-22.04", "public.ecr.aws/docker/library/ubuntu:22.04", "apt-get"],
-    ["ubuntu-24.04", "public.ecr.aws/docker/library/ubuntu:24.04", "apt-get"],
-    ["ubuntu-26.04", "public.ecr.aws/docker/library/ubuntu:26.04", "apt-get"],
-    ["debian-12", "public.ecr.aws/docker/library/debian:12", "apt-get"],
-    ["debian-13", "public.ecr.aws/docker/library/debian:13", "apt-get"],
-    ["fedora-43", "public.ecr.aws/docker/library/fedora:43", "dnf"],
-  ] as const
+  const pins = (JSON.parse(readFileSync(resolve(import.meta.dir, "runtime-images.json"), "utf8")) as { readonly images: Record<string, string> }).images
+  const distros = ["ubuntu-22.04", "ubuntu-24.04", "ubuntu-26.04", "debian-12", "debian-13", "fedora-43", "arch"] as const
 
-  test("each distro builds from its own base with its own package manager on the runner's platform", () => {
-    for (const [distro, image, manager] of images) {
+  test("each distro pulls only its pinned GHCR image, then adds the runner's user offline", () => {
+    for (const distro of distros) {
       writeFileSync(calls, "")
       const { code, ran } = run([distro])
-      const dockerfile = readFileSync(join(root, "dockerfile"), "utf8")
+      const [pull, build] = ran.split("\n")
+      const pinned = pins[`${distro} linux-x64`]!
       expect(code).toBe(0)
-      expect(ran.split("\n")[0]).toMatch(new RegExp(`^docker build --pull --platform linux/amd64 --tag tend-linux-runtime:${distro} /\\S+/tend-linux-image[.]\\w+$`))
-      expect(dockerfile.startsWith(`FROM ${image}\n`)).toBe(true)
-      expect(dockerfile).toContain(`${manager} `)
-      expect(dockerfile).toContain(manager === "dnf" ? "openssh-clients" : "openssh-client")
-      expect(dockerfile).toContain(manager === "dnf" ? "webkit2gtk4.1" : "libwebkit2gtk-4.1-0")
-      expect(dockerfile).toContain(manager === "dnf" ? "xorg-x11-server-Xvfb" : "xvfb")
+      expect(pinned).toMatch(/^ghcr[.]io\/[a-z0-9-]+\/tend-runtime@sha256:[a-f0-9]{64}$/)
+      expect(pull).toBe(`docker pull --platform linux/amd64 ${pinned}`)
+      expect(build).toMatch(new RegExp(`^docker build --network none --platform linux/amd64 --tag tend-linux-runtime:${distro} -f - /\\S+/tend-linux-image[.]\\w+$`))
+      expect(readFileSync(join(root, "dockerfile"), "utf8")).toBe(`FROM ${pinned}\nRUN echo "tend:x:1001:118:Tend:/tmp:/bin/sh" >> /etc/passwd\n`)
+      expect(ran).not.toMatch(/public[.]ecr[.]aws|apt-get|dnf|pacman/)
     }
+  })
+
+  test("every image distro is pinned for each architecture the release runs it on", () => {
+    const expected = distros.flatMap((distro) => (distro === "arch" ? ["linux-x64"] : ["linux-x64", "linux-arm64"]).map((target) => `${distro} ${target}`)).sort()
+    expect(Object.keys(pins).sort()).toEqual(expected)
   })
 
   test("Arch uses its native x86_64 userland for the same desktop upgrade, never a substituted ARM image", () => {
     const { code, ran } = run(["arch"])
     expect(code).toBe(0)
-    const input = readFileSync(join(root, "dockerfile"), "utf8")
-    expect(input).toStartWith("FROM public.ecr.aws/docker/library/archlinux:base\n")
-    for (const pkg of ["pacman -Syu", "webkit2gtk-4.1", "xorg-server-xvfb", "xorg-xauth", "dbus", "python", "openssh"]) expect(input).toContain(pkg)
+    expect(ran).toContain(`docker pull --platform linux/amd64 ${pins["arch linux-x64"]}`)
     expect(ran).toContain("tend-linux-runtime:arch dbus-run-session -- xvfb-run -a python3 /probe/desktop-upgrade.py /fixture/old /fixture/new 0.1.77 0.1.78 /fixture/driver")
     writeFileSync(calls, "")
     machine({ ...runner, arch: "aarch64" })
@@ -173,7 +170,7 @@ describe("a distro runs the real probe in its own non-root container", () => {
 
   test("the run is the runner's uid with the fixture and the probe read-only, and the exact probe command", () => {
     const { code, ran } = run(["debian-12"])
-    const line = ran.split("\n")[1]!
+    const line = ran.split("\n")[2]!
     expect(code).toBe(0)
     expect(line).toStartWith("docker run --rm --pull never --platform linux/amd64 --user 1001:118 --read-only --tmpfs /tmp:exec,mode=1777 --shm-size 512m --cap-drop ALL --security-opt no-new-privileges --network none")
     expect(line).toContain(`--volume ${fixtureAt("linux-x64")}:/fixture:ro`)
@@ -183,23 +180,24 @@ describe("a distro runs the real probe in its own non-root container", () => {
     expect([line.includes("--privileged"), line.includes(":rw"), line.includes("--user 0"), ran.includes("sudo"), ran.includes("nix")]).toEqual([false, false, false, false, false])
   })
 
-  test("an arm64 runner uses the arm64 fixture and platform", () => {
+  test("an arm64 runner pulls the arm64 image and uses the arm64 fixture and platform", () => {
     machine({ ...runner, arch: "aarch64" })
     fixture("linux-arm64")
     const { code, ran } = run(["ubuntu-24.04"], { TARGET: "linux-arm64" })
     expect(code).toBe(0)
-    expect(ran).toContain("docker build --pull --platform linux/arm64 ")
+    expect(ran).toContain(`docker pull --platform linux/arm64 ${pins["ubuntu-24.04 linux-arm64"]}`)
+    expect(ran).toContain("docker build --network none --platform linux/arm64 ")
     expect(ran).toContain(`--volume ${fixtureAt("linux-arm64")}:/fixture:ro`)
   })
 
-  test("a failed image or probe fails the lane", () => {
+  test("a failed pull or probe fails the lane", () => {
     dockerMode = "fail7"
     const refused = run(["ubuntu-26.04"])
     expect([refused.code, refused.ran.includes("docker run")]).toEqual([7, false])
     writeFileSync(calls, "")
     dockerMode = "fail3"
     const { code, ran } = run(["ubuntu-26.04"])
-    expect([code, ran.split("\n").filter(Boolean).length]).toEqual([3, 2])
+    expect([code, ran.split("\n").filter(Boolean).length]).toEqual([3, 3])
   })
 })
 

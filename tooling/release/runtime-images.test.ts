@@ -25,6 +25,7 @@ test("an image is built for every distro and architecture the release installs o
   expect(built).toEqual(pairs(update.jobs.linux.strategy.matrix, ["nix"]))
   expect(built).toHaveLength(13)
   expect(images.jobs.pins.steps.map((one) => one.run ?? "").join("\n")).toContain(`== ${built.length} ]]`)
+  expect(images.jobs.pins.steps.map((one) => one.run ?? "").join("\n")).toContain("shasum -a 256 tooling/release/runtime-image.sh")
 })
 
 test("images are built only by hand from main, and only the build job may write packages", () => {
@@ -32,7 +33,14 @@ test("images are built only by hand from main, and only the build job may write 
   expect(images.permissions).toEqual({})
   expect(images.jobs.image.if).toBe("github.ref == 'refs/heads/main'")
   expect(images.jobs.image.permissions).toEqual({ contents: "read", packages: "write" })
-  expect(images.jobs.pins.permissions).toEqual({})
+  expect(images.jobs.pins.permissions).toEqual({ contents: "read" })
+})
+
+test("the pinned images were built from today's Dockerfile, so editing it without rebuilding fails here", async () => {
+  const pinned = z.object({ builtFrom: z.string(), images: z.record(z.string(), z.string()) }).parse(await Bun.file(resolve(import.meta.dir, "runtime-images.json")).json())
+  const script = new Bun.CryptoHasher("sha256").update(await Bun.file(resolve(import.meta.dir, "runtime-image.sh")).text()).digest("hex")
+  expect(pinned.builtFrom).toBe(script)
+  expect(Object.keys(pinned.images).sort()).toEqual(pairs(images.jobs.image.strategy!.matrix, []))
 })
 
 test("each image is recorded by its digest, never by a tag that can move", () => {

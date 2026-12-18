@@ -213,6 +213,12 @@ before moving to signed builds.
    user manager. The linked check runs a temporary SSH server on loopback
    and verifies the peer upgrade in a separate home. No persistent host,
    external SSH key or personal machine participates.
+7. The Linux install checks run each distro in an image pinned by digest
+   in `tooling/release/runtime-images.json`, pulled from GHCR with the run's
+   own token, so a release never downloads from a distro registry or
+   mirror. After changing `tooling/release/runtime-image.sh`, run *Runtime
+   images* on main and commit the `runtime-images.json` it uploads. CI
+   fails while the pins were built from a different `runtime-image.sh`.
 
 ## Confirm the artifact handoff
 
