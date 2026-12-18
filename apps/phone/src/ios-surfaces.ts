@@ -61,7 +61,7 @@ const extensionTarget = (name: Extension, id: string, group: string, version: Su
   platform: "iOS",
   deploymentTarget: DEPLOYMENT,
   sources: name === "TendWidget"
-    ? [...sources("Widget", "Shared"), privacy, ...["blue", "sage"].map((color) => ({ path: `../../../../apps/app/src/face/assets/tendy-${color}.png`, buildPhase: "resources" }))]
+    ? [...sources("Widget", "Shared"), privacy, ...["blue", "sage"].map((color) => ({ path: `../../../../apps/app/src/face/widget/tendy-${color}.png`, buildPhase: "resources" }))]
     : [...sources("Share", "Shared"), privacy],
   info: {
     path: `${name}/Info.plist`,

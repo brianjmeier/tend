@@ -7,15 +7,15 @@ const SCALE: Readonly<Record<SpriteSize, number>> = { small: 0.375, holder: 0.46
 
 const WORN = "block bg-no-repeat"
 
-const SHEETS: Readonly<Record<Palette, { readonly sheet: string; readonly look: string }>> = {
-  "role-1": { sheet: new URL("./assets/tendy-sage.webp", import.meta.url).href, look: WORN },
-  "role-2": { sheet: new URL("./assets/tendy-lavender.webp", import.meta.url).href, look: WORN },
-  "role-3": { sheet: new URL("./assets/tendy-ochre.webp", import.meta.url).href, look: WORN },
-  "role-4": { sheet: new URL("./assets/tendy-rose.webp", import.meta.url).href, look: WORN },
-  "role-5": { sheet: new URL("./assets/tendy-teal.webp", import.meta.url).href, look: WORN },
-  "role-6": { sheet: new URL("./assets/tendy-indigo.webp", import.meta.url).href, look: WORN },
-  home: { sheet: new URL("./assets/tendy-blue.webp", import.meta.url).href, look: WORN },
-  unlisted: { sheet: new URL("./assets/tendy-sage.webp", import.meta.url).href, look: `${WORN} grayscale opacity-40` },
+export const SHEETS: Readonly<Record<Palette, { readonly sheet: string; readonly look: string }>> = {
+  "role-1": { sheet: new URL("./assets/tendy-sage-dense.webp", import.meta.url).href, look: WORN },
+  "role-2": { sheet: new URL("./assets/tendy-lavender-dense.webp", import.meta.url).href, look: WORN },
+  "role-3": { sheet: new URL("./assets/tendy-ochre-dense.webp", import.meta.url).href, look: WORN },
+  "role-4": { sheet: new URL("./assets/tendy-rose-dense.webp", import.meta.url).href, look: WORN },
+  "role-5": { sheet: new URL("./assets/tendy-teal-dense.webp", import.meta.url).href, look: WORN },
+  "role-6": { sheet: new URL("./assets/tendy-indigo-dense.webp", import.meta.url).href, look: WORN },
+  home: { sheet: new URL("./assets/tendy-blue-dense.webp", import.meta.url).href, look: WORN },
+  unlisted: { sheet: new URL("./assets/tendy-sage-dense.webp", import.meta.url).href, look: `${WORN} grayscale opacity-40` },
 }
 
 export const placeOf = (cell: number): string => `${-(cell % SHEET.columns) * SHEET.cellWidth}px ${-Math.floor(cell / SHEET.columns) * SHEET.cellHeight}px`

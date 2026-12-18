@@ -9,7 +9,7 @@ def hasPush = firebase.values().every { it }
 
 android {
     sourceSets.main.java.srcDir(new File(here, "src/main/java"))
-    sourceSets.main.assets.srcDir(new File(here, "../../../apps/app/src/face/assets"))
+    sourceSets.main.assets.srcDir(new File(here, "../../../apps/app/src/face/widget"))
     sourceSets.main.res.srcDir(new File(here, "src/main/res"))
     if (hasPush) {
         buildFeatures.resValues = true

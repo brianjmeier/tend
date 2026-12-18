@@ -1,5 +1,5 @@
 import type { Pose } from "../../../../packages/view/src/index"
-import { playedAs, placeOf, POSE_SHEET } from "./sprite"
+import { playedAs, placeOf, POSE_SHEET, SHEETS } from "./sprite"
 import { POSES, SHEET } from "./sprite-poses"
 
 export type HostPlays = "asleep" | "stirring" | "roused" | Pose
@@ -7,7 +7,6 @@ export type HostPlays = "asleep" | "stirring" | "roused" | Pose
 type Waking = Extract<HostPlays, "stirring" | "roused">
 type Beat = readonly [cell: number, ms: number]
 
-const DENSE_SHEET = new URL("./assets/tendy-blue-dense.webp", import.meta.url).href
 const SCALE = 2.25
 const WIDTH = SHEET.cellWidth * SCALE
 const HEIGHT = SHEET.cellHeight * SCALE
@@ -86,7 +85,7 @@ export function HostSprite({ plays, onClock }: { readonly plays: HostPlays; read
             height: SHEET.cellHeight,
             transform: `scale(${SCALE})`,
             transformOrigin: "0 0",
-            backgroundImage: `url("${DENSE_SHEET}")`,
+            backgroundImage: `url("${SHEETS.home.sheet}")`,
             backgroundSize: `${SHEET.columns * SHEET.cellWidth}px ${SHEET.rows * SHEET.cellHeight}px`,
             backgroundPosition: placeOf(restsOn(plays)),
           }}
