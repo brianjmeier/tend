@@ -121,7 +121,7 @@ function ShowPress({ shown, asker, live }: { readonly shown: ShownPage; readonly
 
 const IN_CONTEXT = { word: "Show in context", sentence: "Bring this question into view where it is drawn, from the explanation above it" } as const
 
-function InContext({ ask }: { readonly ask: string }) {
+export function InContext({ ask }: { readonly ask: string }) {
   const reveal = useRevealAsk()
   const inItsNote = useContext(InItsNote)
   const drawnHere = useDrawnHere(ask)
@@ -185,6 +185,7 @@ function Proposal({ view, own, answering, clearingOne, clearing, live }: Proposa
         <div className="-mx-3.5 -mb-3.5 flex flex-wrap items-center gap-2 self-stretch border-t border-line px-3.5 py-2">
           <p className="m-0 min-w-0 text-meta text-muted">{PROPOSAL.unwritten}</p>
           {argument === null ? null : <ShowPress shown={argument} asker={view.who.name} live={live} />}
+          <InContext ask={view.ask} />
           <span className="ml-auto flex flex-none items-center gap-2">
             {words === null ? <GlyphPress glyph="pencil" words={PROPOSAL.words} keys={null} look="row" current={false} disabled={busy} onPress={() => setWords("")} /> : null}
             <MenuButton items={items} label={PROPOSAL.more} width={240} disabled={busy} />
@@ -259,6 +260,7 @@ function SecretsAsk({ view, own, signIn, answering, clearingOne, clearing }: Omi
         {view.waitsFor === null ? null : <p className="m-0 pb-2 text-meta text-muted">Your answer waits for the link to {view.waitsFor}.</p>}
         <div className="-mx-3.5 -mb-3.5 flex flex-wrap items-center gap-2 self-stretch border-t border-line px-3.5 py-2">
           <p className="m-0 min-w-0 flex-1 text-meta text-muted">{heardWords(view.who.name, view.questions.length)}</p>
+          <InContext ask={view.ask} />
           <span className="ml-auto flex flex-none items-center gap-2">
             <MenuButton items={items} label={SECRETS.more} width={240} disabled={busy} />
             <PressButton look="primary" glyph={sending ? "busy" : "check"} word={SECRETS.keep} data-stop="" data-need="" aria-busy={sending || undefined} disabled={replies === null || busy} onPress={send} />
@@ -343,7 +345,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
           {clearing.confirm}
           {clearingOne.confirm}
           {argument === null ? null : <ShowPress shown={argument} asker={view.who.name} live={live} />}
-          <InContext ask={view.key} />
+          <InContext ask={view.ask} />
         </div>
       </section>
     </CardFace>

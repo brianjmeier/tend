@@ -637,8 +637,8 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
       return moveTo(wished.kind === "fit" ? fitOf(extent, pane, talk) : scaledAbout(camera, zoomed(wished.percent / 100), { x: open.x, y: open.y }))
     }
     const from = camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera
-    const drawn = wished.kind === "ask" && world.current !== null ? drawnAskIn(world.current, wished.ask, scroll, from.scale, open) : null
-    if (wished.kind === "ask" && drawn === null) {
+    const target = world.current === null ? null : wished.kind === "ask" ? drawnAskIn(world.current, wished.ask, scroll, from.scale, open) : targetIn(world.current, wished, measured, scroll)
+    if (wished.kind === "ask" && target === null) {
       if (askIn(live, wished.ask) === null) return shows.drop(tendy)
       if (covering) return bubble.keep({ ...bubble.keptIn(pane), open: false })
       if (!measured.asks.some((one) => one.region === wished.ask)) {
@@ -648,7 +648,6 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
       shows.drop(tendy)
       return goToAsk(wished.ask, from)
     }
-    const target = world.current === null ? null : wished.kind === "ask" ? drawn : targetIn(world.current, wished, measured, scroll)
     if (target === null) return
     const smaller = smallerOf(bubble.keptIn(pane), pane)
     if (smaller !== null && (covering || crowdedBy(target.box, from.scale, open, openIn(openPartOf(pane, NO_BOX))))) return bubble.keep(smaller)

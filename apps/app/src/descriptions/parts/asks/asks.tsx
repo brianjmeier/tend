@@ -8,7 +8,7 @@ import { tallyOf, type Act, type AskView, type Data, type DrawingView } from "..
 import { callsReach } from "../../../../../../packages/view/src/snooze"
 import { CLEAR_GLYPH, useClearAll, useClearOne } from "../../../asks/clear-all"
 import { helpersOf, neededOfAsk, Reading, tendyIn, type Live } from "../../live"
-import { Decided } from "../decision/decision"
+import { Decided, InContext } from "../decision/decision"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { AlertMark, NeedLine } from "../need/need"
@@ -70,6 +70,7 @@ function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly o
       </span>
       <PressButton look="plain" glyph={CLEAR_GLYPH[ask.clear.word]} word={ask.clear.word} title={ask.clear.says} aria-label={ask.clear.says} onPress={clearingOne.press} />
       {ask.clearAll === null ? null : <PressButton look="plain" glyph="close_all" word={ask.clearAll.press} onPress={clearing.ask} />}
+      <InContext ask={ask.ask} />
       <PressButton look="plain" glyph="chevron_d" word="Open" data-stop="" data-need="" onPress={open} />
       {clearing.confirm}
       {clearingOne.confirm}
@@ -77,14 +78,15 @@ function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly o
   )
 }
 
-type Grouped = { readonly note: string | null; readonly asks: readonly AskView[] }
-
-const groupedByNote = (asks: readonly AskView[], notes: ReadonlyMap<string, string>): readonly Grouped[] =>
-  asks.reduce<readonly Grouped[]>((groups, ask) => {
-    const note = notes.get(ask.ask) ?? null
-    const at = note === null ? -1 : groups.findIndex((one) => one.note === note)
-    return at === -1 ? [...groups, { note, asks: [ask] }] : groups.map((one, n) => (n === at ? { ...one, asks: [...one.asks, ask] } : one))
-  }, [])
+const groupedByNote = (asks: readonly AskView[], notes: ReadonlyMap<string, string>): readonly (readonly AskView[])[] => {
+  const groups = new Map<string, readonly AskView[]>()
+  for (const ask of asks) {
+    const note = ask.wants.kind === "look" ? undefined : notes.get(ask.ask)
+    const key = note === undefined ? `ask ${ask.key}` : `note ${note}`
+    groups.set(key, [...(groups.get(key) ?? []), ask])
+  }
+  return [...groups.values()]
+}
 
 type Opens = { readonly isOpen: (asks: readonly AskView[], at: number) => boolean; readonly opening: (ask: AskView) => () => void }
 
@@ -118,7 +120,7 @@ function OneNote({ asks, title }: { readonly asks: readonly [AskView, ...AskView
 
 function OwnAsks({ asks, opens, live }: { readonly asks: readonly AskView[]; readonly opens: Opens; readonly live: Live }) {
   const groups = groupedByNote(asks, useNotesOfAsks())
-  return groups.map(({ asks: here }, at) => {
+  return groups.map((here, at) => {
     const [first, ...rest] = here
     if (first === undefined) return null
     const open = opens.isOpen(here, at)
