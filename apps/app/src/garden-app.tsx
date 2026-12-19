@@ -60,6 +60,7 @@ import { RefusalStrip, type Notice, type ToastPress } from "./kit/refusal"
 import { asked, FAILED } from "./asked"
 import { noticeOf, outcomeOf, pickerHostOf, readPicks, toldOf, waitsForOf } from "./outcome"
 import { TimersContext } from "./kit/timers"
+import { PhoneAsks, phoneMachinesOf } from "./frame/phone-ask"
 import type { Platform } from "./shell/keys"
 import { ReachContext, useReach, type GardenReach } from "./kit/offered"
 import type { Appearances, Face } from "./settings/appearance"
@@ -460,6 +461,8 @@ function Shell(props: ShellProps) {
   const { offered, tellsTheLine, arrivals, opensAskedOnFocus } = reach
   const alertFocus = useMemo(() => (alerts.kind === "none" ? null : focusOpening(alerts.focus, opensAskedOnFocus)), [alerts, opensAskedOnFocus])
   const reached = lost === null
+  const phoneMachineKey = phoneMachinesOf(data.machines).join("\n")
+  const phoneMachines = useMemo(() => phoneMachinesOf(data.machines), [phoneMachineKey])
   const frame = useMemo(() => frameFor(offered, reached), [offered, reached])
   const calling = useMemo(() => new Set(asksCalling(data).map((ask) => ask.id)), [data])
   const frameState = useFrameState(layout === "panes" ? "window" : "touch")
@@ -1337,6 +1340,7 @@ function Shell(props: ShellProps) {
       )}
       {lost === null || !tellsTheLine ? null : <LostLine lost={lost} now={now} viewer={viewer} />}
       {alerts.kind === "none" ? null : <OutOfReachNotes machines={data.machines} notifier={alerts.notifier} naming={naming} />}
+      {alerts.kind === "none" || !offered.readSettings ? null : <PhoneAsks call={client.call} machines={phoneMachines} notifier={alerts.pairing} focus={alerts.focus} onRefuse={setRefusal} />}
     </div>
     </WindowGiven>
   )

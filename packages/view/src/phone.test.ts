@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
-import { PAIR_HELD, PAIRING_CONNECTING, phoneReachesOf, phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, RELAY_SHOWN, relayInstructions, relayOnlyHereOf, RELAY_UNSET } from "./phone"
+import { PAIR_HELD, phoneAskView, PAIRING_CONNECTING, phoneReachesOf, phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, RELAY_SHOWN, relayInstructions, relayOnlyHereOf, RELAY_UNSET } from "./phone"
 
 const NOW = Date.parse("2026-11-23T10:00:00.000Z")
 const RELAY = "http://127.0.0.1:8787"
@@ -199,5 +199,15 @@ describe("the instructions for running a relay, as the app shows them", () => {
 describe("the phone's words under a machine's group", () => {
   test("name that group's machine, so under devbox they never read as the machine the window runs on", () => {
     expect([phoneReachesOf("devbox"), phoneReachesOf("this machine"), relayHereOf("this machine")]).toEqual(["A phone reaches devbox", "A phone reaches this machine", "Run a relay on this machine"])
+  })
+})
+
+test("a phone asking to pair is named in the title, its number is shown in two groups of three, and the note says the same number", () => {
+  expect(phoneAskView({ id: "ask-1", name: "Rowan's iPhone", number: "482913", ends: "2026-11-23T10:02:00.000Z" })).toEqual({
+    label: "Pair Rowan's iPhone?",
+    title: { before: "Pair ", name: "Rowan's iPhone", after: "?" },
+    number: "482 913",
+    line: { before: "Pair only if ", name: "Rowan's iPhone", after: " shows the same number. It will reach this computer's gardens." },
+    note: { title: "Pair Rowan's iPhone?", body: "Pair only if the phone shows 482 913." },
   })
 })

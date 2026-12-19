@@ -131,9 +131,9 @@ function Activity({ client, kind }: { readonly client: Client; readonly kind: "w
 
 const alertsOf = ({ notifier, client }: Bindings): Alerts => {
   if (boardOfQuery(window.location.search) !== null) return { kind: "none" }
-  if (notifier === QUIET_NOTIFIER) return { kind: "main", notifier, focus }
+  if (notifier === QUIET_NOTIFIER) return { kind: "main", notifier, pairing: notifier, focus }
   return {
-    kind: "main", focus,
+    kind: "main", focus, pairing: notifier,
     notifier: {
       notify: async (note) => {
         const presence = await client.call("person.activity", { kind: "check" })

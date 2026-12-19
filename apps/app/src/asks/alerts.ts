@@ -7,7 +7,7 @@ export type WindowFocus = {
   readonly onFocus: (listener: () => void) => () => void
 }
 
-export type Alerts = { readonly kind: "main"; readonly notifier: AskNotifier; readonly focus: WindowFocus } | { readonly kind: "none" }
+export type Alerts = { readonly kind: "main"; readonly notifier: AskNotifier; readonly pairing: AskNotifier; readonly focus: WindowFocus } | { readonly kind: "none" }
 
 export const QUIET_NOTIFIER: AskNotifier = { notify: async () => {} }
 
