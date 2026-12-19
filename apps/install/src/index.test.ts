@@ -66,6 +66,8 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
   const state: Launchd = { loaded: false, drains: 0, draining: 0, holdsAfterBootout: false, booted: 0, killed: 0, replacedWhileHeld: false, open: false, ...launchd }
   const held: Bench = { bench, world: { files: bench.files, processes: bench.processes, http: bench.http, clock: bench.clock }, ran, said: [], launchd: state }
   const launchctl = (args: readonly string[]): Output => {
+    const domain = `gui/${UID}`
+    if (args[0] === "bootstrap" ? args[1] !== domain || args[2] !== AGENT.plist : args.at(-1) !== `${domain}/dev.tend.daemon`) return ended(64, "", "wrong launch agent")
     if (args[0] === "print") {
       if (state.draining > 0) {
         state.draining -= 1

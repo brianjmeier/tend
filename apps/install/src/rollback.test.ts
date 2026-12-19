@@ -82,6 +82,8 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
   await appAt(bench, PREVIOUS, A)
   const state: Launchd = { loaded: true, holdsAfterBootout: false, booted: 0, refusesBootstrap: false, windowQuit: false, movedWhileHeld: false, opened: [], ...launchd }
   const launchctl = (args: readonly string[]): Output => {
+    const domain = `gui/${UID}`
+    if (args[0] === "bootstrap" ? args[1] !== domain || args[2] !== AGENT.plist : args.at(-1) !== `${domain}/dev.tend.daemon`) return ended(64, "", "wrong launch agent")
     if (args[0] === "print") return state.loaded ? ended(0, "\tstate = running\n\tpid = 4242\n") : ended(113, "", "Could not find service")
     if (args[0] === "bootout") {
       state.loaded = state.holdsAfterBootout
@@ -401,6 +403,7 @@ describe("the Linux rollback pairs the previous app with the state its own build
       ...held.world.processes,
       run: async (cmd, signal) => {
         if (cmd.program !== "systemctl") return held.world.processes.run(cmd, signal)
+        if (cmd.args[0] !== "--user" || cmd.args[2] !== unit.name) return ended(1, "", "wrong user service")
         if (cmd.args[1] === "stop") {
           systemd.stops += 1
           if (stop !== 0) return ended(stop)

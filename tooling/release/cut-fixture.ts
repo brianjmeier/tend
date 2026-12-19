@@ -18,15 +18,15 @@ export const pr = "https://github.com/owner/tend/pull/42"
 export const release = "https://github.com/owner/tend/releases/tag/v0.0.12"
 export const runUrl = (id: string) => `https://github.com/owner/tend/actions/runs/${id}`
 export const minute = 60_000
-export type Scenario = "ordinary" | "unchanged" | "publishing" | "spent" | "untagged" | "tried" | "stale" | "queued" | "ci failed" | "ci pending" | "not mergeable" | "missing merge" | "desktop failed" | "flaky" | "still flaky" | "tooling changed" | "tag rejected" | "publish failed" | "other tag" | "publish pending"
+export type Scenario = "ordinary" | "unchanged" | "publishing" | "spent" | "untagged" | "tried" | "stale" | "queued" | "ci failed" | "ci pending" | "not mergeable" | "missing merge" | "desktop failed" | "flaky" | "still flaky" | "tooling changed" | "tag rejected" | "publish failed" | "dispatch refused" | "retry refused" | "other tag" | "publish pending"
 
-const github = (scenario: Scenario, landed: string, minutes: number, [resource, action, id, ...args]: string[]): Ran => {
+const github = (scenario: Scenario, minutes: number, [resource, action, id, ...args]: string[]): Ran => {
   if (resource === "release" && action === "view") return ok(id === "v0.0.12" ? release : "v0.0.11")
   if (resource === "pr" && action === "create") return ok(pr)
-  if (resource === "pr" && action === "merge") return scenario === "not mergeable" ? refused("GraphQL: not mergeable") : ok("")
-  if (resource === "pr" && action === "view") return scenario === "missing merge" ? refused("HTTP 502") : ok(landed)
-  if (resource === "workflow" && action === "run") return ok("")
-  if (resource === "run" && action === "rerun") return ok("")
+  if (resource === "run" && action === "rerun") {
+    if (id !== (scenario === "publish failed" ? "222" : "111") || !args.includes("--failed")) return refused("Only retry this run's failed jobs")
+    return scenario === "retry refused" ? refused("Retry not permitted") : ok("")
+  }
   if (resource === "run" && action === "list") {
     if (args.includes("workflow_run")) {
       const status = scenario === "publishing" ? "in_progress" : "completed"
@@ -49,7 +49,7 @@ const github = (scenario: Scenario, landed: string, minutes: number, [resource, 
   }
   if (id === "111") {
     if (scenario === "desktop failed") return failed(1, "Desktop · fedora-43 · linux-x64", phone, "Upgrade gate")
-    if (scenario === "still flaky" || (scenario === "flaky" && minutes < 2)) return failed(minutes + 1, phone, "Upgrade gate")
+    if (scenario === "retry refused" || scenario === "still flaky" || (scenario === "flaky" && minutes < 2)) return failed(minutes + 1, phone, "Upgrade gate")
   }
   if (id === "222") {
     if (scenario === "publish pending") return pending
@@ -109,15 +109,41 @@ export const checkout = (scenario: Scenario) => {
     pin("0.0.12")
     const landed = commit("Release")
     if (scenario === "tried" || scenario === "stale") git("push", "origin", `HEAD:refs/heads/${branch}`)
-    const advance = () => {
+    const head = commit("Candidate")
+    const later = () => {
       git("checkout", "--detach", landed)
       if (scenario === "tooling changed") files.write(".github/workflows/update.yml", "name: Changed\n")
       const tip = commit("Later work")
-      git("push", "origin", "HEAD:main")
       if (scenario === "tag rejected") remote("config", "receive.hideRefs", "refs/tags/v0.0.12")
       return tip
     }
+    const tip = later()
     git("checkout", "--detach", main)
+    const rehearsal = "codex/public/rehearse-0.0.12"
+    const onGitHub = (args: string[]): Ran => {
+      const [resource, action, target] = args
+      const field = (name: string) => args.includes(name) ? args[args.indexOf(name) + 1] : undefined
+      const candidate = () => remote("branch", "--list", branch) ? remote("rev-parse", branch) : head
+      if (resource === "pr" && action === "merge") {
+        if (target !== pr || field("--match-head-commit") !== candidate() || !args.includes("--rebase")) return refused("Wrong pull request, head or merge mode")
+        if (scenario === "not mergeable") return refused("GraphQL: not mergeable")
+        return run(["push", "origin", `${tip}:refs/heads/main`])
+      }
+      if (resource === "pr" && action === "view") {
+        if (target !== pr || remote("rev-parse", "main") !== tip) return refused("Not merged")
+        return scenario === "missing merge" ? refused("HTTP 502") : ok(landed)
+      }
+      if (resource === "workflow" && action === "run") {
+        if (target !== "update.yml" || field("--ref") !== rehearsal || remote("rev-parse", rehearsal) !== landed) return refused("Wrong rehearsal target")
+        return scenario === "dispatch refused" ? refused("Dispatch not permitted") : ok("")
+      }
+      if (resource === "run" && action === "list" && field("--event") !== "workflow_run") {
+        const ci = field("--event") === "pull_request"
+        if (field("--workflow") !== (ci ? "ci.yml" : "update.yml") || field("--commit") !== (ci ? candidate() : landed)) return refused("Wrong workflow or commit")
+        if (!ci && (field("--event") !== "workflow_dispatch" || field("--branch") !== rehearsal)) return refused("Wrong rehearsal run")
+      }
+      return github(scenario, now / minute, args)
+    }
     const summaries: string[] = []
     const outputs: Record<string, string> = {}
     let now = 0
@@ -125,15 +151,15 @@ export const checkout = (scenario: Scenario) => {
       files,
       run: async ([program, ...args]) => {
         if (program === "git") return run(args)
-        if (program === "gh") return github(scenario, landed, now / minute, args)
+        if (program === "gh") return onGitHub(args)
         if (program === "bun" && args[0] === "tooling/guidance.ts") return ok(guidance(registry, args.slice(1)) + "\n")
         throw new Error(`Unexpected program ${program}`)
       },
       clock: { now: () => now, pause: async (ms) => { now += ms } },
       report: { summary: (line) => summaries.push(line), output: (key, value) => { outputs[key] = value } },
     }
-    const cut = { version: "0.0.12", branch, main, head: landed, pr }
-    return { io, cut, advance, landed, outputs, remote, elapsed: () => now, summary: () => summaries.join("\n"), [Symbol.dispose]: clean }
+    const cut = { version: "0.0.12", branch, main, head, pr }
+    return { io, cut, tip, landed, outputs, remote, elapsed: () => now, summary: () => summaries.join("\n"), [Symbol.dispose]: clean }
   } catch (error) {
     clean()
     throw error

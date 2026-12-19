@@ -64,14 +64,23 @@ for (const [scenario, detail] of [["ci failed", "Suite"], ["ci pending", "CI was
 for (const scenario of ["ordinary", "queued", "flaky"] as const) {
   test(`a ${scenario} release tags the landed commit, not a newer main, and removes the rehearsal branch`, async () => {
     using repo = checkout(scenario)
-    const tip = repo.advance()
     expect(await land(repo.io, setup, repo.cut)).toEqual({ kind: "tagged", version: "0.0.12", sha: repo.landed })
     expect(repo.outputs).toEqual({ state: "tagged", version: "0.0.12", sha: repo.landed })
     expect(repo.remote("rev-parse", `${tag}^{commit}`)).toBe(repo.landed)
     expect(repo.remote("cat-file", "-t", tag)).toBe("tag")
-    expect(repo.remote("rev-parse", "main")).toBe(tip)
+    expect(repo.remote("rev-parse", "main")).toBe(repo.tip)
     expect(repo.remote("branch", "--list", rehearsal)).toBe("")
     if (scenario === "queued") expect(repo.elapsed()).toBeGreaterThanOrEqual(3 * minute)
+  })
+}
+
+for (const [scenario, detail] of [["dispatch refused", "Dispatch not permitted"], ["retry refused", "Retry not permitted"]] as const) {
+  test(`GitHub ${scenario}: the rehearsal cannot pass and the landed commit stays untagged`, async () => {
+    using repo = checkout(scenario)
+    expect((await land(repo.io, setup, repo.cut)).kind).toBe("failed")
+    expect(repo.summary()).toContain(detail)
+    expect(repo.remote("rev-parse", rehearsal)).toBe(repo.landed)
+    expect(repo.remote("tag", "--list", tag)).toBe("")
   })
 }
 
@@ -84,7 +93,6 @@ for (const [scenario, detail] of [
 ] as const) {
   test(`${scenario} leaves main untagged and tells the person how to retry`, async () => {
     using repo = checkout(scenario)
-    repo.advance()
     expect((await land(repo.io, setup, repo.cut)).kind).toBe("failed")
     expect(repo.outputs).toEqual({ state: "failed" })
     for (const part of [detail, "main pins 0.0.12 untagged", "retry"]) expect(repo.summary()).toContain(part)
@@ -100,7 +108,6 @@ test("the release is published for the tag cut from the pull request", async () 
   using repo = checkout("ordinary")
   const cut = await bump(repo.io, setup, "first")
   if (cut.kind !== "gating") throw new Error(cut.why)
-  repo.advance()
   const tagged = await land(repo.io, setup, cut)
   if (tagged.kind !== "tagged") throw new Error(tagged.why)
   expect(repo.remote("rev-parse", `${tag}^{commit}`)).toBe(tagged.sha)
