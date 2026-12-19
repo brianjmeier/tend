@@ -255,6 +255,16 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
     for (const [from, to] of [...crossed[rule]].filter((one) => !listed.has(one)).map((one) => one.split(" -> "))) violations.push(`${from}: ${RENDER_SAYS[rule]}, and this imports ${to}`)
     for (const crossing of [...listed].filter((one) => !crossed[rule].has(one))) violations.push(`${RENDER_CARRIED_FILE}: ${rule} lists ${crossing}, which no longer crosses; take it off the list`)
   }
+  const phone = new Set(["apps/app/src/phone/phone-app.tsx", "apps/app/src/garden-app.tsx", "apps/daemon/src/compose.ts"].map((name) => resolve(root, name)))
+  for (const file of phone) for (const target of graph.get(file) ?? []) phone.add(target)
+  for (const [file, text] of readAll) {
+    if (!phone.has(file) || !/\bMac\b/.test(text)) continue
+    const name = relative(root, file)
+    text.split("\n").forEach((line, index) => {
+      const words = name === "packages/protocol/src/overlay.ts" ? line.replace("is the Mac's own", "") : line
+      if (/\bMac\b/.test(words)) violations.push(`${name}:${index + 1}: phone-facing words call the computer a Mac`)
+    })
+  }
   const complete = new Set<string>(), active = new Set<string>(), trail: string[] = []
   const visitGraph = (file: string): void => {
     if (active.has(file)) {

@@ -229,3 +229,32 @@ test("a shipped role or toolkit names no Slack id and links no Linear workspace,
     `toolkits/news/index.ts:2: names "linear.app/acme", a Linear workspace: shipped roles and toolkits name no person's workspace`,
   ])
 })
+
+test("the tree reports heap walks, handwritten motion and unmarked keyboard focus where they occur", async () => {
+  const found = await violations({
+    "packages/world/src/gauge.ts": `import { heapStats } from "bun:jsc"`,
+    "apps/app/src/row.tsx": `<input className="outline-none duration-100" />`,
+    "apps/app/src/good.tsx": `<input className={cx("outline-none duration-press", FIELD_LINE_FOCUS)} />`,
+  })
+  expect(found).toContain("packages/world/src/gauge.ts: walks the heap")
+  expect(found).toContain("apps/app/src/row.tsx: use the design system's motion")
+  expect(found).toContain("apps/app/src/row.tsx:1: the field has no visible focus line")
+  expect(found.some((line) => line.includes("good.tsx"))).toBe(false)
+})
+
+test("a toolkit that writes to GitHub uses the shared voice; reading needs no voice", async () => {
+  const found = await violations({
+    "toolkits/example/write.ts": `await github.restWrite("POST", path, { body: "Tendy here." }, again)`,
+    "toolkits/example/read.ts": `await github.rest("GET", path, null)`,
+    "toolkits/example/send.ts": `import { replied } from "../garden/voice"; await github.graphqlWrite(ADD_REPLY, { body: replied(text) })`,
+  })
+  expect(found).toEqual(["toolkits/example/write.ts: Tendy here.", "toolkits/example/write.ts: writes to GitHub without the shared voice"])
+})
+
+test("compose and tracer scenarios cannot mistake a name they chose for one Tend assigned", async () => {
+  const found = await violations({
+    "apps/daemon/src/compose.test.ts": `start({ name: "Juniper" })`,
+    "tests/tracer/example.ts": `start({ name: "Shelf check" })`,
+  })
+  expect(found).toEqual(["apps/daemon/src/compose.test.ts: Juniper is also a name Tend assigns"])
+})

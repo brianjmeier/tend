@@ -2,7 +2,6 @@ import "../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
-import { Glob } from "bun"
 import { readFileSync } from "node:fs"
 
 import { fixture } from "../../../packages/view/src/fake"
@@ -20,21 +19,10 @@ afterEach(cleanup)
 
 const stylesheet = (await Bun.file(new URL("./design-system.css", import.meta.url)).text()).replaceAll(/\s+/g, " ")
 
-const PARTS = [new URL("./", import.meta.url).pathname, new URL("../../../packages/kit/src/", import.meta.url).pathname]
-
-const WRITTEN_MOTION = /cubic-bezier\(|duration-\[|duration-\d|ease-\[|\d+m?s (ease|linear|cubic)/
-
 describe("motion has one set of curves and durations", () => {
   test("the design system holds every curve, duration and starting offset, and every movement a part names", () => {
     for (const token of ["--ease-out:", "--ease-in-out:", "--ease-drawer:", "--duration-press:", "--duration-pop:", "--duration-cover:", "--duration-glide:", "--duration-sheet:", "--duration-theme:", "--press-scale:", "--pop-scale:", "--sheet-from:", "--turn-from:", "--turn-scale:"]) expect(stylesheet).toContain(token)
     for (const move of MOVES) expect(stylesheet).toContain(`@utility ${move} {`)
-  })
-
-  test("no part writes a curve or a duration of its own", () => {
-    const written = PARTS.flatMap((folder) =>
-      [...new Glob("**/*.{ts,tsx}").scanSync(folder)].filter((file) => !file.includes(".test.")).filter((file) => WRITTEN_MOTION.test(readFileSync(`${folder}${file}`, "utf8"))),
-    )
-    expect(written).toEqual([])
   })
 })
 
