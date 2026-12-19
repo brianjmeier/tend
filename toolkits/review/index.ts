@@ -74,13 +74,13 @@ const assignedKey = (key: string): string => `${ASSIGNED}${key}`
 
 const reviewerKey = (tendy: TendyId): string => `${REVIEWER}${tendy}`
 
-const receiverSince = (raw: Json | null): unknown => {
+export const thenSince = (raw: Json | null, onNull: Json): unknown => {
   if (!isRecord(raw) || (raw.then !== null && typeof raw.then !== "string")) return raw
-  return { ...raw, then: raw.then === null ? KEEP : { kind: "tool", tool: raw.then } }
+  return { ...raw, then: raw.then === null ? onNull : { kind: "tool", tool: raw.then } }
 }
 
 const keptIn = (raw: Json | null): Kept | null => {
-  const read = decodeWith(keptCodec, receiverSince(raw))
+  const read = decodeWith(keptCodec, thenSince(raw, KEEP))
   return read.kind === "decoded" ? read.value : null
 }
 
@@ -129,7 +129,7 @@ export const receivingWords = (head: string, round: number): string => `round ${
 
 export const otherReviewWords = (head: string, round: number): string => `round ${round} at ${head} is already reviewed, and differently: a new review waits for a new head or round`
 
-const findingLines = (findings: readonly Finding[]): readonly string[] => findings.map((one) => `- ${one.path}:${one.line}: ${one.body}`)
+export const findingLines = (findings: readonly Finding[]): readonly string[] => findings.map((one) => `- ${one.path}:${one.line}: ${one.body}`)
 
 const earlierOf = (kept: Kept): readonly Finding[] => [...kept.rounds].reverse().find((one) => one.review !== null)?.review?.findings ?? []
 
