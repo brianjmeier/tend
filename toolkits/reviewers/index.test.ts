@@ -259,7 +259,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     reviewsIn(g, idOf(lead), "lead")
     const { look, lookStarting, detailed, starts } = lookerOn(g)
     detailed(opened(7, 1, KIM))
-    expect((await g.wear("other").call("pr.assignReview", { owner: "o", repo: "r", number: 7, role: REVIEWER_ROLE, round: 5, reviewer: null, more: "", then: null })).kind).toBe("done")
+    expect((await g.wear("other").call("pr.assignReview", { owner: "o", repo: "r", number: 7, role: REVIEWER_ROLE, round: 5, reviewer: null, more: "", then: { kind: "post" } })).kind).toBe("done")
     await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
     const first = starts().at(-1)!.tendy
     shownAt(g, 1, "OPEN")

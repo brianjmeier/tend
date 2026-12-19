@@ -37,7 +37,7 @@ const handed = async (): Promise<{ readonly g: Garden; readonly reviewer: Tend; 
   g.choose("repository", REMOTE)
   const commit = g.offer(REMOTE).commit
   answer(g.world.http, at(commit))
-  const assigned = doneOf(await call(g.wear("lead"), "pr.assignReview", { ...ONE, role: "reviewer", round: 1, reviewer: null, more: "", then: null }))
+  const assigned = doneOf(await call(g.wear("lead"), "pr.assignReview", { ...ONE, role: "reviewer", round: 1, reviewer: null, more: "", then: { kind: "post" } }))
   return { g, reviewer: g.tendOf(String(assigned.reviewer) as TendyId), commit }
 }
 

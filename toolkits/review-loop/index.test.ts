@@ -263,8 +263,6 @@ const approvedThenPushed = async (loop: ReturnType<typeof loopGarden>, builder: 
 }
 
 const postedOn = async (loop: ReturnType<typeof loopGarden>, reviewer: TendyId, builder: TendyId, verdict: "approve" | "changes"): Promise<readonly Json[]> => {
-  loop.shows(builder, { ci: "SUCCESS" })
-  loop.g.world.http.respond("POST", `${PULLS}/1/reviews`, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
   const posted = await loop.g.tendOf(reviewer).call("review.post", { head: loop.heads.get(builder)!, verdict, summary: "Ran the shelf tests.", findings: verdict === "approve" ? [] : [FINDING] })
   return [posted.kind, loop.g.world.http.sent().filter((one) => one.method === "POST" && one.url === `${PULLS}/1/reviews`).length]
 }
@@ -662,7 +660,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     expect([entry(built)?.role, g.record().roleChanges, running, readies(), toHead()]).toEqual(["fixer", [{ tendy: built, role: "fixer", by: { kind: "tendy", tendy: head } }], 0, 1, []] as never)
   })
 
-  test("a head pushed after approval goes to the same Reviewer through pr.assignReview and stays a draft though CI is green; approved there, the review is posted on the pull request and it leaves draft once", async () => {
+  test("a head pushed after approval goes to the same Reviewer and stays a draft though CI is green; approved there, the review stays in Tend, nothing is posted on the pull request, and it leaves draft once", async () => {
     const loop = loopGarden()
     const { g, entry, start, look, shows, readies, reviewers } = loop
     const built = await start("shelf", "Build the shelf.")
@@ -673,10 +671,10 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     Array.from({ length: 3 }).forEach(() => shows(built, { ci: "SUCCESS" }))
     answer(g.world.http, graphqlOk({ done: { pullRequest: { isDraft: false } } }))
     await look()
-    expect([entry(built)?.role, reviewers(), unreviewed, posted, readies()]).toEqual(["fixer", [reviewer], [pushed, 0], ["done", 1], 1] as never)
+    expect([entry(built)?.role, reviewers(), unreviewed, posted, readies()]).toEqual(["fixer", [reviewer], [pushed, 0], ["done", 0], 1] as never)
   })
 
-  test("a head pushed after approval that its Reviewer asks changes of has the review posted on the pull request: the Fixer gets no letter to hand in with build.handIn, its build round stays, and it stays a draft", async () => {
+  test("a head pushed after approval that its Reviewer asks changes of hands the findings to the Fixer, not the pull request: it gets no letter to hand in with build.handIn, its build round stays, and it stays a draft", async () => {
     const loop = loopGarden()
     const { g, entry, start, look, shows, readies, reviewedRound } = loop
     const built = await start("shelf", "Build the shelf.")
@@ -686,7 +684,8 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     shows(built, { ci: "SUCCESS" })
     await look()
     const handInLetters = g.record().mails.filter((one) => one.to === built && one.body.includes("build.handIn"))
-    expect([entry(built)?.role, posted, handInLetters, await reviewedRound(built), readies()]).toEqual(["fixer", ["done", 1], [], 1, 0] as never)
+    const findings = mailedTo(loop, built).filter((one) => one.includes("src/shelf.ts:4: It drops the lid.") && one.includes("not on the pull request"))
+    expect([entry(built)?.role, posted, handInLetters, findings.length, await reviewedRound(built), readies()]).toEqual(["fixer", ["done", 0], [], 1, 1, 0] as never)
     g.roster.put({ ...entry(built)!, owing: "nothing", state: { kind: "idle" } })
     expect(loop.stepOf(await loop.flow(), "shelf")).toBe("stalled")
   })
@@ -706,7 +705,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     Array.from({ length: 3 }).forEach(() => shows(built, { ci: "SUCCESS" }))
     answer(g.world.http, graphqlOk({ done: { pullRequest: { isDraft: false } } }))
     await look()
-    expect([atPush, posted, asked("rounds-used-up").length, toHead(), reviewers(), readies()]).toEqual([pushed, ["done", 1], 0, [], [reviewer], 1] as never)
+    expect([atPush, posted, asked("rounds-used-up").length, toHead(), reviewers(), readies()]).toEqual([pushed, ["done", 0], 0, [], [reviewer], 1] as never)
   })
 
   test("a look that cannot send the findings, nor then write its record, sends them at the next look: the Builder is never left without them", async () => {
@@ -2489,10 +2488,7 @@ describe("review-loop.take puts work already in progress in", () => {
     const clear = shownAs({ reviews: startOf([{ id: "R9", author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: offered.commit } }]) })
     const stale = shownAs(heldOnGitHub(offered.commit))
     answer(g.world.http, clear)
-    answer(g.world.http, clear)
     doneOf(await lead.call("review-loop.take", { tendy: fixer, owner: "o", repo: "r", number: 1 }))
-    answer(g.world.http, clear)
-    g.world.http.respond("POST", `${PULLS}/1/reviews`, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
     doneOf(await g.tendOf(reviewers()[0]!).call("review.post", { head: offered.commit, verdict: "approve", summary: "Ran the kettle tests.", findings: [] }))
     g.roster.put({ ...entry(fixer)!, owing: "nothing", state: { kind: "idle" } })
     for (const _ of [1, 2]) {
@@ -2545,40 +2541,7 @@ describe("review-loop.take puts work already in progress in", () => {
     expect([waiting, told.length, told[0]?.includes("@kim requested changes"), loop.standOf(await loop.flow(), "o/r#1")?.slice(0, 2), drawable(await loop.flow()), merges(loop), landsAsked(loop)]).toEqual([[0, ["in review", "Needs GitHub approval"], []], 1, true, ["stalled", "Changes @kim · needs GitHub approval"], [], [], []] as never)
   })
 
-  test("a take whose Reviewer cannot start yet because the pull request moved during assignment stays in, tells the head once, and is assigned at the head it moved to on the next look", async () => {
-    const loop = loopGarden()
-    const { g, lead, look, reviewers, toHead, flow, stepOf } = loop
-    const fixer = await plantedFixer(loop, "Kettle")
-    doneOf(await g.tendOf(fixer).call("seam.take", { owner: "o", repo: "r", number: 1 }))
-    const shownAt = (commit: string) => detailOf({ ...pull(1, 1), id: "PR1", headRefOid: commit, baseRefOid: BASE, isDraft: false }, { login: TEND })
-    const first = g.offer(REMOTE).commit
-    const moved = g.offer(REMOTE).commit
-    answer(g.world.http, shownAt(first))
-    answer(g.world.http, shownAt(moved))
-    const taken = await lead.call("review-loop.take", { tendy: fixer, owner: "o", repo: "r", number: 1 })
-    const stuck = [reviewers().length, toHead().length, stepOf(await flow(), "o/r#1")]
-    answer(g.world.http, shownAt(first))
-    answer(g.world.http, shownAt(moved))
-    await look()
-    const again = [reviewers().length, toHead().length, stepOf(await flow(), "o/r#1")]
-    answer(g.world.http, shownAt(moved))
-    answer(g.world.http, shownAt(moved))
-    await look()
-    const reviewer = reviewers()[0]
-    expect([refusedAs(taken)[0], refusedAs(taken)[1]?.includes(moved), stuck, again, toHead()[0]?.includes("tries again"), reviewers().length, reviewer === undefined ? null : g.standsAt(reviewer), toHead().length, stepOf(await flow(), "o/r#1")]).toEqual([
-      "invalid",
-      true,
-      [0, 1, "stalled"],
-      [0, 1, "stalled"],
-      true,
-      1,
-      moved,
-      1,
-      "in review",
-    ] as never)
-  })
-
-  test("a Tendy not one level down and one that does not tend the pull request are refused in words; a Fixer that tends it is put in, stays a Fixer, and one Reviewer is assigned at its head through pr.assignReview, whose review is posted on the pull request", async () => {
+  test("a Tendy not one level down and one that does not tend the pull request are refused in words; a Fixer that tends it is put in, stays a Fixer, and one Reviewer is assigned at its head, whose review stays in Tend and is not posted on the pull request", async () => {
     const loop = loopGarden()
     const { g, lead, head, entry, look, reviewers } = loop
     const fixer = await plantedFixer(loop, "Kettle")
@@ -2590,11 +2553,8 @@ describe("review-loop.take puts work already in progress in", () => {
     const offered = g.offer(REMOTE)
     const shown = detailOf({ ...pull(1, 1), id: "PR1", headRefOid: offered.commit, baseRefOid: BASE, isDraft: false }, { login: TEND })
     answer(g.world.http, shown)
-    answer(g.world.http, shown)
     const taken = await lead.call("review-loop.take", { tendy: fixer, owner: "o", repo: "r", number: 1 })
     const reviewer = reviewers()[0]!
-    answer(g.world.http, shown)
-    g.world.http.respond("POST", `${PULLS}/1/reviews`, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
     const posted = await g.tendOf(reviewer).call("review.post", { head: offered.commit, verdict: "approve", summary: "Ran the kettle tests.", findings: [] })
     answer(g.world.http, shown)
     await look()
@@ -2607,7 +2567,7 @@ describe("review-loop.take puts work already in progress in", () => {
       head,
       offered.commit,
       "done",
-      1,
+      0,
       "fixer",
       [],
       [],
@@ -2675,17 +2635,16 @@ describe("review-loop.take puts work already in progress in", () => {
     }
     const first = g.offer(REMOTE).commit
     answer(g.world.http, shownAt(first))
-    answer(g.world.http, shownAt(first))
     await lead.call("review-loop.take", { tendy: fixer, owner: "o", repo: "r", number: 1 })
     const reviewer = reviewers()[0]!
-    const second = await moved(2)
+    const second = await moved(1)
     const atSecond = g.standsAt(reviewer)
-    const third = await moved(2)
+    const third = await moved(1)
     const atThird = [g.standsAt(reviewer), asked(roundsKey(fixer)).length]
-    const fourth = await moved(2)
+    const fourth = await moved(1)
     expect(String(g.standsAt(reviewer))).toBe(fourth)
     expect(mailedTo(loop, reviewer).at(-1)).toContain("Step back")
-    const fifth = await moved(2)
+    const fifth = await moved(1)
     expect(String(g.standsAt(reviewer))).toBe(fifth)
     expect(reviewers()).toEqual([reviewer])
     expect(asked(roundsKey(fixer))).toHaveLength(0)
@@ -2990,7 +2949,7 @@ describe("the flow on the head's board", () => {
 
   const directReview = async (loop: ReturnType<typeof loopGarden>, builder: TendyId, key: string): Promise<TendyId> => {
     const change = { repository: REMOTE, base: BASE, head: loop.heads.get(builder)!, from: { kind: "clone" } }
-    const input = { key, role: "reviewer", change, round: 1, against: "Build the shelf.", then: null }
+    const input = { key, role: "reviewer", change, round: 1, against: "Build the shelf.", then: { kind: "keep" } }
     return String(doneOf(await loop.lead.call("seam.ask", { call: "review.assign", input })).reviewer) as TendyId
   }
 

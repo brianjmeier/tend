@@ -30,7 +30,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
     pullRequest(number: $number) {
-      headRefOid headRefName baseRefName baseRefOid state isDraft mergeable
+      headRefOid headRefName baseRefName baseRefOid state isDraft mergeable isCrossRepository
       isMergeQueueEnabled mergeQueueEntry { position }
       commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
     }
@@ -483,7 +483,7 @@ const thread: Decoder<RawThread> = {
   },
 }
 
-export type RawHead = Pick<RawPull, "headRefOid" | "headRefName" | "baseRefName" | "baseRefOid" | "state" | "isDraft" | "mergeable" | "isMergeQueueEnabled" | "mergeQueueEntry" | "commits">
+export type RawHead = Pick<RawPull, "headRefOid" | "headRefName" | "baseRefName" | "baseRefOid" | "state" | "isDraft" | "mergeable" | "isCrossRepository" | "isMergeQueueEnabled" | "mergeQueueEntry" | "commits">
 
 const headFields = {
   headRefOid: text,
@@ -493,6 +493,7 @@ const headFields = {
   state: words<keyof typeof PULL_STATES>(["OPEN", "CLOSED", "MERGED"]),
   isDraft: flag,
   mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
+  isCrossRepository: absentOr(flag, false),
   isMergeQueueEnabled: absentOr(flag, false),
   mergeQueueEntry: absentOr(queueEntry, null),
   commits: headCommit,
