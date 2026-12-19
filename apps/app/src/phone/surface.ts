@@ -39,6 +39,7 @@ export type SurfaceRead = {
   readonly bubble: boolean
   readonly open: string | null
   readonly share: Share | null
+  readonly update: boolean
 }
 
 export type SurfaceAsk =
@@ -48,6 +49,7 @@ export type SurfaceAsk =
   | { readonly kind: "push"; readonly on: boolean }
   | { readonly kind: "stopNearby" }
   | { readonly kind: "clear" }
+  | { readonly kind: "update"; readonly version: string }
 
 export type Asked = { readonly kind: "done" } | { readonly kind: "refused"; readonly why: string }
 
@@ -88,6 +90,7 @@ const surfaceRead: Decoder<SurfaceRead> = struct<SurfaceRead>({
   bubble: flag,
   open: nullable(text),
   share: nullable(share),
+  update: flag,
 })
 
 const nearbySaid: Decoder<Nearby> = union<Nearby>({

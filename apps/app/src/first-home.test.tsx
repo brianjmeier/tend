@@ -45,7 +45,7 @@ const start = (script: Script, stream = [bare] as readonly ReturnType<typeof fix
     live: [live], reachable: true, stream,
     script: { ...NO_TRANSCRIPT, "settings.list": () => firstRun("answered"), "machines.hosts": () => answered({ hosts: [], notes: [] }), "machines.links": () => answered([]), ...script },
   })
-  const reach = mode === "phone" ? relayReach({ name: "phone", relay: "https://relay.test", words: phoneWordsFor("phone"), forget: async () => {} }) : WINDOW_REACH
+  const reach = mode === "phone" ? relayReach({ name: "phone", relay: "https://relay.test", words: phoneWordsFor("phone"), versions: { here: "0.0.1", computer: null }, forget: async () => {} }) : WINDOW_REACH
   const opening = mode === "settings" ? openingOf([{ kind: "settings" }], { kind: "settings" }) : HOME_OPENING
   const clock = manualClock(FIXTURE_NOW)
   const practice = ({ onReturn }: { onReturn: () => void }) => (

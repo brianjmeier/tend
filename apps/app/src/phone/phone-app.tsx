@@ -17,7 +17,7 @@ import { nativeReach, NO_NATIVE, type Arrival, type GardenReach, type NativePhon
 import { heldArrivals, type HeldArrivals } from "./arrivals"
 import { Sharing } from "./share"
 import { BottomSheet, SheetPresses, SURFACE_EVERY_MS, TendyBubble, usePushTold } from "./native"
-import { ForgetPairing } from "./this-phone"
+import { behindBy, Download, ForgetPairing } from "./this-phone"
 import { NO_SURFACE, openedOf, type Asked, type NearbyComputer, type Pin, type Surface, type SurfaceAsk, type SurfaceRead } from "./surface"
 import type { Camera } from "./camera"
 import { useNearby, type Looked } from "./nearby"
@@ -48,7 +48,7 @@ const SAFE_PAGE = "min-h-dvh bg-paper pt-[max(var(--safe-area-inset-top),24px)] 
 
 export const PAIRED_BEAT_MS = 1_500
 
-function LineWords({ shown, heading, onTry, onPair }: { readonly shown: LineShown; readonly heading: "h1" | "h2"; readonly onTry: () => void; readonly onPair: () => void }) {
+function LineWords({ shown, heading, native, update, onTry, onPair }: { readonly shown: LineShown; readonly heading: "h1" | "h2"; readonly native: NativePhone; readonly update: string | null; readonly onTry: () => void; readonly onPair: () => void }) {
   const Heading = heading
   return (
     <>
@@ -59,6 +59,7 @@ function LineWords({ shown, heading, onTry, onPair }: { readonly shown: LineShow
           {shown.doing}
         </p>
       )}
+      <Download native={native} version={update} />
       {shown.press === "try" ? (
         <span>
           <button type="button" className={pressClass("quiet")} onClick={onTry}>
@@ -108,6 +109,7 @@ const pinnedArrival = (pin: Pin | null): Arrival => (pin === null ? { kind: "hom
 
 type PairedProps = {
   readonly words: PhoneWords
+  readonly here: string
   readonly client: RelayClient
   readonly pairing: Pairing
   readonly crypto: Cryptography
@@ -124,10 +126,15 @@ type PairedProps = {
 }
 
 function Paired(props: PairedProps) {
-  const { words, client, pairing, crypto, garden, native, arrivals, onShown, piece, onAsk, onForget, onLeave } = props
+  const { words, here, client, pairing, crypto, garden, native, arrivals, onShown, piece, onAsk, onForget, onLeave } = props
   const state = useSyncExternalStore(client.watch, client.state)
   const [seen, setSeen] = useState(false)
   if (state.kind === "up" && !seen) setSeen(true)
+  const met = state.kind === "up" ? state.computer : state.kind === "outdated" ? state.met.theirs : null
+  const [computer, setComputer] = useState<string | null>(null)
+  if (met !== null && met !== computer) setComputer(met)
+  const versions = useMemo(() => ({ here, computer }), [here, computer])
+  const update = state.kind === "outdated" ? behindBy(versions) : null
   const shown = useLineNotice(state, seen, props)
   const read = native.kind === "native" ? native.read : null
   const keyOf = useCallback(() => pushKey(crypto, pairing.key.secret, pairing.device), [crypto, pairing])
@@ -140,11 +147,11 @@ function Paired(props: PairedProps) {
   }, [arrivals, share?.id])
   const pin = read === null ? null : read.pin
   const bubbled = read !== null && read.platform === "ios" && read.bubble
-  const reach = useMemo(() => nativeReach({ name: pairing.name, relay: pairing.relay, words, forget: onLeave }, native.kind === "native" ? { ...native, pushFailure } : native, arrivals), [pairing, words, onLeave, native, arrivals, pushFailure])
+  const reach = useMemo(() => nativeReach({ name: pairing.name, relay: pairing.relay, words, versions, forget: onLeave }, native.kind === "native" ? { ...native, pushFailure } : native, arrivals), [pairing, words, versions, onLeave, native, arrivals, pushFailure])
   if (!seen && shown !== null)
     return (
       <main data-app="" data-phone-line="" className={cx(SAFE_PAGE, "flex flex-col justify-center gap-3")}>
-        <LineWords shown={shown} heading="h1" onTry={client.again} onPair={onForget} />
+        <LineWords shown={shown} heading="h1" native={native} update={update} onTry={client.again} onPair={onForget} />
         {shown.press === "pair" ? null : <ForgetPairing name={pairing.name} words={words} onForget={onLeave} />}
       </main>
     )
@@ -156,7 +163,7 @@ function Paired(props: PairedProps) {
       {bubbled && share === null ? <TendyBubble name={pin === null ? HOME_NAME : pin.name} onOpen={() => arrivals.hand(pinnedArrival(pin))} /> : null}
       {shown === null ? null : (
         <section data-phone-line="" aria-label={shown.title} className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong bg-surface px-5 pt-4 pb-[max(var(--safe-area-inset-bottom),16px)] text-ink">
-          <LineWords shown={shown} heading="h2" onTry={client.again} onPair={onForget} />
+          <LineWords shown={shown} heading="h2" native={native} update={update} onTry={client.again} onPair={onForget} />
         </section>
       )}
     </>
@@ -546,7 +553,7 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
   if (client === null) return null
   return (
     <>
-      <Paired key={pairing.device + pairing.route} words={words} client={client} pairing={pairing} crypto={reach.crypto} clock={clock} every={every} garden={garden} native={nativePhone} arrivals={arrivals} onShown={links.shown} piece={surface.piece} onAsk={askNative} onForget={forget} onLeave={leave} />
+      <Paired key={pairing.device + pairing.route} words={words} here={ours.version} client={client} pairing={pairing} crypto={reach.crypto} clock={clock} every={every} garden={garden} native={nativePhone} arrivals={arrivals} onShown={links.shown} piece={surface.piece} onAsk={askNative} onForget={forget} onLeave={leave} />
       {offerSheet}
     </>
   )

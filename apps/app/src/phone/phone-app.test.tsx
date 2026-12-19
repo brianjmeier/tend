@@ -34,7 +34,7 @@ import { isRecord, TendyId } from "../../../../packages/protocol/src/index"
 import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone"
 import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./start"
 import { devPhoneShell } from "./dev-shell"
-import { NO_SURFACE, type Surface } from "./surface"
+import { NO_SURFACE, type Asked as SurfaceAnswer, type Surface, type SurfaceAsk } from "./surface"
 import { NO_CAMERA } from "./camera"
 import type { Shell } from "../shell-bridge"
 import { fakeVisibility } from "../../test-support/visibility"
@@ -79,6 +79,15 @@ const fakeLinks = (): FakeLinks => {
     camera: NO_CAMERA,
   }
 }
+
+const androidSurface = (asks: SurfaceAsk[], answer: SurfaceAnswer = { kind: "done" }): Surface => ({
+  ...NO_SURFACE,
+  read: async () => ({ platform: "android", push: { kind: "off" }, pin: null, bubble: false, open: null, share: null, update: true }),
+  ask: async (ask) => {
+    asks.push(ask)
+    return answer
+  },
+})
 
 const PHONE_LINKS: Links = { take: async () => null, shown: () => () => {}, surface: NO_SURFACE, camera: NO_CAMERA }
 
@@ -533,7 +542,23 @@ describe("the phone with a pairing", () => {
     await mounted(true, { wire: "aaaaaaaaaaaaa", version: "0.1.0" })
     await waitFor(() => expect(body().getByRole("heading", { name: "This phone and the computer speak different versions" })).toBeDefined())
     expect(body().getByText("This phone's app (0.1.0) is older than Tend on the computer (0.1.1): install the phone's app again from the same Tend as the computer.")).toBeDefined()
-    expect(gardenShown()).toBe(false)
+    expect([gardenShown(), body().getAllByRole("button").map((press) => press.textContent)]).toEqual([false, ["Try now", "Forget this pairing"]])
+  })
+
+  test("on Android, a phone behind the computer offers the computer's version to download, and says why when the phone cannot open it", async () => {
+    const asks: SurfaceAsk[] = []
+    await mounted(true, { wire: "aaaaaaaaaaaaa", version: "0.1.0" }, androidSurface(asks, { kind: "refused", why: "no app on this phone opens web pages" }))
+    await waitFor(() => expect(body().getByRole("button", { name: "Download Tend 0.1.1" })).toBeDefined())
+    expect(body().getAllByRole("button").map((press) => press.textContent)).toEqual(["Download Tend 0.1.1", "Try now", "Forget this pairing"])
+    fireEvent.click(body().getByRole("button", { name: "Download Tend 0.1.1" }))
+    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("no app on this phone opens web pages"))
+    expect(asks.filter((ask) => ask.kind === "update")).toEqual([{ kind: "update", version: "0.1.1" }])
+  })
+
+  test("a computer behind the phone offers nothing to download: the computer is the one to update", async () => {
+    await mounted(true, { wire: "aaaaaaaaaaaaa", version: "0.2.0" }, androidSurface([]))
+    await waitFor(() => expect(body().getByText("Tend on the computer (0.1.1) is older than this phone's app (0.2.0): update Tend on the computer, then try again.")).toBeDefined())
+    expect(body().queryByRole("button", { name: /Download/ })).toBeNull()
   })
 })
 
@@ -545,6 +570,7 @@ describe("this phone in settings", () => {
           name: "iPhone",
           relay: "https://relay.test",
           words: PHONE_WORDS,
+          versions: { here: "0.0.1", computer: null },
           forget: () => {
             forgot.push("forgot")
             return asked
@@ -856,6 +882,7 @@ describe("settings on the phone", () => {
         name: "iPhone",
         relay: "https://relay.test",
         words: PHONE_WORDS,
+        versions: { here: "0.0.1", computer: null },
         forget: async () => {
           forgot.push("forgot")
         },

@@ -154,7 +154,7 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     let pin: Any = held.pin.map { ["id": $0.id, "name": $0.name] as Any } ?? NSNull()
     let push = pushState(wanted: held.push)
     let opened: Any = take().map { $0 as Any } ?? NSNull()
-    return ["platform": "ios", "push": push, "pin": pin, "bubble": held.bubble, "open": opened, "share": share]
+    return ["platform": "ios", "push": push, "pin": pin, "bubble": held.bubble, "open": opened, "share": share, "update": false]
   }
 
   // A text share keeps its first shape exactly; a file share adds what each file is, never where it lies.

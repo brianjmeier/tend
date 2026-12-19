@@ -142,7 +142,7 @@ test("the outdated sentence says which side is behind and what to do, or that ne
 
 test("a line that is up shows nothing; one that is down says why, what the app is doing about it, and the one press that fits", () => {
   const waiting = (down: Extract<RelayState, { readonly kind: "waiting" }>["down"]) => lineShown({ kind: "waiting", down, attempt: 2, again: AT + 8_000 }, AT)
-  expect(lineShown({ kind: "up" }, AT)).toBeNull()
+  expect(lineShown({ kind: "up", computer: "0.0.1" }, AT)).toBeNull()
   expect(lineShown({ kind: "dialling", attempt: 1 }, AT)).toBeNull()
   expect([
     waiting({ kind: "no-relay" }),

@@ -89,6 +89,7 @@ jobs:
       TEND_FIREBASE_PROJECT_ID: ${{ vars.TEND_FIREBASE_PROJECT_ID }}
       TEND_FIREBASE_API_KEY: ${{ vars.TEND_FIREBASE_API_KEY }}
       TEND_FIREBASE_SENDER_ID: ${{ vars.TEND_FIREBASE_SENDER_ID }}
+      TEND_RELEASE_REPOSITORY: ${{ vars.TEND_RELEASE_REPOSITORY }}
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.bundle.outputs.digest }}

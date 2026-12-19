@@ -254,7 +254,7 @@ describe("covers in Settings hand focus back to the press that opened them", () 
 
 describe("Settings on the phone through the relay", () => {
   test("it shows This phone alone, with no sections down the side, and reads none of the Mac's settings", async () => {
-    const { client } = pageAs(fixture(), SETTINGS, relayReach({ name: "iPhone", relay: "https://relay.test", words: phoneWordsFor("phone"), forget: async () => {} }), null)
+    const { client } = pageAs(fixture(), SETTINGS, relayReach({ name: "iPhone", relay: "https://relay.test", words: phoneWordsFor("phone"), versions: { here: "0.0.1", computer: null }, forget: async () => {} }), null)
     await settingsFromTheFoot()
     await waitFor(() => expect(page().getByRole("region", { name: "This phone" })).toBeDefined())
     expect([page().queryByRole("navigation", { name: "Settings sections" }), page().queryByRole("tablist", { name: "Settings" }), client.calls.filter((call) => call.name.startsWith("settings.") || call.name.startsWith("accounts.") || call.name.startsWith("phone.")).map((call) => call.name)]).toEqual([null, null, []])

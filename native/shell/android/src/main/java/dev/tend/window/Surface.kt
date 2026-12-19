@@ -73,6 +73,7 @@ object Surface {
       .put("bubble", prefs.getBoolean("bubble", false))
       .put("open", open ?: JSONObject.NULL)
       .put("share", Shares.latest(prefs) ?: JSONObject.NULL)
+      .put("update", Releases.published(context))
   }
 
   private fun pushState(context: Context, prefs: SharedPreferences): JSObject {

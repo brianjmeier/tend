@@ -40,7 +40,7 @@ const WREN = TendyId.spelled("t-tidal-wren")
 
 const REFUSED_WORDS = "not one a phone may call"
 
-const RELAY = relayReach({ name: "iPhone", relay: "https://relay.test", words: phoneWordsFor("phone"), forget: async () => {} })
+const RELAY = relayReach({ name: "iPhone", relay: "https://relay.test", words: phoneWordsFor("phone"), versions: { here: "0.0.1", computer: null }, forget: async () => {} })
 
 const doorRefuses: Script = Object.fromEntries((Object.keys(PROCEDURES) as ProcedureName[]).filter((name) => !PHONE_CALLS.has(name)).map((name) => [name, () => failed(403, "unauthorized", `${name} is ${REFUSED_WORDS}`)]))
 

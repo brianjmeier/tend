@@ -489,7 +489,7 @@ describe("a drawn view keeps its shape", () => {
   })
 
   test("an opens is its words alone where the client may not open it", () => {
-    const phone = drawnOnTheBoard({ kind: "opens", label: "Archive", subject: { kind: "archive" } }, [], relayReach({ name: "phone", relay: "relay", words: phoneWordsFor("phone"), forget: async () => {} }))
+    const phone = drawnOnTheBoard({ kind: "opens", label: "Archive", subject: { kind: "archive" } }, [], relayReach({ name: "phone", relay: "relay", words: phoneWordsFor("phone"), versions: { here: "0.0.1", computer: null }, forget: async () => {} }))
     expect([phone.querySelector("button"), phone.textContent]).toEqual([null, "Archive"])
   })
 

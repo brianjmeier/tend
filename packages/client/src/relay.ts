@@ -3,7 +3,7 @@ import { LINE_REQUEST_BYTES_BOUND } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { Clock, KeyPair } from "../../world/src/index"
 import { answerOf, parsedJson, readingData, readingLive, readingTerminal, refusal, refusedWords, type Client, type Read } from "./index"
-import { LINE_DOWN, openLine, UNANSWERED, wholeOf, type Down, type Handed, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
+import { LINE_DOWN, openLine, UNANSWERED, wholeOf, type Down, type Handed, type Met, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
 
 export const FIRST_RUNG_MS = 1_000
 export const LAST_RUNG_MS = 30_000
@@ -16,7 +16,7 @@ export type RelayState =
   | { readonly kind: "dialling"; readonly attempt: number }
   | { readonly kind: "sealing"; readonly attempt: number }
   | { readonly kind: "proving"; readonly attempt: number }
-  | { readonly kind: "up" }
+  | { readonly kind: "up"; readonly computer: string }
   | { readonly kind: "waiting"; readonly down: Exclude<Down, { readonly kind: "unpaired" | "outdated" }>; readonly attempt: number; readonly again: number }
   | Extract<Down, { readonly kind: "unpaired" | "outdated" }>
   | { readonly kind: "stopped" }
@@ -90,10 +90,10 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
     become({ kind: "waiting", down, attempt: failures, again: clock.now() + delay })
   }
 
-  const adopt = (line: SealedLine): void => {
+  const adopt = ({ line, computer }: Met): void => {
     current = line
     steadying = clock.setTimeout(steady, STEADY_MS)
-    become({ kind: "up" })
+    become({ kind: "up", computer })
     void line.ended.then((down) => {
       if (current === line) fall(down)
     })
@@ -113,7 +113,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
       if (opened.kind === "denied") return fall({ kind: "unpaired", why: opened.why })
       if (opened.kind === "down") return fall(opened.down)
       if (state.kind === "stopped") return opened.line.close()
-      adopt(opened.line)
+      adopt(opened)
     })
   }
 
