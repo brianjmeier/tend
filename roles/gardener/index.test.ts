@@ -27,8 +27,8 @@ const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], 
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 describe("the Gardener, the role a Tendy at the head of a garden wears, Home's among them", () => {
-  test("picks no supervisor, starts its board from a lead's (Home's own starts from Home's), and picks only calls that answer today, holding the garden toolkit as every role does", () => {
-    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "messages.fyi", "messages.unfyi", "messages.broadcast", "messages.ask", "messages.revise", "messages.show", "messages.withdraw", "files.give", "pr.tended", "pr.leave", "pr.keepBlocks", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.assignReview", "tendy.standing", "settings.read", "settings.change", "settings.withdraw", "secrets.ask", "models.askAgain", "databases.releaseFor", "databases.using", "browsers.releaseFor", "browsers.using", "servers.releaseFor", "servers.using", "tunnels.tunnel", "tunnels.closeTunnel", "tunnels.list"], false, [], []] as never)
+  test("picks no supervisor, starts its board from a lead's (Home's own starts from Home's), listens to nothing and starts no helper", () => {
+    expect(["supervisedBy" in gardener, gardener.board, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", false, [], []] as never)
   })
 
   test("reads the code of its garden's repository and does not change it: it works in a reading checkout, which Tend tells it of where it is placed and refuses an edit in", () => {

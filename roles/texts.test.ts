@@ -31,6 +31,12 @@ test("tools and skills name only tools in the shipped registry", async () => {
   expect(unknown).toEqual([])
 })
 
+test("every call each shipped role picks is a tool in the shipped registry", async () => {
+  const code = await registry()
+  const unknown = code.roles().flatMap((info) => (code.role(info.id)?.tools ?? []).filter((call) => !shipped(code, String(call))).map((call) => `${info.id} picks ${call}`))
+  expect([code.roles().length > 0, unknown]).toEqual([true, []])
+})
+
 test("every role a person talks to holds every board tool, so anything the person can do on a board it can do too. Safety's reviewer holds none", async () => {
   const code = await registry()
   const board = code.toolkits().find((toolkit) => toolkit.id === "board")!

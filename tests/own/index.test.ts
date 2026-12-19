@@ -7,6 +7,7 @@ import { ComponentId, componentsShown, decodeView, DRAWN_KINDS, lockedBoard, pre
 import { CallName } from "../../packages/tend/src/ids"
 import * as sdk from "../../packages/tend/src/index"
 import { componentOf, startedBoard } from "../../packages/tend/src/starts"
+import { garden } from "../../packages/tend/src/testing/garden"
 import { fakeWorld, FAKE_START } from "../../packages/world/src/fake"
 import { realWorld } from "../../packages/world/src/real"
 import { loadCode, type Code } from "../../apps/daemon/src/loader/index"
@@ -15,6 +16,8 @@ import { pointsAt } from "../../apps/daemon/src/loader/sdk"
 import { DERIVED_PROVIDED } from "../../apps/daemon/src/settings/test-support/provided"
 import { loadedCatalogue } from "../../apps/daemon/src/registry/index"
 import { drawnAt } from "./toolkits/presses/index"
+
+const loadedKit = (registry: { readonly toolkits: () => readonly sdk.Toolkit[] }, id: string): readonly sdk.Toolkit[] => registry.toolkits().filter((kit) => kit.id === id)
 
 const DRAWN = drawnAt("2026-11-24T09:30:00.000Z")
 
@@ -54,14 +57,16 @@ describe("tests/own, a folder laid out as yours, loaded the way a daemon loads i
     const registry = code.now()
     expect([registry.roles().some((role) => role.id === "greeter"), registry.roles().some((role) => role.id === "builder")]).toEqual([true, true])
     expect(registry.listing(RoleId.spelled("greeter")).slice(0, 2).map((one) => one.call)).toEqual([CallName.spelled("greeting.greet"), CallName.spelled("messages.mail")])
-    expect(await registry.tool(CallName.spelled("greeting.greet"))?.call({} as never, { name: "Ada" })).toEqual(sdk.done("greeting", "Hello, Ada."))
+    const g = garden({ toolkits: loadedKit(registry, "greeting"), roles: [] })
+    expect(await g.press(g.home).call("greeting.greet", { name: "Ada" })).toEqual(sdk.done("greeting", "Hello, Ada."))
   }, 30_000)
 
   test("its presses toolkit loads, its tools answer what they are sent, and what its listener draws holds presses, the first leaving fields open", async () => {
     const code = await loaded()
-    const registry = code.now()
-    expect(await registry.tool(CallName.spelled("presses.merge"))?.call({} as never, { pr: 42, method: "squash" })).toEqual(sdk.done("merged", 42))
-    expect(await registry.tool(CallName.spelled("presses.release"))?.call({} as never, { version: "0.1.3" })).toEqual(sdk.queued("the release window on Thursday", "gate"))
+    const g = garden({ toolkits: loadedKit(code.now(), "presses"), roles: [] })
+    const person = g.press(g.home)
+    expect(await person.call("presses.merge", { pr: 42, method: "squash" })).toEqual(sdk.done("merged", 42))
+    expect(await person.call("presses.release", { version: "0.1.3" })).toEqual(sdk.queued("the release window on Thursday", "gate"))
     expect(pressesOf(decodeView(DRAWN)).map((one) => [one.label, one.tool, one.open])).toEqual([
       ["Approve", "presses.merge", ["method", "note"]],
       ["Post the summary", "presses.comment", []],
@@ -73,16 +78,12 @@ describe("tests/own, a folder laid out as yours, loaded the way a daemon loads i
 
   test("its presses toolkit's tools that draw what it keeps load beside the tool their press runs, and what they draw holds only kinds the board draws", async () => {
     const registry = (await loaded()).now()
-    const drawn: { region: string; view: unknown }[] = []
-    const tend = {
-      draw: async (region: string, view: unknown) => {
-        drawn.push({ region, view })
-        return sdk.done("drawn", region)
-      },
-    }
-    const answer = await registry.tool(CallName.spelled("presses.card"))?.call(tend as never, { region: "canvas" })
-    const [card] = drawn.map((one) => decodeView(one.view as never))
-    expect([answer, registry.tool(CallName.spelled("presses.handoff")) !== null, card === undefined ? null : [undrawnIn(card), pressesOf(card).map((one) => one.tool)]]).toEqual([sdk.done("drawn", "canvas"), true, [[], ["presses.merge"]]])
+    const merger = sdk.defineRole({ id: "merger", tools: ["presses.card", "presses.handoff"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+    const g = garden({ toolkits: loadedKit(registry, "presses"), roles: [merger] })
+    const tendy = g.wear("merger")
+    const answers = [await tendy.call("presses.card", { region: "canvas" }), await tendy.call("presses.handoff", { region: "canvas" })]
+    const [card] = g.record().draws.map((one) => decodeView(one.view))
+    expect([answers.map((one) => one.kind), card === undefined ? null : [undrawnIn(card), pressesOf(card).map((one) => one.tool)]]).toEqual([["done", "done"], [[], ["presses.merge"]]])
   }, 30_000)
 
   test("what its presses toolkit draws holds every kind the board draws inside a view, and none it does not", () => {

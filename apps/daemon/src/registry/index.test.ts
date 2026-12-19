@@ -133,7 +133,7 @@ describe("the registry", () => {
     }
     const alone = await worn([root])
     const beside = await worn([root, resolve(root, "tests/own")])
-    expect([alone, beside]).toEqual([SHIPPED_COLOURS, SHIPPED_COLOURS] as never)
+    expect([alone, beside]).toEqual([SHIPPED_COLOURS, SHIPPED_COLOURS])
   })
 
   test("the Builder says it is the role New Tendy offers first, and no other shipped or folder role says so", async () => {
@@ -323,8 +323,8 @@ describe("the registry", () => {
       "safety-reviewer": garden,
     }
     const after = Object.fromEntries(shipped.roles().map((info) => [info.id, componentOf(shipped, boardOfRole(shipped.role(info.id)!)!)]))
-    expect(after).toEqual(before as never)
-    expect(["home", "garden", "blank", "agent", "code-tendy", "pull-request"].map((name) => componentOf(shipped, ComponentId.spelled(name === "pull-request" ? "pr.pull-request" : `board.${name}`)))).toEqual([home, garden, MAIN_REGIONS.blank, MAIN_REGIONS.agent, MAIN_REGIONS["code-tendy"], pull] as never)
+    expect(after).toEqual(before)
+    expect(["home", "garden", "blank", "agent", "code-tendy", "pull-request"].map((name) => componentOf(shipped, ComponentId.spelled(name === "pull-request" ? "pr.pull-request" : `board.${name}`)))).toEqual([home, garden, MAIN_REGIONS.blank, MAIN_REGIONS.agent, MAIN_REGIONS["code-tendy"], pull])
   })
 
   test("refuses a component that binds a source no loaded toolkit publishes, and a role that names a component nothing declares, naming each file", async () => {
@@ -623,7 +623,7 @@ describe("the registry refuses one entry of your folder, not the folder", () => 
       ],
       ["Board", "Lamp", "Proxy", "Shelf"],
       [],
-    ] as never)
+    ])
   })
   test("the entries a plugin placed are refused by name when its line in plugins.lock says it is written for a newer version of Tend's toolkit interface, and the rest serve", async () => {
     const newer = SDK_INTERFACE + 1
@@ -646,7 +646,7 @@ describe("the registry refuses one entry of your folder, not the folder", () => 
       ],
       ["Board", "Lamp", "Shelf"],
       [GARDENER, "peeker"],
-    ] as never)
+    ])
   })
 
   test("a malformed plugins.lock is said in words and refuses nothing else, and a folder with no plugins.lock loads as it did", async () => {
@@ -662,6 +662,6 @@ describe("the registry refuses one entry of your folder, not the folder", () => 
     expect([await read(broken.files, broken.load), await read(none.files, none.load)]).toEqual([
       [[["plugins.lock", 'is missing "plugins"']], ["Board", "Lamp", "Shelf"]],
       [[], ["Board", "Lamp", "Shelf"]],
-    ] as never)
+    ])
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { commandRowsOf, completeCommand, MENU_ROWS, slashQueryOf, TEND_COMMANDS, tendCommandsFor, type CommandRow } from "./commands"
+import { commandRowsOf, completeCommand, slashQueryOf, TEND_COMMANDS, tendCommandsFor, type CommandRow } from "./commands"
 
 const PROGRAM: readonly CommandRow[] = [
   { id: "review", description: "Review the branch" },
@@ -8,7 +8,7 @@ const PROGRAM: readonly CommandRow[] = [
   { id: "compact", description: "Free up context by summarizing the conversation so far" },
 ]
 
-describe("the / rows (from composer-keys.ts slashQueryOf and SessionSurface.tsx)", () => {
+describe("the / rows", () => {
   test("open on one bare /word: / alone lists every row, a space or words before it close them", () => {
     expect(["/", "/mod", "/model gpt", "hello /model", "model", "/ ", ""].map(slashQueryOf)).toEqual(["", "mod", null, null, null, null, null])
   })
@@ -22,20 +22,13 @@ describe("the / rows (from composer-keys.ts slashQueryOf and SessionSurface.tsx)
     expect(ids("nothing")).toEqual([])
   })
 
-  test("Tend's own rows are compact, model, effort and fork with the old words, and a program's row of the same id gives way to Tend's", () => {
-    expect(TEND_COMMANDS).toEqual([
-      { id: "compact", description: "Compact the context" },
-      { id: "model", description: "Choose the model" },
-      { id: "effort", description: "Set the thinking level" },
-      { id: "fork", description: "Return to a previous message to edit it" },
-    ])
-    expect(commandRowsOf("compact", TEND_COMMANDS, PROGRAM)).toEqual([{ id: "compact", description: "Compact the context" }])
+  test("a program's row of the same id as one of Tend's gives way to Tend's", () => {
+    expect(commandRowsOf("compact", TEND_COMMANDS, PROGRAM)).toEqual(TEND_COMMANDS.filter((row) => row.id === "compact"))
   })
 
   test("at most eight rows are listed", () => {
     const many = Array.from({ length: 12 }, (_, at) => ({ id: `run-${at}`, description: null }))
-    expect(commandRowsOf("", TEND_COMMANDS, many)).toHaveLength(MENU_ROWS)
-    expect(MENU_ROWS).toBe(8)
+    expect(commandRowsOf("", TEND_COMMANDS, many)).toHaveLength(8)
   })
 
   test("/compact is not offered where the program cannot compact", () => {

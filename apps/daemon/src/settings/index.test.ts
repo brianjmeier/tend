@@ -380,7 +380,7 @@ describe("secrets", () => {
     expect(kindOf(await settings.keepSecret(ZONE, "local"))).toBe("refused invalid")
   })
 
-  test("a kept secret is removed by its id: the store forgets it, it reads as not kept, and it lists as never given; one not kept, a setting, and one the store will not remove are refused", async () => {
+  test("a kept secret is removed by its id: the store forgets it, it reads as not kept, and it lists given; one not kept, a setting, and one the store will not remove are refused", async () => {
     const fake = fakeWorld(FAKE_START)
     const kept = fakeSecretStore()
     const refusing = { now: false }
@@ -867,7 +867,7 @@ describe("a list grows down the gardens", () => {
         { value: note("home"), from: at(HOME) },
         { value: note("from the code"), from: DEFAULT },
       ],
-    ] as never)
+    ])
   })
 
   test("Safety's rules kept as one object read as the rows they mean where they were kept: at Home they are Home's, on a garden they replace what is above it until rows are saved there", async () => {

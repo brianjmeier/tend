@@ -628,7 +628,7 @@ describe("the composed daemon, while its code changes", () => {
       ["missing", "missing"],
       true,
       false,
-    ] as never)
+    ])
   })
 
   test("an update of a plugin whose new code defines the id of your own toolkit is taken out again through the real loader: the old files, the lock line and your toolkit are as they were, and it says why", async () => {
@@ -666,7 +666,7 @@ describe("the composed daemon, while its code changes", () => {
       [kit("torch"), true],
       true,
       true,
-    ] as never)
+    ])
   })
 
   test("roles.words reads the registry as it stands, so a reload shows in it", async () => {
@@ -1244,10 +1244,10 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     const unknown = await again(daemon.app, "models.askAgain", { of: { kind: "garden", garden: home, machine: "local" }, program: "nobody" })
     const elsewhere = await rpc(daemon, "models.askAgain", daemon.app, { of: { kind: "garden", garden: home, machine: "nowhere" }, program: "stand-in" })
     await daemon.stop()
-    expect([byPage, afterPage]).toEqual([done("models", ["small-x"]), [["stand-in", [SMALL]]]] as never)
-    expect([byTendy, afterTendy]).toEqual([done("models", ["opus-x", "small-x"]), [["stand-in", [OFFER, SMALL]]]] as never)
-    expect([silent, kept]).toEqual([refused("unreachable", "stand-in was given no models to answer"), [["stand-in", [OFFER, SMALL]]]] as never)
-    expect(unknown).toEqual(refused("invalid", "this machine runs no program nobody for this garden") as never)
+    expect([byPage, afterPage]).toEqual([done("models", ["small-x"]), [["stand-in", [SMALL]]]])
+    expect([byTendy, afterTendy]).toEqual([done("models", ["opus-x", "small-x"]), [["stand-in", [OFFER, SMALL]]]])
+    expect([silent, kept]).toEqual([refused("unreachable", "stand-in was given no models to answer"), [["stand-in", [OFFER, SMALL]]]])
+    expect(unknown).toEqual(refused("invalid", "this machine runs no program nobody for this garden"))
     expect(elsewhere.status === 200 && kindOfBody(elsewhere.body) === "done").toBe(false)
   })
 
@@ -1260,7 +1260,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     const again = (await rpc(pair.home, "models.askAgain", pair.home.app, { of: forStart, program: "stand-in-devbox" })).body
     const after = picksIn(await picksOf(pair.home, forStart))
     await pair.stop()
-    expect([modelsOf(before), again, modelsOf(after)]).toEqual([[["stand-in-devbox", null]], done("models", ["opus-x"]), [["stand-in-devbox", [OFFER]]]] as never)
+    expect([modelsOf(before), again, modelsOf(after)]).toEqual([[["stand-in-devbox", null]], done("models", ["opus-x"]), [["stand-in-devbox", [OFFER]]]])
   })
 
   test("a start no card can take names the model as the program on this machine lists it, and says to tick it on the card of that program", async () => {
@@ -1278,7 +1278,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
   })
 })
 
-describe("appearance is a setting of the machine whose daemon the page talks to (from packages/protocol/src/client.ts)", () => {
+describe("appearance is a setting of the machine whose daemon the page talks to", () => {
   type Listed = readonly { readonly setting: { readonly id: string; readonly value: Json }; readonly from: { readonly kind: string } }[]
   const appearanceIn = (body: unknown) => (body as Listed).filter((one) => one.setting.id === "appearance").map((one) => [one.setting.value, one.from.kind])
 
@@ -1873,7 +1873,7 @@ describe("a Tendy starts another inside its own garden or beside itself, through
       { kind: "refused", refusal: { kind: { kind: "denied" }, why: "Picking lamp-large was refused: it is listed under Banned models. Pick another model." } },
       before,
       ["lamp-large"],
-    ] as never)
+    ])
   })
 
   test("a Builder's garden.start named null is refused in words that say to name it, and nothing starts", async () => {

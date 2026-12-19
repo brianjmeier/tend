@@ -68,7 +68,7 @@ describe("mcp-proxy", () => {
     const called = await prober.call("mcp_proxy.call", { target: "notes.run_query", arguments: '{"dataset":"prod"}' })
     expect([searched, described, called, remote.counts.calls]).toEqual([
       done("found", { tools: [{ name: "notes.run_query", description: runQuery.description }], more: 0, unavailable: [] }),
-      done("tool", { name: "notes.run_query", description: runQuery.description, input: runQuery.inputSchema as unknown as Json }),
+      done("tool", { name: "notes.run_query", description: runQuery.description, input: runQuery.inputSchema }),
       done("mcpProxyResult", { content: [{ type: "text", text: "rows of prod" }], isError: false }),
       1,
     ])
@@ -90,8 +90,8 @@ describe("mcp-proxy", () => {
   test("a refusal from the proxy is handed back as it came", async () => {
     const { g } = await planted(false)
     const signedOut = refused("unreachable", 'The MCP server "notes" is signed out on mac: sign in under MCP servers in mac\'s settings.')
-    const answer: Json = (await g.wear("prober").call("mcp_proxy.call", { target: "notes.run_query", arguments: "{}" })) as unknown as Json
-    expect(answer).toEqual(signedOut as unknown as Json)
+    const answer: Json = (await g.wear("prober").call("mcp_proxy.call", { target: "notes.run_query", arguments: "{}" }))
+    expect(answer).toEqual(signedOut)
   })
 })
 

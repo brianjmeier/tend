@@ -15,7 +15,7 @@ const opened = async (fake: ReturnType<typeof fakeWorld>): Promise<Writer> => {
   return open.writer
 }
 
-describe("the models picked lately (from apps/daemon/src/sessions/composer-recents.ts)", () => {
+describe("the models picked lately", () => {
   test("none at first; each pick goes to the front, newest first", async () => {
     const kept = recents(await opened(fakeWorld(FAKE_START)))
     expect(kept.list()).toEqual([])

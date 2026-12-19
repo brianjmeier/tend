@@ -184,7 +184,7 @@ const START: At = new Date(FAKE_START).toISOString()
 
 const reachIn = (entry: MachineEntry): unknown => (entry.kind === "notConnected" ? entry.reach : entry.kind)
 
-describe("a machine out of reach (from apps/daemon/src/machines/machine-out-of-reach.test.ts)", () => {
+describe("a machine out of reach", () => {
   test("a machine whose redials keep failing is out of reach from its first failure, and alerting from 10 minutes, with the latest cause", async () => {
     const { clock, fake, heard, told } = await reaching({ kind: "unreachable" }, null)
     expect(heard.entry()).toEqual({ kind: "notConnected", machine: devbox, lastConnected: null, reach: { kind: "down", since: START, cause: "no connection could be opened", alerting: false }, redials: true })

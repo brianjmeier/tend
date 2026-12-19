@@ -9,7 +9,7 @@ import type { Data } from "../../../../../../packages/view/src/index"
 import { EVERY_CALL, offeredBy } from "../../../../../../packages/view/src/offered"
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
-import { computedStyleOf, PHONE_LIGHT } from "../../../../test-support/drawn-style"
+import { computedStyleOf, DESKTOP_LIGHT, isVisibleIn, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 import { frame, openMenu, tipSaid } from "../../../../test-support/dom"
 import { portsFor, windowFactsOn, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
 import { windowOf } from "../../window"
@@ -68,7 +68,7 @@ test("the desktop strip names the garden without a sprite in its breadcrumbs", (
   const classes = view.getByRole("heading", { level: 1, name: "Poppy" }).className.split(" ")
   expect([classes.includes("text-page-heading"), classes.includes("text-garden-title")]).toEqual([true, false])
   const face = stripIn(view.container).querySelector("[data-head-identity] [data-sprite]")
-  expect(face?.parentElement?.classList.contains("hidden")).toBe(true)
+  expect(isVisibleIn(face!, DESKTOP_LIGHT)).toBe(false)
 })
 
 test("the strip wraps onto a second line rather than cutting a word, the repository's name the one place that may cut, and draws no state or standing line", () => {

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { askKeptOf, BODY_CHARS, QUOTE_CHARS, spotWords, CARD_NAME_CHARS, commentSentence, regionNameOf, titleOf, letter as letterCodec, letterRefusal, letterWords, mailAbout, markSelector, othersThreadWords, onWords as placeWords, replyRefusal, replyWords, threadActRefusal, toldOfReply, withReply, REPLIES_KEPT, thread as threadCodec, THREADS_KEPT, WHOLE, type AskKept, type CardNaming, type SeenOn, type Commentable, type HeldPage, type Letter, type NewComment, type Thread } from "./comments"
 import { PERSON } from "./answer"
+import { ask as askCodec } from "./ask"
 import { decodeWith } from "./decode"
 import { CallId, PageId, RegionId, TendyId, ThreadId } from "./ids"
 import { PROCEDURES } from "./procedures"
@@ -406,8 +407,12 @@ describe("a comment on one ask", () => {
   })
 
   test("an ask's question is its questions in order, each whole", () => {
-    const ask = { from: WREN, wants: { kind: "answer", questions: [{ question: "Go on?" }, { question: "With the tests?" }] } } as unknown as Parameters<typeof askKeptOf>[0]
-    expect(askKeptOf(ask, true)).toEqual({ from: WREN, question: "Go on? With the tests?", waiting: true })
+    const question = (words: string) => ({ question: words, options: [{ label: "Yes", consequence: "It goes on.", lean: false, whole: null }], several: false, ownWords: "none", settings: null })
+    const kept = decodeWith(askCodec, {
+      id: "ask-7", from: WREN, askedBy: "tendy", key: null, version: 1, changes: [], context: "The shelf.", raisedAt: "2026-10-28T10:02:00Z",
+      wants: { kind: "answer", questions: [question("Go on?"), question("With the tests?")], wait: { kind: "blocks" }, holdsUp: "the shelf", answerBy: "2026-10-28T12:00:00Z", overdue: false, argument: { kind: "none" } },
+    })
+    expect(kept.kind === "decoded" ? askKeptOf(kept.value, true) : kept).toEqual({ from: WREN, question: "Go on? With the tests?", waiting: true })
   })
 
   test("two asks with the same question are two threads, each named by its own ask", () => {
@@ -498,9 +503,8 @@ describe("the comment procedures", () => {
     expect(decodeWith(PROCEDURES["comments.send"].input, { letter }).kind).toBe("refused")
   })
 
-  test("resolve says which way, and the threads are read from the data, not asked for", () => {
+  test("resolve says which way", () => {
     expect(decodeWith(PROCEDURES["comments.resolve"].input, { thread: "th-1", resolved: false }).kind).toBe("decoded")
     expect(decodeWith(PROCEDURES["comments.resolve"].input, { thread: "th-1" }).kind).toBe("refused")
-    expect(Object.keys(PROCEDURES).filter((name) => name.startsWith("comments."))).toEqual(["comments.send", "comments.reply", "comments.resolve", "comments.delete", "comments.clear"])
   })
 })

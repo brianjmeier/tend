@@ -6,6 +6,7 @@ import { cleanup, fireEvent, within } from "@testing-library/react"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+import { computedStyleOf, DESKTOP_LIGHT, isVisibleIn } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -17,9 +18,9 @@ test("a Sidebar is a landmark under its name, its Bar sits at its foot, and Hide
   expect(within(side).getByText("A row")).toBeTruthy()
   expect(within(side.querySelector<HTMLElement>("[data-side-foot]")!).getByText("At the foot")).toBeTruthy()
   fireEvent.click(within(side).getByRole("button", { name: "Hide" }))
-  expect(side.classList.contains("hidden")).toBe(true)
+  expect(isVisibleIn(side, DESKTOP_LIGHT)).toBe(false)
   fireEvent.click(view.getByRole("button", { name: "Gardens" }))
-  expect(side.classList.contains("hidden")).toBe(false)
+  expect(isVisibleIn(side, DESKTOP_LIGHT)).toBe(true)
 })
 
 test("inside a Shell a Sidebar leaves it to the Shell's width at first: open where the top bar fits beside it, folded where it does not; Hide and the folded press both turn it the other way, hidden where it was open and a sheet where it was folded", () => {
@@ -77,7 +78,7 @@ test("inside a Shell a Sidebar's one Jump sits under its head and, for where it 
   const top = view.container.querySelector<HTMLElement>("[data-shell-top]")!
   const jumps = [within(side).getByRole("button", { name: /^Jump/ }), within(top).getByRole("button", { name: /^Jump/ })]
   expect(within(top).getAllByRole("button").map((press) => press.textContent)).toEqual(["Gardens", "Jump⌘K"])
-  expect(jumps.map((jump) => jump.classList.contains("w-full"))).toEqual([true, true])
+  expect(jumps.map((jump) => computedStyleOf(jump, DESKTOP_LIGHT).get("width"))).toEqual(["100%", "100%"])
   expect([...view.container.querySelectorAll("[data-side] *")].filter((one) => (one.getAttribute("class") ?? "").includes("[&_")).length).toBe(0)
 })
 

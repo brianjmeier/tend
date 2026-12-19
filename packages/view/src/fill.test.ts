@@ -7,6 +7,7 @@ import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTr
 import { laddersFor } from "./set-up"
 import { boardOf, isTroubleView, waitingLinesOf, type AskView, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
+import { BuildId } from "../../protocol/src/health"
 import { regionPresses } from "../../tend/src/press"
 
 const JUNIPER = TendyId.spelled("t-juniper")
@@ -1009,7 +1010,7 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
     const data = rootless([LOCAL, { kind: "notConnected", machine: "studio", lastConnected: null, reach: { kind: "trying" }, redials: true }])
     const stages = [
       linkOf("studio", DOWN, { kind: "asking" }),
-      linkOf("studio", DOWN, { kind: "placing", build: "tracer.4" as never }),
+      linkOf("studio", DOWN, { kind: "placing", build: BuildId.spelled("tracer.4") }),
       linkOf("studio", DOWN, { kind: "starting" }),
       linkOf("studio", DOWN, { kind: "steady" }),
       linkOf("studio", { kind: "connected" }, { kind: "steady" }),

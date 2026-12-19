@@ -64,7 +64,7 @@ const PROGRAMS: Json = [{ name: "stand-in", kind: "claude-code", machine: "local
 const ladderMaps = (): Json => {
   const read = keptFallbacksOf(pickedCredential, (a, b) => JSON.stringify(a) === JSON.stringify(b), String)({ name: "stand-in", rungs: [{ program: "stand-in", credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] })
   if (read.kind === "refused") throw new Error(read.why)
-  return read.value.maps as unknown as Json
+  return read.value.maps
 }
 
 const chosen = async (daemon: Daemon, id: string, value: Json): Promise<void> => {

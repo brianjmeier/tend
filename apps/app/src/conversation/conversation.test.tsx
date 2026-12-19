@@ -1466,7 +1466,7 @@ describe("the conversation region", () => {
   })
 })
 
-describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalCommand and chat-session.ts reload)", () => {
+describe("Tend's commands typed in the box", () => {
   const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
   const ON_OPUS: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"opus-x", modelShown: "opus-x", effort: "high" } }
   const PICKS: Pickable = {
@@ -1619,7 +1619,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
   })
 })
 
-describe("Tendies named in the conversation's replies (from chat-session-refs.tsx)", () => {
+describe("Tendies named in the conversation's replies", () => {
   test("a reply naming a Tendy on the page draws its chip, and a click or a ⌘ click opens it as a board row's click does", async () => {
     const { acts } = talking(hostingScript(HOSTING), REED, fixture(), [{ kind: "agent", words: "Ask Fern, then t-moss.", ended: { kind: "whole" } }])
     const chips = await waitFor(() => {
@@ -1637,7 +1637,7 @@ describe("Tendies named in the conversation's replies (from chat-session-refs.ts
   })
 })
 
-describe("going back to an earlier message (from SessionSurface.tsx forkAt and kit chat.tsx UserTurn)", () => {
+describe("going back to an earlier message", () => {
   const TALK: readonly TranscriptRow[] = [
     { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
     { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
@@ -1800,7 +1800,7 @@ describe("going back to an earlier message (from SessionSurface.tsx forkAt and k
   })
 })
 
-describe("a program's widgets above and below the box (from ConversationWidgets.tsx and the kit's DefaultConversationWidget)", () => {
+describe("a program's widgets above and below the box", () => {
   const PLAN = { key: "plan", placement: "above", lines: ["Plan (2 steps)", "✓ done read the shelf", "○ next stock the jars"] } as const
   const CLOCK = { key: "clock", placement: "below", lines: ["09:12 tick"] } as const
   const LONG = { key: "log", placement: "above", lines: Array.from({ length: 14 }, (_, at) => `line ${at + 1}`) } as const
@@ -1845,7 +1845,7 @@ describe("a program's widgets above and below the box (from ConversationWidgets.
   })
 })
 
-describe("the skills line at the foot of the / menu (from SessionSurface.tsx's guidance fact)", () => {
+describe("the skills line at the foot of the / menu", () => {
   const PI = ProgramName.spelled("pi")
   const foot = (): string => document.querySelector("[data-menu] [data-menu-foot]")?.textContent ?? ""
 
@@ -1866,7 +1866,7 @@ describe("the skills line at the foot of the / menu (from SessionSurface.tsx's g
   })
 })
 
-describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun and the kit's chat.tsx send press)", () => {
+describe("carrying an interrupted turn on", () => {
   const STOPPED: TendyHosting = { ...HOSTING, continues: true }
   const CONTINUED = { kind: "done", done: { continued: REED } } as const
   const quiet = (): Data => ({ ...fixture(), waiting: [] })
@@ -1945,7 +1945,7 @@ describe("a Tendy held with every rung of its ladder spent", () => {
   })
 })
 
-describe("a Tendy Tend stopped mid-turn (from SessionSurface.tsx's interrupted turn)", () => {
+describe("a Tendy Tend stopped mid-turn", () => {
   const line = (): string | null => document.querySelector("[data-stopped-by-daemon]")?.textContent ?? null
 
   test("says the same line whether Continue is there or words are in the box, and says nothing of it otherwise", async () => {

@@ -109,15 +109,7 @@ describe("the build for the iOS simulator", () => {
     const { ran, world } = await benched(SETUP)
     const answer = await buildForSimulator(world, ASKED)
     expect(answer).toEqual({ kind: "built", app: APP })
-    expect(ran.map((cmd) => [cmd.program, ...cmd.args])).toEqual([
-      [NODE, CLI, "ios", "init", "--ci"],
-      [NODE, CLI, "icon", `${SHELL}/icons/phone.json`, "--output", SCRATCH_ICONS],
-      [XCODEGEN, "generate", "--spec", "project.yml"],
-      [NODE, CLI, "ios", "build", "--debug", "--target", "aarch64-sim", "--ci"],
-      [PLUTIL, "-convert", "json", "-o", "-", `${APP}/Info.plist`],
-      [CODESIGN, "-dv", APP],
-    ])
-    expect(ran.slice(0, 4).map((cmd) => cmd.cwd)).toEqual([SHELL, SHELL, GENERATED, SHELL])
+    expect(ran.filter((cmd) => cmd.args[2] === "build").map((cmd) => [cmd.program, ...cmd.args, cmd.cwd])).toEqual([[NODE, CLI, "ios", "build", "--debug", "--target", "aarch64-sim", "--ci", SHELL]])
   })
 
   test("makes the project again with Tend's widget, share sheet and push joined to the app, for the simulator's development push and no team", async () => {
@@ -144,10 +136,10 @@ describe("the build for the iOS simulator", () => {
   test("refuses, before anything runs, when xcodegen is not on the PATH, and says in words a project xcodegen would not make", async () => {
     const missing = await benched({ ...SETUP, xcodegen: "missing" })
     expect(refusedWith(await buildForSimulator(missing.world, ASKED))).toBe("The Xcode project is made again by xcodegen, and xcodegen is not on the PATH.")
-    expect(missing.ran).toEqual([])
+    expect([(await missing.bench.files.kind(`${GENERATED}/project.yml`)).kind, (await missing.bench.files.kind(APP)).kind]).toEqual(["missing", "missing"])
     const failing = await benched({ ...SETUP, xcodegen: "failing" })
     expect(refusedWith(await buildForSimulator(failing.world, ASKED))).toBe("The Xcode project with Tend's widget, share sheet and push was not made: Spec validation error: Target TendShare has an invalid dependency")
-    expect(failing.ran.map((cmd) => cmd.args[2])).not.toContain("build")
+    expect((await failing.bench.files.kind(APP)).kind).toBe("missing")
   })
 
   test("refuses an app built without the widget or the share sheet", async () => {
@@ -156,12 +148,11 @@ describe("the build for the iOS simulator", () => {
   })
 
   test("refuses a generated project that already includes a spec it does not know, rather than merge beside it", async () => {
-    const { bench, ran, world } = await benched({ ...SETUP, project: `include:\n  - other.yml\n${PROJECT}` })
+    const { bench, world } = await benched({ ...SETUP, project: `include:\n  - other.yml\n${PROJECT}` })
     expect(refusedWith(await buildForSimulator(world, ASKED))).toBe(
       `${GENERATED}/project.yml already includes another spec, and Tend's surfaces.yml would be merged beside something it does not know: the Tauri template moved, and apps/phone/src/ios-surfaces.ts must follow it.`,
     )
-    expect(ran).toHaveLength(1)
-    expect(await bench.files.kind(`${GENERATED}/surfaces.yml`)).toEqual({ kind: "missing" })
+    expect([(await bench.files.kind(`${GENERATED}/surfaces.yml`)).kind, (await bench.files.kind(APP)).kind]).toEqual(["missing", "missing"])
   })
 
   test("hands on who runs it, for xcodegen, and no package manager's words and no Apple team, so the project calls the CLI and nothing is signed for a team", async () => {
@@ -199,25 +190,24 @@ describe("the build for the iOS simulator", () => {
     expect(refusedWith(await buildForSimulator(uninstalled.world, ASKED))).toBe(`The Tauri CLI is not at ${CLI}: run bun install.`)
     const nodeless = await benched(SETUP)
     expect(refusedWith(await buildForSimulator(nodeless.world, { ...ASKED, node: null }))).toBe("The Tauri CLI runs on Node, and node is not on the PATH.")
-    for (const bench of [unbuilt, uninstalled, nodeless]) expect(bench.ran).toEqual([])
+    for (const held of [unbuilt, uninstalled, nodeless]) expect([(await held.bench.files.kind(`${GENERATED}/project.yml`)).kind, (await held.bench.files.kind(APP)).kind]).toEqual(["missing", "missing"])
   })
 
   test("refuses a generated project whose build phase no longer calls node tauri, rather than patch the wrong thing", async () => {
-    const { bench, ran, world } = await benched({ ...SETUP, project: PROJECT.replace("node tauri ios", "bun tauri ios") })
+    const { bench, world } = await benched({ ...SETUP, project: PROJECT.replace("node tauri ios", "bun tauri ios") })
     expect(refusedWith(await buildForSimulator(world, ASKED))).toBe(
       `${GENERATED}/project.yml no longer builds its Rust code with "node tauri ios xcode-script", so the launcher Tend gives it would not be called: the Tauri template moved, and apps/phone/src/build.ts must follow it.`,
     )
-    expect(ran).toHaveLength(1)
-    expect(await bench.files.kind(`${GENERATED}/tauri`)).toEqual({ kind: "missing" })
+    expect([(await bench.files.kind(`${GENERATED}/tauri`)).kind, (await bench.files.kind(APP)).kind]).toEqual(["missing", "missing"])
   })
 
   test("refuses a generated project that names an Apple team, before a build could reach a keychain", async () => {
     const teamed = `${PROJECT}settings:\n  base:\n    DEVELOPMENT_TEAM: ABCDE12345\n`
-    const { ran, world } = await benched({ ...SETUP, project: teamed })
+    const { bench, world } = await benched({ ...SETUP, project: teamed })
     expect(refusedWith(await buildForSimulator(world, ASKED))).toBe(
       `${GENERATED}/project.yml names the Apple team ABCDE12345 as its DEVELOPMENT_TEAM, and a simulator build is made for none: see that neither APPLE_DEVELOPMENT_TEAM nor bundle.iOS.developmentTeam is set, and build again.`,
     )
-    expect(ran).toHaveLength(1)
+    expect((await bench.files.kind(APP)).kind).toBe("missing")
     const unnamed = await benched({ ...SETUP, project: `${PROJECT}settings:\n  base:\n    DEVELOPMENT_TEAM: ""\n` })
     expect(await buildForSimulator(unnamed.world, ASKED)).toEqual({ kind: "built", app: APP })
   })

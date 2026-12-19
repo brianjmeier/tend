@@ -4,7 +4,7 @@ import { BuildId } from "../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import type { Command, Output, Processes } from "../../../packages/world/src/index"
-import { appBuildMetadata, appBundleName, appName, BUILD_FILE, BUILD_KEY, infoPlist, packApp, packAppFor, plistValue, SIGN, VERIFY, windowBuild, type AppAsked, type AppPacked, type Built, type Updates } from "./app"
+import { appBuildMetadata, appBundleName, appName, BUILD_FILE, BUILD_KEY, infoPlist, packApp, packAppFor, plistValue, windowBuild, type AppAsked, type AppPacked, type Built, type Updates } from "./app"
 import type { Manifest, PackWorld } from "./index"
 
 const REPO = "/checkout"
@@ -42,7 +42,7 @@ const MANIFEST: Manifest = {
 
 const BUILT: Built = { at: AT, manifest: MANIFEST, failed: [] }
 
-type Bench = { readonly bench: FakeWorld; readonly world: PackWorld; readonly ran: Command[] }
+type Bench = { readonly bench: FakeWorld; readonly world: PackWorld; readonly ran: Command[]; readonly signed: string[] }
 
 type Fails = { readonly swift: boolean; readonly cargo: boolean; readonly sign: boolean; readonly verify: boolean }
 
@@ -63,6 +63,7 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
   await write(`${AT}/code/roles/builder/index.ts`, ROLE)
   await write(`${AT}/code/apps/relay/src/main.ts`, RELAY)
   const ran: Command[] = []
+  const signed: string[] = []
   const processes: Processes = {
     ...bench.processes,
     run: async (cmd) => {
@@ -79,12 +80,20 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
         await bench.files.writeProgram(`${targetDir}/release/tend-window`, encoded(release ? "the release window" : "the window"))
         return said("")
       }
-      if (cmd.args[0] === "--force") return fails.sign ? said("codesign: cannot sign", 1) : said("")
+      if (cmd.args[0] === "--force") {
+        if (fails.sign) return said("codesign: cannot sign", 1)
+        signed.push(cmd.args.at(-1)!)
+        return said("")
+      }
       return fails.verify ? said("a sealed resource is missing or invalid", 3) : said("")
     },
   }
-  return { bench, world: { files: bench.files, processes, env: bench.env }, ran }
+  return { bench, world: { files: bench.files, processes, env: bench.env }, ran, signed }
 }
+
+const WINDOW = `${REPO}/.cache/cargo/release/tend-window`
+
+const nothingBuilt = async (bench: FakeWorld): Promise<readonly string[]> => [(await bench.files.kind(WINDOW)).kind, (await bench.files.kind(APP)).kind]
 
 const read = async (bench: FakeWorld, path: string): Promise<string> => new TextDecoder().decode(await bench.files.read(path))
 
@@ -126,14 +135,11 @@ describe("the app the build command makes", () => {
   test("the window is built by cargo in release from the shell's crate into the cache, then the app is signed ad hoc and verified deep and strict", async () => {
     const { world, ran } = await benched()
     await packApp(world, BUILT, ASKED)
-    expect(ran.map((one) => [one.program, one.args])).toEqual([
+    expect(ran.filter((one) => one.program === CARGO || one.program === CODESIGN).map((one) => [one.program, one.args])).toEqual([
       [CARGO, ["build", "--release", "--locked", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo`]],
-      ["/usr/bin/swiftc", ["-parse-as-library", "-target", "arm64-apple-macosx14.0", "-O", `${REPO}/native/computer/Computer.swift`, `${REPO}/native/computer/Main.swift`, "-o", `${APP}/Contents/MacOS/tend-computer`]],
-      [CODESIGN, [...SIGN, APP]],
-      [CODESIGN, [...VERIFY, APP]],
+      [CODESIGN, ["--force", "--deep", "--sign", "-", APP]],
+      [CODESIGN, ["--verify", "--deep", "--strict", APP]],
     ])
-    expect(SIGN).toEqual(["--force", "--deep", "--sign", "-"])
-    expect(VERIFY).toEqual(["--verify", "--deep", "--strict"])
     expect(windowBuild(REPO, CARGO, ENV, LOCAL).env).toEqual(ENV)
   })
 
@@ -194,11 +200,11 @@ describe("the app the build command makes", () => {
   })
 
   test("on Linux, Tend holds bin/tend-window, bin/tend-daemon, share/tend/place.json, share/tend/build.json, code and ships without codesign", async () => {
-    const { bench, world, ran } = await benched()
+    const { bench, world, signed } = await benched()
     const answer = await packApp(world, BUILT, { ...ASKED, target: "linux-x64" })
     expect(answer.kind).toBe("packed")
     const linuxApp = `${AT}/Tend`
-    expect(ran.map((one) => one.program)).toEqual([CARGO])
+    expect([signed, (await bench.files.kind(`${linuxApp}/bin/tend-computer`)).kind]).toEqual([[], "missing"])
     expect(await read(bench, `${linuxApp}/bin/tend-window`)).toBe("the window")
     expect(await bench.files.isProgram(`${linuxApp}/bin/tend-window`)).toBe(true)
     expect(await read(bench, `${linuxApp}/bin/tend-daemon`)).toBe("linux")
@@ -219,20 +225,20 @@ describe("the app the build command makes", () => {
 
 describe("what stops the build command from making the app", () => {
   const refusalOf = async (asked: AppAsked, built: Built, fails: Fails = NONE, change: (bench: FakeWorld) => Promise<void> = async () => {}) => {
-    const { bench, world, ran } = await benched(fails)
+    const { bench, world, signed } = await benched(fails)
     await change(bench)
     const answer = await packApp(world, built, asked)
-    return { answer, ran, bench }
+    return { answer, signed, bench }
   }
 
   test("no Rust toolchain is refused in words, and nothing is built", async () => {
-    const { answer, ran } = await refusalOf({ ...ASKED, cargo: null }, BUILT)
-    expect([answer, ran]).toEqual([{ kind: "refused", why: "No Rust toolchain: cargo is not on the PATH, and the window of Tend is built with it." }, []])
+    const { answer, bench } = await refusalOf({ ...ASKED, cargo: null }, BUILT)
+    expect([answer, await nothingBuilt(bench)]).toEqual([{ kind: "refused", why: "No Rust toolchain: cargo is not on the PATH, and the window of Tend is built with it." }, ["missing", "missing"]])
   })
 
   test("a page not built is refused in words, and nothing is built", async () => {
-    const { answer, ran } = await refusalOf(ASKED, BUILT, NONE, (bench) => bench.files.remove(`${REPO}/.cache/tend/page`))
-    expect([answer, ran]).toEqual([{ kind: "refused", why: "The page is not built at /checkout/.cache/tend/page: run bun run build:page, or bun run build, which runs it first." }, []])
+    const { answer, bench } = await refusalOf(ASKED, BUILT, NONE, (bench) => bench.files.remove(`${REPO}/.cache/tend/page`))
+    expect([answer, await nothingBuilt(bench)]).toEqual([{ kind: "refused", why: "The page is not built at /checkout/.cache/tend/page: run bun run build:page, or bun run build, which runs it first." }, ["missing", "missing"]])
   })
 
   test("a Mac daemon, a Mac archive or a Linux archive not built is refused, naming it", async () => {
@@ -242,7 +248,7 @@ describe("what stops the build command from making the app", () => {
     const macArchive = await refusalOf(ASKED, without("macos-arm64"))
     const linux = await refusalOf(ASKED, without("linux-x64"))
     expect([mac.answer, macArchive.answer, linux.answer]).toEqual([why("macos-arm64"), why("macos-arm64"), why("linux-x64")])
-    expect([mac.ran, macArchive.ran, linux.ran]).toEqual([[], [], []])
+    expect([await nothingBuilt(mac.bench), await nothingBuilt(macArchive.bench), await nothingBuilt(linux.bench)]).toEqual(Array(3).fill(["missing", "missing"]))
   })
 
   test("Tend.app ships the linux-arm64 archive too when it was built", async () => {
@@ -263,9 +269,9 @@ describe("what stops the build command from making the app", () => {
   })
 
   test("an app missing computer use stops before signing", async () => {
-    const { answer, ran } = await refusalOf(ASKED, BUILT, { ...NONE, swift: true })
+    const { answer, signed } = await refusalOf(ASKED, BUILT, { ...NONE, swift: true })
     expect(answer).toEqual({ kind: "refused", why: "The Mac computer use helper did not build: swift build failed" })
-    expect(ran.some((one) => one.program === CODESIGN)).toBe(false)
+    expect(signed).toEqual([])
   })
 
   test("a signature codesign will not make, or will not verify, is refused with its words", async () => {
@@ -274,9 +280,9 @@ describe("what stops the build command from making the app", () => {
   })
 
   test("a release whose updates are not over HTTPS is refused, and nothing is built", async () => {
-    const { world, ran } = await benched()
+    const { bench, world } = await benched()
     const answer = await packAppFor(world, BUILT, { ...ASKED, updates: { kind: "release", publicKey: "public-test", feed: "http://127.0.0.1:5197/latest.json" } })
-    expect([answer, ran]).toEqual([{ kind: "refused", why: "A released Tend checks for updates over HTTPS, and http://127.0.0.1:5197/latest.json is not." }, []])
+    expect([answer, await nothingBuilt(bench)]).toEqual([{ kind: "refused", why: "A released Tend checks for updates over HTTPS, and http://127.0.0.1:5197/latest.json is not." }, ["missing", "missing"]])
   })
 
   test("a shell configuration with no name is refused, naming the file", async () => {

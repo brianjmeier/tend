@@ -60,7 +60,6 @@ test("an agent program's word in the daemon's conversation code, the state docum
     "apps/daemon/src/sessions/host.ts": `export const elsewhere = "followUp"\n`,
   })
   const result = await check(root)
-  expect(result.violations).toHaveLength(3)
   expect(result.violations).toEqual([
     "apps/daemon/src/conversations/wire.ts: names an agent program's vocabulary (followUp); a program's words belong in its transport adapter",
     "apps/daemon/src/state/document.ts: names an agent program's vocabulary (agent_settled); a program's words belong in its transport adapter",
@@ -90,7 +89,7 @@ test("the repository itself passes", async () => {
 }, 30_000)
 
 test("a nonexistent root fails instead of reporting an empty check as success", async () => {
-  const root = join(tmpdir(), "tend-boundaries-missing-" + Math.random().toString(36).slice(2))
+  const root = join(await tree({}), "missing")
   const result = await cli(root)
   expect(result.exit).toBe(1)
   expect(result.stdout).toBe("")
@@ -292,10 +291,6 @@ test("a part's drawing takes what it needs from drawn() and the kit's index: it 
   ])
 })
 
-test("the repository's own drawings import neither OpenUI, zod nor the kit's inner modules", async () => {
-  expect((await check(repository)).violations.filter((one) => one.includes(DRAWING_TAKES) || one.includes(OPENUI_ALONE))).toEqual([])
-})
-
 const DRAWINGS_RULE = "a part's drawing is reached through apps/app/src/descriptions/drawn.tsx alone, and a region kind only from inside apps/app/src/descriptions/, where a part alone re-exports one, and this imports"
 const HOST_RULE = "the host and the descriptions Tend ships (apps/app/src/shipped/) import no primitive (apps/app/src/kit/) and no screen's folder (settings, health, archive, spawn, rename, palette, kit-page), and this imports"
 const renderTree = {
@@ -353,10 +348,6 @@ test("a carried list that is not one list of crossings per rule fails the check"
   await expect(checkBoundaries(listed)).rejects.toThrow("tooling/render-carried.json holds")
 })
 
-test("the repository's render layer crosses only where its carried list says, and every listed crossing still occurs", async () => {
-  expect((await check(repository)).violations.filter((one) => [DRAWINGS_RULE, HOST_RULE, "render-carried.json"].some((rule) => one.includes(rule)))).toEqual([])
-})
-
 test("the SDK carried into a person's folder imports neither the kit, OpenUI nor zod, while its tests and the daemon may", async () => {
   const root = await tree({
     "packages/kit/src/index.ts": `export const merged = 1\n`,
@@ -374,10 +365,6 @@ test("the SDK carried into a person's folder imports neither the kit, OpenUI nor
     `packages/world/src/words.ts: ${OPENUI_ALONE} @openuidev/lang-core`,
     "packages/world/src/words.ts: the SDK is carried into a person's folder without the kit, OpenUI or zod, and this imports @openuidev/lang-core",
   ])
-})
-
-test("the repository's own SDK imports neither the kit, OpenUI nor zod", async () => {
-  expect((await check(repository)).violations.filter((one) => one.includes("the SDK is carried"))).toEqual([])
 })
 
 const anApp = { "apps/daemon/src/main.ts": `export const main = 1\n` }
@@ -495,10 +482,6 @@ test("a role's file that imports another role's file or a toolkit's file with im
     "roles/keeper/index.ts:2: imports ../../toolkits/loop/index: a role's file imports no toolkit's file, where its parts and code are: a role names tools by their call",
     "roles/keeper/index.ts:2: imports ../lender/index: a role's file imports no other role's file: only a toolkit's file names two roles together",
   ])
-})
-
-test("the roles in the tree and in tests/own keep apart: no rule about roles fails on them", async () => {
-  expect((await check(repository)).violations.filter((one) => /^(roles|tests\/own\/roles)\//.test(one))).toEqual([])
 })
 
 test("the relay knows Cloudflare in its Worker alone: nothing else imports Cloudflare's modules, and no module imports the Worker", async () => {

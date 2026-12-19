@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { defineRole, isRecord, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
 import board from "../../../../toolkits/board/index"
@@ -96,7 +96,10 @@ describe("shed.tickets, a made-up tracker a Tendy binds to columns on its board"
     await tendy.call("board.add", { region: "fern", component: "bound-columns", source: "shed.tickets", params: "team=Shed&who=Fern" })
     g.lock(tendyOf(tendy))
     await g.advance(MINUTE)
-    const fromOf = (who: string) => (g.reading(tendyOf(tendy), "shed.tickets", { team: "Shed", who }) as unknown as { readonly value: { readonly from: string } }).value.from
+    const fromOf = (who: string): Json => {
+      const read = g.reading(tendyOf(tendy), "shed.tickets", { team: "Shed", who })
+      return read?.kind === "read" && isRecord(read.value) ? (read.value["from"] ?? null) : null
+    }
     expect([fromOf(ANYONE), fromOf("Fern")]).toEqual(["Shed tickets · Team Shed · Anyone", "Shed tickets · Team Shed · For Fern"])
   })
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { defineRole, defineToolkit, done, isRecord, questionsOf, type Answer, type AskId, type Json, type Role, type Tend, type TendyId } from "tend"
+import { RegionId } from "../../packages/protocol/src/index"
 import { garden } from "tend/testing"
 import { fakeWorld } from "../../packages/world/src/fake"
 
@@ -1295,7 +1296,7 @@ describe("release and ended", () => {
     expect([tried, argsSince(g, before).length, row.word]).toEqual([6, 6, `it could not be removed after 6 tries, so Tend stopped trying until it is released again: ${takenDown(tendy)[0]!.join(" ")} failed: Cannot connect to the Docker daemon.`])
     g.world.processes.scriptArgs("docker", ["ps"], ends(0, "c1\nc2\n", ""))
     const byATendy = kindOf(await other.call("databases.releaseFor", { tendy }))
-    const released = await g.pressOn(g.home, { region: "databases" as never, at: 0, label: "Release", tool: "databases.releaseFor", input: { tendy } })
+    const released = await g.pressOn(g.home, { region: RegionId.spelled("databases"), at: 0, label: "Release", tool: "databases.releaseFor", input: { tendy } })
     await look(g, IDLE_LOOK_MS)
     expect([byATendy, stateOf(released), argsSince(g, before).slice(6), rowsOn(g, g.home)]).toEqual(["denied", "leaving", takenDown(tendy), []])
   })
@@ -1401,11 +1402,11 @@ describe("databases.keep", () => {
   test("the person's Keep on a row stops the idle take-back for that one database, the row says it is kept, and Stop keeping lets the next look stop it", async () => {
     const { g, tend, tendy } = await idle()
     await look(g, IDLE_LOOK_MS)
-    const keeping = await g.pressOn(g.home, { region: "databases" as never, at: 1, label: "Keep", tool: "databases.keep", input: { tendy, kept: true } })
+    const keeping = await g.pressOn(g.home, { region: RegionId.spelled("databases"), at: 1, label: "Keep", tool: "databases.keep", input: { tendy, kept: true } })
     await look(g, IDLE_LIMIT + IDLE_LOOK_MS)
     const kept = stateOf(await tend.call("databases.held", {}))
     const row = rowOf(g, tendy) as { readonly end: string; readonly also: Json }
-    const unkeeping = await g.pressOn(g.home, { region: "databases" as never, at: 1, label: "Stop keeping", tool: "databases.keep", input: { tendy, kept: false } })
+    const unkeeping = await g.pressOn(g.home, { region: RegionId.spelled("databases"), at: 1, label: "Stop keeping", tool: "databases.keep", input: { tendy, kept: false } })
     await look(g, IDLE_LOOK_MS)
     expect([keeping, kept, row.end, row.also]).toEqual([{ kind: "done", done: { tendy, kept: true } }, "ready", "database only; kept, so it is not stopped when unused", unkeepOf(tendy)])
     expect([unkeeping, stateOf(await tend.call("databases.held", {})), (rowOf(g, tendy) as { readonly end: string }).end]).toEqual([{ kind: "done", done: { tendy, kept: false } }, "stopped", "database only"])
@@ -1432,7 +1433,7 @@ describe("databases.keep", () => {
     const unkeeping = await sibling.call("databases.keep", { tendy, kept: false })
     await look(g, IDLE_LOOK_MS)
     const row = rowOf(g, tendy) as { readonly end: string }
-    const pressed = await g.pressOn(g.home, { region: "databases" as never, at: 1, label: "Keep", tool: "databases.keep", input: { tendy, kept: true } })
+    const pressed = await g.pressOn(g.home, { region: RegionId.spelled("databases"), at: 1, label: "Keep", tool: "databases.keep", input: { tendy, kept: true } })
     expect([kindOf(keeping), why(keeping), why(unkeeping), row.end, kindOf(pressed)]).toEqual([
       "denied",
       `${siblingName} keeps only its own database, and ${name}'s is not its own, so it was not kept: the person keeps any database with Keep on its row in Databases.`,
@@ -1459,7 +1460,7 @@ describe("databases.releaseFor", () => {
     const { g, tendy } = await readyOne("db")
     await look(g, IDLE_LOOK_MS)
     const mailed = mailsTo(g, tendy).length
-    const answer = await g.pressOn(g.home, { region: "databases" as never, at: 0, label: "Release", tool: "databases.releaseFor", input: { tendy } })
+    const answer = await g.pressOn(g.home, { region: RegionId.spelled("databases"), at: 0, label: "Release", tool: "databases.releaseFor", input: { tendy } })
     expect(stateOf(answer)).toBe("leaving")
     const before = ranCount(g)
     await look(g, BUILD_LOOK_MS)
@@ -1482,13 +1483,13 @@ describe("databases.releaseFor", () => {
       { label: "Keep", tool: "databases.keep", input: { tendy, kept: true } },
       { label: "Still using", tool: "databases.using", input: { tendy } },
     ]
-    await drawer.draw("canvas" as never, { kind: "stack", items: presses.map((one) => ({ kind: "press", ...one, open: [], glyph: null })) }, "own")
+    await drawer.draw(RegionId.spelled("canvas"), { kind: "stack", items: presses.map((one) => ({ kind: "press", ...one, open: [], glyph: null })) }, "own")
     const pressed: string[] = []
-    for (const [at, one] of presses.entries()) pressed.push(kindOf(await g.pressOn(idOf(drawer), { region: "canvas" as never, at, ...one })))
+    for (const [at, one] of presses.entries()) pressed.push(kindOf(await g.pressOn(idOf(drawer), { region: RegionId.spelled("canvas"), at, ...one })))
     await look(g, IDLE_LOOK_MS)
     const row = rowsOn(g, g.home)!.find((one) => rowId(one) === tendy) as { readonly also: { readonly label: string } }
     expect([pressed, stateOf(await tend.call("databases.held", {})), row.also.label]).toEqual([["denied", "denied", "denied"], "ready", "Keep"])
-    const released = await g.pressOn(g.home, { region: "databases" as never, at: 0, label: "Release", tool: "databases.releaseFor", input: { tendy } })
+    const released = await g.pressOn(g.home, { region: RegionId.spelled("databases"), at: 0, label: "Release", tool: "databases.releaseFor", input: { tendy } })
     expect(stateOf(released)).toBe("leaving")
   })
 
@@ -1500,9 +1501,9 @@ describe("databases.releaseFor", () => {
       { label: "Still using", tool: "databases.using", input: { tendy } },
       { label: "Release", tool: "databases.releaseFor", input: { tendy } },
     ]
-    await drawer.draw("canvas" as never, { kind: "stack", items: presses.map((one) => ({ kind: "press", ...one, open: [], glyph: null })) }, "own")
-    const used = kindOf(await g.pressOn(idOf(drawer), { region: "canvas" as never, at: 0, ...presses[0]! }))
-    const released = await g.pressOn(idOf(drawer), { region: "canvas" as never, at: 1, ...presses[1]! })
+    await drawer.draw(RegionId.spelled("canvas"), { kind: "stack", items: presses.map((one) => ({ kind: "press", ...one, open: [], glyph: null })) }, "own")
+    const used = kindOf(await g.pressOn(idOf(drawer), { region: RegionId.spelled("canvas"), at: 0, ...presses[0]! }))
+    const released = await g.pressOn(idOf(drawer), { region: RegionId.spelled("canvas"), at: 1, ...presses[1]! })
     expect([used, stateOf(released), stateOf(await tend.call("databases.held", {}))]).toEqual(["done", "leaving", "leaving"])
   })
 

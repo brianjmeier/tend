@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { defineRole, defineToolkit, done, type Answer, type Roster, type TendyId } from "tend"
+import { RegionId } from "../../packages/protocol/src/index"
 import { garden } from "tend/testing"
 
 import { command, HOME, programCall, toolCall } from "./calls"
@@ -174,7 +175,7 @@ describe("the window's credential is never a Tendy's to read", () => {
     const tend = g.wear("builder")
     const own = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : ("" as TendyId)
     await tend.draw("canvas", { kind: "press", label: "Write it", tool: "asking.write", input: {}, open: [], glyph: null }, "own")
-    const pressed = await g.pressOn(own, { region: "canvas" as never, at: 0, label: "Write it", tool: "asking.write", input: {} })
+    const pressed = await g.pressOn(own, { region: RegionId.spelled("canvas"), at: 0, label: "Write it", tool: "asking.write", input: {} })
     expect([pressed, g.record().starts.length, g.record().mails.length]).toEqual([done("written", "person"), 0, 0])
   })
 
@@ -201,7 +202,7 @@ describe("the window's credential is never a Tendy's to read", () => {
     const own = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : ("" as TendyId)
     const input = { path: "~/Library/Application Support/dev.tend/credentials/app" }
     await tend.draw("canvas", { kind: "press", label: "Read it", tool: "reader.read", input, open: [], glyph: null }, "own")
-    const pressed = await g.pressOn(own, { region: "canvas" as never, at: 0, label: "Read it", tool: "reader.read", input })
+    const pressed = await g.pressOn(own, { region: RegionId.spelled("canvas"), at: 0, label: "Read it", tool: "reader.read", input })
     expect([pressed, g.record().starts.length]).toEqual([{ kind: "refused", refusal: { kind: { kind: "denied" }, why: `safety-rules refused reader.read: ${WINDOW_CREDENTIAL}` } }, 0])
   })
 })

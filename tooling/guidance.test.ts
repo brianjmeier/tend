@@ -13,12 +13,20 @@ beforeAll(async () => {
 })
 
 test("the index shows where each role reads its skills, including toolkit skills and ones no role carries yet", () => {
-  const index = guidance(code, [])
-  expect(index).toContain("builder  files  role, pull-requests, fixing, saving, relay-on-cloudflare, speaking-as-tendy, advising, visual-kit")
-  expect(index).toContain("reader  inline  role, speaking-as-tendy, advising, visual-kit")
-  expect(index).toContain("safety-reviewer  files  speaking-as-tendy")
-  expect(index).toContain("review-loop  from-a-plan-to-builders")
-  expect(index).toContain("board.note")
+  const lines = guidance(code, []).split("\n")
+  for (const { id } of code.roles()) {
+    const line = lines.find((one) => one.startsWith(`${id}  `)) ?? ""
+    expect(line).toContain(code.role(id)!.programTools === "none" ? "  inline  " : "  files  ")
+    for (const skill of roleHeld(code, id).skills) expect(line).toContain(skill.name)
+  }
+  for (const kit of code.toolkits()) {
+    for (const skill of kit.skills) {
+      const line = lines.find((one) => one.startsWith(`${kit.id}  ${skill.name}  `)) ?? ""
+      expect(line).not.toBe("")
+      for (const tool of kit.toolSkills.find((one) => one.skill === skill)?.tools ?? []) expect(line).toContain(tool)
+    }
+  }
+  expect(lines.some((one) => one.startsWith("review-loop  from-a-plan-to-builders  "))).toBe(true)
 })
 
 test("each shipped role shows the actual launch instructions and the effective skill by name", () => {

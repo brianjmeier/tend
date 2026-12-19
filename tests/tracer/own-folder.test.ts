@@ -36,8 +36,6 @@ const OLDER = `import { defineRole } from "tend"
 export default defineRole({ id: "older", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 `
 
-const READS = 200
-
 type Seen = {
   readonly yoursBefore: unknown
   readonly yoursAfter: unknown
@@ -72,24 +70,10 @@ const told = async (root: string): Promise<Seen> => {
     await programmed(socket, app, standingIn(program, ["local"]))
     const { until } = await waiting(socket, app, AbortSignal.timeout(25_000))
     const roles = async (): Promise<readonly string[]> => ((await send("POST", "/v1/rpc/roles.list", app, {})).body as readonly RoleInfo[]).map((role) => role.id)
-    const rolesOnceThey = async (hold: (ids: readonly string[]) => boolean): Promise<readonly string[]> => {
-      let ids = await roles()
-      for (let reads = 0; reads < READS && !hold(ids); reads += 1) {
-        await Bun.sleep(25)
-        ids = await roles()
-      }
-      return ids
-    }
+    const rolesOnceThey = (hold: (ids: readonly string[]) => boolean): Promise<readonly string[]> => until("the roles", roles, hold)
 
     const yours = async (): Promise<unknown> => (await send("POST", "/v1/rpc/code.yours", app, { machine: "local" })).body
-    const yoursOnceIt = async (hold: (read: unknown) => boolean): Promise<unknown> => {
-      let read = await yours()
-      for (let reads = 0; reads < READS && !hold(read); reads += 1) {
-        await Bun.sleep(25)
-        read = await yours()
-      }
-      return read
-    }
+    const yoursOnceIt = (hold: (read: unknown) => boolean): Promise<unknown> => until("your folder's read", yours, hold)
     const kindOf = (read: unknown): string => (read as { readonly kind: string }).kind
 
     const before = await roles()

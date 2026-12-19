@@ -65,7 +65,7 @@ test("a Keep after a Drop of the proposal it builds on is refused in words that 
   const dropped = await add!.decide(false, [])
   const kept = await remove!.decide(true, [])
   const droppedToo = await remove!.decide(false, [])
-  expect([dropped.kind, kept, droppedToo.kind, shownBoard(writer.doc(), HOME, STARTER).proposals]).toEqual(["decided", { kind: "refused", refusal: { kind: { kind: "invalid" }, why: WENT_WITH_EARLIER("Always running") } }, "decided", []] as never)
+  expect([dropped.kind, kept, droppedToo.kind, shownBoard(writer.doc(), HOME, STARTER).proposals]).toEqual(["decided", { kind: "refused", refusal: { kind: { kind: "invalid" }, why: WENT_WITH_EARLIER("Always running") } }, "decided", []])
 })
 
 test("a Keep of a proposal while one before it still waits is refused in the board's words that it applies only after those", async () => {

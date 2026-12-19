@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
 import { drawnFrom, drawnPressing } from "../../../../test-support/descriptions/seen"
+import { computedStyleOf, DESKTOP_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -27,9 +28,8 @@ test("a long status can wrap below its title and use the whole row when there ar
   const view = drawnFrom(`root = Stack("stack", [Records("Status", [Item("Review requested", "${reason}", [])])])`)
   const row = view.getByRole("listitem")
   expect(row.querySelector("[data-record-ends]")).toBeNull()
-  expect(row.querySelector("[data-marked-head]")!.classList).toContain("flex-wrap")
-  expect(view.getByText("Review requested").classList).toContain("flex-auto")
-  expect(view.getByText(reason).classList).toContain("wrap-anywhere")
+  const style = (element: Element, property: string) => computedStyleOf(element, DESKTOP_LIGHT).get(property)
+  expect([style(row.querySelector("[data-marked-head]")!, "flex-wrap"), style(view.getByText("Review requested"), "flex"), style(view.getByText(reason), "overflow-wrap")]).toEqual(["wrap", "auto", "anywhere"])
 })
 
 test("an Item's mark is green when it is set here and plain when it comes from above, as on the settings page", () => {

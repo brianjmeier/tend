@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
 import { drawnFrom, problemsOf } from "../../../../test-support/descriptions/seen"
+import { computedStyleOf, DESKTOP_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -74,8 +75,8 @@ test("each group takes a comment of its own, named by the group and its Table; a
 
 test("a cell, a heading and a group's name wrap anywhere, so no column grows with one long word", () => {
   const view = drawnFrom(GROUPED)
-  expect([...view.container.querySelectorAll("th, td")].every((cell) => cell.className.includes("[overflow-wrap:anywhere]"))).toBe(true)
-  expect(view.getByText("Kitchen").className.includes("[overflow-wrap:anywhere]")).toBe(true)
+  const wraps = (element: Element) => computedStyleOf(element, DESKTOP_LIGHT).get("overflow-wrap")
+  expect([[...new Set([...view.container.querySelectorAll("th, td")].map(wraps))], wraps(view.getByText("Kitchen"))]).toEqual([["anywhere"], "anywhere"])
 })
 
 test("kept data the kit now refuses is never drawn as nothing: the reason is said in words", () => {
@@ -85,7 +86,7 @@ test("kept data the kit now refuses is never drawn as nothing: the reason is sai
 
 test("a Table on a page widens what holds it so no column is cut off, and in a Board column, whose lane cannot grow, it scrolls inside its own box", () => {
   const table = 'Table("Machines", ["Machine", "State", "Where"], [["Mossbank", ["Linked", "good"], "Shed"]], false)'
-  const contained = (text: string) => drawnFrom(text).getByRole("table").parentElement!.classList.contains("[contain:inline-size]")
+  const contained = (text: string) => computedStyleOf(drawnFrom(text).getByRole("table").parentElement!, DESKTOP_LIGHT).get("contain") === "inline-size"
   const onPage = contained(`root = Stack("stack", [${table}])`)
   cleanup()
   const inLane = contained(`root = Stack("row", [Column("Doing", [${table}], "plain")])`)

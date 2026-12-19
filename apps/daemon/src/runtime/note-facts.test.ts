@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import type { AskId, Json, Tend, TendyId } from "../../../../packages/tend/src/index"
+import type { AskId, Tend, TendyId } from "../../../../packages/tend/src/index"
 import { factWords, type NoteFacts } from "../../../../packages/protocol/src/index"
 import { LIVE_FACTS } from "../../../../packages/tend/src/tend"
 import { defineRole, defineToolkit, ToolkitId } from "../../../../packages/tend/src/index"
@@ -71,7 +71,7 @@ const planOf = (ask: AskId): string =>
   ].join("\n")
 
 const askOf = async (tend: Tend): Promise<AskId> => {
-  const answer = await tend.call("messages.ask", ASKING as unknown as Json)
+  const answer = await tend.call("messages.ask", ASKING)
   if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") throw new Error(`the ask was not raised: ${JSON.stringify(answer)}`)
   return answer.condition.on.asks[0]!
 }
@@ -485,7 +485,7 @@ describe("B8 on the daemon, a display and a work dependency on one Ask", () => {
   test("the answer reaches the Tendy once whether the Ask is shown on a note or the note was erased, and a display change alone reaches nobody", async () => {
     const { shop, b, tend, me, quiet } = await planted()
     const shown = await askOf(tend)
-    const hidden = await tend.call("messages.ask", { ...ASKING, key: "start-later" } as unknown as Json)
+    const hidden = await tend.call("messages.ask", { ...ASKING, key: "start-later" })
     const unshown = hidden.kind === "queued" && hidden.condition.on.kind === "asks" ? hidden.condition.on.asks[0]! : ("" as AskId)
     const display = (ask: AskId, id: string) => ['root = Stack("stack", [decision, release])', `decision = Fact("${id}", "Decision", "garden.ask", "ask=${ask}", "state")`, `release = Fact("${id}-release", "Release", "shop.change", "change=41", "state")`].join("\n")
     await tend.call("board.note", { name: "shown", title: "Shown", statements: display(shown, "decision") })
@@ -547,7 +547,7 @@ describe("B10 on the daemon, a comment on a row retired before the Tendy reads i
   test("the person's words stay on the row they chose with what the note showed then, the Tendy reads what is true now, its own Ask stays its duty, and Tend raises nothing and redraws nothing", async () => {
     const { b, tend, me } = await planted()
     const ask = await askOf(tend)
-    const duty = await tend.call("messages.ask", { ...ASKING, key: "own-duty" } as unknown as Json)
+    const duty = await tend.call("messages.ask", { ...ASKING, key: "own-duty" })
     const table = (rows: string) => [`root = Stack("stack", [decision, jobs])`, `decision = Fact("decision", "Decision", "garden.ask", "ask=${ask}", "state")`, `jobs = Table("Jobs", ["Job", "State"], [${rows}], true)`].join("\n")
     await tend.call("board.note", { name: "plan", title: "Plan", statements: table('["Blocked", [["one", "waits"]]], ["Queued", [["two", "next"]]]') })
     await b.advance(MINUTE)

@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { questionsOf, withQuestions, CallId, RegionId, TendyId, type Call, type CallReply, type Question } from "../../../../../../packages/protocol/src/index"
+import { questionsOf, withQuestions, CallId, RegionId, TendyId, ToolkitId, type Call, type CallReply, type Question } from "../../../../../../packages/protocol/src/index"
 import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_TEMPLATE } from "../../../../../../toolkits/board/index"
@@ -192,7 +192,7 @@ test("a card a toolkit drew in the region named for it stands with the asks on a
     by: WREN,
     region: RegionId.spelled("settings"),
     view: { kind: "card", items: [{ kind: "prose", markdown: "Change in Linden:\n\n- **Automations**: On (now Off)" }, { kind: "press", label: "Change 1 setting", tool: "settings.change", input: { garden: WREN, changes: [] }, open: [], glyph: "play" }, { kind: "press", label: "Drop", tool: "settings.change", input: { garden: WREN, changes: [] }, open: [], glyph: "trash" }] },
-    made: { kind: "toolkit", toolkit: "settings" as never },
+    made: { kind: "toolkit", toolkit: ToolkitId.spelled("settings") },
     at: "2026-11-11T11:00:00Z",
   }
   const data = fixture()
@@ -449,7 +449,7 @@ test("questions drawn in one note wait together on one card titled by the note, 
     true,
     null,
     { kind: "viewBoard", garden: WREN, view: { kind: "ask", ask: CallId.spelled("ask-repo") } },
-  ] as never)
+  ])
 })
 
 test("a secret drawn in a note and a closed question drawn in another each keep Show in context in the asks region, and a look drawn in a note keeps its own card", () => {
@@ -475,5 +475,5 @@ test("a secret drawn in a note and a closed question drawn in another each keep 
       { kind: "viewBoard", garden: WREN, view: { kind: "ask", ask: CallId.spelled("ask-secret") } },
       { kind: "viewBoard", garden: WREN, view: { kind: "ask", ask: CallId.spelled("ask-one") } },
     ],
-  ] as never)
+  ])
 })

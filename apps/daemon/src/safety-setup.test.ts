@@ -19,6 +19,7 @@ import { TOKEN_VARIABLE } from "./runs/index"
 import { createDaemonRuntime } from "./scope/daemon-runtime"
 import { fakeRepo } from "../../../packages/repo/src/fake"
 import { fakeSecretStore } from "./settings/fake"
+import { until } from "./test-support/compose-harness"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../tests/acceptance/code")
 const ROOT = resolve(import.meta.dir, "../../..")
@@ -63,7 +64,7 @@ const own = (program: string): Json => ({ program, credential: { kind: "own" }, 
 const asMaps = (ladder: Json): readonly Json[] => {
   const read = keptFallbacksOf(pickedCredential, (a, b) => JSON.stringify(a) === JSON.stringify(b), String)(ladder)
   if (read.kind === "refused") throw new Error(read.why)
-  return read.value.maps as unknown as readonly Json[]
+  return read.value.maps
 }
 
 const PROGRAMS: Json = [{ name: "stand-in", kind: "claude-code", machine: "local", executable: "/programs/stand-in", on: true }]
@@ -97,20 +98,6 @@ const poisoned = async (daemon: Daemon): Promise<string> => JSON.stringify(await
 
 const RUNS_UNJUDGED = JSON.stringify({ kind: "done", done: { items: ["poison"] } })
 const REFUSED = "safety-review refused shelf.put: Safety keeps poison off the shelf."
-
-const until = async <T>(look: () => T, holds: (seen: T) => boolean): Promise<T> => {
-  for (let tries = 0; tries < 500 && !holds(look()); tries += 1) await new Promise((done) => setTimeout(done, 5))
-  return look()
-}
-
-const untilRead = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
-  for (let tries = 0; tries < 500; tries += 1) {
-    const seen = await look()
-    if (holds(seen)) return seen
-    await new Promise((done) => setTimeout(done, 5))
-  }
-  return look()
-}
 
 type Group = { readonly kind: string; readonly subject: string; readonly words: string; readonly count: number }
 
@@ -175,7 +162,7 @@ describe("Safety set up through first run's step", () => {
     await written(daemon, "gate.safety", "reviewing")
     const token = await builderOf(daemon)
     void rpc(daemon, "tools.call", token, { call: "shelf.put", input: { item: "jam" } }).catch(() => null)
-    const launches = await until(() => daemon.program.launches(), (seen) => seen.length > 1)
+    const launches = await until(async () => daemon.program.launches(), (seen) => seen.length > 1)
     const listed = (await rpc(daemon, "tendies.list", daemon.app, {})) as readonly { readonly role: string; readonly parent: TendyId | null }[]
     await daemon.stop()
     expect(launches.map((one) => one.route.model)).toEqual([null, ModelId.spelled("fern-review")])
@@ -210,7 +197,7 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
     const starts = await startsOnHere(daemon)
     const token = await builderOf(daemon)
     void rpc(daemon, "tools.call", token, { call: "shelf.put", input: { item: "jam" } }).catch(() => null)
-    const launches = await until(() => daemon.program.launches(), (seen) => seen.length > 1)
+    const launches = await until(async () => daemon.program.launches(), (seen) => seen.length > 1)
     const listed = (await rpc(daemon, "tendies.list", daemon.app, {})) as readonly { readonly role: string }[]
     await daemon.stop()
     expect([starts, launches.map((one) => one.route.program), listed.filter((one) => one.role === "safety-reviewer").length]).toEqual([{ kind: "runs", map: "both-review", program: "stand-in" }, ["stand-in", "stand-in"], 1])
@@ -221,10 +208,10 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
     const builder = await builderOf(daemon)
     await rpc(daemon, "tools.call", builder, { call: "shelf.put", input: { item: "jam" } })
     const troubled = await safetyTrouble(daemon)
-    const asks = await untilRead(async () => (await rpc(daemon, "asks.list", daemon.app, {})) as readonly Json[], (seen) => seen.length > 0)
+    const asks = await until(async () => (await rpc(daemon, "asks.list", daemon.app, {})) as readonly Json[], (seen) => seen.length > 0)
     await written(daemon, "programs", [...(PROGRAMS as Json[]), FAR, { ...OFF, on: true }])
     const honey = rpc(daemon, "tools.call", builder, { call: "shelf.put", input: { item: "honey" } })
-    const check = await until(() => checkMailed(daemon.program), (seen) => seen !== null)
+    const check = await until(async () => checkMailed(daemon.program), (seen) => seen !== null)
     const reviewer = daemon.program.launches().at(-1)!.mcp.env[TOKEN_VARIABLE]!
     await rpc(daemon, "tools.call", reviewer, { call: "safety-review.verdict", input: { check, verdict: "allow", reason: "honey is fine on the shelf" } })
     const ran = await honey

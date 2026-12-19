@@ -14,7 +14,6 @@ const CONF = { name: "Tend", identifier: "dev.tend.window" }
 const PACKED = `${REPO}/.cache/tend/build/abc1234/Tend.app`
 const DEST = `${APPS}/Tend.app`
 const AGENT = launchAgentOf(HOME)
-const SERVICE = `gui/${UID}/dev.tend.daemon`
 const PLACED = installForHome(HOME, "macos")
 const SOCKET = PLACED.kind === "placed" ? PLACED.install.socket : ""
 const DATA = PLACED.kind === "placed" ? PLACED.install.dataDir : ""
@@ -32,13 +31,12 @@ const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 const ended = (code: number, stdout = "", stderr = ""): Output => ({ exit: { kind: "code", code }, stdout: encoded(stdout), stderr: encoded(stderr) })
 
-type Launchd = { loaded: boolean; drains: number; draining: number; holdsAfterBootout: boolean; booted: number; open: boolean }
+type Launchd = { loaded: boolean; drains: number; draining: number; holdsAfterBootout: boolean; booted: number; killed: number; replacedWhileHeld: boolean; open: boolean }
 
 type Bench = {
   readonly bench: FakeWorld
   readonly world: InstallWorld
   readonly ran: Command[]
-  readonly touched: string[]
   readonly said: string[]
   readonly launchd: Launchd
 }
@@ -51,17 +49,6 @@ const filesUnder = async (files: Files, folder: string): Promise<readonly string
   }
   return found
 }
-
-const recorded = (files: Files, touched: string[]): Files =>
-  Object.fromEntries(
-    Object.entries(files).map(([name, act]) => [
-      name,
-      (...args: unknown[]) => {
-        args.filter((arg): arg is string => typeof arg === "string").forEach((path) => touched.push(path))
-        return (act as (...args: unknown[]) => unknown)(...args)
-      },
-    ]),
-  ) as Files
 
 const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
   const bench = fakeWorld(FAKE_START)
@@ -76,9 +63,8 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
       : { kind: "whole", status: 404, headers: [], body: encoded("{}") },
   )
   const ran: Command[] = []
-  const touched: string[] = []
-  const state: Launchd = { loaded: false, drains: 0, draining: 0, holdsAfterBootout: false, booted: 0, open: false, ...launchd }
-  const held: Bench = { bench, world: { files: recorded(bench.files, touched), processes: bench.processes, http: bench.http, clock: bench.clock }, ran, touched, said: [], launchd: state }
+  const state: Launchd = { loaded: false, drains: 0, draining: 0, holdsAfterBootout: false, booted: 0, killed: 0, replacedWhileHeld: false, open: false, ...launchd }
+  const held: Bench = { bench, world: { files: bench.files, processes: bench.processes, http: bench.http, clock: bench.clock }, ran, said: [], launchd: state }
   const launchctl = (args: readonly string[]): Output => {
     if (args[0] === "print") {
       if (state.draining > 0) {
@@ -92,7 +78,10 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
       state.draining = state.holdsAfterBootout ? 0 : state.drains
       return ended(0)
     }
-    if (args[0] === "kill") return ended(0)
+    if (args[0] === "kill") {
+      state.killed += 1
+      return ended(0)
+    }
     if (args[0] === "bootstrap") {
       state.loaded = true
       state.booted += 1
@@ -108,6 +97,7 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
       if (cmd.program === ASKED.tools.pgrep) return state.open ? ended(0, "777\n") : ended(1)
       if (cmd.program === ASKED.tools.ditto) {
         const [from, to] = cmd.args as [string, string]
+        if (state.loaded || state.draining > 0) state.replacedWhileHeld = true
         for (const path of await filesUnder(bench.files, from)) {
           const bytes = await bench.files.read(path)
           const copy = `${to}${path.slice(from.length)}`
@@ -139,8 +129,6 @@ const driven = async (clock: ManualClock, work: Promise<Done>, stepMs: number): 
 const installed = (held: Bench, asked: Asked = ASKED, stepMs = 50): Promise<Done> => driven(held.bench.clock, place(held.world, asked, (line) => held.said.push(line), { app: PACKED, build: "abc1234" }), stepMs)
 
 const removed = (held: Bench, asked: Asked = ASKED): Promise<Done> => driven(held.bench.clock, remove(held.world, asked, (line) => held.said.push(line)), 50)
-
-const commands = (held: Bench): readonly string[] => held.ran.map((cmd) => [cmd.program.split("/").at(-1), ...cmd.args].join(" "))
 
 const EXPECTED_AGENT = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -176,12 +164,7 @@ describe("bun run install:local", () => {
   test("puts the packed app in Applications, writes the launch agent, starts it and waits for the daemon to answer as the packed build, saying each step", async () => {
     const held = await benched()
     expect(await installed(held)).toEqual({ kind: "done" })
-    expect(commands(held)).toEqual([
-      "pgrep -x tend-window",
-      `launchctl print ${SERVICE}`,
-      `ditto ${PACKED} ${APPS}/.Tend.app.installing`,
-      `launchctl bootstrap gui/${UID} ${AGENT.plist}`,
-    ])
+    expect([held.launchd.loaded, held.launchd.booted]).toEqual([true, 1])
     expect(held.said).toEqual([
       `Installing Tend abc1234 from ${PACKED}.`,
       `Putting Tend.app in ${APPS}.`,
@@ -212,11 +195,9 @@ describe("bun run install:local", () => {
     const held = await benched({ loaded: true, drains: 3 })
     const before = held.bench.clock.monotonic()
     expect(await installed(held)).toEqual({ kind: "done" })
-    expect(commands(held).slice(1, 7)).toEqual([`launchctl print ${SERVICE}`, `launchctl bootout ${SERVICE}`, `launchctl print ${SERVICE}`, `launchctl print ${SERVICE}`, `launchctl print ${SERVICE}`, `launchctl print ${SERVICE}`])
-    expect(commands(held)[7]).toStartWith("ditto ")
     expect(held.bench.clock.monotonic() - before).toBeGreaterThanOrEqual(150)
     expect(held.said[1]).toBe("Stopping the daemon's launch agent dev.tend.daemon.")
-    expect(commands(held).filter((one) => one.startsWith("launchctl kill"))).toEqual([])
+    expect([held.launchd.replacedWhileHeld, held.launchd.killed, held.launchd.booted]).toEqual([false, 0, 1])
   })
 
   test("an agent that never lets go is killed after 5 seconds, and after 5 more the install stops in words with nothing replaced", async () => {
@@ -224,17 +205,17 @@ describe("bun run install:local", () => {
     await held.bench.files.writeAtomic(`${DEST}/Contents/Info.plist`, encoded(infoPlist(CONF, "older")))
     const before = held.bench.clock.monotonic()
     expect(await installed(held)).toEqual({ kind: "failed", why: "dev.tend.daemon did not stop within 10 seconds of being asked: launchd still holds it as pid 4242, so nothing was replaced." })
-    expect(commands(held).filter((one) => one.startsWith("launchctl kill"))).toEqual([`launchctl kill SIGKILL ${SERVICE}`])
+    expect(held.launchd.killed).toBe(1)
     expect(held.bench.clock.monotonic() - before).toBeGreaterThanOrEqual(KILL_AFTER_MS + GIVE_UP_AFTER_MS)
     expect(held.said).toContain("dev.tend.daemon is still stopping after 5 seconds, so it is killed.")
-    expect(commands(held).filter((one) => one.startsWith("ditto") || one.startsWith("launchctl bootstrap"))).toEqual([])
+    expect(held.launchd.booted).toBe(0)
     expect(text(await held.bench.files.read(`${DEST}/Contents/Info.plist`))).toContain("older")
   })
 
   test("an agent launchd still runs after it was booted out is said, and nothing is replaced", async () => {
     const held = await benched({ loaded: true, holdsAfterBootout: true })
     expect(await installed(held)).toEqual({ kind: "failed", why: "launchd did not let dev.tend.daemon go: it is still running as pid 4242, so nothing was replaced." })
-    expect(commands(held).filter((one) => one.startsWith("ditto"))).toEqual([])
+    expect([await held.bench.files.kind(DEST), held.launchd.booted]).toEqual([{ kind: "missing" }, 0])
   })
 
   test("a daemon answering as another build fails with the end of its log", async () => {
@@ -263,14 +244,14 @@ describe("what bun run install:local refuses", () => {
     const intel = { ...ASKED, machine: { ...ASKED.machine, arch: "x64" } }
     expect(await installed(held, intel)).toEqual({ kind: "failed", why: "Tend installs on a Mac with Apple silicon, and this machine is darwin on x64." })
     expect(await installed(held, { ...ASKED, machine: { ...ASKED.machine, platform: "linux", arch: "x64" } })).toEqual({ kind: "failed", why: "Tend installs on a Mac with Apple silicon, and this machine is linux on x64." })
-    expect(held.ran).toEqual([])
+    expect([await held.bench.files.kind(DEST), held.launchd.booted]).toEqual([{ kind: "missing" }, 0])
   })
 
   test("Tend open, before anything is stopped", async () => {
     const held = await benched({ loaded: true, open: true })
     expect(await installed(held)).toEqual({ kind: "failed", why: QUIT_FIRST })
     expect(QUIT_FIRST).toBe("Quit Tend first.")
-    expect(commands(held).filter((one) => one.startsWith("launchctl"))).toEqual([])
+    expect([held.launchd.loaded, held.launchd.booted]).toEqual([true, 0])
     expect(await removed(held)).toEqual({ kind: "failed", why: QUIT_FIRST })
   })
 
@@ -283,7 +264,7 @@ describe("what bun run install:local refuses", () => {
     const bare = await benched()
     await bare.bench.files.writeAtomic(`${DEST}/notes.txt`, encoded("not an app"))
     expect((await installed(bare)).kind).toBe("failed")
-    expect(commands(bare).filter((one) => one.startsWith("ditto") || one.startsWith("launchctl"))).toEqual([])
+    expect([text(await bare.bench.files.read(`${DEST}/notes.txt`)), bare.launchd.booted]).toEqual(["not an app", 0])
   })
 
   test("an earlier Tend in Applications is replaced whole", async () => {
@@ -333,14 +314,16 @@ describe("bun run install:local remove", () => {
 })
 
 describe("the older Tend", () => {
-  test("is never named: no path the install or remove touches, and no word of any command, names michiadas or sits in one of its folders", async () => {
+  test("is left as it was: its folders keep their files through an install and a remove, and no command names michiadas or one of its folders", async () => {
     const held = await benched({ loaded: true, drains: 2 })
+    const olds = installedTendFolders(HOME)
+    for (const folder of olds) await held.bench.files.writeAtomic(`${folder}/kept`, encoded(folder))
     await installed(held)
     await removed(held)
-    const words = [...held.touched, ...held.ran.flatMap((cmd) => [cmd.program, ...cmd.args, cmd.cwd]), SOCKET]
+    const words = [...held.ran.flatMap((cmd) => [cmd.program, ...cmd.args, cmd.cwd]), SOCKET]
     const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder}/`)
-    expect(words.filter((word) => word.includes("michiadas") || installedTendFolders(HOME).some((folder) => inside(word, folder)))).toEqual([])
-    expect(held.touched.length).toBeGreaterThan(10)
+    expect(await Promise.all(olds.map(async (folder) => text(await held.bench.files.read(`${folder}/kept`))))).toEqual([...olds])
+    expect(words.filter((word) => word.includes("michiadas") || olds.some((folder) => inside(word, folder)))).toEqual([])
     expect(AGENT.label).not.toBe("dev.michiadas.tend.daemon")
   })
 })

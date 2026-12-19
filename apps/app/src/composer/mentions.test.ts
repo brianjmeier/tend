@@ -10,7 +10,7 @@ const TENDIES = [
   { id: "t-5", name: "mossy" },
 ]
 
-describe("the @ rows (from composer-keys.ts mentionQueryOf, mentionRowsOf, completeMention)", () => {
+describe("the @ rows", () => {
   test("the word at the caret that starts with @ is the query; an @ inside a word or an address is not", () => {
     expect(mentionQueryOf("@", 1)).toEqual({ start: 0, query: "" })
     expect(mentionQueryOf("ask @mo", 7)).toEqual({ start: 4, query: "mo" })

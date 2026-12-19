@@ -1306,7 +1306,7 @@ export default defineToolkit({
     owe: { says: "Assigns a chore under its key.", input: { to: "string", key: "string", generation: "string", words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.assign(input.to as TendyId, input.words, { key: input.key, generation: input.generation }) },
     record: { says: "Records a chore the Tendy was told of another way.", input: { to: "string", key: "string", generation: "string", words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.assign(input.to as TendyId, input.words, { key: input.key, generation: input.generation, quiet: true }) },
     clear: { says: "Settles a chore.", input: { to: "string", key: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.settled(input.to as TendyId, input.key) },
-    look: { says: "Reads what a Tendy's stall names.", input: { of: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend, input) => done("stall", (getTendy(tend.roster(), input.of as TendyId)?.stall ?? null) as never) },
+    look: { says: "Reads what a Tendy's stall names.", input: { of: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend, input) => done("stall", (getTendy(tend.roster(), input.of as TendyId)?.stall ?? null)) },
   },
   listens: [],
   words: {},
@@ -1482,7 +1482,7 @@ export default defineToolkit({
     await second.stop()
     const id = left.kind === "done" ? (left.done["left"] as { readonly id: Json }).id : null
     expect([typeof id, left, line?.result, line?.state.kind]).toEqual(["string", done("left", { id, outcome: "done", at }), { id, outcome: "done", at }, "idle"] as never)
-    expect([read, peer === builder]).toEqual([done("result", { id, outcome: "done", words: "Shelf built.", at }), false] as never)
+    expect([read, peer === builder]).toEqual([done("result", { id, outcome: "done", words: "Shelf built.", at }), false])
   })
 
   test("a Tendy the person started leaves a result, and the person is shown it as a look on that Tendy, in Tend's name, which clears when the person writes to it", async () => {
@@ -1602,7 +1602,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     const again = await act(daemon, AS_GARDENER, "review-loop.start", { brief: "Build the shelf.", key: "shelf", waitsOn: [] })
     const builders = (await linesOf(daemon)).filter((one) => one.role === "builder").map((one) => [one.id, one.parent])
     await daemon.stop()
-    expect([first.kind, again, builders]).toEqual(["done", first, [[startedBy(first), daemon.head]]] as never)
+    expect([first.kind, again, builders]).toEqual(["done", first, [[startedBy(first), daemon.head]]])
   })
 
   const CHECK_ID = /The check's id:\n````\n(\S+)\n/
@@ -1739,7 +1739,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     const role = await fixerOf(second, builder)
     const reviewing = (await reviewersOn(second)).map((one) => one.id)
     await second.stop()
-    expect([posted.kind, role, reviewing]).toEqual(["done", "fixer", reviewers.map((one) => one.id)] as never)
+    expect([posted.kind, role, reviewing]).toEqual(["done", "fixer", reviewers.map((one) => one.id)])
   })
 
   const FINDINGS = [{ path: "src/shelf.ts", line: 4, body: "drops the lid when the jar is full." }]
@@ -1768,7 +1768,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     const letters = await lettersTo(daemon, builder, ROUND_TWO)
     const reviewing = (await reviewersOn(daemon)).map((one) => one.id)
     await daemon.stop()
-    expect([asked.kind, told.length, letters.length, letters[0]?.includes(`src/shelf.ts:4: ${FINDINGS[0]!.body}`)]).toEqual(["done", 1, 1, true] as never)
+    expect([asked.kind, told.length, letters.length, letters[0]?.includes(`src/shelf.ts:4: ${FINDINGS[0]!.body}`)]).toEqual(["done", 1, 1, true])
     expect([again, daemon.github.opened.length, moved, approved.kind, role, reviewing]).toEqual([{ kind: "done", done: { number: 7, url: PR_LINK, opened: false } }, 1, second, "done", "fixer", reviewers.map((one) => one.id)] as never)
     expect([repeated, result?.outcome, after]).toEqual([approved, "approve", result])
   })
@@ -1856,8 +1856,8 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     const viewed = await run(daemon, AS_REVIEWER, "pr.view", { owner: "acme", repo: "shelf", number: 7 })
     const checked = checkedCalls(daemon)
     await daemon.stop()
-    expect([peers.kind, unasked]).toEqual(["done", before] as never)
-    expect([viewed.kind, checked.slice(before.length)]).toEqual(["done", ["pr.view"]] as never)
+    expect([peers.kind, unasked]).toEqual(["done", before])
+    expect([viewed.kind, checked.slice(before.length)]).toEqual(["done", ["pr.view"]])
   })
 
   const OPENING = { owner: "acme", repo: "shelf", head: "robin/shelf", base: "main", title: SUMMARY, body: "The shelf holds jars." }
@@ -1871,7 +1871,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     await daemon.stop()
     expect(refusalOf(shipped)).toBe("denied")
     expect([first, again]).toEqual([{ kind: "done", done: { number: 7, url: PR_LINK, opened: true } }, first] as never)
-    expect(daemon.github.opened.map((one) => [one.authorization, one.sent.head, one.sent["base"], one.sent["draft"]])).toEqual([["bearer made-up-github-token", builder, "main", true]] as never)
+    expect(daemon.github.opened.map((one) => [one.authorization, one.sent.head, one.sent["base"], one.sent["draft"]])).toEqual([["bearer made-up-github-token", builder, "main", true]])
   })
 
   type Pending = { answer: Answer | null }
@@ -2054,7 +2054,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     await restingThrough(daemon.clock, 2 * LOOP_LOOK_MS, async () => daemon.github.merged.length)
     const landed = await lettersTo(daemon, daemon.head, landedLetter(PR_LINK))
     await daemon.stop()
-    expect([merged, daemon.github.merged, landed.length]).toEqual([1, [{ merge_method: "squash", sha: commit }], 1] as never)
+    expect([merged, daemon.github.merged, landed.length]).toEqual([1, [{ merge_method: "squash", sha: commit }], 1])
   })
 
   test("an approved Builder's pull request whose Fixer ended, ready and green with a person's approval at its head, is not merged by the head's look; the person's Merge it on the ask it raised merges it by squash at that head once", async () => {
@@ -2068,7 +2068,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     const answered = await rpc(daemon, "asks.answer", daemon.app, { ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Merge it"], words: "" }] })
     await restingThrough(daemon.clock, 2 * LOOP_LOOK_MS, async () => daemon.github.merged.length)
     await daemon.stop()
-    expect([before, answered.status, daemon.github.merged]).toEqual([0, 200, [{ merge_method: "squash", sha: commit }]] as never)
+    expect([before, answered.status, daemon.github.merged]).toEqual([0, 200, [{ merge_method: "squash", sha: commit }]])
   })
 
   test("an approved Builder's stacked draft stays a draft: approved at its head and green, it is neither marked ready nor merged, its Fixer is told nothing of it, and the looks after a restart of the daemon do the same", async () => {
@@ -2857,8 +2857,8 @@ describe("a Tendy's name, through the daemon's socket, with the real Builder rol
     const named = await nameOn(daemon, daemon.builder)
     const left = await proposalsOf(daemon, daemon.builder)
     await daemon.stop()
-    expect([proposed, questionsOf(ask).map((one) => [one.question, one.options.map((option) => option.label)])]).toEqual([{ kind: "done", done: { proposed: "jam shelf" } }, [[expect.stringContaining("to “jam shelf”?"), ["Rename", "Keep the name"]]]] as never)
-    expect([byTendy.status === 200, answered.status, named, left]).toEqual([false, 200, "jam shelf", null] as never)
+    expect([proposed, questionsOf(ask).map((one) => [one.question, one.options.map((option) => option.label)])]).toEqual([{ kind: "done", done: { proposed: "jam shelf" } }, [[expect.stringContaining("to “jam shelf”?"), ["Rename", "Keep the name"]]]])
+    expect([byTendy.status === 200, answered.status, named, left]).toEqual([false, 200, "jam shelf", null])
   })
 
   test("a Builder's proposed name leaves its proposals card when the person renames the Builder on its page instead", async () => {

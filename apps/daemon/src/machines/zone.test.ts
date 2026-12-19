@@ -8,8 +8,8 @@ import { storedOn } from "../stored/index"
 import { zonesTold } from "./zone"
 
 const DEVBOX = "devbox" as MachineId
-const CONNECTED: LinkState = { kind: "connected", since: new Date(FAKE_START).toISOString() as never }
-const DOWN: LinkState = { kind: "down", since: new Date(FAKE_START).toISOString() as never, why: "dropped", cause: "test", retryAt: new Date(FAKE_START).toISOString() as never }
+const CONNECTED: LinkState = { kind: "connected", since: new Date(FAKE_START).toISOString() }
+const DOWN: LinkState = { kind: "down", since: new Date(FAKE_START).toISOString(), why: "dropped", cause: "test", retryAt: new Date(FAKE_START).toISOString() }
 
 const flushed = async (): Promise<void> => {
   for (let turn = 0; turn < 50; turn += 1) await Promise.resolve()

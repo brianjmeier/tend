@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { RoleId, TendyId, type Json, type MachineEntry, type MachineReach, type Unreached } from "../../../../packages/protocol/src/index"
+import { RoleId, TendyId, type MachineEntry, type MachineReach, type Unreached } from "../../../../packages/protocol/src/index"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import type { Files, MachineId } from "../../../../packages/world/src/index"
@@ -39,7 +39,7 @@ test("a kept copy reads back whole, survives a power cut, and the same revision 
   const written: string[] = []
   const { copy } = await benchOn(writesCounted(world.files, written))
   const first = copyAt("r1", "hello", 0)
-  const acks = [await copy.keep(first as unknown as Json), await copy.keep(first as unknown as Json)]
+  const acks = [await copy.keep(first), await copy.keep(first)]
   world.files.cut()
   expect([acks, written.length, await copy.read()]).toEqual([["r1", "r1"], 1, first])
 })
@@ -56,16 +56,16 @@ test("a keep cut off by a power cut leaves the copy kept before it whole", async
   }
   const { copy } = await benchOn(files)
   const first = copyAt("r1", "hello", 0)
-  await copy.keep(first as unknown as Json)
+  await copy.keep(first)
   cutting = true
-  const cut = await copy.keep(copyAt("r2", "hello again", 0) as unknown as Json).then(() => "kept", () => "cut")
+  const cut = await copy.keep(copyAt("r2", "hello again", 0)).then(() => "kept", () => "cut")
   expect([cut, await copy.read()]).toEqual(["cut", first])
 })
 
 test("a kept copy never enters the state document, and the state opens again without it", async () => {
   const world = fakeWorld(FAKE_START)
   const { copy, writer } = await benchOn(world.files)
-  await copy.keep(copyAt("r1", "hello", 0) as unknown as Json)
+  await copy.keep(copyAt("r1", "hello", 0))
   const keys = writer.doc().keys()
   await writer.close()
   const again = await openWriter(world.world, STATE, "the copy bench again")
@@ -99,7 +99,7 @@ test("Home on a machine that is down is unreached here, its gardens on this mach
   const seen = (unreached: Unreached | null) => (unreached === null ? null : { on: unreached.on, gardens: unreached.gardens.map((one) => `${one.name} ${one.stands}`), movable: unreached.movable })
   const copy = benchWith("the shed")
   const before = seen(copy.unreached(shedIs(DOWN)))
-  await copy.keep(copyAt("r1", "hello", 0) as unknown as Json)
+  await copy.keep(copyAt("r1", "hello", 0))
   const kept = seen(copy.unreached(shedIs(DOWN)))
   const others = [copy.unreached(shedIs({ kind: "trying" })), copy.unreached([{ kind: "connected", machine: "the shed" }]), benchWith("the loft").unreached(shedIs(DOWN))]
   expect([before, kept, others]).toEqual([
@@ -113,8 +113,8 @@ test("a copy from an older claim that arrives after a newer one is not kept over
   const world = fakeWorld(FAKE_START)
   const { copy } = await benchOn(world.files)
   const newer = copyAt("r2", "claimed", 1)
-  await copy.keep(newer as unknown as Json)
-  const answered = await copy.keep(copyAt("r1", "stale", 0) as unknown as Json)
+  await copy.keep(newer)
+  const answered = await copy.keep(copyAt("r1", "stale", 0))
   expect([answered, await copy.read()]).toEqual(["r2", newer])
 })
 
@@ -128,12 +128,12 @@ test("while Home is cut off, its conversation, draft and pages are read from the
   const { copy } = await benchOn(world.files)
   const read = copy.reads
   const nothing = await read("tendies.transcript", { tendy: FERN, at: null })
-  await copy.keep(sent([{ path: "rows.ndjson", bytes: rows }, { path: "draft.txt", bytes: btoa("water at dusk") }]) as unknown as Json)
+  await copy.keep(sent([{ path: "rows.ndjson", bytes: rows }, { path: "draft.txt", bytes: btoa("water at dusk") }]))
   const page = await read("tendies.transcript", { tendy: FERN, at: null })
   const words = page?.kind === "read" ? (page.answer as { readonly rows: readonly { readonly row: { readonly kind: string; readonly words?: string } }[] }).rows.map((one) => one.row.words) : page
   const answers = [await read("tendies.draft", { tendy: FERN }), await read("boards.page", { tendy: FERN, page: "notes" }), (await read("boards.page", { tendy: FERN, page: "gone" }))?.kind, await read("tendies.above", { tendy: FERN, at: null })]
   const others = [await read("tendies.transcript", { tendy: TendyId.spelled("t-moss"), at: null }), await read("tendies.state", { tendy: FERN })]
-  const climbed = await copy.keep(sent([{ path: "../../escape", bytes: btoa("no") }]) as unknown as Json).then(() => "kept", () => "refused")
+  const climbed = await copy.keep(sent([{ path: "../../escape", bytes: btoa("no") }])).then(() => "kept", () => "refused")
   const still = await read("tendies.draft", { tendy: FERN })
   expect([nothing, words]).toEqual([null, ["plant the beans"]])
   expect(answers).toEqual([{ kind: "read", answer: "water at dusk" }, { kind: "read", answer: { revision: 3, body: { kind: "markdown", markdown: "beans by the fence" } } }, "refused", { kind: "read", answer: { kind: "none" } }])
@@ -145,11 +145,11 @@ test("a newer copy is read from its own folder and the older one's folder is cle
   const { copy } = await benchOn(world.files)
   const read = copy.reads
   const draftOf = (revision: string, words: string): Copy => ({ revision, home: { ...copyAt(revision, "", 0).home, files: [{ path: "draft.txt", bytes: btoa(words) }] } })
-  await copy.keep(draftOf("r1", "sow") as unknown as Json)
+  await copy.keep(draftOf("r1", "sow"))
   const first = await read("tendies.draft", { tendy: FERN })
-  await copy.keep({ ...draftOf("r2", "reap"), home: { ...draftOf("r2", "reap").home, at: { epoch: 1, by: "the loft", generation: 3 } } } as unknown as Json)
+  await copy.keep({ ...draftOf("r2", "reap"), home: { ...draftOf("r2", "reap").home, at: { epoch: 1, by: "the loft", generation: 3 } } })
   const second = await read("tendies.draft", { tendy: FERN })
   const folders = (await world.files.list(`${STATE}/home-copy`)).length
-  const nameless = await copy.keep({ ...draftOf("r3", "x"), home: { ...draftOf("r3", "x").home, record: { name: "Fern" } } } as unknown as Json).then(() => "kept", () => "refused")
+  const nameless = await copy.keep({ ...draftOf("r3", "x"), home: { ...draftOf("r3", "x").home, record: { name: "Fern" } } }).then(() => "kept", () => "refused")
   expect([first, second, folders, nameless]).toEqual([{ kind: "read", answer: "sow" }, { kind: "read", answer: "reap" }, 1, "refused"])
 })

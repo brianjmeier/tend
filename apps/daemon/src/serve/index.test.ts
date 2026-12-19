@@ -20,7 +20,6 @@ const DATA: Data = { roles: [], tendies: [], asks: [], answered: [], drawn: [], 
 const made = () => {
   const changes = pulse()
   const closing = new AbortController()
-  const calls: string[] = []
   const signals: AbortSignal[] = []
   const follows: LiveAsk[] = []
   const helds: string[] = []
@@ -33,18 +32,15 @@ const made = () => {
     }),
     reading("tendies.say", "app", async () => ({ kind: "waits", id: "call-7", machine: "devbox" as MachineId })),
     procedure("tendies.end", "app", async (input, as) => {
-      calls.push(`app ends ${input.tendy} in ${JSON.stringify(handOf(as))}`)
-      return done("ended", input.tendy)
+      return done("ended", `app ends ${input.tendy} in ${JSON.stringify(handOf(as))}`)
     }),
     procedure("tendies.end", "runtime", async (input, as) => {
-      calls.push(`runtime ends ${input.tendy} in ${JSON.stringify(handOf(as))}`)
-      return done("ended", input.tendy)
+      return done("ended", `runtime ends ${input.tendy} in ${JSON.stringify(handOf(as))}`)
     }),
     procedure("tendies.told", "runtime", async () => ({ kind: "told" as const, told: { brief: null, said: [], pressed: [] } })),
     procedure("tools.call", "tendy", async (input, as, signal) => {
       signals.push(signal)
-      calls.push(`${as.kind === "tendy" ? as.tendy : "app"} ${input.call}`)
-      return done("items", ["jam"])
+      return done("items", [`jam for ${as.kind === "tendy" ? as.tendy : "app"} ${input.call}`])
     }),
   ]
   const door = serve({
@@ -58,11 +54,10 @@ const made = () => {
     holder: (credential) => (credential === TENDY_TOKEN ? BUILDER : null),
     procedures: handlers,
     mcp: {
-      list: async () => [{ call: CallName.spelled("shelf.put"), target: null, mcp: "shelf_put", says: "Puts an item on the shelf.", input: { type: "object", properties: {}, required: [], additionalProperties: false } as never }],
+      list: async () => [{ call: CallName.spelled("shelf.put"), target: null, mcp: "shelf_put", says: "Puts an item on the shelf.", input: { type: "object", properties: {}, required: [], additionalProperties: false } }],
       call: async (tendy, listed, input, signal) => {
         signals.push(signal)
-        calls.push(`${tendy} ${listed.call} ${JSON.stringify(input)}`)
-        return done("items", ["jam"])
+        return done("items", [`jam for ${tendy} ${listed.call} ${JSON.stringify(input)}`])
       },
     },
     data: () => DATA,
@@ -75,7 +70,7 @@ const made = () => {
     pulse: changes,
     closing: closing.signal,
   })
-  return { door, changes, closing, calls, signals, handlers, follows, helds }
+  return { door, changes, closing, signals, handlers, follows, helds }
 }
 
 const STAND: LiveLine = { kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] }
@@ -120,11 +115,14 @@ describe("the table's doors", () => {
   }
 
   test("one name has a handler at the app's door and one at the runtime's, and each caller reaches its own in the hand it acts in", async () => {
-    const { handlers, calls } = made()
-    await ending(handlers, { kind: "app", made: { kind: "asked" }, claim: null })
-    await ending(handlers, { kind: "runtime", hand: { kind: "tendy", tendy: BUILDER }, made: { kind: "asked" }, claim: null })
-    await ending(handlers, { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null })
-    expect(calls).toEqual([`app ends ${AT_HOME} in {"kind":"person"}`, `runtime ends ${AT_HOME} in {"kind":"tendy","tendy":"${BUILDER}"}`, `runtime ends ${AT_HOME} in {"kind":"tend"}`])
+    const { handlers } = made()
+    const ended = [
+      await ending(handlers, { kind: "app", made: { kind: "asked" }, claim: null }),
+      await ending(handlers, { kind: "runtime", hand: { kind: "tendy", tendy: BUILDER }, made: { kind: "asked" }, claim: null }),
+      await ending(handlers, { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null }),
+    ]
+    const endedAs = (words: string) => ({ kind: "read" as const, answer: done("ended", words) })
+    expect(ended).toEqual([endedAs(`app ends ${AT_HOME} in {"kind":"person"}`), endedAs(`runtime ends ${AT_HOME} in {"kind":"tendy","tendy":"${BUILDER}"}`), endedAs(`runtime ends ${AT_HOME} in {"kind":"tend"}`)])
   })
 
   test("a caller at a door the name has no handler at is refused in words naming the doors it has, and a name with no handler is none", () => {
@@ -137,22 +135,21 @@ describe("the table's doors", () => {
   })
 
   test("no credential on the socket reaches the runtime's door: the app and a run credential are refused in words where the name has only a runtime handler, and reach their own door where it has one", async () => {
-    const { door, calls } = made()
+    const { door } = made()
     const told = JSON.stringify({ tendy: AT_HOME })
     const answers = [
       read(await door(arrived("POST", "/v1/rpc/tendies.told", APP, told))),
       read(await door(arrived("POST", "/v1/rpc/tendies.told", TENDY_TOKEN, told))),
       read(await door(arrived("POST", "/v1/rpc/tendies.end", TENDY_TOKEN, JSON.stringify({ tendy: AT_HOME, why: "done" })))),
-      read(await door(arrived("POST", "/v1/rpc/tendies.end", APP, JSON.stringify({ tendy: AT_HOME, why: "done" })))).status,
+      read(await door(arrived("POST", "/v1/rpc/tendies.end", APP, JSON.stringify({ tendy: AT_HOME, why: "done" })))),
     ]
     const closedTold = { error: { kind: "unauthorized", why: "tendies.told is the runtime's to call, in a Tendy's hand or Tend's" } }
     expect(answers).toEqual([
       { status: 401, body: closedTold },
       { status: 401, body: closedTold },
       { status: 401, body: { error: { kind: "unauthorized", why: "tendies.end is the app's to call, with its own credential, or the runtime's, in a Tendy's hand or Tend's" } } },
-      200,
+      { status: 200, body: done("ended", `app ends ${AT_HOME} in {"kind":"person"}`) },
     ])
-    expect(calls).toEqual([`app ends ${AT_HOME} in {"kind":"person"}`])
   })
 })
 
@@ -180,7 +177,7 @@ describe("the door", () => {
   })
 
   test("decodes at the door: a body that is not JSON or not the procedure's input is refused before anything runs", async () => {
-    const { door, calls } = made()
+    const { door } = made()
     const answers = await Promise.all([
       door(arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, "not json")),
       door(arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, '{"call":3,"input":{}}')),
@@ -193,13 +190,12 @@ describe("the door", () => {
       [404, "unknown"],
       [404, "unwired"],
     ])
-    expect(calls).toEqual([])
   })
 
   test("a procedure answers its value as its caller", async () => {
-    const { door, calls } = made()
+    const { door } = made()
     const answer = read(await door(arrived("POST", "/v1/rpc/tools.call", TENDY_TOKEN, '{"call":"shelf.peek","input":{}}')))
-    expect([answer, calls]).toEqual([{ status: 200, body: { kind: "done", done: { items: ["jam"] } } }, [`${BUILDER} shelf.peek`]])
+    expect(answer).toEqual({ status: 200, body: done("items", [`jam for ${BUILDER} shelf.peek`]) })
   })
 
   test("a read answers what it found, and says in an error frame that what was asked about is unknown, gone, or on a machine that did not answer", async () => {
@@ -230,19 +226,16 @@ describe("the door", () => {
   })
 
   test("speaks MCP for a Tendy: a notification is accepted, its tools are listed and a call is mapped back from the listing", async () => {
-    const { door, calls } = made()
+    const { door } = made()
     const notified = await door(arrived("POST", "/v1/mcp", TENDY_TOKEN, mcp({ method: "notifications/initialized" })))
     const listed = read(await door(arrived("POST", "/v1/mcp", TENDY_TOKEN, mcp({ id: 1, method: "tools/list" }))))
     const called = read(await door(arrived("POST", "/v1/mcp", TENDY_TOKEN, mcp({ id: 2, method: "tools/call", params: { name: "shelf_put", arguments: { item: "jam" } } }))))
     const stranger = read(await door(arrived("POST", "/v1/mcp", TENDY_TOKEN, mcp({ id: 3, method: "tools/call", params: { name: "shelf_burn", arguments: {} } }))))
     expect(read(notified).status).toBe(202)
     expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["shelf_put"])
-    expect(called.body).toEqual({
-      jsonrpc: "2.0",
-      id: 2,
-      result: { content: [{ type: "text", text: JSON.stringify({ kind: "done", done: { items: ["jam"] } }) }], structuredContent: { kind: "done", done: { items: ["jam"] } }, isError: false },
-    })
-    expect([(stranger.body as { result: { isError: boolean } }).result.isError, calls]).toEqual([true, [`${BUILDER} shelf.put {"item":"jam"}`]])
+    const put = done("items", [`jam for ${BUILDER} shelf.put {"item":"jam"}`])
+    expect(called.body).toEqual({ jsonrpc: "2.0", id: 2, result: { content: [{ type: "text", text: JSON.stringify(put) }], structuredContent: put, isError: false } })
+    expect((stranger.body as { result: { isError: boolean } }).result.isError).toBe(true)
   })
 
   test("streams the whole data once at the start, then what changed on every touch, and ends when the door closes", async () => {

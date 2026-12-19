@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { actsFor, defineRole, defineToolkit, doneAll, refused, stampOf, type Answer, type GatedCall, type Json, type Tend, type TendyId, type Toolkit } from "tend"
+import { RegionId } from "../../packages/protocol/src/index"
 import { garden, type Garden } from "tend/testing"
 
 import { answer, detailOf, handFacts, head, kindOf, ok, pull, signedIn, startOf, status, TEND, why, type Pull } from "../github/fixtures"
@@ -1036,8 +1037,8 @@ describe("pr.unblock takes any block as pr.view shows it (fix round)", () => {
     await blockAs(person, "person: decide the naming")
     const drawer = g.wear("fixer")
     const press = { label: "Done", tool: "pr.unblock", input: { ...ONE, by: "the person: decide the naming" } }
-    await drawer.draw("canvas" as never, { kind: "stack", items: [{ kind: "press", ...press, open: [], glyph: null }] }, "own")
-    const drawn = await g.pressOn(idOf(drawer), { region: "canvas" as never, at: 0, ...press })
+    await drawer.draw(RegionId.spelled("canvas"), { kind: "stack", items: [{ kind: "press", ...press, open: [], glyph: null }] }, "own")
+    const drawn = await g.pressOn(idOf(drawer), { region: RegionId.spelled("canvas"), at: 0, ...press })
     expect([kindOf(drawn), why(drawn)]).toEqual(["denied", 'only the person marks "the person: decide the naming" done'])
     expect(doneOf(await unblocked(g, person, "the person: decide the naming")).blocks).toEqual([])
   })

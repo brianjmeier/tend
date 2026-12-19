@@ -706,7 +706,7 @@ describe("the roster", () => {
     expect([byPerson, byLead].map((tendy) => [shown(tendy)?.role, shown(tendy)?.parent, shown(tendy)?.board])).toEqual([
       [GARDENER, root, startingBoard("home")],
       [GARDENER, lead, startingBoard("home")],
-    ] as never)
+    ])
     await b.stop()
   })
 
@@ -1964,7 +1964,7 @@ describe("pins are on the record", () => {
     const unpinned = await b.roster.unpin(tendy, PERSON)
     const twice = await b.roster.unpin(tendy, PERSON)
     const nobody = await b.roster.pin({ tendy: TendyId.spelled("t-nobody"), on: { kind: "ladder", ladder: LadderName.spelled("solo") } }, PERSON)
-    expect([pinned.kind === "done" && pinned.done.pinned, kindOf(missing), unpinned, kindOf(twice), kindOf(nobody)]).toEqual(["solo", "unknown", { kind: "done", done: { unpinned: "solo", by: PERSON } as never }, "invalid", "unknown"])
+    expect([pinned.kind === "done" && pinned.done.pinned, kindOf(missing), unpinned, kindOf(twice), kindOf(nobody)]).toEqual(["solo", "unknown", { kind: "done", done: { unpinned: "solo", by: PERSON } }, "invalid", "unknown"])
     await b.stop()
   })
 })
@@ -2070,7 +2070,7 @@ describe("a route is picked from what the programs offer", () => {
   })
 })
 
-describe("the person takes a Tendy back to an earlier message (from session-host.ts's fork setting and conversation-host.ts's relaunch with a rewind)", () => {
+describe("the person takes a Tendy back to an earlier message", () => {
   const why = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
 
   const talked = async (b: Bench) => {
@@ -2191,7 +2191,7 @@ describe("a compaction a Tendy asks of itself, with a note of what to keep", () 
   })
 })
 
-describe("a compaction the person asks of a Tendy (from conversation-host.ts's compact)", () => {
+describe("a compaction the person asks of a Tendy", () => {
   const COMPACTS: Setup = { ...OPEN, can: { ...STEERS, compact: true } }
   const SETTLE = "Wait for the conversation to settle before compacting it."
   const why = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
@@ -2534,14 +2534,14 @@ describe("a start given a repository", () => {
     const b = await bench(fakeWorld(FAKE_START), worktreeSetup())
     const tendy = startedTendy(await startWith(b, String(REMOTE)))
     const entry = b.roster.roster().entries.find((one) => one.id === tendy)!
-    expect([entry.worktree, b.writer.doc().part(gardenPart(tendy))]).toEqual([`${TREES}/${tendy}`, { repository: String(REMOTE) }] as never)
+    expect([entry.worktree, b.writer.doc().part(gardenPart(tendy))]).toEqual([`${TREES}/${tendy}`, { repository: String(REMOTE) }])
     await b.stop()
   })
 
   test("one the machine does not hold is refused with what it holds, and nothing starts", async () => {
     const b = await bench(fakeWorld(FAKE_START), worktreeSetup())
     const refusedStart = await startWith(b, "ssh://git.example/rota.git")
-    expect([refusedStart, b.roster.roster().entries.length]).toEqual([refused("invalid", `"ssh://git.example/rota.git" is not a repository this machine holds: name one of ${REMOTE}`), 1] as never)
+    expect([refusedStart, b.roster.roster().entries.length]).toEqual([refused("invalid", `"ssh://git.example/rota.git" is not a repository this machine holds: name one of ${REMOTE}`), 1])
     await b.stop()
   })
 
@@ -2559,7 +2559,7 @@ describe("a start given a repository", () => {
     const beside = startedTendy(await asked(root))
     const nameOf = (id: TendyId): string => b.roster.roster().entries.find((one) => one.id === id)!.name
     const words = `${nameOf(other)} is neither your own garden nor one inside it: choose for your own garden or one inside it`
-    expect([outside, count, b.writer.doc().part(gardenPart(inside)), recordOf(b, beside).parent, b.writer.doc().part(gardenPart(beside))]).toEqual([refused("denied", words), 3, { repository: String(REMOTE) }, root, { repository: String(REMOTE) }] as never)
+    expect([outside, count, b.writer.doc().part(gardenPart(inside)), recordOf(b, beside).parent, b.writer.doc().part(gardenPart(beside))]).toEqual([refused("denied", words), 3, { repository: String(REMOTE) }, root, { repository: String(REMOTE) }])
     await b.stop()
   })
 
@@ -2570,7 +2570,7 @@ describe("a start given a repository", () => {
     const pressed = { label: "Start", tool: "garden.start", input: {}, region: RegionId.spelled("main"), drawnBy: { kind: "tendy", tendy: lead }, at: "2026-11-30T10:00:00.000Z" as At } as const
     const answer = await b.roster.startWith({ name: null, role: BUILDER, parent: root, brief: "", machine: "local", route: null, works: { kind: "repository", repository: String(REMOTE) }, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null, pressed, null, null)
     const started = startedTendy(answer)
-    expect([recordOf(b, started).parent, b.writer.doc().part(gardenPart(started))]).toEqual([root, { repository: String(REMOTE) }] as never)
+    expect([recordOf(b, started).parent, b.writer.doc().part(gardenPart(started))]).toEqual([root, { repository: String(REMOTE) }])
     await b.stop()
   })
 })
@@ -2587,7 +2587,7 @@ describe("a start given the folder it works in", () => {
     const tendy = startedTendy(await startIn(b, { kind: "folder", at: NOTES }))
     const placed = [b.program.launches()[0]!.cwd, b.roster.roster().entries.find((one) => one.id === tendy)!.worktree, await heldOwners(b), b.writer.doc().part(gardenPart(tendy))]
     expect(kindOf(await b.roster.end(tendy, PERSON, "done"))).toBe("done")
-    expect([placed, recordOf(b, tendy).worktree, (await fake.world.files.kind(NOTES)).kind]).toEqual([[NOTES, NOTES, [], null], null, "folder"] as never)
+    expect([placed, recordOf(b, tendy).worktree, (await fake.world.files.kind(NOTES)).kind]).toEqual([[NOTES, NOTES, [], null], null, "folder"])
     await b.stop()
   })
 
@@ -2655,7 +2655,7 @@ describe("a start given the folder it works in", () => {
     await fake.world.files.createDirAll(`${SHELF_FOLDER}/.git`)
     const b = await bench(fake, setup)
     const tendy = startedTendy(await startIn(b, { kind: "repository", repository: SHELF_FOLDER }))
-    expect([b.program.launches()[0]!.cwd, await heldOwners(b), b.writer.doc().part(gardenPart(tendy))]).toEqual([`${TREES}/${tendy}`, [tendy], { repository: SHELF_FOLDER }] as never)
+    expect([b.program.launches()[0]!.cwd, await heldOwners(b), b.writer.doc().part(gardenPart(tendy))]).toEqual([`${TREES}/${tendy}`, [tendy], { repository: SHELF_FOLDER }])
     expect(await setup.repo.checkout(`${TREES}/${tendy}`)).toMatchObject({ kind: "checkout", checkout: { remote: SHELF_FOLDER, branch: branchOf(tendy) } })
     await b.stop()
   })
@@ -2669,7 +2669,7 @@ describe("a start given the folder it works in", () => {
     await fake.world.files.writeAtomic(`${BARE}/HEAD`, new TextEncoder().encode("ref: refs/heads/main"))
     const b = await bench(fake, setup)
     const tendy = startedTendy(await startIn(b, { kind: "repository", repository: BARE }))
-    expect([b.program.launches()[0]!.cwd, b.writer.doc().part(gardenPart(tendy))]).toEqual([`${TREES}/${tendy}`, { repository: BARE }] as never)
+    expect([b.program.launches()[0]!.cwd, b.writer.doc().part(gardenPart(tendy))]).toEqual([`${TREES}/${tendy}`, { repository: BARE }])
     await b.stop()
   })
 
@@ -3288,7 +3288,7 @@ describe("the person renames a Tendy", () => {
     const touched = b.touches()
     const renamed = await b.roster.rename({ tendy, name: "  shelf \t  keeper \n" }, PERSON)
     const hosting = b.roster.hosting(tendy)
-    expect([renamed, recordOf(b, tendy).name, b.touches() > touched]).toEqual([{ kind: "done", done: { name: "shelf keeper" } as never }, "shelf keeper", true])
+    expect([renamed, recordOf(b, tendy).name, b.touches() > touched]).toEqual([{ kind: "done", done: { name: "shelf keeper" } }, "shelf keeper", true])
     expect([lineView(b).at(-1)![1], b.roster.data().tendies.at(-1)!.name, hosting.kind === "hosting" && hosting.hosting.displayName]).toEqual(["shelf keeper", "shelf keeper", "shelf keeper"])
     expect([b.roster.roster().entries.at(-1)!.name, tendiesNamed("Shelf-Keeper", b.roster.roster().entries), tendiesNamed(was, b.roster.roster().entries)]).toEqual(["shelf keeper", [tendy], []])
     await b.stop()
@@ -3305,7 +3305,7 @@ describe("the person renames a Tendy", () => {
     await b.roster.rename({ tendy, name: "shelf keeper" }, PERSON)
     const hyphened = await b.roster.rename({ tendy, name: "Shelf-Keeper" }, PERSON)
     expect([same, unwritten, revision]).toEqual([{ kind: "done", done: { name: was } as never }, revision, revision])
-    expect([cased, hyphened, recordOf(b, tendy).name]).toEqual([{ kind: "done", done: { name: was.toLowerCase() } as never }, { kind: "done", done: { name: "Shelf-Keeper" } as never }, "Shelf-Keeper"])
+    expect([cased, hyphened, recordOf(b, tendy).name]).toEqual([{ kind: "done", done: { name: was.toLowerCase() } }, { kind: "done", done: { name: "Shelf-Keeper" } }, "Shelf-Keeper"])
     await b.stop()
   })
 
@@ -3418,7 +3418,7 @@ describe("the person starts a Tendy over", () => {
     const over = await b.roster.startOver(tendy, PERSON)
     const after = recordOf(b, tendy)
     const rows = await b.rows(tendy)
-    expect([over, after.conversation, b.writer.doc().revision, b.ran.live(tendy), b.program.launches().length]).toEqual([{ kind: "done", done: { startedOver: tendy, setAside: true } as never }, null, revision + 1, null, 1])
+    expect([over, after.conversation, b.writer.doc().revision, b.ran.live(tendy), b.program.launches().length]).toEqual([{ kind: "done", done: { startedOver: tendy, setAside: true } }, null, revision + 1, null, 1])
     expect({ ...after, conversation: before.conversation } as Json).toEqual(before)
     expect(rows).toEqual([{ kind: "person", words: "build the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } }, { kind: "person", words: "build it", id: sayOf("build it"), files: [], pointed: [], how: { kind: "typed" } }, { kind: "agent", words: "on it", ended: { kind: "whole" } }, { kind: "startedOver" }])
     await b.stop()
@@ -3526,7 +3526,7 @@ describe("the person starts a Tendy over", () => {
     for (let waits = 0; waits < 5; waits += 1) await settle()
     const after = recordOf(b, tendy).conversation
     const back = await b.roster.bringBack(tendy, PERSON)
-    expect([unwritten, answer, after, back.kind, (recordOf(b, tendy).conversation as { token: string } | null)?.token]).toEqual([null, { kind: "done", done: { startedOver: tendy, setAside: true } as never }, null, "done", token])
+    expect([unwritten, answer, after, back.kind, (recordOf(b, tendy).conversation as { token: string } | null)?.token]).toEqual([null, { kind: "done", done: { startedOver: tendy, setAside: true } }, null, "done", token])
     await b.stop()
   })
 
@@ -3631,7 +3631,7 @@ describe("the person changes any Tendy's role", () => {
     const revision = b.writer.doc().revision
     const taken = await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
     const after = recordOf(b, tendy)
-    expect([taken, after.role, b.writer.doc().revision, b.ran.live(tendy), b.ran.live(child) !== null]).toEqual([{ kind: "done", done: { role: FIXER } as never }, FIXER, revision + 1, null, true])
+    expect([taken, after.role, b.writer.doc().revision, b.ran.live(tendy), b.ran.live(child) !== null]).toEqual([{ kind: "done", done: { role: FIXER } }, FIXER, revision + 1, null, true])
     expect({ ...after, role: before.role } as Json).toEqual(before)
     expect([lineView(b).find((one) => one[0] === tendy)?.[2], b.roster.data().tendies.find((one) => one.id === tendy)?.role, b.roster.roster().entries.find((one) => one.id === child)?.parent]).toEqual([FIXER, FIXER, tendy])
     await b.stop()
@@ -4084,7 +4084,7 @@ describe("the person gives a Tendy a new parent", () => {
     const moved = await b.roster.move({ tendy, parent: b.roster.root()! })
     const after = recordOf(b, tendy)
     expect([moved, after.parent, b.writer.doc().revision, b.ran.live(tendy) !== null, b.program.launches().length, b.program.deliveries().length, await b.rows(tendy)]).toEqual([
-      { kind: "done", done: { parent: b.roster.root()! } as never },
+      { kind: "done", done: { parent: b.roster.root()! } },
       b.roster.root()!,
       revision + 1,
       true,
@@ -4113,7 +4113,7 @@ describe("the person gives a Tendy a new parent", () => {
     const fern = await builderUnder(b, home)
     const moss = await builderUnder(b, home)
     const [first, second] = await Promise.all([b.roster.move({ tendy: fern, parent: moss }), b.roster.move({ tendy: moss, parent: fern })])
-    expect([first, second.kind, recordOf(b, fern).parent, recordOf(b, moss).parent]).toEqual([{ kind: "done", done: { parent: moss } as never }, "refused", moss, home])
+    expect([first, second.kind, recordOf(b, fern).parent, recordOf(b, moss).parent]).toEqual([{ kind: "done", done: { parent: moss } }, "refused", moss, home])
     await b.stop()
   })
 
@@ -4367,7 +4367,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
       "gone",
       "gone",
     ])
-    expect(recordOf(again, old)).toEqual(slim as never)
+    expect(recordOf(again, old)).toEqual(slim)
     await again.stop()
   })
 
@@ -4835,7 +4835,7 @@ describe("a restore and a forget of a Tendy that grew under a Tendy on the other
     const tendy = await endedUnderHome(b)
     const answer = await b.roster.restore(tendy, PERSON)
     const at = `${TREES}/${tendy}`
-    expect([answer, recordOf(b, tendy).parent, recordOf(b, tendy).worktree, b.asked.map(([garden]) => garden), b.roster.archived()]).toEqual([{ kind: "done", done: { restored: tendy } as never }, ON_HOME, at, [ON_HOME, ON_HOME], []])
+    expect([answer, recordOf(b, tendy).parent, recordOf(b, tendy).worktree, b.asked.map(([garden]) => garden), b.roster.archived()]).toEqual([{ kind: "done", done: { restored: tendy } }, ON_HOME, at, [ON_HOME, ON_HOME], []])
     await b.stop()
   })
 
@@ -5787,7 +5787,7 @@ describe("a start with fifty resting Tendies", () => {
 })
 
 
-describe("an interrupted turn, offered and carried on (from conversation-host.ts's continuationStop and continue)", () => {
+describe("an interrupted turn, offered and carried on", () => {
   const CONTINUED = "Continue the interrupted work."
   const until = async (holds: () => boolean): Promise<void> => {
     for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle()
@@ -5917,7 +5917,7 @@ describe("an interrupted turn, offered and carried on (from conversation-host.ts
   })
 })
 
-describe("the person's words to a Tendy the daemon stopped mid-turn (from conversation-host-surface.test.ts's interrupted turn)", () => {
+describe("the person's words to a Tendy the daemon stopped mid-turn", () => {
   const CONTINUED = "Continue the interrupted work."
   const until = async (holds: () => boolean): Promise<void> => {
     for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle()
@@ -6256,7 +6256,7 @@ describe("a result a Tendy leaves is kept with it", () => {
     const first = await bench(fake)
     const tendy = await builderUnder(first, first.roster.root()!)
     const name = nameIn(first, tendy)
-    expect([first.roster.resultOf(tendy), markOf(first, tendy)]).toEqual([{ kind: "done", done: { none: `${name} has left no result` } as never }, [null, null]])
+    expect([first.roster.resultOf(tendy), markOf(first, tendy)]).toEqual([{ kind: "done", done: { none: `${name} has left no result` } }, [null, null]])
     const before = idOf(await first.roster.leaveResult(tendy, "changes wanted", "The cap is wrong."))
     fake.clock.advance(60_000)
     const at = atNow(fake)
@@ -6286,7 +6286,7 @@ describe("a result a Tendy leaves is kept with it", () => {
     const again = await bench(fake)
     expect(again.roster.resultOf(tendy)).toEqual(result(id, "done", "Shelf built.", at))
     expect(kindOf(await again.roster.restore(tendy, PERSON))).toBe("done")
-    expect([again.roster.resultOf(tendy), markOf(again, tendy)]).toEqual([result(id, "done", "Shelf built.", at), [{ id, outcome: "done", words: "Shelf built.", at }, { id, outcome: "done", at }]] as never)
+    expect([again.roster.resultOf(tendy), markOf(again, tendy)]).toEqual([result(id, "done", "Shelf built.", at), [{ id, outcome: "done", words: "Shelf built.", at }, { id, outcome: "done", at }]])
     await again.stop()
   })
 
@@ -6864,7 +6864,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await turnEnds(b, starter)
     await until(() => texts(b).length === 2)
     await settle()
-    expect([b.program.launches().slice(before).map((one) => one.resume), b.ran.all().filter((one) => one.tendy === forked).length]).toEqual([[{ kind: "fork", token: held }], 1] as never)
+    expect([b.program.launches().slice(before).map((one) => one.resume), b.ran.all().filter((one) => one.tendy === forked).length]).toEqual([[{ kind: "fork", token: held }], 1])
     await b.stop()
   })
 
@@ -6911,7 +6911,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await settle()
     const why = `Tend could not start ${nameIn(b, forked)} as a fork of ${nameIn(b, starter)} (that conversation is stand-in's and the role fixer now runs on other-program), and starting it fresh failed too: the program other-program is not listed: list it under Programs in the garden's settings`
     const told = `${nameIn(b, forked)}, the fixer you started from your conversation, could not begin: the program other-program is not listed: list it under Programs in the garden's settings. Tend ended it, so it holds nothing: start it again from the brief, under a new key if you gave it one.`
-    expect([b.roster.archived().find((one) => one.id === forked)?.why, b.writer.doc().part(keyed), texts(b).filter((one) => one === told).length]).toEqual([why, { tendy: forked }, 1] as never)
+    expect([b.roster.archived().find((one) => one.id === forked)?.why, b.writer.doc().part(keyed), texts(b).filter((one) => one === told).length]).toEqual([why, { tendy: forked }, 1])
     await b.stop()
   })
 
@@ -7358,7 +7358,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
     const parts = await partsAbove(b, moss, null, [])
     const own = await b.rows(moss)
     const person = atFork.filter((one) => (one as { kind: string }).kind === "person").map((one) => (one as { words: string }).words)
-    expect([parts, person, JSON.stringify(own[0]).includes(`Everything above this message was ${nameIn(b, fern)}'s conversation`), JSON.stringify(parts).includes("fourth")]).toEqual([[{ name: nameIn(b, fern), rows: atFork }], ["plan the first shelf", "plan the second shelf", "plan the third shelf"], true, false] as never)
+    expect([parts, person, JSON.stringify(own[0]).includes(`Everything above this message was ${nameIn(b, fern)}'s conversation`), JSON.stringify(parts).includes("fourth")]).toEqual([[{ name: nameIn(b, fern), rows: atFork }], ["plan the first shelf", "plan the second shelf", "plan the third shelf"], true, false])
     await b.stop()
   })
 
@@ -7369,7 +7369,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
     const poppy = await forkingTurn(b, moss, "split the honey shelf")
     await told(b, 7)
     const mossAtFork = await b.rows(moss)
-    expect(await partsAbove(b, poppy, null, [])).toEqual([{ name: nameIn(b, fern), rows: atFork }, { name: nameIn(b, moss), rows: mossAtFork }] as never)
+    expect(await partsAbove(b, poppy, null, [])).toEqual([{ name: nameIn(b, fern), rows: atFork }, { name: nameIn(b, moss), rows: mossAtFork }])
     await b.stop()
   })
 
@@ -7377,7 +7377,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
     const b = await bench(fakeWorld(FAKE_START), FORKS)
     const { fern, moss, atFork } = await fernTalks(b)
     const ended = await b.roster.end(fern, PERSON, "the plan is done")
-    expect([ended.kind, b.roster.archived().some((one) => one.id === fern), await partsAbove(b, moss, null, [])]).toEqual(["done", true, [{ name: nameIn(b, fern), rows: atFork }]] as never)
+    expect([ended.kind, b.roster.archived().some((one) => one.id === fern), await partsAbove(b, moss, null, [])]).toEqual(["done", true, [{ name: nameIn(b, fern), rows: atFork }]])
     await b.stop()
   })
 
@@ -7392,7 +7392,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
     const files: Files = { ...fake.files, read: async (path) => (path === broken ? Promise.reject(new FileError("other", path, "the disk refused it")) : fake.files.read(path)) }
     const again = await bench({ ...fake, world: { ...fake.world, files } }, { ...FORKS, reported: [] })
     const parts = await partsAbove(again, moss, null, [])
-    expect([parts, JSON.stringify(parts).includes(String(fern)), await again.rows(moss)]).toEqual([[{ unreadable: `${name}'s conversation could not be read, so what ${nameIn(again, moss)} was forked from is not shown.` }], false, own] as never)
+    expect([parts, JSON.stringify(parts).includes(String(fern)), await again.rows(moss)]).toEqual([[{ unreadable: `${name}'s conversation could not be read, so what ${nameIn(again, moss)} was forked from is not shown.` }], false, own])
     await again.stop()
   })
 
@@ -7401,7 +7401,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
     const { fern, moss } = await fernTalks(b)
     await b.roster.end(fern, PERSON, "the plan is done")
     const forgotten = await b.roster.forget(fern, PERSON)
-    expect([forgotten.kind, await partsAbove(b, moss, null, [])]).toEqual(["done", [{ unreadable: `The Tendy ${nameIn(b, moss)} was forked from was deleted, so its conversation is gone.` }]] as never)
+    expect([forgotten.kind, await partsAbove(b, moss, null, [])]).toEqual(["done", [{ unreadable: `The Tendy ${nameIn(b, moss)} was forked from was deleted, so its conversation is gone.` }]])
     await b.stop()
   })
 
@@ -7434,7 +7434,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
     await until(() => again.program.deliveries().length === 1)
     await settle()
     const parts = await partsAbove(again, moss, null, [])
-    expect(parts).toEqual([{ name: nameIn(again, fern), rows: await again.rows(fern) }] as never)
+    expect(parts).toEqual([{ name: nameIn(again, fern), rows: await again.rows(fern) }])
     await again.stop()
   })
 

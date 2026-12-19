@@ -72,6 +72,6 @@ describe("where each plugin in your folder came from", () => {
     await write(files, "/mine/toolkits/reviewers/words.ts", "export const words = 2")
     const changed = await poll("/mine")
     const third = read.splice(0).filter((path) => path !== "/mine/plugins.lock")
-    expect([first.length, second, again.map((line) => line.state), third, changed.map((line) => line.state)]).toEqual([3, [], ["as-placed", "as-placed"], ["/mine/toolkits/reviewers/words.ts"], ["changed", "as-placed"]] as never)
+    expect([first.length, second, again.map((line) => line.state), third, changed.map((line) => line.state)]).toEqual([3, [], ["as-placed", "as-placed"], ["/mine/toolkits/reviewers/words.ts"], ["changed", "as-placed"]])
   })
 })

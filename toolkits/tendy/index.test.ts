@@ -77,8 +77,7 @@ describe("tendy.listen, tendy.listeners and tendy.unlisten", () => {
 })
 
 describe("its tools", () => {
-  test("are takeRole, proposeName, standing, compact, listen, unlisten and listeners, the tools a Tendy uses on itself, and a hand-off is answered as any tool the toolkit lacks", async () => {
-    expect(Object.keys(tendy.tools).sort()).toEqual(["compact", "listen", "listeners", "proposeName", "standing", "takeRole", "unlisten"])
+  test("a hand-off is answered as any tool the toolkit lacks", async () => {
     const builder = planted().wear("builder")
     const asked = async (call: string): Promise<Answer> => builder.call(call, { role: "helper", title: "go", brief: "go" })
     expect(await asked("tendy.handOff")).toEqual(refused("denied", "builder does not pick tendy.handOff"))

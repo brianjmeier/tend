@@ -250,7 +250,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     const shown = b.listings.tendies().map((one) => one.standing)
-    b.far.listed = liveLines([{ ...tendy("t-b"), standing: { kind: "set", line: "Tests pass." } } as unknown as Json])
+    b.far.listed = liveLines([{ ...tendy("t-b"), standing: { kind: "set", line: "Tests pass." } }])
     b.far.moved.touch()
     await settle()
     b.life.abort()
@@ -260,7 +260,7 @@ describe("Home keeps the last listing of each linked machine", () => {
   test("a line carries what its garden reads of each toolkit source its board shows, read by the daemon that hosts it, kept as listed", async () => {
     const b = await bench()
     const read = { ...tendy("t-a"), readings: [{ source: { name: "notes.kept", params: { kind: "todo" } }, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read", value: { from: "devbox", items: [] } } }, { source: { name: "notes.kept", params: { kind: "done" } }, every: 60_000, read: { kind: "failed", why: "notes.kept could not be read: the shelf is locked", since: "2026-11-11T11:30:00.000Z", rests: null } }] } as FarTendy
-    b.far.listed = liveLines([read as unknown as Json])
+    b.far.listed = liveLines([read])
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
@@ -272,8 +272,8 @@ describe("Home keeps the last listing of each linked machine", () => {
     const release = { label: "Release", tool: "databases.releaseFor", input: { tendy: "t-a" }, open: [], glyph: "trash" }
     const oldReading: Json = { from: "Databases", items: [{ id: "t-a", title: "Alder", end: "database only", word: "ready", tone: "ok", address: "127.0.0.1:54322", opens: "t-a", asks: null, press: release, also: null }] }
     const board: GardenBoard = { places: [], template: { id: "garden", regions: [{ id: RegionId.spelled("databases"), title: "Databases", component: "bound-list", source: { name: "databases.leases", params: {} } }] }, proposals: [] }
-    const far = { ...tendy("t-a"), board, readings: [{ source: { name: "databases.leases", params: {} }, read: { kind: "read", value: oldReading } }] } as unknown as FarTendy
-    b.far.listed = liveLines([far as unknown as Json])
+    const far = { ...tendy("t-a"), board, readings: [{ source: { name: "databases.leases", params: {} }, read: { kind: "read", value: oldReading } }] }
+    b.far.listed = liveLines([far])
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
@@ -287,7 +287,7 @@ describe("Home keeps the last listing of each linked machine", () => {
   test("an ask revised on the machine is listed once under its id with its key, version, holds-up line and change", async () => {
     const b = await bench()
     const revisedAsk: Call = { ...askOf("ask-1", "t-a", "the shelf and the cellar"), version: 2, changes: [{ at: AT, why: "the cellar waits on it too", options: "kept" }] }
-    b.far.listed = { ...liveOnly([tendy("t-a")]), asks: [revisedAsk] } as unknown as Json
+    b.far.listed = { ...liveOnly([tendy("t-a")]), asks: [revisedAsk] }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
@@ -297,7 +297,7 @@ describe("Home keeps the last listing of each linked machine", () => {
   test("a listing holding an ask from a daemon built before asks had keys is not read, and that is reported", async () => {
     const b = await bench()
     const { key: _key, version: _version, changes: _changes, ...older } = askOf("ask-2", "t-a", "the shelf")
-    b.far.listed = { ...liveOnly([tendy("t-a")]), asks: [older] } as unknown as Json
+    b.far.listed = { ...liveOnly([tendy("t-a")]), asks: [older] }
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
@@ -325,7 +325,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a line this daemon sends for a Tendy that runs on a program is read by a daemon on main, which reads exactly its own fields", () => {
     const onMain = struct<Tendy & { readonly turns: number; readonly result: TendyResult | null }>({ id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), machine: text, helping: nullable(ToolkitId), state: workState, turns: whole, result: nullable(tendyResult), line: text, standing, startedAt: at, activeAt: at, board: gardenBoard, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)), knownBy: list(text), notes: noteFacts })
-    const shown = Object.fromEntries(Object.entries(tendy("t-a")).filter(([key]) => !["turns", "result"].includes(key))) as unknown as Tendy
+    const { turns: _turns, result: _result, ...shown } = tendy("t-a")
     const entry: RosterEntry = { id: shown.id, name: shown.name, role: shown.role, parent: shown.parent, machine: devbox, worktree: null, state: shown.state, helping: null, turns: 3, result: null, runsOn: { program: ProgramName.spelled("stand-in"), credential: null, model: "a-model", modelShown: "a-model", effort: "high" }, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null }
     expect(decodeWith(onMain, JSON.parse(JSON.stringify(farLine(shown, entry))))).toEqual({ kind: "decoded", value: { ...shown, turns: 3, result: null } })
   })
@@ -734,7 +734,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a listing from a daemon built before answered asks were listed reads with none answered", () => {
     const { answered: _answered, ...older } = liveOnly([tendy("t-a")])
-    expect(decodeWith(farListing, older as unknown as Json)).toMatchObject({ kind: "decoded", value: { answered: [] } })
+    expect(decodeWith(farListing, older)).toMatchObject({ kind: "decoded", value: { answered: [] } })
   })
 
   test("a listing carries the asks, drawn regions, pages and threads of the Tendies it lists, kept whole, and says which machine keeps an ask or a thread", async () => {

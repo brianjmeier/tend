@@ -45,10 +45,10 @@ describe("the word of each control that carries an action", () => {
     expect(KIT.filter((one) => JSON.stringify(Object.keys(one.controls)) !== JSON.stringify(actionsOf(one))).map((one) => one.name)).toEqual([])
   })
 
-  test("a part that names a word for something that is not one of its actions, or leaves one of its actions unnamed, is refused when the part is defined", () => {
-    const named = (controls: Readonly<Record<string, Control>>) => () => part({ name: "Lamp", description: "A lamp.", props: z.object({ label: words, does: Do.ref }), controls: controls as never, sample: { text: "", narrow: false }, signed: [["label", 1], ["does", 1]] })
-    expect(named({})).toThrow("Lamp names the word of each of its actions (does) and nothing else")
-    expect(named({ does: shown("Light"), label: shown("Label") })).toThrow("Lamp names the word of each of its actions (does) and nothing else")
+  test("a part that names a word for something that is not one of its actions is refused when the part is defined", () => {
+    const named = (controls: { readonly does: Control<"label"> }) => () => part({ name: "Lamp", description: "A lamp.", props: z.object({ label: words, does: Do.ref }), controls, sample: { text: "", narrow: false }, signed: [["label", 1], ["does", 1]] })
+    const extra = { does: shown("Light"), label: shown("Label") }
+    expect(named(extra)).toThrow("Lamp names the word of each of its actions (does) and nothing else")
     expect(named({ does: shown("Light") })).not.toThrow()
   })
 })

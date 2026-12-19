@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 import { frame, openMenu } from "../../../../test-support/dom"
 
 import { answered, fakeClient, type FakeClient, type Frame } from "../../../../../../packages/client/src/fake"
-import { Effort, ModelId, ProgramName, SettingId, TendyId, type Json, type ListedSetting, type Pickable, type PicksOf, type SettingChoice } from "../../../../../../packages/protocol/src/index"
+import { Effort, isRecord, ModelId, ProgramName, SettingId, TendyId, type Json, type ListedSetting, type Pickable, type PicksOf, type SettingChoice } from "../../../../../../packages/protocol/src/index"
 import { PROGRAMS_LIST } from "../../../../../../packages/programs/src/entries"
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
 import { markBeside, markOf, PLAIN, THREE_KINDS } from "../../../../test-support/program-marks"
@@ -363,7 +363,10 @@ describe("Settings › Fallbacks", () => {
   const AGENTS = { name: "agents", rungs: [RUNG_ONE, RUNG_TWO], onWarning: "stay", returnOnReset: false, onRefusal: null, serves: ["builder"] }
 
   const poolRow = (name: string): HTMLElement => document.querySelector(`[data-fallback-map="${name}"][data-kind="fallbacks"]`) as HTMLElement
-  const written = (shown: ReturnType<typeof daemon>): readonly Readonly<Record<string, unknown>>[] => shown.writes().at(-1)!.value as never
+  const written = (shown: ReturnType<typeof daemon>): readonly Readonly<Record<string, unknown>>[] => {
+    const value = shown.writes().at(-1)!.value
+    return Array.isArray(value) ? value.filter(isRecord) : []
+  }
 
   test("a kept ladder draws as a fallback pool with its ordered accounts and models", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)

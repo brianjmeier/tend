@@ -64,7 +64,7 @@ test("a Fixer is handed the garden's template, whose head offers Open terminal a
   const handed = fixture().descriptions.find((one) => one.tendy === WREN)?.text
   const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, fixture(), WREN)
   fireEvent.click(view.getByRole("button", { name: "Open terminal" }))
-  expect([handed === GARDEN_TEMPLATE, seen.acts.length]).toEqual([true, 1])
+  expect([handed === GARDEN_TEMPLATE, seen.acts]).toEqual([true, [{ kind: "open", subject: { kind: "terminal", tendy: WREN } }]])
 })
 
 test("no template Tend ships names Answered, and Home's head holds no Details: the answered questions are reached from More on every board", () => {

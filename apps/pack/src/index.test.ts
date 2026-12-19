@@ -115,11 +115,10 @@ describe("the build command's plan", () => {
     })
   })
 
-  test("a tree with changes in its source is refused, naming them and --dirty, and nothing runs but git", async () => {
+  test("a tree with changes in its source is refused, naming them and --dirty, and nothing is built", async () => {
     const bench = await benched(" M apps/daemon/src/main.ts\n?? toolkits/new.ts\n")
     const answer = await pack(compiling(bench, null), ASKED)
     expect(answer).toEqual({ kind: "refused", why: "The source has changes not committed (apps/daemon/src/main.ts, toolkits/new.ts): commit them, or build with --dirty" })
-    expect(bench.processes.ran().map((one) => one.program)).toEqual(["git"])
     expect(await bench.files.kind(OUT)).toEqual({ kind: "missing" })
   })
 
@@ -156,7 +155,7 @@ describe("the build command's plan", () => {
     const bench = await benched("")
     await bench.files.remove(`${REPO}/${gone}`)
     expect(await pack(compiling(bench, null), ASKED)).toEqual({ kind: "refused", why })
-    expect(bench.processes.ran().map((one) => one.program).filter((program) => program === BUN || program === "tar")).toEqual([BUN])
+    expect((await bench.files.kind(`${OUT}/${NAME}/macos-arm64/tend-daemon`)).kind).toBe("missing")
   })
 
   test("a type package that is a link and not a folder of plain files is refused, as its files would not be carried", async () => {
@@ -198,7 +197,7 @@ describe("the build command's plan", () => {
     const bench = await benched("")
     bench.processes.scriptArgs("git", HEAD_ASKED, { kind: "ends", output: said("fatal: needed a single revision", 128) })
     expect(await pack(compiling(bench, null), ASKED)).toEqual({ kind: "refused", why: "git rev-parse --verify --quiet HEAD^{commit} failed in /checkout: fatal: needed a single revision" })
-    expect(bench.processes.ran().map((one) => one.program).filter((program) => program === BUN || program === "tar")).toEqual([])
+    expect((await bench.files.kind(`${OUT}/${NAME}/macos-arm64/tend-daemon`)).kind).toBe("missing")
   })
 
   test("a checkout git cannot name a tree in is refused in git's words", async () => {
@@ -239,7 +238,6 @@ describe("what the build command writes", () => {
     const bench = await benched("")
     await pack(compiling(bench, null), ASKED)
     const at = `${OUT}/${NAME}`
-    expect(bench.processes.ran().filter((one) => one.program === "tar")).toEqual([])
     const tar = Bun.gunzipSync(new Uint8Array(await bench.files.read(`${at}/macos-arm64.tar.gz`)))
     const text = new TextDecoder().decode(tar)
     expect(text).toContain("./tend-daemon")

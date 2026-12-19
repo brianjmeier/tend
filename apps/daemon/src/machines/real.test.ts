@@ -33,7 +33,7 @@ while (!said.includes("\\n")) {
   said += new TextDecoder().decode(chunk.value)
 }
 const credential = handedLinkCredential(said.split("\\n")[0] ?? "")
-const served = farServed({ echo: async (by, input) => ({ kind: "answered", value: { by, input, machine } }), "daemon.build": async () => ({ kind: "answered", value: "far-build" }) }, [], async function* () {}, () => [], undefined as never, { machine, at: () => ({ instance: "far", revision: 0 }), caughtUp: async () => true })
+const served = farServed({ echo: async (by, input) => ({ kind: "answered", value: { by, input, machine } }), "daemon.build": async () => ({ kind: "answered", value: "far-build" }) }, [], async function* () {}, () => [], undefined, { machine, at: () => ({ instance: "far", revision: 0 }), caughtUp: async () => true })
 const serving = await serveFar({ machine, credential, socket, served }, realWorld(), (what, error) => console.error(what, error), new AbortController().signal)
 process.stdout.write(\`\${serving.kind === "serving" ? LISTENING : serving.why}\\n\`)
 `

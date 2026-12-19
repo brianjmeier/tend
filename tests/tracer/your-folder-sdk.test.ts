@@ -8,7 +8,7 @@ import { POINTER_TEXT } from "../../apps/daemon/src/loader/sdk"
 import { lines } from "../../packages/programs/src/lines"
 import { installUnder, VERSION_PIN } from "../../packages/world/src/install"
 import { realWorld } from "../../packages/world/src/real"
-import { CODE, DAEMON_ENV, sender } from "./daemon"
+import { CODE, DAEMON_ENV, sender, waiting } from "./daemon"
 
 const REPO = resolve(import.meta.dir, "../..")
 
@@ -53,7 +53,7 @@ test("a lighter in a fake garden is told the lamp is lit", async () => {
 })
 `
 
-const READS = 400
+const READ_MS = 30_000
 
 type Ran = { readonly code: number; readonly said: string }
 
@@ -109,14 +109,8 @@ const told = async (root: string): Promise<Seen> => {
     const send = sender(socket)
     const credential = await readFile(`${under}/credentials/app`, "utf8")
     const yours = async (): Promise<unknown> => (await send("POST", "/v1/rpc/code.yours", credential, { machine: "local" })).body
-    const yoursOnceIt = async (hold: (read: unknown) => boolean): Promise<unknown> => {
-      let read = await yours()
-      for (let reads = 0; reads < READS && !hold(read); reads += 1) {
-        await Bun.sleep(25)
-        read = await yours()
-      }
-      return read
-    }
+    const { until } = await waiting(socket, credential, AbortSignal.timeout(READ_MS))
+    const yoursOnceIt = (hold: (read: unknown) => boolean): Promise<unknown> => until("your folder's read", yours, hold)
     await send("POST", "/v1/rpc/settings.writeHere", credential, { id: "code.own", path: [], value: own })
     const current = await yoursOnceIt((read) => kindOf(read) === "current")
     const listed = (await readdir(own, { recursive: true })).filter((path) => !path.startsWith(".tend/sdk/")).sort()

@@ -78,6 +78,6 @@ describe("fetching a plugin's git address", () => {
       `${root} is not an https or ssh address: Tend fetches a plugin's git address over https or ssh only`,
       "missing",
       [],
-    ] as never)
+    ])
   })
 })

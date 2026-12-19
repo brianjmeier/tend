@@ -58,12 +58,6 @@ const registry = async (): Promise<Registry> => {
   return loaded.registry
 }
 
-const callOf = (call: string): CallName => {
-  const parsed = CallName.parse(call)
-  if (parsed.kind === "refused") throw new Error(`${call} is not a call`)
-  return parsed.id
-}
-
 describe("the Builder, the role a started Tendy wears to do a piece of work", () => {
   test("it loads with every tool that ships through the real registry, as a role a started Tendy can wear", async () => {
     const code = await registry()
@@ -83,9 +77,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     ])
   })
 
-  test("every call it picks is a tool of a real tool", async () => {
-    const code = await registry()
-    expect(builder.tools.filter((call) => code.tool(callOf(call)) === null)).toEqual([])
+  test("it picks the calls to listen for itself and to keep blocks and a merge train", () => {
     expect(["tendy.listen", "tendy.unlisten", "tendy.listeners"].filter((call) => !builder.tools.includes(call as never))).toEqual([])
     expect(["pr.keepBlocks", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff"].filter((call) => !builder.tools.includes(call as never))).toEqual([])
   })

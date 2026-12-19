@@ -27,7 +27,7 @@ const settle = async (clock: ManualClock, ms: number): Promise<void> => {
   }
 }
 
-describe("the update hold's owner (from apps/daemon/src/bootstrap/update-holds.ts and conversations/conversation-host.ts)", () => {
+describe("the update hold's owner", () => {
   test("a hold is taken only when no Tendy, request of a linked machine or placement is at work", () => {
     const { work, owner } = made()
     work.linked = 1
@@ -138,9 +138,9 @@ describe("the update hold's owner (from apps/daemon/src/bootstrap/update-holds.t
 
   test("a commit names the standing lease, or is refused in words", async () => {
     const { owner } = made()
-    expect(owner.commit("lease-9")).toEqual({ kind: "refused", refusal: { kind: { kind: "gone" }, why: NO_LONGER_HELD } } as never)
+    expect(owner.commit("lease-9")).toEqual({ kind: "refused", refusal: { kind: { kind: "gone" }, why: NO_LONGER_HELD } })
     const lease = leaseOf(await owner.holdForced(new AbortController().signal))
-    expect(owner.commit("lease-9")).toEqual({ kind: "refused", refusal: { kind: { kind: "gone" }, why: NO_LONGER_HELD } } as never)
+    expect(owner.commit("lease-9")).toEqual({ kind: "refused", refusal: { kind: { kind: "gone" }, why: NO_LONGER_HELD } })
     expect(lease.close()).toBe(false)
   })
 })
@@ -158,7 +158,7 @@ const reader = (served: Served) => {
 
 const refusalOf = (served: Served): readonly [number, unknown] => [served.status, served.kind === "whole" ? JSON.parse(new TextDecoder().decode(served.body)) : null]
 
-describe("the hold over the daemon's socket (from apps/daemon/src/transport/daemon-server.ts)", () => {
+describe("the hold over the daemon's socket", () => {
   test("the update hold is the app's: GET, the app's credential, no query", async () => {
     const { clock, owner } = made()
     const door = holdDoor(owner, clock, new AbortController().signal)

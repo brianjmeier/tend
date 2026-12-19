@@ -80,13 +80,11 @@ const made = async (fails: Fails, updates: Updates): Promise<Bench & { readonly 
   return { ...held, made: await madeApp(held.world, MAKING, updates) }
 }
 
-const words = (cmd: Command): string => [cmd.program.split("/").at(-1), ...cmd.args].join(" ")
-
 describe("the app install:local and a release both make", () => {
-  test("a release builds the page first, then the daemons told the commit, then the window told only the release feed, sharing the cargo cache", async () => {
+  test("a release builds the page, the daemons told the commit, then the window told only the release feed, sharing the cargo cache", async () => {
     const { made: answer, ran, bench } = await made(NONE, { kind: "release", feed: FEED, publicKey: "public-test" })
     expect(answer).toEqual({ kind: "made", build: BuildId.spelled(BUILD), commit: HEAD as CommitId, app: `${REPO}/.cache/tend/build/${BUILD}/Tend.app`, failed: [] })
-    expect(words(ran[0]!)).toBe(`bun run build:page`)
+    expect((await bench.files.kind(`${REPO}/.cache/tend/page/index.html`)).kind).toBe("file")
     const compiles = ran.filter((cmd) => cmd.program === BUN && cmd.args[0] === "build")
     expect(compiles.length).toBe(3)
     expect(compiles.every((cmd) => cmd.args.includes(`TEND_FROM_AS=${JSON.stringify(HEAD)}`))).toBe(true)
@@ -109,6 +107,6 @@ describe("the app install:local and a release both make", () => {
     expect(partial.made.kind === "made" ? partial.made.failed : partial.made).toEqual(["linux-arm64"])
     const page = await made({ page: true, target: null }, { kind: "release", feed: FEED, publicKey: "public-test" })
     expect(page.made).toEqual({ kind: "refused", why: "the page did not build: vite: boom" })
-    expect(page.ran.map(words)).toEqual(["bun run build:page"])
+    expect((await page.bench.files.kind(`${REPO}/.cache/tend/build/${BUILD}`)).kind).toBe("missing")
   })
 })

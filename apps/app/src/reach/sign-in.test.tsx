@@ -3,8 +3,8 @@ import "../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import type { Client } from "../../../../packages/client/src/index"
-import type { Json, SignInOpen } from "../../../../packages/protocol/src/index"
+import { answered, fakeClient } from "../../../../packages/client/src/fake"
+import type { SignInOpen } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/tip"
 import { WordsContext, type Words } from "../transcript/markdown"
@@ -23,20 +23,23 @@ const CHAT = "box needs you to sign in. This chat stopped updating."
 
 test("one sign-in shows in every place: a press in one opens it in the other, a code finished in either reads signed in in both, calm and busy, until the machine is back, and a redial refused again offers Sign in again", async () => {
   let open: SignInOpen | null = null
-  const sent: string[] = []
-  const call = (async (procedure: string, _input: Json) => {
-    if (procedure !== "machines.signIn.underWay") sent.push(procedure)
-    if (procedure === "machines.signIn.begin") {
-      open = { started: STARTED, standing: { step: 0, status: { kind: "waiting" } } }
-      return STARTED
-    }
-    if (procedure === "machines.signIn.complete") {
-      open = { started: STARTED, standing: { step: 2, status: { kind: "signedIn" } } }
-      return open.standing
-    }
-    if (procedure === "machines.signIn.underWay") return open
-    return null
-  }) as unknown as Client["call"]
+  const client = fakeClient({
+    reachable: true,
+    stream: [],
+    live: [],
+    script: {
+      "machines.signIn.begin": () => {
+        open = { started: STARTED, standing: { step: 0, status: { kind: "waiting" } } }
+        return answered(STARTED)
+      },
+      "machines.signIn.complete": () => {
+        open = { started: STARTED, standing: { step: 2, status: { kind: "signedIn" } } }
+        return answered(open.standing)
+      },
+      "machines.signIn.underWay": () => answered(open),
+    },
+  })
+  const call = client.call
   const clock = manualClock(START)
   const view = render(
     <WordsContext.Provider value={WORDS}>
@@ -71,5 +74,5 @@ test("one sign-in shows in every place: a press in one opens it in the other, a 
   expect(opened).toEqual([1, 1, 0, "P"])
   expect(held).toEqual(["Signed in. Reconnecting to box…", "Signed in. Reconnecting to box…", 0, 0])
   expect(again).toEqual([`${TOP}Sign in`, `${CHAT}Sign in`, 2])
-  expect(sent).toEqual(["machines.signIn.begin", "machines.signIn.complete"])
+  expect(client.calls.map((one) => one.name).filter((name) => name !== "machines.signIn.underWay")).toEqual(["machines.signIn.begin", "machines.signIn.complete"])
 })

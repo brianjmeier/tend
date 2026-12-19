@@ -1529,7 +1529,7 @@ describe("a toolkit's ended that did not finish is run again until it returns", 
     await flush()
     stop.abort()
     await b.calls.stop()
-    return [heard, keptIn(b), b.reports] as unknown as Json
+    return [heard, keptIn(b), b.reports]
   }
 
   test("one kept before a daemon kept who ended its Tendy runs again as ended by the hand the roster keeps for it", async () => {

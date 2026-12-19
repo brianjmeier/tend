@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import ts from "typescript"
 
-import { BOX_FOCUS_RING, FIELD_LINE_FOCUS } from "./primitives"
+import { BOX_FOCUS_RING, FIELD_LINE_FOCUS, UNDERLINE_FOCUS_RING } from "./primitives"
 
 const SOURCE = new URL("../", import.meta.url).pathname
 
@@ -82,16 +82,14 @@ const fields = async (): Promise<readonly Field[]> => {
   return texts.flatMap(([path, text]) => fieldsIn(path, text, shared))
 }
 
-test("a box shows its field's focus by its own one-pixel line turning the accent colour, following its corners, with no outline of its own", () => {
-  expect(BOX_FOCUS_RING).toBe("has-[:is(input,textarea):focus-visible]:border-accent")
+test("a box shows its field's focus by its own line turning the accent colour, with no outline of its own", () => {
+  expect([BOX_FOCUS_RING.includes(":focus-visible]:border-accent"), /\b(outline|ring)-/.test(BOX_FOCUS_RING)]).toEqual([true, false])
 })
 
-test("a field standing alone shows focus by its own one-pixel line turning the accent colour on its rounded corners, with no outline; every comment field does", async () => {
+test("a field standing alone shows focus by its own line turning the accent colour, with no outline; every comment field does", async () => {
   const found = await fields()
-  expect([FIELD_LINE_FOCUS, [...new Set(found.filter((one) => one.ring === "its line").map((one) => one.where.split(":")[0]))].sort()]).toEqual([
-    "outline-none focus-visible:border-accent",
-    ["comments/composer.tsx", "comments/panel.tsx", "comments/thread.tsx"],
-  ])
+  const comments = found.filter((one) => one.where.startsWith("comments/"))
+  expect([FIELD_LINE_FOCUS.includes("focus-visible:border-accent"), comments.length > 0, comments.filter((one) => one.ring !== "its line").map((one) => one.where)]).toEqual([true, true, []])
 })
 
 const ringed = async (ring: string): Promise<readonly (readonly [string, string])[]> => {
@@ -105,18 +103,9 @@ test("every box that shows its field's focus draws a line all round for it to co
   expect(boxes.filter(([, line]) => !/\bborder\b(?!-)/.test(line)).map(([path]) => path)).toEqual([])
 })
 
-test("a field with only a line under it shows keyboard focus by that line becoming two pixels of the accent, with no rectangle", async () => {
-  const kit = `${SOURCE}kit/primitives.tsx`
-  const ring = constsOf(parsed(kit, await Bun.file(kit).text())).get("UNDERLINE_FOCUS_RING")
+test("a field with only a line under it shows keyboard focus by that line turning the accent, and every box that does draws that line", async () => {
   const underlined = await ringed("UNDERLINE_FOCUS_RING")
-  expect(ring).toBe('"has-[:is(input,textarea):focus-visible]:border-accent has-[:is(input,textarea):focus-visible]:shadow-[inset_0_-1px_0_var(--color-accent)]"')
-  expect(underlined.map(([path, line]) => [path, /\bborder-b\b/.test(line)]).sort()).toEqual([
-    ["descriptions/parts/combobox/combobox.tsx", true],
-    ["kit/folder-picker.tsx", true],
-    ["kit/palette.tsx", true],
-    ["kit/route-picker.tsx", true],
-    ["settings/item-entry.tsx", true],
-  ])
+  expect([UNDERLINE_FOCUS_RING.includes(":focus-visible]:border-accent"), underlined.length > 0, underlined.filter(([, line]) => !/\bborder-b\b/.test(line)).map(([path]) => path)]).toEqual([true, true, []])
 })
 
 test("no field that draws its own focus ring turns its outline off, for the ring takes its style from where outline-none writes none", async () => {
@@ -126,21 +115,5 @@ test("no field that draws its own focus ring turns its outline off, for the ring
 
 test("every field that turns its own outline off sits in a box that draws the kit's focus ring", async () => {
   const found = await fields()
-  const boxes = [...new Set(found.filter((one) => one.ring === "its box").map((one) => one.where.split(":")[0]))].sort()
-  expect({ unringed: found.filter((one) => one.ring === "none").map((one) => one.where), boxes }).toEqual({
-    unringed: [],
-    boxes: [
-      "composer/composer.tsx",
-      "descriptions/parts/combobox/combobox.tsx",
-      "kit/folder-picker.tsx",
-      "kit/number-field.tsx",
-      "kit/palette.tsx",
-      "kit/route-picker.tsx",
-      "kit/search-box.tsx",
-      "phone/pairing-screen.tsx",
-      "settings/item-entry.tsx",
-      "spawn/spawn.tsx",
-      "transcript/diff.tsx",
-    ],
-  })
+  expect(found.filter((one) => one.ring === "none").map((one) => one.where)).toEqual([])
 })

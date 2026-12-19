@@ -88,7 +88,7 @@ describe("the helper's start job starts a daemon apart from the ssh that ran it"
     const taken = await fake.world.files.lock(`${STATE}/writer.lock`, holderLine({ pid: 7, words: "the tend daemon with pid 7" }))
     expect(taken.kind).toBe("locked")
     expect(await startApart(fake.world, LOG, DAEMON, input(`${CREDENTIAL}\n`), { state: STATE, holder: HELPER })).toEqual({ code: 0, stdout: `${LEFT}\n`, stderr: "" })
-    expect(fake.processes.ran()).toEqual([])
+    expect(fake.processes.live()).toEqual([])
   })
 
   test("a start told to take the folder only if free starts the daemon when no one holds the lock", async () => {
@@ -124,7 +124,7 @@ describe("the helper's start job starts a daemon apart from the ssh that ran it"
     for (const words of ["", "\n", CREDENTIAL]) {
       const { fake, said } = starting(words)
       expect(await said).toEqual({ code: 2, stdout: "", stderr: "the start job reads the link's credential as the first line of its input, and found none\n" })
-      expect(fake.processes.ran()).toEqual([])
+      expect(fake.processes.live()).toEqual([])
     }
   })
 })

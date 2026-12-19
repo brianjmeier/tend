@@ -279,7 +279,7 @@ describe("one table, read three times", () => {
     expect(seen(document.querySelector('[data-key-row="T"]')!)).toBe("[sprout]end[sprout]")
   })
 
-  test("⇧↵ New line and / Commands are listed under Composer (from packages/renderer/src/shell/SettingsPage.tsx:222, 229), and neither is offered in the palette nor answered by any key handler", () => {
+  test("⇧↵ New line and / Commands are listed under Composer, and neither is offered in the palette nor answered by any key handler", () => {
     render(<KeyboardSection overlay={null} />)
     const composer = [...document.querySelectorAll('[data-key-group="Composer"] [data-key-row]')].map((row) => [row.getAttribute("data-key-row"), heard(row.firstElementChild!)])
     expect(composer.slice(-2)).toEqual([["⇧↵", "New line"], ["/", "Commands"]])

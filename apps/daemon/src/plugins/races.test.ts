@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import type { PluginSheet } from "../../../../packages/protocol/src/index"
+import { pluginSheet, type Answer, type PluginSheet } from "../../../../packages/protocol/src/index"
+import { decoded } from "../../../../packages/protocol/test-support/decoded"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import type { Files } from "../../../../packages/world/src/index"
 import { systemCryptography } from "../../../../packages/world/src/post-quantum"
@@ -23,9 +24,9 @@ const signal = new AbortController().signal
 
 const write = (files: Files, path: string, text: string): Promise<void> => files.writeAtomic(path, new TextEncoder().encode(text))
 
-const sheetIn = (answer: { readonly kind: string }): PluginSheet => {
+const sheetIn = (answer: Answer): PluginSheet => {
   if (answer.kind !== "done") throw new Error(JSON.stringify(answer))
-  return (answer as unknown as { readonly done: { readonly sheet: PluginSheet } }).done.sheet
+  return decoded(pluginSheet, answer.done["sheet"])
 }
 
 const whyOf = (answer: { readonly kind: string }): string => ("refusal" in answer ? (answer as { readonly refusal: { readonly why: string } }).refusal.why : answer.kind)
@@ -237,7 +238,7 @@ describe("an update pressed while the person keeps working in their folder", () 
       "the disk is full. Tend took out what it placed, so your folder is as it was.",
       true,
       { kind: "served", toolkits: ["lamp", "reviewers"], roles: ["pull-reviewer"], refused: [] },
-    ] as never)
+    ])
   })
 
   test("a plugins.lock that cannot be put back after a failed load says that taking the update out failed, never that the folder is as it was", async () => {
@@ -330,7 +331,7 @@ describe("a first install whose load throws once its files are placed", () => {
       "missing",
       3,
       { kind: "served", toolkits: ["lamp"], roles: [], refused: [] },
-    ] as never)
+    ])
   })
 })
 
@@ -344,7 +345,7 @@ describe("a press taken out again after its folder failed to load", () => {
     expect([whyOf(answer), await everything(bench.files, "/mine")]).toEqual([
       "the loader crashed. Tend took out what it placed, so your folder is as it was. Tend could not load your folder again afterwards: toolkits/lamp.ts does not build.",
       before,
-    ] as never)
+    ])
   })
 
   test("a folder whose load throws again says the files went back and that the folder did not load, never that taking them out failed", async () => {
@@ -355,7 +356,7 @@ describe("a press taken out again after its folder failed to load", () => {
     expect([whyOf(answer), await everything(bench.files, "/mine")]).toEqual([
       "the loader crashed. Tend took out what it placed, so your folder is as it was. Tend could not load your folder again afterwards: the loader crashed again.",
       before,
-    ] as never)
+    ])
   })
 })
 
@@ -374,7 +375,7 @@ describe("a staging folder Tend cannot take out", () => {
       before,
       ["Reviewers 0.1.0"],
       1,
-    ] as never)
+    ])
   })
 
   test("when the first file is refused before anything is placed, the refusal keeps its words and names the staging folder left behind", async () => {

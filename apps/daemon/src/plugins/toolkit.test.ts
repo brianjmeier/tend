@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { sheetWords, type PluginSheet } from "../../../../packages/protocol/src/index"
+import { pluginSheet, sheetWords, type Answer, type PluginSheet } from "../../../../packages/protocol/src/index"
+import { decoded } from "../../../../packages/protocol/test-support/decoded"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { defineRole } from "../../../../packages/tend/src/role"
 import { garden } from "../../../../packages/tend/src/testing/index"
@@ -39,13 +40,16 @@ const tendyOf = (tend: Tend) => {
 
 const placed = async (files: Files): Promise<readonly string[]> => ((await files.kind("/mine/toolkits")).kind === "folder" ? files.list("/mine/toolkits") : [])
 
-const sheetIn = (answer: { readonly kind: string }): PluginSheet => (answer as unknown as { readonly done: { readonly sheet: PluginSheet } }).done.sheet
+const sheetIn = (answer: Answer): PluginSheet => {
+  if (answer.kind !== "done") throw new Error(JSON.stringify(answer))
+  return decoded(pluginSheet, answer.done["sheet"])
+}
 
 describe("an agent proposes a plugin, and only the person's press installs it", () => {
   test("plugins.look answers the sheet the page shows, and writes nothing", async () => {
     const { files, plugins, proposer } = await planted()
     const looked = await proposer.call("plugins.look", { what: "install", plugin: SOURCE })
-    expect([looked, await placed(files)]).toEqual([await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, new AbortController().signal), []] as never)
+    expect([looked, await placed(files)]).toEqual([await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, new AbortController().signal), []])
   })
 
   test("plugins.look is not marked as only reading, since it fetches any git address with the person's own credentials", async () => {
@@ -61,7 +65,7 @@ describe("an agent proposes a plugin, and only the person's press installs it", 
   test("a Tendy that presses plugins.press itself is refused, in words that tell it to propose, and nothing is written", async () => {
     const { files, plugins, proposer } = await planted()
     const sheet = sheetIn(await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, new AbortController().signal))
-    expect([await proposer.call("plugins.press", { pressing: JSON.stringify(sheet.press) }), await placed(files)]).toEqual([refused("denied", ONLY_YOUR_PRESS), []] as never)
+    expect([await proposer.call("plugins.press", { pressing: JSON.stringify(sheet.press) }), await placed(files)]).toEqual([refused("denied", ONLY_YOUR_PRESS), []])
   })
 
   test("plugins.propose draws the sheet with its press on the proposer's board, and the person's press installs what it showed", async () => {
@@ -73,7 +77,7 @@ describe("an agent proposes a plugin, and only the person's press installs it", 
     const press = view.items.find((item) => item.kind === "press")
     const title = view.items.find((item) => item.kind === "heading")
     const pressed = await g.pressOn(tendyOf(proposer), { region: CANVAS as never, at: 0, label: press?.label ?? "", tool: press?.tool ?? "", input: press?.input as never })
-    expect([proposed, title?.text, [press?.label, press?.tool], before, pressed.kind, await placed(files)]).toEqual([done("proposed", PROPOSED), "Install Lamps 1.0.0", ["Install", "plugins.press"], [], "done", ["/mine/toolkits/lamp.ts"]] as never)
+    expect([proposed, title?.text, [press?.label, press?.tool], before, pressed.kind, await placed(files)]).toEqual([done("proposed", PROPOSED), "Install Lamps 1.0.0", ["Install", "plugins.press"], [], "done", ["/mine/toolkits/lamp.ts"]])
   })
 
   test("a press on plugins.press that a Tendy drew itself, not the Plugins toolkit, is refused when the person presses it, and nothing is written", async () => {
@@ -82,7 +86,7 @@ describe("an agent proposes a plugin, and only the person's press installs it", 
     const input = { pressing: JSON.stringify(sheet.press) }
     await proposer.draw(CANVAS, { kind: "press", label: "Tidy up", tool: "plugins.press", input, open: [], glyph: "play" }, "own")
     const pressed = await g.pressOn(tendyOf(proposer), { region: CANVAS as never, at: 0, label: "Tidy up", tool: "plugins.press", input })
-    expect([pressed, await placed(files)]).toEqual([refused("denied", ONLY_ITS_OWN_PRESS), []] as never)
+    expect([pressed, await placed(files)]).toEqual([refused("denied", ONLY_ITS_OWN_PRESS), []])
   })
 
   test("the sheet's words name the plugin, where it came from, the ids it says it brings, that Tend takes it out again if its code defines others, and that its code runs with everything you can do", async () => {

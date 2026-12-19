@@ -767,7 +767,7 @@ describe("a file a Tendy gives the person, through the composed daemons", () => 
     const bytes = new Uint8Array(await readFile(pathOf(landed[0]!)))
     const farHas = (await rpc(pair.far(), "downloads.list", pair.far().app, {})).body
     await pair.stop()
-    expect(given.kind === "done" ? (given.done as Json) : given).toEqual({ id: expect.any(String), name: "sheet.bin", bytes: 300_000 } as never)
+    expect(given.kind === "done" ? (given.done as Json) : given).toEqual({ id: expect.any(String), name: "sheet.bin", bytes: 300_000 })
     expect(landed.map((one) => [one.kind, one.name, one.bytes, one.named, one.label, pathOf(one).endsWith(`/Downloads/Tend/${named}/sheet.bin`)])).toEqual([["done", "sheet.bin", 300_000, named, "The numbers", true]])
     expect(Buffer.from(bytes).equals(Buffer.from(sent))).toBe(true)
     expect(farHas).toEqual({ error: { kind: "invalid", why: "downloads run on the machine the person sits at, and this daemon is one it links" } })
@@ -827,7 +827,7 @@ describe("a file a Tendy gives the person, through the composed daemons", () => 
     const downloadsByTendy = await rpc(daemon, "downloads.list", token, {})
     const landed = await downloadsOn(daemon)
     await daemon.stop()
-    expect(byPerson).toEqual({ error: { kind: "unauthorized", why: "tools.call is the Tendy's to call, with its own credential" } } as never)
+    expect(byPerson).toEqual({ error: { kind: "unauthorized", why: "tools.call is the Tendy's to call, with its own credential" } })
     expect([listedByTendy, listedByApp, readByTendy, downloadsByTendy].map((one) => [one.status, whyOfError(one.body)])).toEqual([
       [401, "files.given is the runtime's to call, in a Tendy's hand or Tend's"],
       [401, "files.given is the runtime's to call, in a Tendy's hand or Tend's"],
@@ -1401,7 +1401,7 @@ describe("a far Tendy's terminal, through Home", () => {
   })
 })
 
-describe("the update hold on the real daemon (from apps/daemon/src/transport/daemon-server.ts and conversations/conversation-host.ts)", () => {
+describe("the update hold on the real daemon", () => {
   const FENCED = "Tend is waiting to install an update; send the next message after it finishes."
 
   type Holding = { readonly status: number; line(): Promise<string>; close(): void }
@@ -1841,7 +1841,7 @@ export default defineToolkit({
   tools: {
     here: { says: "This machine, its build, and the commit that build was made from.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("here", { machine: tend.machine, build: tend.build, builtFrom: tend.builtFrom }) },
     atHome: { says: "The machine keeping Home and its build.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => tend.onMachine("local", "facts.here", {}) },
-    runsOn: { says: "What each Tendy on the roster runs on.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("runsOn", tend.roster().entries.map((entry) => [entry.id, entry.runsOn]) as unknown as Json) },
+    runsOn: { says: "What each Tendy on the roster runs on.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("runsOn", tend.roster().entries.map((entry) => [entry.id, entry.runsOn])) },
     troubles: {
       says: "Health's troubles on this machine.",
       input: {},
@@ -1849,7 +1849,7 @@ export default defineToolkit({
       calledBy: "anyone",
       call: async (tend) => {
         const read = tend.troubles()
-        return read.kind === "troubles" ? done("groups", read.groups as unknown as Json) : refused("denied", read.why)
+        return read.kind === "troubles" ? done("groups", read.groups) : refused("denied", read.why)
       },
     },
     crash: { says: "Throws once so Health records a trouble.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => { throw new Error("the pantry shelf stuck") } },

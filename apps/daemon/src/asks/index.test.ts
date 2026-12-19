@@ -540,8 +540,8 @@ describe("revising an ask", () => {
     await first.asks.stop()
     const part = partOf(first.writer, old) as { readonly ask: Record<string, Json> }
     const { wants: _wants, ...rest } = part.ask
-    const before = { ...rest, questions: REFUNDS as unknown as Json, wait: BLOCKS, field: { kind: "choice" } }
-    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${old}`) as PartKey, { ...part, ask: before } as unknown as Json], [parsePartKey(`asks-seen/${old}`) as PartKey, { words: "the refunds page", revision: 1 }]]))
+    const before = { ...rest, questions: REFUNDS, wait: BLOCKS, field: { kind: "choice" } }
+    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${old}`) as PartKey, { ...part, ask: before }], [parsePartKey(`asks-seen/${old}`) as PartKey, { words: "the refunds page", revision: 1 }]]))
     await first.writer.close()
     const second = await opened(fake, roster, recording().send)
     const seen = [second.asks.open().map((one) => one.id), partOf(second.writer, old), second.writer.doc().part(parsePartKey(`asks-seen/${old}`) as PartKey), reported.splice(0)]
@@ -558,7 +558,7 @@ describe("revising an ask", () => {
     b.asks.gave(FERN.id)
     const part = partOf(b.writer, old) as { readonly ask: Record<string, Json> }
     const { wants: _wants, ...rest } = part.ask
-    await b.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${old}`) as PartKey, { ...part, ask: { ...rest, questions: REFUNDS as unknown as Json, wait: BLOCKS } } as unknown as Json]]))
+    await b.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${old}`) as PartKey, { ...part, ask: { ...rest, questions: REFUNDS, wait: BLOCKS } }]]))
     await b.asks.took(FERN.id)
     const first = [b.asks.open().map((one) => one.id), partOf(b.writer, old), reported.splice(0)]
     await b.asks.took(FERN.id)
@@ -686,7 +686,7 @@ describe("a look, which calls the person to see something and asks nothing", () 
       [[SHOWN_CHANGED, "changed"]],
       null,
       [],
-    ] as never)
+    ])
   })
 
   test("a look and an ask under one key are apart: neither revises the other, and messages.revise finds no ask in a look", async () => {
@@ -720,7 +720,7 @@ describe("a look, which calls the person to see something and asks nothing", () 
       [[id, "cleared"]],
       [],
       [],
-    ] as never)
+    ])
   })
 
   test("the person writing to the Tendy clears its looks and leaves its asks and every other Tendy's looks open", async () => {
@@ -733,7 +733,7 @@ describe("a look, which calls the person to see something and asks nothing", () 
     const other = b.asks.open().find((one) => one.from === MOSS.id)!.id
     await b.asks.wroteTo(FERN.id)
     await settle()
-    expect([b.asks.open().map((one) => one.id), b.asks.answered().map((one) => [one.ask.id, one.closed]), mail.sent, b.resumed]).toEqual([[ask, other], [[look, "wrote"]], [], []] as never)
+    expect([b.asks.open().map((one) => one.id), b.asks.answered().map((one) => [one.ask.id, one.closed]), mail.sent, b.resumed]).toEqual([[ask, other], [[look, "wrote"]], [], []])
   })
 
   test("the Tendy withdraws its own, and its looks close when it ends", async () => {
@@ -786,7 +786,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
     const id = b.asks.open()[0]!.id
     await b.asks.stateAs(FERN.id, PROPOSALS, null, "proposal", "keep")
     await settle()
-    expect([first, same, changed]).toEqual([[[FERN.id, "proposal", PROPOSALS, 1, [DELETE.question]]], [1], [[2, [DELETE.question, KEEP.question]]]] as never)
+    expect([first, same, changed]).toEqual([[[FERN.id, "proposal", PROPOSALS, 1, [DELETE.question]]], [1], [[2, [DELETE.question, KEEP.question]]]])
     expect([b.asks.open(), b.asks.kept(id)?.waiting, mail.sent]).toEqual([[], false, []])
   })
 
@@ -1305,7 +1305,7 @@ describe("an ask for secrets, opened by secrets.ask", () => {
     const read = await b.asks.answer({ ask: id, version: 1, replies: [...TYPED] })
     await settle()
     const seen = JSON.stringify([read, b.asks.answered(), b.asks.open(), mail.sent, b.kept]) + everyPart(b.writer)
-    expect(asked).toEqual([[FERN.id, "Shed reviews needs 2 secrets", null, [["Linear API key", [], "masked"], ["Sentry token", [], "masked"]]]] as never)
+    expect(asked).toEqual([[FERN.id, "Shed reviews needs 2 secrets", null, [["Linear API key", [], "masked"], ["Sentry token", [], "masked"]]]])
     expect(b.held).toEqual([{ tendy: FERN.id, garden: SHED, id: LINEAR, words: "lin_made_up_1" }, { tendy: FERN.id, garden: SHED, id: SENTRY, words: "sentry_made_up_2" }])
     expect(read.kind === "answered" ? read.answered.replies : null).toEqual([{ kind: "withheld" }, { kind: "withheld" }])
     expect(mail.sent.map((one) => one.to)).toEqual([FERN.id])

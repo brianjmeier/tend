@@ -52,8 +52,8 @@ export const admit = (files: Iterable<File>, held: { readonly files: number; rea
   return { chosen, refusedImages, refusedFiles }
 }
 
-export const pastedFiles = (data: DataTransfer): File[] =>
-  [...data.items]
+export const pastedFiles = (items: Iterable<Pick<DataTransferItem, "kind" | "getAsFile">>): File[] =>
+  [...items]
     .filter((item) => item.kind === "file")
     .map((item) => item.getAsFile())
     .filter((file): file is File => file !== null)

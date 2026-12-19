@@ -5,7 +5,7 @@ import { cleanup, fireEvent, waitFor } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 
-import { TendyId, type Json } from "../../../../../../packages/protocol/src/index"
+import { TendyId, type Json, type SourceRead } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture, LEASES_VALUE } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { drawnLive, drawnLiveCalling } from "../../../../test-support/descriptions/seen-live"
@@ -83,9 +83,9 @@ const MINUTE = 60_000
 
 const stamp = (ms: number): string => new Date(ms).toISOString()
 
-const withRead = (data: Data, read: Json | null): Data => ({
+const withRead = (data: Data, read: SourceRead | null): Data => ({
   ...data,
-  tendies: data.tendies.map((tendy) => (tendy.parent === null ? { ...tendy, readings: read === null ? [] : [{ source: LEASES, every: MINUTE, read: read as never }] } : tendy)),
+  tendies: data.tendies.map((tendy) => (tendy.parent === null ? { ...tendy, readings: read === null ? [] : [{ source: LEASES, every: MINUTE, read }] } : tendy)),
 })
 
 const ROWS = { from: "Databases", groups: [], items: [] }
@@ -104,7 +104,7 @@ test("a list whose machine is heard says nothing of its age, however long ago it
 })
 
 test("a list whose machine has not answered for more than twice its every names the machine and since when, in the person's clock, and claims no read time", () => {
-  const read = { kind: "read", value: ROWS, at: stamp(FIXTURE_NOW - 30 * MINUTE) }
+  const read: SourceRead = { kind: "read", value: ROWS, at: stamp(FIXTURE_NOW - 30 * MINUTE) }
   const within = ageOf(drawnLive('root = Stack("stack", [Listed("databases")])', unheardSince(withRead(fixture(), read), stamp(FIXTURE_NOW - 2 * MINUTE))).view)
   cleanup()
   const past = ageOf(drawnLive('root = Stack("stack", [Listed("databases")])', unheardSince(withRead(fixture(), read), stamp(FIXTURE_NOW - 3 * MINUTE))).view)
@@ -115,7 +115,7 @@ test("a list whose machine has not answered for more than twice its every names 
 
 test("a list whose read failed keeps its rows and says when it last read and since when it could not, in the source's own words", () => {
   const value = LEASES_VALUE as { readonly from: string; readonly groups: Json; readonly items: readonly Record<string, Json>[] }
-  const kept = { kind: "kept", value: { from: value.from, groups: value.groups, items: value.items.map((item) => ({ ...item, press: null })) }, at: "2026-11-11T11:02:00.000Z", why: "the shelf is locked", since: "2026-11-11T11:20:00.000Z", rests: null }
+  const kept: SourceRead = { kind: "kept", value: { from: value.from, groups: value.groups, items: value.items.map((item) => ({ ...item, press: null })) }, at: "2026-11-11T11:02:00.000Z", why: "the shelf is locked", since: "2026-11-11T11:20:00.000Z", rests: null }
   const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', withRead(fixture(), kept))
   expect([ageOf(view), view.container.querySelectorAll("[data-list-row]").length]).toEqual(["Read 11:02 AM. Could not read since 11:20 AM: the shelf is locked", 2])
 })

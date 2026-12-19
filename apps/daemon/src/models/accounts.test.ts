@@ -43,7 +43,7 @@ describe("a machine's accounts", () => {
       { program: CLAUDE, shown: "Claude Code", adapter: "claude-code", takes: "home", underWay: [], signsIn: "here", accounts: [{ kind: "own", spent: null }] },
       { program: PI, shown: "Pi", adapter: "pi", takes: "tag", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: null }] },
       { program: OPENCODE, shown: "OpenCode", adapter: "opencode", takes: "none", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: null }] },
-    ] as never)
+    ])
   })
 
   test("an added home is made under the program's own folder and linked to what its primary home shares; its state is read from its sign-in file", async () => {
@@ -179,7 +179,7 @@ describe("an account's sign-in", () => {
     fake.processes.end(program.group, { kind: "code", code: 0 })
     const finished = await finishing
     const env = fake.processes.ran().at(-1)?.env ?? []
-    expect([started, sent, finished]).toEqual([{ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } } }, "good-code\n", { kind: "answered", value: { step: 2, status: { kind: "signedIn" } } }] as never)
+    expect([started, sent, finished]).toEqual([{ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } } }, "good-code\n", { kind: "answered", value: { step: 2, status: { kind: "signedIn" } } }])
     expect(env.filter(([name]) => name === "CLAUDE_CONFIG_DIR")).toEqual([["CLAUDE_CONFIG_DIR", "/tend/homes/claude-code/work"]])
     expect(rowsOf(await kept.list(), CLAUDE)[1]).toEqual({ kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedIn", spent: null })
   })
@@ -199,15 +199,15 @@ describe("an account's sign-in", () => {
     const waiting = kept.signInStatus("k-1")
     fake.processes.end(program.group, { kind: "code", code: 0 })
     await turned()
-    expect(started).toEqual({ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: DEVICE_PAGE }, code: { kind: "shown", code: "ABCD-12345" } } } as never)
-    expect([handed, waiting, kept.signInStatus("k-1")]).toEqual([{ kind: "refused", why: "Claude Code finishes this sign-in on its own once the code is entered on its page." }, { kind: "answered", value: { step: 0, status: { kind: "waiting" } } }, { kind: "answered", value: { step: 1, status: { kind: "signedIn" } } }] as never)
+    expect(started).toEqual({ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: DEVICE_PAGE }, code: { kind: "shown", code: "ABCD-12345" } } })
+    expect([handed, waiting, kept.signInStatus("k-1")]).toEqual([{ kind: "refused", why: "Claude Code finishes this sign-in on its own once the code is entered on its page." }, { kind: "answered", value: { step: 0, status: { kind: "waiting" } } }, { kind: "answered", value: { step: 1, status: { kind: "signedIn" } } }])
   })
 
   test("a program that takes key tags, one that takes no accounts, one this machine does not list, and one not installed where its entry says offer no sign-in, in words", async () => {
     const { accounts: kept } = await bench(ENTRIES)
     const listed = (await kept.list()).map((one) => [one.program, one.signsIn])
     const refusals = await Promise.all([PI, OPENCODE, ProgramName.spelled("nowhere"), CLAUDE].map((program) => kept.signIn(program, { kind: "own" })))
-    expect(listed).toEqual([[CLAUDE, "here"], [PI, "none"], [OPENCODE, "none"]] as never)
+    expect(listed).toEqual([[CLAUDE, "here"], [PI, "none"], [OPENCODE, "none"]])
     expect(refusals).toEqual([
       { kind: "refused", why: "Pi has no sign-in that Tend can start from here." },
       { kind: "refused", why: "OpenCode has no sign-in that Tend can start from here." },

@@ -57,7 +57,7 @@ describe("a machine's sign-in", () => {
     fake.processes.end(program.group, { kind: "code", code: 0 })
     const finished = await finishing
     await settle()
-    expect([started, sent, finished]).toEqual([{ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } } }, "good-code\n", { kind: "answered", value: { step: 2, status: { kind: "signedIn" } } }] as never)
+    expect([started, sent, finished]).toEqual([{ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } } }, "good-code\n", { kind: "answered", value: { step: 2, status: { kind: "signedIn" } } }])
     expect(fake.processes.ran().at(-1)?.env).toEqual([["PATH", "/usr/bin:/bin"]])
     expect([before, near.state().kind]).toEqual(["signed-out", "down"])
     expect(reported).toEqual([])
@@ -146,14 +146,14 @@ describe("a machine's sign-in", () => {
     const pressedMeanwhile = await machines.begin(box)
     state = { ...state, since: "2026-12-01T06:00:05.000Z" as At }
     const refusedAgain = machines.underWay(box)
-    expect([pressedMeanwhile, fake.processes.ran().length]).toEqual([{ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } } }, 1] as never)
+    expect([pressedMeanwhile, fake.processes.ran().length]).toEqual([{ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } } }, 1])
     expect([redials, ...read, refusedAgain]).toEqual([
       1,
       { kind: "answered", value: { step: 2, status: { kind: "signedIn" } } },
       { kind: "answered", value: { step: 2, status: { kind: "signedIn" } } },
       { started: { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } }, standing: { step: 2, status: { kind: "signedIn" } } },
       null,
-    ] as never)
+    ])
   })
 
   test("a refused code is said in one sentence that names no program, with what it printed as lines of their own", async () => {

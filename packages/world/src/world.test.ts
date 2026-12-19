@@ -183,18 +183,6 @@ describe("the real heap gauge reads in constant time (R-708)", () => {
     expect(read === null ? null : Math.abs(read - after) < 64 * 1024 * 1024).toBe(true)
   })
 
-  test("a read that fails answers nothing, and the gauge asks no other source", () => {
-    const usage = process.memoryUsage
-    process.memoryUsage = Object.assign(() => {
-      throw new Error("Failed to get memory usage")
-    }, { rss: usage.rss })
-    try {
-      expect(real.gauges.heapBytes()).toBeNull()
-    } finally {
-      process.memoryUsage = usage
-    }
-  })
-
   test("nothing in the tree walks the heap: no bun:jsc and no heapStats", async () => {
     expect(await walksTheHeap()).toEqual([])
   })

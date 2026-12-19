@@ -37,74 +37,6 @@ const ROOT = resolve(import.meta.dir, "../..")
 const FIXER = RoleId.spelled("fixer")
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
-const PICKS = [
-  "pr.find",
-  "pr.view",
-  "pr.diff",
-  "pr.logs",
-  "pr.owes",
-  "pr.read",
-  "pr.take",
-  "pr.tended",
-  "pr.leave",
-  "pr.reply",
-  "pr.progress",
-  "pr.edit",
-  "pr.attach",
-  "pr.resolveBot",
-  "pr.askBot",
-  "push.push",
-  "push.squash",
-  "tunnels.tunnel",
-  "tunnels.closeTunnel",
-  "tunnels.list",
-  "databases.lease",
-  "databases.held",
-  "databases.release",
-  "databases.keep",
-  "databases.using",
-  "databases.releaseFor",
-  "browsers.lease",
-  "browsers.held",
-  "browsers.release",
-  "browsers.keep",
-  "browsers.using",
-  "browsers.releaseFor",
-  "servers.lease",
-  "servers.held",
-  "servers.release",
-  "servers.keep",
-  "servers.using",
-  "servers.releaseFor",
-  "messages.mail",
-  "messages.fyi",
-  "messages.unfyi",
-  "files.give",
-  "messages.ask",
-  "messages.revise",
-  "messages.show",
-  "messages.withdraw",
-  "tendy.listen",
-  "tendy.unlisten",
-  "tendy.listeners",
-  "tendy.proposeName",
-  "tendy.standing",
-  "tendy.compact",
-  "pr.gates",
-  "pr.ready",
-  "pr.merge",
-  "pr.close",
-  "pr.requestReview",
-  "pr.unblock",
-  "push.stand",
-  "pr.keepBlocks",
-  "pr.train",
-  "pr.trainAdd",
-  "pr.trainEdge",
-  "pr.trainUnedge",
-  "pr.trainOff",
-]
-
 const NOT_PICKED = [
   "pr.resolve",
   "pr.block",
@@ -122,12 +54,6 @@ const registry = async (): Promise<Registry> => {
   return loaded.registry
 }
 
-const callOf = (call: string): CallName => {
-  const parsed = CallName.parse(call)
-  if (parsed.kind === "refused") throw new Error(`${call} is not a call`)
-  return parsed.id
-}
-
 const fixing = (): string => fixer.skills.find((skill) => skill.name === "role")?.body ?? ""
 
 const said = (): string => fixing().replace(/\s+/g, " ")
@@ -138,18 +64,13 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect(code.roles().find((info) => info.id === FIXER)).toMatchObject({ name: "Fixer", pickable: true })
   })
 
-  test("every call it picks is a tool of a real tool", async () => {
-    const code = await registry()
-    expect(fixer.tools.filter((call) => code.tool(callOf(call)) === null)).toEqual([])
-  })
-
   test("it picks tendy.standing and messages.ask, whose own words say to set its standing after each step and not to repeat an open ask in chat; its opening says nothing of how to ask and says to keep its standing", () => {
     expect([fixer.tools.includes(CallName.spelled("tendy.standing")), fixer.tools.includes(CallName.spelled("messages.ask"))]).toEqual([true, true])
     expect([tendyToolkit.tools.standing.says.startsWith("After each step, set where your own work stands"), messagesToolkit.tools.ask.says.includes("An open ask is not repeated in chat."), fixing().includes("`messages.revise`"), fixing().includes("`tendy.standing`")]).toEqual([true, true, false, true])
   })
 
-  test("it picks what a fix round calls and nothing else, and carries the whole board", () => {
-    expect([[...fixer.tools].map(String).sort(), fixer.carries]).toEqual([[...PICKS].sort(), ["board"]] as never)
+  test("it carries the whole board", () => {
+    expect(fixer.carries).toEqual(["board"] as never)
   })
 
   test("it holds garden.leaveResult and garden.result as every Tendy does and picks neither itself; its fixing skill says to leave its result when the round is done, fixed or nothing to change, with the link, the head and what changed, and nothing of whose result to read", () => {

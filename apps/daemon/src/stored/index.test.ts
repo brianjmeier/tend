@@ -86,7 +86,7 @@ describe("who reaches the stored facts", () => {
     const machine = "mac" as MachineId
     const handlers = forPeers(STORED.map((name) => reading(name, "app", async () => {
       ran.push(name)
-      return { kind: "read", answer: { value: null } as never }
+      return { kind: "read", answer: { value: null } }
     })), { machine, hosts: () => true, root: () => null, keptFor: () => null })
     const read = await Promise.all(handlers.map((handler) => handler.run({ key: "seen", value: true, follower: "window", held: [] }, { kind: "app", made: { kind: "asked" }, claim: null }, new AbortController().signal)))
     expect(ran).toEqual([])

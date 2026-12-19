@@ -171,7 +171,7 @@ const chosen = async (row: HTMLElement, name: string, item: string): Promise<voi
   await press(within(menu).getByRole("menuitem", { name: item }))
 }
 
-describe("a machine's accounts (from AccountSettings.tsx)", () => {
+describe("a machine's accounts", () => {
   test("a spent account with no end, a guessed one among them, says no end is known and names no time", () => {
     expect([spentWords({ window: "spend_limit", until: null, reason: null }, { now: 0, viewer: TEST_VIEWER }), spentWords({ window: "five_hour", until: null, reason: null }, { now: NOW, viewer: TEST_VIEWER })]).toEqual(["spend-limit limit · no end known", "five-hour window · no end known"])
   })
@@ -377,7 +377,7 @@ const signedInNow = (change: Change, program: ProgramName, name: string): SignIn
 
 const waited = async (clock: ManualClock): Promise<void> => act(async () => clock.advance(2_000))
 
-describe("an account signs in from its row (from AccountSettings.tsx)", () => {
+describe("an account signs in from its row", () => {
   test("a signed-out account, one that reads unknown and a signed-out own sign-in offer Sign in; one signed in, a key tag and a program with no sign-in offer none", async () => {
     await shown(kept(SIGNING_IN, NO_SIGN_IN).calls)
     const offered = [["claude-code", "own"], ["claude-code", "night"], ["claude-code", "day"], ["claude-code", "dusk"], ["work-pi", "own"], ["work-pi", "team"], ["work-device", "own"], ["work-device", "box"]].map(([program, name]) => signInPress(program!, name!) !== null)

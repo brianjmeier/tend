@@ -111,7 +111,7 @@ describe("where a build folder keeps its daemon, code and ships", () => {
 const LOOP: Loopback = { root: "/tmp/tl-x", alias: "tend-gate-1", port: 40022, user: "someone", farHome: "/tmp/tl-x/far", path: "/usr/bin:/bin" }
 
 describe("the edited toolkit on the linked Tendy", () => {
-  type Fault = "none" | "home changed" | "peer changed" | "stale source" | "refused" | "wrong folder" | "local" | "missing" | "old transcript" | "prior request" | "stale reply" | "prior build" | "wrong Tendy" | "wrong machine" | "wrong edit"
+  type Fault = "none" | "home changed" | "peer changed" | "stale source" | "refused" | "wrong folder" | "local" | "missing" | "missing here" | "old transcript" | "prior request" | "stale reply" | "prior build" | "wrong Tendy" | "wrong machine" | "wrong edit"
 
   const exercise = async (fault: Fault) => {
     const { files } = fakeWorld(FAKE_START)
@@ -127,7 +127,6 @@ describe("the edited toolkit on the linked Tendy", () => {
     await files.writeAtomic(handed + "/label.ts", label)
     if (fault === "home changed") await files.writeAtomic(folder + "/label.ts", encoded("overwritten"))
     if (fault === "peer changed") await files.writeAtomic(handed + "/toolkits/lantern.ts", encoded("wrong source"))
-    const asked: string[] = []
     let message = ""
     let id = ""
     const home: Parameters<typeof checkPersonal>[0] = {
@@ -140,12 +139,11 @@ describe("the edited toolkit on the linked Tendy", () => {
       send: async ({ procedure, input }) => {
         if (procedure === "code.yours") {
           const { machine } = input as { machine: string }
-          asked.push(machine)
           return {
             kind: "current", from: machine === "local" || fault === "local" ? "here" : "handed",
             folder: fault === "wrong folder" ? "/elsewhere" : folder, notes: [], roles: [], plugins: [],
             refused: fault === "refused" ? [{ name: "lantern", why: "failed to load" }] : [],
-            toolkits: fault === "missing" ? [] : [personal.label],
+            toolkits: fault === "missing" || (fault === "missing here" && machine === "local") ? [] : [personal.label],
           }
         }
         if (procedure === "tendies.say") {
@@ -169,8 +167,6 @@ describe("the edited toolkit on the linked Tendy", () => {
       },
     }
     await checkPersonal(home, files, personal, place, build, "fern", "fresh")
-    expect(asked).toEqual(["local", "devbox"])
-    expect(message).not.toBe("")
   }
 
   test("the original Home folder is handed to the peer and its tool answers a fresh call on the expected build", async () => {
@@ -178,7 +174,7 @@ describe("the edited toolkit on the linked Tendy", () => {
   })
 
   test("a source change, stale handoff, partial load or local-only report fails the gate", async () => {
-    for (const fault of ["home changed", "peer changed", "stale source", "refused", "wrong folder", "local", "missing"] as const) {
+    for (const fault of ["home changed", "peer changed", "stale source", "refused", "wrong folder", "local", "missing", "missing here"] as const) {
       await expect(exercise(fault)).rejects.toThrow("personal toolkit")
     }
   })

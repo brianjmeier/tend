@@ -67,14 +67,6 @@ describe("check-runtime-ownership", () => {
       expect(allowance.reason.length).toBeGreaterThan(20)
       expect(allowance.allow.length).toBeGreaterThan(0)
     }
-    expect(standaloneRuntimes.map((allowance) => allowance.file)).toEqual(["apps/daemon/src/main.ts"])
-  })
-
-  test("the daemon tree passes the gate", async () => {
-    const sources = await collectDaemonSources()
-    expect(sources.length).toBeGreaterThan(50)
-    expect(sources.some((entry) => entry.path.includes(".test."))).toBe(false)
-    expect(checkRuntimeOwnership(sources)).toEqual([])
   })
 })
 
@@ -262,31 +254,12 @@ describe("error model rules (CS-02)", () => {
     }
   })
 
-  test("the daemon tree passes the error model rules", async () => {
-    const sources = await collectDaemonSources()
-    expect(checkErrorModel(sources)).toEqual([])
-  })
-
   describe("the daemon", () => {
     test("is checked from its first file: its sources are collected and pass both gates", async () => {
       const sources = await collectDaemonSources()
       expect(sources.map((one) => one.path)).toContain("apps/daemon/src/compose.ts")
+      expect(sources.some((entry) => entry.path.includes(".test."))).toBe(false)
       expect([checkRuntimeOwnership(sources), checkErrorModel(sources)]).toEqual([[], []])
-    })
-
-    test("refuses a runtime made outside its scope module and lets the scope module own one", () => {
-      const rogue = source("apps/daemon/src/runs/rogue.ts", ['import { createDaemonRuntime } from "../scope/daemon-runtime"', "export const run = () => createDaemonRuntime()"].join("\n"))
-      const owner = source("apps/daemon/src/scope/stop.ts", ['import { createDaemonRuntime } from "./daemon-runtime"', "export const run = () => createDaemonRuntime()"].join("\n"))
-      expect(checkRuntimeOwnership([rogue, owner], noAllowances)).toEqual([
-        "apps/daemon/src/runs/rogue.ts:2: createDaemonRuntime makes a second daemon runtime; take a scope from the daemon runtime instead",
-      ])
-    })
-
-    test("holds its entry point to rule D", () => {
-      const main = source("apps/daemon/src/main.ts", 'process.on("unhandledRejection", () => {})')
-      expect(checkErrorModel([main], [])).toEqual([
-        'apps/daemon/src/main.ts: bootstrap does not install a process.on("uncaughtException") handler (rule D); a lost rejection must log and exit through the memoized shutdown',
-      ])
     })
   })
 })

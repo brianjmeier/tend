@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { CallId, RegionId, TendyId, type Answer, type BoardViewing, type Hand, type PageBody, type Region } from "../../../../packages/protocol/src/index"
-import type { Roster } from "../../../../packages/tend/src/ports"
+import { CallId, ComponentId, RegionId, RoleId, TendyId, type Answer, type BoardViewing, type Hand, type PageBody, type Region } from "../../../../packages/protocol/src/index"
+import type { Roster, RosterEntry } from "../../../../packages/tend/src/ports"
 import type { BoardRead, Tend } from "../../../../packages/tend/src/tend"
 import { seqIds } from "../../../../packages/world/src/fake"
+import { localMachine } from "../../../../packages/world/src/index"
 import { views, viewsToolkit, type Views } from "./views"
 
 const home = TendyId.spelled("t-home")
@@ -11,13 +12,15 @@ const fern = TendyId.spelled("t-fern")
 const moss = TendyId.spelled("t-moss")
 const sorrel = TendyId.spelled("t-sorrel")
 
-const entry = (id: TendyId, parent: TendyId | null) => ({ id, name: id, role: "gardener", parent, machine: "here", helping: null, turns: 0, result: null, snooze: { kind: "awake" } })
+const entry = (id: TendyId, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled("gardener"), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null })
 
-const ROSTER = { entries: [entry(home, null), entry(fern, home), entry(moss, home), entry(sorrel, moss)] } as unknown as Roster
+const ROSTER: Roster = { entries: [entry(home, null), entry(fern, home), entry(moss, home), entry(sorrel, moss)] }
 
 const PLAN = RegionId.spelled("plan")
 
-const REGIONS = [{ id: PLAN }, { id: RegionId.spelled("canvas") }] as unknown as readonly Region[]
+const region = (id: RegionId): Region => ({ id, title: null, component: ComponentId.spelled("board.garden") })
+
+const REGIONS: readonly Region[] = [region(PLAN), region(RegionId.spelled("canvas"))]
 
 const board = (): BoardRead => ({ kind: "board", kept: REGIONS, shown: REGIONS })
 
@@ -40,7 +43,7 @@ const held = (): { readonly shown: Views; readonly touches: number[]; readonly c
   const shown = views(seqIds(), () => touches.push(touches.length), ON)
   const tool = viewsToolkit(() => shown).tools["reveal"]
   if (tool === undefined) throw new Error("no reveal tool")
-  return { shown, touches, call: (tend, input) => tool.call(tend, input as never) }
+  return { shown, touches, call: (tend, input) => tool.call(tend, input) }
 }
 
 const PERSON: Hand = { kind: "person" }
@@ -155,7 +158,7 @@ describe("board.reveal, the one tool for what the person sees of a board", () =>
 
   test("element in a region with no page, a scripted page or a page with no ids is refused, each in words saying what to bring instead", () => {
     const [empty, game, plain] = [RegionId.spelled("empty"), RegionId.spelled("game"), RegionId.spelled("plain")]
-    const regions = [{ id: empty }, { id: game }, { id: plain }] as unknown as readonly Region[]
+    const regions = [region(empty), region(game), region(plain)]
     const pages = new Map<RegionId, PageBody>([
       [game, { kind: "scripted", html: '<canvas id="field"></canvas>', presses: [], tells: false }],
       [plain, { kind: "html", html: "<p>Seed may be late</p>" }],

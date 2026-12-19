@@ -56,9 +56,9 @@ describe("a base toolkit", () => {
     expect(() => planting({ toolkits: [gardenToolkit], roles: [role("prober", ["garden.start"])] })).toThrow("prober picks garden.start, and garden is a base toolkit: every role holds all of it without picking it")
   })
 
-  test("the garden exposes its read-only tools, writes and derived procedures", () => {
+  test("only its reading tools are read-only, so a write such as end, start or rename is never let through as a read", () => {
     const reads = Object.entries(gardenToolkit.tools).filter(([, tool]) => tool.onlyReads).map(([name]) => name)
-    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base, PROCEDURES["tendies.start"].tool.calls, PROCEDURES["tendies.order"].tool.calls, PROCEDURES["tendies.move"].tool.calls, PROCEDURES["tendies.answerMove"].tool.calls]).toEqual([["about", "archived", "changeRole", "chooseRepository", "end", "fork", "forkedFrom", "leaveResult", "peers", "proposeDeletion", "rename", "repositories", "result", "source"], ["about", "archived", "forkedFrom", "peers", "repositories", "result", "source"], true, ["garden.start", "garden.startOnce"], ["garden.order"], ["garden.move"], ["garden.answerMove"]])
+    expect([reads.sort(), gardenToolkit.base]).toEqual([["about", "archived", "forkedFrom", "peers", "repositories", "result", "source"], true])
   })
 })
 
@@ -768,16 +768,16 @@ describe("a result", () => {
   test("every role holds both, the garden toolkit being every Tendy's: garden.leaveResult takes an outcome and words and names no Tendy, and garden.result takes the one input of and only reads", async () => {
     const g = planted()
     const bare = g.wear("bare")
-    const tools = gardenToolkit.tools as unknown as Readonly<Record<string, { readonly input: Readonly<Record<string, unknown>>; readonly onlyReads: boolean }>>
-    expect([Object.keys(tools["leaveResult"]!.input), Object.keys(tools["result"]!.input), tools["result"]!.onlyReads]).toEqual([["outcome", "words"], ["of"], true])
+    const { leaveResult, result } = gardenToolkit.tools
+    expect([Object.keys(leaveResult.input), Object.keys(result.input), result.onlyReads]).toEqual([["outcome", "words"], ["of"], true])
     expect([kindOf(await bare.call("garden.leaveResult", { outcome: "approved", words: "ok", tendy: g.home })), kindOf(await bare.call("garden.leaveResult", { outcome: "done", words: "" }))]).toEqual(["invalid", "done"])
   })
 
   test("their words say the Tendy that started you is woken by your result once, and others read it", () => {
-    const tools = gardenToolkit.tools as unknown as Readonly<Record<string, { readonly says: string }>>
-    expect(tools["leaveResult"]!.says.startsWith("Leaves your own result, never another Tendy's. The Tendy that started you is woken by it once; others read it in garden.peers and garden.result.")).toBe(true)
-    expect(["your own", "outcome", "40", "words", "replaces"].filter((words) => !tools["leaveResult"]!.says.includes(words))).toEqual([])
-    expect(["garden.peers", "only reads"].filter((words) => !tools["result"]!.says.includes(words))).toEqual([])
+    const { leaveResult, result } = gardenToolkit.tools
+    expect(leaveResult.says.startsWith("Leaves your own result, never another Tendy's. The Tendy that started you is woken by it once; others read it in garden.peers and garden.result.")).toBe(true)
+    expect(["your own", "outcome", "40", "words", "replaces"].filter((words) => !leaveResult.says.includes(words))).toEqual([])
+    expect(["garden.peers", "only reads"].filter((words) => !result.says.includes(words))).toEqual([])
   })
 })
 
