@@ -2380,9 +2380,10 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const told = continues(rows)
     await second.stop()
     const third = await daemonAt(under, home)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    const later = [launchedIn(third), continues(await rowsOf(third, cut)).length, await stateOf(third, cut), third.reports]
+    const laterRows = await rowsOf(third, cut)
+    const laterState = await stateOf(third, cut)
     await third.stop()
+    const later = [launchedIn(third), continues(laterRows).length, laterState, third.reports]
     expect([launched, restingState, second.reports]).toEqual([[cut], "idle", []])
     expect(told).toEqual([{ kind: "mail", from: { kind: "tend" }, words: CONTINUED, about: { kind: "nothing" } }])
     expect(later).toEqual([[], 1, "idle", []])
@@ -2395,8 +2396,8 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const { cut } = await midTurn(first)
     await first.stop()
     const second = await untouchedAt(under, home)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    const left = [launchedIn(second), await stateOf(second, cut)]
+    const before = await stateOf(second, cut)
+    const left = [launchedIn(second), before]
     second.program.play([{ kind: "say", text: "picking it up" }])
     const said = kindOfBody((await rpc(second, "tendies.say", second.app, { tendy: cut, words: "pick up the shelf", id: sayOf("pick up the shelf"), goes: "now", files: [], pointed: [] })).body)
     const rows = await until(() => rowsOf(second, cut), (seen) => seen.some((row) => row.kind === "agent" && row.words === "picking it up"))

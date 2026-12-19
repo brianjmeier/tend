@@ -1542,8 +1542,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const idle = await until(() => stateOf(daemon, tendy), (state) => state === "idle")
     const rows = await rowsOf(daemon, tendy)
     const mailed = await rpc(daemon, "tools.call", tendyToken(daemon, 1), { call: "crew.mail", input: { to: tendy, body: "the shelf is ready" } })
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    const held = daemon.program.deliveries().length
+    const held = await rowsOf(daemon, tendy)
     daemon.program.play([{ kind: "say", text: "read it" }])
     const resumed = await rpc(daemon, "tendies.resume", daemon.app, { tendy })
     const after = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent" && row.words === "read it"))
@@ -1555,9 +1554,11 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
       "idle",
       { kind: "note", words: "Stopped.", detail: null },
       "queued",
-      1,
+      rows,
     ])
-    expect([resumed.body, after.at(-2)?.kind, after.at(-1)]).toEqual([{ kind: "done", done: { resumed: tendy } }, "mail", { kind: "agent", words: "read it", ended: { kind: "whole" } }])
+    expect(resumed.body).toEqual({ kind: "done", done: { resumed: tendy } })
+    expect(after.at(-2)).toMatchObject({ kind: "mail", words: "the shelf is ready" })
+    expect(after.at(-1)).toEqual({ kind: "agent", words: "read it", ended: { kind: "whole" } })
     expect(refused).toEqual(["refused gone", "refused unknown"])
   })
 

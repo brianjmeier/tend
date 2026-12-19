@@ -1464,9 +1464,10 @@ describe("the update hold on the real daemon", () => {
     const fenced = [await sayTo(daemon, tendy, "one more shelf"), whyOfBody((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })).body)]
     hold.close()
     const after = await until(() => sayTo(daemon, tendy, "after the hold"), (said) => said === "done")
-    const swapped = await Promise.race([daemon.swapped.then(() => "stopping"), Bun.sleep(50).then(() => "standing")])
+    let swapped = false
+    void daemon.swapped.then(() => { swapped = true })
     await daemon.stop()
-    expect([hold.status, first, /^ready \S+$/.test(ready), fenced, after, swapped]).toEqual([200, "waiting 1 0 none", true, [`refused invalid: ${FENCED}`, FENCED], "done", "standing"])
+    expect([hold.status, first, /^ready \S+$/.test(ready), fenced, after, swapped]).toEqual([200, "waiting 1 0 none", true, [`refused invalid: ${FENCED}`, FENCED], "done", false])
   })
 
   test("a forced hold committed and closed stops the daemon, and the next start revives the turn it cut; only the app commits", async () => {
