@@ -22,6 +22,11 @@ describe("the phone shell for trying the page in a browser", () => {
     expect([await surfaceFor("?phone&nearby=none").nearby(), await surfaceFor("?phone&nearby=denied").nearby()]).toEqual([{ kind: "searching", computers: [] }, { kind: "denied" }])
   })
 
+  test("finds the computer a real pairing link names, so a running daemon can be paired with from the list", async () => {
+    const link = "tend://pair?relay=http%3A%2F%2F127.0.0.1%3A8787&route=abcdefghijklmnopqrstuvwxyz&code=ABCD2345&seal=abcdefghijklmnopqrstuvwxyz234567"
+    expect(await surfaceFor(`?phone&near=${encodeURIComponent(link)}`).nearby()).toEqual({ kind: "searching", computers: [{ name: "This computer", relay: "http://127.0.0.1:8787", route: "abcdefghijklmnopqrstuvwxyz", seal: "abcdefghijklmnopqrstuvwxyz234567", code: true }] })
+  })
+
   test("stops the search like a phone does", async () => {
     expect(await surfaceFor("?phone").ask({ kind: "stopNearby" })).toEqual({ kind: "done" })
   })

@@ -29,6 +29,7 @@ import { fakeScroll } from "../../test-support/scroll"
 import { memoryNotes } from "../../test-support/starts"
 import { fakeVisibility } from "../../test-support/visibility"
 import type { Shell } from "../shell-bridge"
+import { NO_CAMERA } from "./camera"
 import { PhoneApp, type Links } from "./phone-app"
 import { openedOf, shellSurface, TICKET_LETTERS, type Piece, type Surface, type SurfaceAsk, type SurfaceRead } from "./surface"
 
@@ -103,6 +104,7 @@ const linksOver = (surface: Surface): FakeLinks => {
     },
     front: () => shown.forEach((again) => again()),
     surface,
+    camera: NO_CAMERA,
   }
 }
 
@@ -309,7 +311,7 @@ describe("an alert the phone was opened by", () => {
     const surface = fakeSurface({ pin: { id: MOSS, name: "Moss" }, open: "tend://pinned" })
     drawn(fake, memoryKeep(), linksOver(surface))
     await waitFor(() => expect(surface.asks).toEqual([{ kind: "clear" }]))
-    expect(body().getByRole("heading", { level: 1 }).textContent).toBe("Pair this phone with Tend")
+    expect(body().getByRole("heading", { level: 1 }).textContent).toBe("Let's find your computer.")
   })
 })
 
@@ -409,6 +411,7 @@ describe("coming back to the garden after an ask arrived away", () => {
     const alerts: Alerts = {
       kind: "main",
       notifier: QUIET_NOTIFIER,
+      pairing: QUIET_NOTIFIER,
       focus: {
         focused: () => focused,
         onFocus: (listener) => {
