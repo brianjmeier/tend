@@ -1,17 +1,94 @@
 import { expect, test } from "bun:test"
 
 import type { RelayState } from "../../client/src/relay"
-import { deviceNameOf, phoneWordsFor, REPLACES, type Held } from "./phone-line"
+import { deviceNameOf, phoneWordsFor, phraseText, REPLACES, type Held, type PairingEnded, type Route } from "./phone-line"
 
 const PHONE = phoneWordsFor("phone")
-const { unconfirmed: UNCONFIRMED, line: lineShown, offer: offerShown, outdated: outdatedWords, pairing: pairingShown, steps: PAIRING_STEPS } = PHONE
+const { unconfirmed: UNCONFIRMED, line: lineShown, offer: offerShown, outdated: outdatedWords, pairing: pairingShown, find: FIND } = PHONE
 
 const RELAY = "https://relay.example:8443"
 
 const AT = 1_000_000
 
-test("the pairing screen says what to do on the computer and with the camera, step by step", () => {
-  expect(PAIRING_STEPS).toEqual(["On the computer, open Settings, then Phone, find the computer's name, and make a new pairing code.", "Point this phone's camera at the code the computer shows, and open the link it finds."])
+test("the pairing card says in Tendy's words what it is doing, what it found and what to do next", () => {
+  expect([FIND.looking, FIND.lookingHere, FIND.sameWifi, FIND.found, FIND.onThisWifi, FIND.notYours, FIND.none, FIND.joinOrScan, FIND.number, phraseText(FIND.pressPair("Studio desk")), FIND.itMatches, phraseText(FIND.waitingForPair("Studio desk")), phraseText(FIND.reaching("Studio desk")), FIND.scan, FIND.scanned, FIND.code, FIND.wrongCode, phraseText(FIND.paired("Studio desk")), FIND.opening, FIND.foundCode(["Studio desk"]), FIND.foundCode(["Studio desk", "Kitchen laptop"]), FIND.codeLetter(3)]).toEqual([
+    "Let's find your computer.",
+    "Looking on this Wi-Fi…",
+    "Open Tend on the computer, on the same Wi-Fi.",
+    "I found these computers.",
+    "Tend · on this Wi-Fi",
+    "Not yours? Scan or type the code from it.",
+    "I can't find your computer on this Wi-Fi.",
+    "Join the computer's Wi-Fi, or scan the code: scanning works from any network.",
+    "Does your computer show this number?",
+    "If it does, press Pair on Studio desk and Yes here.",
+    "Yes",
+    "Waiting for Pair on Studio desk…",
+    "Asking Studio desk…",
+    "Point me at the code on the computer.",
+    "Found it!",
+    "What's the code on the computer?",
+    "Hmm, that's not the code the computer shows.",
+    "Paired! This phone reaches Studio desk.",
+    "Opening Home…",
+    "Found Studio desk",
+    "Found Studio desk and Kitchen laptop",
+    "Letter 3 of 8",
+  ])
+})
+
+test("a computer's name is its own piece of each sentence that names it, so it is never broken across lines, and the presses it names stand out", () => {
+  expect([FIND.pressPair("Sam's MacBook Pro"), FIND.paired("Studio desk")]).toEqual([
+    [
+      { kind: "words", text: "If it does, press " },
+      { kind: "press", text: "Pair" },
+      { kind: "words", text: " on " },
+      { kind: "name", text: "Sam's MacBook Pro" },
+      { kind: "words", text: " and " },
+      { kind: "press", text: "Yes" },
+      { kind: "words", text: " here." },
+    ],
+    [
+      { kind: "words", text: "Paired! This phone reaches " },
+      { kind: "name", text: "Studio desk" },
+      { kind: "words", text: "." },
+    ],
+  ])
+})
+
+test("a phone kept off the local network, or refused the camera, is told so plainly and offered another way", () => {
+  expect([FIND.denied, FIND.deniedHow, FIND.cameraRefused, FIND.cameraMissing, FIND.noCode]).toEqual([
+    "I'm not allowed to look on this Wi-Fi.",
+    "Scan the code or type it instead. To let me look, allow Tend on the local network in this phone's Settings.",
+    "Tend may not use this phone's camera. Type the code instead, or allow the camera for Tend in this phone's Settings.",
+    "This phone's camera cannot be used here. Type the code instead.",
+    "No computer on this Wi-Fi is showing a code. Make one on the computer in Settings, then Phone, or scan it instead.",
+  ])
+})
+
+test("a pairing asked from the list, a scan or a typed code ends with a way back on that same route, never a link to open", () => {
+  const words = (ended: PairingEnded, route: Route): string => pairingShown({ kind: "ended", ended, route }).words
+  expect([
+    words({ kind: "denied", why: "the computer turned this phone away" }, "list"),
+    words({ kind: "denied", why: "the computer is answering another phone" }, "list"),
+    words({ kind: "denied", why: "phones asked this computer to pair 5 times in 10 minutes, so it hears the next ask once those minutes pass" }, "list"),
+    words({ kind: "down", down: { kind: "refused", refusal: "unproved" } }, "list"),
+    words({ kind: "down", down: { kind: "no-relay" } }, "list"),
+    words({ kind: "down", down: { kind: "no-relay" } }, "scan"),
+    words({ kind: "denied", why: "this pairing code no longer works" }, "scan"),
+    words({ kind: "down", down: { kind: "away" } }, "code"),
+    words({ kind: "spoiled" }, "link"),
+  ]).toEqual([
+    "The computer turned this phone away. Pick your computer to ask again.",
+    "The computer is answering another phone. Pick your computer to ask again.",
+    "Phones asked this computer to pair 5 times in 10 minutes, so it hears the next ask once those minutes pass. Pick your computer to ask again.",
+    "The computer did not let this phone in in time. Pick your computer to ask again.",
+    "This phone cannot reach the relay. Check this phone is online, then pick your computer again.",
+    "This phone cannot reach the relay. Check this phone is online, then scan the code again.",
+    "The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and scan it.",
+    "The relay answers, but the computer is not on it. Check Tend is running on the computer with the phone turned on, then type the code again.",
+    "The pairing this phone kept could not be read, so pair this phone again. This phone stays listed on the computer until you remove it there.",
+  ])
 })
 
 test("while pairing, each step is said; each way it can end is said with what to do next", () => {
@@ -20,16 +97,16 @@ test("while pairing, each step is said; each way it can end is said with what to
     pairingShown({ kind: "working", step: "dialling", relay: RELAY }),
     pairingShown({ kind: "working", step: "sealing", relay: RELAY }),
     pairingShown({ kind: "working", step: "proving", relay: RELAY }),
-    pairingShown({ kind: "ended", ended: { kind: "not-a-link" } }),
-    pairingShown({ kind: "ended", ended: { kind: "too-long" } }),
-    pairingShown({ kind: "ended", ended: { kind: "name", why: "a phone's name holds no control characters" } }),
-    pairingShown({ kind: "ended", ended: { kind: "denied", why: "this pairing code no longer works" } }),
-    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "no-relay" } } }),
-    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "away" } } }),
-    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "refused", refusal: "unproved" } } }),
-    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "dropped" } } }),
-    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "unpaired", why: "this pairing was revoked" } } }),
-    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "outdated", met } } }),
+    pairingShown({ kind: "ended", ended: { kind: "not-a-link" }, route: "link" }),
+    pairingShown({ kind: "ended", ended: { kind: "too-long" }, route: "link" }),
+    pairingShown({ kind: "ended", ended: { kind: "name", why: "a phone's name holds no control characters" }, route: "link" }),
+    pairingShown({ kind: "ended", ended: { kind: "denied", why: "this pairing code no longer works" }, route: "link" }),
+    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "no-relay" } }, route: "link" }),
+    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "away" } }, route: "link" }),
+    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "refused", refusal: "unproved" } }, route: "link" }),
+    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "dropped" } }, route: "link" }),
+    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "unpaired", why: "this pairing was revoked" } }, route: "link" }),
+    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "outdated", met } }, route: "link" }),
   ]).toEqual([
     { tone: "working", words: "Reaching the relay at relay.example:8443." },
     { tone: "working", words: "Opening a sealed line to the computer through relay.example:8443." },
@@ -131,8 +208,8 @@ test("a pairing link that arrives over a kept pairing shows its code, names both
     offerShown({ kind: "offered", link: LINK }, kept),
     offerShown({ kind: "offered", link: linkThrough(kept.relay) }, kept),
     offerShown({ kind: "working", step: "sealing", relay: RELAY }, kept),
-    offerShown({ kind: "ended", ended: { kind: "too-long" } }, kept),
-    offerShown({ kind: "ended", ended: { kind: "denied", why: "this pairing code no longer works" } }, kept),
+    offerShown({ kind: "ended", ended: { kind: "too-long" }, route: "link" }, kept),
+    offerShown({ kind: "ended", ended: { kind: "denied", why: "this pairing code no longer works" }, route: "link" }, kept),
   ]).toEqual([
     { title: "A pairing link arrived", code: CODE, words: `It would pair this phone with the computer that shows this code, through relay.example:8443 instead of relay.tend.dev. The pairing it has now is then removed from its computer. If the computer is not showing this code, close this.`, tone: "working", presses: ["replace", "keep"] },
     { title: "A pairing link arrived", code: CODE, words: `It would pair this phone again, with the computer that shows this code, through relay.tend.dev. ${REPLACES} If the computer is not showing this code, close this.`, tone: "working", presses: ["replace", "keep"] },
@@ -153,7 +230,7 @@ test("a pairing kept in place of another, when the computer it was paired with b
 })
 
 test("a pairing link that arrives while another pairing is on its way shows its code, names both relays and pairs with it only on a press", () => {
-  expect([offerShown({ kind: "offered", link: LINK }, { kind: "pairing", relay: "https://relay.tend.dev" }), offerShown({ kind: "ended", ended: { kind: "not-a-link" } }, { kind: "pairing", relay: "https://relay.tend.dev" })]).toEqual([
+  expect([offerShown({ kind: "offered", link: LINK }, { kind: "pairing", relay: "https://relay.tend.dev" }), offerShown({ kind: "ended", ended: { kind: "not-a-link" }, route: "link" }, { kind: "pairing", relay: "https://relay.tend.dev" })]).toEqual([
     { title: "A pairing link arrived", code: CODE, words: "It would pair this phone with the computer that shows this code, through relay.example:8443 instead of relay.tend.dev. If the computer is not showing this code, close this.", tone: "working", presses: ["replace", "close"] },
     { title: "That link was not used", code: null, words: "That is not a pairing link. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone.", tone: "refused", presses: ["close"] },
   ])
@@ -163,24 +240,24 @@ test("one word names the device in every sentence about it: an iPad and a tablet
   const IPAD = phoneWordsFor("iPad")
   expect([
     IPAD.title,
-    IPAD.heading,
-    IPAD.steps,
+    phraseText(IPAD.find.paired("Studio desk")),
+    IPAD.find.cameraRefused,
     IPAD.staysListed,
     IPAD.unconfirmed,
     IPAD.leaving,
     IPAD.offer({ kind: "offered", link: LINK }, { kind: "none" }).words,
     IPAD.line({ kind: "unpaired", why: "this pairing was revoked or never made" }, AT),
-    phoneWordsFor("tablet").heading,
+    phraseText(phoneWordsFor("tablet").find.paired("Studio desk")),
   ]).toEqual([
     "This iPad",
-    "Pair this iPad with Tend",
-    ["On the computer, open Settings, then Phone, find the computer's name, and make a new pairing code.", "Point this iPad's camera at the code the computer shows, and open the link it finds."],
+    "Paired! This iPad reaches Studio desk.",
+    "Tend may not use this iPad's camera. Type the code instead, or allow the camera for Tend in this iPad's Settings.",
     "This iPad stays listed on the computer until you remove it there.",
     "This iPad forgot its pairing. The computer did not confirm, so it may still list this iPad: revoke it there if it does.",
     "Asking the computer to remove this iPad from its list.",
     "It pairs this iPad with the computer that shows this code, through relay.example:8443. If the computer is not showing this code, close this.",
     { title: "This iPad is not paired any more", words: "The computer refused this iPad: this pairing was revoked or never made.", doing: null, press: "pair" },
-    "Pair this tablet with Tend",
+    "Paired! This tablet reaches Studio desk.",
   ])
   expect([IPAD.tooBig, IPAD.homeElsewhere.words, IPAD.appearance, PHONE.appearance]).toEqual([
     "this iPad sends at most 7 MB to the computer at once",

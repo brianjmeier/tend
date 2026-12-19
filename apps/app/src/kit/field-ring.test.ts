@@ -137,6 +137,7 @@ test("every field that turns its own outline off sits in a box that draws the ki
       "kit/palette.tsx",
       "kit/route-picker.tsx",
       "kit/search-box.tsx",
+      "phone/pairing-screen.tsx",
       "settings/item-entry.tsx",
       "spawn/spawn.tsx",
       "transcript/diff.tsx",

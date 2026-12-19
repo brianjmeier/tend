@@ -1,7 +1,8 @@
 import type { Paired, PairStep } from "../../client/src/pairing"
 import type { RelayState } from "../../client/src/relay"
 import type { Differs, Down, Refusal } from "../../client/src/sealed"
-import { LINE_REQUEST_BYTES_BOUND, type PairingLink } from "../../protocol/src/phone"
+import { LINE_REQUEST_BYTES_BOUND, PAIRING_CODE_LETTERS, type PairingLink } from "../../protocol/src/phone"
+export { NOT_THE_CODE } from "../../protocol/src/phone"
 import type { HomeElsewhere } from "./set-up"
 
 export type Device = "phone" | "iPad" | "tablet"
@@ -12,7 +13,9 @@ export type PairingTone = "working" | "said" | "refused"
 
 export type PairingEnded = Exclude<Paired, { readonly kind: "paired" }> | { readonly kind: "spoiled" } | { readonly kind: "unkept"; readonly why: string }
 
-export type Progress = { readonly kind: "working"; readonly step: PairStep; readonly relay: string } | { readonly kind: "ended"; readonly ended: PairingEnded }
+export type Route = "link" | "list" | "scan" | "code"
+
+export type Progress = { readonly kind: "working"; readonly step: PairStep; readonly relay: string } | { readonly kind: "ended"; readonly ended: PairingEnded; readonly route: Route }
 
 export type Unconfirmed = { readonly kind: "unconfirmed" }
 
@@ -20,7 +23,19 @@ export type Pairing = Progress | Unconfirmed
 
 export type PairingShown = { readonly tone: PairingTone; readonly words: string }
 
-const hostOf = (relay: string): string => (URL.canParse(relay) ? new URL(relay).host : relay)
+export type Piece = { readonly kind: "words" | "name" | "press"; readonly text: string }
+
+export type Phrase = readonly Piece[]
+
+const said = (text: string): Piece => ({ kind: "words", text })
+
+const named = (text: string): Piece => ({ kind: "name", text })
+
+const pressed = (text: string): Piece => ({ kind: "press", text })
+
+export const phraseText = (phrase: Phrase): string => phrase.map((piece) => piece.text).join("")
+
+export const hostOf = (relay: string): string => (URL.canParse(relay) ? new URL(relay).host : relay)
 
 const STEP_WORDS: Readonly<Record<PairStep, (host: string) => string>> = {
   dialling: (host) => `Reaching the relay at ${host}.`,
@@ -30,11 +45,13 @@ const STEP_WORDS: Readonly<Record<PairStep, (host: string) => string>> = {
 
 const sentence = (words: string): string => (/[.!?]$/.test(words) ? words : `${words}.`)
 
-const AGAIN = "then open the link again."
-
 const THE_PHONE_ON_THE_COMPUTER = "On the computer, open Settings, then Phone, find the computer's name"
 
 const NEW_CODE = `${THE_PHONE_ON_THE_COMPUTER}, and make a new pairing code.`
+
+const FIRST_LETTER = /^./u
+
+const ownSentence = (words: string): string => sentence(words.replace(FIRST_LETTER, (letter) => letter.toUpperCase()))
 
 export const REPLACES = "The pairing it has now is then removed from its computer."
 
@@ -66,10 +83,45 @@ const secondsWords = (left: number): string => {
 
 type Waiting = Extract<RelayState, { readonly kind: "waiting" }>
 
+export type FindWords = {
+  readonly looking: string
+  readonly lookingHere: string
+  readonly sameWifi: string
+  readonly found: string
+  readonly onThisWifi: string
+  readonly notYours: string
+  readonly none: string
+  readonly joinOrScan: string
+  readonly denied: string
+  readonly deniedHow: string
+  readonly reaching: (computer: string) => Phrase
+  readonly number: string
+  readonly pressPair: (computer: string) => Phrase
+  readonly itMatches: string
+  readonly waitingForPair: (computer: string) => Phrase
+  readonly scan: string
+  readonly scanned: string
+  readonly pairing: string
+  readonly cameraRefused: string
+  readonly cameraMissing: string
+  readonly code: string
+  readonly codeLetter: (at: number) => string
+  readonly foundCode: (computers: readonly string[]) => string
+  readonly wrongCode: string
+  readonly noCode: string
+  readonly paired: (computer: string) => Phrase
+  readonly opening: string
+  readonly scanShort: string
+  readonly scanTheCode: string
+  readonly scanInstead: string
+  readonly typeACode: string
+  readonly cancel: string
+  readonly close: string
+}
+
 export type PhoneWords = {
   readonly title: string
-  readonly heading: string
-  readonly steps: readonly string[]
+  readonly find: FindWords
   readonly staysListed: string
   readonly unconfirmed: string
   readonly leaving: string
@@ -87,6 +139,12 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
   const it = `this ${device}`
   const It = `This ${device}`
   const NEW_LINK = `${THE_PHONE_ON_THE_COMPUTER}, make a new pairing code, and open its link on ${it}.`
+  const TAILS: Readonly<Record<Route, { readonly again: string; readonly anew: string; readonly denied: string }>> = {
+    link: { again: "then open the link again.", anew: NEW_LINK, denied: NEW_CODE },
+    list: { again: "then pick your computer again.", anew: "Pick your computer to ask again.", denied: "Pick your computer to ask again." },
+    scan: { again: "then scan the code again.", anew: `${THE_PHONE_ON_THE_COMPUTER}, make a new pairing code, and scan it.`, denied: `${THE_PHONE_ON_THE_COMPUTER}, make a new pairing code, and scan it.` },
+    code: { again: "then type the code again.", anew: `${THE_PHONE_ON_THE_COMPUTER}, make a new pairing code, and type it.`, denied: `${THE_PHONE_ON_THE_COMPUTER}, make a new pairing code, and type it.` },
+  }
   const STAYS_LISTED = `${It} stays listed on the computer until you remove it there.`
   const MAY_LIST = `did not confirm, so it may still list ${it}: revoke it there if it does.`
   const UNREACHED = `${It} cannot reach the relay.`
@@ -105,23 +163,27 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     return `${It}'s app (${met.ours}) and Tend on the computer (${met.theirs}) speak different wires: install both from the same Tend.`
   }
 
-  const downWords = (down: Down): string => {
-    if (down.kind === "no-relay") return `${UNREACHED} Check ${it} is online, ${AGAIN}`
-    if (down.kind === "away") return `The relay answers, but the computer is not on it. Check Tend is running on the computer with the phone turned on, ${AGAIN}`
+  const downWords = (down: Down, route: Route): string => {
+    const { again, anew } = TAILS[route]
+    if (down.kind === "no-relay") return `${UNREACHED} Check ${it} is online, ${again}`
+    if (down.kind === "away") return `The relay answers, but the computer is not on it. Check Tend is running on the computer with the phone turned on, ${again}`
     if (down.kind === "outdated") return outdated(down.met)
-    if (down.kind === "unpaired") return `${sentence(`The computer refused ${it}: ${down.why}`)} ${NEW_LINK}`
+    if (down.kind === "unpaired") return `${sentence(`The computer refused ${it}: ${down.why}`)} ${anew}`
     const why = down.kind === "refused" ? REFUSAL_WORDS[down.refusal] : "The line to the computer closed before pairing."
-    return `${why} ${NEW_LINK}`
+    return `${why} ${anew}`
   }
 
-  const endedWords = (ended: PairingEnded): string => {
-    if (ended.kind === "spoiled") return `The pairing ${it} kept could not be read. ${NEW_LINK} ${STAYS_LISTED}`
-    if (ended.kind === "unkept") return `${sentence(`${It} could not keep the pairing: ${ended.why}`)} ${NEW_LINK} ${STAYS_LISTED}`
-    if (ended.kind === "not-a-link") return `That is not a pairing link. ${NEW_LINK}`
-    if (ended.kind === "too-long") return `That link is too long to be a pairing link. ${NEW_LINK}`
+  const deniedWords = (why: string, route: Route): string => (route === "list" ? ownSentence(why) : sentence(`The computer refused the pairing: ${why}`))
+
+  const endedWords = (ended: PairingEnded, route: Route): string => {
+    const { anew, denied } = TAILS[route]
+    if (ended.kind === "spoiled") return `The pairing ${it} kept could not be read, so pair ${it} again. ${STAYS_LISTED}`
+    if (ended.kind === "unkept") return `${sentence(`${It} could not keep the pairing: ${ended.why}`)} ${anew} ${STAYS_LISTED}`
+    if (ended.kind === "not-a-link") return `That is not a pairing link. ${anew}`
+    if (ended.kind === "too-long") return `That link is too long to be a pairing link. ${anew}`
     if (ended.kind === "name") return sentence(`${It}'s name was refused: ${ended.why}`)
-    if (ended.kind === "denied") return `${sentence(`The computer refused the pairing: ${ended.why}`)} ${NEW_CODE}`
-    return downWords(ended.down)
+    if (ended.kind === "denied") return `${deniedWords(ended.why, route)} ${denied}`
+    return downWords(ended.down, route)
   }
 
   const unconfirmed = `${It} forgot its pairing. The computer ${MAY_LIST}`
@@ -129,7 +191,7 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
   const pairing = (shown: Pairing): PairingShown => {
     if (shown.kind === "working") return { tone: "working", words: STEP_WORDS[shown.step](hostOf(shown.relay)) }
     if (shown.kind === "unconfirmed") return { tone: "said", words: unconfirmed }
-    return { tone: "refused", words: endedWords(shown.ended) }
+    return { tone: "refused", words: endedWords(shown.ended, shown.route) }
   }
 
   const offeredWords = (relay: string, held: Held): string => {
@@ -166,10 +228,47 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     return { title: "Reaching the computer again", words: "The line to the computer is being opened again.", doing: `Try ${state.attempt}.`, press: null }
   }
 
+  const itMatches = "Yes"
+
+  const find: FindWords = {
+    looking: "Let's find your computer.",
+    lookingHere: "Looking on this Wi-Fi…",
+    sameWifi: "Open Tend on the computer, on the same Wi-Fi.",
+    found: "I found these computers.",
+    onThisWifi: "Tend · on this Wi-Fi",
+    notYours: "Not yours? Scan or type the code from it.",
+    none: "I can't find your computer on this Wi-Fi.",
+    joinOrScan: "Join the computer's Wi-Fi, or scan the code: scanning works from any network.",
+    denied: "I'm not allowed to look on this Wi-Fi.",
+    deniedHow: `Scan the code or type it instead. To let me look, allow Tend on the local network in ${it}'s Settings.`,
+    reaching: (computer) => [said("Asking "), named(computer), said("…")],
+    number: "Does your computer show this number?",
+    pressPair: (computer) => [said("If it does, press "), pressed("Pair"), said(" on "), named(computer), said(" and "), pressed(itMatches), said(" here.")],
+    itMatches,
+    waitingForPair: (computer) => [said("Waiting for Pair on "), named(computer), said("…")],
+    scan: "Point me at the code on the computer.",
+    scanned: "Found it!",
+    pairing: "Pairing…",
+    cameraRefused: `Tend may not use ${it}'s camera. Type the code instead, or allow the camera for Tend in ${it}'s Settings.`,
+    cameraMissing: `${It}'s camera cannot be used here. Type the code instead.`,
+    code: "What's the code on the computer?",
+    codeLetter: (at) => `Letter ${at} of ${PAIRING_CODE_LETTERS}`,
+    foundCode: (computers) => `Found ${new Intl.ListFormat("en", { type: "conjunction" }).format(computers)}`,
+    wrongCode: "Hmm, that's not the code the computer shows.",
+    noCode: "No computer on this Wi-Fi is showing a code. Make one on the computer in Settings, then Phone, or scan it instead.",
+    paired: (computer) => [said(`Paired! ${It} reaches `), named(computer), said(".")],
+    opening: "Opening Home…",
+    scanShort: "Scan",
+    scanTheCode: "Scan the code",
+    scanInstead: "Scan instead",
+    typeACode: "Type a code",
+    cancel: "Cancel",
+    close: "Close",
+  }
+
   return {
     title: It,
-    heading: `Pair ${it} with Tend`,
-    steps: [NEW_CODE, `Point ${it}'s camera at the code the computer shows, and open the link it finds.`],
+    find,
     staysListed: STAYS_LISTED,
     unconfirmed,
     leaving: `Asking the computer to remove ${it} from its list.`,

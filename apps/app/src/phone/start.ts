@@ -3,6 +3,7 @@ import { WINDOW_REACH, type GardenReach } from "../kit/offered"
 import type { Links } from "./phone-app"
 import { overlaidIn } from "../overlay/tray"
 import { shellSurface } from "./surface"
+import { pageCamera } from "./camera"
 
 export const PHONE_SHELL = "phone"
 
@@ -22,7 +23,7 @@ export const startOf = async (shell: Shell | null, shown: Links["shown"]): Promi
       (opened) => linkOf(opened),
       () => null,
     )
-  return { kind: "phone", links: { take, shown, surface: shellSurface(shell) } }
+  return { kind: "phone", links: { take, shown, surface: shellSurface(shell), camera: pageCamera(globalThis) } }
 }
 
 type ShownEvent = "focus" | "pageshow"
