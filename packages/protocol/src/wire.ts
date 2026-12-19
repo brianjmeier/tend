@@ -44,7 +44,7 @@ import sealCases from "./seal-framing-cases.json"
 import { NAMED, type Shaped, type CodecShape } from "./decode"
 import { MARK_LETTERS, markOf } from "./marked"
 import { HEALTH_PATH, newerVersion, versionOfBuild, type BuildId } from "./health"
-import { askMessage, confirmMessage, LINE_ID_LIMIT, LINE_PATH_BOUND, LINE_PIECE_BYTES, LINE_REQUEST_BYTES_BOUND, PAIRING_LABELS, pairMessage, PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_STREAMS, PHONE_UNPAIRED, proveMessage } from "./phone"
+import { askMessage, confirmMessage, LINE_ID_LIMIT, LINE_PATH_BOUND, LINE_PIECE_BYTES, LINE_REQUEST_BYTES_BOUND, NOT_THE_CODE, PAIRING_LABELS, pairMessage, PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_STREAMS, PHONE_UNPAIRED, proveMessage } from "./phone"
 import { SEAL_FRAME_BOUND, SEAL_VERSION } from "./seal"
 
 export type WireCall = { readonly input: unknown; readonly answer: unknown }
@@ -151,7 +151,7 @@ export const THIS_WIRE: WireParts = {
       decoded(confirmMessage("fingerprint", "session", "challenge", "confirm")),
     ],
     derived: PAIRING_LABELS,
-    said: [PHONE_UNPAIRED, PHONE_REVOKED, PHONE_NOT_PAIRED],
+    said: [PHONE_UNPAIRED, PHONE_REVOKED, PHONE_NOT_PAIRED, NOT_THE_CODE],
     bounds: [SEAL_VERSION, SEAL_FRAME_BOUND, LINE_PIECE_BYTES, LINE_REQUEST_BYTES_BOUND, LINE_ID_LIMIT, LINE_PATH_BOUND],
   },
 }

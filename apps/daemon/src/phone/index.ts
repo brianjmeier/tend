@@ -11,6 +11,7 @@ import { providers } from "./providers"
 import type { Report } from "../scope/task"
 import type { Read } from "../serve/index"
 import { serially } from "../scope/serial"
+import { announcer, type AnnounceState } from "./announce"
 import { devices as openDevices, NOT_ASKING, type Devices } from "./devices"
 import { sealedDoor, type DoorDevices } from "./door"
 import { relayLink, type LinkState, type RelayLink } from "./link"
@@ -51,7 +52,7 @@ export type Phone = {
   decline(ask: string): Promise<Answer>
   rekey(): Promise<Answer>
   retry(): void
-  stop(): void
+  stop(): Promise<void>
 }
 
 export type PhoneOptions = {
@@ -113,6 +114,8 @@ const lineOf = (state: PhoneState): PhoneLine => {
 
 const shownDevice = (device: PhoneDevice): PhoneDevice => ({ id: device.id, name: device.name, paired: device.paired, seen: device.seen })
 
+const ANNOUNCING = "announcing this computer on the Wi-Fi"
+
 const NOT_DIALLING = "the phone is not on with a relay's address: turn it on and give the relay's address first"
 
 type Running = { readonly store: Devices; readonly relay: string; readonly keys: PhoneKeys; readonly route: string; readonly fingerprint: string; readonly link: RelayLink }
@@ -127,6 +130,28 @@ export const phone = (options: PhoneOptions): Phone => {
   const inTurn = serially()
   let kept: Promise<Devices> | null = null
   const lines = new Map<string, Set<() => void>>()
+  const announce = announcer({ world, report: options.report })
+  let codeEnds: unknown = null
+
+  const announcedOf = (): AnnounceState =>
+    running === null ? { kind: "quiet" } : { kind: "shown", relay: running.relay, route: running.route, seal: running.fingerprint, code: running.store.live() !== null }
+
+  const announced = (): Promise<void> => {
+    if (codeEnds !== null) world.clock.clearTimeout(codeEnds)
+    codeEnds = null
+    const live = running?.store.live() ?? null
+    if (live !== null) codeEnds = world.clock.setTimeout(reannounce, Math.max(0, live.ends - world.clock.now()))
+    return announce.show(announcedOf()).catch((error: unknown) => options.report(ANNOUNCING, error))
+  }
+
+  const reannounce = (): void => {
+    announced().catch((error: unknown) => options.report(ANNOUNCING, error))
+  }
+
+  const told = (): void => {
+    options.changed()
+    reannounce()
+  }
 
   const deviceStore = (): Promise<Devices> => {
     kept ??= openDevices(world, options.folder).catch((error: unknown) => {
@@ -189,7 +214,25 @@ export const phone = (options: PhoneOptions): Phone => {
         },
       }
     }
-    const doorDevices: DoorDevices = { subscribe, pair: store.pair, draw: store.draw, ask, known: store.known, holds: store.holds, seen: store.seen, opened, unpair: remove }
+    const pair: Devices["pair"] = async (code, key, name) => {
+      const paired = await store.pair(code, key, name)
+      reannounce()
+      return paired
+    }
+    const draw: Devices["draw"] = () => {
+      const drawn = store.draw()
+      reannounce()
+      if (drawn.kind === "refused") return drawn
+      return {
+        ...drawn,
+        won: async (key, name) => {
+          const paired = await drawn.won(key, name)
+          reannounce()
+          return paired
+        },
+      }
+    }
+    const doorDevices: DoorDevices = { subscribe, pair, draw, ask, known: store.known, holds: store.holds, seen: store.seen, opened, unpair: remove }
     const link = relayLink({
       relay,
       key: keys.signing,
@@ -228,6 +271,7 @@ export const phone = (options: PhoneOptions): Phone => {
     failed = null
     if (relay !== null) await started(relay)
     options.changed()
+    await announced()
   }
 
   const state = (): PhoneState => {
@@ -257,7 +301,7 @@ export const phone = (options: PhoneOptions): Phone => {
       const store = await deviceStore()
       if (running === null) return { kind: "refused", error: "invalid", why: NOT_DIALLING }
       store.start()
-      options.changed()
+      told()
       const pairing = await pairingNow(store)
       return pairing === null ? { kind: "refused", error: "invalid", why: NOT_DIALLING } : { kind: "read", answer: pairing }
     },
@@ -285,6 +329,7 @@ export const phone = (options: PhoneOptions): Phone => {
         failed = null
         if (relay !== null) await dial(relay, keys)
         options.changed()
+        await announced()
         return done("rekeyed", await fingerprintOf(world, keys))
       }),
     retry: () => running?.link.retry(),
@@ -292,6 +337,9 @@ export const phone = (options: PhoneOptions): Phone => {
       turned = { on: false, relay: "", here: false }
       address = ""
       halt()
+      if (codeEnds !== null) world.clock.clearTimeout(codeEnds)
+      codeEnds = null
+      return announce.stop()
     },
   }
 }
