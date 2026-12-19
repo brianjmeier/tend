@@ -35,7 +35,7 @@ export const ANDROID_TARGET = "aarch64"
 
 const ANDROID_APK_RELATIVE = `${ANDROID_GENERATED}/app/build/outputs/apk/universal/debug/app-universal-debug.apk`
 
-const ANDROID_HANDED_ON = [...HANDED_ON, "JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "NDK_HOME", "GRADLE_USER_HOME"] as const
+const ANDROID_HANDED_ON = [...HANDED_ON, "JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "NDK_HOME", "GRADLE_USER_HOME", "TEND_RELEASE_REPOSITORY"] as const
 
 const JAVA_CANDIDATES = [
   "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home",

@@ -1,6 +1,6 @@
 import { useId, useState } from "react"
 
-import type { TendyId } from "../../../../packages/protocol/src/index"
+import { newerVersion, type TendyId } from "../../../../packages/protocol/src/index"
 import { HOME_NAME, homeOf, isListed, shownNameOf, type Data } from "../../../../packages/view/src/index"
 import { DEVICE_SETTING } from "../../../../packages/view/src/palette"
 import type { PhoneWords } from "../../../../packages/view/src/phone-line"
@@ -11,7 +11,8 @@ import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
 import { Switch } from "../kit/switch"
 import { FIELD, ROW } from "../settings/row"
-import { useNative, type NativePhone, type ThisPhone } from "../kit/offered"
+import { releaseName } from "../updates/updates"
+import { useNative, type NativePhone, type ThisPhone, type Versions } from "../kit/offered"
 import { pinnedPalette } from "./native"
 import type { Asked, Pin, PlatformKind, PushState, SurfaceAsk, SurfaceRead } from "./surface"
 
@@ -79,13 +80,28 @@ function TendyPick({ read, onAsk }: { readonly read: SurfaceRead; readonly onAsk
   )
 }
 
-function NativeRows({ native }: { readonly native: Extract<NativePhone, { readonly kind: "native" }> }) {
-  const { read } = native
+type Native = Extract<NativePhone, { readonly kind: "native" }>
+
+const useSurfaceAsk = (native: Native): { readonly ask: (asked: SurfaceAsk) => void; readonly refused: string | null } => {
   const [refused, setRefused] = useState<string | null>(null)
   const ask = (asked: SurfaceAsk): void => {
     setRefused(null)
     void native.ask(asked).then((said: Asked) => setRefused(said.kind === "refused" ? said.why : null))
   }
+  return { ask, refused }
+}
+
+function Refused({ why }: { readonly why: string | null }) {
+  return why === null ? null : (
+    <p role="alert" className="m-0 pt-2 text-ui text-red wrap-anywhere">
+      {why}
+    </p>
+  )
+}
+
+function NativeRows({ native }: { readonly native: Native }) {
+  const { read } = native
+  const { ask, refused } = useSurfaceAsk(native)
   const { words, press } = PUSH_SHOWN[read.push.kind]
   return (
     <>
@@ -111,12 +127,50 @@ function NativeRows({ native }: { readonly native: Extract<NativePhone, { readon
         </div>
         <Switch label={BUBBLE_LABEL[read.platform]} on={read.bubble} onFlip={(on) => ask({ kind: "bubble", on })} />
       </div>
-      {refused === null ? null : (
-        <p role="alert" className="m-0 pt-2 text-ui text-red wrap-anywhere">
-          {refused}
-        </p>
-      )}
+      <Refused why={refused} />
     </>
+  )
+}
+
+export const behindBy = ({ here, computer }: Versions): string | null => (computer !== null && newerVersion(computer, here) ? computer : null)
+
+const downloads = (native: NativePhone): native is Native => native.kind === "native" && native.read.update
+
+function DownloadPress({ native, version }: { readonly native: Native; readonly version: string }) {
+  const { ask, refused } = useSurfaceAsk(native)
+  return (
+    <span className="flex flex-col">
+      <button type="button" className={cx(pressClass("primary"), "self-start")} onClick={() => ask({ kind: "update", version })}>
+        <Icon name="download" size={14} />
+        Download Tend {releaseName(version)}
+      </button>
+      <Refused why={refused} />
+    </span>
+  )
+}
+
+export function Download({ native, version }: { readonly native: NativePhone; readonly version: string | null }) {
+  return version !== null && downloads(native) ? <DownloadPress native={native} version={version} /> : null
+}
+
+const versionWords = (versions: Versions, download: boolean): string => {
+  const here = `Tend ${releaseName(versions.here)}`
+  if (versions.computer === null || versions.computer === versions.here) return here
+  const there = `The computer runs Tend ${releaseName(versions.computer)}`
+  if (behindBy(versions) === null) return `${here}. ${there}.`
+  return `${here}. ${there}: ${download ? "download" : "install"} it here to match.`
+}
+
+function VersionRow({ versions }: { readonly versions: Versions }) {
+  const native = useNative()
+  return (
+    <div data-setting={DEVICE_SETTING.version} className={cx(ROW, "flex-wrap")}>
+      <div className="min-w-0 flex-1">
+        <span className="font-semibold">Version</span>
+        <p className="m-0 text-meta text-muted">{versionWords(versions, downloads(native))}</p>
+      </div>
+      <Download native={native} version={behindBy(versions)} />
+    </div>
   )
 }
 
@@ -161,6 +215,7 @@ export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
         <dd className="m-0 font-mono text-meta text-muted wrap-anywhere">{phone.relay}</dd>
       </dl>
       {native.kind === "native" ? <NativeRows native={native} /> : null}
+      <VersionRow versions={phone.versions} />
       <div className="flex flex-col gap-2 py-4 row-inset">
         <ForgetPairing name={phone.name} words={phone.words} onForget={phone.forget} />
       </div>

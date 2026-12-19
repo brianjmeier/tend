@@ -403,7 +403,7 @@ describe("the Android surface: widget, bubble, share target and push", () => {
     const declared = [...manifest.matchAll(/android:name="\.(\w+)"/g)].map((found) => found[1]!).filter((name) => name !== "MainActivity")
     const hooked = /apply\(from = "([^"]+)"\)/.exec(patchAndroidGradle(GENERATED_GRADLE, null))![1]!
     const resources = async (kind: string) => (await files.list(join(surface, "src/main/res", kind))).map((path) => path.split("/").at(-1)!.replace(/\.xml$/, ""))
-    const strings = [...(await text(join(surface, "src/main/res/values/tend_surface.xml"))).matchAll(/<string name="(\w+)"/g)].map((found) => found[1]!)
+    const strings = [...(await text(join(surface, "src/main/res/values/tend_surface.xml"))).matchAll(/<string name="(\w+)"/g), ...gradle.matchAll(/defaultConfig\.resValue\("string", "(\w+)"/g)].map((found) => found[1]!)
     const ids = [...(await text(join(surface, "src/main/res/layout/tend_tendy_widget.xml"))).matchAll(/@\+id\/(\w+)/g)].map((found) => found[1]!)
     const known: Record<string, readonly string[]> = { string: strings, drawable: await resources("drawable"), layout: await resources("layout"), xml: await resources("xml"), id: ids }
     const unknown = [...`${main}\n${firebase}\n${manifest}`.matchAll(/(?:(?<![\w.])R\.|@)(string|drawable|layout|xml|id)[./](\w+)/g)].filter(([, kind, name]) => !(known[kind!] ?? []).includes(name!)).map((found) => found[0])

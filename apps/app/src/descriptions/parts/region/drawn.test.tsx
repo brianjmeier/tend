@@ -303,7 +303,7 @@ describe("Region of a drawing keeps the view's shape", () => {
 
   test("an opens is its words alone where the client may not open it", () => {
     const ports = portsFor({ data: drawing({ kind: "opens", label: "Archive", subject: { kind: "archive" } }, BY_MOSS), now: FIXTURE_NOW, here: MOSS, inView: GARDEN_IN_VIEW }, recordedPresses(fakeClient({ live: [], reachable: true, script: {}, stream: [] }).call).presses, () => {})
-    const phone = relayReach({ name: "phone", relay: "relay", words: phoneWordsFor("phone"), forget: async () => {} })
+    const phone = relayReach({ name: "phone", relay: "relay", words: phoneWordsFor("phone"), versions: { here: "0.0.1", computer: null }, forget: async () => {} })
     const drawn = drawnWith(PLAN, { ...ports, window: { ...ports.window, granted: phone } }).container.querySelector("[data-drawn]")!
     expect([drawn.querySelector("button"), drawn.textContent]).toEqual([null, "Archive"])
   })

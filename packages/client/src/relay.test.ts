@@ -261,12 +261,12 @@ describe("a line handed over from pairing", () => {
     const reach = { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }
     const opening = await openLine(reach, daemon.sealed, daemon.sealed.key, { kind: "prove" }, OURS, () => {}, new AbortController().signal)
     if (opening.kind !== "open") throw new Error(JSON.stringify(opening))
-    return { fake, daemon, reach, line: opening.line }
+    return { fake, daemon, reach, met: opening }
   }
 
   test("is taken once: the client starts up on it without dialling, a second client dials its own, and closing what was taken is the client's to do", async () => {
-    const { fake, daemon, reach, line } = await opened()
-    const handed = handedOver(line)
+    const { fake, daemon, reach, met } = await opened()
+    const handed = handedOver(met)
     const first = relayClient(daemon.sealed, reach, OURS, "too big", handed)
     const states: RelayState[] = [first.state()]
     first.watch((state) => states.push(state))
@@ -274,14 +274,14 @@ describe("a line handed over from pairing", () => {
     const listed = await first.call("tendies.list", {})
     const second = relayClient(daemon.sealed, reach, OURS, "too big", handed)
     await until(() => second.state().kind === "up")
-    expect([states.map((state) => state.kind), listed, fake.lines.dialed().length, daemon.pipes()]).toEqual([["up"], [], 2, 2])
+    expect([states, listed, fake.lines.dialed().length, daemon.pipes()]).toEqual([[{ kind: "up", computer: "0.1.1" }], [], 2, 2])
     first.stop()
     second.stop()
   })
 
   test("closes the line when nobody takes it, and a client handed it afterwards dials", async () => {
-    const { fake, daemon, reach, line } = await opened()
-    const handed = handedOver(line)
+    const { fake, daemon, reach, met } = await opened()
+    const handed = handedOver(met)
     handed.close()
     await until(() => daemon.pipes() === 0)
     const client = relayClient(daemon.sealed, reach, OURS, "too big", handed)
@@ -291,8 +291,8 @@ describe("a line handed over from pairing", () => {
   })
 
   test("ending, it is dialled again on the ladder", async () => {
-    const { fake, daemon, reach, line } = await opened()
-    const client = relayClient(daemon.sealed, reach, OURS, "too big", handedOver(line))
+    const { fake, daemon, reach, met } = await opened()
+    const client = relayClient(daemon.sealed, reach, OURS, "too big", handedOver(met))
     fake.lines.drop()
     await until(() => client.state().kind === "waiting")
     fake.clock.advance(rungOf(1))

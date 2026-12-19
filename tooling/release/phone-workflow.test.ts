@@ -119,7 +119,9 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
     const uploads = Object.keys(jobs).flatMap((name) => stepsOf(name).filter((one) => one.uses?.startsWith("actions/upload-artifact@")))
     expect(uploads.length).toBe(4)
     for (const one of uploads) expect(Number(z.object({ "retention-days": z.number() }).loose().parse(one.with)["retention-days"])).toBeLessThanOrEqual(7)
-    expect(source).not.toMatch(/gh release|latest\.json|release-main|tend-release|TEND_RELEASE|testflight|altool|upload-app|GH_TOKEN/i)
+    const named = "TEND_RELEASE_REPOSITORY: ${{ vars.TEND_RELEASE_REPOSITORY }}"
+    expect(source.split(named).length).toBe(2)
+    expect(source.replace(named, "")).not.toMatch(/gh release|latest\.json|release-main|tend-release|TEND_RELEASE|testflight|altool|upload-app|GH_TOKEN/i)
   })
 })
 

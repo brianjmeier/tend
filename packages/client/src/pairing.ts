@@ -92,7 +92,7 @@ const pairedOver = async (place: Place, admit: Admit, reach: Reach, ours: WireOu
     const opening = await openLine(reach, at, key, admit, ours, step, stop)
     if (opening.kind === "denied") return { kind: "denied", why: opening.why }
     if (opening.kind === "down") return { kind: "down", down: opening.down }
-    return { kind: "paired", pairing: { ...at, key, device: opening.admitted.device, name: opening.admitted.name }, line: handedOver(opening.line) }
+    return { kind: "paired", pairing: { ...at, key, device: opening.admitted.device, name: opening.admitted.name }, line: handedOver(opening) }
   } catch {
     return { kind: "down", down: { kind: "refused", refusal: "failed" } }
   }

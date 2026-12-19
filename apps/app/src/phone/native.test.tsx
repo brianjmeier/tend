@@ -48,7 +48,7 @@ const SCRIPT: Script = {
   "shares.receive": () => answered({ kind: "done", done: { shared: "0b0e7c9a-5d1f-4c55-9b38-2f6a1e0d7c11" } }),
 }
 
-const RESTING: SurfaceRead = { platform: "android", push: { kind: "off" }, pin: null, bubble: false, open: null, share: null }
+const RESTING: SurfaceRead = { platform: "android", push: { kind: "off" }, pin: null, bubble: false, open: null, share: null, update: true }
 
 type FakeSurface = Surface & { readonly pieces: Piece[]; readonly asks: SurfaceAsk[]; open(link: string): void; change(read: Partial<SurfaceRead>): void; reads(): number }
 
@@ -144,8 +144,8 @@ const paired = async (fake: FakeWorld, script: Script): Promise<{ readonly daemo
   return { daemon, keep }
 }
 
-const drawn = (fake: FakeWorld, keep: MemoryKeep, links: FakeLinks) =>
-  render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={{ wire: WIRE_MARK, version: "0.1.1" }} named={{ name: "iPhone", device: "phone" }} links={links} clock={fake.clock} every={() => () => {}} garden={gardenWith(NO_ALERTS)} />)
+const drawn = (fake: FakeWorld, keep: MemoryKeep, links: FakeLinks, here: string = "0.1.1") =>
+  render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={{ wire: WIRE_MARK, version: here }} named={{ name: "iPhone", device: "phone" }} links={links} clock={fake.clock} every={() => () => {}} garden={gardenWith(NO_ALERTS)} />)
 
 const mounted = async (first: Partial<SurfaceRead>, script: Script = {}, before: (fake: FakeWorld, keep: MemoryKeep, surface: FakeSurface) => Promise<void> = async () => {}): Promise<Mounted> => {
   const fake = fakeWorld(FAKE_START)
@@ -370,6 +370,34 @@ describe("alerts on this phone", () => {
     await waitFor(() => expect(surface.asks).toContainEqual({ kind: "clear" }))
   })
 
+  describe("the version row", () => {
+    const versionRow = async (here: string, first: Partial<SurfaceRead>) => {
+      const fake = fakeWorld(FAKE_START)
+      const { keep } = await paired(fake, {})
+      const surface = fakeSurface(first)
+      drawn(fake, keep, linksOver(surface), here)
+      await waitFor(() => expect(document.querySelector('[role="tabpanel"]')).not.toBeNull())
+      fireEvent.click(within(document.querySelector("[data-shell-side]") as HTMLElement).getByRole("button", { name: "Settings" }))
+      const row = await waitFor(() => body().getByRole("region", { name: "This phone" }).querySelector('[data-setting="device.version"]') as HTMLElement)
+      return { surface, row, shown: { words: row.querySelector("p")?.textContent, presses: within(row).queryAllByRole("button").map((press) => press.textContent) } }
+    }
+
+    test("matching the computer, it names the one version and offers nothing", async () => {
+      expect((await versionRow("0.1.1", {})).shown).toEqual({ words: "Tend 0.1.1", presses: [] })
+    })
+
+    test("behind the computer on Android, it names both and offers the computer's version, which the phone opens", async () => {
+      const { surface, row, shown } = await versionRow("0.1.0", {})
+      expect(shown).toEqual({ words: "Tend 0.1.0. The computer runs Tend 0.1.1: download it here to match.", presses: ["Download Tend 0.1.1"] })
+      fireEvent.click(within(row).getByRole("button", { name: "Download Tend 0.1.1" }))
+      await waitFor(() => expect(surface.asks).toEqual([{ kind: "update", version: "0.1.1" }]))
+    })
+
+    test("behind the computer on a phone that cannot open release pages, it names both and offers no download", async () => {
+      expect((await versionRow("0.1.0", { platform: "ios", update: false })).shown).toEqual({ words: "Tend 0.1.0. The computer runs Tend 0.1.1: install it here to match.", presses: [] })
+    })
+  })
+
   test("Jump finds alerts, the widget, the bubble and the pairing on this phone, reads nothing from the computer for them, and opens this phone's settings", async () => {
     const { daemon } = await mounted({})
     await act(async () => void fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
@@ -379,7 +407,7 @@ describe("alerts on this phone", () => {
       return palette.queryAllByRole("option").map((option) => option.textContent ?? "").filter((row) => row.includes("This phone · Settings"))
     }
     await waitFor(() => expect(found("alerts")).toEqual(["AlertsThis phone · Settings"]))
-    expect([found("widget").length, found("bubble").length, found("pairing")]).toEqual([1, 2, ["PairingThis phone · Settings"]])
+    expect([found("widget").length, found("bubble").length, found("pairing"), found("update")]).toEqual([1, 2, ["PairingThis phone · Settings"], ["VersionThis phone · Settings"]])
     found("alerts")
     fireEvent.click(palette.getByRole("option", { name: /^Alerts/ }))
     const region = await waitFor(() => body().getByRole("region", { name: "This phone" }))
@@ -432,7 +460,7 @@ describe("coming back to the garden after an ask arrived away", () => {
   }
 
   test("on the phone it stays where it was, so an alert's own link decides which Tendy opens", async () => {
-    await cameBack(relayReach({ name: "iPhone", relay: "https://relay.test", words: phoneWordsFor("phone"), forget: async () => {} }))
+    await cameBack(relayReach({ name: "iPhone", relay: "https://relay.test", words: phoneWordsFor("phone"), versions: { here: "0.0.1", computer: null }, forget: async () => {} }))
     expect([gardenShown(), tabShown("Moss")]).toEqual([true, false])
   })
 

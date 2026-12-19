@@ -21,7 +21,7 @@ import { fakeVisibility } from "../../../../test-support/visibility"
 afterEach(cleanup)
 
 const TEXT = 'root = Stack("stack", [Plots("Growing here", "cards")])'
-const RELAY = relayReach({ name: "iPhone", relay: "https://relay.test", words: phoneWordsFor("phone"), forget: async () => {} })
+const RELAY = relayReach({ name: "iPhone", relay: "https://relay.test", words: phoneWordsFor("phone"), versions: { here: "0.0.1", computer: null }, forget: async () => {} })
 const ASK_CAP = CallId.spelled("ask-cap")
 const ASK_GATE = CallId.spelled("ask-gate")
 

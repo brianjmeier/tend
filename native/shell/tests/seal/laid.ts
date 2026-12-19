@@ -33,7 +33,7 @@ export type Checked = { readonly rule: string; readonly seen: string; readonly f
 
 type Named = { readonly name: string; readonly width: number; readonly height: number; readonly touch: boolean; readonly reach: GardenReach; readonly opens: "garden" | "list" }
 
-const THROUGH_A_RELAY = relayReach({ name: "Fern's phone", relay: "https://relay.invalid", words: phoneWordsFor("phone"), forget: async () => {} })
+const THROUGH_A_RELAY = relayReach({ name: "Fern's phone", relay: "https://relay.invalid", words: phoneWordsFor("phone"), versions: { here: "0.0.1", computer: null }, forget: async () => {} })
 
 const SIZES: readonly Named[] = [
   { name: "a 1440 by 900 window", width: 1440, height: 900, touch: false, reach: WINDOW_REACH, opens: "garden" },

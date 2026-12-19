@@ -28,6 +28,8 @@ reviewers are configured, only the tagged route can sign.
 | `deliver-ios` | Use the repository variable `TESTFLIGHT_API_KEY_ID` and set `TESTFLIGHT_API_ISSUER` in this environment. Keep the PEM contents in `TESTFLIGHT_API_PRIVATE_KEY`. Use a separate identity for Mac notarization. |
 
 For Android push, the build reads the four public Firebase app variables.
+It also reads the `TEND_RELEASE_REPOSITORY` variable, so a phone behind its
+computer can open that version's release page to download the APK.
 For the iOS widget, share extension and push, the identity step also reads
 `IOS_WIDGET_PROVISION` and `IOS_SHARE_PROVISION`. The
 [mobile configuration guide](../apps/daemon/src/phone/providers.md)

@@ -10,7 +10,9 @@ import type { HomeElsewhere } from "../../../../packages/view/src/set-up"
 import { WHOLE_PAGES, wordsPages, type PageReader } from "../pages/book"
 import type { Asked, SurfaceAsk, SurfaceRead } from "../phone/surface"
 
-export type ThisPhone = { readonly name: string; readonly relay: string; readonly words: PhoneWords; readonly forget: () => Promise<void> }
+export type Versions = { readonly here: string; readonly computer: string | null }
+
+export type ThisPhone = { readonly name: string; readonly relay: string; readonly words: PhoneWords; readonly versions: Versions; readonly forget: () => Promise<void> }
 
 export type SettingsHeld = { readonly kind: "every" } | { readonly kind: "own"; readonly phone: ThisPhone }
 

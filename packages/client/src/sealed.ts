@@ -1,4 +1,4 @@
-import { BuildId, HEALTH_PATH } from "../../protocol/src/index"
+import { BuildId, HEALTH_PATH, versionOfBuild } from "../../protocol/src/index"
 import { base64UrlOf, fromBase64Url } from "../../protocol/src/keys"
 import { ASK_MS, ASK_NONCE_BYTES, askMessage, askNumberOf, commitmentOf, confirmMessage, cpaceGenerator, cpaceTagsOf, DOOR_REQUESTS, PROVE_MS, lineControl, linePieces, pairMessage, proveMessage, readLineTold, sameTag, type DeviceKey, type LineAsk, type LineMethod, type LineTold } from "../../protocol/src/phone"
 import { ackBatcher, encodePipeAck, ROUTE_ENDPOINT_AWAY_CODE, routePath } from "../../protocol/src/relay"
@@ -51,17 +51,19 @@ type Admitted = Extract<LineTold, { readonly kind: "admitted" }>
 
 type Reply = Extract<LineTold, { readonly kind: "admitted" | "denied" | "drawn" | "cpace" }>
 
-export type Opening = { readonly kind: "open"; readonly line: SealedLine; readonly admitted: Admitted } | { readonly kind: "denied"; readonly why: string } | { readonly kind: "down"; readonly down: Down }
+export type Opening = { readonly kind: "open"; readonly line: SealedLine; readonly admitted: Admitted; readonly computer: string } | { readonly kind: "denied"; readonly why: string } | { readonly kind: "down"; readonly down: Down }
 
-type Proved = Opening | { readonly kind: "waiting"; readonly reply: Promise<Reply | Down> }
+type Proved = Opening | { readonly kind: "waiting"; readonly reply: Promise<Reply | Down>; readonly computer: string }
+
+export type Met = { readonly line: SealedLine; readonly computer: string }
 
 export type Handed = {
-  take(): SealedLine | null
+  take(): Met | null
   close(): void
 }
 
-export const handedOver = (line: SealedLine): Handed => {
-  let held: SealedLine | null = line
+export const handedOver = (met: Met): Handed => {
+  let held: Met | null = met
   return {
     take: () => {
       const taken = held
@@ -69,7 +71,7 @@ export const handedOver = (line: SealedLine): Handed => {
       return taken
     },
     close: () => {
-      held?.close()
+      held?.line.close()
       held = null
     },
   }
@@ -273,7 +275,7 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
       plain(lineControl(ask))
     })
 
-  const verdictOf = (reply: Reply | Down, confirm: string | null): Opening => {
+  const verdictOf = (reply: Reply | Down, confirm: string | null, computer: string): Opening => {
     if (reply.kind === "denied") {
       close(1000, { kind: "unpaired", why: reply.why })
       return { kind: "denied", why: reply.why }
@@ -282,38 +284,38 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
     if (reply.kind !== "admitted") return { kind: "down", down: reply }
     if (confirm !== null && (reply.confirm === null || !sameTag(reply.confirm, confirm))) return broken()
     stop.removeEventListener("abort", stopped)
-    return { kind: "open", line: sealedLine, admitted: reply }
+    return { kind: "open", line: sealedLine, admitted: reply, computer }
   }
 
   const signed = async (message: Uint8Array): Promise<string> => base64UrlOf(await crypto.sign(device.secret, message))
 
-  const paced = async (code: string, name: string, key: DeviceKey, { nonce, session }: Challenge): Promise<Opening> => {
+  const paced = async (code: string, name: string, key: DeviceKey, { nonce, session }: Challenge, computer: string): Promise<Opening> => {
     const share = await crypto.cpaceShare(cpaceGenerator(code, place.seal, session))
     const mine = base64UrlOf(share.public)
     const theirs = await replied({ kind: "cpace", share: mine })
     if (theirs.kind === "admitted") return broken()
-    if (theirs.kind !== "cpace") return verdictOf(theirs, null)
+    if (theirs.kind !== "cpace") return verdictOf(theirs, null, computer)
     const daemonShare = fromBase64Url(theirs.share)
     const met = daemonShare === null ? null : await crypto.cpaceMeet(share.secret, daemonShare)
     if (met === null) return broken()
     const tags = await cpaceTagsOf(crypto, met, place.seal, session, mine, theirs.share)
     const signature = await signed(confirmMessage(place.seal, session, nonce, tags.phone))
-    return verdictOf(await replied({ kind: "confirm", key, name, confirm: tags.phone, signature }), tags.daemon)
+    return verdictOf(await replied({ kind: "confirm", key, name, confirm: tags.phone, signature }), tags.daemon, computer)
   }
 
-  const asking = async (name: string, number: (number: string) => void, key: DeviceKey, { nonce, session }: Challenge): Promise<Proved> => {
+  const asking = async (name: string, number: (number: string) => void, key: DeviceKey, { nonce, session }: Challenge, computer: string): Promise<Proved> => {
     const mine = await crypto.nonce(ASK_NONCE_BYTES)
     const commitment = await commitmentOf(crypto, mine)
     const signature = await signed(askMessage(place.seal, session, nonce, commitment))
     const drawn = await replied({ kind: "ask", key, name, commitment, signature })
     if (drawn.kind === "admitted") return broken()
-    if (drawn.kind !== "drawn") return verdictOf(drawn, null)
+    if (drawn.kind !== "drawn") return verdictOf(drawn, null, computer)
     const theirs = fromBase64Url(drawn.nonce)
     if (theirs === null) return broken()
     const shown = await askNumberOf(crypto, place.seal, session, key, mine, theirs)
     if (gone) return { kind: "down", down: await ended.promise }
     number(shown)
-    return { kind: "waiting", reply: replied({ kind: "reveal", nonce: base64UrlOf(mine) }) }
+    return { kind: "waiting", reply: replied({ kind: "reveal", nonce: base64UrlOf(mine) }), computer }
   }
 
   const proved = async (challenged: Challenge): Promise<Proved> => {
@@ -323,15 +325,16 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
     if (theirs === null) return { kind: "down", down: close(1000, { kind: "refused", refusal: "unread" }) }
     const met = wireMet(ours, theirs)
     if (met.kind === "differs") return { kind: "down", down: close(1000, { kind: "outdated", met }) }
+    const computer = versionOfBuild(theirs.build)
     staged("proving")
     const key = deviceKeyOf(device)
-    if (admit.kind === "ask") return asking(admit.name, admit.number, key, challenged)
-    if (admit.kind === "cpace") return paced(admit.code, admit.name, key, challenged)
-    if (admit.kind === "pair") return verdictOf(await replied({ kind: "pair", code: admit.code, key, name: admit.name, signature: await signed(pairMessage(place.seal, session, admit.code, nonce)) }), null)
-    return verdictOf(await replied({ kind: "prove", key, signature: await signed(proveMessage(place.seal, session, nonce)) }), null)
+    if (admit.kind === "ask") return asking(admit.name, admit.number, key, challenged, computer)
+    if (admit.kind === "cpace") return paced(admit.code, admit.name, key, challenged, computer)
+    if (admit.kind === "pair") return verdictOf(await replied({ kind: "pair", code: admit.code, key, name: admit.name, signature: await signed(pairMessage(place.seal, session, admit.code, nonce)) }), null, computer)
+    return verdictOf(await replied({ kind: "prove", key, signature: await signed(proveMessage(place.seal, session, nonce)) }), null, computer)
   }
 
   const first = await within(clock, PROVE_MS, proved(challenge).catch(failed), unproved)
   if (first.kind !== "waiting") return first
-  return within(clock, ASK_MS, first.reply.then((reply) => verdictOf(reply, null)).catch(failed), unproved)
+  return within(clock, ASK_MS, first.reply.then((reply) => verdictOf(reply, null, first.computer)).catch(failed), unproved)
 }

@@ -287,6 +287,7 @@ export const DEVICE_SETTING = {
   opens: SettingId.spelled("device.opens"),
   bubble: SettingId.spelled("device.bubble"),
   pairing: SettingId.spelled("device.pairing"),
+  version: SettingId.spelled("device.version"),
 } as const
 
 type DeviceRow = { readonly key: keyof typeof DEVICE_SETTING; readonly label: string; readonly keywords: readonly string[]; readonly native: boolean }
@@ -296,6 +297,7 @@ const DEVICE_ROWS: readonly DeviceRow[] = [
   { key: "opens", label: "Tendy the widget and bubble open", keywords: ["pin"], native: true },
   { key: "bubble", label: "Tendy bubble", keywords: ["float"], native: true },
   { key: "pairing", label: "Pairing", keywords: ["paired", "relay", "forget", "unpair", "disconnect"], native: false },
+  { key: "version", label: "Version", keywords: ["update", "download", "upgrade"], native: false },
 ]
 
 const deviceSection = (query: string, device: Extract<DeviceSettings, { readonly kind: "own" }>): Section => {
