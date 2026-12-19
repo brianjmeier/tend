@@ -42,7 +42,7 @@ const daemon = () =>
       "settings.writeHere": (choice) => answered({ kind: "done", done: { written: choice.id } }),
       "settings.writeOn": (choice) => answered({ kind: "done", done: { written: choice.id } }),
       "code.yours": () => answered({ kind: "unnamed", from: "here" }),
-      "phone.state": () => answered({ on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } }),
+      "phone.state": () => answered({ on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, ask: null, relayHere: { kind: "off" } }),
     },
   })
 
