@@ -1,10 +1,10 @@
 import { actsFor, defineToolkit, doneAll, getTendy, own, stampOf, type Answer, type Ending, type Json, type Tend, type TendyId } from "tend"
 
-import { THEN_INPUT, type Received } from "../reading/index"
+import { eachReceived, receiverTool } from "../reading/index"
 import { firefliesOver, KEY, LISTED_AT_MOST } from "./fireflies"
 import { forgotten, lookOf, meetingsIn, placedIn, type Look, type Meeting, type Placed } from "./kept"
 import { LOOK_MS, looking, lookedNow, lookThen, type Reach } from "./look"
-import { MEETINGS, route, routeSays, sorted, sortedSays } from "./sorting"
+import { MEETINGS, NOT_ITS_READER, route, routeSays, sorted, sortedSays } from "./sorting"
 
 const SHOWN_EVERY_MS = 60_000
 
@@ -115,13 +115,7 @@ export const meetingsWith = (reach: Reach) =>
         calledBy: "anyone",
         call: (tend) => lookTool(reach, tend),
       },
-      sorted: {
-        says: sortedSays,
-        input: THEN_INPUT,
-        onlyReads: false,
-        calledBy: "anyone",
-        call: (tend, input) => sorted(tend, input as Received),
-      },
+      sorted: receiverTool(sortedSays, NOT_ITS_READER, eachReceived(sorted)),
       route: {
         says: routeSays,
         input: { meeting: "string", section: "number", choice: { type: "schema", schema: { type: "object" } } },

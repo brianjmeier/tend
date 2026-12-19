@@ -56,12 +56,13 @@ const reading = async () => {
   const entries = async () => (await b.tendOf(b.home)).roster().entries
   const readers = async (): Promise<readonly TendyId[]> => (await entries()).filter((one) => one.role === "reader").map((one) => one.id)
   const turnsOf = async (tendy: TendyId): Promise<number> => (await entries()).find((one) => one.id === tendy)?.turns ?? 0
-  const judge = async (now: Shown, finding: string, verdict: string, why: string): Promise<void> => {
+  const judge = async (now: Shown, verdicts: readonly (readonly [string, string, string])[]): Promise<void> => {
     const by: Tend = await b.tendOf((await readers())[0]!)
-    await by.call("reading.next", {})
+    await by.call("reading.waiting", {})
     answer(b.http, shown(now))
-    const judged = await by.call("reading.answer", { item: finding, answer: { verdict, why } })
-    if (judged.kind !== "done") throw new Error(`the verdict was not kept: ${JSON.stringify(judged)}`)
+    const judged = await by.call("reading.answer", { answers: verdicts.map(([item, verdict, why]) => ({ item, answer: { verdict, why } })) })
+    const kept = judged.kind === "done" ? (judged.done as unknown as { readonly answered: readonly { readonly kind: string }[] }).answered : []
+    if (kept.length !== verdicts.length || kept.some((one) => one.kind !== "kept")) throw new Error(`the verdicts were not kept: ${JSON.stringify(judged)}`)
   }
   return { b, me, look, lookNew, readers, turnsOf, judge }
 }
@@ -70,7 +71,7 @@ describe("on the daemon, a Fixer whose garden reads first is woken only for what
   test("a finding read as needing nothing wakes no Fixer and queues one fyi, read once at the head of the turn something else wakes it for", async () => {
     const { b, me, look, lookNew, readers, turnsOf, judge } = await reading()
     await lookNew(QUIET)
-    await judge(QUIET, "thread:T1", "nothing", "It thanks the author.")
+    await judge(QUIET, [["thread:T1", "nothing", "It thanks the author."]])
     await look(QUIET)
     await look(QUIET)
     const quiet = [await b.letters(me), await turnsOf(me), b.delivered().filter((text) => text.includes("read as needing nothing:"))]
@@ -84,8 +85,10 @@ describe("on the daemon, a Fixer whose garden reads first is woken only for what
     const asks = { ...QUIET, comments: [said("C7", "olive", "User", "Could the docs say how?")] }
     const { b, me, look, lookNew, judge, turnsOf } = await reading()
     await lookNew(asks)
-    await judge(asks, "comment:C7", "needs-answer", "It asks whether the docs say how.")
-    await judge(asks, "thread:T1", "needs-change", "It asks why the loop is there.")
+    await judge(asks, [
+      ["comment:C7", "needs-answer", "It asks whether the docs say how."],
+      ["thread:T1", "needs-change", "It asks why the loop is there."],
+    ])
     await look(asks)
     await look(asks)
     const letter = (await b.letters(me)).join("\n")

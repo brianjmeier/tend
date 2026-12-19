@@ -1,6 +1,6 @@
 import { answeredByThePerson, askedId, decodedOr, decodeWith, doneAll, getTendy, list, peersOf, quoted, refused, stampOf, struct, text, TOOL_DEADLINE_MS, union, valueOf, type Answer, type Json, type Outcome, type Refusal, type Tend, type TendyId, type Trouble } from "tend"
 
-import { READER_ROLE, readerCalling, type Received } from "../reading/index"
+import { READER_ROLE, type ReceivedOne } from "../reading/index"
 import { changed, meetingOf, offeredCodec, placedIn, refusalOf, rerouted, sectionsIn, unkept, verdictCodec, WINDOW_MS, type Claim, type Meeting, type Offered, type Placed, type Read, type Route, type Section, type Verdict } from "./kept"
 
 export const MEETINGS = "meetings"
@@ -78,13 +78,13 @@ const routeOf = (read: Read, offered: readonly Offered[], verdict: Verdict): Rou
   return met ? { kind: "send", garden: to.garden, claim: null } : { kind: "ask", claim: null }
 }
 
-const NOT_ITS_READER = "meetings takes verdicts only from the Reader of its garden's meetings, through reading.answer"
+export const NOT_ITS_READER = "meetings takes verdicts only from the Reader of its garden's meetings, through reading.answer"
 
 const SHAPE = 'the answer is { verdicts: [{ section, to, kind, reason }] }: to is { kind: "garden", garden }, { kind: "unsure", gardens }, { kind: "new" } or { kind: "none" }, and kind is "research", "ticket", "plan-change" or "fyi"'
 
-const notAssignedWords = (item: string): string => `${item} was not given to read by meetings, so nothing was kept: read the next with reading.next`
+const notAssignedWords = (item: string): string => `${item} was not given to read by meetings, so nothing was kept: read what waits with reading.waiting`
 
-const noLongerWords = (item: string): string => `${item} no longer waits to be sorted, so nothing was kept: read the next with reading.next`
+const noLongerWords = (item: string): string => `${item} no longer waits to be sorted, so nothing was kept: read what waits with reading.waiting`
 
 export const unknownSectionWords = (section: number, of: number): string => `section ${section} is not in the meeting, whose sections are 1 to ${of}: name only those`
 
@@ -110,14 +110,19 @@ const wrongOf = (sections: readonly Section[], offered: readonly Offered[], verd
   return verdicts.some((verdict) => verdict.reason.trim().length > REASON_AT_MOST) ? LONG_REASON : null
 }
 
-export const sorted = async (tend: Tend, input: Received): Promise<Answer> => {
-  if (readerCalling(tend) === null) return refused("denied", NOT_ITS_READER)
+const verdictsCodec = struct<{ readonly verdicts: readonly Verdict[] }>({ verdicts: list(verdictCodec) })
+
+const sameVerdicts = (placed: readonly { readonly verdict: Verdict }[], verdicts: readonly Verdict[]): boolean =>
+  JSON.stringify(verdicts.map((verdict) => ({ ...verdict, reason: verdict.reason.trim() }))) === JSON.stringify(placed.map((one) => one.verdict))
+
+export const sorted = async (tend: Tend, key: string, one: ReceivedOne): Promise<Answer> => {
   const garden = tend.caller.garden
-  const about = input.key === readingKey(garden) ? decodedOr(aboutCodec, input.about, null) : null
-  if (about === null) return refused("gone", notAssignedWords(input.item))
+  const about = key === readingKey(garden) ? decodedOr(aboutCodec, one.about, null) : null
+  if (about === null) return refused("gone", notAssignedWords(one.item))
   const now = await meetingOf(tend, garden, about.meeting)
-  if (now === null || now.stage.kind !== "reading") return refused("gone", noLongerWords(input.item))
-  const read = decodeWith(struct<{ readonly verdicts: readonly Verdict[] }>({ verdicts: list(verdictCodec) }), input.answer)
+  const read = decodeWith(verdictsCodec, one.answer)
+  if (now !== null && now.stage.kind === "sorted" && read.kind === "decoded" && sameVerdicts(now.stage.placed, read.value.verdicts)) return doneAll({ kept: now.stage.placed.length })
+  if (now === null || now.stage.kind !== "reading") return refused("gone", noLongerWords(one.item))
   if (read.kind !== "decoded") return refused("invalid", `${SHAPE}: ${read.why}`)
   const meeting: Read = { meeting: now, sections: await sectionsIn(tend, garden, now.id) }
   const wrong = wrongOf(meeting.sections, about.gardens, read.value.verdicts)
@@ -125,11 +130,11 @@ export const sorted = async (tend: Tend, input: Received): Promise<Answer> => {
   const placed = read.value.verdicts.map((verdict) => ({ verdict: { ...verdict, reason: verdict.reason.trim() }, route: routeOf(meeting, about.gardens, verdict) }))
   const kept = await changed(tend, garden, now.id, (was) => (was !== null && was.stage.kind === "reading" ? { ...was, stage: { kind: "sorted", sections: was.stage.sections, offered: about.gardens, placed } } : "same"))
   if (kept === "unkept") return { kind: "refused", refusal: unkept("the verdicts", "answer again") }
-  if (kept === "unchanged") return refused("gone", noLongerWords(input.item))
+  if (kept === "unchanged") return refused("gone", noLongerWords(one.item))
   return doneAll({ kept: placed.length })
 }
 
-export const sortedSays = `Receives the verdicts the Reader of a garden's meetings gave one meeting, from reading.answer: { key, item, about, answer } with answer { verdicts: [{ section, to, kind, reason }] }, each reason at most ${REASON_AT_MOST} characters. It keeps them; the next look sends, asks the person about or notes each section.`
+export const sortedSays = `Receives the verdicts the Reader of a garden's meetings gave one meeting, from reading.answer: { key, answers: [{ item, about, answer }] }, each answer { verdicts: [{ section, to, kind, reason }] }, each reason at most ${REASON_AT_MOST} characters. It keeps them; the next look sends, asks the person about or notes each section.`
 
 export type Open = ReadonlySet<string> | null
 

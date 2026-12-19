@@ -1,8 +1,8 @@
-import { decodedOr, decodeWith, defineTool, doneAll, list, nullable, outcomeOf, refused, struct, text, valueOf, type Answer, type Outcome, type Tend } from "tend"
+import { decodedOr, decodeWith, doneAll, list, nullable, outcomeOf, refused, struct, text, valueOf, type Answer, type Outcome, type Tend } from "tend"
 
 import { AT_ANY_HEAD, findingWords, foundOf, type PrFacts } from "../github/facts"
 import { SETTLED } from "../pr/reads"
-import { readerCalling, readingState, THEN_INPUT, type Received } from "../reading/index"
+import { eachReceived, readingState, receiverTool, type ReceivedOne } from "../reading/index"
 import { ticketsOfPull } from "../tickets/word"
 import { allFollows, changed, failedWith, withSource, type Follow, type Pull, type Ticket } from "./kept"
 
@@ -70,9 +70,9 @@ export const toRead = async (tend: Tend, garden: string, read: (held: Pull) => P
 
 export const NOT_ITS_READER = "follow-ups takes tickets only from the Reader of its garden's follow-ups, through reading.answer"
 
-const notAssignedWords = (item: string): string => `${item} was not given to read by follow-ups, so nothing was kept: read the next with reading.next`
+const notAssignedWords = (item: string): string => `${item} was not given to read by follow-ups, so nothing was kept: read what waits with reading.waiting`
 
-const noLongerWords = (item: string): string => `${item} no longer waits for its tickets, so nothing was kept: read the next with reading.next`
+const noLongerWords = (item: string): string => `${item} no longer waits for its tickets, so nothing was kept: read what waits with reading.waiting`
 
 export const NO_WORDS = "each ticket has a title and a description: write both, or answer an empty list when there is nothing to file"
 
@@ -89,28 +89,29 @@ const writtenWrong = (input: Writing): string | null => {
   return input.tickets.some((one) => one.title.trim() === "" || one.description.trim() === "") ? NO_WORDS : null
 }
 
-const written = async (tend: Tend, input: Received): Promise<Answer> => {
-  if (readerCalling(tend) === null) return refused("denied", NOT_ITS_READER)
-  const shown = input.key === readingKey(tend.caller.garden) ? decodedOr(aboutCodec, input.about, null) : null
-  if (shown === null) return refused("gone", notAssignedWords(input.item))
-  const read = decodeWith(writingCodec, input.answer)
+const sameTickets = (kept: readonly Ticket[], asked: readonly Ticket[]): boolean => kept.length === asked.length && kept.every((one, at) => one.title === asked[at]!.title && one.description === asked[at]!.description)
+
+const written = async (tend: Tend, key: string, one: ReceivedOne): Promise<Answer> => {
+  const shown = key === readingKey(tend.caller.garden) ? decodedOr(aboutCodec, one.about, null) : null
+  if (shown === null) return refused("gone", notAssignedWords(one.item))
+  const read = decodeWith(writingCodec, one.answer)
   if (read.kind !== "decoded") return refused("invalid", `${SHAPE}: ${read.why}`)
   const wrong = writtenWrong(read.value)
   if (wrong !== null) return refused("invalid", wrong)
   const tickets: readonly Ticket[] = read.value.tickets.map((one) => ({ title: one.title.trim(), description: one.description.trim(), filed: null, replied: false, noted: false, answered: { kind: "unasked" } }))
-  const kept = await changed(tend, shown.link, (now) =>
-    now !== null && now.garden === tend.caller.garden && now.sources.some((one) => one.source === shown.source && one.stage.kind === "words")
+  const again = { now: false }
+  const kept = await changed(tend, shown.link, (now) => {
+    again.now = now !== null && now.sources.some((each) => each.source === shown.source && each.stage.kind === "written" && sameTickets(each.stage.tickets, tickets))
+    return now !== null && now.garden === tend.caller.garden && now.sources.some((one) => one.source === shown.source && one.stage.kind === "words")
       ? withSource(now, shown.source, (one) => ({ ...one, stage: { kind: "written", from: { by: shown.by, where: shown.where }, follows: shown.follows, tickets } }))
-      : "same",
-  )
+      : "same"
+  })
   if (kept === "unkept") return refused("unreachable", "the call ended before follow-ups could keep the tickets; answer again")
-  return kept === "changed" ? doneAll({ kept: tickets.length }) : refused("gone", noLongerWords(input.item))
+  return kept === "changed" || again.now ? doneAll({ kept: tickets.length }) : refused("gone", noLongerWords(one.item))
 }
 
-export const writtenTool = defineTool({
-  says: `Receives the tickets the Reader of a garden's follow-ups wrote for one source, from reading.answer: { key, item, about, answer } with answer { tickets: [{ title, description }] }, at most ${TICKETS_AT_MOST}. An empty list says there is nothing to file. Tend files them, links them and asks the person whether to start them.`,
-  input: THEN_INPUT,
-  onlyReads: false,
-  calledBy: "anyone",
-  call: (tend, input) => written(tend, input as Received),
-})
+export const writtenTool = receiverTool(
+  `Receives the tickets the Reader of a garden's follow-ups wrote for one source, from reading.answer: { key, answers: [{ item, about, answer }] }, each answer { tickets: [{ title, description }] }, at most ${TICKETS_AT_MOST}. An empty list says there is nothing to file. Tend files them, links them and asks the person whether to start them.`,
+  NOT_ITS_READER,
+  eachReceived(written),
+)

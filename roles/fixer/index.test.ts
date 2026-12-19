@@ -697,9 +697,9 @@ const readingOf = (owed: ReturnType<typeof owedGarden>) => {
   const mailsTo = (to: TendyId): readonly string[] => owed.g.record().mails.filter((mail) => mail.to === to).map((mail) => mail.body)
   const ended = (tendy: TendyId): readonly string[] => owed.g.record().ends.filter((one) => one.tendy === tendy).map((one) => one.why)
   const judgeAs = async (reader: TendyId, finding: string, verdict: string, why: string, answered: Answered): Promise<Answer> => {
-    await owed.g.tendOf(reader).call("reading.next", {})
+    await owed.g.tendOf(reader).call("reading.waiting", {})
     answer(owed.g.world.http, answered)
-    return owed.g.tendOf(reader).call("reading.answer", { item: finding, answer: { verdict, why } })
+    return owed.g.tendOf(reader).call("reading.answer", { answers: [{ item: finding, answer: { verdict, why } }] })
   }
   const judge = (finding: string, verdict: string, why: string, answered: Answered): Promise<Answer> => judgeAs(readerOf(), finding, verdict, why, answered)
   const read = (tend: typeof owed.tend, unreadIds: readonly string[]): Promise<Answer> => tend.call("pr.read", { owner: "o", repo: "r", number: 1, head: head(1, 1), unread: unreadIds, readAsNothing: [] })
@@ -735,8 +735,8 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     await stepNew(ASKED(1, NO_COMMENT))
     const judged = await judge("thread:T1", "needs-change", "It asks why the loop is there.", ASKED(1, NO_COMMENT))
     await step(ASKED(1, NO_COMMENT), 1)
-    expect([judged.kind, letters(), ended(readerOf())]).toEqual([
-      "done",
+    expect([judged.kind === "done" ? judged.done : judged, letters(), ended(readerOf())]).toEqual([
+      { answered: [{ kind: "kept", item: "thread:T1" }], waiting: 0 },
       [`Your pull request ${LINK} at ${AT} owes:\n- fix, owed to @ana: @ana's thread is unresolved; read as needing a change:\n> It asks why the loop is there.`],
       [ENDED_WHY],
     ] as never)
@@ -778,9 +778,9 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     await step(ASKED(1, NO_COMMENT), 1)
     await stepNew(ASKED(1, KIM_ASKS))
     const second = g.tendOf(readers().at(-1)!.tendy)
-    await second.call("reading.next", {})
+    await second.call("reading.waiting", {})
     answer(g.world.http, ASKED(1, KIM_ASKS))
-    await second.call("reading.answer", { item: "comment:C7", answer: { verdict: "nothing", why: "It asks what the description already says." } })
+    await second.call("reading.answer", { answers: [{ item: "comment:C7", answer: { verdict: "nothing", why: "It asks what the description already says." } }] })
     await step(ASKED(1, KIM_ASKS), 2)
     expect(fyis().map((body) => body.split("\n").filter((line) => line.startsWith("> ")))).toEqual([["> Thanks."], ["> It asks what the description already says."]])
   })
@@ -798,9 +798,9 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     const again = talk(said("ana", "why a loop?"), said("robin", "It retries the lock; done."), said("ana", "Still loops forever; also name the retry."))
     await stepNew(again)
     const second = g.tendOf(readers().at(-1)!.tendy)
-    await second.call("reading.next", {})
+    await second.call("reading.waiting", {})
     answer(g.world.http, again)
-    await second.call("reading.answer", { item: "thread:T1", answer: { verdict: "needs-change", why: "It says the loop never ends and asks to name the retry." } })
+    await second.call("reading.answer", { answers: [{ item: "thread:T1", answer: { verdict: "needs-change", why: "It says the loop never ends and asks to name the retry." } }] })
     await step(again, 1)
     expect(letters().map((letter) => letter.split("\n").at(-1))).toEqual(["> It asks why the loop is there.", "> It says the loop never ends and asks to name the retry."])
   })
@@ -818,9 +818,9 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     const again = talk(said("ana", "why a loop?"), said("ana", "Also name the retry."))
     await stepNew(again)
     const second = g.tendOf(readers().at(-1)!.tendy)
-    await second.call("reading.next", {})
+    await second.call("reading.waiting", {})
     answer(g.world.http, again)
-    await second.call("reading.answer", { item: "thread:T1", answer: { verdict: "needs-change", why: "It asks to name the retry." } })
+    await second.call("reading.answer", { answers: [{ item: "thread:T1", answer: { verdict: "needs-change", why: "It asks to name the retry." } }] })
     await step(again, 2)
     expect([adopted, letters().map((letter) => letter.split("\n").at(-1))]).toEqual([[], ["> It asks to name the retry."]] as never)
   })
@@ -831,13 +831,17 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     const red = asking(1, many, "FAILURE")
     await stepNew(red)
     const reader = g.tendOf(readers().at(-1)!.tendy)
-    for (const id of [...many.nodes.map((one) => `comment:${one.id}`), "thread:T1"]) {
-      await reader.call("reading.next", {})
+    const kept: string[] = []
+    for (const _ of Array.from({ length: TOLD_AT_MOST })) {
+      const waiting = await reader.call("reading.waiting", {})
+      const ids = waiting.kind === "done" ? (waiting.done as unknown as { readonly items: readonly { readonly item: string }[] }).items.map((one) => one.item) : []
+      if (ids.length === 0) break
       answer(g.world.http, red)
-      await reader.call("reading.answer", { item: id, answer: { verdict: "nothing", why: `It thanks the author for ${id}.` } })
+      const judged = await reader.call("reading.answer", { answers: ids.map((id) => ({ item: id, answer: { verdict: "nothing", why: `It thanks the author for ${id}.` } })) })
+      if (judged.kind === "done") kept.push(...(judged.done as unknown as { readonly answered: readonly { readonly kind: string; readonly item: string }[] }).answered.filter((one) => one.kind === "kept").map((one) => one.item))
     }
     await step(red, 3)
-    expect(letters().filter((letter) => letter.includes("CI fails at the head")).length).toBe(1)
+    expect([kept.length, letters().filter((letter) => letter.includes("CI fails at the head")).length]).toEqual([TOLD_AT_MOST, 1])
   })
 
   test("in the fyi each finding read as needing nothing says who wrote it, where, and the reader's sentence quoted on its own lines", async () => {

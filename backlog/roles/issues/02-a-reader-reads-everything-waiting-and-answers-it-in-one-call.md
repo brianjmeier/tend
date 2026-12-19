@@ -1,5 +1,5 @@
 ID: ROLE-2
-Status: ready-for-agent
+Status: in-review
 Type: refactor
 Created: 2026-12-18
 Project: roles
@@ -27,7 +27,7 @@ The review draft check (`draft-checks`, over `reviewers.unread` and `reviewers.j
   - The receiving guard is per item: `receiving` is a list of `{ item, at }`.
 - **`then` receives the batch once**: `{ key, answers: [{ item, about, answer }] }`, and answers per item `kept`, `gone` or `refused` with why.
   - An item `then` leaves out of its answer stays waiting.
-  - A `then` that refuses the whole call leaves every item waiting. So every `then` must be safe to call twice with an answer it already kept: it answers `kept` again and changes nothing.
+  - A `then` that refuses the whole call leaves every item waiting, except a whole-call `gone`, which drops every item in it, as one `gone` did before. So every `then` must be safe to call twice with an answer it already kept: it answers `kept` again and changes nothing.
   - `pr.judged` checks every verdict, fetches the pull request once and keeps the whole batch in one record write. `follow-ups.written` and `meetings.sorted` take the list and handle each item as today, since their items come from different sources.
   - The answer to `reading.answer` is `{ answered: [{ item, kept | gone | refused, why }], waiting }`, so the Reader answers again only what was refused.
 - **The Reader's skill** (`roles/reader`) says: read everything waiting, answer each item what it asks, send the answers together, answer again what was refused, and go on until nothing waits.

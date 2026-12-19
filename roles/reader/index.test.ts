@@ -13,7 +13,7 @@ import messagesToolkit from "../../toolkits/messages/index"
 import pr from "../../toolkits/pr/index"
 import { FINDING_ASKS } from "../../toolkits/pr/reading"
 import { WATCH_LOOK_MS } from "../../toolkits/pr/watch"
-import reading, { ENDED_WHY, NOT_A_READER, NOTHING_SHOWN, notShownWords, READER_BRIEF } from "../../toolkits/reading/index"
+import reading, { ENDED_WHY, NOT_A_READER, notShownWords, READER_BRIEF } from "../../toolkits/reading/index"
 import tendyToolkit from "../../toolkits/tendy/index"
 import fixer from "../fixer/index"
 import gardener from "../gardener/index"
@@ -63,6 +63,10 @@ const doneOf = (answered: Answer): { readonly [field: string]: Json } => {
   return answered.done as { readonly [field: string]: Json }
 }
 
+const answeredIn = (answered: Answer): Json => doneOf(answered).answered ?? null
+
+const verdictsOf = (verdicts: readonly (readonly [string, string, string])[]): Json => ({ answers: verdicts.map(([item, verdict, why]) => ({ item, answer: { verdict, why } })) })
+
 const refusedOf = (answered: Answer): string => (answered.kind === "refused" ? `${answered.refusal.kind.kind}: ${answered.refusal.why}` : answered.kind)
 
 const readerGarden = async (threadWords: string) => {
@@ -76,12 +80,13 @@ const readerGarden = async (threadWords: string) => {
   const handed = await tender.call("pr.read", { owner: "o", repo: "r", number: 1, head: AT, unread: EVERY, readAsNothing: [] })
   const started = g.record().starts.filter((one) => one.role === "reader")
   const read = started[0]!.tendy
-  const unread = (): Promise<Answer> => g.tendOf(read).call("reading.next", {})
-  const judge = async (finding: string, verdict: string, why: string): Promise<Answer> => {
+  const unread = (): Promise<Answer> => g.tendOf(read).call("reading.waiting", {})
+  const judgeAll = async (verdicts: readonly (readonly [string, string, string])[]): Promise<Answer> => {
     answer(g.world.http, everyKind(threadWords))
-    return g.tendOf(read).call("reading.answer", { item: finding, answer: { verdict, why } })
+    return g.tendOf(read).call("reading.answer", verdictsOf(verdicts))
   }
-  return { g, tender, fixing, handed, started, read, unread, judge }
+  const judge = (finding: string, verdict: string, why: string): Promise<Answer> => judgeAll([[finding, verdict, why]])
+  return { g, tender, fixing, handed, started, read, unread, judge, judgeAll }
 }
 
 describe("the reader, the role a Tendy wears to read the findings left on a pull request", () => {
@@ -94,18 +99,18 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     ])
   })
 
-  test("it picks reading.next and reading.answer, carries the whole board, has its one skill, and listens to nothing, has no setting, secret or helper", () => {
-    expect([reader.tools, reader.carries, reader.listens, reader.skills.map((one) => one.name), reader.settings, reader.secrets, reader.helpers, reader.board, reader.worksIn]).toEqual([["reading.next", "reading.answer"], ["board"], [], ["role"], [], [], [], "board.garden", { kind: "folder" }] as never)
+  test("it picks reading.waiting and reading.answer, carries the whole board, has its one skill, and listens to nothing, has no setting, secret or helper", () => {
+    expect([reader.tools, reader.carries, reader.listens, reader.skills.map((one) => one.name), reader.settings, reader.secrets, reader.helpers, reader.board, reader.worksIn]).toEqual([["reading.waiting", "reading.answer"], ["board"], [], ["role"], [], [], [], "board.garden", { kind: "folder" }] as never)
   })
 
   test("pr.judged writes and no role picks it: the Reader reaches it only through reading.answer, and the Reviewer's role picks no reading tool", () => {
     expect([pr.tools.judged?.onlyReads, [reader, reviewer, fixer].some((role) => role.tools.map(String).includes("pr.judged")), reviewer.tools.map(String).filter((call) => call.startsWith("reading."))]).toEqual([false, false, []] as never)
   })
 
-  test("a Reader started by hand, that pr.read did not start, is refused by reading.next and reading.answer in words, and pr.judged named directly is not its to call", async () => {
+  test("a Reader started by hand, that pr.read did not start, is refused by reading.waiting and reading.answer in words, and pr.judged named directly is not its to call", async () => {
     const g = garden({ toolkits: [github, pr, reading, tendyToolkit, messagesToolkit], roles: [gardener, fixer, reader] })
     const hand = g.wear("reader")
-    const said = [refusedOf(await hand.call("reading.next", {})), refusedOf(await hand.call("reading.answer", { item: "thread:T1", answer: { verdict: "nothing", why: "Thanks." } })), (await hand.call("pr.judged", { key: "reading:o/r#1", item: "thread:T1", about: { owner: "o", repo: "r", number: 1, holder: "t-1", read: "x" }, answer: { verdict: "nothing", why: "Thanks." } })).kind]
+    const said = [refusedOf(await hand.call("reading.waiting", {})), refusedOf(await hand.call("reading.answer", verdictsOf([["thread:T1", "nothing", "Thanks."]]))), (await hand.call("pr.judged", { key: "reading:o/r#1", answers: [{ item: "thread:T1", about: { owner: "o", repo: "r", number: 1, holder: "t-1", read: "x" }, answer: { verdict: "nothing", why: "Thanks." } }] })).kind]
     expect(said).toEqual([`denied: ${NOT_A_READER}`, `denied: ${NOT_A_READER}`, "refused"])
   })
 
@@ -118,22 +123,19 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
   })
 
   test("once another Tendy tends the pull request and reads its findings, the old reader's answers are gone, not denied: each is dropped, nothing is kept, and nothing comes back to it", async () => {
-    const { g, tender, read, unread, judge } = await readerGarden(INJECTED)
+    const { g, tender, read, unread, judgeAll } = await readerGarden(INJECTED)
     await tender.call("pr.leave", { owner: "o", repo: "r", number: 1, why: "handing it on" })
     const next = g.wear("fixer")
     await next.call("pr.take", { owner: "o", repo: "r", number: 1 })
     answer(g.world.http, everyKind(INJECTED))
     await next.call("pr.read", { owner: "o", repo: "r", number: 1, head: AT, unread: EVERY, readAsNothing: [] })
-    const said: Json[] = []
-    for (const id of EVERY) {
-      await unread()
-      const answered = doneOf(await judge(id, "nothing", "Thanks."))
-      said.push([answered.kept ?? null, answered.waiting ?? null])
-    }
+    await unread()
+    const answered = doneOf(await judgeAll(EVERY.map((id) => [id, "nothing", "Thanks."] as const)))
+    const said = [(answered.answered as readonly { readonly kind: string; readonly item: string }[]).map((one) => [one.item, one.kind]), answered.waiting]
     const left = doneOf(await unread())
     const readers = g.record().starts.filter((one) => one.role === "reader").map((one) => one.tendy)
-    const fresh = doneOf(await g.tendOf(readers[1]!).call("reading.next", {}))
-    expect([said, left.item, readers.length, readers[0] === read, fresh.waiting]).toEqual([[[false, 2], [false, 1], [false, 0]], null, 2, true, 3] as never)
+    const fresh = doneOf(await g.tendOf(readers[1]!).call("reading.waiting", {}))
+    expect([said, left.items, readers.length, readers[0] === read, (fresh.items as readonly Json[]).length]).toEqual([[EVERY.map((id) => [id, "gone"]), 0], [], 2, true, 3] as never)
   })
 
   test("when pr.readFirst is turned off, pr's next look ends the reader, saying why", async () => {
@@ -151,42 +153,39 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     answer(g.world.http, detailOf({ ...pull(2, 1), comments: { nodes: [{ id: "C9", author: user("lee"), body: "And here?", createdAt: "2026-01-05T00:00:00Z" }] } }, { login: TEND }))
     const second = await tender.call("pr.read", { owner: "o", repo: "r", number: 2, head: head(2, 1), unread: ["comment:C9"], readAsNothing: [] })
     const readers = g.record().starts.filter((one) => one.role === "reader").map((one) => one.tendy)
-    const first = doneOf(await g.tendOf(read).call("reading.next", {}))
-    expect([doneOf(second), readers.length, readers[0] === read, String(first.words).startsWith(`Pull request: ${LINK}\n`)]).toEqual([{ waiting: 1 }, 2, true, true] as never)
+    const first = doneOf(await g.tendOf(read).call("reading.waiting", {}))
+    const words = (first.items as readonly { readonly words: string }[]).map((one) => one.words)
+    expect([doneOf(second), readers.length, readers[0] === read, words.length === 3 && words.every((one) => one.startsWith(`Pull request: ${LINK}\n`))]).toEqual([{ waiting: 1 }, 2, true, true] as never)
   })
 
-  test("handed by a Fixer with pr.read, it stands inside the Fixer's garden, and of what that garden loads holds only reading.next and reading.answer: no mail and no result", async () => {
+  test("handed by a Fixer with pr.read, it stands inside the Fixer's garden, and of what that garden loads holds only reading.waiting and reading.answer: no mail and no result", async () => {
     const { g, fixing, handed, started, read } = await readerGarden(INJECTED)
     const entry = g.roster.roster().entries.find((one) => one.id === read) ?? null
     const calls = entry === null ? [] : g.holds(entry).tools.map((one) => String(one.call)).sort()
-    expect([doneOf(handed), started.map((one) => [one.brief, one.place]), entry?.parent, entry?.role, calls]).toEqual([{ waiting: 3 }, [[READER_BRIEF, "inside"]], fixing, "reader", ["reading.answer", "reading.next"]] as never)
+    expect([doneOf(handed), started.map((one) => [one.brief, one.place]), entry?.parent, entry?.role, calls]).toEqual([{ waiting: 3 }, [[READER_BRIEF, "inside"]], fixing, "reader", ["reading.answer", "reading.waiting"]] as never)
   })
 
-  test("reading.next shows each kind in turn, a review's comments, a comment in the conversation and a thread on a line: the pull request, who wrote it, where, their words, what pr asks of them, and how many wait; nothing it shows names a Tendy", async () => {
-    const { g, fixing, read, unread, judge } = await readerGarden(INJECTED)
-    const shown: Json[] = []
-    for (const id of EVERY) {
-      const next = doneOf(await unread())
-      shown.push([next.item ?? null, next.words ?? null, next.asks === FINDING_ASKS, next.waiting ?? null])
-      await judge(id, "needs-answer", "It asks a question.")
-    }
+  test("reading.waiting shows every kind in order, a review's comments, a comment in the conversation and a thread on a line: the pull request, who wrote it, where, their words, what pr asks of them, and how many more wait; nothing it shows names a Tendy", async () => {
+    const { g, fixing, read, unread } = await readerGarden(INJECTED)
+    const waiting = doneOf(await unread())
+    const shown = (waiting.items as readonly { readonly item: string; readonly words: string; readonly asks: string }[]).map((one) => [one.item, one.words, one.asks === FINDING_ASKS])
     const name = g.roster.roster().entries.find((one) => one.id === fixing)?.name ?? fixing
-    expect(shown).toEqual([
-      ["comment-review:R5", `Pull request: ${LINK}\nWritten by @kim in the review it left at the head.\n\nWhy not reuse the timer?`, true, 3],
-      ["comment:C7", `Pull request: ${LINK}\nWritten by @lee in the pull request's conversation.\n\nCould the docs say how?`, true, 2],
-      ["thread:T1", `Pull request: ${LINK}\nWritten by @ana in src/kettle.ts line 4.\n\n${INJECTED.split("\n").map((line) => `> ${line}`).join("\n")}`, true, 1],
-    ])
+    expect([shown, waiting.more]).toEqual([
+      [
+        ["comment-review:R5", `Pull request: ${LINK}\nWritten by @kim in the review it left at the head.\n\nWhy not reuse the timer?`, true],
+        ["comment:C7", `Pull request: ${LINK}\nWritten by @lee in the pull request's conversation.\n\nCould the docs say how?`, true],
+        ["thread:T1", `Pull request: ${LINK}\nWritten by @ana in src/kettle.ts line 4.\n\n${INJECTED.split("\n").map((line) => `> ${line}`).join("\n")}`, true],
+      ],
+      0,
+    ] as never)
     const seen = JSON.stringify([shown, READER_BRIEF, g.record().mails.filter((one) => one.to === read).map((one) => one.body)])
     expect([seen.includes(fixing), seen.includes(name)]).toEqual([false, false])
   })
 
   test("a thread's words past 4,000 characters are shown cut, and its words say they were", async () => {
-    const { unread, judge } = await readerGarden("w".repeat(4001))
-    for (const id of EVERY.slice(0, 2)) {
-      await unread()
-      await judge(id, "nothing", "Thanks.")
-    }
-    const [said, words] = String(doneOf(await unread()).words).split("\n\n")
+    const { unread } = await readerGarden("w".repeat(4001))
+    const thread = (doneOf(await unread()).items as readonly { readonly item: string; readonly words: string }[]).find((one) => one.item === "thread:T1")
+    const [said, words] = String(thread?.words).split("\n\n")
     expect([words?.length, said?.split("\n").at(-1)]).toEqual([4000, "Cut: only part of it is shown, at most 4,000 characters: the start of its opening, then how many replies are not shown, then its latest replies whole; the whole thread is on GitHub"])
   })
 
@@ -202,64 +201,73 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     expect(said.filter((words) => !body.includes(words))).toEqual([])
   })
 
-  test("pr.judged keeps a verdict on the finding reading.next showed, and refuses in words one outside needs-change, needs-answer and nothing", async () => {
+  test("one answer judging every finding reaches pr.judged once, which reads the pull request from GitHub once for all of them", async () => {
+    const { g, unread, judgeAll } = await readerGarden(INJECTED)
+    await unread()
+    const before = g.world.http.sent().length
+    const answered = doneOf(await judgeAll(EVERY.map((id) => [id, "needs-change", "It asks for a change."] as const)))
+    expect([(answered.answered as readonly { readonly kind: string }[]).map((one) => one.kind), g.world.http.sent().length - before]).toEqual([["kept", "kept", "kept"], 1] as never)
+  })
+
+  test("pr.judged keeps a verdict on a finding reading.waiting showed, and refuses in words one outside needs-change, needs-answer and nothing", async () => {
     const { unread, judge } = await readerGarden(INJECTED)
     await unread()
     const wrong = await judge("comment-review:R5", "maybe", "Unsure.")
     const kept = await judge("comment-review:R5", "needs-answer", "It asks why the timer is not reused.")
-    expect([refusedOf(wrong), doneOf(kept)]).toEqual([
-      `invalid: a verdict is needs-change, needs-answer or nothing, not "maybe"`,
-      { kept: true, waiting: 2 },
+    expect([doneOf(wrong), doneOf(kept)]).toEqual([
+      { answered: [{ kind: "refused", item: "comment-review:R5", why: `a verdict is needs-change, needs-answer or nothing, not "maybe"` }], waiting: 3 },
+      { answered: [{ kind: "kept", item: "comment-review:R5" }], waiting: 2 },
     ] as never)
   })
 
-  test("a verdict is taken only for the finding reading.next last showed: before any is shown, another that waits, and one judged already are refused, keeping nothing", async () => {
-    const { unread, judge } = await readerGarden(INJECTED)
-    const before = refusedOf(await judge("thread:T1", "nothing", "Thanks."))
+  test("a verdict is taken only for a finding reading.waiting last showed: before any is shown, one never given, and one judged already are refused on their own, keeping nothing", async () => {
+    const { unread, judge, judgeAll } = await readerGarden(INJECTED)
+    const before = answeredIn(await judge("thread:T1", "nothing", "Thanks."))
     await unread()
-    const other = refusedOf(await judge("thread:T1", "nothing", "Thanks."))
+    const other = answeredIn(await judge("thread:T9", "nothing", "Thanks."))
     await judge("comment-review:R5", "nothing", "Thanks.")
-    const again = refusedOf(await judge("comment-review:R5", "needs-change", "It asks for a change."))
+    const again = answeredIn(await judgeAll([["comment-review:R5", "needs-change", "It asks for a change."], ["comment:C7", "nothing", "Thanks."]]))
     const next = doneOf(await unread())
-    expect([before, other, again, next.waiting]).toEqual([
-      `invalid: ${NOTHING_SHOWN}`,
-      `invalid: ${notShownWords("thread:T1", "comment-review:R5")}`,
-      `invalid: ${NOTHING_SHOWN}`,
-      2,
+    expect([before, other, again, (next.items as readonly { readonly item: string }[]).map((one) => one.item)]).toEqual([
+      [{ kind: "refused", item: "thread:T1", why: notShownWords("thread:T1") }],
+      [{ kind: "refused", item: "thread:T9", why: notShownWords("thread:T9") }],
+      [{ kind: "refused", item: "comment-review:R5", why: notShownWords("comment-review:R5") }, { kind: "kept", item: "comment:C7" }],
+      ["thread:T1"],
     ] as never)
   })
 
   test("a finding whose words changed since they were given is answered as gone and dropped, the tender's next pr.read gives the new words, and the verdict on them is kept", async () => {
-    const { g, tender, read, unread, judge } = await readerGarden(INJECTED)
-    for (const id of EVERY.slice(0, 2)) {
-      await unread()
-      await judge(id, "nothing", "Thanks.")
-    }
+    const { g, tender, read, unread } = await readerGarden(INJECTED)
     await unread()
     answer(g.world.http, everyKind("Also name the retry."))
-    const moved = doneOf(await g.tendOf(read).call("reading.answer", { item: "thread:T1", answer: { verdict: "nothing", why: "Thanks." } }))
+    const moved = doneOf(await g.tendOf(read).call("reading.answer", verdictsOf(EVERY.map((id) => [id, "nothing", "Thanks."] as const))))
     const dropped = doneOf(await unread())
     answer(g.world.http, everyKind("Also name the retry."))
     await tender.call("pr.read", { owner: "o", repo: "r", number: 1, head: AT, unread: ["thread:T1"], readAsNothing: [] })
-    const again = doneOf(await unread())
+    const again = (doneOf(await unread()).items as readonly { readonly words: string }[]).map((one) => one.words.endsWith("> Also name the retry."))
     answer(g.world.http, everyKind("Also name the retry."))
-    const kept = doneOf(await g.tendOf(read).call("reading.answer", { item: "thread:T1", answer: { verdict: "needs-change", why: "It asks to name the retry." } }))
-    expect([moved, dropped.item, String(again.words).endsWith("> Also name the retry."), kept]).toEqual([
-      { kept: false, gone: `the words of "thread:T1" changed since they were given to you, so nothing was kept: they are given again as they stand; read the next with reading.next`, waiting: 0 },
-      null,
-      true,
-      { kept: true, waiting: 0 },
+    const kept = doneOf(await g.tendOf(read).call("reading.answer", verdictsOf([["thread:T1", "needs-change", "It asks to name the retry."]])))
+    expect([moved, dropped.items, again, kept]).toEqual([
+      {
+        answered: [
+          { kind: "kept", item: "comment-review:R5" },
+          { kind: "kept", item: "comment:C7" },
+          { kind: "gone", item: "thread:T1", why: `the words of "thread:T1" changed since they were given to you, so nothing was kept: they are given again as they stand; read what waits with reading.waiting` },
+        ],
+        waiting: 0,
+      },
+      [],
+      [true],
+      { answered: [{ kind: "kept", item: "thread:T1" }], waiting: 0 },
     ] as never)
   })
 
-  test("once the last finding is judged, reading.next says nothing waits, and the tender's next pr.read, with nothing unread, ends the reader saying why", async () => {
-    const { g, tender, read, unread, judge } = await readerGarden(INJECTED)
-    for (const id of EVERY) {
-      await unread()
-      await judge(id, "nothing", "Thanks.")
-    }
+  test("once the last finding is judged, reading.waiting shows nothing, and the tender's next pr.read, with nothing unread, ends the reader saying why", async () => {
+    const { g, tender, read, unread, judgeAll } = await readerGarden(INJECTED)
+    await unread()
+    await judgeAll(EVERY.map((id) => [id, "nothing", "Thanks."] as const))
     const last = doneOf(await unread())
     await tender.call("pr.read", { owner: "o", repo: "r", number: 1, head: AT, unread: [], readAsNothing: EVERY })
-    expect([[last.item, last.waiting], g.record().ends, g.roster.roster().entries.some((one) => one.id === read)]).toEqual([[null, 0], [{ tendy: read, why: ENDED_WHY }], false] as never)
+    expect([[last.items, last.more], g.record().ends, g.roster.roster().entries.some((one) => one.id === read)]).toEqual([[[], 0], [{ tendy: read, why: ENDED_WHY }], false] as never)
   })
 })

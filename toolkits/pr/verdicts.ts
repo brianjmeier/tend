@@ -27,16 +27,28 @@ const refusal = (judging: Judging): string | null => {
   return null
 }
 
-export const keepVerdict = async (tend: Pick<Tend, "store">, ref: PrRef, judging: Judging): Promise<Wrote> => {
+type Checked = { readonly kind: "judged"; readonly judged: Judged } | { readonly kind: "wrong"; readonly why: string }
+
+const checkedOf = (judging: Judging): Checked => {
   const verdict = verdictOf(judging.verdict)
-  if (verdict === null) return invalid(`a verdict is needs-change, needs-answer or nothing, not ${echoed(judging.verdict)}`)
-  const refused = refusal(judging)
-  if (refused !== null) return invalid(refused)
-  const judged: Judged = { finding: judging.finding, read: judging.read, verdict, why: unseenEscaped(judging.why.trim()), to: judging.to, by: judging.by, at: judging.at }
-  const changed = await change(tend, ref, (record) => ({
-    record: { ...record, verdicts: [...record.verdicts.filter((one) => one.finding !== judged.finding), judged].slice(-VERDICTS_KEPT_AT_MOST) },
-    value: null,
-  }))
-  if (changed.kind === "refused") return changed
-  return wrote({ kept: judged.finding, verdict })
+  if (verdict === null) return { kind: "wrong", why: `a verdict is needs-change, needs-answer or nothing, not ${echoed(judging.verdict)}` }
+  const wrong = refusal(judging)
+  if (wrong !== null) return { kind: "wrong", why: wrong }
+  return { kind: "judged", judged: { finding: judging.finding, read: judging.read, verdict, why: unseenEscaped(judging.why.trim()), to: judging.to, by: judging.by, at: judging.at } }
+}
+
+export const keepVerdicts = async (tend: Pick<Tend, "store">, ref: PrRef, judgings: readonly Judging[]): Promise<readonly Wrote[]> => {
+  const checked = judgings.map(checkedOf)
+  const judged = checked.flatMap((one) => (one.kind === "judged" ? [one.judged] : []))
+  const changed =
+    judged.length === 0
+      ? null
+      : await change(tend, ref, (record) => ({
+          record: { ...record, verdicts: [...record.verdicts.filter((one) => !judged.some((each) => each.finding === one.finding)), ...judged].slice(-VERDICTS_KEPT_AT_MOST) },
+          value: null,
+        }))
+  return checked.map((one) => {
+    if (one.kind === "wrong") return invalid(one.why)
+    return changed !== null && changed.kind === "refused" ? changed : wrote({ kept: one.judged.finding, verdict: one.judged.verdict })
+  })
 }

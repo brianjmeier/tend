@@ -3,7 +3,7 @@ import type { Json, Store } from "tend"
 import { memoryStore } from "tend/testing"
 
 import { EMPTY, keyOf, readRecord } from "./record"
-import { keepVerdict, SENTENCE_AT_MOST, VERDICTS_KEPT_AT_MOST } from "./verdicts"
+import { keepVerdicts, SENTENCE_AT_MOST, VERDICTS_KEPT_AT_MOST, type Judging } from "./verdicts"
 
 const ONE = { owner: "o", repo: "r", number: 1 }
 
@@ -12,6 +12,8 @@ const memory = (): { readonly store: Store } => ({ store: memoryStore({}, () => 
 const READ = "0123456789abcdef"
 
 const reading = (changes: { readonly [field: string]: string | number }) => ({ finding: "thread:T1", read: READ, verdict: "needs-change", why: "the loop never ends", to: "@olive", by: "tendy:t-reader", at: 5, ...changes }) as const
+
+const keepVerdict = async (held: ReturnType<typeof memory>, ref: typeof ONE, judging: Judging) => (await keepVerdicts(held, ref, [judging]))[0]!
 
 const verdictsOf = async (held: ReturnType<typeof memory>) => {
   const read = await readRecord(held, ONE)
@@ -101,5 +103,17 @@ describe("a verdict on a finding, kept on its pull request's record", () => {
       return kept.kind === "refused" ? kept.why.length : 0
     }))
     expect(asked.every((length) => length > 0 && length < 200)).toBe(true)
+  })
+
+  test("several verdicts are kept in one write, and one that is wrong is refused on its own while the rest are kept", async () => {
+    const held = memory()
+    const writes = { count: 0 }
+    const counted = { store: { ...held.store, update: (...args: Parameters<Store["update"]>) => { writes.count += 1; return held.store.update(...args) } } }
+    const kept = await keepVerdicts(counted, ONE, [reading({}), reading({ finding: "comment:C1", verdict: "maybe" }), reading({ finding: "comment:C2", verdict: "nothing", why: "it thanks the author" })])
+    expect([kept.map((one) => one.kind), writes.count, (await verdictsOf(held)) as never]).toEqual([
+      ["done", "refused", "done"],
+      1,
+      [expect.objectContaining({ finding: "thread:T1", verdict: "needs-change" }), expect.objectContaining({ finding: "comment:C2", verdict: "nothing" })],
+    ] as never)
   })
 })
