@@ -1,10 +1,12 @@
 {
-  "release": "0.0.16",
+  "release": "0.0.17",
   "pieces": {
     "tool board.add": "ac6c57d5bd28843c",
     "tool board.comment": "cc5f3d85f10bde0a",
     "tool board.component": "d7f46b25c13ad23c",
+    "tool board.describe": "437929880c4cc627",
     "tool board.description": "6e3706e4cd74b796",
+    "tool board.draw": "a4903b41788c560c",
     "tool board.erase": "fba96dc84907d84b",
     "tool board.export": "1ac797631501adaf",
     "tool board.kit": "fd702cf696c5754c",
@@ -34,7 +36,7 @@
     "tool databases.releaseFor": "f53c39cc4c655523",
     "tool databases.using": "0180723d279af0f1",
     "tool files.give": "fc639794ecea273d",
-    "tool garden.about": "16665781839fcda1",
+    "tool garden.about": "a55cde70954d367b",
     "tool garden.answerMove": "78de6d3b21b02f66",
     "tool garden.archived": "a4493120f1e3c854",
     "tool garden.changeRole": "9138ab077eb3329e",
@@ -105,8 +107,8 @@
     "tool push.push": "0fa8e16ec103dd22",
     "tool push.squash": "8b394906b776a479",
     "tool push.stand": "870514d29cd2a940",
-    "tool reading.answer": "999aa28afa1d132e",
-    "tool reading.next": "c6f2a32ba8edc12d",
+    "tool reading.answer": "3ff03407d81a9200",
+    "tool reading.waiting": "7b0578cd8d2e2e64",
     "tool review.post": "2fc9109df4bca2d8",
     "tool safety-rules.verdict": "3054192164e0f241",
     "tool saving.where": "bc161dfe3b7f8aff",
@@ -146,12 +148,13 @@
     "word Backyard": "c98c2d89bcd83259",
     "word board": "6434f9fb3ef889d7",
     "word brief": "0bfa478a86325d19",
+    "word condition": "72ae52fe00321a4e",
     "word fallback": "84b3adb365ae1397",
     "word folder": "579190e6e3720802",
     "word fork": "77a7b4737ed73614",
     "word garden": "908470e29d39ae3f",
     "word Gardener": "eb5af6afb10c76ac",
-    "word kit": "1c58a888e029b06d",
+    "word kit": "155db1b26eb2bb36",
     "word listener": "ef5889ac8623fa2f",
     "word look": "bb06da302b68485c",
     "word machine": "0dd96609a72cb2dc",
@@ -170,21 +173,29 @@
     "word Tend": "293f90f578590a2c",
     "word Tendy": "c802c30816765ead",
     "word tool": "5a109a1ee3afd992",
-    "word toolkit": "e98ad5548c933552"
+    "word toolkit": "e98ad5548c933552",
+    "word work": "1186cf1303e6b33f"
   },
   "roles": {
     "agent": {
       "holds": [
         "tool board.add",
+        "tool board.comment",
         "tool board.component",
+        "tool board.describe",
         "tool board.description",
+        "tool board.draw",
         "tool board.erase",
         "tool board.export",
         "tool board.kit",
+        "tool board.move",
         "tool board.note",
+        "tool board.page",
+        "tool board.reopen",
         "tool board.reply",
         "tool board.resolve",
         "tool board.reveal",
+        "tool board.scripted",
         "tool board.show",
         "tool board.sources",
         "tool board.threads",
@@ -239,6 +250,7 @@
         "word ask",
         "word board",
         "word brief",
+        "word condition",
         "word fallback",
         "word folder",
         "word fork",
@@ -259,14 +271,15 @@
         "word snooze",
         "word standing",
         "word tool",
-        "word toolkit"
+        "word toolkit",
+        "word work"
       ],
       "own": {
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
         "skill role": "ddb49ea1083e5d61",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "f69e5f1521d7aeb9"
+        "skill visual-kit": "74239cc94c48db82"
       }
     },
     "builder": {
@@ -274,7 +287,9 @@
         "tool board.add",
         "tool board.comment",
         "tool board.component",
+        "tool board.describe",
         "tool board.description",
+        "tool board.draw",
         "tool board.erase",
         "tool board.export",
         "tool board.kit",
@@ -399,6 +414,7 @@
         "word ask",
         "word board",
         "word brief",
+        "word condition",
         "word fallback",
         "word folder",
         "word fork",
@@ -419,7 +435,8 @@
         "word snooze",
         "word standing",
         "word tool",
-        "word toolkit"
+        "word toolkit",
+        "word work"
       ],
       "own": {
         "launch": "a763d44054e2eee7",
@@ -427,22 +444,32 @@
         "skill fixing": "cc6fa00e279bd45e",
         "skill pull-requests": "5bcdbd12b60d496c",
         "skill relay-on-cloudflare": "47e9683482e3aa5f",
-        "skill role": "90ef997ad754b0e3",
+        "skill role": "24342927e212bb6e",
         "skill saving": "0d893ce7cb835067",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "f69e5f1521d7aeb9"
+        "skill visual-kit": "74239cc94c48db82"
       }
     },
     "fixer": {
       "holds": [
+        "tool board.add",
+        "tool board.comment",
+        "tool board.component",
+        "tool board.describe",
         "tool board.description",
+        "tool board.draw",
         "tool board.erase",
         "tool board.export",
         "tool board.kit",
+        "tool board.move",
         "tool board.note",
+        "tool board.page",
+        "tool board.reopen",
         "tool board.reply",
         "tool board.resolve",
         "tool board.reveal",
+        "tool board.scripted",
+        "tool board.show",
         "tool board.sources",
         "tool board.threads",
         "tool browsers.held",
@@ -557,6 +584,7 @@
         "word ask",
         "word board",
         "word brief",
+        "word condition",
         "word fallback",
         "word folder",
         "word fork",
@@ -577,21 +605,25 @@
         "word snooze",
         "word standing",
         "word tool",
-        "word toolkit"
+        "word toolkit",
+        "word work"
       ],
       "own": {
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
-        "skill role": "2aeaaa09b9b7da35",
+        "skill role": "3fc346aa82e78cbc",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "f69e5f1521d7aeb9"
+        "skill visual-kit": "74239cc94c48db82"
       }
     },
     "gardener": {
       "holds": [
         "tool board.add",
         "tool board.comment",
+        "tool board.component",
+        "tool board.describe",
         "tool board.description",
+        "tool board.draw",
         "tool board.erase",
         "tool board.export",
         "tool board.kit",
@@ -686,6 +718,7 @@
         "word ask",
         "word board",
         "word brief",
+        "word condition",
         "word fallback",
         "word folder",
         "word fork",
@@ -706,26 +739,40 @@
         "word snooze",
         "word standing",
         "word tool",
-        "word toolkit"
+        "word toolkit",
+        "word work"
       ],
       "own": {
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
         "skill mcp-servers": "91cd2e508de65162",
-        "skill role": "5c815cd59aa3bd55",
+        "skill role": "da0600a5b503d9bb",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "f69e5f1521d7aeb9"
+        "skill visual-kit": "74239cc94c48db82"
       }
     },
     "reader": {
       "holds": [
+        "tool board.add",
+        "tool board.comment",
+        "tool board.component",
+        "tool board.describe",
         "tool board.description",
+        "tool board.draw",
         "tool board.erase",
         "tool board.export",
         "tool board.kit",
+        "tool board.move",
         "tool board.note",
+        "tool board.page",
+        "tool board.reopen",
+        "tool board.reply",
+        "tool board.resolve",
         "tool board.reveal",
+        "tool board.scripted",
+        "tool board.show",
         "tool board.sources",
+        "tool board.threads",
         "tool garden.about",
         "tool garden.answerMove",
         "tool garden.archived",
@@ -752,7 +799,7 @@
         "tool memory.recall",
         "tool memory.snapshot",
         "tool reading.answer",
-        "tool reading.next",
+        "tool reading.waiting",
         "tool values.make",
         "tool values.read",
         "tool values.set",
@@ -766,6 +813,7 @@
         "word ask",
         "word board",
         "word brief",
+        "word condition",
         "word fallback",
         "word folder",
         "word fork",
@@ -786,21 +834,35 @@
         "word snooze",
         "word standing",
         "word tool",
-        "word toolkit"
+        "word toolkit",
+        "word work"
       ],
       "own": {
-        "launch": "e27d6079259ecf41"
+        "launch": "80768b2be3280f65"
       }
     },
     "reviewer": {
       "holds": [
+        "tool board.add",
+        "tool board.comment",
+        "tool board.component",
+        "tool board.describe",
         "tool board.description",
+        "tool board.draw",
         "tool board.erase",
         "tool board.export",
         "tool board.kit",
+        "tool board.move",
         "tool board.note",
+        "tool board.page",
+        "tool board.reopen",
+        "tool board.reply",
+        "tool board.resolve",
         "tool board.reveal",
+        "tool board.scripted",
+        "tool board.show",
         "tool board.sources",
+        "tool board.threads",
         "tool browsers.held",
         "tool browsers.lease",
         "tool browsers.release",
@@ -868,6 +930,7 @@
         "word ask",
         "word board",
         "word brief",
+        "word condition",
         "word fallback",
         "word folder",
         "word fork",
@@ -888,14 +951,15 @@
         "word snooze",
         "word standing",
         "word tool",
-        "word toolkit"
+        "word toolkit",
+        "word work"
       ],
       "own": {
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
         "skill role": "4d9f3711bce8b9be",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "f69e5f1521d7aeb9"
+        "skill visual-kit": "74239cc94c48db82"
       }
     },
     "safety-reviewer": {
@@ -948,6 +1012,7 @@
         "word ask",
         "word board",
         "word brief",
+        "word condition",
         "word fallback",
         "word folder",
         "word fork",
@@ -968,7 +1033,8 @@
         "word snooze",
         "word standing",
         "word tool",
-        "word toolkit"
+        "word toolkit",
+        "word work"
       ],
       "own": {
         "skill advising": "2606f928dddc3104",
