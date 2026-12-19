@@ -228,7 +228,7 @@ describe("a program's question in the conversation", () => {
     expect(within(card).getByRole("radio", { name: "No" }).getAttribute("aria-checked")).toBe("true")
     await act(async () => void fireEvent.keyDown(document.activeElement!, { key: "Enter" }))
     expect(acts).toEqual([{ kind: "answer", ask: GO_ON.id, version: 1, replies: [{ kind: "picked", labels: ["No"], words: "" }] }])
-    show(fixture())
+    await act(async () => show(fixture()))
     expect(body().getByRole("region", { name: "Conversation with Thistle" }).querySelector("[data-conversation-asks]")).toBeNull()
   })
 
@@ -944,7 +944,7 @@ describe("the conversation region", () => {
     fireEvent.click(await body().findByRole("button", { name: "Take back" }))
     await waitFor(async () => expect((await box()).value).toBe("and also this"))
     await waitFor(() => expect(body().queryByRole("button", { name: "Take back" })).toBeNull())
-    expect((await app.say("and the pears")).kind).toBe("queued")
+    expect((await act(async () => app.say("and the pears"))).kind).toBe("queued")
     expect(document.querySelector("[data-taken-back]")).toBeNull()
     const field = await typed("one more thing")
     fireEvent.click(await body().findByRole("button", { name: "Take back" }))
@@ -1001,9 +1001,9 @@ describe("the conversation region", () => {
     expect(document.querySelector("[data-waiting-says]")!.textContent).toBe("1 message waits for the link to devbox.")
     expect(body().queryByText("Waits for the turn to end")).toBeNull()
     expect(body().queryByRole("status", { name: "working" })).toBeNull()
-    show({ ...data, waiting: [...data.waiting, { ...say, id: "call-8" }] })
+    await act(async () => show({ ...data, waiting: [...data.waiting, { ...say, id: "call-8" }] }))
     expect(document.querySelector("[data-waiting-says]")!.textContent).toBe("2 messages wait for the link to devbox.")
-    show({ ...data, waiting: [] })
+    await act(async () => show({ ...data, waiting: [] }))
     expect(document.querySelector("[data-waiting-says]")).toBeNull()
   })
 
@@ -1328,7 +1328,8 @@ describe("the conversation region", () => {
 
   test("with no program on, the picker's one press opens the settings of the garden the Tendy stands in", async () => {
     const { settings } = talking({ ...picking(HOSTING), "tendies.picks": () => answered({ entries: [], ladders: [] }) }, REED, fixture(), [])
-    fireEvent.click(await (await picker()).findByRole("button", { name: "Open the garden's settings" }))
+    const open = await (await picker()).findByRole("button", { name: "Open the garden's settings" })
+    await act(async () => void fireEvent.click(open))
     expect(settings).toEqual([fixture().tendies.find((each) => each.id === REED)!.parent!])
     expect(body().queryByRole("dialog", { name: "What Thistle runs on" })).toBeNull()
   })
