@@ -678,7 +678,7 @@ describe("where the Tendy runs now: its press says it, the footer does not repea
   })
 })
 
-describe("searching the models (from combined-model-picker.tsx and model-menu.tsx)", () => {
+describe("searching the models", () => {
   const SONNET = offer("lab/sonnet-x", "Sonnet X", [])
   const SEARCHED: Pickable = { entries: [entry("work-pi", true, listed([OPUS, HAIKU, SONNET])), entry("spare", true, listed([OPUS]))], ladders: [LadderName.spelled("agents")], maps: [], banned: [] }
   const work = ProgramName.spelled("work-pi")
@@ -888,7 +888,7 @@ describe("from the keyboard", () => {
   })
 })
 
-describe("the models picked lately lead (from SessionSurface.tsx)", () => {
+describe("the models picked lately lead", () => {
   const recent = (program: string, model: string): RecentModel => ({ program: ProgramName.spelled(program), model: ModelId.spelled(model) })
   const SONNET = offer("lab/sonnet-x", "Sonnet X", [])
   const THREE: Pickable = { entries: [entry("work-pi", true, listed([OPUS, HAIKU, SONNET])), entry("spare", true, listed([OPUS, HAIKU]))], ladders: [LadderName.spelled("agents")], maps: [], banned: [] }
@@ -933,7 +933,7 @@ describe("a banned model in the list", () => {
   })
 })
 
-describe("what a row says of its model (from model-menu.tsx)", () => {
+describe("what a row says of its model", () => {
   const WIDE: ModelOffer = { ...offer("router/lab/wide", "Wide", []), route: "router/lab", price: { input: 3, output: 15 }, context: 200000, output: 64000, reasoning: true, images: true }
   const PRICED: ModelOffer = { ...offer("local/small", "Small", []), price: { input: 0.8, output: 4 }, reasoning: false, images: false }
   const DETAILED: Pickable = { entries: [entry("work-pi", true, listed([WIDE, PRICED, HAIKU]))], ladders: [], maps: [], banned: [] }
@@ -955,7 +955,7 @@ describe("what a row says of its model (from model-menu.tsx)", () => {
   })
 })
 
-describe("the route picker opened by /effort (from SessionSurface.tsx's thinking popover)", () => {
+describe("the route picker opened by /effort", () => {
   test("it opens on the levels of the model the Tendy runs on, whatever is pinned, with the level in use under the cursor, and a level pressed is chosen for that model", () => {
     const opens: PickerOpens = { kind: "effort", program: ProgramName.spelled("work-pi"), model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") }
     const { options, under, chose, key } = shownOn(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("agents") }, "each", opens, QUIET)
@@ -972,7 +972,7 @@ describe("the route picker opened by /effort (from SessionSurface.tsx's thinking
   })
 })
 
-describe("which account a pick runs on (from CredentialSettings.tsx and ladder-row.tsx)", () => {
+describe("which account a pick runs on", () => {
   const ACCOUNTED: Pickable = {
     entries: [{ ...entry("work-pi", true, listed([OPUS, HAIKU])), accounts: [{ kind: "tag", name: "team" }, { kind: "home", name: "night" }] }, entry("spare", true, null)],
     ladders: [],

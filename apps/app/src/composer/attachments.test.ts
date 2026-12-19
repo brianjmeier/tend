@@ -38,8 +38,7 @@ describe("what the box admits", () => {
 
   test("a paste carries only its file items", () => {
     const one = file("a.png", "image/png", 3)
-    const items = [{ kind: "string", getAsFile: () => null }, { kind: "file", getAsFile: () => one }]
-    expect(pastedFiles({ items } as unknown as DataTransfer)).toEqual([one])
+    expect(pastedFiles([{ kind: "string", getAsFile: () => null }, { kind: "file", getAsFile: () => one }])).toEqual([one])
   })
 })
 

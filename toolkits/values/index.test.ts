@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { actsFor, defineRole, FAR_READ_MS, defineTool, defineToolkit, done, doneAll, getTendy, refused, ToolkitId, type Answer, type Json, type Ruling, type Tend, type TendyId, type View } from "tend"
 import { contract, garden, type Garden, type MakeValuesBench } from "tend/testing"
 
-import { startedBy } from "../../packages/protocol/src/index"
+import { RegionId, startedBy } from "../../packages/protocol/src/index"
 
 import values, { LABEL_AT_MOST, NAME_AT_MOST, OPTION_AT_MOST, OPTIONS_AT_MOST, VALUES_AT_MOST, WORDS_AT_MOST } from "./index"
 
@@ -198,7 +198,7 @@ describe("values.make", () => {
     const g = planted()
     const lead = g.wear("lead")
     await lead.call("values.make", HOLD)
-    await g.pressOn(tendyOf(lead), { region: "holds" as never, at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
+    await g.pressOn(tendyOf(lead), { region: RegionId.spelled("holds"), at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
     expect(await lead.call("values.make", { ...HOLD, label: "Hold every merge" })).toEqual(doneAll({ remade: "merge-hold", setting: "off", board: "drawn" }))
     const read = await lead.call("values.read", { name: "merge-hold" })
     expect([nearestOf(read, "label"), nearestOf(read, "setting")]).toEqual(["Hold every merge", "off"])
@@ -245,7 +245,7 @@ describe("values.set", () => {
     const lead = g.wear("lead")
     const own = tendyOf(lead)
     await lead.call("values.make", HOLD)
-    const answer = await g.pressOn(own, { region: "holds" as never, at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
+    const answer = await g.pressOn(own, { region: RegionId.spelled("holds"), at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
     expect(answer).toEqual(doneAll({ set: "merge-hold", setting: "off", board: "drawn again" }))
     expect(settingsOf(await lead.call("values.read", { name: "merge-hold" }))).toEqual(["off"])
     const drawn = drawnOn(g, own, "holds")
@@ -260,7 +260,7 @@ describe("values.set", () => {
     const lead = g.wear("lead")
     const own = tendyOf(lead)
     await lead.call("values.make", { name: "note", label: "A note for the Fixer", control: "words", options: [], setting: "", setBy: "person", region: "notes" })
-    const answer = await g.pressOn(own, { region: "notes" as never, at: 0, label: "Write it", tool: "values.set", input: { name: "note", to: "rebase before you merge" } })
+    const answer = await g.pressOn(own, { region: RegionId.spelled("notes"), at: 0, label: "Write it", tool: "values.set", input: { name: "note", to: "rebase before you merge" } })
     expect([kindOf(answer), settingsOf(await lead.call("values.read", { name: "note" }))]).toEqual(["done", ["rebase before you merge"]])
   })
 
@@ -380,7 +380,7 @@ describe("a garden above hosted on another machine", () => {
     await fixer.call("values.make", { ...HOLD, setting: "off" })
     expect(name).toBe(getTendy(g.roster.roster(), tendyOf(lead))!.name)
     expect(await fixer.call("values.read", { name: "merge-hold" })).toEqual(doneAll({ values: [entry(tendyOf(fixer), "off"), entry(tendyOf(lead), "on")], unread: [], closest: [] }))
-    await g.pressOn(tendyOf(lead), { region: "holds" as never, at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
+    await g.pressOn(tendyOf(lead), { region: RegionId.spelled("holds"), at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
     expect(settingsOf(await fixer.call("values.read", { name: "merge-hold" }))).toEqual(["off", "off"])
     expect(g.record().ranOn.map((one) => [one.machine, one.call, one.input])).toEqual([0, 1].map(() => ["devbox", "values.readHere", { name: "merge-hold", gardens: [tendyOf(lead)] }]))
   })
@@ -531,7 +531,7 @@ describe("code that runs on one machine for a garden hosted on another", () => {
   const heldThenRun = async (g: Garden, lead: Tend, fixer: Tend): Promise<readonly Answer[]> => {
     await lead.call("values.make", HOLD)
     const held = await fixer.call("keeper.merge", { pr: 7 })
-    await g.pressOn(tendyOf(lead), { region: "holds" as never, at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
+    await g.pressOn(tendyOf(lead), { region: RegionId.spelled("holds"), at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
     return [held, await fixer.call("keeper.merge", { pr: 7 })]
   }
 

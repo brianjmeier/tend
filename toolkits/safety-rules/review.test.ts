@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { actsFor, defineRole, defineToolkit, done, ListenerId, queued, refused, type Answer, type GatedCall, type Json, type Ruling, type Tend, type RoleId, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import { INLINE_BYTES, startedBy } from "../../packages/protocol/src/index"
+import { RegionId, INLINE_BYTES, startedBy } from "../../packages/protocol/src/index"
 import { seededRandom } from "../../packages/world/src/fake"
 import type { Random } from "../../packages/world/src/index"
 
@@ -314,7 +314,7 @@ describe("the reviewer's verdict", () => {
 
   test("an allow citing the words of a line the person's press sent is refused as words never typed, the check shows that line as pressed, and a typed line beside it stands", async () => {
     const { g, planner, id } = bench()
-    const pressed = { label: "Approve", tool: "messages.mail", input: { to: id, body: "ship the cup today" }, region: "canvas" as never, drawnBy: { kind: "tendy" as const, tendy: id }, at: AT }
+    const pressed = { label: "Approve", tool: "messages.mail", input: { to: id, body: "ship the cup today" }, region: RegionId.spelled("canvas"), drawnBy: { kind: "tendy" as const, tendy: id }, at: AT }
     g.words.say(id, { line: "ship the cup today", answered: null, at: AT, how: { kind: "pressed", pressed } })
     g.words.say(id, { line: "put the cup up", answered: null, at: AT, how: { kind: "typed" } })
     const { body, check, reviewer } = await checking(g, planner, "cup")
@@ -473,7 +473,7 @@ describe("an answer the person gave to a Tendy's question", () => {
 })
 
 describe("an allow that rests on a press the person made", () => {
-  const CANVAS = "canvas" as never
+  const CANVAS = RegionId.spelled("canvas")
   const LABEL = "Approve the plan"
   const pressed = async (g: Garden, on: TendyId, tool: string, input: Json): Promise<Answer> => {
     await g.tendOf(on).draw(CANVAS, { kind: "press", label: LABEL, tool, input, open: [], glyph: null }, "own")
@@ -579,8 +579,8 @@ describe("a check that needs the person's typed words", () => {
   test("is not allowed on a press, however real: only a line they typed", async () => {
     const { g, planner, id } = bench()
     asked.needsWords = true
-    await g.tendOf(id).draw("canvas" as never, { kind: "press", label: "Put the cup up", tool: "shelf.put", input: { item: "cup" }, open: [], glyph: null }, "own")
-    await g.pressOn(id, { region: "canvas" as never, at: 0, label: "Put the cup up", tool: "shelf.put", input: { item: "cup" } })
+    await g.tendOf(id).draw(RegionId.spelled("canvas"), { kind: "press", label: "Put the cup up", tool: "shelf.put", input: { item: "cup" }, open: [], glyph: null }, "own")
+    await g.pressOn(id, { region: RegionId.spelled("canvas"), at: 0, label: "Put the cup up", tool: "shelf.put", input: { item: "cup" } })
     const { check, reviewer } = await checking(g, planner, "cup")
     const pressedOnly = await verdict(g, reviewer, { check, verdict: "allow", reason: "the person approved", words: [], presses: [{ tendy: id, tool: "shelf.put", input: '{"item":"cup"}' }] })
     expect(why(pressedOnly)).toBe(`${check} is allowed only on the person's own typed words: send words: [{ tendy: the id of the Tendy they typed to, quote: their exact words }], or refuse it`)

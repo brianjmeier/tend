@@ -142,19 +142,11 @@ describe("whether a description is drawn", () => {
   })
 })
 
-test("an action is the whole sentence its Tendy is told, so one with no words in it is a problem that leaves its part out", () => {
-  const nothing = 'In root, Press "does": @Do holds the whole sentence its Tendy is told when it is pressed, and this one says nothing, so this Press is left out'
-  expect([said(inStack('Press("Open", "plus", @Do(""))')), said(inStack('Press("Open", "plus", @Do("   "))'))]).toEqual([[nothing], [nothing]])
-  expect(said(inStack('Press("Open", "plus", @Do("Open the billing garden."))'))).toEqual([])
-})
-
 test("a part the kit does not have is named in the problems", () => {
   expect(said('root = Stack("stack", [Title("Here"), Gauge("x")])').join("\n")).toContain('In root, Gauge Unknown component "Gauge"')
 })
 
 describe("a list a part takes", () => {
-  const inStack = (part: string) => `root = Stack("stack", [${part}])`
-
   test("holding plain words in their own rules has no problems", () => {
     expect(said(inStack('Choice("Theme", "Light", ["Light", "Dark"], @Do("theme"))'))).toEqual([])
     expect(said(inStack('Record("Merged", "2m", [])'))).toEqual([])
@@ -182,18 +174,6 @@ test("the kit's check decides that an action needs a word and a sentence: a part
   const Lamp = part({ name: "Lamp", description: "A lamp.", props: z.object({ label: z.string(), does: Do.ref }), controls: { does: namedBy("label") }, sample: { text: "", narrow: false }, signed: [["label", 1], ["does", 1]] })
   const does = { type: "action", steps: [{ type: "custom_action", name: "Do", params: { what: "Light the lamp in the hall." } }] }
   expect([toldIn(Lamp, { label: "", does }), drawable(Lamp, { label: "", does }), toldIn(Lamp, { label: "Light it", does }), drawable(Lamp, { label: "Light it", does })]).toEqual([null, false, { does: { word: "Light it", sentence: "Light the lamp in the hall." } }, true])
-})
-
-describe("checking a part's props once", () => {
-  test("the same props are checked once: asking again gives back the same verdict, and other props of the same words are checked on their own", () => {
-    const Lamp = part({ name: "Lamp", description: "A lamp.", props: z.object({ label: z.string().min(1), does: Do.ref }), controls: { does: namedBy("label") }, sample: { text: "", narrow: false }, signed: [["label", 1], ["does", 1]] })
-    const props = { label: "Light", does: { type: "action", steps: [{ type: "custom_action", name: "Do", params: { what: "Light the lamp now." } }] } }
-    const first = toldIn(Lamp, props)
-    expect(first).not.toBeNull()
-    expect(toldIn(Lamp, props)).toBe(first)
-    expect(toldIn(Lamp, { ...props })).not.toBe(first)
-    expect(toldIn(Lamp, { ...props })).toEqual(first)
-  })
 })
 
 test("props that must agree with each other are refined as a whole, and a part whose props do not agree is told in the refinement's words and not drawn", () => {

@@ -7,6 +7,7 @@ import { CallId, TendyId, type AnsweredCall, type Call, type KeptReply, type Que
 import { fixture, standInName } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { drawnLiveAt, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
+import { computedStyleOf, DESKTOP_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -117,7 +118,7 @@ test("opened, why it was asked keeps its lines and indents", () => {
   const line = view.container.querySelector<HTMLElement>('[data-answered-line="One cap?"]')!
   fireEvent.click(within(line).getByRole("button", { name: /^Show the question/ }))
   const why = within(line).getByText((_, element) => element?.tagName === "P" && element.textContent === context)
-  expect(why.className.includes("whitespace-pre-wrap")).toBe(true)
+  expect(computedStyleOf(why, DESKTOP_LIGHT).get("white-space")).toBe("pre-wrap")
 })
 
 test("a question the person cleared is a line of its title, how it closed without an answer and when", () => {

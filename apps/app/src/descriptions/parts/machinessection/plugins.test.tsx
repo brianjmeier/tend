@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
-import { RUNS_WITH_ALL, SettingId, TendyId, type ListedSetting, type PluginSheet } from "../../../../../../packages/protocol/src/index"
+import { RoleId, RUNS_WITH_ALL, SettingId, TendyId, ToolkitId, type ListedSetting, type PluginSheet } from "../../../../../../packages/protocol/src/index"
 import { toolkitHelp } from "../../../../../../packages/protocol/src/toolkit-help"
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
 import { drawnSettings, settingsData } from "../../../../test-support/settings-page"
@@ -24,8 +24,8 @@ const SHEET: PluginSheet = {
   version: "1.0.0",
   from: `the folder ${SOURCE}`,
   files: ["roles/lighter.ts", "toolkits/lamp.ts"],
-  toolkits: ["lamp" as never],
-  roles: ["lighter" as never],
+  toolkits: [ToolkitId.spelled("lamp")],
+  roles: [RoleId.spelled("lighter")],
   press: { kind: "install", source: { kind: "folder", path: SOURCE }, sha256: SHA },
 }
 
@@ -100,7 +100,7 @@ describe("installing a plugin from this machine's settings", () => {
       0,
       [SHEET.press],
       null,
-    ] as never)
+    ])
   })
 
   test("Install and Update carry the glyph the board card gives them", async () => {
@@ -119,7 +119,7 @@ describe("installing a plugin from this machine's settings", () => {
     const folder = await opened(client)
     await lookedAt(folder, "https://example.com/someone/lamps.git")
     await waitFor(() => expect(folder.textContent).toContain(why))
-    expect([callsOf(client, "plugins.look"), within(folder).queryByRole("button", { name: "Install" }), callsOf(client, "plugins.press")]).toEqual([[{ kind: "install", wanted: { kind: "git", address: "https://example.com/someone/lamps.git", folder: "." } }], null, []] as never)
+    expect([callsOf(client, "plugins.look"), within(folder).queryByRole("button", { name: "Install" }), callsOf(client, "plugins.press")]).toEqual([[{ kind: "install", wanted: { kind: "git", address: "https://example.com/someone/lamps.git", folder: "." } }], null, []])
   })
 
   test("Not now puts the sheet away and nothing is pressed; a refused press is said in its words", async () => {
@@ -198,7 +198,7 @@ describe("updating and removing a plugin from this machine's settings", () => {
       ["toolkits/reviewers/extra.ts, added", "toolkits/reviewers/words.ts, changed"],
       0,
       [UPDATE.press],
-    ] as never)
+    ])
   })
 
   test("an unchanged plugin offers an update and a separate, cancellable question to Home", async () => {
@@ -242,7 +242,7 @@ describe("updating and removing a plugin from this machine's settings", () => {
     const said = row.textContent
     await act(async () => void fireEvent.click(within(row).getByRole("button", { name: "Update" })))
     await waitFor(() => expect(folder.textContent).toContain(why))
-    expect([said?.includes("as it was placed."), within(folder).queryAllByRole("region").length, callsOf(client, "plugins.press")]).toEqual([true, 0, []] as never)
+    expect([said?.includes("as it was placed."), within(folder).queryAllByRole("region").length, callsOf(client, "plugins.press")]).toEqual([true, 0, []])
   })
 
   test("an open update preview closes when the next folder reading reports a local edit", async () => {
@@ -291,7 +291,7 @@ describe("updating and removing a plugin from this machine's settings", () => {
     const shown = [sheet.textContent?.includes("In the garden Kitchen, Builder carries Reviewers."), within(sheet).getAllByRole("listitem").map((item) => item.textContent)]
     await act(async () => void fireEvent.click(within(sheet).getByRole("button", { name: "Remove" })))
     await waitFor(() => expect(folder.textContent).toContain("Removed Reviewers from your folder."))
-    expect([shown, callsOf(client, "plugins.look"), callsOf(client, "plugins.press")]).toEqual([[true, ["toolkits/reviewers/index.ts"]], [{ kind: "remove", name: "Reviewers" }], [REMOVE.press]] as never)
+    expect([shown, callsOf(client, "plugins.look"), callsOf(client, "plugins.press")]).toEqual([[true, ["toolkits/reviewers/index.ts"]], [{ kind: "remove", name: "Reviewers" }], [REMOVE.press]])
   })
 
   test("Escape and Not now close Update and Remove sheets and return focus to the row press that opened them", async () => {

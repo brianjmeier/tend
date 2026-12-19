@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { branchRef, endMarkerOf, folderOf, gauge, handedOn, hexOf, nameOf, nowAt, outputBeforeMarker, outputWords, parseBranch, parseCommitId, parseGroupId, parseMachineId, parseRefName, sleep, stampOf, thrownWords, tokenOf, within, type Output, type Timers } from "./index"
+import { manualClock } from "./manual-clock"
+import { branchRef, endMarkerOf, folderOf, gauge, handedOn, hexOf, nameOf, nowAt, outputBeforeMarker, outputWords, parseBranch, parseCommitId, parseGroupId, parseMachineId, parseRefName, sleep, stampOf, thrownWords, tokenOf, within, type Output } from "./index"
 
 const refusedAs = (parsed: unknown): string | null =>
   typeof parsed === "object" && parsed !== null && "kind" in parsed && parsed.kind === "refused" && "name" in parsed ? String(parsed.name) : null
@@ -18,11 +19,11 @@ describe("the names ports share", () => {
   })
 
   test("a full ref sits under refs/, and a branch's is refs/heads/<branch>", () => {
-    expect(parseRefName("refs/tend/archive/one")).toBe("refs/tend/archive/one" as never)
+    expect<unknown>(parseRefName("refs/tend/archive/one")).toBe("refs/tend/archive/one")
     expect([refusedAs(parseRefName("heads/main")), refusedAs(parseRefName("refs/"))]).toEqual(["full ref name", "full ref name"])
     const branch = parseBranch("main")
     if (typeof branch !== "string") throw new Error("main is a branch")
-    expect(branchRef(branch)).toBe("refs/heads/main" as never)
+    expect<unknown>(branchRef(branch)).toBe("refs/heads/main")
   })
 
   test("a commit is 40 lowercase hex digits, or 64", () => {
@@ -31,41 +32,45 @@ describe("the names ports share", () => {
   })
 
   test("a process group id reads from its stored text `pgid@boot`, and nothing else does", () => {
-    expect(parseGroupId("4242@1700000000")).toEqual({ pgid: 4242, boot: 1_700_000_000 } as never)
+    expect<unknown>(parseGroupId("4242@1700000000")).toEqual({ pgid: 4242, boot: 1_700_000_000 })
     expect(["4242", "x@1", "1@x", "@1"].map((text) => refusedAs(parseGroupId(text)))).toEqual(Array(4).fill("process group id"))
   })
 })
 
 describe("a sleep on the timers", () => {
-  test("arms one timer for its delay and clears it when its signal ends it", async () => {
-    const armed: number[] = []
-    const cleared: unknown[] = []
-    const timers: Timers = { setTimeout: (_callback, delayMs) => armed.push(delayMs), clearTimeout: (handle) => { cleared.push(handle) } }
+  test("ends once its delay has passed, and not before", async () => {
+    const clock = manualClock(0)
+    let woke = false
+    const sleeping = sleep(clock, 250, null).then(() => { woke = true })
+    clock.advance(249)
+    await Promise.resolve()
+    const early = woke
+    clock.advance(1)
+    await sleeping
+    expect([early, woke]).toEqual([false, true])
+  })
+
+  test("is refused with its signal's reason when the signal ends it, and leaves no timer behind", async () => {
+    const clock = manualClock(0)
     const stop = new AbortController()
-    const sleeping = sleep(timers, 250, stop.signal)
+    const sleeping = sleep(clock, 250, stop.signal)
     stop.abort("done")
     await expect(sleeping).rejects.toBe("done")
-    expect([armed, cleared]).toEqual([[250], [1]])
+    expect(clock.pending()).toEqual([])
   })
 })
 
 describe("work held to a limit", () => {
-  const manual = (): { readonly timers: Timers; readonly fire: () => void; readonly cleared: unknown[] } => {
-    const callbacks: (() => void)[] = []
-    const cleared: unknown[] = []
-    return { timers: { setTimeout: (callback) => callbacks.push(callback), clearTimeout: (handle) => { cleared.push(handle) } }, fire: () => callbacks.forEach((callback) => callback()), cleared }
-  }
-
-  test("work that answers in time is the answer, and its timer is cleared", async () => {
-    const { timers, cleared } = manual()
-    expect(await within(timers, 250, Promise.resolve("done"), () => "late")).toBe("done")
-    expect(cleared).toEqual([1])
+  test("work that answers in time is the answer, and leaves no timer behind", async () => {
+    const clock = manualClock(0)
+    expect(await within(clock, 250, Promise.resolve("done"), () => "late")).toBe("done")
+    expect(clock.pending()).toEqual([])
   })
 
   test("work still running at the limit is answered by what late says", async () => {
-    const { timers, fire } = manual()
-    const answer = within(timers, 250, new Promise<string>(() => {}), () => "late")
-    fire()
+    const clock = manualClock(0)
+    const answer = within(clock, 250, new Promise<string>(() => {}), () => "late")
+    clock.advance(250)
     expect(await answer).toBe("late")
   })
 })
@@ -111,9 +116,8 @@ describe("bytes in hex", () => {
   })
 
   test("a token is that many bytes drawn from the random source, in hex", () => {
-    const asked: number[] = []
-    const random = { fill: (bytes: Uint8Array) => { asked.push(bytes.length); bytes.forEach((_, at) => { bytes[at] = at + 250 }) } }
-    expect([tokenOf(random, 4), asked]).toEqual(["fafbfcfd", [4]])
+    const random = { fill: (bytes: Uint8Array) => { bytes.forEach((_, at) => { bytes[at] = at + 250 }) } }
+    expect(tokenOf(random, 4)).toBe("fafbfcfd")
   })
 })
 

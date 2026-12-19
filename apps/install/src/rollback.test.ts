@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { BUILD_KEY, infoPlist } from "../../pack/src/app"
 import { BuildId, type Json } from "../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type ManualClock } from "../../../packages/world/src/fake"
-import { FileError, type Command, type Files, type Output, type Processes } from "../../../packages/world/src/index"
+import { FileError, type Files, type Output, type Processes } from "../../../packages/world/src/index"
 import { installForHome, launchAgentOf, systemdUnitOf } from "../../../packages/world/src/install"
 import { beforeSlotOf, openBuildWriter, parsePartKey, readState, type PartKey } from "../../daemon/src/state/index"
 import { rollback, type RollbackAsked, type RollbackWorld, type Said } from "./rollback"
@@ -15,7 +15,6 @@ const UID = 501
 const CONF = { name: "Tend", identifier: "dev.tend.window" }
 const APP = `${APPS}/Tend.app`
 const AGENT = launchAgentOf(HOME)
-const SERVICE = `gui/${UID}/dev.tend.daemon`
 const PLACED = installForHome(HOME, "macos")
 const DATA = PLACED.kind === "placed" ? PLACED.install.dataDir : ""
 const STATE = `${DATA}/state`
@@ -25,7 +24,6 @@ const B = BuildId.spelled("0.1.5+bbbbbbb")
 const SLOT = beforeSlotOf(STATE, A)
 const ASIDE = `${STATE}/rolled-back-${B}`
 const ROLLED_BACK = `${DATA}/installs/rolled-back/Tend-${B}.app`
-const QUIT = `if application id "${CONF.identifier}" is running then tell application id "${CONF.identifier}" to quit`
 
 const ASKED: RollbackAsked = {
   repo: REPO,
@@ -40,14 +38,15 @@ const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 const ended = (code: number, stdout = "", stderr = ""): Output => ({ exit: { kind: "code", code }, stdout: encoded(stdout), stderr: encoded(stderr) })
 const key = (name: string): PartKey => parsePartKey(name) as PartKey
 
-type Launchd = { loaded: boolean; holdsAfterBootout: boolean; booted: number; refusesBootstrap: boolean }
+type Launchd = { loaded: boolean; holdsAfterBootout: boolean; booted: number; refusesBootstrap: boolean; windowQuit: boolean; movedWhileHeld: boolean; opened: string[] }
+
+type Systemd = { running: boolean; stops: number; starts: number }
 
 type MoveStep = "writePrivate" | "rename"
 
 type Bench = {
   readonly bench: FakeWorld
   readonly world: RollbackWorld
-  readonly ran: Command[]
   readonly out: string[]
   readonly err: string[]
   readonly launchd: Launchd
@@ -81,8 +80,7 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
   await written(bench, B, [["notes/a", "by B"], ["notes/b", "by B"], ["notes/c", "by B"], ["notes/d", "by B"], ["notes/e", "by B"]])
   await appAt(bench, APP, B)
   await appAt(bench, PREVIOUS, A)
-  const ran: Command[] = []
-  const state: Launchd = { loaded: true, holdsAfterBootout: false, booted: 0, refusesBootstrap: false, ...launchd }
+  const state: Launchd = { loaded: true, holdsAfterBootout: false, booted: 0, refusesBootstrap: false, windowQuit: false, movedWhileHeld: false, opened: [], ...launchd }
   const launchctl = (args: readonly string[]): Output => {
     if (args[0] === "print") return state.loaded ? ended(0, "\tstate = running\n\tpid = 4242\n") : ended(113, "", "Could not find service")
     if (args[0] === "bootout") {
@@ -101,9 +99,15 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
   const processes: Processes = {
     ...bench.processes,
     run: async (cmd, signal) => {
-      ran.push(cmd)
       if (cmd.program === ASKED.tools.launchctl) return launchctl(cmd.args)
-      if (cmd.program === ASKED.tools.osascript || cmd.program === ASKED.tools.open) return ended(0)
+      if (cmd.program === ASKED.tools.osascript) {
+        state.windowQuit = true
+        return ended(0)
+      }
+      if (cmd.program === ASKED.tools.open) {
+        state.opened.push(...cmd.args)
+        return ended(0)
+      }
       return bench.processes.run(cmd, signal)
     },
   }
@@ -121,14 +125,13 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
     },
     rename: async (from, to) => {
       failIfAsked("rename", to)
-      ran.push({ program: "rename", args: [from, to], cwd: "/", env: [], stdin: new Uint8Array() })
+      if (state.loaded || !state.windowQuit) state.movedWhileHeld = true
       await bench.files.rename(from, to)
     },
   }
   return {
     bench,
     world: { files, processes, http: bench.http, clock: bench.clock, databases: bench.world.databases },
-    ran,
     out: [],
     err: [],
     launchd: state,
@@ -157,8 +160,7 @@ const rolled = (held: Bench, args: readonly string[], asked: RollbackAsked = ASK
   return driven(held.bench.clock, rollback(held.world, asked, args, say))
 }
 
-const steps = (held: Bench): readonly string[] =>
-  held.ran.map((cmd) => (cmd.program === "rename" ? `move ${cmd.args[0]} -> ${cmd.args[1]}` : [cmd.program.split("/").at(-1), ...cmd.args].join(" ")))
+const untouched = (held: Bench): readonly unknown[] => [held.launchd.loaded, held.launchd.booted, held.launchd.windowQuit, held.launchd.opened]
 
 const PLAN = [
   `bun run rollback:local returns this Mac to Tend ${A} from ${B}.`,
@@ -185,7 +187,7 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
     expect(await rolled(held, [])).toBe(1)
     expect(held.out).toEqual([...PLAN, "Run bun run rollback:local --yes to go ahead."])
     expect(held.err).toEqual([])
-    expect(held.ran).toEqual([])
+    expect(untouched(held)).toEqual([true, 0, false, []])
     expect(await tree(held.bench.files, "/")).toEqual(before)
   })
 
@@ -193,23 +195,12 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
   const restored = `Restored the state database Tend ${A} kept; the one Tend ${B} wrote is beside it in ${ASIDE}.`
   const putBack = `Put Tend ${B} back at ${APP}.`
 
-  test("with --yes: the window quits, the agent is booted out and waited for, the apps trade places, the kept document is back with the newer one beside it, the agent is booted in and the app opened, in that order", async () => {
+  test("with --yes: the window quits and the agent is booted out before anything moves, the apps trade places, the kept document is back with the newer one beside it, and the agent is booted in and the app opened", async () => {
     const held = await benched()
     const newer = await held.bench.files.read(`${STATE}/state.db`)
     expect(await rolled(held, ["--yes"])).toBe(0)
     expect(held.err).toEqual([])
-    expect(steps(held)).toEqual([
-      `osascript -e ${QUIT}`,
-      `launchctl print ${SERVICE}`,
-      `launchctl bootout ${SERVICE}`,
-      `launchctl print ${SERVICE}`,
-      `move ${APP} -> ${ROLLED_BACK}`,
-      `move ${PREVIOUS} -> ${APP}`,
-      `move ${STATE}/state.db -> ${ASIDE}/state.db`,
-      `move ${SLOT}/state.db -> ${STATE}/state.db`,
-      `launchctl bootstrap gui/${UID} ${AGENT.plist}`,
-      `open ${APP}`,
-    ])
+    expect([held.launchd.windowQuit, held.launchd.movedWhileHeld, held.launchd.loaded, held.launchd.opened]).toEqual([true, false, true, [APP]])
     expect(held.out).toEqual([
       ...PLAN,
       "Stopping the daemon's launch agent dev.tend.daemon.",
@@ -232,7 +223,6 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
     const before = await tree(held.bench.files, "/")
     expect(await rolled(held, ["--yes"])).toBe(1)
     expect(held.err).toEqual(["launchd did not let dev.tend.daemon go: it is still running as pid 4242, so nothing was moved. Run bun run rollback:local --yes again."])
-    expect(steps(held).filter((step) => step.startsWith("move "))).toEqual([])
     expect(await tree(held.bench.files, "/")).toEqual(before)
   })
 
@@ -268,7 +258,7 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
       if (step === "rename" && path === `${ASIDE}/state.db`) expect(await files.size(path)).toBe(0)
       else if (!isRestored) expect((await files.kind(ASIDE)).kind).toBe("missing")
       expect(held.out.slice(PLAN.length)).toEqual(["Stopping the daemon's launch agent dev.tend.daemon.", ...changes])
-      expect(steps(held).slice(-2)).toEqual([`launchctl bootstrap gui/${UID} ${AGENT.plist}`, `open ${APP}`])
+      expect([held.launchd.loaded, held.launchd.booted, held.launchd.opened]).toEqual([true, 1, [APP]])
     })
   }
 
@@ -276,7 +266,7 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
     const held = await benched({ refusesBootstrap: true })
     expect(await rolled(held, ["--yes"])).toBe(0)
     expect(held.err).toEqual([`launchd did not take ${AGENT.plist} back: Bootstrap failed: 5: Input/output error. Start it with launchctl bootstrap gui/${UID} ${AGENT.plist}.`])
-    expect(steps(held).at(-1)).toBe(`open ${APP}`)
+    expect(held.launchd.opened).toEqual([APP])
   })
 
   test("a second rollback finds a kept app or document taken and picks the next free names", async () => {
@@ -295,7 +285,7 @@ describe("what bun run rollback:local refuses, each in its words", () => {
     const before = await tree(held.bench.files, "/")
     const code = await rolled(held, args)
     expect(await tree(held.bench.files, "/")).toEqual(before)
-    expect(held.ran).toEqual([])
+    expect(untouched(held)).toEqual([true, 0, false, []])
     expect(held.out).toEqual([])
     return [String(code), ...held.err]
   }
@@ -406,21 +396,36 @@ describe("the Linux rollback pairs the previous app with the state its own build
     await held.bench.files.writeDurable(unit.appDir + "/.tend-rollback-from", encoded(A))
     const script = (program: string, args: string[], code: number) => held.bench.processes.scriptArgs(program, args, { kind: "ends", output: ended(code) })
     script("pgrep", ["-u", String(UID), "-x", "tend-window"], 1)
-    script("systemctl", ["--user", "stop", unit.name], stop)
-    script("systemctl", ["--user", "start", unit.name], 0)
+    const systemd: Systemd = { running: true, stops: 0, starts: 0 }
+    const processes: Processes = {
+      ...held.world.processes,
+      run: async (cmd, signal) => {
+        if (cmd.program !== "systemctl") return held.world.processes.run(cmd, signal)
+        if (cmd.args[1] === "stop") {
+          systemd.stops += 1
+          if (stop !== 0) return ended(stop)
+          systemd.running = false
+        }
+        if (cmd.args[1] === "start") {
+          systemd.starts += 1
+          systemd.running = true
+        }
+        return ended(0)
+      },
+    }
     const http = { send: async () => ({ kind: "response" as const, status: 200, headers: [], body: encoded(JSON.stringify({ build: A })) }) }
-    return { ...held, world: { ...held.world, http } }
+    return { ...held, systemd, world: { ...held.world, processes, http } }
   }
   for (const migrated of [false, true]) {
     test("restores the old app and preserves the new state, migrated = " + migrated, async () => {
       const held = await setup(0, migrated)
       expect(await rolled(held, [], asked)).toBe(1)
-      expect(held.ran).toEqual([])
+      expect(held.systemd.stops).toBe(0)
       expect(await rolled(held, ["--yes"], asked)).toBe(0)
       expect(text(await held.bench.files.read(unit.appDir + "/bin/tend-daemon"))).toBe(A)
       expect(await docOf(held.bench, data + "/state")).toEqual({ "notes/a": "by A" })
       if (migrated) expect((await docOf(held.bench, data + "/state/rolled-back-" + B))["notes/b"]).toBe("by B")
-      expect(steps(held).at(-1)).toBe("systemctl --user start " + unit.name)
+      expect([held.systemd.running, held.systemd.starts]).toEqual([true, 1])
     })
   }
   test("an interrupted update keeps the old app available before the slot is published", async () => {
@@ -436,7 +441,7 @@ describe("the Linux rollback pairs the previous app with the state its own build
     const held = await setup(0, true)
     await held.bench.files.remove(unit.appDir + "/.tend-rollback-from")
     expect(await rolled(held, ["--yes"], asked)).toBe(1)
-    expect(held.ran).toEqual([])
+    expect(held.systemd.stops).toBe(0)
   })
 
   test("refused exchange leaves both trees and the database untouched", async () => {
@@ -492,7 +497,7 @@ describe("the Linux rollback pairs the previous app with the state its own build
       expect(await docOf(held.bench, state)).toEqual({ "notes/a": "by A" })
       expect(text(await files.read(previous + "/bin/tend-daemon"))).toBe(B)
       expect((await docOf(held.bench, state + "/rolled-back-" + B))["notes/b"]).toBe("by B")
-      expect(steps(held).at(-1)).toBe("systemctl --user start " + unit.name)
+      expect([held.systemd.running, held.systemd.starts]).toEqual([true, 1])
     })
   }
 
@@ -510,7 +515,6 @@ describe("the Linux rollback pairs the previous app with the state its own build
     }
     held.failOnce("rename", data + "/state/rolled-back-" + B + "/state.db")
     expect(await rolled({ ...held, world: { ...held.world, files } }, ["--yes"], asked)).toBe(1)
-    expect(exchanges).toBe(2)
     for (const program of ["tend-window", "tend-daemon"]) {
       expect(text(await files.read(unit.appDir + "/bin/" + program))).toBe(A)
       expect(text(await files.read(previous + "/bin/" + program))).toBe(B)
@@ -522,7 +526,7 @@ describe("the Linux rollback pairs the previous app with the state its own build
     await held.bench.files.writeAtomic(previous + "/share/tend/build.json", encoded(JSON.stringify({ ...CONF, identifier: "dev.other.app", build: A, version: "0.1.4" })))
     expect(await rolled(held, ["--yes"], asked)).toBe(1)
     expect(held.err[0]).toContain("No matching Tend installation")
-    expect(held.ran).toEqual([])
+    expect(held.systemd.stops).toBe(0)
   })
   test("a failed service stop leaves the database and app alone", async () => {
     const held = await setup(1, true)

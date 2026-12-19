@@ -79,10 +79,10 @@ const answersTo = (frame: HTMLIFrameElement): PageAnswer[] => {
 
 const asks = (from: Window, asked: PageAsks["asked"], id: number): void => {
   const data: PageAsks = { kind: "asks", id, asked }
-  window.dispatchEvent(new window.MessageEvent("message", { data, source: from as never }))
+  window.dispatchEvent(new window.MessageEvent("message", { data, source: from }))
 }
 
-const scriptsOf = (srcdoc: string): readonly Element[] => [...new window.DOMParser().parseFromString(srcdoc, "text/html").querySelectorAll("script")] as never
+const scriptsOf = (srcdoc: string): readonly Element[] => [...new window.DOMParser().parseFromString(srcdoc, "text/html").querySelectorAll("script")]
 
 describe("a page in a region", () => {
   test("without scripts is sandboxed to exactly allow-same-origin and holds no script of Tend's: only its policy, the colour scheme the app is in, its base, Tend's look and a style that lets it take its own width, and its words", async () => {
@@ -157,8 +157,8 @@ describe("what a page's script asks", () => {
     windowGives(NONCE)
     const { client, container, frame } = await framed(scripted([SHIP], true), { "boards.tell": () => answered({ kind: "done", done: { sent: "canvas" } }) })
     const heard = answersTo(frame)
-    asks(window as never, { kind: "press", label: "Ship it" }, 1)
-    asks(window as never, { kind: "tell", words: "from elsewhere" }, 2)
+    asks(window, { kind: "press", label: "Ship it" }, 1)
+    asks(window, { kind: "tell", words: "from elsewhere" }, 2)
     asks(frame.contentWindow!, { kind: "tell", words: "from the page" }, 3)
     await waitFor(() => expect(container.querySelector("[data-page-told]")).not.toBeNull())
     expect([heard, container.querySelector("[data-page-asks] [data-press]") !== null, client.calls.map((one) => one.input)]).toEqual([[{ kind: "answer", id: 3, refused: null }], false, [{ board: ON.board, region: ON.region, words: "from the page" }]])
@@ -465,7 +465,7 @@ const boxes = (inside: Document, sizes: readonly { readonly left: number; readon
 
 const sizes = (from: Window, width: number, height: number): void =>
   act(() => {
-    window.dispatchEvent(new window.MessageEvent("message", { data: { kind: "size", width, height }, source: from as never }))
+    window.dispatchEvent(new window.MessageEvent("message", { data: { kind: "size", width, height }, source: from }))
   })
 
 describe("a page's frame", () => {
@@ -736,7 +736,7 @@ describe("a page's frame", () => {
     windowGives(NONCE)
     const { frame } = measuredFrame(measuring(), scripted([], false))
     await notesAnswered()
-    sizes(window as never, 500, 1200)
+    sizes(window, 500, 1200)
     const elsewhere = boxOf(frame())
     sizes(frame().contentWindow!, 0, 1200)
     const own = boxOf(frame())

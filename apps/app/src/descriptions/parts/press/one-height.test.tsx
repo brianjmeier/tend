@@ -11,6 +11,7 @@ import { GARDEN_IN_VIEW } from "../../live"
 import { IN_THE_BOX } from "../../../kit-page/box"
 import { portsFor, pressPort, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
 import { Timed } from "../../../../test-support/descriptions/seen"
+import { boxHeightPx, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -18,14 +19,14 @@ const WITH_PRESSES = ["Press", "Banner", "Overlay", "Sheet", "Confirm", "Toast",
 
 const NOT_PRESSES = '[role="radio"], [role="checkbox"], [role="tab"], [role="menuitem"], [role="option"]'
 
-const pressesOf = (name: string): readonly { readonly part: string; readonly word: string; readonly look: string }[] => {
+const pressesOf = (name: string): readonly { readonly part: string; readonly word: string; readonly look: string; readonly drawn: string }[] => {
   const part = KIT.find((one) => one.name === name)!
   const { container } = render(
     <Surface text={part.sample.text} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {}), place: IN_THE_BOX }} />,
     { wrapper: Timed },
   )
   const presses = [...container.querySelectorAll("button")].filter((button) => button.querySelector("svg") !== null && !button.matches(NOT_PRESSES))
-  const seen = presses.map((button) => ({ part: name, word: button.textContent ?? "", look: button.className }))
+  const seen = presses.map((button) => ({ part: name, word: button.textContent ?? "", look: button.className, drawn: [boxHeightPx(button, DESKTOP_LIGHT), boxHeightPx(button, PHONE_LIGHT), computedStyleOf(button, DESKTOP_LIGHT).get("font-weight")].join(" ") }))
   cleanup()
   return seen
 }
@@ -33,7 +34,7 @@ const pressesOf = (name: string): readonly { readonly part: string; readonly wor
 test("every press in the kit's parts is one height and one weight, the primary one included", () => {
   const presses = WITH_PRESSES.flatMap(pressesOf)
   expect(presses.length).toBeGreaterThan(WITH_PRESSES.length)
-  expect(presses.filter((press) => !press.look.includes("min-h-8") || !press.look.includes("font-medium") || !press.look.includes("touch:min-h-11"))).toEqual([])
+  expect([...new Set(presses.map((press) => press.drawn))]).toEqual(["32 44 var(--font-weight-medium)"])
 })
 
 test("a plain OpenUI press uses the same soft surface as a labelled action in the app", () => {

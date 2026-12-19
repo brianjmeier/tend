@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { TendyId, type LiveLine } from "../../protocol/src/index"
+import { SayId, TendyId, type LiveLine } from "../../protocol/src/index"
 import { PROVE_MS } from "../../protocol/src/phone"
 import { WIRE_MARK } from "../../protocol/src/wire"
 import type { Data } from "../../view/src/index"
@@ -81,7 +81,7 @@ describe("the client over the relay", () => {
   test("a call in flight when the line drops answers unreachable and is never sent again", async () => {
     const side = await sideOf(sceneOf({ script: { "tendies.list": () => answered([]) } }), OURS, ["tendies.say"])
     await until(() => side.client.state().kind === "up")
-    const pending = side.client.call("tendies.say", { tendy: TendyId.spelled("t-moss"), words: "hello", id: "say-1" as never, goes: "now", files: [], pointed: [] })
+    const pending = side.client.call("tendies.say", { tendy: TendyId.spelled("t-moss"), words: "hello", id: SayId.spelled("say-1"), goes: "now", files: [], pointed: [] })
     await until(() => side.daemon.asked.some((one) => one.path === "/v1/rpc/tendies.say"))
     side.fake.lines.drop()
     const answer = await pending

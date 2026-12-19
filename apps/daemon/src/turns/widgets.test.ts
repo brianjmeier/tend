@@ -11,7 +11,7 @@ const kept = (widgets: readonly ProgramWidget[], ...events: readonly Said[]): re
     return next.kind === "kept" ? next.widgets : now
   }, widgets)
 
-describe("a Tendy's widgets, kept as the old conversation state kept them (from conversation-state.ts)", () => {
+describe("a Tendy's widgets, kept as the old conversation state kept them", () => {
   test("they keep the order they first came in, a replaced one keeps its place, and one said with no lines is gone", () => {
     const widgets = kept([], said("plan", ["one"], "above"), said("clock", ["09:00"], "below"), said("todo", ["a"], "above"), said("plan", ["two"], "below"), said("clock", null, "above"))
     expect(widgets).toEqual([

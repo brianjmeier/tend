@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { defineRole, defineToolkit, type Json, type Tend, type TendyId } from "tend"
+import { RegionId } from "../../packages/protocol/src/index"
 import { garden } from "tend/testing"
 
 import messages from "../messages/index"
@@ -53,7 +54,7 @@ describe("the board's list, garden.topics", () => {
     const { g, tendy, rows } = await planted()
     const at = rows.findIndex((one) => one.id === "What roles are there?")
     const row = rows[at]!
-    const pressed = await g.pressOn(tendy, { region: TOPICS_REGION.id as never, at, label: row.press.label, tool: row.press.tool, input: row.press.input })
+    const pressed = await g.pressOn(tendy, { region: RegionId.spelled(TOPICS_REGION.id), at, label: row.press.label, tool: row.press.tool, input: row.press.input })
     expect(pressed).toEqual({ kind: "done", done: { said: tendy } } as never)
   })
 })

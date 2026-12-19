@@ -5,7 +5,7 @@ import { skillsLineOf } from "./skills"
 
 const command = (name: string, kind: ProgramCommand["kind"]): ProgramCommand => ({ name, description: null, kind })
 
-describe("the skills line at the foot of the / menu (from guidance-facts.test.ts)", () => {
+describe("the skills line at the foot of the / menu", () => {
   test("names the skills Tend handed and the program's own, by the program's name", () => {
     expect(skillsLineOf("pi", [command("reload", "command"), command("skill:gardening", "tendSkill"), command("skill:review", "ownSkill"), command("skill:tidy", "ownSkill")])).toBe(
       "Guidance this process registered from Tend: gardening; pi's own skills: review, tidy — registration only, not proof a model read or followed it.",

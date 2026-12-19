@@ -2,12 +2,13 @@ import { describe, expect, test } from "bun:test"
 
 import { BuildId, RegionId, RoleId, TendyId, type Answer, type Json, type Pressed, type ReportedGroup } from "../../protocol/src/index"
 import { fakeWorld } from "../../world/src/fake"
-import { FROM_UNKNOWN, localMachine } from "../../world/src/index"
+import { FROM_UNKNOWN, localMachine, parseBranch, parseRefName, type Branch, type RefName } from "../../world/src/index"
 import { done, doneAll, refused } from "./answers"
 import { LANDED_BY_ITS_TENDY, PERSON_LANDS_NOTHING } from "./land"
 import { ListenerId, ToolkitId } from "./ids"
 import { personCaller, toolkitCaller, type Caller, type MadeBy } from "./ports"
 import { REPOSITORY_BY_A_TENDY } from "./repository"
+import type { Trouble } from "./trouble"
 import { COMPACTED_BY_ITS_TENDY, FORKED_BY_ITS_TENDY, NAME_PROPOSED_BY_ITS_TENDY, noWorktreeWords, PERSON_HOLDS_NO_WORKTREE, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "./tend"
 import { DESCRIBED_BY_ITS_TENDY, ERASED_BY_ITS_TENDY, PLACED_BY_ITS_TENDY } from "./tend"
 import { BLANK_COMMAND, fetchAddressWords, FETCHED_BY_ITS_TENDY, RUN_BY_ITS_TENDY } from "./tend"
@@ -71,7 +72,8 @@ describe("a verb only a Tendy may ask", () => {
   const denied = (words: string) => (): string => `denied: ${words}`
   const worktreeWords = (person: string) => (kind: Caller["kind"]): string => `invalid: ${kind === "person" ? person : noWorktreeWords(kind)}`
   const landWords = (kind: Caller["kind"]): string => `invalid: ${kind === "person" ? PERSON_LANDS_NOTHING : LANDED_BY_ITS_TENDY}`
-  const edge = { to: "refs/heads/feature/edge", lease: null } as never
+  const edge = { to: parseRefName("refs/heads/feature/edge") as RefName, lease: null }
+  const shelfTrouble: Trouble = { key: "shelf", holdsUp: "the shelf", context: "The shelf is stuck.", questions: [{ question: "Unstick it?", options: [{ label: "Unstick it", consequence: "The shelf moves.", lean: true, whole: null, call: null }], several: false }], wait: { kind: "blocks" }, answerBy: "2030-01-01T00:00:00.000Z" }
   const verbs: readonly (readonly [string, (tend: Tend) => Promise<Answer>, (kind: Caller["kind"]) => string])[] = [
     ["takeRole", (tend) => tend.takeRole("fixer"), denied(ROLE_TAKEN_BY_ITS_TENDY)],
     ["changeRole", (tend) => tend.changeRole(TENDY, "fixer"), denied(ROLE_TAKEN_BY_ITS_TENDY)],
@@ -83,13 +85,13 @@ describe("a verb only a Tendy may ask", () => {
     ["chooseRepository own", (tend) => tend.chooseRepository("own", "https://example.com/o/shed.git"), denied(REPOSITORY_BY_A_TENDY)],
     ["chooseRepository", (tend) => tend.chooseRepository(TENDY, "https://example.com/o/shed.git"), denied(REPOSITORY_BY_A_TENDY)],
     ["startForked", (tend) => tend.startForked("fixer", "Fix the shelf.", "inside", null), denied(FORKED_BY_ITS_TENDY)],
-    ["trouble", (tend) => tend.trouble({ key: "shelf" } as never), denied(TROUBLE_SHOWN_BY_ITS_TOOLKIT)],
-    ["propose", (tend) => tend.propose({ kind: "add" } as never), denied(PROPOSED_BY_ITS_TENDY)],
+    ["trouble", (tend) => tend.trouble(shelfTrouble), denied(TROUBLE_SHOWN_BY_ITS_TOOLKIT)],
+    ["propose", (tend) => tend.propose({ kind: "remove", region: "shelf" }), denied(PROPOSED_BY_ITS_TENDY)],
     ["give", (tend) => tend.give("/work/sheet.csv", null), denied(GIVEN_BY_A_TENDY)],
     ["run", (tend) => tend.run("git log"), denied(RUN_BY_ITS_TENDY)],
     ["fetch", (tend) => tend.fetch("https://example.com/x"), denied(FETCHED_BY_ITS_TENDY)],
     ["push", (tend) => tend.push(edge), worktreeWords(PERSON_HOLDS_NO_WORKTREE)],
-    ["squash", (tend) => tend.squash("main" as never, "Squashed."), worktreeWords(PERSON_HOLDS_NO_WORKTREE)],
+    ["squash", (tend) => tend.squash(parseBranch("main") as Branch, "Squashed."), worktreeWords(PERSON_HOLDS_NO_WORKTREE)],
     ["land", (tend) => tend.land(), landWords],
   ]
 
@@ -180,7 +182,7 @@ describe("a landing", () => {
     const listener = ListenerId.spelled("watch")
     const its: readonly MadeBy[] = [{ kind: "caller" }, { kind: "listener", listener, toolkit: null }, { kind: "written", listener }]
     const answers = await Promise.all(its.map((madeBy) => opened(madeBy).land()))
-    const pressed: MadeBy = { kind: "pressed", pressed: { label: "Land", tool: "shelf.land", input: {}, region: RegionId.spelled("canvas"), drawnBy: { kind: "tendy", tendy: TENDY }, at: "2026-12-07T12:00:00.000Z" as never } }
+    const pressed: MadeBy = { kind: "pressed", pressed: { label: "Land", tool: "shelf.land", input: {}, region: RegionId.spelled("canvas"), drawnBy: { kind: "tendy", tendy: TENDY }, at: "2026-12-07T12:00:00.000Z" } }
     const press = await openTend({ host, caller: personCaller(TENDY), madeBy: pressed, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: ToolkitId.spelled("shelf") }).tend.land()
     expect([answers.map((answer) => answer.kind), press, asked]).toEqual([["done", "done", "done"], refused("invalid", PERSON_LANDS_NOTHING), ["land", "land", "land"]] as never)
   })
@@ -208,7 +210,6 @@ describe("a Tendy's own listener", () => {
   test("writes, erases and reads its own board as its Tendy", async () => {
     expect(await board(opened({ kind: "listener", listener, toolkit: null }))).toEqual(["done", "done", "done"])
     expect(await board(opened({ kind: "written", listener }))).toEqual(["done", "done", "done"])
-    expect(asked).toEqual(["describe", "erase", "described", "describe", "erase", "described"])
   })
 
   test("never forks its Tendy or chooses its Tendy's repository: those copy or change the Tendy itself, so stay its own call", async () => {
@@ -230,7 +231,7 @@ describe("a press acts as whoever drew its card", () => {
       return verb === "described" ? { kind: "none" } : Promise.resolve(doneAll({ kept: String(verb) }))
     },
   })
-  const pressedBy = (drawnBy: Pressed["drawnBy"]): MadeBy => ({ kind: "pressed", pressed: { label: "Go", tool: "shelf.go", input: {}, region: RegionId.spelled("canvas"), drawnBy, at: "2026-12-07T12:00:00.000Z" as never } })
+  const pressedBy = (drawnBy: Pressed["drawnBy"]): MadeBy => ({ kind: "pressed", pressed: { label: "Go", tool: "shelf.go", input: {}, region: RegionId.spelled("canvas"), drawnBy, at: "2026-12-07T12:00:00.000Z" } })
   const opened = (madeBy: MadeBy): Tend => openTend({ host, caller: personCaller(FERN), madeBy, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: ToolkitId.spelled("shelf") }).tend
   const refusedOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
   const verbs = (tend: Tend): Promise<readonly string[]> =>
@@ -275,7 +276,9 @@ describe("the real tools of the MCP server a toolkit redefines", () => {
   const TOOLKIT = ToolkitId.spelled("kettle")
   const asked: unknown[] = []
   const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }), transact: async () => ({ kind: "written" }) }
-  const host = { proxied: async (_tend: Tend, toolkit: ToolkitId, tool: string, input: Json) => (asked.push([toolkit, tool, input]), done("mcpProxyResult", "rows")) } as unknown as Host
+  const host = new Proxy({} as Host, {
+    get: () => (_tend: Tend, toolkit: ToolkitId, tool: string, input: Json) => (asked.push([toolkit, tool, input]), Promise.resolve(done("mcpProxyResult", "rows"))),
+  })
   const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: RoleId.spelled("builder"), garden: TENDY }
   const opened = (caller: Caller, toolkit: ToolkitId | null) => openTend({ host, caller, madeBy: { kind: "caller" }, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit })
 

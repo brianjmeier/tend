@@ -14,9 +14,10 @@ const WORKFLOW = Bun.YAML.parse(TEXT) as Workflow
 const SCRIPTS = ((await Bun.file(`${ROOT}/package.json`).json()) as { readonly scripts: Readonly<Record<string, string>> }).scripts
 const MISE = await Bun.file(`${ROOT}/mise.toml`).text()
 
-const CACHE = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-const CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
-const SETUP_BUN = "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6"
+const CACHE = "actions/cache@"
+const CHECKOUT = "actions/checkout@"
+const SETUP_BUN = "oven-sh/setup-bun@"
+const uses = (step: Step, action: string): boolean => step.uses?.startsWith(action) === true
 const MAC_ARM = "macos-15"
 const GATES = ["check-types", "check-deps"] as const
 const LINUX_SUITES = ["test:suite", "test:lane"] as const
@@ -54,8 +55,9 @@ describe("CI reads the repository and holds nothing it could leak", () => {
 
   test("every action is pinned by full commit, and checkout keeps no credentials", () => {
     const used = steps.flatMap((step) => (step.uses === undefined ? [] : [step.uses]))
-    expect([...new Set(used)].sort()).toEqual([CACHE, CHECKOUT, SETUP_BUN])
-    expect(steps.filter((step) => step.uses === CHECKOUT).map((step) => step.with?.["persist-credentials"])).toEqual(jobs.map(() => false))
+    expect(used.length).toBeGreaterThan(0)
+    expect(used.filter((action) => !/@[a-f0-9]{40}$/.test(action))).toEqual([])
+    expect(steps.filter((step) => uses(step, CHECKOUT)).map((step) => step.with?.["persist-credentials"])).toEqual(jobs.map(() => false))
   })
 })
 
@@ -93,13 +95,13 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
   test("Cargo dependencies are cached per OS, architecture, Rust version and Cargo.lock", () => {
     const named = /^rust = \{ version = "([^"]+)"/m.exec(MISE)?.[1]
     expect(named).toBeDefined()
-    const cache = jobRunning("test:shell")![1].steps.find((step) => step.uses === CACHE)
+    const cache = jobRunning("test:shell")![1].steps.find((step) => uses(step, CACHE))
     expect(cache?.with?.key).toBe(`cargo-\${{ runner.os }}-\${{ runner.arch }}-${named}-\${{ hashFiles('native/shell/Cargo.lock') }}`)
     expect(String(cache?.with?.path)).toContain(".cache/cargo")
   })
 
   test("Bun matches mise, meets the suite's minimum and installs from the frozen lockfile", () => {
-    const versions = steps.filter((step) => step.uses === SETUP_BUN).map((step) => step.with?.["bun-version"])
+    const versions = steps.filter((step) => uses(step, SETUP_BUN)).map((step) => step.with?.["bun-version"])
     const pinned = /^bun = "([^"]+)"/m.exec(MISE)?.[1]
     expect(pinned).toBeDefined()
     expect(versions).toEqual(jobs.map(() => pinned))

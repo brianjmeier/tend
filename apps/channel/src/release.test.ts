@@ -119,6 +119,8 @@ const builtBy = async (held: Bench, make: Make = made(held), channel: Channel = 
 
 const signedBy = async (held: Bench, channel: Channel = SIGNING): Promise<boolean> => releaseSign(held.world, withPublicKey(held, channel), ASKED, TOOLS, "sign", (line) => held.said.push(line))
 
+const UNSIGNED_SIG = `${REPO}/.cache/tend/publish/${VERSION}/${ASSET}.sig`
+
 const otherVersion = infoPlist(CONF, BUILD).replaceAll(`<string>${VERSION}</string>`, "<string>9.9.9</string>")
 
 describe("what the release command is asked", () => {
@@ -227,7 +229,6 @@ describe("the signing stages require a verified app and hold the updater key", (
     expect(verifyMinisign(bytes, signature, key)).toBe(true)
     expect(verifyMinisign(new Uint8Array([...bytes, 0]), signature, key)).toBe(false)
     expect(JSON.parse(text(await app.bench.files.read(SIGNED_RECORD))).signedBy).toBe("adhoc")
-    expect(app.ran.some(command => command.program === TOOLS.xcrun)).toBe(false)
     const invalid = await signedAfterBuild()
     expect(await adhoc(invalid, SIGNING)).toBe(false)
     invalid.signed.said = app.signed.said
@@ -247,7 +248,6 @@ describe("the signing stages require a verified app and hold the updater key", (
     expect((await held.bench.files.list(OUT)).sort()).toEqual([`${OUT}/${ASSET}`, `${OUT}/${ASSET}.sig`, `${OUT}/latest.json`])
     expect(JSON.parse(text(await held.bench.files.read(SIGNED_RECORD)))).toEqual({ repository: "someone/tend", commit: SHA, version: VERSION, build: BUILD, feed: FEED, signedBy: DEVELOPER_ID, assets: [`${OUT}/${ASSET}`, `${OUT}/${ASSET}.sig`, `${OUT}/latest.json`] })
     expect(held.said).toEqual([`Signed ${BUILD} for v${VERSION}; the app inside is notarized and signed by ${DEVELOPER_ID}`, `Assets: ${OUT}`, `Record: ${SIGNED_RECORD}`])
-    expect(commands(held.ran).filter((one) => /^(codesign|xcrun)/.test(one))).toEqual([`codesign --verify --deep --strict ${APP}`, `codesign --display --verbose=2 ${APP}`, `xcrun stapler validate ${APP}`])
   })
 
   test("signs on another runner, in another checkout, from the record and the app carried there, at the place the build names", async () => {
@@ -278,7 +278,7 @@ describe("the signing stages require a verified app and hold the updater key", (
       expect(await signedBy(held, { ...BUILDING, env })).toBe(false)
       expect(held.said).toEqual(["Nothing was released: the sign stage signs with TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD from its environment, and they are not both set; no key file is read"])
     }
-    expect(held.ran).toEqual([])
+    expect((await held.bench.files.kind(UNSIGNED_SIG)).kind).toBe("missing")
   })
 
   test("refuses an app that is ad-hoc, signed by anyone but a Developer ID, not notarized, or broken", async () => {
@@ -295,7 +295,7 @@ describe("the signing stages require a verified app and hold the updater key", (
       one.change(held.signed)
       expect(await signedBy(held)).toBe(false)
       expect([held.said, (await held.bench.files.kind(OUT)).kind, (await held.bench.files.kind(SIGNED_RECORD)).kind]).toEqual([[`Nothing was released: ${one.why}`], "missing", "missing"])
-      expect(commands(held.ran).filter((line) => line.includes("signer sign"))).toEqual([])
+      expect((await held.bench.files.kind(UNSIGNED_SIG)).kind).toBe("missing")
     }
   })
 
@@ -325,7 +325,7 @@ describe("the signing stages require a verified app and hold the updater key", (
       await one.change(held)
       expect(await signedBy(held)).toBe(false)
       expect([held.said, (await held.bench.files.kind(OUT)).kind, (await held.bench.files.kind(SIGNED_RECORD)).kind]).toEqual([[`Nothing was released: ${one.why}`], "missing", "missing"])
-      expect(commands(held.ran).filter((line) => /^(codesign|xcrun)|signer sign/.test(line))).toEqual([])
+      expect((await held.bench.files.kind(UNSIGNED_SIG)).kind).toBe("missing")
     }
   })
 

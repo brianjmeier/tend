@@ -15,7 +15,6 @@ type Seen = {
   readonly listed: readonly (readonly string[])[]
 }
 
-const READS = 200
 
 const reloaded = async (root: string): Promise<Seen> => {
   const under = `${root}/u`
@@ -47,12 +46,11 @@ const reloaded = async (root: string): Promise<Seen> => {
     const role = `${code}/roles/builder.ts`
     await writeFile(role, (await readFile(role, "utf8")).replace('"shelf.put"]', '"shelf.put", "shelf.count"]'))
     const seen: Sent[] = []
-    let after = await count()
-    for (let reads = 0; reads < READS && (after.body as Answer).kind !== "done"; reads += 1) {
-      seen.push(after)
-      await Bun.sleep(25)
-      after = await count()
-    }
+    const after = await until("shelf.count once the role is reloaded", count, (sent) => {
+      if ((sent.body as Answer).kind === "done") return true
+      seen.push(sent)
+      return false
+    })
     const listed = (await roster()).map((tendy): readonly string[] => [tendy.id, tendy.role])
 
     daemon.kill("SIGTERM")

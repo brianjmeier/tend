@@ -108,7 +108,7 @@ const sideOf = async (): Promise<Side> => {
         return []
       }),
     ],
-    mcp: { list: async () => [], call: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "no tools" } }) as never },
+    mcp: { list: async () => [], call: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "no tools" } }) },
     data: () => shown,
     live: () => ({
       kind: "follows",

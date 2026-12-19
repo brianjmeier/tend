@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { TendyId, type Answer, type Json } from "../../protocol/src/index"
-import { done, refused } from "./answers"
+import { done, queued, refused } from "./answers"
 import { shownKey } from "./shown"
 import type { Store, Tend, Written } from "./tend"
 import { tellOnce } from "./told"
@@ -73,7 +73,7 @@ describe("a thing a toolkit tells a Tendy once", () => {
   })
 
   test("a letter that waits to be let through is not kept as told", async () => {
-    const g = hand({ kind: "queued", waitsFor: "the gate", on: { kind: "gate" } } as unknown as Answer, WRITTEN)
+    const g = hand(queued("the gate", "gate"), WRITTEN)
     expect(await tellOnce(g.tend, "kettle:told", MOSS, "kettle 4: boiled", "The kettle boiled.")).toEqual({ kind: "unsaid", why: "the letter waits to be let through" })
   })
 

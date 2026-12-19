@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { RoleId, type ItemField } from "../../protocol/src/index"
+import { RoleId, type ItemField, type Json } from "../../protocol/src/index"
 import { chosenIn, executableOffersOf, fieldNotesOf, fieldsApplyingOf, filledPathOf, itemWith, kindCalledOf, typedOf, machinePicksOf, momentNoteOf, momentOf, momentShownOf, programKindPicksOf, pinsWith, rolePicksOf, toolPicksOf, trimmedOf, TOOLS_SCREENFUL } from "./item-fields"
 
 const MACHINES = [
@@ -28,7 +28,7 @@ describe("the fields drawn", () => {
     { path: ["grants", "on"], label: "On", control: { kind: "text", trims: false }, when: ALLOWS },
     { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: ALLOWS },
   ]
-  const labels = (item: unknown): readonly string[] => fieldsApplyingOf(FIELDS, item as never).map((field) => field.label)
+  const labels = (item: Json): readonly string[] => fieldsApplyingOf(FIELDS, item).map((field) => field.label)
 
   test("are those that apply to the item as it now is: always, or while the field they depend on holds a value they apply at", () => {
     expect(labels({ says: "a", grants: { kind: "allow", on: "command", pattern: "make *" } })).toEqual(["Says", "Grants", "On", "Pattern"])

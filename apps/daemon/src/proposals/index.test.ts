@@ -119,8 +119,8 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     const before = shown(b).map((one) => [one.from, one.askedBy, questionsOf(one).map((question) => question.options.map((option) => option.label))])
     const answered = await answer(b, ["Delete", "Keep", "Delete"])
     await settle()
-    expect(before).toEqual([[FERN.id, "proposal", [["Delete", "Keep"], ["Delete", "Keep"], ["Delete", "Keep"]]]] as never)
-    expect([answered.kind, b.held.map((one) => one.decided), shown(b)]).toEqual(["answered", [true, false, true], []] as never)
+    expect(before).toEqual([[FERN.id, "proposal", [["Delete", "Keep"], ["Delete", "Keep"], ["Delete", "Keep"]]]])
+    expect([answered.kind, b.held.map((one) => one.decided), shown(b)]).toEqual(["answered", [true, false, true], []])
     expect(b.mailed).toEqual([`[tend answer] ${ask!.id} — asked ${ask!.raisedAt.slice(11, 16)} UTC\n1. Delete Clover for good? → Delete\n2. Delete Sorrel for good? → Keep\n3. Delete Yarrow for good? → Delete`])
   })
 
@@ -133,7 +133,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     const edits: readonly SettingEdit[] = [{ id: SettingId.spelled("automations"), value: "off" }]
     const answered = await b.asks.answer({ ask: ask!.id, version: ask!.version, replies: [pickedReply("Keep", ""), { kind: "edited", labels: ["Change"], words: "", edits }] })
     await settle()
-    expect([questionsOf(ask!).map((one) => one.settings), answered.kind, b.held.map((one) => [one.decided, one.edits])]).toEqual([[null, set], "answered", [[false, []], [true, edits]]] as never)
+    expect([questionsOf(ask!).map((one) => one.settings), answered.kind, b.held.map((one) => [one.decided, one.edits])]).toEqual([[null, set], "answered", [[false, []], [true, edits]]])
     expect(b.mailed).toEqual([`[tend answer] ${ask!.id} — asked ${ask!.raisedAt.slice(11, 16)} UTC\n1. Delete Clover for good? → Keep\n2. Change Fern's garden? → Change\n   automations: they set "off"`])
   })
 
@@ -142,7 +142,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     const first = shown(b)[0]!.id
     b.held.push(held("Sorrel"))
     await b.proposals.changed(FERN.id)
-    expect([shown(b).map((ask) => [ask.id, ask.version]), questionTexts(b)]).toEqual([[[first, 2]], ["Delete Clover for good?", "Delete Sorrel for good?"]] as never)
+    expect([shown(b).map((ask) => [ask.id, ask.version]), questionTexts(b)]).toEqual([[[first, 2]], ["Delete Clover for good?", "Delete Sorrel for good?"]])
   })
 
   test("an answer to what changed since the card was shown does nothing, says so, and the card is stated again as it stands", async () => {
@@ -151,7 +151,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     b.held[0]!.decided = false
     const answered = await b.asks.answer({ ask: ask!.id, version: ask!.version, replies: [pickedReply("Delete", ""), pickedReply("Delete", "")] })
     await settle()
-    expect([answered, b.held.map((one) => one.decided), questionTexts(b)]).toEqual([{ kind: "refused", refusal: refusal("invalid", SHOWN_CHANGED) }, [false, null], ["Delete Sorrel for good?"]] as never)
+    expect([answered, b.held.map((one) => one.decided), questionTexts(b)]).toEqual([{ kind: "refused", refusal: refusal("invalid", SHOWN_CHANGED) }, [false, null], ["Delete Sorrel for good?"]])
   })
 
   test("a decision refused stops the answer there with its words: what was done leaves the card, and the rest waits to be answered again", async () => {
@@ -159,7 +159,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     b.held[1]!.refusal = "Sorrel's record could not be kept"
     const answered = await answer(b, ["Delete", "Delete"])
     await settle()
-    expect([answered.kind === "refused" && answered.refusal.why, b.held.map((one) => one.decided), questionTexts(b), b.mailed]).toEqual(["Sorrel's record could not be kept", [true, null], ["Delete Sorrel for good?"], []] as never)
+    expect([answered.kind === "refused" && answered.refusal.why, b.held.map((one) => one.decided), questionTexts(b), b.mailed]).toEqual(["Sorrel's record could not be kept", [true, null], ["Delete Sorrel for good?"], []])
     expect(b.told).toEqual([DONE_BEFORE_REFUSED(["Delete Clover for good? → Delete"], "Sorrel's record could not be kept")])
   })
 
@@ -167,7 +167,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     const b = await bench(["Clover", "Sorrel"])
     b.roster.remove(FERN.id)
     await settle()
-    expect([b.held.map((one) => one.decided), b.told, b.mailed, shown(b)]).toEqual([[false, false], [], [], []] as never)
+    expect([b.held.map((one) => one.decided), b.told, b.mailed, shown(b)]).toEqual([[false, false], [], [], []])
   })
 
   test("a proposal made while the card waits gives the card a new time to be answered by, and it is not overdue at the old one", async () => {
@@ -188,7 +188,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     const b = await bench(["Clover", "Sorrel"])
     await b.asks.dismiss(shown(b)[0]!.id)
     await settle()
-    expect([b.held.map((one) => one.decided), b.told, shown(b), b.mailed]).toEqual([[false, false], [CLEARED_TOLD(["Delete Clover for good?", "Delete Sorrel for good?"], [])], [], []] as never)
+    expect([b.held.map((one) => one.decided), b.told, shown(b), b.mailed]).toEqual([[false, false], [CLEARED_TOLD(["Delete Clover for good?", "Delete Sorrel for good?"], [])], [], []])
   })
 
   test("a clear goes on past a drop that is refused: the Tendy is told what was dropped and what was not, and what was not waits on a card again", async () => {
@@ -196,7 +196,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     b.held[1]!.refusal = "Sorrel moved since"
     await b.asks.dismiss(shown(b)[0]!.id)
     await settle()
-    expect([b.held.map((one) => one.decided), b.told, questionTexts(b)]).toEqual([[false, null, false], [CLEARED_TOLD(["Delete Clover for good?", "Delete Yarrow for good?"], ["Delete Sorrel for good? (Sorrel moved since)"])], ["Delete Sorrel for good?"]] as never)
+    expect([b.held.map((one) => one.decided), b.told, questionTexts(b)]).toEqual([[false, null, false], [CLEARED_TOLD(["Delete Clover for good?", "Delete Yarrow for good?"], ["Delete Sorrel for good? (Sorrel moved since)"])], ["Delete Sorrel for good?"]])
   })
 
   test("when its proposer ends, a refused drop is reported and the proposals after it are still dropped", async () => {
@@ -204,6 +204,6 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     b.held[0]!.refusal = "Clover moved since"
     b.roster.remove(FERN.id)
     await settle()
-    expect([b.held.map((one) => one.decided), reported.splice(0)]).toEqual([[null, false, false], [`the proposals of ${FERN.id}, which ended, were not dropped`]] as never)
+    expect([b.held.map((one) => one.decided), reported.splice(0)]).toEqual([[null, false, false], [`the proposals of ${FERN.id}, which ended, were not dropped`]])
   })
 })

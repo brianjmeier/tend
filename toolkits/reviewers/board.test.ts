@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { Json } from "tend"
+import { RegionId } from "../../packages/protocol/src/index"
 
 import { handFacts, ok, person } from "../github/fixtures"
 import { boardOf, GROUPS, type Standing } from "./board"
@@ -115,7 +116,7 @@ describe("the board of the Lookout's garden", () => {
     const before = boardRead(g, idOf(lead))
     const byTendy = await lead.call("reviewers.start", { pullRequest: LINK })
     const press = before?.items[0]?.press ?? null
-    const pressed = await g.pressOn(idOf(lead), { region: "pulls" as never, at: 0, label: "Start its review", tool: "reviewers.start", input: { pullRequest: LINK } })
+    const pressed = await g.pressOn(idOf(lead), { region: RegionId.spelled("pulls"), at: 0, label: "Start its review", tool: "reviewers.start", input: { pullRequest: LINK } })
     const again = await g.press(idOf(lead)).call("reviewers.start", { pullRequest: LINK })
     await g.advance(LOOKED)
     const asked = boardRead(g, idOf(lead))?.items.map((row) => [row.group, row.word, row.press])

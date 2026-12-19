@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import type { PluginSheet } from "../../../../packages/protocol/src/index"
+import { pluginSheet, type Answer, type PluginSheet } from "../../../../packages/protocol/src/index"
+import { decoded } from "../../../../packages/protocol/test-support/decoded"
 import { systemCryptography } from "../../../../packages/world/src/post-quantum"
 import { seqIds } from "../../../../packages/world/src/seq-ids"
 import { servedIn } from "./test-support/served"
@@ -18,9 +19,9 @@ const write = (files: Files, path: string, text: string): Promise<void> => files
 
 const signal = new AbortController().signal
 
-const sheetIn = (answer: { readonly kind: string }): PluginSheet => {
+const sheetIn = (answer: Answer): PluginSheet => {
   if (answer.kind !== "done") throw new Error(JSON.stringify(answer))
-  return (answer as unknown as { readonly done: { readonly sheet: PluginSheet } }).done.sheet
+  return decoded(pluginSheet, answer.done["sheet"])
 }
 
 const whyOf = (answer: { readonly kind: string }): string => ("refusal" in answer ? (answer as { readonly refusal: { readonly why: string } }).refusal.why : JSON.stringify(answer))
@@ -114,7 +115,7 @@ describe("updating a plugin when you ask", () => {
         ["/mine/toolkits/reviewers/words.ts", "export const words = 2"],
       ],
       [{ name: "Reviewers", version: "0.2.0", from: `the folder ${SOURCE}`, state: "as-placed" }],
-    ] as never)
+    ])
   })
 
   test("a copy changed by hand is said to be, and Update overwrites nothing of it, looked at or pressed", async () => {
@@ -161,7 +162,7 @@ describe("updating a plugin when you ask", () => {
     const before = await everything(files, "/mine")
     const sheet = sheetIn(await plugins.look({ kind: "update", name: "Reviewers" }, signal))
     const pressed = await plugins.press(sheet.press, signal)
-    expect([pressed.kind, JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before), (await files.kind("/mine/roles/pull-reviewer.ts")).kind, (await files.kind("/mine/toolkits/reviewers/extra.ts")).kind]).toEqual(["refused", true, "file", "missing"] as never)
+    expect([pressed.kind, JSON.stringify(await everything(files, "/mine")) === JSON.stringify(before), (await files.kind("/mine/roles/pull-reviewer.ts")).kind, (await files.kind("/mine/toolkits/reviewers/extra.ts")).kind]).toEqual(["refused", true, "file", "missing"])
   })
 })
 

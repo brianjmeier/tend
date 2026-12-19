@@ -52,7 +52,7 @@ describe("settings.change from a press is judged by who drew the press", () => {
     const unknown = await changeAs(pressed({ kind: "unknown" }))
     expect([byToolkit.changers, unknown.changers]).toEqual([[], []])
     const onlyOnThePage = { kind: "refused", refusal: { kind: { kind: "denied" }, why: ONLY_ON_THE_PAGE } }
-    expect([byToolkit.answer, byToolkit.read, unknown.answer, unknown.read]).toEqual([onlyOnThePage, onlyOnThePage, onlyOnThePage, onlyOnThePage] as never)
+    expect([byToolkit.answer, byToolkit.read, unknown.answer, unknown.read]).toEqual([onlyOnThePage, onlyOnThePage, onlyOnThePage, onlyOnThePage])
   })
 
   test("the person on the settings page changes settings as the page", async () => {
@@ -143,12 +143,12 @@ describe("a Tendy's set with a setting the question says as code or not in words
     expect([read, unknown]).toEqual([
       refused("denied", "Home is not your garden nor one inside it: its settings are read by the Tendy heading it or one above, so nothing was read"),
       refused({ kind: "unknown", closest: ["Home", "Moss", "Fern"] }, "hoem names no garden, so nothing was read: name one by its id or its name, as Home"),
-    ] as never)
+    ])
   })
 
   test("a read with no search lists each setting by section, by id and label, and never a value, with this machine's own in a section of their own", async () => {
     const read = await changingOf(new Map()).read(tendy, { garden: HOME, find: null })
-    expect(read).toEqual(doneAll({ garden: "Home", sections: [{ section: "Models", items: [{ id: "models.spent", label: "Errors that mean a key is spent" }] }, { section: "Tend", items: [{ id: "hours.limits", label: "Limits" }] }, { section: "Toolkits", items: [{ id: "lamp", label: "Lamp" }] }, { section: "This machine (local)", items: [{ id: "code.own", label: "Your folder of toolkits/ and roles/" }] }] }) as never)
+    expect(read).toEqual(doneAll({ garden: "Home", sections: [{ section: "Models", items: [{ id: "models.spent", label: "Errors that mean a key is spent" }] }, { section: "Tend", items: [{ id: "hours.limits", label: "Limits" }] }, { section: "Toolkits", items: [{ id: "lamp", label: "Lamp" }] }, { section: "This machine (local)", items: [{ id: "code.own", label: "Your folder of toolkits/ and roles/" }] }] }))
   })
 
   test("an exact garden setting does not wait for machine and program discovery", async () => {
@@ -166,19 +166,19 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const [byModel, bySeat, byKey] = await Promise.all([changing.read(tendy, { garden: HOME, find: "Opus" }), changing.read(tendy, { garden: HOME, find: "Work seat" }), changing.read(tendy, { garden: HOME, find: "efforts" })])
     machinesRead = []
     const machinesOf = (answer: Answer): Json => (answer as unknown as { readonly done: { readonly machines?: readonly { readonly machine: string }[] } }).done.machines?.map((one) => one.machine) ?? null
-    expect([machinesOf(byModel), machinesOf(bySeat), machinesOf(byKey)]).toEqual([["devbox"], ["devbox"], null] as never)
+    expect([machinesOf(byModel), machinesOf(bySeat), machinesOf(byKey)]).toEqual([["devbox"], ["devbox"], null])
   })
 
   test("a search answers only what matches, a long value summed up, and the whole id answers the whole value", async () => {
     const changing = changingOf(new Map())
     const nowOf = (answer: Answer): Json => ((answer as unknown as { readonly done: { readonly settings: readonly { readonly now: Json }[] } }).done.settings[0]?.now ?? null)
     const [searched, whole] = await Promise.all([changing.read(tendy, { garden: HOME, find: "spent" }), changing.read(tendy, { garden: HOME, find: "models.spent" })])
-    expect([nowOf(searched), nowOf(whole), "thisMachine" in (searched as { readonly done: object }).done]).toEqual(['a list of 30, too long to show here: read it with find "models.spent"', SPENT_ERRORS, false] as never)
+    expect([nowOf(searched), nowOf(whole), "thisMachine" in (searched as { readonly done: object }).done]).toEqual(['a list of 30, too long to show here: read it with find "models.spent"', SPENT_ERRORS, false])
   })
 
   test("a search that matches nothing says so in words, so the Tendy can tell the person at once", async () => {
     const read = await changingOf(new Map()).read(tendy, { garden: MOSS, find: "spent" })
-    expect(read).toEqual(doneAll({ garden: "Moss", find: "spent", none: 'no setting of Moss matches "spent": nothing here is about it' }) as never)
+    expect(read).toEqual(doneAll({ garden: "Moss", find: "spent", none: 'no setting of Moss matches "spent": nothing here is about it' }))
   })
 
   test("a garden on another machine offers what that machine offers: a search finds its toolkits, and a set naming one only this machine offers is refused, from a Tendy or from the page", async () => {
@@ -191,13 +191,13 @@ describe("a Tendy's set with a setting the question says as code or not in words
       changing.change({ kind: "page" }, { garden: HOME, changes: [{ id: kit, value: "fern-kit", was: null }] }),
     ])
     const unoffered = (named: string) => refused("invalid", `Kit names the toolkit ${named}, which is not offered here: settings.read lists the roles, toolkits and boards it offers, so nothing was changed`)
-    expect([(read as unknown as { readonly done: { readonly toolkits: Json } }).done.toolkits, fromTendy, fromPage, here]).toEqual([[{ id: "fern-kit", name: "Fern kit", needs: "Needs nothing beside it." }], unoffered("lamp"), unoffered("lamp"), unoffered("fern-kit")] as never)
+    expect([(read as unknown as { readonly done: { readonly toolkits: Json } }).done.toolkits, fromTendy, fromPage, here]).toEqual([[{ id: "fern-kit", name: "Fern kit", needs: "Needs nothing beside it." }], unoffered("lamp"), unoffered("lamp"), unoffered("fern-kit")])
   })
 
   test("a garden is named by its id or by its name, Home as home", async () => {
     const changing = changingOf(new Map())
     const [byName, byId] = await Promise.all([changing.read(tendy, { garden: TendyId.spelled("home"), find: "folder" }), changing.read(tendy, { garden: HOME, find: "folder" })])
-    expect([byName.kind, byName]).toEqual(["done", byId] as never)
+    expect([byName.kind, byName]).toEqual(["done", byId])
   })
 
   test("the Tendy heading a garden hosted here reads this machine's own settings beside its garden's, and a read of a garden inside it holds none", async () => {
@@ -205,7 +205,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const own = await changing.read(tendy, { garden: HOME, find: "folder" })
     const inside = await changing.read(tendy, { garden: MOSS, find: "folder" })
     const machineOf = (answer: unknown): unknown => (answer as { readonly done: { readonly thisMachine?: unknown } }).done.thisMachine ?? null
-    expect([machineOf(own), machineOf(inside)]).toEqual([{ machine: "local", settings: [{ id: "code.own", label: "Your folder of toolkits/ and roles/", section: "Tend", now: "", here: null, takes: "a folder's whole path", critical: "it decides what code Tend loads and runs" }] }, null] as never)
+    expect([machineOf(own), machineOf(inside)]).toEqual([{ machine: "local", settings: [{ id: "code.own", label: "Your folder of toolkits/ and roles/", section: "Tend", now: "", here: null, takes: "a folder's whole path", critical: "it decides what code Tend loads and runs" }] }, null])
   })
 
   test("the folder proposed by the Tendy heading a garden here waits as a question on this machine, its line says why it is critical, nothing is written before Change, and Change writes it on this machine", async () => {
@@ -221,7 +221,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       [],
       "decided",
       [["code.own", "/own"]],
-    ] as never)
+    ])
   })
 
   test("the folder proposed by a Tendy whose garden has moved to another machine since is refused at Change, and nothing is written on this machine", async () => {
@@ -231,7 +231,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     hostings.set(String(HOME), { kind: "away", machine: "devbox" as MachineId })
     const decided = await choice?.decide(true, [])
     hostings.delete(String(HOME))
-    expect([decided, writtenHere]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "code.own is this machine's own: the Tendy that proposed it no longer heads a garden hosted on this machine, so nothing was changed: pick Drop for it" } }, []] as never)
+    expect([decided, writtenHere]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "code.own is this machine's own: the Tendy that proposed it no longer heads a garden hosted on this machine, so nothing was changed: pick Drop for it" } }, []])
   })
 
   test("this machine's settings are proposed only given the proposer's own garden, never beside a garden's, and never a path that is not a folder", async () => {
@@ -245,7 +245,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       refused("invalid", "a set changes this machine's settings or a garden's, not both, so nothing was changed"),
       refused("invalid", "/own/notes.md is not a folder on local, so nothing was changed"),
       0,
-    ] as never)
+    ])
   })
 
   test("a set for a garden hosted on another machine waits on the proposer's own card, and Change sends the whole set there as one call", async () => {
@@ -255,7 +255,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const [choice] = await changing.choices(HOME)
     const before = [...sentThere]
     const decided = await choice?.decide(true, [])
-    expect([asked, before, decided?.kind, sentThere]).toEqual([done("proposed", SETTINGS_PROPOSED), [], "decided", [{ garden: FERN, changes: [sound] }]] as never)
+    expect([asked, before, decided?.kind, sentThere]).toEqual([done("proposed", SETTINGS_PROPOSED), [], "decided", [{ garden: FERN, changes: [sound] }]])
   })
 
   test("a far set whose answer comes too late, after the far machine may have written it, says it is not known whether it was written, never that it was refused", async () => {
@@ -279,21 +279,21 @@ describe("a Tendy's set with a setting the question says as code or not in words
     expect([unheard, unlinked]).toEqual([
       refused("unreachable", "unheard: Fern's settings have not come from devbox yet, so nothing was read: read them again in a moment"),
       refused("unreachable", "settings.read is about t-moss, which runs on box2, and local has no link to box2"),
-    ] as never)
+    ])
   })
 
   test("waits when a value has no words: its line says only the settings page shows the value, and its row is drawn live with what it is now", async () => {
     const changing = changingOf(new Map())
     const asked = await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("hours.limits"), value: "six hours", was: null }, { id: SettingId.spelled("agents.sound"), value: true, was: null }] })
     const [choice] = await changing.choices(HOME)
-    expect(asked).toEqual(done("proposed", SETTINGS_PROPOSED) as never)
+    expect(asked).toEqual(done("proposed", SETTINGS_PROPOSED))
     expect([choice?.question, choice?.settings?.rows]).toEqual([
       "Change 2 settings in Home\nLimits: a new value only the settings page shows\nSound: Off → On",
       [
         { kind: "setting", id: SettingId.spelled("hours.limits"), value: "six hours", now: "a value only the settings page shows" },
         { kind: "setting", id: SettingId.spelled("agents.sound"), value: true, now: "Off" },
       ],
-    ] as never)
+    ])
   })
 
   test("a JSON setting waits though critical, and its line and row say what it is now and what is proposed as its JSON code", async () => {
@@ -301,7 +301,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const checkout = { envFile: ".env" }
     const asked = await changing.change(tendy, { garden: HOME, changes: [{ id: SettingId.spelled("databases.checkout"), value: checkout, was: null }] })
     const [choice] = await changing.choices(HOME)
-    expect([asked, choice?.question, choice?.settings?.rows]).toEqual([done("proposed", SETTINGS_PROPOSED), `Change 1 setting in Home\nHow a checkout is seeded: \`null\` → \`${JSON.stringify(checkout)}\``, [{ kind: "setting", id: SettingId.spelled("databases.checkout"), value: checkout, now: "`null`" }]] as never)
+    expect([asked, choice?.question, choice?.settings?.rows]).toEqual([done("proposed", SETTINGS_PROPOSED), `Change 1 setting in Home\nHow a checkout is seeded: \`null\` → \`${JSON.stringify(checkout)}\``, [{ kind: "setting", id: SettingId.spelled("databases.checkout"), value: checkout, now: "`null`" }]])
   })
 
   test("a Tendy's set that adds or changes a Fallbacks map naming a banned model is refused and nothing waits; a map beside one the person left naming it is still changed", async () => {
@@ -315,7 +315,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const renamed = await standing.change(tendy, fallbacks([mapOf("Builders", "lamp-large")], keptMaps))
     const beside = await standing.change(tendy, fallbacks([...keptMaps, mapOf("Fixer", "lamp-small")], keptMaps))
     const refusal = (map: string) => refused("denied", `Fallbacks cannot take that change from a Tendy: the map ${map} names lamp-large, which is listed under Banned models, so only the person changes that map. Nothing was changed.`)
-    expect([added, (await fresh.choices(HOME)).length, renamed, beside]).toEqual([refusal("Builder"), 0, refusal("Builders"), done("proposed", SETTINGS_PROPOSED)] as never)
+    expect([added, (await fresh.choices(HOME)).length, renamed, beside]).toEqual([refusal("Builder"), 0, refusal("Builders"), done("proposed", SETTINGS_PROPOSED)])
   })
 
   const folder = (value: string): SettingsChange => ({ garden: HOME, changes: [{ id: SettingId.spelled("code.own"), value, was: null }] })
@@ -327,14 +327,14 @@ describe("a Tendy's set with a setting the question says as code or not in words
     await changing.change({ kind: "tendy", tendy: MOSS }, sound)
     const withdrawn = await changing.withdraw(tendy)
     const [home, moss] = await Promise.all([changing.choices(HOME), changing.choices(MOSS)])
-    expect([withdrawn, home, moss.map((one) => one.question), writtenHere]).toEqual([done("withdrawn", SETTINGS_WITHDRAWN("Home")), [], ["Change 1 setting in Moss\nSound: Off → On"], []] as never)
+    expect([withdrawn, home, moss.map((one) => one.question), writtenHere]).toEqual([done("withdrawn", SETTINGS_WITHDRAWN("Home")), [], ["Change 1 setting in Moss\nSound: Off → On"], []])
   })
 
   test("with no set of its own waiting, a Tendy's withdraw is refused, and the page withdraws nothing", async () => {
     const changing = changingOf(new Map())
     await changing.change({ kind: "tendy", tendy: MOSS }, sound)
     const [none, page] = [await changing.withdraw(tendy), await changing.withdraw({ kind: "page" })]
-    expect([none, page, (await changing.choices(MOSS)).length]).toEqual([refused("gone", NO_SET_WAITS), refused("denied", WITHDRAW_IS_A_TENDYS), 1] as never)
+    expect([none, page, (await changing.choices(MOSS)).length]).toEqual([refused("gone", NO_SET_WAITS), refused("denied", WITHDRAW_IS_A_TENDYS), 1])
   })
 
   test("an answer in progress can finish while the withdrawal waits to refresh its proposals", async () => {
@@ -354,7 +354,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     await refreshing.promise
     const result = await shown!.decide(true, [])
     answering.resolve()
-    expect([result.kind, (await takenBack).kind, writtenHere]).toEqual(["refused", "done", []] as never)
+    expect([result.kind, (await takenBack).kind, writtenHere]).toEqual(["refused", "done", []])
   })
 
   test("an answer to a set shown before it was withdrawn writes nothing", async () => {
@@ -363,7 +363,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const [shown] = await changing.choices(HOME)
     await changing.withdraw(tendy)
     const decided = await shown?.decide(true, [])
-    expect([decided?.kind === "refused" ? decided.refusal.why : decided?.kind, writtenHere]).toEqual([SHOWN_SET_GONE, []] as never)
+    expect([decided?.kind === "refused" ? decided.refusal.why : decided?.kind, writtenHere]).toEqual([SHOWN_SET_GONE, []])
   })
 
   test("an answer in flight for a withdrawn set cannot apply an identical replacement", async () => {
@@ -372,7 +372,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     await changing.change(tendy, set)
     const [shown] = await changing.choices(HOME)
     const [, , stale] = await Promise.all([changing.withdraw(tendy), changing.change(tendy, set), shown!.decide(true, [])])
-    expect([stale.kind, writtenHere, (await changing.choices(HOME)).length]).toEqual(["refused", [], 1] as never)
+    expect([stale.kind, writtenHere, (await changing.choices(HOME)).length]).toEqual(["refused", [], 1])
   })
 
   test("an answer to a set shown before a newer one replaced it writes nothing, and a Drop of it leaves the newer set waiting", async () => {
@@ -383,6 +383,6 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const changed = await shown?.decide(true, [])
     const dropped = await shown?.decide(false, [])
     const [waiting] = await changing.choices(HOME)
-    expect([changed?.kind === "refused" ? changed.refusal.why : changed?.kind, dropped?.kind, waiting?.question.includes("/notes"), writtenHere]).toEqual([SHOWN_SET_GONE, "decided", true, []] as never)
+    expect([changed?.kind === "refused" ? changed.refusal.why : changed?.kind, dropped?.kind, waiting?.question.includes("/notes"), writtenHere]).toEqual([SHOWN_SET_GONE, "decided", true, []])
   })
 })

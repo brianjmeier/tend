@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import { readdirSync } from "node:fs"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { Kbd } from "./kit/primitives"
 
 const stylesheet = await Bun.file(new URL("./design-system.css", import.meta.url)).text()
-
-const primitives = await Bun.file(new URL("./kit/primitives.tsx", import.meta.url)).text()
-
-const kbdOf = (): string => primitives.slice(primitives.indexOf("export function Kbd"), primitives.indexOf("</kbd>"))
 
 const fontsFolder = new URL("../public/fonts/", import.meta.url).pathname
 
@@ -199,7 +198,7 @@ describe("the design system sheet", () => {
 
   test("a keyboard chip on the dark chrome draws what it drew before: its own words' colour on a wash of them, a little faded", () => {
     const dark = blockOf(':root[data-appearance="dark"]')
-    const kbd = kbdOf()
+    const kbd = renderToStaticMarkup(createElement(Kbd, null, "K"))
     expect([dark.includes("--color-chrome-chip: color-mix(in srgb, currentColor 12%, transparent);"), dark.includes("--color-chrome-chip-ink: currentColor;"), kbd.includes("bg-chip text-chip-ink"), kbd.includes("dark:opacity-85")]).toEqual([true, true, true, true])
   })
 

@@ -16,10 +16,9 @@ test("only the tag-gated workflow can distribute APKs or upload to TestFlight", 
 
 test("TestFlight must finish processing exactly one non-expired build", async () => {
   const valid = { attributes: { processingState: "VALID", expired: false, version: "1080" } }
-  let calls = 0
   const states = [[], [{ attributes: { ...valid.attributes, processingState: "PROCESSING" } }], [valid]]
-  await waitForTestFlight("1080", async () => states[calls++]!, async () => {})
-  expect(calls).toBe(3)
+  let read = 0
+  await expect(waitForTestFlight("1080", async () => states[read++]!, async () => {})).resolves.toBeUndefined()
   for (const response of [[valid, valid], ...[{ processingState: "FAILED" }, { processingState: "INVALID" }, { expired: true }, { version: "1079" }].map((patch) => [{ attributes: { ...valid.attributes, ...patch } }])]) {
     await expect(waitForTestFlight("1080", async () => response, async () => {})).rejects.toThrow()
   }

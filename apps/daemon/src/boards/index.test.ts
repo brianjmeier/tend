@@ -330,8 +330,8 @@ describe("a kept board", () => {
   test("a board kept in the shape main writes, its template named home, reads as it was, and still changes", async () => {
     const on = await bench()
     const kept = { template: { id: "home", regions: startingBoard("home").template.regions }, proposals: [], places: [] }
-    await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), kept as unknown as Json]]))
-    expect([on.board(HOME), troublesOf(on.board(HOME), CORE)]).toEqual([kept as never, []])
+    await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), kept]]))
+    expect([on.board(HOME), troublesOf(on.board(HOME), CORE)]).toEqual([kept, []])
     await proposalOf(on, HOME_BOARD, running, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
     expect([on.board(HOME).template.id, ids(on.board(HOME).template.regions)]).toEqual(["home", ["gardens", "asks", "looks", "running"]])
@@ -340,8 +340,8 @@ describe("a kept board", () => {
   test("a kept board with a region naming a component this version does not draw reads as it was: that one region is in trouble in words, and the rest of the board still changes", async () => {
     const on = await bench()
     const kept = { template: { id: "home", regions: [...startingBoard("home").template.regions, queue] }, proposals: [], places: [] }
-    await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), kept as unknown as Json]]))
-    expect(on.board(HOME)).toEqual(kept as never)
+    await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), kept]]))
+    expect(on.board(HOME)).toEqual(kept)
     expect(troublesOf(on.board(HOME), CORE)).toEqual([{ region: "queue", why: "pr-queue is a component this version of Tend does not draw." }])
     await proposalOf(on, HOME_BOARD, running, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
@@ -351,7 +351,7 @@ describe("a kept board", () => {
   test("a kept proposal to add a region naming a component this version does not draw reads with its board: that region is in trouble, the board is not its starter, and once the proposal is dropped the board changes", async () => {
     const on = await bench()
     const kept = { template: { id: "home", regions: startingBoard("home").template.regions }, proposals: [{ id: "p-queue", edit: { kind: "add", region: queue }, by: { kind: "person" }, at: new Date(FAKE_START).toISOString() }], places: [] }
-    await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), kept as unknown as Json]]))
+    await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), kept]]))
     expect([on.board(HOME), troublesOf(on.board(HOME), CORE)]).toEqual([kept as never, [{ region: "queue", why: "pr-queue is a component this version of Tend does not draw." }]])
     expect(await on.boards.drop(HOME_BOARD, "p-queue")).toEqual({ kind: "changed" })
     await proposalOf(on, HOME_BOARD, running, PERSON)
@@ -369,7 +369,7 @@ describe("a kept board", () => {
     })
     await proposalOf(on, FERN_BOARD, shows, PERSON)
     expect(await on.boards.lock(FERN_BOARD)).toEqual({ kind: "changed" })
-    expect([on.board(FERN).template.regions.at(-1), on.writer.doc().part(boardKey(FERN))]).toEqual([shows, { template: { ...startingBoard("garden").template, regions: [...startingBoard("garden").template.regions, shows] }, proposals: [], places: [] } as never])
+    expect([on.board(FERN).template.regions.at(-1), on.writer.doc().part(boardKey(FERN))]).toEqual([shows, { template: { ...startingBoard("garden").template, regions: [...startingBoard("garden").template.regions, shows] }, proposals: [], places: [] }])
   })
 
   test("a region whose source no loaded toolkit publishes is the one region in trouble, saying so", async () => {

@@ -212,8 +212,8 @@ describe("a procedure about a Tendy runs on the machine that hosts it", () => {
     const state = await b.run("tendies.state", { tendy: FAR })
     b.life.abort()
     const words = (name: string): string => `${name} is about t-far, which runs on devbox, and local has no link to devbox: only the machine you sit at links every machine, so ask it there`
-    expect(said).toEqual({ kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: words("tendies.say") } } } as never)
-    expect(state).toEqual({ kind: "refused", error: "unknown", why: words("tendies.state") } as never)
+    expect(said).toEqual({ kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: words("tendies.say") } } })
+    expect(state).toEqual({ kind: "refused", error: "unknown", why: words("tendies.state") })
     expect([b.here, b.away]).toEqual([[], []])
   })
 })
@@ -412,7 +412,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     const ran: string[] = []
     const [run] = route([reading("tools.run", "runtime", async () => {
       ran.push("tools.run")
-      return { kind: "read", answer: done("here", "tools.run") as never }
+      return { kind: "read", answer: done("here", "tools.run") }
     })], { machine: home, host: () => ({ kind: "here" }), keeps: () => null, root: () => null, link: () => down, linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("tools.run is never kept") } }, neverWritten: () => null, readAfter: async () => true, keptFor: () => null, moving: () => null, copied: async () => null, life: new AbortController().signal })
     const answer = await run!.run({ machine: devbox, call: "tunnels.openHere", input: { port: 3000, by: "" } }, { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null }, life.signal)
     life.abort()
@@ -437,7 +437,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     const ran: string[] = []
     const [start] = route([reading("tendies.start", "app", async () => {
       ran.push("tendies.start")
-      return { kind: "read", answer: done("here", "tendies.start") as never }
+      return { kind: "read", answer: done("here", "tendies.start") }
     })], { machine: home, host: () => ({ kind: "here" }), keeps: () => null, root: () => null, link: () => down, linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("a start is never kept") } }, neverWritten: () => null, readAfter: async () => true, keptFor: () => null, moving: () => null, copied: async () => null, life: new AbortController().signal })
     const answer = await start!.run({ name: null, role: "builder", parent: NEAR, brief: "", machine: devbox }, APP, life.signal)
     life.abort()
@@ -498,7 +498,7 @@ describe("on a daemon that is not Home", () => {
     const names: readonly ProcedureName[] = ["settings.write", "boards.lock", "tendies.restore", "tendies.forget", "tendies.say", "tendies.start"]
     const handlers = route(names.map((name) => reading(name, "app", async (_input, as) => {
       here.push({ name, as })
-      return { kind: "read", answer: done("here", name) as never }
+      return { kind: "read", answer: done("here", name) }
     })), {
       machine: devbox,
       host: (tendy) => {
@@ -780,9 +780,9 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
       reading(verb, "app", async (_input, as) => {
         if (verb === "tendies.hosting") return { kind: "refused", error: "unknown", why: `no such Tendy on ${on}` }
         heard.push({ on, verb, by: handOf(as) })
-        if (verb === "tendies.transcript") return { kind: "read", answer: { rows: [], older: null, newer: null } as never }
-        if (verb === "tendies.whole") return { kind: "read", answer: { text: `the rest, on ${on}`, next: null } as never }
-        return { kind: "read", answer: done(verb, on) as never }
+        if (verb === "tendies.transcript") return { kind: "read", answer: { rows: [], older: null, newer: null } }
+        if (verb === "tendies.whole") return { kind: "read", answer: { text: `the rest, on ${on}`, next: null } }
+        return { kind: "read", answer: done(verb, on) }
       }),
     )
 

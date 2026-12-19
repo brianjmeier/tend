@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeWith, pluginAsking, type PluginSheet } from "../../../../packages/protocol/src/index"
+import { decoded } from "../../../../packages/protocol/test-support/decoded"
+import { decodeWith, pluginAsking, pluginSheet, type PluginSheet } from "../../../../packages/protocol/src/index"
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { systemCryptography } from "../../../../packages/world/src/post-quantum"
@@ -65,7 +66,7 @@ const signal = new AbortController().signal
 
 const sheetOf = (answer: Awaited<ReturnType<ReturnType<typeof pluginsOf>["look"]>>): PluginSheet => {
   if (answer.kind !== "done") throw new Error(JSON.stringify(answer))
-  return answer.done["sheet"] as unknown as PluginSheet
+  return decoded(pluginSheet, answer.done["sheet"])
 }
 
 const whyOf = (answer: { readonly kind: string }): string => ("refusal" in answer ? (answer as { readonly refusal: { readonly why: string } }).refusal.why : JSON.stringify(answer))
@@ -107,7 +108,7 @@ describe("installing a plugin into your folder, on your press", () => {
       ["/mine/toolkits/lamp.ts", "/mine/toolkits/reviewers/index.ts", "/mine/toolkits/reviewers/words.ts"],
       [[true, ["roles/pull-reviewer.ts", "toolkits/reviewers/index.ts", "toolkits/reviewers/words.ts"]]],
       [{ name: "Reviewers", version: "0.1.0", from: `the folder ${SOURCE}`, state: "as-placed" }],
-    ] as never)
+    ])
   })
 
   test("a plugin whose placed code defines an id its plugin.json does not list, one of yours, is taken out again after the press: your toolkit serves as before and nothing of the plugin is left", async () => {
@@ -123,7 +124,7 @@ describe("installing a plugin into your folder, on your press", () => {
       "Once Lamps was placed, its code did not load as it should beside yours: your toolkit reviewers stopped loading beside it, and the listed toolkit torch did not load. Tend took out what it placed, so your folder is as it was.",
       true,
       { kind: "served", toolkits: ["lamp", "reviewers"], roles: [], refused: [] },
-    ] as never)
+    ])
   })
 
   test("a plugin whose code defines an id it does not list, clashing with nothing, is taken out again too, naming that id", async () => {
@@ -165,7 +166,7 @@ describe("installing a plugin into your folder, on your press", () => {
     expect([await refusedWritingNothing(files, () => broken.press(sheet.press, signal)), (await fresh.press(freshSheet.press, signal)).kind]).toEqual([
       ["your folder does not load as it is: toolkits/lamp.ts does not build. Put that right, then press again: Tend placed nothing of Reviewers", true],
       "done",
-    ] as never)
+    ])
   })
 
   test("a git address is looked at its newest commit, and the press fetches that same whole commit and writes it in the lock", async () => {
@@ -175,7 +176,7 @@ describe("installing a plugin into your folder, on your press", () => {
     const sheet = sheetOf(await plugins.look({ kind: "install", wanted: { kind: "git", address: ADDRESS, folder: "." } }, signal))
     await plugins.press(sheet.press, signal)
     const lock = JSON.parse(new TextDecoder().decode(await files.read("/mine/plugins.lock"))) as { readonly plugins: readonly { readonly source: unknown }[] }
-    expect([sheet.kind === "install" ? sheet.from : sheet.kind, bench.fetched, lock.plugins.map((line) => line.source)]).toEqual([`${ADDRESS}, at commit ${COMMIT.slice(0, 10)}`, [null, COMMIT], [{ kind: "git", address: ADDRESS, revision: COMMIT, folder: "." }]] as never)
+    expect([sheet.kind === "install" ? sheet.from : sheet.kind, bench.fetched, lock.plugins.map((line) => line.source)]).toEqual([`${ADDRESS}, at commit ${COMMIT.slice(0, 10)}`, [null, COMMIT], [{ kind: "git", address: ADDRESS, revision: COMMIT, folder: "." }]])
   })
 
   test("a source whose files changed since they were shown is refused in words, and nothing is written", async () => {
@@ -237,7 +238,7 @@ describe("installing a plugin into your folder, on your press", () => {
       await refusedWritingNothing(files, () => plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, signal)),
       await refusedWritingNothing(files, () => plugins.press(sheet.press, signal)),
       await everything(files, "/elsewhere"),
-    ]).toEqual([[words, true], [words, true], [["/elsewhere/plugins.lock", JSON.stringify({ plugins: [] })]]] as never)
+    ]).toEqual([[words, true], [words, true], [["/elsewhere/plugins.lock", JSON.stringify({ plugins: [] })]]])
   })
 
   test("a folder inside a repository reached through a link is refused in words, and nothing is written", async () => {

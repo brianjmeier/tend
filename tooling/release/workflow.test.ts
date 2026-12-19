@@ -6,7 +6,7 @@ import { z } from "zod"
 const root = resolve(import.meta.dir, "../..")
 const source = await Bun.file(root + "/.github/workflows/update.yml").text()
 const step = z.looseObject({ if: z.string().optional(), id: z.string().optional(), uses: z.string().optional(), run: z.string().optional(), env: z.record(z.string(), z.string()).optional(), with: z.record(z.string(), z.unknown()).optional() })
-const job = z.looseObject({ strategy: z.looseObject({ matrix: z.record(z.string(), z.unknown()) }).optional(), needs: z.array(z.string()).optional(), if: z.string().optional(), uses: z.string().optional(), environment: z.string().optional(), steps: z.array(step).optional() })
+const job = z.looseObject({ strategy: z.looseObject({ matrix: z.record(z.string(), z.unknown()) }).optional(), needs: z.array(z.string()).optional(), if: z.string().optional(), uses: z.string().optional(), environment: z.string().optional(), outputs: z.record(z.string(), z.string()).optional(), steps: z.array(step).optional() })
 const workflow = z.looseObject({ on: z.record(z.string(), z.unknown()), permissions: z.record(z.string(), z.string()), concurrency: z.looseObject({ "cancel-in-progress": z.boolean() }), jobs: z.record(z.string(), job) }).parse(Bun.YAML.parse(source))
 const { jobs } = workflow
 const runs = (name: string) => jobs[name]!.steps!.map((one) => one.run ?? "").join("\n")
@@ -58,8 +58,7 @@ test("all architecture, OS, real remote desktop, linked and phone tests block pu
 })
 
 test("publish expects exactly the files the draft uploaded, never a fixed count", () => {
-  const draft = workflow.jobs.draft as unknown as { outputs: Record<string, string> }
-  expect(draft.outputs.assets).toBe("${{ steps.stage.outputs.assets }}")
+  expect(jobs.draft!.outputs?.assets).toBe("${{ steps.stage.outputs.assets }}")
   expect(runs("draft")).toContain('echo "assets=')
   const promote = jobs.publish!.steps!.find((one) => one.name === "Promote only the checked draft")!
   expect(promote.env!.ASSETS).toBe("${{ needs.draft.outputs.assets }}")

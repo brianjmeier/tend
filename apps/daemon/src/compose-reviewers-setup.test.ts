@@ -38,7 +38,7 @@ const gardenId = async (home: Home): Promise<TendyId> => {
 }
 
 const settingsOf = async (home: Home, garden: TendyId) =>
-  listedOf((await rpcAnswer(home.daemon, "tendies.settings", home.daemon.app, { tendy: garden })) as unknown as Json).filter(([id]) => SET_UP.includes(id))
+  listedOf((await rpcAnswer(home.daemon, "tendies.settings", home.daemon.app, { tendy: garden }))).filter(([id]) => SET_UP.includes(id))
 
 const ANSWERS = { machine: "local", repository: SHELF, guardians: "show" }
 
@@ -50,7 +50,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     expect(choices.kind === "done" ? [choices.done.repositories, choices.done.guardians] : choices).toEqual([
       [{ machine: "local", machineName: "the machine you sit at", repository: SHELF, garden: GARDEN }],
       [{ value: "off", words: "Off: every review is read here" }, { value: "show", words: "Show who would guard it, and read it here" }, { value: "hand", words: "Hand it to its guardian" }],
-    ] as never)
+    ])
   })
 
   test("it starts the garden, chooses its repository and proposes its settings on one card, Auto Review left off; the person's Change writes them", async () => {
@@ -71,7 +71,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
       ["reviewers.autoReview", false, false],
       ["reviewers.watch", true, true],
       ["reviewers.guardians", "show", true],
-    ] as never)
+    ])
   })
 
   test("one Gardener watches its own repository after five minutes while Home, its sibling and a child inheriting watch stay off", async () => {
@@ -125,7 +125,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     const card = await settingsCard(home.daemon, home.daemon.home)
     await home.daemon.stop()
     expect(again.kind === "done" ? again.done.setUp : again).toBe(GARDEN)
-    expect([gardens, card.presses]).toEqual([[GARDEN], []] as never)
+    expect([gardens, card.presses]).toEqual([[GARDEN], []])
   })
 
   test("a garden of that name started by hand is finished, not started twice", async () => {
@@ -136,7 +136,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     const card = await settingsCard(home.daemon, home.daemon.home)
     await home.daemon.stop()
     expect(set.kind).toBe("done")
-    expect([gardens, card.words[0]]).toEqual([[GARDEN], `Change 5 settings in ${GARDEN}`] as never)
+    expect([gardens, card.words[0]]).toEqual([[GARDEN], `Change 5 settings in ${GARDEN}`])
   })
 
   test("a garden of that name that works in another repository is refused, and nothing is proposed", async () => {
@@ -157,6 +157,6 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     const gardens = await gardensOf(home)
     const again = await home.call("reviewers.tearDown", { repository: SHELF })
     await home.daemon.stop()
-    expect([down.kind, gardens, again.kind]).toEqual(["done", [], "done"] as never)
+    expect([down.kind, gardens, again.kind]).toEqual(["done", [], "done"])
   })
 })

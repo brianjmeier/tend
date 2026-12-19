@@ -721,11 +721,8 @@ test("a claimed Home's move that reaches the first machine while that one still 
 
 const searched = (name: string, bounds: Bounds): void => {
   test(`every order of events ${name} keeps one Home, one actor and every write answered as done`, () => {
-    const started = performance.now()
     const walked = walk(bounds)
-    console.log(`${name}: ${walked.orders} orders over ${walked.states} states to depth ${bounds.depth} in ${Math.round(performance.now() - started)} ms`)
-    for (const one of walked.broken) console.log(`${one.why}: ${one.order.join(", ")}`)
-    expect(walked.broken).toEqual([])
+    expect(walked.broken.map((one) => `${one.why}: ${one.order.join(", ")}`)).toEqual([])
   })
 }
 

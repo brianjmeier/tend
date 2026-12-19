@@ -10,7 +10,7 @@ import { done } from "../../../packages/tend/src/answers"
 import { backyardStaysWords, BACKYARD_ROLE_WORDS, intoBackyardWords, snoozedWithMovesWords } from "./tendies/index"
 import { openAgainWords } from "./tendies/forks"
 import { awakeWords, backInWords, grewEndedWords, wakesWithWords, insideWords, lateWords, nestedWords, newEndFyi, snoozedFyi, wokeFyi } from "./snoozes/index"
-import { answerCard, cutOff, leapedUntil, shelfAsk, buildersAtHome, buildersOn, cleanupScratch, doneWith, firstData, realRolesCode, scratch, farBuilder, homeTendyIn, kindOfBody, launched, linesOf, linkedPair, listedOf, proposalsOf, refusedWhy, rowsOf, rpc, rpcAnswer, sayOf, SHED, startUnder, tendyToken, until, type Builders, type Daemon, type Posted } from "./test-support/compose-harness"
+import { answerCard, cutOff, leapedUntil, shelfAsk, buildersAtHome, buildersOn, cleanupScratch, doneWith, firstData, realRolesCode, scratch, farBuilder, homeTendyIn, kindOfBody, launched, linesOf, linkedPair, proposalsOf, refusedWhy, rowsOf, rpc, rpcAnswer, sayOf, SHED, startUnder, tendyToken, until, type Builders, type Daemon, type Posted } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -60,7 +60,7 @@ export default defineToolkit({
   results: [],
   settings: [],
   secrets: [],
-  tools: { rules: { says: "The Safety rules the caller runs under.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("rules", tend.items("safety-rules.rules") as never) } },
+  tools: { rules: { says: "The Safety rules the caller runs under.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("rules", tend.items("safety-rules.rules")) } },
   listens: [],
   words: {}, publishes: {},
   base: false,
@@ -338,7 +338,7 @@ describe("a proposal answered late, and the Backyard's role", () => {
   test("a proposal whose time passes unanswered leaves the card at its time, snoozes nothing, and its Tendy hears that it lapsed", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     await inUtc(daemon)
-    expect(kindOfBody((await call("garden.snooze", { of: shed, until: LATER_TODAY, why: "" })) as unknown as Json)).toBe("done")
+    expect(kindOfBody((await call("garden.snooze", { of: shed, until: LATER_TODAY, why: "" })))).toBe("done")
     const shown = await proposalsOf(daemon, daemon.home)
     daemon.clock.advance(10 * HOUR_MS)
     const gone = await until(() => proposalsOf(daemon, daemon.home), (ask) => ask === null)
@@ -353,14 +353,14 @@ describe("a proposal answered late, and the Backyard's role", () => {
   test("a Snooze answered in the moment between its time passing and the card leaving is refused, snoozes nothing, and its Tendy hears that it lapsed", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     await inUtc(daemon)
-    expect(kindOfBody((await call("garden.snooze", { of: shed, until: LATER_TODAY, why: "" })) as unknown as Json)).toBe("done")
+    expect(kindOfBody((await call("garden.snooze", { of: shed, until: LATER_TODAY, why: "" })))).toBe("done")
     daemon.clock.hold(10 * HOUR_MS)
     const answered = await answerCard(daemon, daemon.home, ["Snooze"])
     const told = await toldNext(daemon, daemon.home, "lapsed")
     const lines = await linesOf(daemon)
     await daemon.stop()
     expect([parentIn(lines, shed), backyardIn(lines)]).toEqual([daemon.home, null])
-    expect(refusedWhy(answered as unknown as Json)).toBe("18:00 has passed: a snooze ends after now")
+    expect(refusedWhy(answered)).toBe("18:00 has passed: a snooze ends after now")
     expect(told).toContain(`Your proposal to snooze ${SHED} until 18:00 lapsed`)
   })
 

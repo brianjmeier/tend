@@ -10,7 +10,7 @@ const saying = (appearances: Data["appearances"]): Data => ({ ...fixture(), appe
 
 const holding = (holds: Appearance): FakeAppearanceEdge => fakeAppearanceEdge({ kind: "daemon", holds, refuses: null }, false)
 
-describe("the appearance the daemon keeps for this machine (from packages/renderer/src/platform/appearance.ts)", () => {
+describe("the appearance the daemon keeps for this machine", () => {
   test("with nothing chosen it is System, painted as the machine is", async () => {
     const edge = fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, true)
     const appearance = await keptAppearance(edge)

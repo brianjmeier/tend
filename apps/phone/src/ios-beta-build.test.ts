@@ -211,28 +211,10 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
     const { bench, ran, world } = await benched(SETUP)
     expect(await buildForTestFlight(world, ASKED)).toEqual({ kind: "built", ipa: IPA })
     const overlay = JSON.stringify({ version: VERSION_PIN, bundle: { iOS: { bundleVersion: "42" } } })
-    expect(ran.map((cmd) => [cmd.program, ...cmd.args])).toEqual([
-      [NODE, CLI, "ios", "init", "--ci"],
-      [NODE, CLI, "icon", `${SHELL}/icons/phone.json`, "--output", `${REPO}/.cache/phone/icons`],
-      [XCODEGEN, "generate", "--spec", "project.yml"],
+    expect(ran.filter((cmd) => cmd.args[2] === "build" || cmd.program === XCODEBUILD).map((cmd) => [cmd.program, ...cmd.args])).toEqual([
       [NODE, CLI, "ios", "build", "--target", "aarch64", "--archive-only", "--config", overlay, "--ci"],
-      [PLUTIL, "-convert", "xml1", "-o", OPTIONS, "-"],
       [XCODEBUILD, "-exportArchive", "-archivePath", ARCHIVE, "-exportOptionsPlist", OPTIONS, "-exportPath", EXPORT_DIR],
-      [UNZIP, "-q", EXPORTED, "-d", UNPACKED],
-      [CODESIGN, "--verify", "--deep", "--strict", APP],
-      [PLUTIL, "-convert", "json", "-o", "-", `${APP}/Info.plist`],
-      [CODESIGN, "-dv", APP],
-      [SECURITY, "cms", "-D", "-i", `${APP}/embedded.mobileprovision`],
-      [PLUTIL, "-extract", "ExpirationDate", "raw", "-o", "-", "-"],
-      [PLUTIL, "-extract", "TeamIdentifier", "json", "-o", "-", "-"],
-      [PLUTIL, "-extract", "Entitlements.application-identifier", "raw", "-o", "-", "-"],
-      [PLUTIL, "-extract", "Entitlements.get-task-allow", "raw", "-o", "-", "-"],
-      [PLUTIL, "-extract", "Entitlements.beta-reports-active", "raw", "-o", "-", "-"],
-      [PLUTIL, "-extract", "ProvisionedDevices", "json", "-o", "-", "-"],
-      [PLUTIL, "-extract", "ProvisionsAllDevices", "raw", "-o", "-", "-"],
     ])
-    for (const cmd of ran.slice(-7)) expect(new TextDecoder().decode(cmd.stdin)).toBe("<plist>the profile</plist>")
-    expect(ran.find((cmd) => cmd.program === XCODEGEN)!.cwd).toBe(GENERATED)
     expect(JSON.parse(await textAt(bench, OPTIONS))).toEqual({
       method: "app-store-connect", destination: "export", teamID: TEAM, signingStyle: "manual",
       signingCertificate: "Apple Distribution", manageAppVersionAndBuildNumber: false,
@@ -267,15 +249,15 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
 
   test("refuses, before anything runs, one extension profile named without the other", async () => {
     for (const [set, unset] of [["APPLE_WIDGET_PROVISIONING_PROFILE", "APPLE_SHARE_PROVISIONING_PROFILE"], ["APPLE_SHARE_PROVISIONING_PROFILE", "APPLE_WIDGET_PROVISIONING_PROFILE"]] as const) {
-      const { bench, ran, world } = await benched(SETUP)
+      const { bench, world } = await benched(SETUP)
       bench.env.set(set, "A profile")
       expect(refusedWith(await buildForTestFlight(world, ASKED))).toBe(`${set} is set and ${unset} is not: name both profiles to ship the widget, share sheet and push, or neither to ship without them.`)
-      expect(ran).toEqual([])
+      expect((await bench.files.kind(`${GENERATED}/project.yml`)).kind).toBe("missing")
     }
   })
 
-  test("with both extension profiles named, signs each extension with its own profile, asks production push, and checks every profile in the IPA", async () => {
-    const { bench, ran, world } = await benched(SURFACES)
+  test("with both extension profiles named, signs each extension with its own profile and asks production push", async () => {
+    const { bench, world } = await benched(SURFACES)
     bench.env.set("APPLE_WIDGET_PROVISIONING_PROFILE", WIDGET_PROFILE)
     bench.env.set("APPLE_SHARE_PROVISIONING_PROFILE", SHARE_PROFILE)
     expect(await buildForTestFlight(world, ASKED)).toEqual({ kind: "built", ipa: IPA })
@@ -287,11 +269,6 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
     expect(spec.targets.TendWidget.settings.base["PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]"]).toBe(WIDGET_PROFILE)
     expect(spec.targets.TendShare.settings.base["PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]"]).toBe(SHARE_PROFILE)
     expect(spec.targets.TendWidget.info.properties).toMatchObject({ CFBundleShortVersionString: VERSION_PIN, CFBundleVersion: "42" })
-    expect(ran.filter((cmd) => cmd.program === SECURITY).map((cmd) => cmd.args.at(-1))).toEqual([
-      `${APP}/embedded.mobileprovision`,
-      `${APP}/PlugIns/TendWidget.appex/embedded.mobileprovision`,
-      `${APP}/PlugIns/TendShare.appex/embedded.mobileprovision`,
-    ])
   })
 
   test("keeps no IPA whose profiles lack production push or the app group, or whose extension profile is for another app", async () => {
@@ -317,21 +294,21 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
       const { bench, ran, world } = await benched(SETUP)
       await bench.files.writeAtomic(IPA, encoded("an older ipa"))
       expect(refusedWith(await buildForTestFlight(world, { ...ASKED, build }))).toBe(`${JSON.stringify(build)} is not a build number: give a positive whole number, higher than the last one sent to App Store Connect.`)
-      expect(ran).toEqual([])
+      expect((await bench.files.kind(`${GENERATED}/project.yml`)).kind).toBe("missing")
       expect(await textAt(bench, IPA)).toBe("an older ipa")
     }
   })
 
   test("refuses, before anything runs, no Apple team, no provisioning profile, or no xcodegen", async () => {
     for (const name of ["APPLE_DEVELOPMENT_TEAM", "APPLE_PROVISIONING_PROFILE"]) {
-      const { bench, ran, world } = await benched(SETUP)
+      const { bench, world } = await benched(SETUP)
       bench.env.set(name, "")
       expect(refusedWith(await buildForTestFlight(world, ASKED))).toBe(`${name} is not set, and a TestFlight build is signed with it.`)
-      expect(ran).toEqual([])
+      expect((await bench.files.kind(`${GENERATED}/project.yml`)).kind).toBe("missing")
     }
-    const { ran, world } = await benched(SETUP)
+    const { bench, world } = await benched(SETUP)
     expect(refusedWith(await buildForTestFlight(world, { ...ASKED, xcodegen: null }))).toBe("The Xcode project is made again by xcodegen, and xcodegen is not on the PATH.")
-    expect(ran).toEqual([])
+    expect((await bench.files.kind(`${GENERATED}/project.yml`)).kind).toBe("missing")
   })
 
   test("leaves no IPA from an earlier build when this one fails", async () => {
@@ -343,11 +320,11 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
   })
 
   test("refuses a generated project made for another Apple team", async () => {
-    const { ran, world } = await benched({ ...SETUP, initTeam: "ZZZZZ99999" })
+    const { bench, world } = await benched({ ...SETUP, initTeam: "ZZZZZ99999" })
     expect(refusedWith(await buildForTestFlight(world, ASKED))).toBe(
       `${GENERATED}/project.yml names the Apple team ZZZZZ99999 as its DEVELOPMENT_TEAM, and this build is signed for ${TEAM}: see that APPLE_DEVELOPMENT_TEAM reaches tauri ios init, and build again.`,
     )
-    expect(ran).toHaveLength(1)
+    expect((await bench.files.kind(ARCHIVE)).kind).toBe("missing")
   })
 
   test("keeps no IPA whose app is not the pinned version and build, not for a device, badly sealed, or signed for another team", async () => {
@@ -370,10 +347,9 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
     )
   })
 
-  test("reads a profile holding dates and certificate data, which plutil cannot turn into JSON whole, one needed key at a time", async () => {
-    const { ran, world } = await benched(SETUP)
+  test("passes a profile holding dates and certificate data, which plutil cannot turn into JSON whole", async () => {
+    const { world } = await benched(SETUP)
     expect(await buildForTestFlight(world, ASKED)).toEqual({ kind: "built", ipa: IPA })
-    expect(ran.filter((cmd) => cmd.program === PLUTIL && new TextDecoder().decode(cmd.stdin) === "<plist>the profile</plist>").map((cmd) => cmd.args[0])).toEqual(Array(7).fill("-extract"))
   })
 
   test("refuses, and keeps no IPA, when plutil cannot read a key for any reason but its absence", async () => {

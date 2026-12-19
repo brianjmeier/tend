@@ -47,7 +47,7 @@ const NO_SDK: Compiler = { sdk: { kind: "carried", root: "/nowhere/code", digest
 
 const prepared = (fake: FakeWorld) => prepare(fake.world, { state: STATE, scratch: SCRATCH, build: BUILD, compiler: NO_SDK, against: { kind: "previous", under: UNDER } })
 
-describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.ts)", () => {
+describe("the dry run of a start", () => {
   test("kept state opens on a copy: exit 0, and the real folder is untouched", async () => {
     const fake = fakeWorld(FAKE_START)
     await written(fake, 5)

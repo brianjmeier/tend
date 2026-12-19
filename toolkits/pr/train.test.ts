@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { defineRole, defineToolkit, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { RegionId } from "../../packages/protocol/src/index"
 import { garden, type Garden } from "tend/testing"
 
 import { answer, detailOf, head, ok, pull, signedIn, status, TEND, why, type Pull } from "../github/fixtures"
@@ -97,8 +98,8 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
 
   const pressed = async (g: Garden, drawer: Tend, tool: string, input: Json): Promise<Answer> => {
     const press = { label: "Go", tool, input }
-    await drawer.draw("canvas" as never, { kind: "stack", items: [{ kind: "press", ...press, open: [], glyph: null }] }, "own")
-    return g.pressOn(idOf(drawer), { region: "canvas" as never, at: 0, ...press })
+    await drawer.draw(RegionId.spelled("canvas"), { kind: "stack", items: [{ kind: "press", ...press, open: [], glyph: null }] }, "own")
+    return g.pressOn(idOf(drawer), { region: RegionId.spelled("canvas"), at: 0, ...press })
   }
 
   test("a press Fern drew acts as Fern: the person pressing it adds and draws as Fern, so Moss cannot take the arrow off while Fern itself can", async () => {
@@ -142,7 +143,7 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     const tendy = g.wear("lead")
     await g.advance(60_000)
     await g.acted()
-    const added = await g.pressOn(idOf(tendy), { region: "rows" as never, at: 0, label: "Add", tool: "pr.trainAdd", input: A })
+    const added = await g.pressOn(idOf(tendy), { region: RegionId.spelled("rows"), at: 0, label: "Add", tool: "pr.trainAdd", input: A })
     expect([refusal(added), (await trainOf(tendy)).members]).toEqual([["refused", UNDRAWN_WORDS], []] as never)
   })
 

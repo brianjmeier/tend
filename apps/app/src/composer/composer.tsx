@@ -564,7 +564,7 @@ export function Composer(props: ComposerProps) {
               onSelect={(event) => setAt(event.currentTarget.selectionStart)}
               onKeyDown={keyed}
               onPaste={(event) => {
-                const pasted = pastedFiles(event.clipboardData)
+                const pasted = pastedFiles(event.clipboardData.items)
                 if (shared === null && pasted.length > 0 && onFiles !== null) {
                   event.preventDefault()
                   onFiles(pasted)

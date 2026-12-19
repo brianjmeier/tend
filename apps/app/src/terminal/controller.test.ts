@@ -21,7 +21,7 @@ const harnessWith = (answers: Answers) => {
 
 const held = <T,>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } => Promise.withResolvers<T>()
 
-describe("terminal controller (from packages/renderer/src/platform/terminal-attachment.test.ts)", () => {
+describe("terminal controller", () => {
   test("opens once, renders the terminal's chunks, forwards input and resizes", async () => {
     const { port, controller, text, emit } = harnessWith(OPENS)
 

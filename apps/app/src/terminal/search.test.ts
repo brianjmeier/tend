@@ -1,14 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import type { IBuffer, IBufferLine } from "@xterm/xterm"
-
 import { findBufferMatches } from "./search"
 
-const fakeBuffer = (lines: readonly string[]): IBuffer =>
-  ({
-    length: lines.length,
-    getLine: (row: number): IBufferLine | undefined =>
-      lines[row] === undefined ? undefined : ({ translateToString: () => lines[row]! } as unknown as IBufferLine),
-  }) as unknown as IBuffer
+const fakeBuffer = (lines: readonly string[]) => ({
+  length: lines.length,
+  getLine: (row: number) => (lines[row] === undefined ? undefined : { translateToString: () => lines[row]! }),
+})
 
 describe("terminal buffer search", () => {
   test("finds case-insensitive and case-sensitive matches across lines with exact column offsets", () => {

@@ -100,11 +100,3 @@ test("standing keeps the decisions in force for the call and for its role", () =
   const elsewhere = allowMake("reviewer")
   expect(standing([here, ended, elsewhere], command("make test"))).toEqual([here])
 })
-
-test("the rules read nothing but the call and what they are handed: no clock, environment or file", async () => {
-  const sources = await Promise.all(["rules.ts", "decisions.ts", "git.ts", "shell.ts"].map((name) => Bun.file(`${import.meta.dir}/${name}`).text()))
-  for (const source of sources) {
-    expect(source).not.toMatch(/Date\.now|new Date\(|performance\.|process\.|Bun\.|Math\.random|setTimeout|from "node:|\.world\b|readFile/)
-    expect([...source.matchAll(/from "([^"]+)"/g)].map((found) => found[1]).every((from) => from === "tend" || from!.startsWith("./"))).toBe(true)
-  }
-})

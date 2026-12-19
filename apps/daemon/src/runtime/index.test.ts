@@ -239,7 +239,7 @@ describe("a start under a key", () => {
     const lost = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Look it over.", machine: null, route: null, works: { kind: "garden" }, once: "week", reads: { kind: "tip" }, tells: "nobody" })).catch((error: unknown) => String(error))
     stopsAfterKeeping.clear()
     const again = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Look it over.", machine: null, route: null, works: { kind: "garden" }, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
-    expect([lost, again, starts]).toEqual(["Error: the daemon stopped once the start was kept", done("started", "t-new-1"), ["t-builder started reviewer under t-builder: Look it over."]] as never)
+    expect([lost, again, starts]).toEqual(["Error: the daemon stopped once the start was kept", done("started", "t-new-1"), ["t-builder started reviewer under t-builder: Look it over."]])
   })
 
   test("a key kept before a start took a name, its record holding none, answers the Tendy it started whatever name is asked", async () => {
@@ -257,7 +257,7 @@ describe("a start under a key", () => {
     const again = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it over.", machine: null, route: null, works: { kind: "garden" }, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
     const renamed = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week two", brief: "Look it over.", machine: null, route: null, works: { kind: "garden" }, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
     const otherBrief = await asBuilder((tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: "Week one", brief: "Look it all over.", machine: null, route: null, works: { kind: "garden" }, once: "week", reads: { kind: "tip" }, tells: "nobody" }))
-    expect([again, renamed, otherBrief.kind, starts.length]).toEqual([done("started", "t-new-1"), done("started", "t-new-1"), "refused", 1] as never)
+    expect([again, renamed, otherBrief.kind, starts.length]).toEqual([done("started", "t-new-1"), done("started", "t-new-1"), "refused", 1])
   })
 
   test("a key kept while parts were handed, in either shape of record, answers the Tendy it started when the same start asks again", async () => {
@@ -276,13 +276,13 @@ describe("a start under a key", () => {
     const asked = await asBuilder(week)
     await writer.commit(() => new Map([[key, { tendy: kept.tendy!, role: kept.role!, brief: kept.brief!, place: "inside", parts: ["review.work"] } as Json]]))
     const before = await asBuilder(week)
-    expect([asked, before, starts.length]).toEqual([done("started", "t-new-1"), done("started", "t-new-1"), 1] as never)
+    expect([asked, before, starts.length]).toEqual([done("started", "t-new-1"), done("started", "t-new-1"), 1])
   })
 
   test("a key too long to keep is refused in words that say the bound, and nothing starts", async () => {
     const { runner, starts } = await composed("yolo", [], [], asOpened)
     const answer = await withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), (tend) => tend.start({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Look it over.", machine: null, route: null, works: { kind: "garden" }, once: "k".repeat(PART_KEY_LONGEST), reads: { kind: "tip" }, tells: "nobody" })).catch((error: unknown) => String(error))
-    expect([answer, starts]).toEqual([refused("invalid", START_KEY_TOO_LONG), []] as never)
+    expect([answer, starts]).toEqual([refused("invalid", START_KEY_TOO_LONG), []])
   })
 })
 

@@ -130,7 +130,7 @@ describe("markdown links", () => {
   })
 })
 
-describe("file links in a reply (from chat-markdown-links.ts, chat-markdown-inline.tsx and machine-file-links.ts)", () => {
+describe("file links in a reply", () => {
   const linkTo = (machine: string, host: string): MachineLink => ({ machine, host, link: { kind: "connected" }, seen: null, build: null, start: { kind: "steady" }, ownHandOff: { kind: "clear" } })
   const LINKED = [linkTo("devbox", "devbox-host"), linkTo("studio", "devbox")]
 
@@ -637,7 +637,7 @@ describe("copying a code block", () => {
   })
 })
 
-describe("Tendies named in a reply (from chat-session-refs.tsx and chat-markdown-inline.tsx)", () => {
+describe("Tendies named in a reply", () => {
   const MOSS = TendyId.spelled("t-moss")
   const TAYBERRY = TendyId.spelled("t-moss-tayberry")
   const SAGE_ONE = TendyId.spelled("t-sage-1")

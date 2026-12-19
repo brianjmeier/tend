@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
 import { drawnFrom, problemsOf } from "../../../../test-support/descriptions/seen"
+import { computedStyleOf, DESKTOP_LIGHT } from "../../../../test-support/drawn-style"
 
 const lines = (...said: readonly string[]): string => said.join("\n")
 
@@ -68,7 +69,7 @@ test("headings step down from a Board to its Column to a Card's Title, and a Tit
 
 test("a Board fills the width it is given, so its columns stand side by side inside a note's card", () => {
   const view = drawnFrom('root = Stack("stack", [Card([Board("Work", [Column("Doing", [], "plain")])])])')
-  expect(view.getByRole("region", { name: "Work" }).className.split(" ")).toContain("w-full")
+  expect(computedStyleOf(view.getByRole("region", { name: "Work" }), DESKTOP_LIGHT).get("width")).toBe("100%")
 })
 
 test("a card's link line in a Column speaks under its Title, in the body voice with links unweighted, and the card's padding alone spaces it", () => {

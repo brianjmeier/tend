@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { readWidgetHeading, readWidgetLine } from "./widgets"
 
-describe("a widget's lines, read as the old kit read them (from widget-lines.test.ts)", () => {
+describe("a widget's lines, read as the old kit read them", () => {
   test("a glyph and a word read as a state, a clock time as a stamp, an elided tail as more, and anything else as it is", () => {
     expect(["◉ running the tests", "✓ done read the shelf", "✘ failed  the jar", "⚠ needs an answer", "○ next stock", "09:12 tick", "09:12:30 tock", "… +3 more steps", "just words"].map(readWidgetLine)).toEqual([
       { kind: "state", state: "working", word: "running", text: "the tests" },

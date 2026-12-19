@@ -2825,7 +2825,7 @@ describe("the program's facts and its usage warning", () => {
   })
 })
 
-describe("the program's widgets (from conversation-state.ts)", () => {
+describe("the program's widgets", () => {
   const WIDGET = (key: string, lines: readonly string[] | null, placement: "above" | "below"): ProgramEvent => ({ kind: "widget", key, placement, lines })
 
   const fedOn = async () => {
@@ -2881,7 +2881,7 @@ describe("the program's widgets (from conversation-state.ts)", () => {
   })
 })
 
-describe("a turn's edges in its conversation (from conversation-host.ts's continuationStop)", () => {
+describe("a turn's edges in its conversation", () => {
   test("a person's Stop of a running turn ends it as stopped once it has settled", async () => {
     const b = bench(NONE, null)
     const { conversation } = await b.open(b.program)

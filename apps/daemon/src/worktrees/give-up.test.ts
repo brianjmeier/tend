@@ -45,7 +45,7 @@ const shed = async (): Promise<{ readonly trees: Worktrees; readonly call: (tend
   const unowned = strays(trees, (owner) => (owner === fern ? "live" : "unknown"), manualClock(FAKE_START))
   const tool = worktreesToolkit(() => unowned, SHED).tools["giveUp"]
   if (tool === undefined) throw new Error("no giveUp tool")
-  return { trees, call: (tend, input) => tool.call(tend, input as never) }
+  return { trees, call: (tend, input) => tool.call(tend, input) }
 }
 
 const owners = async (trees: Worktrees): Promise<readonly TendyId[]> => {

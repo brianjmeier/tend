@@ -78,7 +78,7 @@ describe("recent call tail bounds and persistence", () => {
     const tendy = TendyId.spelled("t-worker")
     calls.record(tendy, { call: "echo.say", at: nowAt(faked.clock), outcome: { kind: "done" } })
     await calls.end()
-    expect([writes(), opened.writer.doc().part(RECENT_CALLS), faked.clock.pending()]).toEqual([1, [{ tendy, calls: calls.of(tendy) }] as unknown as Json, []])
+    expect([writes(), opened.writer.doc().part(RECENT_CALLS), faked.clock.pending()]).toEqual([1, [{ tendy, calls: calls.of(tendy) }], []])
     await opened.writer.close()
   })
 
@@ -122,7 +122,7 @@ describe("recent call tail bounds and persistence", () => {
     faked.clock.advance(CALLS_WRITTEN_EVERY_MS)
     await flushed(opened.writer)
     expect([snapshots, calls.of(staying).length, calls.of(leaving).length]).toEqual([2, 2, 0])
-    expect(opened.writer.doc().part(RECENT_CALLS)).toEqual([{ tendy: staying, calls: calls.of(staying) }] as unknown as Json)
+    expect(opened.writer.doc().part(RECENT_CALLS)).toEqual([{ tendy: staying, calls: calls.of(staying) }])
     await opened.writer.close()
   })
 

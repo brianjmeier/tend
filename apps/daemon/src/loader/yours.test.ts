@@ -14,7 +14,7 @@ const LIGHTER: FolderNames = { roles: [RoleId.spelled("lighter")], toolkits: ["L
 
 const shipped: FolderLine = { folder: { kind: "shipped", path: "/code" }, kind: "current", notes: [], refused: [], holds: { roles: [RoleId.spelled("gardener")], toolkits: [] }, toolkits: [] }
 
-const stateOf = (kind: CodeState["kind"], folders: readonly FolderLine[]): CodeState => ({ kind, since: SINCE as never, folders: [shipped, ...folders] })
+const stateOf = (kind: CodeState["kind"], folders: readonly FolderLine[]): CodeState => ({ kind, since: SINCE, folders: [shipped, ...folders] })
 
 describe("your folder, read from what the daemon was asked and what its loader holds", () => {
   test("with no folder asked for, it is unnamed, whatever the loader still holds", () => {

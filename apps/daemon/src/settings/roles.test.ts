@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { RoleId, TendyId, type Json, type PickEntry } from "../../../../packages/protocol/src/index"
+import { Effort, ModelId, ProgramName, RoleId, TendyId, type Json, type ModelOffer, type PickEntry } from "../../../../packages/protocol/src/index"
+import { UNSAID } from "../../../../packages/programs/src/models"
 import { laddersIn } from "../models/ladders"
-import { isModels, servingOf, ANYTHING } from "../models/routing"
+import { servingOf, ANYTHING } from "../models/routing"
 import { roleRuns } from "./roles"
 
 const GARDEN = TendyId.spelled("shed")
@@ -16,7 +17,9 @@ const ACCOUNTS: Json = { kind: "accounts", name: "Lamp", applies: { kind: "roles
 
 const MODELS: Json = { kind: "models", name: "Builder", applies: { kind: "roles", roles: ["builder"] }, start: "large", cards: [{ id: "large", target: { kind: "model", model: "lamp-large" }, effort: null, at: { x: 0, y: 0 } }], lines: [] }
 
-const LAMP = { name: "lamp", kind: "claude-code", shown: "lamp", on: true, models: { listed: { models: [{ id: "lamp-small", name: "Lamp small", efforts: ["low", "high"] }, { id: "lamp-large", name: "Lamp large", efforts: ["high"] }], at: 0 } }, accounts: [] } as unknown as PickEntry
+const offer = (id: string, name: string, efforts: readonly string[]): ModelOffer => ({ id: ModelId.spelled(id), name, efforts: efforts.map((one) => Effort.spelled(one)), defaultEffort: null, preferred: false, ...UNSAID })
+
+const LAMP: PickEntry = { name: ProgramName.spelled("lamp"), kind: "claude-code", shown: "lamp", on: true, models: { listed: { models: [offer("lamp-small", "Lamp small", ["low", "high"]), offer("lamp-large", "Lamp large", ["high"])], at: "2026-01-05T09:00:00.000Z" }, failed: null }, accounts: [] }
 
 const runsOver = (stored: readonly Json[]) => {
   const maps = () => laddersIn(stored as Json)
@@ -43,7 +46,7 @@ describe("a role's set rebuilds only that role's own map", () => {
     const stored = [ACCOUNTS, SHARED]
     const composed = await runsOver(stored).compose(GARDEN, [SMALL_FOR_BUILDER], (label) => `${label} moved`)
     const own = composed.kind === "composed" ? (composed.own as readonly Json[]) : []
-    expect([composed.kind, JSON.stringify(own[0]), own[1]]).toEqual(["composed", JSON.stringify(ACCOUNTS), { ...(SHARED as object), applies: { kind: "roles", roles: ["fixer"] } }] as never)
+    expect([composed.kind, JSON.stringify(own[0]), own[1]]).toEqual(["composed", JSON.stringify(ACCOUNTS), { ...(SHARED as object), applies: { kind: "roles", roles: ["fixer"] } }])
     expect(laddersIn([own[2] ?? null] as Json).map((one) => [one.kind, one.cards.map((card) => ("target" in card ? card.target : null))])).toEqual([["models", [{ kind: "model", model: "lamp-small" }]]] as never)
   })
 

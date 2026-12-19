@@ -1,4 +1,4 @@
-import type { IBuffer, Terminal } from "@xterm/xterm"
+import type { IBuffer, IBufferLine, Terminal } from "@xterm/xterm"
 
 export type TerminalMatch = {
   readonly row: number
@@ -8,7 +8,9 @@ export type TerminalMatch = {
 
 const MAX_MATCHES = 5_000
 
-export const findBufferMatches = (buffer: IBuffer, query: string, caseSensitive: boolean): readonly TerminalMatch[] => {
+type SearchedBuffer = Pick<IBuffer, "length"> & { getLine(row: number): Pick<IBufferLine, "translateToString"> | undefined }
+
+export const findBufferMatches = (buffer: SearchedBuffer, query: string, caseSensitive: boolean): readonly TerminalMatch[] => {
   if (query.length === 0) return []
   const needle = caseSensitive ? query : query.toLowerCase()
   const matches: TerminalMatch[] = []

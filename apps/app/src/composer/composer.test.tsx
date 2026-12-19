@@ -566,7 +566,7 @@ const menuing = (working: boolean, first: string) => {
   return { view, field, sent, boxed, shell, type, typeAt, rows, chosen, done }
 }
 
-describe("the / menu over the box (from SessionSurface.tsx)", () => {
+describe("the / menu over the box", () => {
   test("a box that opens on a draft holding / shows no menu; the menu opens when / is typed", () => {
     const box = menuing(false, "/")
     const opened = box.rows("Commands")
@@ -655,7 +655,7 @@ describe("the / menu over the box (from SessionSurface.tsx)", () => {
   })
 })
 
-describe("the @ menu over the box (from SessionSurface.tsx and composer-keys.ts)", () => {
+describe("the @ menu over the box", () => {
   test("@ at a word's start lists the other Tendies, never the one typing; names that start with the query first; an @ inside a word opens nothing", () => {
     const box = menuing(false, "")
     box.type("ask @")
@@ -691,7 +691,7 @@ describe("the @ menu over the box (from SessionSurface.tsx and composer-keys.ts)
   })
 })
 
-describe("the list of earlier messages /fork opens over the box (from SessionSurface.tsx's fork float)", () => {
+describe("the list of earlier messages /fork opens over the box", () => {
   const forking = (labels: readonly string[]) => {
     const chosen: string[] = []
     const closed: string[] = []

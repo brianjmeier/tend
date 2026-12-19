@@ -50,11 +50,14 @@ test("a curve token reads as the curve it writes: it starts at 0, ends at 1, and
 })
 
 test("an element no class of this window made, as a page's frame holds, is placed by its own offsets", () => {
-  const body = { offsetParent: null, offsetTop: 0, offsetLeft: 0, offsetWidth: 800, offsetHeight: 3000 }
-  const section = { offsetParent: body, offsetTop: 860, offsetLeft: 8, offsetWidth: 784, offsetHeight: 300 }
-  const risks = { offsetParent: section, offsetTop: 40, offsetLeft: 16, offsetWidth: 600, offsetHeight: 120 }
-  const box = browserScroll.box(risks as unknown as HTMLElement, body as unknown as HTMLElement)
-  expect(box).toEqual({ x: 24, y: 900, width: 600, height: 120 })
+  const body = document.createElement("div")
+  const section = document.createElement("section")
+  const risks = document.createElement("div")
+  body.append(section)
+  section.append(risks)
+  Object.defineProperties(section, { offsetParent: { value: body }, offsetTop: { value: 860 }, offsetLeft: { value: 8 } })
+  Object.defineProperties(risks, { offsetParent: { value: section }, offsetTop: { value: 40 }, offsetLeft: { value: 16 }, offsetWidth: { value: 600 }, offsetHeight: { value: 120 } })
+  expect(browserScroll.box(risks, body)).toEqual({ x: 24, y: 900, width: 600, height: 120 })
 })
 
 test("revealing a settings section scrolls its pane without moving the page around an embedded demo", () => {

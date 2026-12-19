@@ -1750,7 +1750,7 @@ describe("a listener a Tendy writes for itself", () => {
     await stepped(d, MINUTE - STEP)
     expect(r.whens).toEqual([])
     await stepped(d, STEP)
-    expect([r.whens, r.thens]).toEqual([[{ who: FERN, madeBy: { kind: "written", listener: "ci" as never }, at: FAKE_START + MINUTE + MINUTE / 2 }], []])
+    expect([r.whens, r.thens]).toEqual([[{ who: FERN, madeBy: { kind: "written", listener: "ci" }, at: FAKE_START + MINUTE + MINUTE / 2 }], []])
     await own(d, fern).store.put("ci", "green")
     await stepped(d, 2 * MINUTE)
     expect(r.thens).toEqual(["green", "green"])

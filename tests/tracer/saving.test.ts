@@ -191,7 +191,7 @@ const told = async (root: string): Promise<Seen> => {
     const yours = async (): Promise<unknown> => (await send("POST", "/v1/rpc/code.yours", credential, { machine: "local" })).body
     const stateOf = (read: unknown): string => (read as { readonly kind: string }).kind
     await send("POST", "/v1/rpc/settings.writeHere", credential, { id: "code.own", path: [], value: own })
-    for (let reads = 0; reads < 400 && stateOf(await yours()) === "loading"; reads += 1) await Bun.sleep(25)
+    await until("your folder's read", yours, (read) => stateOf(read) !== "loading")
 
     const startOf = async (role: string): Promise<string> => {
       const answer = (await send("POST", "/v1/rpc/tendies.start", credential, { role: RoleId.spelled(role), parent: home.id, name: null, brief: "", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer
@@ -214,14 +214,7 @@ const told = async (root: string): Promise<Seen> => {
       return answerIn((await until(`the saver did not answer ${call}`, lastSaid, (now) => now.n > before)).words)
     }
     const where = async (): Promise<Where> => doneWith<Where>(await asked("saving.where", {}), "here")
-    const whereOnce = async (holds: (seen: Where) => boolean): Promise<Where> => {
-      let seen = await where()
-      for (let reads = 0; reads < 160 && !holds(seen); reads += 1) {
-        await Bun.sleep(25)
-        seen = await where()
-      }
-      return seen
-    }
+    const whereOnce = (holds: (seen: Where) => boolean): Promise<Where> => until("saving.where", where, holds)
 
     const here = await where()
     const lamp = `${here.folder}/toolkits/lamp`

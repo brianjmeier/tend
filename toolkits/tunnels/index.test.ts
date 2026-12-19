@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, done, type Answer, type Json } from "tend"
 import { garden } from "tend/testing"
 
+import { drive } from "../github/fixtures"
 import tunnels from "./index"
 
 const role = (id: string, tools: readonly string[]) =>
@@ -38,13 +39,7 @@ const comesUp = (g: ReturnType<typeof withRemote>["g"], processes: ReturnType<ty
   g.world.http.respond("GET", `http://localhost:${port}/`, { kind: "response", status: 200, headers: [], body: new Uint8Array() })
 }
 
-const waitedOut = async (g: ReturnType<typeof withRemote>["g"], asked: Promise<Answer>): Promise<Answer> => {
-  for (const _ of Array.from({ length: 20 })) {
-    await Bun.sleep(0)
-    g.clock.advance(1_000)
-  }
-  return asked
-}
+const waitedOut = async (g: ReturnType<typeof withRemote>["g"], asked: Promise<Answer>): Promise<Answer> => (await drive(g, asked, 1_000, 20_000)).answer
 
 const tunnelsOf = (answer: Answer): Json => (answer.kind === "done" ? answer.done.tunnels ?? null : null)
 

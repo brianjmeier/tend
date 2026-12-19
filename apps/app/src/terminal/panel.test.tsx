@@ -15,7 +15,7 @@ const panel = (port: ScriptedPort, outside: TerminalOutside = QUIET_TERMINAL_OUT
 
 const stateOf = (view: ReturnType<typeof render>): string | null => view.container.querySelector("[data-terminal-state]")?.getAttribute("data-terminal-state") ?? null
 
-describe("a Tendy's terminal (from packages/renderer/src/platform/TerminalAttachmentPanel.test.tsx)", () => {
+describe("a Tendy's terminal", () => {
   test("touch terminal keys send escape, tab and interrupt to the terminal", async () => {
     const port = scriptedPort(OPENS)
     const view = panel(port)

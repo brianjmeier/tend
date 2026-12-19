@@ -77,14 +77,14 @@ describe("Graph", () => {
 
   test(`takes a Tendy with one short line of where it stands, at most ${NODE_LINE_WORDS} words, drawn under its card`, () => {
     expect(graphOf([["tendy", "t-moss", "", "in review, round 2 of 3"]], [])).toEqual({ kind: "read", value: { nodes: [{ kind: "tendy", id: "t-moss", lane: null, line: "in review, round 2 of 3" }], edges: [] } })
-    expect(graphOf([["tendy", "t-moss", "Alder"]], [])).toEqual({ kind: "read", value: { nodes: [{ kind: "tendy", id: "t-moss", lane: "Alder", line: null }], edges: [] } } as never)
+    expect(graphOf([["tendy", "t-moss", "Alder"]], [])).toEqual({ kind: "read", value: { nodes: [{ kind: "tendy", id: "t-moss", lane: "Alder", line: null }], edges: [] } })
     expect(said(graph('[["tendy", "t-moss", "", ""]]', "[]"))).toEqual([`${PROBLEM}: a Tendy is written ${TENDY_FORMS}, and this one is ["tendy","t-moss","",""]`])
     expect(said(graph(`[["tendy", "t-moss", "", "${words(NODE_LINE_WORDS + 1)}"]]`, "[]"))).toEqual([`${PROBLEM}: a node's line holds at most ${NODE_LINE_WORDS} words, and the line of t-moss holds ${NODE_LINE_WORDS + 1}`])
   })
 
   test(`takes an edge with a few words said on the node it goes to, at most ${EDGE_WORDS}, and none when it has three elements`, () => {
-    expect(graphOf([["tendy", "t-moss", ""], ["tendy", "t-fern", ""]], [["t-moss", "t-fern", "started", "started by"]])).toEqual({ kind: "read", value: { nodes: [{ kind: "tendy", id: "t-moss", lane: null, line: null }, { kind: "tendy", id: "t-fern", lane: null, line: null }], edges: [{ from: "t-moss", to: "t-fern", words: "started", reached: "started by" }] } } as never)
-    expect(graphOf([["a", "A", "", "", "", ""], ["b", "B", "", "", "", ""]], [["a", "b", ""]])).toEqual({ kind: "read", value: { nodes: [{ kind: "work", id: "a", title: "A", line: "", state: null, lane: null, address: null }, { kind: "work", id: "b", title: "B", line: "", state: null, lane: null, address: null }], edges: [{ from: "a", to: "b", words: "", reached: null }] } } as never)
+    expect(graphOf([["tendy", "t-moss", ""], ["tendy", "t-fern", ""]], [["t-moss", "t-fern", "started", "started by"]])).toEqual({ kind: "read", value: { nodes: [{ kind: "tendy", id: "t-moss", lane: null, line: null }, { kind: "tendy", id: "t-fern", lane: null, line: null }], edges: [{ from: "t-moss", to: "t-fern", words: "started", reached: "started by" }] } })
+    expect(graphOf([["a", "A", "", "", "", ""], ["b", "B", "", "", "", ""]], [["a", "b", ""]])).toEqual({ kind: "read", value: { nodes: [{ kind: "work", id: "a", title: "A", line: "", state: null, lane: null, address: null }, { kind: "work", id: "b", title: "B", line: "", state: null, lane: null, address: null }], edges: [{ from: "a", to: "b", words: "", reached: null }] } })
     expect(said(graph('[["a", "A", "", "", "", ""], ["b", "B", "", "", "", ""]]', `[["a", "b", "", "${words(EDGE_WORDS + 1)}"]]`))).toEqual([`In root, Graph "edges": the words said on b for the edge from a are at most ${EDGE_WORDS}, and these have ${EDGE_WORDS + 1}`])
     expect(said(graph('[["a", "A", "", "", "", ""], ["b", "B", "", "", "", ""]]', '[["a", "b", "", ""]]'))).toEqual([`In root, Graph "edges": an edge is written ["id it comes from", "id it goes to", "a few words"], its words "" when it has none, or ${EDGE_REACHED}, and this one is ["a","b","",""]`])
   })

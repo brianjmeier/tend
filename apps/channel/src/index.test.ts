@@ -153,7 +153,7 @@ describe("bun run install:local (from tooling/release/local-channel.ts)", () => 
       ["TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "a test password"],
       ["TEND_INSTALL_LOG", `${REPO}/.cache/tend/install/0.1.1.log`],
     ])
-    expect(commands(held.ran).filter((one) => one.startsWith("launchctl"))).toEqual([])
+    expect([...held.loaded]).toEqual([])
   })
 
   test("a head that is already the release commit is not bumped again", async () => {
@@ -173,12 +173,8 @@ describe("bun run install:local (from tooling/release/local-channel.ts)", () => 
     expect(text(await held.bench.files.read(`${UPDATES}/${updaterAsset("0.1.1")}`))).toBe(`a tar of ${REPO}/.cache/tend/build/0.1.1+${FIXED_DIGEST}/Tend.app`)
     expect(JSON.parse(text(await held.bench.files.read(receiptPath(REPO, FIXED_DIGEST))))).toMatchObject({ digest: FIXED_DIGEST, untested: false, groups: ["types", "checks", "app", "daemon", "lane"] })
     expect(text(await held.bench.files.read(`${DEST}/Contents/MacOS/tend-daemon`))).toBe("the daemon")
-    expect(commands(held.ran).filter((one) => one.startsWith("launchctl"))).toEqual([
-      `launchctl print gui/${UID}/${LOCAL_UPDATES_LABEL}`,
-      `launchctl bootstrap gui/${UID} ${SERVER_AGENT}`,
-      `launchctl print gui/${UID}/dev.tend.daemon`,
-      `launchctl bootstrap gui/${UID} ${launchAgentOf(HOME).plist}`,
-    ])
+    expect([...held.loaded]).toEqual([`gui/${UID}/${LOCAL_UPDATES_LABEL}`, `gui/${UID}/dev.tend.daemon`])
+    expect((await held.bench.files.kind(launchAgentOf(HOME).plist)).kind).toBe("file")
     expect(text(await held.bench.files.read(SERVER_AGENT))).toBe(serverDocument([BUN, `${REPO}/${CHANNEL_MAIN}`, "serve", "--directory", UPDATES], `${REPO}/.cache/tend/local-updates.log`))
     expect(commands(held.ran).filter((one) => one.startsWith("git tag") || one.startsWith("git push"))).toEqual(["git tag local/v0.1.1", "git push --quiet origin refs/tags/local/v0.1.1", "git push --quiet origin HEAD:refs/heads/t3/gardens"])
     expect(held.said.at(-1)).toBe(`Published 0.1.1+${FIXED_DIGEST} and pushed chore(release): tend 0.1.1 to origin/t3/gardens. Tend 0.1.1+${FIXED_DIGEST} is in ${APPS}, and its daemon answers.`)
@@ -207,7 +203,8 @@ describe("bun run install:local (from tooling/release/local-channel.ts)", () => 
     expect(ok).toBe(true)
     expect(poked).toEqual(["POST /native/update-check"])
     expect(manifestOf(await held.bench.files.read(`${UPDATES}/latest.json`))!.notes).toBe(`0.1.1+${FIXED_DIGEST} untested`)
-    expect(commands(held.ran).filter((one) => one.includes("dev.tend.daemon") || one.startsWith("ditto") || one.startsWith("bun test") || one.startsWith("bun run"))).toEqual([])
+    expect([[...held.loaded].filter((one) => one.endsWith("dev.tend.daemon")), (await held.bench.files.kind(launchAgentOf(HOME).plist)).kind, text(await held.bench.files.read(`${DEST}/Contents/Info.plist`))]).toEqual([[], "missing", infoPlist(CONF, "0.1.0+aaaaaaaaaaaa")])
+    expect(commands(held.ran).filter((one) => one.startsWith("bun test") || one.startsWith("bun run"))).toEqual([])
     expect(held.said.at(-1)).toBe(`Published 0.1.1+${FIXED_DIGEST} and pushed chore(release): tend 0.1.1 to origin/t3/gardens. Tend is checking for it now.`)
   })
 
