@@ -5,7 +5,7 @@ import { garden } from "tend/testing"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
 import { DERIVED_PROVIDED } from "../../apps/daemon/src/settings/test-support/provided"
-import { RoleId, type Answer, type Json, type TendyId } from "../../packages/protocol/src/index"
+import { ComponentId, RoleId, type Answer, type Json, type TendyId } from "../../packages/protocol/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
 import { answer, type Answered, detailOf, head, pull, signedIn, startOf, TEND } from "../../toolkits/github/fixtures"
@@ -99,8 +99,15 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     ])
   })
 
-  test("it picks reading.waiting and reading.answer, carries the whole board, has its one skill, and listens to nothing, has no setting, secret or helper", () => {
-    expect([reader.tools, reader.carries, reader.listens, reader.skills.map((one) => one.name), reader.settings, reader.secrets, reader.helpers, reader.board, reader.worksIn]).toEqual([["reading.waiting", "reading.answer"], ["board"], [], ["role"], [], [], [], "board.garden", { kind: "folder" }] as never)
+  test("the Reader has no settings, secrets, helpers or listeners and works in a folder with the garden board", () => {
+    expect(reader.settings).toEqual([])
+    expect(reader.secrets).toEqual([])
+    expect(reader.helpers).toEqual([])
+    expect(reader.listens).toEqual([])
+    expect(reader.worksIn).toEqual({ kind: "folder" })
+    expect(reader.board).toBe(ComponentId.spelled("board.garden"))
+    expect(reader.carries.map(String)).toEqual(["board"])
+    expect(reader.skills.map((one) => String(one.name))).toEqual(["role"])
   })
 
   test("pr.judged writes and no role picks it: the Reader reaches it only through reading.answer, and the Reviewer's role picks no reading tool", () => {
@@ -135,7 +142,7 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     const left = doneOf(await unread())
     const readers = g.record().starts.filter((one) => one.role === "reader").map((one) => one.tendy)
     const fresh = doneOf(await g.tendOf(readers[1]!).call("reading.waiting", {}))
-    expect([said, left.items, readers.length, readers[0] === read, (fresh.items as readonly Json[]).length]).toEqual([[EVERY.map((id) => [id, "gone"]), 0], [], 2, true, 3] as never)
+    expect([said, left.items, readers.length, readers[0] === read, (fresh.items as readonly Json[]).length]).toEqual([[EVERY.map((id) => [id, "gone"]), 0], [], 2, true, 3])
   })
 
   test("when pr.readFirst is turned off, pr's next look ends the reader, saying why", async () => {
@@ -155,14 +162,14 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     const readers = g.record().starts.filter((one) => one.role === "reader").map((one) => one.tendy)
     const first = doneOf(await g.tendOf(read).call("reading.waiting", {}))
     const words = (first.items as readonly { readonly words: string }[]).map((one) => one.words)
-    expect([doneOf(second), readers.length, readers[0] === read, words.length === 3 && words.every((one) => one.startsWith(`Pull request: ${LINK}\n`))]).toEqual([{ waiting: 1 }, 2, true, true] as never)
+    expect([doneOf(second), readers.length, readers[0] === read, words.length === 3 && words.every((one) => one.startsWith(`Pull request: ${LINK}\n`))]).toEqual([{ waiting: 1 }, 2, true, true])
   })
 
   test("handed by a Fixer with pr.read, it stands inside the Fixer's garden, and of what that garden loads holds only reading.waiting and reading.answer: no mail and no result", async () => {
     const { g, fixing, handed, started, read } = await readerGarden(INJECTED)
     const entry = g.roster.roster().entries.find((one) => one.id === read) ?? null
     const calls = entry === null ? [] : g.holds(entry).tools.map((one) => String(one.call)).sort()
-    expect([doneOf(handed), started.map((one) => [one.brief, one.place]), entry?.parent, entry?.role, calls]).toEqual([{ waiting: 3 }, [[READER_BRIEF, "inside"]], fixing, "reader", ["reading.answer", "reading.waiting"]] as never)
+    expect([doneOf(handed), started.map((one) => [one.brief, one.place]), entry?.parent, entry?.role, calls]).toEqual([{ waiting: 3 }, [[READER_BRIEF, "inside"]], fixing, RoleId.spelled("reader"), ["reading.answer", "reading.waiting"]])
   })
 
   test("reading.waiting shows every kind in order, a review's comments, a comment in the conversation and a thread on a line: the pull request, who wrote it, where, their words, what pr asks of them, and how many more wait; nothing it shows names a Tendy", async () => {
@@ -177,7 +184,7 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
         ["thread:T1", `Pull request: ${LINK}\nWritten by @ana in src/kettle.ts line 4.\n\n${INJECTED.split("\n").map((line) => `> ${line}`).join("\n")}`, true],
       ],
       0,
-    ] as never)
+    ])
     const seen = JSON.stringify([shown, READER_BRIEF, g.record().mails.filter((one) => one.to === read).map((one) => one.body)])
     expect([seen.includes(fixing), seen.includes(name)]).toEqual([false, false])
   })
@@ -206,7 +213,7 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     await unread()
     const before = g.world.http.sent().length
     const answered = doneOf(await judgeAll(EVERY.map((id) => [id, "needs-change", "It asks for a change."] as const)))
-    expect([(answered.answered as readonly { readonly kind: string }[]).map((one) => one.kind), g.world.http.sent().length - before]).toEqual([["kept", "kept", "kept"], 1] as never)
+    expect([(answered.answered as readonly { readonly kind: string }[]).map((one) => one.kind), g.world.http.sent().length - before]).toEqual([["kept", "kept", "kept"], 1])
   })
 
   test("pr.judged keeps a verdict on a finding reading.waiting showed, and refuses in words one outside needs-change, needs-answer and nothing", async () => {
@@ -268,6 +275,6 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     await judgeAll(EVERY.map((id) => [id, "nothing", "Thanks."] as const))
     const last = doneOf(await unread())
     await tender.call("pr.read", { owner: "o", repo: "r", number: 1, head: AT, unread: [], readAsNothing: EVERY })
-    expect([[last.items, last.more], g.record().ends, g.roster.roster().entries.some((one) => one.id === read)]).toEqual([[[], 0], [{ tendy: read, why: ENDED_WHY }], false] as never)
+    expect([[last.items, last.more], g.record().ends, g.roster.roster().entries.some((one) => one.id === read)]).toEqual([[[], 0], [{ tendy: read, why: ENDED_WHY }], false])
   })
 })

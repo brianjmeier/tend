@@ -272,7 +272,7 @@ describe("reading.waiting and reading.answer are the Reader's way through what w
     const first = doneOf(await nextOf(as))
     await answeredAll(as, shownIds(await nextOf(as)))
     const big = await onShelf([item("e", "y".repeat(WAITING_AT_MOST + 1)), item("f")])
-    expect([first["more"], shownIds(await nextOf(as)), shownIds(await nextOf(big.as)), doneOf(await nextOf(big.as))["more"]]).toEqual([2, ["c", "d"], ["e"], 1] as never)
+    expect([first["more"], shownIds(await nextOf(as)), shownIds(await nextOf(big.as)), doneOf(await nextOf(big.as))["more"]]).toEqual([2, ["c", "d"], ["e"], 1])
   })
 
   test("an answer for an item waiting did not show is refused on its own, and the shown ones in the same call are kept", async () => {
@@ -285,14 +285,14 @@ describe("reading.waiting and reading.answer are the Reader's way through what w
       [{ kind: "refused", item: "a", why: notShownWords("a") }],
       [{ kind: "kept", item: "a" }, { kind: "refused", item: "b", why: notShownWords("b") }],
       1,
-    ] as never)
+    ])
   })
 
   test("answers that are not a list of items, name no item or name one twice are refused whole, and then receives nothing", async () => {
     const { as } = await onShelf([item("a")])
     await nextOf(as)
     const answers = [await as.call("reading.answer", { answers: [] }), await answeredAll(as, ["a", "a"]), await as.call("reading.answer", { answers: [{ answer: {} }] })]
-    expect([answers.map(kindOf), received]).toEqual([["invalid", "invalid", "invalid"], []] as never)
+    expect([answers.map(kindOf), received]).toEqual([["invalid", "invalid", "invalid"], []])
   })
 
   test("each answer comes back on its own: kept and gone leave what waits, refused and one then left out stay shown to be answered again", async () => {
@@ -306,7 +306,7 @@ describe("reading.waiting and reading.answer are the Reader's way through what w
       { answered: [{ kind: "kept", item: "a" }, { kind: "gone", item: "b", why: GONE }, { kind: "refused", item: "c", why: "the seam wants another answer" }, { kind: "refused", item: "d", why: leftOutWords("d") }], waiting: 2 },
       { answered: [{ kind: "kept", item: "c" }, { kind: "kept", item: "d" }], waiting: 0 },
       [],
-    ] as never)
+    ])
   })
 
   test("a then that refuses the whole call refuses every answer in it with its why, and each stays shown to be answered again", async () => {
@@ -319,7 +319,7 @@ describe("reading.waiting and reading.answer are the Reader's way through what w
     expect([refusedNow, again]).toEqual([
       [{ kind: "refused", item: "a", why: "the seam is not ready" }, { kind: "refused", item: "b", why: "the seam is not ready" }],
       { answered: [{ kind: "kept", item: "a" }, { kind: "kept", item: "b" }], waiting: 0 },
-    ] as never)
+    ])
   })
 
   test("two answers at once while then still receives the first reach then once, and the second is refused in words", async () => {
@@ -330,7 +330,7 @@ describe("reading.waiting and reading.answer are the Reader's way through what w
     const first = answered(as, "a")
     const second = await answered(as, "a")
     gate.resolve()
-    expect([doneOf(await first), outcomes(second), received.length]).toEqual([{ answered: [{ kind: "kept", item: "a" }], waiting: 0 }, [{ kind: "refused", item: "a", why: receivingWords("a") }], 1] as never)
+    expect([doneOf(await first), outcomes(second), received.length]).toEqual([{ answered: [{ kind: "kept", item: "a" }], waiting: 0 }, [{ kind: "refused", item: "a", why: receivingWords("a") }], 1])
   })
 
   test("waiting asked while then still receives an answer leaves that item out, so sending waiting and answer together never shows it twice", async () => {
@@ -343,7 +343,7 @@ describe("reading.waiting and reading.answer are the Reader's way through what w
     gate.resolve()
     await first
     const next = doneOf(await answered(as, "b"))
-    expect([during, next]).toEqual([["b"], { answered: [{ kind: "kept", item: "b" }], waiting: 0 }] as never)
+    expect([during, next]).toEqual([["b"], { answered: [{ kind: "kept", item: "b" }], waiting: 0 }])
   })
 
   test("an item then refuses while waiting was asked during the call is shown again, so the Reader answers it again at once", async () => {
@@ -358,7 +358,7 @@ describe("reading.waiting and reading.answer are the Reader's way through what w
     const refusedNow = outcomes(await first)
     each.told = {}
     const again = doneOf(await answered(as, "a"))
-    expect([during, refusedNow, again]).toEqual([[], [{ kind: "refused", item: "a", why: "the seam wants another answer" }, { kind: "kept", item: "b" }], { answered: [{ kind: "kept", item: "a" }], waiting: 0 }] as never)
+    expect([during, refusedNow, again]).toEqual([[], [{ kind: "refused", item: "a", why: "the seam wants another answer" }, { kind: "kept", item: "b" }], { answered: [{ kind: "kept", item: "a" }], waiting: 0 }])
   })
 
   test("an item answered and assigned again with the same words does not wait again; with new words it does", async () => {
@@ -368,14 +368,14 @@ describe("reading.waiting and reading.answer are the Reader's way through what w
     const same = doneOf(await assigned(lead, [item("a")]))
     const moved = doneOf(await assigned(lead, [item("a", "Other words.")]))
     const shown = doneOf(await nextOf(as))["items"] as readonly { readonly words: string }[]
-    expect([same["waiting"], moved["waiting"], shown.map((one) => one.words)]).toEqual([0, 1, ["Other words."]] as never)
+    expect([same["waiting"], moved["waiting"], shown.map((one) => one.words)]).toEqual([0, 1, ["Other words."]])
   })
 
   test("an assign that replaces a shown item's words clears it from what was shown, so the old answer is refused", async () => {
     const { lead, as } = await onShelf([item("a")])
     await nextOf(as)
     await assigned(lead, [item("a", "Other words.")])
-    expect([outcomes(await answered(as, "a")), received]).toEqual([[{ kind: "refused", item: "a", why: notShownWords("a") }], []] as never)
+    expect([outcomes(await answered(as, "a")), received]).toEqual([[{ kind: "refused", item: "a", why: notShownWords("a") }], []])
   })
 
   test("a then that answers the whole call as gone drops every item in it, and only the assigner giving it again makes it wait again", async () => {
@@ -387,7 +387,7 @@ describe("reading.waiting and reading.answer are the Reader's way through what w
     const following = shownIds(await nextOf(as))
     const without = doneOf(await assigned(lead, [item("b")]))
     const again = doneOf(await assigned(lead, [item("a"), item("b")]))
-    expect([gone, following, without["waiting"], again["waiting"], received]).toEqual([{ answered: [{ kind: "gone", item: "a", why: GONE }], waiting: 1 }, ["b"], 1, 2, []] as never)
+    expect([gone, following, without["waiting"], again["waiting"], received]).toEqual([{ answered: [{ kind: "gone", item: "a", why: GONE }], waiting: 1 }, ["b"], 1, 2, []])
   })
 
   test("anyone who is not the Reader of a key is denied both tools", async () => {
@@ -451,11 +451,11 @@ describe("a start that crashed between taking the claim and keeping its Reader",
 
   test("with a Reader started before the crash: nothing starts in the claim's first minute, and after it that Reader is taken up, reads what waits and is told so", async () => {
     const { g, before, within, at30, reader, readers: started, shown } = await crashed(true)
-    expect([before, within, at30, started.length, reader === started[0]!.tendy, shown, g.record().mails.map((one) => [one.to, one.body])]).toEqual([1, { reader: null, waiting: 1, state: { kind: "starting" } }, 1, 1, true, ["a"], [[reader, moreLetter(1)]]] as never)
+    expect([before, within, at30, started.length, reader === started[0]!.tendy, shown, g.record().mails.map((one) => [one.to, one.body])]).toEqual([1, { reader: null, waiting: 1, state: { kind: "starting" } }, 1, 1, true, ["a"], [[reader, moreLetter(1)]]])
   })
 
   test("with none started before the crash: nothing starts in the claim's first minute, and after it exactly one Reader starts and reads what waits", async () => {
     const { before, within, at30, reader, readers: started, shown } = await crashed(false)
-    expect([before, within, at30, started.length, reader === started[0]!.tendy, shown]).toEqual([0, { reader: null, waiting: 1, state: { kind: "starting" } }, 0, 1, true, ["a"]] as never)
+    expect([before, within, at30, started.length, reader === started[0]!.tendy, shown]).toEqual([0, { reader: null, waiting: 1, state: { kind: "starting" } }, 0, 1, true, ["a"]])
   })
 })
