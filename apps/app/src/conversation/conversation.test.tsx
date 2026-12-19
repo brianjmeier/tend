@@ -650,7 +650,8 @@ describe("the conversation region", () => {
     await body().findByRole("status", { name: "Sending" })
     cleanup()
     await app.client.call("tendies.say", { tendy: app.tendy, id: ID_1, words: "put jam on the shelf", goes: "now", files: [], pointed: [] })
-    await app.open(straight, NOT_POINTING, keptIn(kept))
+    const noResends = withReplies({ "tendies.say": () => { throw new Error("Reload attempted to resend an already delivered message") } })
+    await app.open(noResends, NOT_POINTING, keptIn(kept))
     await waitFor(() => expect(body().getByText("put jam on the shelf").closest("[data-entry-key]")).not.toBeNull())
     await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull())
     expect(body().getAllByText("put jam on the shelf").length).toBe(1)
@@ -1597,7 +1598,12 @@ describe("Tend's commands typed in the box", () => {
   })
 
   test("/compact while a run goes is refused on the page in the old words and nothing is asked", async () => {
-    const { notices } = talking({ ...hostingScript(HOSTING), "tendies.compact": () => answered({ kind: "done", done: { compacting: MOSS } }) }, MOSS, fixture(), [])
+    const app = await connected()
+    await app.pause()
+    const { notices } = await app.open(withReplies({
+      ...hostingScript(HOSTING),
+      "tendies.compact": () => { throw new Error("The page attempted compaction while a turn was running") },
+    }))
     await sentAs("/compact")
     await waitFor(() => expect(notices).toEqual([{ words: "Compact after the current run settles.", tone: "error" }]))
     expect(body().queryByText("/compact")).toBeNull()
