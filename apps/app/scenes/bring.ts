@@ -84,7 +84,7 @@ export const BRING: Scene = {
       "settings.listHere": () => answered([]),
       "machines.links": () => answered([]),
       "daemon.report": () => answered({ build: "tend-2026.11.11-b4", startedAt: CHECKED, phases: [], groups: [] }),
-      "phone.state": () => answered({ on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } }),
+      "phone.state": () => answered({ on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, ask: null, relayHere: { kind: "off" } }),
       "settings.list": () => answered(listedOf(programs)),
       "settings.change": (asked: SettingsChange) => {
         const change = asked.changes.find((one) => one.id === "programs")

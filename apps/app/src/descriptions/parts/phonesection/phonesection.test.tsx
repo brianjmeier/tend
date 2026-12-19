@@ -14,7 +14,7 @@ afterEach(cleanup)
 
 const HOME = TendyId.spelled("t-juniper")
 
-const phone = () => fakeClient({ live: [], reachable: true, stream: [], script: { "phone.state": () => answered({ on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } }) } })
+const phone = () => fakeClient({ live: [], reachable: true, stream: [], script: { "phone.state": () => answered({ on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, ask: null, relayHere: { kind: "off" } }) } })
 
 const drawnPhone = async (client: ReturnType<typeof phone>) => {
   const drawn = drawnOnBoard('root = Stack("stack", [PhoneSection()])', settingsData(HOME, [], "mac", []), HOME, client.call, boardOf(client.call, HOME, RESTING_APPEARANCE, null))

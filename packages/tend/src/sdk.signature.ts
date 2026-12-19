@@ -401,7 +401,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["WorktreeHere", 23, "9d6743838dca4b0c"],
   ["WorktreeLeaving", 23, "f68b5d0809fe7666"],
   ["WorktreeMove", 23, "90786518ca856316"],
-  ["World", 53, "6cfe60d14b7f0a01"],
+  ["World", 58, "511afe6a62b10990"],
   ["Written", 23, "27ee55a53a3e951c"],
   ["YourFolder", 23, "f432b5c54199798c"],
   ["BringUpResult", 53, "7f56f13673032276"],
