@@ -123,7 +123,7 @@ const pickUp = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   return invalid(`only a Tendy tends a pull request, and the person called pr.take: the person's take picks up only a pull request left alone, and ${named(ref)} is not`)
 }
 
-const refusingOf = (answer: Answer): Refused["refusing"] => {
+export const refusingOf = (answer: Answer): Refused["refusing"] => {
   if (answer.kind !== "refused") return "unreachable"
   const kind = answer.refusal.kind.kind
   return kind === "invalid" || kind === "denied" || kind === "gone" ? kind : "unreachable"

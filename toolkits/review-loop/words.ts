@@ -34,12 +34,6 @@ export const reviewDirection = (name: string, url: string, head: string, finding
     `Choose a way through the blocker and give ${name} one concrete next step. The same Reviewer checks the next hand-in or push. Keep the change unmerged until it passes review. Ask the person only if a specific product decision or permission is missing.`,
   ].join("\n")
 
-export const reviewFindingsLetter = (url: string, head: string, round: number, findings: readonly string[]): string =>
-  [
-    `Round ${round}: this garden's Reviewer read ${url} at ${shortOf(head)} and asks for changes. Its findings are handed to you here and are not on the pull request, so answer none of them there: check each against the code, fix what holds, and push. The same Reviewer reads the next head.`,
-    ...findings,
-  ].join("\n")
-
 export const CONTINUED_REVIEW = "The Reviewer will check the remaining findings with this garden. No decision is needed from you."
 
 export const reviewerGoneLetter = (name: string): string => `The Reviewer of ${name}'s work ended before its review: the person is asked what comes next.`
