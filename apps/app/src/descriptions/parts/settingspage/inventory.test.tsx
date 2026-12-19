@@ -1,4 +1,6 @@
-import { changedChoices, changedThrough } from "../../../../test-support/settings-change"
+import { connectedApp } from "../../../../test-support/connected-app"
+import { homeTendy, PERSON, start } from "../../../../../../tests/acceptance/steps"
+import type { Client } from "../../../../../../packages/client/src/index"
 import { everyRowOf } from "../../../../test-support/garden-settings"
 import { offeredIn } from "../../../../test-support/menus"
 import { afterEach, describe, expect, test } from "bun:test"
@@ -66,22 +68,15 @@ const listedOf = (rows: readonly Row[], from: From, kept: ReadonlyMap<string, Js
   }))
 
 const daemon = () => {
-  const kept = new Map<TendyId, Map<string, Json>>([
-    [HOME, new Map<string, Json>([["github.token", null]])],
-    [BUILDER, new Map()],
-  ])
+  const kept = new Map<string, Json>([["github.token", null]])
   const client = fakeClient({
     live: [],
     reachable: true,
     stream: [],
     script: {
-      "settings.list": () => answered(listedOf(INHERITED, { kind: "chosen", at: HOME }, kept.get(HOME)!)),
-      "tendies.settings": ({ tendy }) => answered(listedOf(INHERITED, { kind: "chosen", at: tendy }, kept.get(tendy)!)),
+      "settings.list": () => answered(listedOf(INHERITED, { kind: "chosen", at: HOME }, kept)),
+      "tendies.settings": ({ tendy }) => answered(listedOf(INHERITED, { kind: "chosen", at: tendy }, new Map())),
       "settings.listHere": () => answered(listedOf(MACHINE_OWN, { kind: "machine" }, new Map())),
-      "settings.change": changedThrough((choice) => {
-        kept.get(choice.tendy)!.set(choice.id, choice.value)
-        return answered({ kind: "done", done: { written: choice.id } })
-      }),
       "tendies.picks": () => answered({ entries: [], ladders: [] }),
       "tendies.carried": () => answered([]),
       "tendies.starts": () => answered({ roles: [], starts: [] }),
@@ -91,12 +86,12 @@ const daemon = () => {
       "phone.state": () => answered({ on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, ask: null, relayHere: { kind: "off" } }),
     },
   })
-  return { client, writes: () => changedChoices(client.calls) }
+  return { client }
 }
 
-const openAt = async (client: ReturnType<typeof daemon>["client"], first: FirstSection) => {
+const openAt = async (client: Client, first: FirstSection, data = ONE_MACHINE) => {
   const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
-  return act(async () => drawnShippedCalling(SETTINGS, ONE_MACHINE, client.call, { kind: "open", sections: sectionCallsOf(client.call), appearance, updates: null, overlay: null, opensAt: first, lands: null, onShown: () => {}, garden: openedFor(first), critical: "writes at once" }).view)
+  return act(async () => drawnShippedCalling(SETTINGS, data, client.call, { kind: "open", sections: sectionCallsOf(client.call), appearance, updates: null, overlay: null, opensAt: first, lands: null, onShown: () => {}, garden: openedFor(first), critical: "writes at once" }).view)
 }
 
 const open = (client: ReturnType<typeof daemon>["client"]) => openAt(client, "signins")
@@ -155,26 +150,40 @@ describe("every row of the inventory can be read and set on the one page", () =>
     }).toEqual({ inGardens: true, inCard: true, headings: ["Fallbacks"], adds: 1, saidOnce: 1, ladder: false })
   })
 
-  test("a garden's settings opened show every inherited row under Home's once the rest are listed, its own programs and models among them, and write to that garden; Home's writes go to Home", async () => {
+  test("a garden's settings opened show every inherited row under Home's once the rest are listed, its own programs and models among them", async () => {
     const shown = daemon()
-    await open(shown.client)
-    await waitFor(() => expect(inSection("gardens")).toContain("gate.safety"))
-    await choose("gate.safety", "Lets every call through")
-    await waitFor(() => expect(shown.writes().length).toBe(1))
-    cleanup()
     await openAt(shown.client, BUILDER)
     await everyRowOf(BUILDER)
     const inGarden = (): readonly string[] => [...document.querySelectorAll(`[data-garden-settings="${BUILDER}"] [data-setting]`)].map((one) => one.getAttribute("data-setting") ?? "")
     await waitFor(() => expect(inGarden()).toContain("programs"))
     const shownInGarden = inGarden()
-    await choose("automations", "On")
-    await waitFor(() => expect(shown.writes().length).toBe(2))
-    expect([shownInGarden, shown.writes().map((write) => [write.tendy, write.id, write.value])]).toEqual([
-      [...INHERITED.filter((row) => row.heading === "Tend" && row.id !== "models.ladders"), ...INHERITED.filter((row) => row.heading !== "Tend" && row.control.kind !== "secret"), INHERITED.find((row) => row.id === "models.ladders")!].map((row) => row.id),
-      [
-        [HOME, "gate.safety", "yolo"],
-        [BUILDER, "automations", "on"],
-      ],
-    ])
+    expect(shownInGarden).toEqual([...INHERITED.filter((row) => row.heading === "Tend" && row.id !== "models.ladders"), ...INHERITED.filter((row) => row.heading !== "Tend" && row.control.kind !== "secret"), INHERITED.find((row) => row.id === "models.ladders")!].map((row) => row.id))
+  })
+
+  test("Safety chosen at Home is inherited, while automations enabled in one garden stay there", async () => {
+    const { client, daemons } = await connectedApp()
+    try {
+      const local = daemons.daemon(0)
+      const home = await homeTendy(local)
+      daemons.program(0).play([{ kind: "say", text: "Ready." }])
+      const garden = await start(local, home, "builder", "Get ready", daemons.machine(0), PERSON)
+      expect(await client.call("settings.write", { tendy: home, id: SettingId.spelled("models.ladders"), path: [], value: [] })).toMatchObject({ kind: "done" })
+      const data = await local.data()
+      const read = async (tendy: TendyId, id: string) => (await local.call("tendies.settings", { tendy }, PERSON)).find((one) => one.setting.id === id)
+      await openAt(client, "signins", data)
+      await waitFor(() => expect(inSection("gardens")).toContain("gate.safety"))
+      await choose("gate.safety", "Lets every call through")
+      await waitFor(async () => expect(await read(home, "gate.safety")).toMatchObject({ chosen: true, setting: { value: "yolo" } }))
+      cleanup()
+      await openAt(client, garden, data)
+      await everyRowOf(garden)
+      expect(await read(garden, "gate.safety")).toMatchObject({ chosen: false, setting: { value: "yolo" } })
+      await choose("automations", "On")
+      await waitFor(async () => expect(await read(garden, "automations")).toMatchObject({ chosen: true, setting: { value: "on" } }))
+      expect((await read(home, "automations"))?.setting.value).toBe("off")
+    } finally {
+      cleanup()
+      await daemons.stop()
+    }
   })
 })

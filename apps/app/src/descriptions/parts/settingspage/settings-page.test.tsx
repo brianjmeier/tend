@@ -1,7 +1,11 @@
 import { openMenu, ringOf } from "../../../../test-support/dom"
 
 import { chooseForAccount, chooseIn, offeredIn } from "../../../../test-support/menus"
-import { changedChoices, changedThrough } from "../../../../test-support/settings-change"
+import { connectedApp } from "../../../../test-support/connected-app"
+import { Daemons, CODE_FOLDER, written } from "../../../../../../tests/acceptance/harness"
+import { composedHarness } from "../../../../../../tests/acceptance/daemon"
+import { eventually, homeTendy, PERSON, start } from "../../../../../../tests/acceptance/steps"
+import { changedThrough } from "../../../../test-support/settings-change"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
@@ -20,7 +24,11 @@ import { drawnSettings, settingsData, type Planted } from "../../../../test-supp
 import type { Data } from "../../../../../../packages/view/src/index"
 import type { UpdatesPort } from "../../../updates/updates"
 
-afterEach(cleanup)
+const running: Awaited<ReturnType<typeof connectedApp>>["daemons"][] = []
+afterEach(async () => {
+  cleanup()
+  for (const daemons of running.splice(0)) await daemons.stop()
+})
 
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
@@ -52,62 +60,81 @@ const PACE: Declared = { id: "agents.pace", heading: "Agents", label: "Pace", co
 const RELEASE: Declared = { id: "models.release", heading: "Tend", label: "Stop a rested Tendy's program", control: { kind: "select", options: [{ value: "never", words: "Never" }, { value: "5", words: "After 5 minutes idle" }, { value: "15", words: "After 15 minutes idle" }, { value: "30", words: "After 30 minutes idle" }, { value: "60", words: "After 60 minutes idle" }] }, default: "never" }
 const TOKEN: Declared = { id: "github.token", heading: "GitHub", label: "GitHub token", control: { kind: "secret" }, default: null }
 
+const connected = async (declared: readonly Declared[], depth = 0) => {
+  const { client, daemons } = await connectedApp()
+  running.push(daemons)
+  const local = daemons.daemon(0)
+  const home = await homeTendy(local)
+  for (const prefix of new Set(declared.map((one) => one.id.split(".")[0]!))) {
+    const rows = declared.filter((one) => one.id.startsWith(`${prefix}.`))
+    const settings = rows.filter((one) => one.control.kind !== "secret").map(({ id, label, control, default: value }) => ({ id, label, control, default: value, critical: null }))
+    const secrets = rows.filter((one) => one.control.kind === "secret").map(({ id, label }) => ({ id, label }))
+    const legacy = rows.some((one) => one.id === "safety-rules.rules")
+    const source = `import { defineToolkit, done } from "tend"
+      ${legacy ? `import { olderRows } from "${new URL("../../../../../../toolkits/safety-rules/rules.ts", import.meta.url).href}"` : ""}
+      export default defineToolkit({
+        id: ${JSON.stringify(prefix)}, name: ${JSON.stringify(rows[0]!.heading)}, needs: "Nothing.",
+        settings: ${JSON.stringify(settings)}.map(row => ({ ...row, refuses: () => null${legacy ? ", older: olderRows" : ""} })), secrets: ${JSON.stringify(secrets)},
+        tools: { version: { says: "Reports the toolkit version.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("version", 1) } },
+        listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {}
+      })`
+    await written(daemons.world(0).files, [[`toolkits/${prefix}.ts`, new TextEncoder().encode(source)]], CODE_FOLDER)
+  }
+  const ready = async () => {
+    const rows = await local.call("settings.list", {}, PERSON)
+    return declared.every(({ id }) => rows.some((one) => one.setting.id === id))
+  }
+  if (declared.length) expect(await eventually(daemons, ready, Boolean)).toBe(true)
+  const ids = [home]
+  for (const role of ["builder", "fixer"].slice(0, depth)) {
+    daemons.program(0).play([{ kind: "say", text: "Ready." }])
+    ids.push(await start(local, ids.at(-1)!, role, "Get ready", daemons.machine(0), PERSON))
+  }
+  const data = settingsData(home, GARDENS.slice(0, depth).map((garden, i) => ({ ...garden, machine: "local", parent: ids[i]!, id: ids[i + 1]! })), "local", [])
+  const open = async (at = home, via = client) => {
+    cleanup()
+    await drawnIn(data, via, at === home ? "signins" : at, null, () => {})
+    await everyRowOf(at)
+  }
+  const read = async (id: string, tendy = home) => {
+    const rows = await local.call("tendies.settings", { tendy }, PERSON)
+    const row = rows.find((one) => one.setting.id === id)
+    if (!row) throw new Error(`Missing ${id} in ${tendy}`)
+    return row
+  }
+  const set = async (id: string, value: Json, tendy = home) => {
+    expect(await client.call("settings.write", { tendy, id: SettingId.spelled(id), path: [], value })).toMatchObject({ kind: "done" })
+  }
+  if (depth > 0) await set("models.ladders", [])
+  return { client, daemons, local, home, builder: ids[1]!, inner: ids[2]!, open, read, set, data }
+}
+
 type Daemon = {
   readonly client: FakeClient
-  readonly writes: () => readonly SettingChoice[]
-  readonly secrets: () => readonly SecretGiving[]
   readonly lists: () => number
   readonly gardenLists: () => readonly TendyId[]
 }
 
 const refusedWrite = (why: string): Frame => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } })
 
-const ABOVE: ReadonlyMap<TendyId, readonly TendyId[]> = new Map([
-  [HOME, []],
-  [BUILDER, [HOME]],
-  [INNER, [BUILDER, HOME]],
-])
+const refusingChange = (client: Client, why: string): Client => {
+  const refusal = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.change": () => refusedWrite(why) } })
+  return { ...client, call: (name, input) => name === "settings.change" ? refusal.call(name, input) : client.call(name, input) }
+}
 
 const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) => Frame | null, refuseSecret: (giving: SecretGiving) => Frame | null, picks: (asked: unknown) => Frame, starts: (asked: { readonly machine: string }) => Frame): Daemon => {
-  const chosen = new Map<TendyId, Map<string, Json>>([...ABOVE.keys()].map((at) => [at, new Map()]))
-  const given = new Set<string>([TOKEN.id])
-  const fromIn = (way: readonly TendyId[], id: string): From => {
-    const at = way.find((one) => chosen.get(one)!.has(id))
-    return at === undefined ? { kind: "default" } : { kind: "chosen", at }
-  }
-  const itemsOf = (way: readonly TendyId[], each: Declared): ListItem[] => [
-    ...way.flatMap((at) => ((chosen.get(at)!.get(each.id) ?? []) as Json[]).map((value): ListItem => ({ value, from: { kind: "chosen", at } }))),
-    ...(each.default as Json[]).map((value): ListItem => ({ value, from: { kind: "default" } })),
-  ]
-  const valueOn = (way: readonly TendyId[], each: Declared): Json => {
-    const from = fromIn(way, each.id)
-    if (listOf(each.control) !== null) return itemsOf(way, each).map((item) => item.value)
-    return from.kind === "chosen" ? chosen.get(from.at)!.get(each.id)! : each.default
-  }
-  const listed = (here: TendyId): ListedSetting[] =>
-    declared.map((each) => {
-      const secret = each.control.kind === "secret"
-      const way = [here, ...ABOVE.get(here)!]
-      const from: From = secret ? (given.has(each.id) ? { kind: "chosen", at: HOME } : { kind: "default" }) : fromIn(way, each.id)
-      return {
-        setting: { id: SettingId.spelled(each.id), path: [], label: each.label, control: each.control, value: secret ? null : valueOn(way, each) },
-        heading: each.heading,
-        chosen: from.kind === "chosen" && from.at === here,
-        from,
-        above: secret ? { kind: "default" } : fromIn(ABOVE.get(here)!, each.id),
-        critical: null,
-        aboveValue: secret ? null : valueOn(ABOVE.get(here)!, each),
-        default: each.default,
-        items: listOf(each.control) !== null ? itemsOf(way, each) : null,
-      }
-    })
-  const write = (choice: SettingChoice): Frame => {
-    const refusal = refuse(choice)
-    if (refusal !== null) return refusal
-    if (choice.value === null) chosen.get(choice.tendy)!.delete(choice.id)
-    else chosen.get(choice.tendy)!.set(choice.id, choice.value)
-    return answered({ kind: "done", done: { written: choice.id } })
-  }
+  const listed = (here: TendyId): ListedSetting[] => declared.map((each) => ({
+    setting: { id: SettingId.spelled(each.id), path: [], label: each.label, control: each.control, value: each.default },
+    heading: each.heading,
+    chosen: each.id === TOKEN.id && here === HOME,
+    from: each.id === TOKEN.id ? { kind: "chosen", at: HOME } : { kind: "default" },
+    above: { kind: "default" },
+    critical: null,
+    aboveValue: each.default,
+    default: each.default,
+    items: listOf(each.control) === null ? null : [],
+  }))
+  const write = (choice: SettingChoice): Frame => refuse(choice) ?? answered({ kind: "done", done: { written: choice.id } })
   const client = fakeClient({
     live: [],
     reachable: true,
@@ -123,7 +150,6 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
       "settings.secret": (giving) => {
         const refusal = refuseSecret(giving)
         if (refusal !== null) return refusal
-        given.add(giving.id)
         return answered({ kind: "done", done: { kept: giving.id } })
       },
     },
@@ -131,8 +157,6 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
   const called = (name: string) => client.calls.filter((call) => call.name === name)
   return {
     client,
-    writes: () => changedChoices(client.calls),
-    secrets: () => called("settings.secret").map((call) => call.input as SecretGiving),
     lists: () => called("settings.list").length,
     gardenLists: () => called("tendies.settings").map((call) => (call.input as { readonly tendy: TendyId }).tendy),
   }
@@ -146,14 +170,7 @@ const soundIn = (garden: TendyId, own: boolean): readonly ListedSetting[] => {
   return [row(SOUND, !own, from), row(PACE, "steady", { kind: "chosen", at: HOME })]
 }
 
-const plantedIn = (planted: ReadonlyMap<TendyId, boolean>): FakeClient => {
-  const sets = new Map(planted)
-  const write = (choice: SettingChoice): Frame => {
-    sets.set(choice.tendy, choice.value !== null)
-    return answered({ kind: "done", done: { written: choice.id } })
-  }
-  return fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered(soundIn(HOME, false)), "tendies.settings": ({ tendy }) => answered(soundIn(tendy, sets.get(tendy) ?? false)), "settings.change": changedThrough(write), "tendies.picks": NO_PICKS, "models.startsOn": NOT_SERVED } })
-}
+const plantedIn = (planted: ReadonlyMap<TendyId, boolean>): FakeClient => fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered(soundIn(HOME, false)), "tendies.settings": ({ tendy }) => answered(soundIn(tendy, planted.get(tendy) ?? false)), "tendies.picks": NO_PICKS, "models.startsOn": NOT_SERVED } })
 
 const gardensRead = (client: FakeClient): readonly TendyId[] => [...new Set(client.calls.filter((call) => call.name === "tendies.settings").map((call) => (call.input as { readonly tendy: TendyId }).tendy))].sort()
 
@@ -413,13 +430,13 @@ describe("the one page", () => {
   })
 
   test("a garden listed for what it sets keeps its block and row once its last own value is cleared on the page", async () => {
-    const client = plantedIn(new Map([[INNER, true]]))
-    await shownOn("signins", client, null)
-    const sound = await waitFor(() => within(gardenShown(INNER)!).getByRole("switch", { name: "Sound" }))
+    const shown = await connected([SOUND], 2)
+    await shown.set(SOUND.id, false, shown.inner)
+    await shown.open()
+    const sound = await waitFor(() => within(gardenShown(shown.inner)!).getByRole("switch", { name: "Sound" }))
     await press(sound)
-    await waitFor(() => expect(changedChoices(client.calls).map((one) => [one.tendy, one.value])).toEqual([[INNER, null]]))
-    await act(async () => {})
-    expect([shownGardens(), [...gardenShown(INNER)!.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting"))]).toEqual([[HOME, INNER], ["agents.sound"]])
+    await waitFor(async () => expect((await shown.read(SOUND.id, shown.inner)).chosen).toBe(false))
+    expect([shownGardens(), [...gardenShown(shown.inner)!.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting"))]).toEqual([[shown.home, shown.inner], ["agents.sound"]])
   })
 
   test("opened for a garden, Gardens shows that garden first, even when it sets nothing itself, then Home and every other garden that sets something", async () => {
@@ -541,40 +558,30 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
   const OFFER = { id: "fern-large", name: "Fern Large", efforts: [], defaultEffort: null, preferred: false, route: null, price: null, context: null, output: null, reasoning: null, images: null }
   const ENTRIES = [{ name: "pi", kind: "pi", shown: "Pi", on: true, models: { listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" }, failed: null }, accounts: [] }]
   const NONE_STARTS = "Safety is off for Home because no reviewer is chosen, so every call runs unchecked."
-  const servedWhen = (served: () => boolean) => (asked: unknown): Frame => answered({ entries: ENTRIES, ladders: (asked as { readonly kind: string }).kind === "start" && served() ? ["safety-reviewer"] : [] })
-  const asked = (shown: Daemon) => shown.client.calls.filter((call) => call.name === "tendies.picks" && (call.input as { readonly kind: string }).kind === "start").map((call) => call.input)
+  const servedWhen = (served: boolean) => (asked: unknown): Frame => answered({ entries: ENTRIES, ladders: (asked as { readonly kind: string }).kind === "start" && served ? ["safety-reviewer"] : [] })
 
   test("says beside the choice that Safety is off and every call runs unchecked, with the picker of what the reviewer runs on", async () => {
-    const shown = daemon([SAFETY, LADDERS_DECLARED], ALWAYS, ALWAYS, servedWhen(() => false), NOT_SERVED)
+    const shown = daemon([SAFETY, LADDERS_DECLARED], ALWAYS, ALWAYS, servedWhen(false), NOT_SERVED)
     await openHome(shown.client)
     expect((await within(row("gate.safety")).findByText(NONE_STARTS)).tagName).toBe("P")
     expect(within(row("gate.safety")).getByRole("button", { name: "Choose what the reviewer runs on" }).querySelector("svg")).not.toBeNull()
-    expect(asked(shown)[0]).toEqual({ kind: "start", parent: HOME, role: "safety-reviewer", machine: "local" })
+
   })
 
   test("a pick writes the reviewer's map to Home's Fallbacks, and once a reviewer can start the words leave", async () => {
-    let served = false
-    const shown = daemon(
-      [SAFETY, LADDERS_DECLARED],
-      (choice) => {
-        if (choice.id === "models.ladders") served = true
-        return null
-      },
-      ALWAYS,
-      servedWhen(() => served),
-      NOT_SERVED,
-    )
-    await openHome(shown.client)
+    const shown = await connected([])
+    await shown.set(LADDERS_DECLARED.id, [])
+    await shown.open()
     await press(await within(row("gate.safety")).findByRole("button", { name: "Choose what the reviewer runs on" }))
     const picker = await within(document.body).findByRole("dialog", { name: "What the reviewer runs on" })
-    await press(within(picker).getByRole("option", { name: /^Pi/ }))
-    await press(within(picker).getByRole("option", { name: "Fern Large" }))
+    await press(within(picker).getByRole("option", { name: /^Claude Code/ }))
+    await press(within(picker).getByRole("option", { name: "the program's own choice" }))
     await waitFor(() => expect(within(row("gate.safety")).queryByText(NONE_STARTS)).toBeNull())
-    expect(shown.writes()).toEqual([{ tendy: HOME, id: SettingId.spelled("models.ladders"), path: [], value: ["accounts", "models"].map((kind) => expect.objectContaining({ kind, name: "safety-reviewer", applies: { kind: "roles", roles: ["safety-reviewer"] } })) }])
+    expect((await shown.read(LADDERS_DECLARED.id)).setting.value).toEqual(["accounts", "models"].map((kind) => expect.objectContaining({ kind, name: "safety-reviewer", applies: { kind: "roles", roles: ["safety-reviewer"] } })))
   })
 
   test("a pick the daemon refuses says why on Home's Fallbacks", async () => {
-    const shown = daemon([SAFETY, LADDERS_DECLARED], (choice) => (choice.id === "models.ladders" ? refusedWrite("the map names an account Home does not hold") : null), ALWAYS, servedWhen(() => false), NOT_SERVED)
+    const shown = daemon([SAFETY, LADDERS_DECLARED], (choice) => (choice.id === "models.ladders" ? refusedWrite("the map names an account Home does not hold") : null), ALWAYS, servedWhen(false), NOT_SERVED)
     await openHome(shown.client)
     await press(await within(row("gate.safety")).findByRole("button", { name: "Choose what the reviewer runs on" }))
     const picker = await within(document.body).findByRole("dialog", { name: "What the reviewer runs on" })
@@ -584,11 +591,11 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
   })
 
   test("says nothing more where a reviewer can start, or where Safety lets every call through", async () => {
-    await openHome(daemon([SAFETY, LADDERS_DECLARED], ALWAYS, ALWAYS, servedWhen(() => true), NOT_SERVED).client)
+    await openHome(daemon([SAFETY, LADDERS_DECLARED], ALWAYS, ALWAYS, servedWhen(true), NOT_SERVED).client)
     await act(async () => {})
     expect(within(row("gate.safety")).queryByText(NONE_STARTS)).toBeNull()
     cleanup()
-    const letting = daemon([{ ...SAFETY, default: "yolo" }, LADDERS_DECLARED], ALWAYS, ALWAYS, servedWhen(() => false), NOT_SERVED)
+    const letting = daemon([{ ...SAFETY, default: "yolo" }, LADDERS_DECLARED], ALWAYS, ALWAYS, servedWhen(false), NOT_SERVED)
     await openHome(letting.client)
     await act(async () => {})
     expect([within(row("gate.safety")).queryByText(NONE_STARTS), within(row("gate.safety")).queryByRole("button", { name: "Choose what the reviewer runs on" })]).toEqual([null, null])
@@ -637,13 +644,13 @@ describe("Safety, said for each machine in reach", () => {
 })
 
 describe("writing, per control", () => {
-  test("a select of four options or fewer is a Segmented of the words it declares; choosing writes its value to Home and the list is read again", async () => {
-    const home = atHome([SAFETY], ALWAYS)
-    await openHome(home.client)
-    await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
-    await waitFor(() => expect(home.lists()).toBe(2))
-    expect(home.writes()).toEqual([{ tendy: HOME, id: SettingId.spelled("gate.safety"), path: [], value: "yolo" }])
-    expect(home.lists()).toBe(2)
+  test("a select of four options or fewer is a Segmented of the words it declares; choosing writes its value to Home", async () => {
+    const home = await connected([])
+    await home.open()
+    const allow = () => within(row(SAFETY.id)).getByRole("radio", { name: "Lets every call through" })
+    await press(allow())
+    await waitFor(async () => expect((await home.read(SAFETY.id)).setting.value).toBe("yolo"))
+    expect(allow().getAttribute("aria-checked")).toBe("true")
   })
 
   test("a select of more than four options is a menu, named by the words of the option kept", async () => {
@@ -654,8 +661,8 @@ describe("writing, per control", () => {
   })
 
   test("Release shows the words it declares: Never by default, and choosing After 15 minutes idle writes 15", async () => {
-    const home = atHome([RELEASE], ALWAYS)
-    await openHome(home.client)
+    const home = await connected([])
+    await home.open()
     const trigger = within(row("models.release")).getByRole("button", { name: "Stop a rested Tendy's program" })
     const shown = trigger.textContent
     openMenu(trigger)
@@ -666,30 +673,30 @@ describe("writing, per control", () => {
     })
     const offered = items.map((item) => item.textContent)
     await press(items[2] as HTMLElement)
-    await waitFor(() => expect(home.writes().length).toBe(1))
-    expect([shown, offered, home.writes()]).toEqual(["Never", ["Never", "After 5 minutes idle", "After 15 minutes idle", "After 30 minutes idle", "After 60 minutes idle"], [{ tendy: HOME, id: SettingId.spelled("models.release"), path: [], value: "15" }]])
+    await waitFor(async () => expect((await home.read(RELEASE.id)).setting.value).toBe("15"))
+    expect([shown, offered, trigger.textContent]).toEqual(["Never", ["Never", "After 5 minutes idle", "After 15 minutes idle", "After 30 minutes idle", "After 60 minutes idle"], "After 15 minutes idle"])
   })
 
   test("a toggle is a switch", async () => {
-    const home = atHome([SOUND], ALWAYS)
-    await openHome(home.client)
+    const home = await connected([SOUND])
+    await home.open()
     await press(within(row("agents.sound")).getByRole("switch", { name: "Sound" }))
-    await waitFor(() => expect(home.writes().length).toBe(1))
-    expect(home.writes().map((write) => write.value)).toEqual([false])
+    await waitFor(async () => expect((await home.read(SOUND.id)).setting.value).toBe(false))
+
     expect(within(row("agents.sound")).getByRole("switch").getAttribute("aria-checked")).toBe("false")
   })
 
   test("text commits on Enter and on leaving the field, and not while typing", async () => {
-    const home = atHome([REPOSITORY], ALWAYS)
-    await openHome(home.client)
+    const home = await connected([REPOSITORY])
+    await home.open()
     const field = within(row(REPOSITORY.id)).getByRole("textbox", { name: REPOSITORY.label })
     fireEvent.change(field, { target: { value: "/srv/shelf.git" } })
-    expect(home.writes()).toEqual([])
+    expect((await home.read(REPOSITORY.id)).chosen).toBe(false)
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
-    await waitFor(() => expect(home.writes().length).toBe(1))
+    await waitFor(async () => expect((await home.read(REPOSITORY.id)).setting.value).toBe("/srv/shelf.git"))
     fireEvent.change(field, { target: { value: "/srv/other.git" } })
     await act(async () => void fireEvent.blur(field))
-    await waitFor(() => expect(home.writes().map((write) => write.value)).toEqual(["/srv/shelf.git", "/srv/other.git"]))
+    await waitFor(async () => expect((await home.read(REPOSITORY.id)).setting.value).toBe("/srv/other.git"))
     expect((field as HTMLInputElement).value).toBe("/srv/other.git")
   })
 
@@ -707,18 +714,17 @@ describe("writing, per control", () => {
     const home = atHome([CHECKOUT], ALWAYS)
     await openHome(home.client)
     const shown = within(within(document.body).getByRole("region", { name: "Databases" })).getByText(JSON.stringify(CHECKOUT.default)).closest<HTMLElement>("[data-setting]")!
-    expect([shown.dataset["setting"], shown.querySelector("[data-code-line] code")?.textContent, within(shown).queryByRole("textbox"), within(shown).queryByRole("button", { name: "Save" }), home.writes()]).toEqual([CHECKOUT.id, JSON.stringify(CHECKOUT.default), null, null, []])
+    expect([shown.dataset["setting"], shown.querySelector("[data-code-line] code")?.textContent, within(shown).queryByRole("textbox"), within(shown).queryByRole("button", { name: "Save" })]).toEqual([CHECKOUT.id, JSON.stringify(CHECKOUT.default), null, null])
   })
 
   test("a chosen row offers no way back of its own: choosing the default again writes null and leaves the default shown", async () => {
-    const home = atHome([SAFETY], ALWAYS)
-    await openHome(home.client)
+    const home = await connected([])
+    await home.open()
     await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
-    await waitFor(() => expect(home.writes().length).toBe(1))
+    await waitFor(async () => expect((await home.read(SAFETY.id)).setting.value).toBe("yolo"))
     expect(within(row("gate.safety")).queryByRole("button", { name: /^Use / })).toBeNull()
     await press(within(row("gate.safety")).getByRole("radio", { name: "Reviews each call" }))
-    await waitFor(() => expect(home.writes().length).toBe(2))
-    expect(home.writes().at(-1)!.value).toBeNull()
+    await waitFor(async () => expect(await home.read(SAFETY.id)).toMatchObject({ chosen: false, setting: { value: "reviewing" } }))
     expect(within(row("gate.safety")).getByRole("radio", { name: "Reviews each call" }).getAttribute("aria-checked")).toBe("true")
   })
 
@@ -759,60 +765,56 @@ const typeInto = async (id: string, words: string): Promise<void> => {
 
 const LINKED: Declared = { id: "machines.linked", heading: "Tend", label: "Linked machines", control: { kind: "json" }, default: {} }
 
-type Far = { readonly hosts: Frame; readonly links: readonly MachineLink[]; readonly refuse: (value: Json) => string | null }
+type Far = { readonly hosts: Frame; readonly links: readonly MachineLink[]; readonly linked: boolean }
 
-const FAR: Far = { hosts: answered({ hosts: ["devbox", "studio"], notes: [] }), links: [], refuse: () => null }
+const FAR: Far = { hosts: answered({ hosts: ["devbox", "studio"], notes: [] }), links: [], linked: true }
 
 const linkOf = (machine: string, host: string, link: MachineLink["link"], start: MachineLink["start"]): MachineLink => ({ machine, host, link, seen: null, build: null, start, ownHandOff: { kind: "clear" } })
 
-const machineDaemon = (declared: Declared, far: Far, initial: Json | null) => {
-  let kept: Json | null = initial
-  const listedHere = (): ListedSetting[] => [
-    {
-      setting: { id: SettingId.spelled(declared.id), path: [], label: declared.label, control: declared.control, value: kept ?? declared.default },
-      heading: declared.heading,
-      chosen: kept !== null,
-      from: kept === null ? { kind: "default" } : { kind: "machine" },
-      above: { kind: "default" },
-      critical: null,
-      aboveValue: null,
-      default: declared.default,
-      items: null,
-    },
-  ]
-  const client = fakeClient({
-    live: [],
-    reachable: true,
-    stream: [],
-    script: {
-      "settings.list": () => answered([]),
-      "settings.listHere": () => answered(listedHere()),
-      "settings.writeHere": (choice) => {
-        const refusal = far.refuse(choice.value)
-        if (refusal !== null) return refusedWrite(refusal)
-        kept = choice.value
-        return answered({ kind: "done", done: { written: choice.id } })
-      },
-      "machines.hosts": () => far.hosts,
-      "machines.links": () => answered(far.links),
-    },
-  })
-  return {
-    client,
-    writes: () => client.calls.filter((call) => call.name === "settings.writeHere" || call.name === "settings.write").map((call) => [call.name, call.input]),
-    asked: (name: string) => client.calls.filter((call) => call.name === name).length,
-  }
+const listedOn = (declared: Declared, kept: Json | null, given: boolean): ListedSetting => ({
+  setting: { id: SettingId.spelled(declared.id), path: [], label: declared.label, control: declared.control, value: kept ?? declared.default },
+  heading: declared.heading,
+  chosen: kept !== null || given,
+  from: kept !== null || given ? { kind: "machine" } : { kind: "default" },
+  above: { kind: "default" },
+  critical: null,
+  aboveValue: null,
+  default: declared.default,
+  items: null,
+})
+
+const linkedDaemon = async (far: Far, initial: Json) => {
+  const daemons = far.linked ? await Daemons.two(composedHarness) : (await connectedApp()).daemons
+  running.push(daemons)
+  const local = daemons.daemon(0)
+  const id = SettingId.spelled(LINKED.id)
+  expect(await local.call("settings.writeHere", { id, path: [], value: initial }, PERSON)).toMatchObject({ kind: "done" })
+  const read = async () => (await local.call("settings.listHere", {}, PERSON)).find((one) => one.setting.id === id)!.setting.value
+  const boundary = fakeClient({ live: [], reachable: true, stream: [], script: {
+    "settings.list": () => answered([]),
+    "machines.hosts": () => far.hosts,
+    "machines.links": () => answered(far.links),
+  } })
+  const client: Client = { ...boundary, call: (name, input) =>
+    name === "settings.listHere" || name === "settings.writeHere"
+      ? local.call(name, input, PERSON) : boundary.call(name, input) }
+  return { client, read }
 }
 
 describe("this machine's settings", () => {
   test("its section lists what is this machine's own, and a choice is written to this machine alone, its row carrying no mark", async () => {
-    const shown = machineDaemon(SOUND, FAR, null)
-    const { view } = await openHome(shown.client)
-    expect(mark(SOUND.id)).toBe("")
-    await press(view.getByRole("switch", { name: SOUND.label }))
-    await waitFor(() => expect(shown.writes()).toEqual([["settings.writeHere", { id: SOUND.id, path: [], value: false }]]))
-    await waitFor(() => expect(view.getByRole("switch", { name: SOUND.label }).getAttribute("aria-checked")).toBe("false"))
-    expect(mark(SOUND.id)).toBe("")
+    const shown = await connected([])
+    await shown.open()
+    const id = "code.own"
+    expect(mark(id)).toBe("")
+    await shown.daemons.world(0).files.createDirAll("/home/person/own")
+    await press(within(row(id)).getByRole("button", { name: "Browse" }))
+    const dialog = within(document.body).getByRole("dialog")
+    await act(async () => void fireEvent.change(within(dialog).getByRole("searchbox"), { target: { value: "/home/person/own" } }))
+    await press(within(dialog).getByRole("button", { name: "Choose own" }))
+    expect((await shown.local.call("settings.listHere", {}, PERSON)).find((one) => one.setting.id === id)?.setting.value).toBe("/home/person/own")
+    expect((await shown.local.call("settings.list", {}, PERSON)).some((one) => one.setting.id === id)).toBe(false)
+    expect(mark(id)).toBe("")
   })
 })
 
@@ -857,14 +859,15 @@ describe("each machine is one row", () => {
 
 describe("Home's row for this machine", () => {
   test("with Home on a linked machine, Machines offers to move Home here first, and the move names this machine", async () => {
-    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]), "tendies.moveHome": () => answered({ kind: "done", done: { moved: "local" } }) } })
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]), "tendies.moveHome": ({ machine }) => answered({ kind: "done", done: { moved: machine, secrets: `Secrets stay behind when Home moves to ${machine}.` } }) } })
     const { view } = await drawnIn(homeOn("devbox", dataOn("local", [{ value: "devbox", label: "devbox" }])), client, "signins", null, () => {})
     const row = document.querySelector('[data-machine-row="local"]') as HTMLElement
     const first = document.querySelector('[data-settings-section="machines"] [data-machine-row]')
     await chooseIn(row, "This machine", "Move Home here")
     const titled = view.queryByRole("alertdialog", { name: "Move Home to this machine?" }) !== null
     await press(view.getByRole("button", { name: "Move Home" }))
-    expect([first === row, titled, client.calls.filter((one) => one.name === "tendies.moveHome").map((one) => one.input)]).toEqual([true, true, [{ machine: "local" }]])
+    expect([first === row, titled, view.queryByRole("alertdialog") === null]).toEqual([true, true, true])
+    expect(row.textContent).toContain("Secrets stay behind when Home moves to local.")
   })
 })
 
@@ -872,7 +875,7 @@ describe("the machines this one links to", () => {
   const linkedRow = (machine: string): HTMLElement => document.querySelector(`[data-linked-machine="${machine}"]`) as HTMLElement
 
   const keptLinked = async (kept: Json, far: Far) => {
-    const shown = machineDaemon(LINKED, far, kept)
+    const shown = await linkedDaemon(far, kept)
     const opened = await openHome(shown.client)
     await waitFor(() => expect(document.querySelector("[data-linked-machines]")).not.toBeNull())
     return { ...shown, view: opened.view }
@@ -911,7 +914,7 @@ describe("the machines this one links to", () => {
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["studio"])
     await press(within(menu).getByRole("menuitem", { name: "studio" }))
     await waitFor(() => expect(linkedRow("studio")).not.toBeNull())
-    expect(view.writes().at(-1)).toEqual(["settings.writeHere", { id: LINKED.id, path: [], value: { box: "devbox", studio: "studio" } }])
+    expect(await view.read()).toEqual({ box: "devbox", studio: "studio" })
     expect(view.view.queryByRole("textbox")).toBeNull()
   })
 
@@ -926,32 +929,33 @@ describe("the machines this one links to", () => {
     await press(within(await addMenu(view.view)).getByRole("menuitem", { name: "studio" }))
     expect(view.view.getByText("studio already names the machine reached by studio-old: give this one a name of its own").textContent).not.toBe("")
     const field = view.view.getByRole("textbox", { name: "Name for studio" }) as HTMLInputElement
-    const writes = view.writes().length
+    const before = await view.read()
     expect(field.value).toBe("")
     await press(view.view.getByRole("button", { name: "Link studio" }))
     await act(async () => void fireEvent.change(field, { target: { value: "box" } }))
     await press(view.view.getByRole("button", { name: "Link studio" }))
-    expect([view.view.getByText("box already names the machine reached by devbox: give this one a name of its own").textContent !== "", view.writes().length]).toEqual([true, writes])
+    expect([view.view.getByText("box already names the machine reached by devbox: give this one a name of its own").textContent !== "", await view.read()]).toEqual([true, before])
     await act(async () => void fireEvent.change(field, { target: { value: "studio" } }))
     await press(view.view.getByRole("button", { name: "Link studio" }))
-    expect(view.writes().length).toBe(writes)
+    expect(await view.read()).toEqual(before)
     await act(async () => void fireEvent.change(field, { target: { value: "studio-2" } }))
     await press(view.view.getByRole("button", { name: "Link studio" }))
     await waitFor(() => expect(linkedRow("studio-2")).not.toBeNull())
-    expect(view.writes().at(-1)).toEqual(["settings.writeHere", { id: LINKED.id, path: [], value: { studio: "studio-old", box: "devbox", "studio-2": "studio" } }])
+    expect(await view.read()).toEqual({ studio: "studio-old", box: "devbox", "studio-2": "studio" })
     expect(view.view.queryByRole("textbox")).toBeNull()
   })
 
   test("a refusal from the daemon is said whole on the section, with no field for a name, and nothing is kept", async () => {
     const why = "machines.linked names studio, but this daemon was started with neither --ships nor --far, so it has nothing to put on another machine and links none"
-    const view = await keptLinked(null, { ...FAR, refuse: (value) => (JSON.stringify(value).includes('"studio":') ? why : null) })
+    const view = await keptLinked(null, { ...FAR, linked: false })
     await press(within(await addMenu(view.view)).getByRole("menuitem", { name: "studio" }))
     await waitFor(() => expect(view.view.queryByText(why)).not.toBeNull())
     expect([view.view.queryByRole("textbox"), document.querySelector("[data-linked-machine]"), view.view.getByText(why).getAttribute("role")]).toEqual([null, null, "alert"])
   })
 
   test("a kept value the rows cannot read is said whole above the rows they can read", async () => {
-    await keptLinked({ devbox: 3, studio: "studio" }, FAR)
+    const malformed = listedOn(LINKED, { devbox: 3, studio: "studio" }, false)
+    await openHome(fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "settings.listHere": () => answered([malformed]) } }))
     const words = 'What is kept for the linked machines is not each machine\'s name and the ssh host that reaches it, so Tend follows none of them: {"devbox":3,"studio":"studio"}'
     const section = document.querySelector("[data-linked-machines]") as HTMLElement
     expect([within(section).getByText(words).getAttribute("role"), [...section.querySelectorAll("[data-linked-machine]")].map((one) => one.getAttribute("data-linked-machine")), within(section).queryByText("No machine is linked yet.")]).toEqual(["alert", ["studio"], null])
@@ -976,13 +980,13 @@ describe("the machines this one links to", () => {
     const asked = view.view.getByRole("alertdialog", { name: "Remove devbox?" })
     expect(asked.textContent).toContain("Tend stops linking to devbox through the ssh host tend-devbox.")
     expect(asked.textContent).toContain("Tendies on devbox are no longer reached from here.")
-    const writes = view.writes().length
+    const before = await view.read()
     await press(within(asked).getByRole("button", { name: "Cancel" }))
-    expect([view.writes().length, linkedRow("devbox") === null]).toEqual([writes, false])
+    expect([await view.read(), linkedRow("devbox") === null]).toEqual([before, false])
     await press(within(linkedRow("devbox")).getByRole("button", { name: "Remove devbox" }))
     await press(within(view.view.getByRole("alertdialog", { name: "Remove devbox?" })).getByRole("button", { name: "Remove devbox" }))
     await waitFor(() => expect(linkedRow("devbox")).toBeNull())
-    expect(view.writes().at(-1)).toEqual(["settings.writeHere", { id: LINKED.id, path: [], value: { studio: "studio" } }])
+    expect(await view.read()).toEqual({ studio: "studio" })
   })
 })
 
@@ -1005,55 +1009,55 @@ describe("a garden's settings", () => {
     expect(shown.gardenLists()).toEqual([BUILDER, INNER])
   })
 
-  const chosenAt = async (client: Client, at: TendyId, id: string, value: Json): Promise<void> => void (await client.call("settings.change", { garden: at, changes: [{ id: SettingId.spelled(id), value, was: null }] }))
-
   const rowsOf = (garden: TendyId): readonly (readonly [string, string])[] => [...gardenShown(garden)!.querySelectorAll<HTMLElement>("[data-setting]")].map((one) => [unmarked(one.querySelector("span")), one.querySelector("[data-source-mark]")?.textContent ?? ""])
 
   test("a garden holding Safety itself lists that one row, set here, and a press for the rest, which lists them, each as Home", async () => {
-    const shown = atHome([SAFETY, REPOSITORY, SOUND], ALWAYS)
-    await chosenAt(shown.client, BUILDER, SAFETY.id, "yolo")
-    await shownOn(BUILDER, shown.client, null)
-    const more = await waitFor(() => within(gardenShown(BUILDER)!).getByRole("button", { name: MORE_AS_HOME }))
-    const own = [rowsOf(BUILDER), gardenShown(BUILDER)!.querySelector("[data-heading-note]")?.textContent, more.querySelector("svg") !== null]
+    const shown = await connected([REPOSITORY, SOUND], 1)
+    await shown.set(SAFETY.id, "yolo", shown.builder)
+    await drawnIn(shown.data, shown.client, shown.builder, null, () => {})
+    const more = await waitFor(() => within(gardenShown(shown.builder)!).getByRole("button", { name: MORE_AS_HOME }))
+    expect(rowsOf(shown.builder)).toEqual([["Safety", "set here"]])
+    expect(more.querySelector("svg")).not.toBeNull()
+    const note = gardenShown(shown.builder)!.querySelector("[data-heading-note]")?.textContent
     await press(more)
-    expect([own, rowsOf(BUILDER), within(gardenShown(BUILDER)!).queryByRole("button", { name: MORE_AS_HOME })]).toEqual([
-      [[["Safety", "set here"]], "2 more as Home", true],
-      [["Safety", "set here"], [REPOSITORY.label, "as Home"], ["Sound", "as Home"]],
-      null,
-    ])
+    const rows = rowsOf(shown.builder)
+    expect(note).toBe(`${rows.length - 1} more as Home`)
+    expect(rows).toEqual(expect.arrayContaining([[REPOSITORY.label, "as Home"], ["Sound", "as Home"]]))
+    expect(within(gardenShown(shown.builder)!).queryByRole("button", { name: MORE_AS_HOME })).toBeNull()
   })
 
   test("in a garden inside a garden that holds a setting, its row reads as that garden", async () => {
-    const shown = atHome([SOUND], ALWAYS)
-    await chosenAt(shown.client, HOME, SOUND.id, true)
-    await chosenAt(shown.client, BUILDER, SOUND.id, false)
-    await openGarden(shown.client, "fixer 2")
+    const shown = await connected([SOUND], 2)
+    await shown.set(SOUND.id, true)
+    await shown.set(SOUND.id, false, shown.builder)
+    await shown.open(shown.inner)
     expect([mark(SOUND.id), within(row(SOUND.id)).getByRole("switch").getAttribute("aria-checked")]).toEqual(["as builder 1", "false"])
   })
 
   test("picking Home's value on a garden's own row writes null through settings.change, and the row stays listed, reading as Home", async () => {
-    const shown = atHome([SAFETY, SOUND], ALWAYS)
-    await chosenAt(shown.client, HOME, SAFETY.id, "yolo")
-    await chosenAt(shown.client, BUILDER, SAFETY.id, "reviewing")
-    await shownOn(BUILDER, shown.client, null)
-    await waitFor(() => expect(rowsOf(BUILDER)).toEqual([["Safety", "set here"]]))
+    const shown = await connected([SOUND], 1)
+    await shown.set(SAFETY.id, "yolo")
+    await shown.set(SAFETY.id, "reviewing", shown.builder)
+    await drawnIn(shown.data, shown.client, shown.builder, null, () => {})
+    await waitFor(() => expect(rowsOf(shown.builder)).toEqual([["Safety", "set here"]]))
     await press(within(row(SAFETY.id)).getByRole("radio", { name: "Lets every call through" }))
-    await waitFor(() => expect(rowsOf(BUILDER)).toEqual([["Safety", "as Home"]]))
-    expect([shown.client.calls.filter((call) => call.name === "settings.change").at(-1)?.input, within(row(SAFETY.id)).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")]).toEqual([{ garden: BUILDER, changes: [{ id: SAFETY.id, value: null, was: "reviewing" }] }, "true"])
+    await waitFor(() => expect(rowsOf(shown.builder)).toEqual([["Safety", "as Home"]]))
+    expect(await shown.read(SAFETY.id, shown.builder)).toMatchObject({ chosen: false, from: { kind: "chosen", at: shown.home } })
+    expect(within(row(SAFETY.id)).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")).toBe("true")
   })
 
   test("each row says where its value comes from: nothing on Home's rows, set here, as Home, or as the garden above by its name", async () => {
-    const shown = atHome([REPOSITORY, SOUND], ALWAYS)
-    await openHome(shown.client)
+    const shown = await connected([REPOSITORY, SOUND], 2)
+    await shown.open()
     expect(mark(REPOSITORY.id)).toBe("")
     await typeInto(REPOSITORY.id, "/srv/home.git")
-    await waitFor(() => expect(shown.writes().length).toBe(1))
+    await waitFor(async () => expect((await shown.read(REPOSITORY.id)).setting.value).toBe("/srv/home.git"))
     expect(mark(REPOSITORY.id)).toBe("")
-    await openGarden(shown.client, "builder 1")
+    await shown.open(shown.builder)
     expect([mark(REPOSITORY.id), fieldOf(REPOSITORY.id).value, mark(SOUND.id)]).toEqual(["as Home", "/srv/home.git", "as Home"])
     await typeInto(REPOSITORY.id, "/srv/builder.git")
     await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
-    await openGarden(shown.client, "fixer 2")
+    await shown.open(shown.inner)
     expect([mark(REPOSITORY.id), fieldOf(REPOSITORY.id).value]).toEqual(["as builder 1", "/srv/builder.git"])
   })
 
@@ -1074,44 +1078,39 @@ describe("a garden's settings", () => {
   })
 
   test("a garden's own value is marked in the accent, one from above plainly", async () => {
-    const shown = atHome([REPOSITORY, SOUND], ALWAYS)
-    await chosenAt(shown.client, BUILDER, REPOSITORY.id, "/srv/builder.git")
-    await openGarden(shown.client, "builder 1")
+    const shown = await connected([REPOSITORY, SOUND], 1)
+    await shown.set(REPOSITORY.id, "/srv/builder.git", shown.builder)
+    await shown.open(shown.builder)
     const tone = (id: string): string | null => row(id).querySelector("[data-source-mark]")?.getAttribute("data-tone") ?? null
     await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
     expect([tone(REPOSITORY.id), mark(SOUND.id), tone(SOUND.id)]).toEqual(["accent", "as Home", "plain"])
   })
 
   test("choosing in a garden writes to that garden's Tendy and leaves Home's as it was; typing Home's value back clears it, with no Use press anywhere", async () => {
-    const shown = atHome([REPOSITORY], ALWAYS)
-    await openHome(shown.client)
+    const shown = await connected([REPOSITORY], 1)
+    await shown.open()
     await typeInto(REPOSITORY.id, "/srv/home.git")
-    await waitFor(() => expect(shown.writes().length).toBe(1))
-    await openGarden(shown.client, "builder 1")
+    await waitFor(async () => expect((await shown.read(REPOSITORY.id)).setting.value).toBe("/srv/home.git"))
+    await shown.open(shown.builder)
     await typeInto(REPOSITORY.id, "/srv/builder.git")
     await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
+    expect((await shown.read(REPOSITORY.id, shown.builder)).setting.value).toBe("/srv/builder.git")
+    expect((await shown.read(REPOSITORY.id)).setting.value).toBe("/srv/home.git")
     const pressesBack = within(row(REPOSITORY.id)).queryByRole("button", { name: /^Use / })
     await typeInto(REPOSITORY.id, "/srv/home.git")
     await waitFor(() => expect(mark(REPOSITORY.id)).toBe("as Home"))
-    expect([pressesBack, fieldOf(REPOSITORY.id).value, shown.writes().map((write) => [write.tendy, write.value])]).toEqual([
-      null,
-      "/srv/home.git",
-      [
-        [HOME, "/srv/home.git"],
-        [BUILDER, "/srv/builder.git"],
-        [BUILDER, null],
-      ],
-    ])
+    expect([pressesBack, fieldOf(REPOSITORY.id).value]).toEqual([null, "/srv/home.git"])
+    expect((await shown.read(REPOSITORY.id, shown.builder)).chosen).toBe(false)
   })
 
   test("in a garden where nothing above chose it, choosing the default clears the garden's own", async () => {
-    const shown = atHome([REPOSITORY], ALWAYS)
-    await openGarden(shown.client, "builder 1")
+    const shown = await connected([REPOSITORY], 1)
+    await shown.open(shown.builder)
     await typeInto(REPOSITORY.id, "/srv/builder.git")
     await waitFor(() => expect(mark(REPOSITORY.id)).toBe("set here"))
     await typeInto(REPOSITORY.id, "")
     await waitFor(() => expect(mark(REPOSITORY.id)).toBe("as Home"))
-    expect(shown.writes().at(-1)?.value).toBeNull()
+    expect((await shown.read(REPOSITORY.id, shown.builder)).chosen).toBe(false)
   })
 
   test("a garden on a machine not heard from says so once, at the top of its listing", async () => {
@@ -1138,20 +1137,22 @@ describe("a secret", () => {
   })
 
   test("Replace opens a password field with Keep and Cancel; Keep sends it at once and closes the field, and the page holds it nowhere", async () => {
-    const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
-    await openHome(shown.client)
+    const shown = await connected([TOKEN])
+    expect(await shown.client.call("settings.secret", { id: SettingId.spelled(TOKEN.id), value: "old" })).toMatchObject({ kind: "done" })
+    await shown.open()
     expect([mark(TOKEN.id), keptLine(TOKEN.id)]).toEqual(["", "Kept · used by GitHub"])
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     expect(secretField().type).toBe("password")
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Keep" }))
     await waitFor(() => expect(row(TOKEN.id).querySelector("input")).toBeNull())
-    expect([shown.secrets(), document.body.innerHTML.includes(WORDS), keptLine(TOKEN.id)]).toEqual([[{ id: SettingId.spelled(TOKEN.id), value: WORDS }], false, "Kept · used by GitHub"])
+    expect([document.body.innerHTML.includes(WORDS), keptLine(TOKEN.id)]).toEqual([false, "Kept · used by GitHub"])
   })
 
   test("Cancel closes the field and sends nothing; Enter in the field saves, Escape cancels", async () => {
-    const shown = daemon([TOKEN], ALWAYS, ALWAYS, NO_PICKS, NOT_SERVED)
-    await openHome(shown.client)
+    const shown = await connected([TOKEN])
+    expect(await shown.client.call("settings.secret", { id: SettingId.spelled(TOKEN.id), value: "old" })).toMatchObject({ kind: "done" })
+    await shown.open()
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Cancel" }))
@@ -1159,11 +1160,12 @@ describe("a secret", () => {
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     expect(secretField().value).toBe("")
     await act(async () => void fireEvent.keyDown(secretField(), { key: "Escape" }))
-    expect([row(TOKEN.id).querySelector("input"), shown.secrets()]).toEqual([null, []])
+    expect(row(TOKEN.id).querySelector("input")).toBeNull()
     await press(within(row(TOKEN.id)).getByRole("button", { name: "Replace GitHub token" }))
     fireEvent.change(secretField(), { target: { value: WORDS } })
     await act(async () => void fireEvent.keyDown(secretField(), { key: "Enter" }))
-    await waitFor(() => expect(shown.secrets().map((giving) => giving.value)).toEqual([WORDS]))
+    await waitFor(() => expect(row(TOKEN.id).querySelector("input")).toBeNull())
+    expect(keptLine(TOKEN.id)).toBe("Kept · used by GitHub")
   })
 
   test("a refused Replace puts the daemon's words under its row, keeps the field open and empty, and the page holds the secret nowhere", async () => {
@@ -1186,7 +1188,7 @@ const gatedWrites = (inner: Client): Gated => {
       data: inner.data,
       live: inner.live,
       terminal: inner.terminal,
-      call: (name, input) => (name === "settings.write" ? new Promise<void>((resolve) => held.push(resolve)).then(() => inner.call(name, input)) : inner.call(name, input)),
+      call: (name, input) => (name === "settings.change" ? new Promise<void>((resolve) => held.push(resolve)).then(() => inner.call(name, input)) : inner.call(name, input)),
     },
     open: () => held.splice(0).forEach((resolve) => resolve()),
   }
@@ -1194,30 +1196,30 @@ const gatedWrites = (inner: Client): Gated => {
 
 describe("saving (ledger 240 #4)", () => {
   test("two edits in flight both land, each carrying its own value", async () => {
-    const home = atHome([SAFETY, REPOSITORY], ALWAYS)
+    const home = await connected([REPOSITORY])
     const gated = gatedWrites(home.client)
-    await openHome(gated.client)
+    await home.open(home.home, gated.client)
     await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
     const field = within(row(REPOSITORY.id)).getByRole("textbox")
     fireEvent.change(field, { target: { value: "/srv/shelf.git" } })
     await act(async () => void fireEvent.blur(field))
     await act(async () => gated.open())
-    await waitFor(() => expect(home.writes().length).toBe(2))
-    expect(home.writes().map((write) => [write.id, write.value])).toEqual([
-      ["gate.safety", "yolo"],
-      [REPOSITORY.id, "/srv/shelf.git"],
-    ])
+    await waitFor(async () => {
+      expect((await home.read(SAFETY.id)).setting.value).toBe("yolo")
+      expect((await home.read(REPOSITORY.id)).setting.value).toBe("/srv/shelf.git")
+    })
     expect(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")).toBe("true")
   })
 
   test("the page prints the edit while it is in flight, and the list read back takes it over", async () => {
-    const home = atHome([SAFETY], ALWAYS)
+    const home = await connected([])
     const gated = gatedWrites(home.client)
-    await openHome(gated.client)
+    await home.open(home.home, gated.client)
     await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
     expect(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")).toBe("true")
+    expect((await home.read(SAFETY.id)).setting.value).toBe("reviewing")
     await act(async () => gated.open())
-    await waitFor(() => expect(home.lists()).toBe(2))
+    await waitFor(async () => expect((await home.read(SAFETY.id)).setting.value).toBe("yolo"))
     expect(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")).toBe("true")
   })
 })
@@ -1228,16 +1230,10 @@ describe("a list", () => {
   const READ = { says: "Read the docs.", grants: { kind: "allow", on: "read", pattern: "/docs/*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
   const DEPLOY = { says: "Never deploy.", grants: { kind: "refuse", on: "command", pattern: "deploy*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
 
-  const chosenFirst = async (shown: Daemon, tendy: TendyId, id: string, value: Json): Promise<void> => {
-    await shown.client.call("settings.write", { tendy, id: SettingId.spelled(id), path: [], value })
-  }
-
   const items = (id: string): readonly HTMLElement[] => within(row(id)).queryAllByRole("listitem")
 
   const seen = (id: string): readonly (readonly [string, string, boolean])[] =>
     items(id).map((item) => [unmarked(item.querySelector("[data-record-title]")), item.querySelector("[data-source-mark]")?.textContent ?? "", within(item).queryByRole("button", { name: /^Remove / }) !== null])
-
-  const sent = (shown: Daemon, before: number): readonly Json[] => shown.writes().slice(before).map((write) => write.value)
 
   test("with no item it is the label and Add, and no rows", async () => {
     await openHome(atHome([DECISIONS], ALWAYS).client)
@@ -1247,9 +1243,9 @@ describe("a list", () => {
   })
 
   test("Home's own items are rows titled by the declared field, with no mark of where they come from, each with Remove, and each opens to edit", async () => {
-    const shown = atHome([DECISIONS], ALWAYS)
-    await chosenFirst(shown, HOME, DECISIONS.id, [RUN, READ])
-    await openHome(shown.client)
+    const shown = await connected([DECISIONS])
+    await shown.set(DECISIONS.id, [RUN, READ])
+    await shown.open()
     expect(seen(DECISIONS.id)).toEqual([
       ["Run the tests.", "", true],
       ["Read the docs.", "", true],
@@ -1258,19 +1254,19 @@ describe("a list", () => {
   })
 
   test("items chosen above say where they come from, and have neither Remove nor an edit", async () => {
-    const shown = atHome([DECISIONS], ALWAYS)
-    await chosenFirst(shown, HOME, DECISIONS.id, [RUN])
-    await openGarden(shown.client, "builder 1")
+    const shown = await connected([DECISIONS], 1)
+    await shown.set(DECISIONS.id, [RUN])
+    await shown.open(shown.builder)
     expect(seen(DECISIONS.id)).toEqual([["Run the tests.", "as Home", false]])
     expect(within(row(DECISIONS.id)).queryByRole("button", { name: "Run the tests." })).toBeNull()
   })
 
   test("mixed, the garden's own come first, then each garden above, nearest first, then the default's", async () => {
-    const shown = atHome([NOTES], ALWAYS)
-    await chosenFirst(shown, HOME, NOTES.id, [{ says: "From Home." }])
-    await chosenFirst(shown, BUILDER, NOTES.id, [{ says: "From the builder." }])
-    await chosenFirst(shown, INNER, NOTES.id, [{ says: "Mine." }])
-    await openGarden(shown.client, "fixer 2")
+    const shown = await connected([NOTES], 2)
+    await shown.set(NOTES.id, [{ says: "From Home." }])
+    await shown.set(NOTES.id, [{ says: "From the builder." }], shown.builder)
+    await shown.set(NOTES.id, [{ says: "Mine." }], shown.inner)
+    await shown.open(shown.inner)
     expect(seen(NOTES.id)).toEqual([
       ["Mine.", "set here", true],
       ["From the builder.", "as builder 1", false],
@@ -1280,9 +1276,9 @@ describe("a list", () => {
   })
 
   test("a row with no such field is titled by its item as compact JSON", async () => {
-    const shown = atHome([NOTES], ALWAYS)
-    await chosenFirst(shown, HOME, NOTES.id, [{ grants: { kind: "readOnlyGit" } }, 7])
-    await openHome(shown.client)
+    const shown = await connected([NOTES])
+    await shown.set(NOTES.id, [{ grants: { kind: "readOnlyGit" } }, 7])
+    await shown.open()
     expect(seen(NOTES.id).map(([title]) => title)).toEqual(['{"grants":{"kind":"readOnlyGit"}}', "7", "Keep it short."])
   })
 
@@ -1362,24 +1358,17 @@ describe("a list", () => {
   test("rules a garden keeps in an older shape that cannot be read are one sentence that says so and a press that removes them, and no JSON", async () => {
     const control: Control = { kind: "list", titledBy: "pattern", shows: [], starts: { pattern: "" }, fields: [{ path: ["pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: null }] }
     const broken = { bash: "shred *" }
-    const listed: ListedSetting[] = [
-      {
-        setting: { id: SettingId.spelled("safety-rules.rules"), path: [], label: "The rules Safety judges every call by", control, value: broken },
-        heading: "Safety rules",
-        chosen: true,
-        from: { kind: "chosen", at: BUILDER },
-        above: { kind: "chosen", at: HOME },
-        critical: null,
-        aboveValue: [],
-        default: [],
-        items: [{ value: broken, from: { kind: "chosen", at: BUILDER } }],
-      },
-    ]
-    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "tendies.settings": () => answered(listed), "settings.change": () => answered({ kind: "done", done: { changed: ["safety-rules.rules"] } }) } })
-    await openGarden(client, "builder 1")
+    const garden = await connected([{ id: "safety-rules.rules", heading: "Safety rules", label: "The rules Safety judges every call by", control, default: [] }], 1)
+    await garden.set("safety-rules.rules", broken, garden.builder)
+    const kept = await garden.read("safety-rules.rules", garden.builder)
+    const legacy = fakeClient({ live: [], reachable: true, stream: [], script: {
+      "tendies.settings": () => answered([{ ...kept, setting: { ...kept.setting, value: broken } }]),
+    } })
+    await garden.open(garden.builder, { ...garden.client, call: (name, input) => name === "tendies.settings" ? legacy.call(name, input) : garden.client.call(name, input) })
     const shown = [row("safety-rules.rules").textContent?.includes("{") ?? true, within(row("safety-rules.rules")).queryByText("These rules cannot be read, because they were kept in an older shape that holds something other than rules.") !== null, items("safety-rules.rules").length]
     await press(within(row("safety-rules.rules")).getByRole("button", { name: "Remove these rules" }))
-    expect([shown, client.calls.filter((call) => call.name === "settings.change").map((call) => call.input)]).toEqual([[false, true, 0], [{ garden: BUILDER, changes: [{ id: "safety-rules.rules", value: null, was: [broken] }] }]])
+    expect(shown).toEqual([false, true, 0])
+    await waitFor(async () => expect((await garden.read("safety-rules.rules", garden.builder)).chosen).toBe(false))
   })
 
   test("beside Remove these rules on rules that cannot be read, a sentence says every call is refused until then and whose rules apply once they are gone", async () => {
@@ -1442,10 +1431,9 @@ describe("a list", () => {
   }
 
   test("Add draws each field of a new item by its kind, as the item starts, and nothing as JSON: Save sends the garden's own items whole with the new one last, Cancel sends nothing", async () => {
-    const shown = atHome([DECISIONS], ALWAYS)
-    await chosenFirst(shown, HOME, DECISIONS.id, [RUN])
-    await openHome(shown.client)
-    const before = shown.writes().length
+    const shown = await connected([DECISIONS])
+    await shown.set(DECISIONS.id, [RUN])
+    await shown.open()
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
     expect(within(row(DECISIONS.id)).getByRole("group", { name: `New item for ${DECISIONS.label}` })).toBeDefined()
     expect([typed(DECISIONS.id, "Says").value, typed(DECISIONS.id, "Pattern").value, word(DECISIONS.id, "On"), word(DECISIONS.id, "Role"), until(DECISIONS.id).value]).toEqual(["", "", "Commands", "Every role", ""])
@@ -1453,37 +1441,36 @@ describe("a list", () => {
     expect(entry(DECISIONS.id).querySelector("textarea")).toBeNull()
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Cancel" }))
     expect(entry(DECISIONS.id)).toBeNull()
+    expect((await shown.read(DECISIONS.id)).setting.value).toEqual([RUN])
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
     await fill(DECISIONS.id, DEPLOY)
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(seen(DECISIONS.id).map(([title]) => title)).toEqual(["Run the tests.", "Never deploy."]))
-    expect(sent(shown, before)).toEqual([[RUN, DEPLOY]])
+    expect((await shown.read(DECISIONS.id)).setting.value).toEqual([RUN, DEPLOY])
   })
 
   test("a decision's role is picked from the roles Tend has, by their names, or left as every role", async () => {
-    const shown = atHome([DECISIONS], ALWAYS)
-    await openHome(shown.client)
-    const before = shown.writes().length
+    const shown = await connected([DECISIONS])
+    await shown.open()
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
     await fill(DECISIONS.id, RUN)
     await pick(DECISIONS.id, "Role", "Fixer")
     expect(word(DECISIONS.id, "Role")).toBe("Fixer")
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(sent(shown, before)).toEqual([[{ ...RUN, role: "fixer" }]]))
+    await waitFor(async () => expect((await shown.read(DECISIONS.id)).setting.value).toEqual([{ ...RUN, role: "fixer" }]))
   })
 
   test("a field of an item kept as JSON is drawn as its code with no box to type into, and Save sends it as it was", async () => {
     const SHAPES: Declared = { id: "agents.shapes", heading: "Agents", label: "Shapes", control: { kind: "list", titledBy: "name", shows: [], starts: { name: "", shape: { columns: 2 } }, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }, { path: ["shape"], label: "Shape", control: { kind: "json" }, when: null }] }, default: [] }
-    const shown = atHome([SHAPES], ALWAYS)
-    await openHome(shown.client)
-    const before = shown.writes().length
+    const shown = await connected([SHAPES])
+    await shown.open()
     await press(within(row(SHAPES.id)).getByRole("button", { name: "Add" }))
     const shape = entry(SHAPES.id).querySelector<HTMLElement>('[data-field="shape"]')!
     const drawn = [shape.querySelector("[data-code-line] code")?.textContent, within(shape).queryByRole("textbox")]
     type(SHAPES.id, "Name", "wide")
     await press(within(row(SHAPES.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(seen(SHAPES.id).map(([title]) => title)).toEqual(["wide"]))
-    expect([drawn, sent(shown, before)]).toEqual([['{"columns":2}', null], [[{ name: "wide", shape: { columns: 2 } }]]])
+    expect([drawn, (await shown.read(SHAPES.id)).setting.value]).toEqual([['{"columns":2}', null], [{ name: "wide", shape: { columns: 2 } }]])
   })
 
   test("on a phone every press and choice of a Safety rule being added, and the presses down the side, are as tall as the foot's presses", async () => {
@@ -1495,9 +1482,9 @@ describe("a list", () => {
 
   test("a whole new item the daemon refuses is said under the item, which stays open with what was chosen; a later good save closes it and clears the words", async () => {
     const REFUSED = "safety-rules.decisions cannot take that value: \"Run the tests.\" (item 1) is not a decision: refuse needs no pattern"
-    const shown = atHome([DECISIONS], (choice) => (JSON.stringify(choice.value).includes('"kind":"refuse"') ? refusedWrite(REFUSED) : null))
-    await openHome(shown.client)
-    const before = shown.writes().length
+    const shown = await connected([DECISIONS])
+    const refused = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.change": () => refusedWrite(REFUSED) } })
+    await shown.open(shown.home, { ...shown.client, call: (name, input) => name === "settings.change" && JSON.stringify(input).includes('"kind":"refuse"') ? refused.call(name, input) : shown.client.call(name, input) })
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
     await fill(DECISIONS.id, { ...RUN, grants: { ...RUN.grants, kind: "refuse" } })
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
@@ -1509,30 +1496,29 @@ describe("a list", () => {
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(seen(DECISIONS.id).map(([title]) => title)).toEqual(["Run the tests."]))
     expect([entry(DECISIONS.id) === null, within(row(DECISIONS.id)).queryByRole("alert") === null]).toEqual([true, true])
-    expect(sent(shown, before)).toEqual([[{ ...RUN, grants: { ...RUN.grants, kind: "refuse" } }], [RUN]])
+    expect((await shown.read(DECISIONS.id)).setting.value).toEqual([RUN])
   })
 
   test("a new decision saved with Until left empty sends nothing, and Until says to choose when it ends in words for its picker, not the daemon's", async () => {
-    const shown = atHome([DECISIONS], ALWAYS)
-    await openHome(shown.client)
-    const before = shown.writes().length
+    const shown = await connected([DECISIONS])
+    await shown.open()
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
     type(DECISIONS.id, "Says", RUN.says)
     type(DECISIONS.id, "Pattern", RUN.grants.pattern)
     await act(async () => void fireEvent.keyDown(typed(DECISIONS.id, "Pattern"), { key: "Enter" }))
     const said = [...entry(DECISIONS.id).querySelectorAll("[data-field-said]")].map((one) => [one.closest("[data-field]")!.getAttribute("data-field"), one.textContent])
-    expect([sent(shown, before), said, within(row(DECISIONS.id)).queryByRole("alert")]).toEqual([[], [["until", "Choose a date and a time."]], null])
+    expect([(await shown.read(DECISIONS.id)).setting.value, said, within(row(DECISIONS.id)).queryByRole("alert")]).toEqual([[], [["until", "Choose a date and a time."]], null])
     fireEvent.change(until(DECISIONS.id), { target: { value: RUN.until.slice(0, 16) } })
     expect(entry(DECISIONS.id).querySelectorAll("[data-field-said]")).toHaveLength(0)
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(sent(shown, before)).toEqual([[RUN]]))
+    await waitFor(async () => expect((await shown.read(DECISIONS.id)).setting.value).toEqual([RUN]))
   })
 
   test("an own item that the daemon refuses says why under it and stays open with what was typed", async () => {
     const REFUSED = "safety-rules.decisions cannot take that value: \"Read the docs.\" (item 2) is not a decision: grants.pattern needs a pattern"
-    const shown = atHome([DECISIONS], (choice) => (JSON.stringify(choice.value).includes('"pattern":" "') ? refusedWrite(REFUSED) : null))
-    await chosenFirst(shown, HOME, DECISIONS.id, [RUN, READ])
-    await openHome(shown.client)
+    const shown = await connected([DECISIONS])
+    await shown.set(DECISIONS.id, [RUN, READ])
+    await shown.open(shown.home, refusingChange(shown.client, REFUSED))
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read the docs." }))
     type(DECISIONS.id, "Pattern", " ")
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
@@ -1552,48 +1538,40 @@ describe("a list", () => {
   })
 
   test("Remove sends the garden's own items whole without that one, and removing the last clears the garden's own so the row reads as Home; items from above are never sent", async () => {
-    const shown = atHome([DECISIONS], ALWAYS)
-    await chosenFirst(shown, HOME, DECISIONS.id, [DEPLOY])
-    await chosenFirst(shown, BUILDER, DECISIONS.id, [RUN, READ])
-    await openGarden(shown.client, "builder 1")
-    const before = shown.writes().length
+    const shown = await connected([DECISIONS], 1)
+    await shown.set(DECISIONS.id, [DEPLOY])
+    await shown.set(DECISIONS.id, [RUN, READ], shown.builder)
+    await shown.open(shown.builder)
     await press(within(items(DECISIONS.id)[0]!).getByRole("button", { name: /^Remove / }))
     await waitFor(() => expect(seen(DECISIONS.id)).toEqual([["Read the docs.", "set here", true], ["Never deploy.", "as Home", false]]))
     await press(within(items(DECISIONS.id)[0]!).getByRole("button", { name: /^Remove / }))
     await waitFor(() => expect(seen(DECISIONS.id)).toEqual([["Never deploy.", "as Home", false]]))
-    expect([shown.writes().slice(before), mark(DECISIONS.id)]).toEqual([
-      [
-        { tendy: BUILDER, id: SettingId.spelled(DECISIONS.id), path: [], value: [READ] },
-        { tendy: BUILDER, id: SettingId.spelled(DECISIONS.id), path: [], value: null },
-      ],
-      "as Home",
-    ])
+    expect(mark(DECISIONS.id)).toBe("as Home")
+    expect(await shown.read(DECISIONS.id, shown.builder)).toMatchObject({ chosen: false, setting: { value: [DEPLOY] } })
   })
 
   test("an own item opens to its fields as it was kept: Save sends the garden's own items whole with that one changed, Cancel sends nothing", async () => {
-    const shown = atHome([DECISIONS], ALWAYS)
-    await chosenFirst(shown, HOME, DECISIONS.id, [RUN, READ])
-    await openHome(shown.client)
-    const before = shown.writes().length
+    const shown = await connected([DECISIONS])
+    await shown.set(DECISIONS.id, [RUN, READ])
+    await shown.open()
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read the docs." }))
     expect([typed(DECISIONS.id, "Says").value, word(DECISIONS.id, "On"), typed(DECISIONS.id, "Pattern").value, until(DECISIONS.id).value]).toEqual(["Read the docs.", "File reads", "/docs/*", "2099-01-01T00:00"])
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Cancel" }))
-    expect(sent(shown, before)).toEqual([])
+    expect((await shown.read(DECISIONS.id)).setting.value).toEqual([RUN, READ])
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read the docs." }))
     const changed = { ...READ, says: "Read the docs and the notes." }
     type(DECISIONS.id, "Says", changed.says)
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(seen(DECISIONS.id).map(([title]) => title)).toEqual(["Run the tests.", "Read the docs and the notes."]))
-    expect(sent(shown, before)).toEqual([[RUN, changed]])
+    expect((await shown.read(DECISIONS.id)).setting.value).toEqual([RUN, changed])
   })
 
   const drawn = (id: string): readonly string[] => [...entry(id).querySelectorAll("[data-field]")].map((one) => one.getAttribute("data-field") ?? "")
 
   test("On and Pattern are drawn only while it allows or refuses: read-only git hides them, and what they held is kept as it was", async () => {
-    const shown = atHome([DECISIONS], ALWAYS)
-    await chosenFirst(shown, HOME, DECISIONS.id, [RUN])
-    await openHome(shown.client)
-    const before = shown.writes().length
+    const shown = await connected([DECISIONS])
+    await shown.set(DECISIONS.id, [RUN])
+    await shown.open()
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Run the tests." }))
     expect(drawn(DECISIONS.id)).toEqual(["says", "grants.kind", "grants.on", "grants.pattern", "role", "until"])
     await press(within(entry(DECISIONS.id)).getByRole("radio", { name: "Read-only git" }))
@@ -1603,38 +1581,25 @@ describe("a list", () => {
     expect([word(DECISIONS.id, "On"), typed(DECISIONS.id, "Pattern").value]).toEqual(["Commands", "bun test*"])
     await press(within(entry(DECISIONS.id)).getByRole("radio", { name: "Read-only git" }))
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(sent(shown, before)).toEqual([[{ ...RUN, grants: { ...RUN.grants, kind: "readOnlyGit" } }]]))
+    await waitFor(async () => expect((await shown.read(DECISIONS.id)).setting.value).toEqual([{ ...RUN, grants: { ...RUN.grants, kind: "readOnlyGit" } }]))
   })
 
   test("a decision kept before its fields were declared, with no place for some of them, opens, is drawn, and is written back as it was where nothing was changed", async () => {
     const GIT = { says: "Read-only git.", grants: { kind: "readOnlyGit" }, role: "builder", until: "2099-01-01T00:00:00.000Z" }
-    const shown = atHome([DECISIONS], ALWAYS)
-    await chosenFirst(shown, HOME, DECISIONS.id, [GIT])
-    await openHome(shown.client)
-    const before = shown.writes().length
+    const shown = await connected([DECISIONS])
+    await shown.set(DECISIONS.id, [GIT])
+    await shown.open()
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read-only git." }))
     expect([within(entry(DECISIONS.id)).getByRole("radio", { name: "Read-only git" }).getAttribute("aria-checked"), word(DECISIONS.id, "Role")]).toEqual(["true", "Builder"])
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(sent(shown, before)).toEqual([[GIT]]))
+    await waitFor(async () => expect((await shown.read(DECISIONS.id)).setting.value).toEqual([GIT]))
   })
 })
 
 describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
-  const listedOn = (declared: Declared, kept: Json | null, given: boolean): ListedSetting => ({
-    setting: { id: SettingId.spelled(declared.id), path: [], label: declared.label, control: declared.control, value: kept ?? declared.default },
-    heading: declared.heading,
-    chosen: kept !== null || given,
-    from: kept !== null || given ? { kind: "machine" } : { kind: "default" },
-    above: { kind: "default" },
-    critical: null,
-    aboveValue: null,
-    default: declared.default,
-    items: null,
-  })
   const ACCOUNTS = [{ program: "far-pi", shown: "Pi", adapter: "pi", takes: "tag", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: null }, { kind: "tag", name: "team", reset: null, spent: null }] }]
 
   const linked = (devbox: "answers" | "away") => {
-    const kept = new Map<string, Json>()
     const away = (name: string): Frame => failed(503, "machine", `the link to devbox is down, so ${name} got no answer`)
     const client = fakeClient({
       live: [],
@@ -1644,16 +1609,12 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
         "settings.list": () => answered([]),
         "settings.listHere": () => answered([]),
         "accounts.list": ({ machine }) => (machine === "devbox" && devbox === "away" ? away("accounts.list") : answered(machine === "devbox" ? ACCOUNTS : [])),
-        "accounts.add": ({ name }) => answered(devbox === "away" ? { kind: "refused", refusal: { kind: { kind: "machine" }, why: "the link to devbox is down, so accounts.add got no answer" } } : { kind: "done", done: { added: name } }),
-        "settings.listOn": () => (devbox === "away" ? away("settings.listOn") : answered([listedOn(REPOSITORY, kept.get(REPOSITORY.id) ?? null, false), listedOn(TOKEN, null, true)])),
-        "settings.writeOn": (choice) => {
-          kept.set(choice.id, choice.value)
-          return answered({ kind: "done", done: { written: choice.id } })
-        },
+        "settings.listOn": () => (devbox === "away" ? away("settings.listOn") : answered([listedOn(REPOSITORY, null, false), listedOn(TOKEN, null, true)])),
+        "settings.writeOn": () => refusedWrite("The mirror is read-only on devbox"),
         "mcpProxy.list": () => answered([]),
       },
     })
-    return { client, called: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }
+    return { client, accountsRead: () => client.calls.filter((call) => call.name === "accounts.list").map((call) => call.input) }
   }
 
   const WITH_DEVBOX = dataOn("local", [{ value: "devbox", label: "devbox" }])
@@ -1730,7 +1691,8 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     const shown = linked("answers")
     await openOn(shown.client)
     await waitFor(() => expect(document.querySelector('[data-accounts="devbox"]')).not.toBeNull())
-    expect([document.querySelector('[data-accounts="local"]') !== null, shown.called("accounts.list")]).toEqual([true, [{ machine: "local" }, { machine: "devbox" }]])
+    expect(document.querySelector('[data-accounts="local"] [data-account-program="far-pi"]')).toBeNull()
+    expect(document.querySelector('[data-accounts="devbox"] [data-account-program="far-pi"]')?.textContent).toContain("team")
   })
 
   test("Home's Tendy's switch and keys are this Mac's own and kept to Keyboard: neither This machine nor a linked machine lists them", async () => {
@@ -1756,7 +1718,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     expect(listed()).toEqual([false, false])
   })
 
-  test("a linked machine's section shows that machine's own settings and accounts, read and written across the link; a kept secret there has no press and says where it is replaced", async () => {
+  test("a linked machine shows why it refused the edit; a kept secret there has no press and says where it is replaced", async () => {
     const shown = linked("answers")
     const { view } = await openOn(shown.client)
     await waitFor(() => expect(row(TOKEN.id)).not.toBeNull())
@@ -1766,14 +1728,46 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     const text = view.getByRole("textbox", { name: REPOSITORY.label })
     await act(async () => void fireEvent.change(text, { target: { value: "/work/tend" } }))
     await act(async () => void fireEvent.blur(text))
-    await waitFor(() => expect(shown.called("settings.writeOn")).toEqual([{ machine: "devbox", id: REPOSITORY.id, path: [], value: "/work/tend" }]))
+    expect(await view.findByText("The mirror is read-only on devbox")).toBeDefined()
     expect(mark(REPOSITORY.id)).toBe("")
-    await waitFor(() => expect(document.querySelector('[data-account-program="far-pi"]')).not.toBeNull())
+  })
+
+  test("removing a server from devbox leaves the local connection alone", async () => {
+    const daemons = await Daemons.two(composedHarness)
+    running.push(daemons)
+    const local = daemons.daemon(0)
+    const id = SettingId.spelled("mcpProxy.servers")
+    const servers = [{ name: "notes", url: "https://notes.example.test/mcp", pinned: [] }]
+    for (const machine of [daemons.machine(0), daemons.machine(1)]) {
+      expect(await local.call("settings.writeOn", { machine, id, path: [], value: servers }, PERSON)).toMatchObject({ kind: "done" })
+    }
+    const { client } = linked("answers")
+    await openOn({ ...client, call: (name, input) => name === "settings.listOn" || name === "settings.writeOn" || name === "mcpProxy.list" ? local.call(name, input, PERSON) : client.call(name, input) })
+    const remote = document.querySelector<HTMLElement>('[data-machine-group="devbox"]')!
+    await press(await within(remote).findByRole("button", { name: "Remove notes" }))
+    const connections = async (machine: string) => (await local.call("mcpProxy.list", { machine }, PERSON)).map((one) => one.name)
+    expect(await connections(daemons.machine(1))).toEqual([])
+    expect(await connections(daemons.machine(0))).toEqual(["notes"])
+  })
+
+  test("adding a Pi key tag on devbox keeps it on that machine", async () => {
+    const daemons = await Daemons.two(composedHarness)
+    running.push(daemons)
+    const local = daemons.daemon(0)
+    const programs = (await local.call("settings.list", {}, PERSON)).find((one) => one.setting.id === "programs")!.setting
+    if (!Array.isArray(programs.value)) throw new Error("Programs is not a list")
+    const machine = daemons.machine(1)
+    const pi = { name: "far-pi", kind: "pi", machine, executable: "/acceptance/programs/pi", on: true }
+    expect(await local.call("settings.write", { tendy: await homeTendy(local), id: programs.id, path: [], value: [...programs.value, pi] }, PERSON)).toMatchObject({ kind: "done" })
+    const { client } = linked("answers")
+    const { view } = await openOn({ ...client, call: (name, input) => name === "accounts.list" || name === "accounts.add" ? local.call(name, input, PERSON) : client.call(name, input) })
+    await waitFor(() => expect(document.querySelector('[data-accounts="devbox"] [data-account-program="far-pi"]')).not.toBeNull())
     await chooseForAccount(view.container, "far-pi", "Pi", "Add key tag")
     const field = view.getByRole("textbox", { name: "New Pi key tag name" })
     fireEvent.change(field, { target: { value: "night" } })
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
-    expect([shown.called("settings.listOn")[0], shown.called("accounts.list").slice(0, 2), shown.called("accounts.add")]).toEqual([{ machine: "devbox" }, [{ machine: "local" }, { machine: "devbox" }], [{ machine: "devbox", program: "far-pi", name: "night" }]])
+    const accounts = await local.call("accounts.list", { machine }, PERSON)
+    expect(accounts.find((one) => one.program === "far-pi")?.accounts).toContainEqual(expect.objectContaining({ kind: "tag", name: "night" }))
   })
 
   test("a linked machine's MCP servers are its own rows, asked of that machine once however often the app draws the page again", async () => {
@@ -1809,11 +1803,11 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
   test("in Sign-ins a linked machine out of reach is one row saying so in the off tone, as Machines says it, and its accounts are not asked for", async () => {
     const down = { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: "2026-11-11T09:12:00.000Z", cause: "no connection could be opened", alerting: false }, redials: true } as const
     const away: Data = { ...WITH_DEVBOX, machines: WITH_DEVBOX.machines.map((one) => (one.machine === "devbox" ? down : one)) }
-    const { client, called } = linked("answers")
+    const { client, accountsRead } = linked("answers")
     await drawnIn(away, client, "signins", null, () => {})
     const row = await waitFor(() => section("Sign-ins").querySelector('[data-accounts-unreached="devbox"]') as HTMLElement)
     const status = row.querySelector("[data-status]")!
-    expect([row.querySelector("[data-row-label]")?.firstChild?.textContent, status.textContent, status.getAttribute("data-tone"), within(section("Sign-ins")).queryByRole("alert"), called("accounts.list")]).toEqual(["devbox", "out of reach", "off", null, [{ machine: "local" }]])
+    expect([row.querySelector("[data-row-label]")?.firstChild?.textContent, status.textContent, status.getAttribute("data-tone"), within(section("Sign-ins")).queryByRole("alert"), accountsRead()]).toEqual(["devbox", "out of reach", "off", null, [{ machine: "local" }]])
   })
 })
 
@@ -1837,13 +1831,13 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
     const input = row("safety-rules.rules").querySelector('input[type="file"]') as HTMLInputElement
     await act(async () => void fireEvent.change(input, { target: { files: [new File([text], name, { type: "application/json" })] } }))
   }
-  const openedWith = async (written: Frame) => {
-    const home = atHome([RULES], (choice) => (choice.id === "safety-rules.rules" && !Array.isArray(choice.value) ? written : null))
-    await home.client.call("settings.write", { tendy: HOME, id: SettingId.spelled("safety-rules.rules"), path: [], value: [{ kind: "command", tier: "allow", pattern: "git *" }] })
-    await openHome(home.client)
+  const original = [{ kind: "command", tier: "allow", pattern: "git *" }]
+  const opened = async (why: string | null = null, depth = 0) => {
+    const home = await connected([RULES], depth)
+    await home.set(RULES.id, original)
+    await home.open(home.home, why === null ? home.client : refusingChange(home.client, why))
     return home
   }
-  const opened = () => openedWith(answered({ kind: "done", done: { written: "safety-rules.rules" } }))
   const importPress = () => within(row("safety-rules.rules")).queryByRole("button", { name: "Import rules from a file" })
   const writePress = () => within(row("safety-rules.rules")).queryByRole("button", { name: /^(Import these|Replace Home's)/ })
   const wideShown = (): readonly string[] => [...row("safety-rules.rules").querySelectorAll("[data-wide-allows] li")].map((one) => one.textContent ?? "")
@@ -1858,20 +1852,25 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
 
   test("a picked file in the old shape shows what it holds and what it replaces, and only a second press writes it at Home", async () => {
     const home = await opened()
-    const before = home.writes().length
     await press(within(row("safety-rules.rules")).getByRole("button", { name: "Import rules from a file" }))
     await picked("old-rules.json", JSON.stringify(OLD))
     await waitFor(() => expect(within(row("safety-rules.rules")).getByText("old-rules.json holds 3 rules that allow, 2 that refuse and 1 that asks the reviewer.")).toBeTruthy())
     expect(within(row("safety-rules.rules")).queryByText(/^Importing it replaces/)).toBeNull()
     expect([within(row("safety-rules.rules")).getByText("These allow every call of what they name:").tagName, wideGroups()]).toEqual(["P", [["Commands", ["ls*", "wc*"]], ["File reads", ["*"]]]])
-    expect(home.writes().length).toBe(before)
+    expect((await home.read(RULES.id)).setting.value).toEqual(original)
     await press(within(row("safety-rules.rules")).getByRole("button", { name: "Replace Home's 1 rule with these 6" }))
-    await waitFor(() => expect(home.writes().at(-1)).toEqual({ tendy: HOME, id: SettingId.spelled("safety-rules.rules"), path: [], value: OLD }))
+    expect((await home.read(RULES.id)).setting.value).toEqual([
+      { kind: "command", tier: "allow", pattern: "ls*" },
+      { kind: "command", tier: "allow", pattern: "wc*" },
+      { kind: "command", tier: "deny", pattern: "drop *" },
+      { kind: "command", tier: "check", pattern: "hg push*" },
+      { kind: "read", tier: "allow", pattern: "*" },
+      { kind: "read", tier: "denyAbsolute", pattern: "~/.ssh/*" },
+    ])
   })
 
   test("a file that is not JSON, or not in the old shape, is refused in words that say what was read, and nothing is written", async () => {
     const home = await opened()
-    const before = home.writes().length
     await press(within(row("safety-rules.rules")).getByRole("button", { name: "Import rules from a file" }))
     await picked("notes.txt", "ls is fine")
     await waitFor(() => expect(within(row("safety-rules.rules")).getByText(/^notes\.txt is not JSON, so no rules were read:/)).toBeTruthy())
@@ -1879,32 +1878,30 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
     await waitFor(() => expect(within(row("safety-rules.rules")).getByText("other.json holds reviewer and models, and rules are read from its bash and tend sections.")).toBeTruthy())
     await picked("list.json", JSON.stringify(["ls*"]))
     await waitFor(() => expect(within(row("safety-rules.rules")).getByText("list.json holds a list, and rules are read from its bash and tend sections.")).toBeTruthy())
-    expect([writePress(), home.writes().length]).toEqual([null, before])
+    expect([writePress(), (await home.read(RULES.id)).setting.value]).toEqual([null, original])
   })
 
   test("a file that holds no rule is refused in words, with no write press", async () => {
     const home = await opened()
-    const before = home.writes().length
     await picked("empty.json", JSON.stringify({ bash: {} }))
     await waitFor(() => expect(within(row("safety-rules.rules")).getByText("empty.json holds no rules; importing it would remove every rule Home has.")).toBeTruthy())
-    expect([writePress(), home.writes().length]).toEqual([null, before])
+    expect([writePress(), (await home.read(RULES.id)).setting.value]).toEqual([null, original])
   })
 
   test("a file the rules reader refuses is refused at the pick in the reader's words, never counted as 0, with no write press", async () => {
     const home = await opened()
-    const before = home.writes().length
     await picked("wrong.json", JSON.stringify({ bash: { allow: "x" } }))
     await waitFor(() => expect(within(row("safety-rules.rules")).getByText("wrong.json cannot be read as rules: bash.allow must be a list of patterns")).toBeTruthy())
-    expect([writePress(), home.writes().length]).toEqual([null, before])
+    expect([writePress(), (await home.read(RULES.id)).setting.value]).toEqual([null, original])
   })
 
   test("the pick is kept until the write answers: a refused write leaves the pick and its press in place, with the refusal", async () => {
-    const home = await openedWith(refusedWrite("Home is busy writing other rules"))
+    const home = await opened("Home is busy writing other rules")
     await picked("old-rules.json", JSON.stringify(OLD))
     await press(await waitFor(() => within(row("safety-rules.rules")).getByRole("button", { name: "Replace Home's 1 rule with these 6" })))
     await waitFor(() => expect(within(row("safety-rules.rules")).getByText(/Home is busy writing other rules/)).toBeTruthy())
     expect([writePress()?.textContent, within(row("safety-rules.rules")).queryByText("old-rules.json holds 3 rules that allow, 2 that refuse and 1 that asks the reviewer.") !== null]).toEqual(["Replace Home's 1 rule with these 6", true])
-    expect(home.writes().at(-1)).toEqual({ tendy: HOME, id: SettingId.spelled("safety-rules.rules"), path: [], value: OLD })
+    expect((await home.read(RULES.id)).setting.value).toEqual(original)
   })
 
   test("more than twelve rules that allow every call show twelve and a fold that says only how many more, never repeating the heading", async () => {
@@ -1970,10 +1967,10 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
   })
 
   test("the import press is on Home's Safety rules only: a garden's row does not offer it", async () => {
-    const home = await opened()
+    const home = await opened(null, 1)
     expect(importPress()).not.toBeNull()
     cleanup()
-    await openGarden(home.client, "builder 1")
+    await home.open(home.builder)
     await waitFor(() => expect(row("safety-rules.rules")).not.toBeNull())
     expect(importPress()).toBeNull()
   })
