@@ -7,7 +7,7 @@ The screens are in `phone-pairing.html`. This file records every choice the buil
 - **ruled** Same Wi-Fi discovery, code as a password (CPace) for typed codes.
 - **ruled** The phone searches the Wi-Fi the moment the unpaired app opens, never on a press.
 - **ruled** The computer announces itself all the time while the phone is switched on, not only while a code is live.
-- **ruled** A confirm on both sides: the phone lists computers, both screens show the same number, Pair is pressed on the computer.
+- **ruled** A confirm on both sides: the phone lists computers, both screens show the same number, Pair is pressed on the computer and Yes on the phone. Without the Yes, a fake computer on the Wi-Fi announcing your computer's name could admit the phone with nobody pressing anything.
 - **ruled** Typing a code stays.
 - **ruled** Tendy peeks over one card; the wordmark has the sprout T; the windy loader shows on every wait.
 
