@@ -1,8 +1,8 @@
 import "../../test-support/dom"
-import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness"
+import { clicked, TURNS_AT_ONCE } from "../../test-support/garden-app-harness"
 
 import { expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, render, waitFor, within } from "@testing-library/react"
 
 import { connectedApp } from "../../test-support/connected-app"
 import type { Client } from "../../../../packages/client/src/index"
@@ -57,10 +57,9 @@ test("the theme changed in one window is read in another window of the same daem
   const { client, daemons } = await connectedApp()
   try {
     expect(await appearanceKept(client.call).write("light")).toBeNull()
-    const first = await windowOn(client)
-    const second = await windowOn(client)
+    const [first, second] = await act(async () => Promise.all([windowOn(client), windowOn(client)]))
     expect(second.edge.painted().at(-1)).toBe("light")
-    await act(async () => void fireEvent.click(await waitFor(() => within(first.view.container).getByRole("button", { name: "Dark" }))))
+    await clicked(await within(first.view.container).findByRole("button", { name: "Dark" }))
     await waitFor(() => expect(second.edge.painted().at(-1)).toBe("dark"))
     expect(first.edge.painted().at(-1)).toBe("dark")
   } finally {
