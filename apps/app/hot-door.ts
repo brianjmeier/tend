@@ -45,7 +45,7 @@ export const servedOver = (hot: HotServer, door: Bridge): void => {
 
 type Asked = { readonly method: "GET" | "POST"; readonly path: string; readonly body: string | null }
 
-const askedOf = (route: Route): Asked => {
+export const askedOf = (route: Route): Asked => {
   if (route.kind === "data") return { method: "GET", path: "/v1/data/stream", body: null }
   if (route.kind === "live") return { method: "POST", path: "/v1/live", body: route.ask }
   return { method: "POST", path: "/v1/terminals/stream", body: route.ask }

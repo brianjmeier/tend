@@ -16,7 +16,7 @@ import type { Data } from "../../packages/view/src/index"
 import type { Install } from "../../packages/world/src/install"
 import { folderOf, FROM_UNKNOWN, type Files, type Output, type Serve, type Sockets, type World } from "../../packages/world/src/index"
 import { filesBuild } from "./build"
-import { PROGRAM } from "./harness"
+import { Daemons, PROGRAM } from "./harness"
 import type { Code, Daemon, Fakes, Harness } from "./harness"
 import { DRIVEN_MS, driven, PERSON } from "./steps"
 import { installUnder } from "../../packages/world/src/install"
@@ -78,7 +78,7 @@ const errorWords = (text: string): string => {
   }
 }
 
-type Composed = { readonly daemon: Daemon; readonly under: string }
+type Composed = { readonly app: Serve; readonly daemon: Daemon; readonly under: string }
 
 const composedOn = async (world: World, install: Install, fakes: Fakes, code: Code, machine: ThisMachine): Promise<Composed> => {
   const under = install.dataDir
@@ -123,6 +123,11 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
     throw new Error(`nothing serves the ${as.kind} hand: the daemon's callers are the person and its Tendies`)
   }
 
+  const serve = kept.serve
+  if (serve === null) {
+    await runtime.dispose()
+    throw new Error(`the daemon on ${fakes.machine} never listened on its socket`)
+  }
   const daemon: Daemon = {
     call: async (name, input, as) => {
       const answer = await world.http.send(
@@ -136,8 +141,7 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
       return JSON.parse(text)
     },
     data: async () => {
-      if (kept.serve === null) throw new Error(`the daemon on ${fakes.machine} never listened on its socket`)
-      const served = await kept.serve({ method: "GET", path: DATA_STREAM, headers: [bearer(app)], body: new Uint8Array(), signal: new AbortController().signal })
+      const served = await serve({ method: "GET", path: DATA_STREAM, headers: [bearer(app)], body: new Uint8Array(), signal: new AbortController().signal })
       if (served.kind !== "lines") throw new Error(`the data stream answered ${served.status}: ${errorWords(new TextDecoder().decode(served.body))}`)
       const lines = served.lines[Symbol.asyncIterator]()
       const first = await lines.next()
@@ -151,7 +155,7 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
     },
     stop: () => runtime.dispose(),
   }
-  return { daemon, under }
+  return { daemon, under, app: (request) => serve({ ...request, headers: [...request.headers, bearer(app)] }) }
 }
 
 const pumped = async (from: ReadableStream<Uint8Array>, write: (bytes: Uint8Array) => Promise<boolean>, end: () => Promise<void>): Promise<void> => {
@@ -316,12 +320,29 @@ const programmed = async (home: Daemon, fakes: Fakes): Promise<void> => {
   }
 }
 
-const homeOf = async (world: World, install: Install, fakes: Fakes, code: Code): Promise<Daemon> => {
-  if (fakes.reaches.length === 0) {
-    const { daemon } = await composedOn(world, install, fakes, code, { kind: "dialing", far: { kind: "not-told" } })
-    await programmed(daemon, fakes)
-    return daemon
+const single = async (world: World, install: Install, fakes: Fakes, code: Code): Promise<Composed> => {
+  const home = await composedOn(world, install, fakes, code, { kind: "dialing", far: { kind: "not-told" } })
+  try {
+    await programmed(home.daemon, fakes)
+    return home
+  } catch (error) {
+    await home.daemon.stop()
+    throw error
   }
+}
+
+export const appDaemon = async () => {
+  let app!: Serve
+  const daemons = await Daemons.one({ compose: async (world, install, fakes, code) => {
+    const home = await single(world, install, fakes, code)
+    app = home.app
+    return home.daemon
+  } })
+  return { app, daemons }
+}
+
+const homeOf = async (world: World, install: Install, fakes: Fakes, code: Code): Promise<Daemon> => {
+  if (fakes.reaches.length === 0) return (await single(world, install, fakes, code)).daemon
   await world.files.createDirAll(SHIPS_FOLDER)
   await world.files.writeAtomic(`${SHIPS_FOLDER}/linux-x64.tar.gz`, ARCHIVE)
   const { daemon } = await composedOn(packing(world), install, fakes, code, { kind: "dialing", far: { kind: "ships", ships: SHIPS, shell: () => fakes.pipe, lanes: () => () => fakes.pipe } })

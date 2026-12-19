@@ -3,11 +3,13 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
+import { connectedApp } from "../../../../test-support/connected-app"
 import type { Call } from "../../../../../../packages/client/src/index"
 import { answered, failed, fakeClient, type Frame } from "../../../../../../packages/client/src/fake"
 import { PROGRAMS_LIST } from "../../../../../../packages/programs/src/entries"
 import { SettingId, TendyId, type Control, type Json, type ListedSetting } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture, settingsFixture } from "../../../../../../packages/view/src/fake"
+import { outcomeOf } from "../../../outcome"
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
 import { windowOf } from "../../window"
@@ -38,13 +40,24 @@ const daemon = () =>
 
 const asked = (client: ReturnType<typeof daemon>, name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input)
 
-test("a SettingRow of Safety draws its two choices, and a press asks settings.change for that garden with what it held", async () => {
-  const client = daemon()
-  const { view } = drawnLiveCalling('root = Stack("stack", [SettingRow("home", "gate.safety")])', fixture(), client.call)
-  const choices = await waitFor(() => view.getAllByRole("radio"))
-  expect(choices.map((choice) => choice.textContent)).toEqual(["Reviews each call", "Lets every call through"])
-  await act(async () => void fireEvent.click(view.getByRole("radio", { name: "Lets every call through" })))
-  await waitFor(() => expect(asked(client, "settings.change")).toEqual([{ garden: HOME, changes: [{ id: "gate.safety", value: "yolo", was: null }] }]))
+test("the Safety row changes Home from reviewing each call to letting calls through", async () => {
+  const { client, daemons } = await connectedApp()
+  try {
+    const data = await daemons.daemon(0).data()
+    const { view } = drawnLiveCalling('root = Stack("stack", [SettingRow("home", "gate.safety")])', data, client.call)
+    const choices = await waitFor(() => view.getAllByRole("radio"))
+    expect(choices.map((choice) => choice.textContent)).toEqual(["Reviews each call", "Lets every call through"])
+    expect(choices[0]?.getAttribute("aria-checked")).toBe("true")
+    const allow = () => view.getByRole("radio", { name: "Lets every call through" })
+    await act(async () => void fireEvent.click(allow()))
+    await waitFor(() => expect(allow().getAttribute("aria-checked")).toBe("true"))
+    const settings = outcomeOf(await client.call("settings.list", {}))
+    if (settings.kind !== "answer") throw new Error(settings.why)
+    expect(settings.answer.find((one) => one.setting.id === "gate.safety")?.setting.value).toBe("yolo")
+  } finally {
+    cleanup()
+    await daemons.stop()
+  }
 })
 
 test("every row on a board names its garden, the board's own too, and rows of one garden in a row share one name", async () => {
