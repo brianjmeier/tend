@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
+import { connectedApp } from "../../test-support/connected-app"
 import { answered, failed, fakeClient, type Frame } from "../../../../packages/client/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
@@ -171,19 +172,19 @@ describe("the appearance read and written through the daemon's machine settings"
   const listedWith = (value: unknown): Frame =>
     answered([{ setting: { id: "appearance", path: [], label: "Appearance", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, value }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, critical: null, aboveValue: "system", default: "system", items: null }])
 
-  const kept = (listHere: () => Frame) => {
-    const client = fakeClient({ reachable: true, script: { "settings.listHere": listHere, "settings.writeHere": () => answered({ kind: "done", done: { written: "appearance" } }) }, stream: [], live: [] })
-    return { client, kept: appearanceKept(client.call) }
-  }
-
   test("it is read from this machine's settings, and a word that is not a choice, a refused read or no such setting reads as nothing", async () => {
-    const reads = await Promise.all([listedWith("dark"), listedWith("sepia"), failed(400, "invalid", "no"), answered([])].map((frame) => kept(() => frame).kept.read()))
+    const reads = await Promise.all([listedWith("dark"), listedWith("sepia"), failed(400, "invalid", "no"), answered([])].map((frame) => appearanceKept(fakeClient({ reachable: true, script: { "settings.listHere": () => frame }, stream: [], live: [] }).call).read()))
     expect(reads).toEqual(["dark", null, null, null])
   })
 
-  test("it is written to this machine's settings as appearance", async () => {
-    const { client, kept: through } = kept(() => listedWith("light"))
-    expect(await through.write("dark")).toBeNull()
-    expect(client.calls.filter((call) => call.name === "settings.writeHere").map((call) => call.input)).toEqual([{ id: "appearance", path: [], value: "dark" }])
+  test("a new window reads the appearance saved on this machine", async () => {
+    const { client, daemons } = await connectedApp()
+    try {
+      expect(await appearanceKept(client.call).read()).toBe("system")
+      expect(await appearanceKept(client.call).write("dark")).toBeNull()
+      expect(await appearanceKept(client.call).read()).toBe("dark")
+    } finally {
+      await daemons.stop()
+    }
   })
 })
