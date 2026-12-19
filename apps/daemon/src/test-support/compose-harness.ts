@@ -280,13 +280,25 @@ export const rpcAnswer = async <N extends ProcedureName>(daemon: Pick<Daemon, "s
 }
 export const rowsOf = async (daemon: Daemon, tendy: TendyId): Promise<readonly TranscriptRow[]> =>
   (await rpcAnswer(daemon, "tendies.transcript", daemon.app, { tendy, at: null })).rows.map((one) => one.row).filter((row) => row.kind !== "turn")
-export const firstData = async (daemon: Daemon): Promise<{ readonly sequence: number; readonly data: Data }> => {
+export type DataLines = { readonly next: () => Promise<string>; readonly close: () => Promise<void> }
+export const dataLines = async (daemon: Daemon): Promise<DataLines> => {
   const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
   const reader = response.body!.getReader()
+  const decoder = new TextDecoder()
   let text = ""
-  while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
-  await reader.cancel()
-  return JSON.parse(text.slice(0, text.indexOf("\n")))
+  const next = async (): Promise<string> => {
+    while (!text.includes("\n")) text += decoder.decode((await reader.read()).value, { stream: true })
+    const line = text.slice(0, text.indexOf("\n"))
+    text = text.slice(text.indexOf("\n") + 1)
+    return line
+  }
+  return { next, close: () => reader.cancel() }
+}
+export const firstData = async (daemon: Daemon): Promise<{ readonly sequence: number; readonly data: Data }> => {
+  const stream = await dataLines(daemon)
+  const line = await stream.next()
+  await stream.close()
+  return JSON.parse(line)
 }
 export const framed = (read: (line: string) => Line, line: string): { readonly sequence: number; readonly data: Data } => {
   const got = read(line)

@@ -35,7 +35,7 @@ import { UNPAIRS_ITSELF } from "./phone/index"
 import { fetchOver } from "./mcp-proxy/index"
 import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server"
 import { worktrees } from "./worktrees/index"
-import { ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, DEVBOX, FAKE_REPO, FAR_COMMAND, HELPER, HOLDER, ISOLATE, KEEP_TOOL, LEAP_BUDGET, LEAP_MS, LEDGER, NO_REVIEWER_LADDERS, POSTER, POST_TOOL, PRESSER, ROOT, SDK, STAND_IN_LADDERS, STAND_IN_PROGRAMS, TAKES_GOOD_CODE, UNLAUNCHABLE_REVIEWER_LADDERS, UNTOLD, WORDS, accountsOn, asMaps, asking, buildersAtHome, chosen, cleanupScratch, composedAs, composedOn, composedWith, daemonOf, diagnosed, doneWith, ended, farStandIn, fenced, filesUnder, firstData, folders, helperStandIn, holding, homeOf, homeStarted, imported, kindOfBody, launched, leapedUntil, leaping, leapingClock, linesOf, linkedAs, linkedPair, listedAsks, listedOf, listedOn, mcpTools, missing, nameOn, ownRung, partsOf, peersSeen, plainRole, postCode, posted, programmed, programmedAs, readWhy, readingTool, realBuild, restingLeaps, rostersInOnePulse, rowsOf, rpc, rpcAnswer, running, said, sayOf, scratch, send, settingsIn, shaping, signedIn, socketOf, socketPipe, standInSignIn, startAs, startBuilder, startOn, startUnder, started, startedOn, tendyToken, until, whyOfBody, writtenAtHome, yolo, type Daemon } from "./test-support/compose-harness"
+import { ACCEPTANCE, ANSWERS, dataLines, BUILD, BUILT_FROM, DEVBOX, FAKE_REPO, FAR_COMMAND, HELPER, HOLDER, ISOLATE, KEEP_TOOL, LEAP_BUDGET, LEAP_MS, LEDGER, NO_REVIEWER_LADDERS, POSTER, POST_TOOL, PRESSER, ROOT, SDK, STAND_IN_LADDERS, STAND_IN_PROGRAMS, TAKES_GOOD_CODE, UNLAUNCHABLE_REVIEWER_LADDERS, UNTOLD, WORDS, accountsOn, asMaps, asking, buildersAtHome, chosen, cleanupScratch, composedAs, composedOn, composedWith, daemonOf, diagnosed, doneWith, ended, farStandIn, fenced, filesUnder, firstData, folders, helperStandIn, holding, homeOf, homeStarted, imported, kindOfBody, launched, leapedUntil, leaping, leapingClock, linesOf, linkedAs, linkedPair, listedAsks, listedOf, listedOn, mcpTools, missing, nameOn, ownRung, partsOf, peersSeen, plainRole, postCode, posted, programmed, programmedAs, readWhy, readingTool, realBuild, restingLeaps, rostersInOnePulse, rowsOf, rpc, rpcAnswer, running, said, sayOf, scratch, send, settingsIn, shaping, signedIn, socketOf, socketPipe, standInSignIn, startAs, startBuilder, startOn, startUnder, started, startedOn, tendyToken, until, whyOfBody, writtenAtHome, yolo, type Daemon } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -1297,20 +1297,13 @@ describe("appearance is a setting of the machine whose daemon the page talks to 
 
   test("the data stream carries this machine's appearance, and a held stream is sent the change when it is chosen, with no new request", async () => {
     const daemon = await posted(POST_TOOL)
-    const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
-    const reader = response.body!.getReader()
-    let text = ""
-    const next = async (): Promise<Json> => {
-      while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
-      const line = text.slice(0, text.indexOf("\n"))
-      text = text.slice(text.indexOf("\n") + 1)
-      return JSON.parse(line) as Json
-    }
+    const stream = await dataLines(daemon)
+    const next = async (): Promise<Json> => JSON.parse(await stream.next()) as Json
     const whole = (await next()) as { readonly data: { readonly appearances: Json; readonly machines: readonly { readonly kind: string; readonly machine: string }[] } }
     const here = whole.data.machines.find((one) => one.kind === "here")!.machine
     await rpc(daemon, "settings.writeHere", daemon.app, { id: "appearance", path: [], value: "dark" })
     const changed = (await next()) as { readonly parts: readonly { readonly part: string }[] }
-    await reader.cancel()
+    await stream.close()
     await daemon.stop()
     expect([whole.data.appearances, changed.parts.filter((one) => one.part === "appearances")]).toEqual([[{ machine: here, appearance: "system" }], [{ part: "appearances", length: 1, items: [{ at: 0, item: { machine: here, appearance: "dark" } }] }]])
   })
