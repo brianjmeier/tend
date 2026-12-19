@@ -682,7 +682,7 @@ test("a machine on an older Tend that serves no copy of Home is sent one once, n
     expect([whileOlder, again !== null]).toEqual([1, true])
   })
 
-test("a copy of Home that devbox never answers does not hold up the person's move of Home", async () => {
+  test("a copy of Home that devbox never answers does not hold up the person's move of Home", async () => {
     const pair = await rootPair()
     const root = await homeOf(pair.home)
     await homeIdle(pair.home, root)
@@ -690,9 +690,11 @@ test("a copy of Home that devbox never answers does not hold up the person's mov
     await rpc(pair.home, "boards.propose", pair.home.app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } })
     await cycled(pair)
     const held = await until(async () => pair.copiesOutHeld(), (seen) => seen > 0)
-    const pressing = movedTo(pair.home, "devbox").then((answer) => answer.kind)
-    const answer = await Promise.race([pressing, new Promise<string>((resolve) => setTimeout(() => resolve("still waiting"), 1_500))])
-    await pair.stop()
-    expect([held, answer]).toEqual([1, "done"])
-  })
+    try {
+      const answer = await movedTo(pair.home, "devbox")
+      expect([held, answer.kind]).toEqual([1, "done"])
+    } finally {
+      await pair.stop()
+    }
+  }, 1_500)
 })
