@@ -27,7 +27,7 @@ import type { SecretStore } from "./settings/index"
 import { fetchOver } from "./mcp-proxy/index"
 import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server"
 import { worktrees } from "./worktrees/index"
-import { answerEdited, SHELF, IDLE, IDLE_LABEL, idleOf, NINETY_MINUTES, SHED_ROWS, THREE_HOURS, ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, BUILT_THREE, FAKE_REPO, FAR_COMMAND, GITHUB_SHED, GIT_REPOS, HELPER, HOLDER, ISOLATE, KEEPER, KEEP_TOOL, LAMP_LADDERS, LAMP_LARGE, LAMP_SMALL, LAMP_TINY, LANDER, LARGE_NOW, LARGE_TARGET, ONE_OFF, OWN, POST_TOOL, REACH_TOOL, ROOT, SAT_AT, SDK, SETTINGS_PROPOSED, SHED, SHED_CARD, SMALL_NOW, SMALL_SET, SMALL_TARGET, STAND_IN_LADDERS, STAND_IN_PROGRAMS, THREE_ACCOUNTS, UNTOLD, WORK, answerCard, asking, automationsOn, bareRemote, boardBeside, chosen, cleanupScratch, clonesIn, composedAs, composedWith, daemonOf, diagnosed, doneWith, ended, errorOf, farBuilder, farGardenCode, firstData, folders, framed, git, helperStandIn, holding, homeOf, filesUnder, homeTendyIn, homeTendyOn, homeTendyOver, homeTendyWith, homeCallerOn, ownNotes, imported, keeperCode, keeperDaemon, keeperDaemonOver, keeperPair, kindOfBody, LEAP_BUDGET, LEAP_MS, lampCard, lampShed, lampShedOn, launched, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, listedAsks, listedOf, listedOn, mailRows, missing, movedAgreed, nameOn, oneOffStart, partsOf, plainRole, postCode, pressCard, proposalsOf, raiseAsk, readRoles, realBuild, realRolesCode, restatedCard, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, settingsCard, settleFor, shedChosen, shedCode, shedSet,socketPipe, startBuilder, startKeeper, startOn, startUnder, started, startedOnceRead, tendyToken, threeAccounts, toldOf, until, whyOfBody, yolo, type Daemon, type Kept, type Pair, type RolesRead, type Severable, type Shed } from "./test-support/compose-harness"
+import { answerEdited, dataLines, SHELF, IDLE, IDLE_LABEL, idleOf, NINETY_MINUTES, SHED_ROWS, THREE_HOURS, ACCEPTANCE, ANSWERS, BUILD, BUILT_FROM, BUILT_THREE, FAKE_REPO, FAR_COMMAND, GITHUB_SHED, GIT_REPOS, HELPER, HOLDER, ISOLATE, KEEPER, KEEP_TOOL, LAMP_LADDERS, LAMP_LARGE, LAMP_SMALL, LAMP_TINY, LANDER, LARGE_NOW, LARGE_TARGET, ONE_OFF, OWN, POST_TOOL, REACH_TOOL, ROOT, SAT_AT, SDK, SETTINGS_PROPOSED, SHED, SHED_CARD, SMALL_NOW, SMALL_SET, SMALL_TARGET, STAND_IN_LADDERS, STAND_IN_PROGRAMS, THREE_ACCOUNTS, UNTOLD, WORK, answerCard, asking, automationsOn, bareRemote, boardBeside, chosen, cleanupScratch, clonesIn, composedAs, composedWith, daemonOf, diagnosed, doneWith, ended, errorOf, farBuilder, farGardenCode, firstData, folders, framed, git, helperStandIn, holding, homeOf, filesUnder, homeTendyIn, homeTendyOn, homeTendyOver, homeTendyWith, homeCallerOn, ownNotes, imported, keeperCode, keeperDaemon, keeperDaemonOver, keeperPair, kindOfBody, LEAP_BUDGET, LEAP_MS, lampCard, lampShed, lampShedOn, launched, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, listedAsks, listedOf, listedOn, mailRows, missing, movedAgreed, nameOn, oneOffStart, partsOf, plainRole, postCode, pressCard, proposalsOf, raiseAsk, readRoles, realBuild, realRolesCode, restatedCard, rolesRead, rowsOf, rpc, rpcAnswer, runOf, running, said, sayOf, scratch, settingsCard, settleFor, shedChosen, shedCode, shedSet,socketPipe, startBuilder, startKeeper, startOn, startUnder, started, startedOnceRead, tendyToken, threeAccounts, toldOf, until, whyOfBody, yolo, type Daemon, type Kept, type Pair, type RolesRead, type Severable, type Shed } from "./test-support/compose-harness"
 import { SHOWN_CHANGED } from "./proposals/index"
 import { NO_SET_WAITS, SETTINGS_WITHDRAWN } from "./settings/change"
 
@@ -2140,15 +2140,8 @@ describe("the person changes a Tendy's role and gives it a new parent, through t
     const left = await startUnder(daemon, "builder", home)
     const garden = await startUnder(daemon, "builder", home)
     const tendy = await startUnder(daemon, "poster", left)
-    const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
-    const reader = response.body!.getReader()
-    let text = ""
-    const next = async (): Promise<Json> => {
-      while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
-      const line = text.slice(0, text.indexOf("\n"))
-      text = text.slice(text.indexOf("\n") + 1)
-      return JSON.parse(line) as Json
-    }
+    const stream = await dataLines(daemon)
+    const next = async (): Promise<Json> => JSON.parse(await stream.next()) as Json
     type Changed = { readonly parts?: readonly { readonly part: string; readonly length: number; readonly items: readonly { readonly item: MoveWaiting }[] }[] }
     const movesSent = async (): Promise<{ readonly length: number; readonly items: readonly { readonly item: MoveWaiting }[] }> => ((await next()) as Changed).parts?.find((one) => one.part === "moves") ?? movesSent()
     const whole = (await next()) as { readonly data: Data }
@@ -2157,7 +2150,7 @@ describe("the person changes a Tendy's role and gives it a new parent, through t
     await rpc(daemon, "tendies.answerMove", daemon.app, { tendy, head: left, answer: "agree", words: "" })
     await rpc(daemon, "tendies.answerMove", daemon.app, { tendy, head: garden, answer: "agree", words: "" })
     const gone = await until(movesSent, (sent) => sent.length === 0)
-    await reader.cancel()
+    await stream.close()
     await daemon.stop()
     expect(whole.data.moves).toEqual([])
     expect(asked.items.map(({ item }) => [item.tendy, item.from, item.to, item.why, item.waiting])).toEqual([[tendy, left, garden, "the work moves", [left, garden]]])
@@ -2389,17 +2382,10 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     return answer.proposal
   }
   const stream = async (daemon: Daemon) => {
-    const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
-    const reader = response.body!.getReader()
+    const stream = await dataLines(daemon)
     const read = dataReader()
-    let text = ""
-    const next = async (): Promise<{ readonly sequence: number; readonly data: Data }> => {
-      while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
-      const line = text.slice(0, text.indexOf("\n"))
-      text = text.slice(text.indexOf("\n") + 1)
-      return framed(read, line)
-    }
-    return { next, close: () => reader.cancel() }
+    const next = async (): Promise<{ readonly sequence: number; readonly data: Data }> => framed(read, await stream.next())
+    return { next, close: stream.close }
   }
 
   test("the app proposes a region on Home's board and the data shows it waiting; lock writes it into the template and a data frame follows with no new request", async () => {
@@ -2624,16 +2610,9 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
   test("after an hour the pantry's listener has stocked a jar with no Tendy started, and a data frame carries the new list with no new request", async () => {
     const daemon = await onManualClock()
     await until(() => jarsOn(daemon), (seen) => seen !== null)
-    const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
-    const reader = response.body!.getReader()
-    const frames = { text: "" }
+    const stream = await dataLines(daemon)
     const read = dataReader()
-    const next = async (): Promise<Data> => {
-      while (!frames.text.includes("\n")) frames.text += new TextDecoder().decode((await reader.read()).value)
-      const line = frames.text.slice(0, frames.text.indexOf("\n"))
-      frames.text = frames.text.slice(frames.text.indexOf("\n") + 1)
-      return framed(read, line).data
-    }
+    const next = async (): Promise<Data> => framed(read, await stream.next()).data
     await shownOnHome(daemon)
     daemon.clock.advance(HOUR_MS)
     const jars = await until(
@@ -2648,7 +2627,7 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
       return value === null ? 0 : decoded(stocked, value).items.length
     }
     const after = await until(next, (data) => stockedIn(data) > 0)
-    await reader.cancel()
+    await stream.close()
     const launches = daemon.program.launches().length
     await daemon.stop()
     expect(jars).toBeGreaterThan(0)
@@ -2693,14 +2672,10 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
   }
 
   const frames = async (daemon: Daemon) => {
-    const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
-    const reader = response.body!.getReader()
+    const stream = await dataLines(daemon)
     const read = dataReader()
-    let text = ""
     const next = async (): Promise<{ readonly sequence: number; readonly data: Data; readonly line: string }> => {
-      while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
-      const line = text.slice(0, text.indexOf("\n"))
-      text = text.slice(text.indexOf("\n") + 1)
+      const line = await stream.next()
       return { ...framed(read, line), line }
     }
     const nextPaged = async (revision: number): Promise<{ readonly sequence: number; readonly data: Data; readonly line: string }> => {
@@ -2708,7 +2683,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
       for (let more = 0; more < 20 && !frame.data.pages.some((one) => one.revision === revision); more += 1) frame = await next()
       return frame
     }
-    return { next, nextPaged, close: () => reader.cancel() }
+    return { next, nextPaged, close: stream.close }
   }
 
   const paged = async (daemon: Daemon, token: string, region: string, markdown: string): Promise<Answer> =>
