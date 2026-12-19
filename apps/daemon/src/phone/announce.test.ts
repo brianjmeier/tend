@@ -68,8 +68,17 @@ test("shown, it announces with the computer's name; the same state again starts 
     1,
     1,
     [argsOf(NAME, RELAY, ROUTE, SEAL, 0), argsOf(NAME, RELAY, ROUTE, SEAL, 1), argsOf(NAME, RELAY, ROUTE, "z".repeat(32), 1)],
-    1,
+    3,
   ])
+})
+
+test("a computer renamed while it announces is announced by its new name at the next change, and not before", async () => {
+  const { fake, announce } = await announcing({ dnsSd: true, scutil: "names" })
+  await announce.show(shown({}))
+  fake.processes.scriptArgs(SCUTIL, ["--get", "ComputerName"], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: encoded("Loud Heron's Mac\n"), stderr: new Uint8Array() } })
+  await announce.show(shown({}))
+  await announce.show(shown({ code: true }))
+  expect(dnsSdRuns(fake)).toEqual([argsOf(NAME, RELAY, ROUTE, SEAL, 0), argsOf("Loud Heron's Mac", RELAY, ROUTE, SEAL, 1)])
 })
 
 test("going quiet stops the announcement, and once stopped nothing announces again", async () => {

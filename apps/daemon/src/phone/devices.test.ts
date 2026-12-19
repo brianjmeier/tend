@@ -189,6 +189,27 @@ test("an ask withdrawn or past its two minutes is no longer shown nor answered",
   expect([afterWithdrawn, store.asking(), await store.approve(late.id), store.list()]).toEqual([[null, false], null, { kind: "refused", why: NOT_ASKING }, []])
 })
 
+test("an approval whose phone's line drops or whose two minutes end while it is being written keeps no phone and never tells the phone it was approved", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const writing: Held = { holding: false, release: null }
+  const store = await devices(worldOf(fake, heldFiles(fake.files, writing)), FOLDER)
+  const outcomes: unknown[] = []
+  for (const end of [(asking: { withdraw(): void }) => asking.withdraw(), () => fake.clock.advance(ASK_MS)]) {
+    const asking = await held(store, await keyOf(fake), "iPhone")
+    asking.show("123456")
+    Object.assign(writing, { holding: true, release: null })
+    const approving = store.approve(asking.id)
+    for (let at = 0; at < 200 && writing.release === null; at += 1) await turn()
+    end(asking)
+    writing.release?.()
+    const approved = await approving
+    const told = await Promise.race([asking.verdict, turn().then(() => "not told")])
+    const restarted = await devices(worldOf(fake, fake.files), FOLDER)
+    outcomes.push([approved, told, store.list(), restarted.list(), store.asking()])
+  }
+  expect(outcomes).toEqual(Array(2).fill([{ kind: "refused", why: NOT_ASKING }, "not told", [], [], null]))
+})
+
 test("a typed code spends a try when it is drawn, the fifth draw spends the code, and only a draw of the live code may pair once", async () => {
   const fake = fakeWorld(FAKE_START)
   const store = await devices(fake.world, FOLDER)

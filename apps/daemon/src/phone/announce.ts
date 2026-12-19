@@ -111,16 +111,15 @@ export const announcer = (options: AnnouncerOptions): Announcer => {
   let run: Run | null = null
   let stopped = false
   let present: Promise<boolean> | null = null
-  let named: Promise<string> | null = null
 
   const dnsSdHere = (): Promise<boolean> => {
     present ??= files.kind(DNS_SD).then((found) => found.kind !== "missing")
     return present
   }
 
-  const nameHere = (): Promise<string> => {
-    named ??= processes.run(command(SCUTIL, ["--get", "ComputerName"], "/"), null).then((output) => (succeeded(output) ? computerNameOf(new TextDecoder().decode(output.stdout)) : ""))
-    return named
+  const nameHere = async (): Promise<string> => {
+    const output = await processes.run(command(SCUTIL, ["--get", "ComputerName"], "/"), null)
+    return succeeded(output) ? computerNameOf(new TextDecoder().decode(output.stdout)) : ""
   }
 
   const wantedOf = async (state: AnnounceState): Promise<Shown | null> => {

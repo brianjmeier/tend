@@ -4,16 +4,19 @@ import { BuildId, type DaemonHealth } from "../../../../packages/protocol/src/in
 import { keptKeyPair } from "../../../../packages/protocol/src/keys"
 import { FAKE_PROGRAM, FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files, type Serve } from "../../../../packages/world/src/index"
-import { askMessage, commitmentOf, RELAY_IN_THE_CLEAR, RELAY_WORDS } from "../../../../packages/protocol/src/phone"
-import { base64UrlOf } from "../../../../packages/protocol/src/keys"
+import { askMessage, commitmentOf, confirmMessage, cpaceGenerator, cpaceTagsOf, RELAY_IN_THE_CLEAR, RELAY_WORDS } from "../../../../packages/protocol/src/phone"
+import { base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/keys"
 import { NOT_ASKING } from "./devices"
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, relayRefusal, type Phone } from "./index"
 import { relayInProcess } from "../../../relay/test-support/recording"
-import { sealedClient } from "./test-support/phone"
+import { sealedClient, type SealedClient } from "./test-support/phone"
 import { eventually, turn } from "./test-support/waits"
 import { relayHereIn } from "./test-support/relay-here"
 import { localRelayOf, RELAY_HERE_PORT } from "./relay-here"
+import { DNS_SD, SCUTIL, SH } from "./announce"
+import { PAIRING_MS, PAIRING_TRIES } from "./devices"
+import { routeIdOf } from "../../../../packages/protocol/src/relay"
 
 const RELAY = "https://relay.test"
 const FOLDER = "/daemon/state/phone"
@@ -173,4 +176,147 @@ test("the window is told when a phone's ask shows and when it goes, and Pair or 
   const refusals = [await one.approve("an ask nobody made"), await one.decline("an ask nobody made")]
   expect([shown > before, told > shown, refusals]).toEqual([true, true, [0, 1].map(() => ({ kind: "refused", refusal: { kind: { kind: "unknown", closest: [] }, why: NOT_ASKING } }))])
   one.stop()
+})
+
+const announcedOn = async (fake: FakeWorld): Promise<void> => {
+  await fake.files.writeProgram(DNS_SD, new TextEncoder().encode("#!/bin/sh"))
+  fake.processes.script(SH, { kind: "runs" })
+  fake.processes.script(FAKE_PROGRAM, { kind: "runs" })
+  fake.processes.scriptArgs(SCUTIL, ["--get", "ComputerName"], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode("Quiet Heron's Mac\n"), stderr: new Uint8Array() } })
+}
+
+const announcements = (fake: FakeWorld): readonly string[] =>
+  fake.processes
+    .ran()
+    .filter((one) => one.program === SH && one.args[2] === DNS_SD)
+    .map((one) => one.args.slice(8).join(" "))
+
+const liveAnnouncements = (fake: FakeWorld): number => fake.processes.live().length
+
+const placeOf = async (fake: FakeWorld): Promise<string> => {
+  const keys = await phoneKeys(fake.world, FOLDER)
+  return `relay=${RELAY} route=${await routeIdOf(fake.world.crypto, keys.signing.public)} seal=${await fingerprintOf(fake.world, keys)}`
+}
+
+test("on with a relay a phone can reach, the computer announces itself with its relay, route and seal all the time, flags a live code until it ends, re-announces a new seal and goes quiet when turned off", async () => {
+  const fake = fakeWorld(FAKE_START)
+  await announcedOn(fake)
+  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
+  const one = phoneOn(fake)
+  await one.turn(phoneTurnOf("on", RELAY, "off"))
+  const first = await placeOf(fake)
+  await one.pair()
+  await eventually(() => announcements(fake).length, 2)
+  fake.clock.advance(PAIRING_MS)
+  await eventually(() => announcements(fake).length, 3)
+  await one.rekey()
+  const second = await placeOf(fake)
+  await one.turn(phoneTurnOf("off", RELAY, "off"))
+  const off = liveAnnouncements(fake)
+  expect([announcements(fake), off]).toEqual([
+    [`${first} name=Quiet Heron's Mac code=0`, `${first} name=Quiet Heron's Mac code=1`, `${first} name=Quiet Heron's Mac code=0`, `${second} name=Quiet Heron's Mac code=0`],
+    0,
+  ])
+})
+
+test("stopped, the phone ends its announcement", async () => {
+  const fake = fakeWorld(FAKE_START)
+  await announcedOn(fake)
+  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
+  const one = phoneOn(fake)
+  await one.turn(phoneTurnOf("on", RELAY, "off"))
+  const on = liveAnnouncements(fake)
+  await one.stop()
+  expect([on, liveAnnouncements(fake)]).toEqual([1, 0])
+})
+
+test("stopped, a change of the setting that lands late starts no announcement again", async () => {
+  const fake = fakeWorld(FAKE_START)
+  await announcedOn(fake)
+  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
+  const one = phoneOn(fake)
+  await one.turn(phoneTurnOf("on", RELAY, "off"))
+  await one.stop()
+  await one.turn(phoneTurnOf("on", RELAY, "off"))
+  await one.pair()
+  await turn()
+  expect([announcements(fake).length, liveAnnouncements(fake)]).toEqual([1, 0])
+  await one.stop()
+})
+
+const codeFlags = (fake: FakeWorld): readonly string[] => announcements(fake).map((one) => one.split(" ").at(-1) ?? "")
+
+const sharedWith = async (fake: FakeWorld, client: SealedClient, code: string, fingerprint: string): Promise<{ readonly phone: string; readonly session: string; readonly share: string; readonly said: Awaited<ReturnType<SealedClient["reply"]>> }> => {
+  await client.challenge()
+  const session = client.session() ?? ""
+  const share = await fake.world.crypto.cpaceShare(cpaceGenerator(code, fingerprint, session))
+  const phone = base64UrlOf(share.public)
+  const said = await client.reply({ kind: "cpace", share: phone })
+  const theirs = said.kind === "cpace" ? fromBase64Url(said.share) : null
+  const met = theirs === null ? null : await fake.world.crypto.cpaceMeet(share.secret, theirs)
+  if (met === null || said.kind !== "cpace") return { phone, session, share: "", said }
+  const tags = await cpaceTagsOf(fake.world.crypto, met, fingerprint, session, phone, said.share)
+  return { phone: tags.phone, session, share: said.share, said }
+}
+
+test("a typed code used by a pair, won by a confirmed share, or spent by its last share is announced as gone at once, not when its ten minutes end", async () => {
+  const fake = fakeWorld(FAKE_START)
+  await announcedOn(fake)
+  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
+  const one = phoneOn(fake)
+  await one.turn(phoneTurnOf("on", RELAY, "off"))
+  await eventually(() => one.state().kind, "up")
+  const state = one.state()
+  if (state.kind !== "up") throw new Error("the phone is not up")
+  const fingerprint = await fingerprintOf(fake.world, await phoneKeys(fake.world, FOLDER))
+  const codeOf = async (): Promise<string> => {
+    const paired = await one.pair()
+    if (paired.kind !== "read") throw new Error(paired.kind)
+    return paired.answer.code
+  }
+  const typed = await codeOf()
+  const pairing = await sealedClient(fake.lines, fake.world.crypto, state.pipes, fingerprint)
+  const byPair = await pairing.pair(typed, await fake.world.crypto.mint("sign"), "iPhone", fingerprint)
+  await eventually(() => codeFlags(fake).at(-1), "code=0")
+  const afterPair = codeFlags(fake)
+  const won = await codeOf()
+  const typing = await sealedClient(fake.lines, fake.world.crypto, state.pipes, fingerprint)
+  const shared = await sharedWith(fake, typing, won, fingerprint)
+  const typist = await fake.world.crypto.mint("sign")
+  const challenge = await typing.challenge()
+  const signature = base64UrlOf(await fake.world.crypto.sign(typist.secret, confirmMessage(fingerprint, shared.session, challenge, shared.phone)))
+  const byShare = await typing.reply({ kind: "confirm", key: base64UrlOf(typist.public), name: "iPad", confirm: shared.phone, signature })
+  await eventually(() => codeFlags(fake).at(-1), "code=0")
+  const afterWon = codeFlags(fake)
+  await codeOf()
+  const tries: string[] = []
+  for (let at = 0; at < PAIRING_TRIES; at += 1) tries.push((await sharedWith(fake, await sealedClient(fake.lines, fake.world.crypto, state.pipes, fingerprint), "AAAAAAAA", fingerprint)).said.kind)
+  await eventually(() => codeFlags(fake).at(-1), "code=0")
+  expect([byPair.kind, byShare.kind, afterPair, afterWon, tries, codeFlags(fake), fake.clock.now() - FAKE_START]).toEqual([
+    "admitted",
+    "admitted",
+    ["code=0", "code=1", "code=0"],
+    ["code=0", "code=1", "code=0", "code=1", "code=0"],
+    Array(PAIRING_TRIES).fill("cpace"),
+    ["code=0", "code=1", "code=0", "code=1", "code=0", "code=1", "code=0"],
+    0,
+  ])
+  await one.stop()
+})
+
+test("a relay only this computer can reach, or a computer without dns-sd, announces nothing", async () => {
+  const here = fakeWorld(FAKE_START)
+  await announcedOn(here)
+  const onHere = phoneOn(here)
+  await onHere.turn(phoneTurnOf("on", "", "on"))
+  await eventually(() => here.lines.dialed().length, 1)
+  const without = fakeWorld(FAKE_START)
+  relayInProcess(without.lines, RELAY, { clock: without.clock, random: without.world.random, crypto: without.world.crypto })
+  without.processes.script(SH, { kind: "runs" })
+  const bare = phoneOn(without)
+  await bare.turn(phoneTurnOf("on", RELAY, "off"))
+  await bare.pair()
+  expect([announcements(here), announcements(without)]).toEqual([[], []])
+  await onHere.stop()
+  await bare.stop()
 })

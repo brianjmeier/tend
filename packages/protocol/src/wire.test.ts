@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { WHOLE } from "./comments"
 import { lazy, list, shaped, shapeNamed, struct, text, type CodecShape, type Shaped } from "./decode"
 import { BuildId } from "./health"
-import { PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED } from "./phone"
+import { NOT_THE_CODE, PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED } from "./phone"
 import { PROCEDURES } from "./procedures"
 import { codecsOf, isWireHealthPath, THIS_WIRE, WIRE_MARK, WIRE_SHAPES, wireHealthPath, wireMarkOf, wireMet, type WireCodecs, type WireParts } from "./wire"
 
@@ -39,9 +39,9 @@ test("a change to a call a phone makes, to any shape's fixture, to what a phone 
 })
 
 test("the sentences both ends compare as text are part of the mark, and rewording one moves it", () => {
-  expect(THIS_WIRE.line.said).toEqual([PHONE_UNPAIRED, PHONE_REVOKED, PHONE_NOT_PAIRED])
+  expect(THIS_WIRE.line.said).toEqual([PHONE_UNPAIRED, PHONE_REVOKED, PHONE_NOT_PAIRED, NOT_THE_CODE])
   const reworded = changed(THIS_WIRE, (copy) => {
-    copy.line = { ...copy.line, said: [`${PHONE_UNPAIRED}!`, PHONE_REVOKED, PHONE_NOT_PAIRED] }
+    copy.line = { ...copy.line, said: [PHONE_UNPAIRED, PHONE_REVOKED, PHONE_NOT_PAIRED, `${NOT_THE_CODE}!`] }
   })
   expect(reworded).not.toBe(WIRE_MARK)
 })

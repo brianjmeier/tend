@@ -1,6 +1,6 @@
 import { pushChoice, type PushChoice } from "../../../../packages/protocol/src/notifications"
 import { at, decodeWith, filledSince, list, struct, text, type At } from "../../../../packages/protocol/src/decode"
-import { ASK_MS, deviceKey, deviceNameRefusal, PAIRING_CODE_LETTERS, PAIRING_MINUTES, type CodeEnded, type DeviceKey, type PhoneAsk, type PhoneDevice } from "../../../../packages/protocol/src/phone"
+import { ASK_MS, deviceKey, deviceNameRefusal, NOT_THE_CODE, PAIRING_CODE_LETTERS, PAIRING_MINUTES, type CodeEnded, type DeviceKey, type PhoneAsk, type PhoneDevice } from "../../../../packages/protocol/src/phone"
 import { fromBase64Url } from "../../../../packages/protocol/src/keys"
 import { sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { FileError, nowAt, stampOf, tokenOf, type World } from "../../../../packages/world/src/index"
@@ -52,13 +52,11 @@ export type Devices = {
 
 type Live = { readonly code: string; readonly ends: number; tries: number; spent: boolean; usedBy: string | null }
 
-type Pending = { readonly id: string; readonly device: string; readonly key: DeviceKey; readonly name: string; shown: { readonly number: string; readonly ends: number } | null; readonly verdict: Promise<AskVerdict>; readonly settle: (verdict: AskVerdict) => void }
+type Pending = { readonly id: string; readonly device: string; readonly key: DeviceKey; readonly name: string; shown: { readonly number: string; readonly ends: number } | null; approving: boolean; readonly verdict: Promise<AskVerdict>; readonly settle: (verdict: AskVerdict) => void }
 
 const NO_CODE = "there is no pairing code now"
 
 const SPENT = "this pairing code no longer works"
-
-export const NOT_THE_CODE = "that is not the current pairing code"
 
 const NOT_A_KEY = "the phone's key is not one"
 
@@ -166,7 +164,9 @@ export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | 
     return { kind: "paired", device: paired }
   }
 
-  const answerable = (id: string): Pending | null => (pending !== null && pending.id === id && pending.shown !== null && world.clock.now() < pending.shown.ends ? pending : null)
+  const waiting = (mine: Pending): boolean => pending === mine && mine.shown !== null && world.clock.now() < mine.shown.ends
+
+  const answerable = (id: string): Pending | null => (pending !== null && pending.id === id && !pending.approving && waiting(pending) ? pending : null)
 
   const asked = (now: number): string | null => {
     for (const [device, until] of quiet) if (until <= now) quiet.delete(device)
@@ -218,7 +218,7 @@ export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | 
       if (why !== null) return { kind: "refused", why }
       asks = [...asks, now]
       const verdict = Promise.withResolvers<AskVerdict>()
-      const mine: Pending = { id: tokenOf(world.random, ASK_ID_BYTES), device: said.id, key, name, shown: null, verdict: verdict.promise, settle: verdict.resolve }
+      const mine: Pending = { id: tokenOf(world.random, ASK_ID_BYTES), device: said.id, key, name, shown: null, approving: false, verdict: verdict.promise, settle: verdict.resolve }
       pending = mine
       return {
         kind: "held",
@@ -240,9 +240,17 @@ export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | 
     approve: async (id) => {
       const mine = answerable(id)
       if (mine === null) return { kind: "refused", why: NOT_ASKING }
-      pending = null
+      mine.approving = true
+      const before = kept.find((one) => one.id === mine.device)
       const paired = enrol(mine.device, mine.key, mine.name)
       await write()
+      if (!waiting(mine)) {
+        if (pending === mine) pending = null
+        kept = [...kept.filter((one) => one.id !== mine.device), ...(before === undefined ? [] : [before])]
+        await write()
+        return { kind: "refused", why: NOT_ASKING }
+      }
+      pending = null
       mine.settle({ kind: "approved", device: paired })
       return { kind: "paired", device: paired }
     },

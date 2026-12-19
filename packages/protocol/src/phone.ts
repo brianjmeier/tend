@@ -34,6 +34,7 @@ export const refusedAtTheDoor = (why: string): boolean => why.length > MAY_NOT_C
 export const PHONE_UNPAIRED = "it has not been paired with the computer"
 export const PHONE_REVOKED = "this pairing was revoked"
 export const PHONE_NOT_PAIRED = "this pairing was revoked or never made"
+export const NOT_THE_CODE = "that is not the current pairing code"
 
 export const notPairedHere = (why: string): boolean => why === PHONE_UNPAIRED || why === PHONE_REVOKED || why === PHONE_NOT_PAIRED
 
