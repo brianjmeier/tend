@@ -163,28 +163,11 @@ const holdingChild = (lockFile: string, cwd: string): Command => ({
   env: [["PATH", real.env.var("PATH") ?? ""], ["HOME", real.env.var("HOME") ?? cwd]],
 })
 
-const ROOT = join(import.meta.dir, "../../..")
-
-const walksTheHeap = async (): Promise<readonly string[]> => {
-  const paths: string[] = []
-  for await (const path of new Bun.Glob("{apps,packages,roles,tools,tests}/**/*.{ts,tsx}").scan({ cwd: ROOT })) {
-    if (join(ROOT, path) !== import.meta.path) paths.push(path)
-  }
-  const hits = await Promise.all(
-    paths.map(async (path) => (/bun:jsc|heapStats/.test(await Bun.file(join(ROOT, path)).text()) ? path : null)),
-  )
-  return hits.filter((path): path is string => path !== null)
-}
-
 describe("the real heap gauge reads in constant time (R-708)", () => {
   test("it is the heap in use that process.memoryUsage reports", () => {
     const read = real.gauges.heapBytes()
     const after = process.memoryUsage().heapUsed
     expect(read === null ? null : Math.abs(read - after) < 64 * 1024 * 1024).toBe(true)
-  })
-
-  test("nothing in the tree walks the heap: no bun:jsc and no heapStats", async () => {
-    expect(await walksTheHeap()).toEqual([])
   })
 })
 

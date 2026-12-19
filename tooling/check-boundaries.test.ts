@@ -586,3 +586,13 @@ test("any tree with a descriptions folder must carry its list: a missing render-
   const plain = await tree({ "packages/kit/src/tokens.ts": plainKit })
   expect((await check(plain)).violations).toEqual([])
 })
+
+test("a phone-facing sentence identifies the paired computer without assuming it is a Mac", async () => {
+  const result = await check(await tree({
+    "apps/app/src/garden-app.tsx": `import { words } from "./words"`,
+    "apps/app/src/words.ts": `export const words = "Pair with your Mac"`,
+    "apps/app/src/desktop.ts": `export const label = "Mac"`,
+  }))
+  expect(result.violations).toContain("apps/app/src/words.ts:1: phone-facing words call the computer a Mac")
+  expect(result.violations.some((one) => one.includes("desktop.ts"))).toBe(false)
+})

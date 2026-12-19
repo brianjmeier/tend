@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { BACK_NOT_YOURS, BACK_UNSETTLED } from "./turns/index"
-import { chmod, cp, mkdir, readdir, readFile, readlink, realpath, rm, stat, writeFile } from "node:fs/promises"
+import { chmod, cp, mkdir, readFile, readlink, realpath, rm, stat, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { ProgramName, startedBy, TendyId, type Answer, type Json, text, at } from "../../../packages/protocol/src/index"
 import { fakeAdapters, fakeProgram } from "../../../packages/programs/src/fake"
@@ -27,7 +27,6 @@ import { createDaemonRuntime } from "./scope/daemon-runtime"
 import { fakeSecretStore } from "./settings/fake"
 import { fetchOver } from "./mcp-proxy/index"
 import { worktrees } from "./worktrees/index"
-import { PLANT_NAMES } from "./tendies/names"
 import { DERIVED_PROVIDED } from "./settings/test-support/provided"
 import { ACCEPTANCE, AROUND_TOOL, ASKING_TOOL, BOX2, BUILD, BUILT_FROM, BUILT_THREE, CHAT_CALLBACK, CHAT_SECRET, CHAT_SERVER, DEVBOX, DIALING_HOME, DONE_OUTPUT, ENDED, ENDS_ALONE, FAKE_REPO, FAR_COMMAND, FIVE, FIVE_WORDS, GIVEN, GONE_AFTER_CODE, HELPER, HOLDER, ISOLATE, LIST_BOARDS, LOOPBACK_FIRST, LOOPBACK_ONLY, MADE_FROM, NAMED, NOTES_ORIGIN, NOTES_SERVER, OFFERS_NO_PAGE, ONCE_TAKEN, ONLY_HERE_LADDERS, ONLY_HERE_PROGRAMS, OWN_STARTS, PAGE_IN_TWO_WRITES, PID_THEN_CODE, PNG, REGISTERED, ROOT, ROOTED, RUN_QUERY, SAYS_SECRETS, SDK, SDK_STARTS, SHELF, SHELF_BRIEF, SIGNED_OUT, SIGN_IN_PAGE, SILENT_AFTER_CODE, STAND_IN_LADDERS, STAND_IN_PROGRAMS, START_DRAWER, START_FIVE, TAKES_GOOD_CODE, THREE_LADDERS, THREE_PROGRAMS, TUNNEL_SCRIPT, UNAVAILABLE_BODY, UNREAD, UNTOLD, WHEN, accountsOn, accountsPair, automationsOn, buildersAtHome, buildersIn, buildersOn, chatSignIn, chosen, cleanupScratch, composedAs, composedWith, cutOff, daemonOf, diagnosed, downloadsOn, ended, farBuilder, fenced, filesUnder, firstData, folders, formOf, gardenCode, gaveFrom, goneAfter, helperStandIn, homeOf, imported, isAlive, kindOfBody, lastToken, launched, leapedUntil, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, linkedPairWith, linkedThreeOn, listedAsks, listedOf, listedOn, listingNear, mailRows, mcpCalled, mcpListed, mcpProxyRows, mcpTools, nameOn, oneStart, pageAsking, pagePicked, partsOf, pathOf, personRows, picking, programsOn, proxyingDaemon, raiseOf, readWhy, realBuild, realRolesCode, refusedWhy, restingLeaps, roleOf, rowsOf, rpc, rpcAnswer, running, said, sayOf, scratch, screenUntil, secretOfRows, send, serversWritten, shapeOf, shaping, shelfAsk, shellEnv, shelledDaemon, shelledWorlds, shownBy, signInOf, signInPair, signedIn, socketOf, socketPipe, startAsked, startBuilder, startOn, startUnder, started, startedThere, stateText, stillWaiting, tendyToken, terminalOpen, toldOn, treeOn, tunnelled, typedBytes, typedInto, unshaped, until, uploadOver, vaultCode, whyOfBody, whyOfError, writtenAtHome, yolo, type Daemon, type LeapingClock, type RepoOf, type Severable, type Three } from "./test-support/compose-harness"
 
@@ -1587,13 +1586,6 @@ describe("the update hold on the real daemon", () => {
 })
 
 describe("starting a Tendy is one procedure: the form calls it as the person, and a Tendy calls garden.start, the tool derived from it", () => {
-  test("no name a compose or tracer test gives or renames to is one Tend draws for Home or a Tendy started with none, so no test is refused or misread for a name its daemon drew", async () => {
-    const tracer = resolve(ROOT, "tests/tracer")
-    const files = [...(await readdir(import.meta.dir)).filter((file) => /^compose.*\.test\.ts$/.test(file)).map((file) => `${import.meta.dir}/${file}`), ...(await readdir(tracer)).filter((file) => file.endsWith(".ts")).map((file) => `${tracer}/${file}`)]
-    const given = (await Promise.all(files.map(async (file) => [...(await readFile(file, "utf8")).matchAll(/\bname: "([^"]*)"/g)].map((found) => found[1]!)))).flat()
-    expect([...Object.values(NAMED), ...given].filter((name) => PLANT_NAMES.includes(name))).toEqual([])
-  })
-
   test("the form takes a Tendy's garden.start input and the reading it reads, and both start the same Tendy but for its name", async () => {
     const daemon = await buildersAtHome()
     const own = tendyToken(daemon, 0)

@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test"
-import { readdirSync, readFileSync } from "node:fs"
-import { join, relative } from "node:path"
 
 import { CATCHES, CLOSING_VERBS, commented, ownWords, SPEAKING, goodbyeOf, LOADING_PHRASES, movedToDraft, movedToReady, progressOf, replied, reviewOpening, blocksChanged, SIGN_OFFS, SPROUT } from "./voice"
 
@@ -131,23 +129,6 @@ describe("Tendy's voice in the merge notes", () => {
   })
 })
 
-const ROOT = join(import.meta.dir, "../..")
-const VOICE_FILE = "toolkits/garden/voice.ts"
-const SOURCES = ["toolkits", "tests/own/toolkits"].flatMap((folder) =>
-  readdirSync(join(ROOT, folder), { recursive: true, encoding: "utf8" })
-    .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts") && !name.endsWith("fixtures.ts"))
-    .map((name) => relative(ROOT, join(ROOT, folder, name))),
-)
-const read = (path: string): string => readFileSync(join(ROOT, path), "utf8")
-const MARKERS = [SPROUT, "🌿", "🍃", "🍂", "🍁", "☘", "༄", "Tendy here.", "Tendy here,", "Tendy:", "Tendy's done here", "Tendy read `", "Bye for now"]
-const writesToGitHub = (source: string): boolean => /\.(rest|restWrite)\(\s*"(POST|PATCH|PUT)"/.test(source) || /\.graphqlWrite\(/.test(source) || (/\.graphql\(/.test(source) && /\bmutation\b/.test(source))
-const speaks = (source: string): boolean => /from "(\.\.\/)+garden\/voice"/.test(source)
-const NOT_CODES_WORDS: { readonly [path: string]: string } = {
-  "toolkits/github/client.ts": "the client sends what its callers hand it",
-  "toolkits/pr/open.ts": "a pull request's title and description are the Tendy's own words",
-  "toolkits/pr/nudge.ts": "the ask is exactly the person's setting, which the review bot reads",
-}
-
 describe("the skill for words a Tendy writes itself", () => {
   test("holds the text tried on a weak model: the same openings, I, plain facts, a thread kept to its state, and a Slack message that starts with its reader", () => {
     expect(SPEAKING.body).toBe(`When you write on GitHub or in Slack yourself, with no tool of Tend's framing your words (a comment through your program's own tools, a Slack message), you speak as Tendy. Tend's own tools write the opening themselves, so through them write only what follows it.
@@ -171,29 +152,5 @@ In Slack the reader is a person in the middle of their own day. Often they are n
 "Has Fern seen this yet, or can I send it to her?" is answered "🌱 Tendy: Not yet, so please do send it to her, thank you! The names you see are already live, and I will change whatever the two of you would like.", not "🌱 Tendy: Waiting on your and Fern's feedback."
 
 An ask of your own is "🌱 Tendy here. Hi @moss, could you look at the kettle list when you have a moment? People can now pick several kettles at once, and this one-minute demo shows it: <link>. If it looks right to you I will ship it. The pull request, if you want it: <link>.", not "🌱 Tendy here. I am waiting on @moss's OK before enabling auto-merge on PR #12."`)
-  })
-})
-
-describe("no toolkit writes a sentence to GitHub around Tendy's voice", () => {
-  test("the sprout, the other leaves and Tendy's openings are written only by the voice module", () => {
-    const strays = SOURCES.filter((path) => path !== VOICE_FILE).flatMap((path) => MARKERS.filter((marker) => read(path).includes(marker)).map((marker) => `${path}: ${marker}`))
-    expect(strays).toEqual([])
-  })
-
-  test("a write through the client's retrying calls counts as a write, as a plain one does (AFTER-220 review)", () => {
-    const writes = [
-      'await github.restWrite("POST", commentsPath(ref), { body: "Done." }, again)',
-      'await github.restWrite(\n  "PATCH", pullPath(ref), { body }, again)',
-      "await github.graphqlWrite(ADD_REPLY, { thread, body }, again)",
-      'await within.rest("POST", commentsPath(ref), { body })',
-    ]
-    const reads = ['await github.rest("GET", pullPath(ref), null)', "await github.restText(path)", "await github.graphql(QUERY, {})"]
-    expect([writes.map(writesToGitHub), reads.map(writesToGitHub)]).toEqual([writes.map(() => true), reads.map(() => false)])
-  })
-
-  test("every source that writes to GitHub takes its sentences from the voice module, or carries only words that are not code's", () => {
-    const writers = SOURCES.filter((path) => writesToGitHub(read(path)))
-    expect(writers.filter((path) => !speaks(read(path)) && NOT_CODES_WORDS[path] === undefined)).toEqual([])
-    expect(Object.keys(NOT_CODES_WORDS).filter((path) => !writers.includes(path))).toEqual([])
   })
 })

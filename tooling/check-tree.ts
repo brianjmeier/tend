@@ -3,6 +3,13 @@ import { isBuiltin } from "node:module"
 import { dirname, relative, resolve } from "node:path"
 import ts from "typescript"
 
+import { PLANT_NAMES } from "../apps/daemon/src/tendies/names"
+import { NAMED } from "../apps/daemon/src/test-support/names"
+import { focusProblems } from "./check-field-focus"
+import { voiceProblems } from "./check-voice"
+
+const WRITTEN_MOTION = /cubic-bezier\(|duration-\[|duration-\d|ease-\[|\d+m?s (ease|linear|cubic)/
+
 export type TreeEntry = { readonly name: string; readonly kind: "file" | "directory" | "link" }
 
 export type TreeFiles = {
@@ -196,9 +203,21 @@ export const checkTree = async (root: string, files: TreeFiles): Promise<TreeChe
     return `imports ${specifier}, which is neither an installed package nor a name ${ROOT_SETTINGS} maps`
   }
 
+  const sources = new Map(readFound.map(([path, text]) => [relative(root, path), text]))
+  const reserved = new Set(PLANT_NAMES)
+  const checkName = (file: string, name: string) => {
+    if (reserved.has(name)) violations.push(`${file}: ${name} is also a name Tend assigns`)
+  }
+  for (const name of Object.values(NAMED)) checkName("apps/daemon/src/test-support/names.ts", name)
+  violations.push(...focusProblems(sources), ...voiceProblems(sources))
   for (const path of found) {
     const name = relative(root, path)
     const text = texts.get(path)!
+    if (/^(apps\/daemon\/src\/compose[^/]*\.test|tests\/tracer\/[^/]+)\.ts$/.test(name)) {
+      for (const match of text.matchAll(/\bname: "([^"]*)"/g)) checkName(name, match[1]!)
+    }
+    if (/\.tsx?$/.test(name) && /bun:jsc|heapStats/.test(text)) violations.push(`${name}: walks the heap`)
+    if (/^(apps\/app|packages\/kit)\/src\/.*\.tsx?$/.test(name) && !name.includes(".test.") && WRITTEN_MOTION.test(text)) violations.push(`${name}: use the design system's motion`)
     if (SAYS_OLD_WORD.test(name)) violations.push(`${name}: its name says "${OLD_WORD}"`)
     if (SAYS_OLD_WORD.test(text)) {
       const said = text.split("\n").flatMap((line, index) => (SAYS_OLD_WORD.test(line) ? [index + 1] : []))
