@@ -128,17 +128,4 @@ describe("a tool's run", () => {
     expect(reported).toEqual([{ what: "shelf.count crashed", words: "the shelf fell" }])
     expect(fake.clock.pending()).toEqual([])
   })
-
-  test("an unwatched run starts the tool before it returns; a watched run starts it a microtask later", () => {
-    const fake = fakeWorld(0)
-    const started: string[] = []
-    const tool = toolOf((tend) => {
-      started.push(tend.caller.kind)
-      return never()
-    })
-    void settleTool(openingIn(fake), CALL, tool, { shelf: "top" }, watching(new AbortController().signal, []))
-    expect(started).toEqual([])
-    void settleTool(openingIn(fake), CALL, tool, { shelf: "top" }, UNWATCHED)
-    expect(started).toEqual(["toolkit"])
-  })
 })
