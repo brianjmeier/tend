@@ -2007,8 +2007,8 @@ describe("a question from a Tendy you are not looking at", () => {
     asks: [...data.asks, { ...data.asks[0]!, id: CallId.spelled(id), from, wants: withQuestions(data.asks[0]!.wants, [{ question: words, options: [], several: false, ownWords: "shown", settings: null }]) }],
   })
 
-  const alerted = (opening: Opening, alerts: (world: Alerted) => Alerts) => {
-    const client = fakeClient({ live: [], reachable: true, script: NO_TRANSCRIPT, stream: [fixture()] })
+  const alerted = (opening: Opening, alerts: (world: Alerted) => Alerts, script: Script) => {
+    const client = fakeClient({ live: [], reachable: true, script, stream: [fixture()] })
     const world: Alerted = { notes: [], focused: true, listeners: new Set() }
     render(
       <GardenApp
@@ -2043,6 +2043,7 @@ describe("a question from a Tendy you are not looking at", () => {
   const mainAlerts = (world: Alerted): Alerts => ({
     kind: "main",
     notifier: { notify: async (note) => void world.notes.push(note) },
+    pairing: { notify: async (note) => void world.notes.push(note) },
     focus: {
       focused: () => world.focused,
       onFocus: (listener) => {
@@ -2060,7 +2061,7 @@ describe("a question from a Tendy you are not looking at", () => {
       waiting: [],
       asks: [{ ...fixture().asks[0]!, id: CallId.spelled("ask-refused"), from: EMBER, wants: { kind: "answer", questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: ["Allow once", "Always allow", "Refuse"].map((label) => ({ label, consequence: label, lean: false, whole: null })), several: false, ownWords: "none", settings: null }], wait: { kind: "assumption", assumption: "it did not run" }, holdsUp: null, answerBy: "2026-11-11T13:00:00Z", overdue: false, argument: { kind: "none" } }}],
     })
-    const { show } = alerted(HOME_OPENING, mainAlerts)
+    const { show } = alerted(HOME_OPENING, mainAlerts, NO_TRANSCRIPT)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     await show({ ...fixture(), waiting: [], asks: [] })
     await show(refused(describedAs(fixture(), JUNIPER, OWN_ASKS)))
@@ -2069,9 +2070,37 @@ describe("a question from a Tendy you are not looking at", () => {
     expect([said.length, said[0]?.includes('Safety refused "make deploy-docs"'), selected()]).toEqual([1, true, "Poppy"])
   })
 
+  test("a phone asking to pair opens the confirm over whatever page is showing, tells the system while Tend is not in front, and Pair answers it; a window of one board shows nothing", async () => {
+    const ask = { id: "ask-1", name: "Rowan's iPhone", number: "482913", ends: "2026-11-11T12:02:00.000Z" }
+    let asking: typeof ask | null = ask
+    const script: Script = {
+      ...NO_TRANSCRIPT,
+      "phone.state": () => answered({ on: true, relay: "https://relay.example", line: { kind: "up" }, devices: [], pairing: null, ended: null, ask: asking, relayHere: { kind: "off" } }),
+      "phone.approve": () => {
+        asking = null
+        return answered({ kind: "done", done: { paired: "device-1" } })
+      },
+    }
+    const main = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), (world) => {
+      world.focused = false
+      return mainAlerts(world)
+    }, script)
+    const confirm = await body().findByRole("alertdialog", { name: "Pair Rowan's iPhone?" })
+    const said = [confirm.querySelector("[data-phone-ask-number]")?.textContent, main.world.notes]
+    await act(async () => fireEvent.click(within(confirm).getByRole("button", { name: "Pair" })))
+    await waitFor(() => expect(callsTo(main.client, "phone.approve")).toEqual([{ machine: "local", ask: "ask-1" }]))
+    expect([said, document.querySelector("[data-phone-ask]")]).toEqual([["482 913", [{ title: "Pair Rowan's iPhone?", body: "Pair only if the phone shows 482 913." }]], null])
+    cleanup()
+    asking = ask
+    const board = alerted(HOME_OPENING, () => NO_ALERTS, script)
+    await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
+    await tend()
+    expect([document.querySelector("[data-phone-ask]"), callsTo(board.client, "phone.state")]).toEqual([null, []])
+  })
+
   test("the main window tells the system once when a machine crosses into out of reach and once when it is back; a window of one board tells nothing", async () => {
     const away = (alerting: boolean): Data => ({ ...linkDownFixture(), machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }, { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: "2026-11-11T11:00:00.000Z", cause: "no connection could be opened", alerting }, redials: true }] })
-    const main = alerted(HOME_OPENING, mainAlerts)
+    const main = alerted(HOME_OPENING, mainAlerts, NO_TRANSCRIPT)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     await main.show(away(false))
     await main.show(away(true))
@@ -2081,7 +2110,7 @@ describe("a question from a Tendy you are not looking at", () => {
       { title: "devbox is back", body: "Tend reaches it again." },
     ])
     cleanup()
-    const board = alerted(HOME_OPENING, () => NO_ALERTS)
+    const board = alerted(HOME_OPENING, () => NO_ALERTS, NO_TRANSCRIPT)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     await board.show(away(true))
     await board.show(fixture())
@@ -2089,7 +2118,7 @@ describe("a question from a Tendy you are not looking at", () => {
   })
 
   test("raises a corner notice whose Open shows that Tendy's tab with its ask card on the page, and none for a Tendy shown in a pane", async () => {
-    const { show } = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), mainAlerts)
+    const { show } = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), mainAlerts, NO_TRANSCRIPT)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     await show(askFrom(fixture(), MOSS, "ask-moss", "Seen already?"))
     expect(notices()).toHaveLength(0)
@@ -2104,7 +2133,7 @@ describe("a question from a Tendy you are not looking at", () => {
   })
 
   test("an alert for the covered garden opens the question and leaves the new draft ready to resume", async () => {
-    const { show } = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), mainAlerts)
+    const { show } = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), mainAlerts, NO_TRANSCRIPT)
     fireEvent.click(await body().findByRole("button", { name: "New Tendy" }))
     const field = await body().findByRole("textbox", { name: "What it is for" })
     fireEvent.input(field, { target: { value: "Review receipts" } })
@@ -2118,7 +2147,7 @@ describe("a question from a Tendy you are not looking at", () => {
   })
 
   test("with the window away it posts to the system, and coming back to several opens Home, where Needs you lists them, a far Tendy's too", async () => {
-    const { world, show } = alerted(HOME_OPENING, mainAlerts)
+    const { world, show } = alerted(HOME_OPENING, mainAlerts, NO_TRANSCRIPT)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     await act(async () => fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: "Settings" })))
     world.focused = false
@@ -2137,7 +2166,7 @@ describe("a question from a Tendy you are not looking at", () => {
   })
 
   test("an ask's notice sits in the frame over the garden, not fixed to the window, and New Tendy still opens its sheet", async () => {
-    const { show } = alerted(HOME_OPENING, mainAlerts)
+    const { show } = alerted(HOME_OPENING, mainAlerts, NO_TRANSCRIPT)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     await show(askFrom(fixture(), EMBER, "ask-ember", "Which branch on devbox?"))
     const notice = notices()[0]!
@@ -2148,7 +2177,7 @@ describe("a question from a Tendy you are not looking at", () => {
   })
 
   test("with the window away, a snoozed garden's questions post nothing, an awake Tendy's still does, and the wake posts nothing either", async () => {
-    const { world, show } = alerted(HOME_OPENING, mainAlerts)
+    const { world, show } = alerted(HOME_OPENING, mainAlerts, NO_TRANSCRIPT)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     world.focused = false
     const asleep = askFrom(snoozedFixture(), EMBER, "ask-ember", "Which branch on devbox?")
@@ -2159,7 +2188,7 @@ describe("a question from a Tendy you are not looking at", () => {
   })
 
   test("at the wake, the one notice that it is back is the only notification: the questions it held while asleep post nothing", async () => {
-    const { world, show } = alerted(HOME_OPENING, mainAlerts)
+    const { world, show } = alerted(HOME_OPENING, mainAlerts, NO_TRANSCRIPT)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     world.focused = false
     await show(snoozedFixture())
@@ -2169,7 +2198,7 @@ describe("a question from a Tendy you are not looking at", () => {
   })
 
   test("a tab in a window of its own raises no corner notice and posts nothing", async () => {
-    const { show } = alerted(openingOf([], { kind: "home" }), () => NO_ALERTS)
+    const { show } = alerted(openingOf([], { kind: "home" }), () => NO_ALERTS, NO_TRANSCRIPT)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     await show(askFrom(fixture(), EMBER, "ask-ember", "Which branch on devbox?"))
     expect(notices()).toHaveLength(0)

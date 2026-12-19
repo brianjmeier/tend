@@ -1,4 +1,4 @@
-import { PAIRING_MINUTES, type CodeEnded, type PhoneDevice, type PhoneLine, type PhoneShown } from "../../protocol/src/phone"
+import { PAIRING_MINUTES, type CodeEnded, type PhoneAsk, type PhoneDevice, type PhoneLine, type PhoneShown } from "../../protocol/src/phone"
 import type { RelayHere } from "../../protocol/src/relay-here"
 import { ageOf } from "./age"
 
@@ -156,5 +156,27 @@ export const phoneView = (reading: PhoneReading, now: number): PhoneView => {
     pairing: pairingView(shown, now),
     ended: pairable(shown.line) && shown.ended !== null ? endedWords(shown.ended) : null,
     devices: shown.devices.map((device) => deviceView(device, now)),
+  }
+}
+
+export type NamedWords = { readonly before: string; readonly name: string; readonly after: string }
+
+export type PhoneAskView = { readonly label: string; readonly title: NamedWords; readonly number: string; readonly line: NamedWords; readonly note: { readonly title: string; readonly body: string } }
+
+export const PAIR_ASKED = "Pair"
+
+export const NOT_THIS_PHONE = "Not this phone"
+
+const groupedNumber = (number: string): string => `${number.slice(0, 3)} ${number.slice(3)}`
+
+export const phoneAskView = (ask: PhoneAsk): PhoneAskView => {
+  const number = groupedNumber(ask.number)
+  const label = `Pair ${ask.name}?`
+  return {
+    label,
+    title: { before: "Pair ", name: ask.name, after: "?" },
+    number,
+    line: { before: "Pair only if ", name: ask.name, after: " shows the same number. It will reach this computer's gardens." },
+    note: { title: label, body: `Pair only if the phone shows ${number}.` },
   }
 }
