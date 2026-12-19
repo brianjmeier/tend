@@ -181,7 +181,7 @@ type HeadAnswer = { readonly repository: { readonly defaultBranchRef: { readonly
 
 const headAnswer = shape<HeadAnswer>({ repository: shape({ defaultBranchRef: absentOr(shape({ name: text }), null), pullRequest: absentOr(rawHead, null) }) })
 
-type PullHead = Pick<PrFacts, "state" | "head" | "headRef" | "baseHead" | "baseRef" | "draft" | "mergeable" | "ci" | "mergeQueue" | "queuePosition">
+type PullHead = Pick<PrFacts, "state" | "head" | "headRef" | "baseHead" | "baseRef" | "draft" | "mergeable" | "fork" | "ci" | "mergeQueue" | "queuePosition">
 
 export const pullHead = async (github: Client, query: Query, number: number): Promise<Read<PullHead | null>> => {
   const variables = { owner: query.owner, name: query.repo, number }
@@ -195,7 +195,7 @@ export const pullHead = async (github: Client, query: Query, number: number): Pr
   if (rollup?.kind === "fault") return rollup
   return { kind: "read", value: {
     state: PULL_STATES[raw.state], head: raw.headRefOid, headRef: raw.headRefName, baseHead: raw.baseRefOid, baseRef: raw.baseRefName,
-    draft: raw.isDraft, mergeable: raw.mergeable, ci: ciOf(rollup?.value ?? null).ci, mergeQueue: raw.isMergeQueueEnabled, queuePosition: raw.mergeQueueEntry?.position ?? null,
+    draft: raw.isDraft, mergeable: raw.mergeable, fork: raw.isCrossRepository, ci: ciOf(rollup?.value ?? null).ci, mergeQueue: raw.isMergeQueueEnabled, queuePosition: raw.mergeQueueEntry?.position ?? null,
   } }
 }
 

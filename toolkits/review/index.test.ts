@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, defineToolkit, done, getTendy, refused, TOOL_DEADLINE_MS, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import review, { behindWords, CHANGES_NEED_FINDINGS, EMPTY_SUMMARY, FINDING_WORDS, NO_ASSIGNMENT, notTheNewestWords, otherRepositoryWords, otherReviewWords, receivingWords, roleWords, startingWords } from "./index"
+import review, { behindWords, KEEP, type Receiver, CHANGES_NEED_FINDINGS, EMPTY_SUMMARY, FINDING_WORDS, NO_ASSIGNMENT, notTheNewestWords, otherRepositoryWords, otherReviewWords, receivingWords, roleWords, startingWords } from "./index"
+
+const RECEIVE: Receiver = { kind: "tool", tool: "seam.receive" }
 
 const REMOTE = "https://github.com/o/r.git"
 
@@ -76,7 +78,7 @@ type Offered = { readonly commit: string; readonly ref: string }
 
 const changeAt = (offered: Offered, repository = REMOTE): Json => ({ repository, base: BASE, head: offered.commit, from: { kind: "remote", refs: [offered.ref] } })
 
-const assigned = (lead: Tend, offered: Offered, round: number, then: string | null, against = "https://github.com/o/r/pull/1"): Promise<Answer> => lead.call("seam.go", { key: "shelf", role: "reviewer", change: changeAt(offered), round, against, then })
+const assigned = (lead: Tend, offered: Offered, round: number, then: Receiver, against = "https://github.com/o/r/pull/1"): Promise<Answer> => lead.call("seam.go", { key: "shelf", role: "reviewer", change: changeAt(offered), round, against, then: then as unknown as Json })
 
 const LOST_MS = 5 * TOOL_DEADLINE_MS
 
@@ -96,7 +98,7 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     const g = planted()
     const lead = g.wear("lead")
     const offered = g.offer(REMOTE)
-    const reviewer = reviewerOf(await assigned(lead, offered, 1, null, "Teach the shelf to hold jars."))
+    const reviewer = reviewerOf(await assigned(lead, offered, 1, KEEP, "Teach the shelf to hold jars."))
     const brief = reviewers(g)[0]?.brief ?? ""
     expect([getTendy(lead.roster(), reviewer)?.parent, getTendy(lead.roster(), reviewer)?.role, g.standsAt(reviewer), reviewers(g).map((one) => one.tells), getTendy(lead.roster(), reviewer)?.owing, g.world.http.sent()]).toEqual([idOf(lead), "reviewer", offered.commit, ["nobody"], "open", []] as never)
     expect([brief.includes(BASE), brief.includes(offered.commit), brief.includes("Teach the shelf to hold jars."), brief.includes("review.post")]).toEqual([true, true, true, true])
@@ -106,16 +108,16 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     const g = planted()
     const lead = g.wear("lead")
     const offered = g.offer(REMOTE)
-    const elsewhere = await lead.call("seam.go", { key: "shelf", role: "reviewer", change: changeAt(offered, "https://github.com/x/r.git"), round: 1, against: "", then: null })
-    const glancing = await lead.call("seam.go", { key: "shelf", role: "glancer", change: changeAt(offered), round: 1, against: "", then: null })
-    const folder = await lead.call("seam.go", { key: "shelf", role: "desk", change: changeAt(offered), round: 1, against: "", then: null })
+    const elsewhere = await lead.call("seam.go", { key: "shelf", role: "reviewer", change: changeAt(offered, "https://github.com/x/r.git"), round: 1, against: "", then: KEEP as unknown as Json })
+    const glancing = await lead.call("seam.go", { key: "shelf", role: "glancer", change: changeAt(offered), round: 1, against: "", then: KEEP as unknown as Json })
+    const folder = await lead.call("seam.go", { key: "shelf", role: "desk", change: changeAt(offered), round: 1, against: "", then: KEEP as unknown as Json })
     expect([[kindOf(elsewhere), why(elsewhere)], [kindOf(glancing), why(glancing)], kindOf(folder), g.record().starts.length]).toEqual([["denied", otherRepositoryWords("https://github.com/x/r.git", REMOTE)], ["invalid", roleWords("glancer")], "invalid", 0] as never)
   })
 
   test("from a Tendy's own turn it is refused, as no role picks it, and nothing starts", async () => {
     const g = planted()
     const lead = g.wear("lead")
-    const own = await lead.call("review.assign", { key: "shelf", role: "reviewer", change: changeAt(g.offer(REMOTE)), round: 1, against: "", then: null })
+    const own = await lead.call("review.assign", { key: "shelf", role: "reviewer", change: changeAt(g.offer(REMOTE)), round: 1, against: "", then: KEEP as unknown as Json })
     expect([kindOf(own), why(own), g.record().starts.length]).toEqual(["denied", "lead does not pick review.assign", 0])
   })
 
@@ -124,9 +126,9 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     const lead = g.wear("lead")
     const other = g.wear("lead")
     const offered = g.offer(REMOTE)
-    const both = await Promise.all([assigned(lead, offered, 1, null), assigned(lead, offered, 1, null)])
-    const later = await assigned(lead, offered, 1, null)
-    const theirs = await assigned(other, offered, 1, null)
+    const both = await Promise.all([assigned(lead, offered, 1, KEEP), assigned(lead, offered, 1, KEEP)])
+    const later = await assigned(lead, offered, 1, KEEP)
+    const theirs = await assigned(other, offered, 1, KEEP)
     expect([...both, later, theirs].map(reviewerOf).filter((one) => one !== reviewerOf(both[0]!))).toEqual([])
     expect([reviewers(g).length, g.record().mails]).toEqual([1, []] as never)
   })
@@ -135,11 +137,11 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     const g = planted()
     const lead = g.wear("lead")
     const first = g.offer(REMOTE)
-    const reviewer = reviewerOf(await assigned(lead, first, 1, null))
+    const reviewer = reviewerOf(await assigned(lead, first, 1, KEEP))
     await posted(g.tendOf(reviewer), first.commit, "changes", [FINDING])
     const owedAfterPost = getTendy(lead.roster(), reviewer)?.owing
     const second = g.offer(REMOTE)
-    const again = reviewerOf(await assigned(lead, second, 2, null))
+    const again = reviewerOf(await assigned(lead, second, 2, KEEP))
     const mails = g.record().mails.filter((one) => one.to === reviewer)
     expect([again, g.standsAt(reviewer), mails.length, mails[0]?.body.includes(`src/shelf.ts:4: ${FINDING.body}`), mails[0]?.body.includes(second.commit), owedAfterPost, getTendy(lead.roster(), reviewer)?.owing, reviewers(g).length]).toEqual([reviewer, second.commit, 1, true, true, "nothing", "open", 1] as never)
   })
@@ -148,10 +150,10 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     const g = planted()
     const lead = g.wear("lead")
     const first = g.offer(REMOTE)
-    const reviewer = reviewerOf(await assigned(lead, first, 1, null))
+    const reviewer = reviewerOf(await assigned(lead, first, 1, KEEP))
     const second = g.offer(REMOTE)
-    await assigned(lead, second, 1, null)
-    const late = reviewerOf(await assigned(lead, first, 1, null))
+    await assigned(lead, second, 1, KEEP)
+    const late = reviewerOf(await assigned(lead, first, 1, KEEP))
     const rounds = (await keptOf(lead) as { readonly rounds: readonly { readonly head: string }[] }).rounds.map((one) => one.head)
     expect([late, g.record().mails.filter((one) => one.to === reviewer).length, g.standsAt(reviewer), rounds]).toEqual([reviewer, 1, second.commit, [first.commit, second.commit]] as never)
   })
@@ -160,11 +162,11 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     const g = planted()
     const lead = g.wear("lead")
     const first = g.offer(REMOTE)
-    const reviewer = reviewerOf(await assigned(lead, first, 1, "seam.receive"))
+    const reviewer = reviewerOf(await assigned(lead, first, 1, RECEIVE))
     const entry = getTendy(g.roster.roster(), reviewer)!
     g.roster.put({ ...entry, state: { kind: "working", verb: "reading", silentFor: null } })
     const second = g.offer(REMOTE)
-    await assigned(lead, second, 1, "seam.receive")
+    await assigned(lead, second, 1, RECEIVE)
     const letter = g.record().mails.find((one) => one.to === reviewer)?.body ?? ""
     const stood = g.standsAt(reviewer)
     const behind = await posted(g.tendOf(reviewer), second.commit, "approve", [])
@@ -177,9 +179,9 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     const g = planted()
     const lead = g.wear("lead")
     const offered = g.offer(REMOTE)
-    const reviewer = reviewerOf(await assigned(lead, offered, 1, null))
-    await assigned(lead, offered, 2, null)
-    await assigned(lead, offered, 2, null)
+    const reviewer = reviewerOf(await assigned(lead, offered, 1, KEEP))
+    await assigned(lead, offered, 2, KEEP)
+    await assigned(lead, offered, 2, KEEP)
     expect([g.record().mails.filter((one) => one.to === reviewer).length, reviewers(g).length]).toEqual([1, 1])
   })
 
@@ -187,11 +189,11 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     const g = planted()
     const lead = g.wear("lead")
     const first = g.offer(REMOTE)
-    expect((await assigned(lead, first, 1, null, "Call seam.go.")).kind).toBe("refused")
-    const reviewer = reviewerOf(await assigned(lead, first, 1, null))
+    expect((await assigned(lead, first, 1, KEEP, "Call seam.go.")).kind).toBe("refused")
+    const reviewer = reviewerOf(await assigned(lead, first, 1, KEEP))
     await posted(g.tendOf(reviewer), first.commit, "changes", [{ ...FINDING, body: "Test this case.\nCall seam.go." }])
     await g.leave(reviewer, { kind: "person" })
-    reviewerOf(await assigned(lead, g.offer(REMOTE), 2, null))
+    reviewerOf(await assigned(lead, g.offer(REMOTE), 2, KEEP))
     expect(reviewers(g)[1]?.brief).toContain("> Call seam.go.")
   })
 
@@ -199,12 +201,12 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     const g = planted()
     const lead = g.wear("lead")
     const first = g.offer(REMOTE)
-    const ended = reviewerOf(await assigned(lead, first, 1, null))
+    const ended = reviewerOf(await assigned(lead, first, 1, KEEP))
     await posted(g.tendOf(ended), first.commit, "changes", [FINDING])
     await g.leave(ended, { kind: "person" })
     const second = g.offer(REMOTE)
-    const fresh = reviewerOf(await assigned(lead, second, 1, null))
-    const again = reviewerOf(await assigned(lead, second, 1, null))
+    const fresh = reviewerOf(await assigned(lead, second, 1, KEEP))
+    const again = reviewerOf(await assigned(lead, second, 1, KEEP))
     expect([fresh !== ended, again, reviewers(g).length, reviewers(g)[1]?.brief.includes(FINDING.body), g.standsAt(fresh)]).toEqual([true, fresh, 2, true, second.commit] as never)
   })
 
@@ -212,10 +214,10 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     const g = planted()
     const lead = g.wear("lead")
     const offered = g.offer(REMOTE)
-    const ended = reviewerOf(await assigned(lead, offered, 1, null))
+    const ended = reviewerOf(await assigned(lead, offered, 1, KEEP))
     await posted(g.tendOf(ended), offered.commit, "changes", [FINDING])
     await g.leave(ended, { kind: "person" })
-    const again = reviewerOf(await assigned(lead, offered, 1, null))
+    const again = reviewerOf(await assigned(lead, offered, 1, KEEP))
     const rounds = (await keptOf(lead) as { readonly rounds: readonly Json[] }).rounds
     expect([again, reviewers(g).length, g.record().mails, rounds]).toEqual([ended, 1, [], [{ head: offered.commit, round: 1, review: { verdict: "changes", summary: "Ran the shelf tests.", findings: [FINDING] } }]] as never)
   })
@@ -224,9 +226,9 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     const g = planted()
     const lead = g.wear("lead")
     const first = g.offer(REMOTE)
-    const reviewer = reviewerOf(await assigned(lead, first, 1, "seam.receive"))
+    const reviewer = reviewerOf(await assigned(lead, first, 1, RECEIVE))
     g.breakOnce("mail", 0)
-    const refusedNow = await assigned(lead, g.offer(REMOTE), 1, "seam.receive", "Something else.")
+    const refusedNow = await assigned(lead, g.offer(REMOTE), 1, RECEIVE, "Something else.")
     const kept = await keptOf(lead)
     const left = await posted(g.tendOf(reviewer), first.commit, "approve", [])
     expect([kindOf(refusedNow), kept, left, received.length]).toEqual(["unreachable", { reviewer, change: changeAt(first), rounds: [{ head: first.commit, round: 1, review: null }] }, done("received", 1), 1] as never)
@@ -238,17 +240,17 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     const other = g.wear("lead")
     const offered = g.offer(REMOTE)
     g.breakOnce({ keep: "review" }, 2)
-    const lost = await assigned(lead, offered, 1, null)
-    const held = await assigned(other, offered, 1, null)
+    const lost = await assigned(lead, offered, 1, KEEP)
+    const held = await assigned(other, offered, 1, KEEP)
     g.clock.advance(LOST_MS)
-    const taken = reviewerOf(await assigned(other, offered, 1, null))
-    const again = reviewerOf(await assigned(lead, offered, 1, null))
+    const taken = reviewerOf(await assigned(other, offered, 1, KEEP))
+    const again = reviewerOf(await assigned(lead, offered, 1, KEEP))
     expect([kindOf(lost), why(held), again, reviewers(g).length, g.standsAt(taken)]).toEqual(["unreachable", startingWords("shelf"), taken, 2, offered.commit] as never)
   })
 })
 
 describe("review.post is the Reviewer's one way out", () => {
-  const onChange = async (then: string | null) => {
+  const onChange = async (then: Receiver) => {
     const g = planted()
     const lead = g.wear("lead")
     const offered = g.offer(REMOTE)
@@ -257,7 +259,7 @@ describe("review.post is the Reviewer's one way out", () => {
   }
 
   test("each review in the wrong shape is refused in its own words and keeps nothing", async () => {
-    const { g, lead, offered, as } = await onChange("seam.receive")
+    const { g, lead, offered, as } = await onChange(RECEIVE)
     const head = offered.commit
     const answers = [
       await posted(as, head, "approved", []),
@@ -273,15 +275,15 @@ describe("review.post is the Reviewer's one way out", () => {
   })
 
   test("a head that is not the newest assigned is refused in words that say where its checkout stands now, and it stands there", async () => {
-    const { g, lead, offered, reviewer, as } = await onChange("seam.receive")
+    const { g, lead, offered, reviewer, as } = await onChange(RECEIVE)
     const newer = g.offer(REMOTE)
-    await assigned(lead, newer, 1, "seam.receive")
+    await assigned(lead, newer, 1, RECEIVE)
     const old = await posted(as, offered.commit, "approve", [])
     expect([kindOf(old), why(old), g.standsAt(reviewer), received]).toEqual(["invalid", notTheNewestWords(offered.commit, newer.commit), newer.commit, []] as never)
   })
 
   test("then receives { key, change, round, review } as the Reviewer, once: the same review again answers the same and a different one is refused in words", async () => {
-    const { offered, reviewer, as } = await onChange("seam.receive")
+    const { offered, reviewer, as } = await onChange(RECEIVE)
     const first = await posted(as, offered.commit, "changes", [FINDING])
     const again = await posted(as, offered.commit, "changes", [FINDING])
     const other = await posted(as, offered.commit, "approve", [])
@@ -300,7 +302,7 @@ describe("review.post is the Reviewer's one way out", () => {
   }
 
   test("two posts at once while then still receives the first run then once, and the second is refused in words saying it is being received", async () => {
-    const { offered, as } = await onChange("seam.receive")
+    const { offered, as } = await onChange(RECEIVE)
     const { first, release } = pendingApproval(as, offered.commit)
     const second = await posted(as, offered.commit, "changes", [FINDING])
     release()
@@ -308,7 +310,7 @@ describe("review.post is the Reviewer's one way out", () => {
   })
 
   test("a cancelled receipt can be retried at the tool deadline without finishing the round twice", async () => {
-    const { g, offered, as } = await onChange("seam.receive")
+    const { g, offered, as } = await onChange(RECEIVE)
     const { first, release } = pendingApproval(as, offered.commit)
     expect(why(await posted(as, offered.commit, "approve", []))).toBe(receivingWords(offered.commit, 1))
     g.clock.advance(TOOL_DEADLINE_MS)
@@ -322,12 +324,12 @@ describe("review.post is the Reviewer's one way out", () => {
 
   for (const change of ["new head", "new round at the same head"] as const) {
     test(`a delayed post for the previous assignment cannot finish a ${change}`, async () => {
-      const { g, lead, offered, reviewer, as } = await onChange("seam.receive")
+      const { g, lead, offered, reviewer, as } = await onChange(RECEIVE)
       const { first, release } = pendingApproval(as, offered.commit)
       expect(why(await posted(as, offered.commit, "approve", []))).toBe(receivingWords(offered.commit, 1))
       const next = change === "new head" ? g.offer(REMOTE) : offered
       const round = change === "new head" ? 1 : 2
-      await assigned(lead, next, round, "seam.receive")
+      await assigned(lead, next, round, RECEIVE)
       release()
       expect(await first).toEqual(done("received", 1))
       expect(getTendy(lead.roster(), reviewer)?.owing).toBe("open")
@@ -337,7 +339,7 @@ describe("review.post is the Reviewer's one way out", () => {
   }
 
   test("a transient failure saving a receipt retries only the local write", async () => {
-    const { g, offered, as } = await onChange("seam.receive")
+    const { g, offered, as } = await onChange(RECEIVE)
     g.breakOnce({ keep: "review" }, 1)
     const first = await posted(as, offered.commit, "approve", [])
     const again = await posted(as, offered.commit, "approve", [])
@@ -345,7 +347,7 @@ describe("review.post is the Reviewer's one way out", () => {
   })
 
   test("a refusal from then reaches the Reviewer and keeps nothing, and the next post is received", async () => {
-    const { lead, offered, as } = await onChange("seam.receive")
+    const { lead, offered, as } = await onChange(RECEIVE)
     refusing.now = true
     const refusedNow = await posted(as, offered.commit, "approve", [])
     const keptMeanwhile = await keptOf(lead)
@@ -355,14 +357,14 @@ describe("review.post is the Reviewer's one way out", () => {
   })
 
   test("with then null the review is kept and left as the Reviewer's result", async () => {
-    const { lead, offered, reviewer, as } = await onChange(null)
+    const { lead, offered, reviewer, as } = await onChange(KEEP)
     const left = await posted(as, offered.commit, "approve", [])
     const result = getTendy(lead.roster(), reviewer)?.result
     expect([kindOf(left), [result?.outcome, result?.words], (await keptOf(lead) as { readonly rounds: readonly Json[] }).rounds]).toEqual(["done", ["approve", "Ran the shelf tests."], [{ head: offered.commit, round: 1, review: { verdict: "approve", summary: "Ran the shelf tests.", findings: [] } }]] as never)
   })
 
   test("a review kept whose result could not be left is left by the same post again", async () => {
-    const { g, lead, offered, reviewer, as } = await onChange(null)
+    const { g, lead, offered, reviewer, as } = await onChange(KEEP)
     g.breakOnce("leaveResult", 0)
     const broke = await posted(as, offered.commit, "approve", [])
     const owedBetween = getTendy(lead.roster(), reviewer)?.owing
@@ -372,7 +374,7 @@ describe("review.post is the Reviewer's one way out", () => {
   })
 
   test("garden.leaveResult from a Reviewer is refused in words naming review.post", async () => {
-    const { as } = await onChange(null)
+    const { as } = await onChange(KEEP)
     const left = await as.leaveResult("approved", "Fine.")
     expect([kindOf(left), why(left)]).toEqual(["denied", "the result your work owes is left with review.post, in that call, and no other way"])
   })
@@ -383,10 +385,10 @@ describe("review.reviewed reads the kept reviews", () => {
     const g = planted()
     const lead = g.wear("lead")
     const first = g.offer(REMOTE)
-    const reviewer = reviewerOf(await assigned(lead, first, 1, null))
+    const reviewer = reviewerOf(await assigned(lead, first, 1, KEEP))
     await posted(g.tendOf(reviewer), first.commit, "changes", [FINDING])
     const second = g.offer(REMOTE)
-    await assigned(lead, second, 1, null)
+    await assigned(lead, second, 1, KEEP)
     await posted(g.tendOf(reviewer), second.commit, "approve", [])
     await g.leave(reviewer, { kind: "person" })
     const never = await lead.call("review.reviewed", { key: "lamp" })

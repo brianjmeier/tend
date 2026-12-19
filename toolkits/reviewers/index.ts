@@ -367,7 +367,7 @@ const uncarriedOf = (tend: Tend): readonly Uncarried[] => {
 const assignReviewer = async (tend: Tend, more: string, record: Pull, reviewer: string | null, assigned: number, expectedHead: string): Promise<Answer> => {
   const uncarried = reviewer === null ? uncarriedOf(tend) : []
   if (uncarried.length > 0) return refused("invalid", uncarriedHereWords(uncarried))
-  return tend.call("pr.assignReview", { ...refOf(record), role: REVIEWER_ROLE, round: assigned, reviewer, more, expectedHead, then: THEN })
+  return tend.call("pr.assignReview", { ...refOf(record), role: REVIEWER_ROLE, round: assigned, reviewer, more, expectedHead, then: { kind: "tool", tool: THEN } })
 }
 
 type UnitRound = { readonly round: number; readonly review: Json }
