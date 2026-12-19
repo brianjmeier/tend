@@ -275,7 +275,7 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
     const left = await postAt(as!, commit, verdict, verdict === "changes" ? [FINDING] : [])
     const letters = g.record().mails.filter((one) => one.to === idOf(tender)).map((one) => one.body)
     const handed = letters.filter((one) => one.includes("src/kettle.ts:4: It boils dry.") && one.includes("not on the pull request"))
-    expect([left.kind === "done" ? left.done["why"] : refusal(left), posts(g).length, handed.length]).toEqual([HANDED_TO_TENDER, 0, verdict === "changes" ? 1 : 0] as never)
+    expect([left.kind === "done" ? left.done["why"] : refusal(left), posts(g).length, handed.length]).toEqual([HANDED_TO_TENDER, 0, verdict === "changes" ? 1 : 0])
   })
 
   test("it assigns the change under the pull request's link to one Reviewer under the caller, its checkout at the head, against the link and nothing the author wrote", async () => {
@@ -334,7 +334,7 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
     answer(g.world.http, at(commit))
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
     const approved = await postAt(as!, commit, "approve", [])
-    expect([refusal(redirected), g.record().mails.filter((one) => one.to === id), approved.kind === "done" ? approved.done["reviewed"] : refusal(approved), sentOf(g).map((one) => one[0])]).toEqual([`invalid: ${otherThenWords(id!, { kind: "post" })}`, [], "approve", ["APPROVE"]] as never)
+    expect([refusal(redirected), g.record().mails.filter((one) => one.to === id), approved.kind === "done" ? approved.done["reviewed"] : refusal(approved), sentOf(g).map((one) => one[0])]).toEqual([`invalid: ${otherThenWords(id!, { kind: "post" })}`, [], "approve", ["APPROVE"]])
   })
 
   test("its answer names the key its reviews are kept under, and an assignment that answers an ended Reviewer is neither kept nor indexed", async () => {

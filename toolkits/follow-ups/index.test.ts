@@ -209,7 +209,7 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
   test("two tickets written from one approval are filed once each, under ids made from the workspace and key, in the team of the pull request's ticket, with one marked reply on the pull request and one note on its ticket", async () => {
     const { look, written, files, commented, replied, named, replies, shownBoard } = await planted(factsOf({}))
     await look()
-    expect(doneOf((await written(TWO_TICKETS)).kept)).toEqual({ answered: [{ kind: "kept", item: `${LINK} approval:R1` }], waiting: 0 } as never)
+    expect(doneOf((await written(TWO_TICKETS)).kept)).toEqual({ answered: [{ kind: "kept", item: `${LINK} approval:R1` }], waiting: 0 })
     files("GAR-50", "GAR-51")
     replied()
     commented()
@@ -316,7 +316,7 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
     await look()
     const gone = doneOf(await reader.call("reading.answer", { answers: [{ item, answer: { tickets: [...TWO_TICKETS] } }] }))
     const next = doneOf(await reader.call("reading.waiting", {}))
-    expect([gone, next.items, named("TicketFile")]).toEqual([{ answered: [{ kind: "gone", item, why: `${item} no longer waits for its tickets, so nothing was kept: read what waits with reading.waiting` }], waiting: 0 }, [], []] as never)
+    expect([gone, next.items, named("TicketFile")]).toEqual([{ answered: [{ kind: "gone", item, why: `${item} no longer waits for its tickets, so nothing was kept: read what waits with reading.waiting` }], waiting: 0 }, [], []])
   })
 
   test("a pull request that names no ticket files nothing and shows why on the board, and once it names one, the next look files under it", async () => {
@@ -487,7 +487,7 @@ describe("the life of a follow-up", () => {
     replied()
     commented()
     await look()
-    expect([shown.items.map((one) => one.item), named("TicketFile").length, await shownBoard()]).toEqual([[`${LINK} comment:C2`], 3, [["Asked", "kim's comment 1", "GAR-60"]]] as never)
+    expect([shown.items.map((one) => one.item), named("TicketFile").length, await shownBoard()]).toEqual([[`${LINK} comment:C2`], 3, [["Asked", "kim's comment 1", "GAR-60"]]])
   })
 
   test("one with no ticket on a closed pull request is forgotten, and is not written again", async () => {

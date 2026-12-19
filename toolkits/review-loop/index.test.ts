@@ -250,7 +250,7 @@ const nextRound = async (loop: ReturnType<typeof loopGarden>, builder: TendyId, 
   await loop.look()
 }
 
-const approvedThenPushed = async (loop: ReturnType<typeof loopGarden>, builder: TendyId, reviewer: TendyId): Promise<string> => {
+const approvedThenPushed = async (loop: ReturnType<typeof loopGarden>, builder: TendyId, reviewer: TendyId) => {
   await loop.post(reviewer, builder, "approve")
   loop.shows(builder)
   await loop.look()
@@ -671,7 +671,11 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     Array.from({ length: 3 }).forEach(() => shows(built, { ci: "SUCCESS" }))
     answer(g.world.http, graphqlOk({ done: { pullRequest: { isDraft: false } } }))
     await look()
-    expect([entry(built)?.role, reviewers(), unreviewed, posted, readies()]).toEqual(["fixer", [reviewer], [pushed, 0], ["done", 0], 1] as never)
+    expect(String(entry(built)?.role)).toBe("fixer")
+    expect(reviewers()).toEqual([reviewer])
+    expect(unreviewed).toEqual([pushed, 0])
+    expect(posted).toEqual(["done", 0])
+    expect(readies()).toBe(1)
   })
 
   test("a head pushed after approval that its Reviewer asks changes of hands the findings to the Fixer, not the pull request: it gets no letter to hand in with build.handIn, its build round stays, and it stays a draft", async () => {
@@ -685,7 +689,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     await look()
     const handInLetters = g.record().mails.filter((one) => one.to === built && one.body.includes("build.handIn"))
     const findings = mailedTo(loop, built).filter((one) => one.includes("src/shelf.ts:4: It drops the lid.") && one.includes("not on the pull request"))
-    expect([entry(built)?.role, posted, handInLetters, findings.length, await reviewedRound(built), readies()]).toEqual(["fixer", ["done", 0], [], 1, 1, 0] as never)
+    expect([entry(built)?.role, posted, handInLetters, findings.length, await reviewedRound(built), readies()]).toEqual(["fixer", ["done", 0], [], 1, 1, 0])
     g.roster.put({ ...entry(built)!, owing: "nothing", state: { kind: "idle" } })
     expect(loop.stepOf(await loop.flow(), "shelf")).toBe("stalled")
   })
@@ -705,7 +709,12 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     Array.from({ length: 3 }).forEach(() => shows(built, { ci: "SUCCESS" }))
     answer(g.world.http, graphqlOk({ done: { pullRequest: { isDraft: false } } }))
     await look()
-    expect([atPush, posted, asked("rounds-used-up").length, toHead(), reviewers(), readies()]).toEqual([pushed, ["done", 0], 0, [], [reviewer], 1] as never)
+    expect(atPush).toBe(pushed)
+    expect(posted).toEqual(["done", 0])
+    expect(asked("rounds-used-up")).toHaveLength(0)
+    expect(toHead()).toEqual([])
+    expect(reviewers()).toEqual([reviewer])
+    expect(readies()).toBe(1)
   })
 
   test("a look that cannot send the findings, nor then write its record, sends them at the next look: the Builder is never left without them", async () => {

@@ -110,10 +110,10 @@ describe("a verdict on a finding, kept on its pull request's record", () => {
     const writes = { count: 0 }
     const counted = { store: { ...held.store, update: (...args: Parameters<Store["update"]>) => { writes.count += 1; return held.store.update(...args) } } }
     const kept = await keepVerdicts(counted, ONE, [reading({}), reading({ finding: "comment:C1", verdict: "maybe" }), reading({ finding: "comment:C2", verdict: "nothing", why: "it thanks the author" })])
-    expect([kept.map((one) => one.kind), writes.count, (await verdictsOf(held)) as never]).toEqual([
+    expect([kept.map((one) => one.kind), writes.count, (await verdictsOf(held))]).toEqual([
       ["done", "refused", "done"],
       1,
       [expect.objectContaining({ finding: "thread:T1", verdict: "needs-change" }), expect.objectContaining({ finding: "comment:C2", verdict: "nothing" })],
-    ] as never)
+    ])
   })
 })
