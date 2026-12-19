@@ -283,11 +283,19 @@ export const rowsOf = async (daemon: Daemon, tendy: TendyId): Promise<readonly T
 export type DataLines = { readonly next: () => Promise<string>; readonly close: () => Promise<void> }
 export const dataLines = async (daemon: Daemon): Promise<DataLines> => {
   const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
-  const reader = response.body!.getReader()
+  if (!response.ok || !response.body) throw new Error(`the daemon data stream returned ${response.status}`)
+  return dataLinesOf(response.body)
+}
+export const dataLinesOf = (body: ReadableStream<Uint8Array>): DataLines => {
+  const reader = body.getReader()
   const decoder = new TextDecoder()
   let text = ""
   const next = async (): Promise<string> => {
-    while (!text.includes("\n")) text += decoder.decode((await reader.read()).value, { stream: true })
+    while (!text.includes("\n")) {
+      const chunk = await reader.read()
+      if (chunk.done) throw new Error("the daemon data stream ended before the next complete line")
+      text += decoder.decode(chunk.value, { stream: true })
+    }
     const line = text.slice(0, text.indexOf("\n"))
     text = text.slice(text.indexOf("\n") + 1)
     return line
@@ -296,9 +304,11 @@ export const dataLines = async (daemon: Daemon): Promise<DataLines> => {
 }
 export const firstData = async (daemon: Daemon): Promise<{ readonly sequence: number; readonly data: Data }> => {
   const stream = await dataLines(daemon)
-  const line = await stream.next()
-  await stream.close()
-  return JSON.parse(line)
+  try {
+    return JSON.parse(await stream.next())
+  } finally {
+    await stream.close()
+  }
 }
 export const framed = (read: (line: string) => Line, line: string): { readonly sequence: number; readonly data: Data } => {
   const got = read(line)
