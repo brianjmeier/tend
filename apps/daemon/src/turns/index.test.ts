@@ -1605,6 +1605,7 @@ describe("steering one queued message", () => {
     await settle()
     expect(await conversation.steer(SayId.spelled("say-go"))).toEqual({ kind: "steered" })
     await settle()
+    for (const queue of queuesIn(seen)) expect(queue.filter((message) => message.id === "say-go").length).toBeLessThanOrEqual(1)
     const whileUnread = queuesIn(seen).at(-1)
     const rowsWhileUnread = (await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)
     b.freeCalls()

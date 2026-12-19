@@ -795,6 +795,8 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   const sendInto = async (delivery: Delivery, mode: Mode): Promise<Taken> => {
     const answer = await given(delivery.words, delivery.files, delivery.pointed, mode)
     if (answer.kind !== "taken") return answer
+    const queuedAt = queue.indexOf(delivery)
+    if (queuedAt !== -1) queue.splice(queuedAt, 1)
     if (mode === "prompt") items.prompted()
     if (mode === "prompt") givenBack = []
     took(delivery, mode)
@@ -852,7 +854,6 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       if (mode === null) return false
       const answer = await sendInto(next, mode)
       if (answer.kind !== "taken") return false
-      queue = queue.filter((one) => one !== next)
     }
     return true
   }
@@ -1241,7 +1242,6 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     try {
       const answer = await sendInto(delivery, "steer")
       if (answer.kind !== "taken") return refusedBy(answer)
-      queue = queue.filter((one) => one !== delivery)
       return STEERED
     } finally {
       steering = null
