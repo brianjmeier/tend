@@ -103,6 +103,11 @@ describe("a source's key", () => {
 })
 
 describe("editing a template", () => {
+  test("missing templates and regions are refused rather than crashing the caller", () => {
+    expect(parseTemplate(null, CATALOGUE, "board").kind).toBe("refused")
+    expect(addRegion(HOME_TEMPLATE, null, CATALOGUE).kind).toBe("refused")
+  })
+
   test("adding a region returns a new template holding it, and leaves the old one as it was", () => {
     const added = taken(addRegion(HOME_TEMPLATE, sidebar, CATALOGUE))
     expect(added.regions.map((region) => region.id)).toEqual([...HOME_TEMPLATE.regions.map((region) => region.id), "sidebar"])
@@ -110,7 +115,7 @@ describe("editing a template", () => {
   })
 
   test("adding a region the catalogue does not know, or one already there, is refused", () => {
-    expect(addRegion(HOME_TEMPLATE, { ...sidebar, component: "sidebar" } as unknown as Region, CATALOGUE).kind).toBe("refused")
+    expect(addRegion(HOME_TEMPLATE, { ...sidebar, component: "sidebar" }, CATALOGUE).kind).toBe("refused")
     expect(addRegion(HOME_TEMPLATE, { ...sidebar, id: "tendy" }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Two regions are called "tendy".'] })
   })
 
@@ -253,7 +258,7 @@ describe("a source that takes no parameters", () => {
 })
 
 describe("a whole template parsed at once", () => {
-  const whole = (input: Built) => parseTemplate(input as unknown as Template, CATALOGUE, "board")
+  const whole = (input: Built) => parseTemplate(input, CATALOGUE, "board")
   const spot = (id: string): Region => ({ ...sidebar, id })
 
   test("takes what adding its regions one at a time takes, and answers the same template", () => {
@@ -318,7 +323,7 @@ describe("a region that shows a component a toolkit declared", () => {
 
   test("its title is held as any region's", () => {
     const off = { ...shows("pulls", "pr.small"), title: 5 }
-    expect(parseTemplate(lone(off) as unknown as Template, DECLARED, "board")).toEqual({
+    expect(parseTemplate(lone(off), DECLARED, "board")).toEqual({
       kind: "refused",
       reasons: ['Region "pulls": its title is written as words or null, not 5.'],
     })
@@ -457,8 +462,8 @@ describe("the parameters a component takes", () => {
       'Region "open": pr.pulls is given "{which}" for which, and only a component passes a parameter on: give it the value itself.',
     ]
     expect(onBoard.map((board) => refusalsIn(board, TAKING))).toEqual(words.map((one) => [one]))
-    expect(onBoard.map((board) => parseTemplate(board as unknown as Template, TAKING, "board"))).toEqual(words.map((one) => ({ kind: "refused", reasons: [one] })))
-    expect(onBoard.map((board) => parseTemplate(board as unknown as Template, TAKING, "component").kind)).toEqual(["template", "template"])
+    expect(onBoard.map((board) => parseTemplate(board, TAKING, "board"))).toEqual(words.map((one) => ({ kind: "refused", reasons: [one] })))
+    expect(onBoard.map((board) => parseTemplate(board, TAKING, "component").kind)).toEqual(["template", "template"])
   })
 
   test("a component is given 8 parameters and no more, each name and value 256 characters at most, from the same bounds a source's take", () => {

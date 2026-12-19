@@ -416,15 +416,17 @@ const missingRegion = (template: Template, id: string): Refused => ({
   reasons: [`There is no region "${id}". ${layoutWords(template.regions)}`],
 })
 
-const twiceIn = (template: Template, region: Region): string[] => (template.regions.some((each) => each.id === region.id) ? [`Two regions are called "${region.id}".`] : [])
+const twiceIn = (template: Template, id: unknown): string[] => (template.regions.some((each) => each.id === id) ? [`Two regions are called "${id}".`] : [])
 
-export const addRegion = (template: Template, region: Region, catalogue: Catalogue): Parsed => {
+export const addRegion = (template: Template, region: unknown, catalogue: Catalogue): Parsed => {
   const index = template.regions.length
   const crowded = regionsReason(index + 1)
   if (crowded !== null) return { kind: "refused", reasons: [crowded] }
-  const reasons = [...regionReasons(region, index, catalogue, "board"), ...twiceIn(template, region)]
+  const faults = regionReasons(region, index, catalogue, "board")
+  if (!isRecord(region)) return { kind: "refused", reasons: faults }
+  const reasons = [...faults, ...twiceIn(template, region.id)]
   if (reasons.length > 0) return { kind: "refused", reasons }
-  const added = regionOf(region as unknown as Record<string, unknown>, catalogue)
+  const added = regionOf(region, catalogue)
   const regions = [...template.regions, added]
   const count = expandedBoard(regions, catalogue.components).count
   if (count > REGIONS_PER_BOARD) return { kind: "refused", reasons: [`A board draws at most ${REGIONS_PER_BOARD} regions, counting those inside the components it shows, not ${count}. Remove one first.`] }
@@ -436,8 +438,8 @@ const twiceNamed = (regions: readonly Region[]): string[] => {
   return [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))].map((id) => `Two regions are called "${id}".`)
 }
 
-export const parseTemplate = (template: Template, catalogue: Catalogue, of: TemplateOf): Parsed => {
-  const input = template as unknown as Record<string, unknown>
+export const parseTemplate = (input: unknown, catalogue: Catalogue, of: TemplateOf): Parsed => {
+  if (!isRecord(input)) return { kind: "refused", reasons: ["A template must be a record."] }
   const regions: readonly unknown[] = Array.isArray(input.regions) ? input.regions : []
   const reasons = kept([
     ...strangers(input, TEMPLATE_KEYS, (key) => `The template has "${key}", which it does not take. It takes: ${TEMPLATE_KEYS.join(", ")}.`),
@@ -446,11 +448,11 @@ export const parseTemplate = (template: Template, catalogue: Catalogue, of: Temp
     regionsReason(regions.length),
     ...regions.flatMap((region, index) => regionReasons(region, index, catalogue, of)),
   ])
-  if (reasons.length > 0) return { kind: "refused", reasons }
+  if (reasons.length > 0 || typeof input.id !== "string") return { kind: "refused", reasons }
   const read = regions.map((region) => regionOf(region as Record<string, unknown>, catalogue))
   const twice = twiceNamed(read)
   if (twice.length > 0) return { kind: "refused", reasons: twice }
-  return { kind: "template", template: { id: template.id, regions: read } }
+  return { kind: "template", template: { id: input.id, regions: read } }
 }
 
 const removeRegion = (template: Template, id: string): Parsed => {
@@ -473,7 +475,7 @@ const editedAs = (outcome: Parsed, edit: (template: Template) => BoardEdit): Edi
 
 const editOf = (template: Template, kind: EditKind, input: Record<string, unknown>, catalogue: Catalogue): Edited => {
   if (kind === "add") {
-    const outcome = addRegion(template, input.region as Region, catalogue)
+    const outcome = addRegion(template, input.region, catalogue)
     return editedAs(outcome, (after) => ({ kind, region: after.regions.at(-1)! }))
   }
   if (typeof input.region !== "string" || input.region === "") return refusedFor([`The ${kind} edit must name a region.`])
