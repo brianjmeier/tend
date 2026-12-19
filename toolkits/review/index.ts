@@ -1,4 +1,4 @@
-import { actsFor, atRest, decodeWith, defineToolkit, done, getTendy, json, list, nullable, parseCommitId, parseRefName, real, quoted, refused, resultRefusal, struct, text, TOOL_DEADLINE_MS, union, valueOf, whole, words, type Answer, type CommitId, type Json, type ReadingAt, type RefName, type Tend, type TendyId } from "tend"
+import { actsFor, atRest, decodeWith, defineToolkit, done, getTendy, isRecord, json, list, nullable, parseCommitId, parseRefName, real, quoted, refused, resultRefusal, struct, text, TOOL_DEADLINE_MS, union, valueOf, whole, words, type Answer, type CommitId, type Json, type ReadingAt, type RefName, type Tend, type TendyId } from "tend"
 
 export type Finding = { readonly path: string; readonly line: number; readonly body: string }
 
@@ -9,6 +9,14 @@ export type Review = { readonly verdict: Verdict; readonly summary: string; read
 export type From = { readonly kind: "remote"; readonly refs: readonly string[] } | { readonly kind: "clone" }
 
 export type Change = { readonly repository: string; readonly base: string; readonly head: string; readonly from: From }
+
+export type Receiver = { readonly kind: "keep" } | { readonly kind: "tool"; readonly tool: string }
+
+export const KEEP: Receiver = { kind: "keep" }
+
+export const receiverCodec = union<Receiver>({ keep: {}, tool: { tool: text } })
+
+export const RECEIVER_SHAPE = '{ kind: "keep" } to only keep each review, or { kind: "tool", tool } for the tool that receives it as { key, change, round, review }'
 
 type Round = { readonly head: string; readonly round: number; readonly review: Review | null; readonly answered: Json }
 
@@ -21,7 +29,7 @@ type Kept = {
   readonly role: string
   readonly change: Change
   readonly against: string
-  readonly then: string | null
+  readonly then: Receiver
   readonly reviewer: string | null
   readonly starts: number
   readonly starting: Starting | null
@@ -50,7 +58,7 @@ const keptCodec = struct<Kept>({
   role: text,
   change: changeCodec,
   against: text,
-  then: nullable(text),
+  then: receiverCodec,
   reviewer: nullable(text),
   starts: whole,
   starting: nullable(struct<Starting>({ by: text, at: whole })),
@@ -66,8 +74,13 @@ const assignedKey = (key: string): string => `${ASSIGNED}${key}`
 
 const reviewerKey = (tendy: TendyId): string => `${REVIEWER}${tendy}`
 
+const receiverSince = (raw: Json | null): unknown => {
+  if (!isRecord(raw) || (raw.then !== null && typeof raw.then !== "string")) return raw
+  return { ...raw, then: raw.then === null ? KEEP : { kind: "tool", tool: raw.then } }
+}
+
 const keptIn = (raw: Json | null): Kept | null => {
-  const read = decodeWith(keptCodec, raw)
+  const read = decodeWith(keptCodec, receiverSince(raw))
   return read.kind === "decoded" ? read.value : null
 }
 
@@ -162,7 +175,7 @@ type Claimed =
   | { readonly kind: "start"; readonly kept: Kept; readonly earlier: readonly Finding[] }
   | { readonly kind: "starting" }
 
-type Asked = { readonly key: string; readonly role: string; readonly change: Change; readonly round: number; readonly against: string; readonly then: string | null }
+type Asked = { readonly key: string; readonly role: string; readonly change: Change; readonly round: number; readonly against: string; readonly then: Receiver }
 
 const fresh = (asked: Asked): Kept => ({ key: asked.key, role: asked.role, change: asked.change, against: asked.against, then: asked.then, reviewer: null, starts: 0, starting: null, receiving: null, rounds: [] })
 
@@ -257,8 +270,8 @@ const assign = async (tend: Tend, input: { readonly key: string; readonly role: 
   if (input.key.trim() === "") return refused("invalid", "the key cannot be empty: it names the change")
   const change = decodeWith(changeCodec, input.change)
   if (change.kind === "refused") return refused("invalid", `change is { repository, base, head, from: { kind: "clone" } or { kind: "remote", refs } }: ${change.why}`)
-  const then = decodeWith(nullable(text), input.then)
-  if (then.kind === "refused") return refused("invalid", `then names the tool that receives the review, or is null: ${then.why}`)
+  const then = decodeWith(receiverCodec, input.then)
+  if (then.kind === "refused") return refused("invalid", `then is ${RECEIVER_SHAPE}: ${then.why}`)
   if (!Number.isInteger(input.round) || input.round < 1) return refused("invalid", `round counts from 1, and ${input.round} is not a whole number from 1`)
   const wrong = changeRefusal(change.value)
   if (wrong !== null) return refused("invalid", wrong)
@@ -340,7 +353,7 @@ const post = async (tend: Tend, input: { readonly head: string; readonly verdict
   if (claimed.kind === "answer") return claimed.answer
   if (claimed.kind === "kept") return getTendy(tend.roster(), me)?.owing === "nothing" ? claimed.answer : leave(tend, me, kept.key, newest, review, claimed.answer)
   const { receiving } = claimed
-  const answer = kept.then === null ? done("reviewed", review as unknown as Json) : await tend.call(kept.then, { key: kept.key, change: kept.change as unknown as Json, round: newest.round, review: review as unknown as Json })
+  const answer = kept.then.kind === "keep" ? done("reviewed", review as unknown as Json) : await tend.call(kept.then.tool, { key: kept.key, change: kept.change as unknown as Json, round: newest.round, review: review as unknown as Json })
   if (answer.kind !== "done") {
     await settled(tend, kept.key, (now) => (mine(now, receiving) ? { ...now, receiving: null } : now))
     return answer
@@ -368,14 +381,14 @@ export default defineToolkit({
   secrets: [],
   tools: {
     assign: {
-      says: "Gives a change to a Reviewer under a key. The first assign starts one Reviewer in the role named, under you, telling nobody, its checkout at the change's head with its base beside it. The same key, head and round again answer the same Reviewer; a new head or a higher round goes to that Reviewer, with its earlier findings, and its checkout moves to the head when it is idle, or when it next posts naming that head. change is { repository, base, head, from }: the garden's own repository, two commits, and from { kind: \"clone\" } or { kind: \"remote\", refs }. against says what the change is for. then names the tool that receives each review as { key, change, round, review }, or null to only keep it. Its answer names the Reviewer.",
+      says: "Gives a change to a Reviewer under a key. The first assign starts one Reviewer in the role named, under you, telling nobody, its checkout at the change's head with its base beside it. The same key, head and round again answer the same Reviewer; a new head or a higher round goes to that Reviewer, with its earlier findings, and its checkout moves to the head when it is idle, or when it next posts naming that head. change is { repository, base, head, from }: the garden's own repository, two commits, and from { kind: \"clone\" } or { kind: \"remote\", refs }. against says what the change is for. then is { kind: \"keep\" } to only keep each review, or { kind: \"tool\", tool } for the tool that receives each review as { key, change, round, review }. Its answer names the Reviewer.",
       input: {
         key: "string",
         role: "string",
         change: { type: "schema", schema: { type: "object" }, description: '{ repository, base, head, from: { kind: "clone" } or { kind: "remote", refs } }' },
         round: "number",
         against: "string",
-        then: { type: "schema", schema: { type: ["string", "null"] }, description: "the tool that receives the review, or null" },
+        then: { type: "schema", schema: { type: "object" }, description: RECEIVER_SHAPE },
       },
       onlyReads: false,
       calledBy: "anyone",

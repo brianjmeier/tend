@@ -3,11 +3,11 @@ import { actsFor, atRest, BOARD_CALL_REGIONS, ComponentId, decodeWith, defineToo
 import { resultCodec, type Result } from "../build/index"
 import { shape, type Mergeable } from "../github/facts"
 import { githubSaidNo } from "../pr/landing"
-import { gardenRepository, readingAtHead } from "../pr/reviewing"
+import { FORKED_PULL, gardenRepository, readingAtHead } from "../pr/reviewing"
 import { alive } from "../pr/tender"
 import { clipped } from "../pr/train-graph"
-import { findingCodec, reviewedCodec, VERDICTS, type Finding, type Review, type Reviewed, type Verdict } from "../review/index"
-import { ADR_DRAFT, CI_FAILING, CI_WAITING, ADR_HELD_WHY, ADR_READY_WHY, adrAskKey, adrMergeTrouble, BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, DROP_SAYS, MERGE_ADR_SAYS, droppedWhy, ENDED_LINE, resumedWhy, FLOW_NAME, FLOW_PROPOSED, FLOW_SAYS, GITHUB_HOLDS_WHY, githubHeldLetter, githubHeldLine, githubNoReason, HANDED_BACK_WHY, pullEndedWhy, HANDED_IN_AGAIN_WHY, HEAD_MOVED_WHY, idleLine, landedLetter, noReviewerLetter, noReviewerLine, UNLOOPED_LINE, landsByYouTrouble, leftOutName, MOVED_LINE, MOVED_SINCE_ASKED, NO_REVIEW_WAITS_WHY, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, otherBriefWords, otherPullWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, reviewerGoneTrouble, STEP_BACK_AFTER, STEP_BACK, CONTINUED_REVIEW, roundLine, reviewDirection, roundsKey, MERGE_SAYS, REVIEW_AGAIN_SAYS, START_SAYS, startedWhy, startingWords, STILL_DRAFT, TAKE_SAYS, tendedNowWhy, unknownWaitWords, waitClosedKey, waitClosedTrouble, waitedOnWords, standingLine, cannotLandWords, landsWords, type HeldOn, type Unlanded } from "./words"
+import { findingCodec, KEEP, reviewedCodec, VERDICTS, type Finding, type Review, type Reviewed, type Verdict } from "../review/index"
+import { ADR_DRAFT, CI_FAILING, CI_WAITING, ADR_HELD_WHY, ADR_READY_WHY, adrAskKey, adrMergeTrouble, BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, DROP_SAYS, MERGE_ADR_SAYS, droppedWhy, ENDED_LINE, resumedWhy, reviewFindingsLetter, FLOW_NAME, FLOW_PROPOSED, FLOW_SAYS, GITHUB_HOLDS_WHY, githubHeldLetter, githubHeldLine, githubNoReason, HANDED_BACK_WHY, pullEndedWhy, HANDED_IN_AGAIN_WHY, HEAD_MOVED_WHY, idleLine, landedLetter, noReviewerLetter, noReviewerLine, UNLOOPED_LINE, landsByYouTrouble, leftOutName, MOVED_LINE, MOVED_SINCE_ASKED, NO_REVIEW_WAITS_WHY, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, otherBriefWords, otherPullWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, reviewerGoneTrouble, STEP_BACK_AFTER, STEP_BACK, CONTINUED_REVIEW, roundLine, reviewDirection, roundsKey, MERGE_SAYS, REVIEW_AGAIN_SAYS, START_SAYS, startedWhy, startingWords, STILL_DRAFT, TAKE_SAYS, tendedNowWhy, unknownWaitWords, waitClosedKey, waitClosedTrouble, waitedOnWords, standingLine, cannotLandWords, landsWords, type HeldOn, type Unlanded } from "./words"
 
 export { ADR_DRAFT, adrAskKey, BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_NAME, FLOW_SAYS, githubNoReason, landedLetter, landsByYouTrouble, leftOutName, MOVED_SINCE_ASKED, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, otherBriefWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, reviewerGoneTrouble, STEP_BACK_AFTER, roundsKey, startingWords, STILL_DRAFT, unknownWaitWords, waitClosedTrouble, waitedOnWords } from "./words"
 
@@ -112,9 +112,9 @@ type Hand = Handed & { readonly round: number }
 
 const handedInCodec = nullable(resultCodec)
 
-type Facts = { readonly state: Shown; readonly head: string; readonly headRef: string; readonly baseHead: string; readonly baseRef: string; readonly draft: boolean; readonly mergeable: Mergeable; readonly ci: string | null; readonly mergeQueue: boolean; readonly queuePosition: number | null }
+type Facts = { readonly state: Shown; readonly head: string; readonly headRef: string; readonly baseHead: string; readonly baseRef: string; readonly draft: boolean; readonly fork: boolean; readonly mergeable: Mergeable; readonly ci: string | null; readonly mergeQueue: boolean; readonly queuePosition: number | null }
 
-const factsCodec = shape<Facts>({ state: oneOf<Shown>(SHOWN), head: text, headRef: text, baseHead: text, baseRef: text, draft: flag, mergeable: oneOf<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]), ci: nullable(text), mergeQueue: flag, queuePosition: nullable(whole) })
+const factsCodec = shape<Facts>({ state: oneOf<Shown>(SHOWN), head: text, headRef: text, baseHead: text, baseRef: text, draft: flag, fork: flag, mergeable: oneOf<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]), ci: nullable(text), mergeQueue: flag, queuePosition: nullable(whole) })
 
 type Gate = { readonly gate: string; readonly passes: boolean; readonly why: string }
 
@@ -210,11 +210,12 @@ const pullOf = async (tend: Tend, loop: Loop, hand: Hand | null): Promise<{ read
   return { kind: "pull", pull: row === undefined ? null : { owner: where.owner, repo: where.repo, number: row.number, url: row.url, state: "open" } }
 }
 
-const againstOf = (assigned: Assigned): string => {
-  if (assigned.kind === "taken") return ""
+const againstOf = (assigned: Assigned, pull: Pull): string => {
+  const link = `${pull.url}: read its title, description and discussion with pr.view and its checks with pr.logs.`
+  if (assigned.kind === "taken") return link
   const work = ["the assignment quoted below. Judge the change against it.", quoted(assigned.brief)]
-  if (assigned.findings.length === 0) return work.join("\n")
-  return [...work, "", "The findings this change answers:", ...assigned.findings.map((one) => quoted(`- ${one.path}:${one.line}: ${one.body}`))].join("\n")
+  if (assigned.findings.length === 0) return [link, "", ...work].join("\n")
+  return [link, "", ...work, "", "The findings this change answers:", ...assigned.findings.map((one) => quoted(`- ${one.path}:${one.line}: ${one.body}`))].join("\n")
 }
 
 const stillHandedIn = async (tend: Tend, loop: Loop, head: string, round: number): Promise<Answer | null> => {
@@ -224,15 +225,15 @@ const stillHandedIn = async (tend: Tend, loop: Loop, head: string, round: number
   return result?.kind === "handedIn" && result.head === head && result.round === round ? null : LOOKED
 }
 
-const reviewerFor = async (tend: Tend, loop: Loop, pull: Pull, facts: Facts, hand: Hand, builds: boolean): Promise<Answer> => {
+const reviewerFor = async (tend: Tend, loop: Loop, key: string, pull: Pull, facts: Facts, hand: Hand): Promise<Answer> => {
   const focus = hand.round > STEP_BACK_AFTER ? STEP_BACK : ""
-  if (!builds) return tend.call("pr.assignReview", { owner: pull.owner, repo: pull.repo, number: pull.number, expectedHead: hand.head, role: REVIEWER_ROLE, round: Math.max(hand.round, 1), reviewer: null, more: focus, then: null })
+  if (facts.fork) return refused("denied", FORKED_PULL)
   const where = await whereOf(tend)
   if (where.kind !== "where") return where
   const reads = readingAtHead(pull, { head: hand.head, baseRef: facts.baseRef })
   if (typeof reads === "string") return refused("invalid", `${pull.url} cannot be reviewed: ${reads}`)
   const change = { repository: where.works, base: facts.baseHead, head: reads.commit, from: reads.from as unknown as Json }
-  return tend.call("review.assign", { key: pull.url, role: REVIEWER_ROLE, change, round: hand.round, against: [againstOf(loop.assigned), focus].filter(Boolean).join("\n\n"), then: null })
+  return tend.call("review.assign", { key, role: REVIEWER_ROLE, change, round: Math.max(hand.round, 1), against: [againstOf(loop.assigned, pull), focus].filter(Boolean).join("\n\n"), then: KEEP as unknown as Json })
 }
 
 const raised = async (tend: Tend, trouble: Trouble): Promise<Answer> => {
@@ -251,13 +252,12 @@ const raisedOnce = async (tend: Tend, head: TendyId, key: string, after: Loop, t
 const reviewing = async (tend: Tend, key: string, loop: Loop, pull: Pull, facts: Facts, hand: Hand, builds: boolean): Promise<Answer> => {
   const moved = builds ? await stillHandedIn(tend, loop, hand.head, hand.round) : null
   if (moved !== null) return moved
-  const assignment = await reviewerFor(tend, loop, pull, facts, hand, builds)
+  const reviewKey = loop.reviewKey ?? pull.url
+  const assignment = await reviewerFor(tend, loop, reviewKey, pull, facts, hand)
   if (assignment.kind === "refused" && !unreached(assignment)) return stuckOn(tend, key, { ...loop, pull }, hand.head, assignment)
   const reviewer = valueOf(assignment, "reviewer", text)
   if (reviewer.kind !== "value") return reviewer
-  const reviewKey = builds ? { kind: "value" as const, value: pull.url } : valueOf(assignment, "key", text)
-  if (reviewKey.kind !== "value") return reviewKey
-  return written(tend, key, { ...loop, reviewer: reviewer.value, reviewKey: reviewKey.value, warned: null, stuck: null })
+  return written(tend, key, { ...loop, reviewer: reviewer.value, reviewKey, warned: null, stuck: null })
 }
 
 const lasting = (refusal: Extract<Answer, { readonly kind: "refused" }>): boolean => refusal.refusal.kind.kind === "denied" || refusal.refusal.kind.kind === "gone"
@@ -314,10 +314,13 @@ const endedAs = async (tend: Tend, head: TendyId, key: string, was: Loop, pull: 
   return written(tend, key, { ...asks.loop, pull: { ...pull, state } })
 }
 
-const acted = async (tend: Tend, loop: Loop, review: Review, builds: boolean): Promise<Answer> => {
-  if (!builds || loop.assigned.kind === "taken") return LOOKED
-  if (review.verdict === "approve") return tend.changeRole(loop.tendy as TendyId, FIXER_ROLE)
-  return tend.call("build.assign", { key: loop.assigned.key, role: BUILDER_ROLE, work: { kind: "findings", findings: review.findings as unknown as Json }, then: null })
+const acted = async (tend: Tend, loop: Loop, pull: Pull, handed: Handed, review: Review, builds: boolean): Promise<Answer> => {
+  if (builds && loop.assigned.kind === "ticket") {
+    if (review.verdict === "approve") return tend.changeRole(loop.tendy as TendyId, FIXER_ROLE)
+    return tend.call("build.assign", { key: loop.assigned.key, role: BUILDER_ROLE, work: { kind: "findings", findings: review.findings as unknown as Json }, then: null })
+  }
+  if (review.verdict === "approve") return LOOKED
+  return tend.assign(loop.tendy as TendyId, reviewFindingsLetter(pull.url, handed.head, loop.round, review.findings.map((one) => `- ${one.path}:${one.line}: ${one.body}`)))
 }
 
 const afterVerdict = (loop: Loop, review: Review, builds: boolean): Loop =>
@@ -366,7 +369,7 @@ const judged = async (tend: Tend, head: TendyId, key: string, loop: Loop, pull: 
     const blockers = review.findings.map((one) => `- ${one.path}:${one.line}: ${one.body}`)
     return sendBlockers(tend, head, key, loop, after, reviewDirection(nameOf(tend, loop.tendy), pull.url, handed.head, blockers))
   }
-  const answer = await acted(tend, loop, review, builds)
+  const answer = await acted(tend, loop, pull, handed, review, builds)
   return answer.kind === "refused" ? answer : written(tend, key, after)
 }
 

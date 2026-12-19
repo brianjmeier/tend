@@ -174,7 +174,7 @@ describe("the Gardener looks for a pull request nobody tends in its garden", () 
     g.choose("repository", "https://github.com/o/r.git")
     const commit = g.offer("https://github.com/o/r.git").commit
     answer(g.world.http, detailOf({ ...pull(1, 1), headRefOid: commit }, { login: TEND }))
-    const started = await g.tendOf(g.home).call("pr.assignReview", { ...ONE, role: "reviewer", round: 1, reviewer: null, more: "", then: null })
+    const started = await g.tendOf(g.home).call("pr.assignReview", { ...ONE, role: "reviewer", round: 1, reviewer: null, more: "", then: { kind: "post" } })
     const entry = g.roster.roster().entries.find((one) => one.id === (started.kind === "done" ? started.done.reviewer : ""))
     const calls = entry === undefined ? [] : g.holds(entry).tools.map((one): string => one.call)
     expect([started.kind === "refused" ? started.refusal.why : started.kind, entry?.role, entry?.parent, entry === undefined ? null : g.standsAt(entry.id), calls.includes("review.post")]).toEqual(["done", "reviewer", g.home, commit, true] as never)

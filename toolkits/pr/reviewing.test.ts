@@ -23,7 +23,7 @@ const REMOTE = "https://github.com/o/r.git"
 
 const REVIEWS = `${REST}/pulls/1/reviews`
 
-const ASKED = { ...ONE, role: "poster", round: 1, reviewer: null, more: "", then: null }
+const ASKED = { ...ONE, role: "poster", round: 1, reviewer: null, more: "", then: { kind: "post" } }
 
 const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
@@ -198,7 +198,7 @@ describe("a Reviewer pr.assignReview gave a pull request reads it in its own che
   test("Home's Tendy, with no repository chosen for Home, is refused in the words that send it to start a garden inside Home and choose for it, and starts nothing", async () => {
     const g = garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr, review], roles: [gardener, reviewer] })
     signedIn(g.world.processes, "t0ken")
-    const started = await g.tendOf(g.home).call("pr.assignReview", { ...ONE, role: "reviewer", round: 1, reviewer: null, more: "", then: null })
+    const started = await g.tendOf(g.home).call("pr.assignReview", { ...ONE, role: "reviewer", round: 1, reviewer: null, more: "", then: { kind: "post" } })
     expect([refusal(started), g.record().starts.length]).toEqual([`invalid: ${unchosenWords(true)}`, 0] as never)
   })
 
@@ -231,7 +231,7 @@ const RELAY = defineToolkit({
   secrets: [],
   tools: {
     reviewed: { says: "Hands a review to pr.reviewed as its caller.", input: { key: "string", head: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.call("pr.reviewed", { key: input.key, change: { repository: REMOTE, base: head(0, 1), head: input.head, from: { kind: "clone" } }, round: 1, review: { verdict: "approve", summary: "Fine.", findings: [] } }) },
-    assign: { says: "Assigns a change through review, then pr.reviewed.", input: { head: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.call("review.assign", { key: "elsewhere", role: "reviewer", change: { repository: REMOTE, base: head(0, 1), head: input.head, from: { kind: "clone" } }, round: 1, against: "", then: "pr.reviewed" }) },
+    assign: { says: "Assigns a change through review, then pr.reviewed.", input: { head: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.call("review.assign", { key: "elsewhere", role: "reviewer", change: { repository: REMOTE, base: head(0, 1), head: input.head, from: { kind: "clone" } }, round: 1, against: "", then: { kind: "tool", tool: "pr.reviewed" } }) },
   },
   listens: [],
   base: false,
@@ -244,7 +244,7 @@ const RELAY = defineToolkit({
   ended: async () => {},
 })
 
-const ASSIGNED = { ...ONE, role: "reviewer", round: 1, reviewer: null, more: "", then: null }
+const ASSIGNED = { ...ONE, role: "reviewer", round: 1, reviewer: null, more: "", then: { kind: "post" } }
 
 const LINK = "https://github.com/o/r/pull/1"
 
@@ -317,11 +317,11 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
     const { g, commit, id, as } = await assignedGarden()
     const other = g.wear("assigner")
     answer(g.world.http, at(commit))
-    const redirected = await other.call("pr.assignReview", { ...ASSIGNED, round: 2, reviewer: id, then: "relay.reviewed" })
+    const redirected = await other.call("pr.assignReview", { ...ASSIGNED, round: 2, reviewer: id, then: { kind: "tool", tool: "relay.reviewed" } })
     answer(g.world.http, at(commit))
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
     const approved = await postAt(as!, commit, "approve", [])
-    expect([refusal(redirected), g.record().mails.filter((one) => one.to === id), approved.kind === "done" ? approved.done["reviewed"] : refusal(approved), sentOf(g).map((one) => one[0])]).toEqual([`invalid: ${otherThenWords(id!, null)}`, [], "approve", ["APPROVE"]] as never)
+    expect([refusal(redirected), g.record().mails.filter((one) => one.to === id), approved.kind === "done" ? approved.done["reviewed"] : refusal(approved), sentOf(g).map((one) => one[0])]).toEqual([`invalid: ${otherThenWords(id!, { kind: "post" })}`, [], "approve", ["APPROVE"]] as never)
   })
 
   test("its answer names the key its reviews are kept under, and an assignment that answers an ended Reviewer is neither kept nor indexed", async () => {
