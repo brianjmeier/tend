@@ -11,7 +11,7 @@ and how to verify it. Give each ticket one row below.
 | [OWN-1 — One owner per toolkit: what is generic ships in Tend, a person's folder only configures it](own-toolkits/issues/01-one-owner-per-toolkit.md) | task | ready-for-agent |
 | [MEET-1 — Meetings are read after they end, sorted by a cheap model, and sent to the gardens they concern](meetings/issues/01-meetings-are-read-sorted-and-sent-to-the-gardens-they-concern.md) | feature | in-review |
 | [ROLE-1 — One Reader with generic reading tools, assigned work the way a Reviewer is; the Scribe role is gone](roles/issues/01-one-generic-reader-reads-for-every-toolkit.md) | refactor | in-review |
-| [ROLE-2 — A Reader sees everything that waits and answers it in one call](roles/issues/02-a-reader-reads-everything-waiting-and-answers-it-in-one-call.md) | refactor | ready-for-agent |
+| [ROLE-2 — A Reader sees everything that waits and answers it in one call](roles/issues/02-a-reader-reads-everything-waiting-and-answers-it-in-one-call.md) | refactor | in-review |
 | [ROLE-3 — The review draft check reads through the one Reader](roles/issues/03-the-review-draft-check-reads-through-the-one-reader.md) | refactor | ready-for-agent |
 | [STORE-1 — Each tagged release reaches the App Store and Google Play from CD, with every store answer kept in the repository](stores/issues/01-each-release-reaches-the-app-store-and-google-play-from-cd.md) | feature | needs-decision |
 | [UPD-1 — A local agent ports a person's folder when the new SDK breaks it, and the update goes on only when the check comes back clean](updates/issues/01-a-local-agent-ports-a-folder-the-new-sdk-breaks.md) | feature | in-review |

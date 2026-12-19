@@ -2,14 +2,14 @@ import { decodedOr, decodeWith, defineTool, doneAll, list, refused, struct, text
 
 import { client } from "../github/client"
 import { findingWords, foundOf, type PrFacts, type ReviewPlaces } from "../github/facts"
-import { readerCalling, readingState, THEN_INPUT, type Received } from "../reading/index"
+import { itemOutcomeOf, readingState, receivedAll, receiverTool, type ItemOutcome, type Received, type ReceivedOne } from "../reading/index"
 import { callerOf, tendedByCaller, tendedOf, sameRef, tendersOf, type Tended } from "./tender"
 import { READ_WITHIN_MS, readKey } from "./owes"
 import { fresh, SETTLED, type PrRef } from "./reads"
 import { change, readRecord, type Judged, type PrRecord, type Wait } from "./record"
 import { rulingsOf } from "./rulings"
 import { named, short } from "./send"
-import { echoed, keepVerdict } from "./verdicts"
+import { echoed, keepVerdicts, type Judging } from "./verdicts"
 import { answered, PR, refusing } from "./tools/answers"
 
 const READ_ASKED_AT_MOST = 200
@@ -25,13 +25,13 @@ Ask one question of it: does it ask the author for work: a code change, a reply 
 
 Your sentence is read by whoever fixes the pull request: say what the finding asks, not what to do about it.`
 
-const notWaiting = (finding: string, link: string, head: string): string => `${echoed(finding)} no longer waits to be read on ${link} at ${short(head)}, so nothing was kept: read the next one with reading.next`
+const notWaiting = (finding: string, link: string, head: string): string => `${echoed(finding)} no longer waits to be read on ${link} at ${short(head)}, so nothing was kept: read what waits with reading.waiting`
 
-const wordsMoved = (finding: string): string => `the words of ${echoed(finding)} changed since they were given to you, so nothing was kept: they are given again as they stand; read the next with reading.next`
+const wordsMoved = (finding: string): string => `the words of ${echoed(finding)} changed since they were given to you, so nothing was kept: they are given again as they stand; read what waits with reading.waiting`
 
 const NOT_ITS_READER = "pr keeps a verdict only from the Reader pr.read assigned the pull request's findings to, through reading.answer"
 
-const notGivenWords = (finding: string): string => `${echoed(finding)} was not given to you by whoever reads the pull request's findings now, so nothing was kept: read the next one with reading.next`
+const notGivenWords = (finding: string): string => `${echoed(finding)} was not given to you by whoever reads the pull request's findings now, so nothing was kept: read what waits with reading.waiting`
 
 const NOT_A_TENDY = refused("denied", "a pull request's findings are read by the Reader pr.read assigned them to")
 
@@ -209,34 +209,53 @@ const verdictCodec = struct<Verdict>({ verdict: text, why: text })
 
 const SHAPE = "the answer is { verdict, why }: needs-change, needs-answer or nothing, and why in one sentence on one line"
 
-const ungiven = (tend: Tend, key: string, finding: string): Promise<unknown> =>
+const ungiven = (tend: Tend, key: string, findings: readonly string[]): Promise<unknown> =>
   tend.store.update(key, (raw) => {
     const was = readingIn(raw)
-    return was === null ? raw : ({ ...was, given: was.given.filter((one) => one.id !== finding) } as unknown as Json)
+    return was === null ? raw : ({ ...was, given: was.given.filter((one) => !findings.includes(one.id)) } as unknown as Json)
   })
 
-const judgedOf = async (tend: Tend, input: Received): Promise<Answer> => {
-  const me = readerCalling(tend)
-  if (me === null) return refused("denied", NOT_ITS_READER)
-  const about = decodedOr(aboutCodec, input.about, null)
-  if (about === null) return refused("gone", notGivenWords(input.item))
-  const tended = tendedOf(about)
-  const kept = readingIn(await tend.store.get(readingKey(tended)))
-  if (kept === null || kept.holder !== about.holder) return refused("gone", notGivenWords(input.item))
-  const read = decodeWith(verdictCodec, input.answer)
-  if (read.kind !== "decoded") return refused("invalid", `${SHAPE}: ${read.why}`)
+type GivenFinding = { readonly one: ReceivedOne; readonly about: About }
+
+const judgedOn = async (tend: Tend, me: TendyId, tended: Tended, given: readonly GivenFinding[]): Promise<readonly ItemOutcome[]> => {
   const record = await readRecord(tend, tended)
-  if (record.kind === "refused") return refusing(record)
+  if (record.kind === "refused") return given.map((each) => itemOutcomeOf(each.one.item, refusing(record)))
   const found = await fresh(client(tend), tended)
-  if (found.kind !== "found") return refusing(found)
+  if (found.kind !== "found") return given.map((each) => itemOutcomeOf(each.one.item, refusing(found)))
   const facts = found.facts
-  const now = waitingIn(record.record, facts, tend.world.clock.now()).find((one) => one.id === input.item) ?? null
-  if (now === null) return refused("gone", notWaiting(input.item, tended.link, facts.head))
-  if (about.read !== readKey(facts, input.item)) {
-    await ungiven(tend, readingKey(tended), input.item)
-    return refused("gone", wordsMoved(input.item))
+  const at = tend.world.clock.now()
+  const waiting = waitingIn(record.record, facts, at)
+  const outcomes: ItemOutcome[] = []
+  const moved: string[] = []
+  const judging: Judging[] = []
+  for (const { one, about } of given) {
+    const now = waiting.find((each) => each.id === one.item) ?? null
+    const read = decodeWith(verdictCodec, one.answer)
+    if (read.kind !== "decoded") outcomes.push({ kind: "refused", item: one.item, why: `${SHAPE}: ${read.why}` })
+    else if (record.record.verdicts.some((each) => each.finding === one.item && each.read === about.read && each.verdict === read.value.verdict)) outcomes.push({ kind: "kept", item: one.item })
+    else if (now === null) outcomes.push({ kind: "gone", item: one.item, why: notWaiting(one.item, tended.link, facts.head) })
+    else if (about.read !== readKey(facts, one.item)) {
+      moved.push(one.item)
+      outcomes.push({ kind: "gone", item: one.item, why: wordsMoved(one.item) })
+    } else judging.push({ finding: one.item, read: about.read, verdict: read.value.verdict, why: read.value.why, to: now.to, by: me, at })
   }
-  return answered(await keepVerdict(tend, tended, { finding: input.item, read: about.read, verdict: read.value.verdict, why: read.value.why, to: now.to, by: me, at: tend.world.clock.now() }))
+  if (moved.length > 0) await ungiven(tend, readingKey(tended), moved)
+  const wrote = await keepVerdicts(tend, tended, judging)
+  return [...outcomes, ...judging.map((one, place) => itemOutcomeOf(one.finding, answered(wrote[place]!)))]
+}
+
+const judgedOf = async (tend: Tend, input: Received, me: TendyId): Promise<Answer> => {
+  const tended = tendedOfKey(input.key)
+  const kept = tended === null ? null : readingIn(await tend.store.get(input.key))
+  const outcomes = new Map<string, ItemOutcome>()
+  const given: GivenFinding[] = []
+  for (const one of input.answers) {
+    const about = decodedOr(aboutCodec, one.about, null)
+    if (tended !== null && kept !== null && about !== null && about.holder === kept.holder && sameRef(tendedOf(about), tended)) given.push({ one, about })
+    else outcomes.set(one.item, { kind: "gone", item: one.item, why: notGivenWords(one.item) })
+  }
+  if (tended !== null && given.length > 0) for (const outcome of await judgedOn(tend, me, tended, given)) outcomes.set(outcome.item, outcome)
+  return receivedAll(input.answers.map((one) => outcomes.get(one.item)!))
 }
 
 export const staleReadings = async (tend: Tend): Promise<readonly Tended[]> => {
@@ -273,15 +292,9 @@ export const endReading = async (tend: Tend, tendy: TendyId): Promise<void> => {
 
 const READ_SAYS = "Has the findings pr.owes answered as unread read by a Reader inside your garden, with the head it read them at; nothing unread ends their reading. readAsNothing names those pr.owes answered as read as needing nothing; any other kept as needing nothing leaves your board."
 
-const JUDGED_SAYS = "Receives, inside reading.answer, the Reader's verdict on a finding pr.read gave it, { key, item, about, answer } with answer { verdict, why }: needs-change, needs-answer or nothing, and why in one sentence on one line; it is kept at the pull request's head. A finding that no longer waits, whose words changed since they were given, or given by a Fixer that no longer reads the pull request's findings, is answered as gone, so the Reader reads the next; the next pr.read gives it again as it stands."
+const JUDGED_SAYS = "Receives, inside reading.answer, the Reader's verdicts on findings pr.read gave it, { key, answers: [{ item, about, answer }] } with each answer { verdict, why }: needs-change, needs-answer or nothing, and why in one sentence on one line; they are kept at the pull request's head in one write, and each finding is answered on its own. A finding that no longer waits, whose words changed since they were given, or given by a Fixer that no longer reads the pull request's findings, is answered as gone; the next pr.read gives it again as it stands."
 
 export const readingTools = {
   read: defineTool({ says: READ_SAYS, input: { ...PR, head: "string", unread: { type: "array", items: "string" }, readAsNothing: { type: "array", items: "string" } }, onlyReads: false, calledBy: "anyone", call: (tend, input) => readOf(tend, input) }),
-  judged: defineTool({
-    says: JUDGED_SAYS,
-    input: THEN_INPUT,
-    onlyReads: false,
-    calledBy: "anyone",
-    call: (tend, input) => judgedOf(tend, input as Received),
-  }),
+  judged: receiverTool(JUDGED_SAYS, NOT_ITS_READER, judgedOf),
 }

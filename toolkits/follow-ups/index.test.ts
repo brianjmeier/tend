@@ -60,6 +60,8 @@ const doneOf = (answered: Answer): { readonly [field: string]: Json } => {
 
 type Asked = { readonly name: string; readonly variables: Json }
 
+type Waiting = { readonly items: readonly { readonly item: string; readonly words: string; readonly asks: string }[]; readonly more: number }
+
 type Row = { readonly title: string; readonly word: Json; readonly group: string }
 
 const ORG = "org-garden"
@@ -123,10 +125,10 @@ const planted = async (facts: Json, served = 300) => {
   const named = (name: string): readonly Asked[] => asked().filter((one) => one.name === name)
   const replies = (): readonly string[] => g.world.http.sent().filter((one) => one.method === "POST" && one.url === COMMENTS).map((one) => String((JSON.parse(new TextDecoder().decode(one.body)) as { readonly body: string }).body))
   const readers = (): readonly TendyId[] => g.record().starts.filter((one) => one.role === "reader").map((one) => one.tendy)
-  const written = async (tickets: readonly Json[]): Promise<{ readonly shown: { readonly [field: string]: Json }; readonly kept: Answer }> => {
+  const written = async (...each: readonly (readonly Json[])[]): Promise<{ readonly shown: Waiting; readonly kept: Answer }> => {
     const writer = g.tendOf(readers().at(-1)!)
-    const shown = doneOf(await writer.call("reading.next", {}))
-    return { shown, kept: await writer.call("reading.answer", { item: String(shown["item"]), answer: { tickets: [...tickets] } }) }
+    const shown = doneOf(await writer.call("reading.waiting", {})) as unknown as Waiting
+    return { shown, kept: await writer.call("reading.answer", { answers: each.map((tickets, at) => ({ item: shown.items[at]?.item ?? null, answer: { tickets: [...tickets] } })) }) }
   }
   const board = (): readonly Json[] => {
     const read = g.reading(idOf(lead), "follow-ups.open", {})
@@ -193,7 +195,7 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
     const { shown } = await written([])
     expect([waiting, shown]).toEqual([
       [["Waiting for words", `approval:R1 on ${LINK}`, null]],
-      { item: `${LINK} approval:R1`, words: `Pull request: ${LINK}\nIts ticket: GAR-12\nWritten by @ana in the review that approved it.\n\n${TWO_ASKS}`, asks: WRITING, waiting: 1 },
+      { items: [{ item: `${LINK} approval:R1`, words: `Pull request: ${LINK}\nIts ticket: GAR-12\nWritten by @ana in the review that approved it.\n\n${TWO_ASKS}`, asks: WRITING }], more: 0 },
     ])
   })
 
@@ -207,7 +209,7 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
   test("two tickets written from one approval are filed once each, under ids made from the workspace and key, in the team of the pull request's ticket, with one marked reply on the pull request and one note on its ticket", async () => {
     const { look, written, files, commented, replied, named, replies, shownBoard } = await planted(factsOf({}))
     await look()
-    expect(doneOf((await written(TWO_TICKETS)).kept)).toEqual({ kept: true, waiting: 0 })
+    expect(doneOf((await written(TWO_TICKETS)).kept)).toEqual({ answered: [{ kind: "kept", item: `${LINK} approval:R1` }], waiting: 0 } as never)
     files("GAR-50", "GAR-51")
     replied()
     commented()
@@ -279,22 +281,26 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
     const { g, fixer, look, readers, shownBoard } = await planted(factsOf({}))
     await look()
     const reader = g.tendOf(readers()[0]!)
-    const item = String(doneOf(await reader.call("reading.next", {}))["item"])
+    const item = (doneOf(await reader.call("reading.waiting", {})) as unknown as Waiting).items[0]!.item
     const tried = [
-      await reader.call("reading.answer", { item, answer: { tickets: [...manyTickets(11, "the approval")] } }),
-      await reader.call("reading.answer", { item, answer: { tickets: [{ title: " ", description: "Asked for." }] } }),
-      await reader.call("reading.answer", { item, answer: { verdict: "nothing" } }),
-      await g.tendOf(fixer).call("follow-ups.written", { key: `follow-ups of ${g.roster.roster().entries.find((one) => one.id === fixer)?.parent}`, item, about: {}, answer: { tickets: [] } }),
+      await reader.call("reading.answer", { answers: [{ item, answer: { tickets: [...manyTickets(11, "the approval")] } }] }),
+      await reader.call("reading.answer", { answers: [{ item, answer: { tickets: [{ title: " ", description: "Asked for." }] } }] }),
+      await reader.call("reading.answer", { answers: [{ item, answer: { verdict: "nothing" } }] }),
     ]
+    const itself = await g.tendOf(fixer).call("follow-ups.written", { key: `follow-ups of ${g.roster.roster().entries.find((one) => one.id === fixer)?.parent}`, answers: [{ item, about: {}, answer: { tickets: [] } }] })
     const before = await shownBoard()
-    const kept = await reader.call("reading.answer", { item, answer: { tickets: [...manyTickets(10, "the approval")] } })
-    const why = (one: Answer): string => (one.kind === "refused" ? `${one.refusal.kind.kind}: ${one.refusal.why}` : one.kind)
-    expect([tried.slice(0, 2).map(why), why(tried[2]!).startsWith("invalid: the answer is { tickets"), why(tried[3]!), before, doneOf(kept), (await shownBoard()).length]).toEqual([
-      [`invalid: ${TOO_MANY}`, `invalid: ${NO_WORDS}`],
+    const kept = await reader.call("reading.answer", { answers: [{ item, answer: { tickets: [...manyTickets(10, "the approval")] } }] })
+    const why = (one: Answer): string => {
+      if (one.kind === "refused") return `${one.refusal.kind.kind}: ${one.refusal.why}`
+      const first = (doneOf(one).answered as readonly { readonly kind: string; readonly why?: string }[])[0]
+      return `${first?.kind}: ${first?.why}`
+    }
+    expect([tried.slice(0, 2).map(why), why(tried[2]!).startsWith("refused: the answer is { tickets"), why(itself).endsWith(`: ${NOT_ITS_READER}`), before, doneOf(kept), (await shownBoard()).length]).toEqual([
+      [`refused: ${TOO_MANY}`, `refused: ${NO_WORDS}`],
       true,
-      `denied: ${NOT_ITS_READER}`,
+      true,
       [["Waiting for words", `approval:R1 on ${LINK}`, null]],
-      { kept: true, waiting: 0 },
+      { answered: [{ kind: "kept", item }], waiting: 0 },
       10,
     ] as never)
   })
@@ -303,14 +309,14 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
     const { g, look, drained, serve, readers, named } = await planted(factsOf({}), 40)
     await look()
     const reader = g.tendOf(readers()[0]!)
-    const item = String(doneOf(await reader.call("reading.next", {}))["item"])
+    const item = (doneOf(await reader.call("reading.waiting", {})) as unknown as Waiting).items[0]!.item
     await drained()
     serve(factsOf({ reviews: startOf([]) }), 300)
     g.breakOnce({ keep: "reading" }, 0)
     await look()
-    const gone = doneOf(await reader.call("reading.answer", { item, answer: { tickets: [...TWO_TICKETS] } }))
-    const next = doneOf(await reader.call("reading.next", {}))
-    expect([gone, next["item"], named("TicketFile")]).toEqual([{ kept: false, gone: `${item} no longer waits for its tickets, so nothing was kept: read the next with reading.next`, waiting: 0 }, null, []] as never)
+    const gone = doneOf(await reader.call("reading.answer", { answers: [{ item, answer: { tickets: [...TWO_TICKETS] } }] }))
+    const next = doneOf(await reader.call("reading.waiting", {}))
+    expect([gone, next.items, named("TicketFile")]).toEqual([{ answered: [{ kind: "gone", item, why: `${item} no longer waits for its tickets, so nothing was kept: read what waits with reading.waiting` }], waiting: 0 }, [], []] as never)
   })
 
   test("a pull request that names no ticket files nothing and shows why on the board, and once it names one, the next look files under it", async () => {
@@ -319,7 +325,7 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
     await look()
     const { shown } = await written(TWO_TICKETS)
     await look()
-    const before = [String(shown["words"]).split("\n")[1], named("TicketFile"), named("TicketsClosed"), replies(), await shownBoard()]
+    const before = [String(shown.items[0]?.words).split("\n")[1], named("TicketFile"), named("TicketsClosed"), replies(), await shownBoard()]
     await drained()
     serve(factsOf({ headRefName: "robin/kettle", title: "Kettle (GAR-13)", body: "" }), 300)
     files("GAR-50", "GAR-51")
@@ -391,9 +397,7 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
     const left = { comments: { nodes: [commentBy("C1", "kim", "And file the docs, please."), commentBy("C2", "lee", "Also the changelog.")] } }
     const { look, written, files, replied, commented, named, replies, shownBoard } = await planted(factsOf(left))
     await look()
-    await written(manyTickets(10, "the approval"))
-    await written(manyTickets(10, "kim's comment"))
-    await written(manyTickets(2, "lee's comment"))
+    await written(manyTickets(10, "the approval"), manyTickets(10, "kim's comment"), manyTickets(2, "lee's comment"))
     files(...Array.from({ length: 20 }, (_, at) => `GAR-${100 + at}`))
     replied()
     commented()
@@ -483,7 +487,7 @@ describe("the life of a follow-up", () => {
     replied()
     commented()
     await look()
-    expect([shown["item"], named("TicketFile").length, await shownBoard()]).toEqual([`${LINK} comment:C2`, 3, [["Asked", "kim's comment 1", "GAR-60"]]])
+    expect([shown.items.map((one) => one.item), named("TicketFile").length, await shownBoard()]).toEqual([[`${LINK} comment:C2`], 3, [["Asked", "kim's comment 1", "GAR-60"]]] as never)
   })
 
   test("one with no ticket on a closed pull request is forgotten, and is not written again", async () => {
@@ -646,8 +650,7 @@ describe("one owner, the pull request", () => {
     expect((await g.tendOf(moved).call("pr.take", { owner: "o", repo: "r", number: 1 })).kind).toBe("done")
     await look()
     const writes = readers().length
-    await written(manyTickets(10, "kim's comment"))
-    await written(manyTickets(9, "lee's comment"))
+    await written(manyTickets(10, "kim's comment"), manyTickets(9, "lee's comment"))
     files(...Array.from({ length: 18 }, (_, at) => `GAR-${100 + at}`))
     replied()
     commented()
@@ -686,10 +689,10 @@ describe("one owner, the pull request", () => {
     g.world.http.respond("POST", GRAPHQL, { kind: "response", status: 502, headers: [], body: new Uint8Array() })
     serve(factsOf({}), 300)
     await look()
-    const shown = doneOf(await g.tendOf(readers().at(-1)!).call("reading.next", {}))
+    const shown = doneOf(await g.tendOf(readers().at(-1)!).call("reading.waiting", {})) as unknown as Waiting
     const board = (await shownBoard()) as readonly (readonly Json[])[]
-    expect([shown["item"], board.map((one) => [one[1], String(one[2]).startsWith("GitHub did not show its pull request")])]).toEqual([
-      "https://github.com/o/r/pull/2 approval:R1",
+    expect([shown.items.map((one) => one.item), board.map((one) => [one[1], String(one[2]).startsWith("GitHub did not show its pull request")])]).toEqual([
+      ["https://github.com/o/r/pull/2 approval:R1"],
       [
         [`approval:R1 on ${LINK}`, true],
         ["approval:R1 on https://github.com/o/r/pull/2", false],

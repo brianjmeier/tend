@@ -4,7 +4,7 @@ import { SKILLS } from "./skills"
 
 export default defineRole({
   id: "reader",
-  tools: ["reading.next", "reading.answer"],
+  tools: ["reading.waiting", "reading.answer"],
   listens: [],
   skills: SKILLS,
   settings: [],

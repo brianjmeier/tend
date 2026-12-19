@@ -94,7 +94,7 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
   test("the Reader's is its one skill: it is a Reader, then how it answers the items it is given", () => {
     expect([reader.skills.map((skill) => String(skill.name)), opening(reader)!.description, opening(reader)!.body.startsWith("You are a Reader. When you were given items to read")]).toEqual([
       ["role"],
-      "You are a Reader: you read words that wait for you one at a time and answer what each asks, with reading.next and reading.answer.",
+      "You are a Reader: you read the words that wait for you and answer what each asks, with reading.waiting and reading.answer.",
       true,
     ])
   })

@@ -1,4 +1,4 @@
-import { actsFor, atRest, CallName, decodedOr, decodeWith, defineToolkit, doneAll, getTendy, json, list, nullable, refused, shownKey, struct, tendyAbove, text, TOOL_DEADLINE_MS, union, valueOf, whole, words, type Answer, type Ending, type Json, type Tend, type TendyId, type WorkState } from "tend"
+import { actsFor, atRest, CallName, decodedOr, decodeWith, defineTool, defineToolkit, doneAll, getTendy, json, list, nullable, refused, shownKey, struct, tendyAbove, text, TOOL_DEADLINE_MS, union, valueOf, whole, words, type Answer, type Ending, type Json, type Tend, type TendyId, type WorkState } from "tend"
 
 type Under = "caller" | "garden"
 
@@ -15,18 +15,18 @@ type Kept = {
   readonly then: string
   readonly reader: string | null
   readonly starting: Starting | null
-  readonly receiving: Receiving | null
+  readonly receiving: readonly Receiving[]
   readonly waiting: readonly Item[]
   readonly answered: readonly Answered[]
   readonly told: readonly string[]
-  readonly shown: string | null
+  readonly shown: readonly string[]
 }
 
 const UNDERS: readonly Under[] = ["caller", "garden"]
 
 export const READER_ROLE = "reader"
 
-export const READER_BRIEF = "Read the items waiting for you with `reading.next`, and answer each with `reading.answer`."
+export const READER_BRIEF = "Read the items waiting for you with `reading.waiting`, and answer them together with `reading.answer`."
 
 const ANSWERED_AT_MOST = 200
 
@@ -37,11 +37,11 @@ const keptCodec = struct<Kept>({
   then: text,
   reader: nullable(text),
   starting: nullable(struct<Starting>({ by: text, at: whole, once: text })),
-  receiving: nullable(struct<Receiving>({ item: text, at: whole })),
+  receiving: list(struct<Receiving>({ item: text, at: whole })),
   waiting: list(itemCodec),
   answered: list(struct<Answered>({ id: text, digest: text })),
   told: list(text),
-  shown: nullable(text),
+  shown: list(text),
 })
 
 const ASSIGNED = "assigned/"
@@ -66,17 +66,19 @@ export const ITEM_WORDS = "items are [{ id, words, asks, about }], each a non-em
 
 export const thenWords = (then: string): string => `then names the tool that receives each answer as toolkit.tool, and ${then} is not one`
 
-export const NOT_A_READER = "only the Reader reading.assign started reads with reading.next and answers with reading.answer, and you were assigned nothing to read"
+export const NOT_A_READER = "only the Reader reading.assign started reads with reading.waiting and answers with reading.answer, and you were assigned nothing to read"
 
-export const NOTHING_SHOWN = "reading.next has shown you no item yet: read the next one with reading.next, and answer only that one"
+const ANSWERS_WORDS = "answers are [{ item, answer }], at least one, each an item reading.waiting showed you and the answer in the shape its asks says, and no item twice"
 
-const KEPT_NOTHING = "reading could not keep that the item was answered, so nothing changed: answer it again"
+const KEPT_NOTHING = "reading could not keep which items were answered, so nothing changed: answer them again"
 
 const UNKEPT_START = "reading could not keep who reads the key, so nothing started: assign it again"
 
-export const notShownWords = (item: string, shown: string): string => `${item} is not the item reading.next last showed you, ${shown}: answer only that one, and read the next with reading.next`
+export const notShownWords = (item: string): string => `${item} is not among the items reading.waiting last showed you: read what waits with reading.waiting, and answer only those`
 
-export const receivingWords = (item: string): string => `your answer to ${item} is being received in a call still running: answer again once it answers`
+export const receivingWords = (item: string): string => `your answer to ${item} is being received in a call still running: answer it again once that call answers`
+
+export const leftOutWords = (item: string): string => `the tool that receives your answers kept nothing for ${item}: answer it again`
 
 type ReadingState =
   | { readonly kind: "reading" }
@@ -89,13 +91,55 @@ export const readingState = union<ReadingState>({ reading: {}, starting: {}, idl
 
 export const ENDED_WHY = "nothing waits for you to read any more"
 
-export type Received = { readonly key: string; readonly item: string; readonly about: Json; readonly answer: Json }
+export type ReceivedOne = { readonly item: string; readonly about: Json; readonly answer: Json }
 
-export const THEN_INPUT = { key: "string", item: "string", about: { type: "schema", schema: {} }, answer: { type: "schema", schema: { type: "object" } } } as const
+export type Received = { readonly key: string; readonly answers: readonly ReceivedOne[] }
+
+export const THEN_INPUT = { key: "string", answers: { type: "schema", schema: { type: "array", items: { type: "object" } }, description: "[{ item, about, answer }]" } } as const
+
+export type ItemOutcome = { readonly kind: "kept"; readonly item: string } | { readonly kind: "gone"; readonly item: string; readonly why: string } | { readonly kind: "refused"; readonly item: string; readonly why: string }
+
+const itemOutcome = union<ItemOutcome>({ kept: { item: text }, gone: { item: text, why: text }, refused: { item: text, why: text } })
+
+const QUEUED_WORDS = "it waits for review before it is kept: answer it again once it is decided"
+
+export const itemOutcomeOf = (item: string, answer: Answer): ItemOutcome => {
+  if (answer.kind === "done") return { kind: "kept", item }
+  if (answer.kind !== "refused") return { kind: "refused", item, why: QUEUED_WORDS }
+  return answer.refusal.kind.kind === "gone" ? { kind: "gone", item, why: answer.refusal.why } : { kind: "refused", item, why: answer.refusal.why }
+}
+
+export const receivedAll = (outcomes: readonly ItemOutcome[]): Answer => doneAll({ answered: outcomes as unknown as Json })
 
 export const readerCalling = (tend: Tend): TendyId | null => (tend.caller.kind === "tendy" && String(tend.caller.role) === READER_ROLE ? tend.caller.who.tendy : null)
 
-export const moreLetter = (count: number): string => `${count === 1 ? "One more item waits" : `${count} more items wait`} to be read. Read each with \`reading.next\`, and answer it with \`reading.answer\`.`
+const receivedCodec = struct<Received>({ key: text, answers: list(struct<ReceivedOne>({ item: text, about: json, answer: json })) })
+
+type Receive = (tend: Tend, received: Received, reader: TendyId) => Promise<Answer>
+
+export const receiverTool = (says: string, notReader: string, receive: Receive) =>
+  defineTool({
+    says,
+    input: THEN_INPUT,
+    onlyReads: false,
+    calledBy: "anyone",
+    call: async (tend, input) => {
+      const reader = readerCalling(tend)
+      if (reader === null) return refused("denied", notReader)
+      const received = decodeWith(receivedCodec, input as unknown as Json)
+      return received.kind === "refused" ? refused("invalid", `answers come as { key, answers: [{ item, about, answer }] }: ${received.why}`) : receive(tend, received.value, reader)
+    },
+  })
+
+export const eachReceived =
+  (one: (tend: Tend, key: string, received: ReceivedOne) => Promise<Answer>): Receive =>
+  async (tend, input) => {
+    const outcomes: ItemOutcome[] = []
+    for (const received of input.answers) outcomes.push(itemOutcomeOf(received.item, await one(tend, input.key, received)))
+    return receivedAll(outcomes)
+  }
+
+export const moreLetter = (count: number): string => `${count === 1 ? "One more item waits" : `${count} more items wait`} to be read. Read them with \`reading.waiting\`, and answer them together with \`reading.answer\`.`
 
 const failedWhy = (state: WorkState, turns: number): string | null => {
   if (state.kind === "held") return "its Reader's model refused it or reached a limit"
@@ -125,11 +169,11 @@ type Claimed =
   | { readonly kind: "end"; readonly reader: TendyId; readonly kept: Kept }
   | { readonly kind: "nothing"; readonly kept: Kept | null }
 
-const fresh = (asked: Asked): Kept => ({ parent: asked.parent, then: asked.then, reader: null, starting: null, receiving: null, waiting: [], answered: [], told: [], shown: null })
+const fresh = (asked: Asked): Kept => ({ parent: asked.parent, then: asked.then, reader: null, starting: null, receiving: [], waiting: [], answered: [], told: [], shown: [] })
 
 const claimedOf = (tend: Tend, now: Kept, asked: Asked, by: string, at: number, minted: string): Claimed => {
   const waiting = asked.items.filter((one) => !wasAnswered(now.answered, one))
-  const shown = waiting.some((one) => one.id === now.shown && now.waiting.some((was) => sameItem(was, one))) ? now.shown : null
+  const shown = now.shown.filter((id) => waiting.some((one) => one.id === id && now.waiting.some((was) => sameItem(was, one))))
   const answered = now.answered.filter((one) => asked.items.some((item) => item.id === one.id)).slice(-ANSWERED_AT_MOST)
   const updated: Kept = { ...now, then: asked.then, waiting, answered, shown, told: now.told.filter((id) => waiting.some((one) => one.id === id)) }
   if (alive(tend, now.reader)) return asked.items.length === 0 && asked.parent === by ? { kind: "end", reader: now.reader, kept: updated } : { kind: "tell", reader: now.reader, kept: updated }
@@ -138,7 +182,7 @@ const claimedOf = (tend: Tend, now: Kept, asked: Asked, by: string, at: number, 
   const held = now.starting !== null && at - now.starting.at < READ_CLAIM_MS ? now.starting : null
   if (held !== null && held.by !== by) return { kind: "starting", waiting: waiting.length }
   const starting = held ?? { by, at, once: minted }
-  return { kind: "start", once: starting.once, kept: { ...updated, parent: asked.parent, reader: null, told: [], shown: null, receiving: null, starting } }
+  return { kind: "start", once: starting.once, kept: { ...updated, parent: asked.parent, reader: null, told: [], shown: [], receiving: [], starting } }
 }
 
 const claim = async (tend: Tend, asked: Asked): Promise<Claimed | null> => {
@@ -212,7 +256,7 @@ const released = async (tend: Tend, stored: string, reader: TendyId): Promise<vo
   await tend.store.update(stored, (raw) => {
     const now = keptIn(raw)
     if (now === null || now.reader !== reader) return raw
-    const left: Kept = { ...now, reader: null, told: [], shown: null, receiving: null }
+    const left: Kept = { ...now, reader: null, told: [], shown: [], receiving: [] }
     return left.waiting.length === 0 && left.starting === null ? null : (left as unknown as Json)
   })
   await tend.store.remove(readerKey(reader))
@@ -259,70 +303,138 @@ const mineOf = async (tend: Tend): Promise<Mine | null> => {
   return me === null || stored === null || kept === null || kept.reader !== me ? null : { me, stored, kept }
 }
 
-const next = async (tend: Tend): Promise<Answer> => {
+export const WAITING_AT_MOST = 48 * 1024
+
+const ENCODER = new TextEncoder()
+
+const sizeOf = (item: Item): number => ENCODER.encode(item.words).length + ENCODER.encode(item.asks).length
+
+const receivingNow = (now: Kept, item: string, at: number): boolean => now.receiving.some((one) => one.item === item && at - one.at < TOOL_DEADLINE_MS)
+
+type Shown = { readonly items: readonly Item[]; readonly more: number }
+
+const shownOf = (now: Kept, at: number): Shown => {
+  const open = now.waiting.filter((one) => !receivingNow(now, one.id, at))
+  const items: Item[] = []
+  const size = { total: 0 }
+  for (const one of open) {
+    size.total += sizeOf(one)
+    if (items.length > 0 && size.total > WAITING_AT_MOST) break
+    items.push(one)
+  }
+  return { items, more: open.length - items.length }
+}
+
+const sameIds = (one: readonly string[], other: readonly string[]): boolean => one.length === other.length && one.every((id, at) => other[at] === id)
+
+const waitingFor = async (tend: Tend): Promise<Answer> => {
   const mine = await mineOf(tend)
   if (mine === null) return refused("denied", NOT_A_READER)
-  const item = mine.kept.waiting[0] ?? null
-  const shown = item?.id ?? null
-  if (mine.kept.shown !== shown && !(await settled(tend, mine.stored, (now) => (now.reader === mine.me ? { ...now, shown } : now)))) return refused("unreachable", "reading could not keep which item it showed you: read it again")
-  return doneAll({ item: shown, words: item?.words ?? null, asks: item?.asks ?? null, waiting: mine.kept.waiting.length })
+  const at = tend.world.clock.now()
+  const seen: { shown: Shown | null } = { shown: null }
+  const written = await tend.store.update(mine.stored, (raw) => {
+    const now = keptIn(raw)
+    if (now === null || now.reader !== mine.me) return raw
+    const shown = shownOf(now, at)
+    seen.shown = shown
+    const ids = shown.items.map((one) => one.id)
+    return sameIds(ids, now.shown) ? raw : ({ ...now, shown: ids } as unknown as Json)
+  })
+  if (written.kind !== "written") return refused("unreachable", "reading could not keep which items it showed you: read them again")
+  if (seen.shown === null) return refused("denied", NOT_A_READER)
+  return doneAll({ items: seen.shown.items.map((one) => ({ item: one.id, words: one.words, asks: one.asks })), more: seen.shown.more })
 }
 
-type Receipt = { readonly kind: "claimed"; readonly item: Item; readonly receiving: Receiving } | { readonly kind: "answer"; readonly answer: Answer }
+type AnswerIn = { readonly item: string; readonly answer: Json }
 
-const receiptOf = (now: Kept, me: TendyId, item: string, at: number): Receipt => {
-  if (now.reader !== me) return { kind: "answer", answer: refused("denied", NOT_A_READER) }
-  if (now.shown === null) return { kind: "answer", answer: refused("invalid", NOTHING_SHOWN) }
-  if (now.shown !== item) return { kind: "answer", answer: refused("invalid", notShownWords(item, now.shown)) }
-  const waiting = now.waiting.find((one) => one.id === item)
-  if (waiting === undefined) return { kind: "answer", answer: refused("invalid", NOTHING_SHOWN) }
-  if (now.receiving !== null && now.receiving.item === item && at - now.receiving.at < TOOL_DEADLINE_MS) return { kind: "answer", answer: refused("invalid", receivingWords(item)) }
-  return { kind: "claimed", item: waiting, receiving: { item, at } }
+const askedCodec = list(struct<AnswerIn>({ item: text, answer: json }))
+
+type Claim = { readonly kind: "denied" } | { readonly kind: "claimed"; readonly claimed: readonly Item[]; readonly refusals: readonly ItemOutcome[]; readonly waiting: number; readonly then: string; readonly parent: string }
+
+const refusalOf = (now: Kept, item: string, at: number): string | null => {
+  if (!now.shown.includes(item) || !now.waiting.some((one) => one.id === item)) return notShownWords(item)
+  return receivingNow(now, item, at) ? receivingWords(item) : null
 }
 
-const claimReceipt = async (tend: Tend, stored: string, me: TendyId, item: string, at: number): Promise<Receipt> => {
-  const seen: { receipt: Receipt } = { receipt: { kind: "answer", answer: refused("denied", NOT_A_READER) } }
+const claimOf = (now: Kept, me: TendyId, asked: readonly AnswerIn[], at: number): Claim => {
+  if (now.reader !== me) return { kind: "denied" }
+  const refusals = asked.flatMap((one): ItemOutcome[] => {
+    const why = refusalOf(now, one.item, at)
+    return why === null ? [] : [{ kind: "refused", item: one.item, why }]
+  })
+  const claimed = now.waiting.filter((one) => asked.some((each) => each.item === one.id) && !refusals.some((each) => each.item === one.id))
+  return { kind: "claimed", claimed, refusals, waiting: now.waiting.length, then: now.then, parent: now.parent }
+}
+
+const receivingWith = (now: Kept, claimed: readonly Item[], at: number): Kept => ({
+  ...now,
+  receiving: [...now.receiving.filter((one) => !claimed.some((each) => each.id === one.item)), ...claimed.map((one) => ({ item: one.id, at }))],
+})
+
+const claimAnswers = async (tend: Tend, stored: string, me: TendyId, asked: readonly AnswerIn[], at: number): Promise<Claim | null> => {
+  const seen: { claim: Claim } = { claim: { kind: "denied" } }
   const written = await tend.store.update(stored, (raw) => {
     const now = keptIn(raw)
     if (now === null) return raw
-    seen.receipt = receiptOf(now, me, item, at)
-    return seen.receipt.kind === "claimed" ? ({ ...now, receiving: seen.receipt.receiving } as unknown as Json) : raw
+    const claim = claimOf(now, me, asked, at)
+    seen.claim = claim
+    return claim.kind === "claimed" && claim.claimed.length > 0 ? (receivingWith(now, claim.claimed, at) as unknown as Json) : raw
   })
-  return written.kind === "written" ? seen.receipt : { kind: "answer", answer: refused("unreachable", KEPT_NOTHING) }
+  return written.kind === "written" ? seen.claim : null
 }
 
-const mineReceiving = (now: Kept, receiving: Receiving): boolean => now.receiving !== null && now.receiving.item === receiving.item && now.receiving.at === receiving.at
+const UNREAD_ANSWER = "the tool that receives your answers answered in a shape reading cannot read, so nothing was kept: answer them again"
 
-const answer = async (tend: Tend, input: { readonly item: string; readonly answer: Json }): Promise<Answer> => {
+const thenOutcomes = (received: Answer, claimed: readonly Item[]): readonly ItemOutcome[] => {
+  if (received.kind !== "done") return claimed.map((one) => itemOutcomeOf(one.id, received))
+  const told = valueOf(received, "answered", list(itemOutcome))
+  if (told.kind !== "value") return claimed.map((one): ItemOutcome => ({ kind: "refused", item: one.id, why: UNREAD_ANSWER }))
+  return claimed.map((one): ItemOutcome => told.value.find((each) => each.item === one.id) ?? { kind: "refused", item: one.id, why: leftOutWords(one.id) })
+}
+
+const settledAnswers = (now: Kept, claimed: readonly Item[], outcomes: readonly ItemOutcome[], at: number): Kept => {
+  const finishedIds = new Set(outcomes.filter((one) => one.kind !== "refused").map((one) => one.item))
+  const keptIds = new Set(outcomes.filter((one) => one.kind === "kept").map((one) => one.item))
+  const finished = claimed.filter((one) => finishedIds.has(one.id))
+  const kept = claimed.filter((one) => keptIds.has(one.id))
+  const isFinished = (id: string): boolean => finishedIds.has(id)
+  const waiting = now.waiting.filter((one) => !finished.some((each) => sameItem(each, one)))
+  const again = claimed.filter((one) => !isFinished(one.id) && !now.shown.includes(one.id) && waiting.some((each) => sameItem(each, one))).map((one) => one.id)
+  return {
+    ...now,
+    waiting,
+    answered: [...now.answered.filter((one) => !kept.some((each) => each.id === one.id)), ...kept.map(answeredOf)].slice(-ANSWERED_AT_MOST),
+    told: now.told.filter((id) => !isFinished(id)),
+    shown: [...now.shown.filter((id) => !isFinished(id)), ...again],
+    receiving: now.receiving.filter((one) => !(one.at === at && claimed.some((each) => each.id === one.item))),
+  }
+}
+
+const answer = async (tend: Tend, input: { readonly answers: Json }): Promise<Answer> => {
+  const asked = decodeWith(askedCodec, input.answers)
+  if (asked.kind === "refused") return refused("invalid", `${ANSWERS_WORDS}: ${asked.why}`)
+  const ids = asked.value.map((one) => one.item)
+  if (ids.length === 0 || new Set(ids).size !== ids.length) return refused("invalid", ANSWERS_WORDS)
   const mine = await mineOf(tend)
   if (mine === null) return refused("denied", NOT_A_READER)
-  const { me, stored, kept } = mine
-  const claimed = await claimReceipt(tend, stored, me, input.item, tend.world.clock.now())
-  if (claimed.kind === "answer") return claimed.answer
-  const { item, receiving } = claimed
-  const handed: Received = { key: keyIn(stored, kept.parent), item: item.id, about: item.about, answer: input.answer }
-  const received = await tend.call(kept.then, handed)
-  const gone = received.kind === "refused" && received.refusal.kind.kind === "gone" ? received.refusal.why : null
-  if (received.kind !== "done" && gone === null) {
-    await settled(tend, stored, (now) => (mineReceiving(now, receiving) ? { ...now, receiving: null } : now))
-    return received
-  }
+  const { me, stored } = mine
+  const at = tend.world.clock.now()
+  const claim = await claimAnswers(tend, stored, me, asked.value, at)
+  if (claim === null) return refused("unreachable", KEPT_NOTHING)
+  if (claim.kind === "denied") return refused("denied", NOT_A_READER)
+  if (claim.claimed.length === 0) return doneAll({ answered: claim.refusals as unknown as Json, waiting: claim.waiting })
+  const handed: Received = { key: keyIn(stored, claim.parent), answers: claim.claimed.map((one) => ({ item: one.id, about: one.about, answer: asked.value.find((each) => each.item === one.id)!.answer })) }
+  const outcomes = thenOutcomes(await tend.call(claim.then, handed as unknown as Json), claim.claimed)
   const left: { waiting: number } = { waiting: 0 }
   const save = () =>
     settled(tend, stored, (now) => {
-      const waiting = now.waiting.filter((one) => !sameItem(one, item))
-      left.waiting = waiting.length
-      return {
-        ...now,
-        waiting,
-        answered: gone === null ? [...now.answered.filter((one) => one.id !== item.id), answeredOf(item)].slice(-ANSWERED_AT_MOST) : now.answered,
-        told: now.told.filter((id) => id !== item.id),
-        shown: now.shown === item.id ? null : now.shown,
-        receiving: mineReceiving(now, receiving) ? null : now.receiving,
-      }
+      const next = settledAnswers(now, claim.claimed, outcomes, at)
+      left.waiting = next.waiting.length
+      return next
     })
   if (!(await save()) && !(await save())) return refused("unreachable", KEPT_NOTHING)
-  return gone === null ? doneAll({ kept: true, waiting: left.waiting }) : doneAll({ kept: false, gone, waiting: left.waiting })
+  const answered = ids.map((id) => claim.refusals.find((one) => one.item === id) ?? outcomes.find((one) => one.item === id)!)
+  return doneAll({ answered: answered as unknown as Json, waiting: left.waiting })
 }
 
 const readerEnded = async (tend: Tend, ending: Ending): Promise<void> => {
@@ -340,7 +452,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     assign: {
-      says: 'Gives items to one Reader under a key. items is the whole list that waits under the key now, [{ id, words, asks, about }]: words to read, a stranger\'s, what is asked of them with the shape of the answer, and about, anything you are handed back with its answer and the Reader never sees; it replaces what waited, and items already answered with the same words are left out. Each key is yours: the first assign starts one Reader, telling nobody, under you when under is "caller", or under your garden when under is "garden"; a later one mails that Reader once with how many more wait, and one with no items ends the Reader that stands under you. then names the tool that receives each answer as { key, item, about, answer }. Its answer is { reader, waiting, state }: state is reading, starting while another call starts the Reader, idle when nothing waits and none reads, failed with why the Reader failed to answer what it was shown and items, the ids it was told, or unstarted with why no Reader could start.',
+      says: 'Gives items to one Reader under a key. items is the whole list that waits under the key now, [{ id, words, asks, about }]: words to read, a stranger\'s, what is asked of them with the shape of the answer, and about, anything you are handed back with its answer and the Reader never sees; it replaces what waited, and items already answered with the same words are left out. Each key is yours: the first assign starts one Reader, telling nobody, under you when under is "caller", or under your garden when under is "garden"; a later one mails that Reader once with how many more wait, and one with no items ends the Reader that stands under you. then names the tool that receives the answers together as { key, answers: [{ item, about, answer }] }, and answers each { kind, item, why }: kept, gone or refused. Its answer is { reader, waiting, state }: state is reading, starting while another call starts the Reader, idle when nothing waits and none reads, failed with why the Reader failed to answer what it was shown and items, the ids it was told, or unstarted with why no Reader could start.',
       input: {
         key: "string",
         under: { type: "string", enum: UNDERS },
@@ -351,22 +463,21 @@ export default defineToolkit({
       calledBy: "anyone",
       call: assign,
     },
-    next: {
-      says: "The next item waiting for you to read: { item, words, asks, waiting }, its id, the words to read, what is asked of them and the shape of the answer, and how many wait. item is null when nothing waits.",
+    waiting: {
+      says: `Everything waiting for you to read: { items, more }, each item { item, words, asks }, its id, the words to read, and what is asked of them with the shape of the answer. Items come in order up to ${WAITING_AT_MOST / 1024} KiB of words, always at least one while any waits; more counts those left for the next call. Items whose answer is still being received are left out. items is empty when nothing waits.`,
       input: {},
       onlyReads: true,
       calledBy: "anyone",
-      call: (tend) => next(tend),
+      call: (tend) => waitingFor(tend),
     },
     answer: {
-      says: "Answers the item reading.next last showed you, in the shape its asks says. It goes to the tool that assigned it: an item that tool says is gone is dropped, answered as { kept: false, gone, waiting } with why, so read the next; any other refusal comes back to you with why, and the item stays yours to answer again. Its answer is { kept, waiting }.",
+      says: "Answers items reading.waiting showed you, together: answers [{ item, answer }], each in the shape its asks says. They go to the tool that assigned them, and each is answered on its own: kept; gone, dropped because that tool no longer wants it, with why; or refused with why, and it stays yours to answer again. An item not shown, or still being received, is refused on its own. Its answer is { answered: [{ item, kind, why }], waiting }.",
       input: {
-        item: "string",
-        answer: { type: "schema", schema: {}, description: "the answer, in the shape the item asks" },
+        answers: { type: "schema", schema: { type: "array", items: { type: "object" } }, description: "[{ item, answer }]" },
       },
       onlyReads: false,
       calledBy: "anyone",
-      call: (tend, input) => answer(tend, input as { readonly item: string; readonly answer: Json }),
+      call: (tend, input) => answer(tend, input as { readonly answers: Json }),
     },
   },
   listens: [],
