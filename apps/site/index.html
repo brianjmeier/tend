@@ -263,9 +263,9 @@ footer { padding: 34px 0 48px; color: var(--faint); font-size: 14px; }
     <p>I <span class="t">tend</span> your Claude Code, Pi and OpenCode agents.<br class="wide"> Each one has a <span class="t">garden</span> to work in, and the calls stay yours.</p>
     <p class="risk">Tend is in alpha, so expect rough edges. Adopt it at your own risk.</p>
     <div class="get-it">
-      <a class="cta lead" href="https://github.com/brianjmeier/tend/releases/latest"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg><span class="os mac">Download for Mac</span><span class="os linux">Download for Linux</span><span class="os any">Download for Mac and Linux</span></a>
+      <a class="cta lead" href="https://github.com/brianjmeier/tend/releases/latest"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg><span>Download for <span class="os mac">Mac</span><span class="os linux">Linux</span><span class="os any">Mac and Linux</span></span></a>
       <a class="cta android" href="phone/"><svg class="g" viewBox="0 0 16 16"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5"/><path d="M7 12h2"/></svg>Get the Android app</a>
-      <p class="also"><span class="os mac">Also for <a href="https://github.com/brianjmeier/tend/releases/latest">Linux</a> · </span><span class="os linux">Also for <a href="https://github.com/brianjmeier/tend/releases/latest">Mac</a> · </span>On the go: <a href="phone/">Android app</a></p>
+      <p class="also"><span class="os mac linux">Also for <a href="https://github.com/brianjmeier/tend/releases/latest"><span class="os linux">Mac</span><span class="os mac">Linux</span></a> · </span>On the go: <a href="phone/">Android app</a></p>
     </div>
   </div>
 
@@ -730,6 +730,7 @@ async function run() {
     await (active === null ? climbHome() : swingTo(HOWS[active]))
     tale.classList.remove("reaching")
   }
+  tale.classList.remove("reaching")
   moving = false
 }
 const head = () => { waiting = true; run() }
@@ -771,7 +772,7 @@ const toDownload = () => { const r = askCard.getBoundingClientRect(), k = clamp(
 function landing() {
   const b = board.getBoundingClientRect(), r = askCard.getBoundingClientRect(), s = GUIDE
   const top = r.top - b.top, right = r.right - b.left
-  const to = innerWidth - r.right >= 130 ? { x: right + 4, y: top + r.height / 2 - 64 * s, s, flip: false } : { x: right - 132 * s, y: top - 121 * s, s, flip: false }
+  const to = { s, flip: false, ...(innerWidth - r.right >= 130 ? { x: right + 4, y: top + r.height / 2 - 64 * s } : { x: right - 132 * s, y: top - 121 * s }) }
   const H1 = handOf(to), c = cardBox(), ledgeY = H1.x > c.left + 16 && H1.x < c.right - 16 ? c.bottom : -Infinity
   return { to, H1, K: { x: H1.x, y: Math.min(H1.y - 60, Math.max(ledgeY, siteHead.offsetHeight - b.top)) } }
 }
@@ -793,7 +794,7 @@ function place(k) {
   lowRope(K, { leaf: Math.min(1, k * 4) })
 }
 function ease() {
-  if (lowered === null || !lowered.ready) { easing = false; return }
+  if (lowered === null) { easing = false; return }
   const goal = toDownload(), gap = goal - lowered.shown
   lowered.shown = REDUCED || Math.abs(gap) < 0.002 ? goal : lowered.shown + gap * 0.14
   if (lowered.shown === 0) { rise(); return }
@@ -803,7 +804,8 @@ function ease() {
 }
 async function descend() {
   if (lowered !== null) { if (!easing) { easing = true; ease() } return }
-  lowered = { shown: 0, landed: false, ready: false }
+  lowered = { shown: 0, landed: false }
+  easing = true
   turn += 1
   stow(); stow(low)
   board.querySelector(".lit")?.classList.remove("lit")
@@ -814,8 +816,7 @@ async function descend() {
     if (!(await slide({ x: K.x - HAND.x * to.s, y: K.y - 66 * to.s - HAND.y * to.s, s: to.s }, 360, swingCurve)) || lowered === null) return
   }
   front(true)
-  lowered.ready = true
-  easing = true; ease()
+  ease()
 }
 function rise() { lowered = null; easing = false; rest(); going = null; follow(); head() }
 
@@ -837,7 +838,7 @@ addEventListener("pageshow", (event) => { if (event.persisted) snap() })
 rest()
 follow()
 
-document.querySelector("header.site").addEventListener("click", (event) => {
+siteHead.addEventListener("click", (event) => {
   const item = event.target.closest("a, button")
   if (item === null) return
   if (item.dataset.go) { delete item.dataset.go; return }
