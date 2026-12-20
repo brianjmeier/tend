@@ -343,6 +343,12 @@ Add version-specific notes to [app-store-notes.json](../tooling/release/app-stor
 for user-visible changes. Other versions get a short compatibility note with
 the matching desktop version.
 
+For 0.0.19, the [screenshots](../tooling/app-store/0.0.19) show sample gardens on two iPhone sizes and a 13-inch iPad.
+During a previous version’s review, signed delivery can upload these images to Tend’s App Asset Library.
+The next editable 0.0.19 draft uses the processed images. The workflow checks every device group
+before detaching the inherited screenshots, then checks the order before submission.
+The live images stay in the library. An unexpected draft image stops the update for inspection.
+
 Check the workflow summary for the submission state. An interrupted run can
 resume a matching draft. A rejection, conflicting draft, unexpected locale,
 different build or unrelated review item requires attention in App Store

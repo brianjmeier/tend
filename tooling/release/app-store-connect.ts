@@ -36,7 +36,7 @@ const token = (key: string, now: number) => {
 
 export const appStoreConnect = (key: string) => {
   const request = async (
-    method: "GET" | "POST" | "PATCH",
+    method: "GET" | "POST" | "PATCH" | "DELETE",
     path: string,
     data?: object,
   ) => {
@@ -62,7 +62,7 @@ export const appStoreConnect = (key: string) => {
         `App Store Connect ${method} ${path.split("?")[0]} returned HTTP ${response.status} ${codes ?? ""}`,
       );
     }
-    return response.json();
+    return response.status === 204 ? null : response.json();
   };
 
   const list = async <T>(
