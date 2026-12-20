@@ -11,6 +11,7 @@ import {
   parseBranch,
   parseCommitId,
   parseRefName,
+  quoted,
   refused,
   struct,
   succeeded,
@@ -580,27 +581,29 @@ const posting = async (
 export const HANDED_TO_TENDER =
   "not posted: a Tendy of this garden tends this pull request, so the review went to it instead";
 
-export const tenderLetter = (
-  url: string,
-  head: string,
-  summary: string,
-  findings: readonly LineComment[],
-): string =>
-  [
-    `This garden's Reviewer read ${url} at ${short(head)} and asks for changes. Its review is handed to you here and is not on the pull request, so answer none of it there: check each finding against the code, fix what holds, and push. The same Reviewer reads the next head.`,
-    ...(summary.trim() === "" ? [] : [summary.trim()]),
-    ...findingLines(findings),
-  ].join("\n");
-
-export const handToTender = (
+export const handToTender = async (
   tend: Tend,
   tender: TendyId,
   url: string,
   head: string,
+  verdict: Verdict,
   summary: string,
   findings: readonly LineComment[],
-): Promise<Answer> =>
-  tend.assign(tender, tenderLetter(url, head, summary, findings), null);
+): Promise<Answer> => {
+  const approved = verdict === "approve";
+  if (approved && findings.length === 0) return doneAll({ reviewed: verdict });
+  const opening = `This garden's Reviewer read ${url} at ${short(head)}`;
+  const letter = [
+    approved
+      ? `${opening} and approved it with optional findings. They are private to Tend. The approval does not clear anyone else's change request.`
+      : `${opening} and asks for changes. Its review is handed to you here and is not on the pull request, so answer none of it there: check each finding against the code, fix what holds, and push. The same Reviewer reads the next head.`,
+    ...(summary.trim() === "" ? [] : [quoted(summary.trim())]),
+    ...findingLines(findings).map(quoted),
+  ].join("\n");
+  return approved
+    ? tend.fyi(tender, letter)
+    : tend.assign(tender, letter, null);
+};
 
 const liveTender = async (tend: Tend, ref: PrRef): Promise<TendyId | null> =>
   [...(await tendersOf(tend, ref))].find((one) => alive(tend, one)) ?? null;
@@ -616,11 +619,16 @@ const delivering = async (
   const tender = await liveTender(tend, ref);
   if (tender === null)
     return posting(tend, ref, verdict, body, comments, facts);
-  const told =
-    verdict === "approve"
-      ? null
-      : await handToTender(tend, tender, facts.url, facts.head, body, comments);
-  if (told?.kind === "refused")
+  const told = await handToTender(
+    tend,
+    tender,
+    facts.url,
+    facts.head,
+    verdict,
+    body,
+    comments,
+  );
+  if (told.kind === "refused")
     return {
       kind: "refused",
       missingPull: false,

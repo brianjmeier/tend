@@ -571,13 +571,13 @@ describe("pairing with a computer from the list", () => {
     fireEvent.click(
       await waitFor(() => body().getByRole("button", { name: "Yes" })),
     );
-    await waitFor(() =>
-      expect(heading()).toBe("Paired! This phone reaches Studio desk."),
-    );
-    expect([
-      document.activeElement?.textContent,
-      pairedTo(keep) !== null,
-    ]).toEqual(["Paired! This phone reaches Studio desk.", true]);
+    await waitFor(() => {
+      expect(heading()).toBe("Paired! This phone reaches Studio desk.");
+      expect(document.activeElement).toBe(
+        body().getByRole("heading", { level: 1 }),
+      );
+    });
+    expect(pairedTo(keep)).not.toBeNull();
     await computer.owner.stop();
   });
 
@@ -644,12 +644,10 @@ describe("scanning the code on the computer", () => {
     const camera = fedCamera();
     const keep = memoryKeep();
     mount(fake, keep, nearbySurface(searching()), camera);
-    fireEvent.click(body().getByRole("button", { name: "Scan" }));
-    await waitFor(() =>
-      expect(
-        document.querySelector("[data-phone-camera] video"),
-      ).not.toBeNull(),
-    );
+    await act(async () => {
+      fireEvent.click(body().getByRole("button", { name: "Scan" }));
+    });
+    expect(document.querySelector("[data-phone-camera] video")).not.toBeNull();
     await scanned(fake, camera, "https://example.com/menu");
     expect([heading(), fake.lines.dialed()]).toEqual([
       "Point me at the code on the computer.",
@@ -664,14 +662,12 @@ describe("scanning the code on the computer", () => {
       document.querySelector("[data-phone-camera]")?.textContent,
     ]).toEqual([true, "relay.test"]);
     await waitFor(() => expect(daemon.held()).toBe(1));
-    act(() => daemon.quiet(null));
-    await waitFor(() =>
-      expect(heading()).toBe("Paired! This phone reaches relay.test."),
-    );
-    expect([
-      document.querySelector("[data-phone-offer]"),
-      camera.stopped(),
-    ]).toEqual([null, 1]);
+    await act(async () => daemon.quiet(null));
+    await waitFor(() => {
+      expect(heading()).toBe("Paired! This phone reaches relay.test.");
+      expect(camera.stopped()).toBe(1);
+    });
+    expect(document.querySelector("[data-phone-offer]")).toBeNull();
     await act(async () => fake.clock.advance(PAIRED_BEAT_MS));
     await waitFor(() => expect(gardenShown()).toBe(true));
     expect([pairedTo(keep), fake.lines.dialed().length]).toEqual(["d-2", 1]);

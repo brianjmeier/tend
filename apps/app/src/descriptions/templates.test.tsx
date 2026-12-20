@@ -9,6 +9,9 @@ import {
   TendyId,
   ToolkitId,
 } from "../../../../packages/protocol/src/index";
+import { LANGUAGE_OF } from "../../../../packages/kit/src/kit";
+import { placedIn } from "../../../../packages/kit/src/language";
+import reviewLoop from "../../../../toolkits/review-loop/index";
 import type { Data } from "../../../../packages/view/src/index";
 import {
   fixture,
@@ -61,6 +64,29 @@ test("no template Tend ships names Details, a part that draws nothing", () => {
     ),
   ).toEqual([]);
 });
+
+for (const [name, template] of Object.entries({
+  ...reviewers.templates,
+  ...reviewLoop.templates,
+})) {
+  test(`the ${name} board keeps growing regions on the question canvas so they cannot squeeze it below the pane`, () => {
+    const root = placedIn(LANGUAGE_OF.garden.parse(template).root);
+    const children = root?.props.children;
+    if (!Array.isArray(children)) throw new Error("missing board");
+    expect(children.map((child) => placedIn(child)?.part)).toEqual([
+      "Head",
+      "Conversation",
+    ]);
+    const cards = placedIn(children[1])?.props.children;
+    if (!Array.isArray(cards)) throw new Error("missing question canvas");
+    expect(placedIn(cards[0])?.part).toBe("Asks");
+    expect(
+      cards.some((one) =>
+        ["Region", "Columns"].includes(placedIn(one)?.part ?? ""),
+      ),
+    ).toBe(true);
+  });
+}
 
 const wrenHolding = (data: Data): Data => ({
   ...data,
