@@ -27,7 +27,8 @@ import type { Size } from "../../../kit/measure";
 import { capture } from "../../../kit/pointer";
 import { usePhoneApp } from "../../../kit/offered";
 import { FOCUS_RING } from "../../../kit/primitives";
-import { Tip } from "../../../kit/tip";
+import { Tip, TipGroup } from "../../../kit/tip";
+import { PaneIdentity } from "../../../shell/pane-id";
 import { readKept, writeKept, type Stashes } from "../../../composer/stash";
 import { escStops } from "../../../conversation/stop";
 import { LiveText } from "../../../transcript/live-words";
@@ -243,6 +244,7 @@ export const Corner = memo(function Corner({
   const { granted, stops } = useWindowPorts();
   const scroll = useScroll();
   const { talk, drawn: drawnBeside } = beside;
+  const paneId = useContext(PaneIdentity);
   const latest = useRef(kept);
   latest.current = kept;
   const press = useRef<HTMLButtonElement | null>(null);
@@ -263,21 +265,29 @@ export const Corner = memo(function Corner({
     wantsPress.current = false;
     press.current?.focus({ preventScroll: true });
   }, [open]);
+  const focusMessage = useCallback(() => {
+    drawnBubble.current
+      ?.querySelector<HTMLElement>("[data-composer] textarea")
+      ?.focus({ preventScroll: true });
+  }, []);
   useLayoutEffect(() => {
     if (!talks) return;
     const opening = (): void => {
+      if (open) return focusMessage();
       wantsField.current = true;
       keep({ ...latest.current, open: true });
     };
-    return drawnBeside(tendy, { open: opening, fold: open ? fold : null });
-  }, [drawnBeside, tendy, open, talks, keep, fold]);
-  useEffect(() => {
+    return drawnBeside(
+      tendy,
+      { open: opening, fold: open ? fold : null },
+      paneId,
+    );
+  }, [drawnBeside, tendy, open, talks, keep, fold, paneId, focusMessage]);
+  useLayoutEffect(() => {
     if (!open || !wantsField.current) return;
     wantsField.current = false;
-    drawnBubble.current
-      ?.querySelector<HTMLElement>("[data-composer] textarea")
-      ?.focus();
-  }, [open]);
+    focusMessage();
+  }, [open, focusMessage]);
   const pressing = useSyncExternalStore(stops.watch, () => stops.now(tendy));
   const escapeStops = escStops(
     granted.offered.stopTurns,
@@ -435,26 +445,44 @@ export const Corner = memo(function Corner({
             )}
             onKeyDown={escaped}
           >
-            <div className="flex min-w-0 flex-none items-center gap-1 border-b border-line pt-3 pr-2 pb-2 pl-5 touch:pr-1 touch:pl-4">
+            <div
+              className="flex min-w-0 flex-none items-center gap-1 border-b border-line pt-3 pr-2 pb-2 pl-5 touch:pr-1 touch:pl-4"
+              onKeyDown={(event) => {
+                if (
+                  event.key.toLowerCase() !== "s" ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey ||
+                  event.defaultPrevented ||
+                  event.nativeEvent.isComposing
+                )
+                  return;
+                event.preventDefault();
+                focusMessage();
+              }}
+            >
               <BubbleTitle tendy={planted} name={named} />
-              <GlyphPress
-                glyph={step.grows ? "grow" : "shrink"}
-                words={step.words}
-                keys={null}
-                look="quiet"
-                current={false}
-                disabled={false}
-                onPress={() => keep(step.to)}
-              />
-              <GlyphPress
-                glyph="fold"
-                words={`Fold ${named}'s bubble`}
-                keys={foldKeys}
-                look="quiet"
-                current={false}
-                disabled={false}
-                onPress={fold}
-              />
+              <TipGroup>
+                <GlyphPress
+                  glyph={step.grows ? "grow" : "shrink"}
+                  words={step.words}
+                  keys={null}
+                  look="quiet"
+                  current={false}
+                  disabled={false}
+                  onPress={() => keep(step.to)}
+                />
+                <GlyphPress
+                  glyph="fold"
+                  words={`Fold ${named}'s bubble`}
+                  keys={foldKeys}
+                  look="quiet"
+                  current={false}
+                  disabled={false}
+                  onPress={fold}
+                />
+              </TipGroup>
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {talk(tendy, shownIn(kept, pane))}

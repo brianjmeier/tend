@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 import type { TendyId } from "../../../../packages/protocol/src/index";
+import type { PaneId } from "../shell/layout";
 
 export type Seat = (tendy: TendyId) => ReactNode;
 
@@ -18,7 +19,11 @@ export type Shown = { readonly asks: Asked; readonly transcript: Transcript };
 export type Beside = {
   readonly open: (tendy: TendyId) => void;
   readonly talk: ((tendy: TendyId, shown: Shown) => ReactNode) | null;
-  readonly drawn: (tendy: TendyId, talking: Talking) => () => void;
+  readonly drawn: (
+    tendy: TendyId,
+    talking: Talking,
+    pane: PaneId | null,
+  ) => () => void;
 };
 
 export const NOTHING_BESIDE: Beside = {

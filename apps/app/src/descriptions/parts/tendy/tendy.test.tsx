@@ -174,6 +174,27 @@ test("the open header leaves the character on its corner button and keeps the na
   expect(head.querySelectorAll("button")).toHaveLength(2);
 });
 
+test("moving from resize to fold in one chat shares the first hover delay", async () => {
+  const { view, clock } = drawnAt(1000, 600, NOTHING_WAITS());
+  fireEvent.click(tendyOf(view));
+  const header = within(bubbleOf(view)!);
+  const resize = header.getByRole("button", { name: /^Make it / });
+  const fold = header.getByRole("button", { name: "Fold Moss's bubble" });
+  const hover = (button: HTMLElement) => {
+    fireEvent.pointerEnter(button, { pointerType: "mouse" });
+    fireEvent.mouseEnter(button);
+  };
+  hover(resize);
+  await act(async () => clock.advance(399));
+  expect(view.queryByRole("tooltip")).toBeNull();
+  await act(async () => clock.advance(1));
+  expect((await view.findByRole("tooltip")).textContent).toContain("Make it");
+  fireEvent.mouseLeave(resize);
+  fireEvent.pointerLeave(resize, { pointerType: "mouse" });
+  hover(fold);
+  expect((await view.findByRole("tooltip")).textContent).toContain("Fold Moss");
+});
+
 test("the update's reference opens independently of the bubble and its disclosure", async () => {
   const data = NOTHING_WAITS();
   const line = "Finished (#12)";

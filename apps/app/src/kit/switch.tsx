@@ -18,11 +18,11 @@ export function Switch({
     >
       <span
         aria-hidden="true"
-        className="relative h-5 w-9 rounded-full bg-input-line touch:h-[26px] touch:w-11 transition-colors group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent group-data-checked:bg-accent motion-reduce:transition-none"
+        className="relative h-5 w-9 rounded-full bg-input-line touch:h-[26px] touch:w-11 toggle-motion group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent group-data-checked:bg-accent motion-reduce:transition-none"
       >
         <BaseSwitch.Thumb
           aria-hidden="true"
-          className="absolute left-0.5 top-0.5 size-4 rounded-full bg-control-thumb shadow-thumb transition-transform data-checked:translate-x-4 touch:size-[22px] touch:data-checked:translate-x-[18px] motion-reduce:transition-none"
+          className="absolute left-0.5 top-0.5 size-4 rounded-full bg-control-thumb shadow-thumb toggle-motion data-checked:translate-x-4 touch:size-[22px] touch:data-checked:translate-x-[18px] motion-reduce:transition-none"
         />
       </span>
     </BaseSwitch.Root>

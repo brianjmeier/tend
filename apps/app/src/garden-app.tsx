@@ -229,6 +229,7 @@ import {
   sameTab,
   split,
   tabsOf,
+  tabKey,
   steppedFrom,
   tabStepped,
   walked,
@@ -238,6 +239,7 @@ import {
 } from "./shell/layout";
 import {
   FocusedSteps,
+  focusPane,
   GardenShell,
   KEYED_STEPS,
   UNKEYED_STEPS,
@@ -249,8 +251,9 @@ import {
 import { useLeaving, type Archiving } from "./shell/leaving";
 import { useOrdering, type Ordering } from "./shell/ordering";
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs";
+import { chatKey } from "./shell/pane-id";
 import { ArchiveSearchKept, keptSearch } from "./shell/archive-search";
-import { GardenDraft } from "./shell/garden-draft";
+import { GardenDraft, FailedStart } from "./shell/garden-draft";
 import {
   PEEK,
   SpawnComposer,
@@ -441,6 +444,11 @@ type Nexting =
 const NOT_NEXTING: Nexting = { kind: "closed" };
 
 type Undo =
+  | {
+      readonly kind: "openStarted";
+      readonly tendy: TendyId;
+      readonly name: string;
+    }
   | { readonly kind: "callBack"; readonly tendy: TendyId }
   | { readonly kind: "restore"; readonly tendy: TendyId; readonly name: string }
   | { readonly kind: "bringBack"; readonly tendy: TendyId }
@@ -801,17 +809,20 @@ const whoIn =
     );
   };
 
-const useBoxes = (): {
+const useBoxes = (
+  current: PaneId | null,
+): {
   readonly boxes: Boxes;
   readonly run: (tendy: TendyId, order: BoxOrder) => boolean;
 } => {
-  const held = useRef(new Map<TendyId, (order: BoxOrder) => boolean>());
+  const held = useRef(new Map<string, (order: BoxOrder) => boolean>());
   const boxes = useMemo<Boxes>(
     () => ({
-      hold: (tendy, run) => {
-        held.current.set(tendy, run);
+      hold: (tendy, run, pane) => {
+        const key = chatKey(pane, tendy);
+        held.current.set(key, run);
         return () => {
-          if (held.current.get(tendy) === run) held.current.delete(tendy);
+          if (held.current.get(key) === run) held.current.delete(key);
         };
       },
     }),
@@ -819,7 +830,8 @@ const useBoxes = (): {
   );
   return {
     boxes,
-    run: (tendy, command) => held.current.get(tendy)?.(command) ?? false,
+    run: (tendy, command) =>
+      held.current.get(chatKey(current, tendy))?.(command) ?? false,
   };
 };
 
@@ -897,7 +909,9 @@ function Shell(props: ShellProps) {
   );
   const frameState = useFrameState(layout === "panes" ? "window" : "touch");
   const frameActs = useFrameActs();
-  const { boxes, run: runInBox } = useBoxes();
+  const currentPane =
+    layout === "panes" ? focusedLeaf(tabs.tabs.workspace).id : null;
+  const { boxes, run: runInBox } = useBoxes(currentPane);
   const terminalHosts = useTerminalHosts();
   const now = useNow(clock, every, NOW_EVERY_MS);
   const [toast, setToast] = useState<Toasted | null>(null);
@@ -926,6 +940,9 @@ function Shell(props: ShellProps) {
   } | null>(null);
   const [archiveSearch] = useState(keptSearch);
   const startInFlight = useRef<symbol | null>(null);
+  const [failedStart, setFailedStart] = useState<Notice | null>(null);
+  const draftShowing = useRef(false);
+  draftShowing.current = starting?.visible === true;
   const entrances = useMemo(() => entrancesIn(stashes), [stashes]);
   const startingBrief = useRef<HTMLParagraphElement | null>(null);
   const startingPeek = useRef<HTMLImageElement | null>(null);
@@ -938,6 +955,7 @@ function Shell(props: ShellProps) {
     (one) => isListed(one) && !isBackyard(data, one.id),
   );
   const openDraft = (requested: TendyId): void => {
+    setFailedStart(null);
     const parent = parents.find((one) => one.id === requested)?.id ?? home.id;
     setStarting((held) =>
       held === null
@@ -1074,17 +1092,18 @@ function Shell(props: ShellProps) {
         : holding(foot)((was) => intoBox(was, together(withdrawn))),
     setRefusal,
   );
-  const [besides, setBesides] = useState<ReadonlyMap<TendyId, Talking>>(
+  const [besides, setBesides] = useState<ReadonlyMap<string, Talking>>(
     new Map(),
   );
   const drawnBeside = useCallback(
-    (tendy: TendyId, talking: Talking): (() => void) => {
-      setBesides((was) => new Map(was).set(tendy, talking));
+    (tendy: TendyId, talking: Talking, pane: PaneId | null): (() => void) => {
+      const key = chatKey(pane, tendy);
+      setBesides((was) => new Map(was).set(key, talking));
       return () =>
         setBesides((was) => {
-          if (was.get(tendy) !== talking) return was;
+          if (was.get(key) !== talking) return was;
           const left = new Map(was);
-          left.delete(tendy);
+          left.delete(key);
           return left;
         });
     },
@@ -1131,7 +1150,8 @@ function Shell(props: ShellProps) {
     tabs.open(HOME);
     setTalkWanted(fresh.home);
   }, [fresh]);
-  const wantedTalk = talkWanted === null ? undefined : besides.get(talkWanted);
+  const chatInView = (id: TendyId) => besides.get(chatKey(currentPane, id));
+  const wantedTalk = talkWanted === null ? undefined : chatInView(talkWanted);
   useLayoutEffect(() => {
     if (wantedTalk === undefined) return;
     setTalkWanted(null);
@@ -1499,6 +1519,15 @@ function Shell(props: ShellProps) {
   };
 
   const pressOf = (undo: Undo): ToastPress => {
+    if (undo.kind === "openStarted")
+      return {
+        word: "Open",
+        glyph: "arrow_ur",
+        onPress: () => {
+          hideDraft();
+          tabs.openStarted(undo.tendy, undo.name);
+        },
+      };
     if (undo.kind === "callBack")
       return {
         word: "Call back",
@@ -1582,10 +1611,26 @@ function Shell(props: ShellProps) {
             tone: "info",
           })
         : tabs.openNew(HOME);
-    if (order.kind === "focus-pane")
-      return tabs.change((held) => focusedAt(held, order.index));
-    if (order.kind === "tab")
-      return tabs.change((held) => tabStepped(held, order.delta));
+    if (order.kind === "focus-pane") {
+      const next = panesOf(workspace.panes)[order.index];
+      if (!next || next.id === leaf.id) return;
+      const composing =
+        target instanceof Element && target.matches("[data-composer] textarea");
+      tabs.change((held) => focusedAt(held, order.index));
+      // Do not leave a live input in the previous pane while the destination mounts.
+      focusPane(next.id);
+      const [to] = shownTendy(next.active, home.id);
+      if (composing && to !== undefined)
+        besides.get(chatKey(next.id, to))?.open();
+      return;
+    }
+    if (order.kind === "tab") {
+      if (leaf.tabs.length < 2) return;
+      const next = tabStepped(workspace, order.delta);
+      tabs.change(() => next);
+      focusPane(leaf.id, tabKey(focusedLeaf(next).active));
+      return;
+    }
     if (order.kind === "history")
       return tabs.change((held) => walked(held, order.delta, live, behind));
     if (order.kind === "settings") return tabs.open({ kind: "settings" });
@@ -1627,7 +1672,7 @@ function Shell(props: ShellProps) {
     if (parent !== null) void onAct({ kind: "spawn", parent });
   };
   const talkTo = (tendy: TendyId): void => {
-    const talking = besides.get(tendy);
+    const talking = chatInView(tendy);
     if (talking !== undefined) return talking.open();
     setTalkWanted(tendy);
     gardenOpened(tendy);
@@ -1672,7 +1717,7 @@ function Shell(props: ShellProps) {
       escStops(offered.stopTurns, data, foot, stops.now(foot))
     )
       return footStop.press();
-    const fold = foot === null ? null : (besides.get(foot)?.fold ?? null);
+    const fold = foot === null ? null : (chatInView(foot)?.fold ?? null);
     if (fold !== null) return fold();
     const around =
       data.tendies.find((one) => one.id === onScreen)?.parent ?? null;
@@ -1682,7 +1727,7 @@ function Shell(props: ShellProps) {
 
   const activeSubject = focusedLeaf(tabs.tabs.workspace).active;
   const openBubbleFold =
-    foot === null ? null : (besides.get(foot)?.fold ?? null);
+    foot === null ? null : (chatInView(foot)?.fold ?? null);
   const layersOpen =
     Number(draftingGarden) +
     Number(frameState.side === "turned") +
@@ -1829,6 +1874,18 @@ function Shell(props: ShellProps) {
       };
     const kind = await entrances.confirmed(entrance);
     await turned;
+    const where = nameIn(data, parent.id);
+    const success: Notice = {
+      words:
+        name === null
+          ? `Started a Tendy in ${where}.`
+          : `Started ${name} in ${where}.`,
+      tone: "info",
+    };
+    if (!draftShowing.current) {
+      offer(success, { kind: "openStarted", tendy, name: name ?? NEW_TENDY });
+      return null;
+    }
     const card = startingBrief.current?.getBoundingClientRect() ?? null;
     const peek = startingPeek.current?.getBoundingClientRect() ?? null;
     setStarting(null);
@@ -1845,17 +1902,7 @@ function Shell(props: ShellProps) {
           },
     );
     tabs.openStarted(tendy, name ?? NEW_TENDY);
-    const where = nameIn(data, parent.id);
-    offer(
-      {
-        words:
-          name === null
-            ? `Started a Tendy in ${where}.`
-            : `Started ${name} in ${where}.`,
-        tone: "info",
-      },
-      { kind: "callBack", tendy },
-    );
+    offer(success, { kind: "callBack", tendy });
     return null;
   };
 
@@ -1903,6 +1950,7 @@ function Shell(props: ShellProps) {
       }),
     ).then((notice) => {
       startInFlight.current = null;
+      if (notice !== null && !draftShowing.current) setFailedStart(notice);
       setStarting((now) =>
         notice === null || now === null
           ? null
@@ -2357,6 +2405,9 @@ function Shell(props: ShellProps) {
   );
   const pressOfRef = useRef(pressOf);
   pressOfRef.current = pressOf;
+  const openHomeDraftRef = useRef<() => void>(() => {});
+  openHomeDraftRef.current = () => openDraft(home.id);
+  const openHomeDraft = useCallback(() => openHomeDraftRef.current(), []);
   const toastSeat = useCallback(
     () => (
       <>
@@ -2370,6 +2421,15 @@ function Shell(props: ShellProps) {
           }
           onGone={() => setNotice(null)}
         />
+        {failedStart !== null && !draftingGarden ? (
+          <FailedStart
+            title={draftTitle}
+            reason={failedStart.words}
+            still={leaves.still()}
+            onResume={openHomeDraft}
+            onDismiss={() => setFailedStart(null)}
+          />
+        ) : null}
         {alerts.kind === "none" ? null : (
           <AskNotices
             asks={dataRef.current.asks}
@@ -2388,6 +2448,10 @@ function Shell(props: ShellProps) {
     ),
     [
       toast,
+      failedStart,
+      draftTitle,
+      draftingGarden,
+      openHomeDraft,
       alerts,
       data.asks,
       calling,
@@ -2422,11 +2486,10 @@ function Shell(props: ShellProps) {
     [gardensSeat, themeSeat, stepsSeat, toastSeat, update],
   );
 
-  const openHomeDraftRef = useRef<() => void>(() => {});
-  openHomeDraftRef.current = () => openDraft(home.id);
-  const openHomeDraft = useCallback(() => openHomeDraftRef.current(), []);
   const draftVisible = starting?.visible ?? false;
   const draftBusy = starting !== null && starting.pending !== null;
+  const draftFailed =
+    !!starting?.unstarted?.notice && !draftBusy && !draftVisible;
   const hasStarting = starting !== null;
   const gardenDraftValue = useMemo(
     () =>
@@ -2434,7 +2497,12 @@ function Shell(props: ShellProps) {
         ? {
             open: openHomeDraft,
             draft: hasStarting
-              ? { title: draftTitle, busy: draftBusy, visible: draftVisible }
+              ? {
+                  title: draftTitle,
+                  busy: draftBusy,
+                  visible: draftVisible,
+                  failed: draftFailed,
+                }
               : null,
           }
         : null,
@@ -2444,6 +2512,7 @@ function Shell(props: ShellProps) {
       hasStarting,
       draftTitle,
       draftBusy,
+      draftFailed,
       draftVisible,
     ],
   );
