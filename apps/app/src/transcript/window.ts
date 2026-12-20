@@ -26,7 +26,8 @@ export const revealAt = (
   boundary: number | null,
   start: number,
 ): Reveal => ({
-  boundary,
+  // A boundary uncovered by paging backward predates this reading position.
+  boundary: boundary ?? rows[0]?.n ?? null,
   first: start <= 0 ? 0 : (rows[start]?.n ?? null),
 });
 
@@ -38,7 +39,10 @@ export const shownOf = (
   let boundaryAt = rows.length - 1;
   while (boundaryAt >= 0 && !isBoundary(rows[boundaryAt]!)) boundaryAt--;
   const boundary = rows[boundaryAt]?.n ?? null;
-  const first = reveal.boundary === boundary ? reveal.first : null;
+  const newerBoundary =
+    boundary !== null &&
+    (reveal.boundary === null || boundary > reveal.boundary);
+  const first = newerBoundary ? null : reveal.first;
   let start = Math.max(0, rows.length - WINDOW, boundaryAt);
   if (first !== null) {
     const at = rows.findIndex((row) => row.n >= first);

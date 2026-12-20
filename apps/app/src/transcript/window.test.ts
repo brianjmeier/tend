@@ -83,6 +83,12 @@ describe("the window of rows a long conversation shows", () => {
     ]).toEqual([600, false]);
   });
 
+  test("a compaction discovered in an earlier page keeps the reader at the top", () => {
+    const rows = rowsOf(500, { 7: COMPACTED });
+    const reading = revealAt(rows.slice(50), null, 0);
+    expect(shownOf(rows, reading, false).start).toBe(0);
+  });
+
   test("new replies keep the first row while reading and earlier pages appear immediately at the top", () => {
     const rows = rowsOf(600);
     const reading = revealAt(rows, null, 100);
