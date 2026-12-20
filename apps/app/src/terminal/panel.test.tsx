@@ -19,6 +19,7 @@ import {
   createTerminalInputQueue,
   FONT_SIZE,
   fontSizeAfter,
+  MOST_INPUT_BYTES,
   PAPER,
   QUIET_TERMINAL_OUTSIDE,
   SCROLLBACK_LINES,
@@ -147,7 +148,9 @@ describe("a Tendy's terminal", () => {
   });
 
   test("a bracketed paste arrives intact when a multibyte character straddles the 8192-byte limit", async () => {
-    const paste = `\u001b[200~${"a".repeat(8185)}😀\rline two\r\u001b[201~`;
+    const start = "\u001b[200~";
+    const padding = "a".repeat(MOST_INPUT_BYTES - start.length - 1);
+    const paste = `${start}${padding}😀\rline two\r\u001b[201~`;
     let received = "";
     const queue = createTerminalInputQueue(
       async (part) => {
