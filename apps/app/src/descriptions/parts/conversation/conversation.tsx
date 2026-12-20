@@ -1899,7 +1899,7 @@ function Canvas({
           ref={world}
           data-board-column=""
           style={{ transform: cameraTransformOf(camera), width: column }}
-          className="pointer-events-auto absolute top-0 left-0 flex origin-top-left flex-col gap-3 will-change-transform [&>:where(:not([data-placed-layer]))>*]:max-w-reading [&>*>[data-tendies-more]]:order-1 [&>*>*:has([data-wide])]:max-w-none"
+          className="pointer-events-auto absolute top-0 left-0 flex origin-top-left flex-col gap-3 will-change-transform [&>:where(:not([data-placed-layer]))>*]:max-w-reading [&>*>[data-wants]:has([data-columns])]:max-w-6xl [&>*>[data-tendies-more]]:order-1 [&>*>*:has([data-wide])]:max-w-none"
         >
           <HoldsContext.Provider value={holds}>
             <OutlinedContext.Provider value={outlined}>

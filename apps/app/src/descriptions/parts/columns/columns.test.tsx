@@ -378,6 +378,31 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
     ]);
   });
 
+  test("a web reference and a title that opens a Tendy have separate buttons", () => {
+    const value = {
+      from: "Shed",
+      groups: [{ name: "Reading", waits: false }],
+      items: [
+        card("#41", "Read invoices", "Reading", {
+          opens: "t-fern",
+          address: "https://example.com/pull/41",
+          reference: "#41",
+        }),
+      ],
+    };
+    const { view, seen } = drawnLive(COLUMNS, homeReading(value));
+    fireEvent.click(view.getByRole("button", { name: "#41" }));
+    expect(seen.acts).toEqual([]);
+    expect(view.container.textContent).not.toContain("https://");
+    fireEvent.click(view.getByRole("button", { name: "Read invoices" }));
+    expect(seen.acts).toEqual([
+      {
+        kind: "open",
+        subject: { kind: "tendy", tendy: TendyId.spelled("t-fern") },
+      },
+    ]);
+  });
+
   test("of a region whose toolkit says its list is not here draws nothing at all", () => {
     expect(
       drawn({ from: "Orchard", kind: "not here" }).container.textContent,

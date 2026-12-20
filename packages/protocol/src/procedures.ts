@@ -65,7 +65,7 @@ import {
   TendyId,
   ToolkitId,
 } from "./ids";
-import { gardenPress } from "./described";
+import { boardLayout, gardenPress, layoutRequest } from "./described";
 import { WHY_AT_MOST, type After } from "./garden-tree";
 import { SNOOZE_SAYS, snoozing } from "./snooze";
 import {
@@ -1222,6 +1222,7 @@ export const PROCEDURES = {
   "boards.drop": procedure(dropping, boardChanged, itsBoard, "kept"),
   "boards.keep": procedure(dropping, boardChanged, itsBoard, "kept"),
   "boards.erase": procedure(erasing, answer, itsTendy, unkept),
+  "boards.layout": procedure(layoutRequest, boardLayout, itsTendy, unkept),
   "boards.place": procedure(placing, answer, itsTendy, unkept),
   "boards.discard": procedure(boardOf, boardChanged, itsBoard, unkept),
   "boards.lock": procedure(boardOf, boardChanged, itsBoard, unkept),

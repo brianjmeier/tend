@@ -25,7 +25,9 @@ export const OPENS = labelledPress("ghost").replace("text-muted", "text-ink");
 const WEB = /^https?:\/\//;
 
 export const webOf = (item: ListItem): string | null =>
-  item.opens === null && item.address !== null && WEB.test(item.address)
+  (item.opens === null || !!item.reference) &&
+  item.address !== null &&
+  WEB.test(item.address)
     ? item.address
     : null;
 
@@ -84,7 +86,7 @@ export function Named({
 }) {
   const opens = item.opens;
   const web = webOf(item);
-  if (web !== null) return <WebTitle item={item} web={web} />;
+  if (opens === null && web !== null) return <WebTitle item={item} web={web} />;
   if (opens === null)
     return (
       <>
@@ -94,7 +96,7 @@ export function Named({
         </span>
       </>
     );
-  return (
+  const title = (
     <button
       type="button"
       className={cx(OPENS, "-ml-2 font-semibold")}
@@ -103,6 +105,17 @@ export function Named({
       <Icon name="sprout" size={14} />
       <bdi>{item.title}</bdi>
     </button>
+  );
+  if (web === null || !item.reference) return title;
+  return (
+    <div className="flex min-w-0 flex-1 items-start justify-between gap-1">
+      {title}
+      <WebPress
+        web={web}
+        look="-mr-2 shrink-0 font-mono text-meta text-muted"
+        title={item.reference}
+      />
+    </div>
   );
 }
 

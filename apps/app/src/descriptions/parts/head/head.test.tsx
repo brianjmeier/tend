@@ -10,6 +10,11 @@ import {
 } from "@testing-library/react";
 
 import {
+  answered,
+  fakeClient,
+  failed,
+} from "../../../../../../packages/client/src/fake";
+import {
   shippedBoard,
   TendyId,
 } from "../../../../../../packages/protocol/src/index";
@@ -45,6 +50,7 @@ import { WINDOW_REACH } from "../../../kit/offered";
 import {
   drawnLive,
   drawnLiveAt,
+  drawnLiveCalling,
   recordedPresses,
   wrenHelpsMoss,
 } from "../../../../test-support/descriptions/seen-live";
@@ -462,6 +468,7 @@ test("More holds the page's Details and Answered, then the same Tendy items as t
     "Answered",
     "Open terminal",
     "RenameR",
+    "Board layout",
     "RoleBuilder",
     "Grows inHome",
     "Move up",
@@ -538,6 +545,7 @@ test("at Home More holds no Archive, since Home is never archived", async () => 
     "Answered",
     "Open terminal",
     "RenameR",
+    "Board layout",
     "Start over",
   ]);
 });
@@ -1023,4 +1031,55 @@ test("the phone identity uses the compact page heading and leaves room for the r
       "font-size",
     ),
   ).toBe("26px");
+});
+
+test("Board layout checks first and uses only the offered choice, then offers to restore", async () => {
+  const choices: (string | null)[] = [];
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "boards.layout": ({ choice }) => {
+        choices.push(choice);
+        return answered(
+          choice === null
+            ? { kind: "saved", component: "quill.desk", choice: "apply" }
+            : { kind: "following", component: "quill.desk", choice: "undo" },
+        );
+      },
+    },
+  });
+  const { view } = drawnLiveCalling(GARDEN_HEAD, fixture(), client.call);
+  await opened(moreIn(view.container));
+  await chosen(/^Board layout/);
+  expect(choices).toEqual([null]);
+  const dialog = within(view.getByRole("dialog", { name: "Board layout" }));
+  expect(dialog.getByText("quill.desk")).toBeTruthy();
+  await act(async () =>
+    fireEvent.click(dialog.getByRole("button", { name: "Use toolkit layout" })),
+  );
+  expect(choices).toEqual([null, "apply"]);
+  expect(
+    dialog.getByRole("button", { name: "Restore saved layout" }),
+  ).toBeTruthy();
+});
+
+test("a garden on an older host explains which machine needs the update without sending a change", async () => {
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "boards.layout": () => failed(404, "unwired", "unknown procedure"),
+    },
+  });
+  const { view } = drawnLiveCalling(GARDEN_HEAD, fixture(), client.call);
+  await opened(moreIn(view.container));
+  await chosen(/^Board layout/);
+  const dialog = within(view.getByRole("dialog", { name: "Board layout" }));
+  expect(dialog.getByText(/Update Tend on the machine hosting/)).toBeTruthy();
+  expect(
+    dialog.queryByRole("button", { name: "Use toolkit layout" }),
+  ).toBeNull();
 });

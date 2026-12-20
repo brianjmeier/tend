@@ -243,26 +243,31 @@ export const LOOK_MS = 5 * 60_000;
 
 const BOARD_MS = 60_000;
 
-const DESK = [
-  'root = Stack("stack", [head, manual, pulls, authors, talk])',
+const GARDEN = [
+  'root = Stack("stack", [head, talk])',
   "head = Head([strips])",
   "strips = Strips()",
-  'manual = Listed("manual")',
-  'pulls = Columns("pulls")',
-  'authors = Columns("authors")',
   'asks = Asks("inside")',
-  'talk = Conversation("Talk", [asks, page])',
+  'waiting = Proposals("asks")',
   'page = Page("canvas")',
+  "regions = Regions()",
+  'comments = Comments("right")',
+];
+
+const DESK = [
+  ...GARDEN,
+  'talk = Conversation("Talk", [asks, waiting, actions, pulls, page, regions, comments])',
+  'actions = Stack("row", [manual, rules])',
+  'manual = Listed("manual")',
+  'rules = More("Approval rules", "users", [authors])',
+  'authors = Columns("authors")',
+  'pulls = Columns("pulls")',
 ].join("\n");
 
 const REVIEW = [
-  'root = Stack("stack", [head, held, talk])',
-  "head = Head([strips])",
-  "strips = Strips()",
+  ...GARDEN,
+  'talk = Conversation("Talk", [asks, waiting, held, page, regions, comments])',
   'held = Columns("held")',
-  'asks = Asks("inside")',
-  'talk = Conversation("Talk", [asks, page])',
-  'page = Page("canvas")',
 ].join("\n");
 
 export const AUTO_REVIEW = "reviewers.autoReview";

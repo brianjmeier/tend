@@ -123,6 +123,7 @@ export const OFFERS = {
   readHealth: ["daemon.report", "machines.links"],
   dropWaiting: ["waiting.drop"],
   arrangeBoards: ["boards.discard", "boards.lock"],
+  boardLayout: ["boards.layout"],
   pressBoards: ["boards.fields", "boards.press"],
   readAgain: ["boards.again"],
   commentPages: [

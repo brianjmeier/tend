@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 import type {
   InputField,
@@ -246,9 +247,15 @@ const usePressing = (press: PressShown, on: PressedOn): Pressing => {
     if (sendable.kind === "unready")
       return setOutcome({ kind: "refused", words: sendable.words });
     setOutcome({ kind: "pressing" });
-    setOutcome(
-      await ask({ kind: "pressBoard", on, press, input: sendable.input }),
-    );
+    const result = await ask({
+      kind: "pressBoard",
+      on,
+      press,
+      input: sendable.input,
+    });
+    if (result.kind === "ran" && press.open.length > 0)
+      setTyped((now) => (now === typed ? {} : now));
+    setOutcome(result);
   };
   return {
     press,
@@ -261,6 +268,51 @@ const usePressing = (press: PressShown, on: PressedOn): Pressing => {
   };
 };
 
+function Ran({ outcome }: { readonly outcome: Outcome }) {
+  const ran = outcome.kind === "ran";
+  return (
+    <span
+      data-ran=""
+      aria-live="polite"
+      aria-hidden={!ran || undefined}
+      className={cx(
+        "inline-flex items-center gap-1 text-meta text-green",
+        ran ? "" : "invisible",
+      )}
+    >
+      <Icon name="check" size={14} />
+      Ran
+    </span>
+  );
+}
+
+function useConfirmation(pressing: Pressing, asks: RowAsks | null) {
+  const [asking, setAsking] = useState(false);
+  const { press, glyph } = pressing;
+  const proceed = () =>
+    asks === null ? void pressing.send() : setAsking(true);
+  const confirm =
+    asking && asks !== null
+      ? createPortal(
+          <Confirm
+            title={asks.question}
+            verb={press.label}
+            icon={glyph}
+            press="danger"
+            onCancel={() => setAsking(false)}
+            onConfirm={() => {
+              setAsking(false);
+              void pressing.send();
+            }}
+          >
+            {asks.says}
+          </Confirm>,
+          document.body,
+        )
+      : null;
+  return { proceed, confirm };
+}
+
 function PressButton({
   pressing,
   asks,
@@ -270,9 +322,8 @@ function PressButton({
   readonly asks: RowAsks | null;
   readonly kind: "labelled" | "quiet";
 }) {
-  const [asking, setAsking] = useState(false);
   const { press, outcome, fields, glyph } = pressing;
-  const ran = outcome.kind === "ran";
+  const { proceed, confirm } = useConfirmation(pressing, asks);
   return (
     <>
       <button
@@ -280,38 +331,13 @@ function PressButton({
         aria-busy={outcome.kind === "pressing" || undefined}
         disabled={outcome.kind === "pressing" || fields.kind === "reading"}
         className={kind === "labelled" ? LABELLED_PRESS : QUIET_PRESS}
-        onClick={() => (asks === null ? void pressing.send() : setAsking(true))}
+        onClick={proceed}
       >
         <Icon name={glyph} size={14} />
         <bdi>{press.label}</bdi>
       </button>
-      <span
-        data-ran=""
-        aria-live="polite"
-        aria-hidden={!ran || undefined}
-        className={cx(
-          "inline-flex items-center gap-1 text-meta text-green",
-          ran ? "" : "invisible",
-        )}
-      >
-        <Icon name="check" size={14} />
-        Ran
-      </span>
-      {asking && asks !== null ? (
-        <Confirm
-          title={asks.question}
-          verb={press.label}
-          icon={glyph}
-          press="danger"
-          onCancel={() => setAsking(false)}
-          onConfirm={() => {
-            setAsking(false);
-            void pressing.send();
-          }}
-        >
-          {asks.says}
-        </Confirm>
-      ) : null}
+      <Ran outcome={outcome} />
+      {confirm}
     </>
   );
 }
@@ -323,7 +349,6 @@ function PressSaid({
   readonly pressing: Pressing;
   readonly runs: boolean;
 }) {
-  const { outcome } = pressing;
   return (
     <>
       {runs ? <RunsOpen press={pressing.press} /> : null}
@@ -332,6 +357,14 @@ function PressSaid({
         typed={pressing.typed}
         onType={pressing.onType}
       />
+      <Result outcome={pressing.outcome} />
+    </>
+  );
+}
+
+function Result({ outcome }: { readonly outcome: Outcome }) {
+  return (
+    <>
       {outcome.kind === "waits" ? (
         <p
           data-press-waits=""
@@ -347,6 +380,69 @@ function PressSaid({
           {outcome.words}
         </p>
       ) : null}
+    </>
+  );
+}
+
+export function FormPress({
+  label,
+  press,
+  on,
+  asks,
+}: {
+  readonly label: string;
+  readonly press: PressShown;
+  readonly on: PressedOn;
+  readonly asks: RowAsks;
+}) {
+  const pressing = usePressing(press, on);
+  const { fields, outcome, typed, onType } = pressing;
+  const { proceed, confirm } = useConfirmation(pressing, asks);
+  const one =
+    fields.kind === "read" && fields.fields.kind === "fields"
+      ? fields.fields.fields[0]
+      : null;
+  const field =
+    one?.kind === "field" && one.field.takes.kind === "text" ? one.field : null;
+  const disabled =
+    one?.kind !== "field" ||
+    outcome.kind === "pressing" ||
+    (field?.required && !String(typed[field.name] ?? "").trim());
+  return (
+    <>
+      <form
+        data-press={press.at}
+        className="flex min-w-0 flex-wrap items-center gap-2 [&>[data-ran][aria-hidden='true']]:sr-only"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!disabled) proceed();
+        }}
+      >
+        {field === null ? (
+          <OpenInputs fields={fields} typed={typed} onType={onType} />
+        ) : (
+          <input
+            type="text"
+            className={cx(FIELD, "h-8 flex-1 basis-44")}
+            aria-label={label}
+            placeholder={field.says ?? label}
+            value={String(typed[field.name] ?? "")}
+            onChange={(event) => onType(field.name, event.currentTarget.value)}
+          />
+        )}
+        <button
+          type="submit"
+          className={labelledPress("primary")}
+          disabled={disabled}
+          aria-busy={outcome.kind === "pressing" || undefined}
+        >
+          <Icon name={pressing.glyph} size={14} />
+          <bdi>{press.label}</bdi>
+        </button>
+        <Ran outcome={outcome} />
+      </form>
+      <Result outcome={outcome} />
+      {confirm}
     </>
   );
 }
