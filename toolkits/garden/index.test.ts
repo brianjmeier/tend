@@ -19,6 +19,7 @@ import { PROCEDURES } from "../../packages/protocol/src/index";
 import { NAMED_BY_A_TENDY } from "../../packages/tend/src/starting";
 import { ADVISING } from "./advising";
 import { SPEAKING } from "./voice";
+import { WORK } from "./work";
 import gardenToolkit from "./index";
 import { WORDS } from "./words";
 
@@ -134,16 +135,18 @@ const ROUTE_SAYS =
   "route is null to run on what the garden's settings choose, or what it runs on instead: a program kept and turned on in that garden that fits its role, a credential of kind own for the program's own sign-in, or of kind home or tag with the name of an account or key the person added on the machine it runs on, and a model and an effort, each null for the program's own. The same check as the start form's refuses any other pick.";
 
 describe("a base toolkit", () => {
-  test("its skills, how Tendy words what it writes itself on GitHub and in Slack and how to advise on a design, are held by every role (AFTER-220)", () => {
+  test("every role gets the garden's skills for writing, advising and tracing dependencies", () => {
     expect(
       gardenToolkit.skills.map((skill) => [
         String(skill.name),
         skill.body.endsWith(`\n\n${SPEAKING.body}`) ||
-          skill.body.endsWith(`\n\n${ADVISING.body}`),
+          skill.body.endsWith(`\n\n${ADVISING.body}`) ||
+          skill.body.endsWith(`\n\n${WORK.body}`),
       ]),
     ).toEqual([
       ["speaking-as-tendy", true],
       ["advising", true],
+      ["work-and-dependencies", true],
     ]);
   });
 

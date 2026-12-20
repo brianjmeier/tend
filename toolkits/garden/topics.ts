@@ -1,5 +1,9 @@
 export const TOPICS = [
   { word: "board", asks: "What's a board?" },
+  {
+    word: "dependency",
+    asks: "How do I tell which work needs me and which waits on something else?",
+  },
   { word: "role", asks: "What roles are there?" },
   { word: "toolkit", asks: "What's a toolkit?" },
   { word: "toolkit", asks: "What toolkits come with Tend?" },

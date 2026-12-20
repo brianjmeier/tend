@@ -498,6 +498,9 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
       "relay-on-cloudflare": expect.stringContaining("tend-phone-relay"),
       "speaking-as-tendy": expect.stringContaining("In Slack"),
       advising: expect.stringContaining("Change nothing."),
+      "work-and-dependencies": expect.stringContaining(
+        "Trace what each step needs and what will satisfy it.",
+      ),
       "visual-kit": expect.stringContaining("Diagram("),
     });
   });

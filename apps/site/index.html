@@ -6,8 +6,21 @@
     <title>Tend</title>
     <meta
       name="description"
-      content="Tend brings your agents together on a board. Your agents draw what they are doing, and you decide. Open source, in alpha."
+      content="See what your Claude Code, Pi and OpenCode agents are doing, what they’re waiting for and which ones need you. Tend is open source and in alpha."
     />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://tend.brianmeier.dev/" />
+    <meta property="og:title" content="Tend · Which agent needs you?" />
+    <meta
+      property="og:description"
+      content="Follow work across Claude Code, Pi and OpenCode. Press T to jump to the next decision. Open source, in alpha."
+    />
+    <meta
+      property="og:image"
+      content="https://tend.brianmeier.dev/tendy/touch-icon.png"
+    />
+    <meta property="og:image:alt" content="Tendy peeking over the edge" />
+    <meta name="twitter:card" content="summary" />
     <link rel="icon" href="tendy/icon.png" type="image/png" />
     <link rel="apple-touch-icon" href="tendy/touch-icon.png" />
     <link
@@ -949,7 +962,7 @@
         padding: 12px 22px;
         font-size: 17px;
       }
-      .greeting .get-it .android {
+      .greeting .get-it .mobile {
         display: none;
       }
       .os {
@@ -970,6 +983,7 @@
         font-weight: 600;
         text-underline-offset: 3px;
       }
+      :root[data-os="ios"] .greeting .get-it .ios,
       :root[data-os="android"] .greeting .get-it .android {
         display: inline-flex;
         order: -1;
@@ -977,7 +991,7 @@
         border-color: var(--accent);
         color: var(--on-accent);
       }
-      :root[data-os="android"] .greeting .get-it .lead {
+      :root:is([data-os="android"], [data-os="ios"]) .greeting .get-it .lead {
         background: var(--node);
         border-color: var(--line-strong);
         color: inherit;
@@ -985,6 +999,8 @@
       :root:is([data-os="android"], [data-os="ios"]) .greeting .get-it .also {
         display: none;
       }
+      :root[data-os="ios"] .ask-end .choice.ios,
+      :root[data-os="android"] .ask-end .choice.android,
       :root[data-os="linux"] .ask-end .choice.linux {
         order: -1;
       }
@@ -1017,7 +1033,7 @@
       .ask-end .choice:hover {
         border-color: var(--accent);
       }
-      .ask-end .choice.android {
+      .ask-end .choice.mobile {
         display: none;
       }
       .ask-end .scan-to {
@@ -1038,14 +1054,14 @@
       }
       @media (pointer: coarse), (max-width: 640px) {
         .greeting .get-it .lead,
-        .greeting .get-it .android {
+        .greeting .get-it .mobile {
           justify-content: center;
           width: min(100%, 320px);
         }
         .ask-end .scan-to {
           display: none;
         }
-        .ask-end .choice.android {
+        .ask-end .choice.mobile {
           display: flex;
         }
         .ask-end .choices {
@@ -1232,8 +1248,7 @@
         <p>
           I <span class="t">tend</span> your Claude Code, Pi and OpenCode
           agents.<br class="wide" />
-          Each one has a <span class="t">garden</span> to work in, and the calls
-          stay yours.
+          I show you who’s working, who’s waiting and who needs you.
         </p>
         <p class="risk">
           Tend is in alpha, so expect rough edges. Adopt it at your own risk.
@@ -1250,7 +1265,15 @@
               ><span class="os any">Mac and Linux</span></span
             ></a
           >
-          <a class="cta android" href="phone/"
+          <a
+            class="cta mobile ios"
+            href="https://apps.apple.com/app/tend-agent-gardens/id6847770979"
+            ><svg class="g" viewBox="0 0 16 16">
+              <rect x="4.5" y="1.5" width="7" height="13" rx="1.5" />
+              <path d="M7 12h2" /></svg
+            >Get Tend for iPhone and iPad</a
+          >
+          <a class="cta mobile android" href="phone/"
             ><svg class="g" viewBox="0 0 16 16">
               <rect x="4.5" y="1.5" width="7" height="13" rx="1.5" />
               <path d="M7 12h2" /></svg
@@ -1264,7 +1287,11 @@
                 ><span class="os mac">Linux</span></a
               >
               · </span
-            >On the go: <a href="phone/">Android app</a>
+            ><a
+              href="https://apps.apple.com/app/tend-agent-gardens/id6847770979"
+              >iPhone and iPad</a
+            >
+            · <a href="phone/">Android</a>
           </p>
         </div>
       </div>
@@ -1275,7 +1302,7 @@
             class="board"
             id="board"
             role="img"
-            aria-label="Tendy’s garden while one feature is built. Tendy asks where the Export CSV button should go and you choose the toolbar. Tendy starts Moss, who builds it and shows the change beside a working demo. Tendy starts Clover, who finds that the export stops at the first page; you choose to request changes and Moss fixes it. Tendy starts Sprig, who writes the update to Dana, the customer who asked, and you send it."
+            aria-label="Tendy waits for Moss to build Export CSV. Moss asks where the button should go. You choose the toolbar. Clover reviews the change and finds 140 missing rows. Tend sends her finding to Moss, who fixes the export. Sprig drafts an update for Dana, the customer who asked, and you send it."
           >
             <div aria-hidden="true">
               <div class="perch">
@@ -1320,12 +1347,25 @@
         </div>
 
         <div class="track" id="track">
+          <article class="how" data-how="dependencies">
+            <p class="q">“Who’s waiting on me?”</p>
+            <p>
+              <b>Just Moss.</b> I’m waiting for him to build the export. He’s
+              waiting for you to choose where the button goes. Press <b>T</b>
+              in Tend to jump straight to his question.
+            </p>
+            <a class="doc" href="docs/board.html#dependencies"
+              ><svg class="g" viewBox="0 0 16 16">
+                <path d="M3 8h9M9 4.5 12.5 8 9 11.5" /></svg
+              >Work and dependencies</a
+            >
+          </article>
           <article class="how" data-how="roles">
             <p class="q">“Why did Clover check Moss’s work?”</p>
             <p>
               <b>Because that’s her job, and only that.</b> A role is the tools
               a Tendy holds and the rules it works by. Clover can read a pull
-              request and post a review, in a checkout she only reads.
+              request and record a verdict in Tend. Her checkout is read-only.
             </p>
             <pre>
 defineRole({
@@ -1341,11 +1381,11 @@ defineRole({
             >
           </article>
           <article class="how" data-how="toolkits">
-            <p class="q">“What is that Request changes button?”</p>
+            <p class="q">“Where did Clover’s review go?”</p>
             <p>
-              <b>One tool.</b> It lives in a toolkit, with everything that goes
-              with it: sign-ins, settings, what it draws. Clover’s role lists
-              it, so she could post the review once you decided.
+              <b>Straight to Moss.</b> A toolkit groups tools that work
+              together. Clover uses <b>review.post</b> to record her verdict.
+              Tend passes her finding to Moss so he can fix the export.
             </p>
             <pre>
 defineToolkit({
@@ -1440,7 +1480,15 @@ listens: [
                     <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" /></svg
                   >Download for Linux</a
                 >
-                <a class="choice android" href="phone/"
+                <a
+                  class="choice mobile ios"
+                  href="https://apps.apple.com/app/tend-agent-gardens/id6847770979"
+                  ><svg class="g" viewBox="0 0 16 16">
+                    <rect x="4.5" y="1.5" width="7" height="13" rx="1.5" />
+                    <path d="M7 12h2" /></svg
+                  >Get the iOS app</a
+                >
+                <a class="choice mobile android" href="phone/"
                   ><svg class="g" viewBox="0 0 16 16">
                     <rect x="4.5" y="1.5" width="7" height="13" rx="1.5" />
                     <path d="M7 12h2" /></svg
@@ -1448,7 +1496,7 @@ listens: [
                 >
               </div>
             </div>
-            <a class="scan-to" href="phone/"><!-- phone -->Android app</a>
+            <a class="scan-to" href="phone/"><!-- phone -->Get the phone app</a>
           </div>
         </div>
       </section>
@@ -1458,14 +1506,16 @@ listens: [
     </footer>
 
     <script>
+      const mobile = document.querySelector(
+        ".get-it .mobile." + document.documentElement.dataset.os,
+      );
+      if (mobile) document.querySelector(".site-nav .get").href = mobile.href;
       const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
       const GLYPHS = {
         down: '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>',
         more: '<circle cx="4" cy="8" r=".8"/><circle cx="8" cy="8" r=".8"/><circle cx="12" cy="8" r=".8"/>',
         x: '<path d="m4 4 8 8M12 4l-8 8"/>',
         check: '<path d="m3.5 8.5 3 3 6-7"/>',
-        comment: '<path d="M3 3.5h10v7H7l-3 2.5v-2.5H3z"/>',
-        undo: '<path d="M5.5 4 2.5 7l3 3"/><path d="M2.5 7h7a3.5 3.5 0 0 1 0 7H7"/>',
         send: '<path d="M8 13V3M4 7l4-4 4 4"/>',
         lock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>',
         flag: '<path d="M4 14V2.5h8l-2 3 2 3H4"/>',
@@ -1610,10 +1660,12 @@ listens: [
               f.root.classList.remove("wide");
               f.put("#crew", crew());
               f.q("#crew").className = "crew";
+              arrive(f, "moss");
+              status(f, "moss", "Waits on you", true);
               beat(
                 f,
-                "Dana asked for a CSV export. Where the button goes is your call.",
-                "Tendy asks",
+                "I’m waiting for Moss. He’s waiting for you.",
+                "Moss asks",
                 `<h3>Where should “Export CSV” go?</h3><p class="sub"><span class="from">From Dana’s ticket: all 240 active projects, in one file.</span></p><div class="choices">${choice("toolbar", "down", "In the toolbar")}${choice("menu", "more", "In the More menu")}</div>`,
                 true,
               );
@@ -1623,11 +1675,10 @@ listens: [
           [
             2700,
             (f) => {
-              arrive(f, "moss");
               status(f, "moss", "Building");
               beat(
                 f,
-                "I started Moss to build Export CSV. Here’s his change, working.",
+                "Moss put Export CSV in the toolbar. Let’s try it.",
                 "Moss · pull request #42",
                 change(
                   "Export CSV",
@@ -1654,21 +1705,21 @@ listens: [
             5900,
             (f) => {
               arrive(f, "clover");
-              status(f, "clover", "Waits on you", true);
+              status(f, "moss", "In review");
+              status(f, "clover", "Reviewing");
               beat(
                 f,
                 "I started Clover to review Moss’s pull request. She found a bug.",
                 "Clover · review of #42",
-                `<div class="finding bad">${g("flag")}<span><b>The export stops at the first page.</b> 100 of 240.</span></div><pre class="hl">+ rows = page.items</pre><div class="choices">${choice("changes", "undo", "Request changes")}${choice("ask", "comment", "Ask a question")}${choice("approve", "check", "Approve")}</div><p class="posted"></p>`,
-                true,
+                `<div class="finding bad">${g("flag")}<span><b>The export stops at the first page.</b> 100 of 240.</span></div><pre class="hl">+ rows = page.items</pre><p class="posted"></p>`,
               );
             },
           ],
           [
             7500,
             (f) => {
-              f.press('[data-o="changes"]');
-              f.q(".posted").textContent = "Posted on #42.";
+              f.q(".posted").textContent =
+                "Changes requested · Sent to Moss in Tend.";
               status(f, "clover", "Asked for changes");
               status(f, "moss", "Fixing");
               f.q("#crew").classList.add("woke");
@@ -1683,6 +1734,7 @@ listens: [
               f.q(".finding").className = "finding good";
               f.q(".finding").innerHTML =
                 `${g("check")}<span><b>Fixed.</b> 240 of 240.</span>`;
+              f.q(".posted").textContent = "Approved in Tend.";
               status(f, "moss", "Fixed #42");
               status(f, "clover", "Approved");
               say(f, "Moss fixed the export. Clover approved it.");
@@ -1711,7 +1763,7 @@ listens: [
               status(f, "sprig", "Sent to Dana");
               say(
                 f,
-                "The CSV export shipped. Three Tendies worked; you made three calls.",
+                "The export shipped. You picked the button’s spot and sent Dana the news.",
               );
             },
           ],
@@ -1726,8 +1778,9 @@ listens: [
         ["Ivy", "Support", "lavender", ["rose", "sage"], "18 tickets"],
       ];
       const HOWS = {
+        dependencies: { at: 1000, target: '[data-s="moss"]', side: "below" },
         roles: { at: 8000, target: '[data-s="clover"]', side: "below" },
-        toolkits: { at: 8000, target: '[data-o="changes"]', side: "left" },
+        toolkits: { at: 8000, target: ".posted", side: "left" },
         listeners: {
           at: 8000,
           target: ".wake",

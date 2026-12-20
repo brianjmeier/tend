@@ -34,8 +34,8 @@
       <main class="page">
         <h1>Settings: ask a Tendy</h1>
         <p class="lede">
-          Ask the <span class="kw">Gardener</span> to change a setting. It reads
-          and changes settings for you.
+          Tell the <span class="kw">Gardener</span> what you want to change. It
+          reads your settings and proposes the changes for you to review.
         </p>
         <h2 id="ask">Ask</h2>
         <p>
@@ -44,17 +44,50 @@
           words.
         </p>
         <p>
-          A setting marked critical is not written by a Tendy. It waits on the
-          proposals card for your <b>Save</b> or <b>Drop</b>.
-        </p>
-        <p data-waits="SET-07">
-          Every settings change a Tendy proposes waits for your Save.
+          Check the proposal on your board. You can edit the values before
+          choosing <b>Save</b> to apply the set or <b>Drop</b> to leave
+          everything as it was.
         </p>
         <h2 id="page">The page</h2>
         <p>
           Open Settings yourself with <kbd>&#8984;,</kbd>. Its sections are
           Sign-ins, Secrets, Gardens, Machines, Phone, Look and keys, and
           Updates.
+        </p>
+        <h2 id="voice">Voice and screen context on Mac</h2>
+        <p>
+          Starting with Tend 0.0.18, you can speak to a Tendy on macOS 26 or
+          later. Press the microphone beside Send and say one sentence. Press it
+          again while listening to cancel. Your typed draft stays in the box.
+        </p>
+        <p>
+          <b>Spoken messages to Home can include a screenshot.</b> Tend tries to
+          attach one even when continuous watching is off. It leaves out Tend’s
+          own windows and the apps you exclude. Type your message if you want to
+          send just the text.
+        </p>
+        <p>
+          Under <b>Look and keys</b>, turn on
+          <b>Home’s Tendy over your other windows</b> to reach Home from another
+          app. You can turn on listening and watching separately on this Mac.
+          Both are off by default.
+        </p>
+        <ul>
+          <li>
+            <b>Home’s Tendy listens for its name.</b> Say “Hey Tendy” and your
+            request. You can change the words that wake Home.
+          </li>
+          <li>
+            <b>Home’s Tendy watches your screen.</b> Home can receive the active
+            app’s name, window title and accessible text as the screen changes.
+            Watching stops after 30 minutes by default. You can set the duration
+            and list apps to exclude by bundle ID.
+          </li>
+        </ul>
+        <p>
+          macOS asks for Microphone and Speech Recognition for voice, and Screen
+          Recording and Accessibility for watching. You can review these
+          permissions in <b>System Settings → Privacy &amp; Security</b>.
         </p>
       </main>
     </div>

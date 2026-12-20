@@ -1854,7 +1854,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
       toldWords,
     ]).toEqual([
       true,
-      ["fixing", "speaking-as-tendy", "advising"],
+      ["fixing", "speaking-as-tendy", "advising", "work-and-dependencies"],
       "continue",
       [`${OWN}\n\nfix it`],
     ]);
@@ -1931,8 +1931,8 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
       plans[1]!.resume?.kind as string | undefined,
     ]).toEqual([
       2,
-      ["building", "speaking-as-tendy", "advising"],
-      ["fixing", "speaking-as-tendy", "advising"],
+      ["building", "speaking-as-tendy", "advising", "work-and-dependencies"],
+      ["fixing", "speaking-as-tendy", "advising", "work-and-dependencies"],
       "continue",
     ]);
     expect(delivered).toEqual(["take the fixer's role", `${OWN}\n\nfix it`]);

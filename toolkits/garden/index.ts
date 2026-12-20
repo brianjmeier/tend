@@ -28,6 +28,7 @@ import { source } from "./source";
 import { TOPICS } from "./topics";
 import { ADVISING } from "./advising";
 import { SPEAKING } from "./voice";
+import { WORK } from "./work";
 import { WORDS } from "./words";
 
 type Own = { readonly id: TendyId; readonly name: string };
@@ -514,7 +515,7 @@ export default defineToolkit({
   },
   base: true,
   supervises: null,
-  skills: [SPEAKING, ADVISING],
+  skills: [SPEAKING, ADVISING, WORK],
   components: {},
   results: [],
   ended: async () => {},

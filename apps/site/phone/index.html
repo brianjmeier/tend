@@ -84,11 +84,17 @@
   <body>
     <main>
       <img src="../tendy/standing.png" alt="" width="240" height="256" />
-      <h1>Tend on your phone</h1>
+      <h1>Tend on your phone or tablet</h1>
       <p>
-        The phone app pairs with Tend on your computer, so you can answer your
-        Tendies from anywhere.
+        Pair with Tend on your Mac or Linux computer to see what’s waiting and
+        answer your Tendies on the go.
       </p>
+      <a
+        class="cta lead"
+        id="ios"
+        href="https://apps.apple.com/app/tend-agent-gardens/id6847770979"
+        >Get Tend for iPhone and iPad</a
+      >
       <a
         class="cta lead"
         id="android"
@@ -97,17 +103,22 @@
           <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" /></svg
         >Download for Android</a
       >
-      <p id="iphone">The iPhone and iPad app isn’t public yet.</p>
+      <a class="cta" href="../docs/phone.html"
+        >How to pair with your computer</a
+      >
     </main>
     <script>
-      const ANDROID = /Android/i.test(navigator.userAgent);
+      const android = /Android/i.test(navigator.userAgent);
+      const ios =
+        /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (/Mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1);
       const RELEASE =
         "https://api.github.com/repos/brianjmeier/tend/releases/latest";
       const apkOf = (release) =>
         release.assets.find((asset) => asset.name.endsWith(".apk"))
           ?.browser_download_url;
-      if (ANDROID) {
-        document.getElementById("iphone").hidden = true;
+      if (android) {
+        document.getElementById("ios").hidden = true;
         fetch(RELEASE)
           .then((answer) => (answer.ok ? answer.json() : null))
           .then((release) => {
@@ -115,7 +126,7 @@
             if (apk) location.replace(apk);
           })
           .catch(() => {});
-      }
+      } else if (ios) document.getElementById("android").hidden = true;
     </script>
   </body>
 </html>

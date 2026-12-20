@@ -59,6 +59,10 @@ export const WORDS: readonly Word[] = [
     says: "What a Tendy's work waits on, so it rests only while something will wake it: an ask of yours that blocks on the person, a Tendy you started that still owes you its result, or background work you run. A listener wakes you, but it is not a condition. When you owe a result and rest on no condition, Tend reminds you once, and resting again marks you Stalled. A call that answers queued names what it waits for in waitsFor: it waits, it was not refused.",
   },
   {
+    word: "dependency",
+    says: "Something a step needs before it can go ahead. Fern waits for Moss to finish the export. Moss waits for the person to choose where the button goes. Only Moss needs the person. A dependency can hold up one step while other work continues. A Tendy may rest only on a condition that will wake it.",
+  },
+  {
     word: "memory",
     says: "What gardens know, kept in the garden where it was learned and read by every Tendy, nearest its own garden first: what is near comes whole, what is far as one line. It is focus, not permission: Home reads every garden's. When a Tendy ends, what its garden knew is read from then on as part of the garden it stood in. Keep with `memory.keep`, read with `memory.recall`, and see who works on what with `memory.snapshot`.",
   },
