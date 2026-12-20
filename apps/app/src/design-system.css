@@ -33,6 +33,9 @@
   --duration-sheet: 300ms;
   --duration-fade: 150ms;
   --duration-theme: 250ms;
+  --duration-level: 80ms;
+  --duration-speak: 180ms;
+  --speech-tail: 10px;
   --press-scale: 0.97;
   --pop-scale: 0.97;
   --sheet-from: -100%;
@@ -548,6 +551,7 @@
 
   --shadow-card: 0 1px 2px rgb(17 52 35 / 4%), 0 4px 14px rgb(17 52 35 / 3%);
   --shadow-pop: 0 8px 32px rgb(15 43 28 / 12%), 0 2px 5px rgb(15 43 28 / 6%), 0 0 0 1px rgb(15 43 28 / 5%);
+  --shadow-speech: drop-shadow(0 6px 14px rgb(15 43 28 / 13%)) drop-shadow(0 1px 2px rgb(15 43 28 / 8%));
 
   --animate-working: tend-working 1.6s ease-in-out infinite;
   @keyframes tend-working {
@@ -714,6 +718,7 @@
   --color-waits-wash: #3d2219;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 35%), 0 4px 14px rgb(0 0 0 / 22%), 0 0 0 1px rgb(237 246 239 / 5%);
   --shadow-pop: 0 2px 5px rgb(0 0 0 / 35%), 0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(237 246 239 / 10%);
+  --shadow-speech: drop-shadow(0.5px 0 0 rgb(237 246 239 / 16%)) drop-shadow(-0.5px 0 0 rgb(237 246 239 / 16%)) drop-shadow(0 0.5px 0 rgb(237 246 239 / 16%)) drop-shadow(0 -0.5px 0 rgb(237 246 239 / 16%)) drop-shadow(0 8px 18px rgb(0 0 0 / 45%));
 }
 
 @utility shadow-card {
@@ -989,4 +994,179 @@
 :root[data-phone] [data-bubble] :is([data-glyph="fold"], [data-glyph="grow"], [data-glyph="shrink"]) {
   width: 18px;
   height: 18px;
+}
+
+@utility ear-level {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  width: 31px;
+  height: 14px;
+  transition-property: opacity;
+  transition-duration: var(--duration-fade);
+  transition-timing-function: var(--ease-out);
+  --level: 0;
+  & > span {
+    display: block;
+    width: 3px;
+    height: 14px;
+    border-radius: 3px;
+    transform-origin: bottom;
+    transform: scaleY(calc(3 / 14));
+    background-color: var(--color-accent);
+    transition: transform var(--duration-level) linear;
+  }
+  &[data-ear="arming"] {
+    opacity: 0.45;
+    & > span {
+      background-color: var(--color-muted);
+      animation: tend-arming 900ms ease-in-out infinite;
+    }
+    & > span:nth-child(2) {
+      animation-delay: 75ms;
+    }
+    & > span:nth-child(3) {
+      animation-delay: 150ms;
+    }
+    & > span:nth-child(4) {
+      animation-delay: 225ms;
+    }
+    & > span:nth-child(5) {
+      animation-delay: 300ms;
+    }
+  }
+  &[data-ear="listening"] {
+    opacity: 0.7;
+    & > span {
+      transform: scaleY(calc((3 + 7 * var(--weight)) / 14));
+    }
+  }
+  &[data-ear="hearing"] {
+    opacity: calc(0.55 + 0.45 * var(--level));
+    & > span {
+      transform: scaleY(calc((3 + 11 * pow(clamp(0, var(--level) * var(--weight), 1), 0.7)) / 14));
+    }
+  }
+  &[data-ear="thinking"] {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & > span,
+    &[data-ear] > span {
+      animation: none;
+      transition: none;
+      transform: scaleY(calc(3 / 14));
+    }
+  }
+}
+
+@keyframes tend-arming {
+  0%,
+  100% {
+    transform: scaleY(0.2);
+  }
+  50% {
+    transform: scaleY(0.5);
+  }
+}
+
+@utility speaks {
+  filter: var(--shadow-speech);
+  transition-property: opacity, scale, translate;
+  transition-duration: var(--duration-speak);
+  transition-timing-function: var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 4px;
+  }
+  &[data-leaving] {
+    opacity: 0;
+    scale: var(--pop-scale);
+    translate: 0 0;
+    transition-duration: var(--duration-leave);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: opacity;
+    @starting-style {
+      scale: 1;
+      translate: 0 0;
+    }
+    &[data-leaving] {
+      scale: 1;
+    }
+  }
+}
+
+@utility leaves {
+  transition-property: opacity, scale;
+  transition-duration: var(--duration-leave);
+  transition-timing-function: var(--ease-out);
+  &[data-leaving] {
+    opacity: 0;
+    scale: var(--pop-scale);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: opacity;
+    &[data-leaving] {
+      scale: 1;
+    }
+  }
+}
+
+@utility speech-tail {
+  position: absolute;
+  width: var(--speech-tail);
+  height: 12px;
+  background-color: var(--color-card);
+}
+
+@utility fades-in {
+  animation: tend-fades-in var(--duration-fade) var(--ease-out);
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes tend-fades-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@utility fades-out {
+  animation: tend-fades-out var(--duration-fade) var(--ease-out) forwards;
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
+  }
+}
+
+@keyframes tend-fades-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@utility eases-width {
+  transition: width var(--duration-fade) var(--ease-out);
+}
+
+@utility heard-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  background-color: var(--color-accent);
+  animation: tend-caret 1.05s steps(1) infinite;
+}
+
+@keyframes tend-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@utility fades-at-end {
+  mask-image: linear-gradient(to bottom, black calc(100% - 1lh), transparent);
 }

@@ -41,6 +41,7 @@ import { terminalLease, terminalOpened, terminalOpening, terminalRead, terminalW
 import { committing, portingBuild } from "./update"
 import { pushChoice } from "./notifications"
 import { askOn, deviceOn, pairing, phoneDevice, phoneOn, phoneShown } from "./phone"
+import { allowAsked, allowed, glance, glanceAsked, heardAfter, hearing, listening, screenSaying, shot } from "./overlay"
 import { storedChange, storedFact, storedNext, storedOf, storedWrite } from "./stored"
 
 export type NoInput = {}
@@ -463,6 +464,12 @@ export const PROCEDURES = {
   "mcpProxy.signIn.complete": procedure(mcpProxyLanding, answer, itsMachine, unkept),
   "mcpProxy.signOut": procedure(mcpProxyServerOn, answer, itsMachine, unkept),
   "mcpProxy.client.keep": procedure(mcpProxyClientSecret, answer, itsMachine, unkept),
+  "overlay.glance": procedure(glanceAsked, glance, daemon, unkept),
+  "overlay.shot": procedure(glanceAsked, shot, daemon, unkept),
+  "overlay.allow": procedure(allowAsked, allowed, daemon, unkept),
+  "overlay.listen": procedure(listening, answer, daemon, unkept),
+  "overlay.heard": procedure(heardAfter, hearing, daemon, unkept),
+  "overlay.screen": procedure(screenSaying, answer, theRoot, unkept),
   "code.yours": procedure(yourFolderOn, yourFolder, itsMachine, unkept),
   "plugins.look": procedure(pluginAsking, answer, daemon, unkept),
   "plugins.press": procedure(pluginPressing, answer, daemon, unkept),

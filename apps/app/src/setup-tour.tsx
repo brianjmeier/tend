@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useRef, useState, type ReactNode } 
 
 import type { Client } from "../../../packages/client/src/index"
 import { GARDENER, REPOSITORY, startedBy, type TendyId } from "../../../packages/protocol/src/index"
+import { ASKED_IN_SETUP, notAllowedOf, SENSES, type Allowed } from "../../../packages/protocol/src/overlay"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { machineWords } from "../../../packages/view/src/machines"
 import { SAFETY_QUESTION, SAFETY_SAYS, SKIPPED_WORDS } from "../../../packages/view/src/safety-setup"
@@ -21,8 +22,18 @@ type At =
   | { readonly kind: "later" }
   | { readonly kind: "safety"; readonly refused: string | null }
   | { readonly kind: "checked"; readonly on: boolean }
+  | { readonly kind: "senses"; readonly refused: string | null }
+  | { readonly kind: "sensed"; readonly allowed: Allowed | null }
   | { readonly kind: "list"; readonly refused: string | null }
   | { readonly kind: "yours"; readonly kept: boolean }
+
+type Asked = { readonly kind: "allowed"; readonly allowed: Allowed } | { readonly kind: "refused"; readonly why: string }
+
+export const SENSES_ASKED = "macOS asks you once to let Tend use the Microphone, Speech Recognition, Screen Recording and Accessibility, so I hear \"hey Tendy\" and see what you see."
+
+export const SENSES_KEPT_OFF = "Listening and watching stay off until you turn them on in Settings."
+
+export const SENSES_SKIPPED = "macOS asks for them the first time you talk to me or I look at your screen."
 
 type Started = { readonly kind: "started"; readonly tendy: TendyId } | { readonly kind: "refused"; readonly why: string }
 
@@ -44,14 +55,20 @@ const linesOf = (at: At, grown: string | null): readonly string[] => {
   if (at.kind === "later") return ["No rush.", "New Tendy starts one whenever you like."]
   if (at.kind === "safety") return ["Some commands break things.", "I'd never. Still."]
   if (at.kind === "checked") return at.on ? ["Checking my work? Fine.", "Nothing to hide."] : ["No Safety.", "I like the trust!"]
+  if (at.kind === "senses") return ["I can see and hear, too.", "If macOS lets me."]
+  if (at.kind === "sensed") {
+    if (at.allowed === null) return ["Eyes shut, ears off.", "Ask me any time."]
+    return notAllowedOf(at.allowed, ASKED_IN_SETUP).length === 0 ? ["macOS said yes.", "I'm all eyes and ears."] : ["macOS said no to some.", "That's fine."]
+  }
   if (at.kind === "list") return ["Setup's done!", "There's more to ask me.", "Keep the list on my board?"]
   return at.kept ? ["Your turn!", "The list is on my board.", "Or tell me what to grow."] : ["Your turn!", "Ask me, or tell me what to grow."]
 }
 
-export function SetupTour({ client, data, home, onYours, onAsk }: {
+export function SetupTour({ client, data, home, asksSenses, onYours, onAsk }: {
   readonly client: Client
   readonly data: Data
   readonly home: Tendy
+  readonly asksSenses: boolean
   readonly onYours: () => void
   readonly onAsk: (words: string) => void
 }) {
@@ -99,6 +116,20 @@ export function SetupTour({ client, data, home, onYours, onAsk }: {
     )
     setAt(refused === null ? { kind: "checked", on } : { kind: "safety", refused })
   })
+
+  const sense = (): void => once(async () => {
+    const answer = await asked(
+      () => client.call("overlay.allow", { senses: SENSES }),
+      (called): Asked => {
+        const outcome = outcomeOf(called)
+        return outcome.kind === "answer" ? { kind: "allowed", allowed: outcome.answer } : { kind: "refused", why: outcome.why }
+      },
+      (why): Asked => ({ kind: "refused", why: `${FAILED}: ${why}` }),
+    )
+    setAt(answer.kind === "allowed" ? { kind: "sensed", allowed: answer.allowed } : { kind: "senses", refused: answer.why })
+  })
+
+  const listNext: At = { kind: "list", refused: null }
 
   const yours = (kept: boolean): void => {
     setAt({ kind: "yours", kept })
@@ -148,7 +179,14 @@ export function SetupTour({ client, data, home, onYours, onAsk }: {
         <Press kind="quiet" icon="x" onClick={() => check(false)}>No, I trust you</Press>
       </>
     )
-    if (at.kind === "checked") return reply(at.on ? "Good!" : "Don't break anything", { kind: "list", refused: null })
+    if (at.kind === "checked") return reply(at.on ? "Good!" : "Don't break anything", asksSenses ? { kind: "senses", refused: null } : listNext)
+    if (at.kind === "senses") return (
+      <>
+        <Press kind="primary" icon="check" onClick={sense}>Yes, ask macOS</Press>
+        <Press kind="quiet" icon="x" onClick={unlessBusy(() => setAt({ kind: "sensed", allowed: null }))}>Not now</Press>
+      </>
+    )
+    if (at.kind === "sensed") return reply("Got it", listNext)
     if (at.kind === "list") return (
       <>
         <Press kind="primary" icon="pin" onClick={keep}>Yes, keep it</Press>
@@ -160,7 +198,8 @@ export function SetupTour({ client, data, home, onYours, onAsk }: {
   }
 
   const unkept = at.kind === "starting" && at.unkept !== null ? `Its repository was not kept: ${at.unkept}. Choose it on ${grown ?? "the new Tendy"}'s board.` : null
-  const refused = at.kind === "project" || at.kind === "safety" || at.kind === "list" ? at.refused : unkept
+  const refused = at.kind === "project" || at.kind === "safety" || at.kind === "senses" || at.kind === "list" ? at.refused : unkept
+  const notAllowed = at.kind === "sensed" && at.allowed !== null ? notAllowedOf(at.allowed, ASKED_IN_SETUP) : []
   const pressed = presses()
 
   return (
@@ -179,6 +218,11 @@ export function SetupTour({ client, data, home, onYours, onAsk }: {
       ) : null}
       {at.kind === "list" ? <p className="mt-2 mb-0 text-body text-muted">Questions about boards, roles, toolkits and more. Each has an Ask press that I answer.</p> : null}
       {at.kind === "checked" && !at.on ? <p className="mt-2 mb-0 text-body text-muted">{SKIPPED_WORDS}</p> : null}
+      {at.kind === "senses" ? <p className="mt-2 mb-0 text-body text-muted">{SENSES_ASKED}</p> : null}
+      {at.kind === "sensed" && at.allowed === null ? <p className="mt-2 mb-0 text-body text-muted">{SENSES_SKIPPED}</p> : null}
+      {at.kind === "sensed" && at.allowed !== null ? (
+        <p className="mt-2 mb-0 text-body text-muted">{notAllowed.length === 0 ? SENSES_KEPT_OFF : `Not allowed: ${notAllowed.join(", ")}. Allow Tend in System Settings under Privacy & Security. ${SENSES_KEPT_OFF}`}</p>
+      ) : null}
       {at.kind === "starting" && at.started === null ? (
         <p role="status" className="mt-3 mb-0 flex items-center gap-2 text-body text-muted">
           <Loader />

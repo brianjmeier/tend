@@ -128,7 +128,7 @@ export type {
   WorkState,
   YourFolder,
 } from "../../protocol/src/index"
-export { branchRef, command, folderOf, handedOn, hexOf, mintGroupId, nameOf, nowAt, parseBranch, parseCommitId, parseRefName, shellWord, sleep, spawnFaultWords, stampOf, succeeded, thrownWords } from "../../world/src/index"
+export { branchRef, command, folderOf, handedOn, macHelperOf, hexOf, mintGroupId, nameOf, nowAt, parseBranch, parseCommitId, parseRefName, shellWord, sleep, spawnFaultWords, stampOf, succeeded, thrownWords } from "../../world/src/index"
 export type { Branch, BuiltFrom, Command, CommitId, NameRefusal, Output, Push, ReadingAt, ReadingFrom, RefName, World } from "../../world/src/index"
 export { daemonPlace } from "../../world/src/install"
 export { GITHUB, githubRepositoryOf } from "../../world/src/github"

@@ -2,6 +2,7 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 import ImageIO
+import NaturalLanguage
 import UniformTypeIdentifiers
 
 struct Failure: Error {
@@ -15,10 +16,14 @@ struct Failure: Error {
     static let event = Failure("macOS could not create the input event.")
 }
 
-func claim(helper: URL, parent: URL) throws -> FileHandle {
+func fromDaemon(helper: URL, parent: URL) throws {
     guard parent == helper.deletingLastPathComponent().appendingPathComponent("tend-daemon") else {
         throw Failure("Computer use only runs from the Tend daemon.")
     }
+}
+
+func claim(helper: URL, parent: URL) throws -> FileHandle {
+    try fromDaemon(helper: helper, parent: parent)
     // Cancellation can return to the daemon before the previous helper releases a key or button.
     let file = try FileHandle(forReadingFrom: helper)
     guard flock(file.fileDescriptor, LOCK_EX | LOCK_NB) == 0 else {
@@ -116,12 +121,283 @@ struct Snapshot: Encodable {
         width = view.width
         height = view.height
         target = try view.target
-        let data = NSMutableData()
-        let failed = Failure("The Mac could not encode the screenshot.")
-        guard let writer = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { throw failed }
-        CGImageDestinationAddImage(writer, source, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
-        guard CGImageDestinationFinalize(writer), data.length <= 1_500_000 else { throw failed }
-        image = data.base64EncodedString()
+        image = try jpeg(source).base64EncodedString()
+    }
+}
+
+let JPEG_LIMIT = 1_500_000
+
+func jpeg(_ source: CGImage) throws -> Data {
+    let data = NSMutableData()
+    let failed = Failure("The Mac could not encode the screenshot.")
+    guard let writer = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { throw failed }
+    CGImageDestinationAddImage(writer, source, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
+    guard CGImageDestinationFinalize(writer), data.length <= JPEG_LIMIT else { throw failed }
+    return data as Data
+}
+
+let FINGERPRINT_SIDE = 16
+let TEXT_CAP = 4096
+let TEXT_NODES = 600
+let TEXT_DEPTH = 24
+
+struct Allowed: Encodable {
+    let screen: Bool
+    let accessibility: Bool
+    let microphone: Bool
+    let speech: Bool
+}
+
+enum Sense: String, Decodable {
+    case hearing, seeing
+}
+
+struct Hidden: Encodable {
+    let kind = "hidden"
+}
+
+struct Glance: Encodable {
+    let kind = "seen"
+    let fingerprint: String
+    let app: String
+    let bundle: String
+    let title: String
+    let text: String
+}
+
+func greys(_ image: CGImage) throws -> [UInt8] {
+    var pixels = [UInt8](repeating: 0, count: FINGERPRINT_SIDE * FINGERPRINT_SIDE)
+    let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
+        guard let context = CGContext(data: bytes.baseAddress, width: FINGERPRINT_SIDE, height: FINGERPRINT_SIDE, bitsPerComponent: 8,
+                                      bytesPerRow: FINGERPRINT_SIDE, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: FINGERPRINT_SIDE, height: FINGERPRINT_SIDE))
+        return true
+    }
+    guard drawn else { throw Failure("The Mac could not shrink the screen to a fingerprint.") }
+    return pixels
+}
+
+struct Readable {
+    let secure: Bool
+    let words: String?
+    let children: () -> [Readable]
+}
+
+func readText(_ root: Readable) -> String {
+    var parts: [String] = []
+    var length = 0
+    var visited = 0
+    func walk(_ node: Readable, _ depth: Int) {
+        guard length < TEXT_CAP, visited < TEXT_NODES, depth <= TEXT_DEPTH, !node.secure else { return }
+        visited += 1
+        if let words = node.words?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty, parts.last != words {
+            parts.append(words)
+            length += words.count + 1
+        }
+        for child in node.children() { walk(child, depth + 1) }
+    }
+    walk(root, 0)
+    return String(parts.joined(separator: "\n").prefix(TEXT_CAP))
+}
+
+struct Heard: Encodable {
+    let kind = "heard"
+    let said: String
+    let final: Bool
+}
+
+struct Started: Encodable {
+    let kind = "started"
+}
+
+struct Ready: Encodable {
+    let kind = "ready"
+}
+
+struct Level: Encodable {
+    let kind = "level"
+    let level: Double
+}
+
+let LEVEL_EVERY: Double = 0.05
+let LEVEL_FLOOR_DB: Double = -50
+let LEVEL_ATTACK: Double = 0.06
+let LEVEL_RELEASE: Double = 0.2
+
+func loudness(_ rms: Double) -> Double {
+    guard rms > 0 else { return 0 }
+    let decibels = 20 * log10(rms)
+    return min(1, max(0, (decibels - LEVEL_FLOOR_DB) / -LEVEL_FLOOR_DB))
+}
+
+struct Meter {
+    let rate: Double
+    var level: Double = 0
+    var squares: Double = 0
+    var count = 0
+    private var ready = false
+    private var windows = 0
+    private var floor = 0.0
+    private var previous = 0.0
+    private var pair = 0.0
+    private var initialLow = Double.infinity
+    private var initialHigh = 0.0
+    private var activity: [Double] = []
+
+    func overlaps(start: Double, end: Double) -> Bool {
+        start.isFinite && end.isFinite && end > start && activity.contains { $0 >= start - 0.15 && $0 <= end + 0.2 }
+    }
+
+    private mutating func measure(_ rms: Double) {
+        windows += 1
+        let time = Double(windows * window) / rate
+        if windows == 1 { floor = rms }
+        let sustained = min(previous, rms)
+        let starting = time <= 0.5
+        if starting {
+            initialLow = min(initialLow, rms)
+            initialHigh = max(initialHigh, rms)
+        }
+        let modulated = starting && initialHigh > 1.3 * initialLow && windows >= 3
+        if sustained > 0.00035 && (sustained > 1.8 * floor || modulated) {
+            activity.append(time)
+        } else if starting && pair > max(0.00035, 1.8 * rms) {
+            activity.append(time - LEVEL_EVERY)
+        }
+        pair = sustained
+        previous = rms
+        floor += (rms - floor) * (rms < floor ? 0.4 : 0.04)
+        while let oldest = activity.first, time - oldest > 120 { activity.removeFirst() }
+    }
+
+    init(rate: Double) {
+        self.rate = rate
+    }
+
+    var window: Int { max(1, Int((rate * LEVEL_EVERY).rounded())) }
+
+    mutating func take(_ samples: [Float]) -> (ready: Bool, levels: [Double]) {
+        let wasReady = ready
+        if !samples.isEmpty { ready = true }
+        var levels: [Double] = []
+        for sample in samples {
+            squares += Double(sample) * Double(sample)
+            count += 1
+            if count >= window {
+                let rms = (squares / Double(count)).squareRoot()
+                measure(rms)
+                let target = loudness(rms)
+                let tau = target > level ? LEVEL_ATTACK : LEVEL_RELEASE
+                level += (target - level) * (1 - exp(-LEVEL_EVERY / tau))
+                levels.append((level * 100).rounded() / 100)
+                squares = 0
+                count = 0
+            }
+        }
+        return (!wasReady && ready, levels)
+    }
+}
+
+func startedLine() throws -> Data {
+    var line = try JSONEncoder().encode(Started())
+    line.append(0x0A)
+    return line
+}
+
+func earLines(_ taken: (ready: Bool, levels: [Double])) throws -> Data {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    var lines = Data()
+    if taken.ready {
+        lines.append(try encoder.encode(Ready()))
+        lines.append(0x0A)
+    }
+    for level in taken.levels {
+        lines.append(try encoder.encode(Level(level: level)))
+        lines.append(0x0A)
+    }
+    return lines
+}
+
+func sentences(_ transcript: String) -> [String] {
+    let tokenizer = NLTokenizer(unit: .sentence)
+    tokenizer.string = transcript
+    return tokenizer.tokens(for: transcript.startIndex..<transcript.endIndex)
+        .map { transcript[$0].trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { !$0.isEmpty }
+}
+
+func heardLines(_ transcript: String) throws -> Data {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    var lines = Data()
+    for said in sentences(transcript) {
+        lines.append(try encoder.encode(Heard(said: said, final: true)))
+        lines.append(0x0A)
+    }
+    return lines
+}
+
+func hearingLine(_ transcript: String) throws -> Data {
+    let said = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !said.isEmpty else { return Data() }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    var line = try encoder.encode(Heard(said: said, final: false))
+    line.append(0x0A)
+    return line
+}
+
+let WAKE_HINTS = ["Tendy", "hey Tendy"]
+
+let MIC_RESTARTS = 8
+
+let MIC_CHANGED = Failure("The microphone changed or stopped delivering audio. Check your Mac’s sound input and try listening again.")
+
+func usableInput(rate: Double, channels: UInt32) -> Bool {
+    (8000...768000).contains(rate) && channels > 0
+}
+
+struct Microphone {
+    enum Decision { case keep, rebuild, stop }
+    private(set) var generation = 0
+    private var last: Double
+    private var began: Double
+    private var invalid = false
+    private var retries = 0
+
+    init(now: Double) { began = now; last = now }
+
+    mutating func changed(generation: Int) {
+        if generation == self.generation { invalid = true }
+    }
+
+    mutating func received(generation: Int, now: Double) -> Bool {
+        guard !invalid, generation == self.generation else { return false }
+        if now - began >= 10 { retries = 0 }
+        last = now
+        return true
+    }
+
+    mutating func poll(now: Double) -> Decision {
+        guard invalid || now - last >= 3 else { return .keep }
+        generation += 1
+        guard retries < MIC_RESTARTS else { return .stop }
+        retries += 1
+        invalid = false
+        began = now
+        last = now
+        return .rebuild
+    }
+}
+
+func checkListening(microphone: Bool, speech: Bool) throws {
+    guard microphone else {
+        throw Failure("Tend needs the Microphone to listen. Allow Tend in System Settings under Privacy & Security, Microphone.")
+    }
+    guard speech else {
+        throw Failure("Tend needs Speech Recognition to understand what is said. Allow Tend in System Settings under Privacy & Security, Speech Recognition.")
     }
 }
 
@@ -186,7 +462,19 @@ private func scroll(_ direction: String, _ pixels: Int, at point: CGPoint) throw
 }
 
 enum Action: String, Decodable {
-    case screen, move, click, scroll, drag, key, type
+    case screen, glance, shot, listen, allow, move, click, scroll, drag, key, type
+
+    var holdsLock: Bool { self != .listen && self != .glance && self != .shot && self != .allow }
+
+    func checkScreen(granted: Bool, request: () -> Bool) throws {
+        if granted { return }
+        switch self {
+        case .screen, .move, .click, .scroll, .drag, .key, .type:
+            if request() { return }
+        case .glance, .shot, .listen, .allow: break
+        }
+        throw Failure("The Mac needs Screen Recording for Tend or its daemon in System Settings under Privacy & Security.")
+    }
 
     func checkAccess(canPost: Bool, trusted: () -> Bool) throws {
         guard canPost else { throw Failure("The Mac cannot post input. \(Failure.accessibility)") }
@@ -201,7 +489,7 @@ struct Request: Decodable {
     private let fields: KeyedDecodingContainer<Field>
 
     private enum Field: CodingKey {
-        case action, target, x, y, toX, toY, button, count, direction, pixels, key, modifiers, text
+        case action, target, x, y, toX, toY, button, count, direction, pixels, key, modifiers, text, exclude, senses
     }
 
     init(_ data: Data) throws {
@@ -213,6 +501,14 @@ struct Request: Decodable {
         action = try fields.decode(Action.self, forKey: .action)
     }
 
+    func excluded() throws -> [String] {
+        try fields.decode([String].self, forKey: .exclude)
+    }
+
+    func senses() throws -> [Sense] {
+        try fields.decode([Sense].self, forKey: .senses)
+    }
+
     func events(on view: View) throws -> [CGEvent] {
         let target = try fields.decode(String.self, forKey: .target)
         guard let captured = try? JSONDecoder().decode(View.self, from: Data(target.utf8)) else {
@@ -222,7 +518,7 @@ struct Request: Decodable {
         func number(_ key: Field) throws -> Int { try fields.decode(Int.self, forKey: key) }
         func word(_ key: Field) throws -> String { try fields.decode(String.self, forKey: key) }
         switch action {
-        case .screen: throw Failure.invalid
+        case .screen, .glance, .shot, .listen, .allow: throw Failure.invalid
         case .type: return try typed(word(.text))
         case .key:
             guard let code = keyCodes[try word(.key)] else { throw Failure.invalid }

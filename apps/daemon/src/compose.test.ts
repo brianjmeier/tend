@@ -1313,7 +1313,7 @@ describe("Home's Tendy over other windows is a setting of the machine whose daem
   type Listed = readonly { readonly setting: { readonly id: string; readonly value: Json }; readonly from: { readonly kind: string } }[]
   const overlayIn = (body: unknown) => (body as Listed).filter((one) => one.setting.id.startsWith("overlay.")).map((one) => [one.setting.id, one.setting.value, one.from.kind])
 
-  test("it is off with Control, Option and Space until changed, takes only on or off and a combination with a modifier that is not the Mac's own, and is never a garden's", async () => {
+  test("it is off with Control, Option and Space until changed, takes only on or off and a combination with a modifier that is not the Mac's own, and is never a garden's; watching and listening start off, with hey Tendy and 30 minutes, and refuse no wake words or a limit under a minute", async () => {
     const daemon = await posted(POST_TOOL)
     const home = await homeOf(daemon)
     const before = overlayIn((await rpc(daemon, "settings.listHere", daemon.app, {})).body)
@@ -1324,13 +1324,18 @@ describe("Home's Tendy over other windows is a setting of the machine whose daem
       rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.keys", path: [], value: "Space" }),
       rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.keys", path: [], value: "Command+KeyQ" }),
       rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "overlay.on", path: [], value: "on" }),
+      rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.watch", path: [], value: true }),
+      rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.wakeWords", path: [], value: " , " }),
+      rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.watchFor", path: [], value: 1_000 }),
+      rpc(daemon, "settings.writeHere", daemon.app, { id: "overlay.excluded", path: [], value: "com.1password.1password" }),
     ])
     const after = overlayIn((await rpc(daemon, "settings.listHere", daemon.app, {})).body)
     await daemon.stop()
+    const watching = (watch: boolean, excluded: string, from: string) => [["overlay.watch", watch, watch ? "machine" : "default"], ["overlay.listen", false, "default"], ["overlay.wakeWords", "hey Tendy, Tendy", "default"], ["overlay.excluded", excluded, from], ["overlay.watchFor", 1_800_000, "default"]]
     expect([before, written.map((one) => kindOfBody(one.body)), after]).toEqual([
-      [["overlay.on", "off", "default"], ["overlay.keys", "Control+Option+Space", "default"]],
-      ["done", "done", "refused invalid", "refused invalid", "refused invalid", "refused invalid"],
-      [["overlay.on", "on", "machine"], ["overlay.keys", "Command+Shift+KeyK", "machine"]],
+      [["overlay.on", "off", "default"], ["overlay.keys", "Control+Option+Space", "default"], ...watching(false, "", "default")],
+      ["done", "done", "refused invalid", "refused invalid", "refused invalid", "refused invalid", "done", "refused invalid", "refused invalid", "done"],
+      [["overlay.on", "on", "machine"], ["overlay.keys", "Command+Shift+KeyK", "machine"], ...watching(true, "com.1password.1password", "machine")],
     ])
   })
 })

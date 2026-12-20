@@ -4,6 +4,7 @@ import { refusal, type Call, type Refused } from "../../../../packages/client/sr
 import type { Json, MoveChoice, ProgramName, SettingId, TendyId } from "../../../../packages/protocol/src/index"
 import { machineWords } from "../../../../packages/view/src/machines"
 import { foldersOnMachine, type FoldersOn } from "../kit/folder-picker"
+import { sensesFirst } from "../overlay/senses"
 import type { OverlaySwitch } from "../overlay/switch"
 import { machineSignInCalls, type MachineSignInCalls } from "../reach/sign-in"
 import type { Appearances } from "../settings/appearance"
@@ -60,7 +61,7 @@ export const sectionCallsOf = (call: Call): SectionCalls => ({
   links: linksOf(call),
   daemon: daemonCallsOf(call),
   homeMoves: homeMovesOf(call),
-  settingsHere: { read: () => call("settings.listHere", {}), write: (id, value) => call("settings.writeHere", { id, path: [], value }) },
+  settingsHere: { read: () => call("settings.listHere", {}), write: sensesFirst(call, (id, value) => call("settings.writeHere", { id, path: [], value })) },
   settingsOn: (machine) => ({ read: () => call("settings.listOn", { machine }), write: (id, value) => call("settings.writeOn", { machine, id, path: [], value }) }),
   accounts: (machine) => accountCalls(call, machine),
   phone: (machine, copy) => phoneCalls(call, machine, copy),

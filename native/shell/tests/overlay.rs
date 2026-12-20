@@ -1,7 +1,7 @@
 #![cfg(target_os = "macos")]
 #![allow(clippy::expect_used, reason = "a test stops at the line whose setup failed")]
 
-use tend_window::overlay::{AT_REST, Area, Holds, Keyboard, LINE, OVERLAY, Point, SEAT_FILE, Shown, TRAY, Toward, Tray, away_on, bottom_up, carried_to, ends_app, keyboard_back, keys_of, pressed, read_seat, rest_of, retold, seat_in, seat_of, shown_of, size_of, toward_of, write_seat};
+use tend_window::overlay::{AT_REST, Area, Holds, Keyboard, LINE, OVERLAY, Point, SEAT_FILE, Shown, TRAY, Toward, Tray, away_on, bottom_up, carried_to, ends_app, keyboard_back, keys_of, leaves_first, pressed, settles, told_to, read_seat, rest_of, retold, seat_in, seat_of, shown_of, size_of, toward_of, write_seat};
 
 const BUILT_IN: Area = Area { x: 0.0, y: 25.0, width: 1512.0, height: 920.0 };
 const BESIDE: Area = Area { x: 1512.0, y: -300.0, width: 1920.0, height: 1080.0 };
@@ -54,7 +54,7 @@ fn the_tray_stays_on_its_screen_and_no_taller_than_the_room_it_opens_into() {
     let near_top = Point { x: 600.0, y: 10.0 };
     let opened = shown_of(near_top, &[small], TRAY);
     assert_eq!(opened.toward, Toward { left: true, up: false });
-    assert_eq!((opened.frame.x, opened.frame.y, opened.frame.width, opened.frame.height), (232.0, 10.0, TRAY.width, 490.0));
+    assert_eq!((opened.frame.x, opened.frame.y, opened.frame.width, opened.frame.height), (192.0, 10.0, TRAY.width, 490.0));
 }
 
 #[test]
@@ -199,6 +199,15 @@ fn a_press_opens_the_tray_when_it_is_away_and_puts_it_away_when_it_is_open() {
 }
 
 #[test]
+fn a_reply_beside_tendy_shows_only_while_away_and_a_press_on_it_opens_the_tray() {
+    assert_eq!([told_to(Tray::Away, true), told_to(Tray::Told, false)], [Some(Tray::Told), Some(Tray::Away)]);
+    assert_eq!([told_to(Tray::Open, true), told_to(Tray::Open, false), told_to(Tray::Away, false), told_to(Tray::Told, true)], [None, None, None, None]);
+    assert_eq!(pressed(Tray::Told), Tray::Open);
+    let told = Shown { kind: Tray::Told, toward: Toward { left: true, up: true } };
+    assert_eq!(serde_json::to_value(told).expect("told is written"), serde_json::json!({ "kind": "told", "left": true, "up": true }));
+}
+
+#[test]
 fn closing_a_window_ends_the_app_only_when_nothing_but_the_overlay_is_left() {
     assert!(ends_app(&[OVERLAY]));
     assert!(!ends_app(&[]));
@@ -243,4 +252,26 @@ fn with_nothing_to_talk_with_the_tray_opens_only_as_big_as_its_one_line() {
     let opened = shown_of(corner, &[BUILT_IN], size_of(Holds::Line));
     assert_eq!((size_of(Holds::Talk), opened.frame.width, opened.frame.height), (TRAY, LINE.width, LINE.height));
     assert_eq!((opened.frame.x + opened.frame.width, opened.frame.y + opened.frame.height), (corner.x + AT_REST.width, corner.y + AT_REST.height));
+}
+
+#[test]
+fn put_away_from_the_chat_or_a_reply_the_page_leaves_before_the_window_shrinks_and_already_away_it_shrinks_at_once() {
+    assert_eq!([Tray::Open, Tray::Told, Tray::Away].map(leaves_first), [true, true, false]);
+}
+
+#[test]
+fn a_settle_shrinks_only_the_put_away_it_was_for_and_one_that_comes_after_a_reopen_is_ignored() {
+    let away = Shown { kind: Tray::Away, toward: Toward { left: true, up: true } };
+    let open = Shown { kind: Tray::Open, toward: away.toward };
+    let elsewhere = Shown { kind: Tray::Away, toward: Toward { left: false, up: true } };
+    assert!(settles(Some(away), away));
+    assert!(!settles(None, away));
+    assert!(!settles(Some(away), open));
+    assert!(!settles(Some(open), open));
+    assert!(!settles(Some(elsewhere), away));
+}
+
+#[test]
+fn the_chat_and_the_reply_leave_room_for_their_shadow_and_tendy_stays_at_rest_size() {
+    assert_eq!([(TRAY.width, TRAY.height), (LINE.width, LINE.height), (AT_REST.width, AT_REST.height)], [(520.0, 660.0), (400.0, 232.0), (112.0, 120.0)]);
 }

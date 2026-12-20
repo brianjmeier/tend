@@ -196,6 +196,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["questionsOf", 55],
   ["BOARD_CALL_REGIONS", 55],
   ["CALL_REGIONS", 55],
+  ["macHelperOf", 62],
 ]
 
 export const GONE: readonly (readonly [name: string, since: number, goneAt: number])[] = [
@@ -253,7 +254,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["GatedCall", 23, "5f2fd483a378af8b"],
   ["Got", 23, "4b83d13341105f22"],
   ["Hand", 23, "11a44ea9c0c749c1"],
-  ["Host", 59, "347fe56d9f0bad70"],
+  ["Host", 62, "6254f9c6f4f54832"],
   ["InferToolInput", 23, "c75a8f02b245c913"],
   ["Isolate", 23, "fb8c342b15290ddd"],
   ["Isolated", 23, "ff17fb0a7926ddd0"],

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { accountNamed, COMPACTING, isCompacting, isImage, OWN_SIGN_IN, ranModelOf, untilWords, heldLimitWords, isLongMessage, longMessageFile, pointedLine, SayId, type Pointed, type Answer, type CallId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall } from "../../../../packages/protocol/src/index"
@@ -37,6 +37,7 @@ import { isCommandLine, tendCommandsFor } from "../composer/commands"
 import { namingIn } from "../comments/naming"
 import { fallenOf, movedOf, type Shown } from "../composer/fallen"
 import { kindIn, shownIn } from "../kit/program-mark"
+import { earPortsOf, HEARD_NOTHING, shootingOf, talkingOf, unshotWords, WENT_TO_HOME, type Spoken } from "../composer/talk"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
 import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
@@ -436,13 +437,31 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
 
   const backing = useRef(false)
 
-  const go = (words: string, goes: Goes, slots: readonly Slot[]): void => {
+  const sendOff = (words: string, goes: Goes, slots: readonly Slot[], clears: boolean): void => {
     browse.current = null
     setBackRefusal(null)
     const cards = isCommandLine(words) ? [] : pointing.cards
     if (backing.current || pending(latest.current.goingBack)) return onHeld((was) => waited(was, { key: ids.mint(), words, goes, pointed: cards, slots }))
-    onHeld((was) => ({ ...was, draft: "", files: [] }))
+    if (clears) onHeld((was) => ({ ...was, draft: "", files: [] }))
     dispatch(words, goes, cards, slots)
+  }
+
+  const go = (words: string, goes: Goes, slots: readonly Slot[]): void => sendOff(words, goes, slots, true)
+
+  const talking = useMemo(() => talkingOf(earPortsOf(client.call), timers), [client, timers])
+  const listening = useSyncExternalStore(talking.watch, talking.listening)
+  useEffect(() => () => {
+    if (talking.listening()) void talking.press()
+  }, [talking])
+  const shooting = useMemo(() => shootingOf(client.call), [client])
+  const spoken = async (heard: Spoken): Promise<void> => {
+    if (heard.kind === "refused") return refused(heard.why)
+    if (heard.kind === "silent") return notice({ words: HEARD_NOTHING, tone: "info" })
+    if (heard.kind === "home") return notice({ words: WENT_TO_HOME, tone: "info" })
+    if (heard.kind !== "said") return
+    const shot = tendy.parent === null ? await shooting(tendy.id) : null
+    if (shot?.kind === "refused") notice({ words: unshotWords(shot.why), tone: "info" })
+    sendOff(heard.words, "now", shot?.kind === "kept" ? keptSlots([shot.file]) : [], false)
   }
 
   const sendLong = async (words: string, goes: Goes): Promise<void> => {
@@ -909,7 +928,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
           {firstTalk && fresh.failure !== null && rows.length === 0 ? (
             <Banner press={{ label: "Open settings", icon: "settings", onPress: () => onSettings(tendy.id) }}>{fresh.failure}</Banner>
           ) : null}
-          {invited ? <SetupTour client={client} data={data} home={tendy} onYours={focusMessage} onAsk={(words) => dispatch(words, "now", [], [])} /> : null}
+          {invited ? <SetupTour client={client} data={data} home={tendy} asksSenses={offers.senses && platform === "mac"} onYours={focusMessage} onAsk={(words) => dispatch(words, "now", [], [])} /> : null}
           <WholesContext.Provider value={wholes}>
             <NotesContext.Provider value={notes}>
               <PlacesContext.Provider value={places}>
@@ -1057,6 +1076,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               printLine={printedOf(hosting, now, viewer)}
               forks={forks}
               garden={{ name: tendy.name, escStops: escapeStops }}
+              talk={offers.listen ? { listening, onPress: () => void talking.press().then(spoken) } : null}
             />
             <Widgets widgets={widgetsOf(hosting)} placement="below" folded={folded} />
           </div>

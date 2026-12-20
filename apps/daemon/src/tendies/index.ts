@@ -98,6 +98,7 @@ import {
   andJoined,
   orJoined,
   A_FREE_TURN,
+  type Seen,
 } from "../../../../packages/protocol/src/index"
 import type { KnownByOf } from "./known-by"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
@@ -140,7 +141,7 @@ import { excuses, finishedOf, finishingIn, owedWords, finishingKey, finishingPar
 
 import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Said as HomeSaid, type Stamp, type Stepped } from "./home-rule"
 
-type Spoken = Saying | (Saying & { readonly shared: true })
+type Spoken = Saying | (Saying & { readonly shared: true }) | (Saying & { readonly seen: Seen })
 
 export type { HomeRefusal } from "./home-rule"
 
@@ -1136,7 +1137,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const conversation = conversations.of(entry.id)
     const delivered = conversation === null
       ? refusedWith("gone", "its program ended before its brief reached it")
-      : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed })
+      : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed, seen: null })
     if (delivered.kind !== "refused") return
     await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
   }
@@ -1207,7 +1208,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const becoming = { name: entry.name, role: entry.role, opens: opensRole(run.plan.skills, run.plan.programTools), folder: run.plan.cwd, starter, brief: entry.brief }
     const words = source.kind === "fork" ? forkedWords(becoming) : freshWords(becoming, source.why)
     const conversation = conversations.of(entry.id)
-    const delivered = conversation === null ? refusedWith("gone", "its program ended before it heard") : await conversation.deliver({ by: TEND_HAND, words, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    const delivered = conversation === null ? refusedWith("gone", "its program ended before it heard") : await conversation.deliver({ by: TEND_HAND, words, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
     if (delivered.kind === "refused") {
       await runs.end(entry.id, TEND_HAND)
       await conversations.note(entry.id, `Tend did not send ${entry.name} its first words, so it starts again as a fork of ${starter} when ${starter}'s next turn ends or the daemon starts again: ${delivered.refusal.why}`)
@@ -1233,7 +1234,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const ended = await end(tendy, TEND_HAND, taken.note)
     if (ended.kind === "refused") return report(`ending ${entry.name}, which could not begin`, new Error(ended.refusal.why))
     const conversation = conversations.of(of)
-    const told = conversation === null ? refusedWith("gone", "its program ended") : await conversation.deliver({ by: TEND_HAND, words: unbegunWords(entry.name, entry.role, taken.why), kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    const told = conversation === null ? refusedWith("gone", "its program ended") : await conversation.deliver({ by: TEND_HAND, words: unbegunWords(entry.name, entry.role, taken.why), kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
     if (told.kind === "refused") report(`telling ${starterName(of)} that ${entry.name} could not begin`, new Error(told.refusal.why))
   }
 
@@ -1605,7 +1606,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const continued = async (entry: Live): Promise<void> => {
     const conversation = conversations.of(entry.id)
-    const delivered = conversation === null ? null : await conversation.deliver({ by: TEND_HAND, words: CONTINUE_WORDS, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    const delivered = conversation === null ? null : await conversation.deliver({ by: TEND_HAND, words: CONTINUE_WORDS, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
     if (delivered !== null && delivered.kind !== "refused") return
     owed.add(entry.id)
     if (runs.accepting()) report(`telling ${entry.name} to continue its interrupted work`, new Error(delivered === null ? "its program ended before it heard" : delivered.refusal.why))
@@ -1674,7 +1675,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (saying.goes === "now") await dismissAsks(entry.id)
     const run = runs.live(entry.id)
     const letter = "shared" in saying ? { words: saying.words, about: { kind: "shared" as const, files: files.map(factsOf) } } : null
-    const delivered = await conversation.deliver({ by: letter === null ? PERSON : TEND_HAND, words: saying.words, kind: letter === null ? "words" : "mail", id: saying.id, goes: saying.goes, files, pointed, letter, pressed })
+    const seen = "seen" in saying ? saying.seen : null
+    const fromPerson = letter === null && seen === null
+    const delivered = await conversation.deliver({ by: fromPerson ? PERSON : TEND_HAND, words: saying.words, kind: fromPerson ? "words" : "mail", id: saying.id, goes: saying.goes, files, pointed, letter, pressed, seen })
     const gone = delivered.kind === "refused" && delivered.refusal.kind.kind === "gone"
     if (gone && run !== null) await runs.over(run.id)
     const replaced = delivered.kind === "refused" && (conversations.of(entry.id) !== conversation || (gone && runs.launching(entry.id) !== null))

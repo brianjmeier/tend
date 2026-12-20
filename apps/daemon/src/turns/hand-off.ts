@@ -1,4 +1,4 @@
-import { isFyi, letterFrom, letterFromWords, nullable, ProgramName, struct, text, union, type Naming } from "../../../../packages/protocol/src/index"
+import { isFyi, letterFrom, letterFromWords, nullable, seenLines, ProgramName, struct, text, union, type Naming } from "../../../../packages/protocol/src/index"
 import type { TurnRow } from "./transcript"
 
 export const HAND_OFF_BYTES = 256 * 1024
@@ -53,6 +53,7 @@ export const rowText = (row: TurnRow): string | null => {
   if (row.kind === "startedOver" || row.kind === "wentBack" || row.kind === "turn") return null
   if (row.kind === "switched") return [...(row.handed === null ? [] : [row.handed]), row.caveats.join(" ")].map((words) => `Note: ${words}`).join("\n\n")
   if (row.kind === "compacted") return row.summary.kind === "said" ? `Note: The program compacted its context: ${row.summary.words}` : null
+  if (row.kind === "screen") return `The screen, not the person:\n${seenLines(row)}`
   return `Note: ${row.words}`
 }
 

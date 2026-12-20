@@ -2442,7 +2442,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
     const resting = await b.roster.resume(b.roster.root()!, PERSON)
     await b.roster.stop(tendy, PERSON)
     b.program.play([{ kind: "say", text: "read it" }])
-    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the shelf is ready", kind: "mail", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the shelf is ready", kind: "mail", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
     const beforeResume = b.program.deliveries().length
     const resumed = await b.roster.resume(tendy, PERSON)
     while (b.program.deliveries().length === 0 || b.roster.state(tendy).kind !== "idle") await settle()
@@ -5143,7 +5143,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await settle()
     const before = [texts(b), await b.rows(helper)]
     b.program.play([{ kind: "say", text: "allow" }])
-    await b.talks.of(helper)!.deliver({ by: { kind: "tend" }, words: "the check", kind: "mail", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    await b.talks.of(helper)!.deliver({ by: { kind: "tend" }, words: "the check", kind: "mail", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
     await idle(b, helper, 1)
     await b.stop()
     expect([before, texts(b), b.program.launches()[0]!.guidance.items.at(-1)]).toEqual([[[], []], ["the check"], "Your brief: You are the reviewer of one Tendy's calls."])
@@ -5857,7 +5857,7 @@ describe("an interrupted turn, offered and carried on", () => {
   test("tendies.continue hands the program Tend's words, then lets go of what the Stop held, in that order; the turn it starts counts once", async () => {
     const { b, tendy } = await stoppedMidTurn(fakeWorld(FAKE_START))
     const before = turnsIn(b, tendy)
-    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the jars are in", kind: "mail", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the jars are in", kind: "mail", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
     b.program.play([{ kind: "say", text: "carrying on" }])
     const carried = await b.roster.carryOn(tendy, PERSON)
     b.program.play([{ kind: "say", text: "read it" }])
@@ -6012,9 +6012,9 @@ describe("the turns a Tendy has ended", () => {
     b.program.play([{ kind: "say", text: "on it" }])
     await words(b, tendy, "build the shelf")
     const byWords = await counted(b, tendy, 1)
-    await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "a letter", kind: "mail", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "a letter", kind: "mail", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
     const byMail = await counted(b, tendy, 2)
-    await b.talks.of(tendy)!.deliver({ by: { kind: "tend" }, words: "look again", kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    await b.talks.of(tendy)!.deliver({ by: { kind: "tend" }, words: "look again", kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
     const byWake = await counted(b, tendy, 3)
     b.program.play([{ kind: "say", text: "done" }, { kind: "tell", event: { kind: "turn-ended" } }, { kind: "tell", event: { kind: "turn-started" } }, { kind: "say", text: "and one more of my own" }])
     await words(b, tendy, "and the jars")

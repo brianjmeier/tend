@@ -737,7 +737,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
       if (conversation === null) throw new Error(`${tendy} has no conversation on the bench to end a turn of`)
       const inTurn = conversation.state().kind !== "idle"
       up.program.carryOn()
-      if (!inTurn) await conversation.deliver({ by: { kind: "tend" }, words: "End this turn.", kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+      if (!inTurn) await conversation.deliver({ by: { kind: "tend" }, words: "End this turn.", kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
       for (let flush = 0; flush < 50 && (turnsOf() === before || up.roster.state(tendy).kind !== "idle"); flush += 1) await settle()
       if (turnsOf() === before) throw new Error(`${tendy}'s turn did not end on the bench`)
     },

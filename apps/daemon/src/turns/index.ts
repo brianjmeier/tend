@@ -1,4 +1,4 @@
-import { TEND_HAND, ABOUT_NOTHING, COMPACTING, COMPACTING_IDLE, CONTEXT_FACT, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type SwitchWhy, type AnswerPick, type CallId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type UsageReading, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, ABOUT_NOTHING, COMPACTING, COMPACTING_IDLE, CONTEXT_FACT, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type SwitchWhy, type AnswerPick, type CallId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type Seen, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, seenLines, type SayWaits, type TendyId, type TurnEdge, type UsageReading, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type After,
   type AskAnswer,
@@ -46,7 +46,7 @@ export type { HandOffWhy } from "./hand-off"
 
 export type LetterRow = { readonly words: string; readonly about: MailAbout }
 
-export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake" | "fyi"; readonly id: SayId | null; readonly goes: Goes; readonly files: readonly KeptFile[]; readonly pointed: readonly string[]; readonly letter: LetterRow | null; readonly pressed: Pressed | null }
+export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake" | "fyi"; readonly id: SayId | null; readonly goes: Goes; readonly files: readonly KeptFile[]; readonly pointed: readonly string[]; readonly letter: LetterRow | null; readonly pressed: Pressed | null; readonly seen: Seen | null }
 
 export type Prepare = (tendy: TendyId, files: readonly KeptFile[]) => Promise<Prepared>
 
@@ -225,8 +225,10 @@ const howOf = (pressed: Pressed | null): HowSaid => (pressed === null ? TYPED : 
 
 const shownOf = (delivery: Delivery): LetterRow => delivery.letter ?? { words: delivery.words, about: ABOUT_NOTHING }
 
-const said = (delivery: Delivery): TurnRow =>
-  isPerson(delivery) && delivery.kind !== "fyi" ? { kind: "person", words: shownOf(delivery).words, id: delivery.id, files: delivery.files.map(factsOf), pointed: delivery.pointed, how: howOf(delivery.pressed) } : { kind: "mail", from: delivery.by, ...shownOf(delivery) }
+const said = (delivery: Delivery): TurnRow => {
+  if (delivery.seen !== null) return { kind: "screen", ...delivery.seen, files: delivery.files.map(factsOf) }
+  return isPerson(delivery) && delivery.kind !== "fyi" ? { kind: "person", words: shownOf(delivery).words, id: delivery.id, files: delivery.files.map(factsOf), pointed: delivery.pointed, how: howOf(delivery.pressed) } : { kind: "mail", from: delivery.by, ...shownOf(delivery) }
+}
 
 const answers = (row: TurnRow, ask: CallId): boolean => (row.kind === "answer" && row.picks.some((one) => one.how.ask === ask)) || (row.kind === "person" && row.how.kind === "answered" && row.how.ask === ask)
 
@@ -394,9 +396,11 @@ type Parts = {
 
 const STEERING: SayWaits = { kind: "steering" }
 
+const queuedShownOf = (delivery: Delivery): LetterRow => (delivery.seen === null ? shownOf(delivery) : { words: seenLines(delivery.seen), about: ABOUT_NOTHING })
+
 const sayOf = (delivery: Delivery, waits: SayWaits): readonly QueuedSay[] =>
   delivery.id !== null && isQueued(delivery.id)(delivery)
-    ? [{ id: delivery.id, from: delivery.by, words: shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), pointed: delivery.pointed, waits }]
+    ? [{ id: delivery.id, from: delivery.by, words: queuedShownOf(delivery).words, about: queuedShownOf(delivery).about, files: delivery.files.map(factsOf), pointed: delivery.pointed, waits }]
     : []
 
 const queuedOf = (queue: readonly Delivery[], steering: SayId | null, waits: SayWaits): readonly QueuedSay[] =>
@@ -1002,6 +1006,10 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     const before = since < stops
     const overLimits = limitsRefusal(delivery.files, limits)
     if (overLimits !== null) return refused({ kind: "invalid" }, overLimits)
+    if (delivery.seen !== null && queue.some((one) => one.seen !== null)) {
+      queue = queue.filter((one) => one.seen === null)
+      showQueue()
+    }
     if (isPerson(delivery)) {
       if (!before) stopped = false
       tell(tendy, { kind: "person-said", how: delivery.pressed === null ? "typed" : "pressed" })
@@ -1167,7 +1175,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   }
 
   const tellToCarryOn = (words: string): Delivery => {
-    const wake: Delivery = { by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null }
+    const wake: Delivery = { by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null }
     queue.unshift(wake)
     return wake
   }
@@ -1354,7 +1362,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       }),
     carryOn: (words) =>
       job(async () => {
-        const wake: Delivery = { by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null }
+        const wake: Delivery = { by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null }
         if (rested || gone) return refused({ kind: "gone" }, "the conversation's program has ended")
         if (draining !== null && continuing !== null && queue.includes(continuing)) return held("stopping")
         if (draining !== null) {
@@ -1417,7 +1425,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
         if (rested || gone) return { kind: "unasked", why: "the conversation's program has ended" }
         if (stopped) return { kind: "unasked", why: "the conversation was stopped" }
         if (turn !== null || draining !== null || closing || compacting || switching !== null || delivering > 0 || queue.length > 0) return { kind: "unasked", why: UNSETTLED_CONTINUE }
-        const answer = await begin({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null }, stops, "handoff")
+        const answer = await begin({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null }, stops, "handoff")
         if (answer.kind !== "started") return { kind: "unasked", why: answer.kind === "refused" ? answer.refusal.why : UNSETTLED_CONTINUE }
         writing = { words: [], done: asked.resolve }
         return null
@@ -1427,7 +1435,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     again: () => {
       const words = owner.started
       if (words === null) return Promise.resolve(refused({ kind: "invalid" }, `${tendy} has no turn to ask again`))
-      const asking: Delivery = { by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null }
+      const asking: Delivery = { by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null }
       askedAgain.add(asking)
       return conversation.deliver(asking)
     },

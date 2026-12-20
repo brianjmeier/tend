@@ -101,7 +101,7 @@ const listing = async (items: readonly FallbackItem[], credentials: readonly Cre
       await settle()
     },
     say: async (words) => {
-      await talks.of(TENDY)!.deliver({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+      await talks.of(TENDY)!.deliver({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
       await settle()
     },
     rows: async () => (await talks.pages(TENDY).page(null)).rows.map((row) => row.row).filter((row) => row.kind !== "turn"),
@@ -710,7 +710,7 @@ describe("a turn that ends well on an account", () => {
     const other = b.talks.of(OTHER)
     if (other === null) throw new Error("the other Tendy has a conversation")
     b.program.play([{ kind: "say", text: "answered on two" }])
-    await other.deliver({ by: PERSON, words: "check two", kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    await other.deliver({ by: PERSON, words: "check two", kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
     await settle()
     b.program.play([{ kind: "say", text: "tests done" }])
     await b.say("and the tests")
@@ -790,8 +790,8 @@ describe("a refusal is charged to the account that gave it", () => {
     b.program.play([{ kind: "say", text: "and on" }])
     const conversation = b.talks.of(TENDY)!
     const release = b.holdStore()
-    void conversation.deliver({ by: PERSON, words: "build it", kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
-    void conversation.deliver({ by: PERSON, words: "continue", kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    void conversation.deliver({ by: PERSON, words: "build it", kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
+    void conversation.deliver({ by: PERSON, words: "continue", kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
     await settle()
     release()
     await settle()
@@ -1002,7 +1002,7 @@ describe("a Tendy standing on an account marked signed out", () => {
   const SIGNED_OUT: ModelRefusal = { kind: "signed-out" }
   const MOSS = TendyId.spelled("t-moss")
   const pickTwo = { program: STAND_IN, credential: { kind: "home" as const, name: CredentialName.spelled("two") }, model: null, effort: null }
-  const mailFromMoss = (words: string) => ({ by: { kind: "tendy" as const, tendy: MOSS }, words, kind: "mail" as const, id: null, goes: "now" as const, files: [], pointed: [], letter: null, pressed: null })
+  const mailFromMoss = (words: string) => ({ by: { kind: "tendy" as const, tendy: MOSS }, words, kind: "mail" as const, id: null, goes: "now" as const, files: [], pointed: [], letter: null, pressed: null, seen: null })
 
   test("mail from a peer is never sent there: routing hears of it as of the person's words, moves the Tendy along its map, and the mail goes once where it lands", async () => {
     const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
@@ -1100,7 +1100,7 @@ describe("a Tendy held with no account of its map free", () => {
     if (launched.kind === "refused") throw new Error(launched.why)
     await settle()
     b.program.play([{ kind: "say", text: "answered" }])
-    await b.talks.of(OTHER)!.deliver({ by: PERSON, words: "check it", kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+    await b.talks.of(OTHER)!.deliver({ by: PERSON, words: "check it", kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
     await settle()
   }
 

@@ -124,6 +124,8 @@ export const infoPlist = (conf: Conf, build: string): string => {
     ["CFBundleVersion", version],
     ["LSApplicationCategoryType", "public.app-category.developer-tools"],
     ["LSMinimumSystemVersion", MAC_MINIMUM],
+    ["NSMicrophoneUsageDescription", "Tend listens on this Mac for \"hey Tendy\" and for what you say to Home."],
+    ["NSSpeechRecognitionUsageDescription", "Tend turns what you say to Home into text on this Mac, without sending the audio anywhere."],
     [BUILD_KEY, build],
   ]
   const lines = keys.map(([key, value]) => `  <key>${key}</key>\n  <string>${escaped(value)}</string>`)

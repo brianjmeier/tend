@@ -1471,6 +1471,12 @@
       "kept": "chat"
     }
   },
+  "overlay.glance": { "kind": "seen", "fingerprint": "AAAAAAAAAAAAAAAAAAAAAA==", "app": "Terminal", "bundle": "com.apple.Terminal", "title": "tend — bun test", "text": "error: expected 2, received 3" },
+  "overlay.shot": { "name": "screen.jpg", "mimeType": "image/jpeg", "image": "/9j/4AAQSkZJRgABAQ==" },
+  "overlay.allow": { "screen": true, "accessibility": false, "microphone": true, "speech": false },
+  "overlay.listen": { "kind": "done", "done": { "listening": true } },
+  "overlay.heard": { "kind": "heard", "lines": [{ "kind": "said", "n": 4, "said": "Hey Tendy, what is this error?", "at": "2026-12-18T10:00:00.000Z" }, { "kind": "hearing", "n": 5, "said": "and the other", "at": "2026-12-18T10:00:01.000Z" }], "started": true, "ready": true, "level": 0.4 },
+  "overlay.screen": { "kind": "done", "done": { "said": "t-home" } },
   "code.yours": {
     "kind": "current",
     "from": "handed",
