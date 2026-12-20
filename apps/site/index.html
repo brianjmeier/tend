@@ -2177,7 +2177,11 @@ listens: [
           const K = knot(),
             angle =
               a1 +
-              way * sway * Math.exp(-4.5 * k) * Math.sin(2 * Math.PI * 1.6 * k);
+              way *
+                sway *
+                (1 - k) *
+                Math.exp(-4.5 * k) *
+                Math.sin(2 * Math.PI * 1.6 * k);
           hangAt({
             x: K.x + Math.sin(angle) * l1,
             y: K.y + Math.cos(angle) * l1,
