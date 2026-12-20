@@ -30,7 +30,7 @@ const trainDecoder: Decoder<Train> = struct<Train>({
 
 export type TrainRead = { readonly kind: "train"; readonly train: Train } | Refused
 
-export const unreadableTrain = (key: string, why: string): Refused => ({ kind: "refused", refusing: "invalid", why: `what pr keeps under ${key} does not read as this version's train (${why}), so it is left as it is` })
+export const unreadableTrain = (key: string, why: string): Refused => ({ kind: "refused", missingPull: false, refusing: "invalid", why: `what pr keeps under ${key} does not read as this version's train (${why}), so it is left as it is` })
 
 export const decodeTrain = (key: string, value: Json | null): TrainRead => {
   if (value === null) return { kind: "train", train: EMPTY_TRAIN }
@@ -85,7 +85,7 @@ export const trainsUnread = (repo: Repo): Refused | null => [...repo.unreadableT
 export type RecordRead = { readonly kind: "record"; readonly record: PrRecord } | Refused
 
 export const recordOf = (repo: Repo, pull: PrRef): RecordRead => {
-  if (repo.unreadable.includes(keyOf(pull))) return { kind: "refused", refusing: "invalid", why: `what pr keeps for ${named(pull)} does not read as this version's record, so it is left as it is` }
+  if (repo.unreadable.includes(keyOf(pull))) return { kind: "refused", missingPull: false, refusing: "invalid", why: `what pr keeps for ${named(pull)} does not read as this version's record, so it is left as it is` }
   return { kind: "record", record: repo.records.get(keyOf(pull))?.record ?? EMPTY }
 }
 
@@ -199,6 +199,6 @@ export const commitWaits = async <T>(tend: Pick<Tend, "store">, pull: PrRef, edi
     const writes = writesOf(edited)
     return writes.size === 0 ? writes : new Map([...unfolding.writes, ...writes])
   })
-  if (written.kind === "closed") return { kind: "refused", refusing: "unreachable", why: closed }
-  return outcome.committed ?? { kind: "refused", refusing: "unreachable", why: `the store did not change ${named(pull)}` }
+  if (written.kind === "closed") return { kind: "refused", missingPull: false, refusing: "unreachable", why: closed }
+  return outcome.committed ?? { kind: "refused", missingPull: false, refusing: "unreachable", why: `the store did not change ${named(pull)}` }
 }

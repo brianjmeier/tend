@@ -329,7 +329,7 @@ const DEFAULT_ROOM = 880
 
 const CALLOUT_MIN_ROOM = 520
 
-export const boxesOverlap = (a: Box, b: Box, pad = 0): boolean =>
+export const boxesOverlap = (a: Box, b: Box, pad: number): boolean =>
   a.x - pad < b.x + b.width && b.x - pad < a.x + a.width && a.y - pad < b.y + b.height && b.y - pad < a.y + a.height
 
 const samePoint = (a: Point, b: Point): boolean => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5

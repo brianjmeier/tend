@@ -33,7 +33,7 @@ const mountCard = (read: () => WordOpened, press: () => PressAnswer = () => ({ k
   const view = render(
     <TimersContext.Provider value={manualClock(0)}>
       <WordsContext.Provider value={{ open: url => opened.push(url), copy: async url => { copied.push(url) }, notice: () => {}, file: async () => ({ kind: "desktop" }), machine: null, tendies: NO_TENDY_REFS }}>
-        <WordPanel found={found} access={{ garden, ask }} draw={card => <div>{card}</div>} />
+        <WordPanel found={found} access={{ garden, ask }} draw={card => <div>{card}</div>} onRefresh={() => {}} />
       </WordsContext.Provider>
     </TimersContext.Provider>,
   )

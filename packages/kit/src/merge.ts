@@ -50,7 +50,7 @@ const introduced = (kept: string, text: string, changed: ReadonlySet<string>, fo
   return found.filter((one) => {
     const problem = one.problem
     if (problem.about !== "part") return true
-    if (one.props === undefined) {
+    if (one.props === null) {
       if (changed.has(problem.statement)) return true
       if (oldNames === null) oldNames = nameCounts(kept)
       if (newNames === null) newNames = nameCounts(text)

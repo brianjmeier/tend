@@ -31,21 +31,19 @@ const PANE_ONLY: ReadonlySet<ShellCommand["kind"]> = new Set(["split", "new-tab"
 
 const ACTIONS_ONLY = ">"
 
-export type ShellRowScope = { readonly layout?: Layout; readonly offered?: Offered; readonly draftingGarden?: boolean | undefined }
+export type ShellRowScope = { readonly layout: Layout; readonly offered: Offered; readonly draftingGarden: boolean }
 
 const allowedCommand = (command: ShellCommand, scope: ShellRowScope): boolean => {
   if (!OFFERED.has(command.kind)) return false
   if (scope.draftingGarden && !["split", "sidebar", "settings", "start", "close-tab", "out"].includes(command.kind)) return false
   if (command.kind === "composer" && command.command.kind === "mark") return false
-  if (scope.layout !== undefined && scope.layout !== "panes" && PANE_ONLY.has(command.kind)) return false
-  if (scope.offered !== undefined) {
-    if (command.kind === "start" && !scope.offered.startTendies) return false
-    if (command.kind === "rename" && !scope.offered.tendTendies) return false
-  }
+  if (scope.layout !== "panes" && PANE_ONLY.has(command.kind)) return false
+  if (command.kind === "start" && !scope.offered.startTendies) return false
+  if (command.kind === "rename" && !scope.offered.tendTendies) return false
   return true
 }
 
-export const shellRows = (query: string, scope: ShellRowScope = {}): readonly CommandRow[] => {
+export const shellRows = (query: string, scope: ShellRowScope): readonly CommandRow[] => {
   const trimmed = query.trim()
   const words = trimmed.startsWith(ACTIONS_ONLY) ? trimmed.slice(ACTIONS_ONLY.length).trim() : trimmed
   if (trimmed.length === 0) return []
@@ -147,10 +145,10 @@ export function JumpPalette({
   onCommand,
   onClose,
 }: {
-  readonly draftingGarden?: boolean
+  readonly draftingGarden: boolean
   readonly platform: Platform
-  readonly layout?: Layout
-  readonly offered?: Offered
+  readonly layout: Layout
+  readonly offered: Offered
   readonly view: PaletteView
   readonly query: string
   readonly onQuery: (query: string) => void
@@ -263,7 +261,7 @@ export function JumpPalette({
             onQuery(next)
           }}
           onKeyDown={onKeyDown}
-          onClose={layout !== undefined && layout !== "panes" ? onClose : undefined}
+          onClose={layout !== "panes" ? onClose : null}
           sections={sections}
           returnsFocus={() => !ran.current}
           foot={

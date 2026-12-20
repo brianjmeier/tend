@@ -67,7 +67,7 @@ describe("the held pull requests stand in a pipeline, by code", () => {
     const listed = await look(g, pull(1, 1))
     answer(g.world.http, detailOf(pull(1, 1), { login: TEND }))
     g.world.http.respond("PUT", "https://api.github.com/repos/o/r/pulls/1/merge", ok({ merged: true, sha: head(1, 1) }))
-    const merged = await g.press(g.home).call("pr.merge", { owner: "o", repo: "r", number: 1, how: "squash", head: head(1, 1) })
+    const merged = await g.press(g.home).call("pr.merge", { owner: "o", repo: "r", number: 1, how: "squash", head: head(1, 1), adr: false, expectedTender: null })
     await g.advance(60_000)
     expect([listed, merged.kind, g.published(`pr.${PIPELINE}`)]).toEqual([line(1), "done", NONE])
   })

@@ -125,6 +125,7 @@ const kitPageShown = (tendy: TendyId, page: PageId): PageShown => KIT_PAGE_BODIE
 const KIT_PAGES: PageBook = { shown: kitPageShown, want: () => {}, retry: () => {}, keep: () => {}, subscribe: () => () => {} }
 
 export const KIT_SEATS: Seats = {
+  update: null,
   beside: { ...NOTHING_BESIDE, talk: KIT_TALK },
   outlet: () => (
     <div className="rounded-card border border-line bg-card px-4 py-3">

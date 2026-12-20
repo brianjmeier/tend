@@ -42,6 +42,7 @@ const mountedIn = (tendy: TendyId, data: Data) => {
   scroll.wide = MAC.width
   render(
     <GardenApp
+      practice={null}
       stashes={() => NOWHERE}
       stored={fakeStored()}
       starts={memoryNotes().notes}

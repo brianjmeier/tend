@@ -15,7 +15,7 @@ const ridingOf = (repo: Repo, ref: PrRef): Riding => {
 }
 
 const localOf = (repo: Repo, ref: PrRef): Local | Refused => {
-  if (repo.unreadable.includes(keyOf(ref))) return { kind: "refused", refusing: "invalid", why: `what pr keeps for ${named(ref)} does not read as this version's record, so Tend does nothing by itself on it` }
+  if (repo.unreadable.includes(keyOf(ref))) return { kind: "refused", missingPull: false, refusing: "invalid", why: `what pr keeps for ${named(ref)} does not read as this version's record, so Tend does nothing by itself on it` }
   return { pull: ref, record: repo.records.get(keyOf(ref))?.record ?? EMPTY, riding: ridingOf(repo, ref), kept: repo.kept }
 }
 

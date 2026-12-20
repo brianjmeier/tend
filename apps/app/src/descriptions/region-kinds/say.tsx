@@ -68,7 +68,7 @@ export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name:
     const line = words.trim()
     if (line === "") return
     setSaying({ kind: "open", words, id, refused: null, sending: true })
-    const answer = await presses.ask({ kind: "sayTo", tendy, words: line, id })
+    const answer = await presses.ask({ kind: "sayTo", tendy, words: line, id, goes: "now" })
     if (answer.kind === "refused") return setSaying({ kind: "open", words, id, refused: answer.why, sending: false })
     if (answer.kind === "sent") return setSaying({ kind: "shut", said: `Sent to ${name}.` })
     setSaying({ kind: "shut", said: null })

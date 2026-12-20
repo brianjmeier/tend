@@ -78,7 +78,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
   let farHeard = true
   let farLate = false
   let runReads = 0
-  const lookups: (string | undefined)[] = []
+  const lookups: (string | null)[] = []
   let machinesRead: Json = []
   const SPENT_ERRORS = Array.from({ length: 30 }, (_, at) => ({ status: 400 + at, words: `budget ${at} exceeded` }))
   const listedOf = (id: string, label: string, control: Control, value: Json, heading: string, chosen: boolean, from: From): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, control, value }, heading, chosen, from, above: { kind: "default" }, aboveValue: null, default: null, items: null, critical: null })
@@ -96,7 +96,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
         declared: (id: SettingId) => DECLARED.find((one) => one.id === id) ?? null,
         own: (_garden: TendyId, id: SettingId) => kept.get(id) ?? null,
         read: (_garden: TendyId, id: SettingId) => { const chosen = kept.get(id); return chosen === undefined ? null : { chosen, default: [] } },
-        listed: (garden: TendyId, find?: string) => {
+        listed: (garden: TendyId, find: string | null) => {
           lookups.push(find)
           return garden === HOME ? [SPENT, LIMITS] : garden === FERN ? [listedOf("agents.sound", "Sound", { kind: "toggle" }, false, "Agents", false, farHeard ? { kind: "default" } : { kind: "unheard", at: FERN })] : []
         },

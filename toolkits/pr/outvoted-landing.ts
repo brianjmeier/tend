@@ -108,7 +108,7 @@ const refOf = (tended: Tended) => ({ owner: tended.owner, repo: tended.repo, num
 type Since = "dismissed" | "moved" | "stands"
 
 const sinceNo = async (tend: Tend, tended: Tended, head: string, review: Review): Promise<Since> => {
-  const again = await fresh(client(tend), tended)
+  const again = await fresh(client(tend), tended, "all")
   if (again.kind !== "found") return "stands"
   if (again.facts.reviews.some((one) => one.id === review.id && one.state === "DISMISSED")) return "dismissed"
   return again.facts.head === head ? "stands" : "moved"
@@ -122,7 +122,7 @@ const judged = async (tend: Tend, tended: Tended, facts: PrFacts, rulings: Rulin
 }
 
 const judgedNow = async (tend: Tend, tended: Tended, rulings: Rulings): Promise<Judged> => {
-  const again = await fresh(client(tend), tended)
+  const again = await fresh(client(tend), tended, "all")
   if (again.kind !== "found") return { kind: "left", outcome: again.missingPull ? SETTLED : failedOf(again) }
   return judged(tend, tended, again.facts, rulings)
 }
@@ -165,7 +165,7 @@ const steps = async (tend: Tend, tended: Tended, rulings: Rulings): Promise<Land
     const before = await stepAt(tend, tended, now.facts.head, writeOf(step))
     if (before.saidNo !== null) return landed(await told(tend, tended, before.head, before.write, before.saidNo), wrote)
     if (step.kind === "land") {
-      const answer = await tend.call("pr.merge", { ...refOf(tended), how: step.how, head: step.head })
+      const answer = await tend.call("pr.merge", { ...refOf(tended), how: step.how, head: step.head, adr: false, expectedTender: null })
       const { read, step: kept } = await judgedCall(tend, tended, step.head, LAND, answer)
       if (read === "saidNo") return landed(await saidNo(tend, tended, step.head, LAND, notDoneWords(tended, step.head, "land it", whyOf(answer))), wrote)
       if (read === "stopped" || read === "held") return landed(outcomeOf(answer), wrote)

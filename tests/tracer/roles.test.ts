@@ -162,7 +162,7 @@ const ran = async (root: string): Promise<Seen> => {
         line: ((await rpc("tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.id === builderId) ?? null,
         launched,
         skills: launched ? await skillsAt(builderWork) : {},
-        viewed: await rpc("tools.call", builderToken, { call: "pr.view", input: { owner: "acme", repo: "shelf", number: 1 } }),
+        viewed: await rpc("tools.call", builderToken, { call: "pr.view", input: { owner: "acme", repo: "shelf", number: 1, reading: "whole" } }),
         first: launched ? await builderRows() : [],
       },
       fixer: {

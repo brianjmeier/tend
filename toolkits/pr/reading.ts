@@ -161,7 +161,7 @@ const givenFor = async (tend: Tend, tended: Tended, kept: Reading | null, asked:
   const cached = kept === null || kept.head !== asked.head ? [] : kept.given
   const all = ids.flatMap((id) => cached.filter((one) => one.id === id))
   if (all.length === ids.length) return { kind: "given", given: all }
-  const found = await fresh(client(tend), tended)
+  const found = await fresh(client(tend), tended, "all")
   return found.kind === "found" ? { kind: "given", given: givenOf(found.facts, tended.link, ids) } : { kind: "refused", answer: refusing(found) }
 }
 
@@ -220,7 +220,7 @@ type GivenFinding = { readonly one: ReceivedOne; readonly about: About }
 const judgedOn = async (tend: Tend, me: TendyId, tended: Tended, given: readonly GivenFinding[]): Promise<readonly ItemOutcome[]> => {
   const record = await readRecord(tend, tended)
   if (record.kind === "refused") return given.map((each) => itemOutcomeOf(each.one.item, refusing(record)))
-  const found = await fresh(client(tend), tended)
+  const found = await fresh(client(tend), tended, "all")
   if (found.kind !== "found") return given.map((each) => itemOutcomeOf(each.one.item, refusing(found)))
   const facts = found.facts
   const at = tend.world.clock.now()

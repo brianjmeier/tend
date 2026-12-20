@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, own, BOARD_COMPONENTS, CANVAS_REGION, ComponentId, COMPONENTS, CORE_SOURCES, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, doneAll, getTendy, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, CANVAS_REGION, ComponentId, COMPONENTS, CORE_SOURCES, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, nullable, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, text, union, VIEW_DEPTH, viewTooDeep, done, doneAll, getTendy, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View, type BoardScope } from "tend"
 import { GRAPH_LIMITS, KIT_TOPICS, kitReferenceFor, VISUAL_KIT_SKILL, type KitTopic } from "./visual-kit"
 
 const CARD_KINDS = ["page", "region", "part", "ask", "board"] as const
@@ -13,11 +13,22 @@ export const SNOOZED_TEMPLATE = statements('root = Stack("stack", [head, talk])'
 
 export const GARDEN_TEMPLATE = statements('root = Stack("stack", [head, talk])', "head = Head([strips, details])", "strips = Strips()", 'details = More("Details", "list", [databases])', 'asks = Asks("inside")', 'waiting = Proposals("asks")', 'talk = Conversation("Talk", [asks, waiting, page, regions, held, comments])', 'page = Page("canvas")', 'held = Holds("Held here")', 'databases = Listed("databases")', "regions = Regions()", 'comments = Comments("right")')
 
-const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
-  if (html !== undefined && markdown === undefined) return { kind: "html", html }
-  if (markdown !== undefined && html === undefined) return { kind: "markdown", markdown }
-  return null
+type WrittenBody = Extract<PageBody, { readonly kind: "html" | "markdown" }>
+
+const writtenBody = union<WrittenBody>({ html: { html: text }, markdown: { markdown: text } })
+
+type Elements = BoardScope
+
+const elementsOf = union<Elements>({ whole: {}, some: { elements: list(text) } })
+
+const ELEMENTS_SCHEMA: Json = {
+  oneOf: [
+    { type: "object", properties: { kind: { const: "whole" } }, required: ["kind"], additionalProperties: false },
+    { type: "object", properties: { kind: { const: "some" }, elements: { type: "array", items: { type: "string" } } }, required: ["kind", "elements"], additionalProperties: false },
+  ],
 }
+
+const maybeText = nullable(text)
 
 const COMPONENT_NAMES = Object.keys(COMPONENTS) as ComponentName[]
 
@@ -69,13 +80,32 @@ const paramsOf = (written: string): Params => {
 
 const givenTwice = (name: string): Answer => refused("invalid", `params names ${name} twice: give each parameter once, as name=value pairs joined by &`)
 
+const TITLE_WORDS = "the region's title, or null for none"
+
+const PARAMS_WORDS = "its parameters as name=value pairs joined by &, or null when it takes none"
+
+type Proposed = { readonly kind: "proposed"; readonly title: string | null; readonly params: Readonly<Record<string, string>> } | { readonly kind: "refused"; readonly answer: Answer }
+
+const proposedOf = (title: Json, params: Json): Proposed => {
+  const titled = decodeWith(maybeText, title)
+  if (titled.kind === "refused") return { kind: "refused", answer: refused("invalid", `title is ${TITLE_WORDS}: ${titled.why}`) }
+  const given = decodeWith(maybeText, params)
+  if (given.kind === "refused") return { kind: "refused", answer: refused("invalid", `params is ${PARAMS_WORDS}: ${given.why}`) }
+  if (given.value === null) return { kind: "proposed", title: titled.value, params: {} }
+  if (given.value.trim() === "") return { kind: "refused", answer: refused("invalid", `params is ${PARAMS_WORDS}: write null, not an empty string, when it takes none`) }
+  const read = paramsOf(given.value)
+  return read.kind === "twice" ? { kind: "refused", answer: givenTwice(read.name) } : { kind: "proposed", title: titled.value, params: read.params }
+}
+
 const handName = (roster: Roster, hand: Hand): string => {
   if (hand.kind === "tendy") return getTendy(roster, hand.tendy)?.name ?? hand.tendy
   if (hand.kind === "person") return "the person"
   return "Tend"
 }
 
-const oneBody = (): Answer => refused("invalid", "a page is written as html or as markdown: give exactly one of them")
+const BODY_WORDS = '{ kind: "html", html } or { kind: "markdown", markdown }'
+
+const ELEMENTS_WORDS = '{ kind: "whole" } or { kind: "some", elements: [...] }'
 
 const ROWS_EXAMPLE = 'status = Table("Where the work stands", ["Work", "Where it stands"], [["Relay", ["lands today", "good"]], ["Phone build", "not started"]], false)'
 
@@ -201,13 +231,13 @@ export default defineToolkit({
   secrets: [],
   tools: {
     page: {
-      says: `Draws a page you wrote, as html or as markdown, in a region of your board, ${PAGE_HELD} Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
-      input: { region: "string", page: "string", html: { type: "string", optional: true }, markdown: { type: "string", optional: true } },
+      says: `Draws a page you wrote, its body ${BODY_WORDS}, in a region of your board, ${PAGE_HELD} Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
+      input: { region: "string", page: "string", body: { type: "schema", schema: writtenBody.schema, description: `the page, ${BODY_WORDS}` } },
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
-        const body = bodyOf(input.html, input.markdown)
-        return body === null ? oneBody() : tend.pageAsCaller(input.region, input.page, body)
+        const body = decodeWith(writtenBody, input.body)
+        return body.kind === "decoded" ? tend.pageAsCaller(input.region, input.page, body.value) : refused("invalid", `body is ${BODY_WORDS}: ${body.why}`)
       },
     },
     scripted: {
@@ -249,11 +279,15 @@ export default defineToolkit({
       },
     },
     export: {
-      says: "Export your board as a standalone HTML file, a Mermaid flowchart or both. Tend returns each path with its rendered preview for you to check. Omit elements for the whole board or list card titles, note names, statement names, page names or region ids. Use plan/start for node start in note plan and report#totals for element totals on HTML page report.",
-      input: { format: { type: "string", enum: ["html", "mermaid", "both"] }, elements: { type: "array", items: "string", optional: true } },
+      says: `Export your board as a standalone HTML file, a Mermaid flowchart or both. Tend returns each path with its rendered preview for you to check. elements is { kind: "whole" } for the whole board, or { kind: "some", elements } listing card titles, note names, statement names, page names or region ids. Use plan/start for node start in note plan and report#totals for element totals on HTML page report.`,
+      input: { format: { type: "string", enum: ["html", "mermaid", "both"] }, elements: { type: "schema", schema: ELEMENTS_SCHEMA, description: `what to export, ${ELEMENTS_WORDS}` } },
       onlyReads: false,
       calledBy: "anyone",
-      call: (tend, input) => tend.exportBoard(input.format, input.elements ?? null),
+      call: (tend, input) => {
+        const read = decodeWith(elementsOf, input.elements)
+        if (read.kind === "refused") return Promise.resolve(refused("invalid", `elements is ${ELEMENTS_WORDS}: ${read.why}`))
+        return tend.exportBoard(input.format, read.value)
+      },
     },
     kit: {
       says: `Answers concise OpenUI Lang signatures and copy-pasteable recipes for composing visual notes with board.note, by topic (${KIT_TOPICS.join(", ")}). Call it whenever you need exact argument order for Diagram, Code, Compare, Branches, Split, or live work-status parts.`,
@@ -284,28 +318,28 @@ export default defineToolkit({
       call: async (tend) => tend.description(),
     },
     add: {
-      says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), and the source it shows. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. ${ID_TAKEN} ${SHOWS}. ${COLUMNS_DRAW}: read the sources toolkits publish, with what they take, with board.sources. ${NEEDS}. A component a toolkit declares is shown with board.show instead. The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page while it waits. ${LASTING} ${RULE}`,
-      input: { region: "string", title: { type: "string", optional: true }, component: { type: "string", enum: COMPONENT_NAMES }, source: "string", params: { type: "string", optional: true } },
+      says: `Proposes adding a region to your board that a component Tend draws shows: an id, a title or null for none, the component (${COMPONENT_NAMES.join(", ")}), the source it shows, and its parameters, written as name=value pairs joined by &, as in drawing=plan, or null when it takes none. ${ID_TAKEN} ${SHOWS}. ${COLUMNS_DRAW}: read the sources toolkits publish, with what they take, with board.sources. ${NEEDS}. A component a toolkit declares is shown with board.show instead. The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page while it waits. ${LASTING} ${RULE}`,
+      input: { region: "string", title: { type: "schema", schema: maybeText.schema, description: TITLE_WORDS }, component: { type: "string", enum: COMPONENT_NAMES }, source: "string", params: { type: "schema", schema: maybeText.schema, description: PARAMS_WORDS } },
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
-        const read = paramsOf(input.params ?? "")
-        if (read.kind === "twice") return givenTwice(read.name)
-        return tend.propose({ kind: "add", region: { id: input.region, title: input.title ?? null, component: input.component, source: { name: input.source, params: read.params } } })
+        const proposed = proposedOf(input.title, input.params)
+        if (proposed.kind === "refused") return proposed.answer
+        return tend.propose({ kind: "add", region: { id: input.region, title: proposed.title, component: input.component, source: { name: input.source, params: proposed.params } } })
       },
     },
     show: {
-      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, an optional title, the component and the parameters it takes, and no source, since the component's own regions bind theirs. Write the parameters as name=value pairs joined by &, as in which=review. ${ID_TAKEN} A component Tend draws, with the source it shows, is added with board.add instead. The person keeps or drops it. ${LASTING} ${RULE}`,
-      input: { region: "string", title: { type: "string", optional: true }, component: "string", params: { type: "string", optional: true } },
+      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, a title or null for none, the component, and the parameters it takes, written as name=value pairs joined by &, as in which=review, or null when it takes none; no source, since the component's own regions bind theirs. ${ID_TAKEN} A component Tend draws, with the source it shows, is added with board.add instead. The person keeps or drops it. ${LASTING} ${RULE}`,
+      input: { region: "string", title: { type: "schema", schema: maybeText.schema, description: TITLE_WORDS }, component: "string", params: { type: "schema", schema: maybeText.schema, description: PARAMS_WORDS } },
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         const named = ComponentId.parse(input.component)
         if (named.kind === "refused") return refused("invalid", `component ${JSON.stringify(input.component)} names no toolkit: a component a toolkit declares is written <toolkit>.<name>, as board.garden`)
-        const read = paramsOf(input.params ?? "")
-        if (read.kind === "twice") return givenTwice(read.name)
-        const shown = { id: input.region, title: input.title ?? null, component: named.id }
-        return tend.propose({ kind: "add", region: Object.keys(read.params).length === 0 ? shown : { ...shown, params: read.params } })
+        const proposed = proposedOf(input.title, input.params)
+        if (proposed.kind === "refused") return proposed.answer
+        const shown = { id: input.region, title: proposed.title, component: named.id }
+        return tend.propose({ kind: "add", region: Object.keys(proposed.params).length === 0 ? shown : { ...shown, params: proposed.params } })
       },
     },
     sources: {

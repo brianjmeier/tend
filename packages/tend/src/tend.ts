@@ -156,6 +156,8 @@ export type ThreadsRead = { readonly reader: Hand; readonly threads: readonly Th
 
 export type BoardFormat = "html" | "mermaid" | "both"
 
+export type BoardScope = { readonly kind: "whole" } | { readonly kind: "some"; readonly elements: readonly string[] }
+
 export type BoardRead = { readonly kind: "board"; readonly kept: readonly Region[]; readonly shown: readonly Region[] } | { readonly kind: "refused"; readonly why: string }
 
 export type TroublesRead = { readonly kind: "troubles"; readonly groups: readonly ReportedGroup[] } | { readonly kind: "refused"; readonly why: string }
@@ -171,7 +173,7 @@ export type ReadingHere = ReadingAt | { readonly kind: "refused"; readonly why: 
 export type OwnFolder = { readonly kind: "folder"; readonly path: string } | { readonly kind: "refused"; readonly why: string }
 export type StartAsked = Omit<TendyStart, "role"> & { readonly role: string }
 
-export type Assignment = { readonly key: string; readonly generation: string; readonly quiet?: boolean }
+export type Assignment = { readonly key: string; readonly generation: string; readonly quiet: boolean }
 
 export type Tend = {
   readonly caller: Caller
@@ -212,7 +214,7 @@ export type Tend = {
   withdraw(ask: CallId, why: string): Promise<Answer>
   close(ask: CallId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(to: TendyId, body: string): Promise<Answer>
-  assign(to: TendyId, words: string, about?: Assignment): Promise<Answer>
+  assign(to: TendyId, words: string, about: Assignment | null): Promise<Answer>
   settled(to: TendyId, key: string): Promise<Answer>
   draw(region: string, view: View, words: DrawnWords): Promise<Answer>
   fyi(to: TendyId, body: string): Promise<Answer>
@@ -224,7 +226,7 @@ export type Tend = {
   note(name: string, title: string, statements: string): Promise<Answer>
   erase(kind: Erased["kind"], name: string): Promise<Answer>
   place(kind: PlacedCard["kind"], name: string, x: number, y: number): Promise<Answer>
-  exportBoard(format: BoardFormat, elements: readonly string[] | null): Promise<Answer>
+  exportBoard(format: BoardFormat, scope: BoardScope): Promise<Answer>
   description(): Answer
   comment(to: TendyId, about: Json, body: string): Promise<Answer>
   reply(thread: ThreadId, body: string): Promise<Answer>
@@ -301,7 +303,7 @@ export type Host = {
   describe(tendy: TendyId, describing: Describing): Promise<Answer>
   erase(tendy: TendyId, card: Erased): Promise<Answer>
   place(tendy: TendyId, place: CardPlace): Promise<Answer>
-  exportBoard(tendy: TendyId, format: BoardFormat, elements: readonly string[] | null, signal: AbortSignal): Promise<Answer>
+  exportBoard(tendy: TendyId, format: BoardFormat, scope: BoardScope, signal: AbortSignal): Promise<Answer>
   described(tendy: TendyId): Described
   noteFacts(tendy: TendyId): NoteFacts
   comment(by: Hand, letter: Letter): Promise<Answer>
@@ -614,7 +616,7 @@ export const openTend = (opening: Opening): Opened => {
     withdraw: (ask, why) => (madeBy.kind === "offered" ? Promise.resolve(refused("denied", OFFERED_SETTLES_NO_QUESTION)) : act(() => host.withdraw(tend, ask, why))),
     close: (ask, why, answeredElsewhere) => (madeBy.kind === "offered" ? Promise.resolve(refused("denied", OFFERED_SETTLES_NO_QUESTION)) : act(() => host.close(tend, ask, why, answeredElsewhere))),
     mail: (to, body) => act(() => host.mail(tend, toolkit, to, body)),
-    assign: (to, words, about) => (toolkit === null ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT)) : act(() => host.assign(tend, toolkit, to, words, about ?? null))),
+    assign: (to, words, about) => (toolkit === null ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT)) : act(() => host.assign(tend, toolkit, to, words, about))),
     settled: (to, key) => (toolkit === null ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT)) : act(() => host.settled(tend, toolkit, to, key))),
     draw: (region, view, words) => {
       if (words === "own") return spelled(RegionId, region, (id) => host.draw(tend, toolkit, id, view))
@@ -639,7 +641,7 @@ export const openTend = (opening: Opening): Opened => {
         const read = decodeWith(cardPlace, { card: kind === "note" ? { kind, name } : { kind, region: name }, x, y })
         return read.kind === "decoded" ? act(() => host.place(by, read.value)) : Promise.resolve(refused("invalid", `a card is not placed so: ${read.why}`))
       }),
-    exportBoard: (format, elements) => byItsOwn("Only a Tendy can export its own board.", (by) => act(() => host.exportBoard(by, format, elements, tend.signal))),
+    exportBoard: (format, scope) => byItsOwn("Only a Tendy can export its own board.", (by) => act(() => host.exportBoard(by, format, scope, tend.signal))),
     description: () => {
       const by = itsTendy()
       return by === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(by), () => host.noteFacts(by))

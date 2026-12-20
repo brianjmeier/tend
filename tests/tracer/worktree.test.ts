@@ -113,7 +113,7 @@ const ran = async (root: string): Promise<Seen> => {
     await git(["add", "shelf.txt"], worktree)
     await git(["commit", "--quiet", "-m", "jam on the shelf"], worktree)
     const committed = await git(["rev-parse", "HEAD"], worktree)
-    const pushed = await first.asTendy(await readFile(`${worktree}/token`, "utf8"), { call: "push.push", input: { branch: builder } })
+    const pushed = await first.asTendy(await readFile(`${worktree}/token`, "utf8"), { call: "push.push", input: { branch: builder, lease: { kind: "fastForward" } } })
     const onRemote = await git(["--git-dir", bare, "rev-parse", `refs/heads/${builder}`], root)
     const firstExit = await stopped(first)
 

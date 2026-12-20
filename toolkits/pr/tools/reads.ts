@@ -1,4 +1,4 @@
-import { defineTool, doneAll, type Answer, type Json, type Tend } from "tend"
+import { decodeWith, defineTool, doneAll, list, nullable, refused, struct, text, union, type Answer, type Json, type Tend } from "tend"
 
 import { client } from "../../github/client"
 import { pullHead } from "../../github/pulls"
@@ -7,14 +7,14 @@ import { gates, landingOf, type Landing } from "../gates"
 import { opinions } from "../hands"
 import { blockedNow } from "../landing"
 import { findings, lapsedOf } from "../owes"
-import { delayedRead, diff, find, fresh, logs, missing, notOpen, readRefusal, type Found, type PrRef } from "../reads"
+import { delayedRead, diff, find, fresh, logs, missing, notOpen, readRefusal, type DiffScope, type Filters, type Found, type PrRef } from "../reads"
 import { readRecord, type PrRecord } from "../record"
 import { rulingsOf, type Rulings } from "../rulings"
 import { waitsNow, waitsShownTo, type Wait } from "../waits"
 import { finishWord } from "../word-status"
 import { PR, refOf, refusing } from "./answers"
 
-const judged = async (tend: Tend, ref: PrRef, judge: (found: Extract<Found, { readonly kind: "found" }>, rulings: Rulings, record: PrRecord, waits: readonly Wait[]) => Answer, history: "all" | "open" = "all"): Promise<Answer> => {
+const judged = async (tend: Tend, ref: PrRef, judge: (found: Extract<Found, { readonly kind: "found" }>, rulings: Rulings, record: PrRecord, waits: readonly Wait[]) => Answer, history: "all" | "open"): Promise<Answer> => {
   const read = rulingsOf(tend)
   if (read.kind === "refused") return { kind: "refused", refusal: read.refusal }
   const [kept, found] = await Promise.all([readRecord(tend, ref), fresh(client(tend), ref, history)])
@@ -23,6 +23,8 @@ const judged = async (tend: Tend, ref: PrRef, judge: (found: Extract<Found, { re
   if (found.facts.state !== "open") await finishWord(tend, ref, kept.record.tending, found.facts.state)
   return judge(found, read.rulings, kept.record, waitsShownTo(tend, kept.record, await waitsNow(tend, ref, found.facts, kept.record, read.rulings)))
 }
+
+const READINGS = ["whole", "review", "head"] as const
 
 const WAITS_SAYS = "waits is what it waits on at its head, in order, each with who (you, person, reviewer, bot, ci, tend, queue or draft), a short state, a line, and then: what Tend does about it by itself; when then says Tend asks, do not ask yourself. A wait whose who is you is the tender's, so only the Tendy that tends it is shown those."
 
@@ -37,44 +39,66 @@ const endedOf = (facts: PrFacts, record: PrRecord): Json => {
   return null
 }
 
+const FILTER = { type: "schema", schema: nullable(text).schema } as const
+
+const filters = struct<Filters>({ author: nullable(text), head: nullable(text), base: nullable(text), label: nullable(text) })
+
+const SCOPE: Json = { oneOf: [
+  { type: "object", properties: { kind: { const: "all" } }, required: ["kind"], additionalProperties: false },
+  { type: "object", properties: { kind: { const: "some" }, paths: { type: "array", items: { type: "string" } } }, required: ["kind", "paths"], additionalProperties: false },
+] }
+
+const scope = union<DiffScope>({ all: {}, some: { paths: list(text) } })
+
 export const readTools = {
   find: defineTool({
-    says: "The open pull requests of a GitHub repository, narrowed by author, head branch, base branch or label, at most 100; the answer says how many more match.",
-    input: { owner: "string", repo: "string", author: { type: "string", optional: true }, head: { type: "string", optional: true }, base: { type: "string", optional: true }, label: { type: "string", optional: true } },
+    says: "The open pull requests of a GitHub repository, narrowed by author, head branch, base branch and label, at most 100; the answer says how many more match. Each of the four is a name, or null to narrow by nothing there.",
+    input: {
+      owner: "string",
+      repo: "string",
+      author: { ...FILTER, description: "The author's login, or null for any author." },
+      head: { ...FILTER, description: "The head branch, or null for any." },
+      base: { ...FILTER, description: "The base branch, or null for any." },
+      label: { ...FILTER, description: "A label it carries, or null for any." },
+    },
     onlyReads: true,
     calledBy: "anyone",
     call: async (tend, input) => {
-      const found = await find(tend, input, { author: input.author ?? null, head: input.head ?? null, base: input.base ?? null, label: input.label ?? null })
+      const narrowed = decodeWith(filters, { author: input.author, head: input.head, base: input.base, label: input.label })
+      if (narrowed.kind === "refused") return refused("invalid", `author, head, base and label are each a name or null: ${narrowed.why}`)
+      const found = await find(tend, input, narrowed.value)
       if (found.kind === "delayed") return doneAll({ delayed: true })
       return found.kind === "found" ? doneAll({ prs: found.rows, shown: found.shown, total: found.total, cut: found.cut }) : refusing(found)
     },
   }),
   view: defineTool({
-    says: "One pull request's facts, read from GitHub now: its title and whole description (body, empty when it has none), head, base, whether it is open, closed or merged, draft, mergeable, CI, reviews, dismissals, comments and threads; and blocked: each thing that blocks it at its head, written as pr.unblock takes it, with who set it, when, and what ends it. facts.ci is green, red or running, or null when GitHub shows no checks; facts.state is open, closed or merged. Set reviewOnly to check review status without the description, discussion, base comparison, blockers or waits. " + WAITS_SAYS,
-    input: { ...PR, headOnly: { type: "boolean", optional: true }, reviewOnly: { type: "boolean", optional: true } },
+    says: "One pull request's facts, read from GitHub now: its title and whole description (body, empty when it has none), head, base, whether it is open, closed or merged, draft, mergeable, CI, reviews, dismissals, comments and threads; and blocked: each thing that blocks it at its head, written as pr.unblock takes it, with who set it, when, and what ends it. facts.ci is green, red or running, or null when GitHub shows no checks; facts.state is open, closed or merged. reading says how much is read: whole for all of it; review for the review status without the description, discussion, base comparison, blockers or waits; head for only its head. " + WAITS_SAYS,
+    input: { ...PR, reading: { type: "string", enum: READINGS } },
     onlyReads: true,
     calledBy: "anyone",
     call: async (tend, input) => {
-      if (input.headOnly === true) {
+      if (input.reading === "head") {
         const read = await client(tend).within(15_000, (bounded) => pullHead(bounded, input, input.number))
         if (read.kind === "fault" && delayedRead(tend, read.fault)) return doneAll({ delayed: true })
         if (read.kind === "fault") return refusing(readRefusal(input, read.fault))
         return read.value === null ? refusing(missing(input)) : doneAll({ facts: read.value })
       }
-      if (input.reviewOnly === true) {
+      if (input.reading === "review") {
         const found = await fresh(client(tend), input, "review")
         return found.kind === "found" ? doneAll({ facts: found.facts }) : refusing(found)
       }
-      return judged(tend, input, (found, _rulings, record, waits) => doneAll({ facts: found.facts, blocked: blockedNow(tend, record, found.facts.head), waits }))
+      return judged(tend, input, (found, _rulings, record, waits) => doneAll({ facts: found.facts, blocked: blockedNow(tend, record, found.facts.head), waits }), "all")
     },
   }),
   diff: defineTool({
-    says: "A pull request's diff, one patch per file, in pages of about 40 kB counted from 1; next is the input for the page after, and remaining names the files still to come. For specific files, send paths and page 1 to get the available patches for those paths together without splitting them.",
-    input: { ...PR, page: "number", paths: { type: "array", items: "string", optional: true } },
+    says: "A pull request's diff, one patch per file, in pages of about 40 kB counted from 1; next is the input for the page after, and remaining names the files still to come. Use scope { kind: \"all\" } for every file, or { kind: \"some\", paths } and page 1 to get the available patches for those paths together without splitting them.",
+    input: { ...PR, page: "number", scope: { type: "schema", schema: SCOPE, description: "Read all files or only named paths." } },
     onlyReads: true,
     calledBy: "anyone",
     call: async (tend, input) => {
-      const read = await diff(tend, input, input.page, input.paths)
+      const only = decodeWith(scope, input.scope)
+      if (only.kind === "refused") return refused("invalid", `scope is { kind: "all" } or { kind: "some", paths }: ${only.why}`)
+      const read = await diff(tend, input, input.page, only.value)
       return read.kind === "found" ? doneAll({ page: read.page, pages: read.pages, files: read.files, remaining: read.remaining, next: read.next, cut: read.cut }) : refusing(read)
     },
   }),
@@ -110,6 +134,6 @@ export const readTools = {
         if (closed !== null) return refusing(closed)
         const report = gates(found.facts, rulings, tend.world.clock.now())
         return doneAll({ number: found.facts.number, head: found.facts.head, lands: report.lands, gates: report.gates, reviewers: report.reviewers, blocked: blockedNow(tend, record, found.facts.head) })
-      }),
+      }, "all"),
   }),
 }

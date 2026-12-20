@@ -103,12 +103,12 @@ describe("pr.find", () => {
     const g = planted("t0ken")
     answer(g.world.http, searchAnswer(130, [1]))
 
-    expect(doneOf(await call(g, "pr.find", { owner: "o", repo: "r" })).cut).toBe("129 more open pull requests match: narrow the search by author, head, base or label to read them")
+    expect(doneOf(await call(g, "pr.find", { owner: "o", repo: "r", author: null, head: null, base: null, label: null })).cut).toBe("129 more open pull requests match: narrow the search by author, head, base or label to read them")
   })
 
   test("refuses a filter that would change the search, sending nothing", async () => {
     const g = planted("t0ken")
-    const answered = await call(g, "pr.find", { owner: "o", repo: "r", author: "robin is:closed" })
+    const answered = await call(g, "pr.find", { owner: "o", repo: "r", author: "robin is:closed", head: null, base: null, label: null })
     expect([kindOf(answered), why(answered)]).toEqual(["invalid", "author must be one GitHub name, without spaces or quotes"])
     expect(g.world.http.sent()).toEqual([])
   })
@@ -116,12 +116,12 @@ describe("pr.find", () => {
   test("nothing matching answers no rows", async () => {
     const g = planted("t0ken")
     answer(g.world.http, searchAnswer(0, []))
-    expect(doneOf(await call(g, "pr.find", { owner: "o", repo: "r", label: "nobody" })).prs).toEqual([])
+    expect(doneOf(await call(g, "pr.find", { owner: "o", repo: "r", label: "nobody", author: null, head: null, base: null })).prs).toEqual([])
   })
 
-  test("a GitHub fault is refused unreachable, in the client's words", () => faulted("pr.find", { owner: "o", repo: "r" }, (g) => answer(g.world.http, broken)))
+  test("a GitHub fault is refused unreachable, in the client's words", () => faulted("pr.find", { owner: "o", repo: "r", author: null, head: null, base: null, label: null }, (g) => answer(g.world.http, broken)))
 
-  test("a missing token is refused invalid, naming the secret", () => noToken("pr.find", { owner: "o", repo: "r" }))
+  test("a missing token is refused invalid, naming the secret", () => noToken("pr.find", { owner: "o", repo: "r", author: null, head: null, base: null, label: null }))
 })
 
 describe("pr.view", () => {
@@ -129,7 +129,7 @@ describe("pr.view", () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 2))
 
-    const facts = doneOf(await call(g, "pr.view", ONE)).facts as { readonly number: number; readonly head: string; readonly defaultBranch: string }
+    const facts = doneOf(await call(g, "pr.view", { ...ONE, reading: "whole" })).facts as { readonly number: number; readonly head: string; readonly defaultBranch: string }
 
     expect([facts.number, facts.head, facts.defaultBranch]).toEqual([1, head(1, 2), "main"])
     expect(variablesSent(g)).toEqual([{ owner: "o", name: "r", number: 1 }])
@@ -139,7 +139,7 @@ describe("pr.view", () => {
     const bodyOf = async (body: Json): Promise<Json> => {
       const g = planted("t0ken")
       answer(g.world.http, detailOf({ ...pull(1, 2), body }, { login: TEND }))
-      const facts = doneOf(await call(g, "pr.view", ONE)).facts as { readonly body: Json }
+      const facts = doneOf(await call(g, "pr.view", { ...ONE, reading: "whole" })).facts as { readonly body: Json }
       expect(g.world.http.sent().map((request) => request.method)).toEqual(["POST"])
       expect(g.world.http.sent().some((request) => new TextDecoder().decode(request.body).includes("mutation"))).toBe(false)
       return facts.body
@@ -153,7 +153,7 @@ describe("pr.view", () => {
     const g = planted("t0ken")
     const { comments, reviewThreads, ...withoutDiscussion } = pull(1, 2)
     answer(g.world.http, detailOf(withoutDiscussion, { login: TEND }))
-    const done = doneOf(await call(g, "pr.view", { ...ONE, reviewOnly: true }))
+    const done = doneOf(await call(g, "pr.view", { ...ONE, reading: "review" }))
     const query = new TextDecoder().decode(g.world.http.sent()[0]!.body!)
     expect(query).not.toContain("reviewThreads")
     expect(query).not.toContain("comments(")
@@ -179,23 +179,23 @@ describe("pr.view", () => {
   test("a read GitHub never answers is refused as unreachable once its bound passes, well inside the tool's deadline, and never answered as read", async () => {
     const g = planted("t0ken")
     g.world.http.respondNever("POST", "https://api.github.com/graphql")
-    const viewing = call(g, "pr.view", ONE)
+    const viewing = call(g, "pr.view", { ...ONE, reading: "whole" })
     await flush()
     g.clock.advance(READ_STALL_MS)
     const answered = await viewing
     expect([kindOf(answered), why(answered), READ_STALL_MS < 60_000]).toEqual(["unreachable", "GitHub did not answer in time", true])
   })
 
-  test("a GitHub fault is refused unreachable", () => faulted("pr.view", ONE, (g) => answer(g.world.http, broken)))
+  test("a GitHub fault is refused unreachable", () => faulted("pr.view", { ...ONE, reading: "whole" }, (g) => answer(g.world.http, broken)))
 
-  test("a missing token is refused invalid", () => noToken("pr.view", ONE))
+  test("a missing token is refused invalid", () => noToken("pr.view", { ...ONE, reading: "whole" }))
 
-  test("a pull request that does not exist is refused gone", () => gone("pr.view", ONE, (g) => answer(g.world.http, missingPull)))
+  test("a pull request that does not exist is refused gone", () => gone("pr.view", { ...ONE, reading: "whole" }, (g) => answer(g.world.http, missingPull)))
 
   test("a repository GitHub cannot find is refused gone as the repository, not as a missing pull request", async () => {
     const g = planted("t0ken")
     answer(g.world.http, missingRepository)
-    const answered = await call(g, "pr.view", ONE)
+    const answered = await call(g, "pr.view", { ...ONE, reading: "whole" })
     expect([kindOf(answered), why(answered)]).toEqual(["gone", "GitHub has no repository o/r that the sign-in of the machine this runs on can see"])
   })
 })
@@ -205,6 +205,15 @@ const FILES = `${REST}/pulls/1/files?per_page=100&page=1`
 const changed = (path: string, patch: string | null): Json => ({ filename: path, status: "modified", additions: 1, deletions: 0, patch })
 
 describe("pr.diff", () => {
+  test("no scope, null, or a selection without paths cannot request every file", async () => {
+    const g = planted("t0ken")
+    const page = { ...ONE, page: 1 }
+    expect(kindOf(await call(g, "pr.diff", page))).toBe("invalid")
+    expect(kindOf(await call(g, "pr.diff", { ...page, scope: null }))).toBe("invalid")
+    expect(kindOf(await call(g, "pr.diff", { ...page, scope: { kind: "some" } }))).toBe("invalid")
+    expect(g.world.http.sent()).toHaveLength(0)
+  })
+
   test("long generated lines and many short lines page without dropping Unicode or exceeding the byte budget", () => {
     const patch = "+" + "🌱".repeat(PAGE_BYTES) + "\n" + "+x\n".repeat(PAGE_BYTES)
     const pieces = piecesOf(patch, PAGE_BYTES)
@@ -218,7 +227,7 @@ describe("pr.diff", () => {
     const g = planted("t0ken")
     g.world.http.respond("GET", FILES, ok([changed("src/kettle.ts", "@@ -1 +1 @@\n-cold\n+hot\n"), changed("logo.png", null)]))
 
-    const done = doneOf(await call(g, "pr.diff", { ...ONE, page: 1 }))
+    const done = doneOf(await call(g, "pr.diff", { ...ONE, page: 1, scope: { kind: "all" } }))
 
     expect([done.page, done.pages, done.next, done.cut, done.remaining]).toEqual([1, 1, null, null, []])
     expect((done.files as readonly { readonly path: string; readonly patch: string }[]).map((one) => [one.path, one.patch.slice(0, 18)])).toEqual([["src/kettle.ts", "@@ -1 +1 @@\n-cold\n"], ["logo.png", "GitHub sends no pa"]])
@@ -229,7 +238,7 @@ describe("pr.diff", () => {
     const big = "+x".repeat(PAGE_BYTES)
     const files = Array.from({ length: 99 }, (_, i) => changed(`${i}.ts`, "+a"))
     g.world.http.respond("GET", FILES, ok([...files, changed("big.ts", big)]))
-    const done = doneOf(await call(g, "pr.diff", { ...ONE, page: 1, paths: ["big.ts", "big.ts"] }))
+    const done = doneOf(await call(g, "pr.diff", { ...ONE, page: 1, scope: { kind: "some", paths: ["big.ts", "big.ts"] } }))
     expect([done.pages, done.next, done.remaining, done.files]).toEqual([1, null, [], [{ path: "big.ts", patch: big, status: "modified", additions: 1, deletions: 0, part: null }]] as never)
   })
 
@@ -239,10 +248,10 @@ describe("pr.diff", () => {
     g.world.http.respond("GET", FILES, ok([changed("big.ts", big), changed("small.ts", "+y\n")]))
     g.world.http.respond("GET", FILES, ok([changed("big.ts", big), changed("small.ts", "+y\n")]))
 
-    const first = doneOf(await call(g, "pr.diff", { ...ONE, page: 1 }))
+    const first = doneOf(await call(g, "pr.diff", { ...ONE, page: 1, scope: { kind: "all" } }))
     const second = doneOf(await call(g, "pr.diff", first.next ?? null))
 
-    expect([first.page, first.pages, first.remaining, first.next]).toEqual([1, 2, ["big.ts", "small.ts"], { owner: "o", repo: "r", number: 1, page: 2 }])
+    expect([first.page, first.pages, first.remaining, first.next]).toEqual([1, 2, ["big.ts", "small.ts"], { owner: "o", repo: "r", number: 1, page: 2, scope: { kind: "all" } }])
     expect(first.cut).toBe("2 files are on later pages: call pr.diff with next as the input")
     expect((first.files as readonly { readonly part: string | null }[]).map((one) => one.part)).toEqual(["1 of 2"])
     expect((second.files as readonly { readonly path: string; readonly part: string | null }[]).map((one) => [one.path, one.part])).toEqual([["big.ts", "2 of 2"], ["small.ts", null]])
@@ -252,23 +261,23 @@ describe("pr.diff", () => {
   test("a page past the last is refused naming the last", async () => {
     const g = planted("t0ken")
     g.world.http.respond("GET", FILES, ok([changed("a.ts", "+a\n")]))
-    expect(why(await call(g, "pr.diff", { ...ONE, page: 3 }))).toBe("page 3 is past the last page, 1")
+    expect(why(await call(g, "pr.diff", { ...ONE, page: 3, scope: { kind: "all" } }))).toBe("page 3 is past the last page, 1")
   })
 
   test("a stalled file read stops before the enclosing review expires", async () => {
     const g = planted("t0ken")
     g.world.http.respondNever("GET", FILES)
-    const reading = call(g, "pr.diff", { ...ONE, page: 1, paths: ["a.ts"] })
+    const reading = call(g, "pr.diff", { ...ONE, page: 1, scope: { kind: "some", paths: ["a.ts"] } })
     await flush()
     g.clock.advance(READ_STALL_MS)
     expect(why(await reading)).toBe("GitHub did not answer in time")
   })
 
-  test("a GitHub fault is refused unreachable", () => faulted("pr.diff", { ...ONE, page: 1 }, (g) => g.world.http.respond("GET", FILES, broken)))
+  test("a GitHub fault is refused unreachable", () => faulted("pr.diff", { ...ONE, page: 1, scope: { kind: "all" } }, (g) => g.world.http.respond("GET", FILES, broken)))
 
-  test("a missing token is refused invalid", () => noToken("pr.diff", { ...ONE, page: 1 }))
+  test("a missing token is refused invalid", () => noToken("pr.diff", { ...ONE, page: 1, scope: { kind: "all" } }))
 
-  test("a pull request that does not exist is refused gone", () => gone("pr.diff", { ...ONE, page: 1 }, (g) => g.world.http.respond("GET", FILES, status(404, [], '{"message": "Not Found"}'))))
+  test("a pull request that does not exist is refused gone", () => gone("pr.diff", { ...ONE, page: 1, scope: { kind: "all" } }, (g) => g.world.http.respond("GET", FILES, status(404, [], '{"message": "Not Found"}'))))
 })
 
 const RUNS = `${REST}/commits/${head(1, 1)}/check-runs?per_page=100`
@@ -296,7 +305,7 @@ test("a superseded review job is absent from the head, its CI debt and its logs"
     } else {
       answer(g.world.http, detailOf(pullAtHead, { login: TEND }))
     }
-    const done = doneOf(await call(g, name, ONE))
+    const done = doneOf(await call(g, name, name === "pr.view" ? { ...ONE, reading: "whole" } : ONE))
     if (name === "pr.view") expect(done.facts).toMatchObject({ ci: "green", failedChecks: [] })
     if (name === "pr.owes") expect(JSON.stringify(done.owed)).not.toContain("ci:")
     if (name === "pr.logs") expect(done.checks).toEqual([])

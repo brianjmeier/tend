@@ -326,7 +326,7 @@ const STANDARD = LadderName.spelled("Standard")
 export const laddersFor = (ladders: Json, program: string): Json | null => {
   if (listedEntries(ladders).some(hasRung)) return null
   const others = listOf(ladders).filter((one) => !isRecord(one) || ![MAIN, STANDARD].includes((one as { readonly [key: string]: Json })["name"] as LadderName))
-  const main = poolOfChain(STANDARD, [{ program: ProgramName.spelled(program), credential: OWN_SIGN_IN }], [])
+  const main = poolOfChain(STANDARD, [{ program: ProgramName.spelled(program), credential: OWN_SIGN_IN }], [], { kind: "everything" })
   return [...others.flatMap(ladderMaps), main as unknown as Json]
 }
 

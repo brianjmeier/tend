@@ -110,6 +110,7 @@ const linksOver = (surface: Surface): FakeLinks => {
 
 const gardenWith = (alerts: Alerts) => (client: Client, reach: GardenReach) => (
   <GardenApp
+    practice={null}
     stashes={() => NOWHERE}
     stored={fakeStored()}
     starts={memoryNotes().notes}

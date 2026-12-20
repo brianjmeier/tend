@@ -48,7 +48,7 @@ const standsOn = async (tend: Tend): Promise<string> => {
   return here.kind === "worktree" ? here.branch : here.why
 }
 
-const pushes = (tend: Tend, branch: string): Promise<Answer> => tend.call("push.push", { branch, lease: head(1, 1) })
+const pushes = (tend: Tend, branch: string): Promise<Answer> => tend.call("push.push", { branch, lease: { kind: "lease", commit: head(1, 1) } })
 
 const held = async (tend: Tend): Promise<Json> => doneOf(await tend.call("pr.tended", {})).tended ?? null
 

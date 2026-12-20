@@ -67,7 +67,7 @@ export type Shown = { readonly number: number; readonly link: string; readonly t
 
 const HELD_GROUP = "Approval held for you"
 
-const rowOf = (pull: Shown, group: string, word: string | null, press: Json, asks: Json, tags: readonly string[], progress: Json = null): Json => ({
+const rowOf = (pull: Shown, group: string, word: string | null, press: Json, asks: Json, tags: readonly string[], progress: Json): Json => ({
   id: `#${pull.number}`,
   title: pull.title,
   end: `Opened by ${pull.author}`,
@@ -86,10 +86,10 @@ const rowOf = (pull: Shown, group: string, word: string | null, press: Json, ask
 const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
   if (standing.kind === "checking") return [rowOf(pull, "Being read", null, null, null, [], standing.progress)]
   if (standing.kind === "none") return []
-  if (standing.kind === "settled") return [rowOf(pull, SETTLED_HEADINGS[standing.what], settledWords(standing.what), null, null, [])]
-  if (standing.kind === "drafted") return [rowOf(pull, DRAFT_HELD_GROUP, standing.draft.why, { label: "Post it", tool: "reviewers.postHeld", input: { pullRequest: pull.link, head: standing.draft.head }, open: [], glyph: "play" }, POST_DRAFT_ASKS, [])]
+  if (standing.kind === "settled") return [rowOf(pull, SETTLED_HEADINGS[standing.what], settledWords(standing.what), null, null, [], null)]
+  if (standing.kind === "drafted") return [rowOf(pull, DRAFT_HELD_GROUP, standing.draft.why, { label: "Post it", tool: "reviewers.postHeld", input: { pullRequest: pull.link, head: standing.draft.head }, open: [], glyph: "play" }, POST_DRAFT_ASKS, [], null)]
   const press = { label: "Approve it", tool: "reviewers.approve", input: { pullRequest: pull.link, head: standing.hold.head }, open: [], glyph: "play" }
-  return [rowOf(pull, HELD_GROUP, ASK_INSTEAD, press, POST_ASKS, standing.hold.reasons.map(reasonWords))]
+  return [rowOf(pull, HELD_GROUP, ASK_INSTEAD, press, POST_ASKS, standing.hold.reasons.map(reasonWords), null)]
 }
 
 const groupsOf = (standing: HeldStanding): readonly Json[] => {

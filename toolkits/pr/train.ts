@@ -31,7 +31,7 @@ export const trainGarden = (tend: Tend): string => {
 
 const trainKey = (tend: Tend): string => `${TRAIN_PREFIX}${trainGarden(tend)}`
 
-const refusedWith = (why: string): Refused => ({ kind: "refused", refusing: "invalid", why })
+const refusedWith = (why: string): Refused => ({ kind: "refused", missingPull: false, refusing: "invalid", why })
 
 type Read = { readonly kind: "train"; readonly train: Train } | Refused
 
@@ -129,9 +129,9 @@ export const trainAdd = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     return now.kind === "train" ? unedited(null) : now
   })
   if (checked.kind === "refused") return checked
-  const found = await fresh(client(tend), ref)
+  const found = await fresh(client(tend), ref, "all")
   if (found.kind === "refused") return found
-  if (found.facts.state !== "open") return { kind: "refused", refusing: "gone", why: `${named(ref)} is ${found.facts.state}` }
+  if (found.facts.state !== "open") return { kind: "refused", missingPull: false, refusing: "gone", why: `${named(ref)} is ${found.facts.state}` }
   const member: Member = { pull: ref, by, at: tend.world.clock.now(), merges: { kind: "waitsForPerson" } }
   const committed = await commitWaits(tend, ref, (repo) => {
     const now = placed(tend, repo, key, ref)
@@ -176,16 +176,16 @@ const drawRefusal = (now: Train, arrows: readonly Edge[], edge: Edge, repo: Repo
 const githubRefusal = async (tend: Tend, from: PrRef, to: PrRef, kind: EdgeKind, steps: readonly Step[]): Promise<Refused | null> => {
   if (kind === "after" && steps.length === 0) return null
   const github = client(tend)
-  const source = await fresh(github, from)
+  const source = await fresh(github, from, "all")
   if (source.kind === "refused") return source
   if (steps.length > 0 && source.facts.state === "merged") return refusedWith(`${named(from)} merged already: its steps would never run`)
   if (kind === "after") return null
-  const waiting = await fresh(github, to)
+  const waiting = await fresh(github, to, "all")
   if (waiting.kind === "refused") return waiting
   return waiting.facts.baseRef === source.facts.headRef ? null : refusedWith(`stacked: ${named(to)}'s base is not ${named(from)}'s branch`)
 }
 
-const unreachable = (why: string): Refused => ({ kind: "refused", refusing: "unreachable", why })
+const unreachable = (why: string): Refused => ({ kind: "refused", missingPull: false, refusing: "unreachable", why })
 
 type Records = Map<string, Rewritten>
 

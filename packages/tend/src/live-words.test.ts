@@ -22,7 +22,7 @@ const bench = (detail: (() => Promise<WordDetail | null>) | null) => {
   const store: Store = { get: async () => null, keys: async () => [], put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), update: async () => ({ kind: "written" }), transact: async () => ({ kind: "written" }) }
   const load = () => defineToolkit({
     id: "pantry", name: "Pantry", needs: "Needs nothing beside it.",
-    words: { jar: { pattern: String.raw`jar-\d+`, read: async () => ({ chip, card }), ...(detail === null ? {} : { detail }) } },
+    words: { jar: { pattern: String.raw`jar-\d+`, read: async () => ({ chip, card }), detail } },
     tools: { take: { says: "Takes a jar.", input: { shelf: "string", jar: "string", body: { type: "string", optional: true } }, onlyReads: false, calledBy: "anyone", call: async () => done("taken", true) } },
     settings: [], secrets: [], listens: [], publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {},
   })

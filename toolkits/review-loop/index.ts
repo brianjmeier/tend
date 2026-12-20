@@ -202,7 +202,7 @@ const pullOf = async (tend: Tend, loop: Loop, hand: Hand | null): Promise<{ read
   if (loop.pull !== null || hand === null) return { kind: "pull", pull: loop.pull }
   const where = await whereOf(tend)
   if (where.kind !== "where") return where
-  const search = await tend.call("pr.find", { owner: where.owner, repo: where.repo, head: hand.branch })
+  const search = await tend.call("pr.find", { owner: where.owner, repo: where.repo, author: null, head: hand.branch, base: null, label: null })
   if (isDelayed(search)) return search
   const found = valueOf(search, "prs", rowsCodec)
   if (found.kind !== "value") return found
@@ -316,7 +316,7 @@ const endedAs = async (tend: Tend, head: TendyId, key: string, was: Loop, pull: 
 const acted = async (tend: Tend, loop: Loop, pull: Pull, handed: Handed, review: Review, builds: boolean): Promise<Answer> => {
   if (builds && loop.assigned.kind === "ticket") {
     if (review.verdict === "approve") return tend.changeRole(loop.tendy as TendyId, FIXER_ROLE)
-    return tend.call("build.assign", { key: loop.assigned.key, role: BUILDER_ROLE, work: { kind: "findings", findings: review.findings as unknown as Json }, then: null })
+    return tend.call("build.assign", { key: loop.assigned.key, role: BUILDER_ROLE, work: { kind: "findings", findings: review.findings as unknown as Json }, then: { kind: "draft" } })
   }
   if (review.verdict === "approve") return LOOKED
   return handToTender(tend, loop.tendy as TendyId, pull.url, handed.head, review.summary, review.findings)
@@ -395,7 +395,7 @@ const refusedMerge = async (tend: Tend, key: string, loop: Loop, pull: Pull, fac
 }
 
 const merging = async (tend: Tend, head: TendyId, key: string, loop: Loop, pull: Pull, facts: Facts): Promise<Answer> => {
-  const merged = await tend.call("pr.merge", { ...refOf(pull), how: "squash", head: facts.head } as Json)
+  const merged = await tend.call("pr.merge", { ...refOf(pull), how: "squash", head: facts.head, adr: false, expectedTender: null } as Json)
   const said = githubSaidNo(merged)
   if (said !== null) return refusedMerge(tend, key, loop, pull, facts, said)
   if (merged.kind === "refused") return unreached(merged) ? merged : LOOKED
@@ -623,7 +623,7 @@ const pulledAfter = async (tend: Tend, key: string, loop: Loop): Promise<Answer>
 }
 
 const currentHead = async (tend: Tend, pull: Pull) => {
-  const read = await tend.call("pr.view", { ...refOf(pull), headOnly: true })
+  const read = await tend.call("pr.view", { ...refOf(pull), reading: "head" })
   return isDelayed(read) ? read : valueOf(read, "facts", factsCodec)
 }
 
@@ -707,11 +707,11 @@ const waitingAt = async (tend: Tend, at: string): Promise<Waiting | null> => {
 const sameWait = (one: Waiting, other: Waiting): boolean =>
   one.key === other.key && one.brief === other.brief && one.waitsOn.length === other.waitsOn.length && one.waitsOn.every((key, i) => key === other.waitsOn[i])
 
-const waitChanged = async (tend: Tend, at: string, change: (waiting: Waiting) => Waiting | null, expected?: Waiting): Promise<Waiting | null | "unkept"> => {
+const waitChanged = async (tend: Tend, at: string, change: (waiting: Waiting) => Waiting | null, expected: Waiting | "any"): Promise<Waiting | null | "unkept"> => {
   const seen: { was: Waiting | null } = { was: null }
   const kept = await tend.store.update(at, (now) => {
     const read = decodeWith(waitingCodec, now)
-    seen.was = read.kind === "decoded" && (!expected || sameWait(read.value, expected)) ? read.value : null
+    seen.was = read.kind === "decoded" && (expected === "any" || sameWait(read.value, expected)) ? read.value : null
     return seen.was === null ? now : (change(seen.was) as unknown as Json | null)
   })
   return kept.kind === "written" ? seen.was : "unkept"
@@ -798,16 +798,16 @@ const freshLoop = (tendy: string, assigned: Assigned, pull: Pull | null, movedAt
 
 const begin = async (tend: Tend, head: TendyId, key: string, brief: string, from: "start" | Waiting): Promise<Answer> => {
   const at = waitKeyOf(head, key)
-  const claimed = await waitChanged(tend, at, (now) => ({ ...now, starting: true }), from === "start" ? undefined : from)
+  const claimed = await waitChanged(tend, at, (now) => ({ ...now, starting: true }), from === "start" ? "any" : from)
   if (claimed === "unkept") return KEPT_NOTHING
   if (claimed === null && from !== "start") return LOOKED
-  const started = await tend.call("build.assign", { key, role: BUILDER_ROLE, work: { kind: "brief", brief }, then: null })
+  const started = await tend.call("build.assign", { key, role: BUILDER_ROLE, work: { kind: "brief", brief }, then: { kind: "draft" } })
   const builder = valueOf(started, "started", text)
-  if (builder.kind !== "value") return claimed === null || (await waitChanged(tend, at, (now) => ({ ...now, starting: false }))) !== "unkept" ? started : KEPT_NOTHING
+  if (builder.kind !== "value") return claimed === null || (await waitChanged(tend, at, (now) => ({ ...now, starting: false }), "any")) !== "unkept" ? started : KEPT_NOTHING
   const fresh = freshLoop(builder.value, { kind: "ticket", key, brief, findings: [] }, null, tend.world.clock.now())
   const kept = await tend.store.update(keyOf(head, builder.value), (now) => now ?? (fresh as unknown as Json))
   if (kept.kind !== "written") return KEPT_NOTHING
-  if ((await waitChanged(tend, at, () => null)) === "unkept") return KEPT_NOTHING
+  if ((await waitChanged(tend, at, () => null, "any")) === "unkept") return KEPT_NOTHING
   const closed = await waitAskClosed(tend, key, startedWhy(key))
   if (closed.kind === "refused") return closed
   await placeFlow(tend, head)
@@ -845,7 +845,7 @@ const resumed = async (tend: Tend, head: TendyId, waiting: Waiting, free: boolea
   if (now === "unkept") return KEPT_NOTHING
   if (now === null) return LOOKED
   const closed = await waitAskClosed(tend, waiting.key, resumedWhy(waiting.key))
-  if (closed.kind === "refused") return (await waitChanged(tend, at, (was) => ({ ...was, ask: "open" }))) === "unkept" ? KEPT_NOTHING : closed
+  if (closed.kind === "refused") return (await waitChanged(tend, at, (was) => ({ ...was, ask: "open" }), "any")) === "unkept" ? KEPT_NOTHING : closed
   return free ? begin(tend, head, waiting.key, waiting.brief, { ...waiting, ask: "none" }) : LOOKED
 }
 
@@ -946,7 +946,7 @@ const drop = async (tend: Tend, key: string): Promise<Answer> => {
   const waiter = [...waits.values()].find((one) => one.waitsOn.includes(key))
   if (waiter !== undefined) return refused("invalid", waitedOnWords(key, waiter.key))
   const at = waitKeyOf(head, key)
-  const claimed = await waitChanged(tend, at, (now) => (now.starting ? now : null))
+  const claimed = await waitChanged(tend, at, (now) => (now.starting ? now : null), "any")
   if (claimed === "unkept") return KEPT_NOTHING
   if (claimed === null) return refused("invalid", noWaitWords(key))
   if (claimed.starting) return refused("invalid", startingWords(key))
@@ -982,7 +982,7 @@ const approvedPull = async (tend: Tend, number: number, head: string): Promise<{
 }
 
 const viewedAt = async (tend: Tend, pull: Pull, head: string): Promise<{ readonly kind: "facts"; readonly facts: Facts } | Answer> => {
-  const viewed = valueOf(await tend.call("pr.view", refOf(pull)), "facts", factsCodec)
+  const viewed = valueOf(await tend.call("pr.view", { ...refOf(pull), reading: "whole" }), "facts", factsCodec)
   if (viewed.kind !== "value") return viewed
   if (viewed.value.state === "merged") return done("merged", pull.number)
   return viewed.value.state === "open" && viewed.value.head === head ? { kind: "facts", facts: viewed.value } : MOVED
@@ -1008,7 +1008,7 @@ const mergeApproved = async (tend: Tend, input: { readonly number: number; reado
   const train = valueOf(await tend.call("pr.train", {}), "members", membersCodec)
   if (train.kind !== "value") return train
   if (tender.value !== null || train.value.some((one) => one.link === pull.url)) return MOVED
-  return mergedAt(tend, key, loop, pull, { ...refOf(pull), how: "squash", head: input.head })
+  return mergedAt(tend, key, loop, pull, { ...refOf(pull), how: "squash", head: input.head, adr: false, expectedTender: null })
 }
 
 type AdrPick = { readonly owner: string; readonly repo: string; readonly number: number; readonly head: string }

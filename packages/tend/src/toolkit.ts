@@ -34,9 +34,9 @@ export type WordRead = (tend: Tend, said: string) => Promise<LiveWord | null>
 
 type Detail = (tend: Tend, said: string) => Promise<WordDetail | null>
 
-export type LiveWords = { readonly name: PublishedName; readonly pattern: RegExp; read: WordRead; readonly detail?: Detail }
+export type LiveWords = { readonly name: PublishedName; readonly pattern: RegExp; read: WordRead; readonly detail: Detail | null }
 
-export type WordsDeclaration = { readonly pattern: string; readonly read: WordRead; readonly detail?: Detail }
+export type WordsDeclaration = { readonly pattern: string; readonly read: WordRead; readonly detail: Detail | null }
 
 export type Components = { readonly [name: string]: DeclaredComponent }
 
@@ -326,6 +326,8 @@ const publishesOf = (declared: { readonly [name: string]: PublishDeclaration }, 
     }
   })
 
+const DETAIL_WORDS = "must be the function that reads a word's detail, or null when this kind of word has none"
+
 const PATTERN_WORDS = "must be a regular expression, written as a string, that matches the words in a message this toolkit can say more about, and never matches nothing"
 
 const patternOf = (pattern: unknown, field: string, fault: Fault): RegExp => {
@@ -343,8 +345,8 @@ const liveWordsOf = (declared: { readonly [name: string]: WordsDeclaration }, fa
     ? Object.keys(declared).map((name) => {
         const field = `words.${name}`
         const one = declared[name]!
-        const detail = one.detail === undefined ? {} : { detail: fn(one.detail, `${field}.detail`, fault) }
-        return { name: spelledAs(PublishedName, name, field, fault), pattern: patternOf(one.pattern, `${field}.pattern`, fault), read: fn(one.read, `${field}.read`, fault), ...detail }
+        const detail = one.detail === null ? null : one.detail === undefined ? fault(`${field}.detail`, DETAIL_WORDS) : fn(one.detail, `${field}.detail`, fault)
+        return { name: spelledAs(PublishedName, name, field, fault), pattern: patternOf(one.pattern, `${field}.pattern`, fault), read: fn(one.read, `${field}.read`, fault), detail }
       })
     : fault("words", "must name each kind of word this toolkit can say more about, as words: {} for none")
 

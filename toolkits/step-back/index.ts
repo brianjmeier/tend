@@ -215,7 +215,7 @@ const told = async (tend: Tend, me: TendyId, at: KeptAs<Considering>): Promise<O
 const counted = async (tend: Tend, me: TendyId, pulled: Pull, from: number): Promise<Outcome> => {
   const most = tend.setting(ROUNDS, whole)
   if (most.kind !== "value") return { kind: "failed", refusal: most.refusal }
-  const facts = valueOf(await tend.call("pr.view", { owner: pulled.owner, repo: pulled.repo, number: pulled.number }), "facts", json)
+  const facts = valueOf(await tend.call("pr.view", { owner: pulled.owner, repo: pulled.repo, number: pulled.number, reading: "whole" }), "facts", json)
   if (facts.kind !== "value") return outcomeOf(facts)
   const rounds = blockedHeads(facts.value)
   if (rounds < from + most.value) return SETTLED

@@ -27,16 +27,18 @@ describe("files.give", () => {
     expect(g.record().gives).toEqual([{ by: giver.caller.who, path: "/work/out/sheet.csv", label: "The October numbers" }])
   })
 
-  test("a label the program leaves out is none", async () => {
+  test("a null label is none, and a label left out or not text is refused before anything is given", async () => {
     const g = planted()
     await g.world.files.writeAtomic("/work/out/sheet.csv", new TextEncoder().encode("a"))
-    await g.wear("giver").call("files.give", { path: "/work/out/sheet.csv" })
-    expect(g.record().gives.map((one) => one.label)).toEqual([null])
+    const giver = g.wear("giver")
+    await giver.call("files.give", { path: "/work/out/sheet.csv", label: null })
+    const refusals = [await giver.call("files.give", { path: "/work/out/sheet.csv" }), await giver.call("files.give", { path: "/work/out/sheet.csv", label: 3 })]
+    expect([g.record().gives.map((one) => one.label), refusals.map((one) => (one.kind === "refused" ? one.refusal.kind.kind : one.kind))]).toEqual([[null], ["invalid", "invalid"]])
   })
 
   test("the person's own press gives nothing, in words", async () => {
     const g = planted()
-    expect(refusedWords(await g.press(g.home).call("files.give", { path: "/work/out/sheet.csv" }))).toBe(GIVEN_BY_A_TENDY)
+    expect(refusedWords(await g.press(g.home).call("files.give", { path: "/work/out/sheet.csv", label: null }))).toBe(GIVEN_BY_A_TENDY)
     expect(g.record().gives).toEqual([])
   })
 })

@@ -224,6 +224,7 @@ describe("the app's edges on a touch screen", () => {
     const client = fakeClient({ live: [], reachable: true, stream: [data], script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "machines.press": () => failed(503, "unreachable", "devbox did not answer") } })
     renderOnTheMac(
       <GardenApp
+        practice={null}
         stashes={bubblesFolded}
         stored={fakeStored()}
         starts={memoryNotes().notes}

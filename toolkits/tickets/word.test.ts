@@ -221,7 +221,7 @@ describe("a confirmed ticket card action", () => {
     for (const [id, stateId] of [["other", "finished"], ["original", "todo"], ["original", "finished"]] as const) {
       response(b)
       data(b, { issueUpdate: { success: true, issue: { id, identifier: KEY, state: { id: stateId, name: done.name, type: done.type } } } })
-      const result = await b.g.pressWord(b.g.home, KEY, "Move to Done")
+      const result = await b.g.pressWord(b.g.home, KEY, "Move to Done", null)
       expect(result.kind).toBe(id === "original" && stateId === "finished" ? "done" : "refused")
       const chip = (await b.g.liveWords(b.g.home, [KEY])).found[0]?.chip
       expect(chip).toEqual(result.kind === "done" ? { words: "Done", tone: "ok" } : { words: "", tone: "plain" })

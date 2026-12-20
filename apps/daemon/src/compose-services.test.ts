@@ -819,7 +819,7 @@ describe("a file a Tendy gives the person, through the composed daemons", () => 
     const token = lastToken(daemon)
     const work = await scratch()
     await writeFile(join(work, "notes.txt"), "kept")
-    const byPerson = (await rpc(daemon, "tools.call", daemon.app, { call: "files.give", input: { path: join(work, "notes.txt") } })).body
+    const byPerson = (await rpc(daemon, "tools.call", daemon.app, { call: "files.give", input: { path: join(work, "notes.txt"), label: null } })).body
     const listedByTendy = await rpc(daemon, "files.given", token, { machine: "local", after: -1, waitMs: 0 })
     const readByTendy = await rpc(daemon, "files.read", token, { machine: "local", id: "id-1", offset: 0, length: 1 })
     const listedByApp = await rpc(daemon, "files.given", daemon.app, { machine: "local", after: -1, waitMs: 0 })
@@ -2025,8 +2025,8 @@ describe("an option the person picks on a Tendy's question is a line they said t
     const other = await startUnder(daemon, "asker", home)
     const withdrawn = await raiseOf(daemon, tendyToken(daemon, 0), [FIVE])
     const closed = await raiseOf(daemon, tendyToken(daemon, 0), [WHEN])
-    await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "messages.withdraw", input: { ask: withdrawn, why: "the person said it in chat" } })
-    await rpc(daemon, "tools.call", tendyToken(daemon, 1), { call: "messages.withdraw", input: { ask: closed, why: "it went stale" } })
+    await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "messages.withdraw", input: { ask: withdrawn, why: "the person said it in chat", answeredElsewhere: null } })
+    await rpc(daemon, "tools.call", tendyToken(daemon, 1), { call: "messages.withdraw", input: { ask: closed, why: "it went stale", answeredElsewhere: null } })
     await until(() => mailRows(daemon, asker), (rows) => rows.length > 0)
     const rows = [await personRows(daemon, asker), await personRows(daemon, other)]
     const open = await listedAsks(daemon)
@@ -2041,11 +2041,11 @@ describe("a pick keeps what the person saw when they picked, and the check shows
     const tendy = await startUnder(daemon, "builder", await homeOf(daemon))
     const token = tendyToken(daemon, 0)
     const tool = async (call: string, input: Json): Promise<Answer> => await rpcAnswer(daemon, "tools.call", token, { call, input })
-    await tool("board.page", { region: "canvas", page: "plan", markdown: FIVE_WORDS })
+    await tool("board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: FIVE_WORDS } })
     const asked = await tool("messages.ask", { ...(shelfAsk() as Record<string, Json>), context: "starting the project gardens", argument: { kind: "page", region: "canvas" }, questions: [FIVE] })
     const ask = asked.kind === "queued" && asked.condition.on.kind === "asks" ? asked.condition.on.asks[0]! : JSON.stringify(asked)
     await rpc(daemon, "asks.answer", daemon.app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Yes, start all five"], words: "" }] })
-    await tool("board.page", { region: "canvas", page: "plan", markdown: "Boathouse: the slip and the doors." })
+    await tool("board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: "Boathouse: the slip and the doors." } })
     const told = await toldOn(daemon, token, tendy)
     await daemon.stop()
     const options = FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence }))
@@ -2078,21 +2078,21 @@ describe("a line the person picked on an ask", () => {
 
 describe("the page a pick keeps is only words Tend can show were the ones in view", () => {
   test("a page drawn as html is not kept as words, since its source can hold what the person never saw", async () => {
-    const page = await pagePicked(async (tool) => { await tool("board.page", { region: "canvas", page: "plan", html: `<p>Kitchen</p><p hidden>Boathouse</p>` }) }, async () => {})
+    const page = await pagePicked(async (tool) => { await tool("board.page", { region: "canvas", page: "plan", body: { kind: "html", html: `<p>Kitchen</p><p hidden>Boathouse</p>` } }) }, async () => {})
     expect(page).toEqual({ kind: "unkept", region: "canvas" })
   })
 
   test("a page redrawn while the ask was open is not kept, since the person may have answered on either", async () => {
-    const page = await pagePicked(async (tool) => { await tool("board.page", { region: "canvas", page: "plan", markdown: FIVE_WORDS }) }, async (tool) => { await tool("board.page", { region: "canvas", page: "plan", markdown: "Boathouse: the slip and the doors." }) })
+    const page = await pagePicked(async (tool) => { await tool("board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: FIVE_WORDS } }) }, async (tool) => { await tool("board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: "Boathouse: the slip and the doors." } }) })
     expect(page).toEqual({ kind: "unkept", region: "canvas" })
   })
 
   test("a page redrawn to other words and back while the ask was open is not kept, since the person may have read the other words", async () => {
     const page = await pagePicked(
-      async (tool) => { await tool("board.page", { region: "canvas", page: "plan", markdown: FIVE_WORDS }) },
+      async (tool) => { await tool("board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: FIVE_WORDS } }) },
       async (tool) => {
-        await tool("board.page", { region: "canvas", page: "plan", markdown: "Kitchen: cupboards only." })
-        await tool("board.page", { region: "canvas", page: "plan", markdown: FIVE_WORDS })
+        await tool("board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: "Kitchen: cupboards only." } })
+        await tool("board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: FIVE_WORDS } })
       },
     )
     expect(page).toEqual({ kind: "unkept", region: "canvas" })

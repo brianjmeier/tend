@@ -99,7 +99,7 @@ export const tendIfNobody = async (tend: Tend, ref: PrRef, garden: string, tendy
     const tender = tenderOf(tend, tending)
     if (tender === tendy) return { record: tending === null || branch === null ? record : { ...record, tending: { ...tending, branch } }, value: TENDED }
     if (tender !== null) return { record, value: { kind: "taken", by: tender } }
-    if (tending !== null && tending.left !== null && tending.was === tendy) return { record, value: { kind: "refused", refusing: "denied", why: leftByYouWords(ref, tending.left.why) } }
+    if (tending !== null && tending.left !== null && tending.was === tendy) return { record, value: { kind: "refused", missingPull: false, refusing: "denied", why: leftByYouWords(ref, tending.left.why) } }
     return { record: { ...record, tending: tendedNow(ref, garden, tendy, tending, fixersOf, branch) }, value: TENDED }
   })
   return changed.kind === "refused" ? changed : changed.value
@@ -145,7 +145,7 @@ const unreadWords = (ref: PrRef, why: string): string =>
   `GitHub could not be read, so pr cannot tell whether ${named(ref)} landed, and moves no worktree off its branch: ${why}. Try again once GitHub answers`
 
 const landingOf = async (tend: Tend, ref: PrRef): Promise<Landing> => {
-  const found = await fresh(client(tend), ref)
+  const found = await fresh(client(tend), ref, "all")
   if (found.kind !== "found") return { kind: "unread", why: unreadWords(ref, found.why) }
   return { kind: "read", leaving: found.facts.state === "merged" ? "landed" : "open", head: found.facts.headRef }
 }
@@ -173,8 +173,8 @@ const letGoOf = async (tend: Tend, ref: PrRef, me: TendyId, was: Tending | null)
 
 const takeOnto = async (tend: Tend, ref: PrRef, me: TendyId, from: Branch): Promise<Wrote> => {
   const other = [...(await tendersOf(tend, ref))].find((one) => one !== me) ?? null
-  if (other !== null) return { kind: "refused", refusing: "denied", why: tendedWords(tend, ref, other) }
-  const found = await fresh(client(tend), ref)
+  if (other !== null) return { kind: "refused", missingPull: false, refusing: "denied", why: tendedWords(tend, ref, other) }
+  const found = await fresh(client(tend), ref, "all")
   if (found.kind !== "found") return found
   if (found.facts.fork) return invalid(forkWords(ref))
   if (found.facts.state !== "open") return invalid(unopenWords(ref, found.facts.state))
@@ -188,7 +188,7 @@ const takeOnto = async (tend: Tend, ref: PrRef, me: TendyId, from: Branch): Prom
   if (moved.kind === "done") return wrote({ ...took.done, branch })
   const why = `${named(ref)} is not taken: ${movedWhy(landing, moved)}`
   const untended = await letGoOf(tend, ref, me, was)
-  return { kind: "refused", refusing: movedRefusing(landing, moved), why: untended === null ? why : `${why}; and pr could not let go of it: ${untended.why}` }
+  return { kind: "refused", missingPull: false, refusing: movedRefusing(landing, moved), why: untended === null ? why : `${why}; and pr could not let go of it: ${untended.why}` }
 }
 
 export const take = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
@@ -205,7 +205,7 @@ export const take = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
 const takeAs = async (tend: Tend, ref: PrRef, me: TendyId, branch: Branch | null): Promise<Wrote> => {
   const took = await tendIfNobody(tend, ref, tend.caller.garden, me, keptFixers, branch)
   if (took.kind === "tended") return wrote({ tends: linkOf(ref) })
-  if (took.kind === "taken") return { kind: "refused", refusing: "denied", why: tendedWords(tend, ref, took.by) }
+  if (took.kind === "taken") return { kind: "refused", missingPull: false, refusing: "denied", why: tendedWords(tend, ref, took.by) }
   return took
 }
 
@@ -275,7 +275,7 @@ export const actorRefusal = (tend: Tend, ref: PrRef, tending: Tending | null, ac
   return denied(`${name} tends ${named(ref)}, and ${mayWords(act)}: write to ${name} with messages.mail`)
 }
 
-export const actRefusal = async (tend: Tend, ref: PrRef, act: string, consent: AdrConsent | null = null): Promise<Refused | null> =>
+export const actRefusal = async (tend: Tend, ref: PrRef, act: string, consent: AdrConsent | null): Promise<Refused | null> =>
   actingOf(tend).kind === "person" ? null : actorRefusal(tend, ref, await keptTending(tend, ref), act, consent)
 
 const standsOffAnyTake = async (tend: Tend, ref: PrRef, tender: TendyId): Promise<boolean> => {
@@ -291,16 +291,16 @@ const backHome = async (tend: Tend, me: TendyId, ref: PrRef): Promise<Refused | 
   if (tending === null || entry === null || (entry.id !== me && tendyAbove(entry) !== me)) return null
   if (tending.branch === null && (await standsOffAnyTake(tend, ref, entry.id))) return null
   const landing = await landingOf(tend, ref)
-  if (landing.kind === "unread" && tending.branch === null) return { kind: "refused", refusing: "unreachable", why: `${named(ref)} is not left alone: ${landing.why}` }
+  if (landing.kind === "unread" && tending.branch === null) return { kind: "refused", missingPull: false, refusing: "unreachable", why: `${named(ref)} is not left alone: ${landing.why}` }
   const branch = parseBranch(tending.branch ?? (landing.kind === "read" ? landing.head : ""))
   if (typeof branch !== "string") return null
   const moved = await tend.onMachine(entry.machine, OFF_HERE, { tendy: entry.id, branch, leaving: leavingIn(landing) })
-  return moved.kind === "done" ? null : { kind: "refused", refusing: movedRefusing(landing, moved), why: `${named(ref)} is not left alone: ${movedWhy(landing, moved)}` }
+  return moved.kind === "done" ? null : { kind: "refused", missingPull: false, refusing: movedRefusing(landing, moved), why: `${named(ref)} is not left alone: ${movedWhy(landing, moved)}` }
 }
 
 export const LEAVE_FOR = "pr.leaveFor"
 
-const wroteOf = (answer: Answer): Wrote => (answer.kind === "done" ? wrote(answer.done as { readonly [field: string]: Json }) : { kind: "refused", refusing: refusingOf(answer), why: whyOf(answer) })
+const wroteOf = (answer: Answer): Wrote => (answer.kind === "done" ? wrote(answer.done as { readonly [field: string]: Json }) : { kind: "refused", missingPull: false, refusing: refusingOf(answer), why: whyOf(answer) })
 
 const machinesBelow = (tend: Tend, me: TendyId): readonly string[] => [...new Set(tend.roster().entries.filter((one) => tendyAbove(one) === me && one.machine !== tend.machine).map((one) => one.machine as string))]
 
@@ -313,7 +313,7 @@ const leaveOn = async (tend: Tend, machines: readonly string[], ref: PrRef, said
   const left = asked.find((one) => one.answer.kind === "done")
   if (left !== undefined) return wroteOf(left.answer)
   const refused = asked.find((one) => refusingOf(one.answer) !== "gone")
-  return refused === undefined ? wroteOf(asked[0]!.answer) : { kind: "refused", refusing: refusingOf(refused.answer), why: farWords(ref, refused) }
+  return refused === undefined ? wroteOf(asked[0]!.answer) : { kind: "refused", missingPull: false, refusing: refusingOf(refused.answer), why: farWords(ref, refused) }
 }
 
 const leftoverLeft = async (tend: Tend, me: TendyId, ref: PrRef, said: string, there: Wrote): Promise<Wrote> => {
@@ -322,7 +322,7 @@ const leftoverLeft = async (tend: Tend, me: TendyId, ref: PrRef, said: string, t
     if (tending === null || tending.left !== null || tenderOf(tend, tending) !== null) return { record, value: null }
     return { record: { ...record, tending: leftNow(tending, untendedLeftWords(nameOf(tend, me), said)) }, value: null }
   })
-  return changed.kind === "refused" ? { kind: "refused", refusing: changed.refusing, why: `${named(ref)} was left where its tender lives, but pr could not mark what it keeps here: ${changed.why}` } : there
+  return changed.kind === "refused" ? { kind: "refused", missingPull: false, refusing: changed.refusing, why: `${named(ref)} was left where its tender lives, but pr could not mark what it keeps here: ${changed.why}` } : there
 }
 
 export const leave = async (tend: Tend, ref: PrRef, why: string): Promise<Wrote> => {
@@ -342,7 +342,7 @@ export const leave = async (tend: Tend, ref: PrRef, why: string): Promise<Wrote>
 export const leaveFor = async (tend: Tend, ref: PrRef, why: string, by: string): Promise<Wrote> => {
   const head = getTendy(tend.roster(), by as TendyId)
   if (head === null) return invalid(`no Tendy ${by} is on the roster`)
-  if (!(await known(tend)).some((one) => sameRef(one.tending.pull, ref))) return { kind: "refused", refusing: "gone", why: `${tend.machine} keeps no tender for ${named(ref)}` }
+  if (!(await known(tend)).some((one) => sameRef(one.tending.pull, ref))) return { kind: "refused", missingPull: false, refusing: "gone", why: `${tend.machine} keeps no tender for ${named(ref)}` }
   return leaveAs(tend, head.id, ref, why)
 }
 

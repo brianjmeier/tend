@@ -80,7 +80,7 @@ function BubbleTitle({ tendy, name }: { readonly tendy: Tendy; readonly name: st
         <span data-standing="" className={cx("flex min-w-0 items-center gap-x-2 text-meta text-muted", expanded ? "flex-wrap" : "has-[[data-live-word]]:flex-wrap")}>
           {line === "" ? null : (
             <span data-stands="" className={cx("peer min-w-0 wrap-anywhere", expanded ? "max-h-[25vh] basis-full overflow-y-auto" : "not-has-[[data-live-word]]:truncate has-[[data-live-word]]:basis-full has-[[data-live-word]]:max-h-11 has-[[data-live-word]]:overflow-y-auto")}>
-              <LiveText text={line} keyPrefix="standing" tendies={NO_TENDY_REFS} />
+              <LiveText garden={null} text={line} keyPrefix="standing" tendies={NO_TENDY_REFS} />
             </span>
           )}
           <span data-state-words="" className={cx("min-w-0 wrap-anywhere", line !== "" && "shrink-0 text-faint", line !== "" && !expanded && "max-w-1/2 truncate peer-has-[[data-live-word]]:max-w-[calc(100%-20px)]")}>

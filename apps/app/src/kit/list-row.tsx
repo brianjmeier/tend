@@ -20,7 +20,7 @@ export const webOf = (item: ListItem): string | null => (item.opens === null && 
 function Reference({ item }: { readonly item: ListItem }) {
   return item.reference === null ? null : (
     <span className={FACT}>
-      <LiveText text={item.reference} keyPrefix="reference" tendies={NO_TENDY_REFS} />
+      <LiveText garden={null} text={item.reference} keyPrefix="reference" tendies={NO_TENDY_REFS} />
     </span>
   )
 }

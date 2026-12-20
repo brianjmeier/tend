@@ -112,7 +112,7 @@ const keptAsks = nullable(struct<Asks>({ head: text, slots: list(keptSlot) }))
 
 type Moved<T> = { readonly kind: "moved"; readonly value: T } | Refused
 
-const unreadable = (key: string, why: string): Refused => ({ kind: "refused", refusing: "invalid", why: `what pr keeps under ${key} does not read as this version's asks (${why}), so it is left as it is` })
+const unreadable = (key: string, why: string): Refused => ({ kind: "refused", missingPull: false, refusing: "invalid", why: `what pr keeps under ${key} does not read as this version's asks (${why}), so it is left as it is` })
 
 const readAsks = async (tend: Pick<Tend, "store">, ref: PrRef): Promise<Moved<Asks | null>> => {
   const key = asksKey(ref)
@@ -133,8 +133,8 @@ const changeAsks = async <T>(tend: Pick<Tend, "store">, ref: PrRef, move: (asks:
     outcome.moved = { kind: "moved", value: moved.value }
     return moved.asks
   })
-  if (written.kind === "closed") return { kind: "refused", refusing: "unreachable", why: `the call ended before pr could keep ${key}; nothing was kept` }
-  return outcome.moved ?? { kind: "refused", refusing: "unreachable", why: `the store did not change ${key}` }
+  if (written.kind === "closed") return { kind: "refused", missingPull: false, refusing: "unreachable", why: `the call ended before pr could keep ${key}; nothing was kept` }
+  return outcome.moved ?? { kind: "refused", missingPull: false, refusing: "unreachable", why: `the store did not change ${key}` }
 }
 
 const slotsAt = (asks: Asks | null, head: string): readonly Slot[] => (asks !== null && asks.head === head ? asks.slots : [])
@@ -276,7 +276,7 @@ export const askBot = async (tend: Tend, ref: PrRef, head: string): Promise<Wrot
   const github = client(tend)
   const snapshot = await readAsks(tend, ref)
   if (snapshot.kind === "refused") return snapshot
-  const before = await fresh(github, ref)
+  const before = await fresh(github, ref, "all")
   if (before.kind !== "found") return before
   const facts = before.facts
   if (facts.head !== head) return wrote({ posted: null, done: headMoved(ref, head, facts.head) })
@@ -365,7 +365,7 @@ export const resolveOnClockFrom = async (tend: Tend, tended: Tended, facts: PrFa
 }
 
 const resolveOnClock = async (tend: Tend, tended: Tended): Promise<Outcome> => {
-  const again = await fresh(client(tend), tended)
+  const again = await fresh(client(tend), tended, "all")
   if (again.kind !== "found") return failedOf(again)
   const kept = await readRecord(tend, tended)
   if (kept.kind === "refused") return failedOf(kept)
@@ -408,7 +408,7 @@ const resolveClaim = (tend: Tend, ref: PrRef, facts: PrFacts, body: string, seen
 export const resolveBot = async (tend: Tend, ref: PrRef, head: string, nudge: string): Promise<Wrote> => {
   if (blank(nudge)) return invalid(`${BOT_NUDGE} is empty: no comment asks the review bot to resolve its threads; the person sets it in settings`)
   const github = client(tend)
-  const before = await fresh(github, ref)
+  const before = await fresh(github, ref, "all")
   if (before.kind !== "found") return before
   const facts = before.facts
   if (facts.head !== head) return wrote({ posted: null, done: headMoved(ref, head, facts.head) })
@@ -422,7 +422,7 @@ export const resolveBot = async (tend: Tend, ref: PrRef, head: string, nudge: st
   if (claimed.value !== null) return claimed.value
   const sent = await sentOnce(tend, github, (within) => within.rest("POST", commentsPath(ref), { body }))
   if (sent.kind === "read") return wrote({ posted: urlOf(sent.value), done: `Asked the review bot to resolve its threads on #${ref.number} at ${short(head)}` })
-  const after = await fresh(github, ref)
+  const after = await fresh(github, ref, "all")
   if (after.kind === "found" && nudgesOf(after.facts, body) > nudgesOf(facts, body)) return wrote({ posted: null, done: `Asked the review bot to resolve its threads on #${ref.number} at ${short(head)}` })
   const released = await change(tend, ref, (record) => ({ record: record.nudged === head ? { ...record, nudged: null } : record, value: null }))
   return released.kind === "refused" ? released : watchNo(tend, answeredRefusal(sent.fault, ref, RESOLVE_WHAT))

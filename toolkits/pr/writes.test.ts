@@ -7,7 +7,7 @@ import { answer, detail, detailOf, drive, head, kindOf, ok, pull, status, TEND, 
 import pr from "./index"
 import { allSent, call, doneOf, graphqlOk, lostAnswer, missingPull, ONE, planted, REST, supervisedBy, wordsSafety, writesSent } from "./fixtures"
 import { BODY_LIMIT } from "./send"
-import { NO_COMMIT, NO_THREAD, ON_A_THREAD, ONLY_THE_PERSON_DISMISSES, REPLIES_WITHIN_MS } from "./writes"
+import { NO_COMMIT, ONLY_THE_PERSON_DISMISSES, REPLIES_WITHIN_MS } from "./writes"
 import { ONLY_THE_OPENING } from "./landing"
 import { CATCHES, commented } from "../garden/voice"
 
@@ -21,13 +21,13 @@ type Script = (g: Garden) => void
 type Write = { readonly name: string; readonly input: Json; readonly reads: boolean; readonly method: "POST" | "PATCH"; readonly url: string; readonly by: "fixer" | "person" }
 
 const WRITES: readonly Write[] = [
-  { name: "pr.edit", input: { ...ONE, title: "Teach the kettle to sing" }, reads: false, method: "PATCH", url: PULL, by: "fixer" },
+  { name: "pr.edit", input: { ...ONE, change: { kind: "title", title: "Teach the kettle to sing" } }, reads: false, method: "PATCH", url: PULL, by: "fixer" },
   { name: "pr.reply", input: { ...ONE, replies: [{ outcome: "comment", body: "Thanks" }] }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
   { name: "pr.resolve", input: { ...ONE, threads: ["T1"] }, reads: true, method: "POST", url: GRAPHQL_URL, by: "fixer" },
   { name: "pr.review", input: { ...ONE, commit: head(1, 1), verdict: "approve", body: "", comments: [] }, reads: true, method: "POST", url: `${PULL}/reviews`, by: "person" },
-  { name: "pr.close", input: ONE, reads: false, method: "PATCH", url: PULL, by: "person" },
+  { name: "pr.close", input: { ...ONE, comment: null }, reads: false, method: "PATCH", url: PULL, by: "person" },
   { name: "pr.dismiss", input: { ...ONE, review: "R1", head: head(1, 1), message: "Stale" }, reads: true, method: "POST", url: GRAPHQL_URL, by: "person" },
-  { name: "pr.progress", input: { ...ONE, line: "reading the diff" }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
+  { name: "pr.progress", input: { ...ONE, line: "reading the diff", state: { kind: "working" } }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
   { name: "pr.requestReview", input: { ...ONE, reviewers: ["fern-dev"] }, reads: true, method: "POST", url: `${PULL}/requested_reviewers`, by: "person" },
 ]
 
@@ -69,7 +69,7 @@ describe("every write", () => {
     const g = planted("t0ken")
     g.world.http.respond("PATCH", PULL, lostAnswer)
     g.world.http.respond("PATCH", PULL, ok({ html_url: "https://github.com/o/r/pull/1" }))
-    const answered = await asFixer(g, "pr.edit", { ...ONE, title: "Sing" })
+    const answered = await asFixer(g, "pr.edit", { ...ONE, change: { kind: "title", title: "Sing" } })
     expect([kindOf(answered), why(answered)]).toEqual(["unreachable", "GitHub answered HTTP 502, so the edit may have landed: read o/r#1 with pr.view before you repeat it"])
     expect(writesSent(g)).toHaveLength(1)
   })
@@ -94,14 +94,14 @@ describe("pr.edit", () => {
   test("replaces the title and the whole body, sending exactly those", async () => {
     const g = planted("t0ken")
     g.world.http.respond("PATCH", PULL, ok({ html_url: "https://github.com/o/r/pull/1" }))
-    const done = doneOf(await asFixer(g, "pr.edit", { ...ONE, title: "Teach the kettle to sing", body: "All of it." }))
+    const done = doneOf(await asFixer(g, "pr.edit", { ...ONE, change: { kind: "both", title: "Teach the kettle to sing", body: "All of it." } }))
     expect(done).toEqual({ changed: ["title", "body"], url: "https://github.com/o/r/pull/1" })
     expect(writesSent(g)).toEqual([{ method: "PATCH", url: PULL, body: { title: "Teach the kettle to sing", body: "All of it." } }])
   })
 
-  test("given neither a title nor a body, it is refused and sends nothing", async () => {
+  test("a change that carries no title where it names one is refused and sends nothing", async () => {
     const g = planted("t0ken")
-    expect(why(await asFixer(g, "pr.edit", ONE))).toBe("pr.edit needs a title, a body or both; it was given neither")
+    expect(why(await asFixer(g, "pr.edit", { ...ONE, change: { kind: "title" } }))).toStartWith('change is { kind: "title", title }, { kind: "body", body } or { kind: "both", title, body }')
     expect(g.world.http.sent()).toEqual([])
   })
 })
@@ -123,7 +123,7 @@ describe("pr.reply", () => {
     answer(http, graphqlOk({ resolveReviewThread: { thread: { id: "T1", isResolved: true } } }))
     http.respond("POST", COMMENTS, ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }))
 
-    const done = doneOf(await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: "It holds.", resolve: true }, { outcome: "comment", body: "Thanks, all." }, { outcome: "left as it is", thread: "PRRT_elsewhere", body: "Me too." }] }))
+    const done = doneOf(await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: "It holds.", resolve: true }, { outcome: "comment", body: "Thanks, all." }, { outcome: "left as it is", thread: "PRRT_elsewhere", body: "Me too.", resolve: false }] }))
 
     expect(done.results).toEqual([
       { to: "T1", ok: true, posted: "https://github.com/o/r/pull/1#r1", resolved: true },
@@ -184,9 +184,9 @@ describe("pr.reply", () => {
       await asFixer(g, "pr.reply", {
         ...ONE,
         replies: [
-          { outcome: "fixed", thread: "T1", commit: fixed, body: "The lock is taken before the write now." },
-          { outcome: "left as it is", thread: "T1", body: "The cache is cleared on every write already." },
-          { outcome: "asked", thread: "T1", body: "Should the kettle sing on boil?" },
+          { outcome: "fixed", thread: "T1", commit: fixed, body: "The lock is taken before the write now.", resolve: false },
+          { outcome: "left as it is", thread: "T1", body: "The cache is cleared on every write already.", resolve: false },
+          { outcome: "asked", thread: "T1", body: "Should the kettle sing on boil?", resolve: false },
         ],
       }),
     )
@@ -201,31 +201,23 @@ describe("pr.reply", () => {
     const g = planted("t0ken")
     const answered = await asFixer(g, "pr.reply", { ...ONE, replies: [{ thread: "T1", body: "Fixed." }] })
     expect(kindOf(answered)).toBe("invalid")
-    expect(why(answered)).toContain('"replies[0].outcome"')
-    expect(why(answered)).toContain('"fixed" or "left as it is" or "asked" or "comment"')
+    expect(why(answered)).toStartWith("replies[0]: outcome is fixed (thread, commit, body, resolve), left as it is or asked (thread, body, resolve), or comment (body)")
     expect(g.world.http.sent()).toEqual([])
   })
 
-  test("a fixed reply without its commit, a thread's outcome on no thread and a comment on a thread are each refused alone, saying what to give (AFTER-220)", async () => {
+  test("a fixed reply without its commit, a thread's outcome on no thread and a comment on a thread each refuse the whole call, naming the reply, before anything is sent (AFTER-220)", async () => {
+    const g = planted("t0ken")
+    const wrong: readonly Json[] = [{ outcome: "fixed", thread: "T1", body: "Done.", resolve: false }, { outcome: "asked", body: "Which one?" }, { outcome: "comment", thread: "T1", body: "Thanks." }]
+    const answers = await Promise.all(wrong.map((one) => asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "comment", body: "Thanks, all." }, one] })))
+    expect(answers.map((one) => [kindOf(one), why(one).startsWith("replies[1]: outcome is fixed")])).toEqual(wrong.map(() => ["invalid", true]))
+    expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("a fixed reply whose commit is no hash is refused alone, saying what to give (AFTER-220)", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
-    const done = doneOf(
-      await asFixer(g, "pr.reply", {
-        ...ONE,
-        replies: [
-          { outcome: "fixed", thread: "T1", body: "Done." },
-          { outcome: "fixed", thread: "T1", commit: "not a commit", body: "Done." },
-          { outcome: "asked", body: "Which one?" },
-          { outcome: "comment", thread: "T1", body: "Thanks." },
-        ],
-      }),
-    )
-    expect(done.results).toEqual([
-      { to: "T1", ok: false, why: NO_COMMIT },
-      { to: "T1", ok: false, why: NO_COMMIT },
-      { to: "comment", ok: false, why: NO_THREAD },
-      { to: "T1", ok: false, why: ON_A_THREAD },
-    ])
+    const done = doneOf(await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "fixed", thread: "T1", commit: "not a commit", body: "Done.", resolve: false }] }))
+    expect(done.results).toEqual([{ to: "T1", ok: false, why: NO_COMMIT }])
     expect(writesSent(g)).toEqual([])
   })
 
@@ -235,7 +227,7 @@ describe("pr.reply", () => {
     answer(g.world.http, REPLIED)
     g.world.http.respond("POST", COMMENTS, ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }))
     const fenced = "```ts\nconst shed = 1\n```\nThe lock moved."
-    await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: fenced }, { outcome: "comment", body: "- the lock\n- the write" }] })
+    await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: fenced, resolve: false }, { outcome: "comment", body: "- the lock\n- the write" }] })
     expect(sentBodies(g)).toEqual([`🌱 Tendy: leaving this one as it is.\n\n${fenced}`, "🌱 Tendy here.\n\n- the lock\n- the write"])
   })
 
@@ -244,7 +236,7 @@ describe("pr.reply", () => {
     answer(g.world.http, detail(1, 1))
     answer(g.world.http, REPLIED)
     g.world.http.respond("POST", COMMENTS, ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }))
-    await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: "🌱 Tendy: It holds." }, { outcome: "comment", body: "🌱 Tendy here. Thanks, all." }] })
+    await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: "🌱 Tendy: It holds.", resolve: false }, { outcome: "comment", body: "🌱 Tendy here. Thanks, all." }] })
     expect(sentBodies(g)).toEqual(["🌱 Tendy: leaving this one as it is. It holds.", "🌱 Tendy here. Thanks, all."])
   })
 
@@ -257,9 +249,9 @@ describe("pr.reply", () => {
         ...ONE,
         replies: [
           { outcome: "comment", body: "🌱 Tendy here." },
-          { outcome: "left as it is", thread: "T1", body: " 🌱 Tendy: " },
-          { outcome: "asked", thread: "T1", body: "🌱 Tendy here, " },
-          { outcome: "fixed", thread: "T1", commit: "abc1234", body: "🌱 Tendy:" },
+          { outcome: "left as it is", thread: "T1", body: " 🌱 Tendy: ", resolve: false },
+          { outcome: "asked", thread: "T1", body: "🌱 Tendy here, ", resolve: false },
+          { outcome: "fixed", thread: "T1", commit: "abc1234", body: "🌱 Tendy:", resolve: false },
         ],
       }),
     )
@@ -277,7 +269,7 @@ describe("pr.reply", () => {
   test("a reply to a foreign thread alone touches nothing on GitHub (report 43)", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
-    const done = doneOf(await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T2", body: "x" }] }))
+    const done = doneOf(await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T2", body: "x", resolve: false }] }))
     expect(done.posted).toBe(0)
     expect(writesSent(g)).toEqual([])
   })
@@ -559,7 +551,7 @@ describe("pr.attach", () => {
     const g = planted("t0ken")
     g.world.processes.script("gh", answers(PR_URL))
     const fixer = await inCheckout(g, ["videos/demo.mp4"])
-    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["videos/demo.mp4"], to: "body", caption: "Kettle sings demo" }))
+    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["videos/demo.mp4"], to: { kind: "append" }, caption: "Kettle sings demo" }))
     expect(ghRan(g).map((cmd) => [cmd.args, cmd.cwd, stdinOf(g)])).toEqual([[["pr", "edit", "1", "--repo", "o/r", "--attach", `${CHECKOUT}/videos/demo.mp4`], CHECKOUT, ""]])
     expect(ghRan(g)[0]!.env.map(([name]) => name)).not.toContain("GH_TOKEN")
     expect(done).toMatchObject({ files: ["videos/demo.mp4"], to: "body", url: PR_URL })
@@ -572,7 +564,7 @@ describe("pr.attach", () => {
     g.world.processes.script("gh", answers(PR_URL))
     const fixer = await inCheckout(g, ["videos/demo.mp4"])
     const body = "## Demo\n\n![](videos/demo.mp4)\n\nThe kettle sings when it boils."
-    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["videos/demo.mp4"], to: "body", body }))
+    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["videos/demo.mp4"], to: { kind: "replace", body }, caption: null }))
     expect([ghRan(g).map((cmd) => cmd.args), stdinOf(g), done.url]).toEqual([[["pr", "edit", "1", "--repo", "o/r", "--body-file", "-", "--attach", `${CHECKOUT}/videos/demo.mp4`]], body, PR_URL])
   })
 
@@ -581,7 +573,7 @@ describe("pr.attach", () => {
     const commentUrl = "https://github.com/o/r/pull/1#issuecomment-42"
     g.world.processes.script("gh", answers(commentUrl))
     const fixer = await inCheckout(g, ["shots/after.png", "clip.mov"])
-    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["shots/after.png", "clip.mov"], to: "comment", caption: "After", body: "The focus ring shows again." }))
+    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["shots/after.png", "clip.mov"], to: { kind: "comment", body: "The focus ring shows again." }, caption: "After" }))
     expect([ghRan(g).map((cmd) => cmd.args), stdinOf(g)]).toEqual([
       [["pr", "comment", "1", "--repo", "o/r", "--body-file", "-", "--attach", `${CHECKOUT}/shots/after.png`, "--attach", `${CHECKOUT}/clip.mov`]],
       commented("The focus ring shows again."),
@@ -590,19 +582,19 @@ describe("pr.attach", () => {
     expect(writesSent(g)).toEqual([])
   })
 
-  test("attach to a comment with no body says the caption as Tendy", async () => {
+  test("a missing comment body never posts the caption as Tendy", async () => {
     const g = planted("t0ken")
     g.world.processes.script("gh", answers("https://github.com/o/r/pull/1#issuecomment-7"))
     const fixer = await inCheckout(g, ["clip.webm"])
-    await call(fixer, "pr.attach", { ...ONE, files: ["clip.webm"], to: "comment", caption: "Kettle sings" })
-    expect(stdinOf(g)).toBe(commented("Kettle sings"))
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["clip.webm"], to: { kind: "comment" }, caption: "Kettle sings" }))).toContain("body")
+    expect(ghRan(g)).toHaveLength(0)
   })
 
   test("attach gives a single image its caption as alt text on one line", async () => {
     const g = planted("t0ken")
     g.world.processes.script("gh", answers(PR_URL))
     const fixer = await inCheckout(g, ["shots/after.png"])
-    await call(fixer, "pr.attach", { ...ONE, files: ["shots/after.png"], to: "body", caption: "After\nthe fix" })
+    await call(fixer, "pr.attach", { ...ONE, files: ["shots/after.png"], to: { kind: "append" }, caption: "After\nthe fix" })
     expect(ghRan(g).map((cmd) => cmd.args)).toEqual([["pr", "edit", "1", "--repo", "o/r", "--attach", `${CHECKOUT}/shots/after.png#After the fix`]])
   })
 
@@ -610,7 +602,7 @@ describe("pr.attach", () => {
     const g = planted("t0ken")
     g.world.processes.script("gh", ghFails("unknown flag: --attach"))
     const fixer = await inCheckout(g, ["demo.mp4"])
-    const said = why(await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" }))
+    const said = why(await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: { kind: "append" }, caption: null }))
     expect(said).toContain("unknown flag: --attach")
     expect(said).not.toContain("commit")
   })
@@ -619,7 +611,7 @@ describe("pr.attach", () => {
     const g = planted("t0ken")
     g.world.processes.script("gh", answers(PR_URL))
     const fixer = await inCheckout(g, ["videos/demo.mp4"])
-    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["videos/demo.mp4"], to: "body", body: " \n" }))).toContain("erase")
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["videos/demo.mp4"], to: { kind: "replace", body: " \n" }, caption: null }))).toContain("erase")
     expect(ghRan(g)).toEqual([])
   })
 
@@ -627,7 +619,7 @@ describe("pr.attach", () => {
     const g = planted("t0ken")
     const fixer = await inCheckout(g, [])
     const files = Array.from({ length: 51 }, (_, at) => `shot-${at}.png`)
-    expect(why(await call(fixer, "pr.attach", { ...ONE, files, to: "body" }))).toContain("at most 50")
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files, to: { kind: "append" }, caption: null }))).toContain("at most 50")
     expect(ghRan(g)).toEqual([])
   })
 
@@ -638,7 +630,7 @@ describe("pr.attach", () => {
     await g.world.files.createDirAll("/home/me/.ssh")
     await g.world.files.writeAtomic("/home/me/.ssh/id_ed25519", new Uint8Array([1]))
     await g.world.files.symlink("/home/me/.ssh/id_ed25519", `${CHECKOUT}/demo.mp4`)
-    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" }))).toContain("leads outside it")
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: { kind: "append" }, caption: null }))).toContain("leads outside it")
     expect(ghRan(g)).toEqual([])
   })
 
@@ -646,36 +638,36 @@ describe("pr.attach", () => {
     const g = planted("t0ken")
     g.world.processes.script("gh", answers(PR_URL))
     const fixer = await inCheckout(g, ["a.mp4", "bad#name.png"])
-    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["a.mp4\n/home/me/.ssh/id.png"], to: "body" }))).toContain("line breaks")
-    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["bad#name.png"], to: "body" }))).toContain('"#"')
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["a.mp4\n/home/me/.ssh/id.png"], to: { kind: "append" }, caption: null }))).toContain("line breaks")
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["bad#name.png"], to: { kind: "append" }, caption: null }))).toContain('"#"')
     expect(ghRan(g)).toEqual([])
   })
 
   test("attach refuses a file that is neither an image nor a video, before uploading", async () => {
     const g = planted("t0ken")
     const fixer = await inCheckout(g, ["notes.txt"])
-    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["notes.txt"], to: "body" }))).toContain("notes.txt")
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["notes.txt"], to: { kind: "append" }, caption: null }))).toContain("notes.txt")
     expect(ghRan(g)).toEqual([])
     expect(allSent(g)).toEqual([])
   })
 
   test("attach refuses a caller who stands in no checkout", async () => {
     const g = planted("t0ken")
-    expect(why(await asFixer(g, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" }))).toContain("no checkout")
+    expect(why(await asFixer(g, "pr.attach", { ...ONE, files: ["demo.mp4"], to: { kind: "append" }, caption: null }))).toContain("no checkout")
     expect(ghRan(g)).toEqual([])
     expect(allSent(g)).toEqual([])
   })
 
   test("a path outside the checkout is refused before anything is read", async () => {
     const g = planted("t0ken")
-    expect(why(await asFixer(g, "pr.attach", { ...ONE, files: ["../secrets.png"], to: "body" }))).toBe("pr.attach takes paths inside your checkout, relative to it; ../secrets.png is not one")
+    expect(why(await asFixer(g, "pr.attach", { ...ONE, files: ["../secrets.png"], to: { kind: "append" }, caption: null }))).toBe("pr.attach takes paths inside your checkout, relative to it; ../secrets.png is not one")
     expect(allSent(g)).toEqual([])
   })
 
   test("a machine with no sign-in is refused invalid, saying how to sign in, and nothing is uploaded", async () => {
     const g = planted(null)
     const fixer = await inCheckout(g, ["demo.mp4"])
-    const answered = await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" })
+    const answered = await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: { kind: "append" }, caption: null })
     expect([kindOf(answered), why(answered)]).toEqual(["invalid", "the machine this runs on has no GitHub sign-in that gh or git can use: run gh auth login on it"])
     expect(ghRan(g)).toEqual([])
   })

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { at, decodeWith, Effort, list, ModelId, nullable, poolsOfMaps, ProgramName, RoleId, struct, TendyId, text, union, type At, type Hand, type PinnedOn, type Refusal } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, Effort, EVERYWHERE_BAN, list, ModelId, nullable, poolsOfMaps, ProgramName, RoleId, struct, TendyId, text, union, type At, type Hand, type PinnedOn, type Refusal } from "../../../../packages/protocol/src/index"
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { UNSAID } from "../../../../packages/programs/src/models"
@@ -44,7 +44,7 @@ const bench = async (setup: Setup) => {
   }
   let writer = await open()
   const make = (): Models =>
-    models({ world: fake.world, writer, ladders: () => itemsIn(setup), pools: () => [...setup.pools, ...poolsOfMaps(itemsIn(setup))], gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, banned: () => setup.banned, credentials: () => setup.credentials, listings: () => setup.listings, offered: (_garden, program) => setup.offered.find((one) => one.program === program)?.models ?? [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => setup.shown(program) } })
+    models({ world: fake.world, writer, ladders: () => itemsIn(setup), pools: () => [...setup.pools, ...poolsOfMaps(itemsIn(setup))], gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, bans: () => setup.banned.map((model) => ({ model, on: EVERYWHERE_BAN })), credentials: () => setup.credentials, listings: () => setup.listings, offered: (_garden, program) => setup.offered.find((one) => one.program === program)?.models ?? [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => setup.shown(program) } })
   let current = make()
   return {
     fake,
@@ -160,17 +160,18 @@ describe("spawn resolution", () => {
         asked.push(garden)
         return (garden === other ? [ladder("main", [second], [BUILDER])] : [ladder("main", [first], [BUILDER])]).flatMap(itemsOf)
       },
+      pools: (garden) => poolsOfMaps((garden === other ? [ladder("main", [second], [BUILDER])] : [ladder("main", [first], [BUILDER])]).flatMap(itemsOf)),
       gardensAround: (garden) => [garden], gardenOf: () => GARDEN,
       usable: () => ({ kind: "here" }),
       toolsRefusal: () => null,
       fenceOf: () => ANYTHING,
-      banned: () => [],
+      bans: () => [],
       credentials: () => setupOf(home("one"), tag("two")),
       listings: () => [],
       offered: () => [],
       words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program },
     })
-    expect([routeOf(choices.resolveSpawn(GARDEN, BUILDER, null)), routeOf(choices.resolveSpawn(other, BUILDER, null)), asked]).toEqual([first, second, [GARDEN, other]])
+    expect([routeOf(choices.resolveSpawn(GARDEN, BUILDER, null)), routeOf(choices.resolveSpawn(other, BUILDER, null)), [...new Set(asked)]]).toEqual([first, second, [GARDEN, other]])
   })
 
   test("a key tag is a credential kept by its name, never a key", async () => {

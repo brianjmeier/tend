@@ -18,7 +18,7 @@ const world = realWorld()
 
 let root = ""
 let home = ""
-let ships: Ships = { folder: "", build: BUILD, archives: [] }
+let ships: Ships = { folder: "", build: BUILD, archives: [], from: null }
 let handed = 0
 
 const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
@@ -34,7 +34,7 @@ const SYS_PATH = process.env.PATH ?? "/usr/bin:/bin"
 const BASH = Bun.which("bash") ?? "/bin/bash"
 
 const placedWith = (with_: Ships, alias: string, own: readonly string[]) =>
-  placer({ files: world.files, ships: with_, shell: shellTo, lanes: () => () => fakePipe(), own: ownPacked({ ...world, env: { ...world.env, var: (name) => (name === "PATH" ? SYS_PATH : null) } }, () => own), report: (what, error) => { reported.push(`${what}: ${String(error)}`) } })(devbox, alias)
+  placer({ files: world.files, ships: with_, shell: shellTo, lanes: () => () => fakePipe(), own: ownPacked({ ...world, env: { ...world.env, var: (name) => (name === "PATH" ? SYS_PATH : null) } }, () => own), report: (what, error) => { reported.push(`${what}: ${String(error)}`) }, local: null, cache: null, fetchArchive: null })(devbox, alias)
 
 const placed = (with_: Ships, alias: string) => placedWith(with_, alias, [])
 
@@ -55,7 +55,7 @@ beforeAll(async () => {
   await writeFile(`${at}/code/roles/one.ts`, "export default 1\n")
   const bytes = await daemonArchive(world.files, at, "linux-x64", PROGRAM, ["code/roles/one.ts"])
   await writeFile(`${at}/linux-x64.tar.gz`, bytes)
-  ships = { folder: at, build: BUILD, archives: [{ system: "linux-x64", path: "linux-x64.tar.gz", bytes: bytes.length, sha256: sha256(bytes) }] }
+  ships = { folder: at, build: BUILD, archives: [{ system: "linux-x64", path: "linux-x64.tar.gz", bytes: bytes.length, sha256: sha256(bytes) }], from: null }
   const as = (path: string): string => `HOME=${shellWord(home)} PATH=${shellWord(path)} exec /bin/sh -c "$command"`
   await mkdir(`${root}/linux`)
   await writeFile(`${root}/linux/uname`, "#!/bin/sh\nprintf 'Linux x86_64\\n'\n")

@@ -57,7 +57,7 @@ const shopOf = (shop: Shop) =>
 
 const noter = defineRole({ id: "noter", tools: ["board.note", "board.erase", "board.move", "board.description", "messages.ask", "messages.withdraw"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["shop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const QUESTION = { question: "Start the four tickets now?", options: [{ label: "Start them", consequence: "the four tickets start", lean: true }, { label: "Wait", consequence: "nothing starts yet", lean: false }] }
+const QUESTION = { question: "Start the four tickets now?", options: [{ label: "Start them", consequence: "the four tickets start", lean: true, whole: null }, { label: "Wait", consequence: "nothing starts yet", lean: false, whole: null }] }
 
 const ASKING = { key: "start-tickets", holdsUp: "the four tickets", answerWithinMinutes: 45, argument: { kind: "none" }, context: "deciding whether the tickets start", questions: [QUESTION], wait: { kind: "assumption", assumption: "they start" } }
 
@@ -349,7 +349,7 @@ describe("B1 on the daemon, the mixed note", () => {
 
   test("a withdrawn Ask reads withdrawn with no answer control, while the board has no viewer at all", async () => {
     const { b, tend, me, ask } = await mixed()
-    const withdrawn = await tend.call("messages.withdraw", { ask, why: "the tickets were started another way" })
+    const withdrawn = await tend.call("messages.withdraw", { ask, why: "the tickets were started another way", answeredElsewhere: null })
     await b.advance(MINUTE)
     expect([withdrawn.kind, valueOf(b.noteFacts(me), "decision"), b.asks().some((one) => one.id === ask)]).toEqual(["done", "withdrawn", false])
   })

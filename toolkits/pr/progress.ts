@@ -1,7 +1,7 @@
 import type { Json, Tend, World } from "tend"
 
 import { client, type Client } from "../github/client"
-import { ownWords, progressOf } from "../garden/voice"
+import { ownWords, progressOf, type ProgressState } from "../garden/voice"
 import { fresh, isMissing, type PrRef, type Refused } from "./reads"
 import { change, readRecord, type Progress } from "./record"
 import { blank, commentPath, commentsPath, invalid, postedOf, sentOnce, wrote, wroteRefusal, type Posted, type Wrote } from "./send"
@@ -27,7 +27,7 @@ type Shown = ({ readonly kind: "shown" } & Posted) | Refused
 
 const shown = (value: Json, ref: PrRef): Shown => {
   const posted = postedOf(value)
-  return posted === null ? { kind: "refused", refusing: "unreachable", why: `GitHub's answer for the progress comment on ${ref.owner}/${ref.repo}#${ref.number} named no comment id, so it cannot be kept` } : { kind: "shown", ...posted }
+  return posted === null ? { kind: "refused", missingPull: false, refusing: "unreachable", why: `GitHub's answer for the progress comment on ${ref.owner}/${ref.repo}#${ref.number} named no comment id, so it cannot be kept` } : { kind: "shown", ...posted }
 }
 
 const show = async (tend: Tend, github: Client, ref: PrRef, standing: Progress | null, body: string): Promise<Shown> => {
@@ -37,16 +37,16 @@ const show = async (tend: Tend, github: Client, ref: PrRef, standing: Progress |
     if (!isMissing(edited.fault)) return wroteRefusal(edited.fault, ref, "the progress comment's edit")
   }
   if (standing === null) {
-    const found = await fresh(github, ref)
+    const found = await fresh(github, ref, "all")
     if (found.kind !== "found") return found
   }
   const posted = await sentOnce(tend, github, (within) => within.rest("POST", commentsPath(ref), { body }))
   return posted.kind === "read" ? shown(posted.value, ref) : wroteRefusal(posted.fault, ref, "the progress comment")
 }
 
-export const progress = async (tend: Tend, ref: PrRef, line: string, ended: string | null): Promise<Wrote> => {
+export const progress = async (tend: Tend, ref: PrRef, line: string, state: ProgressState): Promise<Wrote> => {
   if (blank(ownWords(line))) return invalid("pr.progress needs a line saying where the work stands")
-  if (ended !== null && blank(ownWords(ended))) return invalid("ended must say how the work ended")
+  if (state.kind === "finished" && blank(ownWords(state.summary))) return invalid("summary must say how the work ended")
   const by = handOf(tend.caller)
   const kept = await readRecord(tend, ref)
   if (kept.kind === "refused") return kept
@@ -54,16 +54,16 @@ export const progress = async (tend: Tend, ref: PrRef, line: string, ended: stri
   const seed = standing?.seed ?? drawSeed(tend.world)
   const edits = standing?.edits ?? 0
   const lines = [...(standing?.lines ?? []), capped(line)].slice(-LINES_KEPT)
-  const comment = await show(tend, client(tend), ref, standing, progressOf(seed, edits, lines, ended === null ? null : capped(ended)))
+  const comment = await show(tend, client(tend), ref, standing, progressOf(seed, edits, lines, state.kind === "working" ? state : { kind: "finished", summary: capped(state.summary) }))
   if (comment.kind === "refused") return comment
   const changed = await change(tend, ref, (record) => {
     const others = record.progress.filter((one) => one.by !== by)
-    const next = ended === null ? [...others, { by, comment: comment.id, seed, edits: edits + 1, lines }] : others
+    const next = state.kind === "working" ? [...others, { by, comment: comment.id, seed, edits: edits + 1, lines }] : others
     return { record: { ...record, progress: next }, value: null }
   })
   if (changed.kind === "refused") return changed
   const stood = await tend.stand(line)
-  return wrote({ comment: comment.url, ended: ended !== null, standing: stood.kind === "refused" ? stood.refusal.why : null })
+  return wrote({ comment: comment.url, ended: state.kind === "finished", standing: stood.kind === "refused" ? stood.refusal.why : null })
 }
 
 export type Standing = { readonly kind: "standing"; readonly by: string; readonly progress: Progress | null } | Refused

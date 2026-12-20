@@ -476,7 +476,7 @@ describe("a garden on another machine", () => {
   })
 })
 
-const askOf = (key: string, wait: Json): Json => ({ argument: { kind: "none" }, key, holdsUp: "the shelf going out", answerWithinMinutes: 60, context: "shipping the shelf", questions: [{ question: `${key}?`, options: [{ label: "Yes", consequence: "it goes", lean: true }] }], wait })
+const askOf = (key: string, wait: Json): Json => ({ argument: { kind: "none" }, key, holdsUp: "the shelf going out", answerWithinMinutes: 60, context: "shipping the shelf", questions: [{ question: `${key}?`, options: [{ label: "Yes", consequence: "it goes", lean: true, whole: null }] }], wait })
 
 const ALONE = { kind: "assumption", assumption: "it ships tonight" } as const
 
@@ -550,7 +550,7 @@ describe("the wake notice", () => {
     const byG = await tokenOf(daemon, g)
     await snooze(daemon, g, TOMORROW)
     const three = askOf("lid", BLOCKS) as { readonly questions: readonly Json[] }
-    await rpcAnswer(daemon, "tools.call", byG, { call: "messages.ask", input: { ...three, questions: [...three.questions, { question: "jar?", options: [{ label: "Yes", consequence: "it goes", lean: true }] }, { question: "lamp?", options: [{ label: "Yes", consequence: "it goes", lean: true }] }] } })
+    await rpcAnswer(daemon, "tools.call", byG, { call: "messages.ask", input: { ...three, questions: [...three.questions, { question: "jar?", options: [{ label: "Yes", consequence: "it goes", lean: true, whole: null }] }, { question: "lamp?", options: [{ label: "Yes", consequence: "it goes", lean: true, whole: null }] }] } })
     await snooze(daemon, g, AWAKE)
     const [notice] = await noticed(daemon, g, 1)
     await daemon.stop()

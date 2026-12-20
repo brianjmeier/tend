@@ -171,7 +171,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       const read = readShips(folder, bytes, flags.build)
       if (read.kind === "refused") return ended(read.why)
       const host = hostTarget(process.platform, process.arch)
-      const local = itself.kind === "compiled" && host !== null ? { system: host.folder, daemon: itself.file, code: resolve(flags.code) } : undefined
+      const local = itself.kind === "compiled" && host !== null ? { system: host.folder, daemon: itself.file, code: resolve(flags.code) } : null
       const fetchArchive: FetchArchive = async (url, signal) => {
         if (!url.startsWith("https://")) return { kind: "refused", why: `refusing to download ${url}: only HTTPS addresses are allowed` }
         try {

@@ -65,7 +65,7 @@ const broughtOn = (page: Document, clock: Clock, pressed: Pressing, scope: Scope
   }
 }
 
-export const sceneClient = (scene: Pick<Scene, "first" | "heard" | "script">, clock: Clock, page: Document, scope: Scope = () => page): SceneClient => {
+export const sceneClient = (scene: Pick<Scene, "first" | "heard" | "script">, clock: Clock, page: Document, scope: Scope): SceneClient => {
   const talks = new Map<TendyId, FakeClient>()
   const talkOf = (tendy: TendyId): FakeClient => {
     const held = talks.get(tendy)

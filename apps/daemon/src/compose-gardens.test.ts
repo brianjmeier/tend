@@ -988,7 +988,7 @@ describe("a garden's own repository is the one its Reviewer reviews", () => {
     await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "repository", path: [], value: GITHUB_SHED })
     const chose = await call("garden.chooseRepository", { garden: SHED, repository: GITHUB_SHED })
     await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "repository", path: [], value: "" })
-    const started = await rpcAnswer(daemon, "tools.call", shedToken, { call: "pr.assignReview", input: { owner: "o", repo: "shed", number: 4, role: "reviewer", round: 1, reviewer: null, more: "", then: { kind: "post" } } })
+    const started = await rpcAnswer(daemon, "tools.call", shedToken, { call: "pr.assignReview", input: { owner: "o", repo: "shed", number: 4, role: "reviewer", round: 1, reviewer: null, expectedHead: { kind: "current" }, more: "", then: { kind: "post" } } })
     const lines = await linesOf(daemon)
     const works = (await firstData(daemon)).data.repositories
     await daemon.stop()
@@ -1163,7 +1163,7 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
     await git(["add", "shelf.txt"], cwd)
     await git(["commit", "--quiet", "-m", "jam on the shelf"], cwd)
     const pushedCommit = await git(["rev-parse", "HEAD"], cwd)
-    const pushed = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "push.push", input: { branch: tendy } })
+    const pushed = await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "push.push", input: { branch: tendy, lease: { kind: "fastForward" } } })
     const hosting = await rpc(daemon, "tendies.hosting", daemon.app, { tendy })
     await git(["commit", "--quiet", "--allow-empty", "-m", "not pushed yet"], cwd)
     const unpushed = await git(["rev-parse", "HEAD"], cwd)
@@ -1325,9 +1325,9 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
     const first = await git(["rev-parse", "HEAD"], cwd)
     const homeClones = await clonesIn(pair.home.under)
     await pair.home.stop()
-    const pushed = await rpc(pair.far(), "tools.call", token, { call: "push.push", input: { branch: tendy } })
+    const pushed = await rpc(pair.far(), "tools.call", token, { call: "push.push", input: { branch: tendy, lease: { kind: "fastForward" } } })
     const landed = await git(["--git-dir", bare, "rev-parse", `refs/heads/${tendy}`], pair.home.under)
-    const other = await rpc(pair.far(), "tools.call", token, { call: "push.push", input: { branch: "main" } })
+    const other = await rpc(pair.far(), "tools.call", token, { call: "push.push", input: { branch: "main", lease: { kind: "fastForward" } } })
     const squashed = await rpc(pair.far(), "tools.call", token, { call: "push.squash", input: { base: "main", message: "the shelf, stocked" } })
     const after = await git(["rev-parse", "HEAD"], cwd)
     const commits = await git(["rev-list", "--count", `${await git(["--git-dir", bare, "rev-parse", "refs/heads/main"], pair.home.under)}..HEAD`], cwd)
@@ -1365,7 +1365,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: home, id: "gate.safety", path: [], value: "yolo" })
     const keeper = startedBy(await startedOnceRead(pair, await parentOf(pair, home)))!
     await listedOn(pair.home, keeper)
-    const paged = await rpcAnswer(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "board.page", input: { region: "canvas", page: PLAN, markdown: PAGED } })
+    const paged = await rpcAnswer(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "board.page", input: { region: "canvas", page: PLAN, body: { kind: "markdown", markdown: PAGED } } })
     const proposed = await rpcAnswer(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "reach.propose", input: {} })
     const locked = await rpc(pair.home, "boards.lock", pair.home.app, { board: { kind: "tendy", tendy: keeper } })
     expect([paged.kind, proposed.kind, locked.body]).toEqual(["done", "done", { kind: "changed" }])
@@ -1732,7 +1732,7 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     const closerName = await nameOn(daemon, closer)
     const [askerToken, closerToken] = [tendyToken(daemon, 0), tendyToken(daemon, 1)]
     const withdrawn = await raiseAsk(daemon, askerToken)
-    const withdrew = await rpc(daemon, "tools.call", askerToken, { call: "messages.withdraw", input: { ask: withdrawn.id, why: "found it in the docs" } })
+    const withdrew = await rpc(daemon, "tools.call", askerToken, { call: "messages.withdraw", input: { ask: withdrawn.id, why: "found it in the docs", answeredElsewhere: null } })
     const closed = await raiseAsk(daemon, askerToken)
     const closing = await rpc(daemon, "tools.call", closerToken, { call: "messages.withdraw", input: { ask: closed.id, why: "answered in the thread", answeredElsewhere: "it ships tonight" } })
     const mails = await until(() => mailRows(daemon, asker), (rows) => rows.length > 0)
@@ -2687,7 +2687,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
   }
 
   const paged = async (daemon: Daemon, token: string, region: string, markdown: string): Promise<Answer> =>
-    await rpcAnswer(daemon, "tools.call", token, { call: "board.page", input: { region, page: "plan", markdown } })
+    await rpcAnswer(daemon, "tools.call", token, { call: "board.page", input: { region, page: "plan", body: { kind: "markdown", markdown } } })
 
   const drewPage = async (daemon: Daemon, token: string, region: string, markdown: string): Promise<void> => {
     const answer = await paged(daemon, token, region, markdown)
@@ -2785,7 +2785,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     expect(kept).toEqual({ drawn: [], pages: [] })
   })
 
-  const RUNNING_INPUT = { region: "running", title: "Always running", component: "always-running", source: "garden.running" }
+  const RUNNING_INPUT = { region: "running", title: "Always running", component: "always-running", source: "garden.running", params: null }
 
   test("a Builder's board.add proposes a region on its own board: a data frame follows with the proposal by the Builder, and the person's lock puts it on the template", async () => {
     const daemon = await openedAt(await drawingCode(), await scratch())
@@ -2815,7 +2815,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const daemon = await openedAt(await drawingCode(), await scratch())
     const tendy = await startBuilder(daemon)
     const token = tendyToken(daemon, 0)
-    const sketch = await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: { region: "sketch", title: "Sketch", component: "canvas", source: "garden.canvas" } })
+    const sketch = await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: { region: "sketch", title: "Sketch", component: "canvas", source: "garden.canvas", params: null } })
     const running = await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: RUNNING_INPUT })
     const proposalOf = (answer: Answer): string => (answer.kind === "done" ? String(answer.done.proposed) : JSON.stringify(answer))
     const byTendy = await rpc(daemon, "boards.keep", token, { board: { kind: "tendy", tendy }, proposal: proposalOf(sketch) })
@@ -2833,7 +2833,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const daemon = await openedAt(await drawingCode(), await scratch())
     const tendy = await startBuilder(daemon)
     const token = tendyToken(daemon, 0)
-    await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: { region: "sketch", title: "Sketch", component: "canvas", source: "garden.canvas" } })
+    await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: { region: "sketch", title: "Sketch", component: "canvas", source: "garden.canvas", params: null } })
     await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: RUNNING_INPUT })
     const ask = (await until(() => proposalsOf(daemon, tendy), (one) => one !== null && questionsOf(one).length === 2))!
     const seen = (await firstData(daemon)).data.tendies.find((one) => one.id === tendy)!

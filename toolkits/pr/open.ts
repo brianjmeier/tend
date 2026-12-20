@@ -36,7 +36,7 @@ const openedShape = shape<{ readonly number: number; readonly html_url: string; 
 
 const SENT_NONE = "nothing was sent"
 
-const gone = (why: string): Refused => ({ kind: "refused", refusing: "gone", why })
+const gone = (why: string): Refused => ({ kind: "refused", missingPull: false, refusing: "gone", why })
 
 const noRepository = (asked: Opening): Refused => gone(`${unseenRepository(asked)}: ${SENT_NONE}`)
 
@@ -67,7 +67,7 @@ const look = async (github: Client, asked: Opening): Promise<Refused | null> => 
   return null
 }
 
-const mayHaveLanded = (fault: Fault, asked: Opening): Refused => ({ kind: "refused", refusing: "unreachable", why: `${faultWords(fault)}, so opening it may have landed: look with pr.find, head ${asked.head}, before you repeat it` })
+const mayHaveLanded = (fault: Fault, asked: Opening): Refused => ({ kind: "refused", missingPull: false, refusing: "unreachable", why: `${faultWords(fault)}, so opening it may have landed: look with pr.find, head ${asked.head}, before you repeat it` })
 
 const refusedSend = async (github: Client, fault: Fault, asked: Opening): Promise<Refused> => {
   if (fault.kind === "status" && fault.status === 404) return noRepository(asked)
@@ -89,6 +89,6 @@ export const open = async (tend: Tend, asked: Opening): Promise<Wrote> => {
   if (opened.kind === "refused") return mayHaveLanded({ kind: "decode", why: opened.why }, asked)
   const { number, html_url: url, head: { sha: head } } = opened.value
   const unkept = await startTending(tend, { owner: asked.owner, repo: asked.repo, number }, tend.caller.garden, callerOf(tend))
-  if (unkept !== null) return { kind: "refused", refusing: "unreachable", why: `#${number} ${url} is open, and pr could not keep that you hold it (${unkept.why}): take it with pr.take` }
+  if (unkept !== null) return { kind: "refused", missingPull: false, refusing: "unreachable", why: `#${number} ${url} is open, and pr could not keep that you hold it (${unkept.why}): take it with pr.take` }
   return wrote({ number, url, head })
 }

@@ -54,6 +54,7 @@ const openedAt = (device: Device, live: readonly LiveLine[], wide: number): Open
   })
   render(
     <GardenApp
+      practice={null}
       stashes={(key) => ({ read: () => device.kept.get(key) ?? null, write: (text) => void device.kept.set(key, text) })}
       stored={fakeStored()}
       starts={memoryNotes().notes}

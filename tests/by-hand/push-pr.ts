@@ -290,8 +290,8 @@ const check = async (given: Given): Promise<number> => {
     if (!step("2. commit one file in the worktree (first)", "a commit", first ?? "no commit", first !== null) || first === null) return
 
     state.mayHoldBranch = true
-    const pushed = await pushCall("push", push.tools.push, { branch: given.branch })
-    if (!step("3. push.push { branch }", `done pushed refs/heads/${given.branch}`, answerWords(pushed), field(pushed, "pushed") === `refs/heads/${given.branch}`)) return
+    const pushed = await pushCall("push", push.tools.push, { branch: given.branch, lease: { kind: "fastForward" } })
+    if (!step("3. push.push { branch, lease: fastForward }", `done pushed refs/heads/${given.branch}`, answerWords(pushed), field(pushed, "pushed") === `refs/heads/${given.branch}`)) return
     const afterFirst = await onRemote()
     if (!step("3. the remote holds the branch at first", first, afterFirst, afterFirst === first)) return
 
@@ -304,15 +304,15 @@ const check = async (given: Given): Promise<number> => {
     const past = await ownGit(at, ["rev-list", "--count", "HEAD", "--not", `refs/remotes/origin/${given.base}`])
     if (!step("4. the worktree's branch is the squashed commit, one past where it left base", `HEAD ${String(commit)}, 1 commit past ${given.base}`, `HEAD ${head.out}, ${past.out} past ${given.base}`, head.out === commit && past.out === "1")) return
 
-    const unleased = await pushCall("push", push.tools.push, { branch: given.branch })
+    const unleased = await pushCall("push", push.tools.push, { branch: given.branch, lease: { kind: "fastForward" } })
     const unleasedWhy = unleased.kind === "refused" ? unleased.refusal.why : ""
-    if (!step("5. push.push { branch } with no lease", "refused invalid: … was rejected: …", answerWords(unleased), unleased.kind === "refused" && unleased.refusal.kind.kind === "invalid" && unleasedWhy.includes("was rejected"))) return
-    const leased = await pushCall("push", push.tools.push, { branch: given.branch, lease: first })
-    if (!step("5. push.push { branch, lease: first }", `done pushed refs/heads/${given.branch}`, answerWords(leased), field(leased, "pushed") === `refs/heads/${given.branch}`)) return
+    if (!step("5. push.push { branch, lease: fastForward }", "refused invalid: … was rejected: …", answerWords(unleased), unleased.kind === "refused" && unleased.refusal.kind.kind === "invalid" && unleasedWhy.includes("was rejected"))) return
+    const leased = await pushCall("push", push.tools.push, { branch: given.branch, lease: { kind: "lease", commit: first } })
+    if (!step("5. push.push { branch, lease: { kind: lease, commit: first } }", `done pushed refs/heads/${given.branch}`, answerWords(leased), field(leased, "pushed") === `refs/heads/${given.branch}`)) return
     const afterLease = await onRemote()
     if (!step("5. the remote holds the squashed commit", String(commit), afterLease, afterLease === commit)) return
-    const stale = await pushCall("push", push.tools.push, { branch: given.branch, lease: first })
-    if (!step("5. push.push { branch, lease: first } again, the lease stale and the remote already at the head", `done pushed refs/heads/${given.branch}`, answerWords(stale), field(stale, "pushed") === `refs/heads/${given.branch}`)) return
+    const stale = await pushCall("push", push.tools.push, { branch: given.branch, lease: { kind: "lease", commit: first } })
+    if (!step("5. push.push { branch, lease: { kind: lease, commit: first } } again, the lease stale and the remote already at the head", `done pushed refs/heads/${given.branch}`, answerWords(stale), field(stale, "pushed") === `refs/heads/${given.branch}`)) return
     const afterStale = await onRemote()
     if (!step("5. the remote still holds the squashed commit", String(commit), afterStale, afterStale === commit)) return
 

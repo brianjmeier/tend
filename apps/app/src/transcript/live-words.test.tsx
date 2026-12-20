@@ -26,7 +26,7 @@ const mounted = (text: string, answer: () => WordsFound | null) => {
   const view = render(
     <TimersContext.Provider value={clock}>
       <WordsContext.Provider value={WORDS}>
-        <LiveWordsIn find={find} draw={(card) => <p>{card}</p>}>
+        <LiveWordsIn find={find} access={null} draw={(card) => <p>{card}</p>}>
           <Markdown text={text} drawnIn="row" />
         </LiveWordsIn>
       </WordsContext.Provider>
@@ -61,7 +61,7 @@ describe("a word a garden's toolkits say more about is a live chip", () => {
     const view = render(
       <TimersContext.Provider value={clock}>
         <WordsContext.Provider value={WORDS}>
-          <LiveWordsIn find={find} draw={() => <Markdown text="Read #12" drawnIn="row" />}>
+          <LiveWordsIn find={find} access={null} draw={() => <Markdown text="Read #12" drawnIn="row" />}>
             <div onClick={() => rows++}><Markdown text="See #12." drawnIn="row" /></div>
           </LiveWordsIn>
         </WordsContext.Provider>

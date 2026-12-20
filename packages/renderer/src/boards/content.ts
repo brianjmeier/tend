@@ -6,6 +6,7 @@ import { chartOf } from "../../../kit/src/parts/chart/chart"
 import { rowsOf } from "../../../kit/src/parts/table/table"
 import { pageIdsOf } from "../../../protocol/src/page-check"
 import { noteNameOf } from "../../../tend/src/describe"
+import type { BoardScope } from "../../../tend/src/tend"
 
 type Group = { kind: "group"; names: readonly string[]; title: string; columns: boolean; children: readonly Block[] }
 type Chart = { kind: "chart"; title: string; model: DiagramModel; nameOf: NameOf }
@@ -19,7 +20,7 @@ export type Block =
 
 type NameOf = (id: string) => string
 
-export const group = (names: readonly string[], title: string, children: readonly Block[], columns = false): Group => ({ kind: "group", names, title, children, columns })
+export const group = (names: readonly string[], title: string, children: readonly Block[], columns: boolean): Group => ({ kind: "group", names, title, children, columns })
 export const text = (text: string): Block => ({ kind: "text", text })
 
 export const graph = (title: string, drawn: Drawn, nameOf: NameOf): Chart => {
@@ -64,14 +65,14 @@ const blocksOf = ({ part, props }: Placed, children: readonly Block[], nameOf: N
       const sets = read.value.kind === "groups" ? read.value.groups : [{ name: "", rows: read.value.rows }]
       return [group([], name, sets.map((set) => group([], set.name, [{
         kind: "table", columns: list(props.columns).map(words), rows: set.rows.map((row) => row.cells.map((cell) => cell.words)),
-      }])))]
+      }], false)), false)]
     }
     case "Chart": {
       const read = chartOf(props.columns, props.rows)
       if (read.kind === "wrong") return unread(name, read.reasons)
-      return [group([], name, [text(words(props.up)), { kind: "table", columns: [read.value.across, ...read.value.series.map((series) => series.name)], rows: list(props.rows).map((row) => list(row).map(String)) }])]
+      return [group([], name, [text(words(props.up)), { kind: "table", columns: [read.value.across, ...read.value.series.map((series) => series.name)], rows: list(props.rows).map((row) => list(row).map(String)) }], false)]
     }
-    case "Code": return [group([], words(props.title), [{ kind: "code", text: list(props.lines).join("\n") }, ...list(props.annotations).map((one) => text(line(one)))])]
+    case "Code": return [group([], words(props.title), [{ kind: "code", text: list(props.lines).join("\n") }, ...list(props.annotations).map((one) => text(line(one)))], false)]
     case "CodeLine": return [{ kind: "code", text: words(props.code) }]
     case "Markdown": return [{ kind: "markdown", text: words(props.text) }]
     case "Title": return [{ kind: "title", text: words(props.words) }]
@@ -81,31 +82,31 @@ const blocksOf = ({ part, props }: Placed, children: readonly Block[], nameOf: N
     case "Press": return [{ kind: "badge", text: words(props.word) }]
     case "Decision": return [text(words(props.ask))]
     case "Meter": return [text(`${words(props.words)} · ${props.done} / ${props.of}`)]
-    case "Reading": return [group([], name, [text(words(props.value)), text(words(props.note))])]
-    case "Banner": return [group([], words(props.words), [text(words(props.says)), ...children])]
+    case "Reading": return [group([], name, [text(words(props.value)), text(words(props.note))], false)]
+    case "Banner": return [group([], words(props.words), [text(words(props.says)), ...children], false)]
     case "Explain": {
       const details = ["questions", "context", "uses", "change", "open", "risks", "untested", "decisions"].flatMap((key) => {
         const items = list(props[key]).map((row) => text(typeof row === "string" ? row : line(row)))
-        return items.length === 0 ? [] : [group([], key[0]!.toUpperCase() + key.slice(1), items)]
+        return items.length === 0 ? [] : [group([], key[0]!.toUpperCase() + key.slice(1), items, false)]
       })
       return [text(line(props.finding)), ...details]
     }
     case "Card": {
       const [first, ...rest] = children
-      if (first?.kind === "title" && rest.length > 0) return [group([], first.text, rest)]
-      return [group([], "", children)]
+      if (first?.kind === "title" && rest.length > 0) return [group([], first.text, rest, false)]
+      return [group([], "", children, false)]
     }
-    case "Side": return [group([], words(props.label), children)]
+    case "Side": return [group([], words(props.label), children, false)]
     case "Branch": {
       const state = Array.isArray(props.state) ? words(props.state[0]) : words(props.state)
-      return [group([], name, [...[state, words(props.summary)].filter(Boolean).map(text), ...children])]
+      return [group([], name, [...[state, words(props.summary)].filter(Boolean).map(text), ...children], false)]
     }
     case "Stack": return props.as === "stack" ? children : [group([], "", children, true)]
     case "Section": return [group([], name, children, props.as !== "stack")]
     case "Column":
     case "Tabs":
     case "Tab":
-    case "Branches": return [group([], name, children)]
+    case "Branches": return [group([], name, children, false)]
     case "Compare":
     case "Split":
     case "Board": return [group([], name, children, true)]
@@ -124,7 +125,7 @@ export const descriptionBlocks = (description: string, nameOf: NameOf): readonly
     if (placed.part === "Card") names.push(noteNameOf(placed.statement))
     const [first] = blocks
     if (blocks.length === 1 && first?.kind === "group" && first.names.length === 0) return [{ ...first, names }]
-    return [group(names, "", blocks)]
+    return [group(names, "", blocks, false)]
   }
   return visit(KIT_LANGUAGE.parse(description).root)
 }
@@ -158,10 +159,11 @@ const selected = (blocks: readonly Block[]): Selected => {
   return problem ? { kind: "refused", why: problem } : { kind: "selected", blocks }
 }
 
-export const selectBlocks = (blocks: readonly Block[], elements: readonly string[] | null): Selected => {
+export const selectBlocks = (blocks: readonly Block[], scope: BoardScope): Selected => {
   if (blocks.length === 0) return { kind: "refused", why: "Your board has no content to export." }
-  if (elements === null) return selected(blocks)
-  if (elements.length === 0) return { kind: "refused", why: "Name at least one element or omit elements for the whole board." }
+  if (scope.kind === "whole") return selected(blocks)
+  const { elements } = scope
+  if (elements.length === 0) return { kind: "refused", why: 'Name at least one element, or export { kind: "whole" } for the whole board.' }
   const named = new Map<string, Set<Block>>()
   const add = (key: string, block: Block) => {
     const matches = named.get(key) ?? new Set<Block>()

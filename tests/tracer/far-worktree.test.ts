@@ -111,9 +111,9 @@ const ran = async (root: string): Promise<Seen> => {
     await git(["commit", "--quiet", "-m", "jam on the shelf"], worktree)
     const committed = await git(["rev-parse", "HEAD"], worktree)
     const asBuilder = (input: unknown): Promise<Sent> => readFile(`${worktree}/token`, "utf8").then((token) => sender(installUnder(farUnder).socket)("POST", "/v1/rpc/tools.call", token, input))
-    const pushed = await asBuilder({ call: "push.push", input: { branch: builder } })
+    const pushed = await asBuilder({ call: "push.push", input: { branch: builder, lease: { kind: "fastForward" } } })
     const onRemote = await git(["--git-dir", bare, "rev-parse", `refs/heads/${builder}`], root).catch((error: unknown) => String(error))
-    const other = await asBuilder({ call: "push.push", input: { branch: "main" } })
+    const other = await asBuilder({ call: "push.push", input: { branch: "main", lease: { kind: "fastForward" } } })
     const clones = [await clonesIn(homeUnder), await clonesIn(farUnder)]
     const ended = await rpc("tendies.end", { tendy: builder, why: "done" })
     const removed = await until("the far worktree removed", () => exists(worktree), (seen) => !seen)

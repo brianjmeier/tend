@@ -460,7 +460,7 @@ describe("the watch decides from one plan, and each write judges it again at its
     await g.advance(60_000)
     const pipeline = g.published("pr.pipeline") as { items: readonly Json[] }
     answer(g.world.http, merged)
-    const viewed = await g.tendOf(me).call("pr.view", ONE)
+    const viewed = await g.tendOf(me).call("pr.view", { ...ONE, reading: "whole" })
     const facts = viewed.kind === "done" ? (viewed.done as unknown as { readonly facts: { readonly state: string } }).facts : null
     expect([pipeline.items, facts?.state]).toEqual([[], "merged"])
   })
@@ -509,10 +509,10 @@ describe("what the person decides and what GitHub refused hold until the evidenc
     answer(g.world.http, green)
     expect((await g.press(g.home).call("pr.trainAdd", ONE)).kind).toBe("done")
     answer(g.world.http, green)
-    const tender = await g.tendOf(me).call("pr.merge", { ...ONE, how: "squash", head: AT })
+    const tender = await g.tendOf(me).call("pr.merge", { ...ONE, how: "squash", head: AT, adr: false, expectedTender: null })
     const refused = [tender.kind, tender.kind === "refused" ? tender.refusal.why : null, writesSent(g).length]
     answer(g.world.http, green)
-    const person = await g.press(g.home).call("pr.merge", { ...ONE, how: "squash", head: AT })
+    const person = await g.press(g.home).call("pr.merge", { ...ONE, how: "squash", head: AT, adr: false, expectedTender: null })
     expect([refused, person.kind, writesSent(g).map((one) => one.url)]).toEqual([["refused", "#1 rides a merge train, and the person decides when it merges on the train: ask the person; nothing was merged", 0], "done", [MERGE]])
   })
 
@@ -578,7 +578,7 @@ describe("what the person decides and what GitHub refused hold until the evidenc
     await look(g, [pending, pending, pending, DISMISS_OK, dismissed, dismissed, ENQUEUE_OK])
     const plain = await held()
     answer(plain.g.world.http, shown(APPROVALS, true, { reviews: startOf([...APPROVALS]), timelineItems: startOf([]) }))
-    const queued = await plain.g.tendOf(plain.me).call("pr.merge", { ...ONE, how: "queue", head: AT })
+    const queued = await plain.g.tendOf(plain.me).call("pr.merge", { ...ONE, how: "queue", head: AT, adr: false, expectedTender: null })
     expect([hows, queued.kind === "refused" ? queued.refusal.why : queued.kind, writesSent(plain.g)]).toEqual([["queue"], "#1's base branch takes no merge queue: merge it by squash, merge or rebase; nothing was merged", []])
   })
 })

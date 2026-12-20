@@ -12,10 +12,10 @@ import { OutsideLink } from "./outside-link"
 
 export type WordAccess = { readonly garden: TendyId | null; readonly ask: Ask }
 type Props = {
-  readonly access: WordAccess | undefined
+  readonly access: WordAccess | null
   readonly found: FoundWord
   readonly draw: (card: string) => ReactNode
-  readonly onRefresh?: () => void
+  readonly onRefresh: () => void
 }
 
 const STATUS: Readonly<Record<RowTone, string>> = {
@@ -96,7 +96,7 @@ function ConnectedPanel({ found, draw, ask, garden, onRefresh }: Props & { reado
     const receive = (next: WordOpened) => {
       if (!active) return
       setRead(next)
-      if (next.kind === "card" || next.kind === "plain") refreshed.current?.()
+      if (next.kind === "card" || next.kind === "plain") refreshed.current()
     }
     ask({ kind: "openWord", garden, said }).then(receive, () => receive({ kind: "failed", why: "The card could not be loaded." }))
     return () => { active = false }

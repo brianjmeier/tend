@@ -366,7 +366,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const keptSecrets = (): readonly { readonly id: SettingId; readonly label: string; readonly kept: boolean }[] => {
     const root = options.root()
     if (root === null) return []
-    return settings.listed(root).flatMap((one) => (one.setting.control.kind === "secret" ? [{ id: one.setting.id, label: one.setting.label, kept: one.from.kind === "chosen" }] : []))
+    return settings.listed(root, null).flatMap((one) => (one.setting.control.kind === "secret" ? [{ id: one.setting.id, label: one.setting.label, kept: one.from.kind === "chosen" }] : []))
   }
 
   const rowOf = (garden: TendyId, listed: ListedSetting, whole: boolean): Json => {
@@ -422,7 +422,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const unreached = reachRefusal(changer, garden, "read")
     if (unreached !== null) return unreached
     const away = awayOn(garden)
-    const listed = settings.listed(garden, away === null ? input.find ?? undefined : undefined)
+    const listed = settings.listed(garden, away === null ? input.find : null)
     if (away !== null && listed.some((one) => one.from.kind === "unheard")) return refused("unreachable", `unheard: ${nameOf(garden)}'s settings have not come from ${away} yet, so nothing was read: read them again in a moment`)
     const exact = listed.find((one) => one.setting.id === input.find && one.setting.control.kind !== "secret")
     if (exact !== undefined) return doneAll({ garden: nameOf(garden), find: input.find, settings: [rowOf(garden, exact, true)] })

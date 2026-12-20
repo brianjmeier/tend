@@ -33,10 +33,10 @@ const makeCacheToolkit = () => {
       const port = 16_379 + block
       started.push(id)
       live.add(id)
-      return { kind: "ready", connect: { tier: lease.spec.tier, port, id }, built: { id, port } }
+      return { kind: "ready", connect: { tier: lease.spec.tier, port, id }, built: { id, port }, envFile: null }
     },
     verify: async (_ctx, lease) => (lease.built !== null && live.has(lease.built.id) ? { kind: "serving" } : { kind: "missing", why: "cache exited" }),
-    probe: async () => ({ activeCount: 0 }),
+    probe: async () => ({ activeCount: 0, rssBytes: null }),
     remove: async (_ctx, lease) => {
       if (lease.built !== null) {
         live.delete(lease.built.id)
@@ -57,6 +57,7 @@ const makeCacheToolkit = () => {
     id: "caches",
     name: "Caches",
     needs: "Needs nothing beside it.",
+    settings: [],
     leaseInput: { tier: "string" },
     leaseSays: "Leases an isolated cache instance.",
     specOf: (input) => ({ tier: input.tier }),

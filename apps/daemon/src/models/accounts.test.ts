@@ -26,7 +26,7 @@ const bench = async (entries: readonly ProgramEntry[], adapters = ADAPTERS) => {
   fake.env.set("HOME", "/Users/person")
   const opened = await openWriter(fake.world, "/state", "the accounts test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
-  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => [], gardensAround: (garden) => [garden], gardenOf: () => TendyId.spelled("t-home"), usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, banned: () => [], credentials: () => [], listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
+  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => [], pools: () => [], gardensAround: (garden) => [garden], gardenOf: () => TendyId.spelled("t-home"), usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, bans: () => [], credentials: () => [], listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
   let keys = 0
   const kept = accounts({ world: fake.world, homes: HOMES, programs: () => entries, adapters, models: choices, scope: createDaemonRuntime().scope("programs"), report: () => {}, key: () => `k-${(keys += 1)}` })
   return { fake, models: choices, accounts: kept, writer: opened.writer }

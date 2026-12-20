@@ -56,6 +56,7 @@ const mounted = ({ data, script, reach, updates, opening, screens, scroll, seen 
   const clock = manualClock(FIXTURE_NOW)
   const view = render(
     <GardenApp
+      practice={null}
       stashes={bubblesFolded}
       stored={fakeStored()}
       starts={memoryNotes().notes}

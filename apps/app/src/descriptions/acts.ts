@@ -1,4 +1,4 @@
-import type { AgainAnswer, ArchivedLine, BoardView, DaemonReport, Json, ListedSetting, MachineLink, SayId, SettingChange, SourceBinding, TendyId, ThreadId, WordAsked, WordOpened, WordPressed, WordsFound } from "../../../../packages/protocol/src/index"
+import type { AgainAnswer, ArchivedLine, BoardView, DaemonReport, Goes, Json, ListedSetting, MachineLink, SayId, SettingChange, SourceBinding, TendyId, ThreadId, WordAsked, WordOpened, WordPressed, WordsFound } from "../../../../packages/protocol/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
 import type { FolderAnswer } from "../../../../packages/view/src/folder-picker"
 import type { Act, OpenFields, PressedOn, PressShown } from "../../../../packages/view/src/index"
@@ -63,7 +63,7 @@ type Asks = {
   readonly resolveComment: { readonly thread: ThreadId; readonly resolved: boolean }
   readonly deleteComment: { readonly thread: ThreadId }
   readonly clearComments: { readonly tendy: TendyId }
-  readonly sayTo: { readonly tendy: TendyId; readonly words: string; readonly id: SayId; readonly goes?: "after" }
+  readonly sayTo: { readonly tendy: TendyId; readonly words: string; readonly id: SayId; readonly goes: Goes }
   readonly readLinks: Record<never, never>
   readonly readReport: { readonly machine: string }
   readonly giveUpWorktree: { readonly machine: string; readonly owner: TendyId }

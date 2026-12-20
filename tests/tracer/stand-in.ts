@@ -412,7 +412,7 @@ const main = async (): Promise<void> => {
   }
 
   const askedThroughTend = async (question: string): Promise<string> => {
-    const options = [{ label: "Yes", consequence: "Go on", lean: false }, { label: "No", consequence: "Stop", lean: false }]
+    const options = [{ label: "Yes", consequence: "Go on", lean: false, whole: null }, { label: "No", consequence: "Stop", lean: false, whole: null }]
     const raised = await called("messages_ask", { argument: { kind: "none" }, key: question, holdsUp: "what the person asked me to do", answerWithinMinutes: 60, context: "the person asked me to ask", questions: [{ question, options }], wait: { kind: "blocks" } })
     if (raised.kind === "missing") return "I have no messages_ask tool, so I asked nothing."
     if (raised.kind === "refused") return `I could not ask through Tend: ${raised.why}`

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { attached } from "../attached/index"
 
-import { ModelId, ProgramName, RoleId, TendyId, type Hand, type Until } from "../../../../packages/protocol/src/index"
+import { ModelId, poolsOfMaps, ProgramName, RoleId, TendyId, type Hand, type Until } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, fakeTurnEvents, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
 import { CredentialName, Effort, NONE, sameRoute, WindowName, type Capabilities, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
@@ -68,7 +68,7 @@ const listing = async (items: readonly FallbackItem[], credentials: readonly Cre
   const opened = await openWriter(fake.world, "/under/state", "the routing test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const store = heldWriter(opened.writer)
-  const choices = models({ world: fake.world, writer: store.writer, ladders: () => items, gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, banned: () => [], credentials: () => credentials, listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
+  const choices = models({ world: fake.world, writer: store.writer, ladders: () => items, pools: () => poolsOfMaps(items), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, bans: () => [], credentials: () => credentials, listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
   const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, async () => null, { forking: () => false, signedOut: (on) => choices.signedOut(accountOf(on)), paced: () => false, waitsFor:(tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why

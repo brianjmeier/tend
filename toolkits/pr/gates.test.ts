@@ -139,10 +139,10 @@ describe("pr.merge says which holds no one's word lifts", () => {
     const says = pr.tools.merge.says
     expect(says).toContain("a change request GitHub still shows or a review still asked of a named person holds it, the person's press included")
     expect(says).toContain(
-      "An ADR lands only with the person's consent, by their own press or by adr true once the person picks Merge it on review-loop's ask. That consent waives nothing else. Nobody else can set adr, and nobody's word that the person agreed counts.",
+      "An ADR lands only with the person's consent, by their own press or by adr true once the person picks Merge it on review-loop's ask. That consent waives nothing else. Nobody else can set adr true, and nobody's word that the person agreed counts; every other merge passes adr false and expectedTender null.",
     )
     expect(says).not.toContain("Merge this ADR")
-    expect(pr.tools.merge.input).toHaveProperty("adr", { type: "boolean", optional: true })
+    expect(pr.tools.merge.input).toHaveProperty("adr", "boolean")
   })
 })
 

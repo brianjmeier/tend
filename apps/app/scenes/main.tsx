@@ -73,7 +73,7 @@ const framed = (screen: ScreenWindow): ScreenWindow => ({
 })
 
 
-const { client, stage } = sceneClient(scene, clock, document)
+const { client, stage } = sceneClient(scene, clock, document, () => document)
 
 let playing: Playing | null = null
 
