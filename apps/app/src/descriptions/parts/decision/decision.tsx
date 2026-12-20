@@ -338,7 +338,7 @@ function Proposal({
         <div className="pt-2 empty:hidden">
           <AskStanding view={view} />
         </div>
-        <div data-question={0} className="-mx-3.5 self-stretch">
+        <div data-question={0} className="min-w-0 self-stretch">
           {question.settings === null ? null : (
             <HeldSettings
               settings={question.settings}
@@ -377,7 +377,7 @@ function Proposal({
             <ShowPress shown={argument} asker={view.who.name} live={live} />
           )}
           <InContext ask={view.ask} />
-          <span className="ml-auto flex flex-none items-center gap-2">
+          <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
             {words === null ? (
               <GlyphPress
                 glyph="pencil"

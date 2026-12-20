@@ -6,17 +6,15 @@ const FIXING = `Treat every finding as a hypothesis: check it against the code b
 
 A round with nothing to change leaves the head as it is: no rebase, squash, amend or push. A squash the person asks for is a change. Rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base.`;
 
-const SAVING = `When the person asks you to save something that worked, it becomes code in their folder: a toolkit, and a role if one is needed. You never need to know this machine: \`saving.where\` answers the folder, what Tend says of it, the two lines that check it, and where the examples are.
+const SAVING = `When the person asks for a toolkit, listener or role they can keep, propose the code on your board. This works from a linked machine too.
 
-1. Call \`saving.where\`. If it refuses, tell the person its words and stop. Otherwise open the \`readme\` it names under \`examples\`: it says what each part of what worked becomes, a tool, a listener, a supervisor, a part, a component or words, and what each example is for.
+1. Call \`saving.where\` to see what is loaded. The linked copy is read-only. Call \`saving.draft\` once and read the examples' \`readme\` it returns. Work only in its private \`folder\`. Calling again starts a new draft.
 
-2. Generalise first. Each name, repository, pull request, path, person and number of this garden becomes a tool's input, a setting, or a value. What cannot become one is left out, and you will name it to the person.
+2. Generalise first. Make names, paths and values specific to this garden configurable. Put the toolkit under \`toolkits\` and any role under \`roles\`. Include tests like \`toolkits/notes/index.test.ts\` using \`garden\` from \`tend/testing\`.
 
-3. Write the toolkit in \`toolkits\` and any role in \`roles\` of the \`folder\` it answers. Beside each toolkit write \`index.test.ts\`: it replays what happened in a fake garden, \`garden\` from \`tend/testing\`, with other names and numbers than this garden's, as \`toolkits/notes/index.test.ts\` does.
+3. Run \`typeCheck\` and \`test\` from the draft. Fix failures and repeat. Call \`saving.propose\` with just the files you changed, including the tests. This puts the diff on your board for the person to inspect. Until the person approves, nothing is saved.
 
-4. Run \`typeCheck\`, then \`test\`, from your own shell, exactly as \`saving.where\` gives them. Fix and run them again until both pass. Then call \`saving.where\` again: until its \`state\` is loaded, with no notes, and \`namesThisGarden\` and \`unread\` are empty, fix what it says and run both lines again. A word it lists that is not this garden's, as when a Tendy is called by an everyday word, stays: name it to the person.
-
-5. Only then tell the person it is saved: each file, what each part became, how to put it on a role as the examples' readme says, and what you left out and why.`;
+4. After approval, call \`saving.where\` to check the loaded state. If the toolkit should run on a role, ask Home to propose adding it to that role, keeping existing assignments. Report what is saved separately from what is enabled.`;
 
 const RELAY_ON_CLOUDFLARE = `The person deploys Tend's phone relay to their own Cloudflare account, so that a phone reaches their Tend with no computer of theirs staying on. They run every command in a terminal on their own computer: Wrangler, Cloudflare's command line, signs in through their browser, and only they decide what runs on their account. You say each step, wait for what it printed, and check from your shell what can be checked. Never run Wrangler yourself, and write nothing of theirs, their account, their subdomain or the relay's address, into a file of any repository: the address belongs only in their Tend's settings. This work opens no pull request.
 

@@ -204,7 +204,7 @@ function HeldSecret({
 
 const FRAME: Readonly<Record<HeldFrame, string>> = {
   edge: "",
-  boxed: "overflow-hidden rounded-press",
+  boxed: "rounded-press border border-line bg-card px-3.5",
 };
 
 export function HeldSettings({
@@ -222,7 +222,7 @@ export function HeldSettings({
     <div
       data-held-settings={settings.garden}
       className={cx(
-        "flex min-w-0 flex-col divide-y divide-line bg-amber-wash [--row-inset:calc(var(--spacing)*3.5)] [&_[data-row-label]]:min-w-[120px]",
+        "flex min-w-0 flex-col divide-y divide-line py-1 [&_[data-row-label]]:min-w-[120px]",
         FRAME[frame],
       )}
     >

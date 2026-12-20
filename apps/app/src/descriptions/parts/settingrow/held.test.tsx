@@ -15,8 +15,10 @@ import {
 } from "../../../../../../packages/client/src/fake";
 import {
   CallId,
+  questionsOf,
   SettingId,
   TendyId,
+  withQuestions,
   type Call,
   type Json,
   type ListedSetting,
@@ -29,6 +31,13 @@ import {
 } from "../../../../../../packages/view/src/fake";
 import type { Data } from "../../../../../../packages/view/src/index";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
+import {
+  computedStyleOf,
+  DESKTOP_DARK,
+  DESKTOP_LIGHT,
+  PHONE_DARK,
+  PHONE_LIGHT,
+} from "../../../../test-support/drawn-style";
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live";
 import { boardOf } from "../../../../test-support/settings-page";
 import { frame, openMenu } from "../../../../test-support/dom";
@@ -236,6 +245,44 @@ const pressSave = async (view: View) =>
 
 const answersOf = (seen: ReturnType<typeof onBoard>["seen"]) =>
   seen.acts.filter((one) => one.kind === "answer");
+
+const appearances = [DESKTOP_LIGHT, DESKTOP_DARK, PHONE_LIGHT, PHONE_DARK];
+
+test("settings proposals keep the board card's background and padding around all rows", async () => {
+  const { view } = onBoard(mossDaemon(), proposals);
+  const row = await soundRow(view);
+  const body = row.closest("[data-held-settings]")!;
+  const question = body.closest("[data-question]")!;
+  const card = question.closest("[data-kit-card]")!;
+  for (const env of appearances) {
+    const face = computedStyleOf(card, env);
+    const settings = computedStyleOf(body, env);
+    expect(face.get("padding")).toBe("14px");
+    expect(computedStyleOf(question, env).get("margin-inline")).toBeUndefined();
+    expect(settings.get("background-color")).toBeUndefined();
+    expect(settings.get("padding-block")).toBe("4px");
+  }
+});
+
+test("a setting in a longer question gets a padded box in the board card's colour", async () => {
+  const question = questionsOf(proposals)[0]!;
+  const { view } = onBoard(mossDaemon(), {
+    ...proposals,
+    wants: withQuestions(proposals.wants, [
+      question,
+      { ...question, question: "Keep the light on?", settings: null },
+    ]),
+  });
+  const body = (await soundRow(view)).closest("[data-held-settings]")!;
+  const card = body.closest("[data-kit-card]")!;
+  for (const env of appearances) {
+    const settings = computedStyleOf(body, env);
+    expect(settings.get("padding-inline")).toBe("14px");
+    expect(settings.get("background-color")).toBe(
+      computedStyleOf(card, env).get("background-color"),
+    );
+  }
+});
 
 test("a proposals card draws its settings question as live rows holding the proposed values, with no mark of where they come from, and what each is now struck through under its label, not the question's lines", async () => {
   const { view } = onBoard(mossDaemon(), proposals);

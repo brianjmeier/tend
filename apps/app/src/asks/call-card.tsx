@@ -1,3 +1,4 @@
+import { SaveCard } from "./save-review";
 import type { ReactNode } from "react";
 
 import { askerWords } from "../../../../packages/view/src/asks";
@@ -106,7 +107,7 @@ export function LookCard({ call: ask, onAct, opens }: CardProps<"look">) {
             tendies={NO_TENDY_REFS}
           />
         </p>
-        {ask.why === null ? null : (
+        {ask.why === null || shows.kind === "save" ? null : (
           <p
             data-look-why=""
             className="m-0 mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]"
@@ -121,12 +122,21 @@ export function LookCard({ call: ask, onAct, opens }: CardProps<"look">) {
         )}
         <FileLine shows={shows} />
         <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-line pt-2">
-          <Shows shows={shows} asker={who.name} onAct={onAct} />
-          <ClearPress
-            clear={ask.clear}
-            run={() => void onAct(ask.clear.act)}
-            disabled={false}
-          />
+          {shows.kind === "save" ? (
+            <SaveCard
+              key={ask.ask + "-" + ask.version}
+              request={{ ask: ask.ask, version: ask.version }}
+            />
+          ) : (
+            <>
+              <Shows shows={shows} asker={who.name} onAct={onAct} />
+              <ClearPress
+                clear={ask.clear}
+                run={() => void onAct(ask.clear.act)}
+                disabled={false}
+              />
+            </>
+          )}
           {opens ? (
             <button
               type="button"

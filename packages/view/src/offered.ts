@@ -50,6 +50,7 @@ export const OFFERS = {
   ],
   listen: ["overlay.listen", "overlay.heard", "settings.listHere"],
   senses: ["overlay.allow", "settings.writeHere"],
+  saveCode: ["code.review", "code.decide"],
   readDownloads: ["downloads.list", "downloads.again", "downloads.retry"],
   rememberJumps: ["palette.history", "palette.record"],
   readArchive: ["tendies.archived", "tendies.restore"],

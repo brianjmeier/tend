@@ -19,6 +19,7 @@
       { "id": "tickets.linear.token", "secret": "secret-made-up" }
     ]
   },
+  "settings.carry": { "toolkit": "greeting", "role": "builder" },
   "settings.withdraw": {},
   "secrets.ask": { "garden": "home", "ids": ["tickets.linear.token"] },
   "settings.listHere": {},
@@ -649,6 +650,9 @@
     "id": "say-screen-1",
     "files": []
   },
+  "code.draft": { "ask": "ask-draft", "version": 1, "tendy": "t-builder-1" },
+  "code.review": { "ask": "ask-draft", "version": 1 },
+  "code.decide": { "ask": "ask-draft", "version": 1, "approval": null },
   "code.yours": {
     "machine": "mac"
   },

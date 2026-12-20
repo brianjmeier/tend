@@ -1,4 +1,5 @@
 import { message, type MessageOf } from "./message";
+import { saveAsked, saveDecided, saveFrom } from "./saving";
 import type { ReadingAt } from "../../world/src/index";
 import {
   at,
@@ -961,6 +962,17 @@ export const PROCEDURES = {
       onlyReads: false,
     },
   ),
+  "settings.carry": withTool(
+    message({ toolkit: ToolkitId, role: text }),
+    answer,
+    caller,
+    unkept,
+    {
+      calls: ["settings.carry"],
+      onlyReads: false,
+      says: "Propose one toolkit assignment across all gardens. Call from Home with the toolkit ID and a role ID such as builder for all Builders. Use * only when the person asks for every role, including future roles. Existing assignments stay. The person sees one question and must Save before anything changes.",
+    },
+  ),
   "settings.withdraw": withTool(heldInput, answer, caller, unkept, {
     calls: ["settings.withdraw"],
     says: SETTINGS_WITHDRAW_SAYS,
@@ -1102,6 +1114,9 @@ export const PROCEDURES = {
   "overlay.listen": procedure(listening, answer, daemon, unkept),
   "overlay.heard": procedure(heardAfter, hearing, daemon, unkept),
   "overlay.screen": procedure(screenSaying, answer, theRoot, unkept),
+  "code.draft": procedure(saveFrom, answer, itsTendy, unkept),
+  "code.review": procedure(saveAsked, answer, daemon, unkept),
+  "code.decide": procedure(saveDecided, answer, daemon, unkept),
   "code.yours": procedure(yourFolderOn, yourFolder, itsMachine, unkept),
   "plugins.look": procedure(pluginAsking, answer, daemon, unkept),
   "plugins.press": procedure(pluginPressing, answer, daemon, unkept),

@@ -1,3 +1,5 @@
+import { readDraft, savingOn } from "./saving";
+import { storeOver } from "./runtime/stores";
 import {
   TEND_HAND,
   seenWords,
@@ -1017,7 +1019,7 @@ const composeIn = async (
         registry(),
         roster.roster().entries.map((entry) => ({
           entry,
-          kept: keptIn(settings.items(entry.id, ROLES_CARRY)),
+          kept: keptIn(settings.items(entry.id, ROLES_CARRY), registry()),
         })),
         line,
       ),
@@ -1072,7 +1074,7 @@ const composeIn = async (
   const registry = (): Registry => loaded.code.now();
   const held = holdingWithServers(
     registry,
-    (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)),
+    (entry) => keptIn(settings.items(entry.id, ROLES_CARRY), registry()),
     configuredServers,
   );
   const declared = declarationsOf(registry(), TEND_SETTINGS);
@@ -2226,7 +2228,20 @@ const composeIn = async (
           (id) => registry().toolkit(id) ?? [],
         ),
       ),
-    code: async () => ({ sdk, yours: await yoursHere() }),
+    code: async () => {
+      if (here.kind !== "linked") return { sdk, yours: await yoursHere() };
+      const handed = await handedAt(world.files, here.own);
+      return {
+        sdk,
+        ...(handed.kind === "handed" ? { copy: handed.at } : {}),
+        yours: handedYours(
+          handed,
+          code,
+          loaded.code.state(),
+          await pluginsIn(handedFolders(handed)),
+        ),
+      };
+    },
     comments: commenting,
     held: diagnostics.held,
     listened: () => schedule?.changed(),
@@ -3215,6 +3230,20 @@ const composeIn = async (
     changed: () => changes.touch(),
     report,
   });
+  const drafts = storeOver(writer, ["tools", "saving"]);
+  const saves = savingOn({
+    world,
+    folder: () => (here.kind === "dialing" ? (named()[0] ?? null) : null),
+    asks: () => [...asks.open(), ...farListings.asks()],
+    machine: (id) => getTendy(showing.roster(), id)?.machine ?? null,
+    served: pluginServed,
+    fetch: async (input, signal) =>
+      readOrThrown(await askedIn("code.draft", input, TEND_HAND, signal)),
+    close: async (input, words) => {
+      readOrThrown(await asked("asks.dismiss", { ask: input.ask }, PERSON));
+      await tell(input.tendy, words, null);
+    },
+  });
   const table: readonly Handler[] = [
     procedure("roles.list", "app", async () => registry().roles()),
     reading("roles.words", "app", async (input) => {
@@ -3504,6 +3533,21 @@ const composeIn = async (
       return answer;
     }),
     procedure("code.yours", "app", yoursHere),
+    procedure("code.draft", "runtime", async (input, as) =>
+      inTendsHand(as)
+        ? readDraft(drafts, asks.open(), input)
+        : refused("denied", "Only Tend reads a draft from a linked machine."),
+    ),
+    procedure("code.review", "app", async (input, _as, signal) =>
+      here.kind === "dialing"
+        ? saves.review(input, signal)
+        : refused("denied", "Review on the computer you sit at."),
+    ),
+    procedure("code.decide", "app", async (input, _as, signal) =>
+      here.kind === "dialing"
+        ? saves.decide(input, signal)
+        : refused("denied", "Save on the computer you sit at."),
+    ),
     procedure("plugins.look", "app", (input, _as, signal) =>
       plugins.look(input, signal),
     ),

@@ -197,6 +197,10 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["BOARD_CALL_REGIONS", 55],
   ["CALL_REGIONS", 55],
   ["macHelperOf", 62],
+  ["MAX_SAVE_BYTES", 63],
+  ["SAVE_REVIEW", 63],
+  ["saveKey", 63],
+  ["savePaths", 63],
 ];
 
 export const GONE: readonly (readonly [
@@ -242,7 +246,8 @@ export const SHAPES: readonly (readonly [
   ["Checker", 23, "fda1cf7240ac1847"],
   ["Chip", 27, "817ee38ce4fc71ba"],
   ["Cited", 23, "52d57a4c325b9374"],
-  ["CodeHere", 23, "217e05b456ad658c"],
+  ["CodeHere", 63, "0249bf8e44368a69"],
+  ["SaveEdit", 63, "a0d33576d8d4d2f6"],
   ["CommitId", 23, "e1fbca98fdbbb7a5"],
   ["ComponentId", 23, "b1307a81705e7929"],
   ["ComponentName", 23, "e8a35cc68e611269"],

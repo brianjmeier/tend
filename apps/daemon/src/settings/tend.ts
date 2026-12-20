@@ -544,13 +544,23 @@ const newPairRefusal = <P>(
   return added.flatMap((pair) => refusal(pair) ?? [])[0] ?? null;
 };
 
-const CARRIED: RolePairs<Carried> = {
+type Assignment = Carried | { readonly role: "*"; readonly toolkit: ToolkitId };
+const CARRIED: RolePairs<Assignment> = {
   id: ROLES_CARRY,
   words: PAIR_WORDS,
-  pairOf: rolePair("toolkit", (role, named) => {
-    const toolkit = ToolkitId.parse(named);
-    return toolkit.kind === "id" ? { role, toolkit: toolkit.id } : null;
-  }),
+  pairOf: (item) => {
+    if (
+      !isRecord(item) ||
+      typeof item.role !== "string" ||
+      typeof item.toolkit !== "string"
+    )
+      return null;
+    const toolkit = ToolkitId.parse(item.toolkit);
+    if (toolkit.kind !== "id") return null;
+    if (item.role === "*") return { role: "*", toolkit: toolkit.id };
+    const role = RoleId.parse(item.role);
+    return role.kind === "id" ? { role: role.id, toolkit: toolkit.id } : null;
+  },
 };
 
 const ROLES_CARRY_LIST: ListControl = {
@@ -586,7 +596,7 @@ export const ROLES_CARRY_SETTING: SettingDecl = {
   },
 };
 
-export const carriedIn = (value: SettingValue | null): readonly Carried[] =>
+export const carriedIn = (value: SettingValue | null): readonly Assignment[] =>
   pairsIn(CARRIED, valueOf(value));
 
 const carriedWritten = (
@@ -598,13 +608,38 @@ const carriedWritten = (
   const roles = registry
     .roles()
     .flatMap((info) => registry.role(info.id) ?? []);
-  return newPairRefusal(CARRIED, settings, garden, whole, (pair) =>
-    carriedRefusal(roles, registry.toolkits(), pair),
-  );
+  return newPairRefusal(CARRIED, settings, garden, whole, (pair) => {
+    if (pair.role !== "*")
+      return carriedRefusal(roles, registry.toolkits(), {
+        role: pair.role,
+        toolkit: pair.toolkit,
+      });
+    const toolkit = registry.toolkit(pair.toolkit);
+    return toolkit !== null && carriable(toolkit)
+      ? null
+      : "Choose a loaded toolkit that can be added to roles.";
+  });
 };
 
-export const keptIn = (items: readonly ListItem[]): readonly KeptCarry[] =>
-  keptPairs(CARRIED, items);
+// Store one assignment for every role. Resolve it against the current
+// registry so newly loaded roles and newly started Tendies inherit it too.
+export const keptIn = (
+  items: readonly ListItem[],
+  registry: Registry,
+): readonly KeptCarry[] =>
+  keptPairs(CARRIED, items).flatMap((pair): readonly KeptCarry[] => {
+    const { toolkit, at } = pair;
+    if (pair.role !== "*") return [{ role: pair.role, toolkit, at }];
+    const kit = registry.toolkit(toolkit);
+    if (!kit || !carriable(kit)) return [];
+    return registry
+      .roles()
+      .flatMap(({ id }) =>
+        registry.role(id)?.carries.includes(toolkit)
+          ? []
+          : [{ role: id, toolkit, at }],
+      );
+  });
 
 const rolesNamed = (registry: Registry): readonly CarryRole[] =>
   registry.roles().map((info) => ({ id: info.id, name: info.name }));
@@ -631,7 +666,10 @@ export const rolesCarriedOf = (
   carried: carriedWhy(
     registry,
     registry.roles().map((info) => info.id),
-    keptIn(listed.find((one) => one.setting.id === ROLES_CARRY)?.items ?? []),
+    keptIn(
+      listed.find((one) => one.setting.id === ROLES_CARRY)?.items ?? [],
+      registry,
+    ),
   ),
 });
 

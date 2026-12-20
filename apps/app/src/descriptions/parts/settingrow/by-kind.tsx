@@ -26,7 +26,8 @@ export const routesPicks = (listed: ListedSetting): boolean =>
   String(listed.setting.id) === "models.banned";
 
 export const standsApart = (listed: ListedSetting): boolean =>
-  listed.setting.control.kind === "fallbacks";
+  listed.setting.control.kind === "fallbacks" ||
+  listed.setting.control.kind === "carried";
 
 const DRAWN_APART: ReadonlySet<ListedSetting["setting"]["control"]["kind"]> =
   new Set(["programs", "fallbacks", "carried", "starts", "secret", "list"]);
