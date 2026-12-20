@@ -177,8 +177,10 @@ const planted = async (facts: Json, served = 300) => {
   serve(facts, served);
   const lead = g.wear("lead");
   expect(g.carry(idOf(lead), "fixer", "follow-ups").kind).toBe("done");
-  const startFixer = async (): Promise<TendyId> =>
-    startedBy(
+  let startedAt = 0;
+  const startFixer = async (): Promise<TendyId> => {
+    startedAt = g.clock.monotonic();
+    return startedBy(
       await lead.start({
         role: "fixer",
         parent: actsFor(lead.caller),
@@ -192,6 +194,7 @@ const planted = async (facts: Json, served = 300) => {
         tells: "nobody",
       }),
     )!;
+  };
   const fixer = await startFixer();
   expect(
     (
@@ -200,11 +203,10 @@ const planted = async (facts: Json, served = 300) => {
         .call("pr.take", { owner: "o", repo: "r", number: 1 })
     ).kind,
   ).toBe("done");
-  const since = { ms: 0 };
   const look = async (): Promise<void> => {
-    await g.advance(LOOK_MS - since.ms);
+    const elapsed = g.clock.monotonic() - startedAt;
+    await g.advance(LOOK_MS - (elapsed % LOOK_MS));
     await g.acted();
-    since.ms = 0;
   };
   const linear = (value: Json): void =>
     g.world.http.respond("POST", LINEAR, ok({ data: value }));
@@ -347,7 +349,6 @@ const planted = async (facts: Json, served = 300) => {
   };
   const shownBoard = async (): Promise<readonly Json[]> => {
     await g.advance(SHOWN_EVERY_MS);
-    since.ms += SHOWN_EVERY_MS;
     return board();
   };
   const builders = () =>
@@ -1706,7 +1707,6 @@ describe("one owner, the pull request", () => {
     files("GAR-50");
     replied();
     commented();
-    await look();
     await look();
     expect([
       quiet,
