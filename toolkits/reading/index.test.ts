@@ -28,7 +28,8 @@ const SEAM = defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    go: { says: "Assigns items through reading.", input: { key: "string", under: "string", items: { type: "schema", schema: {} }, then: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.call("reading.assign", input as unknown as Json) },
+    status: { says: "Checks the assignment.", input: { key: "string" }, onlyReads: true, calledBy: "anyone", call: (tend, input) => tend.call("reading.reader", { key: input.key }) },
+    go: { says: "Assigns items through reading.", input: { adopt: "string", once: "string", key: "string", under: "string", items: { type: "schema", schema: {} }, then: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.call("reading.assign", input as unknown as Json) },
     receive: {
       says: "Receives an answer.",
       input: THEN_INPUT,
@@ -73,7 +74,7 @@ const planted = (): Garden => {
   held.gate = null
   each.told = {}
   batches.length = 0
-  return garden({ toolkits: [reading, SEAM], roles: [role("reader", ["reading.waiting", "reading.answer"]), role("lead", ["seam.go"])] })
+  return garden({ toolkits: [reading, SEAM], roles: [role("reader", ["reading.waiting", "reading.answer"]), role("lead", ["seam.go", "seam.status"])] })
 }
 
 const idOf = (tend: Tend): TendyId => {
@@ -87,7 +88,7 @@ const why = (answered: Answer): string => (answered.kind === "refused" ? answere
 
 const item = (id: string, words = `Words of ${id}.`): Json => ({ id, words, asks: "Say whether it asks for work, as { verdict }.", about: { shelf: id } })
 
-const assigned = (lead: Tend, items: readonly Json[], under: "caller" | "garden" = "caller", key = "shelf"): Promise<Answer> => lead.call("seam.go", { key, under, items, then: "seam.receive" })
+const assigned = (lead: Tend, items: readonly Json[], under: "caller" | "garden" = "caller", key = "shelf"): Promise<Answer> => lead.call("seam.go", { adopt: "any", once: lead.world.ids.mint(), key, under, items, then: "seam.receive" })
 
 const readers = (g: Garden) => g.record().starts.filter((one) => String(one.role) === "reader")
 
@@ -101,6 +102,31 @@ const shownIds = (answer: Answer): readonly string[] => (doneOf(answer)["items"]
 
 
 describe("reading.assign gives items to one Reader under a key", () => {
+  test("a dedicated assignment leaves another Reader alone, reports its own status without mail and cannot restart", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const own = await lead.start({ role: "reader", parent: idOf(lead), name: null, brief: "Other work", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const give = () => lead.call("seam.go", { adopt: "none", once: "round", key: "draft", under: "caller", items: [item("a")], then: "seam.receive" })
+    const status = async () => doneOf(await lead.call("seam.status", { key: "draft" }))
+    const reader = readerOf(await give())
+    expect(reader).not.toBe(doneOf(own)["started"])
+    expect(await status()).toEqual({ reader, state: { kind: "reading" } } as never)
+    await g.leave(reader, { kind: "person" })
+    expect(await status()).toEqual({ reader: null, state: { kind: "idle" } } as never)
+    expect(doneOf(await give())["state"]).toMatchObject({ kind: "unstarted" })
+    expect([readers(g).length, g.record().mails.length]).toEqual([2, 0])
+  })
+
+  test("a separator in the key cannot move an assignment onto another key's Reader", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const give = async (key: string, once: string) => readerOf(await lead.call("seam.go", { adopt: "none", key, once, under: "caller", items: [item(key)], then: "seam.receive" }))
+    const first = await give("a@b", "c")
+    const second = await give("a", "b@c")
+    expect(shownIds(await nextOf(g.tendOf(first)))).toEqual(["a@b"])
+    expect(shownIds(await nextOf(g.tendOf(second)))).toEqual(["a"])
+  })
+
   test("the first assign starts one Reader under the caller, telling nobody, at the tip, briefed to read with reading.waiting, and answers it with what waits", async () => {
     const g = planted()
     const lead = g.wear("lead")
@@ -121,11 +147,11 @@ describe("reading.assign gives items to one Reader under a key", () => {
     const g = planted()
     const lead = g.wear("lead")
     const answers = [
-      await lead.call("seam.go", { key: " ", under: "caller", items: [item("a")], then: "seam.receive" }),
-      await lead.call("seam.go", { key: "shelf", under: "mine", items: [item("a")], then: "seam.receive" }),
-      await lead.call("seam.go", { key: "shelf", under: "caller", items: [{ id: "a", words: "", asks: "x", about: null }], then: "seam.receive" }),
-      await lead.call("seam.go", { key: "shelf", under: "caller", items: [item("a"), item("a")], then: "seam.receive" }),
-      await lead.call("seam.go", { key: "shelf", under: "caller", items: [item("a")], then: "nowhere" }),
+      await lead.call("seam.go", { adopt: "any", once: lead.world.ids.mint(), key: " ", under: "caller", items: [item("a")], then: "seam.receive" }),
+      await lead.call("seam.go", { adopt: "any", once: lead.world.ids.mint(), key: "shelf", under: "mine", items: [item("a")], then: "seam.receive" }),
+      await lead.call("seam.go", { adopt: "any", once: lead.world.ids.mint(), key: "shelf", under: "caller", items: [{ id: "a", words: "", asks: "x", about: null }], then: "seam.receive" }),
+      await lead.call("seam.go", { adopt: "any", once: lead.world.ids.mint(), key: "shelf", under: "caller", items: [item("a"), item("a")], then: "seam.receive" }),
+      await lead.call("seam.go", { adopt: "any", once: lead.world.ids.mint(), key: "shelf", under: "caller", items: [item("a")], then: "nowhere" }),
     ]
     expect([answers.map(kindOf), why(answers[3]!), why(answers[4]!), g.record().starts.length]).toEqual([["invalid", "invalid", "invalid", "invalid", "invalid"], ITEM_WORDS, thenWords("nowhere"), 0])
   })
@@ -202,6 +228,8 @@ describe("reading.assign gives items to one Reader under a key", () => {
     await nextOf(g.tendOf(reader))
     const entry = getTendy(g.roster.roster(), reader)!
     g.roster.put({ ...entry, state: { kind: "stoppedByDaemon" } as never })
+    expect(doneOf(await lead.call("seam.status", { key: "shelf" }))).toEqual({ reader, state: { kind: "failed", why: "its Reader was stopped", items: ["a"] } } as never)
+    expect(g.record().mails).toEqual([])
     expect(doneOf(await assigned(lead, [item("a"), item("b")]))).toEqual({ reader, waiting: 2, state: { kind: "failed", why: "its Reader was stopped", items: ["a"] } } as never)
   })
 

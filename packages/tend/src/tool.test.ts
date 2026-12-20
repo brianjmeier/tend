@@ -28,13 +28,13 @@ describe("defineTool checks one tool where it is declared", () => {
     expect([add.says, add.onlyReads, add.input, count.onlyReads]).toEqual(["Adds to a count.", false, { name: "string", by: { type: "number", optional: true }, mode: { type: "string", enum: ["one", "all"] } }, true])
   })
 
-  test("words that say nothing, an input outside the schema grammar, an onlyReads that is not true or false, a calledBy that is not anyone or toolkits and a call that is no function are each refused, naming the field", () => {
+  test("words that say nothing, an input outside the schema grammar, an onlyReads that is not true or false, a calledBy that is not a valid caller and a call that is no function are each refused, naming the field", () => {
     const good = { says: "Now.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("working", true) } as const
     expect(() => defineTool({ ...good, says: " " })).toThrow("a tool: says must say something")
     expect(() => defineTool({ ...good, input: { when: { type: "date" } } as never })).toThrow("a tool: input")
     expect(() => defineTool({ ...good, onlyReads: "yes" as never })).toThrow("a tool: onlyReads must be true or false")
-    expect(() => defineTool({ ...good, calledBy: "tendies" as never })).toThrow('a tool: calledBy must be "anyone" or "toolkits"')
-    expect(() => defineTool({ ...good, calledBy: undefined as never })).toThrow('a tool: calledBy must be "anyone" or "toolkits"')
+    expect(() => defineTool({ ...good, calledBy: "tendies" as never })).toThrow('a tool: calledBy must be "anyone", "toolkits", "any-toolkit" or "toolkit:<id>"')
+    expect(() => defineTool({ ...good, calledBy: undefined as never })).toThrow('a tool: calledBy must be "anyone", "toolkits", "any-toolkit" or "toolkit:<id>"')
     expect(() => defineTool({ ...good, call: "now" as never })).toThrow("a tool: call must be a function")
   })
 

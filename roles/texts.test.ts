@@ -3,6 +3,7 @@ import { resolve } from "node:path"
 
 import { loadRegistry, type Registry } from "../apps/daemon/src/registry/index"
 import { forInspection } from "../apps/daemon/src/registry/provided"
+import { RoleId } from "../packages/protocol/src/index"
 import { roleHeld } from "../packages/tend/src/holding"
 import { CallName } from "../packages/tend/src/ids"
 import { realWorld } from "../packages/world/src/real"
@@ -35,6 +36,12 @@ test("every call each shipped role picks is a tool in the shipped registry", asy
   const code = await registry()
   const unknown = code.roles().flatMap((info) => (code.role(info.id)?.tools ?? []).filter((call) => !shipped(code, String(call))).map((call) => `${info.id} picks ${call}`))
   expect([code.roles().length > 0, unknown]).toEqual([true, []])
+})
+
+test("the Reader has one pair of reading tools and no assigner's receiver", async () => {
+  const code = await registry()
+  const calls = roleHeld(code, RoleId.spelled("reader")).tools.map((one) => String(one.call))
+  expect(calls.filter((call) => call.startsWith("reading.") || call === "reviewers.checked").sort()).toEqual(["reading.answer", "reading.waiting"])
 })
 
 test("every role a person talks to holds every board tool, so anything the person can do on a board it can do too. Safety's reviewer holds none", async () => {

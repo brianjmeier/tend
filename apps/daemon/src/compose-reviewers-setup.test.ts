@@ -66,7 +66,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     expect(after).toEqual([
       ["automations", "on", true],
       ["repository", SHELF, true],
-      ["roles.carry", [{ role: "gardener", toolkit: "pr" }, { role: "gardener", toolkit: "github" }, { role: "reviewer", toolkit: "review-approval" }, { role: "reader", toolkit: "draft-checks" }, { role: "gardener", toolkit: "reviewers" }], true],
+      ["roles.carry", [{ role: "gardener", toolkit: "pr" }, { role: "gardener", toolkit: "github" }, { role: "reviewer", toolkit: "review-approval" }, { role: "gardener", toolkit: "reviewers" }], true],
       ["roles.board", [{ role: "gardener", component: "reviewers.desk" }, { role: "reviewer", component: "reviewers.review" }], true],
       ["reviewers.autoReview", false, false],
       ["reviewers.watch", true, true],

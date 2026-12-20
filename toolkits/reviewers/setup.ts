@@ -14,7 +14,6 @@ type Setting = { readonly id: string; readonly now: Json; readonly here: Json }
 
 export const REVIEW_CARRIES = [
   { role: "reviewer", toolkit: "review-approval", name: "Review approval" },
-  { role: "reader", toolkit: "draft-checks", name: "Draft findings" },
 ] as const
 
 const CARRIED = [

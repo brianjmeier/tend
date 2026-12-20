@@ -117,12 +117,12 @@ describe("the registry", () => {
     expect(shipped.toolkits().flatMap((toolkit) => (toolkit.redefines === null ? [] : [[String(toolkit.id), toolkit.redefines.host]]))).toEqual([["slack", "mcp.slack.com"]])
   })
 
-  test("the shipped folder holds Reviewers, Review approval and Draft findings, so a garden turns reviews on by name: approval's tools for the Reviewer, draft checks for the Reader", async () => {
+  test("the shipped folder holds Reviewers, Review approval and Reading, so a garden turns reviews on by name: approval's tools for the Reviewer, draft checks for the Reader", async () => {
     const root = resolve(import.meta.dir, "../../../..")
     const shipped = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [root], DERIVED_PROVIDED))
-    const named = ["reviewers", "review-approval", "draft-checks"].map((id) => shipped.toolkit(ToolkitId.spelled(id))?.name ?? null)
-    const calls = ["review-approval.hold", "review-approval.progress", "draft-checks.unread", "draft-checks.judge", "reviewers.setUp"].map((call) => shipped.tool(CallName.spelled(call)) !== null)
-    expect([named, calls]).toEqual([["Reviewers", "Review approval", "Draft findings"], [true, true, true, true, true]])
+    const named = ["reviewers", "review-approval", "reading"].map((id) => shipped.toolkit(ToolkitId.spelled(id))?.name ?? null)
+    const calls = ["review-approval.hold", "review-approval.progress", "reading.waiting", "reading.answer", "reviewers.setUp"].map((call) => shipped.tool(CallName.spelled(call)) !== null)
+    expect([named, calls]).toEqual([["Reviewers", "Review approval", "Reading"], [true, true, true, true, true]])
   })
 
   test("every shipped role wears the colours it wore when they came from its place among the roles, and a folder whose role ids sort before, between and after theirs changes none of them", async () => {
