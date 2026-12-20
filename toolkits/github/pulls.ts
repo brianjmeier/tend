@@ -39,6 +39,8 @@ import {
   methodsOf,
   MOST_PAGES,
   OLDER_DISMISSALS,
+  OLDER_COMMENTS,
+  comment,
   OLDER_THREADS,
   thread,
   OLDER_REVIEWS,
@@ -455,7 +457,7 @@ export const pull = async (
   github: Client,
   query: Query,
   number: number,
-  history: "all" | "open" | "review",
+  history: "all" | "open" | "review" | "bot receipt",
 ): Promise<Read<PrFacts | null>> => {
   const variables = { owner: query.owner, name: query.repo, number };
   const discussion = history !== "review";
@@ -508,6 +510,28 @@ export const pull = async (
       });
     reviewThreads = threads.value;
   }
+  let comments = raw.comments;
+  if (
+    history === "bot receipt" &&
+    (comments.pageInfo?.hasPreviousPage || comments.nodes.length >= 100)
+  ) {
+    const earlier = await pageBack(
+      github,
+      variables,
+      comments,
+      "comments",
+      OLDER_COMMENTS,
+      comment,
+      0,
+    );
+    if (earlier.kind === "fault") return earlier;
+    if (!isWhole(earlier.value))
+      return faulted({
+        kind: "decode",
+        why: "GitHub did not return enough comments to verify the last review request",
+      });
+    comments = earlier.value;
+  }
   const dismissals =
     raw.timelineItems === null
       ? null
@@ -534,6 +558,7 @@ export const pull = async (
     ...raw,
     reviews: reviews.value,
     reviewThreads,
+    comments,
     timelineItems: dismissals === null ? null : dismissals.value,
     commits,
   };
