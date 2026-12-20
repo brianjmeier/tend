@@ -212,7 +212,6 @@ const KEY_BYTES = 16
 
 const unguessable = (world: World): string => tokenOf(world.random, KEY_BYTES)
 
-const MADE_HERE = "tend-daemon-folder"
 
 const callIndexes = new WeakMap<readonly unknown[], ReadonlyMap<string, string>>()
 
