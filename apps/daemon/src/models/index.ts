@@ -2,17 +2,14 @@ import {
   filledSince,
   accountCardWords,
   at,
-  bannedPick,
   banScopeWords,
   closest,
-  CardId,
   CREDENTIAL_WORDS,
   decodeWith,
   flag,
   hand,
   idRefusalWords,
   isModelBanned,
-  isRecord,
   landing as landingCodec,
   limitKindWords,
   modelChoiceWords,
@@ -58,7 +55,7 @@ import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
 import { accountOf, endedBy, FIRST_GUESS_MS, freeAt, guessAfter, isFree, markOf, untilOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Evidence, type Free, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
-import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, type Serving, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
+import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, type Serving, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 import { decideOnPool, orderOnPool, poolAccountOf, poolCrossesFence, servingPoolsOf, type Pool, type PoolAccountLive, type PoolWalk } from "./pools"
 
 export * from "./ledger"

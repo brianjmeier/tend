@@ -1,7 +1,7 @@
 import { isRecord, kindRefusal, listOf, replacedWords, sameJson, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Critical, type OlderItems, type Refuses, type SecretDecl, type SettingDecl, type ShownOn } from "../../../../packages/tend/src/declare"
-import { toolkitOf, type ToolkitId } from "../../../../packages/tend/src/ids"
+import { type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Registry } from "../registry/index"

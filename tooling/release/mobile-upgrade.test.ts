@@ -91,7 +91,6 @@ describe("android checks both builds and the machine before its own emulator sta
   type Apk = { readonly name: string; readonly code: string; readonly version: string; readonly abis: string; readonly cert: string }
   const good: Apk = { name: "dev.tend.window", code: "2", version: "0.1.77", abis: "'arm64-v8a' 'x86_64'", cert: "a".repeat(64) }
   const next: Apk = { ...good, code: "3", version: "0.1.78" }
-  const sdk = () => join(root, "sdk")
   const apk = (file: string, made: Apk) => {
     const path = join(root, file)
     writeFileSync(path, [

@@ -1,5 +1,4 @@
 import { frame, openMenu } from "../../../test-support/dom"
-import { setScreenWidth } from "../../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"

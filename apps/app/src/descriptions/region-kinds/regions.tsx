@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useId, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useHolds } from "../canvas-holds"
 
 import { countOfCalls, countedCalls, type CardAbout, type COMPONENTS, type ComponentName, type Erased, type TendyId } from "../../../../../packages/protocol/src/index"
@@ -35,7 +35,6 @@ import { clearAllsOf } from "../../../../../packages/view/src/asks"
 import { RoleChip } from "../../kit/role-chip"
 import { LastHeard } from "../../kit/heard"
 import { cx, Icon } from "../../kit/icons"
-import { Loader } from "../../kit/loader"
 import { FOCUS_RING, pressClass, StateDot } from "../../kit/primitives"
 import { useSeats } from "../seats"
 import { useOffered, usePhoneApp } from "../../kit/offered"

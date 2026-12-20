@@ -4,7 +4,7 @@ import { askKeptOf, BODY_CHARS, QUOTE_CHARS, spotWords, CARD_NAME_CHARS, comment
 import { PERSON } from "./answer"
 import { ask as askCodec } from "./ask"
 import { decodeWith } from "./decode"
-import { CallId, PageId, RegionId, TendyId, ThreadId } from "./ids"
+import { CallId, PageId, RegionId, TendyId } from "./ids"
 import { PROCEDURES } from "./procedures"
 
 const WREN = TendyId.spelled("t-wren")

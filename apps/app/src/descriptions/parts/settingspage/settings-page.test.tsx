@@ -532,7 +532,7 @@ describe("appearance", () => {
 describe("Home's settings, as they are declared", () => {
   test("one row per setting, grouped under the words of who declares it, never an id, each saying chosen or default", async () => {
     const { client } = atHome([SAFETY, REPOSITORY, SOUND, PACE], ALWAYS)
-    const { view } = await openHome(client)
+    await openHome(client)
     const groups = [...document.querySelectorAll("[data-setting-group]")].map((group) => [group.getAttribute("aria-label"), [...group.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting"))])
     expect(groups).toEqual([
       ["Tend", ["gate.safety"]],
@@ -1678,7 +1678,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
       },
     })
     const asked = (): number => client.calls.filter((one) => one.name === "machines.links").length
-    const { view, clock } = await openOn(client)
+    const { clock } = await openOn(client)
     await waitFor(() => expect(document.querySelector('[data-linked-machine="devbox"]')?.textContent).toContain("connected"))
     await act(async () => clock.advance(LINKS_EVERY_MS))
     await waitFor(() => expect(asked()).toBe(2))
@@ -1733,7 +1733,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
         "mcpProxy.list": () => answered([]),
       },
     })
-    const { view } = await openOn(client)
+    await openOn(client)
     await waitFor(() => expect(row(SOUND.id)).not.toBeNull())
     const listed = (): readonly boolean[] => ["overlay.on", "overlay.keys"].map((id) => document.querySelector(`[data-setting="${id}"]`) !== null)
     await waitFor(() => expect(row(REPOSITORY.id)).not.toBeNull())
@@ -1835,7 +1835,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
 
 describe("the kit", () => {
   test("Look and keys ends with The kit, and pressing it asks for the kit page", async () => {
-    const { view, seen } = await drawnIn(dataOn("local", LOCAL), atHome([], ALWAYS).client, "signins", null, () => {})
+    const { seen } = await drawnIn(dataOn("local", LOCAL), atHome([], ALWAYS).client, "signins", null, () => {})
     await press(within(section("Look and keys")).getByRole("button", { name: /^The kit/ }))
     expect(seen.acts.filter((act) => act.kind === "open")).toEqual([{ kind: "open", subject: { kind: "kit" } }])
   })

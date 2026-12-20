@@ -1,5 +1,5 @@
 import { Renderer } from "@openuidev/react-lang"
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { memo, useCallback, useId, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { drawnProblems, pressedIn, problemsGrouped, problemWords, readDescription, type Piece, type Pressed, type Problem, type Writer } from "../../../../packages/kit/src/index"
 import { Fold } from "../kit/fold"

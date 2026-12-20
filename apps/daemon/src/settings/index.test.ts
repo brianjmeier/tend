@@ -540,7 +540,7 @@ describe("secrets", () => {
 
 describe("a write the state document does not take", () => {
   test("a choice and a secret answer unreachable with why, never a throw, and the choice is not read", async () => {
-    const { settings, writer, secrets } = await bench()
+    const { settings, writer } = await bench()
     await settings.write(HOME_SCOPE, ZONE, [], "local")
     await writer.close()
     const written = await settings.write(garden(OUTER), ZONE, [], "utc")

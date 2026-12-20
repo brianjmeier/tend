@@ -243,16 +243,16 @@ describe("locking and discarding", () => {
 describe("a board that shows components a toolkit declared", () => {
   const listed: Region = { id: "pulls", title: "Pulls", component: "bound-list", source: { name: "pr.pulls", params: {} } }
   const named = (component: string): ComponentId => component as ComponentId
-  const showing = (id: string, component: string, row: number): Region => ({ id, title: null, component: named(component) })
-  const LOADED: Catalogue = { sources: { ...CORE_SOURCES, "pr.pulls": { shape: "list", params: [] } }, components: declaring({ "pr.small": [listed], "pr.desk": [showing("inside", "pr.small", 1)] }) }
-  const board = lockedBoard({ id: "garden", regions: [showing("desk", "pr.desk", 1), showing("small", "pr.small", 2)] })
+  const showing = (id: string, component: string): Region => ({ id, title: null, component: named(component) })
+  const LOADED: Catalogue = { sources: { ...CORE_SOURCES, "pr.pulls": { shape: "list", params: [] } }, components: declaring({ "pr.small": [listed], "pr.desk": [showing("inside", "pr.small")] }) }
+  const board = lockedBoard({ id: "garden", regions: [showing("desk", "pr.desk"), showing("small", "pr.small")] })
   const refuse = (why: string): never => {
     throw new Error(why)
   }
 
   test("lists each component it shows once, the ones inside others too, as their toolkits declare them now", () => {
     expect(componentsShown(board, LOADED)).toEqual([
-      { id: named("pr.desk"), params: [], regions: [showing("inside", "pr.small", 1)], troubles: [] },
+      { id: named("pr.desk"), params: [], regions: [showing("inside", "pr.small")], troubles: [] },
       { id: named("pr.small"), params: [], regions: [listed], troubles: [] },
     ])
   })
@@ -264,7 +264,7 @@ describe("a board that shows components a toolkit declared", () => {
       { region: "small", why: "pr.small is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused." },
     ])
     expect(componentsShown(board, gone)).toEqual([
-      { id: named("pr.desk"), params: [], regions: [showing("inside", "pr.small", 1)], troubles: [{ region: "inside", why: "pr.small is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused." }] },
+      { id: named("pr.desk"), params: [], regions: [showing("inside", "pr.small")], troubles: [{ region: "inside", why: "pr.small is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused." }] },
     ])
   })
 
@@ -277,26 +277,26 @@ describe("a board that shows components a toolkit declared", () => {
 
   test("a region inside whose source is gone is listed with its component, so the component is drawn and only that region says so", () => {
     expect(componentsShown(board, { ...LOADED, sources: CORE_SOURCES })).toEqual([
-      { id: named("pr.desk"), params: [], regions: [showing("inside", "pr.small", 1)], troubles: [] },
+      { id: named("pr.desk"), params: [], regions: [showing("inside", "pr.small")], troubles: [] },
       { id: named("pr.small"), params: [], regions: [listed], troubles: [{ region: "pulls", why: "pr.pulls is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused." }] },
     ])
   })
 
   test("a component that has come to nest four deep since the board was kept is that region in trouble, naming the chain", () => {
-    const deep: Catalogue = { sources: CORE_SOURCES, components: declaring({ "a.one": [showing("r", "a.two", 1)], "a.two": [showing("r", "a.three", 1)], "a.three": [showing("r", "a.four", 1)], "a.four": [] }) }
-    expect(troublesOf(lockedBoard({ id: "g", regions: [showing("deep", "a.one", 1)] }), deep)).toEqual([
+    const deep: Catalogue = { sources: CORE_SOURCES, components: declaring({ "a.one": [showing("r", "a.two")], "a.two": [showing("r", "a.three")], "a.three": [showing("r", "a.four")], "a.four": [] }) }
+    expect(troublesOf(lockedBoard({ id: "g", regions: [showing("deep", "a.one")] }), deep)).toEqual([
       { region: "deep", why: "the component a.one nests 4 components deep: a.one shows a.two shows a.three shows a.four, and a component shows others at most 3 deep, counting itself." },
     ])
   })
 
   test("a board draws at most 96 regions: a proposal past it is refused, and a kept board past it has the region that passes it in trouble", () => {
     const big: Catalogue = { sources: CORE_SOURCES, components: declaring({ "a.big": Array.from({ length: 47 }, (_, index) => ({ ...widget, id: `w${index}` })) }) }
-    const two = lockedBoard({ id: "g", regions: [showing("one", "a.big", 1), showing("two", "a.big", 2)] })
-    expect(withProposal(two, { kind: "add", region: showing("three", "a.big", 3) }, { id: "p1", by: PERSON, at: AT }, big)).toEqual({
+    const two = lockedBoard({ id: "g", regions: [showing("one", "a.big"), showing("two", "a.big")] })
+    expect(withProposal(two, { kind: "add", region: showing("three", "a.big") }, { id: "p1", by: PERSON, at: AT }, big)).toEqual({
       kind: "refused",
       reasons: ["The proposal does not apply: A board draws at most 96 regions, counting those inside the components it shows, not 144. Remove one first."],
     })
-    expect(troublesOf(lockedBoard({ id: "g", regions: [...two.template.regions, showing("three", "a.big", 3)] }), big)).toEqual([
+    expect(troublesOf(lockedBoard({ id: "g", regions: [...two.template.regions, showing("three", "a.big")] }), big)).toEqual([
       { region: "three", why: "the board draws 144 regions by this one, counting those inside the components it shows, and a board draws at most 96." },
     ])
   })
@@ -307,15 +307,15 @@ describe("a board that shows components a toolkit declared", () => {
 
   test("is kept and read back as the names it shows, and an add of one is a proposal like any other", () => {
     expect(decodeGardenBoard(JSON.parse(JSON.stringify(board)), "board", refuse)).toEqual(board)
-    const added = boardOf(withProposal(GARDEN, { kind: "add", region: showing("more", "pr.small", 4) }, { id: "p1", by: PERSON, at: AT }, LOADED))
+    const added = boardOf(withProposal(GARDEN, { kind: "add", region: showing("more", "pr.small") }, { id: "p1", by: PERSON, at: AT }, LOADED))
     expect(decodeGardenBoard(JSON.parse(JSON.stringify(added)), "board", refuse)).toEqual(added)
-    expect(shownRegions(added).at(-1)).toEqual(showing("more", "pr.small", 4))
+    expect(shownRegions(added).at(-1)).toEqual(showing("more", "pr.small"))
   })
 
   test("a kept region that names no declared component, or one Tend draws given no source, does not read", () => {
-    expect(() => decodeGardenBoard({ template: { id: "g", regions: [{ ...showing("x", "pr.small", 1), component: "small" }] }, proposals: [] }, "board", refuse)).toThrow("board.template.regions[0].component")
+    expect(() => decodeGardenBoard({ template: { id: "g", regions: [{ ...showing("x", "pr.small"), component: "small" }] }, proposals: [] }, "board", refuse)).toThrow("board.template.regions[0].component")
     expect(() => decodeEdit({ kind: "add", region: { ...listed, source: undefined, component: "bound-list" } }, "edit", refuse)).toThrow()
-    expect(decodeEdit({ kind: "add", region: showing("x", "pr.small", 1) }, "edit", refuse)).toEqual({ kind: "add", region: showing("x", "pr.small", 1) })
+    expect(decodeEdit({ kind: "add", region: showing("x", "pr.small") }, "edit", refuse)).toEqual({ kind: "add", region: showing("x", "pr.small") })
   })
 
   test("a board kept in the shape main writes today reads unchanged, in no trouble", () => {
@@ -329,7 +329,6 @@ describe("a kept board whose toolkit changed the parameters under it", () => {
   const named = (component: string): ComponentId => component as ComponentId
 
   test("a board kept by a build before parameters, binding a toolkit's source with none and showing a component with none, reads unchanged, in no trouble, and reads that source with none", () => {
-    const row = (line: number) => ({ column: 1, row: line, columns: 12, rows: 1 })
     const before = {
       template: {
         id: "g",

@@ -65,6 +65,7 @@ export const checkout = (scenario: Scenario) => {
   const origin = join(root, "origin.git")
   const run = (args: readonly string[]): Ran => {
     const result = Bun.spawnSync(["git", ...args], { cwd, env: { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "file" } })
+    if (result.exitCode === null) throw new Error(`git ended without an exit code: ${result.signalCode}`)
     return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() }
   }
   const git = (...args: string[]) => {

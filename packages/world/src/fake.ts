@@ -21,7 +21,6 @@ import {
   type Http,
   type HttpAnswer,
   type HttpRequest,
-  type Ids,
   type Input,
   type Accepting,
   type Dialed,
@@ -120,7 +119,7 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
     return flow
   }
   const elsewhere = (): Flows => ({ incoming: { unread: 0, reading: "open" }, outgoing: { unread: 0, reading: "open" } })
-  const wireOf = (wire: Wire, { incoming: arriving, outgoing: leaving }: Flows): Wire => {
+  const wireOf = (wire: Wire, { incoming: arriving, outgoing: leaving }: Flows, unheard: () => void): Wire => {
     const reader = wire.incoming.getReader()
     const drop = (): void => {
       if (arriving.reading === "ended") return
@@ -157,7 +156,10 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
         stirred()
         throw error
       })
-      if (!sent) leaving.unread = Math.max(0, leaving.unread - bytes.length)
+      if (!sent) {
+        leaving.unread = Math.max(0, leaving.unread - bytes.length)
+        unheard()
+      }
       stirred()
       return sent
     }
@@ -224,7 +226,7 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
       count(`sockets.accept ${socket}`, async (): Promise<Accepting> => {
         const accepting = await sockets.accept(socket)
         if (accepting.kind !== "accepting") return accepting
-        const arrived = new TransformStream<Wire, Wire>({ transform: (wire, onward) => onward.enqueue(wireOf(wire, dialing.get(socket)?.shift() ?? elsewhere())) }, undefined, { highWaterMark: Infinity })
+        const arrived = new TransformStream<Wire, Wire>({ transform: (wire, onward) => onward.enqueue(wireOf(wire, dialing.get(socket)?.shift() ?? elsewhere(), () => {})) }, undefined, { highWaterMark: Infinity })
         return { kind: "accepting", wires: accepting.wires.pipeThrough(arrived), close: () => accepting.close() }
       }),
     dial: (socket) =>
@@ -232,8 +234,11 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
         const near: Flows = { incoming: flowOf(), outgoing: flowOf() }
         const far: Flows = { incoming: near.outgoing, outgoing: near.incoming }
         dialing.set(socket, [...(dialing.get(socket) ?? []), far])
-        const withdrawn = (): void => {
+        const unqueued = (): void => {
           dialing.set(socket, (dialing.get(socket) ?? []).filter((one) => one !== far))
+        }
+        const withdrawn = (): void => {
+          unqueued()
           flows.delete(near.incoming)
           flows.delete(near.outgoing)
         }
@@ -241,7 +246,7 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
           withdrawn()
           throw error
         })
-        if (dialed.kind === "dialed") return { kind: "dialed", wire: wireOf(dialed.wire, near) }
+        if (dialed.kind === "dialed") return { kind: "dialed", wire: wireOf(dialed.wire, near, unqueued) }
         withdrawn()
         return dialed
       }),

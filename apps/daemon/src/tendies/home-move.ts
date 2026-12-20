@@ -1,4 +1,4 @@
-import { plainShowing, closest, decodeWith, placeWordsOf, isRecord, list, struct, TendyId, text, union, whole, words, type Answer, type Json, type MoveChoice, type Showing } from "../../../../packages/protocol/src/index"
+import { plainShowing, closest, decodeWith, placeWordsOf, isRecord, list, struct, TendyId, text, union, words, type Answer, type Json, type MoveChoice, type Showing } from "../../../../packages/protocol/src/index"
 import { doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { sleep, type Clock, type Files, type Ids, type MachineId } from "../../../../packages/world/src/index"
 import type { Asks } from "../asks/index"

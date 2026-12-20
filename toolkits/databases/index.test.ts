@@ -470,7 +470,7 @@ describe("database lease isolation", () => {
   })
 
   test("the same project prefix can never authorize a second Tendy to acquire the first stack", async () => {
-    const { g, tend, tendy } = await withBuilder(PROJECT)
+    const { g, tendy } = await withBuilder(PROJECT)
     const same = `t-01234567-89ab-4abc-8def-001122334455`
     const sibling = `t-01234567-89ab-4abc-8def-001122334456`
     expect(actualProject(same)).toBe(actualProject(sibling))
@@ -2283,7 +2283,7 @@ describe("the seed", () => {
   })
 
   test("a short status on resume never removes or reseeds a retained stack, even across restart", async () => {
-    const { g, tend, tendy } = await readyWith(RECIPE, "auth")
+    const { g, tend } = await readyWith(RECIPE, "auth")
     g.choose("databases.idleLimit", 3 * IDLE_LOOK_MS)
     g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
     await look(g, 4 * IDLE_LOOK_MS)

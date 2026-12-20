@@ -1,4 +1,4 @@
-import { defineToolkit, doneAll, json, list, nowAt, refused, refusesNothing, struct, text, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type ListItem, type Ruling, type Settle, type Tend } from "tend"
+import { defineToolkit, doneAll, json, list, nowAt, refused, refusesNothing, text, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type ListItem, type Ruling, type Settle, type Tend } from "tend"
 
 import { alwaysAnswer, noDecisionWords, PERSON_ONLY } from "./always"
 import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential"

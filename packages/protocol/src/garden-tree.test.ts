@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { holds, moveBook, treeOf, type Tree } from "./garden-tree"
+import { holds, moveBook, treeOf } from "./garden-tree"
 import { decodeWith } from "./decode"
 import { decodeGardenBoard } from "./garden-board"
 
@@ -26,8 +26,6 @@ describe("a garden's board on the wire", () => {
 })
 
 describe("who may place a Tendy where", () => {
-  const parents: Record<string, string> = { child: "lead", grandchild: "child", reviewer: "lead" }
-  const holders: Record<string, string> = { lead: "builder", child: "builder", grandchild: "builder", reviewer: "reviewer" }
   const builder = { role: "builder" }
   const reviewer = { role: "reviewer" }
   const planted = [

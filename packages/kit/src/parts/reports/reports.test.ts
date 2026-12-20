@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { said, saidShipped } from "../../said"
+import {  saidShipped } from "../../said"
 import { inStack } from "../../test-support/stack"
 
 test("Reports are drawn under the title they are given, and a title is required", () => {

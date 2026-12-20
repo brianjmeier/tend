@@ -392,7 +392,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
 
   const rounds = (): readonly Json[] => received.map((one) => (one.input as { readonly round: number }).round)
 
-  const secondRound = async (g: Garden, lead: Tend, builder: Tend, branch: string): Promise<string> => {
+  const secondRound = async (g: Garden, lead: Tend, builder: Tend): Promise<string> => {
     doneOf(await assigned(g, lead, "kettle", { kind: "findings", findings: [{ path: "kettle.ts", line: 3, body: "The pitch is off." }] }, { kind: "tool", tool: "seam.receive" }))
     return g.commitIn(idOf(builder))
   }
@@ -403,7 +403,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
     const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, { kind: "tool", tool: "seam.receive" }))
     const { branch, head } = working(g, builder)
     doneOf(await builder.call("build.handIn", { branch, head, summary: "Sing." }))
-    const next = await secondRound(g, lead, builder, branch)
+    const next = await secondRound(g, lead, builder)
     g.breakOnce("leaveResult", 0)
     const unreleased = await builder.call("build.handIn", { branch, head: next, summary: "Sing in tune." })
     const meanwhile = [kindOf(unreleased), doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result, owingOf(g, builder)]
@@ -424,7 +424,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
     const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, { kind: "tool", tool: "seam.receive" }))
     const { branch, head } = working(g, builder)
     doneOf(await builder.call("build.handIn", { branch, head, summary: "Sing." }))
-    const next = await secondRound(g, lead, builder, branch)
+    const next = await secondRound(g, lead, builder)
     g.breakOnce({ keep: "build" }, 1)
     const lost = await builder.call("build.handIn", { branch, head: next, summary: "Sing in tune." })
     const meanwhile = [kindOf(lost), doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result, owingOf(g, builder)]

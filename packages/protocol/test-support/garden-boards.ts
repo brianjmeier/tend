@@ -1,5 +1,4 @@
 import { own, shippedBoard } from "../src/garden-starter-boards"
-import { lockedBoard, type GardenBoard } from "../src/garden-board"
 import { editTemplate, type Catalogue, type ComponentCatalogue, type Edited, type Parsed, type Region, type SourceCatalogue, type Template } from "../src/garden-template"
 
 export const SOURCES: SourceCatalogue = {

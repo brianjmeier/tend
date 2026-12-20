@@ -1,3 +1,4 @@
+/* eslint-disable no-unused-vars */
 const LANDED = {
   "BOARD-16": false,
   "SET-06": false,

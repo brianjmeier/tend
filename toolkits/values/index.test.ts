@@ -7,7 +7,7 @@ import { RegionId, startedBy } from "../../packages/protocol/src/index"
 
 import values, { LABEL_AT_MOST, NAME_AT_MOST, OPTION_AT_MOST, OPTIONS_AT_MOST, VALUES_AT_MOST, WORDS_AT_MOST } from "./index"
 
-const drawing = (id: string, row: number) => ({ id, title: null, component: "drawn", source: { name: "garden.drawing", params: { drawing: id } } })
+const drawing = (id: string) => ({ id, title: null, component: "drawn", source: { name: "garden.drawing", params: { drawing: id } } })
 
 const deck = defineToolkit({
   id: "deck",
@@ -21,7 +21,7 @@ const deck = defineToolkit({
   base: false,
   supervises: null,
   skills: [],
-  components: { values: [{ id: "canvas", title: null, component: "canvas", source: { name: "garden.canvas", params: {} } }, drawing("holds", 2), drawing("notes", 3)] },
+  components: { values: [{ id: "canvas", title: null, component: "canvas", source: { name: "garden.canvas", params: {} } }, drawing("holds"), drawing("notes")] },
   results: [],
   ended: async () => {},
 })
@@ -40,8 +40,6 @@ const tendyOf = (tend: Tend): TendyId => {
 }
 
 const HOLD = { name: "merge-hold", label: "Hold merges", control: "toggle", options: [], setting: "on", setBy: "person", region: "holds" }
-
-const settingOf = (answer: Answer): Json => (answer.kind === "done" ? (answer.done["setting"] ?? null) : whyOf(answer))
 
 const listedOf = (answer: Answer): readonly Json[] => (answer.kind === "done" && Array.isArray(answer.done["values"]) ? answer.done["values"] : [])
 
@@ -387,7 +385,7 @@ describe("a garden above hosted on another machine", () => {
 
   test("no value of the name there or here is an answer, with the closest names of both", async () => {
     const g = planted()
-    const { lead, name } = leadOnDevbox(g)
+    const { lead } = leadOnDevbox(g)
     const fixer = await below(g, lead)
     await lead.call("values.make", HOLD)
     await fixer.call("values.make", { ...HOLD, name: "note", label: "A note", control: "words", setting: "" })

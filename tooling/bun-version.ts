@@ -1,4 +1,4 @@
-export const MINIMUM_BUN_VERSION = "1.4.4"
+export const MINIMUM_BUN_VERSION = "1.5.0"
 
 const releaseOf = (version: string): string => version.split(/[-+]/)[0]!
 

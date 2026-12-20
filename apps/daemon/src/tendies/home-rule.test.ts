@@ -396,14 +396,6 @@ const keptOlder = (world: World, home: string, write: World["accepted"][number])
 
 const everyWrite = (world: World, home: string, machine: Machine): boolean => world.accepted.every((one) => one.home !== home || world.content[machine]?.includes(one.write) === true || (one.epoch < epochOf(world, home, machine) && keptOlder(world, home, one)))
 
-const backed = (world: World, home: string): boolean => {
-  const top = MACHINES.reduce((was, machine) => highest(was, world.here[machine][home]?.seen ?? FIRST), FIRST)
-  return holders(world, home).some((machine) => {
-    const here = world.here[machine][home]!
-    return here.kind === "holds" && (!above(top, here.at) || ((here.mark.kind === "moving" || here.mark.kind === "chooses") && sameStamp(markAt(here, here.mark.generation), top)))
-  })
-}
-
 const atRest = (world: World): boolean => FARS.every((far) => world.link[far]) && world.queue.length === 0
 
 const choosing = (world: World): Machine | null => world.machines.find((machine) => { const here = heldAt(world, machine); return here?.kind === "holds" && here.mark.kind === "chooses" }) ?? null

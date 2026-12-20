@@ -372,7 +372,6 @@ describe("the registry", () => {
   })
 
   test("a component may show components other toolkits declare, the same small one from two places, and is refused when it shows one nothing declares", async () => {
-    const at = (column: number) => ({ column, row: 1, columns: 6, rows: 1 })
     const shows = (component: string, column: number): Region => ({ id: `shows-${column}`, title: null, component: ComponentId.spelled(component) })
     const kits = (garden: readonly Region[]) => ({
       "/code/toolkits/board.ts": { default: boardKit({ garden, small: [{ id: "asks", title: null, component: "needs-you", source: own("garden.asks") }], wide: [shows("board.small", 7)] }) },
@@ -406,14 +405,12 @@ describe("the registry", () => {
   })
 
   test("reads every region a component shows: one whose second region shows itself is refused", async () => {
-    const at = (column: number) => ({ column, row: 1, columns: 6, rows: 1 })
     const desk: readonly Region[] = [{ id: "fine", title: null, component: ComponentId.spelled("board.small") }, { id: "loop", title: null, component: ComponentId.spelled("board.desk") }]
     const { files, load } = await planted({ "/code/toolkits/board.ts": { default: boardKit({ garden: [], small: [], desk }) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
     expect(await loadRegistry(files, load, ["/code"], [])).toEqual({ kind: "refused", why: `${BOARD_FILE}: the component board.desk shows itself: board.desk shows board.desk` })
   })
 
   test("refuses a component that draws more than 48 regions, counting those inside the components it shows, and loads one that draws 48", async () => {
-    const cell = (column: number) => ({ column, row: 1, columns: 1, rows: 1 })
     const asks = (count: number, from: number): readonly Region[] => Array.from({ length: count }, (_, index) => ({ id: `asks-${from + index}`, title: null, component: "needs-you", source: own("garden.asks") }))
     const sevens: readonly Region[] = Array.from({ length: 6 }, (_, index) => ({ id: `seven-${index}`, title: null, component: ComponentId.spelled("board.seven") }))
     const loading = async (extra: number) => {
@@ -425,7 +422,6 @@ describe("the registry", () => {
   })
 
   test("a component and a source take parameters: what a region does not give, a parameter a component does not declare, and a role starting from a component that takes some are refused at load, naming the file, the component and the region", async () => {
-    const at = (column: number) => ({ column, row: 1, columns: 6, rows: 1 })
     const listed = (kind: string): Region => ({ id: "list", title: null, component: "bound-list", source: { name: "notes.kept", params: { kind } } })
     const shows = (id: string, column: number, params: Readonly<Record<string, string>> | null): Region => {
       const placed = { id, title: null, component: ComponentId.spelled("notes.kind") }

@@ -98,8 +98,6 @@ const open = (client: ReturnType<typeof daemon>["client"]) => openAt(client, "si
 
 const press = (element: Element): Promise<void> => act(async () => void fireEvent.click(element))
 
-const shownIds = (): readonly string[] => [...document.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting") ?? "")
-
 const inSection = (name: string): readonly string[] => [...document.querySelectorAll(`[data-settings-section="${name}"] [data-setting]`)].map((one) => one.getAttribute("data-setting") ?? "")
 
 const choose = async (id: string, words: string): Promise<void> => {

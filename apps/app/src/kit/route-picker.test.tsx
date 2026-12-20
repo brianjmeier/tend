@@ -2,7 +2,7 @@ import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
-import { useRef, useState, type ReactNode } from "react"
+import {  useState, type ReactNode } from "react"
 
 import { PROGRAMS_OWN_CHOICE, Effort, LadderName, ModelId, ProgramName, TendyId, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickedCredential, type PickEntry, type RecentModel, type LadderStep } from "../../../../packages/protocol/src/index"
 import { boxHeightPx, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT, visibleTextIn } from "../../test-support/drawn-style"

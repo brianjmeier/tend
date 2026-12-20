@@ -9,8 +9,6 @@ import { listed as listedValue, reading, readingOf, readsOf, type Reading } from
 
 const named = (component: string): ComponentId => component as ComponentId
 
-const at = (column: number, row: number) => ({ column, row, columns: 6, rows: 1 })
-
 const listed: Region = { id: "list", title: null, component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }
 
 const showing = (id: string, component: string, column: number, row: number, params: Record<string, string>): Region => ({ id, title: null, component: named(component), params }) as Region

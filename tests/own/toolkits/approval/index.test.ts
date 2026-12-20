@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, ListenerId, queued, refused, ToolkitId, type Answer, type GatedCall, type Json, type RoleId, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
+import { defineRole, defineToolkit, done, ListenerId, queued, refused, type Answer, type GatedCall, type Json, type RoleId, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type MakePressingBench } from "tend/testing"
 
 import { pressesOf, undrawnIn } from "../../../../packages/protocol/src/index"

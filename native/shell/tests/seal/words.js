@@ -1,3 +1,5 @@
+/* eslint-disable no-unused-vars */
+/* global KEY, NET, tendFraming */
 const SAME_ORIGIN = "allow-same-origin"
 const WORDS_LOAD_MS = 5_000
 const WORDS_SETTLE_MS = 1_500
