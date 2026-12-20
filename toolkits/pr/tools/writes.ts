@@ -96,7 +96,7 @@ export const writeTools = {
     says: "Receives a Builder's hand-in, inside its call to build.handIn: checks head is the branch's tip on GitHub, and answers the open pull request from the branch, or opens a draft into the default branch, titled by the summary's first line, which the Builder holds. A worktree whose remote is not on GitHub opens none, and its number and url are null.",
     input: { branch: "string", head: "string", summary: "string" },
     onlyReads: false,
-    calledBy: "anyone",
+    calledBy: "toolkit:build",
     call: async (tend, input) =>
       answered(
         await handedIn(tend, {

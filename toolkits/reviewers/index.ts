@@ -3787,7 +3787,7 @@ export default defineToolkit({
       says: checklist.PROGRESS,
       input: checklist.INPUT,
       onlyReads: false,
-      calledBy: "anyone",
+      calledBy: "toolkit:review-approval",
       call: recordProgress,
     },
     reviewed: {
@@ -3799,14 +3799,14 @@ export default defineToolkit({
         review: { type: "schema", schema: { type: "object" } },
       },
       onlyReads: false,
-      calledBy: "anyone",
+      calledBy: "toolkit:review",
       call: reviewedOf,
     },
     finishCheck: {
       says: "The assigned reviewer's listener checks whether the draft is ready to post.",
       input: {},
       onlyReads: false,
-      calledBy: "anyone",
+      calledBy: "toolkit:review-approval",
       call: finishCheck,
     },
     hold: {
@@ -3825,7 +3825,7 @@ export default defineToolkit({
         },
       },
       onlyReads: false,
-      calledBy: "anyone",
+      calledBy: "toolkit:review-approval",
       call: holdOf,
     },
     checked: {
