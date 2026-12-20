@@ -88,8 +88,6 @@ const heldIn = async (tend: Tend, garden: string): Promise<readonly Kept[]> => {
   return held === null ? [] : readHeld(garden, held)
 }
 
-const valueIn = async (tend: Tend, garden: string, name: string): Promise<Kept | null> => (await heldIn(tend, garden)).find((one) => one.name === name) ?? null
-
 type Changed<T> = { readonly values: readonly Kept[]; readonly outcome: T }
 
 const change = async <T>(tend: Tend, garden: string, step: (values: readonly Kept[]) => Changed<T>): Promise<T | null> => {

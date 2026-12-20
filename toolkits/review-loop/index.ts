@@ -839,7 +839,7 @@ const observed = (head: TendyId, tickets: ReadonlyMap<string, Ticket>, waits: Re
   return { standing, closed: closed === undefined || closed.how === null ? null : { on: closed.on, how: closed.how } }
 }
 
-const resumed = async (tend: Tend, head: TendyId, tickets: ReadonlyMap<string, Ticket>, waiting: Waiting, free: boolean): Promise<Answer> => {
+const resumed = async (tend: Tend, head: TendyId, waiting: Waiting, free: boolean): Promise<Answer> => {
   const at = waitKeyOf(head, waiting.key)
   const now = await waitChanged(tend, at, (was) => ({ ...was, ask: "none" }), waiting)
   if (now === "unkept") return KEPT_NOTHING
@@ -856,7 +856,7 @@ const waitedOut = async (tend: Tend, head: TendyId, tickets: ReadonlyMap<string,
   if (waiting.ask === "open" && answered(tend, waitClosedKey(key))) return (await waitChanged(tend, at, (now) => ({ ...now, ask: "answered" }), waiting)) === "unkept" ? KEPT_NOTHING : LOOKED
   const { standing, closed } = observed(head, tickets, waits, waiting.waitsOn, tend.world.clock.now())
   if (closed !== null && waiting.ask !== "none") return LOOKED
-  if (waiting.ask === "open") return resumed(tend, head, tickets, waiting, standing.kind === "free")
+  if (waiting.ask === "open") return resumed(tend, head, waiting, standing.kind === "free")
   if (closed !== null) {
     const up = await raised(tend, waitClosedTrouble(key, closed.on, closed.how, tend.world.clock.now()))
     if (up.kind === "refused") return up
