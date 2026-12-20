@@ -1,1 +1,1 @@
-export { memoryNotes, type MemoryNotes } from "../scenes/notes"
+export { memoryNotes, type MemoryNotes } from "../scenes/notes";

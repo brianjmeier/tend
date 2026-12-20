@@ -1,53 +1,112 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Your own toolkit &#183; Tend docs</title>
-<link rel="icon" href="../tendy/icon.png" type="image/png">
-<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
-<link rel="stylesheet" href="docs.css">
-<script src="../theme-toggle.js"></script>
-</head>
-<body data-page="own-toolkit">
-<header class="site-head"><div class="wrap">
-  <a class="brand" href="index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span><span class="section">Docs</span></a>
-  <nav class="site-nav" aria-label="Site">
-    <a href="../index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span></a>
-    <a href="https://github.com/brianjmeier/tend">GitHub</a>
-  </nav>
-</div></header>
-<div class="docs">
-<nav class="sidebar" aria-label="Pages"></nav>
-<main class="page">
-<h1>Your own toolkit</h1>
-<p class="lede">A <span class="kw">toolkit</span> is a named set of tools, with the listeners and board parts that go with them. Write your own, and a role in your gardens can carry it.</p>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Your own toolkit &#183; Tend docs</title>
+    <link rel="icon" href="../tendy/icon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="../tendy/touch-icon.png" />
+    <link rel="stylesheet" href="docs.css" />
+    <script src="../theme-toggle.js"></script>
+  </head>
+  <body data-page="own-toolkit">
+    <header class="site-head">
+      <div class="wrap">
+        <a class="brand" href="index.html"
+          ><span class="wordmark"
+            ><span class="sr-only">Tend</span
+            ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
+          ><span class="section">Docs</span></a
+        >
+        <nav class="site-nav" aria-label="Site">
+          <a href="../index.html"
+            ><span class="wordmark"
+              ><span class="sr-only">Tend</span
+              ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
+            ></a
+          >
+          <a href="https://github.com/brianjmeier/tend">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="docs">
+      <nav class="sidebar" aria-label="Pages"></nav>
+      <main class="page">
+        <h1>Your own toolkit</h1>
+        <p class="lede">
+          A <span class="kw">toolkit</span> is a named set of tools, with the
+          listeners and board parts that go with them. Write your own, and a
+          role in your gardens can carry it.
+        </p>
 
-<h2 id="why">Why code, not prose</h2>
-<p>Code decides what code can decide. Only what needs reading and judgement stays words.</p>
-<div class="wide">
-<table>
-  <thead><tr><th>When you want</th><th>Write</th></tr></thead>
-  <tbody>
-    <tr><td>Something done the same way each time</td><td>A tool</td></tr>
-    <tr><td>Something that must happen when a thing changes</td><td>A listener</td></tr>
-    <tr><td>A rule no agent may talk its way past</td><td>A supervisor</td></tr>
-    <tr><td>Something only you may do</td><td>A tool that refuses every other caller</td></tr>
-    <tr><td>Rows a board shows</td><td>A source, and a component that shows it</td></tr>
-    <tr><td>Judgement</td><td>Words in a skill of a role</td></tr>
-  </tbody>
-</table>
-</div>
+        <h2 id="why">Why code, not prose</h2>
+        <p>
+          Code decides what code can decide. Only what needs reading and
+          judgement stays words.
+        </p>
+        <div class="wide">
+          <table>
+            <thead>
+              <tr>
+                <th>When you want</th>
+                <th>Write</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Something done the same way each time</td>
+                <td>A tool</td>
+              </tr>
+              <tr>
+                <td>Something that must happen when a thing changes</td>
+                <td>A listener</td>
+              </tr>
+              <tr>
+                <td>A rule no agent may talk its way past</td>
+                <td>A supervisor</td>
+              </tr>
+              <tr>
+                <td>Something only you may do</td>
+                <td>A tool that refuses every other caller</td>
+              </tr>
+              <tr>
+                <td>Rows a board shows</td>
+                <td>A source, and a component that shows it</td>
+              </tr>
+              <tr>
+                <td>Judgement</td>
+                <td>Words in a skill of a role</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
-<h2 id="folder">Your folder</h2>
-<p>Tend loads your own toolkits and roles from one folder you name. It holds a <code>toolkits</code> folder and a <code>roles</code> folder. Name it in Settings, under Machines, This machine, <b>Your folder of toolkits/ and roles/</b>.</p>
-<p>Every example below lives in <code>tests/own</code>, laid out as your folder would be. Tend's own tests load it through the real loader. Tend never loads <code>tests/own</code> itself: copy what you want.</p>
+        <h2 id="folder">Your folder</h2>
+        <p>
+          Tend loads your own toolkits and roles from one folder you name. It
+          holds a <code>toolkits</code> folder and a <code>roles</code> folder.
+          Name it in Settings, under Machines, This machine,
+          <b>Your folder of toolkits/ and roles/</b>.
+        </p>
+        <p>
+          Every example below lives in <code>tests/own</code>, laid out as your
+          folder would be. Tend's own tests load it through the real loader.
+          Tend never loads <code>tests/own</code> itself: copy what you want.
+        </p>
 
-<p>A direct copy is yours to maintain. For a toolkit packaged with <code>plugin.json</code>, <a href="plugins.html#install">install it as a plugin</a> to track its source and review updates later.</p>
+        <p>
+          A direct copy is yours to maintain. For a toolkit packaged with
+          <code>plugin.json</code>,
+          <a href="plugins.html#install">install it as a plugin</a> to track its
+          source and review updates later.
+        </p>
 
-<h2 id="greeting">Step 1: Greeting, the smallest toolkit</h2>
-<p>An agent asked in prose to greet someone words it a little differently each time. A tool says the greeting once.</p>
-<pre><code>import { BOARD_CALL_REGIONS, defineToolkit, done, own } from "tend"
+        <h2 id="greeting">Step 1: Greeting, the smallest toolkit</h2>
+        <p>
+          An agent asked in prose to greet someone words it a little differently
+          each time. A tool says the greeting once.
+        </p>
+        <pre><code>import { BOARD_CALL_REGIONS, defineToolkit, done, own } from "tend"
 
 import { greetingFor } from "./words"
 
@@ -84,18 +143,51 @@ export default defineToolkit({
   results: [],
   ended: async () =&gt; {},
 })</code></pre>
-<p>Every field is written, even when it is empty. <code>says</code> is what the Tendy reads about the tool. <code>calledBy</code> is <code>"anyone"</code> for a tool a Tendy calls, or <code>"toolkits"</code> for one only your toolkit's own code calls. <code>done</code> is its answer.</p>
-<p>A role picks the tool. The Greeter role picks <code>greeting.greet</code> and <code>messages.mail</code>, with a skill that says when to use each, and starts from the board <code>greeting.desk</code>.</p>
-<ol class="steps">
-  <li><p>Copy <code>tests/own/toolkits/greeting</code> into the <code>toolkits</code> folder of your folder, and <code>tests/own/roles/greeter.ts</code> into its <code>roles</code> folder.</p></li>
-  <li><p>Point Tend at your folder.</p></li>
-  <li><p>Start a Tendy with the role greeter. Its board shows "Needs you", the conversation and "Held here".</p></li>
-  <li><p>To give another role that board, choose <code>greeting.desk</code> for it in the garden's settings, under <b>The board each role starts from here</b>.</p></li>
-</ol>
+        <p>
+          Every field is written, even when it is empty. <code>says</code> is
+          what the Tendy reads about the tool. <code>calledBy</code> is
+          <code>"anyone"</code> for a tool a Tendy calls, or
+          <code>"toolkits"</code> for one only your toolkit's own code calls.
+          <code>done</code> is its answer.
+        </p>
+        <p>
+          A role picks the tool. The Greeter role picks
+          <code>greeting.greet</code> and <code>messages.mail</code>, with a
+          skill that says when to use each, and starts from the board
+          <code>greeting.desk</code>.
+        </p>
+        <ol class="steps">
+          <li>
+            <p>
+              Copy <code>tests/own/toolkits/greeting</code> into the
+              <code>toolkits</code> folder of your folder, and
+              <code>tests/own/roles/greeter.ts</code> into its
+              <code>roles</code> folder.
+            </p>
+          </li>
+          <li><p>Point Tend at your folder.</p></li>
+          <li>
+            <p>
+              Start a Tendy with the role greeter. Its board shows "Needs you",
+              the conversation and "Held here".
+            </p>
+          </li>
+          <li>
+            <p>
+              To give another role that board, choose
+              <code>greeting.desk</code> for it in the garden's settings, under
+              <b>The board each role starts from here</b>.
+            </p>
+          </li>
+        </ol>
 
-<h2 id="notes">Step 2: Notes, a source and a component</h2>
-<p>Two lists on one board that differ by one word. A <span class="kw">source</span> reads rows; a <span class="kw">component</span> shows them. Both take a parameter.</p>
-<pre><code>publishes: {
+        <h2 id="notes">Step 2: Notes, a source and a component</h2>
+        <p>
+          Two lists on one board that differ by one word. A
+          <span class="kw">source</span> reads rows; a
+          <span class="kw">component</span> shows them. Both take a parameter.
+        </p>
+        <pre><code>publishes: {
   kept: {
     shape: "list",
     every: MINUTE,
@@ -116,48 +208,116 @@ components: {
       component: "notes.kind", params: { kind: "done" } },
   ],
 },</code></pre>
-<ol class="steps">
-  <li><p>Copy <code>tests/own/toolkits/notes</code> into your <code>toolkits</code> folder.</p></li>
-  <li><p>In the garden's settings, under <b>The board each role starts from here</b>, choose <code>notes.desk</code> for a role.</p></li>
-  <li><p>The board shows "To do" and "Done", each with its own row.</p></li>
-</ol>
-<p class="short">The rows are made up. A role's own board cannot give a component parameters, so one that takes them goes inside one that gives them, as <code>notes.desk</code> does.</p>
+        <ol class="steps">
+          <li>
+            <p>
+              Copy <code>tests/own/toolkits/notes</code> into your
+              <code>toolkits</code> folder.
+            </p>
+          </li>
+          <li>
+            <p>
+              In the garden's settings, under
+              <b>The board each role starts from here</b>, choose
+              <code>notes.desk</code> for a role.
+            </p>
+          </li>
+          <li>
+            <p>The board shows "To do" and "Done", each with its own row.</p>
+          </li>
+        </ol>
+        <p class="short">
+          The rows are made up. A role's own board cannot give a component
+          parameters, so one that takes them goes inside one that gives them, as
+          <code>notes.desk</code> does.
+        </p>
 
-<h2 id="presses">Step 3: Presses, a control you press</h2>
-<p>An agent that writes "shall I merge #42?" waits for you to type yes. A <span class="kw">press</span> is a control Tend draws. Pressing it calls the tool with you as the caller.</p>
-<ul>
-  <li><code>presses.merge</code>, <code>presses.release</code>, <code>presses.close</code> and <code>presses.comment</code> are tools a press can run. <code>presses.close</code> always refuses.</li>
-  <li>Its listener <code>draw</code> draws one card, once, with a press for each tool.</li>
-  <li><code>presses.card</code> draws a kept card into a region the caller names. The card says it was drawn by the Presses toolkit.</li>
-</ul>
-<pre><code>listens: [
+        <h2 id="presses">Step 3: Presses, a control you press</h2>
+        <p>
+          An agent that writes "shall I merge #42?" waits for you to type yes. A
+          <span class="kw">press</span> is a control Tend draws. Pressing it
+          calls the tool with you as the caller.
+        </p>
+        <ul>
+          <li>
+            <code>presses.merge</code>, <code>presses.release</code>,
+            <code>presses.close</code> and <code>presses.comment</code> are
+            tools a press can run. <code>presses.close</code> always refuses.
+          </li>
+          <li>
+            Its listener <code>draw</code> draws one card, once, with a press
+            for each tool.
+          </li>
+          <li>
+            <code>presses.card</code> draws a kept card into a region the caller
+            names. The card says it was drawn by the Presses toolkit.
+          </li>
+        </ul>
+        <pre><code>listens: [
   { id: "draw", every: 1_000, when: drawnAlready, then: drawOnce },
 ],</code></pre>
-<p>A listener has an interval, a <code>when</code> that says whether there is anything to do, and a <code>then</code> that does it.</p>
-<ol class="steps">
-  <li><p>Copy <code>tests/own/toolkits/presses</code> into your <code>toolkits</code> folder.</p></li>
-  <li><p>In the garden's settings, under <b>Each role's toolkits here</b>, add <b>Presses</b> to a role.</p></li>
-  <li><p>Ask one of its Tendies to call <code>presses.card</code> with a region of its board. Press <b>Merge #42</b>: it runs <code>presses.merge</code> as you.</p></li>
-</ol>
-<p class="short">Every tool here is made up and changes nothing.</p>
+        <p>
+          A listener has an interval, a <code>when</code> that says whether
+          there is anything to do, and a <code>then</code> that does it.
+        </p>
+        <ol class="steps">
+          <li>
+            <p>
+              Copy <code>tests/own/toolkits/presses</code> into your
+              <code>toolkits</code> folder.
+            </p>
+          </li>
+          <li>
+            <p>
+              In the garden's settings, under <b>Each role's toolkits here</b>,
+              add <b>Presses</b> to a role.
+            </p>
+          </li>
+          <li>
+            <p>
+              Ask one of its Tendies to call <code>presses.card</code> with a
+              region of its board. Press <b>Merge #42</b>: it runs
+              <code>presses.merge</code> as you.
+            </p>
+          </li>
+        </ol>
+        <p class="short">Every tool here is made up and changes nothing.</p>
 
-<h2 id="more">More examples</h2>
-<ul>
-  <li><b>Holds:</b> a value you set that a supervisor reads.</li>
-  <li><b>Approval:</b> only your press approves.</li>
-  <li><b>Review loop:</b> a toolkit that routes work through review. See <a href="flows.html">Flows</a>.</li>
-  <li><b>Step back:</b> when a review keeps finding more.</li>
-  <li><b>Reviewers:</b> pull requests other people opened.</li>
-</ul>
-<p>Each one is in <a href="https://github.com/brianjmeier/tend/blob/main/tests/own/README.md"><code>tests/own/README.md</code></a>, with what code decides, what the agent still does, and how to put it on a role.</p>
-</main>
-</div>
-<footer><div class="wrap">
-  <span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span>
-  <span>MIT licence &#183; <a href="https://github.com/brianjmeier/tend">GitHub</a></span>
-  <span>&#169; 2026</span>
-</div></footer>
-<script src="../landed.js"></script>
-<script src="docs.js"></script>
-</body>
+        <h2 id="more">More examples</h2>
+        <ul>
+          <li><b>Holds:</b> a value you set that a supervisor reads.</li>
+          <li><b>Approval:</b> only your press approves.</li>
+          <li>
+            <b>Review loop:</b> a toolkit that routes work through review. See
+            <a href="flows.html">Flows</a>.
+          </li>
+          <li><b>Step back:</b> when a review keeps finding more.</li>
+          <li><b>Reviewers:</b> pull requests other people opened.</li>
+        </ul>
+        <p>
+          Each one is in
+          <a
+            href="https://github.com/brianjmeier/tend/blob/main/tests/own/README.md"
+            ><code>tests/own/README.md</code></a
+          >, with what code decides, what the agent still does, and how to put
+          it on a role.
+        </p>
+      </main>
+    </div>
+    <footer>
+      <div class="wrap">
+        <span class="wordmark"
+          ><span class="sr-only">Tend</span
+          ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
+        >
+        <span
+          >MIT licence &#183;
+          <a href="https://github.com/brianjmeier/tend">GitHub</a></span
+        >
+        <span>&#169; 2026</span>
+      </div>
+    </footer>
+    <script src="../landed.js"></script>
+    <script src="docs.js"></script>
+  </body>
 </html>

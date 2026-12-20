@@ -1,543 +1,1085 @@
-import { isRecord, kindRefusal, listOf, replacedWords, sameJson, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
-import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
-import { cannotTake, keptAs, olderOf, refusesNothing, type Critical, type OlderItems, type Refuses, type SecretDecl, type SettingDecl, type ShownOn } from "../../../../packages/tend/src/declare"
-import { type ToolkitId } from "../../../../packages/tend/src/ids"
-import type { SettingValue } from "../../../../packages/tend/src/tend"
-import { thrownWords } from "../../../../packages/world/src/index"
-import type { Registry } from "../registry/index"
-import { partKey } from "../runtime/stores"
-import type { Change, Doc, PartKey, Writer } from "../state/index"
+import {
+  isRecord,
+  kindRefusal,
+  listOf,
+  replacedWords,
+  sameJson,
+  SettingId,
+  writeAt,
+  type Answer,
+  type Control,
+  type From,
+  type Json,
+  type ListedSetting,
+  type ListItem,
+  type RoleId,
+  type TendyId,
+} from "../../../../packages/protocol/src/index";
+import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
+import {
+  cannotTake,
+  keptAs,
+  olderOf,
+  refusesNothing,
+  type Critical,
+  type OlderItems,
+  type Refuses,
+  type SecretDecl,
+  type SettingDecl,
+  type ShownOn,
+} from "../../../../packages/tend/src/declare";
+import { type ToolkitId } from "../../../../packages/tend/src/ids";
+import type { SettingValue } from "../../../../packages/tend/src/tend";
+import { thrownWords } from "../../../../packages/world/src/index";
+import type { Registry } from "../registry/index";
+import { partKey } from "../runtime/stores";
+import type { Change, Doc, PartKey, Writer } from "../state/index";
 
-export type Owner = { readonly kind: "toolkit"; readonly id: ToolkitId } | { readonly kind: "role"; readonly id: RoleId } | { readonly kind: "tend" }
+export type Owner =
+  | { readonly kind: "toolkit"; readonly id: ToolkitId }
+  | { readonly kind: "role"; readonly id: RoleId }
+  | { readonly kind: "tend" };
 
 type Declared = {
-  readonly owner: Owner
-  readonly heading: string
-  readonly label: string
-  readonly default: Json
-  readonly control: Control
-  readonly refuses: Refuses
-  readonly older: OlderItems | null
-  readonly critical: Critical
-  readonly shownOn: ShownOn
-}
+  readonly owner: Owner;
+  readonly heading: string;
+  readonly label: string;
+  readonly default: Json;
+  readonly control: Control;
+  readonly refuses: Refuses;
+  readonly older: OlderItems | null;
+  readonly critical: Critical;
+  readonly shownOn: ShownOn;
+};
 
-const whyOf = (critical: Critical): string | null => (critical === null ? null : critical.why)
+const whyOf = (critical: Critical): string | null =>
+  critical === null ? null : critical.why;
 
-export type SettingShown = { readonly id: SettingId; readonly label: string; readonly heading: string; readonly control: Control; readonly critical: Critical; readonly here: boolean }
+export type SettingShown = {
+  readonly id: SettingId;
+  readonly label: string;
+  readonly heading: string;
+  readonly control: Control;
+  readonly critical: Critical;
+  readonly here: boolean;
+};
 
-export type Chosen = { readonly id: SettingId; readonly value: Json | null; readonly was: Json | null }
+export type Chosen = {
+  readonly id: SettingId;
+  readonly value: Json | null;
+  readonly was: Json | null;
+};
 
-export type Moved = (label: string) => string
+export type Moved = (label: string) => string;
 
-const opaque: unique symbol = Symbol("declarations")
+const opaque: unique symbol = Symbol("declarations");
 
-export type Declarations = { readonly [opaque]: ReadonlyMap<SettingId, Declared> }
+export type Declarations = {
+  readonly [opaque]: ReadonlyMap<SettingId, Declared>;
+};
 
-export type Scope = { readonly kind: "home" } | { readonly kind: "garden"; readonly garden: TendyId } | { readonly kind: "machine" }
+export type Scope =
+  | { readonly kind: "home" }
+  | { readonly kind: "garden"; readonly garden: TendyId }
+  | { readonly kind: "machine" };
 
 export type SecretStore = {
-  read(id: SettingId): Promise<string | null>
-  keep(id: SettingId, value: string): Promise<void>
-  remove(id: SettingId): Promise<void>
-}
+  read(id: SettingId): Promise<string | null>;
+  keep(id: SettingId, value: string): Promise<void>;
+  remove(id: SettingId): Promise<void>;
+};
 
-export type GardenValue = { readonly id: SettingId; readonly value: Json; readonly from: From; readonly items: readonly ListItem[] | null }
+export type GardenValue = {
+  readonly id: SettingId;
+  readonly value: Json;
+  readonly from: From;
+  readonly items: readonly ListItem[] | null;
+};
 
-export type GardenValues = { readonly garden: TendyId; readonly values: readonly GardenValue[] }
+export type GardenValues = {
+  readonly garden: TendyId;
+  readonly values: readonly GardenValue[];
+};
 
 export type SettingsOptions = {
-  readonly writer: Writer
-  readonly declarations: () => Declarations
-  readonly above: (garden: TendyId) => readonly TendyId[]
-  readonly root: () => TendyId | null
-  readonly secrets: SecretStore
-  readonly thisMachine: readonly SettingId[]
-  readonly chosenElsewhere: ReadonlyMap<SettingId, string>
-  readonly gardenAlone: readonly SettingId[]
-  readonly inUse: () => ReadonlySet<ToolkitId>
-  readonly hosts: (garden: TendyId) => boolean
-  readonly far: (garden: TendyId) => readonly GardenValue[] | null
-  readonly touched: () => void
-  readonly report: (what: string, error: unknown) => void
-}
+  readonly writer: Writer;
+  readonly declarations: () => Declarations;
+  readonly above: (garden: TendyId) => readonly TendyId[];
+  readonly root: () => TendyId | null;
+  readonly secrets: SecretStore;
+  readonly thisMachine: readonly SettingId[];
+  readonly chosenElsewhere: ReadonlyMap<SettingId, string>;
+  readonly gardenAlone: readonly SettingId[];
+  readonly inUse: () => ReadonlySet<ToolkitId>;
+  readonly hosts: (garden: TendyId) => boolean;
+  readonly far: (garden: TendyId) => readonly GardenValue[] | null;
+  readonly touched: () => void;
+  readonly report: (what: string, error: unknown) => void;
+};
 
 export type Settings = {
-  read(garden: TendyId, id: SettingId): SettingValue | null
-  one(garden: TendyId, id: SettingId): ListedSetting | null
-  items(garden: TendyId, id: SettingId): readonly ListItem[]
-  here(id: SettingId): SettingValue | null
-  secret(id: SettingId): SettingValue | null
-  listed(garden: TendyId, preferExact: string | null): readonly ListedSetting[]
-  shown(garden: TendyId, on: ShownOn, preferExact: string | null): readonly ListedSetting[]
-  uncarried(id: SettingId): string | null
-  listedHere(): readonly ListedSetting[]
-  listing(gardens: readonly TendyId[]): readonly GardenValues[]
-  write(at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer>
-  declared(id: SettingId): SettingShown | null
-  own(garden: TendyId, id: SettingId): Json | null
-  written(id: SettingId, value: Json): Json
-  refusal(at: Scope, chosen: readonly Chosen[], moved: Moved): Answer | null
-  writeAll(at: Scope, chosen: readonly Chosen[], moved: Moved): Promise<Answer>
-  add(at: Scope, id: SettingId, item: Json): Promise<Answer>
-  keepSecret(id: SettingId, value: string): Promise<Answer>
-  removeSecret(id: SettingId): Promise<Answer>
-  forget(garden: TendyId): Promise<void>
-  secretsGiven(): readonly SecretGiven[]
-}
+  read(garden: TendyId, id: SettingId): SettingValue | null;
+  one(garden: TendyId, id: SettingId): ListedSetting | null;
+  items(garden: TendyId, id: SettingId): readonly ListItem[];
+  here(id: SettingId): SettingValue | null;
+  secret(id: SettingId): SettingValue | null;
+  listed(garden: TendyId, preferExact: string | null): readonly ListedSetting[];
+  shown(
+    garden: TendyId,
+    on: ShownOn,
+    preferExact: string | null,
+  ): readonly ListedSetting[];
+  uncarried(id: SettingId): string | null;
+  listedHere(): readonly ListedSetting[];
+  listing(gardens: readonly TendyId[]): readonly GardenValues[];
+  write(
+    at: Scope,
+    id: SettingId,
+    path: readonly string[],
+    value: Json | null,
+  ): Promise<Answer>;
+  declared(id: SettingId): SettingShown | null;
+  own(garden: TendyId, id: SettingId): Json | null;
+  written(id: SettingId, value: Json): Json;
+  refusal(at: Scope, chosen: readonly Chosen[], moved: Moved): Answer | null;
+  writeAll(at: Scope, chosen: readonly Chosen[], moved: Moved): Promise<Answer>;
+  add(at: Scope, id: SettingId, item: Json): Promise<Answer>;
+  keepSecret(id: SettingId, value: string): Promise<Answer>;
+  removeSecret(id: SettingId): Promise<Answer>;
+  forget(garden: TendyId): Promise<void>;
+  secretsGiven(): readonly SecretGiven[];
+};
 
-export type SecretGiven = { readonly id: SettingId; readonly label: string }
+export type SecretGiven = { readonly id: SettingId; readonly label: string };
 
-export type SettingsOpening = { readonly kind: "opened"; readonly settings: Settings } | { readonly kind: "refused"; readonly why: string }
+export type SettingsOpening =
+  | { readonly kind: "opened"; readonly settings: Settings }
+  | { readonly kind: "refused"; readonly why: string };
 
-const ownerWords = (owner: Owner): string => (owner.kind === "tend" ? "Tend" : `the ${owner.kind} ${owner.id}`)
+const ownerWords = (owner: Owner): string =>
+  owner.kind === "tend" ? "Tend" : `the ${owner.kind} ${owner.id}`;
 
-const isUnder = (owner: string, id: string): boolean => id === owner || id.startsWith(`${owner}.`)
+const isUnder = (owner: string, id: string): boolean =>
+  id === owner || id.startsWith(`${owner}.`);
 
-export const TEND_HEADING = "Tend"
+export const TEND_HEADING = "Tend";
 
-export const thisMachineWords = (id: SettingId): string => `${id} is this machine's own: it is chosen on the machine it is for, under This machine, and never in a garden's settings`
+export const thisMachineWords = (id: SettingId): string =>
+  `${id} is this machine's own: it is chosen on the machine it is for, under This machine, and never in a garden's settings`;
 
-export const uncarriedWords = (id: string, toolkit: string): string => `${id} is a setting of ${toolkit}, and no role carries ${toolkit}: carry it for a role through roles.carry, then read it again`
+export const uncarriedWords = (id: string, toolkit: string): string =>
+  `${id} is a setting of ${toolkit}, and no role carries ${toolkit}: carry it for a role through roles.carry, then read it again`;
 
-const declaredOf = (owner: Owner, heading: string, settings: readonly SettingDecl[], secrets: readonly SecretDecl[]): readonly (readonly [SettingId, Declared])[] => [
-  ...settings.map((setting) => [setting.id, { owner, heading, label: setting.label, default: setting.default, control: setting.control, refuses: setting.refuses, older: olderOf(setting), critical: setting.critical, shownOn: setting.shownOn }] as const),
-  ...secrets.map((secret) => [secret.id, { owner, heading, label: secret.label, default: null, control: { kind: "secret" }, refuses: refusesNothing, older: null, critical: null, shownOn: "page" } as const] as const),
-]
+const declaredOf = (
+  owner: Owner,
+  heading: string,
+  settings: readonly SettingDecl[],
+  secrets: readonly SecretDecl[],
+): readonly (readonly [SettingId, Declared])[] => [
+  ...settings.map(
+    (setting) =>
+      [
+        setting.id,
+        {
+          owner,
+          heading,
+          label: setting.label,
+          default: setting.default,
+          control: setting.control,
+          refuses: setting.refuses,
+          older: olderOf(setting),
+          critical: setting.critical,
+          shownOn: setting.shownOn,
+        },
+      ] as const,
+  ),
+  ...secrets.map(
+    (secret) =>
+      [
+        secret.id,
+        {
+          owner,
+          heading,
+          label: secret.label,
+          default: null,
+          control: { kind: "secret" },
+          refuses: refusesNothing,
+          older: null,
+          critical: null,
+          shownOn: "page",
+        } as const,
+      ] as const,
+  ),
+];
 
-export const declarationsOf = (registry: Registry, own: readonly SettingDecl[]): { readonly kind: "declared"; readonly declarations: Declarations } | { readonly kind: "refused"; readonly why: string } => {
+export const declarationsOf = (
+  registry: Registry,
+  own: readonly SettingDecl[],
+):
+  | { readonly kind: "declared"; readonly declarations: Declarations }
+  | { readonly kind: "refused"; readonly why: string } => {
   const roles = registry.roles().flatMap((info) => {
-    const role = registry.role(info.id)
-    return role === null ? [] : [{ role, name: info.name }]
-  })
-  const toolkits = registry.toolkits()
+    const role = registry.role(info.id);
+    return role === null ? [] : [{ role, name: info.name }];
+  });
+  const toolkits = registry.toolkits();
   const all = [
     ...declaredOf({ kind: "tend" }, TEND_HEADING, own, []),
-    ...toolkits.flatMap((toolkit) => declaredOf({ kind: "toolkit", id: toolkit.id }, toolkit.name, toolkit.settings, toolkit.secrets)),
-    ...roles.flatMap(({ role, name }) => declaredOf({ kind: "role", id: role.id }, name, role.settings, role.secrets)),
-  ]
-  const declared = new Map<SettingId, Declared>()
-  const refusals: string[] = []
+    ...toolkits.flatMap((toolkit) =>
+      declaredOf(
+        { kind: "toolkit", id: toolkit.id },
+        toolkit.name,
+        toolkit.settings,
+        toolkit.secrets,
+      ),
+    ),
+    ...roles.flatMap(({ role, name }) =>
+      declaredOf(
+        { kind: "role", id: role.id },
+        name,
+        role.settings,
+        role.secrets,
+      ),
+    ),
+  ];
+  const declared = new Map<SettingId, Declared>();
+  const refusals: string[] = [];
   for (const [id, one] of all) {
-    const earlier = declared.get(id)
-    if (one.owner.kind !== "tend" && !isUnder(one.owner.id, id)) refusals.push(`${ownerWords(one.owner)} declares ${id}, outside its own name: name it ${one.owner.id} or ${one.owner.id}.<name>`)
-    if (earlier !== undefined) refusals.push(`${ownerWords(earlier.owner)} and ${ownerWords(one.owner)} both declare ${id}: one id has one declaration`)
-    if (earlier === undefined) declared.set(id, one)
+    const earlier = declared.get(id);
+    if (one.owner.kind !== "tend" && !isUnder(one.owner.id, id))
+      refusals.push(
+        `${ownerWords(one.owner)} declares ${id}, outside its own name: name it ${one.owner.id} or ${one.owner.id}.<name>`,
+      );
+    if (earlier !== undefined)
+      refusals.push(
+        `${ownerWords(earlier.owner)} and ${ownerWords(one.owner)} both declare ${id}: one id has one declaration`,
+      );
+    if (earlier === undefined) declared.set(id, one);
   }
-  if (refusals.length > 0) return { kind: "refused", why: refusals.join("; ") }
-  return { kind: "declared", declarations: { [opaque]: declared } as Declarations }
-}
+  if (refusals.length > 0) return { kind: "refused", why: refusals.join("; ") };
+  return {
+    kind: "declared",
+    declarations: { [opaque]: declared } as Declarations,
+  };
+};
 
-type Reach = "inherited" | "homeAlone" | "gardenAlone" | "thisMachine"
+type Reach = "inherited" | "homeAlone" | "gardenAlone" | "thisMachine";
 
-type Part = { readonly key: PartKey; readonly at: TendyId }
+type Part = { readonly key: PartKey; readonly at: TendyId };
 
-type Seen = { readonly value: Json; readonly from: From; readonly items: readonly ListItem[] | null }
+type Seen = {
+  readonly value: Json;
+  readonly from: From;
+  readonly items: readonly ListItem[] | null;
+};
 
-type Choices = { readonly [id: string]: Json }
+type Choices = { readonly [id: string]: Json };
 
-export const HOME_PART = partKey(["settings", "home"])
+export const HOME_PART = partKey(["settings", "home"]);
 
-export const gardenPart = (garden: TendyId): PartKey => partKey(["settings", "gardens", garden])
-const MACHINE_PART = partKey(["settings", "machine"])
-const GIVEN_PART = partKey(["settings", "secrets"])
+export const gardenPart = (garden: TendyId): PartKey =>
+  partKey(["settings", "gardens", garden]);
+const MACHINE_PART = partKey(["settings", "machine"]);
+const GIVEN_PART = partKey(["settings", "secrets"]);
 
-const choicesIn = (value: Json | null): Choices => (isRecord(value) ? value : {})
+const choicesIn = (value: Json | null): Choices =>
+  isRecord(value) ? value : {};
 
-export const chosenHere = (doc: Pick<Doc, "part">, id: SettingId): Json | null => {
-  const choices = choicesIn(doc.part(MACHINE_PART))
-  return Object.hasOwn(choices, id) ? choices[id]! : null
-}
+export const chosenHere = (
+  doc: Pick<Doc, "part">,
+  id: SettingId,
+): Json | null => {
+  const choices = choicesIn(doc.part(MACHINE_PART));
+  return Object.hasOwn(choices, id) ? choices[id]! : null;
+};
 
-const givenIn = (value: Json | null): readonly string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [])
+const givenIn = (value: Json | null): readonly string[] =>
+  Array.isArray(value)
+    ? value.filter((id): id is string => typeof id === "string")
+    : [];
 
+const itemsIn = (values: readonly Json[], from: From): readonly ListItem[] =>
+  values.map((value) => ({ value, from }));
 
-const itemsIn = (values: readonly Json[], from: From): readonly ListItem[] => values.map((value) => ({ value, from }))
+const itemsOf = (
+  declared: Declared,
+  value: Json,
+  from: From,
+): readonly ListItem[] => itemsIn(keptAs(declared.older, value).items, from);
 
-const itemsOf = (declared: Declared, value: Json, from: From): readonly ListItem[] => itemsIn(keptAs(declared.older, value).items, from)
+const without = (choices: Choices, id: string): Choices =>
+  Object.fromEntries(Object.entries(choices).filter(([kept]) => kept !== id));
 
-const without = (choices: Choices, id: string): Choices => Object.fromEntries(Object.entries(choices).filter(([kept]) => kept !== id))
+type Held =
+  | { readonly kind: "held"; readonly held: Map<SettingId, string> }
+  | { readonly kind: "refused"; readonly why: string };
 
-type Held = { readonly kind: "held"; readonly held: Map<SettingId, string> } | { readonly kind: "refused"; readonly why: string }
-
-const heldIn = async (secrets: SecretStore, ids: readonly string[]): Promise<Held> => {
-  const held = new Map<SettingId, string>()
+const heldIn = async (
+  secrets: SecretStore,
+  ids: readonly string[],
+): Promise<Held> => {
+  const held = new Map<SettingId, string>();
   for (const text of ids) {
-    const id = SettingId.spelled(text)
+    const id = SettingId.spelled(text);
     try {
-      const words = await secrets.read(id)
-      if (words !== null) held.set(id, words)
+      const words = await secrets.read(id);
+      if (words !== null) held.set(id, words);
     } catch (error) {
-      return { kind: "refused", why: `the secret ${id} could not be read: ${thrownWords(error)}` }
+      return {
+        kind: "refused",
+        why: `the secret ${id} could not be read: ${thrownWords(error)}`,
+      };
     }
   }
-  return { kind: "held", held }
-}
+  return { kind: "held", held };
+};
 
-const RETIRED_SECRETS: readonly string[] = ["github.token"]
+const RETIRED_SECRETS: readonly string[] = ["github.token"];
 
-const retire = async (writer: Writer, secrets: SecretStore, report: SettingsOptions["report"]): Promise<void> => {
-  const kept = givenIn(writer.doc().part(GIVEN_PART))
-  const removed = await Promise.all(kept.filter((id) => RETIRED_SECRETS.includes(id)).map((id) => secrets.remove(SettingId.spelled(id)).then(() => id, (error: unknown) => {
-    report(`the retired secret ${id} could not be removed from this machine's secret store, so the next start tries again`, error)
-    return null
-  })))
-  const gone = removed.filter((id): id is string => id !== null)
-  if (gone.length > 0) await writer.commit(() => new Map([[GIVEN_PART, kept.filter((id) => !gone.includes(id))]])).catch((error: unknown) => report(`the retired secret ${gone.join(", ")} was removed from the secret store, but the state could not record it, so the next start removes it again`, error))
-}
+const retire = async (
+  writer: Writer,
+  secrets: SecretStore,
+  report: SettingsOptions["report"],
+): Promise<void> => {
+  const kept = givenIn(writer.doc().part(GIVEN_PART));
+  const removed = await Promise.all(
+    kept
+      .filter((id) => RETIRED_SECRETS.includes(id))
+      .map((id) =>
+        secrets.remove(SettingId.spelled(id)).then(
+          () => id,
+          (error: unknown) => {
+            report(
+              `the retired secret ${id} could not be removed from this machine's secret store, so the next start tries again`,
+              error,
+            );
+            return null;
+          },
+        ),
+      ),
+  );
+  const gone = removed.filter((id): id is string => id !== null);
+  if (gone.length > 0)
+    await writer
+      .commit(
+        () => new Map([[GIVEN_PART, kept.filter((id) => !gone.includes(id))]]),
+      )
+      .catch((error: unknown) =>
+        report(
+          `the retired secret ${gone.join(", ")} was removed from the secret store, but the state could not record it, so the next start removes it again`,
+          error,
+        ),
+      );
+};
 
-export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpening> => {
-  const { writer, root, secrets } = options
-  await retire(writer, secrets, options.report)
-  const opening = await heldIn(secrets, givenIn(writer.doc().part(GIVEN_PART)))
-  if (opening.kind === "refused") return opening
-  const { held } = opening
+export const settingsOn = async (
+  options: SettingsOptions,
+): Promise<SettingsOpening> => {
+  const { writer, root, secrets } = options;
+  await retire(writer, secrets, options.report);
+  const opening = await heldIn(secrets, givenIn(writer.doc().part(GIVEN_PART)));
+  if (opening.kind === "refused") return opening;
+  const { held } = opening;
 
-  const partOf = (garden: TendyId): Part => ({ key: garden === root() ? HOME_PART : gardenPart(garden), at: garden })
+  const partOf = (garden: TendyId): Part => ({
+    key: garden === root() ? HOME_PART : gardenPart(garden),
+    at: garden,
+  });
 
   const scopePart = (scope: Scope): Part | null => {
-    if (scope.kind === "garden") return partOf(scope.garden)
-    const at = root()
-    return at === null ? null : partOf(at)
-  }
+    if (scope.kind === "garden") return partOf(scope.garden);
+    const at = root();
+    return at === null ? null : partOf(at);
+  };
 
   const topOf = (): readonly TendyId[] => {
-    const at = root()
-    return at === null ? [] : [at]
-  }
+    const at = root();
+    return at === null ? [] : [at];
+  };
 
   const reachOf = (id: SettingId, declared: Declared): Reach => {
-    if (declared.control.kind === "secret") return "homeAlone"
-    if (options.thisMachine.includes(id)) return "thisMachine"
-    if (options.gardenAlone.includes(id)) return "gardenAlone"
-    return "inherited"
-  }
+    if (declared.control.kind === "secret") return "homeAlone";
+    if (options.thisMachine.includes(id)) return "thisMachine";
+    if (options.gardenAlone.includes(id)) return "gardenAlone";
+    return "inherited";
+  };
 
   const wayUp = (garden: TendyId, reach: Reach): readonly TendyId[] => {
-    if (reach === "homeAlone") return topOf()
-    if (reach === "thisMachine") return []
-    if (reach === "gardenAlone") return [garden]
-    const way = [garden, ...options.above(garden), ...topOf()]
-    return way.filter((one, index) => way.indexOf(one) === index)
-  }
+    if (reach === "homeAlone") return topOf();
+    if (reach === "thisMachine") return [];
+    if (reach === "gardenAlone") return [garden];
+    const way = [garden, ...options.above(garden), ...topOf()];
+    return way.filter((one, index) => way.indexOf(one) === index);
+  };
 
-  const declarationsNow = (): ReadonlyMap<SettingId, Declared> => options.declarations()[opaque]
+  const declarationsNow = (): ReadonlyMap<SettingId, Declared> =>
+    options.declarations()[opaque];
 
-  const given = (): readonly string[] => givenIn(writer.doc().part(GIVEN_PART))
+  const given = (): readonly string[] => givenIn(writer.doc().part(GIVEN_PART));
 
   const fallen = (declared: Declared): Seen => {
-    const from: From = { kind: "default" }
-    return { value: declared.default, from, items: listOf(declared.control) !== null ? itemsOf(declared, declared.default, from) : null }
-  }
+    const from: From = { kind: "default" };
+    return {
+      value: declared.default,
+      from,
+      items:
+        listOf(declared.control) !== null
+          ? itemsOf(declared, declared.default, from)
+          : null,
+    };
+  };
 
-  const listedFor = (garden: TendyId, id: SettingId, declared: Declared): Seen => {
-    const far = options.far(garden)
-    if (far === null) return { ...fallen(declared), from: { kind: "unheard", at: garden } }
-    const found = far.find((one) => one.id === id)
-    return found === undefined ? fallen(declared) : { value: found.value, from: found.from, items: found.items ?? (listOf(declared.control) !== null ? itemsOf(declared, found.value, found.from) : null) }
-  }
+  const listedFor = (
+    garden: TendyId,
+    id: SettingId,
+    declared: Declared,
+  ): Seen => {
+    const far = options.far(garden);
+    if (far === null)
+      return { ...fallen(declared), from: { kind: "unheard", at: garden } };
+    const found = far.find((one) => one.id === id);
+    return found === undefined
+      ? fallen(declared)
+      : {
+          value: found.value,
+          from: found.from,
+          items:
+            found.items ??
+            (listOf(declared.control) !== null
+              ? itemsOf(declared, found.value, found.from)
+              : null),
+        };
+  };
 
   const grown = (own: readonly ListItem[], from: From, further: Seen): Seen => {
-    const items = [...own, ...(further.items ?? [])]
-    return { value: items.map((item) => item.value), from, items }
-  }
+    const items = [...own, ...(further.items ?? [])];
+    return { value: items.map((item) => item.value), from, items };
+  };
 
-  const walked = (part: (key: PartKey) => Json | null, way: readonly TendyId[], id: SettingId, declared: Declared): Seen => {
-    const [at, ...rest] = way
-    if (at === undefined) return fallen(declared)
-    if (!options.hosts(at)) return listedFor(at, id, declared)
-    const choices = choicesIn(part(partOf(at).key))
-    if (!Object.hasOwn(choices, id)) return walked(part, rest, id, declared)
-    const from: From = { kind: "chosen", at }
-    if (listOf(declared.control) === null) return { value: choices[id]!, from, items: null }
-    const kept = keptAs(declared.older, choices[id]!)
-    const own = itemsIn(kept.items, from)
-    return kept.kind === "replaces" ? { value: choices[id]!, from, items: own } : grown(own, from, walked(part, rest, id, declared))
-  }
+  const walked = (
+    part: (key: PartKey) => Json | null,
+    way: readonly TendyId[],
+    id: SettingId,
+    declared: Declared,
+  ): Seen => {
+    const [at, ...rest] = way;
+    if (at === undefined) return fallen(declared);
+    if (!options.hosts(at)) return listedFor(at, id, declared);
+    const choices = choicesIn(part(partOf(at).key));
+    if (!Object.hasOwn(choices, id)) return walked(part, rest, id, declared);
+    const from: From = { kind: "chosen", at };
+    if (listOf(declared.control) === null)
+      return { value: choices[id]!, from, items: null };
+    const kept = keptAs(declared.older, choices[id]!);
+    const own = itemsIn(kept.items, from);
+    return kept.kind === "replaces"
+      ? { value: choices[id]!, from, items: own }
+      : grown(own, from, walked(part, rest, id, declared));
+  };
 
-  const seenHere = (part: (key: PartKey) => Json | null, id: SettingId, declared: Declared): Seen => {
-    const choices = choicesIn(part(MACHINE_PART))
-    if (!Object.hasOwn(choices, id)) return fallen(declared)
-    const from: From = { kind: "machine" }
-    return { value: choices[id]!, from, items: listOf(declared.control) !== null ? itemsOf(declared, choices[id]!, from) : null }
-  }
+  const seenHere = (
+    part: (key: PartKey) => Json | null,
+    id: SettingId,
+    declared: Declared,
+  ): Seen => {
+    const choices = choicesIn(part(MACHINE_PART));
+    if (!Object.hasOwn(choices, id)) return fallen(declared);
+    const from: From = { kind: "machine" };
+    return {
+      value: choices[id]!,
+      from,
+      items:
+        listOf(declared.control) !== null
+          ? itemsOf(declared, choices[id]!, from)
+          : null,
+    };
+  };
 
-  const seen = (part: (key: PartKey) => Json | null, garden: TendyId, id: SettingId, declared: Declared): Seen => {
-    const reach = reachOf(id, declared)
-    return reach === "thisMachine" ? seenHere(part, id, declared) : walked(part, wayUp(garden, reach), id, declared)
-  }
+  const seen = (
+    part: (key: PartKey) => Json | null,
+    garden: TendyId,
+    id: SettingId,
+    declared: Declared,
+  ): Seen => {
+    const reach = reachOf(id, declared);
+    return reach === "thisMachine"
+      ? seenHere(part, id, declared)
+      : walked(part, wayUp(garden, reach), id, declared);
+  };
 
-  const aboveOf = (part: (key: PartKey) => Json | null, garden: TendyId, id: SettingId, declared: Declared): Seen => walked(part, wayUp(garden, reachOf(id, declared)).filter((one) => one !== garden), id, declared)
+  const aboveOf = (
+    part: (key: PartKey) => Json | null,
+    garden: TendyId,
+    id: SettingId,
+    declared: Declared,
+  ): Seen =>
+    walked(
+      part,
+      wayUp(garden, reachOf(id, declared)).filter((one) => one !== garden),
+      id,
+      declared,
+    );
 
-  const replacedAbove = (doc: Doc, garden: TendyId, id: SettingId, declared: Declared): Answer | null => {
-    const above = aboveOf((key) => doc.part(key), garden, id, declared).from
-    return above.kind === "chosen" ? doneAll({ written: id, replaced: replacedWords(above.at === root() ? "Home" : "the garden above").saved }) : null
-  }
+  const replacedAbove = (
+    doc: Doc,
+    garden: TendyId,
+    id: SettingId,
+    declared: Declared,
+  ): Answer | null => {
+    const above = aboveOf((key) => doc.part(key), garden, id, declared).from;
+    return above.kind === "chosen"
+      ? doneAll({
+          written: id,
+          replaced: replacedWords(
+            above.at === root() ? "Home" : "the garden above",
+          ).saved,
+        })
+      : null;
+  };
 
-  const listedOne = (garden: TendyId, id: SettingId, declared: Declared): ListedSetting => {
-    const doc = writer.doc()
-    const part = (key: PartKey): Json | null => doc.part(key)
-    const setting = { id, path: [], label: declared.label, control: declared.control }
+  const listedOne = (
+    garden: TendyId,
+    id: SettingId,
+    declared: Declared,
+  ): ListedSetting => {
+    const doc = writer.doc();
+    const part = (key: PartKey): Json | null => doc.part(key);
+    const setting = {
+      id,
+      path: [],
+      label: declared.label,
+      control: declared.control,
+    };
     if (declared.control.kind === "secret") {
-      const from: From = given().includes(id) ? { kind: "chosen", at: garden } : { kind: "default" }
-      return { setting: { ...setting, value: null }, heading: declared.heading, chosen: from.kind === "chosen" && from.at === garden, from, above: { kind: "default" }, aboveValue: null, default: null, items: null, critical: null }
+      const from: From = given().includes(id)
+        ? { kind: "chosen", at: garden }
+        : { kind: "default" };
+      return {
+        setting: { ...setting, value: null },
+        heading: declared.heading,
+        chosen: from.kind === "chosen" && from.at === garden,
+        from,
+        above: { kind: "default" },
+        aboveValue: null,
+        default: null,
+        items: null,
+        critical: null,
+      };
     }
-    const read = seen(part, garden, id, declared)
-    const above = aboveOf(part, garden, id, declared)
-    return { setting: { ...setting, value: read.value }, heading: declared.heading, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above: above.from, aboveValue: above.value, default: declared.default, items: read.items, critical: whyOf(declared.critical) }
-  }
+    const read = seen(part, garden, id, declared);
+    const above = aboveOf(part, garden, id, declared);
+    return {
+      setting: { ...setting, value: read.value },
+      heading: declared.heading,
+      chosen: read.from.kind === "chosen" && read.from.at === garden,
+      from: read.from,
+      above: above.from,
+      aboveValue: above.value,
+      default: declared.default,
+      items: read.items,
+      critical: whyOf(declared.critical),
+    };
+  };
 
-  const carried = (declared: Declared): boolean => declared.owner.kind !== "toolkit" || options.inUse().has(declared.owner.id)
+  const carried = (declared: Declared): boolean =>
+    declared.owner.kind !== "toolkit" || options.inUse().has(declared.owner.id);
 
-  const listedIn = (garden: TendyId, id: SettingId, declared: Declared): boolean => {
-    const reach = reachOf(id, declared)
-    if (reach === "thisMachine") return false
-    return reach !== "homeAlone" || garden === root()
-  }
+  const listedIn = (
+    garden: TendyId,
+    id: SettingId,
+    declared: Declared,
+  ): boolean => {
+    const reach = reachOf(id, declared);
+    if (reach === "thisMachine") return false;
+    return reach !== "homeAlone" || garden === root();
+  };
 
   const listedHere = (id: SettingId, declared: Declared): ListedSetting => {
-    const doc = writer.doc()
-    const read = seenHere((key) => doc.part(key), id, declared)
-    return { setting: { id, path: [], label: declared.label, control: declared.control, value: read.value }, heading: declared.heading, chosen: read.from.kind === "machine", from: read.from, above: { kind: "default" }, aboveValue: null, default: declared.default, items: read.items, critical: whyOf(declared.critical) }
-  }
+    const doc = writer.doc();
+    const read = seenHere((key) => doc.part(key), id, declared);
+    return {
+      setting: {
+        id,
+        path: [],
+        label: declared.label,
+        control: declared.control,
+        value: read.value,
+      },
+      heading: declared.heading,
+      chosen: read.from.kind === "machine",
+      from: read.from,
+      above: { kind: "default" },
+      aboveValue: null,
+      default: declared.default,
+      items: read.items,
+      critical: whyOf(declared.critical),
+    };
+  };
 
-  const committed = async (failing: string, change: (doc: Doc) => Change): Promise<Answer | null> => {
+  const committed = async (
+    failing: string,
+    change: (doc: Doc) => Change,
+  ): Promise<Answer | null> => {
     try {
-      await writer.commit(change)
-      options.touched()
-      return null
+      await writer.commit(change);
+      options.touched();
+      return null;
     } catch (error) {
-      return refused("unreachable", `${failing}: ${thrownWords(error)}`)
+      return refused("unreachable", `${failing}: ${thrownWords(error)}`);
     }
-  }
+  };
 
-  const stored = async (id: SettingId, value: string): Promise<Answer | null> => {
+  const stored = async (
+    id: SettingId,
+    value: string,
+  ): Promise<Answer | null> => {
     try {
-      await secrets.keep(id, value)
-      held.set(id, value)
-      return null
+      await secrets.keep(id, value);
+      held.set(id, value);
+      return null;
     } catch (error) {
-      return refused("unreachable", `the secret ${id} was not kept: ${thrownWords(error)}`)
+      return refused(
+        "unreachable",
+        `the secret ${id} was not kept: ${thrownWords(error)}`,
+      );
     }
-  }
+  };
 
-  type Written = { readonly key: PartKey; readonly now: (doc: Doc) => Json }
+  type Written = { readonly key: PartKey; readonly now: (doc: Doc) => Json };
 
-  const writtenAt = (at: Scope, id: SettingId, declared: Declared): Written | Answer => {
-    const here = reachOf(id, declared) === "thisMachine"
-    if (here && at.kind !== "machine") return refused("invalid", thisMachineWords(id))
-    if (here) return { key: MACHINE_PART, now: (doc) => seenHere((key) => doc.part(key), id, declared).value }
-    if (at.kind === "machine") return refused("invalid", `${id} is chosen in a garden's settings, and this machine's own settings hold only what is this machine's`)
-    const part = scopePart(at)
-    if (part === null) return refused("unreachable", `${id} is chosen in Home's settings, on the machine Home runs on, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it`)
-    if (!options.hosts(part.at)) return refused("unreachable", `${id} is chosen for ${part.at} on the machine that hosts it, and this daemon does not`)
-    return { key: part.key, now: (doc) => seen((key) => doc.part(key), part.at, id, declared).value }
-  }
+  const writtenAt = (
+    at: Scope,
+    id: SettingId,
+    declared: Declared,
+  ): Written | Answer => {
+    const here = reachOf(id, declared) === "thisMachine";
+    if (here && at.kind !== "machine")
+      return refused("invalid", thisMachineWords(id));
+    if (here)
+      return {
+        key: MACHINE_PART,
+        now: (doc) => seenHere((key) => doc.part(key), id, declared).value,
+      };
+    if (at.kind === "machine")
+      return refused(
+        "invalid",
+        `${id} is chosen in a garden's settings, and this machine's own settings hold only what is this machine's`,
+      );
+    const part = scopePart(at);
+    if (part === null)
+      return refused(
+        "unreachable",
+        `${id} is chosen in Home's settings, on the machine Home runs on, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it`,
+      );
+    if (!options.hosts(part.at))
+      return refused(
+        "unreachable",
+        `${id} is chosen for ${part.at} on the machine that hosts it, and this daemon does not`,
+      );
+    return {
+      key: part.key,
+      now: (doc) => seen((key) => doc.part(key), part.at, id, declared).value,
+    };
+  };
 
-  type Whole = { readonly kind: "whole"; readonly whole: Json } | { readonly kind: "refused"; readonly answer: Answer }
+  type Whole =
+    | { readonly kind: "whole"; readonly whole: Json }
+    | { readonly kind: "refused"; readonly answer: Answer };
 
   const wholeOf = (id: SettingId, declared: Declared, written: Json): Whole => {
-    const olderShape = declared.older !== null && isRecord(written)
-    const unread = olderShape ? declared.refuses(written) : null
-    if (unread !== null) return { kind: "refused", answer: refused("invalid", cannotTake(id, declared, unread)) }
-    const whole = olderShape ? [...declared.older!(written)] : written
-    const outside = kindRefusal(declared.control, whole)
-    if (outside !== null) return { kind: "refused", answer: refused("invalid", cannotTake(id, declared, outside)) }
-    const refusal = declared.refuses(whole)
-    return refusal === null ? { kind: "whole", whole } : { kind: "refused", answer: refused("invalid", cannotTake(id, declared, refusal)) }
-  }
+    const olderShape = declared.older !== null && isRecord(written);
+    const unread = olderShape ? declared.refuses(written) : null;
+    if (unread !== null)
+      return {
+        kind: "refused",
+        answer: refused("invalid", cannotTake(id, declared, unread)),
+      };
+    const whole = olderShape ? [...declared.older!(written)] : written;
+    const outside = kindRefusal(declared.control, whole);
+    if (outside !== null)
+      return {
+        kind: "refused",
+        answer: refused("invalid", cannotTake(id, declared, outside)),
+      };
+    const refusal = declared.refuses(whole);
+    return refusal === null
+      ? { kind: "whole", whole }
+      : {
+          kind: "refused",
+          answer: refused("invalid", cannotTake(id, declared, refusal)),
+        };
+  };
 
-  type Placed = { readonly kind: "placed"; readonly declared: Declared; readonly part: Written } | { readonly kind: "refused"; readonly answer: Answer }
+  type Placed =
+    | {
+        readonly kind: "placed";
+        readonly declared: Declared;
+        readonly part: Written;
+      }
+    | { readonly kind: "refused"; readonly answer: Answer };
 
   const placedAt = (at: Scope, id: SettingId): Placed => {
-    const declared = declarationsNow().get(id)
-    if (declared === undefined) return { kind: "refused", answer: refused("invalid", `nothing declares the setting ${id}`) }
-    if (declared.control.kind === "secret") return { kind: "refused", answer: refused("invalid", `${id} is a secret: keep it through keepSecret, never as a setting's value`) }
-    const elsewhere = options.chosenElsewhere.get(id)
-    if (elsewhere !== undefined) return { kind: "refused", answer: refused("invalid", elsewhere) }
-    const part = writtenAt(at, id, declared)
-    return "kind" in part ? { kind: "refused", answer: part } : { kind: "placed", declared, part }
-  }
+    const declared = declarationsNow().get(id);
+    if (declared === undefined)
+      return {
+        kind: "refused",
+        answer: refused("invalid", `nothing declares the setting ${id}`),
+      };
+    if (declared.control.kind === "secret")
+      return {
+        kind: "refused",
+        answer: refused(
+          "invalid",
+          `${id} is a secret: keep it through keepSecret, never as a setting's value`,
+        ),
+      };
+    const elsewhere = options.chosenElsewhere.get(id);
+    if (elsewhere !== undefined)
+      return { kind: "refused", answer: refused("invalid", elsewhere) };
+    const part = writtenAt(at, id, declared);
+    return "kind" in part
+      ? { kind: "refused", answer: part }
+      : { kind: "placed", declared, part };
+  };
 
-  type Planned = { readonly kind: "planned"; readonly parts: ReadonlyMap<PartKey, Json> } | { readonly kind: "refused"; readonly answer: Answer }
+  type Planned =
+    | { readonly kind: "planned"; readonly parts: ReadonlyMap<PartKey, Json> }
+    | { readonly kind: "refused"; readonly answer: Answer };
 
-  const ownIn = (doc: Doc, key: PartKey, id: SettingId, declared: Declared): Json | null => {
-    const choices = choicesIn(doc.part(key))
-    if (!Object.hasOwn(choices, id)) return null
-    return listOf(declared.control) !== null ? [...keptAs(declared.older, choices[id]!).items] : choices[id]!
-  }
+  const ownIn = (
+    doc: Doc,
+    key: PartKey,
+    id: SettingId,
+    declared: Declared,
+  ): Json | null => {
+    const choices = choicesIn(doc.part(key));
+    if (!Object.hasOwn(choices, id)) return null;
+    return listOf(declared.control) !== null
+      ? [...keptAs(declared.older, choices[id]!).items]
+      : choices[id]!;
+  };
 
-  const planned = (doc: Doc, at: Scope, chosen: readonly Chosen[], moved: Moved): Planned => {
-    const parts = new Map<PartKey, Choices>()
+  const planned = (
+    doc: Doc,
+    at: Scope,
+    chosen: readonly Chosen[],
+    moved: Moved,
+  ): Planned => {
+    const parts = new Map<PartKey, Choices>();
     for (const one of chosen) {
-      const placed = placedAt(at, one.id)
-      if (placed.kind === "refused") return placed
-      if (!sameJson(ownIn(doc, placed.part.key, one.id, placed.declared), one.was)) return { kind: "refused", answer: refused("invalid", moved(placed.declared.label)) }
-      const choices = parts.get(placed.part.key) ?? choicesIn(doc.part(placed.part.key))
-      const whole = one.value === null ? null : wholeOf(one.id, placed.declared, one.value)
-      if (whole !== null && whole.kind === "refused") return whole
-      parts.set(placed.part.key, whole === null ? without(choices, one.id) : { ...choices, [one.id]: whole.whole })
+      const placed = placedAt(at, one.id);
+      if (placed.kind === "refused") return placed;
+      if (
+        !sameJson(ownIn(doc, placed.part.key, one.id, placed.declared), one.was)
+      )
+        return {
+          kind: "refused",
+          answer: refused("invalid", moved(placed.declared.label)),
+        };
+      const choices =
+        parts.get(placed.part.key) ?? choicesIn(doc.part(placed.part.key));
+      const whole =
+        one.value === null ? null : wholeOf(one.id, placed.declared, one.value);
+      if (whole !== null && whole.kind === "refused") return whole;
+      parts.set(
+        placed.part.key,
+        whole === null
+          ? without(choices, one.id)
+          : { ...choices, [one.id]: whole.whole },
+      );
     }
-    return { kind: "planned", parts }
-  }
+    return { kind: "planned", parts };
+  };
 
   const ownOf = (doc: Doc, garden: TendyId, id: SettingId): Json | null => {
-    const declared = declarationsNow().get(id)
-    if (declared === undefined || declared.control.kind === "secret") return null
-    const key = reachOf(id, declared) === "thisMachine" ? MACHINE_PART : scopePart(garden === root() ? { kind: "home" } : { kind: "garden", garden })?.key
-    return key === undefined ? null : ownIn(doc, key, id, declared)
-  }
+    const declared = declarationsNow().get(id);
+    if (declared === undefined || declared.control.kind === "secret")
+      return null;
+    const key =
+      reachOf(id, declared) === "thisMachine"
+        ? MACHINE_PART
+        : scopePart(
+            garden === root() ? { kind: "home" } : { kind: "garden", garden },
+          )?.key;
+    return key === undefined ? null : ownIn(doc, key, id, declared);
+  };
 
-  type Choosing = { readonly kind: "clear" } | { readonly kind: "write"; readonly written: (now: Json) => Json | null; readonly nowhere: string }
+  type Choosing =
+    | { readonly kind: "clear" }
+    | {
+        readonly kind: "write";
+        readonly written: (now: Json) => Json | null;
+        readonly nowhere: string;
+      };
 
-  const chooseOne = async (at: Scope, id: SettingId, choosing: Choosing): Promise<Answer> => {
-    const placed = placedAt(at, id)
-    if (placed.kind === "refused") return placed.answer
-    const { declared, part } = placed
-    let answer: Answer = done("written", id)
+  const chooseOne = async (
+    at: Scope,
+    id: SettingId,
+    choosing: Choosing,
+  ): Promise<Answer> => {
+    const placed = placedAt(at, id);
+    if (placed.kind === "refused") return placed.answer;
+    const { declared, part } = placed;
+    let answer: Answer = done("written", id);
     const failed = await committed(`${id} was not written`, (doc) => {
-      const choices = choicesIn(doc.part(part.key))
+      const choices = choicesIn(doc.part(part.key));
       if (choosing.kind === "clear") {
-        answer = done("cleared", id)
-        return new Map([[part.key, without(choices, id)]])
+        answer = done("cleared", id);
+        return new Map([[part.key, without(choices, id)]]);
       }
-      const written = choosing.written(part.now(doc))
+      const written = choosing.written(part.now(doc));
       if (written === null) {
-        answer = refused("invalid", choosing.nowhere)
-        return new Map()
+        answer = refused("invalid", choosing.nowhere);
+        return new Map();
       }
-      const checked = wholeOf(id, declared, written)
+      const checked = wholeOf(id, declared, written);
       if (checked.kind === "refused") {
-        answer = checked.answer
-        return new Map()
+        answer = checked.answer;
+        return new Map();
       }
-      const whole = checked.whole
-      if (at.kind === "garden" && Object.hasOwn(choices, id) && Array.isArray(whole) && keptAs(declared.older, choices[id]!).kind === "replaces") answer = replacedAbove(doc, at.garden, id, declared) ?? answer
-      return new Map([[part.key, { ...choices, [id]: whole }]])
-    })
-    return failed ?? answer
-  }
+      const whole = checked.whole;
+      if (
+        at.kind === "garden" &&
+        Object.hasOwn(choices, id) &&
+        Array.isArray(whole) &&
+        keptAs(declared.older, choices[id]!).kind === "replaces"
+      )
+        answer = replacedAbove(doc, at.garden, id, declared) ?? answer;
+      return new Map([[part.key, { ...choices, [id]: whole }]]);
+    });
+    return failed ?? answer;
+  };
 
-  const writeOne = (at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer> =>
-    chooseOne(at, id, path.length === 0 && value === null ? { kind: "clear" } : { kind: "write", written: (now) => writeAt(now, path, value), nowhere: `${id} holds no place at ${path.join(".")}` })
+  const writeOne = (
+    at: Scope,
+    id: SettingId,
+    path: readonly string[],
+    value: Json | null,
+  ): Promise<Answer> =>
+    chooseOne(
+      at,
+      id,
+      path.length === 0 && value === null
+        ? { kind: "clear" }
+        : {
+            kind: "write",
+            written: (now) => writeAt(now, path, value),
+            nowhere: `${id} holds no place at ${path.join(".")}`,
+          },
+    );
 
   const addOne = (at: Scope, id: SettingId, item: Json): Promise<Answer> =>
-    chooseOne(at, id, { kind: "write", written: (now) => (Array.isArray(now) ? [...now, item] : null), nowhere: `${id} is not a list, so nothing is added to it` })
+    chooseOne(at, id, {
+      kind: "write",
+      written: (now) => (Array.isArray(now) ? [...now, item] : null),
+      nowhere: `${id} is not a list, so nothing is added to it`,
+    });
 
   const settings: Settings = {
     read: (garden, id) => {
-      const declared = declarationsNow().get(id)
-      if (declared === undefined || declared.control.kind === "secret") return null
-      const doc = writer.doc()
-      const read = seen((key) => doc.part(key), garden, id, declared)
-      return { chosen: read.from.kind === "default" || read.from.kind === "unheard" ? null : read.value, default: declared.default }
+      const declared = declarationsNow().get(id);
+      if (declared === undefined || declared.control.kind === "secret")
+        return null;
+      const doc = writer.doc();
+      const read = seen((key) => doc.part(key), garden, id, declared);
+      return {
+        chosen:
+          read.from.kind === "default" || read.from.kind === "unheard"
+            ? null
+            : read.value,
+        default: declared.default,
+      };
     },
     one: (garden, id) => {
-      const declared = declarationsNow().get(id)
-      return declared === undefined ? null : listedOne(garden, id, declared)
+      const declared = declarationsNow().get(id);
+      return declared === undefined ? null : listedOne(garden, id, declared);
     },
     items: (garden, id) => {
-      const declared = declarationsNow().get(id)
-      if (declared === undefined) throw new Error(`nothing declares the setting ${id}`)
-      if (listOf(declared.control) === null) return []
-      const doc = writer.doc()
-      return seen((key) => doc.part(key), garden, id, declared).items ?? []
+      const declared = declarationsNow().get(id);
+      if (declared === undefined)
+        throw new Error(`nothing declares the setting ${id}`);
+      if (listOf(declared.control) === null) return [];
+      const doc = writer.doc();
+      return seen((key) => doc.part(key), garden, id, declared).items ?? [];
     },
     here: (id) => {
-      const declared = declarationsNow().get(id)
-      if (declared === undefined || reachOf(id, declared) !== "thisMachine") return null
-      const doc = writer.doc()
-      const read = seenHere((key) => doc.part(key), id, declared)
-      return { chosen: read.from.kind === "machine" ? read.value : null, default: declared.default }
+      const declared = declarationsNow().get(id);
+      if (declared === undefined || reachOf(id, declared) !== "thisMachine")
+        return null;
+      const doc = writer.doc();
+      const read = seenHere((key) => doc.part(key), id, declared);
+      return {
+        chosen: read.from.kind === "machine" ? read.value : null,
+        default: declared.default,
+      };
     },
     secret: (id) => {
-      const declared = declarationsNow().get(id)
-      if (declared === undefined || declared.control.kind !== "secret") return null
-      return { chosen: held.get(id) ?? null, default: null }
+      const declared = declarationsNow().get(id);
+      if (declared === undefined || declared.control.kind !== "secret")
+        return null;
+      return { chosen: held.get(id) ?? null, default: null };
     },
     listing: (gardens) => {
-      const doc = writer.doc()
-      const values = [...declarationsNow()].filter(([id, declared]) => reachOf(id, declared) === "inherited" || reachOf(id, declared) === "gardenAlone")
-      return gardens.map((garden) => ({ garden, values: values.map(([id, declared]) => ({ id, ...seen((key) => doc.part(key), garden, id, declared) })) }))
+      const doc = writer.doc();
+      const values = [...declarationsNow()].filter(
+        ([id, declared]) =>
+          reachOf(id, declared) === "inherited" ||
+          reachOf(id, declared) === "gardenAlone",
+      );
+      return gardens.map((garden) => ({
+        garden,
+        values: values.map(([id, declared]) => ({
+          id,
+          ...seen((key) => doc.part(key), garden, id, declared),
+        })),
+      }));
     },
     listed: (garden, preferExact) => {
-      const all = declarationsNow()
-      const exact = preferExact === null ? null : SettingId.parse(preferExact)
+      const all = declarationsNow();
+      const exact = preferExact === null ? null : SettingId.parse(preferExact);
       if (exact?.kind === "id") {
-        const declared = all.get(exact.id)
-        if (declared !== undefined && declared.control.kind !== "secret" && listedIn(garden, exact.id, declared)) return [listedOne(garden, exact.id, declared)]
+        const declared = all.get(exact.id);
+        if (
+          declared !== undefined &&
+          declared.control.kind !== "secret" &&
+          listedIn(garden, exact.id, declared)
+        )
+          return [listedOne(garden, exact.id, declared)];
       }
-      return [...all].filter(([id, declared]) => listedIn(garden, id, declared)).map(([id, declared]) => listedOne(garden, id, declared))
+      return [...all]
+        .filter(([id, declared]) => listedIn(garden, id, declared))
+        .map(([id, declared]) => listedOne(garden, id, declared));
     },
     shown: (garden, on, preferExact) => {
-      const all = declarationsNow()
+      const all = declarationsNow();
       return settings.listed(garden, preferExact).filter((one) => {
-        const declared = all.get(one.setting.id)
-        return declared === undefined || (carried(declared) && (on === "agent" || declared.shownOn === "page"))
-      })
+        const declared = all.get(one.setting.id);
+        return (
+          declared === undefined ||
+          (carried(declared) && (on === "agent" || declared.shownOn === "page"))
+        );
+      });
     },
     uncarried: (id) => {
-      const declared = declarationsNow().get(id)
-      return declared === undefined || carried(declared) ? null : declared.heading
+      const declared = declarationsNow().get(id);
+      return declared === undefined || carried(declared)
+        ? null
+        : declared.heading;
     },
-    listedHere: () => [...declarationsNow()].filter(([id, declared]) => reachOf(id, declared) === "thisMachine" && !options.chosenElsewhere.has(id)).map(([id, declared]) => listedHere(id, declared)),
+    listedHere: () =>
+      [...declarationsNow()]
+        .filter(
+          ([id, declared]) =>
+            reachOf(id, declared) === "thisMachine" &&
+            !options.chosenElsewhere.has(id),
+        )
+        .map(([id, declared]) => listedHere(id, declared)),
     write: writeOne,
     declared: (id) => {
-      const declared = declarationsNow().get(id)
-      return declared === undefined ? null : { id, label: declared.label, heading: declared.heading, control: declared.control, critical: declared.critical, here: reachOf(id, declared) === "thisMachine" }
+      const declared = declarationsNow().get(id);
+      return declared === undefined
+        ? null
+        : {
+            id,
+            label: declared.label,
+            heading: declared.heading,
+            control: declared.control,
+            critical: declared.critical,
+            here: reachOf(id, declared) === "thisMachine",
+          };
     },
     own: (garden, id) => ownOf(writer.doc(), garden, id),
     written: (id, value) => {
-      const declared = declarationsNow().get(id)
-      const whole = declared === undefined ? null : wholeOf(id, declared, value)
-      return whole?.kind === "whole" ? whole.whole : value
+      const declared = declarationsNow().get(id);
+      const whole =
+        declared === undefined ? null : wholeOf(id, declared, value);
+      return whole?.kind === "whole" ? whole.whole : value;
     },
     refusal: (at, chosen, moved) => {
-      const plan = planned(writer.doc(), at, chosen, moved)
-      return plan.kind === "refused" ? plan.answer : null
+      const plan = planned(writer.doc(), at, chosen, moved);
+      return plan.kind === "refused" ? plan.answer : null;
     },
     writeAll: async (at, chosen, moved) => {
-      let answer: Answer = done("changed", chosen.map((one) => String(one.id)))
-      const failed = await committed(`${chosen.map((one) => one.id).join(", ")} were not written`, (doc) => {
-        const plan = planned(doc, at, chosen, moved)
-        if (plan.kind === "planned") return new Map(plan.parts)
-        answer = plan.answer
-        return new Map()
-      })
-      return failed ?? answer
+      let answer: Answer = done(
+        "changed",
+        chosen.map((one) => String(one.id)),
+      );
+      const failed = await committed(
+        `${chosen.map((one) => one.id).join(", ")} were not written`,
+        (doc) => {
+          const plan = planned(doc, at, chosen, moved);
+          if (plan.kind === "planned") return new Map(plan.parts);
+          answer = plan.answer;
+          return new Map();
+        },
+      );
+      return failed ?? answer;
     },
     add: addOne,
     keepSecret: async (id, value) => {
-      const declared = declarationsNow().get(id)
-      if (declared === undefined || declared.control.kind !== "secret") return refused("invalid", `nothing declares the secret ${id}`)
-      const unstored = await stored(id, value)
-      if (unstored !== null) return unstored
-      const failed = await committed(`the secret ${id} is kept, but Tend could not record that, so it shows as it did before: do it again`, (doc) => new Map([[GIVEN_PART, [...givenIn(doc.part(GIVEN_PART)).filter((one) => one !== id), id]]]))
-      return failed ?? done("kept", id)
+      const declared = declarationsNow().get(id);
+      if (declared === undefined || declared.control.kind !== "secret")
+        return refused("invalid", `nothing declares the secret ${id}`);
+      const unstored = await stored(id, value);
+      if (unstored !== null) return unstored;
+      const failed = await committed(
+        `the secret ${id} is kept, but Tend could not record that, so it shows as it did before: do it again`,
+        (doc) =>
+          new Map([
+            [
+              GIVEN_PART,
+              [
+                ...givenIn(doc.part(GIVEN_PART)).filter((one) => one !== id),
+                id,
+              ],
+            ],
+          ]),
+      );
+      return failed ?? done("kept", id);
     },
     removeSecret: async (id) => {
-      const declared = declarationsNow().get(id)
-      if (declared === undefined || declared.control.kind !== "secret") return refused("invalid", `nothing declares the secret ${id}`)
-      if (!given().includes(id)) return refused("invalid", `the secret ${id} is not kept, so there is nothing to remove`)
+      const declared = declarationsNow().get(id);
+      if (declared === undefined || declared.control.kind !== "secret")
+        return refused("invalid", `nothing declares the secret ${id}`);
+      if (!given().includes(id))
+        return refused(
+          "invalid",
+          `the secret ${id} is not kept, so there is nothing to remove`,
+        );
       try {
-        await secrets.remove(id)
+        await secrets.remove(id);
       } catch (error) {
-        return refused("unreachable", `the secret ${id} was not removed: ${thrownWords(error)}`)
+        return refused(
+          "unreachable",
+          `the secret ${id} was not removed: ${thrownWords(error)}`,
+        );
       }
-      held.delete(id)
-      const failed = await committed(`the secret ${id} is removed, but Tend could not record that, so it still shows as kept: remove it again`, (doc) => new Map([[GIVEN_PART, givenIn(doc.part(GIVEN_PART)).filter((one) => one !== id)]]))
-      return failed ?? done("removed", id)
+      held.delete(id);
+      const failed = await committed(
+        `the secret ${id} is removed, but Tend could not record that, so it still shows as kept: remove it again`,
+        (doc) =>
+          new Map([
+            [
+              GIVEN_PART,
+              givenIn(doc.part(GIVEN_PART)).filter((one) => one !== id),
+            ],
+          ]),
+      );
+      return failed ?? done("removed", id);
     },
-    secretsGiven: () => given().flatMap((one) => {
-      const declared = declarationsNow().get(SettingId.spelled(one))
-      return declared === undefined ? [] : [{ id: SettingId.spelled(one), label: declared.label }]
-    }),
+    secretsGiven: () =>
+      given().flatMap((one) => {
+        const declared = declarationsNow().get(SettingId.spelled(one));
+        return declared === undefined
+          ? []
+          : [{ id: SettingId.spelled(one), label: declared.label }];
+      }),
     forget: async (garden) => {
-      if (garden === root()) return
-      const part = partOf(garden)
-      await writer.commit(() => new Map([[part.key, null]]))
-      options.touched()
+      if (garden === root()) return;
+      const part = partOf(garden);
+      await writer.commit(() => new Map([[part.key, null]]));
+      options.touched();
     },
-  }
-  return { kind: "opened", settings }
-}
+  };
+  return { kind: "opened", settings };
+};

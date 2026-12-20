@@ -76,24 +76,37 @@ import {
   Wrench,
   X,
   type LucideProps,
-} from "lucide-react"
+} from "lucide-react";
 
-export const cx = (...parts: ReadonlyArray<string | false | null | undefined>): string => parts.filter(Boolean).join(" ")
+export const cx = (
+  ...parts: ReadonlyArray<string | false | null | undefined>
+): string => parts.filter(Boolean).join(" ");
 
-const STEM = "M8 13.5V8"
+const STEM = "M8 13.5V8";
 
-const LEFT_LEAF = "M8 8c0-2.5-1.8-4-4.5-4C3.5 6.7 5.3 8 8 8z"
+const LEFT_LEAF = "M8 8c0-2.5-1.8-4-4.5-4C3.5 6.7 5.3 8 8 8z";
 
-const RIGHT_LEAF = "M8 9.5c0-2 1.6-3.5 4.5-3.5 0 2.4-1.8 3.5-4.5 3.5z"
+const RIGHT_LEAF = "M8 9.5c0-2 1.6-3.5 4.5-3.5 0 2.4-1.8 3.5-4.5 3.5z";
 
-export const SPROUT = `${STEM}${LEFT_LEAF}${RIGHT_LEAF}`
+export const SPROUT = `${STEM}${LEFT_LEAF}${RIGHT_LEAF}`;
 
 function Sprout({ size, className, ...rest }: LucideProps) {
   return (
-    <svg {...rest} width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <svg
+      {...rest}
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
       <path d={SPROUT} />
     </svg>
-  )
+  );
 }
 
 const ICONS = {
@@ -174,11 +187,25 @@ const ICONS = {
   shrink: Minimize2,
   fold: ArrowDownRight,
   swap: ArrowRightLeft,
-} as const
+} as const;
 
-export type IconName = keyof typeof ICONS
+export type IconName = keyof typeof ICONS;
 
-export function Icon({ name, size }: { readonly name: IconName; readonly size: number }) {
-  const Glyph = ICONS[name]
-  return <Glyph size={size} strokeWidth={1.75} aria-hidden="true" data-glyph={name} className="block flex-none" />
+export function Icon({
+  name,
+  size,
+}: {
+  readonly name: IconName;
+  readonly size: number;
+}) {
+  const Glyph = ICONS[name];
+  return (
+    <Glyph
+      size={size}
+      strokeWidth={1.75}
+      aria-hidden="true"
+      data-glyph={name}
+      className="block flex-none"
+    />
+  );
 }

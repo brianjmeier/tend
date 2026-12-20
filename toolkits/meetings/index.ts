@@ -1,54 +1,94 @@
-import { actsFor, defineToolkit, doneAll, getTendy, own, stampOf, type Answer, type Ending, type Json, type Tend, type TendyId } from "tend"
+import {
+  actsFor,
+  defineToolkit,
+  doneAll,
+  getTendy,
+  own,
+  stampOf,
+  type Answer,
+  type Ending,
+  type Json,
+  type Tend,
+  type TendyId,
+} from "tend";
 
-import { eachReceived, receiverTool } from "../reading/index"
-import { firefliesOver, KEY, LISTED_AT_MOST } from "./fireflies"
-import { forgotten, lookOf, meetingsIn, placedIn, type Look, type Meeting, type Placed } from "./kept"
-import { LOOK_MS, looking, lookedNow, lookThen, type Reach } from "./look"
-import { MEETINGS, NOT_ITS_READER, route, routeSays, sorted, sortedSays } from "./sorting"
+import { eachReceived, receiverTool } from "../reading/index";
+import { firefliesOver, KEY, LISTED_AT_MOST } from "./fireflies";
+import {
+  forgotten,
+  lookOf,
+  meetingsIn,
+  placedIn,
+  type Look,
+  type Meeting,
+  type Placed,
+} from "./kept";
+import { LOOK_MS, looking, lookedNow, lookThen, type Reach } from "./look";
+import {
+  MEETINGS,
+  NOT_ITS_READER,
+  route,
+  routeSays,
+  sorted,
+  sortedSays,
+} from "./sorting";
 
-const SHOWN_EVERY_MS = 60_000
+const SHOWN_EVERY_MS = 60_000;
 
-const FIREFLIES_GROUP = "Fireflies"
+const FIREFLIES_GROUP = "Fireflies";
 
-const WAITS_GROUP = "Waits on you"
+const WAITS_GROUP = "Waits on you";
 
-const MEETINGS_GROUP = "Meetings"
+const MEETINGS_GROUP = "Meetings";
 
-const CHECK = "Check my meetings"
+const CHECK = "Check my meetings";
 
-export const CUT = `Fireflies listed more than ${LISTED_AT_MOST} meetings in the last 7 days, so a look reads only the ${LISTED_AT_MOST} it lists first`
+export const CUT = `Fireflies listed more than ${LISTED_AT_MOST} meetings in the last 7 days, so a look reads only the ${LISTED_AT_MOST} it lists first`;
 
 const GROUPS: readonly Json[] = [
   { name: WAITS_GROUP, waits: true },
   { name: MEETINGS_GROUP, waits: false },
   { name: FIREFLIES_GROUP, waits: false },
-]
+];
 
-const nameIn = (tend: Tend, id: string): string => getTendy(tend.roster(), id as TendyId)?.name ?? id
+const nameIn = (tend: Tend, id: string): string =>
+  getTendy(tend.roster(), id as TendyId)?.name ?? id;
 
 const placedWords = (tend: Tend, one: Placed): string => {
-  const n = `Section ${one.verdict.section}`
-  const route = one.route
-  if (route.kind === "send") return `${n} is being sent to ${nameIn(tend, route.garden)}`
-  if (route.kind === "sent") return `${n} sent to ${nameIn(tend, route.garden)}`
-  if (route.kind === "ask" || route.kind === "asked") return `${n} waits on you`
-  if (route.kind === "started") return `${n} started ${nameIn(tend, route.tendy)}`
-  return route.kind === "dropped" ? `${n} dropped` : `${n} noted`
-}
+  const n = `Section ${one.verdict.section}`;
+  const route = one.route;
+  if (route.kind === "send")
+    return `${n} is being sent to ${nameIn(tend, route.garden)}`;
+  if (route.kind === "sent")
+    return `${n} sent to ${nameIn(tend, route.garden)}`;
+  if (route.kind === "ask" || route.kind === "asked")
+    return `${n} waits on you`;
+  if (route.kind === "started")
+    return `${n} started ${nameIn(tend, route.tendy)}`;
+  return route.kind === "dropped" ? `${n} dropped` : `${n} noted`;
+};
 
 const stageWords = (tend: Tend, one: Meeting): string => {
-  if (one.stage.kind === "unready") return one.stage.why
-  if (one.stage.kind === "reading") return "being read"
-  const placed = one.stage.placed
-  const rest = one.stage.sections - placed.length
-  const words = [...placed.map((each) => placedWords(tend, each)), ...(rest > 0 ? [`${rest === one.stage.sections ? "every section" : "the rest"} noted`] : [])]
-  return words.join("; ")
-}
+  if (one.stage.kind === "unready") return one.stage.why;
+  if (one.stage.kind === "reading") return "being read";
+  const placed = one.stage.placed;
+  const rest = one.stage.sections - placed.length;
+  const words = [
+    ...placed.map((each) => placedWords(tend, each)),
+    ...(rest > 0
+      ? [`${rest === one.stage.sections ? "every section" : "the rest"} noted`]
+      : []),
+  ];
+  return words.join("; ");
+};
 
-const waits = (one: Meeting): boolean => placedIn(one).some((each) => each.route.kind === "ask" || each.route.kind === "asked")
+const waits = (one: Meeting): boolean =>
+  placedIn(one).some(
+    (each) => each.route.kind === "ask" || each.route.kind === "asked",
+  );
 
 const meetingRow = (tend: Tend, one: Meeting): Json => {
-  const waiting = waits(one)
+  const waiting = waits(one);
   return {
     id: one.id,
     title: one.title,
@@ -63,48 +103,66 @@ const meetingRow = (tend: Tend, one: Meeting): Json => {
     group: waiting ? WAITS_GROUP : MEETINGS_GROUP,
     tags: [],
     progress: null,
-  }
-}
+  };
+};
 
-const lookWords = (look: Look): string | null => look.why ?? (look.cut ? CUT : null)
+const lookWords = (look: Look): string | null =>
+  look.why ?? (look.cut ? CUT : null);
 
 const fireflyRow = (look: Look): Json => {
-  const word = lookWords(look)
+  const word = lookWords(look);
   return {
     id: "fireflies",
     title: FIREFLIES_GROUP,
-    end: look.mark === null ? "not looked yet" : `looked at ${stampOf(look.mark)}`,
+    end:
+      look.mark === null ? "not looked yet" : `looked at ${stampOf(look.mark)}`,
     word,
     tone: word === null ? "plain" : "warn",
     address: null,
     opens: null,
     asks: null,
-    press: { label: CHECK, tool: "meetings.look", input: {}, open: [], glyph: "play" },
+    press: {
+      label: CHECK,
+      tool: "meetings.look",
+      input: {},
+      open: [],
+      glyph: "play",
+    },
     also: null,
     group: FIREFLIES_GROUP,
     tags: [],
     progress: null,
-  }
-}
+  };
+};
 
 const shown = async (tend: Tend): Promise<Json> => {
-  const garden = actsFor(tend.caller)
-  const look = await lookOf(tend, garden)
-  const rows = (await meetingsIn(tend, garden)).map((one) => meetingRow(tend, one))
-  return { from: "Meetings", groups: GROUPS, items: [fireflyRow(look), ...rows] }
-}
+  const garden = actsFor(tend.caller);
+  const look = await lookOf(tend, garden);
+  const rows = (await meetingsIn(tend, garden)).map((one) =>
+    meetingRow(tend, one),
+  );
+  return {
+    from: "Meetings",
+    groups: GROUPS,
+    items: [fireflyRow(look), ...rows],
+  };
+};
 
 const lookTool = async (reach: Reach, tend: Tend): Promise<Answer> => {
-  const outcome = await lookedNow(reach, tend)
-  if (outcome.kind === "failed") return { kind: "refused", refusal: outcome.refusal }
-  return doneAll({ meetings: (await meetingsIn(tend, actsFor(tend.caller))).length })
-}
+  const outcome = await lookedNow(reach, tend);
+  if (outcome.kind === "failed")
+    return { kind: "refused", refusal: outcome.refusal };
+  return doneAll({
+    meetings: (await meetingsIn(tend, actsFor(tend.caller))).length,
+  });
+};
 
 export const meetingsWith = (reach: Reach) =>
   defineToolkit({
     id: MEETINGS,
     name: "Meetings",
-    needs: "Carried by the head of a garden of its own, beside reading; needs the Fireflies API key.",
+    needs:
+      "Carried by the head of a garden of its own, beside reading; needs the Fireflies API key.",
     settings: [],
     secrets: [{ id: KEY, label: "Fireflies API key" }],
     tools: {
@@ -118,23 +176,51 @@ export const meetingsWith = (reach: Reach) =>
       sorted: receiverTool(sortedSays, NOT_ITS_READER, eachReceived(sorted)),
       route: {
         says: routeSays,
-        input: { meeting: "string", section: "number", choice: { type: "schema", schema: { type: "object" } } },
+        input: {
+          meeting: "string",
+          section: "number",
+          choice: { type: "schema", schema: { type: "object" } },
+        },
         onlyReads: false,
         calledBy: "anyone",
-        call: (tend, input) => route(tend, input as { readonly meeting: string; readonly section: number; readonly choice: Json }),
+        call: (tend, input) =>
+          route(
+            tend,
+            input as {
+              readonly meeting: string;
+              readonly section: number;
+              readonly choice: Json;
+            },
+          ),
       },
     },
-    listens: [{ id: "look", every: LOOK_MS, when: looking(reach), then: lookThen(reach) }],
+    listens: [
+      {
+        id: "look",
+        every: LOOK_MS,
+        when: looking(reach),
+        then: lookThen(reach),
+      },
+    ],
     words: {},
-    publishes: { shown: { shape: "list", every: SHOWN_EVERY_MS, params: [], read: shown } },
+    publishes: {
+      shown: { shape: "list", every: SHOWN_EVERY_MS, params: [], read: shown },
+    },
     base: false,
     supervises: null,
     skills: [],
     components: {
-      board: [{ id: MEETINGS, title: "Meetings", component: "bound-list", source: own("meetings.shown") }],
+      board: [
+        {
+          id: MEETINGS,
+          title: "Meetings",
+          component: "bound-list",
+          source: own("meetings.shown"),
+        },
+      ],
     },
     results: [],
     ended: (tend: Tend, { tendy }: Ending) => forgotten(tend, tendy),
-  })
+  });
 
-export default meetingsWith(firefliesOver)
+export default meetingsWith(firefliesOver);

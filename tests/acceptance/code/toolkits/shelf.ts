@@ -1,8 +1,17 @@
-import { decodedOr, defineToolkit, done, list, refused, text, type Json } from "tend"
+import {
+  decodedOr,
+  defineToolkit,
+  done,
+  list,
+  refused,
+  text,
+  type Json,
+} from "tend";
 
-const ITEMS = "items"
+const ITEMS = "items";
 
-const itemsOf = (kept: Json | null): readonly string[] => decodedOr(list(text), kept, [])
+const itemsOf = (kept: Json | null): readonly string[] =>
+  decodedOr(list(text), kept, []);
 
 export default defineToolkit({
   id: "shelf",
@@ -17,12 +26,14 @@ export default defineToolkit({
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
-        const shelved: { items: string[] } = { items: [] }
+        const shelved: { items: string[] } = { items: [] };
         const written = await tend.store.update(ITEMS, (kept) => {
-          shelved.items = [...itemsOf(kept), input.item]
-          return shelved.items
-        })
-        return written.kind === "written" ? done("items", shelved.items) : refused("gone", "the call ended before the item was shelved")
+          shelved.items = [...itemsOf(kept), input.item];
+          return shelved.items;
+        });
+        return written.kind === "written"
+          ? done("items", shelved.items)
+          : refused("gone", "the call ended before the item was shelved");
       },
     },
     peek: {
@@ -37,15 +48,17 @@ export default defineToolkit({
       input: {},
       onlyReads: true,
       calledBy: "anyone",
-      call: async (tend) => done("count", itemsOf(await tend.store.get(ITEMS)).length),
+      call: async (tend) =>
+        done("count", itemsOf(await tend.store.get(ITEMS)).length),
     },
   },
   listens: [],
-  words: {}, publishes: {},
+  words: {},
+  publishes: {},
   base: false,
   supervises: null,
   skills: [],
   components: {},
   results: [],
   ended: async () => {},
-})
+});

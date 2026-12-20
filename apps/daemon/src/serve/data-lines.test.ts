@@ -1,78 +1,112 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test";
 
-import { TendyId } from "../../../../packages/protocol/src/index"
-import { fixture } from "../../../../packages/view/src/fake"
-import type { Data, Tendy } from "../../../../packages/view/src/index"
-import { dataLines } from "./data-lines"
-import { pulse } from "./pulse"
+import { TendyId } from "../../../../packages/protocol/src/index";
+import { fixture } from "../../../../packages/view/src/fake";
+import type { Data, Tendy } from "../../../../packages/view/src/index";
+import { dataLines } from "./data-lines";
+import { pulse } from "./pulse";
 
 const roster = (count: number): Data => {
-  const data = fixture()
-  const [first] = data.tendies
-  return { ...data, tendies: Array.from({ length: count }, (_, at): Tendy => ({ ...first!, id: TendyId.spelled(`t-oak-${at}`), name: `oak ${at}` })) }
-}
+  const data = fixture();
+  const [first] = data.tendies;
+  return {
+    ...data,
+    tendies: Array.from({ length: count }, (_, at): Tendy => ({
+      ...first!,
+      id: TendyId.spelled(`t-oak-${at}`),
+      name: `oak ${at}`,
+    })),
+  };
+};
 
-const busy = (data: Data, at: number, line: string): Data => ({ ...data, tendies: data.tendies.map((tendy, index) => (index === at ? { ...tendy, line } : tendy)) })
+const busy = (data: Data, at: number, line: string): Data => ({
+  ...data,
+  tendies: data.tendies.map((tendy, index) =>
+    index === at ? { ...tendy, line } : tendy,
+  ),
+});
 
 const opened = () => {
-  const changes = pulse()
-  const state = { data: roster(20), built: 0 }
+  const changes = pulse();
+  const state = { data: roster(20), built: 0 };
   const lines = dataLines(changes, () => {
-    state.built += 1
-    return state.data
-  })
-  const leave = new AbortController()
-  const stream = () => lines(leave.signal)[Symbol.asyncIterator]()
-  return { changes, state, stream, leave }
-}
+    state.built += 1;
+    return state.data;
+  });
+  const leave = new AbortController();
+  const stream = () => lines(leave.signal)[Symbol.asyncIterator]();
+  return { changes, state, stream, leave };
+};
 
-const bytes = async (stream: AsyncIterator<Uint8Array>): Promise<Uint8Array> => (await stream.next()).value as Uint8Array
+const bytes = async (stream: AsyncIterator<Uint8Array>): Promise<Uint8Array> =>
+  (await stream.next()).value as Uint8Array;
 
-const parsed = (line: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(line))
+const parsed = (line: Uint8Array): unknown =>
+  JSON.parse(new TextDecoder().decode(line));
 
 describe("the data stream's lines", () => {
   test("two streams woken by one touch get the same bytes, and the document was built once for the touch", async () => {
-    const { changes, state, stream } = opened()
-    const [one, two] = [stream(), stream()]
-    await Promise.all([bytes(one), bytes(two)])
-    state.data = busy(state.data, 4, "reading the plan")
-    changes.touch()
-    const [first, second] = await Promise.all([bytes(one), bytes(two)])
-    expect([first, state.built]).toEqual([second, 2])
-  })
+    const { changes, state, stream } = opened();
+    const [one, two] = [stream(), stream()];
+    await Promise.all([bytes(one), bytes(two)]);
+    state.data = busy(state.data, 4, "reading the plan");
+    changes.touch();
+    const [first, second] = await Promise.all([bytes(one), bytes(two)]);
+    expect([first, state.built]).toEqual([second, 2]);
+  });
 
   test("a stream opened later starts with the whole document", async () => {
-    const { changes, state, stream } = opened()
-    const early = stream()
-    await bytes(early)
-    state.data = busy(state.data, 0, "later")
-    changes.touch()
-    await bytes(early)
-    expect(parsed(await bytes(stream()))).toEqual({ kind: "whole", sequence: 1, data: JSON.parse(JSON.stringify(state.data)) })
-  })
+    const { changes, state, stream } = opened();
+    const early = stream();
+    await bytes(early);
+    state.data = busy(state.data, 0, "later");
+    changes.touch();
+    await bytes(early);
+    expect(parsed(await bytes(stream()))).toEqual({
+      kind: "whole",
+      sequence: 1,
+      data: JSON.parse(JSON.stringify(state.data)),
+    });
+  });
 
   test("a touch that changes one Tendy sends that Tendy and no other", async () => {
-    const { changes, state, stream } = opened()
-    const reading = stream()
-    await bytes(reading)
-    state.data = busy(state.data, 7, "writing tests")
-    changes.touch()
-    expect(parsed(await bytes(reading))).toEqual({ kind: "changed", sequence: 1, parts: [{ part: "tendies", length: 20, items: [{ at: 7, item: JSON.parse(JSON.stringify(state.data.tendies[7])) }] }] })
-  })
+    const { changes, state, stream } = opened();
+    const reading = stream();
+    await bytes(reading);
+    state.data = busy(state.data, 7, "writing tests");
+    changes.touch();
+    expect(parsed(await bytes(reading))).toEqual({
+      kind: "changed",
+      sequence: 1,
+      parts: [
+        {
+          part: "tendies",
+          length: 20,
+          items: [
+            { at: 7, item: JSON.parse(JSON.stringify(state.data.tendies[7])) },
+          ],
+        },
+      ],
+    });
+  });
 
   test("a touch that changes nothing still sends a line, with no parts", async () => {
-    const { changes, stream } = opened()
-    const reading = stream()
-    await bytes(reading)
-    changes.touch()
-    expect(parsed(await bytes(reading))).toEqual({ kind: "changed", sequence: 1, parts: [] })
-  })
+    const { changes, stream } = opened();
+    const reading = stream();
+    await bytes(reading);
+    changes.touch();
+    expect(parsed(await bytes(reading))).toEqual({
+      kind: "changed",
+      sequence: 1,
+      parts: [],
+    });
+  });
 
   test("a stream ends when its signal does", async () => {
-    const { stream, leave } = opened()
-    const reading = stream()
-    await bytes(reading)
-    leave.abort()
-    expect((await reading.next()).done).toBe(true)
-  })
-})
+    const { stream, leave } = opened();
+    const reading = stream();
+    await bytes(reading);
+    leave.abort();
+    expect((await reading.next()).done).toBe(true);
+  });
+});

@@ -1,100 +1,181 @@
-import "../../test-support/dom"
-import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
-import { TendyId, type FoundWord, type WordCard, type WordOpened } from "../../../../packages/protocol/src/index"
-import { manualClock } from "../../../../packages/world/src/fake"
-import type { Ask, PressAnswer } from "../descriptions/acts"
-import { TimersContext } from "../kit/timers"
-import { WordsContext } from "./markdown"
-import { NO_TENDY_REFS } from "./tendy-refs"
-import { WordPanel } from "./word-card"
+import "../../test-support/dom";
+import { afterEach, expect, test } from "bun:test";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  TendyId,
+  type FoundWord,
+  type WordCard,
+  type WordOpened,
+} from "../../../../packages/protocol/src/index";
+import { manualClock } from "../../../../packages/world/src/fake";
+import type { Ask, PressAnswer } from "../descriptions/acts";
+import { TimersContext } from "../kit/timers";
+import { WordsContext } from "./markdown";
+import { NO_TENDY_REFS } from "./tendy-refs";
+import { WordPanel } from "./word-card";
 
-afterEach(cleanup)
+afterEach(cleanup);
 
-const garden = TendyId.spelled("t-willow")
-const found: FoundWord = { said: "GAR-42", chip: { words: "", tone: "plain" }, card: "earlier" }
+const garden = TendyId.spelled("t-willow");
+const found: FoundWord = {
+  said: "GAR-42",
+  chip: { words: "", tone: "plain" },
+  card: "earlier",
+};
 const detail: WordCard = {
-  provider: "Linear", reference: found.said, title: "Protect the seedlings", url: "https://linear.app/demo/issue/GAR-42",
-  status: { words: "In progress", tone: "waits" }, subtitle: "Orchard", card: "Scheduled for Friday",
+  provider: "Linear",
+  reference: found.said,
+  title: "Protect the seedlings",
+  url: "https://linear.app/demo/issue/GAR-42",
+  status: { words: "In progress", tone: "waits" },
+  subtitle: "Orchard",
+  card: "Scheduled for Friday",
   actions: [
-    { id: "one", label: "Comment", confirm: "Post to GAR-42?", prompt: "Write a comment" },
-    { id: "two", label: "Move to Done", confirm: "Mark GAR-42 done?", prompt: null },
+    {
+      id: "one",
+      label: "Comment",
+      confirm: "Post to GAR-42?",
+      prompt: "Write a comment",
+    },
+    {
+      id: "two",
+      label: "Move to Done",
+      confirm: "Mark GAR-42 done?",
+      prompt: null,
+    },
   ],
-}
+};
 
-const mountCard = (read: () => WordOpened, press: () => PressAnswer = () => ({ kind: "ran" })) => {
-  const calls: unknown[] = []
-  const opened: string[] = []
-  const copied: string[] = []
+const mountCard = (
+  read: () => WordOpened,
+  press: () => PressAnswer = () => ({ kind: "ran" }),
+) => {
+  const calls: unknown[] = [];
+  const opened: string[] = [];
+  const copied: string[] = [];
   const ask = (async (input: { kind: string }) => {
-    calls.push(input)
-    return input.kind === "openWord" ? read() : press()
-  }) as Ask
+    calls.push(input);
+    return input.kind === "openWord" ? read() : press();
+  }) as Ask;
   const view = render(
     <TimersContext.Provider value={manualClock(0)}>
-      <WordsContext.Provider value={{ open: url => opened.push(url), copy: async url => { copied.push(url) }, notice: () => {}, file: async () => ({ kind: "desktop" }), machine: null, tendies: NO_TENDY_REFS }}>
-        <WordPanel found={found} access={{ garden, ask }} draw={card => <div>{card}</div>} onRefresh={() => {}} />
+      <WordsContext.Provider
+        value={{
+          open: (url) => opened.push(url),
+          copy: async (url) => {
+            copied.push(url);
+          },
+          notice: () => {},
+          file: async () => ({ kind: "desktop" }),
+          machine: null,
+          tendies: NO_TENDY_REFS,
+        }}
+      >
+        <WordPanel
+          found={found}
+          access={{ garden, ask }}
+          draw={(card) => <div>{card}</div>}
+          onRefresh={() => {}}
+        />
       </WordsContext.Provider>
     </TimersContext.Provider>,
-  )
-  return { view, calls, opened, copied, click: (name: string) => fireEvent.click(view.getByRole("button", { name })) }
-}
+  );
+  return {
+    view,
+    calls,
+    opened,
+    copied,
+    click: (name: string) =>
+      fireEvent.click(view.getByRole("button", { name })),
+  };
+};
 
 test("a read-only card still links its reference, with the status heading the explanation and no action bar", async () => {
-  const { view } = mountCard(() => ({ kind: "card", detail: { ...detail, actions: [] } }))
-  const link = await view.findByRole("link", { name: /GAR-42.*Open in Linear/ })
-  expect(link.getAttribute("href")).toBe(detail.url)
-  expect(view.getAllByRole("heading").map(heading => heading.textContent)).toEqual([detail.title, detail.status.words])
-  expect(view.getByText(detail.card)).toBeTruthy()
-  expect(view.queryByRole("group", { name: "Actions" })).toBeNull()
-})
+  const { view } = mountCard(() => ({
+    kind: "card",
+    detail: { ...detail, actions: [] },
+  }));
+  const link = await view.findByRole("link", {
+    name: /GAR-42.*Open in Linear/,
+  });
+  expect(link.getAttribute("href")).toBe(detail.url);
+  expect(
+    view.getAllByRole("heading").map((heading) => heading.textContent),
+  ).toEqual([detail.title, detail.status.words]);
+  expect(view.getByText(detail.card)).toBeTruthy();
+  expect(view.queryByRole("group", { name: "Actions" })).toBeNull();
+});
 
 test("the card links to the canonical item and only submits confirmed input with the offered id", async () => {
-  const { view, calls, opened, copied, click } = mountCard(() => ({ kind: "card", detail }))
-  await view.findByText(detail.title)
-  const link = view.getByRole("link", { name: /GAR-42.*Open in Linear/ })
-  expect(link.getAttribute("href")).toBe(detail.url)
-  fireEvent.click(link)
-  click("Copy link")
-  expect([opened, copied]).toEqual([[detail.url], [detail.url]])
-  click("Move to Done")
-  expect(view.getByText("Mark GAR-42 done?")).toBeDefined()
-  click("Cancel")
-  expect(calls).toEqual([{ kind: "openWord", garden, said: "GAR-42" }])
-  click("Comment")
-  const input = view.getByRole("textbox")
-  fireEvent.change(input, { target: { value: "  " } })
-  expect((view.getByRole("button", { name: "Post comment" }) as HTMLButtonElement).disabled).toBe(true)
-  fireEvent.change(input, { target: { value: "New date" } })
-  click("Post comment")
-  await waitFor(() => expect(calls).toHaveLength(3))
-  expect(calls[1]).toEqual({ kind: "pressWord", garden, said: "GAR-42", id: "one", body: "New date" })
-  expect(calls[2]).toEqual(calls[0])
-})
+  const { view, calls, opened, copied, click } = mountCard(() => ({
+    kind: "card",
+    detail,
+  }));
+  await view.findByText(detail.title);
+  const link = view.getByRole("link", { name: /GAR-42.*Open in Linear/ });
+  expect(link.getAttribute("href")).toBe(detail.url);
+  fireEvent.click(link);
+  click("Copy link");
+  expect([opened, copied]).toEqual([[detail.url], [detail.url]]);
+  click("Move to Done");
+  expect(view.getByText("Mark GAR-42 done?")).toBeDefined();
+  click("Cancel");
+  expect(calls).toEqual([{ kind: "openWord", garden, said: "GAR-42" }]);
+  click("Comment");
+  const input = view.getByRole("textbox");
+  fireEvent.change(input, { target: { value: "  " } });
+  expect(
+    (view.getByRole("button", { name: "Post comment" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.change(input, { target: { value: "New date" } });
+  click("Post comment");
+  await waitFor(() => expect(calls).toHaveLength(3));
+  expect(calls[1]).toEqual({
+    kind: "pressWord",
+    garden,
+    said: "GAR-42",
+    id: "one",
+    body: "New date",
+  });
+  expect(calls[2]).toEqual(calls[0]);
+});
 
 test("failed lookups allow refresh and a refused action keeps the person's words", async () => {
-  let reads = 0
-  const { view, click, calls } = mountCard(() => ++reads === 1 ? { kind: "failed", why: "Offline" } : { kind: "card", detail }, () => ({ kind: "refused", words: "The issue changed." }))
-  await view.findByText("Offline")
-  click("Refresh")
-  await view.findByText(detail.title)
-  click("Comment")
-  fireEvent.change(view.getByRole("textbox"), { target: { value: "Keep me" } })
-  click("Post comment")
-  await view.findByText("The issue changed.")
-  expect(view.getByRole("group", { name: "Actions" }).contains(view.getByRole("alert"))).toBe(true)
-  expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Keep me")
-  expect(calls).toHaveLength(3)
-})
+  let reads = 0;
+  const { view, click, calls } = mountCard(
+    () =>
+      ++reads === 1
+        ? { kind: "failed", why: "Offline" }
+        : { kind: "card", detail },
+    () => ({ kind: "refused", words: "The issue changed." }),
+  );
+  await view.findByText("Offline");
+  click("Refresh");
+  await view.findByText(detail.title);
+  click("Comment");
+  fireEvent.change(view.getByRole("textbox"), { target: { value: "Keep me" } });
+  click("Post comment");
+  await view.findByText("The issue changed.");
+  expect(
+    view
+      .getByRole("group", { name: "Actions" })
+      .contains(view.getByRole("alert")),
+  ).toBe(true);
+  expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+    "Keep me",
+  );
+  expect(calls).toHaveLength(3);
+});
 
 test("a missing item does not show a stale cached card", async () => {
-  const { view } = mountCard(() => ({ kind: "plain" }))
-  await view.findByText("No matching item was found.")
-  expect(view.queryByText("earlier")).toBeNull()
-})
+  const { view } = mountCard(() => ({ kind: "plain" }));
+  await view.findByText("No matching item was found.");
+  expect(view.queryByText("earlier")).toBeNull();
+});
 
 test("existing personal toolkits keep their original card if there is no detail lookup", async () => {
-  const { view } = mountCard(() => ({ kind: "original" }))
-  await view.findByText("earlier")
-  expect(view.queryByText("No matching item was found.")).toBeNull()
-})
+  const { view } = mountCard(() => ({ kind: "original" }));
+  await view.findByText("earlier");
+  expect(view.queryByText("No matching item was found.")).toBeNull();
+});

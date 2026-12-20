@@ -1,23 +1,35 @@
-import { at, flag, list, nullable, real, struct, text, union, whole, words, type At } from "./decode"
-import { FileId } from "./files"
-import { SayId } from "./ids"
-import { seenFields, type Seen } from "./transcript"
+import {
+  at,
+  flag,
+  list,
+  nullable,
+  real,
+  struct,
+  text,
+  union,
+  whole,
+  words,
+  type At,
+} from "./decode";
+import { FileId } from "./files";
+import { SayId } from "./ids";
+import { seenFields, type Seen } from "./transcript";
 
-export const OVERLAY_ON_SETTING = "overlay.on"
-export const OVERLAY_KEYS_SETTING = "overlay.keys"
-export const OVERLAY_WATCH_SETTING = "overlay.watch"
-export const OVERLAY_LISTEN_SETTING = "overlay.listen"
-export const OVERLAY_WAKE_WORDS_SETTING = "overlay.wakeWords"
-export const OVERLAY_EXCLUDED_SETTING = "overlay.excluded"
-export const OVERLAY_WATCH_FOR_SETTING = "overlay.watchFor"
+export const OVERLAY_ON_SETTING = "overlay.on";
+export const OVERLAY_KEYS_SETTING = "overlay.keys";
+export const OVERLAY_WATCH_SETTING = "overlay.watch";
+export const OVERLAY_LISTEN_SETTING = "overlay.listen";
+export const OVERLAY_WAKE_WORDS_SETTING = "overlay.wakeWords";
+export const OVERLAY_EXCLUDED_SETTING = "overlay.excluded";
+export const OVERLAY_WATCH_FOR_SETTING = "overlay.watchFor";
 
-export const WAKE_WORDS_DEFAULT = "hey Tendy, Tendy"
+export const WAKE_WORDS_DEFAULT = "hey Tendy, Tendy";
 
-export const WATCH_FOR_LEAST_MS = 60_000
+export const WATCH_FOR_LEAST_MS = 60_000;
 
-export const WATCH_FOR_DEFAULT_MS = 30 * 60_000
+export const WATCH_FOR_DEFAULT_MS = 30 * 60_000;
 
-export const TEND_BUNDLE = "dev.tend.window"
+export const TEND_BUNDLE = "dev.tend.window";
 
 export const listedWords = (value: unknown): readonly string[] =>
   typeof value === "string"
@@ -25,23 +37,41 @@ export const listedWords = (value: unknown): readonly string[] =>
         .split(",")
         .map((one) => one.trim())
         .filter((one) => one !== "")
-    : []
+    : [];
 
-export const wakeWordsRefusal = (value: unknown): string | null => (listedWords(value).length > 0 ? null : "the wake words are one or more, joined by commas, like hey Tendy, Tendy")
+export const wakeWordsRefusal = (value: unknown): string | null =>
+  listedWords(value).length > 0
+    ? null
+    : "the wake words are one or more, joined by commas, like hey Tendy, Tendy";
 
-export const switchRefusal = (value: unknown): string | null => (typeof value === "boolean" ? null : "this is on or off")
+export const switchRefusal = (value: unknown): string | null =>
+  typeof value === "boolean" ? null : "this is on or off";
 
-export const watchForRefusal = (value: unknown): string | null => (typeof value === "number" && Number.isFinite(value) && value >= WATCH_FOR_LEAST_MS ? null : "watching lasts a minute or more")
+export const watchForRefusal = (value: unknown): string | null =>
+  typeof value === "number" &&
+  Number.isFinite(value) &&
+  value >= WATCH_FOR_LEAST_MS
+    ? null
+    : "watching lasts a minute or more";
 
-export const MODIFIERS = ["Control", "Option", "Shift", "Command"] as const
+export const MODIFIERS = ["Control", "Option", "Shift", "Command"] as const;
 
-export type Modifier = (typeof MODIFIERS)[number]
+export type Modifier = (typeof MODIFIERS)[number];
 
-export type Keys = { readonly modifiers: readonly Modifier[]; readonly key: string }
+export type Keys = {
+  readonly modifiers: readonly Modifier[];
+  readonly key: string;
+};
 
-export const OVERLAY_KEYS_DEFAULT: Keys = { modifiers: ["Control", "Option"], key: "Space" }
+export const OVERLAY_KEYS_DEFAULT: Keys = {
+  modifiers: ["Control", "Option"],
+  key: "Space",
+};
 
-const command = (key: string, ...more: readonly Modifier[]): Keys => ({ modifiers: [...more, "Command"], key })
+const command = (key: string, ...more: readonly Modifier[]): Keys => ({
+  modifiers: [...more, "Command"],
+  key,
+});
 
 const THE_MACS_OWN: readonly Keys[] = [
   command("KeyQ"),
@@ -67,120 +97,240 @@ const THE_MACS_OWN: readonly Keys[] = [
   { modifiers: ["Control"], key: "ArrowRight" },
   { modifiers: ["Control"], key: "ArrowUp" },
   { modifiers: ["Control"], key: "ArrowDown" },
-]
+];
 
-const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((letter) => `Key${letter}`)
-const DIGITS = [..."0123456789"].map((digit) => `Digit${digit}`)
-const FUNCTIONS = Array.from({ length: 12 }, (_, at) => `F${at + 1}`)
-const OTHERS = ["Space", "Enter", "Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Backquote", "Minus", "Equal", "BracketLeft", "BracketRight", "Backslash", "Semicolon", "Quote", "Comma", "Period", "Slash"]
+const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(
+  (letter) => `Key${letter}`,
+);
+const DIGITS = [..."0123456789"].map((digit) => `Digit${digit}`);
+const FUNCTIONS = Array.from({ length: 12 }, (_, at) => `F${at + 1}`);
+const OTHERS = [
+  "Space",
+  "Enter",
+  "Tab",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Backquote",
+  "Minus",
+  "Equal",
+  "BracketLeft",
+  "BracketRight",
+  "Backslash",
+  "Semicolon",
+  "Quote",
+  "Comma",
+  "Period",
+  "Slash",
+];
 
-export const KEY_CODES: ReadonlySet<string> = new Set([...LETTERS, ...DIGITS, ...FUNCTIONS, ...OTHERS])
+export const KEY_CODES: ReadonlySet<string> = new Set([
+  ...LETTERS,
+  ...DIGITS,
+  ...FUNCTIONS,
+  ...OTHERS,
+]);
 
-const modifierIn = (part: string): Modifier | null => MODIFIERS.find((modifier) => modifier === part) ?? null
+const modifierIn = (part: string): Modifier | null =>
+  MODIFIERS.find((modifier) => modifier === part) ?? null;
 
-const ordered = (modifiers: readonly Modifier[]): readonly Modifier[] => MODIFIERS.filter((modifier) => modifiers.includes(modifier))
+const ordered = (modifiers: readonly Modifier[]): readonly Modifier[] =>
+  MODIFIERS.filter((modifier) => modifiers.includes(modifier));
 
-export const spelledKeys = (keys: Keys): string => [...ordered(keys.modifiers), keys.key].join("+")
+export const spelledKeys = (keys: Keys): string =>
+  [...ordered(keys.modifiers), keys.key].join("+");
 
 export const keysOf = (spelled: string): Keys | null => {
-  const parts = spelled.split("+")
-  const key = parts.at(-1) ?? ""
-  const modifiers = parts.slice(0, -1).map(modifierIn)
-  if (!KEY_CODES.has(key) || modifiers.length === 0) return null
-  const known = modifiers.filter((modifier): modifier is Modifier => modifier !== null)
-  if (known.length !== modifiers.length || new Set(known).size !== known.length) return null
-  return { modifiers: ordered(known), key }
-}
+  const parts = spelled.split("+");
+  const key = parts.at(-1) ?? "";
+  const modifiers = parts.slice(0, -1).map(modifierIn);
+  if (!KEY_CODES.has(key) || modifiers.length === 0) return null;
+  const known = modifiers.filter(
+    (modifier): modifier is Modifier => modifier !== null,
+  );
+  if (known.length !== modifiers.length || new Set(known).size !== known.length)
+    return null;
+  return { modifiers: ordered(known), key };
+};
 
-const SPELLED_OWN: ReadonlySet<string> = new Set(THE_MACS_OWN.map(spelledKeys))
+const SPELLED_OWN: ReadonlySet<string> = new Set(THE_MACS_OWN.map(spelledKeys));
 
 export const keysRefusal = (value: unknown): string | null => {
-  const keys = typeof value === "string" ? keysOf(value) : null
-  if (keys === null) return "the overlay's keys are one or more of Control, Option, Shift and Command, then one letter, digit, F1 to F12, Space, an arrow or a punctuation key, joined by +"
-  const spelled = spelledKeys(keys)
-  return SPELLED_OWN.has(spelled) ? `${spelled} is the Mac's own, so Tend will not take it from every app: pick a combination with another modifier or key` : null
-}
+  const keys = typeof value === "string" ? keysOf(value) : null;
+  if (keys === null)
+    return "the overlay's keys are one or more of Control, Option, Shift and Command, then one letter, digit, F1 to F12, Space, an arrow or a punctuation key, joined by +";
+  const spelled = spelledKeys(keys);
+  return SPELLED_OWN.has(spelled)
+    ? `${spelled} is the Mac's own, so Tend will not take it from every app: pick a combination with another modifier or key`
+    : null;
+};
 
-export const overlayOnRefusal = (value: unknown): string | null => (value === "on" || value === "off" ? null : "the overlay is on or off")
+export const overlayOnRefusal = (value: unknown): string | null =>
+  value === "on" || value === "off" ? null : "the overlay is on or off";
 
-export type KeyDown = { readonly code: string; readonly ctrlKey: boolean; readonly altKey: boolean; readonly shiftKey: boolean; readonly metaKey: boolean }
+export type KeyDown = {
+  readonly code: string;
+  readonly ctrlKey: boolean;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+  readonly metaKey: boolean;
+};
 
 export const pressedKeys = (down: KeyDown): Keys | null => {
-  const held: readonly [Modifier, boolean][] = [["Control", down.ctrlKey], ["Option", down.altKey], ["Shift", down.shiftKey], ["Command", down.metaKey]]
-  const modifiers = held.filter(([, on]) => on).map(([modifier]) => modifier)
-  return modifiers.length > 0 && KEY_CODES.has(down.code) ? { modifiers, key: down.code } : null
-}
+  const held: readonly [Modifier, boolean][] = [
+    ["Control", down.ctrlKey],
+    ["Option", down.altKey],
+    ["Shift", down.shiftKey],
+    ["Command", down.metaKey],
+  ];
+  const modifiers = held.filter(([, on]) => on).map(([modifier]) => modifier);
+  return modifiers.length > 0 && KEY_CODES.has(down.code)
+    ? { modifiers, key: down.code }
+    : null;
+};
 
-export type Sight = { readonly fingerprint: string; readonly app: string; readonly bundle: string; readonly title: string; readonly text: string }
+export type Sight = {
+  readonly fingerprint: string;
+  readonly app: string;
+  readonly bundle: string;
+  readonly title: string;
+  readonly text: string;
+};
 
-export type Glance = ({ readonly kind: "seen" } & Sight) | { readonly kind: "hidden" }
+export type Glance =
+  ({ readonly kind: "seen" } & Sight) | { readonly kind: "hidden" };
 
-export const glance = union<Glance>({ seen: { fingerprint: text, app: text, bundle: text, title: text, text }, hidden: {} })
+export const glance = union<Glance>({
+  seen: { fingerprint: text, app: text, bundle: text, title: text, text },
+  hidden: {},
+});
 
-export const SHOT_NAME = "screen.jpg"
+export const SHOT_NAME = "screen.jpg";
 
-export const SHOT_MIME = "image/jpeg"
+export const SHOT_MIME = "image/jpeg";
 
-export type Shot = { readonly name: string; readonly mimeType: string; readonly image: string }
+export type Shot = {
+  readonly name: string;
+  readonly mimeType: string;
+  readonly image: string;
+};
 
-export const shot = struct<Shot>({ name: text, mimeType: text, image: text })
+export const shot = struct<Shot>({ name: text, mimeType: text, image: text });
 
-export type Allowed = { readonly screen: boolean; readonly accessibility: boolean; readonly microphone: boolean; readonly speech: boolean }
+export type Allowed = {
+  readonly screen: boolean;
+  readonly accessibility: boolean;
+  readonly microphone: boolean;
+  readonly speech: boolean;
+};
 
-export const allowed = struct<Allowed>({ screen: flag, accessibility: flag, microphone: flag, speech: flag })
+export const allowed = struct<Allowed>({
+  screen: flag,
+  accessibility: flag,
+  microphone: flag,
+  speech: flag,
+});
 
-export const SENSES = ["hearing", "seeing"] as const
+export const SENSES = ["hearing", "seeing"] as const;
 
-export type Sense = (typeof SENSES)[number]
+export type Sense = (typeof SENSES)[number];
 
-export type AllowAsked = { readonly senses: readonly Sense[] }
+export type AllowAsked = { readonly senses: readonly Sense[] };
 
-export const allowAsked = struct<AllowAsked>({ senses: list(words(SENSES)) })
+export const allowAsked = struct<AllowAsked>({ senses: list(words(SENSES)) });
 
-export const NEEDED_BY: Readonly<Record<Sense, readonly (keyof Allowed)[]>> = { hearing: ["microphone", "speech"], seeing: ["screen"] }
+export const NEEDED_BY: Readonly<Record<Sense, readonly (keyof Allowed)[]>> = {
+  hearing: ["microphone", "speech"],
+  seeing: ["screen"],
+};
 
-export const ASKED_IN_SETUP: readonly (keyof Allowed)[] = ["microphone", "speech", "screen", "accessibility"]
+export const ASKED_IN_SETUP: readonly (keyof Allowed)[] = [
+  "microphone",
+  "speech",
+  "screen",
+  "accessibility",
+];
 
-const SENSE_NAMES: Readonly<Record<keyof Allowed, string>> = { microphone: "Microphone", speech: "Speech Recognition", screen: "Screen Recording", accessibility: "Accessibility" }
+const SENSE_NAMES: Readonly<Record<keyof Allowed, string>> = {
+  microphone: "Microphone",
+  speech: "Speech Recognition",
+  screen: "Screen Recording",
+  accessibility: "Accessibility",
+};
 
-export const notAllowedOf = (allowed: Allowed, asked: readonly (keyof Allowed)[]): readonly string[] => asked.filter((one) => !allowed[one]).map((one) => SENSE_NAMES[one])
+export const notAllowedOf = (
+  allowed: Allowed,
+  asked: readonly (keyof Allowed)[],
+): readonly string[] =>
+  asked.filter((one) => !allowed[one]).map((one) => SENSE_NAMES[one]);
 
-export type GlanceAsked = { readonly exclude: readonly string[] }
+export type GlanceAsked = { readonly exclude: readonly string[] };
 
-export const glanceAsked = struct<GlanceAsked>({ exclude: list(text) })
+export const glanceAsked = struct<GlanceAsked>({ exclude: list(text) });
 
-export type Listening = { readonly listening: boolean }
+export type Listening = { readonly listening: boolean };
 
-export const listening = struct<Listening>({ listening: flag })
+export const listening = struct<Listening>({ listening: flag });
 
-type Heard = { readonly n: number; readonly said: string; readonly at: At }
+type Heard = { readonly n: number; readonly said: string; readonly at: At };
 
-export type HeardLine = ({ readonly kind: "said" } & Heard) | ({ readonly kind: "hearing" } & Heard)
+export type HeardLine =
+  ({ readonly kind: "said" } & Heard) | ({ readonly kind: "hearing" } & Heard);
 
-export const heardLine = union<HeardLine>({ said: { n: whole, said: text, at }, hearing: { n: whole, said: text, at } })
+export const heardLine = union<HeardLine>({
+  said: { n: whole, said: text, at },
+  hearing: { n: whole, said: text, at },
+});
 
-export const HEARD_KEPT = 64
+export const HEARD_KEPT = 64;
 
-export const HEARD_WAIT_MS = 25_000
+export const HEARD_WAIT_MS = 25_000;
 
-export const LEVEL_EVERY_MS = 50
+export const LEVEL_EVERY_MS = 50;
 
-export type EarSeen = { readonly started: boolean; readonly ready: boolean; readonly level: number }
+export type EarSeen = {
+  readonly started: boolean;
+  readonly ready: boolean;
+  readonly level: number;
+};
 
-export const earSeen = struct<EarSeen>({ started: flag, ready: flag, level: real })
+export const earSeen = struct<EarSeen>({
+  started: flag,
+  ready: flag,
+  level: real,
+});
 
-export const EAR_UNSEEN: EarSeen = { started: false, ready: false, level: 0 }
+export const EAR_UNSEEN: EarSeen = { started: false, ready: false, level: 0 };
 
-export type HeardAfter = { readonly after: number; readonly seen: EarSeen | null }
+export type HeardAfter = {
+  readonly after: number;
+  readonly seen: EarSeen | null;
+};
 
-export const heardAfter = struct<HeardAfter>({ after: whole, seen: nullable(earSeen) })
+export const heardAfter = struct<HeardAfter>({
+  after: whole,
+  seen: nullable(earSeen),
+});
 
-export const NOT_LISTENING = "Tend is not listening. Turn listening on first."
+export const NOT_LISTENING = "Tend is not listening. Turn listening on first.";
 
-export type Hearing = ({ readonly kind: "heard"; readonly lines: readonly HeardLine[] } & EarSeen) | { readonly kind: "deaf"; readonly why: string }
+export type Hearing =
+  | ({ readonly kind: "heard"; readonly lines: readonly HeardLine[] } & EarSeen)
+  | { readonly kind: "deaf"; readonly why: string };
 
-export const hearing = union<Hearing>({ heard: { lines: list(heardLine), started: flag, ready: flag, level: real }, deaf: { why: text } })
+export const hearing = union<Hearing>({
+  heard: { lines: list(heardLine), started: flag, ready: flag, level: real },
+  deaf: { why: text },
+});
 
-export type ScreenSaying = Seen & { readonly id: SayId; readonly files: readonly FileId[] }
+export type ScreenSaying = Seen & {
+  readonly id: SayId;
+  readonly files: readonly FileId[];
+};
 
-export const screenSaying = struct<ScreenSaying>({ ...seenFields, id: SayId, files: list(FileId) })
+export const screenSaying = struct<ScreenSaying>({
+  ...seenFields,
+  id: SayId,
+  files: list(FileId),
+});

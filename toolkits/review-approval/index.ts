@@ -1,8 +1,8 @@
-import { defineToolkit, getTendy, outcomeOf } from "tend"
+import { defineToolkit, getTendy, outcomeOf } from "tend";
 
-import { INPUT, PROGRESS } from "../reviewers/checklist"
-import { reporting } from "./reporting"
-import { REASONS } from "../reviewers/hold"
+import { INPUT, PROGRESS } from "../reviewers/checklist";
+import { reporting } from "./reporting";
+import { REASONS } from "../reviewers/hold";
 
 export const POST_OR_HOLD = `You decide this yourself. No code decides it for you.
 
@@ -29,14 +29,15 @@ If a weak spot is something the author must change, it is not a hold: ask for ch
 
 When your brief says the author gets the closer look, code holds your approval; that
 is not a reason to call \`review-approval.hold\`. Review as closely as the brief says, and post
-as usual.`
+as usual.`;
 
-export const CHECKED_MS = 30_000
+export const CHECKED_MS = 30_000;
 
 export default defineToolkit({
   id: "review-approval",
   name: "Review approval",
-  needs: "For the Reviewer in a garden that reviews other people's pull requests. Reviewers sets this up.",
+  needs:
+    "For the Reviewer in a garden that reviews other people's pull requests. Reviewers sets this up.",
   settings: [],
   secrets: [],
   tools: {
@@ -49,28 +50,55 @@ export default defineToolkit({
     },
     hold: {
       says: "When the post-or-hold skill calls for a human decision on your assigned pull request, give the reasons and weak spots. Then leave your approval with review.post.",
-      input: { reasons: { type: "array", items: { type: "string", enum: REASONS }, description: "The reasons that apply, at least one." }, weakSpots: { type: "array", items: "string", description: "Each weak spot as one numbered line, describing what could go wrong." } },
+      input: {
+        reasons: {
+          type: "array",
+          items: { type: "string", enum: REASONS },
+          description: "The reasons that apply, at least one.",
+        },
+        weakSpots: {
+          type: "array",
+          items: "string",
+          description:
+            "Each weak spot as one numbered line, describing what could go wrong.",
+        },
+      },
       onlyReads: false,
       calledBy: "anyone",
-      call: (tend, input) => tend.call("reviewers.hold", { reasons: [...input.reasons], weakSpots: [...input.weakSpots] }),
+      call: (tend, input) =>
+        tend.call("reviewers.hold", {
+          reasons: [...input.reasons],
+          weakSpots: [...input.weakSpots],
+        }),
     },
   },
-  listens: [{
-    id: "checked",
-    every: CHECKED_MS,
-    when: async (tend) => {
-      if (tend.caller.kind !== "tendy") return null
-      const entry = getTendy(tend.roster(), tend.caller.who.tendy)
-      return entry !== null && entry.role === "reviewer" ? entry.id : null
+  listens: [
+    {
+      id: "checked",
+      every: CHECKED_MS,
+      when: async (tend) => {
+        if (tend.caller.kind !== "tendy") return null;
+        const entry = getTendy(tend.roster(), tend.caller.who.tendy);
+        return entry !== null && entry.role === "reviewer" ? entry.id : null;
+      },
+      then: async (tend) =>
+        outcomeOf(await tend.call("reviewers.finishCheck", {})),
     },
-    then: async (tend) => outcomeOf(await tend.call("reviewers.finishCheck", {})),
-  }],
+  ],
   words: {},
   publishes: {},
   base: false,
   supervises: null,
-  skills: [reporting, { name: "post-or-hold", description: "When your pull request assignment names post-or-hold, read this before leaving the review.", body: POST_OR_HOLD }],
+  skills: [
+    reporting,
+    {
+      name: "post-or-hold",
+      description:
+        "When your pull request assignment names post-or-hold, read this before leaving the review.",
+      body: POST_OR_HOLD,
+    },
+  ],
   components: {},
   results: [],
   ended: async () => {},
-})
+});

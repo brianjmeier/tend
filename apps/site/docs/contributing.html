@@ -1,48 +1,89 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Contributing &#183; Tend docs</title>
-<link rel="icon" href="../tendy/icon.png" type="image/png">
-<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
-<link rel="stylesheet" href="docs.css">
-<script src="../theme-toggle.js"></script>
-</head>
-<body data-page="contributing">
-<header class="site-head"><div class="wrap">
-  <a class="brand" href="index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span><span class="section">Docs</span></a>
-  <nav class="site-nav" aria-label="Site">
-    <a href="../index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span></a>
-    <a href="https://github.com/brianjmeier/tend">GitHub</a>
-  </nav>
-</div></header>
-<div class="docs">
-<nav class="sidebar" aria-label="Pages"></nav>
-<main class="page">
-<h1>Contributing</h1>
-<p class="lede">Tend is open source under the MIT licence.</p>
-<div class="cta-row">
-  <a class="cta lead" href="https://github.com/brianjmeier/tend"><svg class="g"><use href="#g-code"/></svg>Read the code</a>
-</div>
-<h2 id="develop">Developing</h2>
-<p>Use the Bun and Rust versions pinned in <a href="https://github.com/brianjmeier/tend/blob/main/mise.toml">mise.toml</a>.</p>
-<pre><code>bun install --frozen-lockfile
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Contributing &#183; Tend docs</title>
+    <link rel="icon" href="../tendy/icon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="../tendy/touch-icon.png" />
+    <link rel="stylesheet" href="docs.css" />
+    <script src="../theme-toggle.js"></script>
+  </head>
+  <body data-page="contributing">
+    <header class="site-head">
+      <div class="wrap">
+        <a class="brand" href="index.html"
+          ><span class="wordmark"
+            ><span class="sr-only">Tend</span
+            ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
+          ><span class="section">Docs</span></a
+        >
+        <nav class="site-nav" aria-label="Site">
+          <a href="../index.html"
+            ><span class="wordmark"
+              ><span class="sr-only">Tend</span
+              ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
+            ></a
+          >
+          <a href="https://github.com/brianjmeier/tend">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="docs">
+      <nav class="sidebar" aria-label="Pages"></nav>
+      <main class="page">
+        <h1>Contributing</h1>
+        <p class="lede">Tend is open source under the MIT licence.</p>
+        <div class="cta-row">
+          <a class="cta lead" href="https://github.com/brianjmeier/tend"
+            ><svg class="g"><use href="#g-code" /></svg>Read the code</a
+          >
+        </div>
+        <h2 id="develop">Developing</h2>
+        <p>
+          Use the Bun and Rust versions pinned in
+          <a href="https://github.com/brianjmeier/tend/blob/main/mise.toml"
+            >mise.toml</a
+          >.
+        </p>
+        <pre><code>bun install --frozen-lockfile
 bun run check-types
 bun run check-deps
 bun run test
 bun run test:shell</code></pre>
-<p>Run the checks locally. <a href="https://github.com/brianjmeier/tend/blob/main/.github/workflows/ci.yml">GitHub Actions</a> also runs checks on pull requests and pushes to main.</p>
-<h2 id="rules">Contributing changes</h2>
-<p>Check the <a href="https://github.com/brianjmeier/tend#readme">public repository</a> for the current contribution instructions. Include a test for the behavior you changed.</p>
-</main>
-</div>
-<footer><div class="wrap">
-  <span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span>
-  <span>MIT licence &#183; <a href="https://github.com/brianjmeier/tend">GitHub</a></span>
-  <span>&#169; 2026</span>
-</div></footer>
-<script src="../landed.js"></script>
-<script src="docs.js"></script>
-</body>
+        <p>
+          Run the checks locally.
+          <a
+            href="https://github.com/brianjmeier/tend/blob/main/.github/workflows/ci.yml"
+            >GitHub Actions</a
+          >
+          also runs checks on pull requests and pushes to main.
+        </p>
+        <h2 id="rules">Contributing changes</h2>
+        <p>
+          Check the
+          <a href="https://github.com/brianjmeier/tend#readme"
+            >public repository</a
+          >
+          for the current contribution instructions. Include a test for the
+          behavior you changed.
+        </p>
+      </main>
+    </div>
+    <footer>
+      <div class="wrap">
+        <span class="wordmark"
+          ><span class="sr-only">Tend</span
+          ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
+        >
+        <span
+          >MIT licence &#183;
+          <a href="https://github.com/brianjmeier/tend">GitHub</a></span
+        >
+        <span>&#169; 2026</span>
+      </div>
+    </footer>
+    <script src="../landed.js"></script>
+    <script src="docs.js"></script>
+  </body>
 </html>

@@ -1,18 +1,31 @@
-import type { KeyboardEvent } from "react"
+import type { KeyboardEvent } from "react";
 
-import { cx, Icon } from "./icons"
-import { BOX_FOCUS_RING } from "./primitives"
+import { cx, Icon } from "./icons";
+import { BOX_FOCUS_RING } from "./primitives";
 
-export function SearchBox({ label, placeholder, width, value, onChange, onKeyDown }: {
-  readonly label: string
-  readonly placeholder: string
-  readonly width: string
-  readonly value: string
-  readonly onChange: (value: string) => void
-  readonly onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void
+export function SearchBox({
+  label,
+  placeholder,
+  width,
+  value,
+  onChange,
+  onKeyDown,
+}: {
+  readonly label: string;
+  readonly placeholder: string;
+  readonly width: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
 }) {
   return (
-    <label className={cx("flex h-7 items-center gap-[6px] rounded-press border border-line px-2 text-meta text-faint touch:h-auto touch:min-h-11", BOX_FOCUS_RING, width)}>
+    <label
+      className={cx(
+        "flex h-7 items-center gap-[6px] rounded-press border border-line px-2 text-meta text-faint touch:h-auto touch:min-h-11",
+        BOX_FOCUS_RING,
+        width,
+      )}
+    >
       <Icon name="search" size={13} />
       <input
         type="search"
@@ -24,5 +37,5 @@ export function SearchBox({ label, placeholder, width, value, onChange, onKeyDow
         onKeyDown={onKeyDown}
       />
     </label>
-  )
+  );
 }

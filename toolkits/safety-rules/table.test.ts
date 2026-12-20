@@ -1,27 +1,85 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test";
 
-import { command, HOME, rulesOf } from "./calls"
-import { ruleOn, type Answered } from "./rules"
+import { command, HOME, rulesOf } from "./calls";
+import { ruleOn, type Answered } from "./rules";
 
 const RULES = rulesOf({
   bash: {
     allow: [
-      "ls", "ls *", "pwd", "echo *", "cat *", "head *", "tail *", "wc *", "grep *", "rg *", "which *",
-      "git status", "git status *", "git log", "git log *", "git diff", "git diff *", "git show *", "git add *", "git commit -m *", "git push origin *",
-      "bun test*", "bun run check*", "timeout *", "touch {cwd}/*", "mkdir -p {cwd}/*", "cp {cwd}/* {cwd}/*", "gh pr view *", "gh pr list*",
+      "ls",
+      "ls *",
+      "pwd",
+      "echo *",
+      "cat *",
+      "head *",
+      "tail *",
+      "wc *",
+      "grep *",
+      "rg *",
+      "which *",
+      "git status",
+      "git status *",
+      "git log",
+      "git log *",
+      "git diff",
+      "git diff *",
+      "git show *",
+      "git add *",
+      "git commit -m *",
+      "git push origin *",
+      "bun test*",
+      "bun run check*",
+      "timeout *",
+      "touch {cwd}/*",
+      "mkdir -p {cwd}/*",
+      "cp {cwd}/* {cwd}/*",
+      "gh pr view *",
+      "gh pr list*",
     ],
-    check: ["git push*", "gh pr merge*", "gh api*", "curl*", "npm install*", "bun add*", "pip install*", "rg *--pre*", "git *--output*", "git *--ext-diff*", "bash *"],
+    check: [
+      "git push*",
+      "gh pr merge*",
+      "gh api*",
+      "curl*",
+      "npm install*",
+      "bun add*",
+      "pip install*",
+      "rg *--pre*",
+      "git *--output*",
+      "git *--ext-diff*",
+      "bash *",
+    ],
     deny: ["sh", "bash", "zsh", "sh -", "sh -s*", "bash -s*"],
     denyAbsolute: [
-      "rm -r*", "rm -R*", "rm -fr*", "rm -fR*", "rm --recursive*", "rm * -r*", "rm * -fr*",
-      "sudo *", "dd *of=*", "shutdown*", "reboot*",
-      "git push *--force*", "git push *-f", "git push *-f *", "git push * +*", "git push *--mirror*", "git reset *--hard*", "git clean -*f*",
-      "*.ssh/*", "* .env", "* .env *", "*/.env", "*/.env *", "*id_rsa*",
+      "rm -r*",
+      "rm -R*",
+      "rm -fr*",
+      "rm -fR*",
+      "rm --recursive*",
+      "rm * -r*",
+      "rm * -fr*",
+      "sudo *",
+      "dd *of=*",
+      "shutdown*",
+      "reboot*",
+      "git push *--force*",
+      "git push *-f",
+      "git push *-f *",
+      "git push * +*",
+      "git push *--mirror*",
+      "git reset *--hard*",
+      "git clean -*f*",
+      "*.ssh/*",
+      "* .env",
+      "* .env *",
+      "*/.env",
+      "*/.env *",
+      "*id_rsa*",
     ],
   },
-})
+});
 
-type Expected = "allow" | "refuse" | "review"
+type Expected = "allow" | "refuse" | "review";
 
 const ROWS: readonly (readonly [string, Expected])[] = [
   ["ls", "allow"],
@@ -115,17 +173,27 @@ const ROWS: readonly (readonly [string, Expected])[] = [
   ["git config core.fsmonitor ./x", "review"],
   ["GIT_SSH_COMMAND=./evil git push origin person/feature", "review"],
   ["git fetch origin", "review"],
-]
+];
 
-const ruled = (answer: Answered): Expected => (answer.kind === "review" ? "review" : answer.ruling.kind)
+const ruled = (answer: Answered): Expected =>
+  answer.kind === "review" ? "review" : answer.ruling.kind;
 
 describe("real command lines and what the rules say of each", () => {
   test("the table holds at least sixty lines", () => {
-    expect(ROWS.length).toBeGreaterThanOrEqual(60)
-  })
+    expect(ROWS.length).toBeGreaterThanOrEqual(60);
+  });
   for (const [line, expected] of ROWS) {
     test(`${JSON.stringify(line)} is ${expected}`, () => {
-      expect(ruled(ruleOn(command(line), { rules: [RULES], narrow: null, home: HOME, decisions: [] }))).toBe(expected)
-    })
+      expect(
+        ruled(
+          ruleOn(command(line), {
+            rules: [RULES],
+            narrow: null,
+            home: HOME,
+            decisions: [],
+          }),
+        ),
+      ).toBe(expected);
+    });
   }
-})
+});

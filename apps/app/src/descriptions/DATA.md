@@ -32,7 +32,7 @@ export const DrawnNeed = drawn(Need, ({ props }) => (
   <Reading find={(live) => askIn(live, props.ask)} missing={noAsk(props.ask)}>
     {(ask, live) => <NeedLine ask={ask} live={live} />}
   </Reading>
-))
+));
 ```
 
 A lookup two parts share is one function in `live.tsx` (`tendyIn`, `whoIn`,

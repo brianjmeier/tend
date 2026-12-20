@@ -1,171 +1,308 @@
-import { RoleId, SayId, type Answer, type BuildId, type Call, type TendyId, type TendyStart } from "../../../../packages/protocol/src/index"
-import { done, refusal, refused } from "../../../../packages/tend/src/answers"
-import { hexOf, type World } from "../../../../packages/world/src/index"
-import { sdkDigest } from "../../../pack/src/index"
-import { reminderStated, takenOf, type Asks, type InName } from "../asks/index"
-import { BE_BUN, checkedCode, clipped, type CodeChecked } from "../prepare/code"
-import { carriedBeside } from "../loader/sdk"
-import { portFolder, type AgentEnded, type Left, type PortCall, type Ported } from "./index"
-import { gitFolder, sdkChange } from "./git"
+import {
+  RoleId,
+  SayId,
+  type Answer,
+  type BuildId,
+  type Call,
+  type TendyId,
+  type TendyStart,
+} from "../../../../packages/protocol/src/index";
+import { done, refusal, refused } from "../../../../packages/tend/src/answers";
+import { hexOf, type World } from "../../../../packages/world/src/index";
+import { sdkDigest } from "../../../pack/src/index";
+import { reminderStated, takenOf, type Asks, type InName } from "../asks/index";
+import {
+  BE_BUN,
+  checkedCode,
+  clipped,
+  type CodeChecked,
+} from "../prepare/code";
+import { carriedBeside } from "../loader/sdk";
+import {
+  portFolder,
+  type AgentEnded,
+  type Left,
+  type PortCall,
+  type Ported,
+} from "./index";
+import { gitFolder, sdkChange } from "./git";
 
-type Pairs = readonly (readonly [string, string])[]
+type Pairs = readonly (readonly [string, string])[];
 
-type Place = Pick<World, "files" | "processes" | "clock" | "ids" | "crypto">
+type Place = Pick<World, "files" | "processes" | "clock" | "ids" | "crypto">;
 
-export const PORT_WITHIN_MS = 20 * 60_000
+export const PORT_WITHIN_MS = 20 * 60_000;
 
-export const PORT_PREFIX = "sdk-port-"
+export const PORT_PREFIX = "sdk-port-";
 
-export const PORT_NAME = "SDK port"
+export const PORT_NAME = "SDK port";
 
-const ASK = "Ask Home"
+const ASK = "Ask Home";
 
-const LEAVE = "garden.leaveResult"
+const LEAVE = "garden.leaveResult";
 
-const MOST_LEFT = 160
+const MOST_LEFT = 160;
 
-const STAGED_DAEMONS: readonly string[] = ["Tend.app/Contents/MacOS/tend-daemon", "Tend/bin/tend-daemon"]
+const STAGED_DAEMONS: readonly string[] = [
+  "Tend.app/Contents/MacOS/tend-daemon",
+  "Tend/bin/tend-daemon",
+];
 
 export type PortingOptions = {
-  readonly world: Place
-  readonly under: string
-  readonly sdk: string
-  readonly reach: () => Pairs
-  folder(): string | null
-  home(): TendyId | null
-  start(start: TendyStart): Promise<Answer>
-  resultOf(tendy: TendyId): Answer
-  asks(): Asks | null
-  say(tendy: TendyId, words: string, id: SayId): Promise<Answer>
-}
+  readonly world: Place;
+  readonly under: string;
+  readonly sdk: string;
+  readonly reach: () => Pairs;
+  folder(): string | null;
+  home(): TendyId | null;
+  start(start: TendyStart): Promise<Answer>;
+  resultOf(tendy: TendyId): Answer;
+  asks(): Asks | null;
+  say(tendy: TendyId, words: string, id: SayId): Promise<Answer>;
+};
 
 export type Porting = {
-  port(build: BuildId): Promise<Answer>
-  resulted(tendy: TendyId): void
-  reminders(other: InName): InName
-}
+  port(build: BuildId): Promise<Answer>;
+  resulted(tendy: TendyId): void;
+  reminders(other: InName): InName;
+};
 
-const isPort = (ask: Call): boolean => ask.askedBy === "reminder" && ask.key?.startsWith(PORT_PREFIX) === true
+const isPort = (ask: Call): boolean =>
+  ask.askedBy === "reminder" && ask.key?.startsWith(PORT_PREFIX) === true;
 
 const leftWords = (left: Left): string => {
-  if (left.kind === "agent") return `the agent could not finish: ${left.why}`
-  if (left.kind === "folder") return left.why
-  if (left.kind === "unknown") return `whether the folder works under the new SDK is unknown: ${left.why}`
-  return `type errors are left in ${left.broken.map((one) => `${one.file} (${one.first.code} at ${one.first.at}: ${clipped(one.first.message, MOST_LEFT)})`).join("; ")}`
-}
+  if (left.kind === "agent") return `the agent could not finish: ${left.why}`;
+  if (left.kind === "folder") return left.why;
+  if (left.kind === "unknown")
+    return `whether the folder works under the new SDK is unknown: ${left.why}`;
+  return `type errors are left in ${left.broken.map((one) => `${one.file} (${one.first.code} at ${one.first.at}: ${clipped(one.first.message, MOST_LEFT)})`).join("; ")}`;
+};
 
 export const callWords = (call: PortCall): string => {
-  const kept = call.changed.length === 0 ? "" : ` The agent's edits to ${call.changed.join(", ")} stay in the folder, not committed, for you to review.`
-  return `Tend could not port ${call.folder} to the SDK of build ${call.build}: ${leftWords(call.left)}.${kept} The update waits until the folder type-checks against the new SDK.`
-}
+  const kept =
+    call.changed.length === 0
+      ? ""
+      : ` The agent's edits to ${call.changed.join(", ")} stay in the folder, not committed, for you to review.`;
+  return `Tend could not port ${call.folder} to the SDK of build ${call.build}: ${leftWords(call.left)}.${kept} The update waits until the folder type-checks against the new SDK.`;
+};
 
 export const askWords = (call: PortCall): string =>
-  `Tend tried to port my toolkit folder ${call.folder} to the SDK of build ${call.build} with a local agent and could not finish: ${leftWords(call.left)}.${call.changed.length === 0 ? "" : ` Its edits to ${call.changed.join(", ")} are in the folder, not committed.`} Help me finish the port so the folder type-checks against the new SDK, then I will try the update again.`
+  `Tend tried to port my toolkit folder ${call.folder} to the SDK of build ${call.build} with a local agent and could not finish: ${leftWords(call.left)}.${call.changed.length === 0 ? "" : ` Its edits to ${call.changed.join(", ")} are in the folder, not committed.`} Help me finish the port so the folder type-checks against the new SDK, then I will try the update again.`;
 
 const portedAnswer = (ported: Ported): Answer => {
-  if (ported.kind === "fits") return done("fits", "the folder type-checks against the new SDK")
-  if (ported.kind === "ported") return done("ported", { commit: ported.commit, changed: [...ported.changed] })
-  return done("asked", callWords(ported.call))
-}
+  if (ported.kind === "fits")
+    return done("fits", "the folder type-checks against the new SDK");
+  if (ported.kind === "ported")
+    return done("ported", {
+      commit: ported.commit,
+      changed: [...ported.changed],
+    });
+  return done("asked", callWords(ported.call));
+};
 
-export type AwaitingResults = { wait(tendy: TendyId, already: boolean): Promise<AgentEnded>; resulted(tendy: TendyId): void }
+export type AwaitingResults = {
+  wait(tendy: TendyId, already: boolean): Promise<AgentEnded>;
+  resulted(tendy: TendyId): void;
+};
 
 export const awaitingResults = (clock: Place["clock"]): AwaitingResults => {
-  const waiting = new Map<TendyId, () => void>()
+  const waiting = new Map<TendyId, () => void>();
   return {
     wait: (tendy, already) => {
-      if (already) return Promise.resolve({ kind: "ended" })
+      if (already) return Promise.resolve({ kind: "ended" });
       return new Promise<AgentEnded>((resolve) => {
         const timer = clock.setTimeout(() => {
-          waiting.delete(tendy)
-          resolve({ kind: "failed", why: `it left no result within ${PORT_WITHIN_MS / 60_000} minutes` })
-        }, PORT_WITHIN_MS)
+          waiting.delete(tendy);
+          resolve({
+            kind: "failed",
+            why: `it left no result within ${PORT_WITHIN_MS / 60_000} minutes`,
+          });
+        }, PORT_WITHIN_MS);
         waiting.set(tendy, () => {
-          clock.clearTimeout(timer)
-          waiting.delete(tendy)
-          resolve({ kind: "ended" })
-        })
-      })
+          clock.clearTimeout(timer);
+          waiting.delete(tendy);
+          resolve({ kind: "ended" });
+        });
+      });
     },
     resulted: (tendy) => waiting.get(tendy)?.(),
-  }
-}
+  };
+};
 
-export const stagedDaemon = async (files: Place["files"], under: string, build: BuildId): Promise<string | null> => {
+export const stagedDaemon = async (
+  files: Place["files"],
+  under: string,
+  build: BuildId,
+): Promise<string | null> => {
   for (const rel of STAGED_DAEMONS) {
-    const path = `${under}/installs/staged/${build}/${rel}`
-    if ((await files.kind(path)).kind === "file") return path
+    const path = `${under}/installs/staged/${build}/${rel}`;
+    if ((await files.kind(path)).kind === "file") return path;
   }
-  return null
-}
+  return null;
+};
 
 export const porting = (options: PortingOptions): Porting => {
-  const { world } = options
-  const results = awaitingResults(world.clock)
-  const running = new Map<BuildId, Promise<Answer>>()
-  const asked = new Map<string, string>()
+  const { world } = options;
+  const results = awaitingResults(world.clock);
+  const running = new Map<BuildId, Promise<Answer>>();
+  const asked = new Map<string, string>();
 
   const ask = async (call: PortCall): Promise<void> => {
-    const home = options.home()
-    const asks = options.asks()
-    if (home === null || asks === null) return
-    const key = PORT_PREFIX + hexOf(await world.crypto.digest(new TextEncoder().encode(JSON.stringify([call.folder, call.build]))))
-    const stated = reminderStated(key, callWords(call), { question: "Ask Home to finish the port?", options: [{ label: ASK, consequence: askWords(call), lean: false, whole: null }], several: false, settings: null }, world.clock.now())
-    asked.set(key, askWords(call))
-    await asks.stateAs(home, key, stated, "reminder", "keep")
-  }
+    const home = options.home();
+    const asks = options.asks();
+    if (home === null || asks === null) return;
+    const key =
+      PORT_PREFIX +
+      hexOf(
+        await world.crypto.digest(
+          new TextEncoder().encode(JSON.stringify([call.folder, call.build])),
+        ),
+      );
+    const stated = reminderStated(
+      key,
+      callWords(call),
+      {
+        question: "Ask Home to finish the port?",
+        options: [
+          { label: ASK, consequence: askWords(call), lean: false, whole: null },
+        ],
+        several: false,
+        settings: null,
+      },
+      world.clock.now(),
+    );
+    asked.set(key, askWords(call));
+    await asks.stateAs(home, key, stated, "reminder", "keep");
+  };
 
   const ported = async (build: BuildId): Promise<Answer> => {
-    const folder = options.folder()
-    if (folder === null) return done("fits", "no toolkit folder is set on this machine")
-    const program = await stagedDaemon(world.files, options.under, build)
-    if (program === null) return refused("gone", `build ${build} is not staged in ${options.under}/installs/staged, so there is no new SDK to port to: check for the update again`)
-    const candidate = carriedBeside(program, "")
-    const digest = await sdkDigest(world.files, candidate.root).catch(() => null)
-    if (digest === null || digest.kind !== "digest") return refused("gone", `the SDK staged with build ${build} in ${candidate.root} does not read: check for the update again`)
-    const compiler = { sdk: { kind: "carried" as const, root: candidate.root, digest: digest.digest }, program, env: [[BE_BUN, "1"]] as const }
-    const at = gitFolder(world, folder, options.reach)
+    const folder = options.folder();
+    if (folder === null)
+      return done("fits", "no toolkit folder is set on this machine");
+    const program = await stagedDaemon(world.files, options.under, build);
+    if (program === null)
+      return refused(
+        "gone",
+        `build ${build} is not staged in ${options.under}/installs/staged, so there is no new SDK to port to: check for the update again`,
+      );
+    const candidate = carriedBeside(program, "");
+    const digest = await sdkDigest(world.files, candidate.root).catch(
+      () => null,
+    );
+    if (digest === null || digest.kind !== "digest")
+      return refused(
+        "gone",
+        `the SDK staged with build ${build} in ${candidate.root} does not read: check for the update again`,
+      );
+    const compiler = {
+      sdk: {
+        kind: "carried" as const,
+        root: candidate.root,
+        digest: digest.digest,
+      },
+      program,
+      env: [[BE_BUN, "1"]] as const,
+    };
+    const at = gitFolder(world, folder, options.reach);
     const check = async (): Promise<CodeChecked> => {
-      const work = `${options.under}/porting/${world.ids.mint()}`
+      const work = `${options.under}/porting/${world.ids.mint()}`;
       try {
-        return await checkedCode(world, { compiler, against: { kind: "against", code: options.sdk }, build, folder, work })
+        return await checkedCode(world, {
+          compiler,
+          against: { kind: "against", code: options.sdk },
+          build,
+          folder,
+          work,
+        });
       } finally {
-        await world.files.remove(work)
+        await world.files.remove(work);
       }
-    }
+    };
     const port = async (brief: string): Promise<AgentEnded> => {
-      const parent = options.home()
-      if (parent === null) return { kind: "failed", why: "Home is not on this machine to start it under" }
-      const started = await options.start({ role: RoleId.spelled("agent"), parent, name: PORT_NAME, brief: `${brief}\n\nWhen you are done, leave your result with ${LEAVE}.`, machine: null, route: null, works: { kind: "folder", at: folder }, once: null, reads: { kind: "tip" }, tells: "nobody" })
-      if (started.kind === "refused") return { kind: "failed", why: `it did not start: ${started.refusal.why}` }
-      const tendy = started.kind === "done" ? started.done.started : undefined
-      if (typeof tendy !== "string") return { kind: "failed", why: "it did not start" }
-      const now = options.resultOf(tendy as TendyId)
-      return results.wait(tendy as TendyId, now.kind === "done" && "result" in now.done)
-    }
-    return portedAnswer(await portFolder({ folder, build, candidateSdk: candidate.root, check, sdkChange: () => sdkChange(world, options.reach, options.sdk, candidate.root), state: at.state, port, commit: at.commit, ask }))
-  }
+      const parent = options.home();
+      if (parent === null)
+        return {
+          kind: "failed",
+          why: "Home is not on this machine to start it under",
+        };
+      const started = await options.start({
+        role: RoleId.spelled("agent"),
+        parent,
+        name: PORT_NAME,
+        brief: `${brief}\n\nWhen you are done, leave your result with ${LEAVE}.`,
+        machine: null,
+        route: null,
+        works: { kind: "folder", at: folder },
+        once: null,
+        reads: { kind: "tip" },
+        tells: "nobody",
+      });
+      if (started.kind === "refused")
+        return {
+          kind: "failed",
+          why: `it did not start: ${started.refusal.why}`,
+        };
+      const tendy = started.kind === "done" ? started.done.started : undefined;
+      if (typeof tendy !== "string")
+        return { kind: "failed", why: "it did not start" };
+      const now = options.resultOf(tendy as TendyId);
+      return results.wait(
+        tendy as TendyId,
+        now.kind === "done" && "result" in now.done,
+      );
+    };
+    return portedAnswer(
+      await portFolder({
+        folder,
+        build,
+        candidateSdk: candidate.root,
+        check,
+        sdkChange: () =>
+          sdkChange(world, options.reach, options.sdk, candidate.root),
+        state: at.state,
+        port,
+        commit: at.commit,
+        ask,
+      }),
+    );
+  };
 
   return {
     port: (build) => {
-      const now = running.get(build)
-      if (now !== undefined) return now
-      const work = ported(build).finally(() => running.delete(build))
-      running.set(build, work)
-      return work
+      const now = running.get(build);
+      if (now !== undefined) return now;
+      const work = ported(build).finally(() => running.delete(build));
+      running.set(build, work);
+      return work;
     },
     resulted: (tendy) => results.resulted(tendy),
     reminders: (other) => ({
       answering: async (call, chose) => {
-        if (!isPort(call)) return other.answering(call, chose)
-        if (chose.length !== 1 || chose[0]!.labels[0] !== ASK) return takenOf(refusal("invalid", "Choose Ask Home or dismiss this call."))
-        const words = call.key === null ? undefined : asked.get(call.key)
-        if (words === undefined) return takenOf(refusal("gone", "This call no longer says what to ask Home."))
-        const sent = await options.say(call.from, words, SayId.spelled(`port-${call.id}`))
-        return sent.kind === "refused" ? takenOf(sent.refusal) : { kind: "spoken" }
+        if (!isPort(call)) return other.answering(call, chose);
+        if (chose.length !== 1 || chose[0]!.labels[0] !== ASK)
+          return takenOf(
+            refusal("invalid", "Choose Ask Home or dismiss this call."),
+          );
+        const words = call.key === null ? undefined : asked.get(call.key);
+        if (words === undefined)
+          return takenOf(
+            refusal("gone", "This call no longer says what to ask Home."),
+          );
+        const sent = await options.say(
+          call.from,
+          words,
+          SayId.spelled(`port-${call.id}`),
+        );
+        return sent.kind === "refused"
+          ? takenOf(sent.refusal)
+          : { kind: "spoken" };
       },
-      clearing: (call) => { if (!isPort(call)) other.clearing(call) },
-      ended: (call) => { if (!isPort(call)) other.ended(call) },
+      clearing: (call) => {
+        if (!isPort(call)) other.clearing(call);
+      },
+      ended: (call) => {
+        if (!isPort(call)) other.ended(call);
+      },
     }),
-  }
-}
+  };
+};

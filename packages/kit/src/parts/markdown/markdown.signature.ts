@@ -1,3 +1,3 @@
-import type { Signed } from "../../signature"
+import type { Signed } from "../../signature";
 
-export const SIGNED: Signed = [["text", 1]]
+export const SIGNED: Signed = [["text", 1]];

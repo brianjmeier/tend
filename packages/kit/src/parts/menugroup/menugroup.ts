@@ -1,15 +1,18 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { holdsOnly, lines, part, words } from "../../part"
-import { MenuCheck } from "../menucheck/menucheck"
-import { MenuNote } from "../menunote/menunote"
-import { Press } from "../press/press"
-import { SIGNED } from "./menugroup.signature"
+import { holdsOnly, lines, part, words } from "../../part";
+import { MenuCheck } from "../menucheck/menucheck";
+import { MenuNote } from "../menunote/menunote";
+import { Press } from "../press/press";
+import { SIGNED } from "./menugroup.signature";
 
 export const MenuGroup = part({
   name: "MenuGroup",
   description: "Items of a Menu under a heading that names them.",
-  props: z.object({ name: words, children: holdsOnly(Press, MenuCheck, MenuNote) }),
+  props: z.object({
+    name: words,
+    children: holdsOnly(Press, MenuCheck, MenuNote),
+  }),
   controls: {},
   signed: SIGNED,
   sample: {
@@ -21,4 +24,4 @@ export const MenuGroup = part({
     ),
     narrow: false,
   },
-})
+});

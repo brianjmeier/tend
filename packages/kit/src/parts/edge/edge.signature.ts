@@ -1,4 +1,4 @@
-import type { Signed } from "../../signature"
+import type { Signed } from "../../signature";
 
 export const SIGNED: Signed = [
   ["from", 4],
@@ -7,4 +7,4 @@ export const SIGNED: Signed = [
   ["style", 4],
   ["cardinality", 4],
   ["change", 4],
-]
+];

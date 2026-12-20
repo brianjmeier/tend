@@ -1,133 +1,305 @@
-import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, startableLines, tendiesNamed, tendyAbove, workWords, type Answer, type Json, type WorkState, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
+import {
+  actsFor,
+  closest,
+  defineToolkit,
+  done,
+  gardenCalled,
+  gardensAbove,
+  getTendy,
+  inReach,
+  parsePlace,
+  placeWords,
+  refused,
+  startableLines,
+  tendiesNamed,
+  tendyAbove,
+  workWords,
+  type Answer,
+  type Json,
+  type WorkState,
+  type Place,
+  type Roster,
+  type RosterEntry,
+  type Tend,
+  type TendyId,
+} from "tend";
 
-import { source } from "./source"
-import { TOPICS } from "./topics"
-import { ADVISING } from "./advising"
-import { SPEAKING } from "./voice"
-import { WORDS } from "./words"
+import { source } from "./source";
+import { TOPICS } from "./topics";
+import { ADVISING } from "./advising";
+import { SPEAKING } from "./voice";
+import { WORDS } from "./words";
 
-type Own = { readonly id: TendyId; readonly name: string }
+type Own = { readonly id: TendyId; readonly name: string };
 
-type Picked = { readonly kind: "picked"; readonly id: TendyId } | { readonly kind: "refused"; readonly answer: Answer }
+type Picked =
+  | { readonly kind: "picked"; readonly id: TendyId }
+  | { readonly kind: "refused"; readonly answer: Answer };
 
 const placedOf = (place: string, brief: string): Place | Answer => {
-  const parsed = parsePlace(place)
-  if (parsed === null) return refused("invalid", placeWords(place))
-  return brief.trim() === "" ? refused("invalid", "a start needs a brief: say what the new Tendy should do") : parsed
-}
+  const parsed = parsePlace(place);
+  if (parsed === null) return refused("invalid", placeWords(place));
+  return brief.trim() === ""
+    ? refused(
+        "invalid",
+        "a start needs a brief: say what the new Tendy should do",
+      )
+    : parsed;
+};
 
-const ownLive = (tend: Tend): readonly Own[] => tend.roster().entries.filter((entry) => tendyAbove(entry) === actsFor(tend.caller) && entry.helping === null)
+const ownLive = (tend: Tend): readonly Own[] =>
+  tend
+    .roster()
+    .entries.filter(
+      (entry) =>
+        tendyAbove(entry) === actsFor(tend.caller) && entry.helping === null,
+    );
 
-const ownEnded = (tend: Tend): readonly Own[] => tend.archived()
+const ownEnded = (tend: Tend): readonly Own[] => tend.archived();
 
 const each = (own: readonly Own[]): string => {
-  const named = own.map((one) => `${one.name} (${one.id})`)
-  return named.length < 2 ? named.join("") : `${named.slice(0, -1).join(", ")} and ${named.at(-1)}`
-}
+  const named = own.map((one) => `${one.name} (${one.id})`);
+  return named.length < 2
+    ? named.join("")
+    : `${named.slice(0, -1).join(", ")} and ${named.at(-1)}`;
+};
 
-type Act = { readonly what: string; readonly verb: string; readonly may: string }
+type Act = {
+  readonly what: string;
+  readonly verb: string;
+  readonly may: string;
+};
 
-const yoursWords = (own: readonly Own[], what: string): string => (own.length === 0 ? `You have no ${what}.` : `The ${what} are ${each(own)}.`)
+const yoursWords = (own: readonly Own[], what: string): string =>
+  own.length === 0 ? `You have no ${what}.` : `The ${what} are ${each(own)}.`;
 
-const notYoursWords = (roster: Roster, entry: RosterEntry, act: Act): string => {
-  const above = tendyAbove(entry)
-  const stands = above === null ? "nobody stands above it" : `it stands one level down from ${aboveName(roster, above)} (${above}), who may ${act.may}`
-  return `${entry.name} (${entry.id}) is not yours to ${act.verb}: ${stands}.`
-}
+const notYoursWords = (
+  roster: Roster,
+  entry: RosterEntry,
+  act: Act,
+): string => {
+  const above = tendyAbove(entry);
+  const stands =
+    above === null
+      ? "nobody stands above it"
+      : `it stands one level down from ${aboveName(roster, above)} (${above}), who may ${act.may}`;
+  return `${entry.name} (${entry.id}) is not yours to ${act.verb}: ${stands}.`;
+};
 
-type Sight = { readonly roster: Roster; readonly you: TendyId; readonly seen: readonly RosterEntry[] }
+type Sight = {
+  readonly roster: Roster;
+  readonly you: TendyId;
+  readonly seen: readonly RosterEntry[];
+};
 
-const deniedWords = (sight: Sight, entry: RosterEntry, act: Act): string => (entry.id === sight.you ? `${entry.name} (${entry.id}) is you, not one of the ${act.what}.` : notYoursWords(sight.roster, entry, act))
+const deniedWords = (sight: Sight, entry: RosterEntry, act: Act): string =>
+  entry.id === sight.you
+    ? `${entry.name} (${entry.id}) is you, not one of the ${act.what}.`
+    : notYoursWords(sight.roster, entry, act);
 
-const pick = (of: string, own: readonly Own[], sight: Sight, act: Act): Picked => {
-  const found = tendiesNamed(of, own)
-  if (found.length === 1) return { kind: "picked", id: found[0]! }
-  if (found.length > 1) return { kind: "refused", answer: refused("invalid", `${of} names ${found.length} of the ${act.what}: ${each(own.filter((one) => found.includes(one.id)))}. Name one by its full id.`) }
-  const sighted = tendiesNamed(of, sight.seen).flatMap((id) => sight.seen.filter((entry) => entry.id === id))
-  if (sighted.length > 1) return { kind: "refused", answer: refused("invalid", `${of} names ${sighted.length} Tendies you can see, and none of them is yours to ${act.verb}: ${each(sighted)}. ${yoursWords(own, act.what)}`) }
-  if (sighted.length === 1) return { kind: "refused", answer: refused("denied", `${deniedWords(sight, sighted[0]!, act)} ${yoursWords(own, act.what)}`) }
-  const listed = own.length === 0 ? "you have none" : `they are ${each(own)}`
-  return { kind: "refused", answer: refused({ kind: "unknown", closest: closest(of, own.map((one) => one.name)) }, `${of} names none of the ${act.what}, and ${listed}`) }
-}
+const pick = (
+  of: string,
+  own: readonly Own[],
+  sight: Sight,
+  act: Act,
+): Picked => {
+  const found = tendiesNamed(of, own);
+  if (found.length === 1) return { kind: "picked", id: found[0]! };
+  if (found.length > 1)
+    return {
+      kind: "refused",
+      answer: refused(
+        "invalid",
+        `${of} names ${found.length} of the ${act.what}: ${each(own.filter((one) => found.includes(one.id)))}. Name one by its full id.`,
+      ),
+    };
+  const sighted = tendiesNamed(of, sight.seen).flatMap((id) =>
+    sight.seen.filter((entry) => entry.id === id),
+  );
+  if (sighted.length > 1)
+    return {
+      kind: "refused",
+      answer: refused(
+        "invalid",
+        `${of} names ${sighted.length} Tendies you can see, and none of them is yours to ${act.verb}: ${each(sighted)}. ${yoursWords(own, act.what)}`,
+      ),
+    };
+  if (sighted.length === 1)
+    return {
+      kind: "refused",
+      answer: refused(
+        "denied",
+        `${deniedWords(sight, sighted[0]!, act)} ${yoursWords(own, act.what)}`,
+      ),
+    };
+  const listed = own.length === 0 ? "you have none" : `they are ${each(own)}`;
+  return {
+    kind: "refused",
+    answer: refused(
+      {
+        kind: "unknown",
+        closest: closest(
+          of,
+          own.map((one) => one.name),
+        ),
+      },
+      `${of} names none of the ${act.what}, and ${listed}`,
+    ),
+  };
+};
 
-const LIVE = "Tendies one level down in your garden"
+const LIVE = "Tendies one level down in your garden";
 
-const ENDED = "ended Tendies one level down in your garden"
+const ENDED = "ended Tendies one level down in your garden";
 
 const inSight = (tend: Tend, own: readonly Own[]): Sight => {
-  const roster = tend.roster()
-  const mine = new Set(own.map((one) => one.id))
-  const you = actsFor(tend.caller)
-  return { roster, you, seen: inReach(roster, { kind: "tendy", tendy: you }).filter((entry) => entry.helping === null && !mine.has(entry.id)) }
-}
+  const roster = tend.roster();
+  const mine = new Set(own.map((one) => one.id));
+  const you = actsFor(tend.caller);
+  return {
+    roster,
+    you,
+    seen: inReach(roster, { kind: "tendy", tendy: you }).filter(
+      (entry) => entry.helping === null && !mine.has(entry.id),
+    ),
+  };
+};
 
-const pickLive = (tend: Tend, of: string, verb: string, may: string): Picked => {
-  const own = ownLive(tend)
-  return pick(of, own, inSight(tend, own), { what: LIVE, verb, may })
-}
+const pickLive = (
+  tend: Tend,
+  of: string,
+  verb: string,
+  may: string,
+): Picked => {
+  const own = ownLive(tend);
+  return pick(of, own, inSight(tend, own), { what: LIVE, verb, may });
+};
 
 const pickEnded = (tend: Tend, of: string): Picked => {
-  const ended = ownEnded(tend)
-  const live = ownLive(tend)
-  const named = tendiesNamed(of, ended).length === 0 ? tendiesNamed(of, live) : []
-  const [still, ...more] = live.filter((one) => named.includes(one.id))
-  if (still !== undefined && more.length === 0) return { kind: "refused", answer: refused("invalid", `${still.name} (${still.id}) is yours but still live: end it first, then propose its deletion.`) }
-  return pick(of, ended, inSight(tend, live), { what: ENDED, verb: "propose the deletion of", may: "end it and then propose its deletion" })
-}
+  const ended = ownEnded(tend);
+  const live = ownLive(tend);
+  const named =
+    tendiesNamed(of, ended).length === 0 ? tendiesNamed(of, live) : [];
+  const [still, ...more] = live.filter((one) => named.includes(one.id));
+  if (still !== undefined && more.length === 0)
+    return {
+      kind: "refused",
+      answer: refused(
+        "invalid",
+        `${still.name} (${still.id}) is yours but still live: end it first, then propose its deletion.`,
+      ),
+    };
+  return pick(of, ended, inSight(tend, live), {
+    what: ENDED,
+    verb: "propose the deletion of",
+    may: "end it and then propose its deletion",
+  });
+};
 
-const KEYS = WORDS.map((one) => one.word)
+const KEYS = WORDS.map((one) => one.word);
 
-type StandsOn = NonNullable<NonNullable<RosterEntry["runsOn"]>["credential"]>
+type StandsOn = NonNullable<NonNullable<RosterEntry["runsOn"]>["credential"]>;
 
 const standsOnWords = (credential: StandsOn): string => {
-  if (credential.kind === "own") return " on the machine's own sign-in"
-  return credential.kind === "home" ? ` on the account ${credential.name}` : ` on the key tag ${credential.name}`
-}
+  if (credential.kind === "own") return " on the machine's own sign-in";
+  return credential.kind === "home"
+    ? ` on the account ${credential.name}`
+    : ` on the key tag ${credential.name}`;
+};
 
 const runsOnWords = (entry: RosterEntry): string => {
-  if (entry.runsOn === null) return "Tend has not yet recorded what you run on."
-  const account = entry.runsOn.credential === null ? "" : standsOnWords(entry.runsOn.credential)
-  const model = entry.runsOn.model === null ? "" : ` with the model ${entry.runsOn.model}`
-  const effort = entry.runsOn.effort === null ? "" : ` at the effort ${entry.runsOn.effort}`
-  return `You run on ${entry.runsOn.program}${account}${model}${effort}.`
-}
+  if (entry.runsOn === null)
+    return "Tend has not yet recorded what you run on.";
+  const account =
+    entry.runsOn.credential === null
+      ? ""
+      : standsOnWords(entry.runsOn.credential);
+  const model =
+    entry.runsOn.model === null ? "" : ` with the model ${entry.runsOn.model}`;
+  const effort =
+    entry.runsOn.effort === null ? "" : ` at the effort ${entry.runsOn.effort}`;
+  return `You run on ${entry.runsOn.program}${account}${model}${effort}.`;
+};
 
-const OPEN_ROLE = "What your role asks of you is in your skill `role`: open it before you act."
+const OPEN_ROLE =
+  "What your role asks of you is in your skill `role`: open it before you act.";
 
-const UNLISTED = "a Tendy on another machine"
+const UNLISTED = "a Tendy on another machine";
 
-const aboveName = (roster: Roster, id: TendyId): string => getTendy(roster, id)?.name ?? UNLISTED
+const aboveName = (roster: Roster, id: TendyId): string =>
+  getTendy(roster, id)?.name ?? UNLISTED;
 
 const standsWords = (tend: Tend, entry: RosterEntry): string => {
-  const above = tendyAbove(entry)
-  if (above === null) return "You head Home, the garden every other grows in. Nobody is above you."
-  const roster = tend.roster()
-  const head = getTendy(roster, above)
-  const garden = head === null ? `the garden of ${UNLISTED}` : gardenCalled(head)
-  const stands = `You stand in ${garden}. Above you, nearest first: ${gardensAbove(roster, entry.id).map((id) => aboveName(roster, id)).join(", ")}.`
-  return entry.snooze.kind === "awake" ? stands : `${stands} ${snoozedWords(roster, entry.snooze)}`
-}
+  const above = tendyAbove(entry);
+  if (above === null)
+    return "You head Home, the garden every other grows in. Nobody is above you.";
+  const roster = tend.roster();
+  const head = getTendy(roster, above);
+  const garden =
+    head === null ? `the garden of ${UNLISTED}` : gardenCalled(head);
+  const stands = `You stand in ${garden}. Above you, nearest first: ${gardensAbove(
+    roster,
+    entry.id,
+  )
+    .map((id) => aboveName(roster, id))
+    .join(", ")}.`;
+  return entry.snooze.kind === "awake"
+    ? stands
+    : `${stands} ${snoozedWords(roster, entry.snooze)}`;
+};
 
-const snoozedWords = (roster: Roster, snooze: Extract<RosterEntry["snooze"], { readonly kind: "snoozed" }>): string =>
-  `Your garden ${getTendy(roster, snooze.with)?.name ?? UNLISTED} is snoozed until ${snooze.until} in this machine's Backyard: you keep working, a few turns at a time, and what you ask the person reaches them when it wakes.`
+const snoozedWords = (
+  roster: Roster,
+  snooze: Extract<RosterEntry["snooze"], { readonly kind: "snoozed" }>,
+): string =>
+  `Your garden ${getTendy(roster, snooze.with)?.name ?? UNLISTED} is snoozed until ${snooze.until} in this machine's Backyard: you keep working, a few turns at a time, and what you ask the person reaches them when it wakes.`;
 
 const youWords = (tend: Tend): Answer => {
-  const own = getTendy(tend.roster(), actsFor(tend.caller))
-  if (own === null) return refused("denied", "only a Tendy on the roster stands somewhere: you are not one")
-  const works = own.worktree === null ? "You work in a folder of your own, not a worktree of a repository." : `You work in ${own.worktree}.`
-  return done("about", [`You are ${own.name}, ${own.parent === null ? "the Tendy of Home," : "a Tendy"} wearing the role ${own.role}.`, standsWords(tend, own), "You can start these roles:", ...startableLines(tend.startable()), `You run on the machine ${own.machine}.`, works, "A Tendy you start works in a folder of its own, not in yours.", runsOnWords(own), ...(tend.opensRole() ? [OPEN_ROLE] : [])].join("\n"))
-}
+  const own = getTendy(tend.roster(), actsFor(tend.caller));
+  if (own === null)
+    return refused(
+      "denied",
+      "only a Tendy on the roster stands somewhere: you are not one",
+    );
+  const works =
+    own.worktree === null
+      ? "You work in a folder of your own, not a worktree of a repository."
+      : `You work in ${own.worktree}.`;
+  return done(
+    "about",
+    [
+      `You are ${own.name}, ${own.parent === null ? "the Tendy of Home," : "a Tendy"} wearing the role ${own.role}.`,
+      standsWords(tend, own),
+      "You can start these roles:",
+      ...startableLines(tend.startable()),
+      `You run on the machine ${own.machine}.`,
+      works,
+      "A Tendy you start works in a folder of its own, not in yours.",
+      runsOnWords(own),
+      ...(tend.opensRole() ? [OPEN_ROLE] : []),
+    ].join("\n"),
+  );
+};
 
 const about = (tend: Tend, word: string): Answer => {
-  const asked = word.trim().toLowerCase()
-  if (asked === "you") return youWords(tend)
-  const found = WORDS.find((one) => one.word.toLowerCase() === asked)
-  return found === undefined ? refused({ kind: "unknown", closest: closest(word.trim(), KEYS) }, `Tend has no word ${word.trim()}: the words are ${KEYS.join(", ")}, and you`) : done("about", found.says)
-}
+  const asked = word.trim().toLowerCase();
+  if (asked === "you") return youWords(tend);
+  const found = WORDS.find((one) => one.word.toLowerCase() === asked);
+  return found === undefined
+    ? refused(
+        { kind: "unknown", closest: closest(word.trim(), KEYS) },
+        `Tend has no word ${word.trim()}: the words are ${KEYS.join(", ")}, and you`,
+      )
+    : done("about", found.says);
+};
 
-const onPicked = (picked: Picked, act: (id: TendyId) => Promise<Answer>): Promise<Answer> => (picked.kind === "picked" ? act(picked.id) : Promise.resolve(picked.answer))
+const onPicked = (
+  picked: Picked,
+  act: (id: TendyId) => Promise<Answer>,
+): Promise<Answer> =>
+  picked.kind === "picked" ? act(picked.id) : Promise.resolve(picked.answer);
 
-const TOPICS_EVERY_MS = 60 * 60_000
+const TOPICS_EVERY_MS = 60 * 60_000;
 
 const topics = async (tend: Tend): Promise<Json> => ({
   from: "garden",
@@ -139,18 +311,34 @@ const topics = async (tend: Tend): Promise<Json> => ({
     end: "",
     word: null,
     tone: "plain",
-    press: { label: "Ask", tool: "messages.mail", input: { to: tend.caller.garden, body: topic.asks }, open: [], glyph: "play" },
+    press: {
+      label: "Ask",
+      tool: "messages.mail",
+      input: { to: tend.caller.garden, body: topic.asks },
+      open: [],
+      glyph: "play",
+    },
     group: null,
     tags: [],
     progress: null,
   })),
-})
+});
 
-const WAITS_EXAMPLE: WorkState = { kind: "waits", forStep: "Fern" }
+const WAITS_EXAMPLE: WorkState = { kind: "waits", forStep: "Fern" };
 
-const QUIET_EXAMPLE: WorkState = { kind: "working", verb: "working", silentFor: 18 * 60_000 }
+const QUIET_EXAMPLE: WorkState = {
+  kind: "working",
+  verb: "working",
+  silentFor: 18 * 60_000,
+};
 
-const STALL_EXAMPLE: WorkState = { kind: "missed", owes: "review.post", owedTo: "Fern", failure: "it went idle again after its reminder", at: "2026-12-17T09:00:00.000Z" }
+const STALL_EXAMPLE: WorkState = {
+  kind: "missed",
+  owes: "review.post",
+  owedTo: "Fern",
+  failure: "it went idle again after its reminder",
+  at: "2026-12-17T09:00:00.000Z",
+};
 
 export default defineToolkit({
   id: "garden",
@@ -175,12 +363,19 @@ export default defineToolkit({
     },
     fork: {
       says: "Starts a Tendy as garden.start does, inside your own garden or beside you, with the role and brief you give it, but as a fork of your own conversation: it is launched once your turn ends and begins with the whole of it, your last words included. Fork when the new Tendy needs what was said here so far; it costs that whole conversation again in the new Tendy's own, so start fresh when the brief says enough. The role must run on your program, since a conversation is one program's, and a program that cannot carry a conversation over refuses the fork.",
-      input: { name: "string", role: "string", brief: "string", place: "string" },
+      input: {
+        name: "string",
+        role: "string",
+        brief: "string",
+        place: "string",
+      },
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
-        const place = placedOf(input.place, input.brief)
-        return typeof place === "string" ? tend.startForked(input.role, input.brief, place, input.name) : place
+        const place = placedOf(input.place, input.brief);
+        return typeof place === "string"
+          ? tend.startForked(input.role, input.brief, place, input.name)
+          : place;
       },
     },
     forkedFrom: {
@@ -212,7 +407,18 @@ export default defineToolkit({
       call: async (tend) =>
         done(
           "peers",
-          inReach(tend.roster(), { kind: "tendy", tendy: actsFor(tend.caller) }).map((entry): Json => ({ id: entry.id, name: entry.name, role: entry.role, parent: tendyAbove(entry), state: entry.state as Json, status: workWords(entry.state), result: entry.result })),
+          inReach(tend.roster(), {
+            kind: "tendy",
+            tendy: actsFor(tend.caller),
+          }).map((entry): Json => ({
+            id: entry.id,
+            name: entry.name,
+            role: entry.role,
+            parent: tendyAbove(entry),
+            state: entry.state as Json,
+            status: workWords(entry.state),
+            result: entry.result,
+          })),
         ),
     },
     end: {
@@ -220,7 +426,10 @@ export default defineToolkit({
       input: { of: "string", why: "string" },
       onlyReads: false,
       calledBy: "anyone",
-      call: async (tend, input) => onPicked(pickLive(tend, input.of, "end", "end it"), (id) => tend.end(id, input.why)),
+      call: async (tend, input) =>
+        onPicked(pickLive(tend, input.of, "end", "end it"), (id) =>
+          tend.end(id, input.why),
+        ),
     },
     repositories: {
       says: "Answers the repositories the machine you run on already holds, as held, the one your garden works in, as works, or null, and from: own when it was chosen for your garden, above when it comes from a garden above it, none when there is none. It says nothing of other machines: before you start a garden for work on a repository, read garden.machines, since another machine may hold the same one. With works null: when the work at hand names one of held plainly, by its path or by the name its path ends in, choose it with garden.chooseRepository and garden own, never guessing from a likeness of names; otherwise, if you were started inside another garden, mail that garden's Tendy that yours has none, and do not ask the person.",
@@ -234,21 +443,39 @@ export default defineToolkit({
       input: { garden: "string", repository: "string" },
       onlyReads: false,
       calledBy: "anyone",
-      call: async (tend, input) => (input.garden === "own" ? tend.chooseRepository("own", input.repository) : onPicked(pickLive(tend, input.garden, "choose a repository for", "choose one for it"), (id) => tend.chooseRepository(id, input.repository))),
+      call: async (tend, input) =>
+        input.garden === "own"
+          ? tend.chooseRepository("own", input.repository)
+          : onPicked(
+              pickLive(
+                tend,
+                input.garden,
+                "choose a repository for",
+                "choose one for it",
+              ),
+              (id) => tend.chooseRepository(id, input.repository),
+            ),
     },
     rename: {
       says: "Renames a Tendy one level down in your garden. of is its id or its name; name is 1 to 64 characters that no other Tendy here goes by.",
       input: { of: "string", name: "string" },
       onlyReads: false,
       calledBy: "anyone",
-      call: async (tend, input) => onPicked(pickLive(tend, input.of, "rename", "rename it"), (id) => tend.rename(id, input.name)),
+      call: async (tend, input) =>
+        onPicked(pickLive(tend, input.of, "rename", "rename it"), (id) =>
+          tend.rename(id, input.name),
+        ),
     },
     changeRole: {
       says: "Changes the role of a Tendy one level down in your garden to the role named, and that Tendy is told you changed it. of is its id or its name. Its next turn starts with the new role's tools and skills. Nobody else is told: `garden.peers` shows its new role. It may move to another program.",
       input: { of: "string", role: "string" },
       onlyReads: false,
       calledBy: "anyone",
-      call: async (tend, input) => onPicked(pickLive(tend, input.of, "change the role of", "change its role"), (id) => tend.changeRole(id, input.role)),
+      call: async (tend, input) =>
+        onPicked(
+          pickLive(tend, input.of, "change the role of", "change its role"),
+          (id) => tend.changeRole(id, input.role),
+        ),
     },
     archived: {
       says: "The Tendies one level down in your garden that have ended: each one's id, name, role, when and why it ended, the last result it left (its id, outcome, words and when) or null, and the deletion proposed for it (who, why and when) or null.",
@@ -258,7 +485,15 @@ export default defineToolkit({
       call: async (tend) =>
         done(
           "archived",
-          tend.archived().map((one): Json => ({ id: one.id, name: one.name, role: one.role, endedAt: one.endedAt, why: one.why, result: one.result, deletion: one.deletion })),
+          tend.archived().map((one): Json => ({
+            id: one.id,
+            name: one.name,
+            role: one.role,
+            endedAt: one.endedAt,
+            why: one.why,
+            result: one.result,
+            deletion: one.deletion,
+          })),
         ),
     },
     proposeDeletion: {
@@ -266,15 +501,21 @@ export default defineToolkit({
       input: { of: "string", why: "string" },
       onlyReads: false,
       calledBy: "anyone",
-      call: async (tend, input) => onPicked(pickEnded(tend, input.of), (id) => tend.proposeDeletion(id, input.why)),
+      call: async (tend, input) =>
+        onPicked(pickEnded(tend, input.of), (id) =>
+          tend.proposeDeletion(id, input.why),
+        ),
     },
   },
   listens: [],
-  words: {}, publishes: { topics: { shape: "list", every: TOPICS_EVERY_MS, params: [], read: topics } },
+  words: {},
+  publishes: {
+    topics: { shape: "list", every: TOPICS_EVERY_MS, params: [], read: topics },
+  },
   base: true,
   supervises: null,
   skills: [SPEAKING, ADVISING],
   components: {},
   results: [],
   ended: async () => {},
-})
+});

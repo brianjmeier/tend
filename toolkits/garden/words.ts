@@ -1,4 +1,4 @@
-export type Word = { readonly word: string; readonly says: string }
+export type Word = { readonly word: string; readonly says: string };
 
 // shortcut: one file holds every word, shipped toolkits' own included; when a person's toolkit needs its own words, defineToolkit gains them.
 export const WORDS: readonly Word[] = [
@@ -36,7 +36,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "[tend selection]",
-    says: "The cards the person picked on a board when they sent a message, listed under their words, one line each naming the card and the part of it they picked. A card on your own board is named plainly; one on another Tendy's board ends with \"drawn by\" and that Tendy's name. They mean \"these\": read those cards before you answer.",
+    says: 'The cards the person picked on a board when they sent a message, listed under their words, one line each naming the card and the part of it they picked. A card on your own board is named plainly; one on another Tendy\'s board ends with "drawn by" and that Tendy\'s name. They mean "these": read those cards before you answer.',
   },
   {
     word: "kit",
@@ -134,6 +134,7 @@ export const WORDS: readonly Word[] = [
     word: "person's folder",
     says: "The one folder, named in this machine's settings, from which Tend loads the person's own roles and toolkits beside the ones it ships. What is the person's own is saved there, never into Tend's. A role that holds `saving.where` learns from it where the folder is on this machine and how to check what it saves. A Tendy heading a garden on this machine, such as Home's, proposes the folder with `settings.change`, and the person chooses Save to apply it.",
   },
-]
+];
 
-export const wordsHeld = (calls: readonly string[]): readonly Word[] => (calls.includes("garden.about") ? WORDS : [])
+export const wordsHeld = (calls: readonly string[]): readonly Word[] =>
+  calls.includes("garden.about") ? WORDS : [];

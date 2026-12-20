@@ -31,6 +31,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **The situation.** An agent asked in prose to greet someone words it a little differently each time, and its board is whatever its role happens to start with. A tool says the greeting once, and a component says the board once.
 
 **What code decides.**
+
 - The tool `greeting.greet` in `tests/own/toolkits/greeting/index.ts` makes the greeting from `tests/own/toolkits/greeting/words.ts`.
 - The component `greeting.desk`, in the same file, is a board of three regions: "Needs you", the conversation, and "Held here". `greeting.wide` and `greeting.tall` show a smaller component, `greeting.note`, in two different places.
 - The role in `tests/own/roles/greeter.ts` picks `greeting.greet` and `messages.mail`, with a skill that says when to use each. The role in `tests/own/roles/welcomer.ts` picks the tool alone. Both start from `greeting.desk`.
@@ -38,6 +39,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **What an agent still does.** The Greeter decides whom to greet, and mails the greeting on.
 
 **How to build the same in your folder.**
+
 1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/greeting` is written, and a role in its `roles` folder the way `tests/own/roles/greeter.ts` is.
 2. Point Tend at your folder: Settings, This machine, "Your folder of toolkits/ and roles/".
 3. Start a Tendy with your role in a garden. Its board shows "Needs you", the conversation and "Held here".
@@ -48,6 +50,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **The situation.** Two lists on one board differ by one word, here the kind of note. Without parameters you write the list twice, or ask an agent to keep two drawings current.
 
 **What code decides.**
+
 - The source `notes.kept` in `tests/own/toolkits/notes/index.ts` takes a `kind` and reads its rows for the garden whose board shows it.
 - The component `notes.kind` takes a `kind` and passes it on to the source. The component `notes.desk` shows it twice: "To do" and "Done".
 - The rules for parameters have one owner, `packages/protocol/src/garden-template.ts`: a parameter left out, or one the component does not take, is refused where the region is written.
@@ -55,6 +58,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **What an agent still does.** Nothing. Code reads the rows.
 
 **How to build the same in your folder.**
+
 1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/notes` is written.
 2. Point Tend at your folder, as for Greeting.
 3. In the garden's settings, under "The board each role starts from here", choose `notes.desk` for a role. A Gardener or a Builder can also show `notes.kind` on its board with `board.show`, giving it a kind.
@@ -67,6 +71,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **The situation.** An agent that writes "shall I merge #42?" waits for you to type yes, and its next step rests on how it reads your reply. A press is a control Tend draws: pressing it calls the tool with you as the caller.
 
 **What code decides.**
+
 - `tests/own/toolkits/presses/index.ts` holds four tools a press can run: `presses.merge` answers merged, `presses.release` waits for a release window, `presses.close` is refused, `presses.comment` answers commented.
 - Its listener `draw` draws one card, once, in the `canvas` region: a press for each of those tools, a grid with a press on its row, and one of every kind a drawing holds.
 - `tests/own/toolkits/presses/kept.ts` keeps a card and a page. The tools `presses.card` and `presses.handoff` draw them into a region the caller names, so kept UI is a file beside the tool its press runs.
@@ -75,6 +80,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **What an agent still does.** It decides when to put the kept card or page up, and in which region.
 
 **How to build the same in your folder.**
+
 1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/presses` is written.
 2. Point Tend at your folder.
 3. In the garden's settings, under "Each role's toolkits here", add "Presses" to a role. Its Tendies there are listed every tool of the toolkit, and its listener runs as them.
@@ -87,6 +93,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **The situation.** You want merges held in a garden, and in the gardens below it, while a release goes out. Told in prose, an agent can forget the hold, or decide it no longer applies.
 
 **What code decides.**
+
 - The supervisor `hold` in `tests/own/toolkits/holds/index.ts` refuses `holds.merge` while any value named `merge-hold` in reach is on. It reads the value with `values.read`. A garden above that is hosted on another machine and cannot be read counts as on.
 - Its refusal says it rests on what it read, so once you set the value off, the very same call is asked again and runs (`standsOf` in `packages/tend/src/ports.ts`).
 - The value is kept by the shipped toolkit `toolkits/values`, which every role holds. Only a set of the value, by whoever its maker said may set it, moves the supervisor from refuse to allow.
@@ -94,6 +101,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **What an agent still does.** A Tendy makes the value with `values.make`: its name, a toggle, and that you alone set it. The Tendy that merges decides what to merge. Nothing it calls lifts the hold.
 
 **How to build the same in your folder.**
+
 1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/holds` is written. Its merge is made up: yours does your own merge where it has `holds.merge`.
 2. Point Tend at your folder.
 3. In the garden's settings, under "Each role's toolkits here", add "Holds" to the role that merges.
@@ -107,6 +115,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **The situation.** An agent told "wait for the person's approval of the plan" can decide it has it, or read a yes into a reply. Here, only your press approves.
 
 **What code decides.**
+
 - The tool `approval.approve` in `tests/own/toolkits/approval/index.ts` refuses every caller but you, in words that tell an agent to put the press up instead.
 - `approval.ask` draws the card from `tests/own/toolkits/approval/card.ts`: what is approved, each of its parts on a card of its own ("1 of 3"), and the press "Approve".
 - `approvedOn` answers the one question code asks: was there a press of `approval.approve` that ran, with this very value. What you approve is a value, so a plan split another way is another approval.
@@ -114,6 +123,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **What an agent still does.** It writes what is to be approved, puts it up with `approval.ask`, and waits to be told.
 
 **How to build the same in your folder.**
+
 1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/approval` is written.
 2. Point Tend at your folder.
 3. Let a role ask: list `approval.ask` in the `tools` of a role in your folder, or add "Approval" to the role under "Each role's toolkits here" in the garden's settings.
@@ -127,6 +137,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **The situation.** Reviewers and Fixers can work from the same list of pull requests. Without a press on a row, an agent draws a copy of the list with presses on it, and the copy goes stale.
 
 **What code decides.**
+
 - The source `pulls.waiting` in `tests/own/toolkits/pulls/index.ts` takes `which`, review or fix. Each row it reads carries a press, "Open #12", that names `pulls.open`.
 - The component `pulls.list` takes `which` and shows the source. `pulls.reviews` and `pulls.fixes` are two boards to start from, each giving it one word.
 - `pulls.open` refuses every caller but you. The daemon runs a row's press only if its own current reading holds that press at that place (`pressesIn` in `packages/protocol/src/region-presses.ts`).
@@ -134,6 +145,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **What an agent still does.** Nothing for the list. Tendies still review and fix the pull requests on it.
 
 **How to build the same in your folder.**
+
 1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/pulls` is written, and two roles in its `roles` folder the way `tests/own/roles/pull-reviewer.ts` and `tests/own/roles/pull-fixer.ts` are.
 2. Point Tend at your folder.
 3. Start a Tendy with each of your two roles. For any other role, choose your component, as `pulls.reviews` or `pulls.fixes` here, for it under "The board each role starts from here".
@@ -146,6 +158,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **The situation.** A pull request's review asks for changes commit after commit, each finding of one kind, and the Fixer patches each one. Told in prose to step back when it sees a pattern, an agent in the middle of a review rarely does. A count alone cannot tell one kind of finding from several, so code asks and the Fixer judges.
 
 **What code decides.**
+
 - Step back ships in Tend. The listener `look` in `toolkits/step-back/index.ts` runs as the Fixer every fifteen minutes and counts, for each pull request it holds, the commits that drew a blocking review. It counts commits: two reviews of one commit are one round.
 - At the number in the setting `step-back.rounds`, it keeps a hold and mails the Fixer once: what was counted, and that it answers with `step-back.consider`, step back or carry on, with its reason. An empty reason is refused; code judges nothing else of it.
 - Step back starts one Agent, `roles/agent`, inside the Fixer's own garden, once by a key, that tells the Fixer when it finishes. Its proposal is the result it leaves with `garden.leaveResult`; a result with no words is none. The Fixer's look takes it, and ends the Agent once it is put to you.
@@ -155,6 +168,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **What an agent still does.** The Fixer reads the findings and answers step back or carry on. The Agent follows the garden toolkit's skill `advising`, which every role holds: it reads the pull request with `pr.view` and `pr.diff`, changes nothing, and leaves the design it proposes as its result. You answer where it goes.
 
 **How to put it on a role of a garden.**
+
 1. In the garden's settings, under "Each role's toolkits here", add "Step back" to the Fixer.
 2. To change how many commits it takes, set "Ask the Fixer whether to step back once this many commits of a pull request drew a blocking review" in the garden's settings. It is 3 until you change it.
 3. When it steps in, the Fixer's pushes wait for its answer. A carry on shows on the Fixer's board. After a step back, once the proposal is in, you are asked, as the Fixer's question, where it should take the advisor's design, with the advisor's words quoted and three answers: Here, Later, Wider.
@@ -168,6 +182,7 @@ Reviewers ships in Tend, in `toolkits/reviewers`, beside `toolkits/review-approv
 **The situation.** A dedicated garden reviews pull requests from other contributors. Asked in prose to watch a repository and review what others open, an agent forgets to look, reviews one pull request twice, keeps reviewing one that merged, or posts an approval nobody stands behind. And the Tendy that knows a change best is often one already changing the same files: "By knowing who's working on what, it should figure out who's the best guardian to review that PR, if any. If the answer is [none], then it should just take it itself."
 
 **What code decides.**
+
 - The listener `look` in `toolkits/reviewers/index.ts` runs as the Lookout, the Tendy that heads the garden, every five minutes, only where the setting "Watch this repository's pull requests here" (`reviewers.watch`) is set to on in that garden itself, and lists the open pull requests of the garden's repository with `github.pulls`.
 - `toolkits/reviewers/intake.ts` says, from a pull request's facts alone, whether a review is wanted: another person's, not a draft, not a bot's, not labelled `adr`, and you are asked, the author asks again, GitHub still wants an approval, or your request for changes stands.
 - With the setting Auto Review on, a wanted pull request with conflicts or failing checks gets one fixed comment per head and no Reviewer; any other wanted one gets one Reviewer, once per head and round: in its guardian's garden, or in the Lookout's. It is assigned with `pr.assignReview` in the shipped role `reviewer` (`roles/reviewer`), so its checkout stands at the pull request's head with the base beside it, and after `pr`'s brief come Reviewers' words: what changed since its last post, the closer look for a listed author, and to post only with `review.post`. Reviewers keeps its own round: when the same head must be reviewed again (a held approval you turned into a request for changes, findings posted again after every one was dropped, a checked draft that could not post), the same Reviewer is assigned that head at the next round with `review.assign`, with why, and no new Reviewer starts.
@@ -191,12 +206,14 @@ Reviewers ships in Tend, in `toolkits/reviewers`, beside `toolkits/review-approv
 **What an agent still does.** Each Reviewer reads its pull request, judges by `post-or-hold` whether an approval posts or waits for you, and posts approve or ask for changes. A Reader judges each finding of a review against the lines it cites; it takes a turn only for a review with findings. The Lookout takes no turn for it, and neither does a guardian. A clean pull request costs one Reviewer turn; one with a real finding a Reviewer's and a checker's; a false finding the same two turns, and nothing reaches the author.
 
 **How a garden turns it on.**
+
 1. In Home's settings, under "Each role's toolkits here", add "Reviewers" to the Gardener.
 2. Ask Home's Tendy to set up reviews for a repository. It reads the choices with `reviewers.setUpChoices` and calls `reviewers.setUp`, which starts a garden named for the repository, chooses its repository, and proposes its settings on one card: Reviewers, Pull requests and GitHub for its Gardener, Review approval for the Reviewer, the boards `reviewers.desk` and `reviewers.review`, Automations and Watch on, and Guardians as you chose. Nothing is written until you pick Change.
 3. Leave Auto Review off until you have watched a review or two started from the board. Guardians start Off: turn them to Show first, and to Hand only once the rows have named the guardian you would have picked.
 4. For guardians, in each garden where Tendies change the repository, add "Reviewers" under "Each role's toolkits here" to the roles that may guard, the Builder say, and "Review approval" to the Reviewer, and choose the repository for that garden too: `pr.assignReview` assigns a Reviewer only for its garden's own repository, and a Reviewer briefed for tools it does not carry is refused, so the review is read here. Memory ships with Tend, and every role holds it.
 
 **Know before you rely on it.**
+
 - A review it posts goes on a pull request somebody else opened, recorded on GitHub under the login the token signs in as. An approval the Reviewer does not hold is posted with no press of yours.
 - With Automations off in the garden, the listener does not look and asks nothing of GitHub. With them off in a guardian's garden, its take stops; within seven minutes it is picked no more, and an ask it had not claimed is read here at the next look.
 - "Start its review" asks; the Reviewer starts at the next look, within five minutes, because only a look starts a Reviewer.
@@ -215,6 +232,7 @@ Reviewers ships in Tend, in `toolkits/reviewers`, beside `toolkits/review-approv
 **The situation.** You ask a Gardener for the team's tickets on its board, one column for each status. Typed into a page they are old the moment a ticket moves, and an agent kept busy redrawing them spends turns on copying.
 
 **What code decides.**
+
 - The source `shed.tickets` in `tests/own/toolkits/shed/index.ts` takes a `team` and a `who`, reads the tickets every minute and gives its groups in the tracker's own order: "Todo", "In progress", "In review", "Done".
 - A region drawn by the component `bound-columns` and bound to that source shows one column for each group and a card for each ticket. The region's parameters choose the team and the person, `who=anyone` for all of them.
 - More tickets than a board shows are refused in words that say how to narrow the region.
@@ -222,6 +240,7 @@ Reviewers ships in Tend, in `toolkits/reviewers`, beside `toolkits/review-approv
 **What an agent still does.** It reads `board.sources` to see which sources there are and what each takes, and adds the region once with `board.add`. After you keep it, the rows follow the tracker with no turn and no call of the agent's.
 
 **How to build the same in your folder.**
+
 1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/shed` is written.
 2. Point Tend at your folder, as for Greeting.
 3. Ask the garden's Gardener for the team's tickets as columns. It proposes the region; keep it.
@@ -235,6 +254,7 @@ This one ships with Tend, in `toolkits/pr`, `toolkits/reading` and `roles/reader
 **The situation.** Every comment and review thread on a pull request reaches the Fixer as something it owes, and the Fixer spends a turn on each, the ones that need nothing included. The words are a stranger's, and some tell an agent what to do.
 
 **What code decides.**
+
 - The setting `pr.readFirst` is off. With it on, `toolkits/pr/owes.ts` gives review comments, comments and threads as unread until a verdict is kept for them.
 - With no model: the pull request's author, Tend's own account, bots (unless a bot's review or thread carries a P1 or P2 badge, or its thread opens a change request), anything said before the head, a draft, follow-ups once a person approves, and a body that is nothing but hidden `<!-- -->` markers.
 - A review that asks for changes at the head is owed whatever any reader says. It is never read.
@@ -248,6 +268,7 @@ This one ships with Tend, in `toolkits/pr`, `toolkits/reading` and `roles/reader
 **What an agent still does.** The reader judges each finding as needs-change, needs-answer or nothing, with why in one sentence. The Fixer acts on what it owes.
 
 **How to put it on a role of a garden.**
+
 1. Nothing to write: the stock Fixer already looks for it.
 2. In the garden's settings, turn on "Comments and threads wait for a reader's verdict before the Fixer is told of them". The reader's program and model are the garden's, chosen for the role reader like any other role's.
 3. When a Fixer's pull request has something unread, a reader shows inside the Fixer's garden, and ends after its last verdict.

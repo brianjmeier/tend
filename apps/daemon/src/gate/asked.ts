@@ -1,161 +1,261 @@
-import { questionsOf, isRecord, type Answer, type Call, type CallId, type CheckId, PERSON, type Hand, type Json, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
-import { refusal } from "../../../../packages/tend/src/answers"
-import type { CodeRaising } from "../../../../packages/tend/src/trouble"
-import { toolkitOf, toolOf, type CallName } from "../../../../packages/tend/src/ids"
-import { type Gated, type GatedCall, type RosterEntry } from "../../../../packages/tend/src/ports"
-import { stampOf, type World } from "../../../../packages/world/src/index"
-import type { Registry } from "../registry/index"
-import type { ClearedByCode } from "../asks/index"
-import type { Report } from "../scope/task"
-import { keyOf as callKey, type Asking, type Heard, type Refusing } from "./index"
+import {
+  questionsOf,
+  isRecord,
+  type Answer,
+  type Call,
+  type CallId,
+  type CheckId,
+  PERSON,
+  type Hand,
+  type Json,
+  type Refusal,
+  type TendyId,
+} from "../../../../packages/protocol/src/index";
+import { refusal } from "../../../../packages/tend/src/answers";
+import type { CodeRaising } from "../../../../packages/tend/src/trouble";
+import {
+  toolkitOf,
+  toolOf,
+  type CallName,
+} from "../../../../packages/tend/src/ids";
+import {
+  type Gated,
+  type GatedCall,
+  type RosterEntry,
+} from "../../../../packages/tend/src/ports";
+import { stampOf, type World } from "../../../../packages/world/src/index";
+import type { Registry } from "../registry/index";
+import type { ClearedByCode } from "../asks/index";
+import type { Report } from "../scope/task";
+import {
+  keyOf as callKey,
+  type Asking,
+  type Heard,
+  type Refusing,
+} from "./index";
 
-export const ALLOW_ONCE = "Allow once"
+export const ALLOW_ONCE = "Allow once";
 
-export const ALWAYS_ALLOW = "Always allow"
+export const ALWAYS_ALLOW = "Always allow";
 
-export const REFUSE = "Refuse"
+export const REFUSE = "Refuse";
 
-const ANSWERS = [ALLOW_ONCE, ALWAYS_ALLOW, REFUSE]
+const ANSWERS = [ALLOW_ONCE, ALWAYS_ALLOW, REFUSE];
 
-const RESTARTED = "Tend restarted since this call was refused, so it cannot be allowed from here: Refuse this ask, and the Tendy's next try will ask again."
+const RESTARTED =
+  "Tend restarted since this call was refused, so it cannot be allowed from here: Refuse this ask, and the Tendy's next try will ask again.";
 
-const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
+const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000;
 
-type Raised = { readonly ask: CallId; readonly check: CheckId; readonly tendy: TendyId; readonly key: string; readonly call: GatedCall }
+type Raised = {
+  readonly ask: CallId;
+  readonly check: CheckId;
+  readonly tendy: TendyId;
+  readonly key: string;
+  readonly call: GatedCall;
+};
 
-export type ToolWords = { readonly kind: "told"; readonly toolkit: string; readonly says: string; readonly fields: readonly string[] } | { readonly kind: "untold" }
+export type ToolWords =
+  | {
+      readonly kind: "told";
+      readonly toolkit: string;
+      readonly says: string;
+      readonly fields: readonly string[];
+    }
+  | { readonly kind: "untold" };
 
-export const toolWordsIn = (code: Pick<Registry, "tool" | "toolkit">, call: CallName): ToolWords => {
-  const tool = code.tool(call)
-  const toolkit = code.toolkit(toolkitOf(call))
-  return tool === null || toolkit === null ? { kind: "untold" } : { kind: "told", toolkit: toolkit.name, says: tool.says, fields: Object.keys(tool.input) }
-}
+export const toolWordsIn = (
+  code: Pick<Registry, "tool" | "toolkit">,
+  call: CallName,
+): ToolWords => {
+  const tool = code.tool(call);
+  const toolkit = code.toolkit(toolkitOf(call));
+  return tool === null || toolkit === null
+    ? { kind: "untold" }
+    : {
+        kind: "told",
+        toolkit: toolkit.name,
+        says: tool.says,
+        fields: Object.keys(tool.input),
+      };
+};
 
 export type RefusalAsksOptions = {
-  readonly world: Pick<World, "clock">
-  readonly told: (call: CallName) => ToolWords
-  readonly entry: (tendy: TendyId) => RosterEntry | null
-  readonly raise: (tendy: TendyId, trouble: CodeRaising) => Promise<Answer>
-  readonly open: () => readonly Call[]
-  readonly allowOnce: (check: CheckId, by: Hand) => Answer
-  readonly dismiss: (check: CheckId, by: Hand) => Answer
-  readonly clear: (ask: CallId, how: ClearedByCode) => Promise<void>
-  readonly alwaysAllow: (call: GatedCall) => Promise<Answer>
-  readonly report: Report
-}
+  readonly world: Pick<World, "clock">;
+  readonly told: (call: CallName) => ToolWords;
+  readonly entry: (tendy: TendyId) => RosterEntry | null;
+  readonly raise: (tendy: TendyId, trouble: CodeRaising) => Promise<Answer>;
+  readonly open: () => readonly Call[];
+  readonly allowOnce: (check: CheckId, by: Hand) => Answer;
+  readonly dismiss: (check: CheckId, by: Hand) => Answer;
+  readonly clear: (ask: CallId, how: ClearedByCode) => Promise<void>;
+  readonly alwaysAllow: (call: GatedCall) => Promise<Answer>;
+  readonly report: Report;
+};
 
 export type RefusalAsks = {
-  refused(refused: Refusing): Asking
-  heard(heard: Heard): void
-  answering(ask: Call, values: readonly string[]): Promise<Refusal | null>
-  cleared(ask: Call): void
-}
+  refused(refused: Refusing): Asking;
+  heard(heard: Heard): void;
+  answering(ask: Call, values: readonly string[]): Promise<Refusal | null>;
+  cleared(ask: Call): void;
+};
 
-const UNSEEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2028\u2029\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu
+const UNSEEN =
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2028\u2029\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu;
 
-const QUOTES = /["“”„‟«»＂‘’‚‛]/g
+const QUOTES = /["“”„‟«»＂‘’‚‛]/g;
 
-const SHOWN_AT_MOST = 80
+const SHOWN_AT_MOST = 80;
 
-const MARK = "│ "
+const MARK = "│ ";
 
-const PLAIN_NAME = /^[A-Za-z0-9_-]{1,30}$/
+const PLAIN_NAME = /^[A-Za-z0-9_-]{1,30}$/;
 
-const seen = (text: string): string => text.replace(UNSEEN, "?")
+const seen = (text: string): string => text.replace(UNSEEN, "?");
 
-const oneLine = (text: string): string => seen(text).replace(/\n/g, "?")
+const oneLine = (text: string): string => seen(text).replace(/\n/g, "?");
 
-const lineOf = (text: string): string => text.split("\n")[0] ?? ""
+const lineOf = (text: string): string => text.split("\n")[0] ?? "";
 
-type Quoted = { readonly whole: boolean; readonly shown: string }
+type Quoted = { readonly whole: boolean; readonly shown: string };
 
 const quotedOf = (text: string): Quoted => {
-  const plain = seen(text).replace(QUOTES, "'")
-  const first = [...lineOf(plain)].slice(0, SHOWN_AT_MOST).join("")
-  return { whole: first === plain, shown: `“${first}”` }
-}
+  const plain = seen(text).replace(QUOTES, "'");
+  const first = [...lineOf(plain)].slice(0, SHOWN_AT_MOST).join("");
+  return { whole: first === plain, shown: `“${first}”` };
+};
 
 const valueWords = (text: string): string => {
-  const quoted = quotedOf(text)
-  return quoted.whole ? quoted.shown : `starting ${quoted.shown}`
-}
+  const quoted = quotedOf(text);
+  return quoted.whole ? quoted.shown : `starting ${quoted.shown}`;
+};
 
-const declared = (field: string, told: ToolWords): boolean => (told.kind === "told" ? told.fields.includes(field) : PLAIN_NAME.test(field))
+const declared = (field: string, told: ToolWords): boolean =>
+  told.kind === "told" ? told.fields.includes(field) : PLAIN_NAME.test(field);
 
-const drawnAs = ([field, value]: readonly [string, Json], told: ToolWords): readonly string[] => {
-  if (!declared(field, told)) return []
-  if (typeof value === "string") return [`${field} ${valueWords(value)}`]
-  if (typeof value === "number" || typeof value === "boolean") return [`${field} “${String(value)}”`]
-  return []
-}
+const drawnAs = (
+  [field, value]: readonly [string, Json],
+  told: ToolWords,
+): readonly string[] => {
+  if (!declared(field, told)) return [];
+  if (typeof value === "string") return [`${field} ${valueWords(value)}`];
+  if (typeof value === "number" || typeof value === "boolean")
+    return [`${field} “${String(value)}”`];
+  return [];
+};
 
-const freeText = ([, value]: readonly [string, Json]): boolean => typeof value === "string" && /\s/.test(value)
+const freeText = ([, value]: readonly [string, Json]): boolean =>
+  typeof value === "string" && /\s/.test(value);
 
-const inToolOrder = (fields: readonly (readonly [string, Json])[], told: ToolWords): readonly (readonly [string, Json])[] =>
-  told.kind === "told" ? told.fields.flatMap((name) => fields.filter(([field]) => field === name)) : fields
+const inToolOrder = (
+  fields: readonly (readonly [string, Json])[],
+  told: ToolWords,
+): readonly (readonly [string, Json])[] =>
+  told.kind === "told"
+    ? told.fields.flatMap((name) => fields.filter(([field]) => field === name))
+    : fields;
 
 const tellingOf = (input: Json, told: ToolWords): string => {
-  const fields = isRecord(input) ? Object.entries(input) : []
-  const ordered = inToolOrder(fields, told)
-  const drawn = [...ordered.filter(freeText), ...ordered.filter((one) => !freeText(one))].flatMap((one) => drawnAs(one, told))
-  const more = drawn.length < fields.length
-  if (drawn.length === 0) return more ? ", with its input below" : ""
-  return `, with ${drawn.join(", ")}${more ? ", and more below" : ""}`
-}
+  const fields = isRecord(input) ? Object.entries(input) : [];
+  const ordered = inToolOrder(fields, told);
+  const drawn = [
+    ...ordered.filter(freeText),
+    ...ordered.filter((one) => !freeText(one)),
+  ].flatMap((one) => drawnAs(one, told));
+  const more = drawn.length < fields.length;
+  if (drawn.length === 0) return more ? ", with its input below" : "";
+  return `, with ${drawn.join(", ")}${more ? ", and more below" : ""}`;
+};
 
 const firstSentence = (says: string): string => {
-  const end = says.indexOf(". ")
-  return end < 0 ? says : says.slice(0, end + 1)
-}
+  const end = says.indexOf(". ");
+  return end < 0 ? says : says.slice(0, end + 1);
+};
 
-const toolNamed = (call: CallName): string => `“${toolOf(call).replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase()}”`
+const toolNamed = (call: CallName): string =>
+  `“${toolOf(call)
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase()}”`;
 
-const usedIn = (call: CallName, told: ToolWords): string => (told.kind === "told" ? `${toolNamed(call)} in ${oneLine(told.toolkit)}` : toolNamed(call))
+const usedIn = (call: CallName, told: ToolWords): string =>
+  told.kind === "told"
+    ? `${toolNamed(call)} in ${oneLine(told.toolkit)}`
+    : toolNamed(call);
 
 const commandWords = (line: string): string => {
-  const quoted = quotedOf(line)
-  const lines = line.split("\n").length
-  if (lines > 1) return `running a command of ${lines} lines starting ${quoted.shown}`
-  return quoted.whole ? `running ${quoted.shown}` : `running a command starting ${quoted.shown}`
-}
+  const quoted = quotedOf(line);
+  const lines = line.split("\n").length;
+  if (lines > 1)
+    return `running a command of ${lines} lines starting ${quoted.shown}`;
+  return quoted.whole
+    ? `running ${quoted.shown}`
+    : `running a command starting ${quoted.shown}`;
+};
 
 const programWords = (tool: string, subject: string | null): string => {
-  const used = `using ${quotedOf(oneLine(tool)).shown}`
-  return subject === null ? used : `${used} on ${valueWords(subject)}`
-}
+  const used = `using ${quotedOf(oneLine(tool)).shown}`;
+  return subject === null ? used : `${used} on ${valueWords(subject)}`;
+};
 
 const wantedOf = (gated: Gated, told: ToolWords): string => {
-  if (gated.kind === "command") return commandWords(gated.line)
-  if (gated.kind === "program") return programWords(gated.tool, gated.subject)
-  return `using ${usedIn(gated.call, told)}${tellingOf(gated.input, told)}`
-}
+  if (gated.kind === "command") return commandWords(gated.line);
+  if (gated.kind === "program") return programWords(gated.tool, gated.subject);
+  return `using ${usedIn(gated.call, told)}${tellingOf(gated.input, told)}`;
+};
 
-const doesOf = (gated: Gated, told: ToolWords): string => (gated.kind === "tool" && told.kind === "told" ? `What ${usedIn(gated.call, told)} does, as Tend describes it to a Tendy: ${oneLine(firstSentence(told.says))}\n\n` : "")
+const doesOf = (gated: Gated, told: ToolWords): string =>
+  gated.kind === "tool" && told.kind === "told"
+    ? `What ${usedIn(gated.call, told)} does, as Tend describes it to a Tendy: ${oneLine(firstSentence(told.says))}\n\n`
+    : "";
 
-const indented = (lines: readonly string[]): readonly string[] => lines.map((line) => `  ${line}`)
+const indented = (lines: readonly string[]): readonly string[] =>
+  lines.map((line) => `  ${line}`);
 
 const writtenOut = (value: Json): readonly string[] => {
-  if (Array.isArray(value)) return value.flatMap((item) => (item !== null && typeof item === "object" ? ["-", ...indented(writtenOut(item))] : [`- ${oneLine(String(item))}`]))
-  if (isRecord(value)) return Object.entries(value).flatMap(([field, item]) => fieldOut(oneLine(field), item))
-  return seen(String(value)).split("\n")
-}
+  if (Array.isArray(value))
+    return value.flatMap((item) =>
+      item !== null && typeof item === "object"
+        ? ["-", ...indented(writtenOut(item))]
+        : [`- ${oneLine(String(item))}`],
+    );
+  if (isRecord(value))
+    return Object.entries(value).flatMap(([field, item]) =>
+      fieldOut(oneLine(field), item),
+    );
+  return seen(String(value)).split("\n");
+};
 
 const fieldOut = (field: string, value: Json): readonly string[] => {
-  const lines = writtenOut(value)
-  const nested = value !== null && typeof value === "object"
-  return !nested && lines.length === 1 ? [`${field}: ${lines[0]}`] : [`${field}:`, ...indented(lines)]
-}
+  const lines = writtenOut(value);
+  const nested = value !== null && typeof value === "object";
+  return !nested && lines.length === 1
+    ? [`${field}: ${lines[0]}`]
+    : [`${field}:`, ...indented(lines)];
+};
 
 const madeOf = (gated: Gated): string => {
-  const lines = writtenOut(gated.kind === "command" ? { folder: gated.cwd, command: gated.line } : gated.input)
-  return lines.length === 0 ? "It gave no input." : lines.map((line) => `${MARK}${line}`).join("\n")
-}
+  const lines = writtenOut(
+    gated.kind === "command"
+      ? { folder: gated.cwd, command: gated.line }
+      : gated.input,
+  );
+  return lines.length === 0
+    ? "It gave no input."
+    : lines.map((line) => `${MARK}${line}`).join("\n");
+};
 
-const SAFETY_KEY = "refused-"
+const SAFETY_KEY = "refused-";
 
-const keyOf = (gated: Gated): string => `${SAFETY_KEY}${new Bun.CryptoHasher("sha256").update(callKey(gated)).digest("hex")}`
+const keyOf = (gated: Gated): string =>
+  `${SAFETY_KEY}${new Bun.CryptoHasher("sha256").update(callKey(gated)).digest("hex")}`;
 
-export const refusedTrouble = (name: string, call: GatedCall, told: ToolWords, reason: string, now: number): CodeRaising => ({
+export const refusedTrouble = (
+  name: string,
+  call: GatedCall,
+  told: ToolWords,
+  reason: string,
+  now: number,
+): CodeRaising => ({
   key: keyOf(call.gated),
   holdsUp: `${name}'s work that needs this call`,
   context: `${oneLine(name)} made a call, and Safety refused it: ${oneLine(reason)}\n\n${doesOf(call.gated, told)}The call, as it was made:\n${madeOf(call.gated)}`,
@@ -163,106 +263,213 @@ export const refusedTrouble = (name: string, call: GatedCall, told: ToolWords, r
     {
       question: `Safety stopped ${oneLine(name)} from ${wantedOf(call.gated, told)}. Let it run?`,
       options: [
-        { label: ALLOW_ONCE, consequence: `${name} may make this exact call once more, and is told so.`, lean: false, whole: null },
-        { label: ALWAYS_ALLOW, consequence: "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.", lean: false, whole: null },
-        { label: REFUSE, consequence: "The refusal stands.", lean: false, whole: null },
+        {
+          label: ALLOW_ONCE,
+          consequence: `${name} may make this exact call once more, and is told so.`,
+          lean: false,
+          whole: null,
+        },
+        {
+          label: ALWAYS_ALLOW,
+          consequence:
+            "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.",
+          lean: false,
+          whole: null,
+        },
+        {
+          label: REFUSE,
+          consequence: "The refusal stands.",
+          lean: false,
+          whole: null,
+        },
       ],
       several: false,
     },
   ],
-  wait: { kind: "assumption", assumption: "Safety stopped this call and it did not run, so make it again exactly as made only if this answer allows it" },
+  wait: {
+    kind: "assumption",
+    assumption:
+      "Safety stopped this call and it did not run, so make it again exactly as made only if this answer allows it",
+  },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
-})
+});
 
 const raisedAsk = (answer: Answer): CallId | null => {
-  if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") return null
-  return answer.condition.on.asks[0] ?? null
-}
+  if (answer.kind !== "queued" || answer.condition.on.kind !== "asks")
+    return null;
+  return answer.condition.on.asks[0] ?? null;
+};
 
-const safetyRaised = (ask: Call): boolean => questionsOf(ask).length === 1 && JSON.stringify(questionsOf(ask)[0]?.options.map((option) => option.label)) === JSON.stringify(ANSWERS)
+const safetyRaised = (ask: Call): boolean =>
+  questionsOf(ask).length === 1 &&
+  JSON.stringify(questionsOf(ask)[0]?.options.map((option) => option.label)) ===
+    JSON.stringify(ANSWERS);
 
-const refusalOf = (answer: Answer): Refusal | null => (answer.kind === "refused" ? answer.refusal : null)
+const refusalOf = (answer: Answer): Refusal | null =>
+  answer.kind === "refused" ? answer.refusal : null;
 
-export const refusalAsks = ({ world, told, entry, raise, open, allowOnce, dismiss, clear, alwaysAllow, report }: RefusalAsksOptions): RefusalAsks => {
-  const raised = new Map<CallId, Raised>()
-  const raising = new Set<string>()
+export const refusalAsks = ({
+  world,
+  told,
+  entry,
+  raise,
+  open,
+  allowOnce,
+  dismiss,
+  clear,
+  alwaysAllow,
+  report,
+}: RefusalAsksOptions): RefusalAsks => {
+  const raised = new Map<CallId, Raised>();
+  const raising = new Set<string>();
 
   const waiting = (tendy: TendyId, key: string): boolean => {
-    const opened = new Set(open().map((ask) => ask.id))
-    return [...raised.values()].some((one) => one.tendy === tendy && one.key === key && opened.has(one.ask))
-  }
+    const opened = new Set(open().map((ask) => ask.id));
+    return [...raised.values()].some(
+      (one) => one.tendy === tendy && one.key === key && opened.has(one.ask),
+    );
+  };
 
   const raiseFor = async (refused: Refusing): Promise<void> => {
-    const pending = `${refused.tendy} ${refused.key}`
-    const by = entry(refused.tendy)
-    if (by === null || by.helping !== null || raising.has(pending) || waiting(refused.tendy, refused.key)) return
-    raising.add(pending)
+    const pending = `${refused.tendy} ${refused.key}`;
+    const by = entry(refused.tendy);
+    if (
+      by === null ||
+      by.helping !== null ||
+      raising.has(pending) ||
+      waiting(refused.tendy, refused.key)
+    )
+      return;
+    raising.add(pending);
     try {
-      const answer = await raise(refused.tendy, refusedTrouble(by.name, refused.call, refused.call.gated.kind === "tool" ? told(refused.call.gated.call) : { kind: "untold" }, refused.reason, world.clock.now()))
-      const ask = raisedAsk(answer)
-      if (ask === null && answer.kind === "refused" && answer.refusal.kind.kind === "gone") return
-      if (ask === null) return report(`asking the person about ${refused.check}, which Safety refused`, new Error(JSON.stringify(answer)))
-      raised.set(ask, { ask, check: refused.check, tendy: refused.tendy, key: refused.key, call: refused.call })
+      const answer = await raise(
+        refused.tendy,
+        refusedTrouble(
+          by.name,
+          refused.call,
+          refused.call.gated.kind === "tool"
+            ? told(refused.call.gated.call)
+            : { kind: "untold" },
+          refused.reason,
+          world.clock.now(),
+        ),
+      );
+      const ask = raisedAsk(answer);
+      if (
+        ask === null &&
+        answer.kind === "refused" &&
+        answer.refusal.kind.kind === "gone"
+      )
+        return;
+      if (ask === null)
+        return report(
+          `asking the person about ${refused.check}, which Safety refused`,
+          new Error(JSON.stringify(answer)),
+        );
+      raised.set(ask, {
+        ask,
+        check: refused.check,
+        tendy: refused.tendy,
+        key: refused.key,
+        call: refused.call,
+      });
     } finally {
-      raising.delete(pending)
+      raising.delete(pending);
     }
-  }
+  };
 
-  const allowing = async (one: Raised, value: string): Promise<Refusal | null> => {
-    if (value === ALLOW_ONCE) return refusalOf(allowOnce(one.check, PERSON))
-    const kept = refusalOf(await alwaysAllow(one.call))
-    return kept === null ? refusalOf(allowOnce(one.check, PERSON)) : kept
-  }
+  const allowing = async (
+    one: Raised,
+    value: string,
+  ): Promise<Refusal | null> => {
+    if (value === ALLOW_ONCE) return refusalOf(allowOnce(one.check, PERSON));
+    const kept = refusalOf(await alwaysAllow(one.call));
+    return kept === null ? refusalOf(allowOnce(one.check, PERSON)) : kept;
+  };
 
-  const clearing = (tendy: TendyId, held: (key: string) => boolean, how: ClearedByCode): void => {
-    const stale = open().filter((ask) => ask.from === tendy && ask.askedBy === "safety" && ask.key !== null && held(ask.key))
+  const clearing = (
+    tendy: TendyId,
+    held: (key: string) => boolean,
+    how: ClearedByCode,
+  ): void => {
+    const stale = open().filter(
+      (ask) =>
+        ask.from === tendy &&
+        ask.askedBy === "safety" &&
+        ask.key !== null &&
+        held(ask.key),
+    );
     stale.forEach((ask) => {
-      raised.delete(ask.id)
-      void clear(ask.id, how).catch((error: unknown) => report(`clearing ${ask.id}, which Safety raised`, error))
-    })
-  }
+      raised.delete(ask.id);
+      void clear(ask.id, how).catch((error: unknown) =>
+        report(`clearing ${ask.id}, which Safety raised`, error),
+      );
+    });
+  };
 
   return {
     refused: (refused) => {
-      const by = entry(refused.tendy)
-      void raiseFor(refused).catch((error: unknown) => report(`asking the person about ${refused.check}, which Safety refused`, error))
-      return by === null || by.helping !== null ? "unasked" : "asked"
+      const by = entry(refused.tendy);
+      void raiseFor(refused).catch((error: unknown) =>
+        report(
+          `asking the person about ${refused.check}, which Safety refused`,
+          error,
+        ),
+      );
+      return by === null || by.helping !== null ? "unasked" : "asked";
     },
     heard: (heard) => {
-      if (heard.kind === "ran") return clearing(heard.tendy, (key) => key === keyOf(heard.gated), "ran")
-      return clearing(heard.tendy, () => true, "wrote")
+      if (heard.kind === "ran")
+        return clearing(
+          heard.tendy,
+          (key) => key === keyOf(heard.gated),
+          "ran",
+        );
+      return clearing(heard.tendy, () => true, "wrote");
     },
     cleared: (ask) => {
-      const one = raised.get(ask.id)
-      if (one === undefined) return
-      raised.delete(ask.id)
-      dismiss(one.check, PERSON)
+      const one = raised.get(ask.id);
+      if (one === undefined) return;
+      raised.delete(ask.id);
+      dismiss(one.check, PERSON);
     },
     answering: async (ask, values) => {
-      const one = raised.get(ask.id)
-      const value = values[0] ?? ""
-      if (value === REFUSE) return null
-      if (one === undefined) return safetyRaised(ask) ? refusal("invalid", RESTARTED) : null
-      if (value !== ALLOW_ONCE && value !== ALWAYS_ALLOW) return refusal("invalid", `${value} is none of ${ALLOW_ONCE}, ${ALWAYS_ALLOW} or ${REFUSE}`)
-      return allowing(one, value)
+      const one = raised.get(ask.id);
+      const value = values[0] ?? "";
+      if (value === REFUSE) return null;
+      if (one === undefined)
+        return safetyRaised(ask) ? refusal("invalid", RESTARTED) : null;
+      if (value !== ALLOW_ONCE && value !== ALWAYS_ALLOW)
+        return refusal(
+          "invalid",
+          `${value} is none of ${ALLOW_ONCE}, ${ALWAYS_ALLOW} or ${REFUSE}`,
+        );
+      return allowing(one, value);
     },
-  }
-}
+  };
+};
 
-export const ALWAYS_TOOL = "safety-rules.alwaysAllow"
+export const ALWAYS_TOOL = "safety-rules.alwaysAllow";
 
-export const DECISIONS = "safety-rules.decisions"
+export const DECISIONS = "safety-rules.decisions";
 
-export const HOME_UNREACHED = "Home's machine cannot be reached now, so Always allow was not kept. Allow once still lets this call run."
+export const HOME_UNREACHED =
+  "Home's machine cannot be reached now, so Always allow was not kept. Allow once still lets this call run.";
 
-export const HOME_STOPPED = "Home's machine stopped answering, so Always allow may not have been kept. Allow once still lets this call run."
+export const HOME_STOPPED =
+  "Home's machine stopped answering, so Always allow may not have been kept. Allow once still lets this call run.";
 
-export const REFUSED = "safety-rules.refused"
+export const REFUSED = "safety-rules.refused";
 
 export const alwaysAllowing =
-  (press: (garden: TendyId, call: string, input: Json) => Promise<Answer>, add: (decision: Json) => Promise<Answer>) =>
+  (
+    press: (garden: TendyId, call: string, input: Json) => Promise<Answer>,
+    add: (decision: Json) => Promise<Answer>,
+  ) =>
   async (call: GatedCall): Promise<Answer> => {
-    const decided = await press(call.caller.garden, ALWAYS_TOOL, { call: JSON.stringify(call) })
-    if (decided.kind !== "done") return decided
-    return add(decided.done.decision ?? null)
-  }
+    const decided = await press(call.caller.garden, ALWAYS_TOOL, {
+      call: JSON.stringify(call),
+    });
+    if (decided.kind !== "done") return decided;
+    return add(decided.done.decision ?? null);
+  };

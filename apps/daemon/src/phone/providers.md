@@ -33,13 +33,13 @@ encrypted relay. The relay needs no provider credentials or new endpoints.
 Configure these on the machine running the paired daemon. Keep private keys
 out of the app, version control and build variables.
 
-| Daemon variable | Value |
-|---|---|
-| `TEND_FCM_CREDENTIALS` | Path to the Firebase service account JSON with permission to send FCM messages for the Android app’s project |
-| `TEND_APNS_TEAM_ID` | Apple developer team id |
-| `TEND_APNS_KEY_ID` | APNs signing key id |
-| `TEND_APNS_KEY_FILE` | Path to that key’s private `.p8` file |
-| `TEND_APNS_ENVIRONMENT` | `production` by default, or `sandbox` for development tokens |
+| Daemon variable         | Value                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `TEND_FCM_CREDENTIALS`  | Path to the Firebase service account JSON with permission to send FCM messages for the Android app’s project |
+| `TEND_APNS_TEAM_ID`     | Apple developer team id                                                                                      |
+| `TEND_APNS_KEY_ID`      | APNs signing key id                                                                                          |
+| `TEND_APNS_KEY_FILE`    | Path to that key’s private `.p8` file                                                                        |
+| `TEND_APNS_ENVIRONMENT` | `production` by default, or `sandbox` for development tokens                                                 |
 
 FCM uses the HTTP v1 API. APNs requires an HTTP/2-capable curl. Its URL,
 bearer and body go to curl on stdin. Both providers get a five-minute
@@ -52,12 +52,12 @@ Android builds with FCM use four public app settings from the Firebase
 Android app for `dev.tend.window`. The phone beta workflow takes them from
 repository variables with these names.
 
-| Variable | Firebase value |
-|---|---|
-| `TEND_FIREBASE_APP_ID` | Android app id |
-| `TEND_FIREBASE_API_KEY` | Android client API key |
-| `TEND_FIREBASE_PROJECT_ID` | Project id |
-| `TEND_FIREBASE_SENDER_ID` | Project number |
+| Variable                   | Firebase value         |
+| -------------------------- | ---------------------- |
+| `TEND_FIREBASE_APP_ID`     | Android app id         |
+| `TEND_FIREBASE_API_KEY`    | Android client API key |
+| `TEND_FIREBASE_PROJECT_ID` | Project id             |
+| `TEND_FIREBASE_SENDER_ID`  | Project number         |
 
 Omit all four to build without Firebase. The widget, conversation bubble
 and share target work independently of Firebase. Android 11 and later can
@@ -70,11 +70,11 @@ group `group.dev.tend.window`. The widget and share extension each need
 that same group. The phone beta workflow reads the two extra base64-encoded
 profiles only in its existing protected identity step.
 
-| Bundle id | Profile secret | Build environment after import |
-|---|---|---|
-| `dev.tend.window` | `IOS_MOBILE_PROVISION` | `APPLE_PROVISIONING_PROFILE` |
+| Bundle id                | Profile secret         | Build environment after import      |
+| ------------------------ | ---------------------- | ----------------------------------- |
+| `dev.tend.window`        | `IOS_MOBILE_PROVISION` | `APPLE_PROVISIONING_PROFILE`        |
 | `dev.tend.window.widget` | `IOS_WIDGET_PROVISION` | `APPLE_WIDGET_PROVISIONING_PROFILE` |
-| `dev.tend.window.share` | `IOS_SHARE_PROVISION` | `APPLE_SHARE_PROVISIONING_PROFILE` |
+| `dev.tend.window.share`  | `IOS_SHARE_PROVISION`  | `APPLE_SHARE_PROVISIONING_PROFILE`  |
 
 Omitting both extra profiles retains the existing app-only signed build.
 The simulator build includes both extensions. On iPhone and iPad the

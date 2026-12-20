@@ -1,5 +1,3 @@
-import type { Signed } from "../../signature"
+import type { Signed } from "../../signature";
 
-export const SIGNED: Signed = [
-  ["region", 3],
-]
+export const SIGNED: Signed = [["region", 3]];

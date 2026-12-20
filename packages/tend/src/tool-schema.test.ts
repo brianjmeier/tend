@@ -1,6 +1,10 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test";
 
-import { expandToJsonSchema, validateToolInput, validateInputSchema } from "./tool-schema"
+import {
+  expandToJsonSchema,
+  validateToolInput,
+  validateInputSchema,
+} from "./tool-schema";
 
 describe("validateInputSchema — the §6 grammar, exactly", () => {
   test("shorthand and object nodes are both spoken", () => {
@@ -13,50 +17,58 @@ describe("validateInputSchema — the §6 grammar, exactly", () => {
         reviewer: {
           type: "object",
           optional: true,
-          properties: { login: "string", role: { type: "string", enum: ["lead", "peer"] } },
+          properties: {
+            login: "string",
+            role: { type: "string", enum: ["lead", "peer"] },
+          },
         },
       }),
-    ).not.toThrow()
-  })
+    ).not.toThrow();
+  });
 
   test("an unknown node keyword is refused, named", () => {
     expect(() =>
       validateInputSchema({ url: { type: "string", default: "x" } as never }),
-    ).toThrow(/default/)
-  })
+    ).toThrow(/default/);
+  });
 
   test("an unknown type is refused", () => {
     expect(() =>
       validateInputSchema({ when: { type: "date" } as never }),
-    ).toThrow(/date/)
-  })
+    ).toThrow(/date/);
+  });
 
   test("enum must fit the scalar it decorates", () => {
     expect(() =>
-      validateInputSchema({ level: { type: "number", enum: ["high"] } as never }),
-    ).toThrow(/enum/)
+      validateInputSchema({
+        level: { type: "number", enum: ["high"] } as never,
+      }),
+    ).toThrow(/enum/);
     expect(() =>
       validateInputSchema({ flag: { type: "boolean", enum: [true] } as never }),
-    ).toThrow(/enum/)
-  })
+    ).toThrow(/enum/);
+  });
 
   test("arrays need items, objects need properties — full nodes at any depth", () => {
     expect(() =>
       validateInputSchema({ list: { type: "array" } as never }),
-    ).toThrow(/items/)
+    ).toThrow(/items/);
     expect(() =>
       validateInputSchema({ shape: { type: "object" } as never }),
-    ).toThrow(/properties/)
+    ).toThrow(/properties/);
     expect(() =>
       validateInputSchema({
         deep: {
           type: "array",
-          items: { type: "object", properties: { bad: { type: "mystery" } as never } },
+          items: {
+            type: "object",
+            properties: { bad: { type: "mystery" } as never },
+          },
         },
       }),
-    ).toThrow(/mystery/)
-  })
-})
+    ).toThrow(/mystery/);
+  });
+});
 
 describe("validateToolInput", () => {
   const schema = {
@@ -64,13 +76,13 @@ describe("validateToolInput", () => {
     draft: { type: "boolean", optional: true },
     priority: { type: "number", enum: [1, 2] },
     labels: { type: "array", items: "string", optional: true },
-  } as const
+  } as const;
 
   test("a valid invocation decodes, optionals absent", () => {
     expect(
       validateToolInput(schema, { url: "https://x", priority: 2 }),
-    ).toEqual({ url: "https://x", priority: 2 })
-  })
+    ).toEqual({ url: "https://x", priority: 2 });
+  });
 
   test("absent optional means absent; present optional decodes", () => {
     expect(
@@ -80,12 +92,12 @@ describe("validateToolInput", () => {
         draft: true,
         labels: ["a", "b"],
       }),
-    ).toEqual({ url: "u", priority: 1, draft: true, labels: ["a", "b"] })
-  })
+    ).toEqual({ url: "u", priority: 1, draft: true, labels: ["a", "b"] });
+  });
 
   test("a missing required field is refused before run is called, naming it", () => {
-    expect(() => validateToolInput(schema, { priority: 1 })).toThrow(/url/)
-  })
+    expect(() => validateToolInput(schema, { priority: 1 })).toThrow(/url/);
+  });
 
   test("a missing choice teaches its enum and declared meaning", () => {
     expect(() =>
@@ -102,35 +114,38 @@ describe("validateToolInput", () => {
       ),
     ).toThrow(
       'The input is missing "relationship". Choose one of "child" or "sibling". child stays under this worker; sibling becomes a top-level peer.',
-    )
-  })
+    );
+  });
 
   test("an unknown key is refused like the wire envelope's", () => {
     expect(() =>
       validateToolInput(schema, { url: "u", priority: 1, extra: true }),
-    ).toThrow(/extra/)
-  })
+    ).toThrow(/extra/);
+  });
 
   test("enum membership is enforced", () => {
-    expect(() =>
-      validateToolInput(schema, { url: "u", priority: 9 }),
-    ).toThrow(/priority/)
-  })
+    expect(() => validateToolInput(schema, { url: "u", priority: 9 })).toThrow(
+      /priority/,
+    );
+  });
 
   test("depth is honored: required inside nested objects, typed array items", () => {
     const nested = {
       reviewer: {
         type: "object",
-        properties: { login: "string", weight: { type: "number", optional: true } },
+        properties: {
+          login: "string",
+          weight: { type: "number", optional: true },
+        },
       },
-    } as const
+    } as const;
     expect(() =>
       validateToolInput(nested, { reviewer: { weight: 2 } }),
-    ).toThrow(/login/)
+    ).toThrow(/login/);
     expect(() =>
       validateToolInput(schema, { url: "u", priority: 1, labels: ["ok", 3] }),
-    ).toThrow(/labels\[1\]/)
-  })
+    ).toThrow(/labels\[1\]/);
+  });
 
   test("prototype-named fields decode as inert own data at every depth", () => {
     const schema = JSON.parse(`{
@@ -142,7 +157,7 @@ describe("validateToolInput", () => {
         "constructor":"string",
         "toString":"string"
       }}
-    }`)
+    }`);
     const input = JSON.parse(`{
       "__proto__":"top proto",
       "constructor":"top constructor",
@@ -152,35 +167,37 @@ describe("validateToolInput", () => {
         "constructor":"nested constructor",
         "toString":"nested string"
       }
-    }`)
-    const expanded = expandToJsonSchema(schema)
-    const decoded = validateToolInput(schema, input)
-    const nested = decoded.nested as Record<string, unknown>
+    }`);
+    const expanded = expandToJsonSchema(schema);
+    const decoded = validateToolInput(schema, input);
+    const nested = decoded.nested as Record<string, unknown>;
 
-    expect(Object.keys(expanded.properties!)).toContain("__proto__")
-    expect(
-      Object.keys(expanded.properties!.nested!.properties!),
-    ).toContain("__proto__")
-    expect(Object.getPrototypeOf(expanded.properties!)).toBeNull()
+    expect(Object.keys(expanded.properties!)).toContain("__proto__");
+    expect(Object.keys(expanded.properties!.nested!.properties!)).toContain(
+      "__proto__",
+    );
+    expect(Object.getPrototypeOf(expanded.properties!)).toBeNull();
     expect(
       Object.getPrototypeOf(expanded.properties!.nested!.properties!),
-    ).toBeNull()
-    expect(Object.getPrototypeOf(decoded)).toBeNull()
-    expect(Object.getPrototypeOf(nested)).toBeNull()
-    expect(decoded).toEqual(input)
-    expect(Object.keys(decoded)).toEqual(Object.keys(input))
-    expect(Object.keys(nested)).toEqual(Object.keys(input.nested))
-  })
+    ).toBeNull();
+    expect(Object.getPrototypeOf(decoded)).toBeNull();
+    expect(Object.getPrototypeOf(nested)).toBeNull();
+    expect(decoded).toEqual(input);
+    expect(Object.keys(decoded)).toEqual(Object.keys(input));
+    expect(Object.keys(nested)).toEqual(Object.keys(input.nested));
+  });
 
   test("its established refusal copy stays exact at root and depth", () => {
     const messageFrom = (run: () => unknown): string => {
       try {
-        run()
+        run();
       } catch (error) {
-        return error instanceof Error ? (error.message.split(" This tool now takes ")[0] ?? "") : String(error)
+        return error instanceof Error
+          ? (error.message.split(" This tool now takes ")[0] ?? "")
+          : String(error);
       }
-      throw new Error("the tool input unexpectedly passed")
-    }
+      throw new Error("the tool input unexpectedly passed");
+    };
     const nested = {
       reviewer: {
         type: "object",
@@ -188,11 +205,11 @@ describe("validateToolInput", () => {
       },
       labels: { type: "array", items: "string" },
       priority: { type: "number", enum: [1, 2] },
-    } as const
+    } as const;
 
     expect(messageFrom(() => validateToolInput(nested, null))).toBe(
       "The tool input must be a JSON object.",
-    )
+    );
     expect(
       messageFrom(() =>
         validateToolInput(nested, {
@@ -202,12 +219,10 @@ describe("validateToolInput", () => {
           extra: true,
         }),
       ),
-    ).toBe('The input carries an unknown key "extra".')
+    ).toBe('The input carries an unknown key "extra".');
     expect(
-      messageFrom(() =>
-        validateToolInput(nested, { labels: [], priority: 1 }),
-      ),
-    ).toBe('The input is missing "reviewer".')
+      messageFrom(() => validateToolInput(nested, { labels: [], priority: 1 })),
+    ).toBe('The input is missing "reviewer".');
     expect(
       messageFrom(() =>
         validateToolInput(nested, {
@@ -216,7 +231,7 @@ describe("validateToolInput", () => {
           priority: 1,
         }),
       ),
-    ).toBe("reviewer must be an object.")
+    ).toBe("reviewer must be an object.");
     expect(
       messageFrom(() =>
         validateToolInput(nested, {
@@ -225,7 +240,7 @@ describe("validateToolInput", () => {
           priority: 1,
         }),
       ),
-    ).toBe('reviewer carries an unknown key "extra".')
+    ).toBe('reviewer carries an unknown key "extra".');
     expect(
       messageFrom(() =>
         validateToolInput(nested, {
@@ -234,7 +249,7 @@ describe("validateToolInput", () => {
           priority: 1,
         }),
       ),
-    ).toBe('The input is missing "reviewer.login".')
+    ).toBe('The input is missing "reviewer.login".');
     expect(
       messageFrom(() =>
         validateToolInput(nested, {
@@ -243,7 +258,7 @@ describe("validateToolInput", () => {
           priority: 1,
         }),
       ),
-    ).toBe("labels must be an array.")
+    ).toBe("labels must be an array.");
     expect(
       messageFrom(() =>
         validateToolInput(nested, {
@@ -252,7 +267,7 @@ describe("validateToolInput", () => {
           priority: 1,
         }),
       ),
-    ).toBe("reviewer.login must be a string.")
+    ).toBe("reviewer.login must be a string.");
     expect(
       messageFrom(() =>
         validateToolInput(nested, {
@@ -261,8 +276,8 @@ describe("validateToolInput", () => {
           priority: 3,
         }),
       ),
-    ).toBe("priority must be one of 1, 2.")
-  })
+    ).toBe("priority must be one of 1, 2.");
+  });
 
   test("unknown keys win before value decoding and output follows schema order", () => {
     const orderedSchema = {
@@ -272,19 +287,19 @@ describe("validateToolInput", () => {
         properties: { left: "string", right: "number" },
       },
       last: "boolean",
-    } as const
+    } as const;
     const input = {
       last: true,
       nested: { right: 2, left: "one" },
       first: "start",
-    }
-    const decoded = validateToolInput(orderedSchema, input)
+    };
+    const decoded = validateToolInput(orderedSchema, input);
 
-    expect(Object.keys(decoded)).toEqual(["first", "nested", "last"])
+    expect(Object.keys(decoded)).toEqual(["first", "nested", "last"]);
     expect(Object.keys(decoded.nested as Record<string, unknown>)).toEqual([
       "left",
       "right",
-    ])
+    ]);
     expect(() =>
       validateToolInput(orderedSchema, {
         first: 1,
@@ -292,42 +307,46 @@ describe("validateToolInput", () => {
         nested: { left: "one", right: 2 },
         last: true,
       }),
-    ).toThrow('The input carries an unknown key "surprise".')
+    ).toThrow('The input carries an unknown key "surprise".');
     expect(() =>
       validateToolInput(orderedSchema, {
         first: "start",
         nested: { left: 1, surprise: true, right: 2 },
         last: true,
       }),
-    ).toThrow('nested carries an unknown key "surprise".')
-  })
+    ).toThrow('nested carries an unknown key "surprise".');
+  });
 
   test("array nodes decode indexes without public hooks or sparse omissions", () => {
     const schema = {
       labels: { type: "array", items: "string" },
-    } as const
-    const labels = ["ready"]
+    } as const;
+    const labels = ["ready"];
     Object.defineProperty(labels, "map", {
       get() {
-        throw new Error("action array map was read")
+        throw new Error("action array map was read");
       },
-    })
+    });
 
     expect(validateToolInput(schema, { labels })).toEqual({
       labels: ["ready"],
-    })
+    });
     expect(() =>
       validateToolInput(schema, { labels: new Array<string>(1) }),
-    ).toThrow("labels[0] must be a string.")
-  })
-})
+    ).toThrow("labels[0] must be a string.");
+  });
+});
 
 describe("expandToJsonSchema", () => {
   test("shorthand expands to its object node, mechanically", () => {
     expect(
       expandToJsonSchema({
         url: "string",
-        draft: { type: "boolean", optional: true, description: "No review yet." },
+        draft: {
+          type: "boolean",
+          optional: true,
+          description: "No review yet.",
+        },
       }),
     ).toEqual({
       type: "object",
@@ -337,8 +356,8 @@ describe("expandToJsonSchema", () => {
         url: { type: "string" },
         draft: { type: "boolean", description: "No review yet." },
       },
-    })
-  })
+    });
+  });
 
   test("nesting and enums survive the trip", () => {
     expect(
@@ -365,9 +384,9 @@ describe("expandToJsonSchema", () => {
         },
         level: { type: "string", enum: ["lead", "peer"] },
       },
-    })
-  })
-})
+    });
+  });
+});
 
 describe("a refused input names the shape the tool takes now", () => {
   const workersSchema = {
@@ -383,43 +402,51 @@ describe("a refused input names the shape the tool takes now", () => {
       },
     },
     confirmed: { type: "boolean", optional: true },
-  } as const
+  } as const;
 
   test("an unknown key names the current shape and that the tool list may be older", () => {
-    let refused: unknown
+    let refused: unknown;
     try {
-      validateToolInput(workersSchema, { by: "slot", id: "x" })
+      validateToolInput(workersSchema, { by: "slot", id: "x" });
     } catch (error) {
-      refused = error
+      refused = error;
     }
     expect((refused as Error).message).toBe(
       `The input carries an unknown key "by". This tool now takes {workers: [{by: 'slot'|'tendyId'|'workerId', id: string, reach?: 'one'|'tree'}], confirmed?: boolean}. Your tool list may be older than this daemon; re-read it.`,
-    )
-    expect((refused as { code?: unknown }).code).toBe("input-shape")
-  })
+    );
+    expect((refused as { code?: unknown }).code).toBe("input-shape");
+  });
 
   test("a missing field and a wrong type name the current shape without blaming the tool list", () => {
     expect(() => validateToolInput(workersSchema, {})).toThrow(
       `The input is missing "workers". This tool now takes {workers: [{by:`,
-    )
-    expect(() => validateToolInput(workersSchema, { workers: [{ by: "slot", id: 1 }] })).toThrow(
+    );
+    expect(() =>
+      validateToolInput(workersSchema, { workers: [{ by: "slot", id: 1 }] }),
+    ).toThrow(
       "workers[0].id must be a string. This tool now takes {workers: [{by:",
-    )
-    expect(() => validateToolInput(workersSchema, {})).not.toThrow("may be older")
-  })
+    );
+    expect(() => validateToolInput(workersSchema, {})).not.toThrow(
+      "may be older",
+    );
+  });
 
   test("a long shape is cut near 600 characters", () => {
     const wide = Object.fromEntries(
-      Array.from({ length: 80 }, (_, index) => [`field${index}`, "string" as const]),
-    )
-    let refused: unknown
+      Array.from({ length: 80 }, (_, index) => [
+        `field${index}`,
+        "string" as const,
+      ]),
+    );
+    let refused: unknown;
     try {
-      validateToolInput(wide, {})
+      validateToolInput(wide, {});
     } catch (error) {
-      refused = error
+      refused = error;
     }
-    const hint = (refused as Error).message.split("This tool now takes ")[1] ?? ""
-    expect(hint.length).toBeLessThanOrEqual(601)
-    expect(hint.endsWith("….")).toBe(true)
-  })
-})
+    const hint =
+      (refused as Error).message.split("This tool now takes ")[1] ?? "";
+    expect(hint.length).toBeLessThanOrEqual(601);
+    expect(hint.endsWith("….")).toBe(true);
+  });
+});

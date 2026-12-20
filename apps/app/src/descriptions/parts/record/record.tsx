@@ -1,6 +1,6 @@
-import { RecordPart } from "../../../../../../packages/kit/src/parts/record/record"
-import { Icon } from "../../../kit/icons"
-import { drawn } from "../drawing"
+import { RecordPart } from "../../../../../../packages/kit/src/parts/record/record";
+import { Icon } from "../../../kit/icons";
+import { drawn } from "../drawing";
 
 export const DrawnRecord = drawn(RecordPart, ({ props }) => (
   <div className="flex min-w-0 items-start gap-2 text-ui text-muted">
@@ -14,7 +14,9 @@ export const DrawnRecord = drawn(RecordPart, ({ props }) => (
           {ref}
         </span>
       ))}
-      <time className="ml-2 whitespace-nowrap text-meta tabular-nums">{props.when}</time>
+      <time className="ml-2 whitespace-nowrap text-meta tabular-nums">
+        {props.when}
+      </time>
     </p>
   </div>
-))
+));

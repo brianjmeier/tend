@@ -1,159 +1,365 @@
-import { describe, expect, test } from "bun:test"
-import { done } from "../../../../packages/tend/src/answers"
-import { HEARD_KEPT, HEARD_WAIT_MS, LEVEL_EVERY_MS, NOT_LISTENING, type Hearing } from "../../../../packages/protocol/src/overlay"
-import { FAKE_START, fakeProcesses } from "../../../../packages/world/src/fake"
-import { stampOf } from "../../../../packages/world/src/index"
-import { manualClock } from "../../../../packages/world/src/manual-clock"
-import type { Read } from "../serve/index"
-import { helperLineOf, NEEDS_MAC, overlayOn, READER_GONE_MS, STOPPED_LISTENING } from "./index"
+import { describe, expect, test } from "bun:test";
+import { done } from "../../../../packages/tend/src/answers";
+import {
+  HEARD_KEPT,
+  HEARD_WAIT_MS,
+  LEVEL_EVERY_MS,
+  NOT_LISTENING,
+  type Hearing,
+} from "../../../../packages/protocol/src/overlay";
+import { FAKE_START, fakeProcesses } from "../../../../packages/world/src/fake";
+import { stampOf } from "../../../../packages/world/src/index";
+import { manualClock } from "../../../../packages/world/src/manual-clock";
+import type { Read } from "../serve/index";
+import {
+  helperLineOf,
+  NEEDS_MAC,
+  overlayOn,
+  READER_GONE_MS,
+  STOPPED_LISTENING,
+} from "./index";
 
-const DAEMON = "/Applications/Tend.app/Contents/MacOS/tend-daemon"
-const HELPER = "/Applications/Tend.app/Contents/MacOS/tend-computer"
-const bytes = (text: string) => new TextEncoder().encode(text)
-const text = (said: Uint8Array) => new TextDecoder().decode(said)
-const ends = (code: number, stdout: string, stderr: string) => ({ kind: "ends", output: { exit: { kind: "code", code }, stdout: bytes(stdout), stderr: bytes(stderr) } }) as const
-const seen = { kind: "seen", fingerprint: "AAAA", app: "Terminal", bundle: "com.apple.Terminal", title: "bun test", text: "error: expected 2" } as const
-const never = () => new AbortController().signal
+const DAEMON = "/Applications/Tend.app/Contents/MacOS/tend-daemon";
+const HELPER = "/Applications/Tend.app/Contents/MacOS/tend-computer";
+const bytes = (text: string) => new TextEncoder().encode(text);
+const text = (said: Uint8Array) => new TextDecoder().decode(said);
+const ends = (code: number, stdout: string, stderr: string) =>
+  ({
+    kind: "ends",
+    output: {
+      exit: { kind: "code", code },
+      stdout: bytes(stdout),
+      stderr: bytes(stderr),
+    },
+  }) as const;
+const seen = {
+  kind: "seen",
+  fingerprint: "AAAA",
+  app: "Terminal",
+  bundle: "com.apple.Terminal",
+  title: "bun test",
+  text: "error: expected 2",
+} as const;
+const never = () => new AbortController().signal;
 
 const made = (program: string) => {
-  const processes = fakeProcesses()
-  const clock = manualClock(FAKE_START)
-  return { processes, clock, overlay: overlayOn({ processes, program, clock }) }
-}
+  const processes = fakeProcesses();
+  const clock = manualClock(FAKE_START);
+  return {
+    processes,
+    clock,
+    overlay: overlayOn({ processes, program, clock }),
+  };
+};
 
 const settle = async (): Promise<void> => {
-  for (let turn = 0; turn < 1_000; turn += 1) await Promise.resolve()
-}
+  for (let turn = 0; turn < 1_000; turn += 1) await Promise.resolve();
+};
 
 const firstLine = async (sent: ReadableStream<Uint8Array>): Promise<string> => {
-  const read = await sent.getReader().read()
-  return read.done ? "" : text(read.value)
-}
+  const read = await sent.getReader().read();
+  return read.done ? "" : text(read.value);
+};
 
 const listening = async () => {
-  const bench = made(DAEMON)
-  bench.processes.script(HELPER, { kind: "runs" })
-  const answer = await bench.overlay.listen(true)
-  const helper = await bench.processes.piped()
-  return { ...bench, answer, helper }
-}
+  const bench = made(DAEMON);
+  bench.processes.script(HELPER, { kind: "runs" });
+  const answer = await bench.overlay.listen(true);
+  const helper = await bench.processes.piped();
+  return { ...bench, answer, helper };
+};
 
-const say = async (helper: { readonly says: { write(bytes: Uint8Array): Promise<void> } }, lines: string): Promise<void> => {
-  await helper.says.write(bytes(lines))
-  await settle()
-}
+const say = async (
+  helper: { readonly says: { write(bytes: Uint8Array): Promise<void> } },
+  lines: string,
+): Promise<void> => {
+  await helper.says.write(bytes(lines));
+  await settle();
+};
 
 const hearingOf = (read: Read<Hearing>): Hearing => {
-  if (read.kind !== "read") throw new Error(JSON.stringify(read))
-  return read.answer
-}
+  if (read.kind !== "read") throw new Error(JSON.stringify(read));
+  return read.answer;
+};
 
 describe("glancing at the Mac's screen", () => {
   test("runs the helper beside the daemon with the excluded apps on stdin, and answers what it saw", async () => {
-    const { processes, overlay } = made(DAEMON)
-    processes.script(HELPER, ends(0, `${JSON.stringify(seen)}\n`, ""))
-    expect(await overlay.glance(["com.1password.1password"], never())).toEqual({ kind: "read", answer: seen })
-    expect(processes.ran().map((ran) => [ran.program, ran.args, ran.env, JSON.parse(text(ran.stdin))])).toEqual([[HELPER, [], [], { action: "glance", exclude: ["com.1password.1password"] }]])
-  })
+    const { processes, overlay } = made(DAEMON);
+    processes.script(HELPER, ends(0, `${JSON.stringify(seen)}\n`, ""));
+    expect(await overlay.glance(["com.1password.1password"], never())).toEqual({
+      kind: "read",
+      answer: seen,
+    });
+    expect(
+      processes
+        .ran()
+        .map((ran) => [
+          ran.program,
+          ran.args,
+          ran.env,
+          JSON.parse(text(ran.stdin)),
+        ]),
+    ).toEqual([
+      [
+        HELPER,
+        [],
+        [],
+        { action: "glance", exclude: ["com.1password.1password"] },
+      ],
+    ]);
+  });
 
   test("off the Mac, or with no helper beside the daemon, it is refused without running anything", async () => {
-    const away = made("/usr/local/bin/tend")
-    expect(await away.overlay.glance([], never())).toEqual({ kind: "refused", error: "invalid", why: NEEDS_MAC })
-    expect(away.processes.ran()).toEqual([])
-    const missing = made(DAEMON)
-    expect(await missing.overlay.glance([], never())).toEqual({ kind: "refused", error: "invalid", why: NEEDS_MAC })
-  })
+    const away = made("/usr/local/bin/tend");
+    expect(await away.overlay.glance([], never())).toEqual({
+      kind: "refused",
+      error: "invalid",
+      why: NEEDS_MAC,
+    });
+    expect(away.processes.ran()).toEqual([]);
+    const missing = made(DAEMON);
+    expect(await missing.overlay.glance([], never())).toEqual({
+      kind: "refused",
+      error: "invalid",
+      why: NEEDS_MAC,
+    });
+  });
 
   test("the helper's own words are the refusal when it fails, and an incomplete glance is refused", async () => {
-    const failed = made(DAEMON)
-    failed.processes.script(HELPER, ends(1, "", "This computer needs Screen Recording."))
-    expect(await failed.overlay.glance([], never())).toEqual({ kind: "refused", error: "invalid", why: "This computer needs Screen Recording." })
-    const partial = made(DAEMON)
-    partial.processes.script(HELPER, ends(0, JSON.stringify({ app: "Terminal" }), ""))
-    const read = await partial.overlay.glance([], never())
-    expect(read.kind === "refused" && read.why.startsWith("This computer returned an incomplete glance")).toBe(true)
-  })
-})
+    const failed = made(DAEMON);
+    failed.processes.script(
+      HELPER,
+      ends(1, "", "This computer needs Screen Recording."),
+    );
+    expect(await failed.overlay.glance([], never())).toEqual({
+      kind: "refused",
+      error: "invalid",
+      why: "This computer needs Screen Recording.",
+    });
+    const partial = made(DAEMON);
+    partial.processes.script(
+      HELPER,
+      ends(0, JSON.stringify({ app: "Terminal" }), ""),
+    );
+    const read = await partial.overlay.glance([], never());
+    expect(
+      read.kind === "refused" &&
+        read.why.startsWith("This computer returned an incomplete glance"),
+    ).toBe(true);
+  });
+});
 
 describe("asking the Mac for Tend's permissions", () => {
   test("runs the helper with the allow action and answers which permissions macOS gave", async () => {
-    const { processes, overlay } = made(DAEMON)
-    processes.script(HELPER, ends(0, JSON.stringify({ screen: true, accessibility: false, microphone: true, speech: false }), ""))
-    expect(await overlay.allow(["hearing"], never())).toEqual({ kind: "read", answer: { screen: true, accessibility: false, microphone: true, speech: false } })
-    expect(processes.ran().map((ran) => [ran.program, JSON.parse(text(ran.stdin))])).toEqual([[HELPER, { action: "allow", senses: ["hearing"] }]])
-  })
+    const { processes, overlay } = made(DAEMON);
+    processes.script(
+      HELPER,
+      ends(
+        0,
+        JSON.stringify({
+          screen: true,
+          accessibility: false,
+          microphone: true,
+          speech: false,
+        }),
+        "",
+      ),
+    );
+    expect(await overlay.allow(["hearing"], never())).toEqual({
+      kind: "read",
+      answer: {
+        screen: true,
+        accessibility: false,
+        microphone: true,
+        speech: false,
+      },
+    });
+    expect(
+      processes.ran().map((ran) => [ran.program, JSON.parse(text(ran.stdin))]),
+    ).toEqual([[HELPER, { action: "allow", senses: ["hearing"] }]]);
+  });
 
   test("off the Mac it is refused without running anything, and an incomplete answer is refused", async () => {
-    const away = made("/usr/local/bin/tend")
-    const partial = made(DAEMON)
-    partial.processes.script(HELPER, ends(0, JSON.stringify({ screen: true }), ""))
-    const read = await partial.overlay.allow(["seeing"], never())
-    expect([await away.overlay.allow(["seeing"], never()), away.processes.ran(), read.kind === "refused" && read.why.startsWith("This computer returned an incomplete answer about its permissions")]).toEqual([{ kind: "refused", error: "invalid", why: NEEDS_MAC }, [], true])
-  })
-})
-
-describe("a screenshot from the Mac", () => {
-  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
-  const shotEnds = (stdout: Uint8Array) => ({ kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout, stderr: new Uint8Array() } }) as const
-
-  test("asks the helper for a shot without the excluded apps, and answers its JPEG as an image named for the screen", async () => {
-    const { processes, overlay } = made(DAEMON)
-    processes.script(HELPER, shotEnds(JPEG))
-    expect(await overlay.shot(["com.1password.1password"], never())).toEqual({ kind: "read", answer: { name: "screen.jpg", mimeType: "image/jpeg", image: Buffer.from(JPEG).toString("base64") } })
-    expect(processes.ran().map((ran) => [ran.program, ran.args, JSON.parse(text(ran.stdin))])).toEqual([[HELPER, [], { action: "shot", exclude: ["com.1password.1password"] }]])
-  })
-
-  test("off the Mac it is refused without running anything; the helper's words are the refusal; bytes that are not a JPEG are refused", async () => {
-    const away = made("/usr/local/bin/tend")
-    const failed = made(DAEMON)
-    failed.processes.script(HELPER, ends(1, "", "This computer needs Screen Recording."))
-    const garbled = made(DAEMON)
-    garbled.processes.script(HELPER, shotEnds(bytes("{}")))
-    expect([await away.overlay.shot([], never()), away.processes.ran(), await failed.overlay.shot([], never()), await garbled.overlay.shot([], never())]).toEqual([
+    const away = made("/usr/local/bin/tend");
+    const partial = made(DAEMON);
+    partial.processes.script(
+      HELPER,
+      ends(0, JSON.stringify({ screen: true }), ""),
+    );
+    const read = await partial.overlay.allow(["seeing"], never());
+    expect([
+      await away.overlay.allow(["seeing"], never()),
+      away.processes.ran(),
+      read.kind === "refused" &&
+        read.why.startsWith(
+          "This computer returned an incomplete answer about its permissions",
+        ),
+    ]).toEqual([
       { kind: "refused", error: "invalid", why: NEEDS_MAC },
       [],
-      { kind: "refused", error: "invalid", why: "This computer needs Screen Recording." },
-      { kind: "refused", error: "invalid", why: "This computer returned no readable screenshot." },
-    ])
-  })
-})
+      true,
+    ]);
+  });
+});
+
+describe("a screenshot from the Mac", () => {
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const shotEnds = (stdout: Uint8Array) =>
+    ({
+      kind: "ends",
+      output: {
+        exit: { kind: "code", code: 0 },
+        stdout,
+        stderr: new Uint8Array(),
+      },
+    }) as const;
+
+  test("asks the helper for a shot without the excluded apps, and answers its JPEG as an image named for the screen", async () => {
+    const { processes, overlay } = made(DAEMON);
+    processes.script(HELPER, shotEnds(JPEG));
+    expect(await overlay.shot(["com.1password.1password"], never())).toEqual({
+      kind: "read",
+      answer: {
+        name: "screen.jpg",
+        mimeType: "image/jpeg",
+        image: Buffer.from(JPEG).toString("base64"),
+      },
+    });
+    expect(
+      processes
+        .ran()
+        .map((ran) => [ran.program, ran.args, JSON.parse(text(ran.stdin))]),
+    ).toEqual([
+      [HELPER, [], { action: "shot", exclude: ["com.1password.1password"] }],
+    ]);
+  });
+
+  test("off the Mac it is refused without running anything; the helper's words are the refusal; bytes that are not a JPEG are refused", async () => {
+    const away = made("/usr/local/bin/tend");
+    const failed = made(DAEMON);
+    failed.processes.script(
+      HELPER,
+      ends(1, "", "This computer needs Screen Recording."),
+    );
+    const garbled = made(DAEMON);
+    garbled.processes.script(HELPER, shotEnds(bytes("{}")));
+    expect([
+      await away.overlay.shot([], never()),
+      away.processes.ran(),
+      await failed.overlay.shot([], never()),
+      await garbled.overlay.shot([], never()),
+    ]).toEqual([
+      { kind: "refused", error: "invalid", why: NEEDS_MAC },
+      [],
+      {
+        kind: "refused",
+        error: "invalid",
+        why: "This computer needs Screen Recording.",
+      },
+      {
+        kind: "refused",
+        error: "invalid",
+        why: "This computer returned no readable screenshot.",
+      },
+    ]);
+  });
+});
 
 describe("listening on the Mac", () => {
   test("starts the helper with one listen line and keeps its stdin open", async () => {
-    const { answer, helper, processes } = await listening()
-    expect(answer).toEqual(done("listening", true))
-    expect(processes.ran().map((ran) => ran.program)).toEqual([HELPER])
-    expect(await firstLine(helper.sent)).toBe('{"action":"listen"}\n')
-  })
+    const { answer, helper, processes } = await listening();
+    expect(answer).toEqual(done("listening", true));
+    expect(processes.ran().map((ran) => ran.program)).toEqual([HELPER]);
+    expect(await firstLine(helper.sent)).toBe('{"action":"listen"}\n');
+  });
 
   test("each finished sentence is heard once, numbered, with its time; only the newest words still being said are kept, until a sentence finishes; lines that are not sentences are dropped", async () => {
-    const { helper, overlay, clock } = await listening()
-    clock.advance(1_000)
-    await say(helper, '{"kind":"heard","final":true,"said":"Hey Tendy,"}\nnot json\n{"kind":"heard","final":false,"said":"what"}\n{"kind":"heard","final":false,"said":"what is"}\n')
-    const at = new Date(FAKE_START + 1_000).toISOString()
-    expect(hearingOf(await overlay.heard(0, null, never()))).toEqual({ kind: "heard", lines: [{ kind: "said", n: 1, said: "Hey Tendy,", at }, { kind: "hearing", n: 3, said: "what is", at }], started: false, ready: false, level: 0 })
-    await say(helper, '{"kind":"heard","final":true,"said":" what is this? "}\n')
-    expect(hearingOf(await overlay.heard(0, null, never()))).toEqual({ kind: "heard", lines: [{ kind: "said", n: 1, said: "Hey Tendy,", at }, { kind: "said", n: 4, said: "what is this?", at }], started: false, ready: false, level: 0 })
-    expect(hearingOf(await overlay.heard(1, null, never()))).toEqual({ kind: "heard", lines: [{ kind: "said", n: 4, said: "what is this?", at }], started: false, ready: false, level: 0 })
-  })
+    const { helper, overlay, clock } = await listening();
+    clock.advance(1_000);
+    await say(
+      helper,
+      '{"kind":"heard","final":true,"said":"Hey Tendy,"}\nnot json\n{"kind":"heard","final":false,"said":"what"}\n{"kind":"heard","final":false,"said":"what is"}\n',
+    );
+    const at = new Date(FAKE_START + 1_000).toISOString();
+    expect(hearingOf(await overlay.heard(0, null, never()))).toEqual({
+      kind: "heard",
+      lines: [
+        { kind: "said", n: 1, said: "Hey Tendy,", at },
+        { kind: "hearing", n: 3, said: "what is", at },
+      ],
+      started: false,
+      ready: false,
+      level: 0,
+    });
+    await say(
+      helper,
+      '{"kind":"heard","final":true,"said":" what is this? "}\n',
+    );
+    expect(hearingOf(await overlay.heard(0, null, never()))).toEqual({
+      kind: "heard",
+      lines: [
+        { kind: "said", n: 1, said: "Hey Tendy,", at },
+        { kind: "said", n: 4, said: "what is this?", at },
+      ],
+      started: false,
+      ready: false,
+      level: 0,
+    });
+    expect(hearingOf(await overlay.heard(1, null, never()))).toEqual({
+      kind: "heard",
+      lines: [{ kind: "said", n: 4, said: "what is this?", at }],
+      started: false,
+      ready: false,
+      level: 0,
+    });
+  });
 
   test("a wait with nothing new answers the moment a sentence is heard, or empty once the wait is over", async () => {
-    const { helper, overlay, clock } = await listening()
-    const answered: Hearing[] = []
-    void overlay.heard(0, null, never()).then((read) => answered.push(hearingOf(read)))
-    await settle()
-    expect(answered).toEqual([])
-    await say(helper, '{"kind":"heard","final":true,"said":"Stop watching."}\n')
-    expect(answered.map((one) => (one.kind === "heard" ? one.lines.map((line) => line.said) : one.why))).toEqual([["Stop watching."]])
-    void overlay.heard(1, null, never()).then((read) => answered.push(hearingOf(read)))
-    await settle()
-    clock.advance(HEARD_WAIT_MS)
-    await settle()
-    expect(answered[1]).toEqual({ kind: "heard", lines: [], started: false, ready: false, level: 0 })
-  })
+    const { helper, overlay, clock } = await listening();
+    const answered: Hearing[] = [];
+    void overlay
+      .heard(0, null, never())
+      .then((read) => answered.push(hearingOf(read)));
+    await settle();
+    expect(answered).toEqual([]);
+    await say(
+      helper,
+      '{"kind":"heard","final":true,"said":"Stop watching."}\n',
+    );
+    expect(
+      answered.map((one) =>
+        one.kind === "heard" ? one.lines.map((line) => line.said) : one.why,
+      ),
+    ).toEqual([["Stop watching."]]);
+    void overlay
+      .heard(1, null, never())
+      .then((read) => answered.push(hearingOf(read)));
+    await settle();
+    clock.advance(HEARD_WAIT_MS);
+    await settle();
+    expect(answered[1]).toEqual({
+      kind: "heard",
+      lines: [],
+      started: false,
+      ready: false,
+      level: 0,
+    });
+  });
 
   test("the helper's lines are a union on kind: started, ready, a level clamped to 0 to 1, and heard words; anything else is dropped", () => {
-    expect(['{"kind":"started"}', '{"kind":"ready"}', '{"kind":"level","level":0.4}', '{"kind":"level","level":3}', '{"kind":"level","level":"loud"}', '{"kind":"heard","final":false,"said":" so "}', '{"kind":"heard","final":true,"said":"Done."}', '{"final":true,"said":"Old."}', "not json"].map(helperLineOf)).toEqual([
+    expect(
+      [
+        '{"kind":"started"}',
+        '{"kind":"ready"}',
+        '{"kind":"level","level":0.4}',
+        '{"kind":"level","level":3}',
+        '{"kind":"level","level":"loud"}',
+        '{"kind":"heard","final":false,"said":" so "}',
+        '{"kind":"heard","final":true,"said":"Done."}',
+        '{"final":true,"said":"Old."}',
+        "not json",
+      ].map(helperLineOf),
+    ).toEqual([
       { kind: "started" },
       { kind: "ready" },
       { kind: "level", level: 0.4 },
@@ -163,146 +369,242 @@ describe("listening on the Mac", () => {
       { kind: "said", said: "Done." },
       null,
       null,
-    ])
-  })
+    ]);
+  });
 
   test("a reader that says what it saw of the ear hears at once that the microphone started and then that it is ready, and level changes at most once per level step", async () => {
-    const { helper, overlay, clock } = await listening()
-    const answered: Hearing[] = []
-    void overlay.heard(0, { started: false, ready: false, level: 0 }, never()).then((read) => answered.push(hearingOf(read)))
-    await settle()
-    await say(helper, '{"kind":"started"}\n')
-    expect(answered).toEqual([{ kind: "heard", lines: [], started: true, ready: false, level: 0 }])
-    void overlay.heard(0, { started: true, ready: false, level: 0 }, never()).then((read) => answered.push(hearingOf(read)))
-    await settle()
-    await say(helper, '{"kind":"ready"}\n')
-    expect(answered[1]).toEqual({ kind: "heard", lines: [], started: true, ready: true, level: 0 })
-    void overlay.heard(0, { started: true, ready: true, level: 0 }, never()).then((read) => answered.push(hearingOf(read)))
-    await settle()
-    await say(helper, '{"kind":"level","level":0.2}\n{"kind":"level","level":0.5}\n')
-    expect(answered).toHaveLength(2)
-    clock.advance(LEVEL_EVERY_MS)
-    await settle()
-    expect(answered[2]).toEqual({ kind: "heard", lines: [], started: true, ready: true, level: 0.5 })
-  })
+    const { helper, overlay, clock } = await listening();
+    const answered: Hearing[] = [];
+    void overlay
+      .heard(0, { started: false, ready: false, level: 0 }, never())
+      .then((read) => answered.push(hearingOf(read)));
+    await settle();
+    await say(helper, '{"kind":"started"}\n');
+    expect(answered).toEqual([
+      { kind: "heard", lines: [], started: true, ready: false, level: 0 },
+    ]);
+    void overlay
+      .heard(0, { started: true, ready: false, level: 0 }, never())
+      .then((read) => answered.push(hearingOf(read)));
+    await settle();
+    await say(helper, '{"kind":"ready"}\n');
+    expect(answered[1]).toEqual({
+      kind: "heard",
+      lines: [],
+      started: true,
+      ready: true,
+      level: 0,
+    });
+    void overlay
+      .heard(0, { started: true, ready: true, level: 0 }, never())
+      .then((read) => answered.push(hearingOf(read)));
+    await settle();
+    await say(
+      helper,
+      '{"kind":"level","level":0.2}\n{"kind":"level","level":0.5}\n',
+    );
+    expect(answered).toHaveLength(2);
+    clock.advance(LEVEL_EVERY_MS);
+    await settle();
+    expect(answered[2]).toEqual({
+      kind: "heard",
+      lines: [],
+      started: true,
+      ready: true,
+      level: 0.5,
+    });
+  });
 
   test("a reader that does not ask for the ear is not woken by levels, only by words", async () => {
-    const { helper, overlay, clock } = await listening()
-    const answered: Hearing[] = []
-    void overlay.heard(0, null, never()).then((read) => answered.push(hearingOf(read)))
-    await settle()
-    await say(helper, '{"kind":"ready"}\n{"kind":"level","level":0.7}\n')
-    clock.advance(LEVEL_EVERY_MS)
-    await settle()
-    expect(answered).toEqual([])
-    await say(helper, '{"kind":"heard","final":true,"said":"Hi."}\n')
-    expect(answered.map((one) => (one.kind === "heard" ? one.lines.map((line) => line.said) : one.why))).toEqual([["Hi."]])
-  })
+    const { helper, overlay, clock } = await listening();
+    const answered: Hearing[] = [];
+    void overlay
+      .heard(0, null, never())
+      .then((read) => answered.push(hearingOf(read)));
+    await settle();
+    await say(helper, '{"kind":"ready"}\n{"kind":"level","level":0.7}\n');
+    clock.advance(LEVEL_EVERY_MS);
+    await settle();
+    expect(answered).toEqual([]);
+    await say(helper, '{"kind":"heard","final":true,"said":"Hi."}\n');
+    expect(
+      answered.map((one) =>
+        one.kind === "heard" ? one.lines.map((line) => line.said) : one.why,
+      ),
+    ).toEqual([["Hi."]]);
+  });
 
   test("stopping closes the helper's stdin, keeps the sentences it finishes with, then says it is not listening", async () => {
-    const { helper, overlay, processes } = await listening()
-    const reader = helper.sent.getReader()
-    await reader.read()
-    expect(await overlay.listen(false)).toEqual(done("listening", false))
-    expect((await reader.read()).done).toBe(true)
-    await say(helper, '{"kind":"heard","final":true,"said":"Last words."}\n')
-    processes.end(helper.group, { kind: "code", code: 0 })
-    await settle()
-    expect(hearingOf(await overlay.heard(0, null, never()))).toEqual({ kind: "heard", lines: [{ kind: "said", n: 1, said: "Last words.", at: stampOf(FAKE_START) }], started: false, ready: false, level: 0 })
-    expect(hearingOf(await overlay.heard(1, null, never()))).toEqual({ kind: "deaf", why: NOT_LISTENING })
-  })
+    const { helper, overlay, processes } = await listening();
+    const reader = helper.sent.getReader();
+    await reader.read();
+    expect(await overlay.listen(false)).toEqual(done("listening", false));
+    expect((await reader.read()).done).toBe(true);
+    await say(helper, '{"kind":"heard","final":true,"said":"Last words."}\n');
+    processes.end(helper.group, { kind: "code", code: 0 });
+    await settle();
+    expect(hearingOf(await overlay.heard(0, null, never()))).toEqual({
+      kind: "heard",
+      lines: [
+        { kind: "said", n: 1, said: "Last words.", at: stampOf(FAKE_START) },
+      ],
+      started: false,
+      ready: false,
+      level: 0,
+    });
+    expect(hearingOf(await overlay.heard(1, null, never()))).toEqual({
+      kind: "deaf",
+      why: NOT_LISTENING,
+    });
+  });
 
   test("a retiring helper cannot supply audio or words to its replacement", async () => {
-    const { overlay, helper, processes } = await listening()
-    await overlay.listen(false)
-    await helper.says.write(bytes('{"kind":"heard","final":true,"said":"Flushed words."}\n'))
-    const flushed = hearingOf(await overlay.heard(0, null, never()))
-    expect(flushed.kind === "heard" && flushed.lines.map((line) => line.said)).toEqual(["Flushed words."])
-    await overlay.listen(true)
-    const next = await processes.piped()
-    await helper.says.write(bytes('{"kind":"ready"}\n{"kind":"level","level":1}\n{"kind":"heard","final":true,"said":"Old words."}\n'))
-    processes.end(helper.group, { kind: "code", code: 0 })
-    await next.says.write(bytes('{"kind":"started"}\n'))
-    expect(hearingOf(await overlay.heard(0, { started: false, ready: false, level: 0 }, never()))).toEqual({ kind: "heard", lines: [], started: true, ready: false, level: 0 })
-  })
+    const { overlay, helper, processes } = await listening();
+    await overlay.listen(false);
+    await helper.says.write(
+      bytes('{"kind":"heard","final":true,"said":"Flushed words."}\n'),
+    );
+    const flushed = hearingOf(await overlay.heard(0, null, never()));
+    expect(
+      flushed.kind === "heard" && flushed.lines.map((line) => line.said),
+    ).toEqual(["Flushed words."]);
+    await overlay.listen(true);
+    const next = await processes.piped();
+    await helper.says.write(
+      bytes(
+        '{"kind":"ready"}\n{"kind":"level","level":1}\n{"kind":"heard","final":true,"said":"Old words."}\n',
+      ),
+    );
+    processes.end(helper.group, { kind: "code", code: 0 });
+    await next.says.write(bytes('{"kind":"started"}\n'));
+    expect(
+      hearingOf(
+        await overlay.heard(
+          0,
+          { started: false, ready: false, level: 0 },
+          never(),
+        ),
+      ),
+    ).toEqual({
+      kind: "heard",
+      lines: [],
+      started: true,
+      ready: false,
+      level: 0,
+    });
+  });
 
   test("a failed restart tells waiting readers why even while the previous helper drains", async () => {
-    const { overlay, processes } = made(DAEMON)
-    processes.scriptOnce(HELPER, [], { kind: "runs" })
-    await overlay.listen(true)
-    const helper = await processes.piped()
-    await helper.says.write(bytes('{"kind":"ready"}\n'))
-    const ready = hearingOf(await overlay.heard(0, { started: false, ready: false, level: 0 }, never()))
-    expect(ready.kind === "heard" && ready.ready).toBe(true)
-    const waiting = overlay.heard(0, null, never())
-    await overlay.listen(false)
-    expect((await overlay.listen(true)).kind).toBe("refused")
-    expect(hearingOf(await waiting)).toEqual({ kind: "deaf", why: NEEDS_MAC })
-  })
+    const { overlay, processes } = made(DAEMON);
+    processes.scriptOnce(HELPER, [], { kind: "runs" });
+    await overlay.listen(true);
+    const helper = await processes.piped();
+    await helper.says.write(bytes('{"kind":"ready"}\n'));
+    const ready = hearingOf(
+      await overlay.heard(
+        0,
+        { started: false, ready: false, level: 0 },
+        never(),
+      ),
+    );
+    expect(ready.kind === "heard" && ready.ready).toBe(true);
+    const waiting = overlay.heard(0, null, never());
+    await overlay.listen(false);
+    expect((await overlay.listen(true)).kind).toBe("refused");
+    expect(hearingOf(await waiting)).toEqual({ kind: "deaf", why: NEEDS_MAC });
+  });
 
   test("a helper that fails says why, one that ends alone says it stopped, and a waiting read hears it", async () => {
-    const failing = await listening()
-    const waited = failing.overlay.heard(0, null, never())
-    await failing.helper.errors.write(bytes("Tend needs the Microphone to listen."))
-    failing.processes.end(failing.helper.group, { kind: "code", code: 1 })
-    await settle()
-    expect(hearingOf(await waited)).toEqual({ kind: "deaf", why: "Tend needs the Microphone to listen." })
-    const quiet = await listening()
-    quiet.processes.end(quiet.helper.group, { kind: "code", code: 0 })
-    await settle()
-    expect(hearingOf(await quiet.overlay.heard(0, null, never()))).toEqual({ kind: "deaf", why: STOPPED_LISTENING })
-  })
+    const failing = await listening();
+    const waited = failing.overlay.heard(0, null, never());
+    await failing.helper.errors.write(
+      bytes("Tend needs the Microphone to listen."),
+    );
+    failing.processes.end(failing.helper.group, { kind: "code", code: 1 });
+    await settle();
+    expect(hearingOf(await waited)).toEqual({
+      kind: "deaf",
+      why: "Tend needs the Microphone to listen.",
+    });
+    const quiet = await listening();
+    quiet.processes.end(quiet.helper.group, { kind: "code", code: 0 });
+    await settle();
+    expect(hearingOf(await quiet.overlay.heard(0, null, never()))).toEqual({
+      kind: "deaf",
+      why: STOPPED_LISTENING,
+    });
+  });
 
   test("before listening, reads are told so, and off the Mac listening is refused", async () => {
-    const { overlay } = made(DAEMON)
-    expect(hearingOf(await overlay.heard(0, null, never()))).toEqual({ kind: "deaf", why: NOT_LISTENING })
-    expect(await made("/usr/local/bin/tend").overlay.listen(true)).toEqual({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: NEEDS_MAC } })
-  })
+    const { overlay } = made(DAEMON);
+    expect(hearingOf(await overlay.heard(0, null, never()))).toEqual({
+      kind: "deaf",
+      why: NOT_LISTENING,
+    });
+    expect(await made("/usr/local/bin/tend").overlay.listen(true)).toEqual({
+      kind: "refused",
+      refusal: { kind: { kind: "unreachable" }, why: NEEDS_MAC },
+    });
+  });
 
   test("only the latest sentences are kept, and a reader numbered past them after a restart hears what is kept", async () => {
-    const { helper, overlay } = await listening()
-    await say(helper, Array.from({ length: HEARD_KEPT + 2 }, (_, at) => `{"kind":"heard","final":true,"said":"line ${at + 1}."}\n`).join(""))
-    const kept = hearingOf(await overlay.heard(0, null, never()))
-    expect(kept.kind === "heard" ? [kept.lines.length, kept.lines[0]?.n] : kept).toEqual([HEARD_KEPT, 3])
-    const past = hearingOf(await overlay.heard(HEARD_KEPT + 10, null, never()))
-    expect(past.kind === "heard" ? past.lines.length : past).toBe(HEARD_KEPT)
-  })
+    const { helper, overlay } = await listening();
+    await say(
+      helper,
+      Array.from(
+        { length: HEARD_KEPT + 2 },
+        (_, at) => `{"kind":"heard","final":true,"said":"line ${at + 1}."}\n`,
+      ).join(""),
+    );
+    const kept = hearingOf(await overlay.heard(0, null, never()));
+    expect(
+      kept.kind === "heard" ? [kept.lines.length, kept.lines[0]?.n] : kept,
+    ).toEqual([HEARD_KEPT, 3]);
+    const past = hearingOf(await overlay.heard(HEARD_KEPT + 10, null, never()));
+    expect(past.kind === "heard" ? past.lines.length : past).toBe(HEARD_KEPT);
+  });
 
   test("asking to listen while listening starts no second helper", async () => {
-    const { overlay, processes } = await listening()
-    expect(await overlay.listen(true)).toEqual(done("listening", true))
-    expect(processes.ran()).toHaveLength(1)
-  })
+    const { overlay, processes } = await listening();
+    expect(await overlay.listen(true)).toEqual(done("listening", true));
+    expect(processes.ran()).toHaveLength(1);
+  });
 
   test("asks to listen that overlap start one helper, and a stop asked while it starts leaves it stopped", async () => {
-    const both = made(DAEMON)
-    both.processes.script(HELPER, { kind: "runs" })
-    await Promise.all([both.overlay.listen(true), both.overlay.listen(true)])
-    expect(both.processes.ran()).toHaveLength(1)
-    const stopped = made(DAEMON)
-    stopped.processes.script(HELPER, { kind: "runs" })
-    const asked = Promise.all([stopped.overlay.listen(true), stopped.overlay.listen(false)])
-    const reader = (await stopped.processes.piped()).sent.getReader()
-    await asked
-    await reader.read()
-    expect((await reader.read()).done).toBe(true)
-  })
+    const both = made(DAEMON);
+    both.processes.script(HELPER, { kind: "runs" });
+    await Promise.all([both.overlay.listen(true), both.overlay.listen(true)]);
+    expect(both.processes.ran()).toHaveLength(1);
+    const stopped = made(DAEMON);
+    stopped.processes.script(HELPER, { kind: "runs" });
+    const asked = Promise.all([
+      stopped.overlay.listen(true),
+      stopped.overlay.listen(false),
+    ]);
+    const reader = (await stopped.processes.piped()).sent.getReader();
+    await asked;
+    await reader.read();
+    expect((await reader.read()).done).toBe(true);
+  });
 
   test("the helper stops once nobody has read what it heard for a while, and not while a read waits", async () => {
-    const idle = await listening()
-    const reader = idle.helper.sent.getReader()
-    await reader.read()
-    idle.clock.advance(READER_GONE_MS)
-    await settle()
-    expect((await reader.read()).done).toBe(true)
-    const read = await listening()
-    const kept = read.helper.sent.getReader()
-    await kept.read()
-    void read.overlay.heard(0, null, never())
-    await settle()
-    read.clock.advance(READER_GONE_MS)
-    await settle()
-    const next = await Promise.race([kept.read().then(() => "closed"), settle().then(() => "open")])
-    expect(next).toBe("open")
-  })
-})
+    const idle = await listening();
+    const reader = idle.helper.sent.getReader();
+    await reader.read();
+    idle.clock.advance(READER_GONE_MS);
+    await settle();
+    expect((await reader.read()).done).toBe(true);
+    const read = await listening();
+    const kept = read.helper.sent.getReader();
+    await kept.read();
+    void read.overlay.heard(0, null, never());
+    await settle();
+    read.clock.advance(READER_GONE_MS);
+    await settle();
+    const next = await Promise.race([
+      kept.read().then(() => "closed"),
+      settle().then(() => "open"),
+    ]);
+    expect(next).toBe("open");
+  });
+});

@@ -1,11 +1,11 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test";
 
-import { NAME_AT_MOST, nameRefusal, tidiedName } from "./tendies"
+import { NAME_AT_MOST, nameRefusal, tidiedName } from "./tendies";
 
 describe("the rules a Tendy's name keeps, wherever it comes from", () => {
   test("a name is tidied: its ends trimmed and every run of blanks one space", () => {
-    expect(tidiedName("  checkout \n  speed\t")).toBe("checkout speed")
-  })
+    expect(tidiedName("  checkout \n  speed\t")).toBe("checkout speed");
+  });
 
   test("an empty name, one longer than the limit and one another Tendy holds are refused in words; any other passes", () => {
     expect([
@@ -20,27 +20,40 @@ describe("the rules a Tendy's name keeps, wherever it comes from", () => {
       "shelf is taken by shelf: type a name no other Tendy here goes by.",
       "shelf is taken by shelf, which has ended: type a name no other Tendy here goes by.",
       null,
-    ])
-  })
+    ]);
+  });
 
   test("a name keeps no control or direction characters", () => {
-    expect([tidiedName("Moss\u202efield\u0000"), tidiedName("Moss\u200bfield "), tidiedName(" Frost\ttable ")]).toEqual(["Mossfield", "Mossfield", "Frost table"])
-  })
+    expect([
+      tidiedName("Moss\u202efield\u0000"),
+      tidiedName("Moss\u200bfield "),
+      tidiedName(" Frost\ttable "),
+    ]).toEqual(["Mossfield", "Mossfield", "Frost table"]);
+  });
 
   test("Tend, Safety and Home, in any case, are refused as names: they are Tend's own words; a name holding one among others passes", () => {
-    expect([nameRefusal("Tend", "willow", null), nameRefusal("safety", "willow", null), nameRefusal("HOME", "willow", null), nameRefusal("Home shelf", "willow", null)]).toEqual([
+    expect([
+      nameRefusal("Tend", "willow", null),
+      nameRefusal("safety", "willow", null),
+      nameRefusal("HOME", "willow", null),
+      nameRefusal("Home shelf", "willow", null),
+    ]).toEqual([
       "Tend is a word Tend keeps for its own, not a name: type the name willow should go by.",
       "safety is a word Tend keeps for its own, not a name: type the name willow should go by.",
       "HOME is a word Tend keeps for its own, not a name: type the name willow should go by.",
       null,
-    ])
-  })
+    ]);
+  });
 
   test("Tendy, in any case, is refused as a name: it is the word for what every Tendy is", () => {
-    expect([nameRefusal("Tendy", "willow", null), nameRefusal("tENDY", "willow", null), nameRefusal("Tendy Rose", "willow", null)]).toEqual([
+    expect([
+      nameRefusal("Tendy", "willow", null),
+      nameRefusal("tENDY", "willow", null),
+      nameRefusal("Tendy Rose", "willow", null),
+    ]).toEqual([
       "Tendy is the word for what every Tendy is, not a name: type the name willow should go by.",
       "tENDY is the word for what every Tendy is, not a name: type the name willow should go by.",
       null,
-    ])
-  })
-})
+    ]);
+  });
+});

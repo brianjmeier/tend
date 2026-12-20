@@ -14,7 +14,10 @@
   "settings.read": { "garden": "home", "find": "spent" },
   "settings.change": {
     "garden": "home",
-    "changes": [{ "id": "automations", "value": "on", "was": null }, { "id": "tickets.linear.token", "secret": "secret-made-up" }]
+    "changes": [
+      { "id": "automations", "value": "on", "was": null },
+      { "id": "tickets.linear.token", "secret": "secret-made-up" }
+    ]
   },
   "settings.withdraw": {},
   "secrets.ask": { "garden": "home", "ids": ["tickets.linear.token"] },
@@ -158,9 +161,7 @@
   },
   "words.find": {
     "garden": "home",
-    "texts": [
-      "#12 waits on CI"
-    ]
+    "texts": ["#12 waits on CI"]
   },
   "boards.again": {
     "board": {
@@ -295,9 +296,7 @@
     "words": "Start with the slowest query.",
     "id": "say-1",
     "goes": "now",
-    "files": [
-      "0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md"
-    ],
+    "files": ["0d6f6a8e-6a1f-4b9e-9f43-6c1a2b3c4d5e.md"],
     "pointed": []
   },
   "tendies.draft": {
@@ -458,9 +457,7 @@
     "replies": [
       {
         "kind": "picked",
-        "labels": [
-          "Linear"
-        ],
+        "labels": ["Linear"],
         "words": ""
       }
     ]
@@ -641,13 +638,33 @@
   "overlay.shot": { "exclude": ["com.1password.1password"] },
   "overlay.allow": { "senses": ["hearing", "seeing"] },
   "overlay.listen": { "listening": true },
-  "overlay.heard": { "after": 3, "seen": { "started": true, "ready": true, "level": 0.25 } },
-  "overlay.screen": { "app": "Terminal", "title": "tend — bun test", "text": "error: expected 2, received 3", "id": "say-screen-1", "files": [] },
+  "overlay.heard": {
+    "after": 3,
+    "seen": { "started": true, "ready": true, "level": 0.25 }
+  },
+  "overlay.screen": {
+    "app": "Terminal",
+    "title": "tend — bun test",
+    "text": "error: expected 2, received 3",
+    "id": "say-screen-1",
+    "files": []
+  },
   "code.yours": {
     "machine": "mac"
   },
-  "plugins.look": { "kind": "install", "wanted": { "kind": "git", "address": "https://example.com/someone/garden-tools.git", "folder": "." } },
-  "plugins.press": { "kind": "install", "source": { "kind": "folder", "path": "/Users/someone/lamps" }, "sha256": "abababababababababababababababababababababababababababababababab" },
+  "plugins.look": {
+    "kind": "install",
+    "wanted": {
+      "kind": "git",
+      "address": "https://example.com/someone/garden-tools.git",
+      "folder": "."
+    }
+  },
+  "plugins.press": {
+    "kind": "install",
+    "source": { "kind": "folder", "path": "/Users/someone/lamps" },
+    "sha256": "abababababababababababababababababababababababababababababababab"
+  },
   "phone.state": {
     "machine": "mac"
   },
@@ -674,11 +691,22 @@
   },
   "phone.push": { "kind": "off" },
   "person.activity": { "kind": "phone" },
-  "shares.receive": { "id": "share-1", "text": "The CSV import loses its first row." },
-  "shares.begin": { "name": "receipt.jpg", "mimeType": "image/jpeg", "sizeBytes": 8 },
+  "shares.receive": {
+    "id": "share-1",
+    "text": "The CSV import loses its first row."
+  },
+  "shares.begin": {
+    "name": "receipt.jpg",
+    "mimeType": "image/jpeg",
+    "sizeBytes": 8
+  },
   "shares.append": { "upload": "u-8", "offset": 0, "data": "/9j/4AAQSkY=" },
   "shares.complete": { "upload": "u-8" },
-  "shares.media": { "id": "share-2", "text": "The receipt from Tuesday.", "files": ["5b1e7c2a-3d4f-4e6a-8b9c-0d1e2f3a4b5c.jpg"] },
+  "shares.media": {
+    "id": "share-2",
+    "text": "The receipt from Tuesday.",
+    "files": ["5b1e7c2a-3d4f-4e6a-8b9c-0d1e2f3a4b5c.jpg"]
+  },
   "phone.unpair": {},
   "stored.read": {
     "key": "seen cards"

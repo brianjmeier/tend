@@ -1,4 +1,4 @@
-import { lines } from "../../../../packages/kit/src/part"
+import { lines } from "../../../../packages/kit/src/part";
 
 export const SETTINGS = lines(
   'root = Stack("stack", [SettingsPage([signins, secrets, gardens, machines, phone, look, updates])])',
@@ -9,6 +9,9 @@ export const SETTINGS = lines(
   "phone = PhoneSection()",
   "look = LookSection()",
   "updates = UpdatesSection()",
-)
+);
 
-export const MACHINE_SETTINGS = lines('root = Stack("stack", [SettingsPage([machines])])', "machines = MachinesSection()")
+export const MACHINE_SETTINGS = lines(
+  'root = Stack("stack", [SettingsPage([machines])])',
+  "machines = MachinesSection()",
+);

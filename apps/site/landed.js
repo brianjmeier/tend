@@ -11,4 +11,4 @@ const LANDED = {
   "PLUG-07": false,
   "PHN-06": false,
   "LD-10": false,
-}
+};

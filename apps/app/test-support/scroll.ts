@@ -1,40 +1,57 @@
-import type { Size } from "../src/kit/measure"
-import { entryHolding, type Anchor, type Box, type NearView, type RevealWay, type Scroll, type Spot } from "../src/transcript/scroll"
+import type { Size } from "../src/kit/measure";
+import {
+  entryHolding,
+  type Anchor,
+  type Box,
+  type NearView,
+  type RevealWay,
+  type Scroll,
+  type Spot,
+} from "../src/transcript/scroll";
 
 export type FakeScroll = Scroll & {
-  near: Scroll["near"]
-  readonly held: Anchor[]
-  readonly heldOn: HTMLElement[]
-  readonly bottoms: { count: number }
-  readonly bottomed: HTMLElement[]
-  readonly moved: number[]
-  readonly revealed: { readonly element: HTMLElement; readonly way: RevealWay }[]
-  readonly revealedAcross: { readonly element: HTMLElement; readonly row: HTMLElement }[]
-  readonly resize: () => void
-  readonly resizeWhere: (changed: (element: HTMLElement) => boolean) => void
-  readonly watched: () => number
-  readonly watchedOn: () => readonly HTMLElement[]
-  at: Anchor | null
-  close: boolean
-  top: number
-  foot: number
-  shown: readonly number[]
-  wide: number
-  tall: number
-  room: number | null
-  sizeOf: (element: HTMLElement) => Size | null
-  placeOf: (element: HTMLElement) => Size | null
-  extent: Size
-  boxOf: (element: HTMLElement) => Box
-  aboveOf: (element: HTMLElement) => number | null
-  pointedAt: (document: Document, at: Spot) => Element | null
-  isNearView: (element: Element) => boolean
-  readonly moveView: () => void
-}
+  near: Scroll["near"];
+  readonly held: Anchor[];
+  readonly heldOn: HTMLElement[];
+  readonly bottoms: { count: number };
+  readonly bottomed: HTMLElement[];
+  readonly moved: number[];
+  readonly revealed: {
+    readonly element: HTMLElement;
+    readonly way: RevealWay;
+  }[];
+  readonly revealedAcross: {
+    readonly element: HTMLElement;
+    readonly row: HTMLElement;
+  }[];
+  readonly resize: () => void;
+  readonly resizeWhere: (changed: (element: HTMLElement) => boolean) => void;
+  readonly watched: () => number;
+  readonly watchedOn: () => readonly HTMLElement[];
+  at: Anchor | null;
+  close: boolean;
+  top: number;
+  foot: number;
+  shown: readonly number[];
+  wide: number;
+  tall: number;
+  room: number | null;
+  sizeOf: (element: HTMLElement) => Size | null;
+  placeOf: (element: HTMLElement) => Size | null;
+  extent: Size;
+  boxOf: (element: HTMLElement) => Box;
+  aboveOf: (element: HTMLElement) => number | null;
+  pointedAt: (document: Document, at: Spot) => Element | null;
+  isNearView: (element: Element) => boolean;
+  readonly moveView: () => void;
+};
 
 export const fakeScroll = (): FakeScroll => {
-  const watchers = new Set<{ readonly changed: () => void; readonly on: HTMLElement | null }>()
-  const views = new Set<() => void>()
+  const watchers = new Set<{
+    readonly changed: () => void;
+    readonly on: HTMLElement | null;
+  }>();
+  const views = new Set<() => void>();
   const fake: FakeScroll = {
     held: [],
     heldOn: [],
@@ -54,7 +71,8 @@ export const fakeScroll = (): FakeScroll => {
     sizeOf: () => null,
     placeOf: () => null,
     extent: { width: 0, height: 0 },
-    size: (element) => fake.sizeOf(element) ?? { width: fake.wide, height: fake.tall },
+    size: (element) =>
+      fake.sizeOf(element) ?? { width: fake.wide, height: fake.tall },
     place: (element) => fake.placeOf(element) ?? fake.extent,
     boxOf: () => ({ x: 0, y: 0, width: 0, height: 0 }),
     aboveOf: () => null,
@@ -65,47 +83,63 @@ export const fakeScroll = (): FakeScroll => {
     box: (element) => fake.boxOf(element),
     anchor: () => fake.at,
     hold: (log, anchor) => {
-      const entry = entryHolding(log, anchor.row)
-      if (entry === null) return false
-      fake.held.push(anchor)
-      fake.heldOn.push(entry)
-      return true
+      const entry = entryHolding(log, anchor.row);
+      if (entry === null) return false;
+      fake.held.push(anchor);
+      fake.heldOn.push(entry);
+      return true;
     },
     seen: () => fake.shown,
     near: (_log, within) => fake.close && fake.top >= fake.foot - within,
     position: () => fake.top,
     end: () => fake.foot,
     bottom: (log) => {
-      fake.bottoms.count += 1
-      fake.bottomed.push(log)
+      fake.bottoms.count += 1;
+      fake.bottomed.push(log);
     },
     move: (_log, position) => void fake.moved.push(position),
     reveal: (element, way) => void fake.revealed.push({ element, way }),
-    revealAcross: (element, row) => void fake.revealedAcross.push({ element, row }),
+    revealAcross: (element, row) =>
+      void fake.revealedAcross.push({ element, row }),
     resized: (log, changed) => {
-      const watcher = { changed, on: log }
-      watchers.add(watcher)
-      return () => watchers.delete(watcher)
+      const watcher = { changed, on: log };
+      watchers.add(watcher);
+      return () => watchers.delete(watcher);
     },
     under: (_element, changed) => {
-      const watcher = { changed: () => changed(fake.room), on: null }
-      watcher.changed()
-      watchers.add(watcher)
-      return () => watchers.delete(watcher)
+      const watcher = { changed: () => changed(fake.room), on: null };
+      watcher.changed();
+      watchers.add(watcher);
+      return () => watchers.delete(watcher);
     },
     nearView: (_root, elements, _marginPx, changed) => {
-      const tell = (): void => changed(elements.map((element): NearView => ({ element, shown: fake.isNearView(element) })))
-      tell()
-      views.add(tell)
-      return () => void views.delete(tell)
+      const tell = (): void =>
+        changed(
+          elements.map((element): NearView => ({
+            element,
+            shown: fake.isNearView(element),
+          })),
+        );
+      tell();
+      views.add(tell);
+      return () => void views.delete(tell);
     },
     moveView: () => views.forEach((tell) => tell()),
     resize: () => watchers.forEach((watcher) => watcher.changed()),
-    resizeWhere: (changed) => [...watchers].filter((watcher) => watcher.on !== null && changed(watcher.on)).forEach((watcher) => watcher.changed()),
+    resizeWhere: (changed) =>
+      [...watchers]
+        .filter((watcher) => watcher.on !== null && changed(watcher.on))
+        .forEach((watcher) => watcher.changed()),
     watched: () => watchers.size,
-    watchedOn: () => [...watchers].flatMap((watcher) => (watcher.on === null ? [] : [watcher.on])),
-  }
-  return fake
-}
+    watchedOn: () =>
+      [...watchers].flatMap((watcher) =>
+        watcher.on === null ? [] : [watcher.on],
+      ),
+  };
+  return fake;
+};
 
-export const stripsUnlaid = (element: HTMLElement): Size | null => (element.closest("[data-pane-strip]") === null ? null : { width: 0, height: 0 })
+export const stripsUnlaid = (element: HTMLElement): Size | null =>
+  element.closest("[data-pane-strip]") === null
+    ? null
+    : { width: 0, height: 0 };

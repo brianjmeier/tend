@@ -1,19 +1,41 @@
-import { expect, test } from "bun:test"
-import { SayId, TEND_HAND } from "../../../../packages/protocol/src/index"
-import { memFiles } from "../../../../packages/world/src/fake"
-import { NOTHING_HELD, readHeld, writeHeld } from "./held"
-import type { Delivery } from "./index"
+import { expect, test } from "bun:test";
+import { SayId, TEND_HAND } from "../../../../packages/protocol/src/index";
+import { memFiles } from "../../../../packages/world/src/fake";
+import { NOTHING_HELD, readHeld, writeHeld } from "./held";
+import type { Delivery } from "./index";
 
-const PATH = "/held.json"
+const PATH = "/held.json";
 
-const screen: Delivery = { by: TEND_HAND, words: "What the screen showed", kind: "mail", id: SayId.spelled("say-screen"), goes: "after", files: [], pointed: [], letter: null, pressed: null, seen: { app: "Terminal", title: "bun test", text: "error" } }
+const screen: Delivery = {
+  by: TEND_HAND,
+  words: "What the screen showed",
+  kind: "mail",
+  id: SayId.spelled("say-screen"),
+  goes: "after",
+  files: [],
+  pointed: [],
+  letter: null,
+  pressed: null,
+  seen: { app: "Terminal", title: "bun test", text: "error" },
+};
 
 test("what the screen showed stays the screen's across a restart, and a delivery kept before the screen was seen reads as no screen", async () => {
-  const files = memFiles()
-  await writeHeld(files, PATH, { ...NOTHING_HELD, words: [screen] })
-  const kept = await readHeld(files, PATH)
-  const { seen: _seen, ...before } = screen
-  await files.writePrivate(PATH, new TextEncoder().encode(JSON.stringify({ ...NOTHING_HELD, words: [before] })))
-  const older = await readHeld(files, PATH)
-  expect([kept, older]).toEqual([{ kind: "read", held: { ...NOTHING_HELD, words: [screen] } }, { kind: "read", held: { ...NOTHING_HELD, words: [{ ...screen, seen: null }] } }])
-})
+  const files = memFiles();
+  await writeHeld(files, PATH, { ...NOTHING_HELD, words: [screen] });
+  const kept = await readHeld(files, PATH);
+  const { seen: _seen, ...before } = screen;
+  await files.writePrivate(
+    PATH,
+    new TextEncoder().encode(
+      JSON.stringify({ ...NOTHING_HELD, words: [before] }),
+    ),
+  );
+  const older = await readHeld(files, PATH);
+  expect([kept, older]).toEqual([
+    { kind: "read", held: { ...NOTHING_HELD, words: [screen] } },
+    {
+      kind: "read",
+      held: { ...NOTHING_HELD, words: [{ ...screen, seen: null }] },
+    },
+  ]);
+});

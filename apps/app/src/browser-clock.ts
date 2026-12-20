@@ -1,4 +1,4 @@
-import type { Clock } from "../../../packages/world/src/index"
+import type { Clock } from "../../../packages/world/src/index";
 
 export const browserClock: Clock = {
   now: () => Date.now(),
@@ -6,4 +6,4 @@ export const browserClock: Clock = {
   zone: () => new Intl.DateTimeFormat().resolvedOptions().timeZone,
   setTimeout: (callback, delayMs) => window.setTimeout(callback, delayMs),
   clearTimeout: (handle) => window.clearTimeout(handle as number),
-}
+};

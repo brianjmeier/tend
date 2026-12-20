@@ -1,14 +1,28 @@
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
-import { afterEach, describe, expect, test } from "bun:test"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, test } from "bun:test";
 
-import { Effort, LadderName, ModelId, ProgramName, type Json, type ModelOffer, type Pickable } from "../../../../packages/protocol/src/index"
-import { BannedModelsEditor } from "./banned-models"
+import {
+  Effort,
+  LadderName,
+  ModelId,
+  ProgramName,
+  type Json,
+  type ModelOffer,
+  type Pickable,
+} from "../../../../packages/protocol/src/index";
+import { BannedModelsEditor } from "./banned-models";
 
-afterEach(cleanup)
+afterEach(cleanup);
 
-const CLAUDE = ProgramName.spelled("claude-code")
-const PI = ProgramName.spelled("pi")
-const OPUS = ModelId.spelled("opus")
+const CLAUDE = ProgramName.spelled("claude-code");
+const PI = ProgramName.spelled("pi");
+const OPUS = ModelId.spelled("opus");
 
 const offer = (id: ModelId, name: string): ModelOffer => ({
   id,
@@ -22,23 +36,51 @@ const offer = (id: ModelId, name: string): ModelOffer => ({
   output: null,
   reasoning: true,
   images: null,
-})
+});
 
 const PICKABLE: Pickable = {
   entries: [
-    { name: CLAUDE, kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [offer(OPUS, "Claude Opus")], at: "2026-06-01T10:00:00.000Z" }, failed: null }, accounts: [{ kind: "home", name: "work" }] },
-    { name: PI, kind: "pi", shown: "Pi", on: true, models: { listed: { models: [offer(OPUS, "Claude Opus")], at: "2026-06-01T10:00:00.000Z" }, failed: null }, accounts: [{ kind: "tag", name: "api-key" }] },
+    {
+      name: CLAUDE,
+      kind: "claude-code",
+      shown: "Claude Code",
+      on: true,
+      models: {
+        listed: {
+          models: [offer(OPUS, "Claude Opus")],
+          at: "2026-06-01T10:00:00.000Z",
+        },
+        failed: null,
+      },
+      accounts: [{ kind: "home", name: "work" }],
+    },
+    {
+      name: PI,
+      kind: "pi",
+      shown: "Pi",
+      on: true,
+      models: {
+        listed: {
+          models: [offer(OPUS, "Claude Opus")],
+          at: "2026-06-01T10:00:00.000Z",
+        },
+        failed: null,
+      },
+      accounts: [{ kind: "tag", name: "api-key" }],
+    },
   ],
   ladders: [LadderName.spelled("Default"), LadderName.spelled("API")],
   maps: [],
   banned: [],
-}
+};
 
-const PICKS = new Map([["mac", { kind: "read" as const, pickable: PICKABLE, readFor: new Map() }]])
+const PICKS = new Map([
+  ["mac", { kind: "read" as const, pickable: PICKABLE, readFor: new Map() }],
+]);
 
 describe("BannedModelsEditor", () => {
   test("adds an everywhere ban and a pool-scoped ban via the UI", async () => {
-    const written: (readonly Json[])[] = []
+    const written: (readonly Json[])[] = [];
     render(
       <BannedModelsEditor
         items={[{ value: { model: "glm-3.5.3" }, keptAbove: null }]}
@@ -46,30 +88,37 @@ describe("BannedModelsEditor", () => {
         picks={PICKS}
         readOnly={false}
         write={async (next) => {
-          written.push(next)
-          return null
+          written.push(next);
+          return null;
         }}
       />,
-    )
+    );
 
-    expect(within(document.body).getByText("glm-3.5.3")).toBeTruthy()
-    expect(within(document.body).getByText("everywhere")).toBeTruthy()
+    expect(within(document.body).getByText("glm-3.5.3")).toBeTruthy();
+    expect(within(document.body).getByText("everywhere")).toBeTruthy();
 
-    fireEvent.click(within(document.body).getByRole("button", { name: /Add banned model/i }))
-    fireEvent.change(within(document.body).getByRole("combobox", { name: "Model or pattern" }), { target: { value: "opus" } })
-    fireEvent.click(within(document.body).getByRole("radio", { name: "Pool" }))
-    fireEvent.click(within(document.body).getByRole("button", { name: "API" }))
-    fireEvent.click(within(document.body).getByRole("button", { name: "Add ban" }))
+    fireEvent.click(
+      within(document.body).getByRole("button", { name: /Add banned model/i }),
+    );
+    fireEvent.change(
+      within(document.body).getByRole("combobox", { name: "Model or pattern" }),
+      { target: { value: "opus" } },
+    );
+    fireEvent.click(within(document.body).getByRole("radio", { name: "Pool" }));
+    fireEvent.click(within(document.body).getByRole("button", { name: "API" }));
+    fireEvent.click(
+      within(document.body).getByRole("button", { name: "Add ban" }),
+    );
 
-    await waitFor(() => expect(written.length).toBe(1))
+    await waitFor(() => expect(written.length).toBe(1));
     expect(written[0]).toEqual([
       { model: "glm-3.5.3" },
       { model: "opus", on: { kind: "pool", pool: "API" } },
-    ])
-  })
+    ]);
+  });
 
   test("removes an existing ban on click", async () => {
-    const written: (readonly Json[])[] = []
+    const written: (readonly Json[])[] = [];
     render(
       <BannedModelsEditor
         items={[{ value: { model: "glm-*" }, keptAbove: null }]}
@@ -77,14 +126,16 @@ describe("BannedModelsEditor", () => {
         picks={PICKS}
         readOnly={false}
         write={async (next) => {
-          written.push(next)
-          return null
+          written.push(next);
+          return null;
         }}
       />,
-    )
+    );
 
-    fireEvent.click(within(document.body).getByRole("button", { name: "Remove ban glm-*" }))
-    await waitFor(() => expect(written.length).toBe(1))
-    expect(written[0]).toEqual([])
-  })
-})
+    fireEvent.click(
+      within(document.body).getByRole("button", { name: "Remove ban glm-*" }),
+    );
+    await waitFor(() => expect(written.length).toBe(1));
+    expect(written[0]).toEqual([]);
+  });
+});

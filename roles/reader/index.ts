@@ -1,6 +1,6 @@
-import { defineRole } from "tend"
+import { defineRole } from "tend";
 
-import { SKILLS } from "./skills"
+import { SKILLS } from "./skills";
 
 export default defineRole({
   id: "reader",
@@ -16,4 +16,4 @@ export default defineRole({
   programTools: "none",
   palette: "role-3",
   offeredFirst: false,
-})
+});

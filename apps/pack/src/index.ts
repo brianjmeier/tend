@@ -1,293 +1,618 @@
-import { BuildId, BUILD_GRAMMAR, buildOf } from "../../../packages/protocol/src/index"
-import { VERSION_PIN } from "../../../packages/world/src/install"
-import { handedOn, outputWords, parseCommitId, succeeded, thrownWords, type CommitId, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
-import { daemonArchive } from "./archive"
-import { sourceDigest } from "./digest"
-import { relayFilesIn } from "./relay"
+import {
+  BuildId,
+  BUILD_GRAMMAR,
+  buildOf,
+} from "../../../packages/protocol/src/index";
+import { VERSION_PIN } from "../../../packages/world/src/install";
+import {
+  handedOn,
+  outputWords,
+  parseCommitId,
+  succeeded,
+  thrownWords,
+  type CommitId,
+  type Command,
+  type Env,
+  type Files,
+  type Output,
+  type Processes,
+} from "../../../packages/world/src/index";
+import { daemonArchive } from "./archive";
+import { sourceDigest } from "./digest";
+import { relayFilesIn } from "./relay";
 
-export { daemonArchive, folderArchive, localDaemonArchive } from "./archive"
+export { daemonArchive, folderArchive, localDaemonArchive } from "./archive";
 
-export type PackWorld = { readonly files: Files; readonly processes: Processes; readonly env: Env }
+export type PackWorld = {
+  readonly files: Files;
+  readonly processes: Processes;
+  readonly env: Env;
+};
 
-export type Asked = { readonly repo: string; readonly out: string; readonly bun: string; readonly dirty: boolean }
+export type Asked = {
+  readonly repo: string;
+  readonly out: string;
+  readonly bun: string;
+  readonly dirty: boolean;
+};
 
-export type Compile = { readonly folder: string; readonly command: Command }
+export type Compile = { readonly folder: string; readonly command: Command };
 
-export type Copy = { readonly from: string; readonly to: string }
+export type Copy = { readonly from: string; readonly to: string };
 
-export type Plan = { readonly build: BuildId; readonly commit: CommitId; readonly at: string; readonly compiles: readonly Compile[]; readonly copies: readonly Copy[] }
+export type Plan = {
+  readonly build: BuildId;
+  readonly commit: CommitId;
+  readonly at: string;
+  readonly compiles: readonly Compile[];
+  readonly copies: readonly Copy[];
+};
 
-export type Planned = { readonly kind: "planned"; readonly plan: Plan } | { readonly kind: "refused"; readonly why: string }
+export type Planned =
+  | { readonly kind: "planned"; readonly plan: Plan }
+  | { readonly kind: "refused"; readonly why: string };
 
-export type Shipped = { readonly path: string; readonly bytes: number; readonly sha256: string }
+export type Shipped = {
+  readonly path: string;
+  readonly bytes: number;
+  readonly sha256: string;
+};
 
-export type Archive = Shipped & { readonly system: string }
+export type Archive = Shipped & { readonly system: string };
 
-export type Manifest = { readonly build: BuildId; readonly files: readonly Shipped[]; readonly archives: readonly Archive[]; readonly from: string | null }
+export type Manifest = {
+  readonly build: BuildId;
+  readonly files: readonly Shipped[];
+  readonly archives: readonly Archive[];
+  readonly from: string | null;
+};
 
-export type Failed = { readonly folder: string; readonly why: string }
+export type Failed = { readonly folder: string; readonly why: string };
 
-export type Packed = { readonly kind: "packed"; readonly at: string; readonly manifest: Manifest; readonly failed: readonly Failed[] } | { readonly kind: "refused"; readonly why: string }
+export type Packed =
+  | {
+      readonly kind: "packed";
+      readonly at: string;
+      readonly manifest: Manifest;
+      readonly failed: readonly Failed[];
+    }
+  | { readonly kind: "refused"; readonly why: string };
 
-export const PROGRAM = "tend-daemon"
+export const PROGRAM = "tend-daemon";
 
-export const MANIFEST = "manifest.json"
+export const MANIFEST = "manifest.json";
 
-const ENTRY = "apps/daemon/src/tend-daemon.ts"
+const ENTRY = "apps/daemon/src/tend-daemon.ts";
 
-export const ARCHIVE = ".tar.gz"
+export const ARCHIVE = ".tar.gz";
 
-export const archiveName = (system: string): string => `${system}${ARCHIVE}`
+export const archiveName = (system: string): string => `${system}${ARCHIVE}`;
 
 export const TARGETS = [
   { folder: "macos-arm64", target: "bun-darwin-arm64" },
   { folder: "linux-x64", target: "bun-linux-x64" },
   { folder: "linux-arm64", target: "bun-linux-arm64" },
-] as const
+] as const;
 
-export type Target = (typeof TARGETS)[number]
+export type Target = (typeof TARGETS)[number];
 
-export type TargetFolder = Target["folder"]
+export type TargetFolder = Target["folder"];
 
 export const hostTarget = (platform: string, arch: string): Target | null => {
-  if (platform === "darwin" && arch === "arm64") return TARGETS[0]
-  if (platform === "linux" && arch === "x64") return TARGETS[1]
-  if (platform === "linux" && arch === "arm64") return TARGETS[2]
-  return null
-}
+  if (platform === "darwin" && arch === "arm64") return TARGETS[0];
+  if (platform === "linux" && arch === "x64") return TARGETS[1];
+  if (platform === "linux" && arch === "arm64") return TARGETS[2];
+  return null;
+};
 
-const CODE_FOLDERS = ["roles", "toolkits"] as const
+const CODE_FOLDERS = ["roles", "toolkits"] as const;
 
-export const SOURCE_FOLDERS = ["apps", "packages", "native", "roles", "toolkits", "tests"] as const
+export const SOURCE_FOLDERS = [
+  "apps",
+  "packages",
+  "native",
+  "roles",
+  "toolkits",
+  "tests",
+] as const;
 
-const HANDED_ON = ["PATH", "HOME", "TMPDIR", "CARGO_HOME", "RUSTUP_HOME"] as const
+const HANDED_ON = [
+  "PATH",
+  "HOME",
+  "TMPDIR",
+  "CARGO_HOME",
+  "RUSTUP_HOME",
+] as const;
 
-const TEST = /\.test\.ts$/
+const TEST = /\.test\.ts$/;
 
-const DIRTY = "-dirty"
+const DIRTY = "-dirty";
 
-export const SDK_CONFIG = "tsconfig.json"
+export const SDK_CONFIG = "tsconfig.json";
 
-type Needed = { readonly found: RegExp; readonly named: string }
+type Needed = { readonly found: RegExp; readonly named: string };
 
-type Part = { readonly folder: string; readonly keep: RegExp; readonly needs: readonly Needed[] }
+type Part = {
+  readonly folder: string;
+  readonly keep: RegExp;
+  readonly needs: readonly Needed[];
+};
 
-const SOURCE: Needed = { found: /\.ts$/, named: "TypeScript source" }
+const SOURCE: Needed = { found: /\.ts$/, named: "TypeScript source" };
 
-const MANIFESTED: Needed = { found: /^package\.json$/, named: "package.json" }
+const MANIFESTED: Needed = { found: /^package\.json$/, named: "package.json" };
 
-const DECLARATIONS: Needed = { found: /\.d\.ts$/, named: ".d.ts" }
+const DECLARATIONS: Needed = { found: /\.d\.ts$/, named: ".d.ts" };
 
-const DECLARED = /^(package\.json|LICENSE|.*\.d\.ts)$/
+const DECLARED = /^(package\.json|LICENSE|.*\.d\.ts)$/;
 
-const declared = (folder: string): Part => ({ folder, keep: DECLARED, needs: [MANIFESTED, DECLARATIONS] })
+const declared = (folder: string): Part => ({
+  folder,
+  keep: DECLARED,
+  needs: [MANIFESTED, DECLARATIONS],
+});
 
-const SCRIPTED = /^(package\.json|LICENSE|(?!src\/).*\.(js|d\.ts))$/
+const SCRIPTED = /^(package\.json|LICENSE|(?!src\/).*\.(js|d\.ts))$/;
 
-const scripted = (folder: string): Part => ({ folder, keep: SCRIPTED, needs: [MANIFESTED, DECLARATIONS, { found: /\.js$/, named: ".js" }] })
+const scripted = (folder: string): Part => ({
+  folder,
+  keep: SCRIPTED,
+  needs: [MANIFESTED, DECLARATIONS, { found: /\.js$/, named: ".js" }],
+});
 
-export const SDK_SOURCES: readonly string[] = ["packages/tend/src", "packages/protocol/src", "packages/world/src"]
+export const SDK_SOURCES: readonly string[] = [
+  "packages/tend/src",
+  "packages/protocol/src",
+  "packages/world/src",
+];
 
 const SDK_PARTS: readonly Part[] = [
-  ...SDK_SOURCES.map((folder) => ({ folder, keep: /^(?!.*\.test\.ts$)/, needs: [SOURCE] })),
-  ...["node_modules/@types/bun", "node_modules/bun-types", "node_modules/@types/node", "node_modules/undici-types"].map(declared),
-  ...["node_modules/@noble/post-quantum", "node_modules/@noble/curves", "node_modules/@noble/hashes"].map(scripted),
+  ...SDK_SOURCES.map((folder) => ({
+    folder,
+    keep: /^(?!.*\.test\.ts$)/,
+    needs: [SOURCE],
+  })),
+  ...[
+    "node_modules/@types/bun",
+    "node_modules/bun-types",
+    "node_modules/@types/node",
+    "node_modules/undici-types",
+  ].map(declared),
+  ...[
+    "node_modules/@noble/post-quantum",
+    "node_modules/@noble/curves",
+    "node_modules/@noble/hashes",
+  ].map(scripted),
   {
     folder: "node_modules/typescript",
     keep: /^(package\.json|LICENSE\.txt|ThirdPartyNoticeText\.txt|lib\/_?tsc\.js|lib\/lib(\.[^/]+)?\.d\.ts)$/,
-    needs: [MANIFESTED, DECLARATIONS, { found: /^lib\/tsc\.js$/, named: "lib/tsc.js" }, { found: /^lib\/_tsc\.js$/, named: "lib/_tsc.js" }, { found: /^LICENSE\.txt$/, named: "LICENSE.txt" }],
+    needs: [
+      MANIFESTED,
+      DECLARATIONS,
+      { found: /^lib\/tsc\.js$/, named: "lib/tsc.js" },
+      { found: /^lib\/_tsc\.js$/, named: "lib/_tsc.js" },
+      { found: /^LICENSE\.txt$/, named: "LICENSE.txt" },
+    ],
   },
   {
     folder: "tests/own",
     keep: /^(?![^/]+\.test\.ts$|toolkits\/approval\/index\.test\.ts$)/,
-    needs: [SOURCE, { found: /^README\.md$/, named: "README.md" }, { found: /^tsconfig\.json$/, named: "tsconfig.json" }],
+    needs: [
+      SOURCE,
+      { found: /^README\.md$/, named: "README.md" },
+      { found: /^tsconfig\.json$/, named: "tsconfig.json" },
+    ],
   },
-]
+];
 
-export const TSC = "node_modules/typescript/lib/tsc.js"
+export const TSC = "node_modules/typescript/lib/tsc.js";
 
-export type Carried = { readonly kind: "carried"; readonly paths: readonly string[] } | { readonly kind: "refused"; readonly why: string }
+export type Carried =
+  | { readonly kind: "carried"; readonly paths: readonly string[] }
+  | { readonly kind: "refused"; readonly why: string };
 
-export type SdkDigest = { readonly kind: "digest"; readonly digest: string } | { readonly kind: "refused"; readonly why: string }
+export type SdkDigest =
+  | { readonly kind: "digest"; readonly digest: string }
+  | { readonly kind: "refused"; readonly why: string };
 
-export const filesUnder = async (files: Pick<Files, "list" | "kind">, folder: string, keep: (path: string) => boolean): Promise<readonly string[]> => {
+export const filesUnder = async (
+  files: Pick<Files, "list" | "kind">,
+  folder: string,
+  keep: (path: string) => boolean,
+): Promise<readonly string[]> => {
   const nested = await Promise.all(
     (await files.list(folder)).map(async (path): Promise<readonly string[]> => {
-      const kind = (await files.kind(path)).kind
-      if (kind === "folder") return filesUnder(files, path, keep)
-      return kind === "file" && keep(path) ? [path] : []
+      const kind = (await files.kind(path)).kind;
+      if (kind === "folder") return filesUnder(files, path, keep);
+      return kind === "file" && keep(path) ? [path] : [];
     }),
-  )
-  return nested.flat()
-}
+  );
+  return nested.flat();
+};
 
-const filesIn = async (files: Files, folder: string, keep: (path: string) => boolean): Promise<readonly string[]> =>
-  (await files.kind(folder)).kind === "folder" ? filesUnder(files, folder, keep) : []
+const filesIn = async (
+  files: Files,
+  folder: string,
+  keep: (path: string) => boolean,
+): Promise<readonly string[]> =>
+  (await files.kind(folder)).kind === "folder"
+    ? filesUnder(files, folder, keep)
+    : [];
 
-const partIn = async (files: Files, root: string, part: Part): Promise<Carried> => {
-  const folder = `${root}/${part.folder}`
-  const paths = (await filesIn(files, folder, (path) => part.keep.test(path.slice(folder.length + 1)))).map((path) => path.slice(folder.length + 1))
-  const missing = part.needs.filter((need) => !paths.some((path) => need.found.test(path))).map((need) => need.named)
-  if (missing.length > 0) return { kind: "refused", why: `${folder} holds no ${missing.join(" and no ")} as a plain file, so the SDK cannot be carried whole` }
-  return { kind: "carried", paths: paths.map((path) => `${part.folder}/${path}`) }
-}
+const partIn = async (
+  files: Files,
+  root: string,
+  part: Part,
+): Promise<Carried> => {
+  const folder = `${root}/${part.folder}`;
+  const paths = (
+    await filesIn(files, folder, (path) =>
+      part.keep.test(path.slice(folder.length + 1)),
+    )
+  ).map((path) => path.slice(folder.length + 1));
+  const missing = part.needs
+    .filter((need) => !paths.some((path) => need.found.test(path)))
+    .map((need) => need.named);
+  if (missing.length > 0)
+    return {
+      kind: "refused",
+      why: `${folder} holds no ${missing.join(" and no ")} as a plain file, so the SDK cannot be carried whole`,
+    };
+  return {
+    kind: "carried",
+    paths: paths.map((path) => `${part.folder}/${path}`),
+  };
+};
 
-export const sdkFilesIn = async (files: Files, root: string): Promise<Carried> => {
-  if ((await files.kind(`${root}/${SDK_CONFIG}`)).kind !== "file") return { kind: "refused", why: `${root}/${SDK_CONFIG} is not a plain file, so the SDK cannot be carried whole` }
-  const found = [SDK_CONFIG]
+export const sdkFilesIn = async (
+  files: Files,
+  root: string,
+): Promise<Carried> => {
+  if ((await files.kind(`${root}/${SDK_CONFIG}`)).kind !== "file")
+    return {
+      kind: "refused",
+      why: `${root}/${SDK_CONFIG} is not a plain file, so the SDK cannot be carried whole`,
+    };
+  const found = [SDK_CONFIG];
   for (const part of SDK_PARTS) {
-    const carried = await partIn(files, root, part)
-    if (carried.kind === "refused") return carried
-    found.push(...carried.paths)
+    const carried = await partIn(files, root, part);
+    if (carried.kind === "refused") return carried;
+    found.push(...carried.paths);
   }
-  return { kind: "carried", paths: found.sort() }
-}
+  return { kind: "carried", paths: found.sort() };
+};
 
-const digestOf = async (files: Files, root: string, paths: readonly string[]): Promise<string> => {
-  const read = await Promise.all(paths.map((path) => files.read(`${root}/${path}`)))
-  const hasher = new Bun.CryptoHasher("sha256")
+const digestOf = async (
+  files: Files,
+  root: string,
+  paths: readonly string[],
+): Promise<string> => {
+  const read = await Promise.all(
+    paths.map((path) => files.read(`${root}/${path}`)),
+  );
+  const hasher = new Bun.CryptoHasher("sha256");
   for (let at = 0; at < paths.length; at += 1) {
-    const bytes = read[at]!
-    hasher.update(`${paths[at]!}\n${bytes.length}\n`).update(bytes)
+    const bytes = read[at]!;
+    hasher.update(`${paths[at]!}\n${bytes.length}\n`).update(bytes);
   }
-  return hasher.digest("hex")
-}
+  return hasher.digest("hex");
+};
 
-export const sdkDigest = async (files: Files, root: string): Promise<SdkDigest> => {
-  const carried = await sdkFilesIn(files, root)
-  if (carried.kind === "refused") return carried
-  return { kind: "digest", digest: await digestOf(files, root, carried.paths) }
-}
+export const sdkDigest = async (
+  files: Files,
+  root: string,
+): Promise<SdkDigest> => {
+  const carried = await sdkFilesIn(files, root);
+  if (carried.kind === "refused") return carried;
+  return { kind: "digest", digest: await digestOf(files, root, carried.paths) };
+};
 
-export const SYSTEMS: readonly string[] = TARGETS.map(({ folder }) => folder)
+export const SYSTEMS: readonly string[] = TARGETS.map(({ folder }) => folder);
 
-const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
+const sha256Of = (bytes: Uint8Array): string =>
+  new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 
-type Read<T> = { readonly kind: "read"; readonly value: T } | { readonly kind: "refused"; readonly why: string }
+type Read<T> =
+  | { readonly kind: "read"; readonly value: T }
+  | { readonly kind: "refused"; readonly why: string };
 
-const gitIn = (processes: Processes, env: readonly (readonly [string, string])[], repo: string) => (args: readonly string[]): Promise<Output> =>
-  processes.run({ program: "git", args, cwd: repo, env, stdin: new Uint8Array() }, null)
+const gitIn =
+  (
+    processes: Processes,
+    env: readonly (readonly [string, string])[],
+    repo: string,
+  ) =>
+  (args: readonly string[]): Promise<Output> =>
+    processes.run(
+      { program: "git", args, cwd: repo, env, stdin: new Uint8Array() },
+      null,
+    );
 
-export const changedOf = async (processes: Processes, env: readonly (readonly [string, string])[], repo: string): Promise<Read<readonly string[]>> => {
-  const status = await gitIn(processes, env, repo)(["status", "--porcelain", "--untracked-files=all", "--", ...SOURCE_FOLDERS])
-  if (!succeeded(status)) return { kind: "refused", why: `git status failed in ${repo}: ${outputWords(status)}` }
+export const changedOf = async (
+  processes: Processes,
+  env: readonly (readonly [string, string])[],
+  repo: string,
+): Promise<Read<readonly string[]>> => {
+  const status = await gitIn(
+    processes,
+    env,
+    repo,
+  )([
+    "status",
+    "--porcelain",
+    "--untracked-files=all",
+    "--",
+    ...SOURCE_FOLDERS,
+  ]);
+  if (!succeeded(status))
+    return {
+      kind: "refused",
+      why: `git status failed in ${repo}: ${outputWords(status)}`,
+    };
   const changed = new TextDecoder()
     .decode(status.stdout)
     .split("\n")
     .filter((line) => line.trim() !== "")
-    .map((line) => line.slice(3))
-  return { kind: "read", value: changed }
-}
+    .map((line) => line.slice(3));
+  return { kind: "read", value: changed };
+};
 
-const HEAD = ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"] as const
+const HEAD = ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"] as const;
 
-export const headOf = async (processes: Processes, env: readonly (readonly [string, string])[], repo: string): Promise<Read<CommitId>> => {
-  const asked = await gitIn(processes, env, repo)(HEAD)
-  const said = new TextDecoder().decode(asked.stdout).trim()
-  const commit = parseCommitId(said)
-  if (!succeeded(asked) || typeof commit !== "string") return { kind: "refused", why: `git ${HEAD.join(" ")} failed in ${repo}: ${outputWords(asked)}` }
-  return { kind: "read", value: commit }
-}
+export const headOf = async (
+  processes: Processes,
+  env: readonly (readonly [string, string])[],
+  repo: string,
+): Promise<Read<CommitId>> => {
+  const asked = await gitIn(processes, env, repo)(HEAD);
+  const said = new TextDecoder().decode(asked.stdout).trim();
+  const commit = parseCommitId(said);
+  if (!succeeded(asked) || typeof commit !== "string")
+    return {
+      kind: "refused",
+      why: `git ${HEAD.join(" ")} failed in ${repo}: ${outputWords(asked)}`,
+    };
+  return { kind: "read", value: commit };
+};
 
-export const daemonCompile = (repo: string, bun: string, env: readonly (readonly [string, string])[], build: string, sdk: string, commit: CommitId, target: string, outfile: string): Command => ({
+export const daemonCompile = (
+  repo: string,
+  bun: string,
+  env: readonly (readonly [string, string])[],
+  build: string,
+  sdk: string,
+  commit: CommitId,
+  target: string,
+  outfile: string,
+): Command => ({
   program: bun,
-  args: ["build", "--compile", "--minify", `--target=${target}`, "--define", `TEND_BUILT_AS=${JSON.stringify(build)}`, "--define", `TEND_SDK_AS=${JSON.stringify(sdk)}`, "--define", `TEND_FROM_AS=${JSON.stringify(commit)}`, "--outfile", outfile, `${repo}/${ENTRY}`],
+  args: [
+    "build",
+    "--compile",
+    "--minify",
+    `--target=${target}`,
+    "--define",
+    `TEND_BUILT_AS=${JSON.stringify(build)}`,
+    "--define",
+    `TEND_SDK_AS=${JSON.stringify(sdk)}`,
+    "--define",
+    `TEND_FROM_AS=${JSON.stringify(commit)}`,
+    "--outfile",
+    outfile,
+    `${repo}/${ENTRY}`,
+  ],
   cwd: repo,
   env,
   stdin: new Uint8Array(),
-})
+});
 
-export const DIGEST_SCRATCH = ".source-index"
+export const DIGEST_SCRATCH = ".source-index";
 
-export const buildNamed = (version: string, digest: string, dirty: boolean): { readonly kind: "named"; readonly build: BuildId } | { readonly kind: "refused"; readonly why: string } => {
-  const named = BuildId.parse(`${buildOf(version, digest)}${dirty ? DIRTY : ""}`)
-  if (named.kind === "refused") return { kind: "refused", why: `${named.refusal.text} is not a build's name: ${BUILD_GRAMMAR}` }
-  return { kind: "named", build: named.id }
-}
+export const buildNamed = (
+  version: string,
+  digest: string,
+  dirty: boolean,
+):
+  | { readonly kind: "named"; readonly build: BuildId }
+  | { readonly kind: "refused"; readonly why: string } => {
+  const named = BuildId.parse(
+    `${buildOf(version, digest)}${dirty ? DIRTY : ""}`,
+  );
+  if (named.kind === "refused")
+    return {
+      kind: "refused",
+      why: `${named.refusal.text} is not a build's name: ${BUILD_GRAMMAR}`,
+    };
+  return { kind: "named", build: named.id };
+};
 
-export const shippedFilesIn = async (files: Files, repo: string): Promise<readonly string[]> =>
-  (await Promise.all(CODE_FOLDERS.map((folder) => filesUnder(files, `${repo}/${folder}`, (path) => !TEST.test(path))))).flat().map((path) => path.slice(repo.length + 1))
+export const shippedFilesIn = async (
+  files: Files,
+  repo: string,
+): Promise<readonly string[]> =>
+  (
+    await Promise.all(
+      CODE_FOLDERS.map((folder) =>
+        filesUnder(files, `${repo}/${folder}`, (path) => !TEST.test(path)),
+      ),
+    )
+  )
+    .flat()
+    .map((path) => path.slice(repo.length + 1));
 
-export type Code = { readonly kind: "code"; readonly sdk: readonly string[]; readonly paths: readonly string[] } | { readonly kind: "refused"; readonly why: string }
+export type Code =
+  | {
+      readonly kind: "code";
+      readonly sdk: readonly string[];
+      readonly paths: readonly string[];
+    }
+  | { readonly kind: "refused"; readonly why: string };
 
-export const codeFilesIn = async (files: Files, repo: string): Promise<Code> => {
-  const sdk = await sdkFilesIn(files, repo)
-  if (sdk.kind === "refused") return sdk
-  const relay = await relayFilesIn(files, repo)
-  if (relay.kind === "refused") return relay
-  const paths = [...(await shippedFilesIn(files, repo)), ...sdk.paths]
-  return { kind: "code", sdk: sdk.paths, paths: [...paths, ...relay.paths.filter((path) => !paths.includes(path))] }
-}
+export const codeFilesIn = async (
+  files: Files,
+  repo: string,
+): Promise<Code> => {
+  const sdk = await sdkFilesIn(files, repo);
+  if (sdk.kind === "refused") return sdk;
+  const relay = await relayFilesIn(files, repo);
+  if (relay.kind === "refused") return relay;
+  const paths = [...(await shippedFilesIn(files, repo)), ...sdk.paths];
+  return {
+    kind: "code",
+    sdk: sdk.paths,
+    paths: [...paths, ...relay.paths.filter((path) => !paths.includes(path))],
+  };
+};
 
-export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> => {
-  const env = handedOn(world.env, HANDED_ON)
-  const changed = await changedOf(world.processes, env, asked.repo)
-  if (changed.kind === "refused") return changed
-  if (changed.value.length > 0 && !asked.dirty) return { kind: "refused", why: `The source has changes not committed (${changed.value.join(", ")}): commit them, or build with --dirty` }
-  const head = await headOf(world.processes, env, asked.repo)
-  if (head.kind === "refused") return head
-  const digested = await sourceDigest(world, env, asked.repo, asked.bun, `${asked.out}/${DIGEST_SCRATCH}`)
-  if (digested.kind === "refused") return digested
-  const named = buildNamed(VERSION_PIN, digested.digest, asked.dirty)
-  if (named.kind === "refused") return named
-  const build = named.build
-  const at = `${asked.out}/${build}`
-  const code = await codeFilesIn(world.files, asked.repo)
-  if (code.kind === "refused") return code
-  const sdk = await digestOf(world.files, asked.repo, code.sdk)
-  const compiles = TARGETS.map(({ folder, target }) => ({ folder, command: daemonCompile(asked.repo, asked.bun, env, build, sdk, head.value, target, `${at}/${folder}/${PROGRAM}`) }))
-  const copies = code.paths.map((path): Copy => ({ from: `${asked.repo}/${path}`, to: `${at}/code/${path}` }))
-  return { kind: "planned", plan: { build, commit: head.value, at, compiles, copies } }
-}
+export const planOf = async (
+  world: PackWorld,
+  asked: Asked,
+): Promise<Planned> => {
+  const env = handedOn(world.env, HANDED_ON);
+  const changed = await changedOf(world.processes, env, asked.repo);
+  if (changed.kind === "refused") return changed;
+  if (changed.value.length > 0 && !asked.dirty)
+    return {
+      kind: "refused",
+      why: `The source has changes not committed (${changed.value.join(", ")}): commit them, or build with --dirty`,
+    };
+  const head = await headOf(world.processes, env, asked.repo);
+  if (head.kind === "refused") return head;
+  const digested = await sourceDigest(
+    world,
+    env,
+    asked.repo,
+    asked.bun,
+    `${asked.out}/${DIGEST_SCRATCH}`,
+  );
+  if (digested.kind === "refused") return digested;
+  const named = buildNamed(VERSION_PIN, digested.digest, asked.dirty);
+  if (named.kind === "refused") return named;
+  const build = named.build;
+  const at = `${asked.out}/${build}`;
+  const code = await codeFilesIn(world.files, asked.repo);
+  if (code.kind === "refused") return code;
+  const sdk = await digestOf(world.files, asked.repo, code.sdk);
+  const compiles = TARGETS.map(({ folder, target }) => ({
+    folder,
+    command: daemonCompile(
+      asked.repo,
+      asked.bun,
+      env,
+      build,
+      sdk,
+      head.value,
+      target,
+      `${at}/${folder}/${PROGRAM}`,
+    ),
+  }));
+  const copies = code.paths.map((path): Copy => ({
+    from: `${asked.repo}/${path}`,
+    to: `${at}/code/${path}`,
+  }));
+  return {
+    kind: "planned",
+    plan: { build, commit: head.value, at, compiles, copies },
+  };
+};
 
-export const shippedOf = async (files: Files, at: string, path: string): Promise<Shipped> => {
-  const bytes = await files.read(path)
-  return { path: path.slice(at.length + 1), bytes: bytes.length, sha256: sha256Of(bytes) }
-}
+export const shippedOf = async (
+  files: Files,
+  at: string,
+  path: string,
+): Promise<Shipped> => {
+  const bytes = await files.read(path);
+  return {
+    path: path.slice(at.length + 1),
+    bytes: bytes.length,
+    sha256: sha256Of(bytes),
+  };
+};
 
 export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
-  const { build, at, compiles, copies } = plan
-  await world.files.remove(at)
-  await world.files.createDirAll(at)
+  const { build, at, compiles, copies } = plan;
+  await world.files.remove(at);
+  await world.files.createDirAll(at);
   const [compileResults] = await Promise.all([
-    Promise.all(compiles.map(async ({ folder, command }) => ({ folder, output: await world.processes.run(command, null) }))),
-    Promise.all(copies.map(async (copy) => world.files.writeAtomic(copy.to, await world.files.read(copy.from)))),
-  ])
-  const written: string[] = []
-  const compiled: string[] = []
-  const failed: Failed[] = []
+    Promise.all(
+      compiles.map(async ({ folder, command }) => ({
+        folder,
+        output: await world.processes.run(command, null),
+      })),
+    ),
+    Promise.all(
+      copies.map(async (copy) =>
+        world.files.writeAtomic(copy.to, await world.files.read(copy.from)),
+      ),
+    ),
+  ]);
+  const written: string[] = [];
+  const compiled: string[] = [];
+  const failed: Failed[] = [];
   for (const { folder, output } of compileResults) {
     if (succeeded(output)) {
-      written.push(`${at}/${folder}/${PROGRAM}`)
-      compiled.push(folder)
-    } else failed.push({ folder, why: outputWords(output) })
+      written.push(`${at}/${folder}/${PROGRAM}`);
+      compiled.push(folder);
+    } else failed.push({ folder, why: outputWords(output) });
   }
-  for (const copy of copies) written.push(copy.to)
-  const code = copies.map((copy) => copy.to.slice(at.length + 1))
+  for (const copy of copies) written.push(copy.to);
+  const code = copies.map((copy) => copy.to.slice(at.length + 1));
   const archiveResults = await Promise.all(
-    compiled.map(async (system): Promise<{ readonly kind: "ok"; readonly archive: Archive } | { readonly kind: "failed"; readonly entry: Failed }> => {
-      try {
-        const bytes = await daemonArchive(world.files, at, system, PROGRAM, code)
-        const path = `${at}/${archiveName(system)}`
-        await world.files.writeAtomic(path, bytes)
-        return { kind: "ok", archive: { system, ...(await shippedOf(world.files, at, path)) } }
-      } catch (error) {
-        return { kind: "failed", entry: { folder: system, why: `its archive was not made: ${thrownWords(error)}` } }
-      }
-    }),
-  )
-  const archives: Archive[] = []
+    compiled.map(
+      async (
+        system,
+      ): Promise<
+        | { readonly kind: "ok"; readonly archive: Archive }
+        | { readonly kind: "failed"; readonly entry: Failed }
+      > => {
+        try {
+          const bytes = await daemonArchive(
+            world.files,
+            at,
+            system,
+            PROGRAM,
+            code,
+          );
+          const path = `${at}/${archiveName(system)}`;
+          await world.files.writeAtomic(path, bytes);
+          return {
+            kind: "ok",
+            archive: { system, ...(await shippedOf(world.files, at, path)) },
+          };
+        } catch (error) {
+          return {
+            kind: "failed",
+            entry: {
+              folder: system,
+              why: `its archive was not made: ${thrownWords(error)}`,
+            },
+          };
+        }
+      },
+    ),
+  );
+  const archives: Archive[] = [];
   for (const result of archiveResults) {
-    if (result.kind === "ok") archives.push(result.archive)
-    else failed.push(result.entry)
+    if (result.kind === "ok") archives.push(result.archive);
+    else failed.push(result.entry);
   }
-  const shipped = await Promise.all(written.map((path) => shippedOf(world.files, at, path)))
-  const manifest: Manifest = { build, files: shipped.sort((a, b) => a.path.localeCompare(b.path)), archives: archives.sort((a, b) => a.system.localeCompare(b.system)), from: null }
-  await world.files.writeAtomic(`${at}/${MANIFEST}`, new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`))
-  return { kind: "packed", at, manifest, failed }
-}
+  const shipped = await Promise.all(
+    written.map((path) => shippedOf(world.files, at, path)),
+  );
+  const manifest: Manifest = {
+    build,
+    files: shipped.sort((a, b) => a.path.localeCompare(b.path)),
+    archives: archives.sort((a, b) => a.system.localeCompare(b.system)),
+    from: null,
+  };
+  await world.files.writeAtomic(
+    `${at}/${MANIFEST}`,
+    new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`),
+  );
+  return { kind: "packed", at, manifest, failed };
+};
 
 export const pack = async (world: PackWorld, asked: Asked): Promise<Packed> => {
-  const planned = await planOf(world, asked)
-  return planned.kind === "refused" ? planned : built(world, planned.plan)
-}
+  const planned = await planOf(world, asked);
+  return planned.kind === "refused" ? planned : built(world, planned.plan);
+};

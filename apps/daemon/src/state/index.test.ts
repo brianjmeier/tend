@@ -1,650 +1,1073 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test";
 
-import { BuildId, type Json } from "../../../../packages/protocol/src/index"
-import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { DatabaseError, type Database, type Databases, type Files } from "../../../../packages/world/src/index"
-import { diagnostics } from "../diagnostics/index"
-import { beforeSlotOf, fellBackWords, importedWords, namedLandings, openBuildWriter, openWriter, parsePartKey, readState, type Change, type Doc, type FellBack, type Opened, type PartKey, type Writer } from "./index"
-import { WAL_KEPT_BYTES } from "./store"
-import { oldDocument } from "../test-support/old-state"
+import { BuildId, type Json } from "../../../../packages/protocol/src/index";
+import {
+  FAKE_START,
+  fakeWorld,
+  type FakeWorld,
+} from "../../../../packages/world/src/fake";
+import {
+  DatabaseError,
+  type Database,
+  type Databases,
+  type Files,
+} from "../../../../packages/world/src/index";
+import { diagnostics } from "../diagnostics/index";
+import {
+  beforeSlotOf,
+  fellBackWords,
+  importedWords,
+  namedLandings,
+  openBuildWriter,
+  openWriter,
+  parsePartKey,
+  readState,
+  type Change,
+  type Doc,
+  type FellBack,
+  type Opened,
+  type PartKey,
+  type Writer,
+} from "./index";
+import { WAL_KEPT_BYTES } from "./store";
+import { oldDocument } from "../test-support/old-state";
 
-const DIR = "/home/someone/tend/state"
-const DB = `${DIR}/state.db`
-const STAMP = "aside-2026-01-05T09-00-00.000Z"
+const DIR = "/home/someone/tend/state";
+const DB = `${DIR}/state.db`;
+const STAMP = "aside-2026-01-05T09-00-00.000Z";
 
-const A = BuildId.spelled("0.1.0+aaaaaaa")
-const B = BuildId.spelled("0.1.1+bbbbbbb")
-const C = BuildId.spelled("0.1.2+ccccccc")
+const A = BuildId.spelled("0.1.0+aaaaaaa");
+const B = BuildId.spelled("0.1.1+bbbbbbb");
+const C = BuildId.spelled("0.1.2+ccccccc");
 
 const key = (text: string): PartKey => {
-  const parsed = parsePartKey(text)
-  if (typeof parsed !== "string") throw new Error(`${text} is not a part key`)
-  return parsed
-}
+  const parsed = parsePartKey(text);
+  if (typeof parsed !== "string") throw new Error(`${text} is not a part key`);
+  return parsed;
+};
 
-const put = (entries: readonly (readonly [string, Json | null])[]): Change => new Map(entries.map(([text, value]) => [key(text), value]))
+const put = (entries: readonly (readonly [string, Json | null])[]): Change =>
+  new Map(entries.map(([text, value]) => [key(text), value]));
 
-type Failing = { readonly databases: Databases; failNextLanding(): void }
+type Failing = { readonly databases: Databases; failNextLanding(): void };
 
 const failing = (inner: Databases): Failing => {
-  let fails = false
+  let fails = false;
   return {
-    failNextLanding: () => { fails = true },
+    failNextLanding: () => {
+      fails = true;
+    },
     databases: {
       open: (path) => {
-        const database = inner.open(path)
+        const database = inner.open(path);
         return {
           ...database,
           atomically: (work) => {
-            if (!fails) return database.atomically(work)
-            fails = false
+            if (!fails) return database.atomically(work);
+            fails = false;
             database.atomically(() => {
-              work()
-              throw new DatabaseError("other", path, "the disk is full")
-            })
+              work();
+              throw new DatabaseError("other", path, "the disk is full");
+            });
           },
-        }
+        };
       },
     },
-  }
-}
+  };
+};
 
-type Place = { readonly files: Files; readonly clock: FakeWorld["clock"]; readonly databases: Databases }
+type Place = {
+  readonly files: Files;
+  readonly clock: FakeWorld["clock"];
+  readonly databases: Databases;
+};
 
-type Bench = { readonly fake: FakeWorld; readonly disk: Failing; readonly place: Place }
+type Bench = {
+  readonly fake: FakeWorld;
+  readonly disk: Failing;
+  readonly place: Place;
+};
 
 const bench = (): Bench => {
-  const fake = fakeWorld(FAKE_START)
-  const disk = failing(fake.world.databases)
-  return { fake, disk, place: { files: fake.files, clock: fake.clock, databases: disk.databases } }
-}
+  const fake = fakeWorld(FAKE_START);
+  const disk = failing(fake.world.databases);
+  return {
+    fake,
+    disk,
+    place: { files: fake.files, clock: fake.clock, databases: disk.databases },
+  };
+};
 
-type Open = Extract<Opened, { readonly kind: "opened" }>
+type Open = Extract<Opened, { readonly kind: "opened" }>;
 
 const openedOf = (answer: Opened): Open => {
-  if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
-  return answer
-}
+  if (answer.kind !== "opened")
+    throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`);
+  return answer;
+};
 
-const opened = async (place: Place, holder: string): Promise<Open> => openedOf(await openWriter(place, DIR, holder))
+const opened = async (place: Place, holder: string): Promise<Open> =>
+  openedOf(await openWriter(place, DIR, holder));
 
-const asBuild = async (place: Place, build: BuildId): Promise<Open> => openedOf(await openBuildWriter(place, DIR, `build ${build}`, build))
+const asBuild = async (place: Place, build: BuildId): Promise<Open> =>
+  openedOf(await openBuildWriter(place, DIR, `build ${build}`, build));
 
-const partsOf = (doc: Doc): Record<string, Json | null> => Object.fromEntries(doc.keys().map((at) => [at, doc.part(at)]))
+const partsOf = (doc: Doc): Record<string, Json | null> =>
+  Object.fromEntries(doc.keys().map((at) => [at, doc.part(at)]));
 
 const reopened = async (place: Place): Promise<Doc> => {
-  const { writer } = await opened(place, "the reader")
-  const doc = writer.doc()
-  await writer.close()
-  return doc
-}
+  const { writer } = await opened(place, "the reader");
+  const doc = writer.doc();
+  await writer.close();
+  return doc;
+};
 
-const committed = async (writer: Writer, changes: readonly (readonly (readonly [string, Json | null])[])[]): Promise<void> => {
-  for (const change of changes) await writer.commit(() => put(change))
-}
+const committed = async (
+  writer: Writer,
+  changes: readonly (readonly (readonly [string, Json | null])[])[],
+): Promise<void> => {
+  for (const change of changes) await writer.commit(() => put(change));
+};
 
-const writtenBy = async (place: Place, build: BuildId, values: readonly number[]): Promise<void> => {
-  const { writer } = await asBuild(place, build)
-  await committed(writer, values.map((value) => [["notes/a", value], [`notes/by-${value}`, value]]))
-  await writer.close()
-}
+const writtenBy = async (
+  place: Place,
+  build: BuildId,
+  values: readonly number[],
+): Promise<void> => {
+  const { writer } = await asBuild(place, build);
+  await committed(
+    writer,
+    values.map((value) => [
+      ["notes/a", value],
+      [`notes/by-${value}`, value],
+    ]),
+  );
+  await writer.close();
+};
 
-const named = async (files: Files, under: string): Promise<readonly string[]> => (await files.list(under)).map((path) => path.slice(under.length + 1))
+const named = async (files: Files, under: string): Promise<readonly string[]> =>
+  (await files.list(under)).map((path) => path.slice(under.length + 1));
 
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text)
+const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 describe("part keys", () => {
   test("lower-case segments joined by a slash are keys; anything a path could misread is refused", () => {
-    expect(parsePartKey("tendies/t-builder/brief")).toBe(key("tendies/t-builder/brief"))
-    for (const text of ["", "Upper", "a//b", "/a", "a/", "a/../b", "..", ".hidden", "a b", "a\\b", "x".repeat(513)]) {
-      expect(parsePartKey(text)).toEqual({ kind: "refused", name: "part key", text })
+    expect(parsePartKey("tendies/t-builder/brief")).toBe(
+      key("tendies/t-builder/brief"),
+    );
+    for (const text of [
+      "",
+      "Upper",
+      "a//b",
+      "/a",
+      "a/",
+      "a/../b",
+      "..",
+      ".hidden",
+      "a b",
+      "a\\b",
+      "x".repeat(513),
+    ]) {
+      expect(parsePartKey(text)).toEqual({
+        kind: "refused",
+        name: "part key",
+        text,
+      });
     }
-  })
-})
+  });
+});
 
 describe("the state writer", () => {
   test("a committed change is read back by the next writer on the same folder, same parts and revision", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    const landed = await writer.commit(() => put([["gardens/home", { name: "Home" }], ["tendies/t-1", [1, "two", null, true]]]))
-    await writer.close()
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    const landed = await writer.commit(() =>
+      put([
+        ["gardens/home", { name: "Home" }],
+        ["tendies/t-1", [1, "two", null, true]],
+      ]),
+    );
+    await writer.close();
 
-    const read = await reopened(place)
-    expect([read.revision, landed.revision]).toEqual([1, 1])
-    expect(partsOf(read)).toEqual({ "gardens/home": { name: "Home" }, "tendies/t-1": [1, "two", null, true] })
-  })
+    const read = await reopened(place);
+    expect([read.revision, landed.revision]).toEqual([1, 1]);
+    expect(partsOf(read)).toEqual({
+      "gardens/home": { name: "Home" },
+      "tendies/t-1": [1, "two", null, true],
+    });
+  });
 
   test("commits asked in one turn land in one transaction, in call order, each seeing the last, and watch hears the landing once", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    const heard: number[] = []
-    const stopped: number[] = []
-    const stop = new AbortController()
-    writer.watch((doc) => heard.push(doc.revision), new AbortController().signal)
-    writer.watch((doc) => stopped.push(doc.revision), stop.signal)
-    const count = (doc: Doc): number => (doc.part(key("count")) as number | null) ?? 0
-    const seen: number[] = []
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    const heard: number[] = [];
+    const stopped: number[] = [];
+    const stop = new AbortController();
+    writer.watch(
+      (doc) => heard.push(doc.revision),
+      new AbortController().signal,
+    );
+    writer.watch((doc) => stopped.push(doc.revision), stop.signal);
+    const count = (doc: Doc): number =>
+      (doc.part(key("count")) as number | null) ?? 0;
+    const seen: number[] = [];
     const bump = (doc: Doc): Change => {
-      seen.push(count(doc))
-      return put([["count", count(doc) + 1]])
-    }
-    const first = writer.commit(bump)
-    const second = writer.commit(bump)
-    stop.abort()
-    const third = writer.commit(bump)
-    const docs = await Promise.all([first, second, third])
+      seen.push(count(doc));
+      return put([["count", count(doc) + 1]]);
+    };
+    const first = writer.commit(bump);
+    const second = writer.commit(bump);
+    stop.abort();
+    const third = writer.commit(bump);
+    const docs = await Promise.all([first, second, third]);
 
-    expect(seen).toEqual([0, 1, 2])
-    expect(docs.map((doc) => [doc.revision, count(doc)])).toEqual([[1, 3], [1, 3], [1, 3]])
-    expect(count(writer.doc())).toBe(3)
-    expect([heard, stopped]).toEqual([[1], []])
-    await writer.close()
-  })
+    expect(seen).toEqual([0, 1, 2]);
+    expect(docs.map((doc) => [doc.revision, count(doc)])).toEqual([
+      [1, 3],
+      [1, 3],
+      [1, 3],
+    ]);
+    expect(count(writer.doc())).toBe(3);
+    expect([heard, stopped]).toEqual([[1], []]);
+    await writer.close();
+  });
 
   test("commits awaited one at a time each land their own revision", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    const revisions: number[] = []
-    for (const value of [1, 2, 3]) revisions.push((await writer.commit(() => put([["notes/a", value]]))).revision)
-    expect(revisions).toEqual([1, 2, 3])
-    await writer.close()
-  })
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    const revisions: number[] = [];
+    for (const value of [1, 2, 3])
+      revisions.push(
+        (await writer.commit(() => put([["notes/a", value]]))).revision,
+      );
+    expect(revisions).toEqual([1, 2, 3]);
+    await writer.close();
+  });
 
   test("inside a change, the writer's doc already holds the changes asked before it in the same landing", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    const seen: (Json | null)[] = []
-    const first = writer.commit(() => put([["notes/a", "first"]]))
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    const seen: (Json | null)[] = [];
+    const first = writer.commit(() => put([["notes/a", "first"]]));
     const second = writer.commit(() => {
-      seen.push(writer.doc().part(key("notes/a")))
-      return put([["notes/b", "second"]])
-    })
-    await Promise.all([first, second])
-    expect(seen).toEqual(["first"])
-    await writer.close()
-  })
+      seen.push(writer.doc().part(key("notes/a")));
+      return put([["notes/b", "second"]]);
+    });
+    await Promise.all([first, second]);
+    expect(seen).toEqual(["first"]);
+    await writer.close();
+  });
 
   test("a change that is empty, or that sets what is there, keeps the revision and wakes no watcher", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    await writer.commit(() => put([["notes/a", 1]]))
-    const heard: number[] = []
-    writer.watch((doc) => heard.push(doc.revision), new AbortController().signal)
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    await writer.commit(() => put([["notes/a", 1]]));
+    const heard: number[] = [];
+    writer.watch(
+      (doc) => heard.push(doc.revision),
+      new AbortController().signal,
+    );
 
-    const revisions = [(await writer.commit(() => new Map())).revision, (await writer.commit(() => put([["notes/a", 1], ["notes/never", null]]))).revision]
-    await writer.close()
-    expect([revisions, heard, (await reopened(place)).revision]).toEqual([[1, 1], [], 1])
-  })
+    const revisions = [
+      (await writer.commit(() => new Map())).revision,
+      (
+        await writer.commit(() =>
+          put([
+            ["notes/a", 1],
+            ["notes/never", null],
+          ]),
+        )
+      ).revision,
+    ];
+    await writer.close();
+    expect([revisions, heard, (await reopened(place)).revision]).toEqual([
+      [1, 1],
+      [],
+      1,
+    ]);
+  });
 
   test("a part added and removed in one landing is not there after it", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    const added = writer.commit(() => put([["notes/passing", 1], ["notes/kept", 1]]))
-    const removed = writer.commit(() => put([["notes/passing", null]]))
-    await Promise.all([added, removed])
-    await writer.close()
-    expect(partsOf(await reopened(place))).toEqual({ "notes/kept": 1 })
-  })
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    const added = writer.commit(() =>
+      put([
+        ["notes/passing", 1],
+        ["notes/kept", 1],
+      ]),
+    );
+    const removed = writer.commit(() => put([["notes/passing", null]]));
+    await Promise.all([added, removed]);
+    await writer.close();
+    expect(partsOf(await reopened(place))).toEqual({ "notes/kept": 1 });
+  });
 
   test("a removed part is gone from the next revision", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    await committed(writer, [[["notes/a", 1], ["notes/b", 2]], [["notes/a", null]]])
-    await writer.close()
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    await committed(writer, [
+      [
+        ["notes/a", 1],
+        ["notes/b", 2],
+      ],
+      [["notes/a", null]],
+    ]);
+    await writer.close();
 
-    expect(partsOf(await reopened(place))).toEqual({ "notes/b": 2 })
-  })
+    expect(partsOf(await reopened(place))).toEqual({ "notes/b": 2 });
+  });
 
   test("a change that throws refuses its own commit only; the others in its landing land", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    const first = writer.commit(() => put([["notes/a", 1]]))
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    const first = writer.commit(() => put([["notes/a", 1]]));
     const refused = writer.commit(() => {
-      throw new Error("not this one")
-    })
-    const third = writer.commit(() => put([["notes/b", 1]]))
-    const settled = await Promise.allSettled([first, refused, third])
-    expect(settled.map((one) => one.status)).toEqual(["fulfilled", "rejected", "fulfilled"])
-    expect(partsOf(writer.doc())).toEqual({ "notes/a": 1, "notes/b": 1 })
-    await writer.close()
-  })
+      throw new Error("not this one");
+    });
+    const third = writer.commit(() => put([["notes/b", 1]]));
+    const settled = await Promise.allSettled([first, refused, third]);
+    expect(settled.map((one) => one.status)).toEqual([
+      "fulfilled",
+      "rejected",
+      "fulfilled",
+    ]);
+    expect(partsOf(writer.doc())).toEqual({ "notes/a": 1, "notes/b": 1 });
+    await writer.close();
+  });
 
   test("a landing the disk refuses refuses its commits and leaves the last complete revision, in memory and on disk", async () => {
-    const { place, disk } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    await writer.commit(() => put([["notes/a", 1], ["notes/b", 1]]))
-    disk.failNextLanding()
+    const { place, disk } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    await writer.commit(() =>
+      put([
+        ["notes/a", 1],
+        ["notes/b", 1],
+      ]),
+    );
+    disk.failNextLanding();
 
-    await expect(writer.commit(() => put([["notes/a", 2], ["notes/b", 2]]))).rejects.toThrow("the disk is full")
-    expect([writer.doc().revision, partsOf(writer.doc())]).toEqual([1, { "notes/a": 1, "notes/b": 1 }])
-    expect((await writer.commit(() => put([["notes/c", 3]]))).revision).toBe(2)
-    await writer.close()
+    await expect(
+      writer.commit(() =>
+        put([
+          ["notes/a", 2],
+          ["notes/b", 2],
+        ]),
+      ),
+    ).rejects.toThrow("the disk is full");
+    expect([writer.doc().revision, partsOf(writer.doc())]).toEqual([
+      1,
+      { "notes/a": 1, "notes/b": 1 },
+    ]);
+    expect((await writer.commit(() => put([["notes/c", 3]]))).revision).toBe(2);
+    await writer.close();
 
-    const read = await reopened(place)
-    expect([read.revision, partsOf(read)]).toEqual([2, { "notes/a": 1, "notes/b": 1, "notes/c": 3 }])
-  })
+    const read = await reopened(place);
+    expect([read.revision, partsOf(read)]).toEqual([
+      2,
+      { "notes/a": 1, "notes/b": 1, "notes/c": 3 },
+    ]);
+  });
 
   test("a change that throws part way leaves none of its parts, and the others in its landing land", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    const first = writer.commit(() => put([["notes/a", 1]]))
-    const half = writer.commit(() => put([["notes/b", 1], ["notes/c", 10n as never]]))
-    const settled = await Promise.allSettled([first, half])
-    expect([settled.map((one) => one.status), partsOf(writer.doc())]).toEqual([["fulfilled", "rejected"], { "notes/a": 1 }])
-    await writer.close()
-    expect(partsOf(await reopened(place))).toEqual({ "notes/a": 1 })
-  })
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    const first = writer.commit(() => put([["notes/a", 1]]));
+    const half = writer.commit(() =>
+      put([
+        ["notes/b", 1],
+        ["notes/c", 10n as never],
+      ]),
+    );
+    const settled = await Promise.allSettled([first, half]);
+    expect([settled.map((one) => one.status), partsOf(writer.doc())]).toEqual([
+      ["fulfilled", "rejected"],
+      { "notes/a": 1 },
+    ]);
+    await writer.close();
+    expect(partsOf(await reopened(place))).toEqual({ "notes/a": 1 });
+  });
 
   test("a watcher that throws refuses the commits of the landing it heard; every watcher still hears it, and the writer goes on", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    const life = new AbortController()
-    const heard: number[] = []
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    const life = new AbortController();
+    const heard: number[] = [];
     writer.watch(() => {
-      throw new Error("the watcher broke")
-    }, life.signal)
-    writer.watch((doc) => { heard.push(doc.revision) }, life.signal)
-    const landing = await Promise.allSettled([writer.commit(() => put([["notes/a", 1]]))])
-    life.abort()
-    await writer.commit(() => put([["notes/b", 2]]))
-    expect([landing.map((one) => one.status), heard]).toEqual([["rejected"], [1]])
-    await writer.close()
-    expect(partsOf(await reopened(place))).toEqual({ "notes/a": 1, "notes/b": 2 })
-  })
+      throw new Error("the watcher broke");
+    }, life.signal);
+    writer.watch((doc) => {
+      heard.push(doc.revision);
+    }, life.signal);
+    const landing = await Promise.allSettled([
+      writer.commit(() => put([["notes/a", 1]])),
+    ]);
+    life.abort();
+    await writer.commit(() => put([["notes/b", 2]]));
+    expect([landing.map((one) => one.status), heard]).toEqual([
+      ["rejected"],
+      [1],
+    ]);
+    await writer.close();
+    expect(partsOf(await reopened(place))).toEqual({
+      "notes/a": 1,
+      "notes/b": 2,
+    });
+  });
 
   test("a database made new is in its folder's listing before the writer answers, so a power cut keeps what landed", async () => {
-    const { place, fake } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    await writer.commit(() => put([["notes/a", 1]]))
-    await writer.close()
-    fake.files.cut()
-    expect(partsOf(await reopened(place))).toEqual({ "notes/a": 1 })
-  })
+    const { place, fake } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    await writer.commit(() => put([["notes/a", 1]]));
+    await writer.close();
+    fake.files.cut();
+    expect(partsOf(await reopened(place))).toEqual({ "notes/a": 1 });
+  });
 
   test("a writer that let go refuses later commits", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    await writer.close()
-    await expect(writer.commit(() => put([["notes/a", 1]]))).rejects.toThrow("let go")
-  })
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    await writer.close();
+    await expect(writer.commit(() => put([["notes/a", 1]]))).rejects.toThrow(
+      "let go",
+    );
+  });
 
   test("commits asked before the writer let go are written, though it lets go before their turn comes", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    const first = writer.commit(() => put([["notes/a", 1]]))
-    const second = writer.commit(() => put([["notes/b", 1]]))
-    const closed = writer.close()
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    const first = writer.commit(() => put([["notes/a", 1]]));
+    const second = writer.commit(() => put([["notes/b", 1]]));
+    const closed = writer.close();
 
-    expect((await Promise.allSettled([first, second, closed])).map((one) => one.status)).toEqual(["fulfilled", "fulfilled", "fulfilled"])
-    expect(partsOf(await reopened(place))).toEqual({ "notes/a": 1, "notes/b": 1 })
-    await expect(writer.commit(() => put([["notes/c", 1]]))).rejects.toThrow("let go")
-  })
+    expect(
+      (await Promise.allSettled([first, second, closed])).map(
+        (one) => one.status,
+      ),
+    ).toEqual(["fulfilled", "fulfilled", "fulfilled"]);
+    expect(partsOf(await reopened(place))).toEqual({
+      "notes/a": 1,
+      "notes/b": 1,
+    });
+    await expect(writer.commit(() => put([["notes/c", 1]]))).rejects.toThrow(
+      "let go",
+    );
+  });
 
   test("a landing that changes only values hands on the same sorted key list, and one that adds or removes keys lists them in order", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    await committed(writer, [[["notes/m", 1], ["notes/c", 1], ["notes/x", 1]]])
-    const first = writer.doc().keys()
-    await committed(writer, [[["notes/m", 2], ["notes/c", 3]]])
-    const valuesOnly = writer.doc().keys()
-    await committed(writer, [[["notes/a", 1], ["notes/n", 1], ["notes/z", 1], ["notes/x", null]]])
-    const merged = writer.doc().keys()
-    await committed(writer, [[["notes/b", 1]], [["notes/m", null]]])
-    const unasked = writer.doc().keys()
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    await committed(writer, [
+      [
+        ["notes/m", 1],
+        ["notes/c", 1],
+        ["notes/x", 1],
+      ],
+    ]);
+    const first = writer.doc().keys();
+    await committed(writer, [
+      [
+        ["notes/m", 2],
+        ["notes/c", 3],
+      ],
+    ]);
+    const valuesOnly = writer.doc().keys();
+    await committed(writer, [
+      [
+        ["notes/a", 1],
+        ["notes/n", 1],
+        ["notes/z", 1],
+        ["notes/x", null],
+      ],
+    ]);
+    const merged = writer.doc().keys();
+    await committed(writer, [[["notes/b", 1]], [["notes/m", null]]]);
+    const unasked = writer.doc().keys();
     expect([valuesOnly === first, first, merged, unasked]).toEqual([
       true,
       ["notes/c", "notes/m", "notes/x"].map(key),
       ["notes/a", "notes/c", "notes/m", "notes/n", "notes/z"].map(key),
       ["notes/a", "notes/b", "notes/c", "notes/n", "notes/z"].map(key),
-    ])
-    await writer.close()
-  })
+    ]);
+    await writer.close();
+  });
 
   test("the database cuts its journal back to WAL_KEPT_BYTES after a checkpoint", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const databases: Database[] = []
-    const kept: Databases = { open: (path) => { const database = fake.world.databases.open(path); databases.push(database); return database } }
-    const { writer } = await opened({ files: fake.files, clock: fake.clock, databases: kept }, "daemon 1")
-    expect(databases.at(-1)?.rows({ sql: "pragma journal_size_limit", parameters: [] })).toEqual([{ journal_size_limit: WAL_KEPT_BYTES }])
-    await writer.close()
-  })
+    const fake = fakeWorld(FAKE_START);
+    const databases: Database[] = [];
+    const kept: Databases = {
+      open: (path) => {
+        const database = fake.world.databases.open(path);
+        databases.push(database);
+        return database;
+      },
+    };
+    const { writer } = await opened(
+      { files: fake.files, clock: fake.clock, databases: kept },
+      "daemon 1",
+    );
+    expect(
+      databases
+        .at(-1)
+        ?.rows({ sql: "pragma journal_size_limit", parameters: [] }),
+    ).toEqual([{ journal_size_limit: WAL_KEPT_BYTES }]);
+    await writer.close();
+  });
 
   test("a landing that blocks the main thread is named in the diagnostics as the state landing, with its time", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const lines: string[] = []
-    const watch = diagnostics({ clock: fake.clock, gauges: fake.gauges, write: (line) => { lines.push(line) } })
-    let slowMs = 0
+    const fake = fakeWorld(FAKE_START);
+    const lines: string[] = [];
+    const watch = diagnostics({
+      clock: fake.clock,
+      gauges: fake.gauges,
+      write: (line) => {
+        lines.push(line);
+      },
+    });
+    let slowMs = 0;
     const slow: Databases = {
       open: (path) => {
-        const database = fake.world.databases.open(path)
-        return { ...database, atomically: (work) => { database.atomically(work); fake.clock.hold(slowMs) } }
+        const database = fake.world.databases.open(path);
+        return {
+          ...database,
+          atomically: (work) => {
+            database.atomically(work);
+            fake.clock.hold(slowMs);
+          },
+        };
       },
-    }
-    const { writer } = await opened({ files: fake.files, clock: fake.clock, databases: namedLandings(slow, watch.held) }, "daemon 1")
-    watch.watch(new AbortController().signal)
-    slowMs = 1_500
-    await writer.commit(() => put([["notes/a", 1]]))
-    fake.clock.advance(0)
-    expect(lines).toEqual(["the main thread was blocked for 1250 ms while the state landing (1500 ms) ran; garbage collection freed 0 MB meanwhile"])
-    await writer.close()
-  })
-})
+    };
+    const { writer } = await opened(
+      {
+        files: fake.files,
+        clock: fake.clock,
+        databases: namedLandings(slow, watch.held),
+      },
+      "daemon 1",
+    );
+    watch.watch(new AbortController().signal);
+    slowMs = 1_500;
+    await writer.commit(() => put([["notes/a", 1]]));
+    fake.clock.advance(0);
+    expect(lines).toEqual([
+      "the main thread was blocked for 1250 ms while the state landing (1500 ms) ran; garbage collection freed 0 MB meanwhile",
+    ]);
+    await writer.close();
+  });
+});
 
 describe("one writer per folder", () => {
   test("a second open while one writer holds the folder answers held, naming the holder; after close it opens", async () => {
-    const { place } = bench()
-    const { writer } = await opened(place, "daemon 41 since 09:00")
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 41 since 09:00");
 
-    expect(await openWriter(place, DIR, "daemon 42")).toEqual({ kind: "held", holder: "daemon 41 since 09:00" })
-    await writer.close()
+    expect(await openWriter(place, DIR, "daemon 42")).toEqual({
+      kind: "held",
+      holder: "daemon 41 since 09:00",
+    });
+    await writer.close();
 
-    const next = await openWriter(place, DIR, "daemon 42")
-    expect(next.kind).toBe("opened")
-    if (next.kind === "opened") await next.writer.close()
-  })
-})
+    const next = await openWriter(place, DIR, "daemon 42");
+    expect(next.kind).toBe("opened");
+    if (next.kind === "opened") await next.writer.close();
+  });
+});
 
 describe("a database the writer cannot read", () => {
   test("bytes that are no database are set aside under a name that says when, and the writer opens on an empty document", async () => {
-    const { place, fake } = bench()
-    await fake.files.writePrivate(DB, bytesOf("these bytes were never a database, and no page of them reads"))
+    const { place, fake } = bench();
+    await fake.files.writePrivate(
+      DB,
+      bytesOf("these bytes were never a database, and no page of them reads"),
+    );
 
-    const { writer, fellBack } = await opened(place, "daemon 1")
+    const { writer, fellBack } = await opened(place, "daemon 1");
 
-    expect(fellBack).toEqual({ lost: { kind: "unreadable", folder: `${DIR}/${STAMP}`, documents: ["state.db"] }, started: { kind: "empty" } })
-    expect([writer.doc().revision, writer.doc().keys()]).toEqual([0, []])
-    expect(new TextDecoder().decode(await fake.files.read(`${DIR}/${STAMP}/state.db`))).toStartWith("these bytes")
-    await writer.close()
-  })
+    expect(fellBack).toEqual({
+      lost: {
+        kind: "unreadable",
+        folder: `${DIR}/${STAMP}`,
+        documents: ["state.db"],
+      },
+      started: { kind: "empty" },
+    });
+    expect([writer.doc().revision, writer.doc().keys()]).toEqual([0, []]);
+    expect(
+      new TextDecoder().decode(
+        await fake.files.read(`${DIR}/${STAMP}/state.db`),
+      ),
+    ).toStartWith("these bytes");
+    await writer.close();
+  });
 
   test("a second database set aside in the same instant gets its own folder", async () => {
-    const { place, fake } = bench()
-    await fake.files.writePrivate(DB, bytesOf("first, and never a database at all, not one page of it"))
-    await (await opened(place, "daemon 1")).writer.close()
-    await fake.files.writePrivate(DB, bytesOf("second, and never a database at all, not one page of it"))
+    const { place, fake } = bench();
+    await fake.files.writePrivate(
+      DB,
+      bytesOf("first, and never a database at all, not one page of it"),
+    );
+    await (await opened(place, "daemon 1")).writer.close();
+    await fake.files.writePrivate(
+      DB,
+      bytesOf("second, and never a database at all, not one page of it"),
+    );
 
-    const again = await opened(place, "daemon 2")
+    const again = await opened(place, "daemon 2");
 
-    expect(again.fellBack?.lost).toEqual({ kind: "unreadable", folder: `${DIR}/${STAMP}-2`, documents: ["state.db"] })
-    await again.writer.close()
-  })
+    expect(again.fellBack?.lost).toEqual({
+      kind: "unreadable",
+      folder: `${DIR}/${STAMP}-2`,
+      documents: ["state.db"],
+    });
+    await again.writer.close();
+  });
 
   test("a part that is not JSON makes the database unreadable, not half read", async () => {
-    const { place, fake } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    await writer.commit(() => put([["notes/a", 1]]))
-    await writer.close()
-    const raw = fake.world.databases.open(DB)
-    raw.run({ sql: "update part set value = ? where key = ?", parameters: ["{ not json", "notes/a"] })
-    raw.close()
+    const { place, fake } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    await writer.commit(() => put([["notes/a", 1]]));
+    await writer.close();
+    const raw = fake.world.databases.open(DB);
+    raw.run({
+      sql: "update part set value = ? where key = ?",
+      parameters: ["{ not json", "notes/a"],
+    });
+    raw.close();
 
-    const again = await opened(place, "daemon 2")
-    expect([again.fellBack?.lost.kind, again.writer.doc().keys()]).toEqual(["unreadable", []])
-    await again.writer.close()
-  })
+    const again = await opened(place, "daemon 2");
+    expect([again.fellBack?.lost.kind, again.writer.doc().keys()]).toEqual([
+      "unreadable",
+      [],
+    ]);
+    await again.writer.close();
+  });
 
   test("a database that lost its document row is unreadable, not read as fresh", async () => {
-    const { place, fake } = bench()
-    const { writer } = await opened(place, "daemon 1")
-    await writer.commit(() => put([["notes/a", 1]]))
-    await writer.close()
-    const raw = fake.world.databases.open(DB)
-    raw.run({ sql: "delete from document", parameters: [] })
-    raw.close()
+    const { place, fake } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    await writer.commit(() => put([["notes/a", 1]]));
+    await writer.close();
+    const raw = fake.world.databases.open(DB);
+    raw.run({ sql: "delete from document", parameters: [] });
+    raw.close();
 
-    const again = await opened(place, "daemon 2")
-    expect([again.fellBack?.lost.kind, again.writer.doc().keys()]).toEqual(["unreadable", []])
-    await again.writer.close()
-  })
+    const again = await opened(place, "daemon 2");
+    expect([again.fellBack?.lost.kind, again.writer.doc().keys()]).toEqual([
+      "unreadable",
+      [],
+    ]);
+    await again.writer.close();
+  });
 
   test("when the database cannot be read and the copy kept before a newer build reads whole, that copy boots and its slot stays", async () => {
-    const { place, fake } = bench()
-    await writtenBy(place, A, [1, 2])
-    await writtenBy(place, B, [3, 4, 5, 6])
-    const slot = await fake.files.read(`${beforeSlotOf(DIR, A)}/state.db`)
-    await fake.files.writePrivate(DB, bytesOf("these bytes were never a database, and no page of them reads"))
+    const { place, fake } = bench();
+    await writtenBy(place, A, [1, 2]);
+    await writtenBy(place, B, [3, 4, 5, 6]);
+    const slot = await fake.files.read(`${beforeSlotOf(DIR, A)}/state.db`);
+    await fake.files.writePrivate(
+      DB,
+      bytesOf("these bytes were never a database, and no page of them reads"),
+    );
 
-    const answer = await asBuild(place, B)
-    const aside: FellBack = { lost: { kind: "unreadable", folder: `${DIR}/${STAMP}`, documents: ["state.db"] }, started: { kind: "before", build: A, slot: beforeSlotOf(DIR, A) } }
-    expect([answer.fellBack, answer.kept, partsOf(answer.writer.doc())]).toEqual([aside, null, { "notes/a": 2, "notes/by-1": 1, "notes/by-2": 2 }])
+    const answer = await asBuild(place, B);
+    const aside: FellBack = {
+      lost: {
+        kind: "unreadable",
+        folder: `${DIR}/${STAMP}`,
+        documents: ["state.db"],
+      },
+      started: { kind: "before", build: A, slot: beforeSlotOf(DIR, A) },
+    };
+    expect([
+      answer.fellBack,
+      answer.kept,
+      partsOf(answer.writer.doc()),
+    ]).toEqual([
+      aside,
+      null,
+      { "notes/a": 2, "notes/by-1": 1, "notes/by-2": 2 },
+    ]);
     expect(fellBackWords(aside)).toBe(
       `Set aside the state that could not be read (state.db) in ${DIR}/${STAMP}, and started on the copy written by build ${A}, kept in ${beforeSlotOf(DIR, A)}, instead; everything done after that copy was made is gone.`,
-    )
-    await answer.writer.commit(() => put([["notes/a", 7]]))
-    await answer.writer.close()
-    expect(await fake.files.read(`${beforeSlotOf(DIR, A)}/state.db`)).toEqual(slot)
-    const again = await asBuild(place, B)
-    expect([again.fellBack, partsOf(again.writer.doc())]).toEqual([null, { "notes/a": 7, "notes/by-1": 1, "notes/by-2": 2 }])
-    await again.writer.close()
-  })
+    );
+    await answer.writer.commit(() => put([["notes/a", 7]]));
+    await answer.writer.close();
+    expect(await fake.files.read(`${beforeSlotOf(DIR, A)}/state.db`)).toEqual(
+      slot,
+    );
+    const again = await asBuild(place, B);
+    expect([again.fellBack, partsOf(again.writer.doc())]).toEqual([
+      null,
+      { "notes/a": 7, "notes/by-1": 1, "notes/by-2": 2 },
+    ]);
+    await again.writer.close();
+  });
 
   test("when the database and the kept copy both fail to read, the writer opens empty and says it set the state aside", async () => {
-    const { place, fake } = bench()
-    await writtenBy(place, A, [1])
-    await writtenBy(place, B, [2])
-    await fake.files.writePrivate(`${beforeSlotOf(DIR, A)}/state.db`, bytesOf("the kept copy, broken, and no page of it reads as a database"))
-    await fake.files.writePrivate(DB, bytesOf("these bytes were never a database, and no page of them reads"))
+    const { place, fake } = bench();
+    await writtenBy(place, A, [1]);
+    await writtenBy(place, B, [2]);
+    await fake.files.writePrivate(
+      `${beforeSlotOf(DIR, A)}/state.db`,
+      bytesOf("the kept copy, broken, and no page of it reads as a database"),
+    );
+    await fake.files.writePrivate(
+      DB,
+      bytesOf("these bytes were never a database, and no page of them reads"),
+    );
 
-    const answer = await asBuild(place, B)
-    expect([answer.fellBack?.started, answer.writer.doc().revision, answer.writer.doc().keys()]).toEqual([{ kind: "empty" }, 0, []])
-    expect(fellBackWords(answer.fellBack!)).toBe(`Set aside the state that could not be read (state.db) in ${DIR}/${STAMP}, and started on an empty document instead, as no older copy could be read.`)
-    await answer.writer.close()
-  })
+    const answer = await asBuild(place, B);
+    expect([
+      answer.fellBack?.started,
+      answer.writer.doc().revision,
+      answer.writer.doc().keys(),
+    ]).toEqual([{ kind: "empty" }, 0, []]);
+    expect(fellBackWords(answer.fellBack!)).toBe(
+      `Set aside the state that could not be read (state.db) in ${DIR}/${STAMP}, and started on an empty document instead, as no older copy could be read.`,
+    );
+    await answer.writer.close();
+  });
 
-  const keptAs = async (place: Place, build: BuildId, value: number): Promise<void> => {
-    const answer = openedOf(await openBuildWriter(place, beforeSlotOf(DIR, build), `the keeper of ${build}`, build))
-    await answer.writer.commit(() => put([["notes/a", value]]))
-    await answer.writer.close()
-  }
+  const keptAs = async (
+    place: Place,
+    build: BuildId,
+    value: number,
+  ): Promise<void> => {
+    const answer = openedOf(
+      await openBuildWriter(
+        place,
+        beforeSlotOf(DIR, build),
+        `the keeper of ${build}`,
+        build,
+      ),
+    );
+    await answer.writer.commit(() => put([["notes/a", value]]));
+    await answer.writer.close();
+  };
 
   test("with the database missing, a kept copy is newer than the document before SQLite, so the copy boots and nothing is imported", async () => {
-    const { place, fake } = bench()
-    await keptAs(place, A, 1)
-    await oldDocument(fake.files, DIR, "state.json", 7, null, [["notes/old", 1]])
+    const { place, fake } = bench();
+    await keptAs(place, A, 1);
+    await oldDocument(fake.files, DIR, "state.json", 7, null, [
+      ["notes/old", 1],
+    ]);
 
-    const answer = await asBuild(place, B)
-    expect([answer.fellBack?.started, answer.imported, partsOf(answer.writer.doc())]).toEqual([{ kind: "before", build: A, slot: beforeSlotOf(DIR, A) }, null, { "notes/a": 1 }])
-    await answer.writer.close()
-  })
+    const answer = await asBuild(place, B);
+    expect([
+      answer.fellBack?.started,
+      answer.imported,
+      partsOf(answer.writer.doc()),
+    ]).toEqual([
+      { kind: "before", build: A, slot: beforeSlotOf(DIR, A) },
+      null,
+      { "notes/a": 1 },
+    ]);
+    await answer.writer.close();
+  });
 
   test("a database copied in from a kept copy is in its folder's listing before the writer answers, so a power cut keeps it", async () => {
-    const { place, fake } = bench()
-    await keptAs(place, A, 1)
-    const first = await asBuild(place, B)
-    await first.writer.close()
-    fake.files.cut()
+    const { place, fake } = bench();
+    await keptAs(place, A, 1);
+    const first = await asBuild(place, B);
+    await first.writer.close();
+    fake.files.cut();
 
-    const again = await asBuild(place, B)
-    expect([again.fellBack, partsOf(again.writer.doc())]).toEqual([null, { "notes/a": 1 }])
-    await again.writer.close()
-  })
+    const again = await asBuild(place, B);
+    expect([again.fellBack, partsOf(again.writer.doc())]).toEqual([
+      null,
+      { "notes/a": 1 },
+    ]);
+    await again.writer.close();
+  });
 
   test("with two kept copies whole, the copy of the newest build boots, though its name sorts last", async () => {
-    const { place, fake } = bench()
-    await keptAs(place, A, 1)
-    await keptAs(place, B, 2)
-    await fake.files.writePrivate(DB, bytesOf("these bytes were never a database, and no page of them reads"))
+    const { place, fake } = bench();
+    await keptAs(place, A, 1);
+    await keptAs(place, B, 2);
+    await fake.files.writePrivate(
+      DB,
+      bytesOf("these bytes were never a database, and no page of them reads"),
+    );
 
-    const answer = await asBuild(place, C)
-    expect([answer.fellBack?.started, partsOf(answer.writer.doc())]).toEqual([{ kind: "before", build: B, slot: beforeSlotOf(DIR, B) }, { "notes/a": 2 }])
-    await answer.writer.close()
-  })
+    const answer = await asBuild(place, C);
+    expect([answer.fellBack?.started, partsOf(answer.writer.doc())]).toEqual([
+      { kind: "before", build: B, slot: beforeSlotOf(DIR, B) },
+      { "notes/a": 2 },
+    ]);
+    await answer.writer.close();
+  });
 
   test("a kept copy written at a newer state version is refused as newer, and nothing is copied in", async () => {
-    const { place, fake } = bench()
-    await keptAs(place, A, 1)
-    const kept = fake.world.databases.open(`${beforeSlotOf(DIR, A)}/state.db`)
-    kept.run({ sql: "pragma user_version = 2", parameters: [] })
-    kept.close()
-    await fake.files.writePrivate(DB, bytesOf("these bytes were never a database, and no page of them reads"))
+    const { place, fake } = bench();
+    await keptAs(place, A, 1);
+    const kept = fake.world.databases.open(`${beforeSlotOf(DIR, A)}/state.db`);
+    kept.run({ sql: "pragma user_version = 2", parameters: [] });
+    kept.close();
+    await fake.files.writePrivate(
+      DB,
+      bytesOf("these bytes were never a database, and no page of them reads"),
+    );
 
-    expect(await openBuildWriter(place, DIR, "build C", C)).toEqual({ kind: "newer", version: 2 })
-    expect((await fake.files.kind(DB)).kind).toBe("missing")
-  })
+    expect(await openBuildWriter(place, DIR, "build C", C)).toEqual({
+      kind: "newer",
+      version: 2,
+    });
+    expect((await fake.files.kind(DB)).kind).toBe("missing");
+  });
 
   test("with the database missing and a whole kept copy beside it, the start is no first run: the copy boots and the start says so", async () => {
-    const { place } = bench()
-    await keptAs(place, A, 1)
+    const { place } = bench();
+    await keptAs(place, A, 1);
 
-    const answer = await asBuild(place, B)
-    const fell: FellBack = { lost: { kind: "missing", folder: DIR }, started: { kind: "before", build: A, slot: beforeSlotOf(DIR, A) } }
-    expect([answer.fellBack, partsOf(answer.writer.doc())]).toEqual([fell, { "notes/a": 1 }])
+    const answer = await asBuild(place, B);
+    const fell: FellBack = {
+      lost: { kind: "missing", folder: DIR },
+      started: { kind: "before", build: A, slot: beforeSlotOf(DIR, A) },
+    };
+    expect([answer.fellBack, partsOf(answer.writer.doc())]).toEqual([
+      fell,
+      { "notes/a": 1 },
+    ]);
     expect(fellBackWords(fell)).toBe(
       `Found no state document in ${DIR}, though it has held one before, and started on the copy written by build ${A}, kept in ${beforeSlotOf(DIR, A)}, instead; everything done after that copy was made is gone.`,
-    )
-    await answer.writer.close()
-  })
+    );
+    await answer.writer.close();
+  });
 
   test("a folder of state an earlier start set aside is no loss: with no database and no kept copy, the start opens empty as a first run", async () => {
-    const { place, fake } = bench()
-    await fake.files.writePrivate(`${DIR}/${STAMP}/state.db`, new Uint8Array())
+    const { place, fake } = bench();
+    await fake.files.writePrivate(`${DIR}/${STAMP}/state.db`, new Uint8Array());
 
-    const answer = await asBuild(place, B)
-    expect([answer.fellBack, answer.writer.doc().keys()]).toEqual([null, []])
-    await answer.writer.close()
-  })
+    const answer = await asBuild(place, B);
+    expect([answer.fellBack, answer.writer.doc().keys()]).toEqual([null, []]);
+    await answer.writer.close();
+  });
 
   test("a first start with nothing on disk sets nothing aside, keeps nothing and imports nothing", async () => {
-    const { place } = bench()
-    const answer = await asBuild(place, B)
-    expect([answer.fellBack, answer.kept, answer.imported]).toEqual([null, null, null])
-    await answer.writer.close()
-  })
-})
+    const { place } = bench();
+    const answer = await asBuild(place, B);
+    expect([answer.fellBack, answer.kept, answer.imported]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    await answer.writer.close();
+  });
+});
 
 describe("the state version", () => {
   test("a database written at a newer state version is refused with its version and left untouched", async () => {
-    const { place, fake } = bench()
-    await (await opened(place, "daemon 1")).writer.close()
-    const raw = fake.world.databases.open(DB)
-    raw.run({ sql: "pragma user_version = 2", parameters: [] })
-    raw.close()
-    const before = await fake.files.read(DB)
+    const { place, fake } = bench();
+    await (await opened(place, "daemon 1")).writer.close();
+    const raw = fake.world.databases.open(DB);
+    raw.run({ sql: "pragma user_version = 2", parameters: [] });
+    raw.close();
+    const before = await fake.files.read(DB);
 
-    expect(await openWriter(place, DIR, "an older daemon")).toEqual({ kind: "newer", version: 2 })
-    expect(await fake.files.read(DB)).toEqual(before)
-  })
-})
+    expect(await openWriter(place, DIR, "an older daemon")).toEqual({
+      kind: "newer",
+      version: 2,
+    });
+    expect(await fake.files.read(DB)).toEqual(before);
+  });
+});
 
 describe("the build that wrote the database", () => {
   test("every landing names the build that wrote it, and a writer that named no build writes none", async () => {
-    const { place } = bench()
-    await writtenBy(place, A, [1])
-    expect((await readState(place, DIR))?.build).toBe(A)
-    const { writer } = await opened(place, "a writer with no build")
-    await writer.commit(() => put([["notes/a", 2]]))
-    await writer.close()
-    expect((await readState(place, DIR))?.build).toBeNull()
-  })
+    const { place } = bench();
+    await writtenBy(place, A, [1]);
+    expect((await readState(place, DIR))?.build).toBe(A);
+    const { writer } = await opened(place, "a writer with no build");
+    await writer.commit(() => put([["notes/a", 2]]));
+    await writer.close();
+    expect((await readState(place, DIR))?.build).toBeNull();
+  });
 
   test("a newer build opening an older build's database keeps a copy of it as the before-slot, once", async () => {
-    const { place, fake } = bench()
-    await writtenBy(place, A, [1, 2])
+    const { place, fake } = bench();
+    await writtenBy(place, A, [1, 2]);
 
-    const first = await asBuild(place, B)
-    expect(first.kept).toEqual({ build: A, slot: beforeSlotOf(DIR, A) })
-    await first.writer.close()
-    const slot = await fake.files.read(`${beforeSlotOf(DIR, A)}/state.db`)
+    const first = await asBuild(place, B);
+    expect(first.kept).toEqual({ build: A, slot: beforeSlotOf(DIR, A) });
+    await first.writer.close();
+    const slot = await fake.files.read(`${beforeSlotOf(DIR, A)}/state.db`);
 
-    const again = await asBuild(place, B)
-    expect(again.kept).toBeNull()
-    await committed(again.writer, [3, 4, 5].map((value) => [["notes/a", value]]))
-    await again.writer.close()
-    expect((await asBuild(place, B)).kept).toBeNull()
-    expect(await fake.files.read(`${beforeSlotOf(DIR, A)}/state.db`)).toEqual(slot)
-    expect(await named(fake.files, beforeSlotOf(DIR, A))).toEqual(["state.db"])
+    const again = await asBuild(place, B);
+    expect(again.kept).toBeNull();
+    await committed(
+      again.writer,
+      [3, 4, 5].map((value) => [["notes/a", value]]),
+    );
+    await again.writer.close();
+    expect((await asBuild(place, B)).kept).toBeNull();
+    expect(await fake.files.read(`${beforeSlotOf(DIR, A)}/state.db`)).toEqual(
+      slot,
+    );
+    expect(await named(fake.files, beforeSlotOf(DIR, A))).toEqual(["state.db"]);
 
-    const back = await readState(place, beforeSlotOf(DIR, A))
-    expect([back?.build, back === null ? null : Object.fromEntries(back.values)]).toEqual([A, { "notes/a": 2, "notes/by-1": 1, "notes/by-2": 2 }])
-  })
+    const back = await readState(place, beforeSlotOf(DIR, A));
+    expect([
+      back?.build,
+      back === null ? null : Object.fromEntries(back.values),
+    ]).toEqual([A, { "notes/a": 2, "notes/by-1": 1, "notes/by-2": 2 }]);
+  });
 
   test("an older build, the same build, or a writer that named none keeps nothing", async () => {
-    const { place, fake } = bench()
-    await writtenBy(place, B, [1])
+    const { place, fake } = bench();
+    await writtenBy(place, B, [1]);
     const keptBy = async (answer: Promise<Open>): Promise<Open["kept"]> => {
-      const { writer, kept } = await answer
-      await writer.close()
-      return kept
-    }
-    expect(await keptBy(asBuild(place, A))).toBeNull()
-    expect(await keptBy(asBuild(place, B))).toBeNull()
-    expect(await keptBy(opened(place, "a writer with no build"))).toBeNull()
-    expect((await named(fake.files, DIR)).filter((name) => name.startsWith("before-"))).toEqual([])
-  })
+      const { writer, kept } = await answer;
+      await writer.close();
+      return kept;
+    };
+    expect(await keptBy(asBuild(place, A))).toBeNull();
+    expect(await keptBy(asBuild(place, B))).toBeNull();
+    expect(await keptBy(opened(place, "a writer with no build"))).toBeNull();
+    expect(
+      (await named(fake.files, DIR)).filter((name) =>
+        name.startsWith("before-"),
+      ),
+    ).toEqual([]);
+  });
 
   test("keeping a later build's database lets go of the slot an earlier one kept, so one slot stands", async () => {
-    const { place, fake } = bench()
-    await writtenBy(place, A, [1])
-    await writtenBy(place, B, [2])
-    expect((await named(fake.files, DIR)).filter((name) => name.startsWith("before-"))).toEqual([`before-${A}`])
-    const answer = await asBuild(place, C)
-    expect(answer.kept).toEqual({ build: B, slot: beforeSlotOf(DIR, B) })
-    await answer.writer.close()
-    expect((await named(fake.files, DIR)).filter((name) => name.startsWith("before-"))).toEqual([`before-${B}`])
-  })
-})
+    const { place, fake } = bench();
+    await writtenBy(place, A, [1]);
+    await writtenBy(place, B, [2]);
+    expect(
+      (await named(fake.files, DIR)).filter((name) =>
+        name.startsWith("before-"),
+      ),
+    ).toEqual([`before-${A}`]);
+    const answer = await asBuild(place, C);
+    expect(answer.kept).toEqual({ build: B, slot: beforeSlotOf(DIR, B) });
+    await answer.writer.close();
+    expect(
+      (await named(fake.files, DIR)).filter((name) =>
+        name.startsWith("before-"),
+      ),
+    ).toEqual([`before-${B}`]);
+  });
+});
 
-const tree = async (files: Files, path: string): Promise<Record<string, string>> => {
-  const found = await files.kind(path)
-  if (found.kind === "missing") return {}
-  if (found.kind === "file") return { [path]: new TextDecoder().decode(await files.read(path)) }
-  const nested = await Promise.all((await files.list(path)).map((child) => tree(files, child)))
-  return Object.assign({}, ...nested)
-}
+const tree = async (
+  files: Files,
+  path: string,
+): Promise<Record<string, string>> => {
+  const found = await files.kind(path);
+  if (found.kind === "missing") return {};
+  if (found.kind === "file")
+    return { [path]: new TextDecoder().decode(await files.read(path)) };
+  const nested = await Promise.all(
+    (await files.list(path)).map((child) => tree(files, child)),
+  );
+  return Object.assign({}, ...nested);
+};
 
 const oldFiles = async (files: Files): Promise<Record<string, string>> =>
-  Object.fromEntries(Object.entries(await tree(files, DIR)).filter(([path]) => path.includes("/parts/") || path.includes("/state.json")))
+  Object.fromEntries(
+    Object.entries(await tree(files, DIR)).filter(
+      ([path]) => path.includes("/parts/") || path.includes("/state.json"),
+    ),
+  );
 
 describe("the document before SQLite", () => {
   test("a first start beside an old state.json brings every part and its revision in, says so, and leaves the old files as they were", async () => {
-    const { place, fake } = bench()
-    await oldDocument(fake.files, DIR, "state.json", 41, A, [["gardens/home", { name: "Home" }], ["notes/a", [1, "two", null]]])
-    const before = await oldFiles(fake.files)
+    const { place, fake } = bench();
+    await oldDocument(fake.files, DIR, "state.json", 41, A, [
+      ["gardens/home", { name: "Home" }],
+      ["notes/a", [1, "two", null]],
+    ]);
+    const before = await oldFiles(fake.files);
 
-    const answer = await asBuild(place, B)
-    expect(answer.imported).toEqual({ kind: "imported", document: "state.json", revision: 41, parts: 2 })
-    expect(importedWords(answer.imported!, DIR)).toBe(`Brought state.json (revision 41, 2 parts) into ${DB}; the old files stay beside it, untouched, as the backup.`)
-    expect([answer.kept, answer.fellBack, answer.writer.doc().revision, partsOf(answer.writer.doc())]).toEqual([null, null, 41, { "gardens/home": { name: "Home" }, "notes/a": [1, "two", null] }])
-    expect((await answer.writer.commit(() => put([["notes/a", "after"]]))).revision).toBe(42)
-    await answer.writer.close()
-    expect(await oldFiles(fake.files)).toEqual(before)
-    expect((await readState(place, DIR))?.build).toBe(B)
+    const answer = await asBuild(place, B);
+    expect(answer.imported).toEqual({
+      kind: "imported",
+      document: "state.json",
+      revision: 41,
+      parts: 2,
+    });
+    expect(importedWords(answer.imported!, DIR)).toBe(
+      `Brought state.json (revision 41, 2 parts) into ${DB}; the old files stay beside it, untouched, as the backup.`,
+    );
+    expect([
+      answer.kept,
+      answer.fellBack,
+      answer.writer.doc().revision,
+      partsOf(answer.writer.doc()),
+    ]).toEqual([
+      null,
+      null,
+      41,
+      { "gardens/home": { name: "Home" }, "notes/a": [1, "two", null] },
+    ]);
+    expect(
+      (await answer.writer.commit(() => put([["notes/a", "after"]]))).revision,
+    ).toBe(42);
+    await answer.writer.close();
+    expect(await oldFiles(fake.files)).toEqual(before);
+    expect((await readState(place, DIR))?.build).toBe(B);
 
-    const again = await asBuild(place, B)
-    expect([again.imported, partsOf(again.writer.doc())]).toEqual([null, { "gardens/home": { name: "Home" }, "notes/a": "after" }])
-    await again.writer.close()
-  })
+    const again = await asBuild(place, B);
+    expect([again.imported, partsOf(again.writer.doc())]).toEqual([
+      null,
+      { "gardens/home": { name: "Home" }, "notes/a": "after" },
+    ]);
+    await again.writer.close();
+  });
 
   test("when state.json does not read, the newest older generation that does is brought in", async () => {
-    const { place, fake } = bench()
-    await oldDocument(fake.files, DIR, "state.json.1", 7, A, [["notes/a", 1]])
-    await fake.files.writePrivate(`${DIR}/state.json`, bytesOf("{ not json"))
+    const { place, fake } = bench();
+    await oldDocument(fake.files, DIR, "state.json.1", 7, A, [["notes/a", 1]]);
+    await fake.files.writePrivate(`${DIR}/state.json`, bytesOf("{ not json"));
 
-    const answer = await asBuild(place, B)
-    expect([answer.imported, partsOf(answer.writer.doc())]).toEqual([{ kind: "imported", document: "state.json.1", revision: 7, parts: 1 }, { "notes/a": 1 }])
-    await answer.writer.close()
-  })
+    const answer = await asBuild(place, B);
+    expect([answer.imported, partsOf(answer.writer.doc())]).toEqual([
+      { kind: "imported", document: "state.json.1", revision: 7, parts: 1 },
+      { "notes/a": 1 },
+    ]);
+    await answer.writer.close();
+  });
 
   test("an old document none of whose generations read brings nothing in, starts empty, says so, and is left where it is", async () => {
-    const { place, fake } = bench()
-    await fake.files.writePrivate(`${DIR}/state.json`, bytesOf("{ not json"))
-    await fake.files.writePrivate(`${DIR}/state.json.1`, bytesOf("[]"))
+    const { place, fake } = bench();
+    await fake.files.writePrivate(`${DIR}/state.json`, bytesOf("{ not json"));
+    await fake.files.writePrivate(`${DIR}/state.json.1`, bytesOf("[]"));
 
-    const answer = await asBuild(place, B)
-    expect([answer.imported, answer.writer.doc().keys()]).toEqual([{ kind: "unreadable", documents: ["state.json", "state.json.1"] }, []])
-    expect(importedWords(answer.imported!, DIR)).toBe(`Found state.json, state.json.1 in ${DIR} but could not read any of them, so nothing was brought into state.db; they stay where they are, and the state starts empty.`)
-    await answer.writer.close()
-    expect(new TextDecoder().decode(await fake.files.read(`${DIR}/state.json`))).toBe("{ not json")
-  })
+    const answer = await asBuild(place, B);
+    expect([answer.imported, answer.writer.doc().keys()]).toEqual([
+      { kind: "unreadable", documents: ["state.json", "state.json.1"] },
+      [],
+    ]);
+    expect(importedWords(answer.imported!, DIR)).toBe(
+      `Found state.json, state.json.1 in ${DIR} but could not read any of them, so nothing was brought into state.db; they stay where they are, and the state starts empty.`,
+    );
+    await answer.writer.close();
+    expect(
+      new TextDecoder().decode(await fake.files.read(`${DIR}/state.json`)),
+    ).toBe("{ not json");
+  });
 
   test("an import cut short before it was put in place is made again whole on the next start", async () => {
-    const { place, fake } = bench()
-    await oldDocument(fake.files, DIR, "state.json", 3, A, [["notes/a", 1], ["notes/b", 2]])
-    await fake.files.writePrivate(`${DIR}/state.db.importing`, bytesOf("half of an import, and no page of it reads as a database"))
+    const { place, fake } = bench();
+    await oldDocument(fake.files, DIR, "state.json", 3, A, [
+      ["notes/a", 1],
+      ["notes/b", 2],
+    ]);
+    await fake.files.writePrivate(
+      `${DIR}/state.db.importing`,
+      bytesOf("half of an import, and no page of it reads as a database"),
+    );
 
-    const answer = await asBuild(place, B)
-    expect([answer.imported?.kind, partsOf(answer.writer.doc())]).toEqual(["imported", { "notes/a": 1, "notes/b": 2 }])
-    await answer.writer.close()
-    expect((await named(fake.files, DIR)).filter((name) => name.startsWith("state.db"))).toEqual(["state.db"])
-  })
-})
+    const answer = await asBuild(place, B);
+    expect([answer.imported?.kind, partsOf(answer.writer.doc())]).toEqual([
+      "imported",
+      { "notes/a": 1, "notes/b": 2 },
+    ]);
+    await answer.writer.close();
+    expect(
+      (await named(fake.files, DIR)).filter((name) =>
+        name.startsWith("state.db"),
+      ),
+    ).toEqual(["state.db"]);
+  });
+});

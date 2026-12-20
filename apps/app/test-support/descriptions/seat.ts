@@ -1,6 +1,8 @@
-import type { CanvasSeat } from "../../src/descriptions/selection"
+import type { CanvasSeat } from "../../src/descriptions/selection";
 
-export const seatWith = (given: Pick<CanvasSeat, "layer" | "room" | "scale">): CanvasSeat => ({
+export const seatWith = (
+  given: Pick<CanvasSeat, "layer" | "room" | "scale">,
+): CanvasSeat => ({
   ...given,
   placed: null,
   at: () => ({ x: 0, y: 0 }),
@@ -19,4 +21,4 @@ export const seatWith = (given: Pick<CanvasSeat, "layer" | "room" | "scale">): C
   ask: () => () => {},
   land: () => {},
   stay: () => {},
-})
+});

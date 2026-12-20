@@ -11,6 +11,7 @@ Project: roles
 Tend already solved this for review. One Reviewer reviews an internal change and someone else's pull request with one tool, `review.post`. What differs is what was assigned (`review.assign`) and where the review goes (`then`, a tool of the assigner). The tools are generic and polymorphic; the seam is the assignment. Reading takes the same shape.
 
 **What**:
+
 - **`toolkits/reading`**, modelled on `toolkits/review`:
   - `reading.assign({ key, under, items, then })` gives items to read under a key. `under` is `"caller"` or `"garden"`: where the Reader starts. A key is scoped by that parent, so a new holder gets a reading of its own. Each item is `{ id, words, asks, about }`: the words to read, quoted as a stranger's; what is asked of them, including the shape of the answer; and `about`, which reading never reads and hands back to `then`, as `review` hands back `change`. The first assign starts one Reader, telling nobody. A later assign replaces what waits and mails the Reader once with how many more wait. An empty assign ends a Reader that stands under the caller. The answer is `{ reader, waiting, state }`, where state is `reading`, `starting`, `idle`, `failed` (why, and the items that Reader was told) or `unstarted` (why), so an assigner branches on a value and owes the person only what a failed Reader was told.
   - `reading.next` shows the Reader the next item of its key: its id, words and what it asks, and how many wait.

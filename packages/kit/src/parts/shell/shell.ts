@@ -1,11 +1,12 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { holdsAny, lines, part } from "../../part"
-import { SIGNED } from "./shell.signature"
+import { holdsAny, lines, part } from "../../part";
+import { SIGNED } from "./shell.signature";
 
 export const Shell = part({
   name: "Shell",
-  description: "The layout round a garden. Holds any part: a Sidebar goes to its side, a Bar to its top or its foot, a covering part over it, and the rest is its body, which scrolls. Beside a Sidebar the top Bar shows only where the Sidebar is folded away. With a page in view rather than a garden or a terminal there is no foot. An Outlet as the whole body is drawn edge to edge.",
+  description:
+    "The layout round a garden. Holds any part: a Sidebar goes to its side, a Bar to its top or its foot, a covering part over it, and the rest is its body, which scrolls. Beside a Sidebar the top Bar shows only where the Sidebar is folded away. With a page in view rather than a garden or a terminal there is no foot. An Outlet as the whole body is drawn edge to edge.",
   props: z.object({ children: holdsAny }),
   controls: {},
   signed: SIGNED,
@@ -19,4 +20,4 @@ export const Shell = part({
     ),
     narrow: true,
   },
-})
+});

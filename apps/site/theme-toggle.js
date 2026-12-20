@@ -1,44 +1,46 @@
 (() => {
-  "use strict"
+  "use strict";
 
-  const STORAGE_KEY = "tend-theme"
+  const STORAGE_KEY = "tend-theme";
 
   const storedTheme = () => {
     try {
-      const value = localStorage.getItem(STORAGE_KEY)
-      return value === "light" || value === "dark" ? value : null
+      const value = localStorage.getItem(STORAGE_KEY);
+      return value === "light" || value === "dark" ? value : null;
     } catch {
-      return null
+      return null;
     }
-  }
+  };
 
-  const systemTheme = () => (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+  const systemTheme = () =>
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
 
-  const currentTheme = () => storedTheme() ?? systemTheme()
+  const currentTheme = () => storedTheme() ?? systemTheme();
 
   const applyTheme = (theme) => {
-    document.documentElement.dataset.theme = theme
-  }
+    document.documentElement.dataset.theme = theme;
+  };
 
   const rememberTheme = (theme) => {
     try {
-      localStorage.setItem(STORAGE_KEY, theme)
-    } catch {
-    }
-  }
+      localStorage.setItem(STORAGE_KEY, theme);
+    } catch {}
+  };
 
-  applyTheme(currentTheme())
+  applyTheme(currentTheme());
 
   const SUN =
-    '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.4"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/></svg>'
+    '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.4"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/></svg>';
   const MOON =
-    '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 14.2A8.3 8.3 0 0 1 9.8 3.8a8.3 8.3 0 1 0 10.4 10.4Z"/></svg>'
+    '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 14.2A8.3 8.3 0 0 1 9.8 3.8a8.3 8.3 0 1 0 10.4 10.4Z"/></svg>';
 
   const mountToggle = () => {
-    const nav = document.querySelector(".site-nav")
-    if (nav === null || nav.querySelector(".theme-toggle") !== null) return
+    const nav = document.querySelector(".site-nav");
+    if (nav === null || nav.querySelector(".theme-toggle") !== null) return;
 
-    const style = document.createElement("style")
+    const style = document.createElement("style");
     style.textContent = [
       ".theme-toggle {",
       "  display: inline-flex;",
@@ -60,37 +62,37 @@
       "  outline-offset: 2px;",
       "}",
       ".theme-toggle svg { display: block; }",
-    ].join("\n")
-    document.head.append(style)
+    ].join("\n");
+    document.head.append(style);
 
-    const button = document.createElement("button")
-    button.type = "button"
-    button.className = "theme-toggle"
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "theme-toggle";
 
     const renderButton = () => {
-      const theme = currentTheme()
-      const next = theme === "dark" ? "light" : "dark"
-      button.innerHTML = theme === "dark" ? SUN : MOON
-      const label = document.createElement("span")
-      label.textContent = next === "dark" ? "Dark" : "Light"
-      button.append(label)
-      button.setAttribute("aria-label", `Switch to ${next} mode`)
-    }
+      const theme = currentTheme();
+      const next = theme === "dark" ? "light" : "dark";
+      button.innerHTML = theme === "dark" ? SUN : MOON;
+      const label = document.createElement("span");
+      label.textContent = next === "dark" ? "Dark" : "Light";
+      button.append(label);
+      button.setAttribute("aria-label", `Switch to ${next} mode`);
+    };
 
     button.addEventListener("click", () => {
-      const next = currentTheme() === "dark" ? "light" : "dark"
-      rememberTheme(next)
-      applyTheme(next)
-      renderButton()
-    })
+      const next = currentTheme() === "dark" ? "light" : "dark";
+      rememberTheme(next);
+      applyTheme(next);
+      renderButton();
+    });
 
-    renderButton()
-    nav.append(button)
-  }
+    renderButton();
+    nav.append(button);
+  };
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", mountToggle)
+    document.addEventListener("DOMContentLoaded", mountToggle);
   } else {
-    mountToggle()
+    mountToggle();
   }
-})()
+})();

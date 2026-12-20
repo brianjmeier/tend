@@ -1,16 +1,25 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { holdsOnly, lines, part, words } from "../../part"
-import { Hold } from "../hold/hold"
-import { Tie } from "../tie/tie"
-import { SIGNED } from "./piece.signature"
+import { holdsOnly, lines, part, words } from "../../part";
+import { Hold } from "../hold/hold";
+import { Tie } from "../tie/tie";
+import { SIGNED } from "./piece.signature";
 
-const count = z.number().int().min(0)
+const count = z.number().int().min(0);
 
 export const Piece = part({
   name: "Piece",
-  description: "One piece of work on a Board: its name, the Tendy who has it, a line on its state, its reference (empty when it has none) and how many of its checks pass (0 of 0 when it has none). Pressing the Tendy's name steps into that garden.",
-  props: z.object({ name: words, by: words, state: words, ref: z.string(), passed: count, checks: count, children: holdsOnly(Tie, Hold) }),
+  description:
+    "One piece of work on a Board: its name, the Tendy who has it, a line on its state, its reference (empty when it has none) and how many of its checks pass (0 of 0 when it has none). Pressing the Tendy's name steps into that garden.",
+  props: z.object({
+    name: words,
+    by: words,
+    state: words,
+    ref: z.string(),
+    passed: count,
+    checks: count,
+    children: holdsOnly(Tie, Hold),
+  }),
   controls: {},
   signed: SIGNED,
   sample: {
@@ -22,4 +31,4 @@ export const Piece = part({
     ),
     narrow: true,
   },
-})
+});

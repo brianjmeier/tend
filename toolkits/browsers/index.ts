@@ -1,11 +1,18 @@
-import { defineLeasePool, refusesNothing } from "tend"
+import { defineLeasePool, refusesNothing } from "tend";
 
-import { BROWSER_CLI, BROWSER_MEMORY, BROWSER_NEEDS, browserDriver, type BrowserNeeds } from "./chrome"
+import {
+  BROWSER_CLI,
+  BROWSER_MEMORY,
+  BROWSER_NEEDS,
+  browserDriver,
+  type BrowserNeeds,
+} from "./chrome";
 
 export default defineLeasePool({
   id: "browsers",
   name: "Browsers",
-  needs: "Carried by any role that drives a browser (Playwright, agent-browser, screenshots, demos); starts nothing until Automations is on in the garden.",
+  needs:
+    "Carried by any role that drives a browser (Playwright, agent-browser, screenshots, demos); starts nothing until Automations is on in the garden.",
   settings: [
     {
       shownOn: "agent",
@@ -19,7 +26,8 @@ export default defineLeasePool({
     {
       shownOn: "agent",
       id: BROWSER_MEMORY,
-      label: "Maximum memory (MB) per leased browser before Tend stops it to protect this machine",
+      label:
+        "Maximum memory (MB) per leased browser before Tend stops it to protect this machine",
       default: 2048,
       control: { kind: "count", least: 256, most: 65536 },
       refuses: refusesNothing,
@@ -33,4 +41,4 @@ export default defineLeasePool({
     "Asks Tend for a managed Chrome/Chromium browser on this machine (headless or headed). It answers at once with the lease as it stands, starts the browser in the background, and mails you its CDP URL and WebSocket endpoint when ready. Never launch Chrome, Chromium, or a new Playwright browser binary directly: always lease one here, connect via chromium.connectOverCDP(cdpUrl), and give it back with browsers.release when done. Idle browsers are automatically released after the idle limit, and any browser exceeding its memory cap is stopped automatically.",
   specOf: (input) => ({ needs: input.needs as BrowserNeeds }),
   driver: browserDriver,
-})
+});

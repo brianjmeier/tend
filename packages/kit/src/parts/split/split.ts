@@ -1,20 +1,24 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { holdsAny, lines, part } from "../../part"
-import { SIGNED } from "./split.signature"
+import { holdsAny, lines, part } from "../../part";
+import { SIGNED } from "./split.signature";
 
-export const SPLIT_RATIOS = ["equal", "wide-left", "wide-right"] as const
+export const SPLIT_RATIOS = ["equal", "wide-left", "wide-right"] as const;
 
-export type SplitRatio = (typeof SPLIT_RATIOS)[number]
+export type SplitRatio = (typeof SPLIT_RATIOS)[number];
 
 export const Split = part({
   name: "Split",
-  description: 'Places 2 or 3 children side by side ("equal", "wide-left" or "wide-right") on wide containers and stacks them cleanly when narrow.',
+  description:
+    'Places 2 or 3 children side by side ("equal", "wide-left" or "wide-right") on wide containers and stacks them cleanly when narrow.',
   props: z
     .object({ ratio: z.enum(SPLIT_RATIOS), children: holdsAny })
     .superRefine((props, context) => {
       if (props.children.length < 2 || props.children.length > 3) {
-        context.addIssue({ code: "custom", message: `Split holds 2 or 3 children, and this one holds ${props.children.length}` })
+        context.addIssue({
+          code: "custom",
+          message: `Split holds 2 or 3 children, and this one holds ${props.children.length}`,
+        });
       }
     }),
   controls: {},
@@ -27,4 +31,4 @@ export const Split = part({
     ),
     narrow: true,
   },
-})
+});

@@ -1,71 +1,124 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test";
 
-import { answered, failed, fakeClient } from "../../../../packages/client/src/fake"
-import { FileId, TendyId } from "../../../../packages/protocol/src/index"
-import { overlayHome } from "../../test-support/overlay"
-import { driven } from "../../../../tests/acceptance/steps"
-import { earPortsOf, shootingOf, type Shot } from "../composer/talk"
+import {
+  answered,
+  failed,
+  fakeClient,
+} from "../../../../packages/client/src/fake";
+import { FileId, TendyId } from "../../../../packages/protocol/src/index";
+import { overlayHome } from "../../test-support/overlay";
+import { driven } from "../../../../tests/acceptance/steps";
+import { earPortsOf, shootingOf, type Shot } from "../composer/talk";
 
-import { NOT_LISTENING, TEND_BUNDLE, type Glance, type HeardLine, type Sight } from "../../../../packages/protocol/src/overlay"
-import { manualClock, seqIds } from "../../../../packages/world/src/fake"
-import { stampOf } from "../../../../packages/world/src/index"
-import { companionOf, companionPortsOf, DEAF_TO_MIC, HEARD_AGAIN_MS, SENT, type CompanionPorts, type Sent, type Glanced } from "./companion"
-import { OVERLAY_LISTEN, EAR_READY_MS, QUIET_FOR_MS, THINK_FOR_MS, WAKE_HOLD_MS, type Watching } from "./watch"
+import {
+  NOT_LISTENING,
+  TEND_BUNDLE,
+  type Glance,
+  type HeardLine,
+  type Sight,
+} from "../../../../packages/protocol/src/overlay";
+import { manualClock, seqIds } from "../../../../packages/world/src/fake";
+import { stampOf } from "../../../../packages/world/src/index";
+import {
+  companionOf,
+  companionPortsOf,
+  DEAF_TO_MIC,
+  HEARD_AGAIN_MS,
+  SENT,
+  type CompanionPorts,
+  type Sent,
+  type Glanced,
+} from "./companion";
+import {
+  OVERLAY_LISTEN,
+  EAR_READY_MS,
+  QUIET_FOR_MS,
+  THINK_FOR_MS,
+  WAKE_HOLD_MS,
+  type Watching,
+} from "./watch";
 
-const START = 1_000_000
+const START = 1_000_000;
 
-const greys = (grey: number): string => btoa(String.fromCharCode(...Array.from({ length: 256 }, () => grey)))
+const greys = (grey: number): string =>
+  btoa(String.fromCharCode(...Array.from({ length: 256 }, () => grey)));
 
-const sightOf = (grey: number, title: string): Sight => ({ fingerprint: greys(grey), app: "Terminal", bundle: "com.apple.Terminal", title, text: `${title} output` })
+const sightOf = (grey: number, title: string): Sight => ({
+  fingerprint: greys(grey),
+  app: "Terminal",
+  bundle: "com.apple.Terminal",
+  title,
+  text: `${title} output`,
+});
 
-const glanceOf = (grey: number, title: string): Glance => ({ kind: "seen", ...sightOf(grey, title) })
+const glanceOf = (grey: number, title: string): Glance => ({
+  kind: "seen",
+  ...sightOf(grey, title),
+});
 
-const CHOSEN: Watching = { watch: false, listen: false, wakeWords: ["hey Tendy", "Tendy"], excluded: ["com.1password.1password"], watchFor: 60_000 }
+const CHOSEN: Watching = {
+  watch: false,
+  listen: false,
+  wakeWords: ["hey Tendy", "Tendy"],
+  excluded: ["com.1password.1password"],
+  watchFor: 60_000,
+};
 
 const turned = async (): Promise<void> => {
-  for (let at = 0; at < 10; at += 1) await Promise.resolve()
-}
+  for (let at = 0; at < 10; at += 1) await Promise.resolve();
+};
 
 const bench = (chosen: Watching) => {
-  const clock = manualClock(START)
-  const sent: string[] = []
-  const written: string[] = []
-  const excluded: (readonly string[])[] = []
-  let screen = glanceOf(100, "zsh")
-  let read = chosen
-  let n = 0
-  const waiting: ((lines: readonly HeardLine[]) => void)[] = []
+  const clock = manualClock(START);
+  const sent: string[] = [];
+  const written: string[] = [];
+  const excluded: (readonly string[])[] = [];
+  let screen = glanceOf(100, "zsh");
+  let read = chosen;
+  let n = 0;
+  const waiting: ((lines: readonly HeardLine[]) => void)[] = [];
   const ports: CompanionPorts = {
     read: async () => read,
     write: async (change) => {
-      written.push(JSON.stringify(change))
-      return null
+      written.push(JSON.stringify(change));
+      return null;
     },
     glance: async (exclude) => {
-      excluded.push(exclude)
-      return { kind: "seen", glance: screen }
+      excluded.push(exclude);
+      return { kind: "seen", glance: screen };
     },
     screen: async (glance) => {
-      sent.push(`screen ${glance.title}: ${glance.text}`)
-      return null
+      sent.push(`screen ${glance.title}: ${glance.text}`);
+      return null;
     },
     say: async (words) => {
-      sent.push(`person: ${words}`)
-      return SENT
+      sent.push(`person: ${words}`);
+      return SENT;
     },
     listen: async (on) => {
-      sent.push(on ? "listen" : "deafen")
-      return null
+      sent.push(on ? "listen" : "deafen");
+      return null;
     },
-    heard: () => new Promise((resolve) => waiting.push((lines) => resolve({ kind: "heard", lines, started: true, ready: true, level: 0 }))),
-  }
-  const companion = companionOf(ports, clock)
+    heard: () =>
+      new Promise((resolve) =>
+        waiting.push((lines) =>
+          resolve({
+            kind: "heard",
+            lines,
+            started: true,
+            ready: true,
+            level: 0,
+          }),
+        ),
+      ),
+  };
+  const companion = companionOf(ports, clock);
   const pass = async (ms: number): Promise<void> => {
     for (let at = 0; at < ms; at += 500) {
-      clock.advance(500)
-      await turned()
+      clock.advance(500);
+      await turned();
     }
-  }
+  };
   return {
     companion,
     clock,
@@ -74,178 +127,251 @@ const bench = (chosen: Watching) => {
     excluded,
     pass,
     shows: (to: Glance) => {
-      screen = to
+      screen = to;
     },
     choose: async (to: Watching) => {
-      read = to
-      await companion.reread()
-      await turned()
+      read = to;
+      await companion.reread();
+      await turned();
     },
     says: async (...said: readonly string[]) => {
-      const answer = waiting.shift()
-      answer?.(said.map((words) => ({ kind: "said", n: (n += 1), said: words, at: stampOf(clock.now()) })))
-      await turned()
+      const answer = waiting.shift();
+      answer?.(
+        said.map((words) => ({
+          kind: "said",
+          n: (n += 1),
+          said: words,
+          at: stampOf(clock.now()),
+        })),
+      );
+      await turned();
     },
-  }
-}
+  };
+};
 
 describe("the overlay's companion", () => {
   test("watching sends the screen's own message once a change settles, leaves Tend's own windows out, and stops at its time limit", async () => {
-    const run = bench(CHOSEN)
-    await run.choose({ ...CHOSEN, watch: true })
-    await run.pass(3_000)
-    run.shows(glanceOf(20, "bun test"))
-    await run.pass(4_000)
-    expect(run.sent).toEqual(["screen bun test: bun test output"])
-    expect(run.excluded[0]).toEqual(["com.1password.1password", TEND_BUNDLE])
-    expect(run.companion.shown().watching).toBe(true)
-    await run.pass(60_000)
-    expect([run.companion.shown(), run.written]).toEqual([{ watching: false, ear: "off", heard: null, said: { words: "Home's Tendy stopped watching: its time ran out." } }, ['{"watch":false}']])
-    const looked = run.excluded.length
-    await run.pass(10_000)
-    expect(run.excluded.length).toBe(looked)
-  })
+    const run = bench(CHOSEN);
+    await run.choose({ ...CHOSEN, watch: true });
+    await run.pass(3_000);
+    run.shows(glanceOf(20, "bun test"));
+    await run.pass(4_000);
+    expect(run.sent).toEqual(["screen bun test: bun test output"]);
+    expect(run.excluded[0]).toEqual(["com.1password.1password", TEND_BUNDLE]);
+    expect(run.companion.shown().watching).toBe(true);
+    await run.pass(60_000);
+    expect([run.companion.shown(), run.written]).toEqual([
+      {
+        watching: false,
+        ear: "off",
+        heard: null,
+        said: { words: "Home's Tendy stopped watching: its time ran out." },
+      },
+      ['{"watch":false}'],
+    ]);
+    const looked = run.excluded.length;
+    await run.pass(10_000);
+    expect(run.excluded.length).toBe(looked);
+  });
 
-  const watching = async (clock: ReturnType<typeof manualClock>, inputs: Partial<CompanionPorts>) => {
-    const companion = companionOf({
-      read: async () => ({ ...CHOSEN, watch: true, listen: true }),
-      write: async () => null,
-      listen: async () => null,
-      heard: () => new Promise<never>(() => {}),
-      say: async () => SENT,
-      glance: async () => ({ kind: "seen", glance: clock.now() === START ? glanceOf(100, "zsh") : glanceOf(20, "first") }),
-      screen: async () => "Permission needed",
-      ...inputs,
-    }, clock)
+  const watching = async (
+    clock: ReturnType<typeof manualClock>,
+    inputs: Partial<CompanionPorts>,
+  ) => {
+    const companion = companionOf(
+      {
+        read: async () => ({ ...CHOSEN, watch: true, listen: true }),
+        write: async () => null,
+        listen: async () => null,
+        heard: () => new Promise<never>(() => {}),
+        say: async () => SENT,
+        glance: async () => ({
+          kind: "seen",
+          glance:
+            clock.now() === START
+              ? glanceOf(100, "zsh")
+              : glanceOf(20, "first"),
+        }),
+        screen: async () => "Permission needed",
+        ...inputs,
+      },
+      clock,
+    );
     const advance = async (ms: number) => {
-      clock.advance(ms)
-      await Promise.resolve()
-    }
-    await companion.reread()
-    await advance(0)
-    return { companion, advance }
-  }
+      clock.advance(ms);
+      await Promise.resolve();
+    };
+    await companion.reread();
+    await advance(0);
+    return { companion, advance };
+  };
 
-  const audio = (lines: HeardLine[], level = 0) => ({ kind: "heard", lines, started: true, ready: true, level } as const)
-  const sentence = (n: number, said: string, at: number) => audio([{ kind: "said", n, said, at: stampOf(at) }])
+  const audio = (lines: HeardLine[], level = 0) =>
+    ({ kind: "heard", lines, started: true, ready: true, level }) as const;
+  const sentence = (n: number, said: string, at: number) =>
+    audio([{ kind: "said", n, said, at: stampOf(at) }]);
 
   test("a wake pause, thinking and a busy Home all hold a settled sight until Home is free", async () => {
-    const clock = manualClock(START)
-    const question = Promise.withResolvers<ReturnType<typeof audio>>()
+    const clock = manualClock(START);
+    const question = Promise.withResolvers<ReturnType<typeof audio>>();
     const { companion, advance } = await watching(clock, {
-      heard: (after) => after === 0 ? Promise.resolve(sentence(1, "Hey Tandy", START)) : after === 1 ? question.promise : new Promise<never>(() => {}),
-    })
-    await advance(1000)
-    await advance(2000)
-    expect(companion.shown().said).toBeNull()
-    question.resolve(sentence(2, "why?", clock.now()))
-    await advance(1000)
-    expect(companion.shown().heard?.committed).toBe("why?")
-    await advance(2000)
-    expect(companion.shown().said).toBeNull()
-    companion.holdScreen(true)
-    companion.replied()
-    await advance(2000)
-    expect(companion.shown().said).toBeNull()
-    companion.holdScreen(false)
-    await advance(2000)
-    expect(companion.shown().said?.words).toBe("Permission needed")
-  })
+      heard: (after) =>
+        after === 0
+          ? Promise.resolve(sentence(1, "Hey Tandy", START))
+          : after === 1
+            ? question.promise
+            : new Promise<never>(() => {}),
+    });
+    await advance(1000);
+    await advance(2000);
+    expect(companion.shown().said).toBeNull();
+    question.resolve(sentence(2, "why?", clock.now()));
+    await advance(1000);
+    expect(companion.shown().heard?.committed).toBe("why?");
+    await advance(2000);
+    expect(companion.shown().said).toBeNull();
+    companion.holdScreen(true);
+    companion.replied();
+    await advance(2000);
+    expect(companion.shown().said).toBeNull();
+    companion.holdScreen(false);
+    await advance(2000);
+    expect(companion.shown().said?.words).toBe("Permission needed");
+  });
 
   test("a refused sight retries without cooldown, clears on recovery and can report the same problem again", async () => {
-    const clock = manualClock(START)
+    const clock = manualClock(START);
     const { companion, advance } = await watching(clock, {
-      glance: async () => ({ kind: "seen", glance: clock.now() === START ? glanceOf(100, "zsh") : clock.now() < START + 5000 ? glanceOf(20, "first") : glanceOf(40, "next") }),
-      screen: async () => clock.now() === START + 4000 ? null : "Permission needed",
-    })
-    await advance(1000)
-    await advance(2000)
-    expect(companion.shown().said?.words).toBe("Permission needed")
-    await advance(1000)
-    expect(companion.shown().said).toBeNull()
-    await advance(1000)
-    await advance(2000)
-    expect(companion.shown().said).toBeNull()
-    await advance(20000)
-    expect(companion.shown().said?.words).toBe("Permission needed")
-  })
+      glance: async () => ({
+        kind: "seen",
+        glance:
+          clock.now() === START
+            ? glanceOf(100, "zsh")
+            : clock.now() < START + 5000
+              ? glanceOf(20, "first")
+              : glanceOf(40, "next"),
+      }),
+      screen: async () =>
+        clock.now() === START + 4000 ? null : "Permission needed",
+    });
+    await advance(1000);
+    await advance(2000);
+    expect(companion.shown().said?.words).toBe("Permission needed");
+    await advance(1000);
+    expect(companion.shown().said).toBeNull();
+    await advance(1000);
+    await advance(2000);
+    expect(companion.shown().said).toBeNull();
+    await advance(20000);
+    expect(companion.shown().said?.words).toBe("Permission needed");
+  });
 
   test("the same refusal does not replace a newer notice on retry", async () => {
-    const clock = manualClock(START)
-    const command = Promise.withResolvers<ReturnType<typeof audio>>()
-    const { companion, advance } = await watching(clock, { heard: (after) => after === 0 ? command.promise : new Promise<never>(() => {}) })
-    await advance(1000)
-    await advance(2000)
-    expect(companion.shown().said?.words).toBe("Permission needed")
-    command.resolve(sentence(1, "Hey Tendy, start watching", clock.now()))
-    await advance(1000)
-    expect(companion.shown().said?.words).toBe("Watching your screen.")
-  })
+    const clock = manualClock(START);
+    const command = Promise.withResolvers<ReturnType<typeof audio>>();
+    const { companion, advance } = await watching(clock, {
+      heard: (after) =>
+        after === 0 ? command.promise : new Promise<never>(() => {}),
+    });
+    await advance(1000);
+    await advance(2000);
+    expect(companion.shown().said?.words).toBe("Permission needed");
+    command.resolve(sentence(1, "Hey Tendy, start watching", clock.now()));
+    await advance(1000);
+    expect(companion.shown().said?.words).toBe("Watching your screen.");
+  });
 
   test("a late refusal from a stopped watch does not speak in a new watch", async () => {
-    const clock = manualClock(START)
-    const pending = Promise.withResolvers<string>()
-    const { companion, advance } = await watching(clock, { screen: () => pending.promise })
-    await advance(1000)
-    await advance(2000)
-    companion.stop()
-    await companion.reread()
-    pending.resolve("old refusal")
-    await pending.promise
-    expect(companion.shown().watching).toBe(true)
-    expect(companion.shown().said).toBeNull()
-  })
+    const clock = manualClock(START);
+    const pending = Promise.withResolvers<string>();
+    const { companion, advance } = await watching(clock, {
+      screen: () => pending.promise,
+    });
+    await advance(1000);
+    await advance(2000);
+    companion.stop();
+    await companion.reread();
+    pending.resolve("old refusal");
+    await pending.promise;
+    expect(companion.shown().watching).toBe(true);
+    expect(companion.shown().said).toBeNull();
+  });
 
   test("an excluded app that takes the front while Home is busy cancels a pending sight", async () => {
-    const clock = manualClock(START)
+    const clock = manualClock(START);
     const { companion, advance } = await watching(clock, {
-      glance: async () => ({ kind: "seen", glance: clock.now() === START ? glanceOf(100, "zsh") : clock.now() < START + 4000 ? glanceOf(20, "first") : { kind: "seen", ...sightOf(90, "private"), bundle: CHOSEN.excluded[0]! } }),
-    })
-    companion.holdScreen(true)
-    await advance(1000)
-    await advance(2000)
-    companion.holdScreen(false)
-    await advance(1000)
-    await advance(2000)
-    expect(companion.shown().said).toBeNull()
-  })
+      glance: async () => ({
+        kind: "seen",
+        glance:
+          clock.now() === START
+            ? glanceOf(100, "zsh")
+            : clock.now() < START + 4000
+              ? glanceOf(20, "first")
+              : {
+                  kind: "seen",
+                  ...sightOf(90, "private"),
+                  bundle: CHOSEN.excluded[0]!,
+                },
+      }),
+    });
+    companion.holdScreen(true);
+    await advance(1000);
+    await advance(2000);
+    companion.holdScreen(false);
+    await advance(1000);
+    await advance(2000);
+    expect(companion.shown().said).toBeNull();
+  });
 
   test("nothing is sent while watching is off", async () => {
-    const run = bench(CHOSEN)
-    await run.choose(CHOSEN)
-    run.shows(glanceOf(20, "bun test"))
-    await run.pass(10_000)
-    expect([run.sent, run.excluded]).toEqual([[], []])
-  })
+    const run = bench(CHOSEN);
+    await run.choose(CHOSEN);
+    run.shows(glanceOf(20, "bun test"));
+    await run.pass(10_000);
+    expect([run.sent, run.excluded]).toEqual([[], []]);
+  });
 
   test("heard words reach Home as the person's only after the wake word, and the commands act in code without Home", async () => {
-    const run = bench(CHOSEN)
-    await run.choose({ ...CHOSEN, listen: true })
-    await run.says("So the build failed.", "Hey Tendy, what's on my screen?")
-    await run.says("Tendy, start watching.")
-    expect(run.companion.shown().watching).toBe(true)
-    await run.says("Tendy, stop watching.")
-    await run.says("hey tendy stop listening")
-    expect(run.sent).toEqual(["listen", "person: what's on my screen?", "deafen"])
-    expect(run.written).toEqual(['{"watch":true}', '{"watch":false}', '{"listen":false}'])
-    expect(run.companion.shown()).toEqual({ watching: false, ear: "off", heard: null, said: { words: "Stopped listening." } })
-  })
+    const run = bench(CHOSEN);
+    await run.choose({ ...CHOSEN, listen: true });
+    await run.says("So the build failed.", "Hey Tendy, what's on my screen?");
+    await run.says("Tendy, start watching.");
+    expect(run.companion.shown().watching).toBe(true);
+    await run.says("Tendy, stop watching.");
+    await run.says("hey tendy stop listening");
+    expect(run.sent).toEqual([
+      "listen",
+      "person: what's on my screen?",
+      "deafen",
+    ]);
+    expect(run.written).toEqual([
+      '{"watch":true}',
+      '{"watch":false}',
+      '{"listen":false}',
+    ]);
+    expect(run.companion.shown()).toEqual({
+      watching: false,
+      ear: "off",
+      heard: null,
+      said: { words: "Stopped listening." },
+    });
+  });
 
   test("a wake word heard alone joins the next sentence heard in time, so the request still reaches Home once", async () => {
-    const run = bench(CHOSEN)
-    await run.choose({ ...CHOSEN, listen: true })
-    await run.says("Hey Tendy.")
-    run.clock.advance(3_000)
-    await run.says("What's on my screen?")
-    await run.says("Tendy.")
-    run.clock.advance(WAKE_HOLD_MS + 1)
-    await run.says("Never mind.")
-    expect(run.sent).toEqual(["listen", "person: What's on my screen?"])
-  })
+    const run = bench(CHOSEN);
+    await run.choose({ ...CHOSEN, listen: true });
+    await run.says("Hey Tendy.");
+    run.clock.advance(3_000);
+    await run.says("What's on my screen?");
+    await run.says("Tendy.");
+    run.clock.advance(WAKE_HOLD_MS + 1);
+    await run.says("Never mind.");
+    expect(run.sent).toEqual(["listen", "person: What's on my screen?"]);
+  });
 
   const earBench = (heard: CompanionPorts["heard"], outcome: Sent = SENT) => {
-    const clock = manualClock(START)
-    const sent: string[] = []
+    const clock = manualClock(START);
+    const sent: string[] = [];
     const companion = companionOf(
       {
         read: async () => ({ ...CHOSEN, listen: true }),
@@ -253,118 +379,218 @@ describe("the overlay's companion", () => {
         glance: async () => ({ kind: "refused", why: "unused" }),
         screen: async () => null,
         say: async (words) => {
-          sent.push(words)
-          return outcome
+          sent.push(words);
+          return outcome;
         },
         listen: async () => null,
         heard,
       },
       clock,
-    )
-    return { clock, sent, companion }
-  }
+    );
+    return { clock, sent, companion };
+  };
 
   test("only words after the wake word show while the person speaks, split into what is settled and what may still change; the sentence goes to Home and Tendy thinks until Home replies", async () => {
-    const waiting: ((answer: { readonly lines: readonly HeardLine[]; readonly started: boolean; readonly ready: boolean; readonly level: number }) => void)[] = []
-    const { companion, sent } = earBench(() => new Promise((resolve) => waiting.push((answer) => resolve({ kind: "heard", ...answer }))))
-    await companion.reread()
-    await turned()
-    expect(companion.shown().ear).toBe("arming")
-    waiting.shift()?.({ lines: [], started: true, ready: true, level: 0 })
-    await turned()
-    expect(companion.shown().ear).toBe("listening")
-    const at = stampOf(START + 1_000)
-    waiting.shift()?.({ lines: [{ kind: "hearing", n: 1, said: "So the", at }], started: true, ready: true, level: 0 })
-    await turned()
-    expect([companion.shown().ear, companion.shown().heard]).toEqual(["hearing", null])
-    waiting.shift()?.({ lines: [{ kind: "said", n: 2, said: "So the build failed.", at }], started: true, ready: true, level: 0 })
-    await turned()
-    expect([companion.shown().heard, sent]).toEqual([null, []])
-    waiting.shift()?.({ lines: [{ kind: "hearing", n: 3, said: "Hey Tendy, what is", at }], started: true, ready: true, level: 0 })
-    await turned()
-    expect(companion.shown().heard).toEqual({ committed: "", tentative: "what is", ended: false })
-    waiting.shift()?.({ lines: [{ kind: "hearing", n: 4, said: "Hey Tendy, what is on my", at }], started: true, ready: true, level: 0 })
-    await turned()
-    expect(companion.shown().heard).toEqual({ committed: "what is", tentative: "on my", ended: false })
-    waiting.shift()?.({ lines: [{ kind: "said", n: 5, said: "Hey Tendy, what is on my screen?", at }], started: true, ready: true, level: 0 })
-    await turned()
-    expect([companion.shown().ear, companion.shown().heard, sent]).toEqual(["thinking", { committed: "what is on my screen?", tentative: "", ended: true }, ["what is on my screen?"]])
-    companion.replied()
-    expect([companion.shown().ear, companion.shown().heard]).toEqual(["listening", null])
-  })
+    const waiting: ((answer: {
+      readonly lines: readonly HeardLine[];
+      readonly started: boolean;
+      readonly ready: boolean;
+      readonly level: number;
+    }) => void)[] = [];
+    const { companion, sent } = earBench(
+      () =>
+        new Promise((resolve) =>
+          waiting.push((answer) => resolve({ kind: "heard", ...answer })),
+        ),
+    );
+    await companion.reread();
+    await turned();
+    expect(companion.shown().ear).toBe("arming");
+    waiting.shift()?.({ lines: [], started: true, ready: true, level: 0 });
+    await turned();
+    expect(companion.shown().ear).toBe("listening");
+    const at = stampOf(START + 1_000);
+    waiting.shift()?.({
+      lines: [{ kind: "hearing", n: 1, said: "So the", at }],
+      started: true,
+      ready: true,
+      level: 0,
+    });
+    await turned();
+    expect([companion.shown().ear, companion.shown().heard]).toEqual([
+      "hearing",
+      null,
+    ]);
+    waiting.shift()?.({
+      lines: [{ kind: "said", n: 2, said: "So the build failed.", at }],
+      started: true,
+      ready: true,
+      level: 0,
+    });
+    await turned();
+    expect([companion.shown().heard, sent]).toEqual([null, []]);
+    waiting.shift()?.({
+      lines: [{ kind: "hearing", n: 3, said: "Hey Tendy, what is", at }],
+      started: true,
+      ready: true,
+      level: 0,
+    });
+    await turned();
+    expect(companion.shown().heard).toEqual({
+      committed: "",
+      tentative: "what is",
+      ended: false,
+    });
+    waiting.shift()?.({
+      lines: [{ kind: "hearing", n: 4, said: "Hey Tendy, what is on my", at }],
+      started: true,
+      ready: true,
+      level: 0,
+    });
+    await turned();
+    expect(companion.shown().heard).toEqual({
+      committed: "what is",
+      tentative: "on my",
+      ended: false,
+    });
+    waiting.shift()?.({
+      lines: [
+        { kind: "said", n: 5, said: "Hey Tendy, what is on my screen?", at },
+      ],
+      started: true,
+      ready: true,
+      level: 0,
+    });
+    await turned();
+    expect([companion.shown().ear, companion.shown().heard, sent]).toEqual([
+      "thinking",
+      { committed: "what is on my screen?", tentative: "", ended: true },
+      ["what is on my screen?"],
+    ]);
+    companion.replied();
+    expect([companion.shown().ear, companion.shown().heard]).toEqual([
+      "listening",
+      null,
+    ]);
+  });
 
   test("words that went to Home without a screenshot still leave Tendy thinking on the person's line and say why there is no screenshot", async () => {
-    const waiting: ((answer: { readonly lines: readonly HeardLine[]; readonly started: boolean; readonly ready: boolean; readonly level: number }) => void)[] = []
-    const { companion } = earBench(() => new Promise((resolve) => waiting.push((answer) => resolve({ kind: "heard", ...answer }))), { kind: "sent", unshot: "Sent without a screenshot: The Mac needs Screen Recording." })
-    await companion.reread()
-    await turned()
-    waiting.shift()?.({ lines: [{ kind: "said", n: 1, said: "Hey Tendy, say hi.", at: stampOf(START + 1_000) }], started: true, ready: true, level: 0 })
-    await turned()
-    expect([companion.shown().ear, companion.shown().heard, companion.shown().said]).toEqual(["thinking", { committed: "say hi.", tentative: "", ended: true }, { words: "Sent without a screenshot: The Mac needs Screen Recording." }])
-  })
+    const waiting: ((answer: {
+      readonly lines: readonly HeardLine[];
+      readonly started: boolean;
+      readonly ready: boolean;
+      readonly level: number;
+    }) => void)[] = [];
+    const { companion } = earBench(
+      () =>
+        new Promise((resolve) =>
+          waiting.push((answer) => resolve({ kind: "heard", ...answer })),
+        ),
+      {
+        kind: "sent",
+        unshot: "Sent without a screenshot: The Mac needs Screen Recording.",
+      },
+    );
+    await companion.reread();
+    await turned();
+    waiting.shift()?.({
+      lines: [
+        {
+          kind: "said",
+          n: 1,
+          said: "Hey Tendy, say hi.",
+          at: stampOf(START + 1_000),
+        },
+      ],
+      started: true,
+      ready: true,
+      level: 0,
+    });
+    await turned();
+    expect([
+      companion.shown().ear,
+      companion.shown().heard,
+      companion.shown().said,
+    ]).toEqual([
+      "thinking",
+      { committed: "say hi.", tentative: "", ended: true },
+      { words: "Sent without a screenshot: The Mac needs Screen Recording." },
+    ]);
+  });
 
   test("a microphone that sends nothing once started turns the ear deaf and says why, never while the helper is still starting; thinking gives up after a while; the level is smoothed in a store outside the shown state", async () => {
-    const clock = manualClock(START)
-    const starting = Promise.withResolvers<Awaited<ReturnType<CompanionPorts["heard"]>>>()
-    const ready = Promise.withResolvers<ReturnType<typeof audio>>()
-    const words = Promise.withResolvers<ReturnType<typeof audio>>()
+    const clock = manualClock(START);
+    const starting =
+      Promise.withResolvers<Awaited<ReturnType<CompanionPorts["heard"]>>>();
+    const ready = Promise.withResolvers<ReturnType<typeof audio>>();
+    const words = Promise.withResolvers<ReturnType<typeof audio>>();
     const { companion, advance } = await watching(clock, {
       read: async () => ({ ...CHOSEN, listen: true }),
       heard: (after, seen) => {
-        if (!seen?.started) return starting.promise
-        if (!seen.ready) return ready.promise
-        return after === 0 ? words.promise : new Promise<never>(() => {})
+        if (!seen?.started) return starting.promise;
+        if (!seen.ready) return ready.promise;
+        return after === 0 ? words.promise : new Promise<never>(() => {});
       },
-    })
-    clock.advance(EAR_READY_MS * 10)
-    expect(companion.shown().ear).toBe("arming")
-    starting.resolve({ ...audio([]), ready: false })
-    await starting.promise
-    clock.advance(EAR_READY_MS)
-    expect([companion.shown().ear, companion.shown().said]).toEqual(["deaf", { words: DEAF_TO_MIC }])
-    const level = Promise.withResolvers<number>()
-    const unsubscribe = companion.level.subscribe(() => level.resolve(companion.level.read()))
-    ready.resolve(audio([], 1))
-    expect(await level.promise).toBeCloseTo(0.3)
-    unsubscribe()
-    expect(companion.shown().said).toBeNull()
-    expect(companion.shown().ear).toBe("listening")
-    clock.advance(QUIET_FOR_MS)
-    words.resolve(sentence(1, "Hey Tendy, hi", clock.now()))
-    await advance(0)
-    expect(companion.shown().ear).toBe("thinking")
-    clock.advance(THINK_FOR_MS)
-    expect(companion.shown().ear).toBe("listening")
-  })
+    });
+    clock.advance(EAR_READY_MS * 10);
+    expect(companion.shown().ear).toBe("arming");
+    starting.resolve({ ...audio([]), ready: false });
+    await starting.promise;
+    clock.advance(EAR_READY_MS);
+    expect([companion.shown().ear, companion.shown().said]).toEqual([
+      "deaf",
+      { words: DEAF_TO_MIC },
+    ]);
+    const level = Promise.withResolvers<number>();
+    const unsubscribe = companion.level.subscribe(() =>
+      level.resolve(companion.level.read()),
+    );
+    ready.resolve(audio([], 1));
+    expect(await level.promise).toBeCloseTo(0.3);
+    unsubscribe();
+    expect(companion.shown().said).toBeNull();
+    expect(companion.shown().ear).toBe("listening");
+    clock.advance(QUIET_FOR_MS);
+    words.resolve(sentence(1, "Hey Tendy, hi", clock.now()));
+    await advance(0);
+    expect(companion.shown().ear).toBe("thinking");
+    clock.advance(THINK_FOR_MS);
+    expect(companion.shown().ear).toBe("listening");
+  });
 
   test("a screen waits for both the person's words and Home's answer", async () => {
-    const clock = manualClock(START)
-    const delivery = Promise.withResolvers<Sent>()
+    const clock = manualClock(START);
+    const delivery = Promise.withResolvers<Sent>();
     const { companion, advance } = await watching(clock, {
-      heard: (after) => after === 0 ? Promise.resolve(sentence(1, "Hey Tendy, why is this red?", START)) : new Promise<never>(() => {}),
+      heard: (after) =>
+        after === 0
+          ? Promise.resolve(sentence(1, "Hey Tendy, why is this red?", START))
+          : new Promise<never>(() => {}),
       say: () => delivery.promise,
-    })
-    await advance(1000)
-    await advance(2000)
-    expect(companion.shown().heard?.committed).toBe("why is this red?")
-    expect(companion.shown().said).toBeNull()
-    delivery.resolve(SENT)
-    await delivery.promise
-    await advance(2000)
-    expect(companion.shown().ear).toBe("thinking")
-    expect(companion.shown().said).toBeNull()
-    companion.replied()
-    await advance(2000)
-    expect(companion.shown().said?.words).toBe("Permission needed")
-  })
+    });
+    await advance(1000);
+    await advance(2000);
+    expect(companion.shown().heard?.committed).toBe("why is this red?");
+    expect(companion.shown().said).toBeNull();
+    delivery.resolve(SENT);
+    await delivery.promise;
+    await advance(2000);
+    expect(companion.shown().ear).toBe("thinking");
+    expect(companion.shown().said).toBeNull();
+    companion.replied();
+    await advance(2000);
+    expect(companion.shown().said?.words).toBe("Permission needed");
+  });
 
   test("a daemon that drops the long poll is asked again after a pause; a deaf helper ends listening with its reason", async () => {
-    const clock = manualClock(START)
-    const asked: string[] = []
-    let answers: (() => Promise<Awaited<ReturnType<CompanionPorts["heard"]>>>)[] = [
+    const clock = manualClock(START);
+    const asked: string[] = [];
+    let answers: (() => Promise<
+      Awaited<ReturnType<CompanionPorts["heard"]>>
+    >)[] = [
       async () => ({ kind: "lost", why: "Tend's daemon is not answering" }),
       async () => ({ kind: "deaf", why: "Tend needs the Microphone." }),
-    ]
+    ];
     const companion = companionOf(
       {
         read: async () => ({ ...CHOSEN, listen: true }),
@@ -374,254 +600,476 @@ describe("the overlay's companion", () => {
         say: async () => SENT,
         listen: async () => null,
         heard: (after) => {
-          asked.push(`heard after ${after}`)
-          const next = answers[0]
-          answers = answers.slice(1)
-          return next === undefined ? new Promise(() => {}) : next()
+          asked.push(`heard after ${after}`);
+          const next = answers[0];
+          answers = answers.slice(1);
+          return next === undefined ? new Promise(() => {}) : next();
         },
       },
       clock,
-    )
-    await companion.reread()
-    await turned()
-    expect(asked).toEqual(["heard after 0"])
-    clock.advance(HEARD_AGAIN_MS)
-    await turned()
-    expect([asked, companion.shown()]).toEqual([["heard after 0", "heard after 0"], { watching: false, ear: "deaf", heard: null, said: { words: "Tend needs the Microphone." } }])
-  })
+    );
+    await companion.reread();
+    await turned();
+    expect(asked).toEqual(["heard after 0"]);
+    clock.advance(HEARD_AGAIN_MS);
+    await turned();
+    expect([asked, companion.shown()]).toEqual([
+      ["heard after 0", "heard after 0"],
+      {
+        watching: false,
+        ear: "deaf",
+        heard: null,
+        said: { words: "Tend needs the Microphone." },
+      },
+    ]);
+  });
 
   test("a refused glance stops watching and says why", async () => {
-    const clock = manualClock(START)
-    const written: string[] = []
+    const clock = manualClock(START);
+    const written: string[] = [];
     const companion = companionOf(
       {
         read: async () => ({ ...CHOSEN, watch: true }),
         write: async (change) => {
-          written.push(JSON.stringify(change))
-          return null
+          written.push(JSON.stringify(change));
+          return null;
         },
-        glance: async () => ({ kind: "refused", why: "The Mac needs Screen Recording." }),
+        glance: async () => ({
+          kind: "refused",
+          why: "The Mac needs Screen Recording.",
+        }),
         screen: async () => null,
         say: async () => SENT,
         listen: async () => null,
         heard: () => new Promise(() => {}),
       },
       clock,
-    )
-    await companion.reread()
-    clock.advance(0)
-    await turned()
-    expect([companion.shown(), written]).toEqual([{ watching: false, ear: "off", heard: null, said: { words: "The Mac needs Screen Recording." } }, ['{"watch":false}']])
-  })
+    );
+    await companion.reread();
+    clock.advance(0);
+    await turned();
+    expect([companion.shown(), written]).toEqual([
+      {
+        watching: false,
+        ear: "off",
+        heard: null,
+        said: { words: "The Mac needs Screen Recording." },
+      },
+      ['{"watch":false}'],
+    ]);
+  });
 
-  test.each(["microphone", "daemon"] as const)("after the %s restarts, each sentence reaches Home exactly once", async (restart) => {
-    const home = await overlayHome(OVERLAY_LISTEN)
-    const { clock, client: { call } } = home
-    let listener = home
-    const ear = earPortsOf((name, input) => listener.client.call(name, input))
-    const companion = companionOf(companionPortsOf(call, seqIds(), () => home.id, ear, shootingOf(call)), clock)
-    const words = async () => (await home.rows()).flatMap((row) => row.kind === "person" ? [row.words] : [])
-    try {
-      home.listen()
-      await companion.reread()
-      const mic = await home.microphone()
-      home.program.play([])
-      await mic.speak("Hey Tendy, one")
-      expect(await driven(clock, words, (said) => said.length > 0)).toEqual(["one"])
-      mic.end()
-      expect(await driven(clock, async () => companion.shown().ear, (ear) => ear === "deaf")).toBe("deaf")
-      if (restart === "daemon") listener = await overlayHome(OVERLAY_LISTEN)
-      listener.listen()
-      clock.advance(HEARD_AGAIN_MS)
-      const restarted = await listener.microphone()
-      home.program.play([])
-      await restarted.speak("Hey Tendy, fix it")
-      expect(await driven(clock, words, (said) => said.length >= 2)).toEqual(["one", "fix it"])
-      expect(companion.shown().heard?.committed).toBe("fix it")
-      home.program.play([])
-      home.program.play([])
-      await restarted.speak("Hey Tendy, two", "Hey Tendy, three")
-      expect(await driven(clock, words, (said) => said.length >= 4)).toEqual(["one", "fix it", "two", "three"])
-      expect(companion.shown().heard?.committed).toBe("three")
-      clock.advance(HEARD_AGAIN_MS)
-      expect(await words()).toEqual(["one", "fix it", "two", "three"])
-    } finally {
-      companion.stop()
-      if (listener !== home) await listener.stop()
-      await home.stop()
-    }
-  })
+  test.each(["microphone", "daemon"] as const)(
+    "after the %s restarts, each sentence reaches Home exactly once",
+    async (restart) => {
+      const home = await overlayHome(OVERLAY_LISTEN);
+      const {
+        clock,
+        client: { call },
+      } = home;
+      let listener = home;
+      const ear = earPortsOf((name, input) =>
+        listener.client.call(name, input),
+      );
+      const companion = companionOf(
+        companionPortsOf(call, seqIds(), () => home.id, ear, shootingOf(call)),
+        clock,
+      );
+      const words = async () =>
+        (await home.rows()).flatMap((row) =>
+          row.kind === "person" ? [row.words] : [],
+        );
+      try {
+        home.listen();
+        await companion.reread();
+        const mic = await home.microphone();
+        home.program.play([]);
+        await mic.speak("Hey Tendy, one");
+        expect(await driven(clock, words, (said) => said.length > 0)).toEqual([
+          "one",
+        ]);
+        mic.end();
+        expect(
+          await driven(
+            clock,
+            async () => companion.shown().ear,
+            (ear) => ear === "deaf",
+          ),
+        ).toBe("deaf");
+        if (restart === "daemon") listener = await overlayHome(OVERLAY_LISTEN);
+        listener.listen();
+        clock.advance(HEARD_AGAIN_MS);
+        const restarted = await listener.microphone();
+        home.program.play([]);
+        await restarted.speak("Hey Tendy, fix it");
+        expect(await driven(clock, words, (said) => said.length >= 2)).toEqual([
+          "one",
+          "fix it",
+        ]);
+        expect(companion.shown().heard?.committed).toBe("fix it");
+        home.program.play([]);
+        home.program.play([]);
+        await restarted.speak("Hey Tendy, two", "Hey Tendy, three");
+        expect(await driven(clock, words, (said) => said.length >= 4)).toEqual([
+          "one",
+          "fix it",
+          "two",
+          "three",
+        ]);
+        expect(companion.shown().heard?.committed).toBe("three");
+        clock.advance(HEARD_AGAIN_MS);
+        expect(await words()).toEqual(["one", "fix it", "two", "three"]);
+      } finally {
+        companion.stop();
+        if (listener !== home) await listener.stop();
+        await home.stop();
+      }
+    },
+  );
 
-  const scripted = (answers: (() => Promise<Awaited<ReturnType<CompanionPorts["heard"]>>>)[], glances: Glanced[]) => {
-    const clock = manualClock(START)
-    const sent: string[] = []
-    const written: string[] = []
-    let left = answers
-    let looks = glances
+  const scripted = (
+    answers: (() => Promise<Awaited<ReturnType<CompanionPorts["heard"]>>>)[],
+    glances: Glanced[],
+  ) => {
+    const clock = manualClock(START);
+    const sent: string[] = [];
+    const written: string[] = [];
+    let left = answers;
+    let looks = glances;
     const companion = companionOf(
       {
-        read: async () => ({ ...CHOSEN, listen: answers.length > 0, watch: glances.length > 0 }),
+        read: async () => ({
+          ...CHOSEN,
+          listen: answers.length > 0,
+          watch: glances.length > 0,
+        }),
         write: async (change) => {
-          written.push(JSON.stringify(change))
-          return null
+          written.push(JSON.stringify(change));
+          return null;
         },
         glance: async () => {
-          const next = looks[0] ?? { kind: "seen", glance: glanceOf(100, "zsh") }
-          looks = looks.slice(1)
-          return next
+          const next = looks[0] ?? {
+            kind: "seen",
+            glance: glanceOf(100, "zsh"),
+          };
+          looks = looks.slice(1);
+          return next;
         },
         screen: async () => null,
         say: async (words) => {
-          sent.push(`person: ${words}`)
-          return SENT
+          sent.push(`person: ${words}`);
+          return SENT;
         },
         listen: async (on) => {
-          sent.push(on ? "listen" : "deafen")
-          return null
+          sent.push(on ? "listen" : "deafen");
+          return null;
         },
         heard: () => {
-          const next = left[0]
-          left = left.slice(1)
-          return next === undefined ? new Promise(() => {}) : next()
+          const next = left[0];
+          left = left.slice(1);
+          return next === undefined ? new Promise(() => {}) : next();
         },
       },
       clock,
-    )
-    return { clock, sent, written, companion }
-  }
+    );
+    return { clock, sent, written, companion };
+  };
 
   test("sentences kept from before the companion started listening, the talk press's among them, are not sent again", async () => {
-    const run = scripted([async () => ({ kind: "heard", lines: [{ kind: "said", n: 1, said: "hey Tendy, delete the stale branch", at: stampOf(START - 60_000) }, { kind: "said", n: 2, said: "hey Tendy, what is this?", at: stampOf(START) }], started: true, ready: true, level: 0 })], [])
-    await run.companion.reread()
-    await turned()
-    expect(run.sent).toEqual(["listen", "person: what is this?"])
-  })
+    const run = scripted(
+      [
+        async () => ({
+          kind: "heard",
+          lines: [
+            {
+              kind: "said",
+              n: 1,
+              said: "hey Tendy, delete the stale branch",
+              at: stampOf(START - 60_000),
+            },
+            {
+              kind: "said",
+              n: 2,
+              said: "hey Tendy, what is this?",
+              at: stampOf(START),
+            },
+          ],
+          started: true,
+          ready: true,
+          level: 0,
+        }),
+      ],
+      [],
+    );
+    await run.companion.reread();
+    await turned();
+    expect(run.sent).toEqual(["listen", "person: what is this?"]);
+  });
 
   test("an ear the daemon no longer holds, as after a restart, is asked for again while listening is on, and nothing is written", async () => {
-    const run = scripted([async () => ({ kind: "deaf", why: NOT_LISTENING }), async () => ({ kind: "heard", lines: [{ kind: "said", n: 1, said: "hey Tendy, fix it", at: stampOf(START + HEARD_AGAIN_MS) }], started: true, ready: true, level: 0 })], [])
-    await run.companion.reread()
-    await turned()
-    run.clock.advance(HEARD_AGAIN_MS)
-    await turned()
-    expect([run.sent, run.written, run.companion.shown().ear]).toEqual([["listen", "listen", "person: fix it"], [], "thinking"])
-  })
+    const run = scripted(
+      [
+        async () => ({ kind: "deaf", why: NOT_LISTENING }),
+        async () => ({
+          kind: "heard",
+          lines: [
+            {
+              kind: "said",
+              n: 1,
+              said: "hey Tendy, fix it",
+              at: stampOf(START + HEARD_AGAIN_MS),
+            },
+          ],
+          started: true,
+          ready: true,
+          level: 0,
+        }),
+      ],
+      [],
+    );
+    await run.companion.reread();
+    await turned();
+    run.clock.advance(HEARD_AGAIN_MS);
+    await turned();
+    expect([run.sent, run.written, run.companion.shown().ear]).toEqual([
+      ["listen", "listen", "person: fix it"],
+      [],
+      "thinking",
+    ]);
+  });
 
   test("quiet ends tentative speech without a final, even when the last level drops straight to silence", async () => {
-    const clock = manualClock(START)
+    const clock = manualClock(START);
     const { companion } = await watching(clock, {
       heard: async (after, seen) => {
-        if (after === 0) return audio([{ kind: "hearing", n: 1, at: stampOf(START), said: "Hey Tendy, maybe" }], 1)
-        if (seen?.level) return audio([])
-        return new Promise<never>(() => {})
+        if (after === 0)
+          return audio(
+            [
+              {
+                kind: "hearing",
+                n: 1,
+                at: stampOf(START),
+                said: "Hey Tendy, maybe",
+              },
+            ],
+            1,
+          );
+        if (seen?.level) return audio([]);
+        return new Promise<never>(() => {});
       },
-    })
-    expect(companion.shown().heard?.tentative).toBe("maybe")
-    clock.advance(QUIET_FOR_MS)
-    expect([companion.shown().ear, companion.shown().heard]).toEqual(["listening", null])
-  })
+    });
+    expect(companion.shown().heard?.tentative).toBe("maybe");
+    clock.advance(QUIET_FOR_MS);
+    expect([companion.shown().ear, companion.shown().heard]).toEqual([
+      "listening",
+      null,
+    ]);
+  });
 
   test("a repeated microphone failure leaves the newer screen notice visible", async () => {
-    const clock = manualClock(START)
+    const clock = manualClock(START);
     const { companion, advance } = await watching(clock, {
       heard: async () => ({ kind: "deaf", why: "Microphone denied" }),
-    })
-    expect(companion.shown().said?.words).toBe("Microphone denied")
-    await advance(1000)
-    await advance(2000)
-    expect(companion.shown().said?.words).toBe("Permission needed")
-    await advance(HEARD_AGAIN_MS - 3000)
-    expect(companion.shown().said?.words).toBe("Permission needed")
-  })
+    });
+    expect(companion.shown().said?.words).toBe("Microphone denied");
+    await advance(1000);
+    await advance(2000);
+    expect(companion.shown().said?.words).toBe("Permission needed");
+    await advance(HEARD_AGAIN_MS - 3000);
+    expect(companion.shown().said?.words).toBe("Permission needed");
+  });
 
   test("a failed helper stays visibly deaf and retries without a settings change; recovery clears its notice", async () => {
-    const clock = manualClock(START)
+    const clock = manualClock(START);
     const { companion, advance } = await watching(clock, {
       read: async () => ({ ...CHOSEN, listen: true }),
       heard: async (_, seen) => {
-        if (clock.now() < START + 2 * HEARD_AGAIN_MS) return { kind: "deaf", why: "Microphone denied" }
-        return seen?.ready ? new Promise<never>(() => {}) : audio([])
+        if (clock.now() < START + 2 * HEARD_AGAIN_MS)
+          return { kind: "deaf", why: "Microphone denied" };
+        return seen?.ready ? new Promise<never>(() => {}) : audio([]);
       },
-    })
-    expect(companion.shown().said?.words).toBe("Microphone denied")
-    await advance(HEARD_AGAIN_MS)
-    expect([companion.shown().ear, companion.shown().said?.words]).toEqual(["deaf", "Microphone denied"])
-    await advance(HEARD_AGAIN_MS)
-    expect([companion.shown().ear, companion.shown().said]).toEqual(["listening", null])
-  })
+    });
+    expect(companion.shown().said?.words).toBe("Microphone denied");
+    await advance(HEARD_AGAIN_MS);
+    expect([companion.shown().ear, companion.shown().said?.words]).toEqual([
+      "deaf",
+      "Microphone denied",
+    ]);
+    await advance(HEARD_AGAIN_MS);
+    expect([companion.shown().ear, companion.shown().said]).toEqual([
+      "listening",
+      null,
+    ]);
+  });
 
   test("a glance lost while the daemon restarts is tried again and watching stays on", async () => {
-    const run = scripted([], [{ kind: "lost" }])
-    await run.companion.reread()
-    run.clock.advance(0)
-    await turned()
-    run.clock.advance(HEARD_AGAIN_MS)
-    await turned()
-    expect([run.written, run.companion.shown().watching]).toEqual([[], true])
-  })
+    const run = scripted([], [{ kind: "lost" }]);
+    await run.companion.reread();
+    run.clock.advance(0);
+    await turned();
+    run.clock.advance(HEARD_AGAIN_MS);
+    await turned();
+    expect([run.written, run.companion.shown().watching]).toEqual([[], true]);
+  });
 
   test("the wake word's window is judged by when each sentence was said, not when it is read", async () => {
-    const run = scripted([async () => ({ kind: "heard", lines: [{ kind: "said", n: 1, said: "Hey Tendy.", at: stampOf(START + 1_000) }, { kind: "said", n: 2, said: "and this", at: stampOf(START + 1_000 + WAKE_HOLD_MS + 1) }], started: true, ready: true, level: 0 })], [])
-    await run.companion.reread()
-    await turned()
-    expect(run.sent).toEqual(["listen"])
-  })
+    const run = scripted(
+      [
+        async () => ({
+          kind: "heard",
+          lines: [
+            {
+              kind: "said",
+              n: 1,
+              said: "Hey Tendy.",
+              at: stampOf(START + 1_000),
+            },
+            {
+              kind: "said",
+              n: 2,
+              said: "and this",
+              at: stampOf(START + 1_000 + WAKE_HOLD_MS + 1),
+            },
+          ],
+          started: true,
+          ready: true,
+          level: 0,
+        }),
+      ],
+      [],
+    );
+    await run.companion.reread();
+    await turned();
+    expect(run.sent).toEqual(["listen"]);
+  });
 
   test("a companion stopped and started again, as StrictMode does, still watches", async () => {
-    const run = bench({ ...CHOSEN, watch: true })
-    await run.companion.reread()
-    run.companion.stop()
-    await run.companion.reread()
-    await run.pass(500)
-    expect([run.companion.shown().watching, run.excluded.length > 0]).toEqual([true, true])
-  })
+    const run = bench({ ...CHOSEN, watch: true });
+    await run.companion.reread();
+    run.companion.stop();
+    await run.companion.reread();
+    await run.pass(500);
+    expect([run.companion.shown().watching, run.excluded.length > 0]).toEqual([
+      true,
+      true,
+    ]);
+  });
 
   test("a message is said once: watching or listening changing later leaves it the same message", async () => {
-    const run = bench(CHOSEN)
-    await run.choose({ ...CHOSEN, listen: true })
-    await run.says("Tendy, stop watching.")
-    const said = run.companion.shown().said
-    await run.choose({ ...CHOSEN, watch: true })
-    expect([run.companion.shown().watching, run.companion.shown().said]).toEqual([true, said])
-    expect(run.companion.shown().said).toBe(said)
-  })
-})
+    const run = bench(CHOSEN);
+    await run.choose({ ...CHOSEN, listen: true });
+    await run.says("Tendy, stop watching.");
+    const said = run.companion.shown().said;
+    await run.choose({ ...CHOSEN, watch: true });
+    expect([
+      run.companion.shown().watching,
+      run.companion.shown().said,
+    ]).toEqual([true, said]);
+    expect(run.companion.shown().said).toBe(said);
+  });
+});
 
 describe("what the overlay sends to Home", () => {
-  const HOME = TendyId.spelled("t-home")
-  const SHOT = { id: FileId.spelled("f-screen.jpg"), name: "screen.jpg", mimeType: "image/jpeg", sizeBytes: 8 }
-  const NO_EAR = { listen: async () => null, heard: async () => ({ kind: "deaf", why: "off" }) as const, wake: async () => ({ listen: false, wakeWords: [] }) }
+  const HOME = TendyId.spelled("t-home");
+  const SHOT = {
+    id: FileId.spelled("f-screen.jpg"),
+    name: "screen.jpg",
+    mimeType: "image/jpeg",
+    sizeBytes: 8,
+  };
+  const NO_EAR = {
+    listen: async () => null,
+    heard: async () => ({ kind: "deaf", why: "off" }) as const,
+    wake: async () => ({ listen: false, wakeWords: [] }),
+  };
 
   const sending = (shot: Shot, say: "takes" | "refuses") => {
-    const shotFor: TendyId[] = []
-    const send = () => say === "refuses" ? failed(503, "unreachable", "Home is away.") : answered({ kind: "done", done: { said: HOME } })
-    const { calls: asked, call } = fakeClient({ reachable: true, stream: [], live: [], script: { "tendies.say": send, "overlay.screen": send } })
-    let minted = 0
-    const ports = companionPortsOf(call, { mint: () => `m-${(minted += 1)}` }, () => HOME, NO_EAR, async (tendy) => {
-      shotFor.push(tendy)
-      return shot
-    })
-    return { asked, shotFor, ports }
-  }
+    const shotFor: TendyId[] = [];
+    const send = () =>
+      say === "refuses"
+        ? failed(503, "unreachable", "Home is away.")
+        : answered({ kind: "done", done: { said: HOME } });
+    const { calls: asked, call } = fakeClient({
+      reachable: true,
+      stream: [],
+      live: [],
+      script: { "tendies.say": send, "overlay.screen": send },
+    });
+    let minted = 0;
+    const ports = companionPortsOf(
+      call,
+      { mint: () => `m-${(minted += 1)}` },
+      () => HOME,
+      NO_EAR,
+      async (tendy) => {
+        shotFor.push(tendy);
+        return shot;
+      },
+    );
+    return { asked, shotFor, ports };
+  };
 
   test("the person's spoken words go to Home verbatim with a screenshot kept as Home's file", async () => {
-    const run = sending({ kind: "kept", file: SHOT }, "takes")
-    expect(await run.ports.say("what is this error?")).toEqual(SENT)
-    expect([run.shotFor, run.asked]).toEqual([[HOME], [{ name: "tendies.say", input: { tendy: HOME, words: "what is this error?", id: "m-1", goes: "now", files: [SHOT.id], pointed: [] } }]])
-  })
+    const run = sending({ kind: "kept", file: SHOT }, "takes");
+    expect(await run.ports.say("what is this error?")).toEqual(SENT);
+    expect([run.shotFor, run.asked]).toEqual([
+      [HOME],
+      [
+        {
+          name: "tendies.say",
+          input: {
+            tendy: HOME,
+            words: "what is this error?",
+            id: "m-1",
+            goes: "now",
+            files: [SHOT.id],
+            pointed: [],
+          },
+        },
+      ],
+    ]);
+  });
 
   test("a screenshot that could not be taken leaves the words to go alone and says so; a refused send says its own reason", async () => {
-    const unshot = sending({ kind: "refused", why: "The Mac needs Screen Recording." }, "takes")
-    const away = sending({ kind: "refused", why: "The Mac needs Screen Recording." }, "refuses")
-    expect([await unshot.ports.say("what is this?"), unshot.asked, await away.ports.say("what is this?")]).toEqual([
-      { kind: "sent", unshot: "Sent without a screenshot: The Mac needs Screen Recording." },
+    const unshot = sending(
+      { kind: "refused", why: "The Mac needs Screen Recording." },
+      "takes",
+    );
+    const away = sending(
+      { kind: "refused", why: "The Mac needs Screen Recording." },
+      "refuses",
+    );
+    expect([
+      await unshot.ports.say("what is this?"),
+      unshot.asked,
+      await away.ports.say("what is this?"),
+    ]).toEqual([
+      {
+        kind: "sent",
+        unshot: "Sent without a screenshot: The Mac needs Screen Recording.",
+      },
       [{ name: "tendies.say", input: expect.objectContaining({ files: [] }) }],
       { kind: "refused", why: "Home is away." },
-    ])
-  })
+    ]);
+  });
 
   test("the watch loop's own message carries text only and never takes a screenshot", async () => {
-    const run = sending({ kind: "kept", file: SHOT }, "takes")
-    expect(await run.ports.screen(sightOf(40, "bun test"))).toBeNull()
-    expect([run.shotFor, run.asked]).toEqual([[], [{ name: "overlay.screen", input: { app: "Terminal", title: "bun test", text: "bun test output", id: "m-1", files: [] } }]])
-  })
-})
+    const run = sending({ kind: "kept", file: SHOT }, "takes");
+    expect(await run.ports.screen(sightOf(40, "bun test"))).toBeNull();
+    expect([run.shotFor, run.asked]).toEqual([
+      [],
+      [
+        {
+          name: "overlay.screen",
+          input: {
+            app: "Terminal",
+            title: "bun test",
+            text: "bun test output",
+            id: "m-1",
+            files: [],
+          },
+        },
+      ],
+    ]);
+  });
+});

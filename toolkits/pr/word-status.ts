@@ -1,51 +1,102 @@
-import { decodeWith, nullable, struct, text, whole, words, type Chip, type Tend } from "tend"
+import {
+  decodeWith,
+  nullable,
+  struct,
+  text,
+  whole,
+  words,
+  type Chip,
+  type Tend,
+} from "tend";
 
-import type { PrRef } from "./reads"
-import { keyOf, type Tending } from "./record"
-import { markStand } from "./stand"
-import { WAIT_TONES } from "./wait-tones"
+import type { PrRef } from "./reads";
+import { keyOf, type Tending } from "./record";
+import { markStand } from "./stand";
+import { WAIT_TONES } from "./wait-tones";
 
-type Status = { readonly ref: PrRef; readonly chip: Chip | null; readonly at: number }
+type Status = {
+  readonly ref: PrRef;
+  readonly chip: Chip | null;
+  readonly at: number;
+};
 
 const status = struct<Status>({
   ref: struct<PrRef>({ owner: text, repo: text, number: whole }),
   chip: nullable(struct<Chip>({ words: text, tone: words(WAIT_TONES) })),
   at: whole,
-})
+});
 
-const prefix = (garden: string): string => `word:${garden}:`
+const prefix = (garden: string): string => `word:${garden}:`;
 
-const key = (garden: string, ref: PrRef): string => prefix(garden) + keyOf(ref)
+const key = (garden: string, ref: PrRef): string => prefix(garden) + keyOf(ref);
 
-export const terminal = (state: "merged" | "closed"): Chip => ({ words: state, tone: state === "merged" ? "ok" : "plain" })
+export const terminal = (state: "merged" | "closed"): Chip => ({
+  words: state,
+  tone: state === "merged" ? "ok" : "plain",
+});
 
 // A stand belongs to the active pipeline. A reference can outlive both the stand and its tender.
-export const rememberWord = async (tend: Tend, ref: PrRef, tending: Tending | null, chip: Chip | null): Promise<void> => {
-  const gardens = new Set([tend.caller.garden, tending?.garden, tending?.tendy])
-  const value: Status = { ref: { owner: ref.owner, repo: ref.repo, number: ref.number }, chip, at: tend.world.clock.now() }
+export const rememberWord = async (
+  tend: Tend,
+  ref: PrRef,
+  tending: Tending | null,
+  chip: Chip | null,
+): Promise<void> => {
+  const gardens = new Set([
+    tend.caller.garden,
+    tending?.garden,
+    tending?.tendy,
+  ]);
+  const value: Status = {
+    ref: { owner: ref.owner, repo: ref.repo, number: ref.number },
+    chip,
+    at: tend.world.clock.now(),
+  };
   for (const garden of gardens) {
     if (garden) {
-      const name = key(garden, ref)
-      const was = await read(tend, name)
-      if (chip === null || was?.chip?.words !== chip.words || was.chip.tone !== chip.tone) await tend.store.put(name, value)
+      const name = key(garden, ref);
+      const was = await read(tend, name);
+      if (
+        chip === null ||
+        was?.chip?.words !== chip.words ||
+        was.chip.tone !== chip.tone
+      )
+        await tend.store.put(name, value);
     }
   }
-}
+};
 
-export const finishWord = async (tend: Tend, ref: PrRef, tending: Tending | null, state: "merged" | "closed"): Promise<void> => {
-  await markStand(tend, ref, null)
-  await rememberWord(tend, ref, tending, terminal(state))
-}
+export const finishWord = async (
+  tend: Tend,
+  ref: PrRef,
+  tending: Tending | null,
+  state: "merged" | "closed",
+): Promise<void> => {
+  await markStand(tend, ref, null);
+  await rememberWord(tend, ref, tending, terminal(state));
+};
 
 const read = async (tend: Tend, name: string): Promise<Status | null> => {
-  const decoded = decodeWith(status, await tend.store.get(name))
-  return decoded.kind === "decoded" ? decoded.value : null
-}
+  const decoded = decodeWith(status, await tend.store.get(name));
+  return decoded.kind === "decoded" ? decoded.value : null;
+};
 
-export const rememberedWord = (tend: Tend, ref: PrRef): Promise<Status | null> => read(tend, key(tend.caller.garden, ref))
+export const rememberedWord = (
+  tend: Tend,
+  ref: PrRef,
+): Promise<Status | null> => read(tend, key(tend.caller.garden, ref));
 
-export const rememberedRefs = async (tend: Tend, number: number): Promise<readonly PrRef[]> => {
-  const keys = (await tend.store.keys()).filter((name) => name.startsWith(prefix(tend.caller.garden)) && name.endsWith("#" + number))
-  const records = await Promise.all(keys.map((name) => read(tend, name)))
-  return records.flatMap((one) => one === null || one.chip === null ? [] : [one.ref])
-}
+export const rememberedRefs = async (
+  tend: Tend,
+  number: number,
+): Promise<readonly PrRef[]> => {
+  const keys = (await tend.store.keys()).filter(
+    (name) =>
+      name.startsWith(prefix(tend.caller.garden)) &&
+      name.endsWith("#" + number),
+  );
+  const records = await Promise.all(keys.map((name) => read(tend, name)));
+  return records.flatMap((one) =>
+    one === null || one.chip === null ? [] : [one.ref],
+  );
+};

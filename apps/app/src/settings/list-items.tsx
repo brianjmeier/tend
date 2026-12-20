@@ -1,89 +1,141 @@
-import { Fragment, useState, type ReactNode } from "react"
+import { Fragment, useState, type ReactNode } from "react";
 
-import { isRecord, valueAt, type From, type ItemField, type Json, type ListControl, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
-import { cx } from "../kit/icons"
-import { FOCUS_RING, Press } from "../kit/primitives"
-import type { Notice } from "../kit/refusal"
-import type { RowAt } from "./row-at"
-import type { DeclaredState } from "./use-declared"
-import { isHere, shownItems } from "./edits"
-import { textOf } from "./machine-picks"
-import { Opener, useFocusBack } from "./focus-back"
-import { ItemEntry, NO_EXTRA, NOTHING_FIXED, type ItemOffers } from "./item-entry"
-import { CardDivider } from "./group"
-import { Note } from "./note"
-import { RecordLine, RecordOpen, Records } from "../kit/records"
-import type { Mark } from "../kit/source-mark"
-import { GlyphPress } from "../kit/glyph-press"
+import {
+  isRecord,
+  valueAt,
+  type From,
+  type ItemField,
+  type Json,
+  type ListControl,
+  type ListedSetting,
+  type ListItem,
+} from "../../../../packages/protocol/src/index";
+import { cx } from "../kit/icons";
+import { FOCUS_RING, Press } from "../kit/primitives";
+import type { Notice } from "../kit/refusal";
+import type { RowAt } from "./row-at";
+import type { DeclaredState } from "./use-declared";
+import { isHere, shownItems } from "./edits";
+import { textOf } from "./machine-picks";
+import { Opener, useFocusBack } from "./focus-back";
+import {
+  ItemEntry,
+  NO_EXTRA,
+  NOTHING_FIXED,
+  type ItemOffers,
+} from "./item-entry";
+import { CardDivider } from "./group";
+import { Note } from "./note";
+import { RecordLine, RecordOpen, Records } from "../kit/records";
+import type { Mark } from "../kit/source-mark";
+import { GlyphPress } from "../kit/glyph-press";
 
 export const titleOf = (item: Json, field: string): string => {
-  const titled = isRecord(item) ? item[field] : undefined
-  return typeof titled === "string" && titled.trim() !== "" ? titled : JSON.stringify(item)
-}
+  const titled = isRecord(item) ? item[field] : undefined;
+  return typeof titled === "string" && titled.trim() !== ""
+    ? titled
+    : JSON.stringify(item);
+};
 
-const DAY = { day: "numeric", month: "short", year: "numeric" } as const
+const DAY = { day: "numeric", month: "short", year: "numeric" } as const;
 
-const TIME = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const
+const TIME = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
 
-const momentWords = (value: Json | undefined, timeZone: string): readonly string[] => {
-  const at = typeof value === "string" ? Date.parse(value) : Number.NaN
-  return Number.isNaN(at) ? [] : [`${new Intl.DateTimeFormat("en-GB", { ...DAY, timeZone }).format(at)}, ${new Intl.DateTimeFormat("en-GB", { ...TIME, timeZone }).format(at)}`]
-}
+const momentWords = (
+  value: Json | undefined,
+  timeZone: string,
+): readonly string[] => {
+  const at = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(at)
+    ? []
+    : [
+        `${new Intl.DateTimeFormat("en-GB", { ...DAY, timeZone }).format(at)}, ${new Intl.DateTimeFormat("en-GB", { ...TIME, timeZone }).format(at)}`,
+      ];
+};
 
-const shownWords = (item: Json, shows: readonly (readonly string[])[], fields: readonly ItemField[], timeZone: string): readonly string[] =>
+const shownWords = (
+  item: Json,
+  shows: readonly (readonly string[])[],
+  fields: readonly ItemField[],
+  timeZone: string,
+): readonly string[] =>
   shows.flatMap((path) => {
-    const field = fields.find((one) => one.path.join(".") === path.join("."))
-    const control = field?.control
-    const value = valueAt(item, path)
-    if (control?.kind === "moment") return momentWords(value, timeZone)
-    if (field?.control.kind === "text") return typeof value === "string" && value !== "" ? [`${field.label} ${value}`] : []
-    const option = control?.kind === "select" ? control.options.find((one) => one.value === value) : undefined
-    return option === undefined ? [] : [option.words]
-  })
+    const field = fields.find((one) => one.path.join(".") === path.join("."));
+    const control = field?.control;
+    const value = valueAt(item, path);
+    if (control?.kind === "moment") return momentWords(value, timeZone);
+    if (field?.control.kind === "text")
+      return typeof value === "string" && value !== ""
+        ? [`${field.label} ${value}`]
+        : [];
+    const option =
+      control?.kind === "select"
+        ? control.options.find((one) => one.value === value)
+        : undefined;
+    return option === undefined ? [] : [option.words];
+  });
 
 function Shown({ words }: { readonly words: readonly string[] }) {
-  if (words.length === 0) return null
-  return <span className="text-meta text-muted">{words.join(" · ")}</span>
+  if (words.length === 0) return null;
+  return <span className="text-meta text-muted">{words.join(" · ")}</span>;
 }
 
-type Opened = { readonly kind: "closed" } | { readonly kind: "adding" } | { readonly kind: "editing"; readonly at: number }
+type Opened =
+  | { readonly kind: "closed" }
+  | { readonly kind: "adding" }
+  | { readonly kind: "editing"; readonly at: number };
 
-const CLOSED: Opened = { kind: "closed" }
+const CLOSED: Opened = { kind: "closed" };
 
-const NOTHING_LISTED = "Nothing is listed yet."
+const NOTHING_LISTED = "Nothing is listed yet.";
 
 export type ListItems = {
-  readonly actions: ReactNode
-  readonly label: string
-  readonly titledBy: string
-  readonly shows: readonly (readonly string[])[]
-  readonly starts: Json
-  readonly fields: readonly ItemField[]
-  readonly offers: ItemOffers
-  readonly items: readonly ListItem[]
-  readonly isOwn: (from: From) => boolean
-  readonly words: (from: From) => Mark | null
-  readonly write: (own: readonly Json[]) => void
-  readonly save: (own: readonly Json[]) => Promise<Notice | null>
-}
+  readonly actions: ReactNode;
+  readonly label: string;
+  readonly titledBy: string;
+  readonly shows: readonly (readonly string[])[];
+  readonly starts: Json;
+  readonly fields: readonly ItemField[];
+  readonly offers: ItemOffers;
+  readonly items: readonly ListItem[];
+  readonly isOwn: (from: From) => boolean;
+  readonly words: (from: From) => Mark | null;
+  readonly write: (own: readonly Json[]) => void;
+  readonly save: (own: readonly Json[]) => Promise<Notice | null>;
+};
 
-export function ListRows({ actions, label, titledBy, shows, starts, fields, offers, items, isOwn, words, write, save }: ListItems) {
-  const [opened, setOpened] = useState<Opened>(CLOSED)
-  const { root, backTo } = useFocusBack()
-  const own = items.filter((item) => isOwn(item.from)).map((item) => item.value)
+export function ListRows({
+  actions,
+  label,
+  titledBy,
+  shows,
+  starts,
+  fields,
+  offers,
+  items,
+  isOwn,
+  words,
+  write,
+  save,
+}: ListItems) {
+  const [opened, setOpened] = useState<Opened>(CLOSED);
+  const { root, backTo } = useFocusBack();
+  const own = items
+    .filter((item) => isOwn(item.from))
+    .map((item) => item.value);
   const close = (): void => {
-    backTo(opened.kind === "editing" ? `item:${opened.at}` : "add")
-    setOpened(CLOSED)
-  }
+    backTo(opened.kind === "editing" ? `item:${opened.at}` : "add");
+    setOpened(CLOSED);
+  };
   const removed = (next: readonly Json[]): void => {
-    setOpened(CLOSED)
-    write(next)
-  }
+    setOpened(CLOSED);
+    write(next);
+  };
   const saved = async (next: readonly Json[]): Promise<Notice | null> => {
-    const told = await save(next)
-    if (told === null) close()
-    return told
-  }
+    const told = await save(next);
+    if (told === null) close();
+    return told;
+  };
   return (
     <div ref={root} className="contents">
       <Records
@@ -93,7 +145,11 @@ export function ListRows({ actions, label, titledBy, shows, starts, fields, offe
           <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
             {opened.kind === "adding" ? null : (
               <Opener name="add">
-                <Press kind="quiet" icon="plus" onClick={() => setOpened({ kind: "adding" })}>
+                <Press
+                  kind="quiet"
+                  icon="plus"
+                  onClick={() => setOpened({ kind: "adding" })}
+                >
                   Add
                 </Press>
               </Opener>
@@ -104,16 +160,35 @@ export function ListRows({ actions, label, titledBy, shows, starts, fields, offe
         rows={items.map((item, at) =>
           opened.kind === "editing" && opened.at === at ? (
             <RecordOpen key={at} marks={{}}>
-              <ItemEntry label={titleOf(item.value, titledBy)} fields={fields} fixed={NOTHING_FIXED} start={item.value} extra={NO_EXTRA} offers={offers} onSave={(value) => saved(own.map((one, index) => (index === at ? value : one)))} onCancel={close} />
+              <ItemEntry
+                label={titleOf(item.value, titledBy)}
+                fields={fields}
+                fixed={NOTHING_FIXED}
+                start={item.value}
+                extra={NO_EXTRA}
+                offers={offers}
+                onSave={(value) =>
+                  saved(own.map((one, index) => (index === at ? value : one)))
+                }
+                onCancel={close}
+              />
             </RecordOpen>
           ) : (
-            <RecordLine busy={false}
+            <RecordLine
+              busy={false}
               key={at}
               marks={{}}
               title={
                 isOwn(item.from) ? (
                   <Opener name={`item:${at}`}>
-                    <button type="button" className={cx("min-w-0 cursor-pointer break-words border-0 bg-transparent p-0 text-left text-row-title font-semibold text-ink touch:min-h-11", FOCUS_RING)} onClick={() => setOpened({ kind: "editing", at })}>
+                    <button
+                      type="button"
+                      className={cx(
+                        "min-w-0 cursor-pointer break-words border-0 bg-transparent p-0 text-left text-row-title font-semibold text-ink touch:min-h-11",
+                        FOCUS_RING,
+                      )}
+                      onClick={() => setOpened({ kind: "editing", at })}
+                    >
                       {titleOf(item.value, titledBy)}
                     </button>
                   </Opener>
@@ -125,43 +200,99 @@ export function ListRows({ actions, label, titledBy, shows, starts, fields, offe
               facts={null}
               ends={
                 isOwn(item.from) ? (
-                  <GlyphPress glyph="trash" words={`Remove ${titleOf(item.value, titledBy)}`} keys={null} look="row" current={false} disabled={false} onPress={() => removed(own.filter((_, index) => index !== at))} />
+                  <GlyphPress
+                    glyph="trash"
+                    words={`Remove ${titleOf(item.value, titledBy)}`}
+                    keys={null}
+                    look="row"
+                    current={false}
+                    disabled={false}
+                    onPress={() =>
+                      removed(own.filter((_, index) => index !== at))
+                    }
+                  />
                 ) : null
               }
-              under={<Shown words={shownWords(item.value, shows, fields, offers.timeZone)} />}
+              under={
+                <Shown
+                  words={shownWords(item.value, shows, fields, offers.timeZone)}
+                />
+              }
             />
           ),
         )}
         empty={NOTHING_LISTED}
       />
-      {opened.kind === "adding" ? <ItemEntry label={`New item for ${label}`} fields={fields} fixed={NOTHING_FIXED} start={starts} extra={NO_EXTRA} offers={offers} onSave={(value) => saved([...own, value])} onCancel={close} /> : null}
+      {opened.kind === "adding" ? (
+        <ItemEntry
+          label={`New item for ${label}`}
+          fields={fields}
+          fixed={NOTHING_FIXED}
+          start={starts}
+          extra={NO_EXTRA}
+          offers={offers}
+          onSave={(value) => saved([...own, value])}
+          onCancel={close}
+        />
+      ) : null}
     </div>
-  )
+  );
 }
 
-export type SaveOwn = (own: readonly Json[]) => Promise<Notice | null>
+export type SaveOwn = (own: readonly Json[]) => Promise<Notice | null>;
 
-export type AddableRow = { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly save: SaveOwn }
+export type AddableRow = {
+  readonly item: ListItem;
+  readonly at: number | null;
+  readonly own: readonly Json[];
+  readonly save: SaveOwn;
+};
 
-export type Adding = { readonly starts: Json; readonly onSave: (entry: Json) => Promise<Notice | null>; readonly onCancel: () => void }
+export type Adding = {
+  readonly starts: Json;
+  readonly onSave: (entry: Json) => Promise<Notice | null>;
+  readonly onCancel: () => void;
+};
 
-export function AddableRows({ listed, list, state, at, addLabel, emptyWords, groupOf, row, adding }: { readonly listed: ListedSetting; readonly list: ListControl; readonly state: DeclaredState; readonly at: RowAt; readonly addLabel: string; readonly emptyWords: string; readonly groupOf: (item: ListItem) => string; readonly row: (shown: AddableRow) => ReactNode; readonly adding: (entry: Adding) => ReactNode }) {
-  const { setting } = listed
-  const [open, setOpen] = useState(false)
-  const { root, backTo } = useFocusBack()
+export function AddableRows({
+  listed,
+  list,
+  state,
+  at,
+  addLabel,
+  emptyWords,
+  groupOf,
+  row,
+  adding,
+}: {
+  readonly listed: ListedSetting;
+  readonly list: ListControl;
+  readonly state: DeclaredState;
+  readonly at: RowAt;
+  readonly addLabel: string;
+  readonly emptyWords: string;
+  readonly groupOf: (item: ListItem) => string;
+  readonly row: (shown: AddableRow) => ReactNode;
+  readonly adding: (entry: Adding) => ReactNode;
+}) {
+  const { setting } = listed;
+  const [open, setOpen] = useState(false);
+  const { root, backTo } = useFocusBack();
   const close = (): void => {
-    backTo("add")
-    setOpen(false)
-  }
-  const items = shownItems(listed, state.edits.get(setting.id), at.here)
-  const own = items.filter((item) => isHere(item.from, at.here)).map((item) => item.value)
-  const groups = [...new Set(items.map(groupOf))]
-  const save: SaveOwn = (next) => state.save(setting, next)
+    backTo("add");
+    setOpen(false);
+  };
+  const items = shownItems(listed, state.edits.get(setting.id), at.here);
+  const own = items
+    .filter((item) => isHere(item.from, at.here))
+    .map((item) => item.value);
+  const groups = [...new Set(items.map(groupOf))];
+  const save: SaveOwn = (next) => state.save(setting, next);
   const added = async (entry: Json): Promise<Notice | null> => {
-    const told = await save([...own, entry])
-    if (told === null) close()
-    return told
-  }
+    const told = await save([...own, entry]);
+    if (told === null) close();
+    return told;
+  };
   return (
     <div ref={root} data-setting={setting.id}>
       <Records
@@ -177,13 +308,34 @@ export function AddableRows({ listed, list, state, at, addLabel, emptyWords, gro
           )
         }
         rows={groups.flatMap((group) => [
-          ...(groups.length > 1 ? [<li key={`group-${group}`} data-group=""><CardDivider name={group} /></li>] : []),
-          ...items.flatMap((item, index) => (groupOf(item) === group ? [<Fragment key={`${index}-${textOf(item.value, "name")}`}>{row({ item, at: isHere(item.from, at.here) ? index : null, own, save })}</Fragment>] : [])),
+          ...(groups.length > 1
+            ? [
+                <li key={`group-${group}`} data-group="">
+                  <CardDivider name={group} />
+                </li>,
+              ]
+            : []),
+          ...items.flatMap((item, index) =>
+            groupOf(item) === group
+              ? [
+                  <Fragment key={`${index}-${textOf(item.value, "name")}`}>
+                    {row({
+                      item,
+                      at: isHere(item.from, at.here) ? index : null,
+                      own,
+                      save,
+                    })}
+                  </Fragment>,
+                ]
+              : [],
+          ),
         ])}
         empty={emptyWords}
       />
-      {open ? adding({ starts: list.starts, onSave: added, onCancel: close }) : null}
+      {open
+        ? adding({ starts: list.starts, onSave: added, onCancel: close })
+        : null}
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
-  )
+  );
 }

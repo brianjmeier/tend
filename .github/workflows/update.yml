@@ -24,9 +24,9 @@ env:
   SOURCE: ${{ github.event.workflow_run.head_sha || github.sha }}
   DISTRIBUTION: ${{ vars.TEND_RELEASE_REPOSITORY }}
   TEND_UPDATER_PUBLIC_KEY: ${{ vars.TEND_UPDATER_PUBLIC_KEY }}
-  CARGO_BUILD_JOBS: '4'
-  CARGO_INCREMENTAL: '0'
-  CARGO_PROFILE_RELEASE_DEBUG: '0'
+  CARGO_BUILD_JOBS: "4"
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_RELEASE_DEBUG: "0"
 
 jobs:
   plan:
@@ -93,7 +93,12 @@ jobs:
       PUBLISHED: ${{ needs.plan.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
+        with:
+          {
+            ref: "${{ github.event.workflow_run.head_sha }}",
+            fetch-depth: 0,
+            persist-credentials: false,
+          }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - name: Cache Cargo registry and compiled dependencies
@@ -156,7 +161,12 @@ jobs:
       PUBLISHED: ${{ needs.plan.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
+        with:
+          {
+            ref: "${{ github.event.workflow_run.head_sha }}",
+            fetch-depth: 0,
+            persist-credentials: false,
+          }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - run: bash tooling/release/hosted-linux.sh
@@ -202,7 +212,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        distro: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04, debian-12, debian-13, fedora-43, nix, arch]
+        distro:
+          [
+            ubuntu-22.04,
+            ubuntu-24.04,
+            ubuntu-26.04,
+            debian-12,
+            debian-13,
+            fedora-43,
+            nix,
+            arch,
+          ]
         target: [linux-x64, linux-arm64]
         exclude:
           - { distro: arch, target: linux-arm64 }
@@ -215,7 +235,11 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.workflow_run.head_sha }}", persist-credentials: false }
+        with:
+          {
+            ref: "${{ github.event.workflow_run.head_sha }}",
+            persist-credentials: false,
+          }
       - id: require-package
         env:
           PACKAGE_ID: ${{ needs.package-linux.outputs[matrix.target] }}
@@ -260,11 +284,16 @@ jobs:
       REPIN: ${{ needs.plan.outputs.repin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
+        with:
+          {
+            ref: "${{ github.event.workflow_run.head_sha }}",
+            fetch-depth: 0,
+            persist-credentials: false,
+          }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: '17' }
+        with: { distribution: temurin, java-version: "17" }
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - name: Resolve Maven Central dependencies using the hosted runner's temporary Gradle home
         env:
@@ -335,11 +364,16 @@ jobs:
     env: *phone
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
+        with:
+          {
+            ref: "${{ github.event.workflow_run.head_sha }}",
+            fetch-depth: 0,
+            persist-credentials: false,
+          }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: '17' }
+        with: { distribution: temurin, java-version: "17" }
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - id: require-builds
         name: Require both Android APK builds from this run
@@ -384,7 +418,12 @@ jobs:
     env: *phone
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
+        with:
+          {
+            ref: "${{ github.event.workflow_run.head_sha }}",
+            fetch-depth: 0,
+            persist-credentials: false,
+          }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - name: Cache Cargo registry and compiled dependencies
@@ -429,7 +468,12 @@ jobs:
     env: *phone
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
+        with:
+          {
+            ref: "${{ github.event.workflow_run.head_sha }}",
+            fetch-depth: 0,
+            persist-credentials: false,
+          }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - name: Cache Cargo registry and compiled dependencies
@@ -478,7 +522,12 @@ jobs:
     env: *phone
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
+        with:
+          {
+            ref: "${{ github.event.workflow_run.head_sha }}",
+            fetch-depth: 0,
+            persist-credentials: false,
+          }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - name: Require both simulator builds from this run
@@ -565,7 +614,11 @@ jobs:
       APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.workflow_run.head_sha }}", persist-credentials: false }
+        with:
+          {
+            ref: "${{ github.event.workflow_run.head_sha }}",
+            persist-credentials: false,
+          }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - id: require-packages
@@ -653,7 +706,11 @@ jobs:
         run: |
           [[ "$DESKTOP_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.workflow_run.head_sha }}", persist-credentials: false }
+        with:
+          {
+            ref: "${{ github.event.workflow_run.head_sha }}",
+            persist-credentials: false,
+          }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - id: require-package
@@ -693,7 +750,12 @@ jobs:
         run: |
           [[ "$APK_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
+        with:
+          {
+            ref: "${{ github.event.workflow_run.head_sha }}",
+            fetch-depth: 0,
+            persist-credentials: false,
+          }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.mobile.outputs.apk }}
@@ -702,7 +764,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: '17' }
+        with: { distribution: temurin, java-version: "17" }
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - run: bun install --frozen-lockfile --ignore-scripts
       - id: require-bootstrap
@@ -826,7 +888,11 @@ jobs:
         run: |
           [[ "$IPA_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.workflow_run.head_sha }}", persist-credentials: false }
+        with:
+          {
+            ref: "${{ github.event.workflow_run.head_sha }}",
+            persist-credentials: false,
+          }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

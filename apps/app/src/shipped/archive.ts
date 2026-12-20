@@ -1,1 +1,1 @@
-export const ARCHIVE = 'root = Stack("stack", [Archived("Archive")])'
+export const ARCHIVE = 'root = Stack("stack", [Archived("Archive")])';

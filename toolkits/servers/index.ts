@@ -1,16 +1,23 @@
-import { defineLeasePool, refusesNothing } from "tend"
+import { defineLeasePool, refusesNothing } from "tend";
 
-import { SERVER_COMMAND, SERVER_MEMORY, SERVER_READY_PATH, serverDriver } from "./process"
+import {
+  SERVER_COMMAND,
+  SERVER_MEMORY,
+  SERVER_READY_PATH,
+  serverDriver,
+} from "./process";
 
 export default defineLeasePool({
   id: "servers",
   name: "Servers",
-  needs: "Carried by a role that runs a local dev server in its worktree; configure servers.command and turn Automations on in the garden.",
+  needs:
+    "Carried by a role that runs a local dev server in its worktree; configure servers.command and turn Automations on in the garden.",
   settings: [
     {
       shownOn: "agent",
       id: SERVER_COMMAND,
-      label: "Command to start each dev server (PORT env var and {{port}} / {{workdir}} placeholders are available)",
+      label:
+        "Command to start each dev server (PORT env var and {{port}} / {{workdir}} placeholders are available)",
       default: "",
       control: { kind: "text", trims: true },
       refuses: refusesNothing,
@@ -28,7 +35,8 @@ export default defineLeasePool({
     {
       shownOn: "agent",
       id: SERVER_MEMORY,
-      label: "Maximum memory (MB) per leased dev server before Tend stops it to protect this machine",
+      label:
+        "Maximum memory (MB) per leased dev server before Tend stops it to protect this machine",
       default: 2048,
       control: { kind: "count", least: 256, most: 65536 },
       refuses: refusesNothing,
@@ -42,4 +50,4 @@ export default defineLeasePool({
     "Asks Tend for a managed dev server running in your worktree on an isolated port. It answers at once with the lease as it stands, starts the server in the background, and mails you its URL when ready. Never start long-running dev servers on fixed ports directly in bash: lease one here and give it back with servers.release when done.",
   specOf: (input) => ({ name: input.name || "dev" }),
   driver: serverDriver,
-})
+});

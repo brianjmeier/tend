@@ -366,9 +366,7 @@
               "consequence": "it runs every hour"
             }
           ],
-          "picked": [
-            "Nightly"
-          ],
+          "picked": ["Nightly"],
           "words": "after the backup ends",
           "page": {
             "kind": "none"
@@ -392,9 +390,7 @@
               "consequence": "Moss reviews"
             }
           ],
-          "picked": [
-            "Moss"
-          ],
+          "picked": ["Moss"],
           "words": "",
           "page": {
             "kind": "none"

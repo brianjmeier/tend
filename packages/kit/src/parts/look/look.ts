@@ -1,12 +1,13 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { Do } from "../../language"
-import { lines, part, shown, words } from "../../part"
-import { SIGNED } from "./look.signature"
+import { Do } from "../../language";
+import { lines, part, shown, words } from "../../part";
+import { SIGNED } from "./look.signature";
 
 export const Look = part({
   name: "Look",
-  description: 'A press on one Node or Entity inside a Diagram (by its id): what the Tendy is told when the person presses Look on that box, such as @Do("Show the person src/roster.ts:40-88 and explain what this change does there."). At most one Look per box.',
+  description:
+    'A press on one Node or Entity inside a Diagram (by its id): what the Tendy is told when the person presses Look on that box, such as @Do("Show the person src/roster.ts:40-88 and explain what this change does there."). At most one Look per box.',
   props: z.object({ target: words, does: Do.ref }),
   controls: { does: shown("Look") },
   signed: SIGNED,
@@ -19,4 +20,4 @@ export const Look = part({
     ),
     narrow: false,
   },
-})
+});

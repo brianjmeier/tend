@@ -1,49 +1,98 @@
-import { branchRef, decodeWith, defineToolkit, parseBranch, parseCommitId, refused, text, union, type Answer, type Branch, type NameRefusal } from "tend"
+import {
+  branchRef,
+  decodeWith,
+  defineToolkit,
+  parseBranch,
+  parseCommitId,
+  refused,
+  text,
+  union,
+  type Answer,
+  type Branch,
+  type NameRefusal,
+} from "tend";
 
-const named = (refusal: NameRefusal): Answer => refused("invalid", `${JSON.stringify(refusal.text)} is no ${refusal.name}`)
+const named = (refusal: NameRefusal): Answer =>
+  refused("invalid", `${JSON.stringify(refusal.text)} is no ${refusal.name}`);
 
-const isRefusal = (parsed: string | NameRefusal): parsed is NameRefusal => typeof parsed !== "string"
+const isRefusal = (parsed: string | NameRefusal): parsed is NameRefusal =>
+  typeof parsed !== "string";
 
-const PREFIXED = /^(?:refs\/(?:heads\/|remotes\/[^/]+\/|[^/]+\/)|origin\/|heads\/)(.+)$/
+const PREFIXED =
+  /^(?:refs\/(?:heads\/|remotes\/[^/]+\/|[^/]+\/)|origin\/|heads\/)(.+)$/;
 
-const GITS_OWN = /^[A-Z_]+_HEAD$/
+const GITS_OWN = /^[A-Z_]+_HEAD$/;
 
 const notABranch = (branch: Branch): Answer | null => {
-  if (GITS_OWN.test(branch)) return refused("invalid", `${branch} is a name git keeps for itself, not a branch: name the branch alone`)
-  const bare = PREFIXED.exec(branch)?.[1]
-  return bare === undefined ? null : refused("invalid", `${branch} names a ref, not a branch: name the branch alone, as ${bare}`)
-}
+  if (GITS_OWN.test(branch))
+    return refused(
+      "invalid",
+      `${branch} is a name git keeps for itself, not a branch: name the branch alone`,
+    );
+  const bare = PREFIXED.exec(branch)?.[1];
+  return bare === undefined
+    ? null
+    : refused(
+        "invalid",
+        `${branch} names a ref, not a branch: name the branch alone, as ${bare}`,
+      );
+};
 
-type Lease = { readonly kind: "fastForward" } | { readonly kind: "lease"; readonly commit: string }
+type Lease =
+  | { readonly kind: "fastForward" }
+  | { readonly kind: "lease"; readonly commit: string };
 
-const leaseCodec = union<Lease>({ fastForward: {}, lease: { commit: text } })
+const leaseCodec = union<Lease>({ fastForward: {}, lease: { commit: text } });
 
 const messageRefusal = (message: string): Answer | null => {
-  if (message.trim() === "") return refused("invalid", "a squash needs a message: say what the one commit does")
-  if (message.startsWith("-")) return refused("invalid", "a squash message may not start with -, which git would read as an option")
-  return null
-}
+  if (message.trim() === "")
+    return refused(
+      "invalid",
+      "a squash needs a message: say what the one commit does",
+    );
+  if (message.startsWith("-"))
+    return refused(
+      "invalid",
+      "a squash message may not start with -, which git would read as an option",
+    );
+  return null;
+};
 
 export default defineToolkit({
   id: "push",
   name: "Push",
-  needs: "Carried by a role that works in a worktree of the garden's repository.",
+  needs:
+    "Carried by a role that works in a worktree of the garden's repository.",
   settings: [],
   secrets: [],
   tools: {
     push: {
-      says: "Pushes your worktree's head to a branch. lease { kind: \"fastForward\" } only fast-forwards it; { kind: \"lease\", commit } replaces it only while the remote still holds that commit.",
-      input: { branch: "string", lease: { type: "schema", schema: leaseCodec.schema, description: '{ kind: "fastForward" } or { kind: "lease", commit }' } },
+      says: 'Pushes your worktree\'s head to a branch. lease { kind: "fastForward" } only fast-forwards it; { kind: "lease", commit } replaces it only while the remote still holds that commit.',
+      input: {
+        branch: "string",
+        lease: {
+          type: "schema",
+          schema: leaseCodec.schema,
+          description: '{ kind: "fastForward" } or { kind: "lease", commit }',
+        },
+      },
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
-        const branch = parseBranch(input.branch)
-        if (isRefusal(branch)) return named(branch)
-        const decoded = decodeWith(leaseCodec, input.lease)
-        if (decoded.kind === "refused") return refused("invalid", `lease is { kind: "fastForward" } or { kind: "lease", commit }: ${decoded.why}`)
-        const lease = decoded.value.kind === "lease" ? parseCommitId(decoded.value.commit) : null
-        if (lease !== null && isRefusal(lease)) return named(lease)
-        return tend.push({ to: branchRef(branch), lease })
+        const branch = parseBranch(input.branch);
+        if (isRefusal(branch)) return named(branch);
+        const decoded = decodeWith(leaseCodec, input.lease);
+        if (decoded.kind === "refused")
+          return refused(
+            "invalid",
+            `lease is { kind: "fastForward" } or { kind: "lease", commit }: ${decoded.why}`,
+          );
+        const lease =
+          decoded.value.kind === "lease"
+            ? parseCommitId(decoded.value.commit)
+            : null;
+        if (lease !== null && isRefusal(lease)) return named(lease);
+        return tend.push({ to: branchRef(branch), lease });
       },
     },
     stand: {
@@ -52,12 +101,20 @@ export default defineToolkit({
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
-        const branch = parseBranch(input.branch)
-        if (isRefusal(branch)) return named(branch)
-        const notBranch = notABranch(branch)
-        if (notBranch !== null) return notBranch
-        if (tend.caller.who.kind !== "tendy") return refused("invalid", `a ${tend.caller.who.kind} holds no worktree: a Tendy stands its own on a branch`)
-        return tend.moveWorktree(tend.caller.who.tendy, { kind: "make", branch }, "open")
+        const branch = parseBranch(input.branch);
+        if (isRefusal(branch)) return named(branch);
+        const notBranch = notABranch(branch);
+        if (notBranch !== null) return notBranch;
+        if (tend.caller.who.kind !== "tendy")
+          return refused(
+            "invalid",
+            `a ${tend.caller.who.kind} holds no worktree: a Tendy stands its own on a branch`,
+          );
+        return tend.moveWorktree(
+          tend.caller.who.tendy,
+          { kind: "make", branch },
+          "open",
+        );
       },
     },
     squash: {
@@ -66,18 +123,22 @@ export default defineToolkit({
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
-        const base = parseBranch(input.base)
-        if (isRefusal(base)) return named(base)
-        return messageRefusal(input.message) ?? tend.squash(base satisfies Branch, input.message)
+        const base = parseBranch(input.base);
+        if (isRefusal(base)) return named(base);
+        return (
+          messageRefusal(input.message) ??
+          tend.squash(base satisfies Branch, input.message)
+        );
       },
     },
   },
   listens: [],
-  words: {}, publishes: {},
+  words: {},
+  publishes: {},
   base: false,
   supervises: null,
   skills: [],
   components: {},
   results: [],
   ended: async () => {},
-})
+});

@@ -1,101 +1,218 @@
-import { TendyId, type Answer } from "../../../../packages/protocol/src/index"
-import { signedOutWords, type Leaving, type Repo, type RepoFault } from "../../../../packages/repo/src/index"
-import { done, refused } from "../../../../packages/tend/src/answers"
-import { alreadyAnswer, landedAnswer, movedAnswer } from "../../../../packages/tend/src/land"
-import type { TendyLookup } from "../../../../packages/tend/src/ports"
-import { notHeldWords, reservedBranchWords, wordsOf, type WorktreeMove } from "../../../../packages/tend/src/tend"
-import { branchRef, parseBranch, type Branch, type Push } from "../../../../packages/world/src/index"
+import { TendyId, type Answer } from "../../../../packages/protocol/src/index";
+import {
+  signedOutWords,
+  type Leaving,
+  type Repo,
+  type RepoFault,
+} from "../../../../packages/repo/src/index";
+import { done, refused } from "../../../../packages/tend/src/answers";
+import {
+  alreadyAnswer,
+  landedAnswer,
+  movedAnswer,
+} from "../../../../packages/tend/src/land";
+import type { TendyLookup } from "../../../../packages/tend/src/ports";
+import {
+  notHeldWords,
+  reservedBranchWords,
+  wordsOf,
+  type WorktreeMove,
+} from "../../../../packages/tend/src/tend";
+import {
+  branchRef,
+  parseBranch,
+  type Branch,
+  type Push,
+} from "../../../../packages/world/src/index";
 
-export type Here = { readonly kind: "worktree"; readonly remote: string; readonly branch: Branch } | { readonly kind: "none"; readonly why: string }
+export type Here =
+  | {
+      readonly kind: "worktree";
+      readonly remote: string;
+      readonly branch: Branch;
+    }
+  | { readonly kind: "none"; readonly why: string };
 
 export type WorktreeActs = {
-  here(tendy: TendyId): Promise<Here>
-  move(tendy: TendyId, to: WorktreeMove, leaving: Leaving, signal: AbortSignal): Promise<Answer>
-  push(tendy: TendyId, push: Push, signal: AbortSignal): Promise<Answer>
-  squash(tendy: TendyId, base: Branch, message: string, signal: AbortSignal): Promise<Answer>
-  land(tendy: TendyId, signal: AbortSignal): Promise<Answer>
-}
+  here(tendy: TendyId): Promise<Here>;
+  move(
+    tendy: TendyId,
+    to: WorktreeMove,
+    leaving: Leaving,
+    signal: AbortSignal,
+  ): Promise<Answer>;
+  push(tendy: TendyId, push: Push, signal: AbortSignal): Promise<Answer>;
+  squash(
+    tendy: TendyId,
+    base: Branch,
+    message: string,
+    signal: AbortSignal,
+  ): Promise<Answer>;
+  land(tendy: TendyId, signal: AbortSignal): Promise<Answer>;
+};
 
-type Found = { readonly kind: "worktree"; readonly at: string; readonly branch: Branch; readonly remote: string } | { readonly kind: "refused"; readonly answer: Answer }
+type Found =
+  | {
+      readonly kind: "worktree";
+      readonly at: string;
+      readonly branch: Branch;
+      readonly remote: string;
+    }
+  | { readonly kind: "refused"; readonly answer: Answer };
 
 const faulted = (fault: RepoFault): Answer => {
-  if (fault.kind === "unreachable") return refused("unreachable", fault.why)
-  if (fault.kind === "missing") return refused("gone", `${fault.path} is not there`)
-  if (fault.kind === "taken") return refused("invalid", `${fault.branch} is checked out at ${fault.at}`)
-  if (fault.kind === "rejected") return refused("invalid", `${fault.to} was rejected: ${fault.why}`)
-  if (fault.kind === "dirty") return refused("invalid", `${fault.path} has changes that are not committed`)
-  if (fault.kind === "signed-out") return refused("unreachable", signedOutWords(fault))
-  if (fault.kind === "no-branch") return refused("gone", `the branch ${fault.branch} is no longer in this machine's clone`)
-  return refused("denied", fault.why)
-}
+  if (fault.kind === "unreachable") return refused("unreachable", fault.why);
+  if (fault.kind === "missing")
+    return refused("gone", `${fault.path} is not there`);
+  if (fault.kind === "taken")
+    return refused("invalid", `${fault.branch} is checked out at ${fault.at}`);
+  if (fault.kind === "rejected")
+    return refused("invalid", `${fault.to} was rejected: ${fault.why}`);
+  if (fault.kind === "dirty")
+    return refused(
+      "invalid",
+      `${fault.path} has changes that are not committed`,
+    );
+  if (fault.kind === "signed-out")
+    return refused("unreachable", signedOutWords(fault));
+  if (fault.kind === "no-branch")
+    return refused(
+      "gone",
+      `the branch ${fault.branch} is no longer in this machine's clone`,
+    );
+  return refused("denied", fault.why);
+};
 
-export const worktreeActs = (lookup: Pick<TendyLookup, "get">, repo: Repo): WorktreeActs => {
+export const worktreeActs = (
+  lookup: Pick<TendyLookup, "get">,
+  repo: Repo,
+): WorktreeActs => {
   const worktreeOf = async (tendy: TendyId): Promise<Found> => {
-    const no = (answer: Answer): Found => ({ kind: "refused", answer })
-    const entry = lookup.get(tendy)
-    if (entry === null) return no(refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is on the roster`))
-    if (entry.worktree === null) return no(refused("invalid", `${entry.name} has no worktree`))
-    const clones = await repo.clones()
-    if (clones.kind !== "clones") return no(faulted(clones))
+    const no = (answer: Answer): Found => ({ kind: "refused", answer });
+    const entry = lookup.get(tendy);
+    if (entry === null)
+      return no(
+        refused(
+          { kind: "unknown", closest: [] },
+          `no Tendy ${tendy} is on the roster`,
+        ),
+      );
+    if (entry.worktree === null)
+      return no(refused("invalid", `${entry.name} has no worktree`));
+    const clones = await repo.clones();
+    if (clones.kind !== "clones") return no(faulted(clones));
     for (const clone of clones.clones) {
-      const listed = await repo.worktrees(clone.dir)
-      if (listed.kind !== "worktrees") return no(faulted(listed))
-      const found = listed.worktrees.find((one) => one.at === entry.worktree)
-      if (found !== undefined) return { kind: "worktree", at: found.at, branch: found.branch, remote: clone.remote }
+      const listed = await repo.worktrees(clone.dir);
+      if (listed.kind !== "worktrees") return no(faulted(listed));
+      const found = listed.worktrees.find((one) => one.at === entry.worktree);
+      if (found !== undefined)
+        return {
+          kind: "worktree",
+          at: found.at,
+          branch: found.branch,
+          remote: clone.remote,
+        };
     }
-    return no(refused("gone", `the repository lists no worktree at ${entry.worktree}, where ${entry.name}'s should be`))
-  }
+    return no(
+      refused(
+        "gone",
+        `the repository lists no worktree at ${entry.worktree}, where ${entry.name}'s should be`,
+      ),
+    );
+  };
 
-  const nameOf = (tendy: TendyId): string => lookup.get(tendy)?.name ?? tendy
+  const nameOf = (tendy: TendyId): string => lookup.get(tendy)?.name ?? tendy;
 
   const holderOf = (at: string): string => {
-    const parsed = TendyId.parse(at.slice(at.lastIndexOf("/") + 1))
-    const entry = parsed.kind === "id" ? lookup.get(parsed.id) : null
-    return entry !== null && entry.worktree === at ? `${entry.name}'s worktree` : `the worktree at ${at}`
-  }
+    const parsed = TendyId.parse(at.slice(at.lastIndexOf("/") + 1));
+    const entry = parsed.kind === "id" ? lookup.get(parsed.id) : null;
+    return entry !== null && entry.worktree === at
+      ? `${entry.name}'s worktree`
+      : `the worktree at ${at}`;
+  };
 
   return {
     here: async (tendy) => {
-      const found = await worktreeOf(tendy)
-      if (found.kind === "worktree") return { kind: "worktree", remote: found.remote, branch: found.branch }
-      return { kind: "none", why: found.answer.kind === "refused" ? found.answer.refusal.why : `${tendy} has no worktree` }
+      const found = await worktreeOf(tendy);
+      if (found.kind === "worktree")
+        return { kind: "worktree", remote: found.remote, branch: found.branch };
+      return {
+        kind: "none",
+        why:
+          found.answer.kind === "refused"
+            ? found.answer.refusal.why
+            : `${tendy} has no worktree`,
+      };
     },
     move: async (tendy, to, leaving, signal) => {
-      const target = to.kind === "branch" || to.kind === "make" ? to.branch : parseBranch(tendy)
-      if (typeof target !== "string") return refused("invalid", `${tendy} names no branch of its own`)
-      if ((to.kind === "own" || to.kind === "off") && lookup.get(tendy)?.worktree === null) return done("on", target)
-      const from = await worktreeOf(tendy)
-      if (from.kind === "refused") return from.answer
-      if (to.kind === "off" && from.branch !== to.branch) return done("on", from.branch)
-      const moved = await repo.move(from.at, target, to.kind === "make" ? "make" : "refuse", leaving, signal)
-      if (moved.kind === "moved") return done("on", target)
-      if (moved.kind === "dirty") return refused("invalid", `${nameOf(tendy)}'s worktree has changes that are not committed, so it stays on ${from.branch}: commit them or drop them first`)
-      if (moved.kind === "taken") return refused("denied", reservedBranchWords(target, holderOf(moved.at)))
-      return faulted(moved)
+      const target =
+        to.kind === "branch" || to.kind === "make"
+          ? to.branch
+          : parseBranch(tendy);
+      if (typeof target !== "string")
+        return refused("invalid", `${tendy} names no branch of its own`);
+      if (
+        (to.kind === "own" || to.kind === "off") &&
+        lookup.get(tendy)?.worktree === null
+      )
+        return done("on", target);
+      const from = await worktreeOf(tendy);
+      if (from.kind === "refused") return from.answer;
+      if (to.kind === "off" && from.branch !== to.branch)
+        return done("on", from.branch);
+      const moved = await repo.move(
+        from.at,
+        target,
+        to.kind === "make" ? "make" : "refuse",
+        leaving,
+        signal,
+      );
+      if (moved.kind === "moved") return done("on", target);
+      if (moved.kind === "dirty")
+        return refused(
+          "invalid",
+          `${nameOf(tendy)}'s worktree has changes that are not committed, so it stays on ${from.branch}: commit them or drop them first`,
+        );
+      if (moved.kind === "taken")
+        return refused(
+          "denied",
+          reservedBranchWords(target, holderOf(moved.at)),
+        );
+      return faulted(moved);
     },
     push: async (tendy, push, signal) => {
-      const from = await worktreeOf(tendy)
-      if (from.kind === "refused") return from.answer
-      const own = branchRef(from.branch)
-      if (push.to !== own) return refused("denied", notHeldWords(own, push.to))
-      const pushed = await repo.push(from.at, push, signal)
-      return pushed.kind === "pushed" ? done("pushed", push.to) : faulted(pushed)
+      const from = await worktreeOf(tendy);
+      if (from.kind === "refused") return from.answer;
+      const own = branchRef(from.branch);
+      if (push.to !== own) return refused("denied", notHeldWords(own, push.to));
+      const pushed = await repo.push(from.at, push, signal);
+      return pushed.kind === "pushed"
+        ? done("pushed", push.to)
+        : faulted(pushed);
     },
     squash: async (tendy, base, message, signal) => {
-      const from = await worktreeOf(tendy)
-      if (from.kind === "refused") return from.answer
-      if (signal.aborted) return refused("gone", `the call was cancelled: ${wordsOf(signal.reason)}`)
-      const squashed = await repo.squash(from.at, base, message)
-      return squashed.kind === "squashed" ? done("squashed", squashed.commit) : faulted(squashed)
+      const from = await worktreeOf(tendy);
+      if (from.kind === "refused") return from.answer;
+      if (signal.aborted)
+        return refused(
+          "gone",
+          `the call was cancelled: ${wordsOf(signal.reason)}`,
+        );
+      const squashed = await repo.squash(from.at, base, message);
+      return squashed.kind === "squashed"
+        ? done("squashed", squashed.commit)
+        : faulted(squashed);
     },
     land: async (tendy, signal) => {
-      const from = await worktreeOf(tendy)
-      if (from.kind === "refused") return from.answer
-      const landed = await repo.landHead(from.at, signal)
-      if (landed.kind === "landed") return landedAnswer(landed.branch, landed.commit)
-      if (landed.kind === "already") return alreadyAnswer(landed.branch, landed.commit)
-      if (landed.kind === "moved") return movedAnswer(landed.branch)
-      return faulted(landed)
+      const from = await worktreeOf(tendy);
+      if (from.kind === "refused") return from.answer;
+      const landed = await repo.landHead(from.at, signal);
+      if (landed.kind === "landed")
+        return landedAnswer(landed.branch, landed.commit);
+      if (landed.kind === "already")
+        return alreadyAnswer(landed.branch, landed.commit);
+      if (landed.kind === "moved") return movedAnswer(landed.branch);
+      return faulted(landed);
     },
-  }
-}
+  };
+};

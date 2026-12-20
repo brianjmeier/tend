@@ -1,97 +1,261 @@
-import { at, droppedSince, filledSince, flag, kindFilledSince, json, list, nullable, struct, text, union, whole, words, type At, type Shaped, type Json } from "./decode"
-import { ProgramName, SettingId } from "./ids"
+import {
+  at,
+  droppedSince,
+  filledSince,
+  flag,
+  kindFilledSince,
+  json,
+  list,
+  nullable,
+  struct,
+  text,
+  union,
+  whole,
+  words,
+  type At,
+  type Shaped,
+  type Json,
+} from "./decode";
+import { ProgramName, SettingId } from "./ids";
 
-export type HomeState = "signedIn" | "signedOut" | "unknown"
+export type HomeState = "signedIn" | "signedOut" | "unknown";
 
-export type AccountSpent = { readonly window: string; readonly until: At | null; readonly reason: string | null }
+export type AccountSpent = {
+  readonly window: string;
+  readonly until: At | null;
+  readonly reason: string | null;
+};
 
-export type DailyReset = { readonly at: string; readonly zone: string }
+export type DailyReset = { readonly at: string; readonly zone: string };
 
 export type AccountRow =
   | { readonly kind: "own"; readonly spent: AccountSpent | null }
-  | { readonly kind: "home"; readonly name: string; readonly home: string; readonly state: HomeState; readonly spent: AccountSpent | null }
-  | { readonly kind: "tag"; readonly name: string; readonly reset: DailyReset | null; readonly spent: AccountSpent | null }
+  | {
+      readonly kind: "home";
+      readonly name: string;
+      readonly home: string;
+      readonly state: HomeState;
+      readonly spent: AccountSpent | null;
+    }
+  | {
+      readonly kind: "tag";
+      readonly name: string;
+      readonly reset: DailyReset | null;
+      readonly spent: AccountSpent | null;
+    };
 
-export type AccountsTaken = "home" | "tag" | "none"
+export type AccountsTaken = "home" | "tag" | "none";
 
-export type SignsIn = "here" | "none" | "afterUpdate"
+export type SignsIn = "here" | "none" | "afterUpdate";
 
-export type ProgramAccounts = { readonly program: ProgramName; readonly shown: string; readonly adapter: string; readonly takes: AccountsTaken; readonly signsIn: SignsIn; readonly underWay: readonly SignInUnderWay[]; readonly accounts: readonly AccountRow[] }
+export type ProgramAccounts = {
+  readonly program: ProgramName;
+  readonly shown: string;
+  readonly adapter: string;
+  readonly takes: AccountsTaken;
+  readonly signsIn: SignsIn;
+  readonly underWay: readonly SignInUnderWay[];
+  readonly accounts: readonly AccountRow[];
+};
 
-export type AccountsOn = { readonly machine: string }
+export type AccountsOn = { readonly machine: string };
 
-export type AccountOn = { readonly machine: string; readonly program: ProgramName; readonly name: string }
+export type AccountOn = {
+  readonly machine: string;
+  readonly program: ProgramName;
+  readonly name: string;
+};
 
-export type AccountSchedule = { readonly machine: string; readonly program: ProgramName; readonly name: string; readonly reset: DailyReset | null }
+export type AccountSchedule = {
+  readonly machine: string;
+  readonly program: ProgramName;
+  readonly name: string;
+  readonly reset: DailyReset | null;
+};
 
-export type SignInAccount = { readonly kind: "own" } | { readonly kind: "home"; readonly name: string }
+export type SignInAccount =
+  { readonly kind: "own" } | { readonly kind: "home"; readonly name: string };
 
-export type SignInOn = { readonly machine: string; readonly program: ProgramName; readonly account: SignInAccount }
+export type SignInOn = {
+  readonly machine: string;
+  readonly program: ProgramName;
+  readonly account: SignInAccount;
+};
 
-export type SignInCode = { readonly kind: "shown"; readonly code: string } | { readonly kind: "asked" }
+export type SignInCode =
+  | { readonly kind: "shown"; readonly code: string }
+  | { readonly kind: "asked" };
 
-export type SignInPage = { readonly kind: "anywhere"; readonly url: string } | { readonly kind: "onItsMachine"; readonly url: string; readonly said: readonly string[] }
+export type SignInPage =
+  | { readonly kind: "anywhere"; readonly url: string }
+  | {
+      readonly kind: "onItsMachine";
+      readonly url: string;
+      readonly said: readonly string[];
+    };
 
-export type SignInStarted = { readonly key: string; readonly page: SignInPage; readonly code: SignInCode }
+export type SignInStarted = {
+  readonly key: string;
+  readonly page: SignInPage;
+  readonly code: SignInCode;
+};
 
-export type SignInKeyOn = { readonly machine: string; readonly key: string }
+export type SignInKeyOn = { readonly machine: string; readonly key: string };
 
-export type SignInCodeOn = { readonly machine: string; readonly key: string; readonly code: string }
+export type SignInCodeOn = {
+  readonly machine: string;
+  readonly key: string;
+  readonly code: string;
+};
 
 export type SignInStatus =
   | { readonly kind: "waiting" }
   | { readonly kind: "checking"; readonly startOver: boolean }
   | { readonly kind: "signedIn" }
-  | { readonly kind: "failed"; readonly why: string; readonly said: readonly string[] }
+  | {
+      readonly kind: "failed";
+      readonly why: string;
+      readonly said: readonly string[];
+    };
 
-export type SignInStanding = { readonly step: number; readonly status: SignInStatus }
+export type SignInStanding = {
+  readonly step: number;
+  readonly status: SignInStatus;
+};
 
-export type SignInUnderWay = { readonly account: SignInAccount; readonly started: SignInStarted; readonly standing: SignInStanding }
+export type SignInUnderWay = {
+  readonly account: SignInAccount;
+  readonly started: SignInStarted;
+  readonly standing: SignInStanding;
+};
 
-export type SettingOn = { readonly machine: string; readonly id: SettingId; readonly path: readonly string[]; readonly value: Json }
+export type SettingOn = {
+  readonly machine: string;
+  readonly id: SettingId;
+  readonly path: readonly string[];
+  readonly value: Json;
+};
 
-const accountSpent = struct<AccountSpent>({ window: text, until: nullable(at), reason: nullable(text) })
+const accountSpent = struct<AccountSpent>({
+  window: text,
+  until: nullable(at),
+  reason: nullable(text),
+});
 
-export const dailyReset = struct<DailyReset>({ at: text, zone: text })
+export const dailyReset = struct<DailyReset>({ at: text, zone: text });
 
-export const accountRow = droppedSince(["signIn"], union<AccountRow>({
-  own: { spent: nullable(accountSpent) },
-  home: { name: text, home: text, state: words<HomeState>(["signedIn", "signedOut", "unknown"]), spent: nullable(accountSpent) },
-  tag: { name: text, reset: nullable(dailyReset), spent: nullable(accountSpent) },
-}))
+export const accountRow = droppedSince(
+  ["signIn"],
+  union<AccountRow>({
+    own: { spent: nullable(accountSpent) },
+    home: {
+      name: text,
+      home: text,
+      state: words<HomeState>(["signedIn", "signedOut", "unknown"]),
+      spent: nullable(accountSpent),
+    },
+    tag: {
+      name: text,
+      reset: nullable(dailyReset),
+      spent: nullable(accountSpent),
+    },
+  }),
+);
 
-const signInAccount = union<SignInAccount>({ own: {}, home: { name: text } })
+const signInAccount = union<SignInAccount>({ own: {}, home: { name: text } });
 
-export const signInStarted = struct<SignInStarted>({ key: text, page: union<SignInPage>({ anywhere: { url: text }, onItsMachine: { url: text, said: list(text) } }), code: union<SignInCode>({ shown: { code: text }, asked: {} }) })
+export const signInStarted = struct<SignInStarted>({
+  key: text,
+  page: union<SignInPage>({
+    anywhere: { url: text },
+    onItsMachine: { url: text, said: list(text) },
+  }),
+  code: union<SignInCode>({ shown: { code: text }, asked: {} }),
+});
 
-const statusFields = union<SignInStatus>({ waiting: {}, checking: { startOver: flag }, signedIn: {}, failed: { why: text, said: list(text) } })
+const statusFields = union<SignInStatus>({
+  waiting: {},
+  checking: { startOver: flag },
+  signedIn: {},
+  failed: { why: text, said: list(text) },
+});
 
-export const signInStatus: Shaped<SignInStatus> = kindFilledSince("failed", { said: [] }, statusFields)
+export const signInStatus: Shaped<SignInStatus> = kindFilledSince(
+  "failed",
+  { said: [] },
+  statusFields,
+);
 
-export const signInStanding = struct<SignInStanding>({ step: whole, status: signInStatus })
+export const signInStanding = struct<SignInStanding>({
+  step: whole,
+  status: signInStatus,
+});
 
-const signInUnderWay = struct<SignInUnderWay>({ account: signInAccount, started: signInStarted, standing: signInStanding })
+const signInUnderWay = struct<SignInUnderWay>({
+  account: signInAccount,
+  started: signInStarted,
+  standing: signInStanding,
+});
 
-export type SignInOpen = Pick<SignInUnderWay, "started" | "standing">
+export type SignInOpen = Pick<SignInUnderWay, "started" | "standing">;
 
-export const signInOpen = struct<SignInOpen>({ started: signInStarted, standing: signInStanding })
+export const signInOpen = struct<SignInOpen>({
+  started: signInStarted,
+  standing: signInStanding,
+});
 
-const BEFORE_SIGN_IN: Pick<ProgramAccounts, "signsIn" | "underWay"> = { signsIn: "afterUpdate", underWay: [] }
+const BEFORE_SIGN_IN: Pick<ProgramAccounts, "signsIn" | "underWay"> = {
+  signsIn: "afterUpdate",
+  underWay: [],
+};
 
-export const programAccounts = filledSince(BEFORE_SIGN_IN, struct<ProgramAccounts>({ program: ProgramName, shown: text, adapter: text, takes: words<AccountsTaken>(["home", "tag", "none"]), signsIn: words<SignsIn>(["here", "none", "afterUpdate"]), underWay: list(signInUnderWay), accounts: list(accountRow) }))
+export const programAccounts = filledSince(
+  BEFORE_SIGN_IN,
+  struct<ProgramAccounts>({
+    program: ProgramName,
+    shown: text,
+    adapter: text,
+    takes: words<AccountsTaken>(["home", "tag", "none"]),
+    signsIn: words<SignsIn>(["here", "none", "afterUpdate"]),
+    underWay: list(signInUnderWay),
+    accounts: list(accountRow),
+  }),
+);
 
-export const accountsOn = struct<AccountsOn>({ machine: text })
+export const accountsOn = struct<AccountsOn>({ machine: text });
 
-export const accountOn = struct<AccountOn>({ machine: text, program: ProgramName, name: text })
+export const accountOn = struct<AccountOn>({
+  machine: text,
+  program: ProgramName,
+  name: text,
+});
 
-export const accountSchedule = struct<AccountSchedule>({ machine: text, program: ProgramName, name: text, reset: nullable(dailyReset) })
+export const accountSchedule = struct<AccountSchedule>({
+  machine: text,
+  program: ProgramName,
+  name: text,
+  reset: nullable(dailyReset),
+});
 
-export const signInOn = struct<SignInOn>({ machine: text, program: ProgramName, account: signInAccount })
+export const signInOn = struct<SignInOn>({
+  machine: text,
+  program: ProgramName,
+  account: signInAccount,
+});
 
-export const signInKeyOn = struct<SignInKeyOn>({ machine: text, key: text })
+export const signInKeyOn = struct<SignInKeyOn>({ machine: text, key: text });
 
-export const signInCodeOn = struct<SignInCodeOn>({ machine: text, key: text, code: text })
+export const signInCodeOn = struct<SignInCodeOn>({
+  machine: text,
+  key: text,
+  code: text,
+});
 
-export const settingOn = struct<SettingOn>({ machine: text, id: SettingId, path: list(text), value: json })
+export const settingOn = struct<SettingOn>({
+  machine: text,
+  id: SettingId,
+  path: list(text),
+  value: json,
+});
 
-export const RESET_WINDOW = "budget"
+export const RESET_WINDOW = "budget";

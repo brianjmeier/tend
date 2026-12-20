@@ -1,51 +1,149 @@
-import { render } from "@testing-library/react"
+import { render } from "@testing-library/react";
 
-import type { Call } from "../../../packages/client/src/index"
-import { RoleId, type TendyId } from "../../../packages/protocol/src/index"
-import { fixture, FIXTURE_NOW } from "../../../packages/view/src/fake"
-import type { Data } from "../../../packages/view/src/index"
-import { Surface } from "../src/descriptions/description"
-import { GARDEN_IN_VIEW } from "../src/descriptions/live"
-import { openedFor, sectionCallsOf, type FirstSection, type SettingsPort } from "../src/descriptions/settings-port"
-import { windowOf } from "../src/descriptions/window"
-import type { GardenReach } from "../src/kit/offered"
-import type { Appearances } from "../src/settings/appearance"
-import { SETTINGS } from "../src/shipped/settings"
-import type { UpdatesPort } from "../src/updates/updates"
-import { portsFor, windowFactsOn } from "./descriptions/ports"
-import { drawnShippedCalling, recordedPresses } from "./descriptions/seen-live"
+import type { Call } from "../../../packages/client/src/index";
+import { RoleId, type TendyId } from "../../../packages/protocol/src/index";
+import { fixture, FIXTURE_NOW } from "../../../packages/view/src/fake";
+import type { Data } from "../../../packages/view/src/index";
+import { Surface } from "../src/descriptions/description";
+import { GARDEN_IN_VIEW } from "../src/descriptions/live";
+import {
+  openedFor,
+  sectionCallsOf,
+  type FirstSection,
+  type SettingsPort,
+} from "../src/descriptions/settings-port";
+import { windowOf } from "../src/descriptions/window";
+import type { GardenReach } from "../src/kit/offered";
+import type { Appearances } from "../src/settings/appearance";
+import { SETTINGS } from "../src/shipped/settings";
+import type { UpdatesPort } from "../src/updates/updates";
+import { portsFor, windowFactsOn } from "./descriptions/ports";
+import { drawnShippedCalling, recordedPresses } from "./descriptions/seen-live";
 
-export type Planted = { readonly id: TendyId; readonly name: string; readonly parent: TendyId; readonly machine: string }
+export type Planted = {
+  readonly id: TendyId;
+  readonly name: string;
+  readonly parent: TendyId;
+  readonly machine: string;
+};
 
-export type Opened = { readonly call: Call; readonly opensOn: FirstSection; readonly appearance: Appearances; readonly updates: UpdatesPort | null; readonly onShown: (shown: FirstSection) => void }
+export type Opened = {
+  readonly call: Call;
+  readonly opensOn: FirstSection;
+  readonly appearance: Appearances;
+  readonly updates: UpdatesPort | null;
+  readonly onShown: (shown: FirstSection) => void;
+};
 
-const PICKED: ReadonlySet<string> = new Set([RoleId.spelled("builder"), RoleId.spelled("fixer")])
+const PICKED: ReadonlySet<string> = new Set([
+  RoleId.spelled("builder"),
+  RoleId.spelled("fixer"),
+]);
 
-export const settingsData = (home: TendyId, gardens: readonly Planted[], here: string | null, linked: readonly string[]): Data => {
-  const data = fixture()
-  const root = data.tendies.find((one) => one.parent === null)!
-  const listed = data.tendies.find((one) => one.parent === root.id)!
+export const settingsData = (
+  home: TendyId,
+  gardens: readonly Planted[],
+  here: string | null,
+  linked: readonly string[],
+): Data => {
+  const data = fixture();
+  const root = data.tendies.find((one) => one.parent === null)!;
+  const listed = data.tendies.find((one) => one.parent === root.id)!;
   return {
     ...data,
-    roles: data.roles.map((role) => ({ ...role, pickable: PICKED.has(role.id) })),
-    tendies: [{ ...root, id: home, machine: here ?? "local" }, ...gardens.map((garden) => ({ ...listed, id: garden.id, name: garden.name, parent: garden.parent, machine: garden.machine, state: { kind: "idle" as const } }))],
+    roles: data.roles.map((role) => ({
+      ...role,
+      pickable: PICKED.has(role.id),
+    })),
+    tendies: [
+      { ...root, id: home, machine: here ?? "local" },
+      ...gardens.map((garden) => ({
+        ...listed,
+        id: garden.id,
+        name: garden.name,
+        parent: garden.parent,
+        machine: garden.machine,
+        state: { kind: "idle" as const },
+      })),
+    ],
     asks: [],
     answered: [],
     drawn: [],
     threads: [],
     waiting: [],
     descriptions: [],
-    machines: [...(here === null ? [] : [{ kind: "here" as const, machine: here, newHome: { kind: "offered" as const }, unreached: null }]), ...linked.map((machine) => ({ kind: "connected" as const, machine }))],
-  }
-}
+    machines: [
+      ...(here === null
+        ? []
+        : [
+            {
+              kind: "here" as const,
+              machine: here,
+              newHome: { kind: "offered" as const },
+              unreached: null,
+            },
+          ]),
+      ...linked.map((machine) => ({ kind: "connected" as const, machine })),
+    ],
+  };
+};
 
-export const openedOn = (opened: Opened): SettingsPort => ({ kind: "open", sections: sectionCallsOf(opened.call), appearance: opened.appearance, updates: opened.updates, overlay: null, opensAt: opened.opensOn, lands: null, asked: 0, onShown: opened.onShown, garden: openedFor(opened.opensOn), critical: "writes at once" })
+export const openedOn = (opened: Opened): SettingsPort => ({
+  kind: "open",
+  sections: sectionCallsOf(opened.call),
+  appearance: opened.appearance,
+  updates: opened.updates,
+  overlay: null,
+  opensAt: opened.opensOn,
+  lands: null,
+  asked: 0,
+  onShown: opened.onShown,
+  garden: openedFor(opened.opensOn),
+  critical: "writes at once",
+});
 
-export const boardOf = (call: Call, garden: TendyId, appearance: Appearances, updates: UpdatesPort | null): SettingsPort => ({ kind: "open", sections: sectionCallsOf(call), appearance, updates, overlay: null, opensAt: "signins", lands: null, asked: 0, onShown: () => {}, garden, critical: "asks first" })
+export const boardOf = (
+  call: Call,
+  garden: TendyId,
+  appearance: Appearances,
+  updates: UpdatesPort | null,
+): SettingsPort => ({
+  kind: "open",
+  sections: sectionCallsOf(call),
+  appearance,
+  updates,
+  overlay: null,
+  opensAt: "signins",
+  lands: null,
+  asked: 0,
+  onShown: () => {},
+  garden,
+  critical: "asks first",
+});
 
-export const drawnSettings = (data: Data, opened: Opened) => drawnShippedCalling(SETTINGS, data, opened.call, openedOn(opened))
+export const drawnSettings = (data: Data, opened: Opened) =>
+  drawnShippedCalling(SETTINGS, data, opened.call, openedOn(opened));
 
-export const drawnSettingsReached = (reach: GardenReach, home: TendyId, data: Data, opened: Opened) => {
-  const base = portsFor({ data, now: FIXTURE_NOW, here: home, inView: GARDEN_IN_VIEW }, recordedPresses(opened.call).presses, () => {})
-  return render(<Surface text={SETTINGS} ports={{ ...base, writer: "tend", settings: openedOn(opened), window: windowOf({ ...windowFactsOn(opened.call, []), granted: reach }) }} />)
-}
+export const drawnSettingsReached = (
+  reach: GardenReach,
+  home: TendyId,
+  data: Data,
+  opened: Opened,
+) => {
+  const base = portsFor(
+    { data, now: FIXTURE_NOW, here: home, inView: GARDEN_IN_VIEW },
+    recordedPresses(opened.call).presses,
+    () => {},
+  );
+  return render(
+    <Surface
+      text={SETTINGS}
+      ports={{
+        ...base,
+        writer: "tend",
+        settings: openedOn(opened),
+        window: windowOf({ ...windowFactsOn(opened.call, []), granted: reach }),
+      }}
+    />,
+  );
+};
