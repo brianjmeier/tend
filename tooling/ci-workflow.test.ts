@@ -31,12 +31,17 @@ const jobRunning = (script: string): readonly [string, Job] | undefined => jobs.
 const isSuite = (step: Step): boolean => [...GATES, ...LINUX_SUITES, ...MAC_SUITES].some((script) => suiteStep(script).test(step.run ?? ""))
 
 describe("CI runs on the events that need a verdict, and no others", () => {
-  test("a pull request, a push to main, a press by hand and a call from a release workflow on the same commit", () => {
-    expect(Object.keys(WORKFLOW.on).sort()).toEqual(["pull_request", "push", "workflow_call", "workflow_dispatch"])
-    expect(WORKFLOW.on.push).toEqual({ branches: ["main"] })
+  test("GitHub checks the integration PR, not its components, and keeps manual and release calls", () => {
+    expect(WORKFLOW.on).toEqual({ pull_request: { "branches-ignore": ["codex/public/pre-main"] }, workflow_call: null, workflow_dispatch: null })
   })
 
-  test("a newer push to a pull request cancels its older run; main and a called run always finish", () => {
+  test("main delegates unverified trees to the same CI workflow", async () => {
+    const main = Bun.YAML.parse(await Bun.file(`${ROOT}/.github/workflows/main.yml`).text()) as { on: unknown; jobs: { verify: { uses: string; needs: string; if: string } } }
+    expect(main.on).toEqual({ push: { branches: ["main"] } })
+    expect(main.jobs.verify).toMatchObject({ uses: "./.github/workflows/ci.yml", needs: "evidence", if: "${{ !cancelled() && needs.evidence.outputs.verified != 'true' }}" })
+  })
+
+  test("a newer push to a pull request cancels its older run; manual and called runs finish", () => {
     expect(WORKFLOW.concurrency["cancel-in-progress"]).toBe("${{ github.event_name == 'pull_request' }}")
     expect(WORKFLOW.concurrency.group).toContain("github.event.pull_request.number")
     expect(WORKFLOW.concurrency.group).toContain("github.run_id")

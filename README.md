@@ -68,7 +68,9 @@ installation and recovery testing.
 Add a test beside the behavior you change. Run the relevant checks from
 the repository root. Open a pull request with the problem you saw, how to
 reproduce it and the result you expect. [CI](.github/workflows/ci.yml)
-runs on pull requests and pushes to main. [Upgrade checks](.github/workflows/update.yml)
+runs on pull requests except components targeting `codex/public/pre-main`.
+On a push to main, [the main workflow](.github/workflows/main.yml) reuses a successful PR check
+only for the same tree and base commit. Otherwise it runs CI again. [Upgrade checks](.github/workflows/update.yml)
 run during delivery or when a maintainer explicitly starts a rehearsal.
 
 ### License

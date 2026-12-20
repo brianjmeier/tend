@@ -1,9 +1,9 @@
 name: CI
+run-name: ${{ github.event_name == 'pull_request' && format('PR {0} into {1} at {2}', github.event.pull_request.number, github.base_ref, github.event.pull_request.base.sha) || github.ref_name }}
 
 on:
   pull_request:
-  push:
-    branches: [main]
+    branches-ignore: [codex/public/pre-main]
   workflow_dispatch:
   workflow_call:
 
