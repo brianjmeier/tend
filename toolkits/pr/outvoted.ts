@@ -76,7 +76,7 @@ export const approvalsAtHead = (
   return [...people, ...bot].filter((review) => review.head === facts.head);
 };
 
-const isProtected = (rulings: Rulings, who: Author): boolean =>
+export const isProtected = (rulings: Rulings, who: Author): boolean =>
   rulings.protectedReviewers.some((login) => sameLogin(login, who.login));
 
 const outvotes = (facts: PrFacts, rulings: Rulings, review: Review): boolean =>

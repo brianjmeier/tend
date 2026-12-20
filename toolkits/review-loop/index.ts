@@ -44,7 +44,17 @@ import {
 } from "tend";
 
 import { resultCodec, type Result } from "../build/index";
-import { shape, type Mergeable } from "../github/facts";
+import {
+  keptFacts,
+  mention,
+  shape,
+  type Mergeable,
+  type PrFacts,
+} from "../github/facts";
+import { standingChangeRequests } from "../pr/gates";
+import { byPerson } from "../pr/hands";
+import { isProtected } from "../pr/outvoted";
+import { rulingsOf, type Rulings } from "../pr/rulings";
 import { githubSaidNo } from "../pr/landing";
 import {
   changeAt,
@@ -362,6 +372,7 @@ type Hand = Handed & { readonly round: number };
 const handedInCodec = nullable(resultCodec);
 
 type Facts = {
+  readonly decision: string | null;
   readonly state: Shown;
   readonly head: string;
   readonly headRef: string;
@@ -376,6 +387,7 @@ type Facts = {
 };
 
 const factsCodec = shape<Facts>({
+  decision: nullable(text),
   state: oneOf<Shown>(SHOWN),
   head: text,
   headRef: text,
@@ -633,6 +645,40 @@ const stillHandedIn = async (
     : LOOKED;
 };
 
+const fullView = async (tend: Tend, pull: Pull) =>
+  valueOf(
+    await tend.call("pr.view", { ...refOf(pull), reading: "whole" }),
+    "facts",
+    keptFacts,
+  );
+
+const reviewContext = (facts: PrFacts, rulings: Rulings): string => {
+  const requests = new Set(
+    standingChangeRequests(facts).flatMap(({ by }) =>
+      by !== null && byPerson(facts, by)
+        ? [mention(by) + (isProtected(rulings, by) ? " (protected)" : "")]
+        : [],
+    ),
+  );
+  const threads = new Set(
+    facts.threads.flatMap(({ resolved, openedBy }) =>
+      !resolved && byPerson(facts, openedBy) ? [mention(openedBy)] : [],
+    ),
+  );
+  if (requests.size === 0 && facts.decision !== "CHANGES_REQUESTED") return "";
+  return [
+    requests.size > 0
+      ? `Changes requested by ${[...requests].join(", ")}.`
+      : "GitHub reported a change request.",
+    threads.size > 0
+      ? `Check unresolved threads from ${[...threads].join(", ")}.`
+      : "",
+    "Read the discussion with pr.view. Address outstanding requests in your summary or defer to their reviewers. Your verdict covers your own findings only.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+};
+
 const reviewerFor = async (
   tend: Tend,
   loop: Loop,
@@ -640,6 +686,7 @@ const reviewerFor = async (
   pull: Pull,
   facts: Facts,
   hand: Hand,
+  discussion: string,
 ): Promise<Answer> => {
   const focus = hand.round > STEP_BACK_AFTER ? STEP_BACK : "";
   if (facts.fork) return refused("denied", FORKED_PULL);
@@ -660,7 +707,7 @@ const reviewerFor = async (
       reads,
     ),
     round: Math.max(hand.round, 1),
-    against: [againstOf(loop.assigned, pull), focus]
+    against: [againstOf(loop.assigned, pull), discussion, focus]
       .filter(Boolean)
       .join("\n\n"),
     then: KEEP,
@@ -699,6 +746,19 @@ const reviewing = async (
   hand: Hand,
   builds: boolean,
 ): Promise<Answer> => {
+  let current = facts;
+  let discussion = "";
+  if (facts.decision === "CHANGES_REQUESTED") {
+    const read = await fullView(tend, pull);
+    if (read.kind !== "value") return read;
+    if (read.value.state !== "open" || read.value.head !== hand.head)
+      return LOOKED;
+    const rules = rulingsOf(tend);
+    if (rules.kind === "refused")
+      return { kind: "refused", refusal: rules.refusal };
+    current = read.value;
+    discussion = reviewContext(read.value, rules.rulings);
+  }
   const moved = builds
     ? await stillHandedIn(tend, loop, hand.head, hand.round)
     : null;
@@ -709,8 +769,9 @@ const reviewing = async (
     loop,
     reviewKey,
     pull,
-    facts,
+    current,
     hand,
+    discussion,
   );
   if (assignment.kind === "refused" && !unreached(assignment))
     return stuckOn(tend, key, { ...loop, pull }, hand.head, assignment);
@@ -2425,11 +2486,7 @@ const viewedAt = async (
   pull: Pull,
   head: string,
 ): Promise<{ readonly kind: "facts"; readonly facts: Facts } | Answer> => {
-  const viewed = valueOf(
-    await tend.call("pr.view", { ...refOf(pull), reading: "whole" }),
-    "facts",
-    factsCodec,
-  );
+  const viewed = await fullView(tend, pull);
   if (viewed.kind !== "value") return viewed;
   if (viewed.value.state === "merged") return done("merged", pull.number);
   return viewed.value.state === "open" && viewed.value.head === head

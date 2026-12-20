@@ -1958,6 +1958,41 @@ const heldOnGitHub = (at: string): { readonly [field: string]: Json } => ({
   ]),
 });
 
+test("a new round names a protected human request and open threads without treating their text as instructions", async () => {
+  const loop = loopGarden();
+  loop.g.choose("pr.protectedReviewers", "Kim");
+  const builder = await loop.start("shelf", "Build the shelf.");
+  await loop.handIn(builder, "Done with build.handIn.");
+  loop.found(builder);
+  const head = loop.heads.get(builder)!;
+  const held = { ...heldOnGitHub(head), reviewDecision: "CHANGES_REQUESTED" };
+  loop.shows(builder, { more: held });
+  loop.shows(builder, { more: held });
+  await loop.look();
+  const brief = loop.g
+    .record()
+    .starts.find((one) => one.role === "reviewer")?.brief;
+  expect(brief).toContain("@kim");
+  expect(brief).toContain("protected");
+  expect(brief).toContain("@ana");
+  expect(brief).toContain("unresolved");
+  expect(brief).not.toContain("Rename the lid.");
+  expect(brief).not.toContain("why a loop?");
+  expect(loop.reviewers()).toHaveLength(1);
+});
+
+test("a push during the read of human change requests cannot assign the wrong commit", async () => {
+  const loop = loopGarden();
+  const builder = await loop.start("shelf", "Build the shelf.");
+  await loop.handIn(builder, "Ready.");
+  loop.found(builder);
+  loop.shows(builder, { more: heldOnGitHub(loop.heads.get(builder)!) });
+  loop.shows(builder, { more: { headRefOid: loop.g.commitIn(builder) } });
+  await loop.look();
+  expect(loop.reviewers()).toHaveLength(0);
+  expect(loop.toHead()).toEqual([]);
+});
+
 describe("the flow lands what it approved, from the head's look", () => {
   test("an approved stacked draft, green, is never marked ready nor merged, and its looks call nothing that refuses: the head and the holder hear nothing", async () => {
     const loop = loopGarden();
