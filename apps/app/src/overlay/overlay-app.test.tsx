@@ -3,7 +3,7 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { answered, fakeClient } from "../../../../packages/client/src/fake"
+import { answered, failed, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
@@ -13,13 +13,28 @@ import { NOWHERE, type Place } from "../shell/tabs"
 import { pickingNothing } from "../../test-support/files"
 import { fakeScroll } from "../../test-support/scroll"
 import { fakeVisibility } from "../../test-support/visibility"
-import { OverlayApp } from "./overlay-app"
+import { OverlayApp, SETTLE_AFTER_MS } from "./overlay-app"
 import { AT_REST, type TrayPort, type TrayShown } from "./tray"
 import { memoryNotes } from "../../test-support/starts"
 import { fakeStored } from "../stored/fake"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 
-afterEach(cleanup)
+import type { Client } from "../../../../packages/client/src/index"
+import { overlayHome, overlaySetting } from "../../test-support/overlay"
+import { OVERLAY_LISTEN, OVERLAY_WATCH } from "./watch"
+
+const homes = new Set<Awaited<ReturnType<typeof overlayHome>>>()
+afterEach(async () => {
+  cleanup()
+  for (const home of homes) await home.stop()
+  homes.clear()
+})
+
+const connected = async (...settings: Parameters<typeof overlayHome>) => {
+  const home = await overlayHome(...settings)
+  homes.add(home)
+  return home
+}
 
 const JUNIPER = TendyId.spelled("t-juniper")
 
@@ -37,6 +52,8 @@ const fakeTray = () => {
     putAway: () => void asked.push("put away"),
     drag: () => void asked.push("drag"),
     holds: (kind) => void asked.push(`holds ${kind}`),
+    tell: (telling) => void asked.push(`tell ${telling}`),
+    settled: () => void asked.push("settled"),
   }
   return { tray, asked, told: (shown: TrayShown) => act(() => heard.forEach((each) => each(shown))) }
 }
@@ -45,18 +62,22 @@ const calm = (data: Data): Data => ({ ...data, asks: [], waiting: [], tendies: d
 
 const mounted = (data: Data | null) => mountedWith(data, () => NOWHERE)
 
-const mountedWith = (data: Data | null, stashes: Stashes) => {
+const mountedWith = (data: Data | null, stashes: Stashes, more: Script = {}) => {
   const client = fakeClient({
     live: [{ kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] }],
     reachable: data !== null,
     stream: data === null ? [] : [data],
-    script: { "tendies.say": () => answered({ kind: "done", done: { said: true } }), "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }) },
+    script: { "tendies.say": () => answered({ kind: "done", done: { said: true } }), "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }), ...more },
   })
+  return { ...renderOverlay(client, manualClock(FIXTURE_NOW), stashes), client }
+}
+
+const renderOverlay = (client: Client, clock: ReturnType<typeof manualClock>, stashes: Stashes) => {
   const { tray, asked, told } = fakeTray()
   const view = render(
     <OverlayApp
       client={client}
-      clock={manualClock(FIXTURE_NOW)}
+      clock={clock}
       starts={memoryNotes().notes}
       stored={fakeStored()}
       ids={seqIds()}
@@ -71,7 +92,7 @@ const mountedWith = (data: Data | null, stashes: Stashes) => {
       platform="other"
     />,
   )
-  return { view, client, asked, told }
+  return { view, asked, told, clock }
 }
 
 const sprite = async (): Promise<HTMLElement> => waitFor(() => document.querySelector<HTMLElement>('[data-sprite="home"]') ?? Promise.reject(new Error("no sprite")))
@@ -214,5 +235,218 @@ describe("Home's Tendy over your other windows", () => {
     fireEvent.pointerMove(press, { clientX: 40, clientY: 10 })
     fireEvent.click(press)
     expect([asked.filter((one) => !one.startsWith("holds")), body().queryByRole("textbox", { name: "Message" }) !== null]).toEqual([["drag"], true])
+  })
+
+  test("listening, what the person says after hey Tendy reaches Home verbatim with a screenshot, and the sprite says it is listening", async () => {
+    let heard = 0
+    const { client } = mountedWith(fixture(), () => NOWHERE, {
+      "settings.listHere": () => answered([overlaySetting("overlay.listen", true, { kind: "toggle" }, false)]),
+      "overlay.listen": () => answered({ kind: "done", done: { listening: true } }),
+      "overlay.heard": () => ((heard += 1) === 1 ? answered({ kind: "heard", lines: [{ kind: "said", n: 1, said: "So it failed.", at: "2026-12-18T10:00:00.000Z" }, { kind: "said", n: 2, said: "Hey Tendy, what's on my screen?", at: "2026-12-18T10:00:01.000Z" }], started: true, ready: true, level: 0 }) : failed(503, "unreachable", "Tend's daemon is not answering")),
+      "overlay.shot": () => answered({ name: "screen.jpg", mimeType: "image/jpeg", image: btoa("\xff\xd8\xff\xe0") }),
+      "files.begin": () => answered({ kind: "begun", upload: "u-1" }),
+      "files.append": () => answered({ kind: "appended", received: 4 }),
+      "files.complete": () => answered({ kind: "kept", file: { id: "f-screen.jpg", name: "screen.jpg", mimeType: "image/jpeg", sizeBytes: 4 } }),
+    })
+    await body().findByRole("button", { name: /^Talk to Home, / })
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: JUNIPER, words: "what's on my screen?", id: expect.any(String), goes: "now", files: ["f-screen.jpg"], pointed: [] }]))
+    expect(client.calls.filter((call) => call.name === "files.begin").map((call) => call.input)).toEqual([{ tendy: JUNIPER, name: "screen.jpg", mimeType: "image/jpeg", sizeBytes: 4 }])
+  })
+
+  test("a talk press in Home's chat sends the sentence heard with a screenshot of the screen", async () => {
+    const { client, told } = mountedWith(fixture(), () => NOWHERE, {
+      "settings.listHere": () => answered([]),
+      "overlay.listen": () => answered({ kind: "done", done: { listening: true } }),
+      "overlay.heard": () => answered({ kind: "heard", lines: [{ kind: "said", n: 1, said: "Why does this fail?", at: "2999-01-01T00:00:00.000Z" }], started: true, ready: true, level: 0 }),
+      "overlay.shot": () => answered({ name: "screen.jpg", mimeType: "image/jpeg", image: btoa("\xff\xd8\xff\xe0") }),
+      "files.begin": () => answered({ kind: "begun", upload: "u-1" }),
+      "files.append": () => answered({ kind: "appended", received: 4 }),
+      "files.complete": () => answered({ kind: "kept", file: { id: "f-screen.jpg", name: "screen.jpg", mimeType: "image/jpeg", sizeBytes: 4 } }),
+    })
+    await sprite()
+    told({ kind: "open", left: true, up: true })
+    fireEvent.click(await body().findByRole("button", { name: "Talk" }))
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { words: string; files: readonly string[] }))).toEqual([expect.objectContaining({ tendy: JUNIPER, words: "Why does this fail?", files: ["f-screen.jpg"] })]))
+  })
+
+  test("a reply from Home while the chat is closed shows in a bubble beside Tendy until opened or dismissed, and older replies never pop up", async () => {
+    const home = await connected()
+    home.program.play([{ kind: "say", text: "Yesterday's answer." }])
+    await act(() => home.ask("What failed yesterday?"))
+    await waitFor(async () => expect(await home.rows()).toContainEqual(expect.objectContaining({ kind: "agent", words: "Yesterday's answer." })))
+    const { asked, told } = renderOverlay(home.client, home.clock, () => NOWHERE)
+    await waitFor(() => expect(asked).toContain("holds talk"))
+    expect(asked.filter((one) => one.startsWith("tell"))).toEqual([])
+    home.program.play([{ kind: "say", text: "The build fails because the lockfile is stale." }, { kind: "pause" }, { kind: "say", text: "Fixed." }])
+    await act(() => home.ask("why is it red?"))
+    await waitFor(() => expect(asked).toContain("tell true"))
+    told({ kind: "told", left: true, up: true })
+    const open = await body().findByRole("button", { name: "Open Home's reply: The build fails because the lockfile is stale." })
+    expect(document.querySelector("[data-overlay]")?.classList.contains("flex-row-reverse")).toBe(true)
+    fireEvent.click(open)
+    expect(asked.at(-1)).toBe("press")
+    fireEvent.keyDown(open, { key: "Escape", code: "Escape" })
+    await waitFor(() => expect(asked.at(-1)).toBe("tell false"))
+    expect(asked).not.toContain("put away")
+    told({ kind: "away", left: true, up: true })
+    expect(body().queryByRole("button", { name: /^Open Home's reply/ })).toBeNull()
+    await act(async () => home.program.carryOn())
+    await waitFor(() => expect(asked.at(-1)).toBe("tell true"))
+    told({ kind: "told", left: true, up: true })
+    fireEvent.click(await body().findByRole("button", { name: "Dismiss Home's reply" }))
+    await waitFor(() => expect(asked.at(-1)).toBe("tell false"))
+  })
+
+  test("opening the chat reads Home's reply, so the bubble does not come back when it is put away", async () => {
+    const home = await connected()
+    const { asked, told } = renderOverlay(home.client, home.clock, () => NOWHERE)
+    await waitFor(() => expect(asked).toContain("holds talk"))
+    home.program.play([{ kind: "say", text: "Done." }])
+    await act(() => home.ask("Can you fix it?"))
+    await waitFor(() => expect(asked.at(-1)).toBe("tell true"))
+    told({ kind: "open", left: false, up: false })
+    await body().findByRole("textbox", { name: "Message" })
+    await act(async () => { told({ kind: "away", left: false, up: false }) })
+    expect(asked.filter((one) => one.startsWith("tell"))).toEqual(["tell true"])
+  })
+
+  test("a busy Home and then its unread reply hold screen changes; dismissal lets only the newest through", async () => {
+    const home = await connected(OVERLAY_WATCH)
+    home.show("Terminal")
+    const { told, asked } = renderOverlay(home.client, home.clock, () => NOWHERE)
+    await body().findByRole("button", { name: "Talk to Home, watching your screen" })
+    const tick = () => act(async () => home.clock.advance(1_000))
+    const settle = async (title: string) => {
+      home.show(title)
+      await tick()
+      await tick()
+      await tick()
+    }
+    const screens = async () => (await home.rows()).flatMap((row) => row.kind === "screen" ? [row.title] : [])
+    await tick()
+    home.program.play([{ kind: "pause" }, { kind: "say", text: "The lockfile is stale." }])
+    await act(() => home.ask("why is it red?"))
+    await settle("First failure")
+    expect(await home.state()).toBe("working")
+    expect(await screens()).toEqual([])
+    await act(async () => home.program.carryOn())
+    await waitFor(() => expect(asked).toContain("tell true"))
+    told({ kind: "told", left: true, up: true })
+    const dismiss = await body().findByRole("button", { name: "Dismiss Home's reply" })
+    expect(await home.state()).toBe("idle")
+    await settle("Second failure")
+    await settle("Build succeeded")
+    expect(await screens()).toEqual([])
+    home.program.play([])
+    fireEvent.click(dismiss)
+    await tick()
+    expect(await screens()).toEqual(["Build succeeded"])
+  })
+
+  test("listening, words after hey Tendy show beside Tendy as the person's own while they speak, and words without it never show", async () => {
+    let heard = 0
+    const at = new Date(FIXTURE_NOW + 1_000).toISOString()
+    const ear = { started: true, ready: true, level: 0 }
+    const { asked, told } = mountedWith(calm(fixture()), () => NOWHERE, {
+      "settings.listHere": () => answered([overlaySetting("overlay.listen", true, { kind: "toggle" }, false)]),
+      "overlay.listen": () => answered({ kind: "done", done: { listening: true } }),
+      "overlay.heard": () => {
+        heard += 1
+        if (heard === 1) return answered({ kind: "heard", lines: [{ kind: "hearing", n: 1, said: "So the build", at }], ...ear })
+        if (heard === 2) return answered({ kind: "heard", lines: [{ kind: "hearing", n: 2, said: "Hey Tendy, why is", at }], ...ear })
+        if (heard === 3) return answered({ kind: "heard", lines: [{ kind: "hearing", n: 3, said: "Hey Tendy, why is it red", at }], ...ear })
+        return failed(503, "unreachable", "Tend's daemon is not answering")
+      },
+    })
+    await waitFor(() => expect(asked).toContain("tell true"))
+    told({ kind: "told", left: true, up: true })
+    const line = await waitFor(() => document.querySelector<HTMLElement>("[data-overlay-heard]") ?? Promise.reject(new Error("no heard line")))
+    await waitFor(() => expect(line.textContent).toBe("why is it red"))
+    expect([line.dataset.overlayHeard, document.querySelector("[data-overlay-bubble]")?.getAttribute("data-overlay-bubble")]).toEqual(["hearing", "heard"])
+    expect(body().queryByText(/So the build/)).toBeNull()
+    expect(body().getByRole("button", { name: "Talk to Home, hearing you" })).toBeDefined()
+    expect((await sprite()).dataset.pose).toBe("attentive")
+  })
+
+  test("when Home's reply comes, the person's words fade out beneath it in the same bubble, so the bubble is never empty between them", async () => {
+    const home = await connected(OVERLAY_LISTEN)
+    home.listen()
+    home.program.play([{ kind: "pause" }, { kind: "say", text: "The lockfile is stale." }])
+    const { asked, told } = renderOverlay(home.client, home.clock, () => NOWHERE)
+    await waitFor(() => expect(asked).toContain("holds talk"))
+    const mic = await home.microphone()
+    await act(() => mic.speak("Hey Tendy, why is it red?"))
+    await waitFor(() => expect(asked).toContain("tell true"))
+    told({ kind: "told", left: true, up: true })
+    await waitFor(() => expect(document.querySelector("[data-overlay-heard]")?.textContent?.trim()).toBe("why is it red?"))
+    await waitFor(async () => expect(await home.rows()).toContainEqual(expect.objectContaining({ kind: "person", words: "why is it red?" })))
+    await act(async () => home.program.carryOn())
+    const open = await body().findByRole("button", { name: "Open Home's reply: The lockfile is stale." })
+    const fading = document.querySelector<HTMLElement>("[data-overlay-heard-fading]")
+    expect([fading?.textContent?.trim(), fading?.getAttribute("aria-hidden"), document.querySelector("[data-overlay-heard]"), open.closest("[data-overlay-bubble]") === fading?.closest("[data-overlay-bubble]")]).toEqual(["why is it red?", "true", null, true])
+    fireEvent.animationEnd(fading as HTMLElement)
+    expect(document.querySelector("[data-overlay-heard-fading]")).toBeNull()
+  })
+
+  test("listening, a calm Tendy is starting until the microphone is ready, then attentive with its level bars", async () => {
+    let heard = 0
+    mountedWith(calm(fixture()), () => NOWHERE, {
+      "settings.listHere": () => answered([overlaySetting("overlay.listen", true, { kind: "toggle" }, false)]),
+      "overlay.listen": () => answered({ kind: "done", done: { listening: true } }),
+      "overlay.heard": () => ((heard += 1) === 1 ? answered({ kind: "heard", lines: [], started: true, ready: true, level: 0 }) : failed(503, "unreachable", "Tend's daemon is not answering")),
+    })
+    await body().findByRole("button", { name: "Talk to Home, listening" })
+    expect([(await sprite()).dataset.pose, document.querySelector("[data-ear-level]")?.getAttribute("data-ear-level"), document.querySelectorAll("[data-ear-level] > span").length]).toEqual(["attentive", "listening", 5])
+  })
+
+  test("put away, the same chat stays drawn while it leaves and the shell is told to shrink the window once, after it has gone", async () => {
+    const { asked, told, clock } = mounted(fixture())
+    await sprite()
+    told({ kind: "open", left: false, up: false })
+    await body().findByRole("textbox", { name: "Message" })
+    const shownTray = document.querySelector<HTMLElement>("[data-overlay-tray]")
+    told({ kind: "away", left: false, up: false })
+    const leaving = document.querySelector<HTMLElement>("[data-overlay-tray]")
+    expect([leaving === shownTray, leaving?.hasAttribute("data-leaving"), asked.includes("settled")]).toEqual([true, true, false])
+    told({ kind: "away", left: false, up: false })
+    fireEvent.transitionEnd(leaving!)
+    await waitFor(() => expect(document.querySelector("[data-overlay-tray]")).toBeNull())
+    act(() => clock.advance(SETTLE_AFTER_MS))
+    expect(asked.filter((one) => one === "settled")).toEqual(["settled"])
+  })
+
+  test("a chat whose leaving never ends is still settled after a short wait, and opening again while it leaves settles nothing", async () => {
+    const { asked, told, clock } = mounted(fixture())
+    await sprite()
+    told({ kind: "open", left: false, up: false })
+    await body().findByRole("textbox", { name: "Message" })
+    told({ kind: "away", left: false, up: false })
+    told({ kind: "open", left: false, up: false })
+    act(() => clock.advance(SETTLE_AFTER_MS))
+    expect([asked.includes("settled"), document.querySelector("[data-overlay-tray]")?.hasAttribute("data-leaving")]).toEqual([false, false])
+    told({ kind: "away", left: false, up: false })
+    act(() => clock.advance(SETTLE_AFTER_MS))
+    await waitFor(() => expect(document.querySelector("[data-overlay-tray]")).toBeNull())
+    expect(asked.filter((one) => one === "settled")).toEqual(["settled"])
+  })
+
+  test("the talk press in Home's chat sends the next sentence heard as the person's words and leaves what was typed in the box", async () => {
+    const listened: boolean[] = []
+    const { client, told } = mountedWith(fixture(), () => NOWHERE, {
+      "settings.listHere": () => answered([]),
+      "overlay.listen": (input) => {
+        listened.push((input as { listening: boolean }).listening)
+        return answered({ kind: "done", done: { listening: (input as { listening: boolean }).listening } })
+      },
+      "overlay.heard": () => answered({ kind: "heard", lines: [{ kind: "said", n: 1, said: "Why is the build red?", at: new Date(FIXTURE_NOW + 2_000).toISOString() }], started: true, ready: true, level: 0 }),
+    })
+    await sprite()
+    told({ kind: "open", left: false, up: false })
+    const field = (await body().findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    fireEvent.change(field, { target: { value: "half a thought" } })
+    fireEvent.click(body().getByRole("button", { name: "Talk" }))
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { tendy: string; words: string }).words)).toEqual(["Why is the build red?"]))
+    await waitFor(() => expect(listened).toEqual([true, false]))
+    expect(field.value).toBe("half a thought")
   })
 })

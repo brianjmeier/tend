@@ -1,5 +1,5 @@
 import { APPEARANCE_CHOICES, ComponentId, decodeWith, isRecord, ModelId, modelBanCodec, pickedModelBan, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Appearance, type Automations, type From, type GardenRepository, type ModelBan, type ProgramName, type Json, type ListControl, type ListedSetting, type ListItem, type MovedSetting, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
-import { keysRefusal, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING, overlayOnRefusal, spelledKeys } from "../../../../packages/protocol/src/overlay"
+import { keysRefusal, OVERLAY_EXCLUDED_SETTING, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_LISTEN_SETTING, OVERLAY_ON_SETTING, OVERLAY_WAKE_WORDS_SETTING, OVERLAY_WATCH_FOR_SETTING, OVERLAY_WATCH_SETTING, overlayOnRefusal, spelledKeys, switchRefusal, wakeWordsRefusal, WATCH_FOR_DEFAULT_MS, WATCH_FOR_LEAST_MS, WAKE_WORDS_DEFAULT, watchForRefusal } from "../../../../packages/protocol/src/overlay"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import type { SpentSign } from "../../../../packages/programs/src/spent"
 import { gardenCalled, getTendy, type Roster } from "../../../../packages/tend/src/ports"
@@ -160,7 +160,14 @@ export const OVERLAY_KEYS = SettingId.spelled(OVERLAY_KEYS_SETTING)
 export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   { shownOn: "page", id: OVERLAY_ON, label: "Home's Tendy over your other windows", default: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, refuses: overlayOnRefusal, critical: null },
   { shownOn: "page", id: OVERLAY_KEYS, label: "The keys that open Home's Tendy", default: spelledKeys(OVERLAY_KEYS_DEFAULT), control: { kind: "text", trims: true }, refuses: keysRefusal, critical: null },
+  { shownOn: "page", id: SettingId.spelled(OVERLAY_WATCH_SETTING), label: "Home's Tendy watches your screen", default: false, control: { kind: "toggle" }, refuses: switchRefusal, critical: null },
+  { shownOn: "page", id: SettingId.spelled(OVERLAY_LISTEN_SETTING), label: "Home's Tendy listens for its name", default: false, control: { kind: "toggle" }, refuses: switchRefusal, critical: null },
+  { shownOn: "page", id: SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING), label: "The words that wake Home's Tendy, joined by commas", default: WAKE_WORDS_DEFAULT, control: { kind: "text", trims: true }, refuses: wakeWordsRefusal, critical: null },
+  { shownOn: "page", id: SettingId.spelled(OVERLAY_EXCLUDED_SETTING), label: "Apps Home's Tendy never watches, as bundle ids joined by commas", default: "", control: { kind: "text", trims: true }, refuses: refusesNothing, critical: null },
+  { shownOn: "page", id: SettingId.spelled(OVERLAY_WATCH_FOR_SETTING), label: "How long Home's Tendy watches before it stops", default: WATCH_FOR_DEFAULT_MS, control: { kind: "duration", least: WATCH_FOR_LEAST_MS }, refuses: watchForRefusal, critical: null },
 ]
+
+export const OVERLAY_HERE: readonly SettingId[] = OVERLAY_SETTINGS.map((setting) => setting.id)
 
 export const CODE_OWN_SETTING: SettingDecl = {
   shownOn: "page",

@@ -81,6 +81,43 @@ action starts. It takes a single JSON request on stdin, uses
 and [Core Graphics events](https://developer.apple.com/documentation/coregraphics/cgevent),
 and exits. It opens no listener and writes no screenshot file.
 
+Home's overlay uses two more actions of the same helper. `glance` returns a
+16×16 grey fingerprint of the main display, the front app, its window title
+and up to 4 KB of the focused window's accessibility text, with secure
+fields skipped and the listed apps left out. `listen` runs until stdin closes
+or SIGTERM, writes one `{"said": …, "final": true}` line per finished
+sentence from Apple's on-device
+[SpeechAnalyzer](https://developer.apple.com/documentation/speech/speechanalyzer)
+(macOS 26 and later), and takes no lock, so input actions still run while it
+listens. It asks for the Microphone and Speech Recognition.
+
+The overlay reaches both through the Mac's daemon, never the shell:
+`overlay.glance` runs one glance; `overlay.listen` starts or stops the
+listening helper; `overlay.heard` waits up to 25 s for sentences numbered
+after the last one read, or says why nothing listens. `overlay.screen` sends
+Home what the watch loop saw. It lands in Home's talk as a `screen` row,
+never as the person's words. A daemon with no helper beside it refuses to
+glance or listen.
+
+### What the person sees
+
+- **Watching and listening.** Settings of this machine turn them on:
+  `overlay.watch`, `overlay.listen`, `overlay.wakeWords` ("hey Tendy,
+  Tendy"), `overlay.excluded` (bundle ids, Tend's own window always left
+  out) and `overlay.watchFor` (30 min, at least 1 min). While either is on,
+  Tendy wears an accent ring; while listening, a calm Tendy stands
+  attentive. Words after a wake word go to Home as the person's own.
+- **The talk press.** A microphone glyph beside send, in the overlay's chat
+  and the main window's, listens for one sentence and sends it to that
+  chat's Tendy as the person's words. What is typed in the box stays. A
+  second press stops listening and sends nothing. When wake-word listening
+  is on, the ear stays open afterwards.
+- **The bubble.** With the chat closed, Home's latest reply shows beside
+  Tendy in the overlay's `line` size (360×184). It stays until read:
+  opening the chat, Escape, or its dismiss glyph. A press on it opens the
+  chat at that reply. Replies from before the overlay first read Home's
+  talk never pop up.
+
 ## Verification
 
 - `bun test toolkits/computer apps/daemon/src/compose-computer.test.ts`

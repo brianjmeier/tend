@@ -52,6 +52,12 @@ export const continueShows = (carryOn: CarryOn, draft: string, files: readonly (
 
 export const CONTINUE_TITLE = "Continue interrupted turn"
 
+export type TalkPress = { readonly listening: boolean; readonly onPress: () => void }
+
+export const TALK = "Talk"
+
+export const STOP_LISTENING = "Stop listening"
+
 export type Garden = { readonly name: string; readonly escStops: boolean }
 
 export type Routing = { readonly open: boolean; readonly drops: (press: ReactElement) => ReactNode; readonly pick: () => void }
@@ -89,6 +95,7 @@ export type ComposerProps = {
   readonly forks: Forks
   readonly garden: Garden
   readonly platform: Platform
+  readonly talk: TalkPress | null
 }
 
 const STASH_SHOWN = 60
@@ -417,7 +424,7 @@ function Quotes({ reply }: { readonly reply: Reply }) {
 }
 
 export function Composer(props: ComposerProps) {
-  const { shared, working, route, fallen, routing, routeRefusal, stop, carryOn, commands, tendies, own, onRestore, onDiscard, onStop, onAttach, onFiles, onPutBack, printLine, forks, garden, platform } = props
+  const { shared, working, route, fallen, routing, routeRefusal, stop, carryOn, commands, tendies, own, onRestore, onDiscard, onStop, onAttach, onFiles, onPutBack, printLine, forks, garden, platform, talk } = props
   const { placeholder, draft: writing, onDraft: editMessage, onSend, onBox, stash, files, onRemove, cards } = shared === null ? props : {
     placeholder: "Message…",
     draft: shared.text,
@@ -584,6 +591,7 @@ export function Composer(props: ComposerProps) {
             />
           </div>
           <div className={cx(SLOT, "gap-1")}>
+            {shared === null && talk !== null ? <GlyphPress glyph="mic" words={talk.listening ? STOP_LISTENING : TALK} keys={null} look="square" current={talk.listening} disabled={false} onPress={talk.onPress} /> : null}
             {shared === null && onStop !== null ? <GlyphPress glyph="square" words={`Stop ${garden.name}`} keys={garden.escStops ? printedFor("out", "none") : null} look="square" current={false} disabled={stop.kind !== "none"} onPress={onStop} /> : null}
             {sendPress}
           </div>

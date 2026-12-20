@@ -1,4 +1,4 @@
-import { TEND_HAND, takesIn, factWords, PERSON_ZONE, zoneOr, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type CallId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn, TEND_SERVER } from "../../../packages/protocol/src/index"
+import { TEND_HAND, seenWords, takesIn, factWords, PERSON_ZONE, zoneOr, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type CallId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn, TEND_SERVER } from "../../../packages/protocol/src/index"
 import { SEAL_VERSION } from "../../../packages/protocol/src/seal"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { NO_SIGNS } from "../../../packages/programs/src/spent"
@@ -63,6 +63,7 @@ import { folderLooked, foldersUnder, knownFoldersOf } from "./folders/index"
 import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail } from "./mail/index"
+import { overlayOn } from "./overlay/index"
 import { accountOf, ANYTHING, cardsInOrder, isAccounts, laddersIn, models, poolsIn, type FallbackItem, type ModelsOptions, type Pool, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
 import { signIns } from "./models/sign-in"
@@ -91,7 +92,7 @@ import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from
 import { firstHome } from "./settings/first-home"
 import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, type Declarations, type Moved, type SecretStore } from "./settings/index"
 import { keepDroppedToolkits } from "./settings/kept-toolkits"
-import { SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, type AtOnce, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, bansIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, type AtOnce, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_HERE, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, bansIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { OFF_IN_PROGRAMS, PROGRAM_MCP_SETTING, programMcps } from "./mcp-proxy/programs"
 import { holdingWithServers, redefining } from "./mcp-proxy/redefined"
@@ -493,6 +494,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const handed = attached(world, `${under}/conversations`)
   const given = gives({ world, under: `${under}/conversations`, writer })
   const stored = storedOn(writer, world.clock)
+  const overlay = overlayOn({ processes: world.processes, program: world.program, clock: world.clock })
   const zones = zonesTold({ stored, link: (on) => machines.link(on), reaches: () => (here.kind === "dialing" ? machines.reaches() : []), ids: world.ids, report })
   await given.start()
   const talks = conversations(world, `${under}/conversations`, handed.prepare, (tendy) => roster.ready(tendy), { forking: (tendy) => roster.forking(tendy), signedOut: (on) => choices.signedOut(accountOf(on)), paced: (tendy) => pacer?.paced(tendy) ?? false, waitsFor:(tendy, why) => roster.waitsFor(tendy, why) }, callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
@@ -623,7 +625,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     }, own)
   }
   let mcpSettingsChanged = true
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => showing.grownAbove(garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, OFF_IN_PROGRAMS, CODE_OWN, PHONE_ON, PHONE_RELAY, PHONE_RELAY_HERE, OVERLAY_ON, OVERLAY_KEYS], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}: ask a Tendy there, such as Home's, to propose it`]]) : new Map(), gardenAlone: [], inUse: () => new Set(toolkitsInUse(registry(), held, roster.roster().entries)), hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => showing.grownAbove(garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, OFF_IN_PROGRAMS, CODE_OWN, PHONE_ON, PHONE_RELAY, PHONE_RELAY_HERE, ...OVERLAY_HERE], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}: ask a Tendy there, such as Home's, to propose it`]]) : new Map(), gardenAlone: [], inUse: () => new Set(toolkitsInUse(registry(), held, roster.roster().entries)), hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
     mcpSettingsChanged = true
     changes.touch()
     catalogued?.heard()
@@ -1291,6 +1293,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return home === null ? null : getTendy(roster.roster(), home)
   }
   const HOME_AWAY = "Home is not available yet. Try sharing again when Home is connected."
+  const HOME_NOT_HERE = "Home is not available yet, so nobody heard what the screen showed."
   const homeAway = { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: HOME_AWAY } } as const
   const forHome = async <A>(work: (home: TendyId) => Promise<A>): Promise<A | typeof homeAway> => {
     const entry = homeEntry()
@@ -1403,6 +1406,20 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("stored.read", "app", async (input) => stored.read(input.key)),
       procedure("stored.write", "app", (input) => stored.write(input.key, input.value)),
       reading("stored.next", "app", (input, _as, signal) => stored.next(input.follower, input.held, signal)),
+      reading("overlay.glance", "app", (input, _as, signal) => overlay.glance(input.exclude, signal)),
+      reading("overlay.shot", "app", (input, _as, signal) => overlay.shot(input.exclude, signal)),
+      reading("overlay.allow", "app", (input, _as, signal) => overlay.allow(input.senses, signal)),
+      procedure("overlay.listen", "app", (input) => overlay.listen(input.listening)),
+      reading("overlay.heard", "app", (input, _as, signal) => overlay.heard(input.after, input.seen, signal)),
+      procedure("overlay.screen", "app", async ({ id, files, ...seen }) => {
+        const entry = homeEntry()
+        if (entry === null) return refused("unreachable", HOME_NOT_HERE)
+        const kept = await handed.held(entry.id, files)
+        if (kept.kind === "refused") return refused("invalid", kept.why)
+        const answer = await roster.say({ tendy: entry.id, words: seenWords(seen, nowAt(world.clock)), id, goes: "after", files, pointed: [], seen }, kept.files.map((file) => ({ id: file.id, name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes })))
+        if (answer.kind !== "refused") await handed.mark(entry.id, files, "sent")
+        return answer
+      }),
       procedure("code.yours", "app", yoursHere),
       procedure("plugins.look", "app", (input, _as, signal) => plugins.look(input, signal)),
       procedure("plugins.press", "app", (input, _as, signal) => plugins.press(input, signal)),

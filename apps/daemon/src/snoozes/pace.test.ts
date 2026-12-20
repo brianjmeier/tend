@@ -22,9 +22,9 @@ const ON_FAKE: Route = { program: ProgramName.spelled("fake"), credential: { kin
 const WORKS: readonly Step[] = [{ kind: "pause" }, { kind: "say", text: "done" }]
 const ASKS: readonly Step[] = [{ kind: "ask", title: "Which shelf?", questions: [{ words: "Top or bottom?", options: [], several: false, ownWords: "none" }], deadlineMs: null }]
 
-const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
-const person = (words: string): Delivery => ({ by: { kind: "person" }, words, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
-const wake = (words: string): Delivery => ({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
+const person = (words: string): Delivery => ({ by: { kind: "person" }, words, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
+const wake = (words: string): Delivery => ({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null, seen: null })
 
 const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
 

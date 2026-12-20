@@ -893,6 +893,7 @@ describe("Home's row for this machine", () => {
 })
 
 describe("the machines this one links to", () => {
+  const linkedField = () => within(document.querySelector<HTMLElement>("[data-linked-machines]")!).queryByRole("textbox")
   const linkedRow = (machine: string): HTMLElement => document.querySelector(`[data-linked-machine="${machine}"]`) as HTMLElement
 
   const keptLinked = async (kept: Json, far: Far) => {
@@ -912,7 +913,7 @@ describe("the machines this one links to", () => {
 
   test("no JSON is shown: with none kept it says no machine is linked yet, beside Add a machine", async () => {
     const { view } = await keptLinked(null, FAR)
-    expect([view.queryByRole("textbox"), view.getByText("No machine is linked yet.").textContent, view.getByRole("button", { name: "Add a machine" }).textContent]).toEqual([null, "No machine is linked yet.", "Add a machine"])
+    expect([linkedField(), view.getByText("No machine is linked yet.").textContent, view.getByRole("button", { name: "Add a machine" }).textContent]).toEqual([null, "No machine is linked yet.", "Add a machine"])
   })
 
   test("Add a machine uses the shared quiet action", async () => {
@@ -936,7 +937,7 @@ describe("the machines this one links to", () => {
     await press(within(menu).getByRole("menuitem", { name: "studio" }))
     await waitFor(() => expect(linkedRow("studio")).not.toBeNull())
     expect(await view.read()).toEqual({ box: "devbox", studio: "studio" })
-    expect(view.view.queryByRole("textbox")).toBeNull()
+    expect(linkedField()).toBeNull()
   })
 
   test("a host's name field draws the app's one focus ring and nothing takes it off", async () => {
@@ -963,7 +964,7 @@ describe("the machines this one links to", () => {
     await press(view.view.getByRole("button", { name: "Link studio" }))
     await waitFor(() => expect(linkedRow("studio-2")).not.toBeNull())
     expect(await view.read()).toEqual({ studio: "studio-old", box: "devbox", "studio-2": "studio" })
-    expect(view.view.queryByRole("textbox")).toBeNull()
+    expect(linkedField()).toBeNull()
   })
 
   test("a refusal from the daemon is said whole on the section, with no field for a name, and nothing is kept", async () => {
@@ -971,7 +972,7 @@ describe("the machines this one links to", () => {
     const view = await keptLinked(null, { ...FAR, linked: false })
     await press(within(await addMenu(view.view)).getByRole("menuitem", { name: "studio" }))
     await waitFor(() => expect(view.view.queryByText(why)).not.toBeNull())
-    expect([view.view.queryByRole("textbox"), document.querySelector("[data-linked-machine]"), view.view.getByText(why).getAttribute("role")]).toEqual([null, null, "alert"])
+    expect([linkedField(), document.querySelector("[data-linked-machine]"), view.view.getByText(why).getAttribute("role")]).toEqual([null, null, "alert"])
   })
 
   test("a kept value the rows cannot read is said whole above the rows they can read", async () => {

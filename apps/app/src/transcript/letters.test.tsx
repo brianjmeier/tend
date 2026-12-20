@@ -69,6 +69,22 @@ const placesSeeing = (shown: readonly PageId[]) => {
   return { places, opened }
 }
 
+describe("what the screen showed", () => {
+  test("is its own folded row naming the app and window, and opens to the window's text", () => {
+    const row: TranscriptRow = { kind: "screen", app: "Terminal", title: "bun test", text: "error: expected 2", files: [] }
+    const view = held(<Entry above={null} n={0} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} took={null} />, null)
+    expect([headings(view.container), view.container.querySelector("[data-screen-seen]") !== null]).toEqual([["The screen showedTerminalbun test"], true])
+    fireEvent.click(view.container.querySelector<HTMLElement>("[aria-expanded]")!)
+    expect(view.container.textContent).toContain("error: expected 2")
+  })
+
+  test("a window titled as its app names the app once", () => {
+    const row: TranscriptRow = { kind: "screen", app: "Claude", title: "Claude", text: "", files: [] }
+    const view = held(<Entry above={null} n={0} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} took={null} />, null)
+    expect(headings(view.container)).toEqual(["The screen showedClaude"])
+  })
+})
+
 describe("a letter's folded line is the letter's own", () => {
   test("shared attachments are a phone delivery with their own heading and file list", () => {
     const view = letter({ kind: "mail", from: { kind: "tend" }, words: "A caption", about: { kind: "shared", files: [{ name: "receipt.jpg", mimeType: "image/jpeg", sizeBytes: 10 }] } })

@@ -1,4 +1,4 @@
-export type TrayShown = { readonly kind: "away" | "open"; readonly left: boolean; readonly up: boolean }
+export type TrayShown = { readonly kind: "away" | "open" | "told"; readonly left: boolean; readonly up: boolean }
 
 export const AT_REST = { width: 112, height: 120 } as const
 
@@ -8,6 +8,8 @@ export type TrayPort = {
   readonly putAway: () => void
   readonly drag: () => void
   readonly holds: (kind: TrayHolds) => void
+  readonly tell: (telling: boolean) => void
+  readonly settled: () => void
 }
 
 export type TrayHolds = "talk" | "line"

@@ -11,7 +11,7 @@ import { SAFETY_QUESTION, SKIPPED_WORDS } from "../../../packages/view/src/safet
 import { manualClock } from "../../../packages/world/src/fake"
 import { TimersContext } from "./kit/timers"
 import { TOPICS } from "../../../toolkits/garden/topics"
-import { SetupTour, SetupTourPlace } from "./setup-tour"
+import { SENSES_ASKED, SENSES_KEPT_OFF, SENSES_SKIPPED, SetupTour, SetupTourPlace } from "./setup-tour"
 
 afterEach(cleanup)
 
@@ -33,14 +33,14 @@ const folders = (input: FoldersAsked): Frame => {
 const done = (): Frame => answered({ kind: "done", done: { started: FERN } })
 const refusing = (why: string) => (): Frame => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } })
 
-const tour = (script: Script = {}) => {
+const tour = (script: Script = {}, asksSenses = false) => {
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "folders.list": folders, "tendies.start": done, "settings.write": done, "boards.propose": () => answered({ kind: "proposed", proposal: "p-1" }), "boards.keep": () => answered({ kind: "changed" }), ...script } })
   let yours = 0
   const asked: string[] = []
   const clock = manualClock(0)
   const draw = (data: Data, talk: "open" | "closed" = "open") => (
     <TimersContext.Provider value={clock}>
-      <SetupTourPlace>{talk === "open" ? <SetupTour client={client} data={data} home={home} onYours={() => void yours++} onAsk={(words) => void asked.push(words)} /> : null}</SetupTourPlace>
+      <SetupTourPlace>{talk === "open" ? <SetupTour client={client} data={data} home={home} asksSenses={asksSenses} onYours={() => void yours++} onAsk={(words) => void asked.push(words)} /> : null}</SetupTourPlace>
     </TimersContext.Provider>
   )
   const view = render(draw(alone))
@@ -269,4 +269,65 @@ test("a start whose answer never came says a Tendy may have started, and where t
 
 test("no topic repeats what the setup covered", () => {
   expect(TOPICS.filter((topic) => ["Tend", "Tendy", "garden", "program", "Safety"].includes(topic.word))).toEqual([])
+})
+
+const toSenses = async (page: ReturnType<typeof tour>) => {
+  await toSafety(page)
+  await page.press("Yes, check them")
+  await page.press("Good!")
+}
+
+const allowing = (allowed: { readonly screen: boolean; readonly accessibility: boolean; readonly microphone: boolean; readonly speech: boolean }) => ({ "overlay.allow": () => answered(allowed) })
+
+test("on the Mac, after Safety, Tendy asks before the Mac asks for the Microphone, Speech Recognition and Screen Recording, and asks nothing before the answer", async () => {
+  const page = tour({}, true)
+  await toSenses(page)
+  expect(page.says()).toBe("I can see and hear, too. If macOS lets me.")
+  expect(page.view.getByText(SENSES_ASKED)).toBeDefined()
+  expect(page.presses()).toEqual(["Yes, ask macOS", "Not now"])
+  expect(page.inputs("overlay.allow")).toEqual([])
+})
+
+test("yes asks the Mac once, turns nothing on, and says listening and watching wait for Settings; then the tour goes on to the list", async () => {
+  const page = tour(allowing({ screen: true, accessibility: true, microphone: true, speech: true }), true)
+  await toSenses(page)
+  await page.press("Yes, ask macOS")
+  expect([page.inputs("overlay.allow"), page.inputs("settings.write"), page.inputs("settings.writeHere")]).toEqual([[{ senses: ["hearing", "seeing"] }], [{ tendy: JUNIPER, id: "gate.safety", path: [], value: "reviewing" }], []])
+  expect(page.says()).toBe("macOS said yes. I'm all eyes and ears.")
+  expect(page.view.getByText(SENSES_KEPT_OFF)).toBeDefined()
+  await page.press("Got it")
+  expect(page.says()).toBe("Setup's done! There's more to ask me. Keep the list on my board?")
+})
+
+test("what macOS did not allow is named, with where to allow it", async () => {
+  const page = tour(allowing({ screen: false, accessibility: true, microphone: true, speech: false }), true)
+  await toSenses(page)
+  await page.press("Yes, ask macOS")
+  expect(page.says()).toBe("macOS said no to some. That's fine.")
+  expect(page.view.getByText(`Not allowed: Speech Recognition, Screen Recording. Allow Tend in System Settings under Privacy & Security. ${SENSES_KEPT_OFF}`)).toBeDefined()
+})
+
+test("not now asks the Mac nothing and says when macOS will ask instead", async () => {
+  const page = tour({}, true)
+  await toSenses(page)
+  await page.press("Not now")
+  expect(page.inputs("overlay.allow")).toEqual([])
+  expect(page.says()).toBe("Eyes shut, ears off. Ask me any time.")
+  expect(page.view.getByText(SENSES_SKIPPED)).toBeDefined()
+  expect(page.presses()).toEqual(["Got it"])
+})
+
+test("a refused ask says why and asks again", async () => {
+  const page = tour({ "overlay.allow": () => failed(400, "invalid", "Glancing at the screen and listening need Tend for macOS with its tend-computer helper.") }, true)
+  await toSenses(page)
+  await page.press("Yes, ask macOS")
+  expect(page.view.getByRole("alert").textContent).toContain("need Tend for macOS")
+  expect(page.presses()).toEqual(["Yes, ask macOS", "Not now"])
+})
+
+test("away from the Mac the tour never asks for the senses: Safety leads straight to the list", async () => {
+  const page = tour()
+  await toSenses(page)
+  expect(page.says()).toBe("Setup's done! There's more to ask me. Keep the list on my board?")
+  expect(page.inputs("overlay.allow")).toEqual([])
 })

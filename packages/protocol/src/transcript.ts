@@ -161,6 +161,15 @@ export const SWITCH_SAID: Readonly<Record<SwitchWhy, (sides: SwitchSides) => str
   pinned: ({ to }) => `Its pin changed, ${MOVED_TO} ${to}.`,
 }
 
+export type Seen = { readonly app: string; readonly title: string; readonly text: string }
+
+export const seenFields = { app: text, title: text, text }
+
+export const seenLines = (seen: Seen): string => `App: ${seen.app}\nWindow: ${seen.title}${seen.text === "" ? "" : `\n\n${seen.text}`}`
+
+export const seenWords = (seen: Seen, at: At): string =>
+  `What the screen showed at ${at}, sent by Tend's watch loop: nobody spoke, and these are not the person's words. Nobody is waiting for a reply. Say something only when the screen shows what the person would want raised, like an error, a failed build or a question waiting on them; otherwise end your turn with no words at all. Never say that nothing changed, and never report on work or what waits on the person in reply to the screen.\n${seenLines(seen)}`
+
 export type TranscriptRow =
   | { readonly kind: "turn"; readonly edge: TurnEdge }
   | { readonly kind: "person"; readonly words: string; readonly id: SayId | null; readonly files: readonly FileFacts[]; readonly pointed: readonly string[]; readonly how: HowSaid }
@@ -174,6 +183,7 @@ export type TranscriptRow =
   | { readonly kind: "wentBack"; readonly before: number }
   | { readonly kind: "switched"; readonly from: RunsOn; readonly to: RunsOn; readonly why: SwitchWhy | null; readonly frees: At | null; readonly said: string | null; readonly handed: string | null; readonly caveats: readonly string[] }
   | { readonly kind: "compacted"; readonly summary: Summary }
+  | ({ readonly kind: "screen"; readonly files: readonly FileFacts[] } & Seen)
 
 const rowKinds = union<TranscriptRow>({
   turn: { edge: words<TurnEdge>(["opened", "ended", "stopped"]) },
@@ -188,6 +198,7 @@ const rowKinds = union<TranscriptRow>({
   wentBack: { before: whole },
   switched: { from: runsOn, to: runsOn, why: nullable(words(SWITCH_WHYS)), frees: nullable(at), said: nullable(text), handed: nullable(text), caveats: list(text) },
   compacted: { summary },
+  screen: { ...seenFields, files: list(fileFacts) },
 })
 
 const calledWhenUnsaid = (codec: Shaped<TranscriptRow>): Shaped<TranscriptRow> =>

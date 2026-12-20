@@ -1,0 +1,45 @@
+import { SayId, SettingId, type ListedSetting, type Control } from "../../../packages/protocol/src/index"
+import type { Glance } from "../../../packages/protocol/src/overlay"
+import { macHelperOf } from "../../../packages/world/src/index"
+import { connectedApp } from "./connected-app"
+import { homeTendy, PERSON, tendyOf, transcript } from "../../../tests/acceptance/steps"
+
+export const overlaySetting = (id: string, value: string | boolean, control: Control, initial: string | boolean): ListedSetting => ({
+  setting: { id: SettingId.spelled(id), path: [], label: id, control, value }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, aboveValue: initial, default: initial, items: null, critical: null,
+})
+
+export const overlayHome = async (...settings: SettingId[]) => {
+  const { client, daemons } = await connectedApp()
+  const daemon = daemons.daemon(0)
+  const home = await homeTendy(daemon)
+  const { processes, world, clock } = daemons.world(0)
+  const helper = macHelperOf(world.program)
+  if (helper === null) throw new Error("The test daemon needs a computer helper")
+  const program = daemons.program(0)
+  for (const id of settings) {
+    const answer = await daemon.call("settings.writeHere", { id, path: [], value: true }, PERSON)
+    if (answer.kind !== "done") throw new Error(JSON.stringify(answer))
+  }
+  const microphone = async () => {
+    const mic = await processes.piped()
+    return {
+      speak: (...words: string[]) => mic.says.write(new TextEncoder().encode(words.map((said) => JSON.stringify({ kind: "heard", said, final: true }) + "\n").join(""))),
+      end: () => processes.end(mic.group, { kind: "code", code: 0 }),
+    }
+  }
+  return {
+    client, clock, id: home, program, microphone,
+    stop: daemons.stop,
+    listen: () => processes.scriptOnce(helper, [], { kind: "runs" }),
+    show: (title: string) => {
+      const glance: Glance = { kind: "seen", app: "Terminal", bundle: "com.apple.Terminal", title, text: `${title} output`, fingerprint: btoa("x".repeat(256)) }
+      processes.script(helper, { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode(JSON.stringify(glance)), stderr: new Uint8Array() } })
+    },
+    ask: async (words: string) => {
+      const answer = await daemon.call("tendies.say", { tendy: home, words, id: SayId.spelled(world.ids.mint()), goes: "now", files: [], pointed: [] }, PERSON)
+      if (answer.kind !== "done") throw new Error(JSON.stringify(answer))
+    },
+    state: async () => (await tendyOf(daemon, home))?.state.kind,
+    rows: () => transcript(daemon, home),
+  }
+}

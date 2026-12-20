@@ -117,6 +117,9 @@ test("the current desktop supplies the verification key and installer except for
   expect(pack).toContain('(cd "$source_dir" && cargo build')
   expect(await script("remote-upgrade.sh")).toContain('cp "$out/latest.json"')
   expect(await script("notarize.sh")).toContain('bash tooling/release/mac-peer.sh')
+  expect(await script("notarize.sh")).toContain('--entitlements tooling/release/computer.plist "$app/Contents/MacOS/tend-computer"')
+  expect(await script("computer.plist")).toContain("<key>com.apple.security.device.audio-input</key>")
+  expect(await script("daemon.plist")).toContain("<key>com.apple.security.device.audio-input</key>")
 })
 
 test("every gate asks each Home in the words of that Home's own source, rendered beside its build", async () => {

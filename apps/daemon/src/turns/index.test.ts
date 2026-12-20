@@ -32,12 +32,12 @@ const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "
 
 const ends = (code: number): Script => ({ kind: "ends", output: { exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
 
-const person = (words: string): Delivery => ({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null , pressed: null })
-const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail", id: null, goes: "now", files: [], pointed: [], letter: null , pressed: null })
-const wake = (words: string): Delivery => ({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null , pressed: null })
-const say = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "now", files: [], pointed: [], letter: null , pressed: null })
-const letter = (words: string, id: string): Delivery => ({ by: PEER, words: `Mail from peer (t-peer):\n\n${words}`, kind: "mail", id: SayId.spelled(id), goes: "now", files: [], pointed: [], letter: { words, about: { kind: "nothing" } } , pressed: null })
-const sayAfter = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "after", files: [], pointed: [], letter: null , pressed: null })
+const person = (words: string): Delivery => ({ by: PERSON, words, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null , pressed: null, seen: null })
+const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail", id: null, goes: "now", files: [], pointed: [], letter: null , pressed: null, seen: null })
+const wake = (words: string): Delivery => ({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null , pressed: null, seen: null })
+const say = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "now", files: [], pointed: [], letter: null , pressed: null, seen: null })
+const letter = (words: string, id: string): Delivery => ({ by: PEER, words: `Mail from peer (t-peer):\n\n${words}`, kind: "mail", id: SayId.spelled(id), goes: "now", files: [], pointed: [], letter: { words, about: { kind: "nothing" } } , pressed: null, seen: null })
+const sayAfter = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id), goes: "after", files: [], pointed: [], letter: null , pressed: null, seen: null })
 
 const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
 
@@ -253,6 +253,18 @@ describe("deliveries go in the way the program can take them", () => {
     const { b, answer } = await during(QUEUES)
     expect(answer).toEqual({ kind: "queued" })
     expect(modes(b.program)).toEqual([["prompt", "first"], ["queue", "and also this"]])
+  })
+
+  test("a newer sight of the screen replaces one still waiting, so the program never works through stale sights, and the person's words waiting stay", async () => {
+    const sight = (title: string): Delivery => ({ by: TEND_HAND, words: `screen ${title}`, kind: "mail", id: null, goes: "after", files: [], pointed: [], letter: null, pressed: null, seen: { app: "Terminal", title, text: "error" } })
+    const { b } = await during(NONE)
+    const conversation = b.kept.of(BUILDER)!
+    await conversation.deliver(sight("one"))
+    await conversation.deliver(sight("two"))
+    b.freeCalls()
+    await until(() => b.program.deliveries().length === 3)
+    await settle()
+    expect(modes(b.program)).toEqual([["prompt", "first"], ["prompt", "and also this"], ["prompt", "screen two"]])
   })
 
   test("during a turn, a program that does neither gets the words as its next turn, shown once", async () => {
@@ -1469,6 +1481,20 @@ describe("what waits queued is on the line", () => {
     expect(late[0]?.kind === "stand" ? late[0].queued : null).toEqual([honey])
   })
 
+  test("a screen saying waiting in the queue shows what the screen showed, not the words written for the program", async () => {
+    const { b, conversation } = await busy(NONE)
+    const stop = new AbortController()
+    const seen: LiveLine[] = []
+    void (async () => {
+      for await (const line of followed(b.kept.live(BUILDER), null, stop.signal)) seen.push(line)
+    })()
+    const screen = { app: "Terminal", title: "bun test", text: "error: expected 2" }
+    await conversation.deliver({ by: TEND_HAND, words: "What the screen showed at noon: nobody spoke.", kind: "mail", id: SayId.spelled("say-screen"), goes: "after", files: [], pointed: [], letter: null, pressed: null, seen: screen })
+    await settle()
+    stop.abort()
+    expect(queuesIn(seen).at(-1)?.map((one) => one.words)).toEqual(["App: Terminal\nWindow: bun test\n\nerror: expected 2"])
+  })
+
   test("a queue read back after a restart stands on the new line", async () => {
     const { b, conversation } = await busy(NONE)
     await conversation.deliver(say("and the honey", "say-honey"))
@@ -1791,7 +1817,7 @@ describe("a message steered into a live run", () => {
     const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES, ON_FAKE)
     await settle()
     await conversation.notify("the board moved")
-    await conversation.fyi({ by: PEER, words: "FYI from peer (t-peer):\n\npears are low", kind: "fyi", id: SayId.spelled("fyi-pears"), goes: "now", files: [], pointed: [], letter: { words: "pears are low", about: { kind: "fyi" } }, pressed: null })
+    await conversation.fyi({ by: PEER, words: "FYI from peer (t-peer):\n\npears are low", kind: "fyi", id: SayId.spelled("fyi-pears"), goes: "now", files: [], pointed: [], letter: { words: "pears are low", about: { kind: "fyi" } }, pressed: null, seen: null })
     await diesUnread(conversation, fed, say("put jam on the shelf", "say-jam"))
     const later = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
     later.play([{ kind: "say", text: "jam is on" }])
@@ -1823,7 +1849,7 @@ describe("a message steered into a live run", () => {
     expect([prompt.includes("The person: put jam on the shelf"), prompt.endsWith("\n\nput jam on the shelf")]).toEqual([false, true])
   })
 
-  const PEARS_LOW: Delivery = { by: PEER, words: "FYI from peer (t-peer):\n\npears are low", kind: "fyi", id: SayId.spelled("fyi-pears"), goes: "now", files: [], pointed: [], letter: { words: "pears are low", about: { kind: "fyi" } }, pressed: null }
+  const PEARS_LOW: Delivery = { by: PEER, words: "FYI from peer (t-peer):\n\npears are low", kind: "fyi", id: SayId.spelled("fyi-pears"), goes: "now", files: [], pointed: [], letter: { words: "pears are low", about: { kind: "fyi" } }, pressed: null, seen: null }
 
   test("a Continue pressed while a put-back letter waits behind a stop takes none of what the letter carried, and the letter's row is written once", async () => {
     const b = bench(STEERS, null)
@@ -3231,7 +3257,7 @@ describe("a queued message its conversation holds says on the line what it waits
 
 describe("an fyi: words a Tendy reads when it next wakes, which wake nobody", () => {
   const STRANGER: Hand = { kind: "tendy", tendy: TendyId.spelled("t-stranger") }
-  const fyi = (words: string, id: string): Delivery => ({ by: PEER, words: `FYI from peer (t-peer):\n\n${words}`, kind: "fyi", id: SayId.spelled(id), goes: "now", files: [], pointed: [], letter: { words, about: { kind: "fyi" } }, pressed: null })
+  const fyi = (words: string, id: string): Delivery => ({ by: PEER, words: `FYI from peer (t-peer):\n\n${words}`, kind: "fyi", id: SayId.spelled(id), goes: "now", files: [], pointed: [], letter: { words, about: { kind: "fyi" } }, pressed: null, seen: null })
   const read = (words: string): string => `FYI from peer (t-peer):\n\n${words}`
   const fyiRow = (words: string): Extract<TurnRow, { readonly kind: "mail" }> => ({ kind: "mail", from: PEER, words, about: { kind: "fyi" } })
   const waiting = (words: string, id: string): QueuedSay => ({ id: SayId.spelled(id), from: PEER, words, about: { kind: "fyi" }, files: [], pointed: [], waits: { kind: "fyi" } })

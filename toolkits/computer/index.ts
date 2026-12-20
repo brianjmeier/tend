@@ -1,4 +1,4 @@
-import { defineToolkit, done, folderOf, isRecord, MCP_PROXY_RESULT, refused, succeeded, type Answer, type Json, type Tend, type World } from "tend"
+import { defineToolkit, done, isRecord, macHelperOf, MCP_PROXY_RESULT, refused, succeeded, type Answer, type Json, type Tend, type World } from "tend"
 
 const MAC = "local"
 const FRAME_MS = 120_000
@@ -57,8 +57,8 @@ const captured = (world: World, stdout: string): Answer => {
 const needsMac = (): Answer => refused("unreachable", "Computer use needs the Mac app with its tend-computer helper.")
 
 const run = async ({ world, signal }: Tend, action: Action, fields: Fields): Promise<Answer> => {
-  if (!world.program.endsWith("/tend-daemon")) return needsMac()
-  const program = `${folderOf(world.program)}/tend-computer`
+  const program = macHelperOf(world.program)
+  if (program === null) return needsMac()
   const stdin = new TextEncoder().encode(JSON.stringify({ action, ...fields }))
   desktops.set(world, { kind: "busy" })
   try {
