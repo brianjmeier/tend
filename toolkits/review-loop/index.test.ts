@@ -1340,6 +1340,33 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     expect(loop.stepOf(await loop.flow(), "shelf")).toBe("waits on you");
   });
 
+  test("an approval in the loop passes optional findings to the new Fixer once, without a GitHub review", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    const reviewer = await firstRound(loop, built);
+    expect(
+      (
+        await loop.g.tendOf(reviewer).call("review.post", {
+          head: loop.heads.get(built)!,
+          verdict: "approve",
+          summary: "Optional advice.",
+          findings: [FINDING],
+        })
+      ).kind,
+    ).toBe("done");
+    for (const _ of [1, 2]) {
+      loop.shows(built);
+      await loop.look();
+    }
+    expect(String(loop.entry(built)?.role)).toBe("fixer");
+    expect(
+      loop.g.world.http.sent().filter((one) => one.url.endsWith("/reviews")),
+    ).toEqual([]);
+    const sent = loop.g.record().fyis.filter((one) => one.to === built);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.body).toContain("src/shelf.ts:4: It drops the lid.");
+  });
+
   test("approve makes the Builder a Fixer by the head's one role change, and its pull request leaves draft once, when CI turns green", async () => {
     const loop = loopGarden();
     const { g, head, entry, start, look, shows, post, readies, toHead } = loop;

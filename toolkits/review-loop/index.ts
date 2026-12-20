@@ -857,22 +857,24 @@ const acted = async (
   review: Review,
   builds: boolean,
 ): Promise<Answer> => {
-  if (builds && loop.assigned.kind === "ticket") {
-    if (review.verdict === "approve")
-      return tend.changeRole(loop.tendy as TendyId, FIXER_ROLE);
+  const builder = builds && loop.assigned.kind === "ticket";
+  if (builder && review.verdict === "changes")
     return tend.call("build.assign", {
       key: loop.assigned.key,
       role: BUILDER_ROLE,
       work: { kind: "findings", findings: review.findings as unknown as Json },
       then: { kind: "draft" },
     });
+  if (builder) {
+    const changed = await tend.changeRole(loop.tendy as TendyId, FIXER_ROLE);
+    if (changed.kind !== "done") return changed;
   }
-  if (review.verdict === "approve") return LOOKED;
   return handToTender(
     tend,
     loop.tendy as TendyId,
     pull.url,
     handed.head,
+    review.verdict === "approve" ? "approve" : "request-changes",
     review.summary,
     review.findings,
   );

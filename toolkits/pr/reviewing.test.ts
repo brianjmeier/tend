@@ -787,6 +787,21 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
     },
   );
 
+  test("an internal approval delivers its optional findings privately without assigning more work", async () => {
+    const { g, as, commit } = await assignedGarden();
+    const tender = g.wear("tender");
+    expect((await tender.call("pr.take", ONE)).kind).toBe("done");
+    answer(g.world.http, at(commit));
+    expect((await postAt(as!, commit, "approve", [FINDING])).kind).toBe("done");
+    expect(posts(g)).toEqual([]);
+    expect(g.record().mails.filter((one) => one.to === idOf(tender))).toEqual(
+      [],
+    );
+    const sent = g.record().fyis.filter((one) => one.to === idOf(tender));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.body).toContain("src/kettle.ts:4: It boils dry.");
+  });
+
   test("it assigns the change under the pull request's link to one Reviewer under the caller, its checkout at the head, against the link and nothing the author wrote", async () => {
     const shown = (commit: string) =>
       detailOf(
