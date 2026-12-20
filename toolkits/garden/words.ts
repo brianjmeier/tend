@@ -92,7 +92,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "toolkit",
-    says: "A named set of tools with the listeners and board parts that go with them, such as `pr` or `databases`. A role picks its tools from toolkits, and a whole toolkit is added to a role in a garden's settings. Its head or any Tendy above it proposes this with `settings.change`, and the person chooses Save to apply it. What a toolkit does is in its tools' descriptions. When you do not hold them, read them with `garden.source`: most toolkits are in `toolkits/`, and `defineToolkit` finds the rest. Never tell what a toolkit does from its name. If you cannot read it, say so.",
+    says: "A named set of tools with the listeners and board parts that go with them, such as `pr` or `databases`. A role picks its tools from toolkits, and a whole toolkit is added to a role in a garden's settings. Its head or any Tendy above it proposes this with `settings.change`, and the person chooses Save to apply it. For all gardens, Home can use `settings.carry` with one role id such as builder, or * for every role. One approval covers running and future Tendies. What a toolkit does is in its tools' descriptions. When you do not hold them, read them with `garden.source`: most toolkits are in `toolkits/`, and `defineToolkit` finds the rest. Never tell what a toolkit does from its name. If you cannot read it, say so.",
   },
   {
     word: "tool",
