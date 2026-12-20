@@ -8,6 +8,11 @@ import { useCover } from "../../kit/use-overlay-focus";
 import { tendyIn, useLive } from "../live";
 import { usePresses } from "../presses";
 
+const SWITCH = {
+  saved: { kind: "primary", icon: "grid", label: "Use toolkit layout" },
+  following: { kind: "quiet", icon: "undo", label: "Restore saved layout" },
+} as const;
+
 export function BoardLayoutDialog({
   row,
   close,
@@ -87,21 +92,14 @@ export function BoardLayoutDialog({
           <Press kind="quiet" icon="x" onClick={close}>
             Close
           </Press>
-          {busy ? null : layout?.kind === "saved" ? (
+          {busy ? null : layout?.kind === "saved" ||
+            layout?.kind === "following" ? (
             <Press
-              kind="primary"
-              icon="grid"
+              kind={SWITCH[layout.kind].kind}
+              icon={SWITCH[layout.kind].icon}
               onClick={() => void check(layout.choice)}
             >
-              Use toolkit layout
-            </Press>
-          ) : layout?.kind === "following" ? (
-            <Press
-              kind="quiet"
-              icon="undo"
-              onClick={() => void check(layout.choice)}
-            >
-              Restore saved layout
+              {SWITCH[layout.kind].label}
             </Press>
           ) : layout?.kind === "refused" ? (
             <Press kind="quiet" icon="retry" onClick={() => void check(null)}>
