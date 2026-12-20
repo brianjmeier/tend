@@ -56,8 +56,6 @@ export default defineToolkit({
       regions: [
         ...BOARD_COMPONENTS.garden,
         { id: PIPELINE, title: "Pull requests", component: "bound-columns", source: own(`pr.${PIPELINE}`) },
-        // shortcut: the board and pr toolkits bind databases.leases themselves, so they load only beside the databases toolkit and a board locked before this keeps no Databases region; upgrade when a toolkit can declare a region for the gardens that hold its rows.
-        { id: "databases", title: "Databases", component: "bound-list", source: own("databases.leases") },
       ],
     },
     [TRAIN]: { params: [], regions: [{ id: TRAIN, title: null, component: "bound-graph", source: own(TRAIN_SOURCE) }] },

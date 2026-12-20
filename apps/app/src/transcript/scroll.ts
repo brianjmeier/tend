@@ -23,6 +23,7 @@ export type Scroll = {
   readonly position: (log: HTMLElement) => number
   readonly end: (log: HTMLElement) => number
   readonly bottom: (log: HTMLElement) => void
+  readonly move: (log: HTMLElement, position: number) => void
   readonly reveal: (element: HTMLElement, way: RevealWay) => void
   readonly revealAcross: (element: HTMLElement, row: HTMLElement) => void
   readonly resized: (log: HTMLElement, changed: () => void) => () => void

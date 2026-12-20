@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import type { ShownOn } from "../../../../packages/tend/src/declare"
 
 import { SettingId, TendyId, type Answer, type Control, type From, type Json, type ListedSetting, type SettingsChange } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
@@ -100,6 +101,8 @@ describe("a Tendy's set with a setting the question says as code or not in words
           lookups.push(find)
           return garden === HOME ? [SPENT, LIMITS] : garden === FERN ? [listedOf("agents.sound", "Sound", { kind: "toggle" }, false, "Agents", false, farHeard ? { kind: "default" } : { kind: "unheard", at: FERN })] : []
         },
+        shown: (garden: TendyId, _on: ShownOn, find: string | null) => options.settings.listed(garden, find),
+        uncarried: (id: SettingId) => (id === "databases.checkout" ? "Databases" : null),
         one: () => null,
         listedHere: () => [listedOf("code.own", "Your folder of toolkits/ and roles/", { kind: "folder" }, kept.get("code.own") ?? "", "Tend", true, { kind: "machine" })],
         refusal: () => null,
@@ -179,6 +182,11 @@ describe("a Tendy's set with a setting the question says as code or not in words
   test("a search that matches nothing says so in words, so the Tendy can tell the person at once", async () => {
     const read = await changingOf(new Map()).read(tendy, { garden: MOSS, find: "spent" })
     expect(read).toEqual(doneAll({ garden: "Moss", find: "spent", none: 'no setting of Moss matches "spent": nothing here is about it' }))
+  })
+
+  test("an exact read of a setting whose toolkit no role carries says to carry it, and reads nothing", async () => {
+    const read = await changingOf(new Map()).read(tendy, { garden: HOME, find: "databases.checkout" })
+    expect(read).toEqual(refused("invalid", "databases.checkout is a setting of Databases, and no role carries Databases: carry it for a role through roles.carry, then read it again"))
   })
 
   test("a garden on another machine offers what that machine offers: a search finds its toolkits, and a set naming one only this machine offers is refused, from a Tendy or from the page", async () => {

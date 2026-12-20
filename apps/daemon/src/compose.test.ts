@@ -1673,7 +1673,7 @@ describe("the composed daemon reads and serves settings", () => {
   })
 
   test("code that declares Tend's own gate.safety refuses the daemon's start in the check's words, naming both", async () => {
-    const code = await postCode(POST_TOOL.replace('settings: [{ id: "post.colour"', 'settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, refuses: refusesNothing, critical: null }, { id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
+    const code = await postCode(POST_TOOL.replace('settings: [{ shownOn: "page", id: "post.colour"', 'settings: [{ shownOn: "page", id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, refuses: refusesNothing, critical: null }, { shownOn: "page", id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
     await writeFile(`${code}/roles/poster.ts`, POSTER.replace(/post\./g, "gate."))
     const { runtime, composed } = await composedOn(code, [])
     await runtime.dispose()
@@ -1682,7 +1682,7 @@ describe("the composed daemon reads and serves settings", () => {
 
   test("a reload whose settings the check refuses keeps the settings it had, and reports the refusal", async () => {
     const daemon = await posted(POST_TOOL)
-    await writeFile(`${daemon.code}/toolkits/gate.ts`, POST_TOOL.replace('settings: [{ id: "post.colour"', 'settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, refuses: refusesNothing, critical: null }, { id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
+    await writeFile(`${daemon.code}/toolkits/gate.ts`, POST_TOOL.replace('settings: [{ shownOn: "page", id: "post.colour"', 'settings: [{ shownOn: "page", id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, refuses: refusesNothing, critical: null }, { shownOn: "page", id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
     await writeFile(`${daemon.code}/roles/poster.ts`, POSTER.replace('"post.colour"]', '"post.colour", "gate.colour"]'))
     daemon.clock.advance(BEAT_MS)
     const reports = await until(async () => daemon.reports, (seen) => seen.length > 0)

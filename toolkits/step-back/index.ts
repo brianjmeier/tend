@@ -323,7 +323,7 @@ export default defineToolkit({
   id: "step-back",
   name: "Step back",
   needs: "Carried by the Fixer, in a garden's settings. It starts an agent, which advises with the garden toolkit's advising skill.",
-  settings: [{ id: ROUNDS, label: "Ask the Fixer whether to step back once this many commits of a pull request drew a blocking review", default: 3, control: { kind: "count", least: 1, most: 20 }, refuses: refusesNothing, critical: null }],
+  settings: [{ shownOn: "agent", id: ROUNDS, label: "Ask the Fixer whether to step back once this many commits of a pull request drew a blocking review", default: 3, control: { kind: "count", least: 1, most: 20 }, refuses: refusesNothing, critical: null }],
   secrets: [],
   tools: {
     consider: {

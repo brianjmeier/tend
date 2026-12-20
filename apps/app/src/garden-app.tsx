@@ -356,7 +356,7 @@ const BoardSurface = memo(function BoardSurface({
   const shipped = holdsAsks ? GARDEN : GARDEN_WITHOUT_ASKS
   const text = data.descriptions.find((one) => one.tendy === tendy)?.text ?? (garden === null ? null : shipped)
   const settings = useMemo<SettingsPort>(
-    () => ({ kind: "open", sections, appearance, updates, overlay, opensAt: "signins", lands: null, onShown: NOTHING_TOLD, garden: tendy, critical: "asks first" }),
+    () => ({ kind: "open", sections, appearance, updates, overlay, opensAt: "signins", lands: null, asked: 0, onShown: NOTHING_TOLD, garden: tendy, critical: "asks first" }),
     [sections, appearance, updates, overlay, tendy],
   )
   const pressForTendy = useCallback((pressed: Pressed) => onPress(tendy, pressed), [onPress, tendy])
@@ -1081,11 +1081,12 @@ function Shell(props: ShellProps) {
       overlay,
       opensAt: settingsAt.first,
       lands: settingsAt.lands,
+      asked: settingsAt.times,
       onShown: (first) => setSettingsAt((was) => ({ ...was, first })),
       garden: openedFor(settingsAt.first),
       critical: "writes at once",
     }),
-    [sections, appearance, updates, overlay, settingsAt.first, settingsAt.lands],
+    [sections, appearance, updates, overlay, settingsAt.first, settingsAt.lands, settingsAt.times],
   )
   const liveBoardIds = useMemo(() => {
     const ids = new Set<TendyId>()
@@ -1098,7 +1099,6 @@ function Shell(props: ShellProps) {
       if (tab.kind === "settings")
         return (
           <ShippedSurface
-            key={settingsAt.times}
             text={SETTINGS}
             homeId={home.id}
             drawing={drawing}
@@ -1137,7 +1137,7 @@ function Shell(props: ShellProps) {
         />
       )
     },
-    [settingsAt.times, home.id, drawing, insideFrame, frameListing, settingsPagePort, openBesideHome, archiveSearch, terminalHosts, liveBoardIds, talkingSeats, sections, appearance, updates, overlay, canvasOf, stablePress],
+    [home.id, drawing, insideFrame, frameListing, settingsPagePort, openBesideHome, archiveSearch, terminalHosts, liveBoardIds, talkingSeats, sections, appearance, updates, overlay, canvasOf, stablePress],
   )
 
   const stepOfRef = useRef(stepOf)
@@ -1478,7 +1478,7 @@ function OutSettings({ app, data, now, drafting, pages, onOpen }: { readonly app
   const sections = useMemo(() => sectionCallsOf(client.call), [client])
   const window = windowOf(windowFactsOf(app, { reach: useReach(), data, now, drafting, pages, face, stops, shows }, { notice: setNotice, aims: { kind: "none" }, downloads: null }, null))
   const presses = pressesOf((act) => (act.kind === "open" ? onOpen(act.subject) : undefined), answersOn(client.call), app.ids)
-  const settings: SettingsPort = { kind: "open", sections, appearance, updates: app.updates, overlay: app.overlay, opensAt: "machines", lands: null, onShown: () => {}, garden: null, critical: "writes at once" }
+  const settings: SettingsPort = { kind: "open", sections, appearance, updates: app.updates, overlay: app.overlay, opensAt: "machines", lands: null, asked: 0, onShown: () => {}, garden: null, critical: "writes at once" }
   return (
     <>
       <Surface text={MACHINE_SETTINGS} ports={shippedPortsOf({ window, presses, renaming: null }, { data, now, here: NO_GARDEN_OUT, inView: SETTINGS_IN_VIEW }, IN_THE_WINDOW, { kind: "own", screen: "window" }, listing, settings)} />

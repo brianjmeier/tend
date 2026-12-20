@@ -208,12 +208,10 @@ const pressesWritten = (written: string): Presses => {
   return read.kind === "decoded" ? { kind: "presses", presses: read.value } : { kind: "refused", answer: refused("invalid", `presses is not a list of presses the page can ask for: ${read.why}`) }
 }
 
-// shortcut: the board and pr toolkits bind databases.leases and safety-rules.refused themselves, so they load only beside the databases and safety-rules toolkits and a board locked before this keeps no Databases or Safety region; upgrade when a toolkit can declare a region for the gardens that hold its rows.
-export const DATABASES: Region = { id: "databases", title: "Databases", component: "bound-list", source: own("databases.leases") }
-
+// shortcut: the board toolkit binds safety-rules.refused itself, so it loads only beside the safety-rules toolkit and a board locked before this keeps no Safety region; upgrade when a toolkit can declare a region for the gardens that hold its rows.
 export const SAFETY_ON: Region = { id: "safety", title: "Safety", component: "bound-list", source: own("safety-rules.refused") }
 
-const HOME_WITH_SETUP: readonly Region[] = [...BOARD_COMPONENTS.home, DATABASES, SAFETY_ON]
+const HOME_WITH_SETUP: readonly Region[] = [...BOARD_COMPONENTS.home, SAFETY_ON]
 
 const PAGE_LAST = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts. Boxes with arrows are a Graph, columns of cards a Board and many like things a Table, drawn with board.note, since a page\'s own drawing is wider than a phone, which sees it only zoomed out; a page is for what none of them can show.'
 
@@ -432,7 +430,7 @@ export default defineToolkit({
   components: {
     ...BOARD_COMPONENTS,
     home: { params: [], regions: HOME_WITH_SETUP, template: HOME_TEMPLATE },
-    garden: { params: [], regions: [...BOARD_COMPONENTS.garden, DATABASES], template: GARDEN_TEMPLATE },
+    garden: { params: [], regions: BOARD_COMPONENTS.garden, template: GARDEN_TEMPLATE },
     lead: { params: [], regions: [...HOME_WITH_SETUP, CANVAS_REGION], template: LEAD_TEMPLATE },
     snoozed: { params: [], regions: BOARD_COMPONENTS.snoozed, template: SNOOZED_TEMPLATE },
   },

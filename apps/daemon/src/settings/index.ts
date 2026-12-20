@@ -1,6 +1,6 @@
 import { isRecord, kindRefusal, listOf, replacedWords, sameJson, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
-import { cannotTake, keptAs, olderOf, refusesNothing, type Critical, type OlderItems, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
+import { cannotTake, keptAs, olderOf, refusesNothing, type Critical, type OlderItems, type Refuses, type SecretDecl, type SettingDecl, type ShownOn } from "../../../../packages/tend/src/declare"
 import { toolkitOf, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { thrownWords } from "../../../../packages/world/src/index"
@@ -19,6 +19,7 @@ type Declared = {
   readonly refuses: Refuses
   readonly older: OlderItems | null
   readonly critical: Critical
+  readonly shownOn: ShownOn
 }
 
 const whyOf = (critical: Critical): string | null => (critical === null ? null : critical.why)
@@ -54,6 +55,7 @@ export type SettingsOptions = {
   readonly thisMachine: readonly SettingId[]
   readonly chosenElsewhere: ReadonlyMap<SettingId, string>
   readonly gardenAlone: readonly SettingId[]
+  readonly inUse: () => ReadonlySet<ToolkitId>
   readonly hosts: (garden: TendyId) => boolean
   readonly far: (garden: TendyId) => readonly GardenValue[] | null
   readonly touched: () => void
@@ -67,6 +69,8 @@ export type Settings = {
   here(id: SettingId): SettingValue | null
   secret(id: SettingId): SettingValue | null
   listed(garden: TendyId, preferExact: string | null): readonly ListedSetting[]
+  shown(garden: TendyId, on: ShownOn, preferExact: string | null): readonly ListedSetting[]
+  uncarried(id: SettingId): string | null
   listedHere(): readonly ListedSetting[]
   listing(gardens: readonly TendyId[]): readonly GardenValues[]
   write(at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer>
@@ -94,9 +98,11 @@ export const TEND_HEADING = "Tend"
 
 export const thisMachineWords = (id: SettingId): string => `${id} is this machine's own: it is chosen on the machine it is for, under This machine, and never in a garden's settings`
 
+export const uncarriedWords = (id: string, toolkit: string): string => `${id} is a setting of ${toolkit}, and no role carries ${toolkit}: carry it for a role through roles.carry, then read it again`
+
 const declaredOf = (owner: Owner, heading: string, settings: readonly SettingDecl[], secrets: readonly SecretDecl[]): readonly (readonly [SettingId, Declared])[] => [
-  ...settings.map((setting) => [setting.id, { owner, heading, label: setting.label, default: setting.default, control: setting.control, refuses: setting.refuses, older: olderOf(setting), critical: setting.critical }] as const),
-  ...secrets.map((secret) => [secret.id, { owner, heading, label: secret.label, default: null, control: { kind: "secret" }, refuses: refusesNothing, older: null, critical: null }] as const),
+  ...settings.map((setting) => [setting.id, { owner, heading, label: setting.label, default: setting.default, control: setting.control, refuses: setting.refuses, older: olderOf(setting), critical: setting.critical, shownOn: setting.shownOn }] as const),
+  ...secrets.map((secret) => [secret.id, { owner, heading, label: secret.label, default: null, control: { kind: "secret" }, refuses: refusesNothing, older: null, critical: null, shownOn: "page" } as const] as const),
 ]
 
 export const declarationsOf = (registry: Registry, own: readonly SettingDecl[]): { readonly kind: "declared"; readonly declarations: Declarations } | { readonly kind: "refused"; readonly why: string } => {
@@ -281,6 +287,8 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     return { setting: { ...setting, value: read.value }, heading: declared.heading, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above: above.from, aboveValue: above.value, default: declared.default, items: read.items, critical: whyOf(declared.critical) }
   }
 
+  const carried = (declared: Declared): boolean => declared.owner.kind !== "toolkit" || options.inUse().has(declared.owner.id)
+
   const listedIn = (garden: TendyId, id: SettingId, declared: Declared): boolean => {
     const reach = reachOf(id, declared)
     if (reach === "thisMachine") return false
@@ -460,6 +468,17 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
         if (declared !== undefined && declared.control.kind !== "secret" && listedIn(garden, exact.id, declared)) return [listedOne(garden, exact.id, declared)]
       }
       return [...all].filter(([id, declared]) => listedIn(garden, id, declared)).map(([id, declared]) => listedOne(garden, id, declared))
+    },
+    shown: (garden, on, preferExact) => {
+      const all = declarationsNow()
+      return settings.listed(garden, preferExact).filter((one) => {
+        const declared = all.get(one.setting.id)
+        return declared === undefined || (carried(declared) && (on === "agent" || declared.shownOn === "page"))
+      })
+    },
+    uncarried: (id) => {
+      const declared = declarationsNow().get(id)
+      return declared === undefined || carried(declared) ? null : declared.heading
     },
     listedHere: () => [...declarationsNow()].filter(([id, declared]) => reachOf(id, declared) === "thisMachine" && !options.chosenElsewhere.has(id)).map(([id, declared]) => listedHere(id, declared)),
     write: writeOne,

@@ -598,7 +598,9 @@ const toFree = async (tend: Tend): Promise<Lease | null> => {
   return aheadOf(leases, own, now) === 0 && roomOf(leases, own, settingOf(tend, MOST, whole), now).standing.kind === "waits" ? own : null
 }
 
-const releasesFor = (tend: Tend, entry: RosterEntry): boolean => tend.startable().some((one) => one.role === entry.role && one.picks.some((pick) => pick === "databases.releaseFor"))
+const heldByARole = (tend: Tend): boolean => tend.startable().some((one) => one.holds.some((call) => call.startsWith("databases.")))
+
+const releasesFor = (tend: Tend, entry: RosterEntry): boolean => tend.startable().some((one) => one.role === entry.role && one.holds.some((call) => call === "databases.releaseFor"))
 
 const gardenerIn = (tend: Tend, tendy: string): string | null => {
   const entry = entryOf(tend, tendy)
@@ -790,7 +792,7 @@ const published = async (tend: Tend): Promise<Json> => {
       }
     })
   const swept = isHome(tend) ? sweepsOf(await tend.store.get(SWEEPS)).swept.map(sweptRow) : []
-  if (items.length === 0 && !isHome(tend)) return { from: DATABASES, kind: "not here" }
+  if (items.length === 0 && (!isHome(tend) || (swept.length === 0 && !heldByARole(tend)))) return { from: DATABASES, kind: "not here" }
   return { from: DATABASES, groups: [{ name: DATABASES, waits: false }, ...(swept.length === 0 ? [] : [{ name: SWEPT, waits: false }])], items: [...items, ...swept] }
 }
 
@@ -802,10 +804,10 @@ export default defineToolkit({
   name: DATABASES,
   needs: "Carried by a role that works in a worktree of a repository holding a supabase/config.toml; builds nothing until Automations is on in the garden.",
   settings: [
-    { id: CLI, label: "The Supabase program that builds each database", default: "supabase", control: { kind: "text", trims: true }, refuses: cliRefuses, critical: { why: "it names the program run to build each database" } },
-    { id: MOST, label: "The most databases running or being built at once on this machine", default: 8, control: { kind: "count", least: 1, most: BLOCKS }, refuses: refusesNothing, critical: null },
-    { id: IDLE, label: "Stop a database, keeping its data, once it and its Tendy sit unused this long", default: 7_200_000, control: { kind: "duration", least: MINUTE }, refuses: refusesNothing, critical: null },
-    { id: CHECKOUT, label: "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs", default: NO_RECIPE, control: { kind: "json" }, refuses: recipeRefuses, critical: { why: "it names the command run to seed each database" } },
+    { shownOn: "page", id: CLI, label: "The Supabase program that builds each database", default: "supabase", control: { kind: "text", trims: true }, refuses: cliRefuses, critical: { why: "it names the program run to build each database" } },
+    { shownOn: "page", id: MOST, label: "The most databases running or being built at once on this machine", default: 8, control: { kind: "count", least: 1, most: BLOCKS }, refuses: refusesNothing, critical: null },
+    { shownOn: "page", id: IDLE, label: "Stop a database, keeping its data, once it and its Tendy sit unused this long", default: 7_200_000, control: { kind: "duration", least: MINUTE }, refuses: refusesNothing, critical: null },
+    { shownOn: "agent", id: CHECKOUT, label: "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs", default: NO_RECIPE, control: { kind: "json" }, refuses: recipeRefuses, critical: { why: "it names the command run to seed each database" } },
   ],
   secrets: [],
   tools: {
@@ -864,7 +866,7 @@ export default defineToolkit({
   },
   base: false,
   supervises: null,
-  skills: [],
+  skills: [{ name: "databases", description: "Read this before a test, a seed or a run that needs a database.", body: "When a test, a seed or a run needs a database, read what `databases.lease` says first, and do as it says." }],
   components: {},
   results: [],
   ended,

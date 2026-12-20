@@ -29,7 +29,7 @@ export default defineToolkit({
   id: "databases",
   name: "Databases",
   needs: "Needs nothing beside it.",
-  settings: [{ id: "databases.idleLimit", label: "Take a database back after it sits unused this many milliseconds", default: 86_400_000, control: { kind: "json" }, critical: null, refuses: refusesNothing }],
+  settings: [{ shownOn: "page", id: "databases.idleLimit", label: "Take a database back after it sits unused this many milliseconds", default: 86_400_000, control: { kind: "json" }, critical: null, refuses: refusesNothing }],
   secrets: [],
   tools: {
     lease: {
