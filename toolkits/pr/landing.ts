@@ -829,7 +829,7 @@ export const autoMerge = async (tend: Tend, ref: PrRef, on: boolean): Promise<Wr
 
 export const BOT_NUDGE = "pr.botNudge"
 
-export const BOT_NUDGE_SETTING: SettingDeclaration = { id: BOT_NUDGE, label: "The comment that asks the review bot to resolve its threads", default: "", control: { kind: "text", trims: true }, refuses: refusesNothing, critical: { why: "it is posted on pull requests in your name" } }
+export const BOT_NUDGE_SETTING: SettingDeclaration = { shownOn: "agent", id: BOT_NUDGE, label: "The comment that asks the review bot to resolve its threads", default: "", control: { kind: "text", trims: true }, refuses: refusesNothing, critical: { why: "it is posted on pull requests in your name" } }
 
 export const askedSince = (facts: PrFacts, nudge: string): boolean => facts.comments.some((comment) => comment.body.trim() === nudge && madeSinceHead(facts, comment.at))
 

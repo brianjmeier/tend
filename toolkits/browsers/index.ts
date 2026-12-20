@@ -8,6 +8,7 @@ export default defineLeasePool({
   needs: "Carried by any role that drives a browser (Playwright, agent-browser, screenshots, demos); starts nothing until Automations is on in the garden.",
   settings: [
     {
+      shownOn: "agent",
       id: BROWSER_CLI,
       label: "Chrome or Chromium binary path (leave empty to auto-detect)",
       default: "",
@@ -16,6 +17,7 @@ export default defineLeasePool({
       critical: { why: "it names the browser binary launched for each lease" },
     },
     {
+      shownOn: "agent",
       id: BROWSER_MEMORY,
       label: "Maximum memory (MB) per leased browser before Tend stops it to protect this machine",
       default: 2048,

@@ -23,7 +23,7 @@ const STILL: UpdatesPort = { state: () => NEVER, prepare: () => NEVER, cancel: (
 
 const daemonOf = (script: Script) => fakeClient({ live: [], reachable: true, stream: [], script })
 
-const portOn = async (call: Call): Promise<SettingsPort> => ({ kind: "open", sections: sectionCallsOf(call), appearance: await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)), updates: STILL, overlay: null, opensAt: "signins", lands: null, onShown: () => {}, garden: null, critical: "writes at once" })
+const portOn = async (call: Call): Promise<SettingsPort> => ({ kind: "open", sections: sectionCallsOf(call), appearance: await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)), updates: STILL, overlay: null, opensAt: "signins", lands: null, asked: 0, onShown: () => {}, garden: null, critical: "writes at once" })
 
 const openPage = (text: string, call: Call) => act(async () => drawnShippedCalling(text, fixture(), call, await portOn(call)))
 

@@ -90,6 +90,7 @@ import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { firstHome } from "./settings/first-home"
 import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, type Declarations, type Moved, type SecretStore } from "./settings/index"
+import { keepDroppedToolkits } from "./settings/kept-toolkits"
 import { SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, type AtOnce, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, bansIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { OFF_IN_PROGRAMS, PROGRAM_MCP_SETTING, programMcps } from "./mcp-proxy/programs"
@@ -183,22 +184,22 @@ const CREDENTIAL_BYTES = 32
 
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
 
-const MCP_PROXY_SERVERS_SETTING: SettingDecl = { id: MCP_PROXY_SERVERS, label: "MCP servers", default: [], control: MCP_PROXY_SERVERS_LIST, refuses: (value) => mcpProxyServersRefusal(value, []), critical: { why: "it runs programs and reaches addresses for every Tendy on this machine" } }
+const MCP_PROXY_SERVERS_SETTING: SettingDecl = { shownOn: "page", id: MCP_PROXY_SERVERS, label: "MCP servers", default: [], control: MCP_PROXY_SERVERS_LIST, refuses: (value) => mcpProxyServersRefusal(value, []), critical: { why: "it runs programs and reaches addresses for every Tendy on this machine" } }
 
 const TEND_SETTINGS: readonly SettingDecl[] = [
   GATE_SAFETY_SETTING,
-  { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing, critical: { why: "it starts work on a clock and hands pull requests on to be fixed" } },
+  { shownOn: "page", id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing, critical: { why: "it starts work on a clock and hands pull requests on to be fixed" } },
   REPOSITORY_SETTING,
-  { id: PROGRAMS, label: "Programs", default: [], control: { kind: "programs", list: PROGRAMS_LIST }, refuses: programsRefusal, critical: { why: "it decides which programs Tendies run on, on which of your seats" } },
+  { shownOn: "page", id: PROGRAMS, label: "Programs", default: [], control: { kind: "programs", list: PROGRAMS_LIST }, refuses: programsRefusal, critical: { why: "it decides which programs Tendies run on, on which of your seats" } },
   MODELS_LADDERS_SETTING,
   MODELS_BANNED_SETTING,
   MODELS_SPENT_SETTING,
-  { id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_OPTIONS }, refuses: refusesNothing, critical: null },
+  { shownOn: "page", id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_OPTIONS }, refuses: refusesNothing, critical: null },
   ROLES_CARRY_SETTING,
   ROLES_BOARD_SETTING,
   FIRST_RUN_SETTING,
   LINKED_SETTING,
-  { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, refuses: refusesNothing, critical: null },
+  { shownOn: "page", id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, refuses: refusesNothing, critical: null },
   MCP_PROXY_SERVERS_SETTING,
   PROGRAM_MCP_SETTING,
   CODE_OWN_SETTING,
@@ -622,7 +623,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     }, own)
   }
   let mcpSettingsChanged = true
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => showing.grownAbove(garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, OFF_IN_PROGRAMS, CODE_OWN, PHONE_ON, PHONE_RELAY, PHONE_RELAY_HERE, OVERLAY_ON, OVERLAY_KEYS], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}: ask a Tendy there, such as Home's, to propose it`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => showing.grownAbove(garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, OFF_IN_PROGRAMS, CODE_OWN, PHONE_ON, PHONE_RELAY, PHONE_RELAY_HERE, OVERLAY_ON, OVERLAY_KEYS], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}: ask a Tendy there, such as Home's, to propose it`]]) : new Map(), gardenAlone: [], inUse: () => new Set(toolkitsInUse(registry(), held, roster.roster().entries)), hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
     mcpSettingsChanged = true
     changes.touch()
     catalogued?.heard()
@@ -670,10 +671,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const told = await letters.send(TEND_HAND, tendy, words, key, ABOUT_NOTHING)
     if (told.kind === "refused") throw new Error(told.refusal.why)
   }
-  const readAtLaunch = launchedWith({ files: world.files, under: `${under}/launched-with`, released: releasedRead(released), tell: async (tendy, words) => {
+  const inform = async (tendy: TendyId, words: string): Promise<void> => {
     const told = await letters.fyi(TEND_HAND, tendy, words, null)
     if (told.kind === "refused") throw new Error(told.refusal.why)
-  } })
+  }
+  const readAtLaunch = launchedWith({ files: world.files, under: `${under}/launched-with`, released: releasedRead(released), tell: inform })
   const heardAgain = (tendy: TendyId, how: Heard): void => {
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return
@@ -1243,7 +1245,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const gardenSettings: readonly Handler[] = [
     reading("tendies.settings", "app", async (input) => {
       const ended = endedAt(input.tendy)
-      return ended === null ? answered(listedSettings(input.tendy)) : unread(ended)
+      return ended === null ? answered(getTendy(showing.roster(), input.tendy) === null ? [] : settings.shown(input.tendy, "page", null)) : unread(ended)
     }),
     reading("tendies.carried", "app", async (input) => {
       const ended = endedAt(input.tendy)
@@ -1313,7 +1315,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       }),
       procedure("settings.list", "app", async () => {
         const root = roster.root()
-        return root === null ? [] : settings.listed(root, null)
+        return root === null ? [] : settings.shown(root, "page", null)
       }),
       procedure("settings.listHere", "app", async () => settings.listedHere()),
       procedure("settings.writeHere", "app", (input) => writeHere(input.id, input.path, input.value)),
@@ -1568,6 +1570,14 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
 
   const asked = <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand): Promise<Answered<AnswerOf<N>>> => askedIn(name, input, by, unrouting.signal)
+
+  if (roster.homeOn() === machine) {
+    try {
+      await keepDroppedToolkits({ writer, root: roster.root, tell: inform })
+    } catch (error) {
+      report("Home's toolkit upgrade or its notice could not finish; Tend will retry on restart", error)
+    }
+  }
 
   const readOrThrown = <A>(read: Answered<A>): A => {
     if (read.kind === "read") return read.answer

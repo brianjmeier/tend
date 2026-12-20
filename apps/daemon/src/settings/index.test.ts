@@ -18,6 +18,7 @@ import { startedFrom, startOf } from "../../../../packages/tend/src/starts"
 import { carriedIn, gardenWrite, REPOSITORY, REPOSITORY_SETTING, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts, rolesCarriedOf, rolesStartedOf } from "./tend"
 import { declarationsOf, settingsOn, type Declarations, type GardenValue, type SecretStore, type Settings, type SettingsOptions } from "./index"
 import { DERIVED_PROVIDED } from "./test-support/provided"
+import { keepDroppedToolkits } from "./kept-toolkits"
 
 const DIR = "/bench/state"
 const HOME = TendyId.spelled("t-home")
@@ -43,8 +44,8 @@ const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
     name: "Working hours",
     needs: "Needs nothing beside it.",
     settings: [
-      { id: "hours.zone", label: "Time zone", default: "utc", control: { kind: "select", options: [{ value: "utc", words: "Utc" }, { value: "local", words: "Local" }] }, critical: null, refuses: refusesNothing },
-      { id: "hours.limits", label: "Limits", default: { daily: 8, weekly: 40 }, control: { kind: "json" }, critical: null, refuses: refusesNothing },
+      { shownOn: "page", id: "hours.zone", label: "Time zone", default: "utc", control: { kind: "select", options: [{ value: "utc", words: "Utc" }, { value: "local", words: "Local" }] }, critical: null, refuses: refusesNothing },
+      { shownOn: "page", id: "hours.limits", label: "Limits", default: { daily: 8, weekly: 40 }, control: { kind: "json" }, critical: null, refuses: refusesNothing },
       ...settings,
     ],
     secrets: [{ id: "hours.token", label: "Hours sign-in" }],
@@ -64,9 +65,9 @@ const role = (name: string, tools: readonly string[], settings: readonly Setting
 
 const builder = (): Role =>
   role("builder", ["hours.now"], [
-    { id: "builder.model", label: "Model", default: "small", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing },
-    { id: "builder.safety", label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviewing" }, { value: "yolo", words: "Yolo" }] }, critical: null, refuses: refusesNothing },
-    { id: "builder.defaults", label: "New garden defaults", default: "blank", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing },
+    { shownOn: "page", id: "builder.model", label: "Model", default: "small", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing },
+    { shownOn: "page", id: "builder.safety", label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviewing" }, { value: "yolo", words: "Yolo" }] }, critical: null, refuses: refusesNothing },
+    { shownOn: "page", id: "builder.defaults", label: "New garden defaults", default: "blank", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing },
   ])
 
 const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Registry => {
@@ -111,11 +112,11 @@ const opened = async (options: SettingsOptions): Promise<Settings> => {
   return opening.settings
 }
 
-type Across = Pick<SettingsOptions, "hosts" | "far" | "touched" | "chosenElsewhere" | "report">
+type Across = Pick<SettingsOptions, "hosts" | "far" | "touched" | "chosenElsewhere" | "report" | "inUse">
 
 const NOTHING_ELSEWHERE: ReadonlyMap<SettingId, string> = new Map()
 
-const ALL_HERE: Across = { hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} }
+const ALL_HERE: Across = { inUse: () => new Set(), hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} }
 
 const settingsWith = (writer: Writer, secrets: SecretStore, declarations: () => Declarations, across: Across): Promise<Settings> =>
   opened({
@@ -150,33 +151,98 @@ const listing = (settings: Settings, at: TendyId, setting: SettingId) => setting
 
 const docText = (writer: Writer): string => JSON.stringify(writer.doc().keys().map((key) => [key, writer.doc().part(key)]))
 
+describe("toolkits in use", () => {
+  test("a toolkit's settings are shown only while some role carries it, a value chosen before waits and comes back, and an exact read of one says to carry it", async () => {
+    const carrying: { now: ReadonlySet<ToolkitId> } = { now: new Set() }
+    const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), fixture, { ...ALL_HERE, inUse: () => carrying.now })
+    await settings.write(HOME_SCOPE, ZONE, [], "local")
+    const zone = (): Json | null => settings.shown(HOME, "page", null).find((one) => one.setting.id === ZONE)?.setting.value ?? null
+    const uncarried = [zone(), settings.shown(HOME, "page", null).some((one) => one.setting.id === MODEL), settings.listed(HOME, null).some((one) => one.setting.id === ZONE), settings.uncarried(ZONE), settings.uncarried(MODEL)]
+    carrying.now = new Set([ToolkitId.spelled("hours")])
+    expect([uncarried, zone(), settings.uncarried(ZONE)]).toEqual([[null, true, true, "Working hours", null], "local", null])
+  })
+  test("a setting a toolkit shows to agents only is left off the page's listing and kept in what agents read", async () => {
+    const recipe: Toolkit = { ...hours([]), settings: [{ shownOn: "agent", id: id("hours.recipe"), label: "Recipe", default: "", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [] }
+    const made = declarationsOf(registryOf([recipe], [role(GARDENER, ["hours.now"], [])]), [])
+    if (made.kind !== "declared") throw new Error(made.why)
+    const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => made.declarations, { ...ALL_HERE, inUse: () => new Set([ToolkitId.spelled("hours")]) })
+    const has = (on: "page" | "agent"): boolean => settings.shown(HOME, on, null).some((one) => one.setting.id === id("hours.recipe"))
+    expect([has("page"), has("agent")]).toEqual([false, true])
+  })
+
+  const legacyHome = async () => {
+    const text = (toolkit: string): Toolkit => ({ ...hours([]), id: ToolkitId.spelled(toolkit), name: toolkit, settings: [{ shownOn: "page", id: id(`${toolkit}.program`), label: "Program", default: "", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [] })
+    const roles = ["builder", "fixer", "reviewer", "gardener"].map((name) => role(name, [], []))
+    const made = declarationsOf(registryOf([text("databases"), text("tunnels")], roles), [ROLES_CARRY_SETTING])
+    if (made.kind !== "declared") throw new Error(made.why)
+    const writer = await writerOn(fakeWorld(FAKE_START))
+    const settings = await settingsWith(writer, fakeSecretStore(), () => made.declarations, ALL_HERE)
+    const told: string[] = []
+    const kept = { writer, root: () => HOME, tell: async (_home: TendyId, words: string) => void told.push(words) }
+    await settings.write(garden(INNER), id("databases.program"), [], "supabase")
+    const carried = (): readonly string[] => carriedIn(settings.read(HOME, ROLES_CARRY)).map((one) => `${one.role} ${one.toolkit}`)
+    return { kept, settings, carried, told, declarations: made.declarations }
+  }
+
+  test("a setup that chose a databases or tunnels setting keeps those toolkits in Home's roles once, with a note to Home, and removing them later sticks", async () => {
+    const { kept, settings, carried, told } = await legacyHome()
+    await keepDroppedToolkits(kept)
+    const first = carried()
+    await settings.write(HOME_SCOPE, ROLES_CARRY, [], [])
+    await keepDroppedToolkits(kept)
+    expect([first, carried(), told]).toEqual([["builder databases", "fixer databases", "reviewer databases", "gardener databases"], [], [expect.stringContaining("Supabase databases")]])
+  })
+
+  test("a legacy Home retries a failed notice on restart without restoring a removed toolkit", async () => {
+    const { kept, settings, carried, told, declarations } = await legacyHome()
+    const { writer } = kept
+    await expect(keepDroppedToolkits({ ...kept, tell: async () => { throw new Error("mail unavailable") } })).rejects.toThrow("mail unavailable")
+    expect(carried()).toEqual(["builder databases", "fixer databases", "reviewer databases", "gardener databases"])
+    await settings.write(HOME_SCOPE, ROLES_CARRY, [], [])
+    for (let restart = 0; restart < 2; restart++) {
+      const reopened = await settingsWith(writer, fakeSecretStore(), () => declarations, ALL_HERE)
+      await keepDroppedToolkits(kept)
+      expect(carriedIn(reopened.read(HOME, ROLES_CARRY))).toEqual([])
+    }
+    expect(told).toHaveLength(1)
+  })
+
+  test("a setup that chose nothing of databases or tunnels gets no pairs and no note", async () => {
+    const writer = await writerOn(fakeWorld(FAKE_START))
+    const told: string[] = []
+    await keepDroppedToolkits({ writer, root: () => HOME, tell: async (_home, words) => void told.push(words) })
+    expect(told).toEqual([])
+  })
+
+})
+
 describe("declarations", () => {
   test("two owners declaring one id are refused, naming both", () => {
-    const pr = defineToolkit({ ...hours([]), id: "pr", settings: [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [], words: {}, publishes: {}, skills: [], components: {} })
-    const prRole = role("pr", ["pr.now"], [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }])
+    const pr = defineToolkit({ ...hours([]), id: "pr", settings: [{ shownOn: "page", id: "pr.base", label: "Base", default: "main", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [], words: {}, publishes: {}, skills: [], components: {} })
+    const prRole = role("pr", ["pr.now"], [{ shownOn: "page", id: "pr.base", label: "Base", default: "main", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }])
     const found = declarationsOf(registryOf([pr], [role(GARDENER, [], []), prRole]), [])
     expect(found).toEqual({ kind: "refused", why: "the toolkit pr and the role pr both declare pr.base: one id has one declaration" })
   })
 
   test("an id outside its owner's name is refused, naming the owner and the id", () => {
-    const sly: Toolkit = { ...hours([]), settings: [{ id: id("fence.builder"), label: "Fence", default: null, control: { kind: "json" }, critical: null, refuses: refusesNothing }] }
+    const sly: Toolkit = { ...hours([]), settings: [{ shownOn: "page", id: id("fence.builder"), label: "Fence", default: null, control: { kind: "json" }, critical: null, refuses: refusesNothing }] }
     const found = declarationsOf(registryOf([sly], [role(GARDENER, ["hours.now"], [])]), [])
     expect(found).toEqual({ kind: "refused", why: "the toolkit hours declares fence.builder, outside its own name: name it hours or hours.<name>" })
   })
 
   test("Tend's own setting is declared beside the code's, under no owner's name, and code that declares the same id is refused naming both", async () => {
-    const own: SettingDecl = { id: id("gate.safety"), label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviewing" }, { value: "yolo", words: "Yolo" }] }, critical: null, refuses: refusesNothing }
+    const own: SettingDecl = { shownOn: "page", id: id("gate.safety"), label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviewing" }, { value: "yolo", words: "Yolo" }] }, critical: null, refuses: refusesNothing }
     const taken = declarationsOf(registryOf([hours([])], [role(GARDENER, ["hours.now"], [])]), [own])
     expect(taken.kind).toBe("declared")
     const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], ...ALL_HERE })
     expect(settings.listed(HOME, null).map((one): string => one.setting.id).sort()).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"])
-    const gate = defineToolkit({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [], words: {}, publishes: {}, skills: [], components: {} })
+    const gate = defineToolkit({ ...hours([]), id: "gate", settings: [{ shownOn: "page", id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [], words: {}, publishes: {}, skills: [], components: {} })
     const clash = declarationsOf(registryOf([gate], [role(GARDENER, ["gate.now"], [])]), [own])
     expect(clash).toEqual({ kind: "refused", why: "Tend and the toolkit gate both declare gate.safety: one id has one declaration" })
   })
 
   test("each setting is listed under the words of who declares it: Tend's own under Tend, a toolkit's under its name, a role's under the role's name, never an id", async () => {
-    const own: SettingDecl = { id: id("gate.safety"), label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, critical: null, refuses: refusesNothing }
+    const own: SettingDecl = { shownOn: "page", id: id("gate.safety"), label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, critical: null, refuses: refusesNothing }
     const found = declarationsOf(registryOf([hours([])], [role(GARDENER, ["hours.now"], []), builder()]), [own])
     if (found.kind !== "declared") throw new Error(found.why)
     const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => found.declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [DEFAULTS], gardenAlone: [], ...ALL_HERE })
@@ -196,7 +262,7 @@ describe("declarations", () => {
   })
 
   test("an owner's own name and the names under it are declared", () => {
-    const found = declarationsOf(registryOf([hours([{ id: "hours", label: "Hours", default: true, control: { kind: "toggle" }, critical: null, refuses: refusesNothing }])], [role(GARDENER, ["hours.now"], []), builder()]), [])
+    const found = declarationsOf(registryOf([hours([{ shownOn: "page", id: "hours", label: "Hours", default: true, control: { kind: "toggle" }, critical: null, refuses: refusesNothing }])], [role(GARDENER, ["hours.now"], []), builder()]), [])
     expect(found.kind).toBe("declared")
   })
 })
@@ -254,7 +320,7 @@ describe("what clearing a garden's own choice gives", () => {
   test("a listed setting carries why it is critical, as declared: a critical one in a garden and on the machine gives its why, any other and a secret carry null", async () => {
     const { settings } = await bench()
     const keyed = (decl: SettingDeclaration): SettingDeclaration => ({ ...decl, critical: { why: "it unlocks the shelf" } })
-    const critical = declared(registryOf([hours([keyed({ id: "hours.lock", label: "Lock", default: "shut", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing })])], [role(GARDENER, ["hours.now"], []), role("builder", ["hours.now"], [keyed({ id: "builder.defaults", label: "New garden defaults", default: "blank", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing })])]))
+    const critical = declared(registryOf([hours([keyed({ shownOn: "page", id: "hours.lock", label: "Lock", default: "shut", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing })])], [role(GARDENER, ["hours.now"], []), role("builder", ["hours.now"], [keyed({ shownOn: "page", id: "builder.defaults", label: "New garden defaults", default: "blank", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing })])]))
     const locked = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => critical, ALL_HERE)
     expect([listing(locked, INNER, id("hours.lock"))?.critical, locked.listedHere()[0]?.critical, listing(settings, INNER, ZONE)?.critical, listing(settings, HOME, TOKEN)?.critical]).toEqual(["it unlocks the shelf", "it unlocks the shelf", null, null])
   })
@@ -297,10 +363,10 @@ describe("one write path", () => {
 
   test("a folder, a count, a length of time and an ssh host refuse a value outside their kind in words that say what to write, and keep what they take as written", async () => {
     const picked: readonly SettingDeclaration[] = [
-      { id: "hours.folder", label: "Folder", default: "", control: { kind: "folder" }, critical: null, refuses: refusesNothing },
-      { id: "hours.most", label: "Most", default: 8, control: { kind: "count", least: 1, most: 100 }, critical: null, refuses: refusesNothing },
-      { id: "hours.idle", label: "Idle", default: 7_200_000, control: { kind: "duration", least: 60_000 }, critical: null, refuses: refusesNothing },
-      { id: "hours.host", label: "Host", default: "", control: { kind: "sshHost" }, critical: null, refuses: refusesNothing },
+      { shownOn: "page", id: "hours.folder", label: "Folder", default: "", control: { kind: "folder" }, critical: null, refuses: refusesNothing },
+      { shownOn: "page", id: "hours.most", label: "Most", default: 8, control: { kind: "count", least: 1, most: 100 }, critical: null, refuses: refusesNothing },
+      { shownOn: "page", id: "hours.idle", label: "Idle", default: 7_200_000, control: { kind: "duration", least: 60_000 }, critical: null, refuses: refusesNothing },
+      { shownOn: "page", id: "hours.host", label: "Host", default: "", control: { kind: "sshHost" }, critical: null, refuses: refusesNothing },
     ]
     const made = await bench()
     const { settings, writer } = made
@@ -576,7 +642,7 @@ describe("a garden hosted on another machine", () => {
     const writer = await writerOn(fake)
     const secrets = fakeSecretStore()
     let touches = 0
-    const settings = await opened({
+    const settings = await opened({ inUse: () => new Set(),
       writer,
       declarations: fixture,
       above: (at) => UP.get(at) ?? [],
@@ -658,7 +724,7 @@ describe("on a daemon that hosts no root", () => {
   const rootlessBench = async (heard: TendyId | null, listed: ReadonlyMap<TendyId, readonly GardenValue[]>) => {
     const writer = await writerOn(fakeWorld(FAKE_START))
     const secrets = fakeSecretStore()
-    const settings = await opened({ writer, declarations: fixture, above: () => [], root: () => heard, secrets, thisMachine: [DEFAULTS], gardenAlone: [SAFETY], hosts: (at) => at === MINE, far: (at) => listed.get(at) ?? null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
+    const settings = await opened({ inUse: () => new Set(), writer, declarations: fixture, above: () => [], root: () => heard, secrets, thisMachine: [DEFAULTS], gardenAlone: [SAFETY], hosts: (at) => at === MINE, far: (at) => listed.get(at) ?? null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
     return { writer, settings }
   }
 
@@ -714,8 +780,8 @@ describe("a declaration says what it accepts", () => {
       registryOf(
         [
           hours([
-            { id: "hours.limit", label: "Limit", critical: null, default: 8, control: { kind: "json" }, refuses },
-            { id: "hours.notes", label: "Notes", critical: null, default: ["from the code"], control: { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, refuses },
+            { shownOn: "page", id: "hours.limit", label: "Limit", critical: null, default: 8, control: { kind: "json" }, refuses },
+            { shownOn: "page", id: "hours.notes", label: "Notes", critical: null, default: ["from the code"], control: { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, refuses },
           ]),
         ],
         [role(GARDENER, ["hours.now"], []), builder()],
@@ -740,7 +806,7 @@ describe("a declaration says what it accepts", () => {
 
   test("a setting of Tend's own with no title to show is named by its id in the refusal, never by an empty name", async () => {
     const made = await bench()
-    const found = declarationsOf(registryOf([], [role(GARDENER, [], [])]), [{ id: LIMIT, label: "", default: 8, control: { kind: "json" }, critical: null, refuses: (value) => (value === 13 ? "13 is unlucky" : null) }])
+    const found = declarationsOf(registryOf([], [role(GARDENER, [], [])]), [{ shownOn: "page", id: LIMIT, label: "", default: 8, control: { kind: "json" }, critical: null, refuses: (value) => (value === 13 ? "13 is unlucky" : null) }])
     if (found.kind !== "declared") throw new Error(found.why)
     made.declarations = found.declarations
     expect(why(await made.settings.write(garden(OUTER), LIMIT, [], 13))).toBe("hours.limit cannot take that value: 13 is unlucky.")
@@ -784,7 +850,7 @@ describe("a declaration says what it accepts", () => {
 describe("a list grows down the gardens", () => {
   const NOTES = id("hours.notes")
   const notes = (): Declarations =>
-    declared(registryOf([hours([{ id: "hours.notes", label: "Notes", default: [{ says: "from the code" }], control: { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, critical: null, refuses: refusesNothing }])], [role(GARDENER, ["hours.now"], []), builder()]))
+    declared(registryOf([hours([{ shownOn: "page", id: "hours.notes", label: "Notes", default: [{ says: "from the code" }], control: { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, critical: null, refuses: refusesNothing }])], [role(GARDENER, ["hours.now"], []), builder()]))
   const note = (says: string): Json => ({ says })
   const at = (garden: TendyId) => ({ kind: "chosen", at: garden }) as const
   const DEFAULT = { kind: "default" } as const
@@ -920,7 +986,7 @@ describe("a list grows down the gardens", () => {
     const LOCAL = TendyId.spelled("t-local")
     const farItems = [{ value: note("far root"), from: at(FAR_ROOT) }, { value: note("from the code"), from: DEFAULT }]
     const listed = new Map<TendyId, readonly GardenValue[]>([[FAR_ROOT, [{ id: NOTES, value: farItems.map((one) => one.value), from: at(FAR_ROOT), items: farItems }]]])
-    const settings = await opened({
+    const settings = await opened({ inUse: () => new Set(),
       writer: await writerOn(fakeWorld(FAKE_START)),
       declarations: notes,
       above: (one) => (one === LOCAL ? [FAR_ROOT] : []),
@@ -1286,7 +1352,7 @@ describe("the garden's repository", () => {
   test("a value kept under a role's old repository id, declared by nothing now, does not stop settings opening, is not read, and stays beside what is written now", async () => {
     const fake = fakeWorld(FAKE_START)
     const OLD = id("builder.repository")
-    const old = declared(registryOf([hours([])], [role(GARDENER, [], []), role("builder", [], [{ id: "builder.repository", label: "Old", default: "", control: { kind: "repository" }, critical: null, refuses: refusesNothing }])]))
+    const old = declared(registryOf([hours([])], [role(GARDENER, [], []), role("builder", [], [{ shownOn: "page", id: "builder.repository", label: "Old", default: "", control: { kind: "repository" }, critical: null, refuses: refusesNothing }])]))
     const first = await writerOn(fake)
     expect(kindOf(await (await settingsWith(first, fakeSecretStore(), () => old, ALL_HERE)).write(HOME_SCOPE, OLD, [], "/work/old"))).toBe("done")
     await first.close()
@@ -1311,7 +1377,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
     const RULES = id("safety-rules.rules")
     const kept = { bash: { denyAbsolute: ["shred *"], allow: ["ls"] } }
     const listed = new Map<TendyId, readonly GardenValue[]>([[ROOT, [{ id: RULES, value: kept, from: at(ROOT), items: null }]]])
-    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: (one) => one === MINE, far: (one) => listed.get(one) ?? null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
+    const settings = await opened({ inUse: () => new Set(), writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: (one) => one === MINE, far: (one) => listed.get(one) ?? null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
     const row = (tier: string, pattern: string): Json => ({ kind: "command", tier, pattern })
     const alone = settings.items(MINE, RULES)
     await settings.write(garden(MINE), RULES, [], [row("allow", "make")])
@@ -1329,7 +1395,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
     const rows = [{ kind: "command", tier: "allow", pattern: "ls" }]
     const savedOver = async (chosenAbove: readonly TendyId[], above: readonly TendyId[], garden: TendyId): Promise<Answer> => {
       const writer = await writerOn(fakeWorld(FAKE_START))
-      const settings = await opened({ writer, declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => above, root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
+      const settings = await opened({ inUse: () => new Set(), writer, declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => above, root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
       for (const one of chosenAbove) await settings.write(one === ROOT ? { kind: "home" } : { kind: "garden", garden: one }, RULES, [], [{ kind: "command", tier: "allow", pattern: "git *" }])
       await writer.commit(() => new Map([[partKey(["settings", "gardens", garden]), { [RULES]: { bash: { allow: ["ls"] } } }]]))
       return settings.write({ kind: "garden", garden }, RULES, [], rows)
@@ -1345,7 +1411,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
   test("a list setting that reads an older shape takes a whole value in that shape and keeps it as its rows, and refuses one it cannot read in the setting's own words", async () => {
     const ROOT = TendyId.spelled("t-root-import")
     const RULES = id("safety-rules.rules")
-    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
+    const settings = await opened({ inUse: () => new Set(), writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
     const old = { bash: { allow: ["ls*"], deny: ["rm -rf *"], check: ["hg push*"] }, tend: { other: { allow: ["Skill *"] } } }
     expect(await settings.write(HOME_SCOPE, RULES, [], old)).toEqual(done("written", RULES))
     expect(settings.read(ROOT, RULES)?.chosen).toEqual([
@@ -1361,7 +1427,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
 
   test("the items of a setting nothing declares are refused as its value is, not answered as none", async () => {
     const ROOT = TendyId.spelled("t-root-on-main")
-    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
+    const settings = await opened({ inUse: () => new Set(), writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
     expect(() => settings.items(ROOT, id("safety-rules.nothing"))).toThrow("nothing declares the setting safety-rules.nothing")
   })
 })

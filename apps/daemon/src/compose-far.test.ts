@@ -1687,7 +1687,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     await pair.stop()
     expect([drawn.kind, proposed.kind, waiting, locked.body]).toEqual(["done", "done", 1, { kind: "changed" }])
     expect(shownDrawn).toEqual([{ by: far, region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" }, made: { kind: "toolkit", toolkit: ToolkitId.spelled("reach") }, at: expect.any(String) }])
-    expect(shown).toEqual(["canvas", "looks", "conversation", "databases"])
+    expect(shown).toEqual(["canvas", "looks", "conversation"])
     expect(parts.map((held) => [partKey(["boards", far]), partKey(["draws", far])].map((key) => held.includes(key)))).toEqual([[false, false], [true, true]])
   })
 
@@ -1770,7 +1770,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const againData = (await firstData(reopened)).data
     const again = [regionsOn(againData, far), againData.pages.map((one) => one.page), errorOf(await pageAt(reopened, far)).kind]
     await reopened.stop()
-    expect(cut).toEqual([["canvas", "looks", "conversation", "databases"], [PLAN], "machine"])
+    expect(cut).toEqual([["canvas", "looks", "conversation"], [PLAN], "machine"])
     expect(again).toEqual(cut)
   })
 })

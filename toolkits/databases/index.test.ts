@@ -8,7 +8,7 @@ import { fakeWorld } from "../../packages/world/src/fake"
 import builder from "../../roles/builder/index"
 import fixer from "../../roles/fixer/index"
 import gardener from "../../roles/gardener/index"
-import board from "../board/index"
+import { boardWithDatabases as board, pullRequestWithDatabases } from "./fixtures"
 import pr from "../pr/index"
 import databases, { BUILD_LOOK_MS, IDLE_LOOK_MS, SWEEP_GRACE_MS } from "./index"
 import { BLOCK_BEGIN, BLOCK_END } from "./checkout"
@@ -183,11 +183,17 @@ const loseStack = async (g: Planted, id: TendyId) => {
   await look(g, 2 * MINUTE)
 }
 
-const PR_BOARD = defineToolkit({ id: "pr", name: "Pull requests", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { "pull-request": pr.components["pull-request"]! }, results: [], ended: async () => {} })
+const PR_BOARD = defineToolkit({ id: "pr", name: "Pull requests", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { "pull-request": pullRequestWithDatabases(pr).components["pull-request"]! }, results: [], ended: async () => {} })
 
 const planted = (roles: readonly Role[]) => {
   const g = garden({ toolkits: [databases, board, PR_BOARD], roles })
   scriptUp(g)
+  return g
+}
+
+const carryingDatabases = (roles: readonly Role[], shipped: readonly Role[]) => {
+  const g = planted(roles)
+  for (const one of shipped) expect(g.carry(g.home, one.id, "databases").kind).toBe("done")
   return g
 }
 
@@ -797,7 +803,7 @@ describe("databases.lease", () => {
   })
 
   test("a Fixer's Tendy gets one as a Builder's does", async () => {
-    const g = planted([builder, fixer])
+    const g = carryingDatabases([builder, fixer], [builder, fixer])
     const answers: Json[] = []
     for (const worn of ["builder", "fixer"]) {
       const tend = g.wear(worn)
@@ -1385,6 +1391,19 @@ describe("databases.leases", () => {
     }
     expect([valueOn(g.home), valueOn(apart)]).toEqual([{ from: "Databases", groups: [{ name: "Databases", waits: false }], items: [] }, { from: "Databases", kind: "not here" }])
   })
+
+  test("Home, where no role holds a database tool, answers that its list is not here until a garden carries databases for one", async () => {
+    const g = planted([roleWith("builder", [])])
+    const valueOn = (): Json | null => {
+      const read = g.reading(g.home, "databases.leases", {})
+      return read === null || read.kind !== "read" ? null : read.value
+    }
+    await look(g, IDLE_LOOK_MS)
+    const before = valueOn()
+    expect(g.carry(g.home, "builder", "databases").kind).toBe("done")
+    await look(g, IDLE_LOOK_MS)
+    expect([before, valueOn()]).toEqual([{ from: "Databases", kind: "not here" }, { from: "Databases", groups: [{ name: "Databases", waits: false }], items: [] }])
+  })
 })
 
 describe("databases.keep", () => {
@@ -1784,7 +1803,7 @@ describe("making room", () => {
   const nameOf = (g: Planted, tendy: TendyId): string => g.roster.roster().entries.find((one) => one.id === tendy)!.name
 
   const full = async () => {
-    const g = planted([role("builder"), roleWith("lead", CALLS.filter((call) => call !== "databases.releaseFor")), gardener])
+    const g = carryingDatabases([role("builder"), roleWith("lead", CALLS.filter((call) => call !== "databases.releaseFor")), gardener], [gardener])
     const holder = g.wear("builder")
     const holderId = await placed(g, holder, PROJECT)
     notUpOnce(g, holderId)
@@ -1811,7 +1830,7 @@ describe("making room", () => {
   }
 
   const twoHeld = async () => {
-    const g = planted([role("builder"), gardener])
+    const g = carryingDatabases([role("builder"), gardener], [gardener])
     g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
     const first = await leased(g)
     await look(g, IDLE_LOOK_MS)

@@ -125,7 +125,7 @@ export const defineLeasePool = <I extends ToolInputSchema, Spec extends Json, Co
   const isHome = (tend: Tend): boolean => getTendy(tend.roster(), tend.caller.garden)?.parent === null
 
   const releasesFor = (tend: Tend, entry: RosterEntry): boolean =>
-    tend.startable().some((one) => one.role === entry.role && one.picks.some((pick) => pick === `${id}.releaseFor`))
+    tend.startable().some((one) => one.role === entry.role && one.holds.some((call) => call === `${id}.releaseFor`))
 
   const gardenerIn = (tend: Tend) => (tendy: string): string | null => {
     const entry = entryOf(tend, tendy)
@@ -703,8 +703,8 @@ export const defineLeasePool = <I extends ToolInputSchema, Spec extends Json, Co
     name,
     needs,
     settings: [
-      { id: MOST, label: `The most ${label.plural} running or starting at once on this machine`, default: driver.defaultMaxRunning, control: { kind: "count", least: 1, most: driver.blocks }, refuses: refusesNothing, critical: null },
-      { id: IDLE, label: `Reclaim a ${label.singular} once it and its Tendy sit unused this long`, default: driver.defaultIdleLimitMs, control: { kind: "duration", least: MINUTE }, refuses: refusesNothing, critical: null },
+      { shownOn: "page", id: MOST, label: `The most ${label.plural} running or starting at once on this machine`, default: driver.defaultMaxRunning, control: { kind: "count", least: 1, most: driver.blocks }, refuses: refusesNothing, critical: null },
+      { shownOn: "page", id: IDLE, label: `Reclaim a ${label.singular} once it and its Tendy sit unused this long`, default: driver.defaultIdleLimitMs, control: { kind: "duration", least: MINUTE }, refuses: refusesNothing, critical: null },
       ...options.settings,
     ],
     secrets: [],

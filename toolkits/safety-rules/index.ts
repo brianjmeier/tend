@@ -164,9 +164,9 @@ export default defineToolkit({
   name: "Safety rules",
   needs: "Needs nothing beside it.",
   settings: [
-    { id: RULES, label: "The rules Safety judges every call by", default: [], control: RULES_LIST, refuses: rulesRefusal, older: olderRows, critical: { why: "it is the fence every call of a Tendy passes" } },
-    { id: DECISIONS, label: "What Safety allows or refuses, as the person decided", default: [], control: DECISIONS_LIST, refuses: decisionsRefusal, critical: { why: "it is the fence every call of a Tendy passes" } },
-    { id: POLICY, label: "What the reviewer is told ordinary work looks like", default: "", control: { kind: "text", trims: false }, refuses: refusesNothing, critical: { why: "it is the fence every call of a Tendy passes" } },
+    { shownOn: "page", id: RULES, label: "The rules Safety judges every call by", default: [], control: RULES_LIST, refuses: rulesRefusal, older: olderRows, critical: { why: "it is the fence every call of a Tendy passes" } },
+    { shownOn: "page", id: DECISIONS, label: "What Safety allows or refuses, as the person decided", default: [], control: DECISIONS_LIST, refuses: decisionsRefusal, critical: { why: "it is the fence every call of a Tendy passes" } },
+    { shownOn: "agent", id: POLICY, label: "What the reviewer is told ordinary work looks like", default: "", control: { kind: "text", trims: false }, refuses: refusesNothing, critical: { why: "it is the fence every call of a Tendy passes" } },
   ],
   secrets: [],
   tools: {

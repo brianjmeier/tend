@@ -17,7 +17,7 @@ import builder from "../../roles/builder/index"
 import gardener from "../../roles/gardener/index"
 import databases from "../databases/index"
 import messages from "../messages/index"
-import board, { componentText, DATA_EXAMPLES, DATABASES, DRAWN_BY_A_TENDY, SAFETY_ON, SETTINGS_EXAMPLE } from "./index"
+import board, { componentText, DATA_EXAMPLES, DRAWN_BY_A_TENDY, SAFETY_ON, SETTINGS_EXAMPLE } from "./index"
 import { VISUAL_KIT_RECIPES } from "./visual-kit"
 
 const MINUTE = 60_000
@@ -753,13 +753,13 @@ describe("admission", () => {
 })
 
 describe("the board toolkit's components", () => {
-  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's and a garden's with the databases held in their tree below and Home's with the refused calls, a lead's, whose regions are Home's and a canvas, and the Backyard's snoozed board", () => {
+  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's with the refused calls below and no Databases on any, a lead's, whose regions are Home's and a canvas, and the Backyard's snoozed board", () => {
     const names = ["home", "garden", "blank", "agent", "code-tendy"] as const
-    const held = { home: [DATABASES, SAFETY_ON], garden: [DATABASES], blank: [], agent: [], "code-tendy": [] } as const
+    const held = { home: [SAFETY_ON], garden: [], blank: [], agent: [], "code-tendy": [] } as const
     expect(Object.keys(board.components)).toEqual([...names, "lead", "snoozed"])
     names.forEach((name) => expect([name, board.components[name]?.regions]).toEqual([name, [...MAIN_REGIONS[name], ...held[name]]] as never))
     const canvas = { id: "canvas", title: null, component: "canvas", source: { name: "garden.canvas", params: {} } }
-    expect(board.components.lead?.regions).toEqual([...MAIN_REGIONS.home, DATABASES, SAFETY_ON, canvas] as never)
+    expect(board.components.lead?.regions).toEqual([...MAIN_REGIONS.home, SAFETY_ON, canvas] as never)
   })
 
   test("a lead's garden starts with a canvas its Tendy fills with one board.page and no press", async () => {

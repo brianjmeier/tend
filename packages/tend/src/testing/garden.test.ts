@@ -29,9 +29,9 @@ const hours = defineToolkit({
   name: "Hours",
   needs: "Needs nothing beside it.",
   settings: [
-    { id: "hours.week", label: "Working hours", default: { zone: "UTC", start: 9, end: 18 }, control: { kind: "json" }, critical: null, refuses: refusesNothing },
-    { id: "hours.days", label: "Working days", default: 5, control: { kind: "json" }, critical: null, refuses: refusesNothing },
-    { id: "hours.greeting", label: "Greeting", default: "hello", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing },
+    { shownOn: "page", id: "hours.week", label: "Working hours", default: { zone: "UTC", start: 9, end: 18 }, control: { kind: "json" }, critical: null, refuses: refusesNothing },
+    { shownOn: "page", id: "hours.days", label: "Working days", default: 5, control: { kind: "json" }, critical: null, refuses: refusesNothing },
+    { shownOn: "page", id: "hours.greeting", label: "Greeting", default: "hello", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing },
   ],
   secrets: [{ id: "hours.token", label: "Calendar token" }],
   tools: {
@@ -428,6 +428,7 @@ describe("settings", () => {
       needs: "Needs nothing beside it.",
       settings: [
         {
+          shownOn: "page",
           id: "late.week",
           label: "Week",
           default: { start: 9, end: 18 },
@@ -463,7 +464,7 @@ describe("settings", () => {
       id: "notes",
       name: "Notes",
       needs: "Needs nothing beside it.",
-      settings: [{ id: "notes.kept", label: "Kept notes", default: ["from the code"], control: { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, critical: null, refuses: refusesNothing }],
+      settings: [{ shownOn: "page", id: "notes.kept", label: "Kept notes", default: ["from the code"], control: { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, critical: null, refuses: refusesNothing }],
       secrets: [],
       tools: { read: { says: "Reads the kept notes.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("read", tend.setting("notes.kept", json) as unknown as Json) } },
       listens: [],

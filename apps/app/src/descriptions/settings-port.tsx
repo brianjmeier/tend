@@ -201,6 +201,7 @@ export type SettingsPort =
       readonly overlay: OverlaySwitch | null
       readonly opensAt: FirstSection
       readonly lands: SettingId | null
+      readonly asked: number
       readonly onShown: (shown: FirstSection) => void
       readonly garden: TendyId | null
       readonly critical: CriticalPresses

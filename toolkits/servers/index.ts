@@ -8,6 +8,7 @@ export default defineLeasePool({
   needs: "Carried by a role that runs a local dev server in its worktree; configure servers.command and turn Automations on in the garden.",
   settings: [
     {
+      shownOn: "agent",
       id: SERVER_COMMAND,
       label: "Command to start each dev server (PORT env var and {{port}} / {{workdir}} placeholders are available)",
       default: "",
@@ -16,6 +17,7 @@ export default defineLeasePool({
       critical: { why: "it names the command run to start each dev server" },
     },
     {
+      shownOn: "agent",
       id: SERVER_READY_PATH,
       label: "HTTP path polled on 127.0.0.1:<port> to detect readiness",
       default: "/",
@@ -24,6 +26,7 @@ export default defineLeasePool({
       critical: null,
     },
     {
+      shownOn: "agent",
       id: SERVER_MEMORY,
       label: "Maximum memory (MB) per leased dev server before Tend stops it to protect this machine",
       default: 2048,

@@ -28,6 +28,7 @@ describe("Safety where Home's value cannot be heard", () => {
       secrets: fakeSecretStore(),
       thisMachine: [],
       gardenAlone: [],
+      inUse: () => new Set(),
       hosts: (at) => at === HERE,
       far: () => null,
       touched: () => {},

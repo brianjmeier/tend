@@ -1,4 +1,4 @@
-import { appliesTo, closest, type ProcedureName, decodeWith, isRecord, type ListedSetting, isSecretChange, plainOf, modelOfTarget, REPOSITORY, sameJson, valueAt, settingsChange, type Answer, type ModelId, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
+import { appliesTo, closest, type ProcedureName, decodeWith, isRecord, type ListedSetting, isSecretChange, plainOf, modelOfTarget, REPOSITORY, sameJson, valueAt, settingsChange, type Answer, type ModelId, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import { mcpProposal } from "../../../../packages/view/src/mcp-proposal"
@@ -8,7 +8,7 @@ import { compareMatches, type SearchMatch } from "../../../../packages/view/src/
 import { asItsTendy, type ItsTendyWords, type Tend } from "../../../../packages/tend/src/tend"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
-import { thisMachineWords, type Chosen, type Scope, type SettingShown, type Settings } from "./index"
+import { thisMachineWords, uncarriedWords, type Chosen, type Scope, type SettingShown, type Settings } from "./index"
 import type { Hosting } from "../machines/route"
 import { runChangeOf, type RoleRuns, type RunChange, type Worded } from "./roles"
 import { MODELS_BANNED_SETTING, MODELS_LADDERS, MODELS_LADDERS_SETTING, valueOf, type GardenRefusal } from "./tend"
@@ -53,7 +53,7 @@ const unofferedIn = (declared: Control, value: Json, names: Names): string | nul
 }
 
 export type ChangeOptions = {
-  readonly settings: Pick<Settings, "declared" | "own" | "one" | "read" | "listed" | "listedHere" | "refusal" | "writeAll" | "written" | "keepSecret">
+  readonly settings: Pick<Settings, "declared" | "own" | "one" | "read" | "listed" | "shown" | "uncarried" | "listedHere" | "refusal" | "writeAll" | "written" | "keepSecret">
   readonly gardenRefusal: GardenRefusal
   readonly banned: (garden: TendyId) => readonly ModelId[]
   readonly root: () => TendyId | null
@@ -422,7 +422,10 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const unreached = reachRefusal(changer, garden, "read")
     if (unreached !== null) return unreached
     const away = awayOn(garden)
-    const listed = settings.listed(garden, away === null ? input.find : null)
+    const asked = input.find === null ? null : SettingId.parse(input.find)
+    const toolkit = asked?.kind === "id" ? settings.uncarried(asked.id) : null
+    if (toolkit !== null) return refused("invalid", uncarriedWords(input.find!, toolkit))
+    const listed = settings.shown(garden, "agent", away === null ? input.find : null)
     if (away !== null && listed.some((one) => one.from.kind === "unheard")) return refused("unreachable", `unheard: ${nameOf(garden)}'s settings have not come from ${away} yet, so nothing was read: read them again in a moment`)
     const exact = listed.find((one) => one.setting.id === input.find && one.setting.control.kind !== "secret")
     if (exact !== undefined) return doneAll({ garden: nameOf(garden), find: input.find, settings: [rowOf(garden, exact, true)] })

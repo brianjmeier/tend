@@ -36,7 +36,7 @@ They need a Cloudflare account, a copy of Tend's repository on their computer, a
 
 Then end with \`build.stop\`, its why naming the relay's address and whether Tend's settings said "Waiting for a phone.". Tell them that when an update of Tend changes \`apps/relay\` they deploy again from a copy at that version, and that \`bunx wrangler delete\` removes the Worker.`
 
-const DATABASES = `When a test, a seed or a run needs a database, read what \`databases.lease\` says first, and do as it says. When a task needs Chrome/Chromium or a dev server, read \`browsers.lease\` or \`servers.lease\` first and lease one rather than launching your own.`
+const LEASES = `When a task needs Chrome/Chromium or a dev server, read \`browsers.lease\` or \`servers.lease\` first and lease one rather than launching your own.`
 
 const OPENING = `You are a Builder. Your brief says what the work is for, the person's words first. You work in your own worktree of the garden's repository, on a branch of your own.
 
@@ -44,7 +44,7 @@ Set \`tendy.standing\` whenever where you stand changes, the end included: it is
 
 When your change is pushed, hand it in with \`build.handIn\`. When you cannot go on, or the work opens no pull request, end with \`build.stop\` and why. Say it in one of these calls, never only in this chat.
 
-${DATABASES}`
+${LEASES}`
 
 export const SKILLS = [
   {

@@ -6,7 +6,7 @@ import { LINKED_SETTING, MACHINES_LINKED, readLinked } from "./linked"
 
 describe("the machine you sit ats.linked setting", () => {
   test("it is Tend's own json setting, an empty map until the person names a machine", () => {
-    expect(LINKED_SETTING).toEqual({ id: MACHINES_LINKED, label: "Linked machines", default: {}, control: { kind: "json" }, critical: { why: "it lets Tend reach and run on another machine" }, refuses: refusesNothing })
+    expect(LINKED_SETTING).toEqual({ shownOn: "page", id: MACHINES_LINKED, label: "Linked machines", default: {}, control: { kind: "json" }, critical: { why: "it lets Tend reach and run on another machine" }, refuses: refusesNothing })
     expect(String(MACHINES_LINKED)).toBe("machines.linked")
   })
 
