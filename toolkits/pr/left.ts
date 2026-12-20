@@ -14,6 +14,12 @@ export const LEFT_TITLE = "Left alone";
 
 export const PICK_UP = "Pick it up again";
 
+export const pickUpAction = (ref: PrRef) => ({
+  label: PICK_UP,
+  tool: "pr.take",
+  input: { owner: ref.owner, repo: ref.repo, number: ref.number },
+});
+
 export const OWES_NOT_READ = "what it owes is read at the next look";
 
 export const OWES_NOTHING = "it owes nothing";
@@ -46,7 +52,7 @@ export const toldTenderWords = (
   `${head} left ${link} alone, which you tended: ${why}. You no longer tend it, and nothing it owes is told to you.`;
 
 export const leftByYouWords = (ref: PrRef, why: string): string =>
-  `${named(ref)} was left alone while you tended it (${why}), so you do not take it back: the person picks it up again with "${PICK_UP}" under "${WAITS_ON_YOU}" on a Fixer’s Pull requests board on this machine`;
+  `${named(ref)} was left alone while you tended it (${why}), so you do not take it back: the person picks it up again with "${PICK_UP}" on the pull request card or under "${WAITS_ON_YOU}" on a Fixer’s Pull requests board on this machine`;
 
 export const pickedUpWords = (ref: PrRef): string =>
   `nobody tends ${named(ref)} again: the next look that finds it owing starts a Fixer for it`;
@@ -70,9 +76,7 @@ export const leftLine = (
   word: `${why}; ${owes ?? OWES_NOT_READ}`,
   tone: "warn",
   press: {
-    label: PICK_UP,
-    tool: "pr.take",
-    input: { owner: ref.owner, repo: ref.repo, number: ref.number },
+    ...pickUpAction(ref),
     open: [],
     glyph: "play",
   },
