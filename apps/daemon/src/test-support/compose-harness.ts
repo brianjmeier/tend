@@ -2259,6 +2259,7 @@ export const linkedPairWith = async (
       (lines) => lines.some((one) => one.id === gardener),
     );
   const stopFar = async (): Promise<void> => {
+    await clock.rest();
     await farDaemon?.stop();
   };
   return {

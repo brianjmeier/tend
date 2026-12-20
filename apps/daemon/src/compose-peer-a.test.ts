@@ -21,6 +21,7 @@ import { homeKnownOf } from "../../../packages/view/src/set-up";
 import { realWorld } from "../../../packages/world/src/real";
 import { mintLinkCredential, PING_WAIT_MS } from "./link/index";
 import { partKey } from "./runtime/stores";
+import { openWriter } from "./state/index";
 import { sealedClient } from "./phone/test-support/phone";
 import { startRelay } from "../../relay/src/program";
 import { asideFolderOf, type Copy } from "./tendies/home-copy";
@@ -1600,6 +1601,14 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const { data } = await firstData(home);
     await home.stop();
     await pair.stopFar();
+    await pair.clock.rest();
+    const reopened = await openWriter(
+      realWorld(),
+      `${pair.far().under}/state`,
+      "next devbox session",
+    );
+    if (reopened.kind === "opened") await reopened.writer.close();
+    expect(reopened.kind).toBe("opened");
     const gone = [{ home: root, to: { kind: "machine", machine: "devbox" } }];
     expect([answer.kind, away, data.homesAway]).toEqual([
       "done",
