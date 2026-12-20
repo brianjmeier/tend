@@ -1,5 +1,5 @@
 {
-  "release": "0.0.19",
+  "release": "0.0.20",
   "pieces": {
     "tool board.add": "aa2fe5450f6e3126",
     "tool board.comment": "cc5f3d85f10bde0a",
@@ -27,10 +27,10 @@
     "tool browsers.release": "7c7e5a0f36439ff9",
     "tool browsers.releaseFor": "3d2234b2e475da8c",
     "tool browsers.using": "cbc7eb9d36f672a5",
-    "tool build.handIn": "14fce0d2df0b9c95",
+    "tool build.handIn": "99bf37c4428df708",
     "tool build.stop": "158398e07ca8315c",
     "tool files.give": "9657abc74285ea35",
-    "tool garden.about": "a55cde70954d367b",
+    "tool garden.about": "711868e0e162ded5",
     "tool garden.answerMove": "78de6d3b21b02f66",
     "tool garden.archived": "a4493120f1e3c854",
     "tool garden.changeRole": "9138ab077eb3329e",
@@ -140,6 +140,7 @@
     "word board": "6434f9fb3ef889d7",
     "word brief": "0bfa478a86325d19",
     "word condition": "72ae52fe00321a4e",
+    "word dependency": "c65c32c889c0df06",
     "word fallback": "84b3adb365ae1397",
     "word folder": "579190e6e3720802",
     "word fork": "77a7b4737ed73614",
@@ -242,6 +243,7 @@
         "word board",
         "word brief",
         "word condition",
+        "word dependency",
         "word fallback",
         "word folder",
         "word fork",
@@ -270,7 +272,8 @@
         "skill advising": "2606f928dddc3104",
         "skill role": "ddb49ea1083e5d61",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "74239cc94c48db82"
+        "skill visual-kit": "74239cc94c48db82",
+        "skill work-and-dependencies": "dbf58938bd6e9cfe"
       }
     },
     "builder": {
@@ -398,6 +401,7 @@
         "word board",
         "word brief",
         "word condition",
+        "word dependency",
         "word fallback",
         "word folder",
         "word fork",
@@ -424,13 +428,14 @@
       "own": {
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
-        "skill fixing": "cc6fa00e279bd45e",
-        "skill pull-requests": "5bcdbd12b60d496c",
+        "skill fixing": "c089f6915a8cfd9f",
+        "skill pull-requests": "deb0ee1ab053bcff",
         "skill relay-on-cloudflare": "47e9683482e3aa5f",
-        "skill role": "f80d405bad285549",
+        "skill role": "49d4700e16f10933",
         "skill saving": "0d893ce7cb835067",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "74239cc94c48db82"
+        "skill visual-kit": "74239cc94c48db82",
+        "skill work-and-dependencies": "dbf58938bd6e9cfe"
       }
     },
     "fixer": {
@@ -559,6 +564,7 @@
         "word board",
         "word brief",
         "word condition",
+        "word dependency",
         "word fallback",
         "word folder",
         "word fork",
@@ -587,7 +593,8 @@
         "skill advising": "2606f928dddc3104",
         "skill role": "68e17aae6178be8f",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "74239cc94c48db82"
+        "skill visual-kit": "74239cc94c48db82",
+        "skill work-and-dependencies": "dbf58938bd6e9cfe"
       }
     },
     "gardener": {
@@ -688,6 +695,7 @@
         "word board",
         "word brief",
         "word condition",
+        "word dependency",
         "word fallback",
         "word folder",
         "word fork",
@@ -717,7 +725,8 @@
         "skill mcp-servers": "91cd2e508de65162",
         "skill role": "da0600a5b503d9bb",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "74239cc94c48db82"
+        "skill visual-kit": "74239cc94c48db82",
+        "skill work-and-dependencies": "dbf58938bd6e9cfe"
       }
     },
     "reader": {
@@ -783,6 +792,7 @@
         "word board",
         "word brief",
         "word condition",
+        "word dependency",
         "word fallback",
         "word folder",
         "word fork",
@@ -807,7 +817,7 @@
         "word work"
       ],
       "own": {
-        "launch": "80768b2be3280f65"
+        "launch": "f8a7d72acd3c375b"
       }
     },
     "reviewer": {
@@ -895,6 +905,7 @@
         "word board",
         "word brief",
         "word condition",
+        "word dependency",
         "word fallback",
         "word folder",
         "word fork",
@@ -923,7 +934,8 @@
         "skill advising": "2606f928dddc3104",
         "skill role": "e9e9bc30229d14e6",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "74239cc94c48db82"
+        "skill visual-kit": "74239cc94c48db82",
+        "skill work-and-dependencies": "dbf58938bd6e9cfe"
       }
     },
     "safety-reviewer": {
@@ -977,6 +989,7 @@
         "word board",
         "word brief",
         "word condition",
+        "word dependency",
         "word fallback",
         "word folder",
         "word fork",
@@ -1002,7 +1015,8 @@
       ],
       "own": {
         "skill advising": "2606f928dddc3104",
-        "skill speaking-as-tendy": "f0cedd2c89e6cf5a"
+        "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
+        "skill work-and-dependencies": "dbf58938bd6e9cfe"
       }
     }
   }
