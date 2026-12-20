@@ -146,6 +146,28 @@ function apple() {
   };
 }
 
+test("when an earlier submission is locked, only a verified signed delivery can stage its successor", async () => {
+  const { api, responses, writes } = apple();
+  responses[`apps/${app}/appStoreVersions`]!.push({
+    ...draft,
+    attributes: { ...draft.attributes, appVersionState: "WAITING_FOR_REVIEW" },
+  });
+  const verify = async () => {
+    throw new Error("delivery unverified");
+  };
+  const list = [ready, release("0.0.19")];
+  expect(await submitUpdate(api, list, verify, true, true)).toContain(
+    "Waiting",
+  );
+  expect(await submitUpdate(api, list, verify, false, false)).toContain(
+    "Waiting",
+  );
+  await expect(submitUpdate(api, list, verify, false, true)).rejects.toThrow(
+    "delivery unverified",
+  );
+  expect(writes).toEqual([]);
+});
+
 test("a read-only check makes no changes, then the exact processed build ships automatically after approval", async () => {
   const { run, writes } = apple();
   expect(await run(true)).toContain("No changes");

@@ -3,6 +3,11 @@ import { appStoreConnect, needed } from "./app-store-connect";
 import notes from "./app-store-notes.json";
 import { mobileCode } from "./mobile-code";
 import { repositoryReader, verifyDeployment } from "./protection";
+import {
+  replaceScreenshots,
+  stageScreenshots,
+  storeVersion,
+} from "../app-store/screenshots";
 import { buildFilters } from "./testflight";
 
 type Release = {
@@ -118,6 +123,7 @@ export async function submitUpdate(
   releases: Release[],
   verify: (version: string, sha: string) => Promise<void>,
   checkOnly: boolean,
+  delivery = false,
 ) {
   const app = await api.app();
   if (app !== "6847770979") throw new Error("Expected Tend – Agent Gardens");
@@ -128,8 +134,17 @@ export async function submitUpdate(
   const waiting = versions.find((v) =>
     pending.includes(v.attributes.appVersionState),
   );
-  if (waiting)
-    return `Waiting for Apple on ${waiting.attributes.versionString} (${waiting.attributes.appVersionState}).`;
+  if (waiting) {
+    const pendingVersion = waiting.attributes.versionString;
+    const status = `Waiting for Apple on ${pendingVersion} (${waiting.attributes.appVersionState}).`;
+    const queued = nextUpdate(releases, pendingVersion);
+    if (!checkOnly && delivery && queued?.version === storeVersion) {
+      await verify(queued.version, queued.sha);
+      const groups = await stageScreenshots(api);
+      return `${status} Verified ${groups.length} screenshot groups for ${storeVersion} in Tend’s asset library. No submission changed.`;
+    }
+    return status;
+  }
   const live = versions.filter(
     (v) => v.attributes.appVersionState === "READY_FOR_DISTRIBUTION",
   );
@@ -234,6 +249,9 @@ export async function submitUpdate(
     });
   }
 
+  if (version === storeVersion)
+    await replaceScreenshots(api, live[0]!.id, locale.id);
+
   const reviewId =
     existing?.id ??
     idOf(
@@ -310,6 +328,7 @@ if (import.meta.main) {
       await requireSignedDelivery(repositoryReader(repo), tag);
     },
     event === "workflow_dispatch",
+    event === "workflow_run",
   );
   console.log(summary);
   appendFileSync(needed("GITHUB_STEP_SUMMARY"), summary + "\n");
