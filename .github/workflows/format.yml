@@ -30,6 +30,7 @@ jobs:
         run: |
           format() { bun fmt --no-script --ignore-pattern='.github/workflows/**' "$@"; }
           format
+          git diff --quiet && exit 0
           format
           format --check
       - name: Commit formatting to the original PR branch
@@ -39,7 +40,7 @@ jobs:
         run: |
           git add -u -- . ':!.github/workflows'
           git diff --cached --quiet && exit 0
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'style: bun fmt'
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m 'style: bun fmt'
           git -c credential.helper='!gh auth git-credential' push origin "HEAD:refs/heads/$HEAD_REF"
