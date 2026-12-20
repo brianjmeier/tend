@@ -586,14 +586,13 @@ test("text stays legible across the page, cards, controls and drawer in both app
 test("the viewport reaches both phone bars while controls clear the cutout, using system safe areas or the Android insets once", async () => {
   const page = await Bun.file(new URL("../index.html", import.meta.url)).text();
   expect(page).toContain("viewport-fit=cover");
+  const compact = stylesheet.replace(/\s+/g, "");
   for (const edge of ["top", "bottom", "left", "right"]) {
-    expect(stylesheet).toContain(
+    expect(compact).toContain(
       `var(--android-${edge},env(safe-area-inset-${edge},0px))`,
     );
   }
-  expect(stylesheet).toContain(
-    "--safe-area-inset-bottom: var(--screen-bottom,",
-  );
+  expect(compact).toContain("--safe-area-inset-bottom:var(--screen-bottom,");
   expect(
     blockOf(":root[data-phone] [data-window]:has([data-phone-talk])"),
   ).toContain("var(--color-surface)");

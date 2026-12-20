@@ -243,8 +243,8 @@ describe("a tunnel opens on the machine the person sits at, whichever machine as
     await writeFile(
       `${code}/roles/builder.ts`,
       builder.replace(
-        `"shelf.put"]`,
-        `"shelf.put", ${TUNNEL_CALLS.map((one) => JSON.stringify(one)).join(", ")}]`,
+        `"shelf.put"`,
+        `"shelf.put", ${TUNNEL_CALLS.map((one) => JSON.stringify(one)).join(", ")}`,
       ),
     );
     return code;
@@ -4772,8 +4772,8 @@ export default defineToolkit({
     await writeFile(
       `${code}/roles/builder.ts`,
       builder.replace(
-        `"shelf.put"]`,
-        `"shelf.put", "facts.here", "facts.atHome", "facts.runsOn", "facts.troubles", "facts.crash"]`,
+        `"shelf.put"`,
+        `"shelf.put", "facts.here", "facts.atHome", "facts.runsOn", "facts.troubles", "facts.crash"`,
       ),
     );
     const pair = await linkedPairOn(
@@ -4990,7 +4990,7 @@ export default defineToolkit({
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8");
     await writeFile(
       `${code}/roles/builder.ts`,
-      builder.replace(`"shelf.put"]`, `"shelf.put", "probe.fetched"]`),
+      builder.replace(`"shelf.put"`, `"shelf.put", "probe.fetched"`),
     );
     const pair = await linkedPairWith(
       code,

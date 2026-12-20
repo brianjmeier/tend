@@ -5,7 +5,7 @@ import {
   verifyMinisign,
 } from "../../apps/channel/src/minisign";
 import { feedOf, releaseAskedOf } from "../../apps/channel/src/release";
-import { planOf, built, hostTarget } from "../../apps/pack/src/index";
+import { planOf, builtRelease, hostTarget } from "../../apps/pack/src/index";
 import { packAppFor, appBuildMetadata } from "../../apps/pack/src/app";
 import { realWorld } from "../../packages/world/src/real";
 import { PINS, pinnedIn } from "../../apps/channel/src/pins";
@@ -57,7 +57,7 @@ const linux = async (publicKey: string) => {
   });
   if (ready.kind === "refused") throw new Error(ready.why);
   if (ready.plan.commit !== commit) fail("Mismatched Linux checkout");
-  const packed = await built(world, ready.plan);
+  const packed = await builtRelease(world, ready.plan);
   if (packed.kind === "refused") throw new Error(packed.why);
   if (packed.failed.length) fail("Incomplete linked-machine packages");
   const result = await packAppFor(world, packed, {

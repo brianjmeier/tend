@@ -704,7 +704,7 @@ export default defineRole({
     const gardener = await readFile(`${code}/roles/gardener.ts`, "utf8");
     await writeFile(
       `${code}/roles/gardener.ts`,
-      gardener.replace(`"pantry.take"]`, `"pantry.take", "beat.count"]`),
+      gardener.replace(`"pantry.take"`, `"pantry.take", "beat.count"`),
     );
     return code;
   };
@@ -1397,7 +1397,7 @@ describe("work is not handed to a role, through the daemon's socket", () => {
 
 describe("a Builder writes a listener for itself, run in the real isolate, through the daemon's socket", () => {
   const MINUTE_MS = 60_000;
-  const PICKS = `"shelf.put", "tendy.listen", "tendy.unlisten", "tendy.listeners"]`;
+  const PICKS = `"shelf.put", "tendy.listen", "tendy.unlisten", "tendy.listeners"`;
   const WHEN = `async (tend) => {
     const looks = ((await tend.store.get("looks")) ?? 0) + 1
     await tend.store.put("looks", looks)
@@ -1414,7 +1414,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8");
     await writeFile(
       `${code}/roles/builder.ts`,
-      builder.replace(`"shelf.put"]`, PICKS),
+      builder.replace(`"shelf.put"`, PICKS),
     );
     return code;
   };
@@ -1712,8 +1712,8 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     await writeFile(
       `${code}/roles/builder.ts`,
       builder.replace(
-        `"shelf.put"]`,
-        `"shelf.put", "tendy.takeRole", "tendy.listen"]`,
+        `"shelf.put"`,
+        `"shelf.put", "tendy.takeRole", "tendy.listen"`,
       ),
     );
     return code;
@@ -2212,7 +2212,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
 describe("a Tendy leaves a result and a listener another Tendy wrote reads it, through the daemon's socket", () => {
   const MINUTE_MS = 60_000;
   const LOOK_EVERY_MS = 90_000;
-  const PICKS = `"shelf.put", "tendy.listen", "tendy.unlisten", "tendy.listeners", "messages.mail"]`;
+  const PICKS = `"shelf.put", "tendy.listen", "tendy.unlisten", "tendy.listeners", "messages.mail"`;
   const CHASE =
     "Your turn ended with no result: leave one with garden.leaveResult.";
   const CAME_BACK = "The review came back";
@@ -2226,7 +2226,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8");
     await writeFile(
       `${code}/roles/builder.ts`,
-      builder.replace(`"shelf.put"]`, PICKS),
+      builder.replace(`"shelf.put"`, PICKS),
     );
     return code;
   };
@@ -3067,8 +3067,8 @@ export default defineToolkit({
     await writeFile(
       `${code}/roles/builder.ts`,
       builder.replace(
-        `"messages.mail"]`,
-        `"messages.mail", "chores.owe", "chores.record", "chores.clear", "chores.look"]`,
+        `"messages.mail"`,
+        `"messages.mail", "chores.owe", "chores.record", "chores.clear", "chores.look"`,
       ),
     );
     return code;
@@ -5178,8 +5178,8 @@ export default defineToolkit({
     await writeFile(
       `${code}/roles/builder.ts`,
       builder.replace(
-        `"shelf.put"]`,
-        `"shelf.put", "board.page", "board.threads", "board.reply", "board.resolve", "told.read"]`,
+        `"shelf.put"`,
+        `"shelf.put", "board.page", "board.threads", "board.reply", "board.resolve", "told.read"`,
       ),
     );
     return code;

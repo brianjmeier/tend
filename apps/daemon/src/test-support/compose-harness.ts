@@ -2552,8 +2552,8 @@ export const reachCode = async (): Promise<string> => {
   await writeFile(
     `${code}/roles/builder.ts`,
     builder.replace(
-      `"shelf.put"]`,
-      `"shelf.put", "reach.told", "reach.end", "reach.once", "reach.draw", "reach.page", "reach.propose", "reach.roster", "reach.name"]`,
+      `"shelf.put"`,
+      `"shelf.put", "reach.told", "reach.end", "reach.once", "reach.draw", "reach.page", "reach.propose", "reach.roster", "reach.name"`,
     ),
   );
   return code;
@@ -2587,8 +2587,8 @@ export const reviewedCode = async (): Promise<string> => {
   await writeFile(
     `${code}/toolkits/safety-review.ts`,
     review.replace(
-      "checkWords(input.check, input.call, input.input))",
-      '`${checkWords(input.check, input.call, input.input)}\\nIts brief: ${await tend.told(tend.caller.owner).then((told) => (told.kind === "told" ? told.told.brief : told.refusal.why))}`)',
+      "checkWords(input.check, input.call, input.input)",
+      '`${checkWords(input.check, input.call, input.input)}\\nIts brief: ${await tend.told(tend.caller.owner).then((told) => (told.kind === "told" ? told.told.brief : told.refusal.why))}`',
     ),
   );
   return code;
@@ -2724,8 +2724,8 @@ export const reachPair = (): Promise<Severable> =>
     await writeFile(
       `${code}/roles/builder.ts`,
       builder.replace(
-        `"shelf.put"]`,
-        `"shelf.put", "reach.told", "reach.end", "reach.once", "reach.draw", "reach.page", "reach.propose", "reach.roster", "reach.name"]`,
+        `"shelf.put"`,
+        `"shelf.put", "reach.told", "reach.end", "reach.once", "reach.draw", "reach.page", "reach.propose", "reach.roster", "reach.name"`,
       ),
     );
   }).then((code) =>
@@ -4424,7 +4424,7 @@ export const vaultCode = async (): Promise<string> => {
   const gardener = await readFile(`${code}/roles/gardener.ts`, "utf8");
   await writeFile(
     `${code}/roles/gardener.ts`,
-    gardener.replace(`"pantry.take"]`, `"pantry.take", "vault.peek"]`),
+    gardener.replace(`"pantry.take"`, `"pantry.take", "vault.peek"`),
   );
   return code;
 };
@@ -5426,8 +5426,8 @@ export const pageAsking = async (): Promise<Asking> => {
     await writeFile(
       `${dir}/roles/builder.ts`,
       builder.replace(
-        `"shelf.put"]`,
-        `"shelf.put", "reach.told", "reach.end", "reach.once", "reach.draw", "reach.page", "reach.propose", "reach.roster", "reach.name", "board.page", "messages.ask"]`,
+        `"shelf.put"`,
+        `"shelf.put", "reach.told", "reach.end", "reach.once", "reach.draw", "reach.page", "reach.propose", "reach.roster", "reach.name", "board.page", "messages.ask"`,
       ),
     );
     await boardBeside(dir);

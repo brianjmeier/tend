@@ -16,8 +16,8 @@ import {
 } from "../steps";
 
 const BUILDER_FILE = `${CODE_FOLDER}/roles/builder.ts`;
-const PICKS = `"shelf.put"]`;
-const PICKS_AFTER = `"shelf.put", "shelf.count"]`;
+const PICKS = `"shelf.put"`;
+const PICKS_AFTER = `"shelf.put", "shelf.count"`;
 
 export const roleCodeReloads: Scenario = {
   name: "role-code-reloads",

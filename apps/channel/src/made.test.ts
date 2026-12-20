@@ -120,7 +120,10 @@ const benched = async (fails: Fails): Promise<Bench> => {
         );
         return said("", 0);
       }
-      if (cmd.program === BUN && cmd.args[0] === "build") {
+      if (
+        cmd.program === BUN &&
+        (cmd.args[0] === "build" || cmd.args[0] === "compile")
+      ) {
         const outfile = cmd.args[cmd.args.indexOf("--outfile") + 1]!;
         if (outfile.split("/").at(-2) === fails.target)
           return said("could not fetch the runtime", 1);
@@ -191,6 +194,13 @@ describe("the app install:local and a release both make", () => {
       (cmd) => cmd.program === BUN && cmd.args[0] === "build",
     );
     expect(compiles.length).toBe(3);
+    const bin = `${REPO}/.cache/tend/build/${BUILD}/Tend.app/Contents/MacOS`;
+    const read = async (name: string) =>
+      new TextDecoder().decode(await bench.files.read(`${bin}/${name}`));
+    expect(await read("tend-daemon")).toContain(
+      "compile --no-script --aot-allow-code-from-disk",
+    );
+    expect(await read("tend-runtime")).toContain("--target=bun-darwin-arm64");
     expect(
       compiles.every((cmd) =>
         cmd.args.includes(`TEND_FROM_AS=${JSON.stringify(HEAD)}`),

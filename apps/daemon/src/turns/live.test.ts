@@ -160,9 +160,8 @@ describe("one line of changes per Tendy", () => {
   test("starting the conversation anew drops what was open and tells a follower where things stand", async () => {
     const hub = liveHub(minted());
     const stop = new AbortController();
-    const lines = hub
-      .lines(tendy, null, page, stop.signal)
-      [Symbol.asyncIterator]();
+    const stream = hub.lines(tendy, null, page, stop.signal);
+    const lines = stream[Symbol.asyncIterator]();
     expect((await lines.next()).value).toEqual({
       kind: "stand",
       epoch: "epoch-1",
@@ -281,9 +280,8 @@ describe("one line of changes per Tendy", () => {
   test("forgetting a Tendy drops its buffered state, wakes waiting followers, and starts a new epoch if read again", async () => {
     const hub = liveHub(minted());
     const stop = new AbortController();
-    const lines = hub
-      .lines(tendy, null, page, stop.signal)
-      [Symbol.asyncIterator]();
+    const stream = hub.lines(tendy, null, page, stop.signal);
+    const lines = stream[Symbol.asyncIterator]();
     expect((await lines.next()).value).toEqual({
       kind: "stand",
       epoch: "epoch-1",

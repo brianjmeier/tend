@@ -459,7 +459,7 @@ export const folderOf = (path: string): string =>
   path.slice(0, path.lastIndexOf("/"));
 
 export const macHelperOf = (program: string): string | null =>
-  program.endsWith("/tend-daemon")
+  program.endsWith("/tend-daemon") || program.endsWith("/tend-runtime")
     ? `${folderOf(program)}/tend-computer`
     : null;
 

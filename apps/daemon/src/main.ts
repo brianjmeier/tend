@@ -38,7 +38,7 @@ import {
 import { machineOf, type ThisMachine } from "./machines/here";
 import { OWN_FLAG } from "./machines/own";
 import { readShips, SHIPS_FLAG, type FetchArchive } from "./machines/placer";
-import { hostTarget, MANIFEST } from "../../pack/src/index";
+import { hostTarget, MANIFEST, runtimeOf } from "../../pack/src/index";
 import { CREDENTIAL_FLAG, MACHINE_FLAG } from "./machines/start";
 import { realBuild } from "./loader/real";
 import { pointsAt, type HeldSdk } from "./loader/sdk";
@@ -162,7 +162,8 @@ export const runDaemon = async (
   args: readonly string[],
   itself: Itself,
 ): Promise<void> => {
-  const world = realWorld();
+  const system = realWorld();
+  const world = { ...system, program: runtimeOf(system.program) };
   const watching = new AbortController();
   const diagnosing = diagnostics({
     clock: world.clock,
@@ -282,7 +283,7 @@ export const runDaemon = async (
         itself.kind === "compiled" && host !== null
           ? {
               system: host.folder,
-              daemon: itself.file,
+              daemon: world.program,
               code: resolve(flags.code),
             }
           : null;

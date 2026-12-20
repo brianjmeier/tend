@@ -1027,8 +1027,8 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     await writeFile(
       `${code}/roles/builder.ts`,
       builder.replace(
-        `"shelf.put"]`,
-        `"shelf.put", "leave.result", "leave.name"]`,
+        `"shelf.put"`,
+        `"shelf.put", "leave.result", "leave.name"`,
       ),
     );
     const pair = await linkedPairOn(
@@ -1060,7 +1060,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8");
     await writeFile(
       `${code}/roles/builder.ts`,
-      builder.replace(`"shelf.put"]`, `"shelf.put", "leave.stand"]`),
+      builder.replace(`"shelf.put"`, `"shelf.put", "leave.stand"`),
     );
     const pair = await linkedPairOn(
       code,
@@ -4042,8 +4042,8 @@ describe("with the link down, a change waits in the router's list, which the app
     await writeFile(
       `${code}/roles/builder.ts`,
       builder.replace(
-        `"reach.name"]`,
-        `"reach.name", "board.page", "messages.ask"]`,
+        `"reach.name"`,
+        `"reach.name", "board.page", "messages.ask"`,
       ),
     );
     const pair = await linkedPairOn(
@@ -4212,8 +4212,8 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     await writeFile(
       `${code}/roles/builder.ts`,
       builder.replace(
-        `"reach.name"]`,
-        `"reach.name", "board.page", "board.threads", "board.reply", "board.resolve"]`,
+        `"reach.name"`,
+        `"reach.name", "board.page", "board.threads", "board.reply", "board.resolve"`,
       ),
     );
     return code;
@@ -4225,7 +4225,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8");
     await writeFile(
       `${code}/roles/builder.ts`,
-      builder.replace(`"reach.name"]`, `"reach.name", "messages.ask"]`),
+      builder.replace(`"reach.name"`, `"reach.name", "messages.ask"`),
     );
     return code;
   };

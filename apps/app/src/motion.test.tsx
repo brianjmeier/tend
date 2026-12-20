@@ -278,7 +278,7 @@ describe("the sidebar's sprout", () => {
     ]);
     const waits =
       /&\[data-look="waits"\] \{ background-color: ([^;]+); box-shadow: 0 0 0 2px ([^;]+), 0 0 0 3px currentColor; \}/.exec(
-        stylesheet,
+        stylesheet.replace(/\( +/g, "(").replace(/ +\)/g, ")"),
       );
     expect(waits === null ? null : waits[1]).toBe(
       waits === null ? "" : waits[2]!,

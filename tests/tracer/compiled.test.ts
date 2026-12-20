@@ -16,10 +16,13 @@ import { resolve } from "node:path";
 
 import {
   hostTarget,
-  pack,
+  builtRelease,
+  planOf,
+  RUNTIME,
   PROGRAM,
   type Packed,
 } from "../../apps/pack/src/index";
+import { installDaemon } from "../../apps/pack/src/app";
 import { lines } from "../../packages/programs/src/lines";
 import {
   startedBy,
@@ -190,8 +193,13 @@ const placed = async (root: string, packed: Packed): Promise<string> => {
     );
   const work = `${root}/work`;
   await mkdir(work, { recursive: true });
-  await cp(`${packed.at}/${HOST.folder}/${PROGRAM}`, `${work}/${PROGRAM}`);
-  await chmod(`${work}/${PROGRAM}`, 0o755);
+  await installDaemon(
+    realWorld().files,
+    packed.at,
+    work,
+    HOST.folder,
+    "release",
+  );
   await cp(`${packed.at}/code`, `${work}/code`, { recursive: true });
   const bundled = await Bun.build({
     entrypoints: [STAND_IN],
@@ -214,12 +222,15 @@ const lastWords = (rows: readonly TranscriptRow[]): string => {
 };
 
 const ran = async (root: string): Promise<Seen> => {
-  const packed = await pack(realWorld(), {
+  const world = realWorld();
+  const planned = await planOf(world, {
     repo: REPO,
     out: `${root}/out`,
     bun: process.execPath,
     dirty: true,
   });
+  if (planned.kind === "refused") throw new Error(planned.why);
+  const packed = await builtRelease(world, planned.plan);
   const work = await placed(root, packed);
   const home = `${root}/home`;
   await mkdir(home);
@@ -352,7 +363,7 @@ const ran = async (root: string): Promise<Seen> => {
     ).relayHere;
     const relayPort = freePort();
     const relay = await relayRun(
-      `${work}/${PROGRAM}`,
+      `${work}/${RUNTIME}`,
       `${work}/code`,
       relayPort,
     );
@@ -478,7 +489,7 @@ describe("the tracer: the one compiled file, copied away from the checkout, runs
     expect(seen.letters.length >= 1).toBe(true);
   });
 
-  test("its relay is off until turned on, and turned on it is its own file in Bun's mode running the relay its code folder carries, which listens, answers its health, and stops when turned off", () => {
+  test("its relay is off until turned on, and turned on the bundled Bun runtime runs the relay its code folder carries, which listens, answers its health, and stops when turned off", () => {
     expect([
       seen.relayHere,
       seen.relay.shown,

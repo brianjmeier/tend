@@ -15,6 +15,7 @@ import {
   daemonCompile,
   headOf,
   hostTarget,
+  RUNTIME,
   sdkDigest,
   sdkFilesIn,
   shippedFilesIn,
@@ -258,7 +259,7 @@ const told = async (root: string): Promise<Seen> => {
   const digested = await sdkDigest(files, REPO);
   if (digested.kind === "refused")
     throw new Error("the tree's SDK is not whole");
-  const [compiled] = await Promise.all([
+  const compile = (platform: typeof target | "native", name: string) =>
     realWorld().processes.run(
       daemonCompile(
         REPO,
@@ -267,21 +268,25 @@ const told = async (root: string): Promise<Seen> => {
         `${VERSION_PIN}+savingproof`,
         digested.digest,
         head.value,
-        target,
-        `${app}/tend-daemon`,
+        platform,
+        `${app}/${name}`,
       ),
       null,
-    ),
+    );
+  const [native, portable] = await Promise.all([
+    compile("native", "tend-daemon"),
+    compile(target, RUNTIME),
     writeFiles(code, [...shipped, ...carried.paths]).then(() =>
       writeFile(`${code}/roles/saver.ts`, SAVER),
     ),
     mkdir(own, { recursive: true }),
     writeFile(program, PROGRAM).then(() => chmod(program, 0o755)),
   ]);
-  if (compiled.exit.kind !== "code" || compiled.exit.code !== 0)
-    throw new Error(
-      `the daemon did not compile: ${new TextDecoder().decode(compiled.stderr)}`,
-    );
+  for (const compiled of [native, portable])
+    if (compiled.exit.kind !== "code" || compiled.exit.code !== 0)
+      throw new Error(
+        `the daemon did not compile: ${new TextDecoder().decode(compiled.stderr)}`,
+      );
 
   const daemon = Bun.spawn(
     [`${app}/tend-daemon`, "--under", under, "--code", code],
@@ -525,10 +530,10 @@ describe("the tracer: a Tendy saves a toolkit into the person's folder with noth
     await rm(root, { recursive: true, force: true });
   });
 
-  test("on a folder that holds nothing yet, saving.where answers the folder, Settings' words that it holds neither toolkits/ nor roles/, the two lines with the daemon's own program and the SDK it carries, and the examples carried in its code folder", () => {
+  test("on a folder that holds nothing yet, saving.where answers the folder, Settings' words that it holds neither toolkits/ nor roles/, the two lines with the bundled runtime and the SDK it carries, and the examples carried in its code folder", () => {
     const program = seen.first.typeCheck.split("'")[1]!;
     expect([
-      program.endsWith(`${root.split("/").at(-1)}/app/tend-daemon`),
+      program.endsWith(`${root.split("/").at(-1)}/app/tend-runtime`),
       seen.first,
     ]).toEqual([
       true,
