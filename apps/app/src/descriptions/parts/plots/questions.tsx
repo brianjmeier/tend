@@ -7,6 +7,7 @@ import { tallyOf, type Act, type AskOptionView, type AskQuestionView, type AskVi
 import { glyphOf, useDraftAnswering, type Answering, type Draft } from "../../../asks/answering"
 import { CallCard } from "../../../asks/call-card"
 import { useClearOne } from "../../../asks/clear-all"
+import { SKIP_QUESTION } from "../../../asks/question-words"
 import { useShowWords } from "../../../asks/shown-page"
 import { Sprite } from "../../../face/sprite"
 import { FIELD } from "../../../kit/field"
@@ -31,7 +32,7 @@ const WORDS = {
   draft: "Draft",
   own: "My own answer",
   note: "Add a note",
-  skip: "Skip",
+  skip: SKIP_QUESTION,
   ownField: "Your answer",
   noteField: "Your note",
   skipField: "Why you skip",
@@ -224,7 +225,7 @@ function Answer({ view, live, start, keep, onHeld, onClose }: AnswerProps) {
         {sent !== null && !held ? <p role="status" className="m-0 text-meta text-green">{`Answered ${view.who.name}.`}</p> : null}
         <button type="button" aria-busy={busy || undefined} disabled={replies === null || held || pressed !== null || sent !== null} className={cx(labelledPress("primary"), "min-h-11 w-full justify-center")} onClick={send}>
           <Icon name="send" size={16} />
-          {skipping ? `Skip for ${view.who.name}` : `Answer ${view.who.name}`}
+          {skipping ? `${WORDS.skip} for ${view.who.name}` : `Answer ${view.who.name}`}
         </button>
         {view.argument === null ? null : <ShowPress shown={view.argument} asker={view.who.name} onAct={(act) => void live.act(act)} />}
         {clearing.confirm}

@@ -103,7 +103,7 @@ test("arrows move between an ask's options, across its questions, and wrap", () 
 test("arrows reach Skip and My own answer after a question's options, and wrap back to its first option", () => {
   const { view } = drawnLive(DECIDES, asking(reshaped({ several: true })))
   const [first, second] = view.getAllByRole("checkbox")
-  const skip = view.getByRole("radio", { name: "Skip" })
+  const skip = view.getByRole("radio", { name: "Skip question" })
   const own = view.getByRole("radio", { name: "My own answer" })
   second!.focus()
   fireEvent.keyDown(second!, { key: "ArrowDown" })
@@ -278,13 +278,13 @@ test("a Tendy's question can always be skipped or answered in the person's own w
 
 test("Skip on a single choice answers at once, as skipped", () => {
   const { view, seen } = drawnLive(DECIDES, asking(reshaped({ ownWords: "each option" })))
-  fireEvent.click(view.getByRole("radio", { name: "Skip" }))
+  fireEvent.click(view.getByRole("radio", { name: "Skip question" }))
   expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "skipped", words: "" }] }])
 })
 
 test("a question that takes its options alone offers no skip and no own answer", () => {
   const { view } = drawnLive(DECIDES, asking(reshaped({ ownWords: "none" })))
-  expect([view.queryAllByRole("radio", { name: "Skip" }).length, view.queryAllByRole("radio", { name: "My own answer" }).length, view.getAllByRole("radio").length]).toEqual([0, 0, 2])
+  expect([view.queryAllByRole("radio", { name: "Skip question" }).length, view.queryAllByRole("radio", { name: "My own answer" }).length, view.getAllByRole("radio").length]).toEqual([0, 0, 2])
 })
 
 test("free text is written and sent, with no option to pick", () => {
@@ -456,6 +456,23 @@ test("a tap on a question's words selects its ask card, and the card's bar offer
   fireEvent.pointerDown(question, { pointerId: 1, button: 0, pointerType: "touch" })
   fireEvent.click(question)
   expect([question.closest("[data-card]")!.hasAttribute("data-selected"), view.queryAllByRole("button", { name: /^Comment on / }).length]).toEqual([true, 1])
+})
+
+test("keyboard picks reveal Answer only when the last reply is ready, without submitting or moving focus", () => {
+  const brought: HTMLElement[] = []
+  const seat = { ...seatWith({ layer: null, scale: 1, room: { width: 720, height: 600 } }), bring: (row: HTMLElement) => brought.push(row) }
+  const data = asking((ask) => ({ ...ask, wants: withQuestions(ask.wants, [capQuestion(ask), { ...capQuestion(ask), question: "And for the free tier?" }]) }))
+  const ports = portsFor({ data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {})
+  const view = render(<CanvasSeatContext.Provider value={seat}><Surface text={DECIDES} ports={ports} /></CanvasSeatContext.Provider>)
+  const first = view.getAllByRole("radio", { name: "Per endpoint" })[0]!
+  fireEvent.keyDown(first, { key: "a" })
+  expect(brought).toHaveLength(0)
+  fireEvent.keyDown(document.activeElement!, { key: "b" })
+  expect(brought).toHaveLength(1)
+  expect(brought[0]?.contains(view.getByRole("button", { name: "Answer" }))).toBe(true)
+  expect(document.activeElement).toBe(view.getAllByRole("radio", { name: "Per plan" })[1]!)
+  fireEvent.keyDown(document.activeElement!, { key: "a" })
+  expect(brought).toHaveLength(1)
 })
 
 test("picking the last question on a phone brings its Answer row clear of the board controls", () => {

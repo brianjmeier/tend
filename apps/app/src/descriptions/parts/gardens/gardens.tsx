@@ -328,7 +328,7 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
   return (
     <>
       <NewGarden />
-      <div ref={root} role="tree" aria-label={name} className="@container flex flex-col gap-px" onKeyDown={onKeyDown}>
+      <div ref={root} role="tree" aria-label={name} className="@container flex flex-col garden-rows" onKeyDown={onKeyDown}>
         {lines.map((line) => (
           <Line key={line.row.id} seen={seen} line={line} look={lookOf(line, seen.calling, (one) => activityOf(seen.live.data, one.id))} stop={line.row.id === stop} onStop={setCursor} onFold={fold} drag={drag} onAsk={setAsking} />
         ))}

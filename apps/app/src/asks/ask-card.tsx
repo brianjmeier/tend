@@ -204,7 +204,7 @@ export function AskCard({ ask, onAct, opens, rows }: { readonly ask: AskView; re
           {sendable ? (
             <button type="button" aria-busy={(pressed === "send" && !held) || undefined} aria-keyshortcuts="Enter" disabled={held || replies === null || pressed !== null} className={pressClass("primary")} onClick={send}>
               {pressed === "send" && !held ? (
-                <span className="-mx-[3px] inline-flex">
+                <span data-press-icon="" className="-mx-[3px] inline-flex">
                   <Loader />
                 </span>
               ) : (
