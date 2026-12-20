@@ -44,7 +44,6 @@ type World = {
   readonly opened: TendyId[]
   all: number
   focused: boolean
-  readonly listeners: Set<() => void>
   readonly notifier: AskNotifier
   readonly focus: WindowFocus
 }
@@ -55,15 +54,8 @@ const worldOf = (): World => {
     opened: [],
     all: 0,
     focused: true,
-    listeners: new Set(),
     notifier: { notify: async (note) => void world.notes.push(note) },
-    focus: {
-      focused: () => world.focused,
-      onFocus: (listener) => {
-        world.listeners.add(listener)
-        return () => world.listeners.delete(listener)
-      },
-    },
+    focus: { focused: () => world.focused },
   }
   return world
 }
@@ -115,7 +107,7 @@ const only = (): HTMLElement => {
 
 const comeBack = async (world: World) => {
   world.focused = true
-  await act(async () => world.listeners.forEach((listener) => listener()))
+  await act(async () => void fireEvent.focus(window))
 }
 
 test("a new question from a Tendy out of view raises one notice with who asks, the first line and that it waits, and Open goes there", async () => {
@@ -267,22 +259,27 @@ test("a look a Tendy raises goes to the system as Look: and what it shows, never
   expect(world.notes).toEqual([{ title: "Fixer", body: "Look: The release notes are drafted" }])
 })
 
-test("coming back to Tend after one system notice opens the Tendy it named, and after several the place where every question stands; their corner notices are dropped", async () => {
+test("returning after one or several system notices keeps the active tab and leaves Open to the user", async () => {
   const world = worldOf()
   world.focused = false
   const { frame } = mount(world, [])
   await frame([ask("ask-1", FIXER)])
   expect(world.notes).toHaveLength(1)
   await comeBack(world)
+  expect([world.opened, world.all]).toEqual([[], 0])
+  expect(only().textContent).toContain("Fixer")
+  await comeBack(world)
+  fireEvent.click(within(only()).getByRole("button", { name: "Open" }))
   expect(world.opened).toEqual([FIXER])
   expect(notices()).toHaveLength(0)
-  await comeBack(world)
-  expect(world.opened).toEqual([FIXER])
 
   world.focused = false
   await frame([ask("ask-1", FIXER), ask("ask-2", REVIEWER), ask("ask-3", LEAD)])
   expect(world.notes).toHaveLength(3)
   await comeBack(world)
+  expect([world.opened, world.all]).toEqual([[FIXER], 0])
+  expect(only().textContent).toContain("2 new questions")
+  fireEvent.click(within(only()).getByRole("button", { name: "Open" }))
   expect([world.opened, world.all, notices().length]).toEqual([[FIXER], 1, 0])
 })
 
@@ -421,7 +418,7 @@ test("a standing notice leaves when its Tendy's garden is snoozed, and a new que
   expect([standing, within(only()).getByText("Reviewer").textContent, world.notes.map((note) => note.title)]).toEqual([1, "Reviewer", ["Fixer", "Reviewer"]])
 })
 
-test("coming back to Tend opens no Tendy whose garden was snoozed after its system notice went out, and still opens an awake one", async () => {
+test("after returning only the awake Tendy's notice remains available to open", async () => {
   const world = worldOf()
   world.focused = false
   const { frame, sleeping } = mount(world, [])
@@ -429,9 +426,11 @@ test("coming back to Tend opens no Tendy whose garden was snoozed after its syst
   sleeping([FIXER])
   await frame([ask("ask-1", FIXER)])
   await comeBack(world)
-  const afterSnooze = [...world.opened]
+  expect([world.opened, notices().length]).toEqual([[], 0])
   world.focused = false
   await frame([ask("ask-1", FIXER), ask("ask-2", REVIEWER)])
   await comeBack(world)
-  expect([afterSnooze, world.opened, world.all]).toEqual([[], [REVIEWER], 0])
+  expect([world.opened, world.all]).toEqual([[], 0])
+  fireEvent.click(within(only()).getByRole("button", { name: "Open" }))
+  expect(world.opened).toEqual([REVIEWER])
 })

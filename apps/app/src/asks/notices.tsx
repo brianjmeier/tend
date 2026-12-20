@@ -63,9 +63,8 @@ export function AskNotices({ asks, quiet, connected, nameOf, inView, notifier, f
   const pastTime = useRef(new Set<string>())
   const pastTimeTaken = useRef(false)
   const primed = useRef(false)
-  const away = useRef<readonly AskRow[]>([])
-  const latest = useRef({ quiet, nameOf, inView, notifier, focus, onOpenTendy, onOpenAll })
-  latest.current = { quiet, nameOf, inView, notifier, focus, onOpenTendy, onOpenAll }
+  const latest = useRef({ quiet, nameOf, inView, notifier, focus })
+  latest.current = { quiet, nameOf, inView, notifier, focus }
 
   const viewing = [...inView].sort().join(" ")
   const hushed = asks.filter(quiet).map((ask) => ask.id).join(" ")
@@ -93,23 +92,8 @@ export function AskNotices({ asks, quiet, connected, nameOf, inView, notifier, f
     const fresh = unknown.filter((row) => !now.inView.has(row.tendy))
     setNotices((current) => standingWith(current, rows, fresh, now.inView))
     if (fresh.length === 0 || now.focus.focused()) return
-    away.current = [...away.current, ...fresh]
     fresh.forEach((row) => void now.notifier.notify(askNoteOf(row.name, row.ask)).catch(() => {}))
   }, [asks, connected, viewing, hushed])
-
-  useEffect(
-    () =>
-      focus.onFocus(() => {
-        const held = away.current.filter((row) => !latest.current.quiet(row.ask))
-        away.current = []
-        const [only] = held
-        if (only === undefined) return
-        if (held.length === 1) latest.current.onOpenTendy(only.tendy)
-        else latest.current.onOpenAll()
-        drop(held.map((row) => row.key))
-      }),
-    [focus],
-  )
 
   return (
     <div data-ask-notices="" className="pointer-events-none mr-3 flex max-h-full min-h-0 max-w-[min(480px,calc(100%-24px))] flex-col items-end gap-2 self-end">

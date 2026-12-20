@@ -50,6 +50,7 @@ const TWO_MACHINES: readonly Choice<string>[] = [...ONE_MACHINE, { value: "devbo
 
 const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, unstarted: Unstarted | null, machines: readonly Choice<string>[], machine: string, offers: Offers, repositoryOf: Repositories) => {
   const started: Start[] = []
+  const startedBy: string[] = []
   const placed: string[] = []
   const cancelled: string[] = []
   const routes: (Picked | null)[] = []
@@ -81,7 +82,8 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, unst
       }}
       lookFolder={LOOKED}
       onSettings={() => settings.push("settings")}
-      onStart={(role, name, brief, on, route, works, draft) => {
+      onStart={(role, name, brief, on, route, works, draft, by) => {
+        startedBy.push(by)
         started.push({ role, name, brief })
         repositories.push(works)
         placed.push(on)
@@ -92,7 +94,7 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, unst
     />
   )
   const view = render(shown(offered), { wrapper: Timed })
-  return { view, started, placed, cancelled, routes, repositories, asked, settings, drafts, browsedOn, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("region", { name: "New Tendy in Home" }) }
+  return { view, started, startedBy, placed, cancelled, routes, repositories, asked, settings, drafts, browsedOn, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("region", { name: "New Tendy in Home" }) }
 }
 
 const SERVING: Offers = () => ({ kind: "read", readFor: new Map(), pickable: SERVED })
@@ -183,6 +185,16 @@ describe("the new garden composer", () => {
     expect(started).toHaveLength(0)
     fireEvent.keyDown(field, { key: "Enter" })
     expect(started).toHaveLength(1)
+  })
+
+  test("a pointer click, keyboard activation of Start and Enter in the brief retain their input method", async () => {
+    const { startedBy, dialog } = dialogWith(roles("Builder"), null)
+    await typed(dialog(), "Check the report")
+    const start = within(dialog()).getByRole("button", { name: /^Start/ })
+    fireEvent.click(start, { detail: 1 })
+    fireEvent.click(start, { detail: 0 })
+    fireEvent.keyDown(within(dialog()).getByRole("textbox", { name: "What it is for" }), { key: "Enter" })
+    expect(startedBy).toEqual(["pointer", "keys", "keys"])
   })
 
   test("⌘↵ starts it from the words", async () => {

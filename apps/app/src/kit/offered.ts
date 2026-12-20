@@ -39,7 +39,6 @@ export type GardenReach = {
   readonly machineWords: MachineNaming
   readonly arrivals: Arrivals
   readonly native: NativePhone
-  readonly opensAskedOnFocus: boolean
 }
 
 export const WINDOW_REACH: GardenReach = {
@@ -51,7 +50,6 @@ export const WINDOW_REACH: GardenReach = {
   machineWords: windowMachineWords,
   arrivals: NO_ARRIVALS,
   native: NO_NATIVE,
-  opensAskedOnFocus: true,
 }
 
 const THROUGH_THE_RELAY: Offered = offeredBy((name) => PHONE_CALLS.has(name))
@@ -67,7 +65,6 @@ export const nativeReach = (phone: ThisPhone, native: NativePhone, arrivals: Arr
   machineWords: () => phoneMachineWords,
   arrivals,
   native,
-  opensAskedOnFocus: false,
 })
 
 export const relayReach = (phone: ThisPhone): GardenReach => nativeReach(phone, NO_NATIVE, NO_ARRIVALS)

@@ -71,6 +71,14 @@ test("each row's leaf says what its Tendy is doing: working, waiting on you, not
   expect(view.container.querySelector(".bg-waits")).toBeNull()
 })
 
+test("the current garden alone sways and every row changes its highlight immediately", () => {
+  const { view } = drawnLiveAt(GARDENS, fixture(), at("t-moss"))
+  const rows = tree(view).getAllByRole("treeitem")
+  expect(rows.filter((row) => row.classList.contains("transition-colors"))).toHaveLength(0)
+  expect(rows.filter((row) => row.querySelector("[data-swaying]")).map((row) => row.dataset.garden)).toEqual(["t-moss"])
+  expect(leafOf(view, "t-fern")).toEqual({ look: "working", told: "working", ground: "" })
+})
+
 test("a garden whose helper is at work is working, though the garden itself has gone silent", () => {
   expect(leafOf(drawnLive(GARDENS, fixture()).view, "t-fern")).toEqual({ look: "working", told: "working", ground: "" })
 })

@@ -434,21 +434,12 @@ describe("the Tendy bubble", () => {
 describe("coming back to the garden after an ask arrived away", () => {
   const cameBack = async (reach: GardenReach): Promise<void> => {
     const client = fakeClient({ live: [], reachable: true, script: SCRIPT, stream: [fixture()] })
-    const listeners = new Set<() => void>()
     let focused = true
     const alerts: Alerts = {
       kind: "main",
       notifier: QUIET_NOTIFIER,
       pairing: QUIET_NOTIFIER,
-      focus: {
-        focused: () => focused,
-        onFocus: (listener) => {
-          listeners.add(listener)
-          return () => {
-            listeners.delete(listener)
-          }
-        },
-      },
+      focus: { focused: () => focused },
     }
     render(gardenWith(alerts)(client, reach))
     await waitFor(() => expect(gardenShown()).toBe(true))
@@ -456,7 +447,7 @@ describe("coming back to the garden after an ask arrived away", () => {
     const asked = fixture()
     await act(async () => client.show({ ...asked, asks: [...asked.asks, { ...asked.asks[0]!, id: CallId.spelled("ask-moss"), from: MOSS, wants: withQuestions(asked.asks[0]!.wants, [{ question: "Ship it?", options: [], several: false, ownWords: "shown", settings: null }]) }] }))
     focused = true
-    await act(async () => listeners.forEach((listener) => listener()))
+    await act(async () => void fireEvent.focus(window))
   }
 
   test("on the phone it stays where it was, so an alert's own link decides which Tendy opens", async () => {
@@ -464,9 +455,9 @@ describe("coming back to the garden after an ask arrived away", () => {
     expect([gardenShown(), tabShown("Moss")]).toEqual([true, false])
   })
 
-  test("on the computer's window it opens the Tendy that asked", async () => {
+  test("on the computer, returning to the window also preserves the current garden", async () => {
     await cameBack(WINDOW_REACH)
-    await waitFor(() => expect(tabShown("Moss")).toBe(true))
+    expect([gardenShown(), tabShown("Moss")]).toEqual([true, false])
   })
 })
 

@@ -1,6 +1,6 @@
 import { mergeProps } from "@base-ui/react/merge-props"
 import { Tooltip } from "@base-ui/react/tooltip"
-import { useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactElement } from "react"
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactElement, type ReactNode } from "react"
 
 import { cx } from "./icons"
 import { Kbd } from "./primitives"
@@ -9,6 +9,14 @@ import { useTimers } from "./timers"
 export { TimersContext } from "./timers"
 
 export const TIP_DELAY_MS = 400
+const TIP_GRACE_MS = 300
+
+const NearbyTips = createContext<{ open: number; left: number | null } | null>(null)
+
+export function TipGroup({ children }: { readonly children: ReactNode }) {
+  const group = useRef({ open: 0, left: null })
+  return <NearbyTips.Provider value={group.current}>{children}</NearbyTips.Provider>
+}
 
 export const HOVER = "trigger-hover"
 
@@ -57,19 +65,35 @@ export function useHoverDelay(elapsed: () => void): HoverDelay {
 }
 
 export function TipAt({ text, detail, keys, side, children, ...given }: Said & { readonly side: TipSide; readonly children: ReactElement } & Given) {
-  const [open, setOpen] = useState(false)
+  const [openedBy, setOpenedBy] = useState<"hover" | "focus" | null>(null)
+  const open = openedBy !== null
   const [closing, setClosing] = useState(false)
-  const { arm, disarm, onMouseMove } = useHoverDelay(() => setOpen(true))
+  const group = useContext(NearbyTips)
+  const timers = useTimers()
+  const { arm, disarm, onMouseMove } = useHoverDelay(() => setOpenedBy("hover"))
+  // A neighboring trigger can receive the pointer before this popup closes.
+  useLayoutEffect(() => {
+    if (group === null || openedBy !== "hover") return
+    group.open += 1
+    return () => {
+      group.open -= 1
+      group.left = timers.now()
+    }
+  }, [group, openedBy, timers])
   const onOpenChange = (next: boolean, details: Tooltip.Root.ChangeEventDetails) => {
     disarm()
     if (!next) {
       if (open) setClosing(true)
-      setOpen(false)
+      setOpenedBy(null)
       return
     }
     if (details.reason !== HOVER) {
-      setOpen(true)
+      setOpenedBy("focus")
       return
+    }
+    if (group !== null) {
+      const since = group.left === null ? Infinity : timers.now() - group.left
+      if (group.open > 0 || (since >= 0 && since < TIP_GRACE_MS)) return setOpenedBy("hover")
     }
     arm()
   }

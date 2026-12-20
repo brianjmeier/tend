@@ -116,10 +116,6 @@ const browserBindings = (client: Client): Bindings => ({ client, outside: browse
 
 const focus: WindowFocus = {
   focused: () => document.hasFocus(),
-  onFocus: (listener) => {
-    window.addEventListener("focus", listener)
-    return () => window.removeEventListener("focus", listener)
-  },
 }
 
 function Activity({ client, kind }: { readonly client: Client; readonly kind: "window" | "phone" }) {

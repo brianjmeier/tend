@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type AnimationEvent, type CSSProperties } from "react"
+import type { CSSProperties } from "react"
 
 import type { Palette } from "../../../../packages/view/src/index"
 import { cx, Icon } from "./icons"
@@ -20,50 +20,18 @@ const WORN: Readonly<Record<Palette, { readonly sheets: readonly string[]; reado
   unlisted: { sheets: SAGE, look: "grayscale" },
 }
 
-export type LeafProps = { readonly glyph: "sprout" | "home"; readonly look: Look; readonly palette: Palette; readonly ink: string }
+export type LeafProps = { readonly glyph: "sprout" | "home"; readonly current: boolean; readonly look: Look; readonly palette: Palette; readonly ink: string }
 
-const onTheGrid = (animation: Animation): void => {
-  const period = Number(animation.effect?.getComputedTiming().duration)
-  const now = animation.timeline?.currentTime
-  if (!(period > 0) || now === null || now === undefined) return
-  const start = animation.startTime === null ? null : Number(animation.startTime)
-  if (start === null || start % period !== 0) animation.startTime = Math.ceil(Number(now) / period) * period
-}
-
-const breezesIn = (leaf: Element): void =>
-  leaf.querySelectorAll(":scope > [data-part]").forEach((part) =>
-    part.getAnimations().forEach((animation) => {
-      if ("animationName" in animation) onTheGrid(animation)
-    }),
-  )
-
-export function Leaf({ glyph, look, palette, ink }: LeafProps) {
-  const [gusting, setGusting] = useState(false)
-  if (gusting && look === "waits") setGusting(false)
-  const sways = glyph === "sprout" && look === "working"
-  const swaying = sways || (gusting && look !== "waits")
-  const drawn = useRef<HTMLSpanElement | null>(null)
-  useLayoutEffect(() => {
-    if (swaying && drawn.current !== null) breezesIn(drawn.current)
-  }, [swaying])
-  const began = (event: AnimationEvent<HTMLSpanElement>): void => {
-    breezesIn(event.currentTarget)
-    setGusting(sways)
-  }
-  const settled = (): void => {
-    if (!sways) setGusting(false)
-  }
+export function Leaf({ glyph, current, look, palette, ink }: LeafProps) {
+  const swaying = current && glyph === "sprout" && look === "working"
   return (
     <span
-      ref={drawn}
       aria-hidden="true"
       data-leaf={glyph}
       data-look={look}
       data-palette={palette}
       data-swaying={swaying ? "" : undefined}
       className={cx("leaf", ink)}
-      onAnimationStart={began}
-      onAnimationIteration={settled}
     >
       {glyph === "home" ? (
         <span data-part="house">

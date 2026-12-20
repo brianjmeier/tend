@@ -40,6 +40,7 @@
   --turn-scale: 0.5;
   --ease-breeze: cubic-bezier(0.37, 0, 0.63, 1);
   --duration-rise: 340ms;
+  --duration-arrival: 180ms;
   --duration-rappel: 900ms;
   --duration-reel: 280ms;
   --duration-wake: 1200ms;
@@ -241,7 +242,7 @@
       0 0 0 2px color-mix(in srgb, currentColor var(--leaf-halo), var(--leaf-halo-base)),
       0 0 0 3px currentColor;
   }
-  :root:is([data-phone], [data-tablet]) &[data-look="working"]::after {
+  &[data-look="working"]::after {
     content: "";
     position: absolute;
     right: -2px;
@@ -250,6 +251,11 @@
     height: 4px;
     border-radius: 50%;
     background-color: currentColor;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-phone], [data-tablet]) &[data-swaying]::after {
+      content: none;
+    }
   }
   &[data-palette="role-6"] {
     --rest: var(--leaf-rest-role-6);
@@ -302,6 +308,10 @@
       forced-color-adjust: none;
       background-color: Highlight;
       box-shadow: 0 0 0 2px Highlight;
+    }
+    &[data-look="working"]::after {
+      forced-color-adjust: none;
+      background-color: CanvasText;
     }
   }
   @media (prefers-contrast: more) {
@@ -837,6 +847,7 @@
       --duration-sheet: 0ms;
       --duration-theme: 0ms;
       --duration-rise: 0ms;
+      --duration-arrival: 0ms;
       --duration-rappel: 0ms;
       --duration-reel: 0ms;
       --press-scale: 1;

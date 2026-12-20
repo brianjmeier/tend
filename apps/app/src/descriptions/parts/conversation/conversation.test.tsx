@@ -29,8 +29,9 @@ const drawnOf = (width: number, data: Data, text: string) => {
   const drawnBeside: TendyId[] = []
   const said: string[] = []
   const beside = { ...SEEN_SEATS.beside, drawn: (tendy: TendyId) => (drawnBeside.push(tendy), () => {}) }
-  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, ({ what }) => void said.push(what)), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }), seats: { ...SEEN_SEATS, beside } }
-  return { view: drawnWith(text, ports), scroll, drawnBeside, said }
+  const clock = manualClock(0)
+  const ports = { ...portsFor({ data, now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, ({ what }) => void said.push(what)), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock }), seats: { ...SEEN_SEATS, beside } }
+  return { view: drawnWith(text, ports), scroll, drawnBeside, said, clock }
 }
 
 const drawnAt = (width: number, data: Data) => drawnOf(width, data, TALK)
@@ -533,6 +534,41 @@ test("at the end of the ladder the press keeps the keyboard's focus, its words c
     "300 %",
     true,
   ])
+})
+
+test("the board tools wait for the first hover, share a 300 ms grace period, then wait again", async () => {
+  const { view, clock } = drawnAt(1000, fixture())
+  const plus = zoomPress(view, "in")
+  const reset = view.getByRole("button", { name: "Back to 100 %" })
+  const enter = (press: HTMLElement) => {
+    fireEvent.pointerEnter(press, { pointerType: "mouse" })
+    fireEvent.mouseEnter(press)
+  }
+  const leave = (press: HTMLElement) => {
+    fireEvent.mouseLeave(press)
+    fireEvent.pointerLeave(press, { pointerType: "mouse" })
+  }
+  enter(plus)
+  await act(async () => clock.advance(399))
+  expect(view.queryByRole("tooltip")).toBeNull()
+  await act(async () => clock.advance(1))
+  expect((await view.findByRole("tooltip")).textContent).toBe("Zoom in to 125 %")
+  // Enter can fire before the previous tip receives its leave.
+  enter(reset)
+  leave(plus)
+  expect((await view.findByRole("tooltip")).textContent).toBe("Back to 100 %")
+  leave(reset)
+  await act(async () => clock.advance(299))
+  const fit = view.getByRole("button", { name: /^Fit / })
+  enter(fit)
+  expect((await view.findByRole("tooltip")).textContent).toContain("Fit the widest")
+  leave(fit)
+  await act(async () => clock.advance(300))
+  enter(plus)
+  await act(async () => clock.advance(399))
+  expect(view.queryByRole("tooltip")).toBeNull()
+  await act(async () => clock.advance(1))
+  expect((await view.findByRole("tooltip")).textContent).toBe("Zoom in to 125 %")
 })
 
 test("a zoom press at an end dims its glyph, not itself, so its focus ring is drawn at full strength; the zoom corner's presses show the app's own tooltip with their whole words, not the browser's", async () => {

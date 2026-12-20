@@ -54,6 +54,14 @@ describe("what moves", () => {
 })
 
 describe("reduced motion, proved by what happens", () => {
+  test("a repeat start has a single short entrance and skips it under reduced motion", () => {
+    const arrival = (motion: Motion) => {
+      const bed = bedWith(motion)
+      return millisecondsOf(bed.view.getComputedStyle(bed.root).getPropertyValue("--duration-arrival"))
+    }
+    expect([arrival("no-preference"), arrival("reduce")]).toEqual([180, 0])
+  })
+
   for (const move of MOVES)
     test(`${move} ends in one step when a person asks for reduced motion, and moves when they do not`, () => {
       expect(lengthsOf(bedWith("reduce").drawn(move)).every((length) => length === 0)).toBe(true)
@@ -163,7 +171,7 @@ describe("the sidebar's sprout", () => {
     expect(delays).toEqual([0, 1000, 0, 2000])
   })
 
-  test("keeps its wind where the floating sidebar has slid away, so every sprout in the column stays on one gust", () => {
+  test("keeps the active sprout running when the floating sidebar slides away", () => {
     const bed = bedWith("no-preference")
     const side = bed.drawn("peeks")
     side.dataset.peek = "out"
