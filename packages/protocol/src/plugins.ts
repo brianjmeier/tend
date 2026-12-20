@@ -1,4 +1,4 @@
-import { message, type MessageOf } from "./message";
+import { message, variants, type MessageOf } from "./message";
 import {
   decodeWith,
   expectNonEmptyString,
@@ -240,11 +240,8 @@ export const pluginsLockOf = readAs(
 
 export const placeable = inFolder;
 
-export type Wanted =
-  | { readonly kind: "git"; readonly address: string; readonly folder: string }
-  | { readonly kind: "folder"; readonly path: string };
-
-export const wanted = union<Wanted>({
+export type Wanted = MessageOf<typeof wanted>;
+export const wanted = variants({
   git: { address: said, folder: repositoryFolder },
   folder: { path: wholePath },
 });
@@ -254,12 +251,8 @@ export const wantedOf = (plugin: string): Wanted =>
     ? { kind: "folder", path: plugin }
     : { kind: "git", address: plugin, folder: "." };
 
-export type PluginAsking =
-  | { readonly kind: "install"; readonly wanted: Wanted }
-  | { readonly kind: "update"; readonly name: string }
-  | { readonly kind: "remove"; readonly name: string };
-
-export const pluginAsking = union<PluginAsking>({
+export type PluginAsking = MessageOf<typeof pluginAsking>;
+export const pluginAsking = variants({
   install: { wanted },
   update: { name: said },
   remove: { name: said },
@@ -308,37 +301,8 @@ const placedChange = message({
   change: words<FileChange>(["added", "changed", "removed"]),
 });
 
-export type PluginSheet =
-  | {
-      readonly kind: "install";
-      readonly name: string;
-      readonly version: string;
-      readonly from: string;
-      readonly files: readonly string[];
-      readonly toolkits: readonly ToolkitId[];
-      readonly roles: readonly RoleId[];
-      readonly press: PressOf<"install">;
-    }
-  | {
-      readonly kind: "update";
-      readonly name: string;
-      readonly was: string;
-      readonly version: string;
-      readonly from: string;
-      readonly changes: readonly PlacedChange[];
-      readonly press: PressOf<"update">;
-    }
-  | {
-      readonly kind: "remove";
-      readonly name: string;
-      readonly version: string;
-      readonly files: readonly string[];
-      readonly carried: readonly string[];
-      readonly changed: boolean;
-      readonly press: PressOf<"remove">;
-    };
-
-export const pluginSheet = union<PluginSheet>({
+export type PluginSheet = MessageOf<typeof pluginSheet>;
+export const pluginSheet = variants({
   install: {
     name: said,
     version: said,

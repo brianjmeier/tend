@@ -1,4 +1,4 @@
-import { message, type MessageOf } from "./message";
+import { message, variants, type MessageOf } from "./message";
 import {
   at,
   filledSince,
@@ -100,16 +100,8 @@ export const recentModel = message({
 
 export const RECENT_AT_MOST = 5;
 
-export type PinnedOn =
-  | { readonly kind: "ladder"; readonly ladder: LadderName }
-  | {
-      readonly kind: "model";
-      readonly pool: LadderName | null;
-      readonly model: ModelId;
-      readonly effort: Effort | null;
-    }
-  | { readonly kind: "route"; readonly route: Picked };
-export const pinnedOn = union<PinnedOn>({
+export type PinnedOn = MessageOf<typeof pinnedOn>;
+export const pinnedOn = variants({
   ladder: { ladder: LadderName },
   model: {
     pool: nullable(LadderName),
@@ -234,20 +226,8 @@ export const bannedPick = (
   return picked !== null && banned.includes(picked) ? picked : null;
 };
 
-export type PicksOf =
-  | { readonly kind: "tendy"; readonly tendy: TendyId }
-  | {
-      readonly kind: "start";
-      readonly parent: TendyId;
-      readonly role: RoleId;
-      readonly machine: string;
-    }
-  | {
-      readonly kind: "garden";
-      readonly garden: TendyId;
-      readonly machine: string;
-    };
-export const picksOf = union<PicksOf>({
+export type PicksOf = MessageOf<typeof picksOf>;
+export const picksOf = variants({
   tendy: { tendy: TendyId },
   start: { parent: TendyId, role: RoleId, machine: text },
   garden: { garden: TendyId, machine: text },
@@ -269,16 +249,8 @@ export const modelsAskAgain = message({
 export const ASK_MODELS_AGAIN_SAYS =
   "Asks a program for its models again, now. Tend asks each program by itself once an hour, so call this when a model the person expects is missing from what settings.read lists under machines. machine, garden and program are the ones settings.read gives there. The answer is the ids of the models the program offers now, as models, or why it could not list them. settings.read gives the new list from then on.";
 
-export type StartsOn =
-  | {
-      readonly kind: "runs";
-      readonly map: LadderName;
-      readonly program: ProgramName;
-    }
-  | { readonly kind: "none"; readonly map: LadderName }
-  | { readonly kind: "refused"; readonly map: LadderName; readonly why: string }
-  | { readonly kind: "unserved" };
-export const startsOn = union<StartsOn>({
+export type StartsOn = MessageOf<typeof startsOn>;
+export const startsOn = variants({
   runs: { map: LadderName, program: ProgramName },
   none: { map: LadderName },
   refused: { map: LadderName, why: text },
