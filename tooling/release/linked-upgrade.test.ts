@@ -187,7 +187,13 @@ describe("where a build folder keeps its daemon, code and ships", () => {
         ["linux-x64", LINUX],
       ]),
     );
-    const laid = await laidOut(bench.files, at, "macos-arm64");
+    const laid = await laidOut(
+      bench.files,
+      at,
+      "macos-arm64",
+      async (binary, code) =>
+        (await packedHere(bench.files, binary, code)).sha256,
+    );
     const packed = await packedHere(
       bench.files,
       `${contents}/MacOS/tend-daemon`,
@@ -197,6 +203,35 @@ describe("where a build folder keeps its daemon, code and ships", () => {
       packed.sha256,
     );
     expect(packed.sha256 === sha256(ARCHIVE)).toBe(false);
+  });
+
+  test("a split desktop starts the native daemon and packs its portable sibling for the peer", async () => {
+    const { bench, at, files } = await benched("0.0.18+abc");
+    await files.app([]);
+    const contents = `${at}/Tend.app/Contents`;
+    await bench.files.writeAtomic(
+      `${contents}/Resources/ships/manifest.json`,
+      manifestOf("0.0.18+abc", [["macos-arm64", ARCHIVE]]),
+    );
+    const runtime = `${contents}/MacOS/tend-runtime`;
+    await bench.files.writeProgram(runtime, encoded("portable"));
+    const laid = await laidOut(
+      bench.files,
+      at,
+      "macos-arm64",
+      async (binary, code) =>
+        (await packedHere(bench.files, binary, code)).sha256,
+    );
+    const packed = await packedHere(
+      bench.files,
+      runtime,
+      `${contents}/Resources/code`,
+    );
+    expect(
+      laid.kind === "laid"
+        ? [laid.layout.daemon, laid.layout.archive.sha256]
+        : laid,
+    ).toEqual([`${contents}/MacOS/tend-daemon`, packed.sha256]);
   });
 
   test("a Tend.app that ships Linux archives only cannot link a Mac, and is refused asking for the full build folder", async () => {

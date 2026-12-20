@@ -545,6 +545,28 @@ const probe = (body: string, dir = root) => {
   };
 };
 
+test("the old phone can start at discovery or at the original manual form", () => {
+  const check = probe(`
+    scratch=$TMPDIR
+    package=dev.tend.window
+    on_device() { if [[ "$1" == exec-out ]]; then echo "$xml"; fi; }
+    read_screen() { printf '%s\n' "$words" > "$scratch/screen.txt"; }
+    xml='<node package="dev.tend.window" text="Scan"/><node package="dev.tend.window" content-desc="Type a code"/>'
+    words='Scan the code
+Type a code'
+    ui_says_ready
+    page_reads
+    xml='<node package="elsewhere" text="Scan"/><node package="dev.tend.window" text="Type a code"/>'
+    words='Type a code'
+    if ui_says_ready || page_reads; then exit 1; fi
+    xml='<node package="dev.tend.window" text="Pair this phone with Tend"/><node package="dev.tend.window" class="android.widget.EditText"/>'
+    words='Pair this iPad with Tend'
+    ui_says_ready
+    page_reads
+  `);
+  expect(check.code).toBe(0);
+});
+
 const probeAsync = async (body: string, dir: string) => {
   const child = Bun.spawn(
     [

@@ -15,13 +15,14 @@ import { isAbsolute, resolve } from "node:path";
 
 import {
   hostTarget,
+  runtimeBeside,
   MANIFEST,
   PROGRAM as TEND,
   type Archive,
   type TargetFolder,
 } from "../../apps/pack/src/index";
 import { handedAt } from "../../apps/daemon/src/machines/handed";
-import { packedHere, readShips } from "../../apps/daemon/src/machines/placer";
+import { readShips } from "../../apps/daemon/src/machines/placer";
 import { standInSsh } from "../../packages/pipe/src/stand-in-ssh";
 import { lines } from "../../packages/programs/src/lines";
 import {
@@ -175,10 +176,27 @@ const buildNamedIn = (bytes: Uint8Array): BuildId | null => {
   return read.kind === "decoded" ? read.value : null;
 };
 
+type PeerDigest = (runtime: string, code: string) => Promise<string>;
+
+const bundledDigest: PeerDigest = async (runtime, code) => {
+  const result = await ran(
+    [runtime, resolve(import.meta.dir, "peer-digest.ts"), runtime, code],
+    { PATH: SYS_PATH, BUN_BE_BUN: "1" },
+    SAID_MS,
+  );
+  const digest = result.out.trim();
+  if (result.code !== 0 || !/^[a-f0-9]{64}$/.test(digest))
+    throw new Gate(
+      `Cannot reproduce the linked archive using ${runtime}: ${result.err}`,
+    );
+  return digest;
+};
+
 const laidFrom = async (
   files: Readable,
   candidate: Candidate,
   system: TargetFolder,
+  digest: PeerDigest,
 ): Promise<Laid> => {
   const where = `${candidate.folder} as a ${candidate.from}`;
   if ((await files.kind(candidate.daemon)).kind !== "file")
@@ -210,6 +228,9 @@ const laidFrom = async (
       `${manifest} lists ${archive.path}, and ${path} is not there`,
     );
   } else {
+    const sibling = runtimeBeside(candidate.daemon);
+    const runtime =
+      (await files.kind(sibling)).kind === "file" ? sibling : candidate.daemon;
     return {
       kind: "laid",
       layout: {
@@ -217,8 +238,7 @@ const laidFrom = async (
         build,
         archive: {
           ...archive,
-          sha256: (await packedHere(files, candidate.daemon, candidate.code))
-            .sha256,
+          sha256: await digest(runtime, candidate.code),
         },
       },
     };
@@ -230,10 +250,11 @@ export const laidOut = async (
   files: Readable,
   folder: string,
   system: TargetFolder,
+  digest: PeerDigest = bundledDigest,
 ): Promise<Laid> => {
   const whys: string[] = [];
   for (const candidate of candidatesOf(folder, system)) {
-    const laid = await laidFrom(files, candidate, system);
+    const laid = await laidFrom(files, candidate, system, digest);
     if (laid.kind === "laid") return laid;
     whys.push(laid.why);
   }
