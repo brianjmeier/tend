@@ -1,14 +1,11 @@
-import { guestPool, type GuestPool } from "../guests";
-import { whole, type Json } from "../../../../protocol/src/index";
-import { refused } from "../../answers";
+import type { Json } from "../../../../protocol/src/index";
 import { refusesNothing, type SettingDeclaration } from "../../declare";
 import type { InferToolInput, ToolInputSchema } from "../../tool-schema";
 import { defineToolkit, type Toolkit } from "../../toolkit";
 import type { ResourceDriver } from "../driver";
-import { MINUTE, type Lease } from "../lease";
+import { MINUTE } from "../lease";
 import { SWEEP_LOOK_MS } from "../sweep";
 
-import { settingOf } from "../store";
 import { orphanSweep } from "../orphans";
 import { poolContext } from "./context";
 import { leaseWork } from "./work";
@@ -43,23 +40,11 @@ export const defineLeasePool = <
   Built extends Json,
 >(
   options: LeasePoolOptions<I, Spec, Connect, Built>,
-): Toolkit => hostedLeasePool(options).toolkit;
-
-export const hostedLeasePool = <
-  I extends ToolInputSchema,
-  Spec extends Json,
-  Connect extends Json,
-  Built extends Json,
->(
-  options: LeasePoolOptions<I, Spec, Connect, Built>,
-  variants: readonly string[] = [],
-  fromVariant?: (needs: string) => Spec,
-  variantOf?: (spec: Spec) => string,
-): { readonly toolkit: Toolkit; readonly guests: GuestPool } => {
+): Toolkit => {
   const { id, name, needs, leaseInput, leaseSays, specOf, driver } = options;
   const context = poolContext(id, driver);
-  const { MOST, IDLE, label, leasesIn, change, callerTendy, ctxOf } = context;
-  const { toBuild, work, build, removeNow, ended } = leaseWork(context);
+  const { MOST, IDLE, label, leasesIn, callerTendy, ctxOf } = context;
+  const { toBuild, work, ended } = leaseWork(context);
   const {
     leaseCall,
     heldAnswer,
@@ -67,7 +52,6 @@ export const hostedLeasePool = <
     usingCall,
     releaseForCall,
     releaseCall,
-    request,
   } = leaseCommands(context);
   const { toWatch, watch } = watchLeases(context);
   const { toFree, askForRoom, toOffer, offerRoom } = roomForLeases(context);
@@ -88,7 +72,7 @@ export const hostedLeasePool = <
       error,
     removeFailed: (id, error) => id + " could not be swept: " + error,
   });
-  const toolkit = defineToolkit({
+  return defineToolkit({
     id,
     name,
     needs,
@@ -191,21 +175,4 @@ export const hostedLeasePool = <
     results: [],
     ended,
   });
-
-  const guests = guestPool<Lease<Spec, Connect, Built>>({
-    variants,
-    read: leasesIn,
-    inspect: (tend, owner) => heldAnswer(tend, owner, "read"),
-    needs: (one) => variantOf?.(one.spec) ?? "",
-    request: (tend, guest, needs) =>
-      fromVariant
-        ? request(tend, guest.owner, fromVariant(needs))
-        : Promise.resolve(refused("invalid", "No external variants")),
-    idle: (tend) => settingOf(tend, IDLE, whole),
-    change,
-    build,
-    watch,
-    remove: (tend, one) => removeNow(tend, one.tendy),
-  });
-  return { toolkit, guests };
 };

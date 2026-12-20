@@ -45,9 +45,10 @@ export function poolContext<
     signal: tend.signal,
   });
 
-  const { leasesIn, change, claimBuild, forOwner } = leaseStore<
-    Leases<Spec, Connect, Built>
-  >((value) => leasesOf(value, leaseCodec), asJson);
+  const { leasesIn, change } = leaseStore<Leases<Spec, Connect, Built>>(
+    (value) => leasesOf(value, leaseCodec),
+    asJson,
+  );
   const entryOf = (tend: Tend, tendy: string): RosterEntry | null =>
     getTendy(tend.roster(), tendy as TendyId);
   const nameIn = (tend: Tend, tendy: string): string =>
@@ -127,8 +128,6 @@ export function poolContext<
     roomWords,
     ctxOf,
     leasesIn,
-    claimBuild,
-    forOwner,
     change,
     entryOf,
     nameIn,

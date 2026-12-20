@@ -617,6 +617,7 @@ const NOTHING_PROXIED: Proxied = async (toolkit) =>
   );
 
 export type Planted = {
+  readonly resources?: (toolkit: string) => Opening["resources"];
   readonly toolkits: readonly Toolkit[];
   readonly roles: readonly Role[];
 };
@@ -1395,6 +1396,7 @@ export const gardenDescribedBy = (
     folders: `/machines/${machine}/toolkits`,
     store,
     toolkit,
+    resources: toolkit ? planted.resources?.(toolkit) : undefined,
   });
   const toolkitOpening = (
     garden: TendyId,

@@ -76,7 +76,11 @@ test("a Leasehold ticket opens only scoped MCP tools, expires on the monotonic c
       ticket: string;
       pools: { name: string }[];
     };
-    expect(pools.map((one) => one.name)).toEqual(["chrome", "supabase"]);
+    expect(pools.map((one) => one.name)).toEqual([
+      "chrome",
+      "supabase",
+      "server",
+    ]);
     expect(
       (await send(daemon, "POST", "/v1/rpc/tendies.list", ticket, {})).status,
     ).toBe(401);
@@ -144,7 +148,10 @@ test("the Tendy credential stays under the role's tool grants and automation gat
     const opened = await call({ action: "open" });
     expect(opened.body).toEqual({
       attached: true,
-      pools: [{ name: "chrome", variants: ["headless", "headed"] }],
+      pools: [
+        { name: "chrome", variants: ["headless", "headed"] },
+        { name: "server", variants: ["dev"] },
+      ],
     });
     expect(
       (await call({ action: "lease", pool: "supabase", needs: "db" })).status,

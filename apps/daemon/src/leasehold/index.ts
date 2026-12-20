@@ -71,8 +71,8 @@ function operation(
   }
 }
 
-// Scoped clients use the daemon's MCP endpoint. Only the public lease tools
-// cross this boundary. The private worker's supervisor tools are never proxied.
+// Rebuild each authorized request from the allowlist. A guest cannot set
+// trusted launch metadata, an owner, or an executable.
 export function leaseDoor(host: Options): LeaseDoor {
   const { world, credential, granted, running, report } = host;
   const registry = poolRegistry(host);
@@ -190,7 +190,9 @@ export function leaseDoor(host: Options): LeaseDoor {
       if (!granted(tendy, toolkit + "." + action.kind)) return denied();
       const input: Json =
         action.kind === "lease"
-          ? { needs: action.needs }
+          ? name === "server"
+            ? { name: "dev" }
+            : { needs: action.needs }
           : action.kind === "keep"
             ? { tendy, kept: action.kept }
             : action.kind === "using"

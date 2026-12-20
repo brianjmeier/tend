@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { done } from "../../../../packages/tend/src/answers";
+import { done, refused } from "../../../../packages/tend/src/answers";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import type { BoundPool, Pool } from "./pools";
 import { guestSessions } from "./sessions";
@@ -61,8 +61,6 @@ test("only requests for the same guest and pool wait for one another", async () 
     proceed = latch();
   const order: string[] = [];
   const f = fixture((name) => ({
-    owners: async () => [],
-    tick: async () => "active",
     call: async (_, action) => {
       order.push(name + "." + action.kind);
       if (action.kind === "lease") {
@@ -95,11 +93,6 @@ test("close during admission releases the late write and the worker retires", as
     proceed = latch();
   const order: string[] = [];
   const f = fixture(() => ({
-    owners: async () => [],
-    tick: async () => {
-      order.push("tick");
-      return "finished";
-    },
     call: async (_, action) => {
       if (action.kind === "lease") {
         entered.release();
@@ -118,31 +111,27 @@ test("close during admission releases the late write and the worker retires", as
     await request;
     await f.advance(1000);
     await f.advance(5000);
-    expect(order).toEqual(["lease", "release", "tick"]);
+    expect(order).toEqual(["lease", "release"]);
   } finally {
     proceed.release();
     await f.dispose();
   }
 });
 
-test("restart cleans an orphan and retries removal without reissuing release", async () => {
+test("session expiry releases only pools that the guest requested, retrying transport failures", async () => {
   const order: string[] = [];
-  const orphan = "mcp-" + "1".repeat(24);
-  let attempts = 0;
-  const f = fixture(() => ({
-    owners: async () => [orphan],
-    tick: async () => (++attempts === 1 ? "active" : "finished"),
-    call: async ({ owner }, action) => {
-      order.push(owner + "." + action.kind);
+  const f = fixture((name) => ({
+    call: async (_, action) => {
+      order.push(name + "." + action.kind);
+      if (order.length === 2) return refused("gone", "unavailable");
       return success;
     },
   }));
   try {
-    await f.advance(0);
+    await f.sessions.call(f.session, "chrome", chrome);
+    await f.advance(46000);
     await f.advance(1000);
-    await f.advance(1000);
-    expect(order).toEqual([orphan + ".release"]);
-    expect(attempts).toBe(2);
+    expect(order).toEqual(["chrome.lease", "chrome.release", "chrome.release"]);
   } finally {
     await f.dispose();
   }

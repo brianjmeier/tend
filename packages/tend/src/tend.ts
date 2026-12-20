@@ -121,21 +121,6 @@ export type Written =
   { readonly kind: "written" } | { readonly kind: "closed" };
 
 export type Store = {
-  // Present only in the two built-in resource drivers. The host supplies the
-  // pool identity and keeps the private MCP connection outside the toolkit.
-  readonly pool?: (
-    name:
-      | "held"
-      | "lease"
-      | "release"
-      | "keep"
-      | "using"
-      | "driver_claim"
-      | "driver_publish"
-      | "lease_wait",
-    args: Record<string, Json>,
-    legacy: () => Promise<Record<string, Json>>,
-  ) => Promise<Record<string, Json>>;
   get(key: string): Promise<Json | null>;
   put(key: string, value: Json): Promise<Written>;
   remove(key: string): Promise<Written>;
@@ -342,6 +327,20 @@ export type Assignment = {
   readonly quiet: boolean;
 };
 
+// Authenticated resource access is bound to the calling toolkit by the daemon.
+// Tool inputs cannot select the supervisor, pool or caller identity.
+export type ResourceClient = (
+  name: "lease" | "held" | "lease_wait" | "using" | "keep" | "release",
+  args: Record<string, Json>,
+  context: {
+    owner: string;
+    launch?: Record<string, Json>;
+    temporary?: boolean;
+    limit?: number;
+    summary?: boolean;
+  },
+) => Promise<Json>;
+
 export type Tend = {
   readonly caller: Caller;
   readonly madeBy: MadeBy;
@@ -351,6 +350,7 @@ export type Tend = {
   readonly world: World;
   readonly folder: OwnFolder;
   readonly store: Store;
+  readonly resources?: ResourceClient;
   readonly signal: AbortSignal;
   call(call: string, input: Json): Promise<Answer>;
   onMachine(machine: string, call: string, input: Json): Promise<Answer>;
@@ -649,6 +649,7 @@ export type Opening = {
   readonly world: World;
   readonly folders: string;
   readonly store: Store;
+  readonly resources?: ResourceClient;
   readonly toolkit: ToolkitId | null;
 };
 
@@ -836,12 +837,6 @@ const editCodec: Decoder<BoardEdit> = {
 const closedStore = (store: Store, ended: AbortSignal): Store => {
   const closed: Promise<Written> = Promise.resolve({ kind: "closed" });
   return {
-    pool:
-      store.pool &&
-      ((name, args, legacy) => {
-        if (ended.aborted) throw new Error(CALL_ENDED);
-        return store.pool!(name, args, legacy);
-      }),
     get: (key) => store.get(key),
     keys: () => store.keys(),
     put: (key, value) => (ended.aborted ? closed : store.put(key, value)),
@@ -1059,6 +1054,12 @@ export const openTend = (opening: Opening): Opened => {
         ? { kind: "refused", why: FOLDER_KEPT_BY_A_TOOLKIT }
         : { kind: "folder", path: `${opening.folders}/${toolkit}` },
     store,
+    resources:
+      opening.resources &&
+      ((name, args, context) => {
+        if (ending.signal.aborted) throw new Error(CALL_ENDED);
+        return opening.resources!(name, args, context);
+      }),
     signal: ending.signal,
     call: (call, input) =>
       spelled(CallName, call, (name) => host.call(tend, toolkit, name, input)),

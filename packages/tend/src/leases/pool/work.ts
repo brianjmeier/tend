@@ -33,7 +33,6 @@ export function leaseWork<
     MOST,
     ctxOf,
     leasesIn,
-    claimBuild,
     change,
     callerTendy,
     ownIn,
@@ -115,44 +114,39 @@ export function leaseWork<
       const most = settingOf(tend, MOST, whole);
       const ctx = ctxOf(tend);
 
-      const claimed = tend.store.pool
-        ? {
-            kind: "written" as const,
-            value:
-              (await claimBuild(tend, seen.tendy, most, driver.blocks))?.[
-                seen.tendy
-              ] ?? null,
+      const claimed = await change<Lease<Spec, Connect, Built> | null>(
+        tend,
+        (leases) => {
+          const one = leases[seen.tendy] ?? null;
+          if (
+            one === null ||
+            !isWaiting(one) ||
+            driver.ownerKeyOf(one) !== owner
+          )
+            return [leases, null];
+          if (!hasRoom(leases, one, most, now)) {
+            // Refresh lookedAt heartbeat so this waiter keeps its FIFO queue position.
+            return [
+              withLease(leases, one.tendy, {
+                ...one,
+                state: { ...one.state, lookedAt: now },
+              }),
+              null,
+            ];
           }
-        : await change<Lease<Spec, Connect, Built> | null>(tend, (leases) => {
-            const one = leases[seen.tendy] ?? null;
-            if (
-              one === null ||
-              !isWaiting(one) ||
-              driver.ownerKeyOf(one) !== owner
-            )
-              return [leases, null];
-            if (!hasRoom(leases, one, most, now)) {
-              // Refresh lookedAt heartbeat so this waiter keeps its FIFO queue position.
-              return [
-                withLease(leases, one.tendy, {
-                  ...one,
-                  state: { ...one.state, lookedAt: now },
-                }),
-                null,
-              ];
-            }
-            const building: Lease<Spec, Connect, Built> = {
-              ...one,
-              state: {
-                kind: "asked",
-                building: true,
-                since: one.state.since,
-                lookedAt: now,
-                toldStuck: false,
-              },
-            };
-            return [withLease(leases, one.tendy, building), building];
-          });
+          const building: Lease<Spec, Connect, Built> = {
+            ...one,
+            state: {
+              kind: "asked",
+              building: true,
+              since: one.state.since,
+              lookedAt: now,
+              toldStuck: false,
+            },
+          };
+          return [withLease(leases, one.tendy, building), building];
+        },
+      );
       if (claimed.kind !== "written" || claimed.value === null) return SETTLED;
 
       const target = claimed.value;
@@ -309,16 +303,12 @@ export function leaseWork<
   };
 
   const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
-    const marked = await change(
-      tend,
-      (leases) => {
-        const own = leases[tendy] ?? null;
-        return own === null
-          ? [leases, false]
-          : [withLease(leases, tendy, released(own)), true];
-      },
-      { name: "release", owner: tendy },
-    );
+    const marked = await change(tend, (leases) => {
+      const own = leases[tendy] ?? null;
+      return own === null
+        ? [leases, false]
+        : [withLease(leases, tendy, released(own)), true];
+    });
     if (marked.kind === "written" && marked.value) {
       await removeNow(tend, tendy);
     }

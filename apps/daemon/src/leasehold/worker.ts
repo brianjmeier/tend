@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { isRecord, type Json } from "../../../../packages/protocol/src/index";
-import type { Store } from "../../../../packages/tend/src/tend";
+import type { ResourceClient } from "../../../../packages/tend/src/tend";
 import type { World } from "../../../../packages/world/src/index";
 import type { DaemonScope } from "../scope/daemon-runtime";
 import type { Report } from "../scope/task";
@@ -9,7 +9,6 @@ import type { Report } from "../scope/task";
 type Connection = {
   client: Client;
   transport: StdioClientTransport;
-  opened: Map<string, Promise<void>>;
 };
 
 // Only the supervisor can issue driver operations. No client-supplied
@@ -41,11 +40,26 @@ export function superviseLeases(
         "--supervised",
       ],
       cwd: under,
-      env: { PATH: path, LEASEHOLD_HOME: home },
+      env: {
+        PATH: path,
+        LEASEHOLD_HOME: home,
+        ...Object.fromEntries(
+          [
+            "DOCKER_HOST",
+            "DOCKER_CONTEXT",
+            "DOCKER_CONFIG",
+            "XDG_CONFIG_HOME",
+            "TMPDIR",
+          ].flatMap((key) => {
+            const value = world.env.var(key);
+            return typeof value === "string" ? [[key, value]] : [];
+          }),
+        ),
+      },
       stderr: "inherit",
     });
     const client = new Client({ name: "tend", version: "1" });
-    const conn: Connection = { client, transport, opened: new Map() };
+    const conn: Connection = { client, transport };
     client.onclose = () => {
       if (current === conn) current = null;
     };
@@ -79,62 +93,44 @@ export function superviseLeases(
     });
     return connecting;
   }
-  async function call(
-    conn: Connection,
-    pool: string,
-    name: string,
-    input: Record<string, Json>,
-  ) {
-    const result = await conn.client.callTool(
-      { name, arguments: { ...input, pool } },
-      { timeout: 15000 },
-    );
-    if (
-      result.isError ||
-      !isRecord(result.structuredContent) ||
-      !isRecord(result.structuredContent.result)
-    )
-      throw new Error("Leasehold could not complete " + name + " for " + pool);
-    return result.structuredContent.result as Record<string, Json>;
-  }
-  function port(toolkit: string): Store["pool"] {
-    const pool =
-      toolkit === "browsers"
-        ? "chrome"
-        : toolkit === "databases"
-          ? "supabase"
-          : null;
+
+  const pools = new Map([
+    ["browsers", "chrome"],
+    ["databases", "supabase"],
+    ["servers", "server"],
+  ]);
+  function port(toolkit: string): ResourceClient | undefined {
+    const pool = pools.get(toolkit);
     if (!pool) return undefined;
-    return async (name, args, legacy) => {
-      // Most machines have no leases. Opening a board or running a sweep
-      // must not require Node until this machine actually has pool state.
+    return async (name, args, context) => {
       if (
-        (name === "held" || name === "lease_wait") &&
+        name === "held" &&
         !current &&
         !connecting &&
-        (await world.files.kind(home + "/pools.sqlite")).kind === "missing" &&
-        Object.keys(await legacy()).length === 0
-      ) {
-        return name === "held"
-          ? { records: {}, revision: 0 }
-          : { record: null };
-      }
-      const conn = await connection();
-      if (!conn.opened.has(pool)) {
-        const open = async () => {
-          const records = await legacy();
-          await call(conn, pool, "pool_open", { records });
-        };
-        conn.opened.set(
-          pool,
-          open().catch((error) => {
-            conn.opened.delete(pool);
-            throw error;
-          }),
+        (await world.files.kind(home + "/state.json")).kind === "missing"
+      )
+        return [];
+      const { client } = await connection();
+      const result = await client.callTool(
+        {
+          name,
+          arguments: name === "lease" ? { ...args, pool } : args,
+          _meta: { "leasehold.dev/host": { ...context, pool } },
+        },
+        { timeout: 30000 },
+      );
+      const reply = result.structuredContent;
+      if (!isRecord(reply) || !("result" in reply)) {
+        const content = Array.isArray(result.content)
+          ? result.content[0]
+          : null;
+        throw new Error(
+          content?.type === "text"
+            ? content.text
+            : "Leasehold could not complete " + name + " for " + pool,
         );
       }
-      await conn.opened.get(pool);
-      return call(conn, pool, name, args);
+      return reply.result as Json;
     };
   }
   return { port, pid: () => current?.transport.pid ?? null };

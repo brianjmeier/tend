@@ -463,18 +463,38 @@ export type Code =
     }
   | { readonly kind: "refused"; readonly why: string };
 
-// Runtime-only stdio server. A toolkit consuming the SDK neither imports
-// Leasehold nor receives the worker or its private driver operations.
+// The app carries the Node MCP executable and its drivers separately from the toolkit SDK.
 export const LEASE_WORKER = [
-  "package.json",
   "THIRD_PARTY.md",
   "bin/run.mjs",
-  "src/core/managed.ts",
+  "package.json",
+  "src/core/chrome.ts",
   "src/core/policy.ts",
-  "src/supervised/store.ts",
-  "src/supervised/worker.ts",
+  "src/drivers/index.ts",
+  "src/drivers/supabase/checkout.ts",
+  "src/drivers/supabase/commands.ts",
+  "src/drivers/supabase/files.ts",
+  "src/drivers/supabase/index.ts",
+  "src/drivers/supabase/project.ts",
+  "src/drivers/vendor/LICENSE.smol-toml",
+  "src/drivers/vendor/smol-toml.cjs",
+  "src/mcp/options.ts",
   "src/mcp/server.ts",
   "src/mcp/tools.ts",
+  "src/standalone/config.ts",
+  "src/standalone/engine/index.ts",
+  "src/standalone/guard.ts",
+  "src/standalone/engine/engine.ts",
+  "src/standalone/engine/events.ts",
+  "src/standalone/engine/model.ts",
+  "src/standalone/engine/placement.ts",
+  "src/standalone/engine/sweep.ts",
+  "src/standalone/engine/views.ts",
+  "src/standalone/runner.ts",
+  "src/standalone/runtime.ts",
+  "src/supervised/worker.ts",
+  "src/system/env.ts",
+  "src/system/process.ts",
   "src/version.ts",
 ]
   .map((file) => "node_modules/leasehold/" + file)

@@ -7,6 +7,7 @@ import type {
   GuestPool,
 } from "../../../../packages/tend/src/leases/guests";
 import { guests as browsers } from "../../../../toolkits/browsers/index";
+import { guests as servers } from "../../../../toolkits/servers/index";
 import { guests as databases } from "../../../../toolkits/databases/index";
 import type { Runtime } from "../runtime/index";
 
@@ -14,6 +15,7 @@ import type { Runtime } from "../runtime/index";
 const POOLS = {
   chrome: { id: "browsers", pool: browsers },
   supabase: { id: "databases", pool: databases },
+  server: { id: "servers", pool: servers },
 } as const;
 export type Pool = keyof typeof POOLS;
 const names = Object.keys(POOLS) as Pool[];
@@ -23,8 +25,6 @@ const local = TendyId.spelled("leasehold");
 // to native tools or the underlying store.
 export type BoundPool = {
   call(guest: Guest, action: GuestAction): ReturnType<GuestPool["call"]>;
-  tick(guest: Guest, watch: boolean): ReturnType<GuestPool["tick"]>;
-  owners(): ReturnType<GuestPool["owners"]>;
 };
 
 export function poolRegistry({
@@ -60,8 +60,6 @@ export function poolRegistry({
     try {
       return await work({
         call: (guest, action) => pool.call(opened.tend, guest, action),
-        tick: (guest, watch) => pool.tick(opened.tend, guest, watch),
-        owners: () => pool.owners(opened.tend),
       });
     } finally {
       opened.end();

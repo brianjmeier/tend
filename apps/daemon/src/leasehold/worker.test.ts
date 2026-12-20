@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   copyFileSync,
+  writeFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -14,7 +15,7 @@ import { createDaemonRuntime } from "../scope/daemon-runtime";
 import { superviseLeases } from "./worker";
 
 const root = resolve(import.meta.dir, "../../../..");
-const empty = async () => ({});
+
 async function until(done: () => boolean) {
   const end = Date.now() + 5000;
   while (!done()) {
@@ -25,7 +26,7 @@ async function until(done: () => boolean) {
 
 // Only the files in a release archive are present. This also checks the
 // TypeScript loader under node_modules and restart after a broken pipe.
-test("one private MCP worker for both toolkits, with lazy startup, migration and recovery", async () => {
+test("one private MCP worker for both toolkits, with lazy startup and recovery", async () => {
   const under = mkdtempSync(join(tmpdir(), "lh-packed-"));
   const code = join(under, "code");
   const world = realWorld();
@@ -51,48 +52,44 @@ test("one private MCP worker for both toolkits, with lazy startup, migration and
     expect(worker.port("other")).toBeUndefined();
     const chrome = worker.port("browsers")!;
     const db = worker.port("databases")!;
-    expect(await chrome("held", {}, empty)).toEqual({
-      records: {},
-      revision: 0,
-    });
-    expect(worker.pid()).toBeNull();
-    const owner = "agent";
-    const row = {
-      tendy: owner,
-      needs: "db",
-      state: { kind: "stopped", unusedFor: 60 },
-      block: 3,
+    const server = worker.port("servers")!;
+    const ctx = {
+      owner: "agent",
+      launch: { workspace: under, command: "node dev.mjs" },
     };
-    const seed = async () => ({ agent: row });
-    const [old, request] = await Promise.all([
-      db("held", {}, seed),
-      chrome(
+    expect(await chrome("held", {}, ctx)).toEqual([]);
+    expect(worker.pid()).toBeNull();
+    writeFileSync(
+      join(under, "dev.mjs"),
+      "import {createServer} from 'node:http';createServer((q,r)=>r.end('ok')).listen(+process.env.PORT,'127.0.0.1')",
+    );
+    try {
+      const active = await server(
         "lease",
-        {
-          owner,
-          fields: { tendy: owner, spec: { needs: "headless" } },
-          wanted: "test",
-          workdir: under,
-        },
-        empty,
-      ),
-    ]);
-    expect(old.records).toEqual({ agent: row });
-    expect(request.record).toMatchObject({ spec: { needs: "headless" } });
-    const first = worker.pid()!;
-    expect(first).toBeGreaterThan(1);
-    await chrome("keep", { owner, kept: true }, empty);
-    expect(worker.pid()).toBe(first);
-    expect(existsSync(under + "/leasehold/leasehold.sock")).toBe(false);
-    process.kill(first, "SIGKILL");
-    await until(() => worker.pid() === null);
-    const recovered = await chrome("held", {}, empty);
-    expect(recovered.records).toMatchObject({ agent: { kept: true } });
-    expect((await db("held", {}, empty)).records).toEqual({ agent: row });
-    expect(worker.pid()).not.toBe(first);
+        { variant: "dev", waitMs: 8000 },
+        ctx,
+      );
+      expect(active).toMatchObject({ state: "ready" });
+      const first = worker.pid()!;
+      expect(first).toBeGreaterThan(1);
+      expect(await db("held", {}, ctx)).toEqual([]);
+      expect(await chrome("held", {}, ctx)).toEqual([]);
+      expect(await server("held", {}, { owner: "other" })).toEqual([]);
+      expect(worker.pid()).toBe(first);
+      expect(existsSync(under + "/leasehold/leasehold.sock")).toBe(false);
+      process.kill(first, "SIGKILL");
+      await until(() => worker.pid() === null);
+      const recovered = await server("held", {}, ctx);
+      expect(recovered).toMatchObject([
+        { id: (active as { id: string }).id, state: "ready" },
+      ]);
+      expect(worker.pid()).not.toBe(first);
+    } finally {
+      await server("release", { all: true }, ctx);
+    }
     await runtime.dispose();
     expect(worker.pid()).toBeNull();
-    await expect(chrome("held", {}, empty)).rejects.toThrow("stopping");
+    await expect(chrome("held", {}, ctx)).rejects.toThrow("stopping");
   } finally {
     await runtime.dispose();
     rmSync(under, { recursive: true, force: true });

@@ -9,7 +9,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -125,8 +124,12 @@ function seed() {
     grant select on public.leasehold_test to service_role;
   `,
   );
+  writeFileSync(
+    project + "/dev.mjs",
+    "import {createServer} from 'node:http';createServer((q,r)=>r.end('leased')).listen(+process.env.PORT,'127.0.0.1')",
+  );
   run("git", "init", "-b", "main");
-  run("git", "add", "supabase/config.toml", "supabase/migrations");
+  run("git", "add", "supabase/config.toml", "supabase/migrations", "dev.mjs");
   run(
     "git",
     "-c",
@@ -164,6 +167,7 @@ async function verify() {
     ["automations", "on"],
     ["browsers.maxRunning", 1],
     ["databases.maxRunning", 1],
+    ["servers.command", "node dev.mjs"],
     [
       "databases.checkout",
       {
@@ -219,6 +223,22 @@ async function verify() {
   };
   const external = await connect();
   const attached = await connect(token);
+  const dev = await native("servers.lease", { name: "dev" });
+  assert.ok(dev);
+  try {
+    await until(
+      "native server",
+      async () => (await native("servers.held"))?.kind === "ready",
+    );
+    const url = (await native("servers.held"))!.connect.url!;
+    assert.equal(await (await fetch(url)).text(), "leased");
+    const same = await attached.call("lease", { pool: "server" });
+    assert.equal(same.outputs.URL, url);
+    workerPid = workerOf(daemon.pid);
+    console.log("Development server and attached client used the same URL");
+  } finally {
+    await native("servers.release");
+  }
   for (const [tool, pool, variant] of [
     ["browsers", "chrome", "headless"],
     ["databases", "supabase", "full"],
@@ -234,7 +254,7 @@ async function verify() {
       const worker = workerOf(daemon.pid);
       workerPid ??= worker;
       assert.equal(worker, workerPid);
-      assert.ok(existsSync(under + "/leasehold/pools.sqlite"));
+      assert.ok(existsSync(under + "/leasehold/state.json"));
       const current = await attached.call("lease", { pool });
       assert.equal(current.state, "ready");
       if (pool === "chrome")
@@ -363,15 +383,22 @@ try {
 } finally {
   await Promise.allSettled(clients.map((client) => client.close()));
   try {
-    await until("resource teardown", () =>
-      ["browsers", "databases"].every((name) => {
-        const folder = under + "/toolkits/" + name;
-        return (
-          !existsSync(folder) ||
-          readdirSync(folder).every((file) => file.startsWith("."))
-        );
-      }),
-    );
+    await until("resource teardown", () => {
+      const file = under + "/leasehold/state.json";
+      if (!existsSync(file)) return true;
+      const { instances, leases } = JSON.parse(readFileSync(file, "utf8")) as {
+        instances: Record<string, { state: string }>;
+        leases: Record<string, { state: string }>;
+      };
+      return (
+        Object.values(instances).every(
+          (one) => one.state === "stopped" || one.state === "failed",
+        ) &&
+        Object.values(leases).every(
+          (one) => one.state === "released" || one.state === "failed",
+        )
+      );
+    });
   } finally {
     daemon.kill("SIGTERM");
     await daemon.exited;
@@ -381,5 +408,5 @@ try {
   rmSync(temp, { recursive: true, force: true });
 }
 console.log(
-  "All checks passed. One Leasehold worker served both pools and exited with Tend.",
+  "All checks passed. One Leasehold worker served all three pools and exited with Tend.",
 );
