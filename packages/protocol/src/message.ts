@@ -17,8 +17,12 @@ export const message: {
 
 export type MessageOf<D extends Decoder<unknown>> = ReturnType<D["decode"]>;
 
-type Branches<D> = Record<string, Record<string, D>>;
-type Cases<T extends Branches<Decoder<unknown>>> = {
+type Branches<D> = Record<
+  string,
+  Record<string, D> & { readonly kind?: never }
+> &
+  Record<number | symbol, never>;
+type Cases<T extends Record<string, Record<string, Decoder<unknown>>>> = {
   [K in keyof T]: {
     readonly [P in keyof T[K] | "kind"]: P extends "kind"
       ? K
