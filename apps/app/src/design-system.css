@@ -63,8 +63,52 @@
   transition-property: scale;
   transition-duration: var(--duration-press);
   transition-timing-function: var(--ease-out);
-  &:enabled:active {
-    scale: var(--press-scale);
+  &:enabled:not([aria-disabled="true"]):active {
+    scale: var(--press-scale-x, var(--press-scale)) var(--press-scale);
+  }
+}
+
+@utility press-primary {
+  transform-origin: center bottom;
+  /* Compress less across the label. Both axes rest at 1 with reduced motion. */
+  --press-scale-x: calc((2 + var(--press-scale)) / 3);
+  --press-light: color-mix(in srgb, var(--color-accent), white 32%);
+  --press-dark: color-mix(in srgb, var(--color-accent), black 32%);
+  &:enabled:not([aria-disabled="true"]) {
+    background-image: linear-gradient(var(--color-accent) 50%, color-mix(in srgb, var(--color-accent), white 5%));
+    box-shadow: inset 0 1px 0.5px var(--press-light), inset 0 -0.5px 0.5px var(--press-dark);
+    @media (hover: hover) {
+      &:hover {
+        background-image: linear-gradient(color-mix(in srgb, var(--color-accent), black 6%), var(--color-accent));
+      }
+    }
+    &:active {
+      background-image: linear-gradient(color-mix(in srgb, var(--color-accent), black 12%), var(--color-accent) 85%);
+      box-shadow: inset 0 1px 0.5px var(--press-dark);
+    }
+  }
+}
+
+@utility press-label {
+  /* Move the contents toward the icon without changing the target's width. */
+  &:not(.rounded-full):has(> :is([data-glyph], [data-loader], [data-press-icon]):first-child) {
+    padding-inline: calc(2 * var(--spacing)) calc(3 * var(--spacing));
+    @variant touch {
+      padding-inline: calc(2.5 * var(--spacing)) calc(3.5 * var(--spacing));
+    }
+  }
+}
+
+@utility garden-rows {
+  --row-gap: 1px;
+  gap: var(--row-gap);
+  /* Only bridge adjacent garden rows, leaving move requests independent. */
+  & > [data-garden] + [data-garden]::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 100%;
+    height: var(--row-gap);
   }
 }
 

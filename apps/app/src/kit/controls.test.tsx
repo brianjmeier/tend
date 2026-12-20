@@ -7,7 +7,7 @@ import { NumberField } from "./number-field"
 import { pressClass, StateDot } from "./primitives"
 import { Segmented } from "./segmented"
 import { Switch } from "./switch"
-import { GlyphPress } from "./glyph-press"
+import { GlyphPress, glyphPressClass } from "./glyph-press"
 
 afterEach(cleanup)
 
@@ -84,6 +84,13 @@ describe("the state dot", () => {
 })
 
 describe("the primary press", () => {
+  test("filled icons share the primary press feedback but stay centered, and quiet labels stay flat", () => {
+    const filled = glyphPressClass("filled").split(" ")
+    const primary = pressClass("primary").split(" ")
+    const quiet = pressClass("quiet").split(" ")
+    expect([filled, primary, quiet].map((look) => [look.includes("press-primary"), look.includes("press-label")])).toEqual([[true, false], [true, true], [false, true]])
+  })
+
   test("it is leaf, the accent, with the accent's own word colour, and its focus ring stands off its edge so it shows on the leaf", () => {
     const look = pressClass("primary").split(" ")
     expect([look.includes("bg-accent"), look.includes("text-accent-foreground"), look.includes("bg-ink"), look.includes("focus-visible:outline-offset-2"), look.includes("focus-visible:outline-offset-0")]).toEqual([true, true, false, true, false])

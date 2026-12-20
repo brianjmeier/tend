@@ -261,6 +261,9 @@ describe("the design system sheet", () => {
     const px = (selector: string, name: string): number => Number(blockOf(selector).match(new RegExp(`--radius-${name}: (\\d+)px;`))?.[1])
     expect(["card", "press", "row"].map((name) => px("@theme", name))).toEqual([16, 10, 10])
     expect(["card", "press", "row"].filter((name) => px(":root:is([data-phone], [data-tablet])", name) <= px("@theme", name))).toEqual([])
+    for (const selector of ["@theme", ":root:is([data-phone], [data-tablet])"]) {
+      expect(px(selector, "menu") - px(selector, "row")).toBe(4)
+    }
   })
 
   test("a measured figure is set larger than a page heading", () => {

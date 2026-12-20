@@ -3,7 +3,7 @@ import type { AskQuestionView } from "../../../../packages/view/src/index"
 import type { Answering, Taken } from "./answering"
 import { FIELD } from "../kit/field"
 import { cx, Icon, type IconName } from "../kit/icons"
-import { choiceClass } from "../kit/primitives"
+import { choiceClass, labelledPress } from "../kit/primitives"
 import { KeyHint } from "../shell/key-hint"
 
 const WORDS_UNDER = "Your words"
@@ -56,8 +56,10 @@ export function QuestionWords({ at, question, chosen, held, className, answering
   )
 }
 
+export const SKIP_QUESTION = "Skip question"
+
 const ASIDES: Readonly<Record<Taken, { readonly key: string; readonly word: string; readonly glyph: IconName; readonly field: string }>> = {
-  skip: { key: "S", word: "Skip", glyph: "skip", field: WORDS_UNDER },
+  skip: { key: "S", word: SKIP_QUESTION, glyph: "skip", field: WORDS_UNDER },
   own: { key: "W", word: "My own answer", glyph: "pencil", field: "Your answer" },
 }
 
@@ -79,7 +81,7 @@ export function AsideChoices({ at, question, chosen, held, className, answering 
     <div data-asides={at} className={cx("flex min-w-0 flex-col gap-1.5", className)}>
       <div role="radiogroup" aria-label={`Instead of an option: ${question.words}`} className="flex min-w-0 flex-wrap gap-1.5">
         {TAKEN.map((one) => (
-          <button key={one} type="button" role="radio" data-aside={one} aria-keyshortcuts={ASIDES[one].key} aria-checked={taken === one} disabled={held} className={choiceClass(taken === one)} onClick={() => answering.aside(at, one)}>
+          <button key={one} type="button" role="radio" data-aside={one} aria-keyshortcuts={ASIDES[one].key} aria-checked={taken === one} disabled={held} className={taken === one ? cx(choiceClass(true), "press-label") : labelledPress("ghost")} onClick={() => answering.aside(at, one)}>
             <Icon name={ASIDES[one].glyph} size={14} />
             {ASIDES[one].word}
             <KeyHint keys={ASIDES[one].key} />

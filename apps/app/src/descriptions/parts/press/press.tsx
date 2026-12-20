@@ -69,7 +69,7 @@ export function PressButton(given: { readonly look: PressLook; readonly glyph: I
   const { word, type, onClick, told } = resolved(given)
   const button = (described: string | undefined) => (
     <button {...ownedBySomeoneElse(given)} ref={given.ref} type={type} className={LOOKS[look]} onClick={onClick ?? given.onClick} aria-describedby={describedBy(given["aria-describedby"], described)}>
-      <span className="flex flex-none">{glyph === "busy" ? <Loader /> : <Icon name={glyph} size={14} />}</span>
+      <span data-press-icon="" className="flex flex-none">{glyph === "busy" ? <Loader /> : <Icon name={glyph} size={14} />}</span>
       <span className="min-w-0 [overflow-wrap:anywhere]">{word}</span>
       {children}
     </button>

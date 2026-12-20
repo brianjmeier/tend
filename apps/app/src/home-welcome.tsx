@@ -141,7 +141,7 @@ export function HomeWelcome({ state, onMet, onPick, onRetry, onManual }: Welcome
                 setStep("brain")
                 onMet()
               }}>
-                Hey!
+                <span>Hey!</span>
                 <Icon name="chevron_r" size={15} />
               </button>
             </div>

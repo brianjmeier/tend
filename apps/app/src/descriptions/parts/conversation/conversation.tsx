@@ -878,6 +878,9 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     [commentsShown, boardDrafts, boardThreads, comments.entries, barred, launcher, pane.width, panelLayout, showResolved, bringPin],
   )
   const cameraView = useMemo(() => ({ camera, open, seen, cards: measured.cards }), [camera, open.x, open.y, open.width, open.height, seen.x, seen.y, seen.width, seen.height, measured.cards])
+  // Match the camera's clear area so the zoom bar cannot sit on top of an answer.
+  const aboveTools = free.y + free.height
+  const boardHeight = measured.asks.length > 0 && free.height > 0 && aboveTools < seen.y + seen.height ? aboveTools : undefined
   const canvas = (
     <div
       ref={ground}
@@ -892,26 +895,28 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
       )}
       {...handlers}
     >
-      <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera), width: column }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3 will-change-transform [&>:where(:not([data-placed-layer]))>*]:max-w-reading [&>*>[data-tendies-more]]:order-1 [&>*>*:has([data-wide])]:max-w-none">
-        <HoldsContext.Provider value={holds}>
-          <OutlinedContext.Provider value={outlined}>
-            <CanvasSeatContext.Provider value={seat}>
-              <CanvasScaleContext.Provider value={camera.scale}>
-                <CanvasCameraContext.Provider value={cameraView}>
-                  <BoardCommentsContext.Provider value={commentsShown}>
-                    <ResolvedShownContext.Provider value={showResolved}>
-                      <NumbersContext.Provider value={numbers}>
-                        <Bare held={held} placedRef={placedRef} />
-                        {mayComment && boardKept.pins ? <GroundComments tendy={tendy} drafts={boardDrafts} threads={boardThreads} placing={placing} onClose={closePin} /> : null}
-                      </NumbersContext.Provider>
-                    </ResolvedShownContext.Provider>
-                  </BoardCommentsContext.Provider>
-                </CanvasCameraContext.Provider>
-              </CanvasScaleContext.Provider>
-            </CanvasSeatContext.Provider>
-          </OutlinedContext.Provider>
-        </HoldsContext.Provider>
-        <div ref={placedRef} data-placed-layer="" className="absolute inset-x-0 top-0" />
+      <div className="pointer-events-none absolute inset-0 overflow-clip" style={{ height: boardHeight }}>
+        <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera), width: column }} className="pointer-events-auto absolute top-0 left-0 flex origin-top-left flex-col gap-3 will-change-transform [&>:where(:not([data-placed-layer]))>*]:max-w-reading [&>*>[data-tendies-more]]:order-1 [&>*>*:has([data-wide])]:max-w-none">
+          <HoldsContext.Provider value={holds}>
+            <OutlinedContext.Provider value={outlined}>
+              <CanvasSeatContext.Provider value={seat}>
+                <CanvasScaleContext.Provider value={camera.scale}>
+                  <CanvasCameraContext.Provider value={cameraView}>
+                    <BoardCommentsContext.Provider value={commentsShown}>
+                      <ResolvedShownContext.Provider value={showResolved}>
+                        <NumbersContext.Provider value={numbers}>
+                          <Bare held={held} placedRef={placedRef} />
+                          {mayComment && boardKept.pins ? <GroundComments tendy={tendy} drafts={boardDrafts} threads={boardThreads} placing={placing} onClose={closePin} /> : null}
+                        </NumbersContext.Provider>
+                      </ResolvedShownContext.Provider>
+                    </BoardCommentsContext.Provider>
+                  </CanvasCameraContext.Provider>
+                </CanvasScaleContext.Provider>
+              </CanvasSeatContext.Provider>
+            </OutlinedContext.Provider>
+          </HoldsContext.Provider>
+          <div ref={placedRef} data-placed-layer="" className="absolute inset-x-0 top-0" />
+        </div>
       </div>
       <div ref={layerRef} data-canvas-layer="" className="pointer-events-none absolute inset-0 z-[1]" />
       {covering || !phone ? null : (

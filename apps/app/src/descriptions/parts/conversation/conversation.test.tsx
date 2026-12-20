@@ -857,6 +857,20 @@ test("a stop the keys reach below the open part, as the next one that needs you,
   expect([pressed, reached.y < before.y, reached.y + 1500 + 80 <= 600]).toEqual([before, true, true])
 })
 
+test("a question board stops at the measured zoom controls when they move", () => {
+  const data = fixture()
+  const ask = { ...data.asks[0]!, from: MOSS_GARDEN }
+  const { view, scroll } = drawnOf(1000, { ...data, asks: [ask] }, 'root = Stack("stack", [Conversation("Talk", [Asks("own")])])')
+  const clip = view.container.querySelector<HTMLElement>("[data-board-column]")!.parentElement!
+  expect(clip.classList.contains("overflow-clip")).toBe(true)
+  for (const y of [546, 510]) {
+    scroll.tall = y + 42
+    scroll.boxOf = (element) => element.hasAttribute("data-zoom") ? { x: 12, y, width: 170, height: 30 } : { x: 0, y: 0, width: 0, height: 0 }
+    act(() => scroll.resize())
+    expect(clip.style.height).toBe(`${y}px`)
+  }
+})
+
 test("an Ask taller than the canvas brings keyboard picks and their fields into view without adding navigation stops", () => {
   const data = fixture()
   const ask = { ...data.asks[0]!, from: MOSS_GARDEN }
