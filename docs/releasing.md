@@ -1,6 +1,8 @@
 # Releasing Tend
 
-[CI](../.github/workflows/ci.yml) checks pull requests and pushes to main.
+[CI](../.github/workflows/ci.yml) checks pull requests except components targeting `codex/public/pre-main`.
+On a push to main, [the main workflow](../.github/workflows/main.yml) reuses a successful PR check
+only for the same tree and base commit. Otherwise it runs CI again.
 [Upgrade and release](../.github/workflows/update.yml) runs the platform upgrade
 checks as part of delivery. A maintainer can also start a manual rehearsal
 without signing or publishing. Only a new stable version tag starts delivery. The maintainer’s push is the approval.

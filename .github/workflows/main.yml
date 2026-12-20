@@ -1,0 +1,38 @@
+name: Verify landed tree
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      verified: ${{ steps.match.outputs.verified }}
+    steps:
+      - id: match
+        name: Check for a successful PR run on this tree and previous main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.before }}
+          TREE: ${{ github.event.head_commit.tree_id }}
+        run: |
+          set -o pipefail
+          if [[ -n "$TREE" && -n "$BASE" ]] &&
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=pull_request&status=success&per_page=100" |
+            jq -e 'any(.workflow_runs[];
+              .head_repository.full_name == env.GITHUB_REPOSITORY and
+              .head_commit.tree_id == env.TREE and
+              (.display_title | endswith(" into main at " + env.BASE)))' > /dev/null; then
+            echo 'verified=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  verify:
+    needs: evidence
+    if: ${{ !cancelled() && needs.evidence.outputs.verified != 'true' }}
+    uses: ./.github/workflows/ci.yml
