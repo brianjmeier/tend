@@ -421,7 +421,7 @@ export const SHAPES: readonly (readonly [
   ["DriverContext", 53, "a21a6c7855819f38"],
   ["IdlePolicy", 53, "4d2f5c2d3b6df599"],
   ["InspectResult", 53, "e8e33bb68ed2723c"],
-  ["Lease", 63, "ab2dd7ee8ff40943"],
+  ["Lease", 63, "1a486c3e460eed13"],
   ["LeasePoolOptions", 59, "2896745de0269584"],
   ["Leases", 53, "4ffb2ab81320760a"],
   ["ProbeResult", 59, "36f344fc406f4a75"],

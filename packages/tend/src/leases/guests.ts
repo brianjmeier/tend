@@ -1,5 +1,5 @@
 import type { Managed } from "leasehold/managed";
-import { dueToLeave, released } from "leasehold/managed";
+import { dueToLeave, gaveUp, released } from "leasehold/managed";
 import { sparedFor } from "leasehold/policy";
 import type { Answer } from "../../../protocol/src/index";
 import { done, refused } from "../answers";
@@ -8,15 +8,16 @@ import type { Tend } from "../tend";
 // Local MCP sessions never acquire a Tendy's other tools, mail or worktree.
 // The host chooses the owner, and the toolkit owns the complete durable record.
 export type Guest = { readonly owner: string; readonly workspace: string };
-export type GuestAction =
-  | { readonly kind: "lease"; readonly needs: string }
-  | { readonly kind: "held" | "using" | "release" }
-  | { readonly kind: "keep"; readonly kept: boolean };
+export type GuestAction = import("leasehold/tend-protocol").Operation;
 
 export type GuestPool = {
   readonly variants: readonly string[];
   call(tend: Tend, guest: Guest, action: GuestAction): Promise<Answer>;
-  tick(tend: Tend, guest: Guest, watch: boolean): Promise<void>;
+  tick(
+    tend: Tend,
+    guest: Guest,
+    watch: boolean,
+  ): Promise<"active" | "finished">;
   owners(tend: Tend): Promise<string[]>;
 };
 
@@ -47,8 +48,8 @@ export function guestPool<L extends Resource>(driver: {
       Object.keys(await driver.read(tend)).filter(isGuest),
     async call(tend, guest, action) {
       const { owner } = guest;
-      const current = (await driver.read(tend))[owner];
       if (action.kind === "held") return driver.inspect(tend, owner);
+      const current = (await driver.read(tend))[owner];
       if (action.kind === "lease") {
         if (!driver.variants.includes(action.needs))
           return refused("invalid", "Unsupported pool variant");
@@ -91,13 +92,15 @@ export function guestPool<L extends Resource>(driver: {
     },
     async tick(tend, guest, watch) {
       const one = (await driver.read(tend))[guest.owner];
-      if (!one) return;
+      if (!one || (one.state.kind === "leaving" && gaveUp(one.state)))
+        return "finished";
       if (dueToLeave(one, tend.world.clock.now()))
         await driver.remove(tend, one);
       else if (one.state.kind === "asked")
         await driver.build(tend, one, guest.workspace);
       else if (watch && one.state.kind === "ready")
         await driver.watch(tend, one);
+      return "active";
     },
   };
 }

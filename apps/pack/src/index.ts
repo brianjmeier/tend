@@ -195,12 +195,13 @@ const SDK_PARTS: readonly Part[] = [
   ].map(scripted),
   {
     folder: "node_modules/leasehold",
-    keep: /^(package\.json|THIRD_PARTY\.md|src\/(managed|policy|chrome)\.ts)$/,
+    keep: /^(package\.json|THIRD_PARTY\.md|src\/core\/(managed|policy|chrome)\.ts|src\/contracts\/tend\.ts)$/,
     needs: [
       MANIFESTED,
-      { found: /^src\/managed\.ts$/, named: "src/managed.ts" },
-      { found: /^src\/policy\.ts$/, named: "src/policy.ts" },
-      { found: /^src\/chrome\.ts$/, named: "src/chrome.ts" },
+      { found: /^src\/core\/managed\.ts$/, named: "src/core/managed.ts" },
+      { found: /^src\/core\/policy\.ts$/, named: "src/core/policy.ts" },
+      { found: /^src\/contracts\/tend\.ts$/, named: "src/contracts/tend.ts" },
+      { found: /^src\/core\/chrome\.ts$/, named: "src/core/chrome.ts" },
       { found: /^THIRD_PARTY\.md$/, named: "THIRD_PARTY.md" },
     ],
   },

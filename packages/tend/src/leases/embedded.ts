@@ -10,5 +10,14 @@ export {
   type Guest,
   type GuestAction,
   type GuestPool,
-} from "./standalone";
+} from "./guests";
 export { hostedLeasePool } from "./pool";
+
+export {
+  leaseStore,
+  withLeaseLock,
+  readSetting,
+  settingOf,
+  type Changed,
+} from "./store";
+export { orphanSweep } from "./orphans";

@@ -116,3 +116,9 @@ export const recorded = (
       swept.map(toGenericSwept),
     ),
   );
+
+// Keep the database toolkit's historical "project" field at the store boundary.
+export const readSweeps = (kept: Json | null): GenericSweeps =>
+  toGeneric(sweepsOf(kept));
+export const writeSweeps = (sweeps: GenericSweeps): Json =>
+  sweepsJson(fromGeneric(sweeps));

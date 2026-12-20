@@ -281,8 +281,8 @@ describe("the build command's plan", () => {
       "packages/tend/src/tend.test.ts",
       "packages/view/src/index.ts",
       "node_modules/bun-types/docs/api.md",
-      "node_modules/leasehold/src/daemon.ts",
-      "node_modules/leasehold/src/mcp.ts",
+      "node_modules/leasehold/src/standalone/daemon.ts",
+      "node_modules/leasehold/src/mcp/server.ts",
       "node_modules/leasehold/test/sdk.test.ts",
       "node_modules/typescript/README.md",
       "node_modules/typescript/lib/typescript.js",
@@ -327,8 +327,8 @@ describe("the build command's plan", () => {
   test.each([
     [
       "the Leasehold policy missing from the SDK",
-      "node_modules/leasehold/src/policy.ts",
-      "/checkout/node_modules/leasehold holds no src/policy.ts as a plain file, so the SDK cannot be carried whole",
+      "node_modules/leasehold/src/core/policy.ts",
+      "/checkout/node_modules/leasehold holds no src/core/policy.ts as a plain file, so the SDK cannot be carried whole",
     ],
     [
       "a type package with no package.json",

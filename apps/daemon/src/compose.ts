@@ -286,7 +286,7 @@ import {
   type Held,
 } from "../../../packages/tend/src/holding";
 import type { DaemonRuntime } from "./scope/daemon-runtime";
-import { leaseDoor } from "./serve/leasehold";
+import { leaseDoor } from "./leasehold";
 import { ownTask, type Report } from "./scope/task";
 import { finishing } from "./finishing/index";
 import {

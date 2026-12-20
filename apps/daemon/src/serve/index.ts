@@ -1,3 +1,4 @@
+import { LEASE_PATH } from "leasehold/tend-protocol";
 import {
   decodeWith,
   HEALTH_PATH,
@@ -28,7 +29,7 @@ import type { Diagnostics } from "../diagnostics/index";
 import type { ToolkitId } from "../../../../packages/tend/src/ids";
 import type { Claim } from "../state/index";
 import { isHoldPath } from "../update/index";
-import type { LeaseDoor } from "./leasehold";
+import type { LeaseDoor } from "../leasehold";
 import { dataLines } from "./data-lines";
 import { mcpMessage, type McpDoor } from "./mcp";
 import type { Pulse } from "./pulse";
@@ -456,7 +457,7 @@ export const serve = (options: ServeOptions): Serve => {
     if (method === "POST" && path.startsWith(RPC))
       return rpc(arrived, path.slice(RPC.length));
     if (method === "GET" && path === "/v1/data/stream") return stream(arrived);
-    if (method === "POST" && path === "/v1/leasehold" && options.leases) {
+    if (method === "POST" && path === LEASE_PATH && options.leases) {
       const token = credentialOf(arrived);
       if (!token || token === app) return unheld();
       const read = parsedBody(arrived);

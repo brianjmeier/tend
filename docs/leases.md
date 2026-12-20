@@ -1,6 +1,6 @@
 # Resource leases
 
-Tend embeds [Leasehold](https://github.com/brianjmeier/leasehold) in the toolkit SDK.
+Tend embeds [Leasehold](https://leasehold.brianmeier.dev) in the toolkit SDK.
 A normal Tend installation needs no extra service, Node installation, or MCP
 configuration. Browser and database leases continue to live in the Tend store.
 
@@ -18,10 +18,40 @@ and delivers questions and mail.
   migrations, login checks, seed data and checkout files stay with the driver.
   A failed login that can resume still occupies a running slot.
 
+## Where a lease lives
+
+Both paths use the toolkit's durable lease map. The daemon keeps guest tickets
+and pending calls in memory. Reconnecting after a daemon restart creates a new
+ticket and the old guest's resources go through normal removal.
+
+```text
+Tendy or attached client → toolkit permissions → toolkit commands ─┐
+Independent client → session ticket → guest adapter ───────────────┤
+                                                                  ↓
+                                                      one toolkit store
+                                                                  ↓
+                                                   browser or Supabase driver
+```
+
+| If you change                                | Start here                                                                                                                                                                                              |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Socket messages or session timing            | The shared [v1 protocol](https://github.com/brianjmeier/leasehold/blob/a64a59a7bc5a8d7fa30ac2c513fd5b7e60c3558f/src/contracts/tend.ts) and the [request handler](../apps/daemon/src/leasehold/index.ts) |
+| Which pools are accessible                   | The daemon's [pool registry](../apps/daemon/src/leasehold/pools.ts) and the tool grants for the role                                                                                                    |
+| Heartbeats, disconnects and restart recovery | [Session tasks](../apps/daemon/src/leasehold/sessions.ts) and the [guest adapter](../packages/tend/src/leases/guests.ts)                                                                                |
+| Persistence or locking                       | The common [store](../packages/tend/src/leases/store.ts) and [orphan sweep](../packages/tend/src/leases/orphans.ts)                                                                                     |
+| Generic resource lifecycle                   | The [pool factory](../packages/tend/src/leases/pool/index.ts), which composes commands, builds, idle checks, contention and board rows                                                                  |
+| Supabase lifecycle                           | The [database toolkit](../toolkits/databases/index.ts) and its [pool modules](../toolkits/databases/pool/), including startup, login admission and checkout writes                                      |
+
+Requests for one guest and pool run in order. Chrome and Supabase progress
+independently. A build takes the owner lock before claiming its slot. Cleanup
+waits for pending calls and checks durable ownership under the same lock before
+removing an orphan. Keep the existing database codecs when changing drivers so
+saved logins and the historical sweep records still load.
+
 ## Connect another MCP client
 
 With Tend running, configure the client to run `leasehold mcp --tend`. Use
-the [client configurations](https://github.com/brianjmeier/leasehold/tree/ad8a5e325efa5e05cdafa565348f5e9a7a0c45eb/adapters/tend)
+the [client configurations](https://github.com/brianjmeier/leasehold/tree/a64a59a7bc5a8d7fa30ac2c513fd5b7e60c3558f/adapters/tend)
 or point your client at `node_modules/.bin/leasehold` in this checkout.
 The bridge requires Node 22.18 or later. It exits if it cannot reach Tend.
 
@@ -41,7 +71,7 @@ CLI on the machine running Tend.
 ### Ownership and cleanup
 
 Tend owns the queue, running limits, port reservations and resource records.
-Clients communicate over [the daemon's Unix socket](../apps/daemon/src/serve/leasehold.ts).
+Clients communicate over [the daemon's Unix socket](../apps/daemon/src/leasehold/index.ts).
 No Leasehold daemon runs in this mode.
 
 - An independent client uses the private `credentials/leasehold` file to open a
