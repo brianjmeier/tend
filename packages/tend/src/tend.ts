@@ -32,6 +32,8 @@ import {
   type Shape,
   type ReportedGroup,
   type TendyId,
+  type TendyHolds,
+  type Automations,
   type TendyStart,
   type Thread,
   type ThreadId,
@@ -241,6 +243,14 @@ export const awayCallsWords = (entry: RosterEntry, here: MachineId): string =>
   `${entry.name} runs on ${placeWordsOf(entry.machine)}, not ${placeWordsOf(here)}, so its calls are not read here`;
 
 export type CodeHere = {
+  readonly active?: {
+    readonly garden: TendyId;
+    readonly role: RoleId;
+    readonly safety: "yolo" | "reviewing";
+    readonly automations: Automations;
+    readonly toolkits: TendyHolds["toolkits"];
+    readonly listeners: TendyHolds["listeners"];
+  };
   readonly copy?: string;
   readonly sdk: string;
   readonly yours: YourFolder;

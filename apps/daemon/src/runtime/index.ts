@@ -409,7 +409,7 @@ export type RuntimeOptions = {
   readonly noteFacts: (tendy: TendyId) => NoteFacts;
   readonly board: (tendy: TendyId) => BoardRead;
   readonly sources: () => readonly PublishedSource[];
-  readonly code: () => Promise<CodeHere>;
+  readonly code: (caller: Caller) => Promise<CodeHere>;
   readonly comments: Pick<
     Comments,
     "deliver" | "reply" | "resolve" | "threads"
@@ -1523,7 +1523,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         ? board(tendy)
         : { kind: "refused", why: unseenBoardWords(tendy) },
     sources: () => sources(),
-    code: () => code(),
+    code: (tend) => code(tend.caller),
     listen: (tend, source) => listen(tend.caller, source),
     unlisten: (tend, id) => unlisten(tend.caller, id),
     listeners: (tend) => asTendy(tend.caller, [], listening),

@@ -58,8 +58,9 @@
         </p>
         <p>
           To run a listener on every Builder, ask Home to add its toolkit to the
-          Builder role. Approve that separate settings change to include
-          existing and future Builders. Listeners run in gardens with
+          Builder role. Stay on the Builder’s board and open <b>Approvals</b>
+          to check Home’s proposed change. One approval covers existing and
+          future Builders. Listeners run in gardens with
           <a href="board.html#automations">Automations</a> on, the default for
           new Homes. Safety still checks the commands a listener runs.
         </p>
@@ -298,11 +299,12 @@ components: {
           checked.
         </p>
         <p>
-          For example, to test a dependency watcher, check <b>Held here</b>
-          for the first run. Add a dependency in a test worktree and confirm the
-          alert on the Builder’s board before ending the Builder.
-          <code>tendy.listeners</code> only lists listeners created with
-          <code>tendy.listen</code>.
+          For example, to test a dependency watcher, check <b>Held here</b> for
+          the first run. Add a dependency in a test worktree and confirm the
+          alert on the Builder’s board before ending the Builder. The Builder
+          can check <code>saving.where</code> for its active toolkits and the
+          last time each listener ran. <code>tendy.listeners</code> only lists
+          listeners created with <code>tendy.listen</code>.
         </p>
         <ol class="steps">
           <li>

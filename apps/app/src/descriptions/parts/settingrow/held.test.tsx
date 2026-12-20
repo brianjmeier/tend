@@ -923,3 +923,49 @@ test("importing a file on Home's held Safety rules changes only what the answer 
     },
   ]);
 });
+
+test("a Builder can edit and approve Home's proposal without opening Home or writing a local setting", async () => {
+  const client = mossDaemon();
+  const proposal = proposalsOf(JUNIPER, [
+    { kind: "setting", id: SOUND, value: true, now: "Off" },
+  ]);
+  const board = drawnOnBoard(
+    'root = Stack("stack", [Head([])])',
+    { ...fixture(), asks: [proposal] },
+    MOSS,
+    client.call,
+    boardOf(client.call, MOSS, RESTING_APPEARANCE, null),
+  );
+  const { view, seen } = board;
+  fireEvent.click(view.getByRole("button", { name: "Approvals, 1 waiting" }));
+  const dialog = view.getByRole("dialog", { name: "Approvals" });
+  expect(dialog.textContent).toContain("proposed by Juniper");
+  await flipSound(view);
+  await pressSave(view);
+  expect(seen.acts.some((one) => one.kind === "open")).toBe(false);
+  expect(answersOf(seen)).toEqual([
+    {
+      kind: "answer",
+      ask: proposal.id,
+      version: proposal.version,
+      replies: [
+        {
+          kind: "edited",
+          labels: ["Change 2 settings"],
+          words: "",
+          edits: [{ id: SOUND, value: false }],
+        },
+      ],
+    },
+  ]);
+  expect(
+    client.calls.some(
+      (c) => c.name === "settings.write" || c.name === "settings.change",
+    ),
+  ).toBe(false);
+  board.movedTo({ ...fixture(), asks: [] }, Date.now());
+  expect(view.getByRole("status").textContent).toBe("No approvals waiting.");
+  fireEvent.click(view.getByRole("button", { name: "Close" }));
+  expect(view.queryByRole("dialog")).toBeNull();
+  expect(view.queryByRole("button", { name: /Approvals/ })).toBeNull();
+});

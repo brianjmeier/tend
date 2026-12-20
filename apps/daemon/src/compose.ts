@@ -1,4 +1,4 @@
-import { SAVE_REVIEW } from "../../../packages/protocol/src/index";
+import { isApproval, SAVE_REVIEW } from "../../../packages/protocol/src/index";
 import { checkExplanation, readDraft, savingOn } from "./saving";
 import { storeOver } from "./runtime/stores";
 import {
@@ -1989,6 +1989,8 @@ const composeIn = async (
     turns: talks.events,
     roster: () => ({ entries: [...roster.roster().entries, ...farEntries()] }),
     runs: (tendy) => roster.executing(tendy),
+    awaitingApproval: (tendy) =>
+      asks.open().some((ask) => ask.from === tendy && isApproval(ask)),
     kept: (tendy) => roster.finishing(tendy),
     keep: (tendy, kept) => roster.keepFinishing(tendy, kept),
     send: (to, words, key) =>
@@ -2236,11 +2238,38 @@ const composeIn = async (
           (id) => registry().toolkit(id) ?? [],
         ),
       ),
-    code: async () => {
-      if (here.kind !== "linked") return { sdk, yours: await yoursHere() };
+    code: async (caller) => {
+      const entry =
+        caller.kind === "tendy"
+          ? getTendy(roster.roster(), caller.who.tendy)
+          : null;
+      const active =
+        entry === null
+          ? {}
+          : {
+              active: {
+                garden: caller.garden,
+                role: entry.role,
+                safety: gating.safety(caller.garden),
+                automations: automationsFor(entry.id),
+                toolkits: heldShown(
+                  registry(),
+                  held.holds(entry),
+                  [],
+                  lookingFor(entry.id),
+                ).toolkits,
+                listeners:
+                  schedule
+                    ?.ran(entry.id)
+                    .filter((one) => one.of.kind !== "written") ?? [],
+              },
+            };
+      if (here.kind !== "linked")
+        return { sdk, ...active, yours: await yoursHere() };
       const handed = await handedAt(world.files, here.own);
       return {
         sdk,
+        ...active,
         ...(handed.kind === "handed" ? { copy: handed.at } : {}),
         yours: handedYours(
           handed,

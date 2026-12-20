@@ -188,10 +188,14 @@ export const whereOf = async (
   named: (folder: string) => Promise<Named>,
 ): Promise<Answer> => {
   const { sdk, yours } = code;
+  const active: Readonly<Record<string, Json>> = code.active
+    ? { active: code.active }
+    : {};
   if (yours.from === "handed") {
     if (!code.copy || yours.kind === "unnamed")
       return refused("denied", HANDED);
     return done("linked", {
+      ...active,
       readOnly: code.copy,
       destination: yours.folder,
       state: stateOf(yours),
@@ -202,6 +206,7 @@ export const whereOf = async (
   const examples = `${sdk}/${EXAMPLES}`;
   const looked = await named(yours.folder);
   return done("here", {
+    ...active,
     folder: yours.folder,
     state: stateOf(yours),
     namesThisGarden: looked.namings,
@@ -287,7 +292,7 @@ export default defineToolkit({
       },
     },
     where: {
-      says: "Answers, for this machine, where what you save goes: the person's folder; what Settings says of it now (loaded, with any notes, the toolkits and roles it holds, and each toolkit or role of it that was refused, by name, with why, or refused whole, and why) and each plugin installed in it, with its version, where it came from and whether its files are as placed or were changed by hand; each file under its toolkits and roles that still names a Tendy you can see, one that ended under you, or a path of this garden, with the words it names, and each it could not read; the exact line that type-checks it and the exact line that runs its tests, to run as given from your own shell; and the folder of examples the app carries, with its README and the same two lines for it. Call it before you write, and again after.",
+      says: "Answers, for this machine, where what you save goes: the person's folder; what Settings says of it now (loaded, with any notes, the toolkits and roles it holds, and each toolkit or role of it that was refused, by name, with why, or refused whole, and why) and each plugin installed in it, with its version, where it came from and whether its files are as placed or were changed by hand; each file under its toolkits and roles that still names a Tendy you can see, one that ended under you, or a path of this garden, with the words it names, and each it could not read; the exact line that type-checks it and the exact line that runs its tests, to run as given from your own shell; and the folder of examples the app carries, with its README and the same two lines for it. Call it before you write, and again after. Check active for your actual role, garden, Safety mode, Automations, toolkit IDs and registered role and toolkit listeners with their latest check, action and failure. A toolkit listed as loaded may still need assignment.",
       input: {},
       onlyReads: true,
       calledBy: "anyone",

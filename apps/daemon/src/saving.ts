@@ -212,7 +212,7 @@ export const savingOn = (ports: Ports) => {
             words =
               "Saved and reloaded in the person's Tend folder: " +
               seen.edits.map((e) => e.path).join(", ") +
-              ". No role settings changed. If a role should carry this toolkit, ask Home to propose that change.";
+              ". Role settings are unchanged. Ask Home for any requested assignment. Check saving.where again after sync to verify your active toolkits and listeners. Finish any requested follow-up test.";
           }
         } catch (error) {
           return refused("invalid", thrownWords(error));

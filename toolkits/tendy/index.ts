@@ -56,7 +56,7 @@ export default defineToolkit({
       call: async (tend, input) => tend.unlisten(input.id),
     },
     listeners: {
-      says: "Lists only listeners you added with `tendy.listen`. Role and toolkit listeners can be running even when this list is empty. Each entry includes id, every, the source of when and then, and looks (the check count). Before the first check last is null. Afterward it gives the time at and the outcome, either nothing, fired (thenRan) or threw (error). The next check is due at next, which is null while Automations are off in the garden you stand in.",
+      says: "Lists only listeners you added with `tendy.listen`. For role and toolkit listeners check active.listeners in saving.where when available. They can be running even when this list is empty. Each entry includes id, every, the source of when and then, and looks (the check count). Before the first check last is null. Afterward it gives the time at and the outcome, either nothing, fired (thenRan) or threw (error). The next check is due at next, which is null while Automations are off in the garden you stand in.",
       input: {},
       onlyReads: true,
       calledBy: "anyone",

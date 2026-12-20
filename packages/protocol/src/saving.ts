@@ -1,9 +1,17 @@
+import type { Call, KeptCall } from "./ask";
 import { list, nullable, refined, struct, text, whole } from "./decode";
 import { message, type MessageOf } from "./message";
 import { CallId, TendyId } from "./ids";
 import { placeable } from "./plugins";
 
 export const SAVE_REVIEW = "saving.review";
+export const isApproval = (call: Call): call is KeptCall =>
+  (call.wants.kind === "answer" &&
+    (call.askedBy === "proposal" || call.askedBy === "safety")) ||
+  (call.wants.kind === "look" &&
+    call.askedBy === "tendy" &&
+    call.key === SAVE_REVIEW);
+
 export const saveKey = (tendy: TendyId) => `pending-${tendy}`;
 export const MAX_SAVE_BYTES = 256 * 1024;
 

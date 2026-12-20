@@ -85,7 +85,19 @@ const open = async () => {
     const where = await call("saving.where");
     expect(where).toMatchObject({
       kind: "done",
-      done: { linked: { readOnly: copy, destination: folder } },
+      done: {
+        linked: {
+          readOnly: copy,
+          destination: folder,
+          active: {
+            role: "builder",
+            safety: "yolo",
+            automations: "on",
+            toolkits: expect.any(Array),
+            listeners: expect.any(Array),
+          },
+        },
+      },
     });
     const draft = await call("saving.draft");
     if (draft.kind !== "done") throw new Error(JSON.stringify(draft));

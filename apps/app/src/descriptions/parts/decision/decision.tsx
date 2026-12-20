@@ -596,6 +596,21 @@ function SecretsAsk({
   );
 }
 
+export function ProposalDecision({
+  view,
+  live,
+}: {
+  readonly view: AskView;
+  readonly live: Live;
+}) {
+  return (
+    <Deciding
+      asked={{ view, why: view.why ?? "", signIn: null, secrets: false }}
+      live={live}
+    />
+  );
+}
+
 function Deciding({
   asked,
   live,
@@ -603,14 +618,16 @@ function Deciding({
 }: {
   readonly asked: Asked;
   readonly live: Live;
-  readonly onAnswered: (answered: Answered) => void;
+  readonly onAnswered?: (answered: Answered) => void;
 }) {
   const { view } = asked;
   const heading = useId();
   const oneCard = useOneCardTitle();
   const telling = (act: Act) =>
     Promise.resolve(live.act(act)).then(() =>
-      act.kind === "answer" ? onAnswered(goneOf(view, act.replies)) : undefined,
+      act.kind === "answer"
+        ? onAnswered?.(goneOf(view, act.replies))
+        : undefined,
     );
   const answering = useAnswering(view, telling);
   const { chosen, pressed, held, replies, sent, send, clear } = answering;
