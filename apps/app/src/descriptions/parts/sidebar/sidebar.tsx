@@ -270,7 +270,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
           </div>
         </div>
         {props.children.some(isJump) ? <div data-side-jump="" className="flex min-w-0 flex-none flex-col pr-2">{held(props.children.filter(isJump))}</div> : null}
-        <div className="-ml-0.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-2 pl-0.5">{held(props.children.filter(inTheColumn)) ?? <Nothing />}</div>
+        <div className="-my-0.5 -ml-0.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto py-0.5 pr-2 pl-0.5">{held(props.children.filter(inTheColumn)) ?? <Nothing />}</div>
         <div data-side-foot="" className={cx("mr-2 flex min-w-0 flex-col gap-1 border-t pt-2", "border-line")}>
           <PressShapeContext.Provider value={mobile ? "words" : "glyph"}>{held(props.children.filter(isBar))}</PressShapeContext.Provider>
         </div>

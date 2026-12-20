@@ -12,6 +12,15 @@ afterEach(cleanup)
 
 const at = (id: string) => TendyId.spelled(id)
 
+test("the scrolling column leaves room for a garden's two-pixel focus outline", () => {
+  const { view } = drawnLive('root = Stack("stack", [Sidebar("Gardens", [Gardens("Gardens")])])', fixture())
+  const moss = view.getByRole("treeitem", { name: "Moss" })
+  const column = moss.closest(".overflow-y-auto")!
+  const style = computedStyleOf(column, DESKTOP_LIGHT)
+  expect(style.get("padding-left")).toBe("2px")
+  expect(style.get("padding-block")).toBe("2px")
+})
+
 test("a Sidebar is a landmark under its name, its Bar sits at its foot, and Hide folds it to one press, named as it is, that opens it again", () => {
   const { view } = drawnLive('root = Stack("stack", [Sidebar("Gardens", [Text("A row"), Bar("foot", [Text("At the foot")])])])', fixture())
   const side = view.getByRole("navigation", { name: "Gardens" })

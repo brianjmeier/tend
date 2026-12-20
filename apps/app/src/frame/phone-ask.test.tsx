@@ -42,7 +42,7 @@ const mountedWith = (machines: Machines, focused: boolean, through: (call: Call)
   }
   const client = fakeClient({ live: [], reachable: true, script, stream: [] })
   const clock = manualClock(NOW)
-  const focus: WindowFocus = { focused: () => focused, onFocus: () => () => {} }
+  const focus: WindowFocus = { focused: () => focused }
   render(
     <TimersContext.Provider value={clock}>
       <PhoneAsks call={through(client.call)} machines={[...machines.keys()]} notifier={{ notify: async (note) => void notes.push(note) }} focus={focus} onRefuse={(why) => refusals.push(why)} />

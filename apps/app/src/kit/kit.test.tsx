@@ -1,7 +1,7 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
 import { manualClock } from "../../../../packages/world/src/fake"
 import { contrastOfElement } from "../../test-support/drawn-style"
@@ -10,7 +10,7 @@ import { Confirm } from "./confirm"
 import { Icon } from "./icons"
 import { Loader } from "./loader"
 import { Kbd } from "./primitives"
-import { RefusalStrip } from "./refusal"
+import { RefusalStrip, TOAST_MS } from "./refusal"
 import { Suggestion } from "./suggestion"
 import { TimersContext } from "./tip"
 
@@ -67,17 +67,37 @@ describe("the kit pieces the conversation draws with", () => {
     const clock = manualClock(0)
     const view = render(
       <TimersContext.Provider value={clock}>
-        <RefusalStrip notice={{ words: "Copied sql", tone: "info" }} press={null} onGone={() => {}} />
+        <RefusalStrip still={false} notice={{ words: "Copied sql", tone: "info" }} press={null} onGone={() => {}} />
       </TimersContext.Provider>,
     )
     expect(view.container.querySelector("[data-tone]")!.className).toContain("text-faint")
     expect(view.container.querySelector("[data-toast-words]")!.textContent).toBe("Copied sql")
     view.rerender(
       <TimersContext.Provider value={clock}>
-        <RefusalStrip notice={{ words: "The clipboard refused", tone: "error" }} press={null} onGone={() => {}} />
+        <RefusalStrip still={false} notice={{ words: "The clipboard refused", tone: "error" }} press={null} onGone={() => {}} />
       </TimersContext.Provider>,
     )
     expect(view.container.querySelector("[data-tone]")!.className).toContain("text-red")
+  })
+
+  test("reduced motion advances the toast once a second without changing its expiry", () => {
+    const clock = manualClock(0)
+    const notice = { words: "Started Mint in Home.", tone: "info" } as const
+    let gone = 0
+    const toast = (still: boolean) => (
+      <TimersContext.Provider value={clock}>
+        <RefusalStrip still={still} notice={notice} press={null} onGone={() => gone++} />
+      </TimersContext.Provider>
+    )
+    const view = render(toast(false))
+    const bar = view.getByRole("progressbar")
+    expect(bar.style.animationTimingFunction).toBe("linear")
+    act(() => clock.advance(1000))
+    view.rerender(toast(true))
+    expect(bar.style.animationTimingFunction).toBe("steps(4, end)")
+    expect(gone).toBe(0)
+    act(() => clock.advance(TOAST_MS - 1000))
+    expect(gone).toBe(1)
   })
 
   test("a toast owns Esc from the moment it is on screen", () => {
@@ -89,7 +109,7 @@ describe("the kit pieces the conversation draws with", () => {
     }
     render(
       <TimersContext.Provider value={manualClock(0)}>
-        <RefusalStrip notice={{ words: "That press is not here any more.", tone: "error" }} press={null} onGone={() => gone++} />
+        <RefusalStrip still={false} notice={{ words: "That press is not here any more.", tone: "error" }} press={null} onGone={() => gone++} />
         <span ref={pressEscape} />
       </TimersContext.Provider>,
     )

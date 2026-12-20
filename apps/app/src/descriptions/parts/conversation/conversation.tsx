@@ -13,7 +13,7 @@ import type { Size } from "../../../kit/measure"
 import { MenuPress, type MenuItem } from "../../../kit/menu"
 import { useOffered, usePhoneApp } from "../../../kit/offered"
 import { FOCUS_RING, pressClass } from "../../../kit/primitives"
-import { Tip } from "../../../kit/tip"
+import { Tip, TipGroup } from "../../../kit/tip"
 import { CardsContext, type CardsBeside } from "../../../transcript/cards"
 import { useScroll, useSizeOf, type Box, type Scroll } from "../../../transcript/scroll"
 import { isEditable, ownerOf } from "../../../shell/keys"
@@ -387,11 +387,13 @@ const Zoom = memo(
     const percent = percentOf(camera)
     return (
       <div data-zoom="" className="absolute bottom-3 left-canvas-in z-[1] flex max-w-[max(144px,calc(100%-106px))] items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-1 shadow-card">
-        {showSteps ? <ZoomPress way="out" step={zoomStepOf(camera, "out")} onView={onView} /> : null}
-        <ResetZoomPress percent={percent} onView={onView} />
-        {showSteps ? <ZoomPress way="in" step={zoomStepOf(camera, "in")} onView={onView} /> : null}
-        <FitPress compact={pane.width < ZOOM_WORDED_PX} onView={onView} />
-        {mode}
+        <TipGroup>
+          {showSteps ? <ZoomPress way="out" step={zoomStepOf(camera, "out")} onView={onView} /> : null}
+          <ResetZoomPress percent={percent} onView={onView} />
+          {showSteps ? <ZoomPress way="in" step={zoomStepOf(camera, "in")} onView={onView} /> : null}
+          <FitPress compact={pane.width < ZOOM_WORDED_PX} onView={onView} />
+          {mode}
+        </TipGroup>
       </div>
     )
   },

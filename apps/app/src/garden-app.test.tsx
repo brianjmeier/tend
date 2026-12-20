@@ -2009,7 +2009,7 @@ describe("a question from a Tendy you are not looking at", () => {
 
   const alerted = (opening: Opening, alerts: (world: Alerted) => Alerts, script: Script) => {
     const client = fakeClient({ live: [], reachable: true, script, stream: [fixture()] })
-    const world: Alerted = { notes: [], focused: true, listeners: new Set() }
+    const world: Alerted = { notes: [], focused: true }
     render(
       <GardenApp
         stashes={bubblesFolded}
@@ -2038,19 +2038,13 @@ describe("a question from a Tendy you are not looking at", () => {
     return { client, world, show }
   }
 
-  type Alerted = { readonly notes: AskNote[]; focused: boolean; readonly listeners: Set<() => void> }
+  type Alerted = { readonly notes: AskNote[]; focused: boolean }
 
   const mainAlerts = (world: Alerted): Alerts => ({
     kind: "main",
     notifier: { notify: async (note) => void world.notes.push(note) },
     pairing: { notify: async (note) => void world.notes.push(note) },
-    focus: {
-      focused: () => world.focused,
-      onFocus: (listener) => {
-        world.listeners.add(listener)
-        return () => world.listeners.delete(listener)
-      },
-    },
+    focus: { focused: () => world.focused },
   })
 
   const notices = () => [...document.querySelectorAll<HTMLElement>("[data-ask-notice]")]
@@ -2132,12 +2126,37 @@ describe("a question from a Tendy you are not looking at", () => {
     expect(document.querySelector("[data-asks]")!.textContent).toContain("Which branch on devbox?")
   })
 
-  test("an alert for the covered garden opens the question and leaves the new draft ready to resume", async () => {
-    const { show } = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), mainAlerts, NO_TRANSCRIPT)
+  test("a background question and repeated window focus leave the active garden and its tabs alone, even after dismissing the notice", async () => {
+    const { world, show } = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), mainAlerts, NO_TRANSCRIPT)
+    await body().findByRole("tabpanel", { name: "Moss" })
+    const tabs = () => body().getAllByRole("tab").map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])
+    const before = tabs()
+    world.focused = false
+    await show(askFrom(fixture(), EMBER, "ask-ember", "Which branch on devbox?"))
+    expect(world.notes).toHaveLength(1)
+    expect(tabs()).toEqual(before)
+    world.focused = true
+    fireEvent.focus(window)
+    await frame()
+    expect(tabs()).toEqual(before)
+    fireEvent.click(within(notices()[0]!).getByRole("button", { name: "Dismiss" }))
+    fireEvent.focus(window)
+    await frame()
+    expect(tabs()).toEqual(before)
+  })
+
+  test("returning to a draft keeps it visible until the user opens the question, and leaves it ready to resume", async () => {
+    const { world, show } = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), mainAlerts, NO_TRANSCRIPT)
     fireEvent.click(await body().findByRole("button", { name: "New Tendy" }))
     const field = await body().findByRole("textbox", { name: "What it is for" })
     fireEvent.input(field, { target: { value: "Review receipts" } })
+    world.focused = false
     await show(askFrom(fixture(), MOSS, "ask-moss", "Which invoice?"))
+    expect(world.notes).toHaveLength(1)
+    world.focused = true
+    fireEvent.focus(window)
+    await frame()
+    expect(body().getByRole("textbox", { name: "What it is for" })).toBe(field)
     expect(notices()).toHaveLength(1)
     await act(async () => fireEvent.click(within(notices()[0]!).getByRole("button", { name: "Open" })))
     expect(body().queryByRole("textbox", { name: "What it is for" })).toBeNull()
@@ -2146,7 +2165,7 @@ describe("a question from a Tendy you are not looking at", () => {
     expect((body().getByRole("textbox", { name: "What it is for" }) as HTMLTextAreaElement).value).toBe("Review receipts")
   })
 
-  test("with the window away it posts to the system, and coming back to several opens Home, where Needs you lists them, a far Tendy's too", async () => {
+  test("returning after several questions stays in Settings until Open takes you to Home", async () => {
     const { world, show } = alerted(HOME_OPENING, mainAlerts, NO_TRANSCRIPT)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     await act(async () => fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole("button", { name: "Settings" })))
@@ -2158,7 +2177,11 @@ describe("a question from a Tendy you are not looking at", () => {
       { title: fixture().tendies.find((one) => one.id === MOSS)!.name, body: "Waiting: Ship it?" },
     ])
     world.focused = true
-    await act(async () => world.listeners.forEach((listener) => listener()))
+    fireEvent.focus(window)
+    await frame()
+    expect(selected()).toBe("Settings")
+    expect(notices()).toHaveLength(1)
+    await act(async () => fireEvent.click(within(notices()[0]!).getByRole("button", { name: "Open" })))
     await frame()
     expect(selected()).toBe("Home")
     expect(notices()).toHaveLength(0)

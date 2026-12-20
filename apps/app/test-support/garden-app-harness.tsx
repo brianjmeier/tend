@@ -116,7 +116,7 @@ export const paletteKept = (kept: KeptRuns, now: () => number): Script => ({
 export const TURNS_AT_ONCE: Turn = (change) => Promise.resolve(change())
 export const NOWHERE_OUTSIDE: Outside = { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }
 export const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => mountedWith(scene, opening, kept, null, "other", WINDOW_REACH, NOWHERE_OUTSIDE)
-export const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, updates: UpdatesPort | null, platform: Platform, reach: GardenReach, outside: Outside) => {
+export const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, updates: UpdatesPort | null, platform: Platform, reach: GardenReach, outside: Outside, turn: Turn = TURNS_AT_ONCE) => {
   const clock = manualClock(FIXTURE_NOW)
   const client = fakeClient({ live: [], reachable: true, stream: [fixture()], ...scene, script: { ...paletteKept(kept, clock.now), ...(scene.script ?? NO_TRANSCRIPT) } })
   const ticks = manualEvery()
@@ -135,7 +135,7 @@ export const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptR
       opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={outside}
-      leaves={{ random: () => 0, still: () => false }} turn={TURNS_AT_ONCE}
+      leaves={{ random: () => 0, still: () => false }} turn={turn}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
       scroll={scroll} visibility={fakeVisibility()}
@@ -148,7 +148,7 @@ export const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptR
       platform={platform}
     />,
   )
-  return { view, client, clock, ticks, scroll, stored }
+  return { view, client, clock, ticks, scroll, stored, stashed }
 }
 export const sideTree = (): HTMLElement => within(body().getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" })
 export const canvas = (): HTMLElement => document.querySelector('[data-page-part="canvas"]') as HTMLElement
