@@ -80,7 +80,14 @@ const arrival = (kind: Arriving["kind"], headroom = 16) => {
           } as CSSProperties
         }
       >
-        <span data-sprite="" />
+        <span
+          data-sprite=""
+          ref={(node) => {
+            if (node)
+              node.getBoundingClientRect = () =>
+                new DOMRect(730, 608, 52.5, 56);
+          }}
+        />
         <TendyArrival
           palette="role-1"
           arriving={arriving}
@@ -99,14 +106,35 @@ const arrival = (kind: Arriving["kind"], headroom = 16) => {
   };
 };
 
-test("the first entrance starts on mount and lands after the vine reels in", async () => {
+test("the sprout stretches from the rider's head, then returns to the same sprite", async () => {
   const { view, played, events, finish } = arrival("rappel");
-  const vine = view.container.querySelector("[data-vine]");
+  const vine = view.container.querySelector("[data-rider] [data-vine]");
+  const leaves = vine!.querySelector("[data-sprout]");
   expect(
-    played.some((one) => one.element === vine && one.duration === 900),
-  ).toBe(true);
+    leaves!.querySelector("[data-sprite]")?.getAttribute("data-sprite"),
+  ).toBe("role-1");
+  const drop = played.find(
+    (one) => one.element === vine && one.duration === 900,
+  )!;
+  expect(drop.frames[0]!.height).toBe("0px");
+  expect(parseFloat(String(drop.frames.at(-1)!.height))).toBeGreaterThan(26);
+  const shoots = vine!.querySelector("[data-shoots]");
+  expect(shoots?.querySelectorAll("image").length).toBe(2);
+  expect(shoots?.getAttribute("preserveAspectRatio")).toBe("xMidYMax meet");
+  const rider = played.find((one) => one.element.hasAttribute("data-rider"))!;
+  expect(rider.frames.every((frame) => frame.zIndex === 0)).toBe(true);
   expect(events).toEqual([]);
   await finish();
+  const reel = played.find(
+    (one) => one.element === vine && one.duration === 280,
+  )!;
+  expect(reel.frames[0]!.height).toBe(drop.frames.at(-1)!.height);
+  expect(reel.frames.at(-1)!.height).toBe("0px");
+  const opening = played.find(
+    (one) => one.element === leaves && one.duration === reel.duration,
+  )!;
+  expect(opening.frames[0]!.opacity).toBe(0);
+  expect(opening.frames.at(-1)!.opacity).toBe(1);
   expect(events).toEqual(["down", "landed"]);
 });
 
@@ -127,6 +155,19 @@ test.each([16, 120])(
     );
     expect(top).toBeGreaterThanOrEqual(106);
     expect(top + 60 * 0.84).toBeCloseTo(100 + headroom + offset);
+    const final = String(peek.frames.at(-1)!.transform);
+    const forkTop = parseFloat(final.split(", ")[1]!);
+    const scale = parseFloat(final.split("scale(")[1]!);
+    expect(forkTop).toBeGreaterThanOrEqual(100);
+    expect(forkTop + 60 * scale * (254 / 704)).toBeCloseTo(100 + headroom);
+    const layers = played.find(
+      (motion) =>
+        motion.element === peek.element && motion.frames[0]?.visibility,
+    )!;
+    expect(layers.frames.at(-1)).toMatchObject({
+      visibility: "visible",
+      zIndex: 0,
+    });
     expect(offset > 0).toBe(headroom === 16);
     expect(bubble.frames.at(-1)!.translate).toBe("0 0");
     expect(bubble.duration).toBe(peek.duration);
