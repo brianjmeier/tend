@@ -652,6 +652,7 @@ const opening = async (
         ? opened.tendies.ready(tendy)
         : Promise.resolve(null),
     {
+      reminded: () => true,
       forking: (tendy) =>
         opened.kind === "opened" && opened.tendies.forking(tendy),
       signedOut: () => false,

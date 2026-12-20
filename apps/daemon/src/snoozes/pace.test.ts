@@ -173,6 +173,7 @@ const bench = (atOnce: AtOnce, count: number, parts: BenchParts): Bench => {
     attached(w.world, UNDER).prepare,
     async () => null,
     {
+      reminded: () => true,
       forking: () => false,
       signedOut: () => false,
       paced: (tendy) => pacer?.paced(tendy) ?? false,

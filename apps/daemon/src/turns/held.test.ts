@@ -7,6 +7,7 @@ import type { Delivery } from "./index";
 const PATH = "/held.json";
 
 const screen: Delivery = {
+  reminder: null,
   by: TEND_HAND,
   words: "What the screen showed",
   kind: "mail",
@@ -23,7 +24,7 @@ test("what the screen showed stays the screen's across a restart, and a delivery
   const files = memFiles();
   await writeHeld(files, PATH, { ...NOTHING_HELD, words: [screen] });
   const kept = await readHeld(files, PATH);
-  const { seen: _seen, ...before } = screen;
+  const { seen: _seen, reminder: _reminder, ...before } = screen;
   await files.writePrivate(
     PATH,
     new TextEncoder().encode(

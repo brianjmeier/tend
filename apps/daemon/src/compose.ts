@@ -1330,6 +1330,7 @@ const composeIn = async (
     handed.prepare,
     (tendy) => roster.ready(tendy),
     {
+      reminded: (tendy, round) => finished.reminded(tendy, round),
       forking: (tendy) => roster.forking(tendy),
       signedOut: (on) => choices.signedOut(accountOf(on)),
       paced: (tendy) => pacer?.paced(tendy) ?? false,

@@ -5,6 +5,9 @@ import {
   answer as answerCodec,
   closest,
   decodeWith,
+  filledSince,
+  whole,
+  nullable,
   hand as handCodec,
   INLINE_BYTES,
   isFyi,
@@ -50,6 +53,7 @@ import {
   type World,
 } from "../../../../packages/world/src/index";
 import type { Report } from "../scope/task";
+import { reminderRound } from "../tendies/finishing";
 import type { Woken } from "../tendies/index";
 import type { Conversations, Delivered, LetterRow } from "../turns/index";
 import { serially } from "../scope/serial";
@@ -97,6 +101,7 @@ export type Mail = {
 type Receipt = { readonly body: string; readonly answer: Answer };
 
 type Parked = {
+  readonly reminder: number | null;
   readonly by: Hand;
   readonly words: string;
   readonly letter: LetterRow;
@@ -105,11 +110,15 @@ type Parked = {
 const receiptCodec = struct<Receipt>({ body: text, answer: answerCodec });
 
 const parkedCodec = list(
-  struct<Parked>({
-    by: handCodec,
-    words: text,
-    letter: struct<LetterRow>({ words: text, about: mailAbout }),
-  }),
+  filledSince(
+    { reminder: null },
+    struct<Parked>({
+      reminder: nullable(whole),
+      by: handCodec,
+      words: text,
+      letter: struct<LetterRow>({ words: text, about: mailAbout }),
+    }),
+  ),
 );
 
 const PERSON_WORDS = new Set(["person", "the person"]);
@@ -338,13 +347,14 @@ export const mail = (options: MailOptions): Mail => {
     if (!parked.has(tendy) || conversation === null) return [];
     const waiting = (await readJson(parkedAt(tendy), parkedCodec)) ?? [];
     const tellings: { readonly sender: TendyId; readonly words: string }[] = [];
-    for (const { by, words, letter } of waiting) {
+    for (const { by, words, letter, reminder } of waiting) {
       const delivered = await conversation.deliver({
         by,
         words,
         kind: "mail",
         id: idFor(tendy, letter.about),
-        goes: "now",
+        reminder,
+        goes: reminder === null ? "now" : "after",
         files: [],
         pointed: [],
         letter,
@@ -394,6 +404,7 @@ export const mail = (options: MailOptions): Mail => {
     to: TendyId,
     body: string,
     about: MailAbout,
+    reminder: number | null,
   ): Promise<Answer> =>
     inTurn(to, async () => {
       await found;
@@ -409,7 +420,10 @@ export const mail = (options: MailOptions): Mail => {
       const conversation = woken.kind === "awake" ? conversations.of(to) : null;
       if (conversation === null) {
         const waiting = (await readJson(parkedAt(to), parkedCodec)) ?? [];
-        await writeJson(parkedAt(to), [...waiting, { by, words, letter }]);
+        await writeJson(parkedAt(to), [
+          ...waiting,
+          { by, words, letter, reminder },
+        ]);
         parked.add(to);
         return queued(
           `${to} to have a run on ${machine}${woken.kind === "asleep" ? `: ${woken.why}` : ""}`,
@@ -424,7 +438,8 @@ export const mail = (options: MailOptions): Mail => {
           words,
           kind: "mail",
           id: idFor(to, about),
-          goes: "now",
+          reminder,
+          goes: reminder === null ? "now" : "after",
           files: [],
           pointed: [],
           letter,
@@ -557,8 +572,9 @@ export const mail = (options: MailOptions): Mail => {
       tendy: senderOf,
     });
     if (isFyi(about)) return kept(by, named, entry.id, body, about);
+    const reminder = by.kind === "tend" ? reminderRound(entry.id, key) : null;
     const delivering = (): Promise<Answer> =>
-      here(by, named, entry.id, body, aboutKept(by, about));
+      here(by, named, entry.id, body, aboutKept(by, about), reminder);
     return key === null ? delivering() : keyed(by, to, body, key, delivering);
   };
 
