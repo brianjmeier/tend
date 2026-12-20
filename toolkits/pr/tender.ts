@@ -184,6 +184,7 @@ const tendedNow = (
   garden,
   tendy,
   was: was?.tendy ?? was?.was ?? null,
+  watching: true,
   left: null,
   fixers: fixersOf(was),
   branch,

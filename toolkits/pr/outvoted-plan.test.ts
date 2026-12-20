@@ -253,6 +253,28 @@ describe("the outvote rule the pr settings choose", () => {
   };
   const owl = reviewed("R3", bot("lint-owl"), "APPROVED", HEAD);
 
+  test("CodeRabbit counts alongside a human, never as a substitute for one", () => {
+    const rabbit = reviewed("R1", bot("coderabbitai[bot]"), "APPROVED", HEAD);
+    const other = reviewed("R2", bot("ci-bot"), "APPROVED", HEAD);
+    const human = approvals[1]!;
+    const decision = (...votes: readonly (typeof human)[]) =>
+      kindOf(
+        plan(
+          evidence(pending({ reviews: [asked, ...votes] }), {
+            rulings: { ...DEFAULT_RULINGS, reviewBot: "coderabbitai" },
+          }),
+        ),
+      );
+    expect([
+      decision(rabbit, human),
+      decision(...approvals),
+      decision(rabbit, other),
+      decision(human),
+      decision(rabbit),
+      decision(other, human),
+    ]).toEqual(["dismiss", "dismiss", "none", "none", "none", "none"]);
+  });
+
   test("by default one person and the review bot outvote a change request; with the bot's approval not counted they do not", () => {
     const withBot = pending({ reviews: [asked, approvals[0]!, owl] });
     expect([

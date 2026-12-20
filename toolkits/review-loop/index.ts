@@ -843,11 +843,10 @@ const endedAs = async (
 ): Promise<Answer> => {
   const asks = await landingAskClosed(tend, was, pull, pullEndedWhy(state));
   if (asks.kind !== "loop") return asks;
-  if (state === "merged") {
-    const told = await tend.mail(head, landedLetter(pull.url));
-    if (told.kind === "refused") return told;
-  }
-  return written(tend, key, { ...asks.loop, pull: { ...pull, state } });
+  const after = { ...asks.loop, pull: { ...pull, state } };
+  return state === "merged"
+    ? sendAfterChange(tend, head, key, was, after, landedLetter(pull.url))
+    : written(tend, key, after);
 };
 
 const acted = async (
@@ -888,7 +887,7 @@ const afterVerdict = (loop: Loop, review: Review, builds: boolean): Loop =>
         assigned: { ...loop.assigned, findings: review.findings },
       };
 
-const changeVerdict = async (
+const changeLoop = async (
   tend: Tend,
   key: string,
   before: Loop,
@@ -901,7 +900,9 @@ const changeVerdict = async (
       now === null ||
       now.round !== before.round ||
       now.handedIn?.head !== before.handedIn?.head ||
-      now.pull?.state !== "open" ||
+      now.pull?.state !== before.pull?.state ||
+      now.pull?.url !== before.pull?.url ||
+      now.asking !== before.asking ||
       now.verdict !== before.verdict
     )
       return raw;
@@ -910,6 +911,10 @@ const changeVerdict = async (
       ...now,
       verdict: after.verdict,
       assigned: after.assigned,
+      pull: after.pull,
+      asking: after.asking,
+      askedAt: after.askedAt,
+      adr: after.adr,
       movedAt: tend.world.clock.now(),
     } as unknown as Json;
   });
@@ -917,7 +922,7 @@ const changeVerdict = async (
   return changed ? "changed" : "moved";
 };
 
-const sendBlockers = async (
+const sendAfterChange = async (
   tend: Tend,
   head: TendyId,
   key: string,
@@ -925,12 +930,12 @@ const sendBlockers = async (
   after: Loop,
   words: string,
 ): Promise<Answer> => {
-  const claim = await changeVerdict(tend, key, loop, after);
+  const claim = await changeLoop(tend, key, loop, after);
   if (claim === "unkept") return KEPT_NOTHING;
   if (claim === "moved") return LOOKED;
   const told = await tend.mail(head, words);
   if (told.kind !== "refused") return told;
-  const release = () => changeVerdict(tend, key, after, loop);
+  const release = () => changeLoop(tend, key, after, loop);
   if ((await release()) === "unkept" && (await release()) === "unkept")
     return KEPT_NOTHING;
   return told;
@@ -989,7 +994,7 @@ const judged = async (
   const after = afterVerdict(loop, review, builds);
   if (loop.round > STEP_BACK_AFTER && review.verdict === "changes") {
     const blockers = findingLines(review.findings);
-    return sendBlockers(
+    return sendAfterChange(
       tend,
       head,
       key,

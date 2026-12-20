@@ -10,11 +10,12 @@ import {
 
 import { client } from "../github/client";
 import { sameLogin, type PrFacts } from "../github/facts";
-import { openAt } from "./blocks";
+import { blocksView, openAt } from "./blocks";
+import { namesOf } from "./landing";
 import { draftBlocks, landBlocks } from "./gates";
 import { short } from "./send";
 import { fresh, repositoryIn, type PrRef } from "./reads";
-import { readRecord, type PrRecord } from "./record";
+import { readRecord } from "./record";
 import { originOf } from "./reviewing";
 import { rulingsOf, type Rulings } from "./rulings";
 import {
@@ -197,7 +198,7 @@ type Actions = WordDetail["actions"];
 const offered = (
   ref: PrRef,
   facts: PrFacts,
-  record: PrRecord,
+  blocks: ReturnType<typeof blocksView>,
   rules: Rulings,
   now: number,
 ): Actions => {
@@ -205,7 +206,16 @@ const offered = (
   const actions: Actions[number][] = [];
   const commit = facts.head;
   const at = `${nameOf(ref)} at ${short(commit)}`;
-  const blocked = openAt(record.blocked, commit).length > 0;
+  const blocked = blocks.length > 0;
+  for (const block of blocks) {
+    if (!block.byThePerson) continue;
+    actions.push({
+      label: `Mark done · ${block.by}`,
+      confirm: `Mark “${block.by}” done on ${at}?`,
+      prompt: null,
+      call: { tool: "pr.unblock", input: { ...ref, by: block.by } },
+    });
+  }
   if (facts.draft && !blocked && draftBlocks(facts, rules, true).length === 0) {
     actions.push({
       label: "Ready for review",
@@ -345,6 +355,10 @@ export const pullDetail = async (
   const ruled = rulingsOf(tend);
   if (kept.kind !== "kept" || ruled.kind !== "rulings")
     throw new Error("Tend could not check the rules for this pull request.");
+  const blocks = blocksView(
+    openAt(kept.record.blocked, facts.head),
+    namesOf(tend),
+  );
   const waits = await waitsNow(tend, ref, facts, kept.record, ruled.rulings);
   const stand = standOf(
     tender ?? tend.caller.garden,
@@ -376,13 +390,8 @@ export const pullDetail = async (
       facts.draft,
       facts.queuePosition,
       facts.tend,
+      blocks,
     ]),
-    actions: offered(
-      ref,
-      facts,
-      kept.record,
-      ruled.rulings,
-      tend.world.clock.now(),
-    ),
+    actions: offered(ref, facts, blocks, ruled.rulings, tend.world.clock.now()),
   };
 };

@@ -9,14 +9,15 @@ import {
   callerOf,
   forTender,
   linkOf,
-  tendedByCaller,
+  known,
+  tendedOf,
   type Tended,
 } from "./tender";
 import { BOT_NUDGE } from "./landing";
 import { askOnClock, resolveOnClockFrom, settingOf } from "./nudge";
 import { lapsedOf, owes, type Debt, type Owing } from "./owes";
 import { failedOf, fresh, SETTLED, type PrRef } from "./reads";
-import { keyOf, readRecord, type PrRecord } from "./record";
+import { changeAt, keyOf, readRecord, type PrRecord } from "./record";
 import { endStale, staleReadings } from "./reading";
 import { together } from "./reviewers";
 import { BOT_ASK, rulingsOf, type Rulings } from "./rulings";
@@ -132,15 +133,27 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
         ),
       );
     else await finishWord(tend, tended, now.record.tending, facts.state);
-    outcomes.push(
-      await recordOwed(
-        tend,
-        me,
-        tended,
-        debtsOf(facts, now.record, ruled.rulings, tend.world.clock.now()),
-        facts.head,
-      ),
+    const owed = await recordOwed(
+      tend,
+      me,
+      tended,
+      debtsOf(facts, now.record, ruled.rulings, tend.world.clock.now()),
+      facts.head,
     );
+    outcomes.push(owed);
+    if (
+      facts.state !== "open" &&
+      outcomes.every((one) => one.kind === "settled")
+    ) {
+      const stopped = await changeAt(tend, keyOf(tended), (record) => ({
+        record:
+          record.tending?.tendy === me
+            ? { ...record, tending: { ...record.tending, watching: false } }
+            : record,
+        value: null,
+      }));
+      if (stopped.kind === "refused") return failedOf(stopped);
+    }
   }
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED;
 };
@@ -160,7 +173,11 @@ type Watched = {
 };
 
 const watchedNow = async (tend: Tend): Promise<Watched | null> => {
-  const tended = await tendedByCaller(tend);
+  const me = callerOf(tend);
+  if (me === null) return null;
+  const tended = (await known(tend)).flatMap(({ tending }) =>
+    tending.tendy === me && tending.watching ? [tendedOf(tending.pull)] : [],
+  );
   const stale = await staleReadings(tend);
   return tended.length === 0 && stale.length === 0 ? null : { tended, stale };
 };

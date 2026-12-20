@@ -89,6 +89,7 @@ describe("the record pr keeps per pull request", () => {
       left: { why: "you ended sorrel, which tended it", owes: null },
       fixers: { owing: "ci:abc", count: 2 },
       branch: "robin/kettle",
+      watching: false,
     };
     expect(decodeRecord(KEY, { ...EMPTY, tending })).toEqual({
       kind: "kept",
@@ -107,7 +108,13 @@ describe("the record pr keeps per pull request", () => {
       kind: "kept",
       record: {
         ...EMPTY,
-        tending: { ...holding, left: null, fixers: null, branch: null },
+        tending: {
+          ...holding,
+          watching: true,
+          left: null,
+          fixers: null,
+          branch: null,
+        },
       },
     });
   });

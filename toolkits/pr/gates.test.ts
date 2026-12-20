@@ -437,6 +437,22 @@ describe("a change request on an older head that two approvals of the head outvo
     )?.why ?? "no such gate";
   const TEND_WORDS = `@kim's change request was dismissed as @${TEND}, the login Tend works as here, so Tend cannot tell that dismissal from its own and never counts it: Tend may not clear a change request for itself. A dismissed review cannot be dismissed again, so it stands until @kim approves`;
 
+  test("a reviewer who requested changes again at the head is never offered for dismissal", () => {
+    const shown = handFacts({
+      decision: "CHANGES_REQUESTED",
+      reviews: [
+        stale,
+        reviewed("R1", ana, "APPROVED", HEAD),
+        reviewed("R3", lee, "APPROVED", HEAD),
+        reviewed("R4", kim, "CHANGES_REQUESTED", HEAD),
+      ],
+    });
+    expect(shutWith(shown, DEFAULT_RULINGS)).toEqual(["changesAnswered"]);
+    expect(why(shown, DEFAULT_RULINGS)).toBe(
+      "@kim requested changes: it stands until they approve or a person dismisses it",
+    );
+  });
+
   test("it still stands, and the gate only adds that pr's watch may dismiss it by itself", () => {
     const shown = handFacts({
       decision: "CHANGES_REQUESTED",
