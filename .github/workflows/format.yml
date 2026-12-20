@@ -36,11 +36,14 @@ jobs:
       - name: Commit formatting to the original PR branch
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REF: refs/heads/${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           git add -u -- . ':!.github/workflows'
           git diff --cached --quiet && exit 0
           git -c user.name='github-actions[bot]' \
               -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
               commit -m 'style: bun fmt'
-          git -c credential.helper='!gh auth git-credential' push origin "HEAD:refs/heads/$HEAD_REF"
+          test "$(git rev-parse HEAD^)" = "$HEAD_SHA"
+          git -c credential.helper='!gh auth git-credential' push \
+              --force-with-lease="$HEAD_REF:$HEAD_SHA" origin "HEAD:$HEAD_REF"
