@@ -1751,7 +1751,18 @@ const owned = ({
     if (event.kind === "cache-kept")
       cacheUntil = event.forMs === null ? null : clock.now() + event.forMs;
     if (event.kind === "facts" && event.facts.length > 0) {
-      owner.facts = event.facts;
+      // The model can arrive before the first tokens, ahead of the full usage report.
+      const modelOnly =
+        event.facts.length === 1 && event.facts[0]?.id === MODEL_FACT;
+      owner.facts =
+        modelOnly && owner.saidOn !== null && sameRoute(owner.saidOn, on)
+          ? [
+              ...event.facts,
+              ...owner.facts.filter(
+                (fact) => fact.id === CONTEXT_FACT || fact.id === "cost",
+              ),
+            ]
+          : event.facts;
       owner.saidOn = on;
       touched();
     }

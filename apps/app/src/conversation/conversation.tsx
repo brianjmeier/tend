@@ -484,6 +484,7 @@ const runsNowOf = (
         program: on.program,
         credential: on.credential,
         model: route.model,
+        ran: route.ran,
         effort: route.effort,
         held,
       };

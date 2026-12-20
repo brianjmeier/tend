@@ -15,7 +15,6 @@ import {
 import {
   accountNamed,
   isLongMessage,
-  PROGRAMS_OWN_CHOICE,
   SENT_AS_FILE,
   shortModel,
   standsOnWords,
@@ -24,7 +23,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { FileChip } from "../kit/file-chip";
 import { cx, Icon, type IconName } from "../kit/icons";
-import { ProgramMark } from "../kit/program-mark";
+import { autoModel, ProgramMark } from "../kit/program-mark";
 import { Tip } from "../kit/tip";
 import { PaletteRow } from "../kit/palette";
 import {
@@ -496,14 +495,11 @@ const sentence = (why: string): string =>
 
 const modelOf = (route: Omit<Route, "kind">): string =>
   route.model === null
-    ? (route.ran ?? PROGRAMS_OWN_CHOICE)
+    ? (route.ran ?? autoModel(null))
     : (route.modelShown ?? shortModel(route.model));
 
 export const routeWords = (route: Omit<Route, "kind">): string => {
-  const model =
-    route.model === null && route.ran !== null
-      ? `${route.ran} (${PROGRAMS_OWN_CHOICE})`
-      : modelOf(route);
+  const model = route.model === null ? autoModel(route.ran) : modelOf(route);
   return [
     route.program,
     ...(route.credential === null ? [] : [standsOnWords(route.credential)]),

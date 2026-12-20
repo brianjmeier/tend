@@ -19,7 +19,6 @@ import {
   isGloballyBanned,
   isModelBanned,
   OWN_SIGN_IN,
-  PROGRAMS_OWN_CHOICE,
   sameCredential,
   standsOnWords,
   type At,
@@ -40,7 +39,7 @@ import {
   type RecentModel,
 } from "../../../../packages/protocol/src/index";
 import { cx, Icon, type IconName } from "./icons";
-import { kindIn, ProgramMark, shownIn } from "./program-mark";
+import { autoModel, kindIn, ProgramMark, shownIn } from "./program-mark";
 import { SheetHandle } from "./modal-layer";
 import { Dropdown, type DropdownFrom } from "./dropdown";
 import { focusKept, useOverlayFocus } from "./use-overlay-focus";
@@ -106,6 +105,7 @@ export type RunsNow =
       readonly program: ProgramName;
       readonly credential: PickedCredential | null;
       readonly model: string | null;
+      readonly ran: string | null;
       readonly effort: string | null;
       readonly held: string | null;
     };
@@ -403,6 +403,7 @@ type LevelRow = {
 type Truth = {
   readonly path: Path;
   readonly model: string | null;
+  readonly ran: string | null;
   readonly effort: string | null;
 };
 
@@ -457,6 +458,7 @@ const truthOf = (was: Picked | null, now: RunsNow): Truth | null => {
         credential: now.credential ?? standingOn(was, now.program),
       },
       model: now.model,
+      ran: now.ran,
       effort: now.effort,
     };
   return was === null
@@ -464,6 +466,7 @@ const truthOf = (was: Picked | null, now: RunsNow): Truth | null => {
     : {
         path: { program: was.program, credential: was.credential },
         model: was.model,
+        ran: null,
         effort: was.effort,
       };
 };
@@ -545,6 +548,9 @@ const runsOnRow = (
 ): boolean =>
   truth !== null && samePath(truth.path, path) && truth.model === model;
 
+const automaticOn = (truth: Truth | null, path: Path): string =>
+  autoModel(truth !== null && runsOnRow(truth, path, null) ? truth.ran : null);
+
 export const BANNED_FOR_TENDIES = "Banned";
 
 const modelRow = (
@@ -554,7 +560,7 @@ const modelRow = (
   { truth, banned, bans }: Seen,
 ): ListRow => ({
   key: rowKey(path, offer?.id ?? null),
-  label: offer?.name ?? PROGRAMS_OWN_CHOICE,
+  label: offer?.name ?? automaticOn(truth, path),
   facts: offer === null ? [] : offerFacts(offer),
   hover: offer === null ? null : offerHover(offer),
   chosen: runsOnRow(truth, path, offer?.id ?? null),
@@ -1151,13 +1157,15 @@ const rungsOf = (
 const pressable = (item: LadderItem): boolean =>
   item.kind !== "step" || (item.mark !== "spent" && item.mark !== "elsewhere");
 
-const stepModel = (step: LadderStep): string =>
-  step.model === null ? PROGRAMS_OWN_CHOICE : (step.modelShown ?? step.model);
+const stepModel = (step: LadderStep, truth: Truth | null): string =>
+  step.model === null
+    ? automaticOn(step.state === "now" ? truth : null, step)
+    : (step.modelShown ?? step.model);
 
-const stepWords = (step: LadderStep, shown: string): string =>
+const stepWords = (step: LadderStep, shown: string, model: string): string =>
   [
     shown,
-    stepModel(step),
+    model,
     ...(step.effort === null ? [] : [step.effort]),
     standsOnWords(step.credential),
   ].join(" · ");
@@ -1165,8 +1173,9 @@ const stepWords = (step: LadderStep, shown: string): string =>
 const rungWords = (
   item: Extract<LadderItem, { readonly kind: "step" }>,
   shown: string,
+  model: string,
 ): string => {
-  const words = stepWords(item.step, shown);
+  const words = stepWords(item.step, shown, model);
   if (item.mark === "now") return `${words}. Runs now.`;
   if (item.mark === "spent")
     return `${words}. Spent${item.back === null ? "" : `; free again at ${item.back}`}.`;
@@ -1722,7 +1731,8 @@ function Picker({
       );
     }
     const shown = shownOf(item.step.program);
-    const words = rungWords(item, shown);
+    const model = stepModel(item.step, truth);
+    const words = rungWords(item, shown, model);
     const quiet = item.mark === "spent" || item.mark === "elsewhere";
     const last = !rungs.some(
       (one, at) => one.kind === "step" && at > rungs.indexOf(item),
@@ -1788,7 +1798,7 @@ function Picker({
             <span
               className={cx("min-w-0 truncate", quiet ? "" : "font-medium")}
             >
-              {stepModel(item.step)}
+              {model}
             </span>
             {item.step.effort === null ? null : (
               <span className="whitespace-nowrap text-meta text-faint">
