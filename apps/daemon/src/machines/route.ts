@@ -363,6 +363,7 @@ const WRITES_UNKEPT: readonly ProcedureName[] = [
   "words.press",
   "boards.discard",
   "boards.lock",
+  "boards.layout",
   "boards.saveFilter",
   "boards.press",
   "boards.tell",

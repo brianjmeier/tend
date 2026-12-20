@@ -247,7 +247,13 @@ describe("the region kinds a garden's regions are drawn by", () => {
       within(view.getByRole("menu", { name: /^More: / }))
         .getAllByRole("menuitem")
         .map((item) => item.querySelector("span")?.textContent),
-    ).toEqual(["Open terminal", "Rename", "Start over", "Archive"]);
+    ).toEqual([
+      "Open terminal",
+      "Rename",
+      "Board layout",
+      "Start over",
+      "Archive",
+    ]);
   });
 
   test("a line in the gardens list offers what can be done to its Tendy, and using it does not open the garden", async () => {
@@ -996,6 +1002,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
     ).toEqual([
       "Open terminal",
       "Rename",
+      "Board layout",
       "Role",
       "Grows in",
       "Snooze",

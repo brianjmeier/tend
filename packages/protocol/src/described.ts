@@ -1,5 +1,6 @@
 import { message, type MessageOf } from "./message";
 import {
+  nullable,
   expectList,
   expectString,
   shaped,
@@ -69,4 +70,33 @@ export const gardenDescription = message({
   tendy: TendyId,
   text,
   kit: whole,
+});
+
+// A null choice only inspects the layout. A choice is good for exactly the
+// saved description and installed template the person was shown.
+export const layoutRequest = message({
+  tendy: TendyId,
+  choice: nullable(text),
+});
+export type LayoutRequest = MessageOf<typeof layoutRequest>;
+
+export type BoardLayout =
+  | { readonly kind: "current"; readonly component: string }
+  | {
+      readonly kind: "saved";
+      readonly component: string;
+      readonly choice: string;
+    }
+  | {
+      readonly kind: "following";
+      readonly component: string;
+      readonly choice: string;
+    }
+  | { readonly kind: "refused"; readonly why: string };
+
+export const boardLayout = union<BoardLayout>({
+  current: { component: text },
+  saved: { component: text, choice: text },
+  following: { component: text, choice: text },
+  refused: { why: text },
 });

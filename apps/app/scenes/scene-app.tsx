@@ -16,6 +16,7 @@ import { sceneStashes } from "./stashes";
 import type { Scene } from "./timeline";
 
 const NOT_IN_A_SCENE: readonly Offer[] = [
+  "boardLayout",
   "tendTendies",
   "startTendies",
   "readArchive",

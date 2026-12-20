@@ -46,6 +46,8 @@ const standing = (changes: Partial<Standing>): Standing => ({
 
 type Row = {
   readonly id: string;
+  readonly address: string;
+  readonly reference: string;
   readonly title: string;
   readonly word: string | null;
   readonly group: string | null;
@@ -204,7 +206,15 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
   });
 
   test("a Reviewer reading is in Being read and opens it", () => {
-    const row = one(true, standing({ reading: "t-reviewer" }));
+    const row = one(
+      true,
+      standing({ reading: "t-reviewer", reviewer: "t-reviewer" }),
+    );
+    expect([row.reference, row.address, row.end]).toEqual([
+      "#11",
+      OLIVE.url,
+      "Opened by olive",
+    ]);
     expect([row.group, row.word, row.opens, row.press]).toEqual([
       GROUPS.reading,
       null,

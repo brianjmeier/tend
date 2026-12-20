@@ -59,7 +59,8 @@ const rowOf = (
 ): Json => {
   const on = isListed(record, login);
   return {
-    id: "",
+    id: login,
+    reference: null,
     title: login,
     end: openWords(
       open.filter((one) => sameLogin(one.author.login, login)).length,

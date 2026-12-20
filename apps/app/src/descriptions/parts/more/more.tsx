@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useState, type ReactNode } from "react";
 
 import { Holds } from "../../../../../../packages/kit/src/parts/holds/holds";
@@ -8,6 +9,8 @@ import { useOffered } from "../../../kit/offered";
 import type { Part } from "../../../../../../packages/kit/src/index";
 import type { Offered } from "../../../../../../packages/view/src/offered";
 import { regionIn, useLive, waitsBehind, type Live } from "../../live";
+import { OverlaysIn, IN_THE_WINDOW } from "../../place";
+import { CanvasSeatContext, useCanvasSeat } from "../../selection";
 import { COUNT_VOICE } from "../../region-kinds/count-voice";
 import { Hides } from "../overlay/covering";
 import { drawn, Nothing, type Acting, type Kept } from "../drawing";
@@ -27,16 +30,26 @@ export function MoreSheet({
   readonly onClose: () => void;
   readonly held: ReactNode;
 }) {
+  const seat = useCanvasSeat();
   const close: Acting = {
     word: "Close",
     sentence: `Close ${word} and go back to the garden.`,
     act: onClose,
   };
-  return (
+  const sheet = (
     <Hides.Provider value={OWN_HIDING}>
       <Sheeted name={word} close={close} held={held} />
     </Hides.Provider>
   );
+  // The canvas can be panned and scaled. A sheet stays in the window.
+  return seat === null
+    ? sheet
+    : createPortal(
+        <CanvasSeatContext.Provider value={null}>
+          <OverlaysIn place={IN_THE_WINDOW}>{sheet}</OverlaysIn>
+        </CanvasSeatContext.Provider>,
+        document.body,
+      );
 }
 
 function Opening({

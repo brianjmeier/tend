@@ -38,7 +38,9 @@ type Told = {
   readonly key: string | null;
 };
 
-const opened = async (): Promise<{
+const opened = async (
+  template = () => FIVE_FIELDS,
+): Promise<{
   readonly describing: Descriptions;
   readonly writer: Writer;
   readonly told: Told[];
@@ -62,7 +64,7 @@ const opened = async (): Promise<{
       told.push({ tendy, words, key });
       return done("told", tendy);
     },
-    template: () => FIVE_FIELDS,
+    template,
     asks: {
       known: () => null,
       draw: async () => ({
@@ -223,4 +225,95 @@ test("a broken inline Graph may stay when the holder gains or loses a note, and 
   expect(text).not.toContain("first =");
   expect(text).toContain("A new note");
   expect(refusedIn(text)).toHaveLength(1);
+});
+
+const before = 'root = Stack("stack", [page])\npage = Page("canvas")';
+const after =
+  'root = Stack("stack", [talk])\ntalk = Conversation("Talk", [label, page])\nlabel = Text("New layout")\npage = Page("canvas")';
+
+test("a note follows toolkit layout updates, including its helpers, without changing the saved board on read", async () => {
+  let template = before;
+  const { describing, writer } = await opened(() => template);
+  for (const name of ["first", "second"]) {
+    expect(
+      (
+        await describing.write(FERN, {
+          kind: "note",
+          name,
+          title: name,
+          statements:
+            'root = Stack("stack", [detail])\ndetail = Text("Keep this")',
+        })
+      ).kind,
+    ).toBe("done");
+  }
+  const revision = writer.doc().revision;
+  template = after;
+  const view = describing.shown([FERN])[0]!.text;
+  expect(view).toContain("New layout");
+  expect(view).toContain("[label, second, first, page]");
+  expect(view).toContain('first__detail = Text("Keep this")');
+  expect(refusedIn(view)).toEqual([]);
+  expect(await describing.layout({ tendy: FERN, choice: null })).toEqual({
+    kind: "current",
+    component: "board.garden",
+  });
+  expect(writer.doc().revision).toBe(revision);
+  expect(
+    (await describing.write(FERN, { kind: "unnote", name: "first" })).kind,
+  ).toBe("done");
+  expect(describing.shown([FERN])[0]!.text).not.toContain("first__");
+  await writer.close();
+});
+
+test("a saved layout stays until the person chooses the installed one and can be restored exactly", async () => {
+  let template = before;
+  const { describing, writer } = await opened(() => template);
+  const saved =
+    before.replace("[page]", "[memo, page]") +
+    '\nmemo = Card([Title("Memo"), Text("Keep me")])';
+  await kept(writer, FERN, saved);
+  const check = (choice: string | null) =>
+    describing.layout({ tendy: FERN, choice });
+  const offer = await check(null);
+  if (offer.kind !== "saved") throw new Error(JSON.stringify(offer));
+  template = after;
+  expect((await check(offer.choice)).kind).toBe("refused");
+  expect(describing.shown([FERN])[0]!.text).toBe(saved);
+  const fresh = await check(null);
+  if (fresh.kind !== "saved") throw new Error(JSON.stringify(fresh));
+  const result = await check(fresh.choice);
+  if (result.kind !== "following") throw new Error(JSON.stringify(result));
+  expect(describing.shown([FERN])[0]!.text).toContain("Keep me");
+  expect(describing.shown([FERN])[0]!.text).toContain("New layout");
+  expect((await check(fresh.choice)).kind).toBe("refused");
+  expect((await check(result.choice)).kind).toBe("saved");
+  expect(describing.shown([FERN])[0]!.text).toBe(saved);
+  await writer.close();
+});
+
+test("a custom description remains custom after adding a note, and a collision never replaces it", async () => {
+  let template = before;
+  const { describing, writer } = await opened(() => template);
+  await describing.write(FERN, { kind: "statements", statements: READS });
+  const offer = await describing.layout({ tendy: FERN, choice: null });
+  if (offer.kind !== "saved") throw new Error(JSON.stringify(offer));
+  await describing.write(FERN, {
+    kind: "note",
+    name: "label",
+    title: "Label",
+    statements: 'Text("Mine")',
+  });
+  expect(
+    (await describing.layout({ tendy: FERN, choice: offer.choice })).kind,
+  ).toBe("refused");
+  template = after;
+  expect((await describing.layout({ tendy: FERN, choice: null })).kind).toBe(
+    "refused",
+  );
+  const saved = describing.shown([FERN])[0]!.text;
+  expect(saved).toContain("Fine");
+  expect(saved).toContain("Mine");
+  expect(saved).not.toContain("New layout");
+  await writer.close();
 });

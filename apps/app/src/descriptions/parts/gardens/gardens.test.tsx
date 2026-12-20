@@ -353,6 +353,7 @@ test("a garden's ⋯ menu offers what the app's tree offers, and acts through th
   expect(view.getAllByRole("menuitem").map((one) => one.textContent)).toEqual([
     "Open terminal",
     "RenameR",
+    "Board layout",
     expect.stringMatching(/^Role/),
     expect.stringMatching(/^Grows in/),
     "Move down",

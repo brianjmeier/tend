@@ -3545,6 +3545,7 @@ const composeIn = async (
     procedure("boards.erase", "app", (input, as) =>
       erasing(input.tendy, input.card, handOf(as)),
     ),
+    procedure("boards.layout", "app", (input) => describing.layout(input)),
     procedure("boards.place", "app", (input) =>
       placing(input.tendy, input.place),
     ),
