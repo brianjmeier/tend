@@ -1796,7 +1796,10 @@ function Picker({
               <ProgramMark kind={item.programKind} size={12} />
             </span>
             <span
-              className={cx("min-w-0 truncate", quiet ? "" : "font-medium")}
+              className={cx(
+                "min-w-0 wrap-anywhere",
+                quiet ? "" : "font-medium",
+              )}
             >
               {model}
             </span>

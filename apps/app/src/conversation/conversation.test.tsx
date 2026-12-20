@@ -2794,6 +2794,7 @@ describe("the conversation region", () => {
       name: /claude-opus-9 .*Runs now/,
     });
     expect(active.textContent).toContain("claude-opus-9");
+    expect(active.querySelector(".truncate")).toBeNull();
     expect(
       open.getByRole("option", { name: /Switch to .*second/ }).textContent,
     ).not.toContain("claude-opus-9");
