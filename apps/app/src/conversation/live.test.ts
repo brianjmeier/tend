@@ -451,6 +451,24 @@ describe("a page following a Tendy's line", () => {
     });
   });
 
+  test("a reconnect can show a fresh reply even when the preceding preview is too large", async () => {
+    const b = bench();
+    await settle();
+    const reply = { kind: "message", item: "new", words: "A reply" } as const;
+    await b.tell(
+      standOf(
+        "e-1",
+        2,
+        [PERSON],
+        [
+          { kind: "thinking", item: "old", words: "x".repeat(PAINT_BYTES) },
+          reply,
+        ],
+      ),
+    );
+    expect(b.live.view()).toMatchObject({ interrupted: false, open: [reply] });
+  });
+
   test("a dropped line is dialled again on the old ladder, from where it left off, and says so only once the page has been away two minutes", async () => {
     const b = bench();
     await settle();

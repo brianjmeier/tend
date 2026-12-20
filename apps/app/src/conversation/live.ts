@@ -159,6 +159,13 @@ export const following = (
   const tools = (): number =>
     [...open.values()].filter((item) => item.kind === "tool").length;
 
+  const opened = (item: OpenItem): void => {
+    if (item.kind === "tool" && tools() >= PAINT_TOOLS) return interrupt();
+    // A fresh reply can stream independently of a preview that was cut off.
+    if (item.kind === "message") interrupted = false;
+    if (!interrupted) hold(item);
+  };
+
   const changed = (change: LiveChange): void => {
     if (change.kind === "row") {
       kept(held.merge([change.row], "newest"));
@@ -170,16 +177,7 @@ export const following = (
     }
     if (change.kind === "interrupted") interrupt();
     if (change.kind === "queued") queued = change.queued;
-    if (
-      change.kind === "opened" &&
-      change.open.kind === "tool" &&
-      tools() >= PAINT_TOOLS
-    )
-      interrupt();
-    // A fresh reply can stream independently of a preview that was cut off.
-    if (change.kind === "opened" && change.open.kind === "message")
-      interrupted = false;
-    if (change.kind === "opened" && !interrupted) hold(change.open);
+    if (change.kind === "opened") opened(change.open);
     const was = change.kind === "grew" ? open.get(change.item) : undefined;
     if (change.kind === "grew" && was !== undefined)
       hold(grownInto(was, change.grown));
@@ -192,7 +190,7 @@ export const following = (
     why = null;
     dropOpen();
     interrupted = false;
-    for (const item of line.open) hold(item);
+    for (const item of line.open) opened(item);
     queued = line.queued;
     lost = false;
     failures = 0;
