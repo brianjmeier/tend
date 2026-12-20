@@ -227,8 +227,6 @@ const APPROVED_LETTER = `@ana approved ${LINK} at ${AT}.`
 
 const conflicting = (): Answered => detailOf({ ...pull(1, 1), ...QUIET, mergeable: "CONFLICTING" }, { login: TEND })
 
-const conflictingAdr = (): Answered => detailOf({ ...pull(1, 1), ...QUIET, mergeable: "CONFLICTING", labels: { nodes: [{ name: "adr" }] } }, { login: TEND })
-
 const stackedBehind = (): Answered => detailOf({ ...pull(1, 1), ...QUIET, baseRefName: "robin/base" }, { login: TEND })
 
 const STACKED_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to robin/base: its base robin/base moved 2 commits ahead of it\n  Rebase it onto robin/base now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`push.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`

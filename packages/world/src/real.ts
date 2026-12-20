@@ -15,7 +15,6 @@ import {
   RUN_STOP_GRACE_MS,
   TERMINAL_STOP_GRACE_MS,
   type Timers,
-  type Clock,
   type Command,
   type Copied,
   type Env,
@@ -167,9 +166,9 @@ const faultWords = (fault: SpawnFault): string => {
   return fault.why
 }
 
-const exitOf = (code: number | null, signal: NodeJS.Signals | null): Exit => {
+const exitOf = (code: number | null, signal: NodeJS.Signals | number | null): Exit => {
   if (code !== null) return { kind: "code", code }
-  if (signal !== null) return { kind: "signal", signal: systemConstants.signals[signal] }
+  if (signal !== null) return { kind: "signal", signal: typeof signal === "number" ? signal : systemConstants.signals[signal] }
   return { kind: "not-started", why: "ended with no code or signal" }
 }
 

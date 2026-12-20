@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { Json, Store } from "tend"
+import type {  Store } from "tend"
 import { memoryStore } from "tend/testing"
 
 import { EMPTY, keyOf, readRecord } from "./record"

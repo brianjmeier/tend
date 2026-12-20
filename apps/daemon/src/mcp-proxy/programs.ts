@@ -1,4 +1,4 @@
-import { isRecord, mcpProxyHost, SettingId, type Call, type Json, type McpProxyServer, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, mcpProxyHost, SettingId, type Call, type McpProxyServer, type TendyId } from "../../../../packages/protocol/src/index"
 import { ADAPTERS, type Adapters } from "../../../../packages/programs/src/adapters"
 import { KINDS, type ProgramEntry } from "../../../../packages/programs/src/entries"
 import type { AdapterKind } from "../../../../packages/programs/src/index"

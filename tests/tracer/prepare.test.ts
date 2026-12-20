@@ -25,7 +25,7 @@ const bytesUnder = async (dir: string): Promise<ReadonlyMap<string, string>> => 
   return found
 }
 
-type Ran = { readonly code: number; readonly out: string; readonly err: string }
+type Ran = { readonly code: number | null; readonly out: string; readonly err: string }
 
 describe("the compiled tend-daemon --prepare", () => {
   let root = ""

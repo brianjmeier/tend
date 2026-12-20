@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"

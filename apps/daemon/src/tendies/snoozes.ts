@@ -1,6 +1,6 @@
 import { at, decodeWith, dict, hand, list, nullable, struct, text, TendyId, whole, words, type After, type At, type GardenSnooze, type Hand, type Json } from "../../../../packages/protocol/src/index"
 import { partKey } from "../runtime/stores"
-import type { Doc, PartKey } from "../state/index"
+import type { Doc } from "../state/index"
 
 export type SnoozePlace = { readonly parent: TendyId; readonly earlier: readonly TendyId[]; readonly above: readonly TendyId[] }
 

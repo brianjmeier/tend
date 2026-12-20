@@ -11,7 +11,7 @@ import { useScroll } from "../../../transcript/scroll"
 import { DRAGS, ROOM_DOWN, ROOM_START } from "../../../window-room"
 import { useFrame, type FrameScreen, type Side } from "../../frame-state"
 import { footOf, useLive } from "../../live"
-import { drawn, drawnFrame, Nothing } from "../drawing"
+import {  drawnFrame, Nothing } from "../drawing"
 import { useSeats } from "../../seats"
 
 const COVERING: ReadonlySet<string> = new Set(["Overlay", "Sheet", "Confirm", "Menu", "Combobox", "Toast"])

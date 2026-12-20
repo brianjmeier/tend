@@ -1,2 +1,6 @@
 [test]
 preload = ["./tooling/bun-version-guard.ts", "./apps/app/test-support/test-dom.ts"]
+
+[lint.rules]
+"no-unused-vars" = "error"
+"@typescript-eslint/no-unused-vars" = "error"

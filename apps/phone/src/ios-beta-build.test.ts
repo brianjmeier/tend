@@ -291,7 +291,7 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
 
   test("refuses a build number that is not a positive whole number, before anything runs or is removed", async () => {
     for (const build of ["", "0", "01", "-3", "1.2", "4e2", "seven", " 7"]) {
-      const { bench, ran, world } = await benched(SETUP)
+      const { bench, world } = await benched(SETUP)
       await bench.files.writeAtomic(IPA, encoded("an older ipa"))
       expect(refusedWith(await buildForTestFlight(world, { ...ASKED, build }))).toBe(`${JSON.stringify(build)} is not a build number: give a positive whole number, higher than the last one sent to App Store Connect.`)
       expect((await bench.files.kind(`${GENERATED}/project.yml`)).kind).toBe("missing")

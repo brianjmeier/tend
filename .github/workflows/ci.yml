@@ -26,7 +26,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - name: Lint workflows and every release script
         shell: bash
         run: |
@@ -39,6 +39,10 @@ jobs:
       - id: install
         run: bun install --frozen-lockfile
       - run: bun run check-types
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run check-lint
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run check-format
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun run check-deps
       - name: Verify upgrade refusals, edited toolkits and delivery dependencies
@@ -67,7 +71,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - name: Prepare the pinned Rust compiler before testing source digests
         run: |
           rustup toolchain install 1.99.1 --profile minimal
@@ -97,7 +101,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - name: A commit identity for tests, with signing off
         run: |
           git config --global user.name "Tend CI"
@@ -123,7 +127,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - name: Rust as mise.toml names it
         run: |
           rustup toolchain install 1.99.1 --profile minimal

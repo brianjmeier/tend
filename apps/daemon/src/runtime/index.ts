@@ -299,10 +299,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const readRefused = (): readonly KeptRefusal[] => readList(keptRefusals, REFUSED, `the calls Safety refused, kept at ${REFUSED}, do not read, so the list of refused calls starts empty`)
   const keepRefused = (refusals: readonly KeptRefusal[]): Promise<void> => keepList(REFUSED, refusals, "a call Safety refused was not kept in this daemon's state, so a restart does not list it")
   const judged = gate(checker, safety, lookup, turns, world, life.signal, refusing, heard, { before: readRefused(), keep: keepRefused })
-  const homeOn = (): MachineId | null => {
-    const home = root()
-    return home === null ? null : (getTendy(lookup.now(), home)?.machine ?? null)
-  }
   const recentCalls = openRecentCalls(writer, world.clock, () => new Set(lookup.now().entries.map((entry) => entry.id)), report)
 
   const answered = (answer: Answer): Settled => ({ kind: "answered", answer })

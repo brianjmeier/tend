@@ -1,4 +1,4 @@
-import { getTendy, parseBranch, standsIn, struct, tendyAbove, whole, type Answer, type Json, type Branch, type Ending, type Tend, type TendyId, type WorktreeLeaving } from "tend"
+import { getTendy, parseBranch, standsIn, tendyAbove, type Answer, type Json, type Branch, type Ending, type Tend, type TendyId, type WorktreeLeaving } from "tend"
 
 import { client } from "../github/client"
 import { actingOf, UNDRAWN_WORDS, type AdrConsent } from "./acting"

@@ -35,7 +35,7 @@ import {
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { drawnStaysWords } from "../../../../packages/tend/src/erase"
 import type { Code, Held as Holds } from "../../../../packages/tend/src/holding"
-import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
+import {  type ToolkitId } from "../../../../packages/tend/src/ids"
 import { componentCatalogue, toolkitSources } from "../../../../packages/tend/src/starts"
 import { nowAt, thrownWords, type World } from "../../../../packages/world/src/index"
 import { loadedCatalogue, type Registry } from "../registry/index"

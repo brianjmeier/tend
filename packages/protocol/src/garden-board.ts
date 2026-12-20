@@ -1,5 +1,5 @@
 import { kindsWords } from "./call-regions"
-import { bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, regionWords, expandedBoard, type Edited, givenIn, goneWords, isComponent, paramWords, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type Refused, type Region, type Template } from "./garden-template"
+import { bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, regionWords, expandedBoard, givenIn, goneWords, isComponent, paramWords, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type Refused, type Region, type Template } from "./garden-template"
 import { isRecord, expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, shaped, struct, text, union, whole, type Shaped, type Refuse } from "./decode"
 import { ComponentId, RegionId } from "./ids"
 

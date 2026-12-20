@@ -15,7 +15,6 @@ import { done, doneAll, refused } from "../../../../../packages/tend/src/answers
 import { HERE, heldRefusal } from "../../../../../packages/tend/src/repository"
 import { keptAs, olderOf, type Listener } from "../../../../../packages/tend/src/declare"
 import { defineRole, shownWorksIn, type Role } from "../../../../../packages/tend/src/role"
-import { defineToolkit } from "../../../../../packages/tend/src/toolkit"
 import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
 import { holdingBase, startersOf } from "../../../../../packages/tend/src/helpers"
 import { ListenerId } from "../../../../../packages/tend/src/ids"

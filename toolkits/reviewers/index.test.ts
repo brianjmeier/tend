@@ -10,7 +10,7 @@ import pr from "../pr/index"
 import review from "../review/index"
 import { otherReviewWords } from "../review/index"
 import { commented } from "../garden/voice"
-import reviewers, { ALREADY_POSTED, AUTO_REVIEW, briefOf, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, LOOK_MS, NOT_OPEN, REVIEWER_ROLE, UNKEPT, WATCH } from "./index"
+import  { ALREADY_POSTED, AUTO_REVIEW, briefOf, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, LOOK_MS, NOT_OPEN, REVIEWER_ROLE, UNKEPT, WATCH } from "./index"
 import { reviewsIn, REVIEWING, localSettings, plantedWith, settingsFor, asksForChanges, BOT, leadOn, leave, lettersTo, lookerOn, roundLetter, failing, headOf, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, refusal, REPOSITORY, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, ROLES, shownAt, shownWith, SIGNED_IN } from "./fixtures"
 import { uncarriedHereWords } from "./words"
 

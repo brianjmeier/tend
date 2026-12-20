@@ -1,3 +1,4 @@
+/* global STEP, tendKept */
 const ON = { board: { kind: "tendy", tendy: "t-otter" }, region: "canvas" }
 const BODY = { kind: "scripted", html: "<p>Spinning</p><script>for (;;) {}</script>", presses: [], tells: false }
 

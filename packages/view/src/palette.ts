@@ -1,4 +1,4 @@
-import { SettingId, type ArchivedLine, type ListedSetting, type RoleId, type Subject, type TendyId } from "../../protocol/src/index"
+import { SettingId, type ArchivedLine, type ListedSetting, type Subject, type TendyId } from "../../protocol/src/index"
 import { tendiesWords } from "./fill"
 import { HOME_NAME, NEW_TENDY, isListed, roleWordsIn, type Data, type RoleOn, type Tendy } from "./index"
 import { paletteQueryKey, type PaletteHistory } from "./palette-history"

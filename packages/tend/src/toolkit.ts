@@ -1,4 +1,4 @@
-import { ComponentId, declaredIn, decodeWith, isRecord, KNOWN_BY, type LiveWord, type WordDetail, knownByLines, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Hand, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
+import { ComponentId, declaredIn, decodeWith, isRecord, KNOWN_BY, type LiveWord, type WordDetail, knownByLines, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Hand, type Json, type BoundRegion, type DeclaredComponent, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { callName, type CallName, ListenerId, PublishedName, ToolkitId, ToolName } from "./ids"
 import type { GatedCall, Ruling } from "./ports"

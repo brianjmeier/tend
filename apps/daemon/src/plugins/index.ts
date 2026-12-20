@@ -1,4 +1,4 @@
-import { placeable, pluginManifestOf, pluginsLockOf, PLUGIN_MANIFEST, PLUGINS_LOCK, writtenForWords, type Answer, type FolderRefusal, type Json, type LockLine, type PluginAsking, type PluginLine, type PluginManifest, type PlacedChange, type PluginPressing, type PluginSheet, type PluginSource, type Wanted } from "../../../../packages/protocol/src/index"
+import { placeable, pluginManifestOf, pluginsLockOf, PLUGIN_MANIFEST, PLUGINS_LOCK, writtenForWords, type Answer, type FolderRefusal, type LockLine, type PluginAsking, type PluginLine, type PluginManifest, type PlacedChange, type PluginPressing, type PluginSheet, type PluginSource, type Wanted } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version"
 import { hexOf, nameOf, thrownWords, type Files, type Ids } from "../../../../packages/world/src/index"

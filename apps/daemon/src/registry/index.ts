@@ -7,7 +7,7 @@ import { derivedClash, isDerived, withDerived } from "../../../../packages/tend/
 import { baseCarryWords, basePicks, holdingBase, startersOf } from "../../../../packages/tend/src/helpers"
 import { roleHeld, toolOfCall, toolsHeld, type Held as Holds, type Holding } from "../../../../packages/tend/src/holding"
 import { boardRefusal, componentCatalogue, toolkitSources } from "../../../../packages/tend/src/starts"
-import { sourceName, toolkitOf, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
+import {  toolkitOf, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import { onlyToolkitsWords } from "../../../../packages/tend/src/tool"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { FileError, thrownWords, type Files } from "../../../../packages/world/src/index"

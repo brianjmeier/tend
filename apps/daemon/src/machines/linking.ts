@@ -1,4 +1,4 @@
-import { TEND_HAND, BuildId, closest, decodeWith, type Answer, type Hand, type Json, type MachineEntry, type MachineLink, type MachinePress, type MachineStart, type MachineVerb, type OwnHandOff } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, BuildId, closest, decodeWith, type Answer, type Json, type MachineEntry, type MachineLink, type MachinePress, type MachineStart, type MachineVerb, type OwnHandOff } from "../../../../packages/protocol/src/index"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { nowAt, type MachineId, type World } from "../../../../packages/world/src/index"

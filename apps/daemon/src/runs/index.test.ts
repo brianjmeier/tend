@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { ModelId, ProgramName, SkillName, TendyId, type ProgramTools } from "../../../../packages/protocol/src/index"
+import {  ProgramName, SkillName, TendyId, type ProgramTools } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../packages/programs/src/fake"
 import { CONVERSATION_HANDED, CredentialName, NONE, prompt, resumeToken, type LaunchPlan, type Program, type ProgramEvent, type Route, type Running } from "../../../../packages/programs/src/index"

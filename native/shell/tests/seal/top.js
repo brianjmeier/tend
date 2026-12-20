@@ -1,3 +1,4 @@
+/* global FRAMES, KEY, LAID_OUT, LAYOUT_SIZE, MEASURES_KIT, tendFraming, wordsDragged, wordsSealed */
 const WAIT_MS = 25_000
 const WATCHDOG_MS = LAID_OUT ? 220_000 : 45_000
 const SETTLE_MS = 2_500

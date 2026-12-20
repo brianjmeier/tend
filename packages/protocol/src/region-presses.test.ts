@@ -6,8 +6,6 @@ import type { Region } from "./garden-template"
 import type { ComponentId } from "./ids"
 import { pressesIn, type BoardShown } from "./region-presses"
 
-const at = (row: number) => ({ column: 1, row, columns: 12, rows: 1 })
-
 const BOTH = "ledger.both" as ComponentId
 
 const SHELF = "ledger.shelf" as ComponentId
