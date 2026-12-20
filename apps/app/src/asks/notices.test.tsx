@@ -180,6 +180,102 @@ const comeBack = async (world: World) => {
   await act(async () => void fireEvent.focus(window));
 };
 
+test("an explicit dismissal takes effect before the next question, even within the leave animation", async () => {
+  const world = worldOf();
+  const { frame } = mount(world, []);
+  const a = ask("ask-1", FIXER);
+  const b = ask("ask-2", REVIEWER);
+  await frame([a]);
+  fireEvent.click(within(only()).getByRole("button", { name: "Dismiss" }));
+  expect(notices()).toHaveLength(0);
+  act(() => clock.advance(SUGGESTION_LEAVE_MS / 2));
+  await frame([a, b]);
+  act(() => clock.advance(SUGGESTION_LEAVE_MS));
+  expect(only().textContent).toContain("Reviewer");
+  fireEvent.click(within(only()).getByRole("button", { name: "Open" }));
+  expect([world.opened, world.all]).toEqual([[REVIEWER], 0]);
+});
+
+test("a question arriving during automatic exit does not bring back the expired question", async () => {
+  const world = worldOf();
+  const { frame } = mount(world, []);
+  const a = ask("ask-1", FIXER, assumes);
+  const b = ask("ask-2", REVIEWER);
+  await frame([a]);
+  act(() => clock.advance(SUGGESTION_MS - SUGGESTION_LEAVE_MS / 2));
+  expect(within(only()).getByRole("status").dataset.phase).toBe("leaving");
+  await frame([a, b]);
+  act(() => clock.advance(SUGGESTION_LEAVE_MS));
+  expect(only().textContent).toContain("Reviewer");
+  fireEvent.click(within(only()).getByRole("button", { name: "Open" }));
+  expect([world.opened, world.all]).toEqual([[REVIEWER], 0]);
+});
+
+test("a resolved question cannot pass its focused Open action to another agent", async () => {
+  const world = worldOf();
+  const { frame } = mount(world, []);
+  const a = ask("ask-1", FIXER);
+  const b = ask("ask-2", REVIEWER);
+  await frame([a]);
+  const open = within(only()).getByRole("button", { name: "Open" });
+  act(() => open.focus());
+  await frame([a, b]);
+  await frame([b]);
+  expect(only().textContent).toContain("Reviewer");
+  const next = within(only()).getByRole("button", { name: "Open" });
+  expect(document.activeElement).not.toBe(next);
+  expect(world.opened).toEqual([]);
+});
+
+test("a second question preserves the focused Open button and its destination, leaving the second question available", async () => {
+  const world = worldOf();
+  const { frame } = mount(world, []);
+  const a = ask("ask-1", FIXER);
+  const b = ask("ask-2", REVIEWER);
+  await frame([a]);
+  const open = within(only()).getByRole("button", { name: "Open" });
+  act(() => open.focus());
+  await frame([a, b]);
+  expect(document.activeElement).toBe(open);
+  expect(only().textContent).toContain("1 more pending");
+  fireEvent.click(open);
+  expect([world.opened, world.all]).toEqual([[FIXER], 0]);
+  expect(only().textContent).toContain("Reviewer");
+});
+
+test("reconnect removes resolved notices without raising the new backlog", async () => {
+  const world = worldOf();
+  world.focused = false;
+  const { frame } = mount(world, []);
+  const a = ask("ask-1", FIXER);
+  await frame([a]);
+  await frame([a], false);
+  await frame([ask("ask-2", REVIEWER)], true);
+  expect(notices()).toHaveLength(0);
+  expect(world.notes.map((n) => n.title)).toEqual(["Fixer"]);
+});
+
+test("a timed question pauses on keyboard focus, then resumes with its remaining time", async () => {
+  const world = worldOf();
+  const { frame } = mount(world, []);
+  await frame([ask("ask-1", FIXER, assumes)]);
+  const open = within(only()).getByRole("button", { name: "Open" });
+  act(() => clock.advance(3000));
+  act(() => open.focus());
+  act(() => clock.advance(15000));
+  expect(document.activeElement).toBe(open);
+  expect(within(only()).getByRole("progressbar").dataset.timeLeft).toBe(
+    "paused",
+  );
+  act(() => open.blur());
+  act(() => clock.advance(SUGGESTION_MS - 3001));
+  expect(notices()).toHaveLength(1);
+  fireEvent.click(open);
+  expect(world.opened).toEqual([]);
+  act(() => clock.advance(1));
+  expect(notices()).toHaveLength(0);
+});
+
 test("a new question from a Tendy out of view raises one notice with who asks, the first line and that it waits, and Open goes there", async () => {
   const world = worldOf();
   const { frame } = mount(world, []);

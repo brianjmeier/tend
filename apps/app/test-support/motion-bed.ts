@@ -14,6 +14,7 @@ export const MOVES = [
   "dims-in",
   "slides-in",
   "turns-in",
+  "toggle-motion",
 ] as const;
 
 export type Move = (typeof MOVES)[number];

@@ -7,6 +7,8 @@ import { readFileSync } from "node:fs";
 import { fixture } from "../../../packages/view/src/fake";
 import { drawnLive } from "../test-support/descriptions/seen-live";
 import { Confirm } from "./kit/confirm";
+import { Fold } from "./kit/fold";
+import { Switch } from "./kit/switch";
 import { POPUP } from "./kit/menu";
 import { pressClass } from "./kit/primitives";
 import { SURFACE } from "./descriptions/parts/overlay/covering";
@@ -56,6 +58,36 @@ describe("motion has one set of curves and durations", () => {
 });
 
 describe("what moves", () => {
+  test("switch and fold transitions run for pointer use only and stop under reduced motion", () => {
+    const view = render(
+      <>
+        <Fold
+          voice="row"
+          summary="Advanced"
+          marks={{}}
+          opens={false}
+          className=""
+        >
+          Details
+        </Fold>
+        <Switch label="Notifications" on={false} onFlip={() => {}} />
+      </>,
+    );
+    const elements =
+      view.container.querySelectorAll<HTMLElement>(".toggle-motion");
+    expect(elements).toHaveLength(3);
+    const normal = bedWith("no-preference");
+    const reduced = bedWith("reduce");
+    movedByIn(normal.view, normal.root);
+    for (const element of elements) {
+      const target = normal.drawn(element.className);
+      normal.happens("pointerdown");
+      expect(lengthsOf(target)).toEqual([150]);
+      normal.happens("keydown");
+      expect(lengthsOf(target)).toEqual([0]);
+      expect(lengthsOf(reduced.drawn(element.className))).toEqual([0]);
+    }
+  });
   test("every press answers a press: the kit's and a description's", () => {
     expect(pressClass("quiet")).toContain("press-feedback");
     const { view } = drawnLive(

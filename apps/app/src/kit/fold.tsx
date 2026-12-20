@@ -12,7 +12,7 @@ const VOICE: Readonly<Record<FoldVoice, string>> = {
 };
 
 const chevron = (voice: FoldVoice) => (
-  <span className="flex flex-none transition-transform group-open/fold:rotate-90">
+  <span className="flex flex-none toggle-motion group-open/fold:rotate-90 motion-reduce:transition-none">
     <Icon name="chevron_r" size={voice === "meta" ? 12 : 14} />
   </span>
 );
