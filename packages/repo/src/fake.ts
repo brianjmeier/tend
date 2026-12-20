@@ -336,7 +336,20 @@ export const fakeRepo = (): FakeRepo => {
       found.fetched = new Map(reached.refs);
       return { kind: "fetched" };
     },
-    ensure: async (remote, signal) => {
+    ensure: async (remote, signal, commit) => {
+      if (commit !== undefined) {
+        signal?.throwIfAborted();
+        for (const [path, local] of clones)
+          if (
+            local.remote === remote &&
+            placed(local, {
+              kind: "commit",
+              commit,
+              from: { kind: "clone" },
+            }) === commit
+          )
+            return { kind: "ensured", dir: { path } };
+      }
       await stalled.get(remote)?.until;
       signal?.throwIfAborted();
       return ensure(remote);
