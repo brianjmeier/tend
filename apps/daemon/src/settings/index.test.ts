@@ -146,7 +146,7 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? `refused
 
 const chosen = (settings: Settings, at: TendyId, setting: SettingId): Json | null => settings.read(at, setting)?.chosen ?? null
 
-const listing = (settings: Settings, at: TendyId, setting: SettingId) => settings.listed(at).find((one) => one.setting.id === setting)
+const listing = (settings: Settings, at: TendyId, setting: SettingId) => settings.listed(at, null).find((one) => one.setting.id === setting)
 
 const docText = (writer: Writer): string => JSON.stringify(writer.doc().keys().map((key) => [key, writer.doc().part(key)]))
 
@@ -169,7 +169,7 @@ describe("declarations", () => {
     const taken = declarationsOf(registryOf([hours([])], [role(GARDENER, ["hours.now"], [])]), [own])
     expect(taken.kind).toBe("declared")
     const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], ...ALL_HERE })
-    expect(settings.listed(HOME).map((one): string => one.setting.id).sort()).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"])
+    expect(settings.listed(HOME, null).map((one): string => one.setting.id).sort()).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"])
     const gate = defineToolkit({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, critical: null, refuses: refusesNothing }], secrets: [], words: {}, publishes: {}, skills: [], components: {} })
     const clash = declarationsOf(registryOf([gate], [role(GARDENER, ["gate.now"], [])]), [own])
     expect(clash).toEqual({ kind: "refused", why: "Tend and the toolkit gate both declare gate.safety: one id has one declaration" })
@@ -180,7 +180,7 @@ describe("declarations", () => {
     const found = declarationsOf(registryOf([hours([])], [role(GARDENER, ["hours.now"], []), builder()]), [own])
     if (found.kind !== "declared") throw new Error(found.why)
     const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => found.declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [DEFAULTS], gardenAlone: [], ...ALL_HERE })
-    expect(settings.listed(HOME).map((one) => [one.setting.id, one.heading])).toEqual([
+    expect(settings.listed(HOME, null).map((one) => [one.setting.id, one.heading])).toEqual([
       ["gate.safety", "Tend"],
       ["hours.zone", "Working hours"],
       ["hours.limits", "Working hours"],
@@ -189,9 +189,9 @@ describe("declarations", () => {
       ["builder.safety", "The builder"],
     ])
     expect(settings.listed(HOME, "hours.zone")).toEqual([listing(settings, HOME, ZONE)!])
-    expect(settings.listed(HOME, "builder.defaults")).toEqual(settings.listed(HOME))
-    expect(settings.listed(HOME, "hours.token")).toEqual(settings.listed(HOME))
-    expect(settings.listed(HOME, "hours")).toEqual(settings.listed(HOME))
+    expect(settings.listed(HOME, "builder.defaults")).toEqual(settings.listed(HOME, null))
+    expect(settings.listed(HOME, "hours.token")).toEqual(settings.listed(HOME, null))
+    expect(settings.listed(HOME, "hours")).toEqual(settings.listed(HOME, null))
     expect(settings.listedHere().map((one) => [one.setting.id, one.heading])).toEqual([["builder.defaults", "The builder"]])
   })
 
@@ -365,7 +365,7 @@ describe("secrets", () => {
     expect(docText(writer)).not.toContain("s3cret-text")
     expect(settings.read(OUTER, TOKEN)).toBeNull()
     expect(listing(settings, HOME, TOKEN)).toMatchObject({ chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, setting: { value: null } })
-    expect(JSON.stringify(settings.listed(HOME))).not.toContain("s3cret-text")
+    expect(JSON.stringify(settings.listed(HOME, null))).not.toContain("s3cret-text")
     expect(kindOf(await settings.write(HOME_SCOPE, TOKEN, [], "s3cret-text"))).toBe("refused invalid")
     expect(docText(writer)).not.toContain("s3cret-text")
   })
@@ -679,7 +679,7 @@ describe("on a daemon that hosts no root", () => {
   test("the root's settings are listed as Home lists them, with this machine's secrets, given or not, and nothing of this machine's own; no secret's value", async () => {
     const { settings } = await rootlessBench(ROOT, fromRoot)
     await settings.keepSecret(TOKEN, "s3cret-text")
-    const listed = settings.listed(ROOT)
+    const listed = settings.listed(ROOT, null)
     expect(listed.map((one) => [one.setting.id, one.setting.value, one.from])).toEqual([
       [ZONE, "home-zone", { kind: "chosen", at: ROOT }],
       [LIMITS, { daily: 8, weekly: 40 }, { kind: "default" }],
@@ -1121,7 +1121,7 @@ describe("the board each role starts from, as the page picks it", () => {
       await write(HOME, ROLES_BOARD, [], [{ role: "builder", component: "board.home" }]),
     ]
     loaded = shipped
-    const answer = rolesStartedOf(shipped, [], settings.listed(INNER))
+    const answer = rolesStartedOf(shipped, [], settings.listed(INNER, null))
     expect(written.map(kindOf)).toEqual(["done", "done"])
     expect([kitsOf(answer).map(([kit]) => kit), answer.roles.some((one) => one.id === "greeter")]).toEqual([["board", "follow-ups", "meetings", "memory", "pr", "review-loop", "reviewers"], false])
     expect(answer.started).toEqual([
@@ -1165,7 +1165,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
 
   test("a role's own file comes first, then each pair kept down the gardens from the nearest, each once; a pair naming what is no longer loaded, a toolkit every role holds, or one the role's file already carries, says so", async () => {
     const { settings, written } = await kept()
-    const answer = rolesCarriedOf(now, [ToolkitId.spelled("hours")], settings.listed(INNER))
+    const answer = rolesCarriedOf(now, [ToolkitId.spelled("hours")], settings.listed(INNER, null))
     expect(written.map(kindOf)).toEqual(["done", "done"])
     expect(answer.carriable).toEqual([{ id: "hours" as never, name: "Working hours", from: "yours" }])
     expect(answer.carried.filter((one) => one.role === "builder" && one.toolkit === "hours").map((one) => one.from)).toEqual([{ kind: "garden", at: OUTER, also: [HOME] }])

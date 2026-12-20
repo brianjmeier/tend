@@ -237,7 +237,7 @@ const railOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice
 const allBansOf = (pickable: Pickable): readonly ModelBan[] =>
   pickable.bans && pickable.bans.length > 0 ? pickable.bans : pickable.banned.map((model) => ({ model, on: EVERYWHERE_BAN }))
 
-const offerBannedOn = (bans: readonly ModelBan[], path: Path, offer: ModelOffer | null, offers: readonly ModelOffer[], pool: LadderName | null = null): boolean =>
+const offerBannedOn = (bans: readonly ModelBan[], path: Path, offer: ModelOffer | null, offers: readonly ModelOffer[], pool: LadderName | null): boolean =>
   isModelBanned(bans, offer?.id ?? null, offers, { pool, program: path.program, credential: path.credential }) !== null
 
 type Seen = { readonly query: string; readonly recent: readonly RecentModel[]; readonly truth: Truth | null; readonly banned: readonly ModelId[]; readonly bans: readonly ModelBan[] }
@@ -254,7 +254,7 @@ const modelRow = (path: Path, offer: ModelOffer | null, offers: readonly ModelOf
   chosen: runsOnRow(truth, path, offer?.id ?? null),
   path,
   offer,
-  banned: bannedPick(banned, offers, offer?.id ?? null) !== null || offerBannedOn(bans, path, offer, offers),
+  banned: bannedPick(banned, offers, offer?.id ?? null) !== null || offerBannedOn(bans, path, offer, offers, null),
 })
 
 const accountsOf = (entry: PickEntry, seen: Seen): readonly Section[] =>
@@ -262,7 +262,7 @@ const accountsOf = (entry: PickEntry, seen: Seen): readonly Section[] =>
     const path: Path = { program: entry.name, credential }
     const account = accountOf(entry, credential)
     const offers = modelsOf(entry)
-    const visible = recentFirst(offers, entry.name, seen.recent).filter((offer) => !isGloballyBanned(seen.bans, offer.id, offer.name) && !offerBannedOn(seen.bans, path, offer, offers))
+    const visible = recentFirst(offers, entry.name, seen.recent).filter((offer) => !isGloballyBanned(seen.bans, offer.id, offer.name) && !offerBannedOn(seen.bans, path, offer, offers, null))
     return { key: pathKey(path), label: account ?? entry.shown, program: null, account, rows: [modelRow(path, null, offers, seen), ...visible.map((offer) => modelRow(path, offer, offers, seen))] }
   })
 
@@ -275,7 +275,7 @@ const foundOf = (pickable: Pickable, seen: Seen): readonly Section[] =>
         const account = accountOf(entry, credential)
         const offers = modelsOf(entry)
         const rows = recentFirst(offers, entry.name, seen.recent)
-          .filter((offer) => !isGloballyBanned(seen.bans, offer.id, offer.name) && !offerBannedOn(seen.bans, path, offer, offers) && modelMatches(offer, entry.name, seen.query))
+          .filter((offer) => !isGloballyBanned(seen.bans, offer.id, offer.name) && !offerBannedOn(seen.bans, path, offer, offers, null) && modelMatches(offer, entry.name, seen.query))
           .map((offer) => modelRow(path, offer, offers, seen))
         return rows.length === 0 ? [] : [{ key: pathKey(path), label: account === null ? entry.shown : `${entry.shown} · ${account}`, program: entry, account, rows }]
       }),

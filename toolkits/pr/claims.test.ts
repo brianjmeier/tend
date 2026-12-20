@@ -92,6 +92,6 @@ describe("claims", () => {
     const g = planted("t0ken")
     await claimFor(g.wear("fixer"), 30)
     g.world.http.respond("PATCH", `${REST}/pulls/1`, ok({ html_url: "https://github.com/o/r/pull/1" }))
-    expect((await call(g.wear("reviewer"), "pr.edit", { ...ONE, title: "Sing" })).kind).toBe("done")
+    expect((await call(g.wear("reviewer"), "pr.edit", { ...ONE, change: { kind: "title", title: "Sing" } })).kind).toBe("done")
   })
 })

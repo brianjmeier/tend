@@ -15,7 +15,7 @@ const progressBody = (snapshot: Snapshot): string | null => {
   const head = `\`${commit.slice(0, 7)}\``
   if (held) return commented(`I read ${head} and am waiting for a person before posting.`)
   if (!Array.isArray(lines) || !lines.length || lines.some(line => typeof line !== "string" || /[\r\n\u2028\u2029]/.test(line))) return null
-  return progressOf(0, done, [`Head ${head} · ${done} of ${of} steps`, ...lines], null)
+  return progressOf(0, done, [`Head ${head} · ${done} of ${of} steps`, ...lines], { kind: "working" })
 }
 
 const request = async (tend: Tend, ref: Ref, id: number | null, change: Change): Promise<string | null> => {

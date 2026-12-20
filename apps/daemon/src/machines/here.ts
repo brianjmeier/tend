@@ -23,9 +23,9 @@ export type Told =
       readonly ships: Ships
       readonly shell: (alias: string) => Pipe
       readonly lanes: (far: FarFile) => (alias: string) => Pipe
-      readonly local?: LocalHostArchive
-      readonly cache?: string
-      readonly fetchArchive?: FetchArchive
+      readonly local: LocalHostArchive | null
+      readonly cache: string | null
+      readonly fetchArchive: FetchArchive | null
     }
   | { readonly kind: "not-told" }
 

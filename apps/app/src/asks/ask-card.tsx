@@ -178,10 +178,10 @@ export function AskCard({ ask, onAct, opens, rows }: { readonly ask: AskView; re
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{who.garden}</span>
           <span className={cx(FACT, "flex-none")}>{ask.at}</span>
         </div>
-        <p className="m-0 mt-1 text-ui font-semibold text-ink [overflow-wrap:anywhere]"><LiveText text={ask.title} keyPrefix="title" tendies={NO_TENDY_REFS} /></p>
+        <p className="m-0 mt-1 text-ui font-semibold text-ink [overflow-wrap:anywhere]"><LiveText garden={null} text={ask.title} keyPrefix="title" tendies={NO_TENDY_REFS} /></p>
         {ask.why === null ? null : (
           <p data-ask-why="" className="m-0 mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">
-            <LiveText text={ask.why} keyPrefix="why" tendies={NO_TENDY_REFS} />
+            <LiveText garden={null} text={ask.why} keyPrefix="why" tendies={NO_TENDY_REFS} />
           </p>
         )}
         <div className="mt-1">

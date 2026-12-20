@@ -188,7 +188,7 @@ export const browserDriver: ResourceDriver<BrowserSpec, BrowserConnect, BrowserB
 
   bringUp: async (ctx, lease, block) => {
     const binary = await resolveBinary(ctx)
-    if (binary === null) return { kind: "failed", why: `no Chrome or Chromium binary was found; set ${BROWSER_CLI}` }
+    if (binary === null) return { kind: "failed", why: `no Chrome or Chromium binary was found; set ${BROWSER_CLI}`, resume: false }
     const port = BASE_PORT + block
     const profileDir = `${lease.workdir}/profile`
     const leaseId = lease.tendy
@@ -223,10 +223,10 @@ export const browserDriver: ResourceDriver<BrowserSpec, BrowserConnect, BrowserB
         wsEndpoint: launched.wsEndpoint,
         profileDir,
       }
-      return { kind: "ready", connect, built }
+      return { kind: "ready", connect, built, envFile: null }
     }
     if (launched.kind === "exited") return { kind: "port-busy", why: launched.why }
-    return { kind: "failed", why: launched.why }
+    return { kind: "failed", why: launched.why, resume: false }
   },
 
   verify: async (ctx, _lease, connect) => {

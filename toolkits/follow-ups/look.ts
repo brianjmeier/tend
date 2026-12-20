@@ -196,7 +196,7 @@ const replied: Step = async (tend, at, now) => {
   const { held } = at
   const pending = placedOf(now).filter((one) => one.ticket.filed !== null && !one.ticket.replied)
   if (pending.length === 0) return SETTLED
-  const latest = await fresh(client(tend), held)
+  const latest = await fresh(client(tend), held, "all")
   if (latest.kind !== "found") return sourceWaits(tend, held.link, pending[0]!.source.source, unreadable(latest.why), failedWith(latest.why))
   if (latest.facts.tend === null) return sourceWaits(tend, held.link, pending[0]!.source.source, LOGIN_UNKNOWN, SETTLED)
   const named = namedIn(ownBodies(latest.facts), MARKER)
@@ -330,7 +330,7 @@ const stepped = async (tend: Tend, held: Pull, facts: PrFacts, run: Run): Promis
 type Reads = Map<string, Read>
 
 const read = async (tend: Tend, held: Pull, reads: Reads): Promise<Read> => {
-  const found = await fresh(client(tend), held)
+  const found = await fresh(client(tend), held, "all")
   const got: Read = found.kind === "found" ? { kind: "read", facts: found.facts } : { kind: "failed", outcome: failedWith(found.why) }
   reads.set(held.link, got)
   if (found.kind !== "found") await changed(tend, held.link, (now) => (now === null || now.waits === unreadable(found.why) ? "same" : { ...now, waits: unreadable(found.why) }))

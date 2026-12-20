@@ -93,6 +93,7 @@ const PHONE_LINKS: Links = { take: async () => null, shown: () => () => {}, surf
 
 const garden = (client: Client, reach: GardenReach) => (
   <GardenApp
+    practice={null}
     stashes={() => NOWHERE}
     stored={fakeStored()}
     starts={memoryNotes().notes}

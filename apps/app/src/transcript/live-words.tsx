@@ -111,7 +111,7 @@ export const piecesOf = (text: string, heard: Heard): readonly Piece[] => {
   return pieces
 }
 
-type Card = { readonly draw: (card: string) => ReactNode; readonly access?: WordAccess }
+type Card = { readonly draw: (card: string) => ReactNode; readonly access: WordAccess | null }
 
 type Source = Card & { readonly words: LiveWords | null }
 
@@ -133,7 +133,7 @@ export function LiveWordsIn({ find, draw, access, children }: Card & { readonly 
 
 const DOT: Readonly<Record<RowTone, string>> = { plain: "bg-faint", ok: "bg-green", warn: "bg-amber", waits: "bg-waits" }
 
-function WordChip({ found, source, linked = false }: { readonly found: FoundWord; readonly source: Source; readonly linked?: boolean }) {
+function WordChip({ found, source, linked }: { readonly found: FoundWord; readonly source: Source; readonly linked: boolean }) {
   const status = found.chip.words
   const known = status !== ""
   return (
@@ -181,7 +181,7 @@ const useHeard = (words: LiveWords, text: string): Heard => {
 function LinkChip({ source, words, href }: { readonly source: Source; readonly words: LiveWords; readonly href: string }) {
   const heard = useHeard(words, href)
   const found = heard.get(href) ?? [...heard.values()].find(item => href.startsWith(item.said + "/"))
-  return found === undefined ? null : <WordChip key={found.said} found={found} source={source} linked />
+  return found === undefined ? null : <WordChip key={found.said} found={found} source={source} linked={true} />
 }
 
 const previewOf = (href: string): string | null => {
@@ -211,7 +211,7 @@ function HeardText({ source, words, text, keyPrefix, tendies }: Line & { readonl
   const heard = useHeard(words, text)
   const pieces = useMemo(() => piecesOf(text, heard), [text, heard])
   return pieces.map((piece, at) =>
-    piece.kind === "text" ? <Fragment key={`${keyPrefix}-l${at}`}>{withTendyChips(piece.text, `${keyPrefix}-l${at}`, tendies)}</Fragment> : <WordChip key={`${keyPrefix}-l${at}-${piece.found.said}`} found={piece.found} source={source} />,
+    piece.kind === "text" ? <Fragment key={`${keyPrefix}-l${at}`}>{withTendyChips(piece.text, `${keyPrefix}-l${at}`, tendies)}</Fragment> : <WordChip key={`${keyPrefix}-l${at}-${piece.found.said}`} found={piece.found} source={source} linked={false} />,
   )
 }
 
@@ -220,14 +220,14 @@ function GardenText({ ask, garden, draw, ...line }: Line & { readonly ask: WordA
   const find = useMemo<FindWords>(() => texts => ask({ kind: "findWords", garden, texts }), [ask, garden])
   return (
     <LiveWordsIn find={find} access={access} draw={draw}>
-      <LiveText {...line} />
+      <LiveText garden={null} {...line} />
     </LiveWordsIn>
   )
 }
 
-export function LiveText({ garden, ...line }: Line & { readonly garden?: TendyId }) {
+export function LiveText({ garden, ...line }: Line & { readonly garden: TendyId | null }) {
   const source = useContext(LiveWordsContext)
-  if (garden !== undefined && source?.access && source.access.garden !== garden) {
+  if (garden !== null && source?.access && source.access.garden !== garden) {
     return <GardenText garden={garden} ask={source.access.ask} draw={source.draw} {...line} />
   }
   if (!source?.words) return withTendyChips(line.text, line.keyPrefix, line.tendies)

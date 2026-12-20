@@ -1091,7 +1091,7 @@ describe("a garden's repository chosen on the machine it stands on, when that is
   const planted = () => {
     const g = garden({ toolkits: [], roles: [role("lead", []), role("keeper", [])] })
     g.clone(BRAMBLE)
-    g.link("other", { kind: "answers", held: [ORCHARD] })
+    g.link("other", { kind: "answers", held: [ORCHARD], lacks: [] })
     g.link("resting", { kind: "silent", reach: { kind: "trying" } })
     return g
   }

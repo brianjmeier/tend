@@ -201,6 +201,7 @@ export type Kept = { readonly kind: "kept"; readonly record: PrRecord } | Refuse
 
 const unreadable = (key: string, why: string): Refused => ({
   kind: "refused",
+  missingPull: false,
   refusing: "invalid",
   why: `what pr keeps under ${key} does not read as this version's record (${why}), so it is left as it is: a newer pr wrote it, or it was changed by hand`,
 })
@@ -291,8 +292,8 @@ export const changeAt = async <T>(tend: Pick<Tend, "store">, key: string, move: 
     outcome.changed = { kind: "changed", record: moved.record, value: moved.value }
     return storedRecord(moved.record)
   })
-  if (written.kind === "closed") return { kind: "refused", refusing: "unreachable", why: `the call ended before pr could keep ${key}; nothing was kept` }
-  return outcome.changed ?? { kind: "refused", refusing: "unreachable", why: `the store did not change ${key}` }
+  if (written.kind === "closed") return { kind: "refused", missingPull: false, refusing: "unreachable", why: `the call ended before pr could keep ${key}; nothing was kept` }
+  return outcome.changed ?? { kind: "refused", missingPull: false, refusing: "unreachable", why: `the store did not change ${key}` }
 }
 
 export const change = <T>(tend: Pick<Tend, "store">, ref: PrRef, move: (kept: PrRecord) => { readonly record: PrRecord; readonly value: T }): Promise<Changed<T>> => changeAt(tend, keyOf(ref), move)

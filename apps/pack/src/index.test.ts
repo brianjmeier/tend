@@ -227,7 +227,7 @@ describe("what the build command writes", () => {
       const bytes = await bench.files.read(`${at}/${system}.tar.gz`)
       return { system, path: `${system}.tar.gz`, bytes: bytes.length, sha256: sha256(bytes) }
     }))
-    const manifest = { build: BuildId.spelled(NAME), files: files.map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha256(bytes) })), archives }
+    const manifest = { build: BuildId.spelled(NAME), files: files.map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha256(bytes) })), archives, from: null }
     expect(answer).toEqual({ kind: "packed", at, manifest, failed: [] })
     expect(JSON.parse(new TextDecoder().decode(await bench.files.read(`${at}/manifest.json`)))).toEqual(manifest)
     expect(await bench.files.read(`${at}/code/toolkits/shelf.ts`)).toEqual(encoded("export default 2\n"))

@@ -1,6 +1,6 @@
 import { extname, join, normalize } from "node:path"
 
-import { decodeWith, succeeded, text, type Json, type Tend } from "tend"
+import { decodeWith, flag, isRecord, succeeded, text, union, type Json, type Tend } from "tend"
 
 import { client, type Client, type Fault } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
@@ -20,12 +20,15 @@ import { rulingsOf } from "./rulings"
 import { forTender } from "./tender"
 import { answeredRefusal, blank, denied, BODY_LIMIT, clipped, commentsPath, invalid, named, pullPath, sentOnce, short, stops, TITLE_LIMIT, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
 
-export const edit = async (tend: Tend, ref: PrRef, change: { readonly title: string | null; readonly body: string | null }): Promise<Wrote> => {
-  if (change.title === null && change.body === null) return invalid("pr.edit needs a title, a body or both; it was given neither")
-  if (change.title !== null && blank(change.title)) return invalid("a pull request's title cannot be empty")
+export type Change = { readonly kind: "title"; readonly title: string } | { readonly kind: "body"; readonly body: string } | { readonly kind: "both"; readonly title: string; readonly body: string }
+
+export const changeCodec = union<Change>({ title: { title: text }, body: { body: text }, both: { title: text, body: text } })
+
+export const edit = async (tend: Tend, ref: PrRef, change: Change): Promise<Wrote> => {
+  if (change.kind !== "body" && blank(change.title)) return invalid("a pull request's title cannot be empty")
   const fields = {
-    ...(change.title === null ? {} : { title: clipped(change.title, TITLE_LIMIT) }),
-    ...(change.body === null ? {} : { body: clipped(change.body, BODY_LIMIT) }),
+    ...(change.kind === "body" ? {} : { title: clipped(change.title, TITLE_LIMIT) }),
+    ...(change.kind === "title" ? {} : { body: clipped(change.body, BODY_LIMIT) }),
   }
   const sent = await sentOnce(tend, client(tend), (github) => github.rest("PATCH", pullPath(ref), fields))
   if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the edit")
@@ -62,49 +65,68 @@ const ownsThread = (facts: PrFacts, thread: string): boolean => facts.threads.so
 
 export const NO_COMMIT = 'a reply with outcome "fixed" names in commit the hash of the commit that fixed it; nothing was sent for it'
 
-export const NO_THREAD = 'outcomes "fixed", "left as it is" and "asked" answer a review thread: name it in thread, from pr.view, or give outcome "comment" for a comment of your own; nothing was sent for it'
+type OnThread = { readonly thread: string; readonly body: string; readonly resolve: boolean }
 
-export const ON_A_THREAD = 'outcome "comment" is a comment of your own on the pull request, on no thread: answer a thread with "fixed", "left as it is" or "asked"; nothing was sent for it'
+type ReplyKind = { readonly kind: "fixed"; readonly commit: string } & OnThread | { readonly kind: "left as it is" } & OnThread | { readonly kind: "asked" } & OnThread | { readonly kind: "comment"; readonly body: string }
 
-export const REPLY_OUTCOMES = ["fixed", "left as it is", "asked", "comment"] as const
+export type ReplyItem = ReplyKind extends infer One ? (One extends { readonly kind: infer Outcome } ? Omit<One, "kind"> & { readonly outcome: Outcome } : never) : never
 
-export type ReplyOutcome = (typeof REPLY_OUTCOMES)[number]
+const ON_THREAD = { thread: text, body: text, resolve: flag }
 
-export type ReplyItem = { readonly outcome: ReplyOutcome; readonly thread: string | null; readonly commit: string | null; readonly body: string; readonly resolve: boolean }
+const replyKind = union<ReplyKind>({ fixed: { ...ON_THREAD, commit: text }, "left as it is": ON_THREAD, asked: ON_THREAD, comment: { body: text } })
+
+const variant = (outcome: string, fields: Readonly<Record<string, Json>>): Json => ({ type: "object", properties: { outcome: { const: outcome }, ...fields }, required: ["outcome", ...Object.keys(fields)], additionalProperties: false })
+
+const STRING = { type: "string" }
+
+const THREAD_FIELDS = { thread: { type: "string", description: "The review thread it answers, by its id from pr.view." }, body: STRING, resolve: { type: "boolean", description: "Whether to resolve the thread once the reply is sent." } }
+
+export const REPLY_SCHEMA: Json = {
+  oneOf: [
+    variant("fixed", { ...THREAD_FIELDS, commit: { type: "string", description: "The hash of the commit that fixed it." } }),
+    variant("left as it is", THREAD_FIELDS),
+    variant("asked", THREAD_FIELDS),
+    variant("comment", { body: STRING }),
+  ],
+}
+
+export type ReadReply = { readonly kind: "decoded"; readonly value: ReplyItem } | { readonly kind: "refused"; readonly why: string }
+
+export const decodeReply = (value: Json): ReadReply => {
+  if (!isRecord(value)) return { kind: "refused", why: "a reply is an object with its outcome" }
+  const { outcome, ...rest } = value
+  const read = decodeWith(replyKind, { kind: outcome, ...rest })
+  if (read.kind === "refused") return { kind: "refused", why: `outcome is fixed (thread, commit, body, resolve), left as it is or asked (thread, body, resolve), or comment (body): ${read.why.replace("value.kind", "outcome")}` }
+  const { kind, ...fields } = read.value
+  return { kind: "decoded", value: { outcome: kind, ...fields } as ReplyItem }
+}
 
 const COMMIT = /^[0-9a-f]{7,40}$/i
 
-const replyOf = (item: ReplyItem, login: string | null): Reply | string => {
-  if (item.outcome === "fixed") return item.commit !== null && COMMIT.test(item.commit.trim()) ? { kind: "fixed", commit: item.commit.trim() } : NO_COMMIT
+const replyOf = (item: Exclude<ReplyItem, { readonly outcome: "comment" }>, login: string | null): Reply | string => {
+  if (item.outcome === "fixed") return COMMIT.test(item.commit.trim()) ? { kind: "fixed", commit: item.commit.trim() } : NO_COMMIT
   if (item.outcome === "asked") return { kind: "asked", login }
   return { kind: "left as it is" }
 }
 
-const framingRefusal = (item: ReplyItem): string | null => {
-  if (item.outcome === "comment" && item.thread !== null) return ON_A_THREAD
-  if (item.outcome !== "comment" && item.thread === null) return NO_THREAD
-  return null
-}
+const toOf = (item: ReplyItem): string => (item.outcome === "comment" ? "comment" : item.thread)
 
 type ItemAnswer = { readonly kind: "item"; readonly item: { readonly [field: string]: Json } } | { readonly kind: "stop"; readonly refused: Refused }
 
 const replyOne = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts, item: ReplyItem): Promise<ItemAnswer> => {
-  const to = item.thread ?? "comment"
+  const to = toOf(item)
   const failed = (why: string): ItemAnswer => ({ kind: "item", item: { to, ok: false, why } })
   if (blank(item.outcome === "fixed" ? item.body : ownWords(item.body))) return failed("the reply's body is empty; nothing was sent for it")
-  const unframed = framingRefusal(item)
-  if (unframed !== null) return failed(unframed)
-  if (item.thread !== null && !ownsThread(facts, item.thread)) return failed(foreignThread(ref, item.thread))
-  if (item.thread === null && item.resolve) return failed("only a reply to a thread resolves one; nothing was sent for it")
-  const thread = item.thread
-  const reply = thread === null ? null : replyOf(item, facts.tend)
+  if (item.outcome !== "comment" && !ownsThread(facts, item.thread)) return failed(foreignThread(ref, item.thread))
+  const thread = item.outcome === "comment" ? null : item.thread
+  const reply = item.outcome === "comment" ? null : replyOf(item, facts.tend)
   if (typeof reply === "string") return failed(reply)
   const body = clipped(reply === null ? commented(item.body) : replied(reply, drawSeed(tend.world), item.body), BODY_LIMIT)
   const sent = await sentOnce(tend, github, (within) => (thread === null ? within.rest("POST", commentsPath(ref), { body }) : within.graphql(ADD_REPLY, { thread, body })))
   if (sent.kind === "fault" && stops(sent.fault)) return { kind: "stop", refused: wroteRefusal(sent.fault, ref, "the reply") }
   if (sent.kind === "fault") return failed(wroteRefusal(sent.fault, ref, "the reply").why)
   const url = thread === null ? urlOf(sent.value) : threadReplyUrl(sent.value)
-  if (thread === null || !item.resolve) return { kind: "item", item: { to, ok: true, posted: url } }
+  if (item.outcome === "comment" || !item.resolve) return { kind: "item", item: { to, ok: true, posted: url } }
   const resolved = await sentOnce(tend, github, (within) => within.graphql(RESOLVE, { thread }))
   if (resolved.kind === "fault") return { kind: "item", item: { to, ok: true, posted: url, resolved: false, why: wroteRefusal(resolved.fault, ref, "resolving the thread").why } }
   return { kind: "item", item: { to, ok: true, posted: url, resolved: true } }
@@ -119,12 +141,12 @@ export const reply = async (tend: Tend, ref: PrRef, replies: readonly ReplyItem[
   const clock = tend.world.clock
   const until = clock.now() + REPLIES_WITHIN_MS
   const github = client(tend)
-  const found = await fresh(github, ref)
+  const found = await fresh(github, ref, "all")
   if (found.kind !== "found") return found
   const results: { readonly [field: string]: Json }[] = []
   let stopped = false
   for (const item of replies) {
-    const to = item.thread ?? "comment"
+    const to = toOf(item)
     if (stopped || clock.now() >= until) {
       results.push({ to, ok: false, why: stopped ? "not sent because GitHub refused an earlier reply" : UNSENT })
     } else {
@@ -143,7 +165,7 @@ export const reply = async (tend: Tend, ref: PrRef, replies: readonly ReplyItem[
 export const resolve = async (tend: Tend, ref: PrRef, threads: readonly string[]): Promise<Wrote> => {
   if (threads.length === 0) return invalid("pr.resolve needs at least one thread")
   const github = client(tend)
-  const found = await fresh(github, ref)
+  const found = await fresh(github, ref, "all")
   if (found.kind !== "found") return found
   const results: { readonly [field: string]: Json }[] = []
   for (const thread of threads) {
@@ -183,7 +205,7 @@ export const dismiss = async (tend: Tend, ref: PrRef, review: string, head: stri
   const automatic = byWatch(tend)
   if (!automatic && actingOf(tend).kind !== "person") return denied(ONLY_THE_PERSON_DISMISSES)
   const github = client(tend)
-  const found = await fresh(github, ref)
+  const found = await fresh(github, ref, "all")
   if (found.kind !== "found") return found
   const facts = found.facts
   const stopped = automatic ? await watchClaim(tend, ref, facts, review, head) : dismissRefusal(ref, facts, review, head)
@@ -223,7 +245,7 @@ export const requestReview = async (tend: Tend, ref: PrRef, asked: readonly stri
   const foreign = foreignTeam(ref, reviewers)
   if (foreign !== null) return foreign
   const github = client(tend)
-  const found = await fresh(github, ref)
+  const found = await fresh(github, ref, "all")
   if (found.kind !== "found") return found
   const author = found.facts.author.login
   const asking = reviewers.filter((one) => !sameReviewer(one, author))
@@ -270,16 +292,21 @@ const altOf = (caption: string | null): string | null => {
   return single.length > 0 ? single : null
 }
 
-const howAttached = (ref: PrRef, files: readonly string[], to: "comment" | "body", body: string | null): string => {
-  if (to === "comment") return `Attached ${files.join(", ")} in a comment on ${named(ref)}; a video plays inline.`
-  if (body === null) return `Appended ${files.join(", ")} inline to ${named(ref)}'s description.`
+type Attachment = { readonly kind: "append" } | { readonly kind: "replace"; readonly body: string } | { readonly kind: "comment"; readonly body: string }
+
+export const attachmentCodec = union<Attachment>({ append: {}, replace: { body: text }, comment: { body: text } })
+
+const howAttached = (ref: PrRef, files: readonly string[], to: Attachment): string => {
+  if (to.kind === "comment") return `Attached ${files.join(", ")} in a comment on ${named(ref)}; a video plays inline.`
+  if (to.kind === "append") return `Appended ${files.join(", ")} inline to ${named(ref)}'s description.`
   return `Wrote ${named(ref)}'s description with ${files.join(", ")} attached inline.`
 }
 
-export const attach = async (tend: Tend, ref: PrRef, files: readonly string[], to: "comment" | "body", caption: string | null, body: string | null): Promise<Wrote> => {
+export const attach = async (tend: Tend, ref: PrRef, files: readonly string[], to: Attachment, caption: string | null): Promise<Wrote> => {
   if (files.length === 0) return invalid("pr.attach needs at least one file")
   if (files.length > MOST_FILES) return invalid(`pr.attach uploads at most ${MOST_FILES} files at once, not ${files.length}. Nothing was uploaded.`)
-  if (to === "body" && body !== null && blank(body)) return invalid("pr.attach was given a blank body for the description, which would erase it. Leave body out to add the files to the end of the description, or give its new text. Nothing was uploaded.")
+  if (to.kind === "comment" && blank(to.body)) return invalid("Give the words to post with the attachments.")
+  if (to.kind === "replace" && blank(to.body)) return invalid("pr.attach was given a blank body for the description, which would erase it. Choose append to add the files to the end of the description, or give its new text. Nothing was uploaded.")
   const outside = files.filter((file) => OUTSIDE.test(file))
   if (outside.length > 0) return invalid(`pr.attach takes paths inside your checkout, relative to it; ${outside.join(", ")} is not one`)
   const unknown = files.filter((file) => kindOf(file) === null)
@@ -290,7 +317,7 @@ export const attach = async (tend: Tend, ref: PrRef, files: readonly string[], t
   if (unprintable.length > 0) return invalid("pr.attach takes file names without line breaks or NUL; rename the file and attach it again. Nothing was uploaded.")
   const hashed = files.filter((file) => file.includes("#"))
   if (hashed.length > 0) return invalid(`pr.attach takes file names without "#", which gh reads as the start of an image's alt text; rename ${hashed.join(", ")} and attach it again. Nothing was uploaded.`)
-  const found = await fresh(client(tend), ref)
+  const found = await fresh(client(tend), ref, "all")
   if (found.kind !== "found") return found
   const root = await canonical(tend, checkout)
   const real = await Promise.all(files.map((file) => canonical(tend, join(checkout, normalize(file)))))
@@ -299,18 +326,18 @@ export const attach = async (tend: Tend, ref: PrRef, files: readonly string[], t
   if (escaped.length > 0) return invalid(`pr.attach reads files only inside your workspace; ${escaped.join(", ")} leads outside it, through a link. Copy the file into your workspace and attach the copy.`)
   const alt = files.length === 1 ? altOf(caption) : null
   const attaching = files.flatMap((file, at) => ["--attach", kindOf(file) === "image" && alt !== null ? `${real[at]!}#${alt}` : real[at]!])
-  const words = to === "comment" ? commented(body !== null && !blank(body) ? body : altOf(caption) ?? files.join(", ")) : body
-  const command = to === "comment" ? "comment" : "edit"
-  const bodyFile = words === null ? [] : ["--body-file", "-"]
+  const words = to.kind === "comment" ? commented(to.body) : to.kind === "replace" ? to.body : ""
+  const command = to.kind === "comment" ? "comment" : "edit"
+  const bodyFile = to.kind === "append" ? [] : ["--body-file", "-"]
   const output = await tend.world.processes.run(
-    { program: "gh", args: ["pr", command, String(ref.number), "--repo", `${ref.owner}/${ref.repo}`, ...bodyFile, ...attaching], cwd: root, env: handedToChildren(tend.world.env), stdin: new TextEncoder().encode(words === null ? "" : clipped(words, BODY_LIMIT)) },
+    { program: "gh", args: ["pr", command, String(ref.number), "--repo", `${ref.owner}/${ref.repo}`, ...bodyFile, ...attaching], cwd: root, env: handedToChildren(tend.world.env), stdin: new TextEncoder().encode(clipped(words, BODY_LIMIT)) },
     tend.signal,
   )
   const decoder = new TextDecoder()
   const stdout = decoder.decode(output.stdout).trim()
   if (!succeeded(output)) {
     const said = decoder.decode(output.stderr).trim() || stdout || (output.exit.kind === "not-started" ? output.exit.why : `it exited ${JSON.stringify(output.exit)}`)
-    return { kind: "refused", refusing: "unreachable", why: `gh pr ${command} --attach could not upload ${files.join(", ")} to ${named(ref)}, so nothing was attached: ${said}` }
+    return { kind: "refused", missingPull: false, refusing: "unreachable", why: `gh pr ${command} --attach could not upload ${files.join(", ")} to ${named(ref)}, so nothing was attached: ${said}` }
   }
-  return wrote({ files: [...files], to, url: stdout, how: howAttached(ref, files, to, body) })
+  return wrote({ files: [...files], to: to.kind === "comment" ? "comment" : "body", url: stdout, how: howAttached(ref, files, to) })
 }

@@ -138,11 +138,11 @@ const childrenWrong = (part: Part, props: Readonly<Record<string, unknown>>): re
     .map((placed) => (placed === null ? "holds only parts, so the value put in it is left out" : `holds only ${[part.holds].flat().join(", ")}, so the ${placed.part} put in it is left out`))
 }
 
-export type Found = { readonly problem: Problem; readonly spoils: boolean; readonly props?: Readonly<Record<string, unknown>> }
+export type Found = { readonly problem: Problem; readonly spoils: boolean; readonly props: Readonly<Record<string, unknown>> | null }
 
-const leaves = (problem: Problem): Found => ({ problem, spoils: false })
+const leaves = (problem: Problem): Found => ({ problem, spoils: false, props: null })
 
-const spoils = (problem: Problem): Found => ({ problem, spoils: true })
+const spoils = (problem: Problem): Found => ({ problem, spoils: true, props: null })
 
 const foundIn = (part: Part, props: Readonly<Record<string, unknown>>, at: (message: string) => Problem, out: Found[]): void => {
   const words = wordsWrong(part, props)

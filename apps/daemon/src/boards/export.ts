@@ -3,14 +3,14 @@ import { selectBlocks } from "../../../../packages/renderer/src/boards/content"
 import { MissingPageElement, render } from "../../../../packages/renderer/src/boards/render"
 import { snapshot, type PageIn } from "../../../../packages/renderer/src/boards/snapshot"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import type { BoardFormat } from "../../../../packages/tend/src/tend"
+import type { BoardFormat, BoardScope } from "../../../../packages/tend/src/tend"
 import type { Data } from "../../../../packages/view/src/index"
 import { thrownWords, type World } from "../../../../packages/world/src/index"
 
-export const exportBoard = async (world: World, under: string, data: Data, pageIn: PageIn, by: TendyId, format: BoardFormat, elements: readonly string[] | null, signal: AbortSignal): Promise<Answer> => {
+export const exportBoard = async (world: World, under: string, data: Data, pageIn: PageIn, by: TendyId, format: BoardFormat, scope: BoardScope, signal: AbortSignal): Promise<Answer> => {
   const folder = `${under}/${by}/${world.ids.mint()}`
   try {
-    const selected = selectBlocks(snapshot(data, by, pageIn, world.clock.now()), elements)
+    const selected = selectBlocks(snapshot(data, by, pageIn, world.clock.now()), scope)
     if (selected.kind === "refused") return refused("invalid", selected.why)
     const title = data.tendies.find((one) => one.id === by)!.name
     const exported = await render(world, title, selected.blocks, format, signal)

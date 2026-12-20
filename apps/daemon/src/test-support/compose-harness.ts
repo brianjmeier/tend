@@ -1723,7 +1723,7 @@ export default defineRole({
   offeredFirst: false,
 })
 `
-export const QUESTION = { question: "Ship the shelf tonight?", options: [{ label: "Yes", consequence: "it ships tonight", lean: true }, { label: "No", consequence: "it waits for morning", lean: false }] }
+export const QUESTION = { question: "Ship the shelf tonight?", options: [{ label: "Yes", consequence: "it ships tonight", lean: true, whole: null }, { label: "No", consequence: "it waits for morning", lean: false, whole: null }] }
 export type Asking = Daemon & { restart(): Promise<Asking> }
 export const askingOn = async (code: string, under: string): Promise<Asking> => {
   const world = { ...helperStandIn(realWorld()), clock: manualClock(FAKE_START) }
@@ -2516,8 +2516,8 @@ export const picking = async (): Promise<Asking> => {
   })
   return askingOn(code, await scratch())
 }
-export const FIVE = { question: "Start these five project gardens, with these words?", options: [{ label: "Yes, start all five", consequence: "the five gardens start", lean: true }, { label: "Change first", consequence: "nothing starts yet", lean: false }] }
-export const WHEN = { question: "Start them tonight?", options: [{ label: "Tonight", consequence: "they start at once", lean: true }, { label: "Tomorrow", consequence: "they wait for morning", lean: false }] }
+export const FIVE = { question: "Start these five project gardens, with these words?", options: [{ label: "Yes, start all five", consequence: "the five gardens start", lean: true, whole: null }, { label: "Change first", consequence: "nothing starts yet", lean: false, whole: null }] }
+export const WHEN = { question: "Start them tonight?", options: [{ label: "Tonight", consequence: "they start at once", lean: true, whole: null }, { label: "Tomorrow", consequence: "they wait for morning", lean: false, whole: null }] }
 export const raiseOf = async (daemon: Daemon, token: string, questions: readonly Json[]): Promise<string> => {
   const body = (await rpc(daemon, "tools.call", token, { call: "messages.ask", input: { ...(shelfAsk() as Record<string, Json>), questions: [...questions] } })).body
   const answer = decoded(answerCodec, body)

@@ -464,7 +464,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const bannedFor = (garden: TendyId): readonly ModelId[] => bannedIn(valueOf(settings.read(garden, MODELS_BANNED)))
   const bansFor = (garden: TendyId) => bansIn(valueOf(settings.read(garden, MODELS_BANNED)))
-  const choices = models({ world, writer, ladders: laddersFor, pools: poolsFor, banned: bannedFor, bans: bansFor, gardensAround: (garden) => [garden, ...showing.grownAbove(garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, offered: (garden, program) => keptCatalogs.kept(garden, program)?.listed?.models ?? [], words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
+  const choices = models({ world, writer, ladders: laddersFor, pools: poolsFor, bans: bansFor, gardensAround: (garden) => [garden, ...showing.grownAbove(garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, offered: (garden, program) => keptCatalogs.kept(garden, program)?.listed?.models ?? [], words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
   const reviewerProgram = (garden: TendyId): string | null => {
     const starts = choices.startsOn(standing(garden), SAFETY_REVIEWER)
     return starts.kind === "runs" ? starts.program : null
@@ -866,7 +866,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     assign: async (from, to, words, about) => {
       const assigning = about === null ? null : { toolkit: about.toolkit, key: about.key, generation: about.generation, words }
       if (assigning !== null && finished.again(to, assigning)) return done("held", { to, key: assigning.key, generation: assigning.generation })
-      if (assigning !== null && about?.quiet === true) {
+      if (assigning !== null && about !== null && about.quiet) {
         if (getTendy(roster.roster(), to) === null) return refused("invalid", `no Tendy ${to} is on the roster`)
         finished.assigned(to, from, assigning)
         return done("assigned", { to, key: assigning.key, generation: assigning.generation })
@@ -898,7 +898,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     describe: describing.write,
-    exportBoard: (by, format, elements, signal) => exportBoard(world, exportsFolder, joinedData(), drawing.pageIn, by, format, elements, signal),
+    exportBoard: (by, format, scope, signal) => exportBoard(world, exportsFolder, joinedData(), drawing.pageIn, by, format, scope, signal),
     erase: erasing,
     place: placing,
     described: describing.read,
@@ -1228,7 +1228,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ]
 
   const yoursNow = () => loaded.code.state().folders.flatMap((line) => (line.folder.kind === "yours" ? line.toolkits : []))
-  const listedSettings = (tendy: TendyId) => (getTendy(showing.roster(), tendy) === null ? [] : settings.listed(tendy))
+  const listedSettings = (tendy: TendyId) => (getTendy(showing.roster(), tendy) === null ? [] : settings.listed(tendy, null))
   const endedAt = (tendy: TendyId): Refusal | null => {
     const at = showing.host(tendy)
     return at.kind === "ended" ? endedRefusal(at.name, at.machine) : null
@@ -1313,7 +1313,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       }),
       procedure("settings.list", "app", async () => {
         const root = roster.root()
-        return root === null ? [] : settings.listed(root)
+        return root === null ? [] : settings.listed(root, null)
       }),
       procedure("settings.listHere", "app", async () => settings.listedHere()),
       procedure("settings.writeHere", "app", (input) => writeHere(input.id, input.path, input.value)),
@@ -1405,7 +1405,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("plugins.look", "app", (input, _as, signal) => plugins.look(input, signal)),
       procedure("plugins.press", "app", (input, _as, signal) => plugins.press(input, signal)),
       reading("folders.list", "app", async (input) => {
-        const known = () => knownFoldersOf({ machine, worktrees: composition.worktrees, entries: roster.roster().entries, here: settings.listedHere(), listed: settings.listed })
+        const known = () => knownFoldersOf({ machine, worktrees: composition.worktrees, entries: roster.roster().entries, here: settings.listedHere(), listed: (garden) => settings.listed(garden, null) })
         const read = await foldersUnder({ files: world.files, home: world.env.var("HOME"), known }, input.at)
         return read.kind === "listed" ? answered(read.listing) : { kind: "refused", error: "invalid", why: read.why }
       }),

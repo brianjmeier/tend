@@ -336,6 +336,7 @@ describe("the words held, across the app", () => {
   const mountedWith = (client: FakeClient, reach: GardenReach) =>
     render(
       <GardenApp
+        practice={null}
         stashes={() => NOWHERE}
         stored={fakeStored()}
         starts={memoryNotes().notes}

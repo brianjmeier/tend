@@ -1,6 +1,6 @@
 import { KIT_DESCRIBER } from "../../../packages/kit/src/describer"
 import { questionsOf, shippedBoard, withQuestions, type Call, type TendyId, type WorkState } from "../../../packages/protocol/src/index"
-import { noted } from "./note"
+import { noted, TAKES_NOTHING } from "./note"
 import { LEAD_DESCRIPTION } from "../../../packages/view/src/fake"
 import type { Data } from "../../../packages/view/src/index"
 import { CLOSED } from "../src/descriptions/drawn"
@@ -23,7 +23,7 @@ export const drawnOn = (look: Data, texts: ReadonlyMap<TendyId, string>): Data =
 
 const NOTE = "Rate limits"
 
-const NOTED = noted(LEAD_DESCRIPTION, { kind: "note", name: "release", title: NOTE, statements: RELEASE_GRAPH })
+const NOTED = noted(LEAD_DESCRIPTION, { kind: "note", name: "release", title: NOTE, statements: RELEASE_GRAPH }, TAKES_NOTHING)
 
 const ONE_QUESTION: Call = { ...MERGE, wants: withQuestions(MERGE.wants, questionsOf(MERGE).slice(0, 1)) }
 

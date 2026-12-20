@@ -29,6 +29,7 @@ const SHIPS: Ships = {
     { system: "linux-x64", path: "linux-x64.tar.gz", bytes: LINUX.length, sha256: sha256(LINUX) },
     { system: "macos-arm64", path: "macos-arm64.tar.gz", bytes: MAC.length, sha256: sha256(MAC) },
   ],
+  from: null,
 }
 
 const MINTED = (count: number): string => `H${String(count).padStart(9, "0")}`
@@ -114,7 +115,7 @@ const bench = async (): Promise<Bench> => {
   const report = (what: string, error: unknown): void => { reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`) }
   const hands: { refuses: string | null } = { refuses: null }
   const shell = (): Pipe => ({ ...far.pipe, hand: (to, bytes, path, signal) => (hands.refuses === null ? far.pipe.hand(to, bytes, path, signal) : Promise.resolve({ kind: "refused", why: hands.refuses })) })
-  const reached = placer({ files, ships: SHIPS, shell, lanes: lanePipe, own, report })(devbox, "tend-devbox")
+  const reached = placer({ files, ships: SHIPS, shell, lanes: lanePipe, own, report, local: null, cache: null, fetchArchive: null })(devbox, "tend-devbox")
   return { far, reached, lanes, doing: [], here, reported, hands, get own() { return kept.own }, set own(folders) { kept.own = folders } }
 }
 
@@ -125,7 +126,7 @@ describe("what Home was told it can put on other machines", () => {
   const ARCHIVE = { system: "linux-x64", path: "linux-x64.tar.gz", bytes: 4, sha256: "a".repeat(64) }
 
   test("the manifest of Home's own build names each archive by its system, size and sha256", () => {
-    expect(readShips("/ships", manifest({ build: "home-1", files: [], archives: [ARCHIVE] }), BUILD)).toEqual({ kind: "read", ships: { folder: "/ships", build: BUILD, archives: [ARCHIVE] } })
+    expect(readShips("/ships", manifest({ build: "home-1", files: [], archives: [ARCHIVE] }), BUILD)).toEqual({ kind: "read", ships: { folder: "/ships", build: BUILD, archives: [ARCHIVE], from: null } })
   })
 
   test("a manifest of another build, with no archive, or not a manifest is refused in words", () => {
@@ -182,6 +183,8 @@ describe("placing Tend on a machine before it is started", () => {
       own: async () => ({ kind: "none" }),
       report: () => {},
       local: { system: "macos-arm64", daemon: "/app/tend-daemon", code: "/app/code" },
+      cache: null,
+      fetchArchive: null,
     })(devbox, "tend-mac")
     const ready = await reached.ready(() => {}, new AbortController().signal)
     expect(ready.kind).toBe("ready")
@@ -201,6 +204,7 @@ describe("placing Tend on a machine before it is started", () => {
       lanes: () => () => far.pipe,
       own: async () => ({ kind: "none" }),
       report: () => {},
+      local: null,
       cache: "/cache/ships",
       fetchArchive: async (url) => {
         fetchedUrls.push(url)
@@ -224,6 +228,7 @@ describe("placing Tend on a machine before it is started", () => {
       lanes: () => () => far.pipe,
       own: async () => ({ kind: "none" }),
       report: () => {},
+      local: null,
       cache: "/cache/ships",
       fetchArchive: async () => ({ kind: "fetched", bytes: encoded("tampered") }),
     })(devbox, "tend-devbox")
@@ -413,7 +418,7 @@ describe("your folder on a machine Home puts its build on", () => {
       if (!now.holding) return Promise.resolve(packedOf(bytes))
       return new Promise((done) => { packing.push({ bytes, done }) })
     }
-    const reached = placer({ files, ships: SHIPS, shell: () => far.pipe, lanes: () => () => far.pipe, own, report: () => {} })(devbox, "tend-devbox")
+    const reached = placer({ files, ships: SHIPS, shell: () => far.pipe, lanes: () => () => far.pipe, own, report: () => {}, local: null, cache: null, fetchArchive: null })(devbox, "tend-devbox")
     const signal = new AbortController().signal
     await reached.ready(() => {}, signal)
     now.holding = true

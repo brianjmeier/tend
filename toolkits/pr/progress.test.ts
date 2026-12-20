@@ -15,7 +15,7 @@ const comment = (id: number): string => `${REST}/issues/comments/${id}`
 
 const posted = (id: number) => ok({ id, html_url: `https://github.com/o/r/pull/1#issuecomment-${id}` })
 
-const report = (tend: Tend, line: string) => call(tend, "pr.progress", { ...ONE, line })
+const report = (tend: Tend, line: string) => call(tend, "pr.progress", { ...ONE, line, state: { kind: "working" } })
 
 const bodies = (g: Garden): readonly string[] => writesSent(g).map((sent) => String((sent.body as { readonly body: string } | null)?.body ?? ""))
 
@@ -37,7 +37,7 @@ const handed = async (): Promise<{ readonly g: Garden; readonly reviewer: Tend; 
   g.choose("repository", REMOTE)
   const commit = g.offer(REMOTE).commit
   answer(g.world.http, at(commit))
-  const assigned = doneOf(await call(g.wear("lead"), "pr.assignReview", { ...ONE, role: "reviewer", round: 1, reviewer: null, more: "", then: { kind: "post" } }))
+  const assigned = doneOf(await call(g.wear("lead"), "pr.assignReview", { ...ONE, role: "reviewer", round: 1, reviewer: null, expectedHead: { kind: "current" }, more: "", then: { kind: "post" } }))
   return { g, reviewer: g.tendOf(String(assigned.reviewer) as TendyId), commit }
 }
 
@@ -84,7 +84,7 @@ describe("the progress comment", () => {
     opened(g, 12)
 
     await report(fixer, "reading the diff")
-    const finished = doneOf(await call(fixer, "pr.progress", { ...ONE, line: "pushed abc1234", ended: "pushed the fix." }))
+    const finished = doneOf(await call(fixer, "pr.progress", { ...ONE, line: "pushed abc1234", state: { kind: "finished", summary: "pushed the fix." } }))
     await report(fixer, "a new round")
 
     const [, ended, next] = bodies(g)
@@ -101,7 +101,7 @@ describe("the progress comment", () => {
     opened(g, 11)
     g.world.http.respond("PATCH", comment(11), posted(11))
     await report(fixer, "🌱 Tendy here, reading the diff")
-    await call(fixer, "pr.progress", { ...ONE, line: "pushed abc1234", ended: "🌱 Tendy here. pushed the fix." })
+    await call(fixer, "pr.progress", { ...ONE, line: "pushed abc1234", state: { kind: "finished", summary: "🌱 Tendy here. pushed the fix." } })
     const ended = bodies(g)[1] ?? ""
     expect(ended.split("\n\n").slice(0, 2)).toEqual(["🌱 Tendy's done here: pushed the fix.", "reading the diff\npushed abc1234"])
   })
@@ -110,9 +110,9 @@ describe("the progress comment", () => {
     const g = planted("t0ken")
     const fixer = g.wear("fixer")
     const line = await report(fixer, "🌱 Tendy here, ")
-    const ended = await call(fixer, "pr.progress", { ...ONE, line: "pushed abc1234", ended: "🌱 Tendy here." })
+    const ended = await call(fixer, "pr.progress", { ...ONE, line: "pushed abc1234", state: { kind: "finished", summary: "🌱 Tendy here." } })
     const whys = [line, ended].map((answered) => (answered.kind === "refused" ? answered.refusal.why : answered.kind))
-    expect(whys).toEqual(["pr.progress needs a line saying where the work stands", "ended must say how the work ended"])
+    expect(whys).toEqual(["pr.progress needs a line saying where the work stands", "summary must say how the work ended"])
     expect(g.world.http.sent()).toEqual([])
   })
 

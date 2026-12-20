@@ -112,7 +112,7 @@ export const drawTrain = (train: Train, arrows: readonly Edge[], seen: readonly 
 })
 
 const seenOf = async (tend: Tend, pull: PrRef, record: PrRecord, reads: boolean, rulings: Rulings): Promise<Seen> => {
-  const found = await fresh(client(tend), pull)
+  const found = await fresh(client(tend), pull, "all")
   const tender = tenderOf(tend, record.tending)
   const facts = found.kind === "found" ? found.facts : null
   return { pull, facts, record, reads, tender: tender === null ? null : nameOf(tend, tender), waits: facts === null ? [] : await waitsNow(tend, pull, facts, record, rulings) }

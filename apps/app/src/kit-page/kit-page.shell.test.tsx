@@ -40,6 +40,7 @@ const SCRIPT: Script = {
 const mountedOn = (opening: Opening) =>
   render(
     <GardenApp
+      practice={null}
       stashes={() => NOWHERE}
       stored={fakeStored()}
       starts={memoryNotes().notes}

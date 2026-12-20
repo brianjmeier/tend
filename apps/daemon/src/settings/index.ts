@@ -66,7 +66,7 @@ export type Settings = {
   items(garden: TendyId, id: SettingId): readonly ListItem[]
   here(id: SettingId): SettingValue | null
   secret(id: SettingId): SettingValue | null
-  listed(garden: TendyId, preferExact?: string): readonly ListedSetting[]
+  listed(garden: TendyId, preferExact: string | null): readonly ListedSetting[]
   listedHere(): readonly ListedSetting[]
   listing(gardens: readonly TendyId[]): readonly GardenValues[]
   write(at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer>
@@ -454,7 +454,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     },
     listed: (garden, preferExact) => {
       const all = declarationsNow()
-      const exact = preferExact === undefined ? null : SettingId.parse(preferExact)
+      const exact = preferExact === null ? null : SettingId.parse(preferExact)
       if (exact?.kind === "id") {
         const declared = all.get(exact.id)
         if (declared !== undefined && declared.control.kind !== "secret" && listedIn(garden, exact.id, declared)) return [listedOne(garden, exact.id, declared)]

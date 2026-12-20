@@ -55,6 +55,7 @@ const mountedOn = (script: Script, live: readonly LiveLine[], data: Data, stashe
   const client = fakeClient({ live, reachable: true, script, stream: [data] })
   render(
     <GardenApp
+      practice={null}
       stashes={stashes}
       stored={fakeStored()}
       starts={memoryNotes().notes}

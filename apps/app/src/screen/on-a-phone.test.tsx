@@ -52,6 +52,7 @@ const mountedOn = (screens: Screens, opening: Opening, data: Data) => {
   const clock = manualClock(FIXTURE_NOW)
   const view = render(
     <GardenApp
+      practice={null}
       stashes={() => NOWHERE}
       stored={fakeStored()}
       starts={memoryNotes().notes}

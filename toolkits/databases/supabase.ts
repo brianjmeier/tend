@@ -348,7 +348,7 @@ const privateApi = (config: string, seed: string): string => {
   return moved
 }
 
-export const prepare = async (world: World, worktree: string, workdir: string, project: string, block: number, apiSeed: string | null = null): Promise<void> => {
+export const prepare = async (world: World, worktree: string, workdir: string, project: string, block: number, apiSeed: string | null): Promise<void> => {
   const source = `${worktree}/supabase`
   const target = `${workdir}/supabase`
   await world.files.remove(target)
@@ -543,7 +543,7 @@ export type Prior = { readonly kind: "fresh" } | { readonly kind: "resume"; forg
 const hasVolume = async (driver: Driver, project: string): Promise<boolean> =>
   linesOf(await docker(driver, ["volume", "ls", "--filter", labelled(project), "--format", "{{.Name}}"])).includes(`supabase_db_${project}`)
 
-export const bringUp = async (driver: Driver, workdir: string, project: string, needs: Needs, prior: Prior, apiSeed: string | null = null): Promise<Up> => {
+export const bringUp = async (driver: Driver, workdir: string, project: string, needs: Needs, prior: Prior, apiSeed: string | null): Promise<Up> => {
   let retained = prior.kind === "resume"
   let startedHere = false
   try {

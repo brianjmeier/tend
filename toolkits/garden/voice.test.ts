@@ -82,7 +82,7 @@ describe("an opening the agent wrote itself is dropped only when it is one the s
 
   test("a reply, a comment and a progress comment each carry one opening", () => {
     expect(commented("🌱 Tendy here. It holds.")).toBe("🌱 Tendy here. It holds.")
-    expect(progressOf(0, 0, ["🌱 Tendy here, reading the diff"], "🌱 Tendy here. Pushed the fix.").split("\n\n").slice(0, 2)).toEqual(["🌱 Tendy's done here: Pushed the fix.", "reading the diff"])
+    expect(progressOf(0, 0, ["🌱 Tendy here, reading the diff"], { kind: "finished", summary: "🌱 Tendy here. Pushed the fix." }).split("\n\n").slice(0, 2)).toEqual(["🌱 Tendy's done here: Pushed the fix.", "reading the diff"])
   })
 })
 
@@ -100,18 +100,18 @@ describe("Tendy's voice in a comment, a review and a progress comment", () => {
   })
 
   test("a running progress comment opens with Tendy here and a phrase that moves on with each edit", () => {
-    const heads = [0, 1, 2].map((edit) => progressOf(5, edit, ["reading the diff"], null).split("\n\n")[0])
+    const heads = [0, 1, 2].map((edit) => progressOf(5, edit, ["reading the diff"], { kind: "working" }).split("\n\n")[0])
     expect(heads).toEqual([5, 6, 7].map((at) => `🌱 Tendy here, ${LOADING_PHRASES[at % LOADING_PHRASES.length]}`))
   })
 
   test("a finished progress comment says how it ended, keeps its lines and closes with the goodbye", () => {
-    const [opening, lines, goodbye] = progressOf(2, 4, ["reading the diff", "pushed abc1234"], "pushed the fix.").split("\n\n")
+    const [opening, lines, goodbye] = progressOf(2, 4, ["reading the diff", "pushed abc1234"], { kind: "finished", summary: "pushed the fix." }).split("\n\n")
     expect([opening, lines]).toEqual(["🌱 Tendy's done here: pushed the fix.", "reading the diff\npushed abc1234"])
     expect(goodbye).toMatch(GOODBYE)
   })
 
   test("the same seed renders the same words each time", () => {
-    expect([goodbyeOf(9), progressOf(9, 1, ["a"], "done"), replied({ kind: "fixed", commit: SHA }, 9, "a")]).toEqual([goodbyeOf(9), progressOf(9, 1, ["a"], "done"), replied({ kind: "fixed", commit: SHA }, 9, "a")])
+    expect([goodbyeOf(9), progressOf(9, 1, ["a"], { kind: "finished", summary: "done" }), replied({ kind: "fixed", commit: SHA }, 9, "a")]).toEqual([goodbyeOf(9), progressOf(9, 1, ["a"], { kind: "finished", summary: "done" }), replied({ kind: "fixed", commit: SHA }, 9, "a")])
   })
 })
 

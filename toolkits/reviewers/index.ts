@@ -364,10 +364,10 @@ const uncarriedOf = (tend: Tend): readonly Uncarried[] => {
   return REVIEW_CARRIES.filter((one) => !(startable.find((role) => role.role === one.role)?.holds ?? []).some((call) => call.startsWith(`${one.toolkit}.`))).map(({ role, name }) => ({ role, name }))
 }
 
-const assignReviewer = async (tend: Tend, more: string, record: Pull, reviewer: string | null, assigned: number, expectedHead: string): Promise<Answer> => {
+const assignReviewer = async (tend: Tend, more: string, record: Pull, reviewer: string | null, assigned: number, head: string): Promise<Answer> => {
   const uncarried = reviewer === null ? uncarriedOf(tend) : []
   if (uncarried.length > 0) return refused("invalid", uncarriedHereWords(uncarried))
-  return tend.call("pr.assignReview", { ...refOf(record), role: REVIEWER_ROLE, round: assigned, reviewer, more, expectedHead, then: { kind: "tool", tool: THEN } })
+  return tend.call("pr.assignReview", { ...refOf(record), role: REVIEWER_ROLE, round: assigned, reviewer, more, expectedHead: { kind: "exact", head }, then: { kind: "tool", tool: THEN } })
 }
 
 type UnitRound = { readonly round: number; readonly review: Json }
@@ -424,7 +424,7 @@ const pathsIn = (done: Json): readonly string[] | null => {
 }
 
 const pathsOf = async (tend: Tend, pull: Pull): Promise<Got<readonly string[]>> => {
-  const answer = await tend.call("pr.diff", { ...refOf(pull), page: 1 })
+  const answer = await tend.call("pr.diff", { ...refOf(pull), page: 1, scope: { kind: "all" } })
   if (answer.kind !== "done") return answer
   const paths = pathsIn(answer.done)
   return paths === null ? { kind: "refused", refusal: refusal("invalid", "pr.diff answered no files") } : { kind: "value", value: paths }
@@ -860,7 +860,7 @@ const refOf = (pull: Pull) => ({ owner: pull.owner, repo: pull.repo, number: pul
 type Viewed = { readonly kind: "facts"; readonly facts: Facts }
 
 const viewed = async (tend: Tend, pull: Pull): Promise<Viewed | Answer> => {
-  const read = valueOf(await tend.call("pr.view", { ...refOf(pull), reviewOnly: true }), "facts", json)
+  const read = valueOf(await tend.call("pr.view", { ...refOf(pull), reading: "review" }), "facts", json)
   if (read.kind !== "value") return read
   const decoded = decodeWith(facts, read.value)
   return decoded.kind === "decoded" ? { kind: "facts", facts: decoded.value } : refused("unreachable", `the pull request ${pull.link} could not be read: ${decoded.why}`)
@@ -1106,7 +1106,7 @@ const draftChanged = async (tend: Tend, key: string, change: (was: Draft) => Dra
 
 const patchesFrom = async (tend: Tend, pull: Pull, findings: readonly Typed[]): Promise<Got<readonly Patch[]>> => {
   const paths = findings.map(pathOf)
-  const answer = await tend.call("pr.diff", { ...refOf(pull), page: 1, paths })
+  const answer = await tend.call("pr.diff", { ...refOf(pull), page: 1, scope: { kind: "some", paths } })
   if (answer.kind !== "done") return answer
   const read = decodeWith(diffPage, answer.done)
   if (read.kind !== "decoded") return { kind: "refused", refusal: refusal("invalid", `pr.diff answered no patches: ${read.why}`) }

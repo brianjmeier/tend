@@ -25,6 +25,7 @@ export function SceneApp({ scene, client, ports, arrivals }: { readonly arrivals
   const [held] = useState(() => ({ stashes: sceneStashes(scene, ports.screens.now()?.kind ?? null), stored: fakeStored(), ids: seqIds() }))
   return (
     <GardenApp
+      practice={null}
       {...ports}
       {...held}
       client={client}

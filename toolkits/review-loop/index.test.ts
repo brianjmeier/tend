@@ -365,7 +365,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
   test("a Builder assigned through build alone whose result goes to a receiver of its own is not drawn stalled outside this loop while its release fails, and the same hand-in after a restart leaves it without calling that receiver again or reading GitHub", async () => {
     const loop = loopGarden()
     const { g, lead, entry, look, flow, standOf } = loop
-    const builder = String(doneOf(await lead.call("seam.ask", { call: "build.assign", input: { key: "shelf", role: "builder", work: { kind: "brief", brief: "Build the shelf." }, then: "seam.receive" } })).started) as TendyId
+    const builder = String(doneOf(await lead.call("seam.ask", { call: "build.assign", input: { key: "shelf", role: "builder", work: { kind: "brief", brief: "Build the shelf." }, then: { kind: "tool", tool: "seam.receive" } } })).started) as TendyId
     g.worktree(builder, REMOTE)
     const at = g.commitIn(builder)
     g.breakOnce("leaveResult", 0)
@@ -1022,7 +1022,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     loop.shows(built, { ...blocked, more: passed })
     mutated(loop)
     commented(loop, 2)
-    doneOf(await pressed(loop, "pr.keepBlocks", { owner: "o", repo: "r", number: 1 }))
+    doneOf(await pressed(loop, "pr.keepBlocks", { owner: "o", repo: "r", number: 1, from: { kind: "github" } }))
     loop.shows(built, LANDABLE)
     loop.shows(built, LANDABLE)
     loop.shows(built, LANDABLE)
@@ -1182,7 +1182,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     loop.shows(built, { ...blocked, more: two })
     mutated(loop)
     commented(loop, 2)
-    doneOf(await pressed(loop, "pr.keepBlocks", { owner: "o", repo: "r", number: 1 }))
+    doneOf(await pressed(loop, "pr.keepBlocks", { owner: "o", repo: "r", number: 1, from: { kind: "github" } }))
     Array.from({ length: 3 }).forEach(() => loop.shows(built, { ...LANDABLE, more: two }))
     loop.g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: loop.heads.get(built)! }))
     await loop.look()
@@ -2365,7 +2365,7 @@ describe("the plan says what waits on what", () => {
       const loop = loopGarden()
       const first = await loop.start("shelf", "Build the shelf.")
       doneOf(await loop.lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
-      const other = String(doneOf(await loop.lead.call("seam.ask", { call: "build.assign", input: { key: "jars", role: "builder", work: { kind: "brief", brief: "Paint the jars." }, then: null } })).started) as TendyId
+      const other = String(doneOf(await loop.lead.call("seam.ask", { call: "build.assign", input: { key: "jars", role: "builder", work: { kind: "brief", brief: "Paint the jars." }, then: { kind: "draft" } } })).started) as TendyId
       await firstRound(loop, first)
       loop.shows(first, { state: "MERGED" })
       if (breaks !== null) loop.g.breakOnce({ keep: "review-loop" }, breaks)
@@ -2941,7 +2941,7 @@ describe("the flow on the head's board", () => {
   })
 
   const assignAlone = async (loop: ReturnType<typeof loopGarden>, key: string): Promise<TendyId> => {
-    const builder = String(doneOf(await loop.lead.call("seam.ask", { call: "build.assign", input: { key, role: "builder", work: { kind: "brief", brief: `Build the ${key}.` }, then: null } })).started) as TendyId
+    const builder = String(doneOf(await loop.lead.call("seam.ask", { call: "build.assign", input: { key, role: "builder", work: { kind: "brief", brief: `Build the ${key}.` }, then: { kind: "draft" } } })).started) as TendyId
     loop.g.worktree(builder, REMOTE)
     return builder
   }

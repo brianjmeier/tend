@@ -126,7 +126,7 @@ const markOf = (token: string, key: string, links: Links): ReactNode => {
   return anchorOf(key, hrefOf(destination), words, file, links)
 }
 
-const gap = (text: string, from: number, to: number, key: string, links: Links): readonly ReactNode[] => (to > from ? [<LiveText key={`${key}-g`} text={text.slice(from, to)} keyPrefix={`${key}-g`} tendies={links.tendies} />] : [])
+const gap = (text: string, from: number, to: number, key: string, links: Links): readonly ReactNode[] => (to > from ? [<LiveText garden={null} key={`${key}-g`} text={text.slice(from, to)} keyPrefix={`${key}-g`} tendies={links.tendies} />] : [])
 
 export const renderMarkdownInline = (text: string, keyPrefix: string, links: Links): ReactNode[] => {
   const nodes: ReactNode[] = []

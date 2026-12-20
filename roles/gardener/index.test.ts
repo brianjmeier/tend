@@ -77,7 +77,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
   test("it asks the person a question only they can answer through Tend", async () => {
     const g = garden({ toolkits: [gardenToolkit, messagesToolkit], roles: [gardener, builder] })
     const home = g.tendOf(g.home)
-    const asked = await home.call("messages.ask", { argument: { kind: "none" }, key: "which-shelf", holdsUp: "the shelf work", answerWithinMinutes: 60, context: "", questions: [{ question: "Which shelf comes first?", options: [{ label: "Top", consequence: "the top shelf is built first", lean: true }, { label: "Bottom", consequence: "the bottom shelf is built first", lean: false }] }], wait: { kind: "blocks" } })
+    const asked = await home.call("messages.ask", { argument: { kind: "none" }, key: "which-shelf", holdsUp: "the shelf work", answerWithinMinutes: 60, context: "", questions: [{ question: "Which shelf comes first?", options: [{ label: "Top", consequence: "the top shelf is built first", lean: true, whole: null }, { label: "Bottom", consequence: "the bottom shelf is built first", lean: false, whole: null }] }], wait: { kind: "blocks" } })
     expect(asked.kind).toBe("queued")
   })
 
@@ -123,7 +123,7 @@ describe("a Gardener's one-off, such as the order of its projects and a table of
 
   test("a page Home's Gardener tries on its board, which has no region for one, is refused with words that send it to board.note before any proposal", async () => {
     const g = planted()
-    const paged = await g.tendOf(g.home).call("board.page", { region: "canvas", page: "order", markdown: "1. Mossfield" })
+    const paged = await g.tendOf(g.home).call("board.page", { region: "canvas", page: "order", body: { kind: "markdown", markdown: "1. Mossfield" } })
     const why = paged.kind === "refused" ? paged.refusal.why : ""
     expect([why.includes("a list, a table or a note for the work at hand is shown with board.note"), why.indexOf("board.note") < why.indexOf("board.add"), g.board(g.home).proposals]).toEqual([true, true, []] as never)
   })
@@ -174,7 +174,7 @@ describe("the Gardener looks for a pull request nobody tends in its garden", () 
     g.choose("repository", "https://github.com/o/r.git")
     const commit = g.offer("https://github.com/o/r.git").commit
     answer(g.world.http, detailOf({ ...pull(1, 1), headRefOid: commit }, { login: TEND }))
-    const started = await g.tendOf(g.home).call("pr.assignReview", { ...ONE, role: "reviewer", round: 1, reviewer: null, more: "", then: { kind: "post" } })
+    const started = await g.tendOf(g.home).call("pr.assignReview", { ...ONE, role: "reviewer", round: 1, reviewer: null, expectedHead: { kind: "current" }, more: "", then: { kind: "post" } })
     const entry = g.roster.roster().entries.find((one) => one.id === (started.kind === "done" ? started.done.reviewer : ""))
     const calls = entry === undefined ? [] : g.holds(entry).tools.map((one): string => one.call)
     expect([started.kind === "refused" ? started.refusal.why : started.kind, entry?.role, entry?.parent, entry === undefined ? null : g.standsAt(entry.id), calls.includes("review.post")]).toEqual(["done", "reviewer", g.home, commit, true] as never)

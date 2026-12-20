@@ -54,8 +54,8 @@ const fromWords = (from: From, garden: (id: TendyId) => string): string => {
 const sameFrom = (a: From, b: From): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 const movedSettings = (settings: Pick<Settings, "listed" | "declared">, garden: (id: TendyId) => string, from: TendyId, to: TendyId): readonly MovedSetting[] => {
-  const after = new Map(settings.listed(to).map((one) => [one.setting.id, one.from]))
-  return settings.listed(from).flatMap((one) => {
+  const after = new Map(settings.listed(to, null).map((one) => [one.setting.id, one.from]))
+  return settings.listed(from, null).flatMap((one) => {
     const becomes = after.get(one.setting.id)
     if (becomes === undefined || sameFrom(one.from, becomes)) return []
     return [{ id: one.setting.id, label: one.setting.label, critical: (settings.declared(one.setting.id)?.critical ?? null) !== null, was: fromWords(one.from, garden), becomes: fromWords(becomes, garden) }]

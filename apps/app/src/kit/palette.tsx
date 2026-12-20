@@ -82,7 +82,7 @@ export function Palette({
   readonly query: string
   readonly onQuery: (query: string) => void
   readonly onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void
-  readonly onClose?: () => void
+  readonly onClose: (() => void) | null
   readonly sections: readonly PaletteSection[]
   readonly foot: ReactNode
   readonly returnsFocus: () => boolean
@@ -103,7 +103,7 @@ export function Palette({
     >
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2 text-meta font-semibold text-muted touch:py-1 touch:text-pane-title touch:text-ink">
         <span>{title}</span>
-        {onClose === undefined ? null : (
+        {onClose === null ? null : (
           <button type="button" aria-label="Close" className={cx(glyphPressClass("square"), "hidden touch:inline-flex")} onClick={onClose}>
             <Icon name="x" size={16} />
           </button>

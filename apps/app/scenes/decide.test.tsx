@@ -87,7 +87,7 @@ describe("the decide scene on the landing page", () => {
 
   test("a call the scene does not script is refused in plain words, never by its procedure name", async () => {
     const clock = manualClock(FIXTURE_NOW)
-    const { client } = sceneClient(DECIDE, clock, document)
+    const { client } = sceneClient(DECIDE, clock, document, () => document)
     const called = await client.call("asks.dismiss", { ask: MERGE_ASK })
     expect(JSON.stringify(called)).toBe(JSON.stringify({ kind: "unknown", why: NOT_IN_THIS_PREVIEW }))
   })

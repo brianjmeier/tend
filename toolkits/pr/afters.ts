@@ -102,7 +102,7 @@ const recordOwed = (book: Blocked, next: Blocked | null): boolean => {
 type Owing = { readonly kind: "owes" } | { readonly kind: "owesNothing" } | { readonly kind: "stops"; readonly troubles: readonly string[] }
 
 const owes = async (tend: Tend, me: TendyId, github: Client, one: Looked, merged: readonly number[]): Promise<Owing> => {
-  const found = await fresh(github, one.pull)
+  const found = await fresh(github, one.pull, "all")
   if (found.kind === "refused") return { kind: "stops", troubles: [`${named(one.pull)} could not be read: ${found.why}`] }
   if (found.facts.state === "merged") return { kind: "owes" }
   if (found.facts.state === "closed") {
@@ -149,7 +149,7 @@ const lookAt = async (tend: Tend, me: TendyId, github: Client, seen: ReadonlyMap
   const owed = await owes(tend, me, github, one, read.merged)
   if (owed.kind === "stops") return [...read.troubles, ...owed.troubles]
   if (owed.kind === "owesNothing") return read.troubles
-  const kept = await tend.call("pr.keepBlocks", { owner: one.pull.owner, repo: one.pull.repo, number: one.pull.number })
+  const kept = await tend.call("pr.keepBlocks", { owner: one.pull.owner, repo: one.pull.repo, number: one.pull.number, from: { kind: "github" } })
   return [...read.troubles, ...(await keptOf(tend, me, one.pull, kept))]
 }
 

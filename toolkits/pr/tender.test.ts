@@ -211,7 +211,7 @@ describe("a garden that ends lets go of the pull requests opened in it", () => {
 describe("waits written for the tender go only to the tender, in pr.view and pr.owes alike", () => {
   const thens = async (g: Garden, tend: Tend, read: string): Promise<Json> => {
     answer(g.world.http, detail(1, 2))
-    return (doneOf(await call(tend, read, ONE)).waits as readonly { readonly who: string; readonly then: string | null }[]).map((one) => [one.who, one.then])
+    return (doneOf(await call(tend, read, read === "pr.view" ? { ...ONE, reading: "whole" } : ONE)).waits as readonly { readonly who: string; readonly then: string | null }[]).map((one) => [one.who, one.then])
   }
 
   test("the tender reads its own waits, and a Tendy that does not tend it, such as its Reviewer, reads none of them", async () => {

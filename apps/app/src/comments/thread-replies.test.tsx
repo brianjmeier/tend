@@ -64,6 +64,7 @@ const tallScroll = () => {
 const openedOn = async (client: ReturnType<typeof fakeClient>): Promise<HTMLElement> => {
   render(
     <GardenApp
+      practice={null}
       stashes={() => NOWHERE}
       stored={fakeStored()}
       starts={memoryNotes().notes}

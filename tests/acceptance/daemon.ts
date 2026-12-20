@@ -35,7 +35,7 @@ const QUOTED = /'((?:[^']|'"'"')*)'/g
 
 const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 
-const SHIPS: Ships = { folder: SHIPS_FOLDER, build: BUILD, archives: [{ system: "linux-x64", path: "linux-x64.tar.gz", bytes: ARCHIVE.length, sha256: sha256(ARCHIVE) }] }
+const SHIPS: Ships = { folder: SHIPS_FOLDER, build: BUILD, archives: [{ system: "linux-x64", path: "linux-x64.tar.gz", bytes: ARCHIVE.length, sha256: sha256(ARCHIVE) }], from: null }
 
 const quotedWords = (line: string): readonly string[] => [...line.matchAll(QUOTED)].map((match) => (match[1] ?? "").replaceAll(`'"'"'`, "'"))
 
@@ -345,7 +345,7 @@ const homeOf = async (world: World, install: Install, fakes: Fakes, code: Code):
   if (fakes.reaches.length === 0) return (await single(world, install, fakes, code)).daemon
   await world.files.createDirAll(SHIPS_FOLDER)
   await world.files.writeAtomic(`${SHIPS_FOLDER}/linux-x64.tar.gz`, ARCHIVE)
-  const { daemon } = await composedOn(packing(world), install, fakes, code, { kind: "dialing", far: { kind: "ships", ships: SHIPS, shell: () => fakes.pipe, lanes: () => () => fakes.pipe } })
+  const { daemon } = await composedOn(packing(world), install, fakes, code, { kind: "dialing", far: { kind: "ships", ships: SHIPS, shell: () => fakes.pipe, lanes: () => () => fakes.pipe, local: null, cache: null, fetchArchive: null } })
   try {
     await programmed(daemon, fakes)
     await ownNamed(daemon, fakes)

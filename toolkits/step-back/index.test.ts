@@ -56,7 +56,7 @@ const TWO = { owner: "o", repo: "r", number: 2 }
 
 const LINK_TWO = "https://github.com/o/r/pull/2"
 
-const PUSH = { branch: "robin/pr-1" }
+const PUSH = { branch: "robin/pr-1", lease: { kind: "fastForward" } }
 
 const PROPOSAL = "Each finding is a missing check on the shelf's lid.\nKeep the lid's state in one place, and the checks go away."
 

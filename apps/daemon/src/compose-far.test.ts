@@ -1586,7 +1586,7 @@ describe("with the link down, a change waits in the router's list, which the app
     const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
     const { far, token } = await farBuilder(pair, "yolo")
     const tool = async (call: string, input: Json): Promise<Answer> => await rpcAnswer(pair.far(), "tools.call", token, { call, input })
-    await tool("board.page", { region: "canvas", page: "plan", markdown: "# Plan" })
+    await tool("board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: "# Plan" } })
     const asked = await tool("messages.ask", shelfAsk())
     const ask = asked.kind === "queued" && asked.condition.on.kind === "asks" ? asked.condition.on.asks[0]! : JSON.stringify(asked)
     await until(() => firstData(pair.home), (seen) => seen.data.asks.length > 0 && seen.data.pages.length > 0)
@@ -1660,7 +1660,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
 
   const PAGE_READ = { revision: 1, body: { kind: "markdown", markdown: PLAN_WORDS } }
 
-  const paged = async (pair: Pair, token: string): Promise<Answer> => tool(pair.far(), token, "board.page", { region: "canvas", page: PLAN, markdown: PLAN_WORDS })
+  const paged = async (pair: Pair, token: string): Promise<Answer> => tool(pair.far(), token, "board.page", { region: "canvas", page: PLAN, body: { kind: "markdown", markdown: PLAN_WORDS } })
 
   test("its board.page, called at devbox in its own hand, shows in Home's data, and boards.page at Home answers its words", async () => {
     const pair = await linkedPairOn(await boardCode(), BUILT, FAKE_REPO, "yolo", "dialing")

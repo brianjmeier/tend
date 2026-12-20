@@ -55,15 +55,15 @@ function Lines({ view, machine, handed }: { readonly view: YourFolderView; reado
         <div key={line.label} data-your-folder-line="" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-[2px] text-meta">
           <dt className="w-[220px] max-w-full flex-none text-muted [overflow-wrap:anywhere]">{line.label}</dt>
           <dd className="m-0 flex min-w-0 flex-[1_1_200px] flex-col gap-1">
-            {line.toolkits?.length && !handed ? line.toolkits.map(name => (
+            {line.kind === "toolkits" && line.toolkits.length > 0 && !handed ? line.toolkits.map(name => (
               <div key={name} className="flex flex-wrap items-center justify-between gap-2">
                 <span className={cx("min-w-0 [overflow-wrap:anywhere]", MARK)}>{name}</span>
-                <AskHome machine={machine} topic={{ kind: "personal", name, reason: "", source: "" }} />
+                <AskHome machine={machine} handed={false} topic={{ kind: "personal", name, reason: "", source: "" }} />
               </div>
             )) : (
               <div className="flex flex-wrap items-start gap-2">
                 <span className={cx("min-w-0 flex-[1_1_160px] [overflow-wrap:anywhere]", MARK)}>{line.names}</span>
-                {line.refused && <AskHome machine={machine} handed={handed} topic={{ kind: "refused", name: line.label, reason: line.names, source: "" }} />}
+                {line.kind === "refused" && <AskHome machine={machine} handed={handed} topic={{ kind: "refused", name: line.label, reason: line.names, source: "" }} />}
               </div>
             )}
           </dd>

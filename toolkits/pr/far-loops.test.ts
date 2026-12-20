@@ -64,7 +64,7 @@ const reasonsOn = (record: Json): Json => (record as { readonly blocked: { reado
 describe("a wait that closes a loop through another machine is refused like one here", () => {
   test("B waiting on A, kept on the devbox, refuses A waiting on B here with the path; an unrelated wait goes through", async () => {
     const g = planted("t0ken")
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     const far = onDevbox(g)
     const near = g.wear("fixer")
     doneOf(await blocked(g, far, 2, 1))
@@ -75,7 +75,7 @@ describe("a wait that closes a loop through another machine is refused like one 
 
   test("a linked machine that does not answer leaves the wait unwritten, saying Tend cannot tell, rather than guessing there is no loop", async () => {
     const g = planted("t0ken")
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     onDevbox(g)
     const near = g.wear("fixer")
     g.breakOnce("onMachine", 0)
@@ -86,7 +86,7 @@ describe("a wait that closes a loop through another machine is refused like one 
 
   test("a wait kept on a linked machine whose setter has ended still closes the loop, and a silent linked machine with no Tendy leaves the wait unwritten", async () => {
     const g = planted("t0ken")
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     const far = onDevbox(g)
     doneOf(await blocked(g, far, 2, 1))
     await g.leave(idOf(far), { kind: "person" })
@@ -98,7 +98,7 @@ describe("a wait that closes a loop through another machine is refused like one 
 
   test("with only answering machines linked, a wait whose setter has ended there is read and refuses the loop with its path", async () => {
     const g = planted("t0ken")
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     const far = onDevbox(g)
     doneOf(await blocked(g, far, 2, 1))
     await g.leave(idOf(far), { kind: "person" })
@@ -108,7 +108,7 @@ describe("a wait that closes a loop through another machine is refused like one 
 
   test("two machines adding the two halves of a loop at the same moment leave no loop: the one that reads last takes its wait back off and is refused with the path", async () => {
     const g = planted("t0ken")
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     const far = onDevbox(g)
     const near = g.wear("fixer")
     for (const n of [1, 2]) {
@@ -126,7 +126,7 @@ describe("a wait that closes a loop through another machine is refused like one 
 
   test("a train arrow drawn here while the devbox adds the other half of the loop leaves no loop either", async () => {
     const g = planted("t0ken")
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     const far = onDevbox(g)
     const near = g.wear("fixer")
     for (const n of [1, 2]) {
@@ -146,7 +146,7 @@ describe("a wait that closes a loop through another machine is refused like one 
 
   test("the same wait set again, with the devbox unread on the second look, keeps the wait it already had, so the other half of the loop is still refused", async () => {
     const g = planted("t0ken")
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     onDevbox(g)
     const near = g.wear("fixer")
     doneOf(await blocked(g, near, 1, 2))
@@ -159,7 +159,7 @@ describe("a wait that closes a loop through another machine is refused like one 
 
   test("a wait the person adds beside a Tendy's, whose second look cannot read the devbox, takes back only the person's reason: the Tendy's wait stays and the loop is still refused", async () => {
     const g = planted("t0ken")
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     onDevbox(g)
     const near = g.wear("fixer")
     doneOf(await blocked(g, near, 1, 2))
@@ -171,7 +171,7 @@ describe("a wait that closes a loop through another machine is refused like one 
 
   test("a train arrow onto a wait a Tendy already set, whose second look cannot read the devbox, takes back only the arrow: the Tendy's wait stays and the train draws nothing", async () => {
     const g = planted("t0ken")
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     onDevbox(g)
     const near = g.wear("fixer")
     for (const n of [1, 2]) {
@@ -189,7 +189,7 @@ describe("a wait that closes a loop through another machine is refused like one 
 
   test("a train arrow that would close a loop with a wait kept on the devbox is refused with the path, and a Tendy cannot call the machine read itself", async () => {
     const g = planted("t0ken")
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     const far = onDevbox(g)
     const near = g.wear("fixer")
     doneOf(await blocked(g, far, 2, 1))
@@ -210,7 +210,7 @@ describe("a wait that closes a loop through another machine is refused like one 
 describe("the second read of the linked machines is owed until it is kept", () => {
   test("a store that closes between keeping the wait and keeping its second read answers done, saying the wait is kept and its check still runs, and the next look finishes the check", async () => {
     const g = planted("t0ken")
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     onDevbox(g)
     const near = g.wear("fixer")
     g.breakOnce({ keep: "pr" }, 4)
@@ -229,7 +229,7 @@ describe("the second read of the linked machines is owed until it is kept", () =
 
   test("an after arrow whose second read is not kept is drawn and answers done, saying its check still runs", async () => {
     const g = planted("t0ken")
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     onDevbox(g)
     const near = g.wear("fixer")
     for (const n of [1, 2]) {
@@ -248,7 +248,7 @@ describe("the second read of the linked machines is owed until it is kept", () =
 
   test("a wait kept just before a restart, its second read never run, while the devbox kept the other half, is read again after the restart and taken back off; its setter is told once", async () => {
     const g = plantable()
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     const far = onDevbox(g)
     const near = g.wear("fixer")
     doneOf(await blocked(g, far, 2, 1))
@@ -276,7 +276,7 @@ describe("the second read of the linked machines is owed until it is kept", () =
 describe("an owed check whose wait has already come off", () => {
   test("is cleared on the next look, and its setter is not told a wait came off that others still hold", async () => {
     const g = plantable()
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     const far = onDevbox(g)
     const near = g.wear("fixer")
     const waitingOn = (pr: number): string => JSON.stringify({ ...EMPTY, blocked: { ...NOT_BLOCKED, blocks: [{ block: { kind: "pr", pr }, reasons: [{ kind: "hand", by: "person", at: 5 }] }], unmet: [{ kind: "pr", pr }] } })
@@ -332,7 +332,7 @@ describe("M1: waits older versions kept, read across machines", () => {
 
   test("a 0.0.7 wait and an arrow its train kept on the devbox, never converted there, close a loop read from here with the path, and the devbox's store is left as it was", async () => {
     const g = plantable()
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     const far = onDevbox(g)
     doneOf(await far.call("pr.plant", { key: keyOf(B), value: JSON.stringify(OLD(1)) }))
     doneOf(await far.call("pr.plant", { key: keyOf(C), value: JSON.stringify(OLD(2)) }))
@@ -346,7 +346,7 @@ describe("M1: waits older versions kept, read across machines", () => {
 
   test("a commit here over waits an older version kept, closed before it is kept, keeps nothing and converts nothing; tried again it converts once and keeps the wait with no check left owed", async () => {
     const g = plantable()
-    g.link(DEVBOX, { kind: "answers", held: [] })
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: [] })
     onDevbox(g)
     const near = g.wear("fixer")
     doneOf(await near.call("pr.plant", { key: keyOf(C), value: JSON.stringify(OLD(2)) }))

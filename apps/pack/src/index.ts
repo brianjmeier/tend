@@ -23,7 +23,7 @@ export type Shipped = { readonly path: string; readonly bytes: number; readonly 
 
 export type Archive = Shipped & { readonly system: string }
 
-export type Manifest = { readonly build: BuildId; readonly files: readonly Shipped[]; readonly archives: readonly Archive[]; readonly from?: string }
+export type Manifest = { readonly build: BuildId; readonly files: readonly Shipped[]; readonly archives: readonly Archive[]; readonly from: string | null }
 
 export type Failed = { readonly folder: string; readonly why: string }
 
@@ -282,7 +282,7 @@ export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
     else failed.push(result.entry)
   }
   const shipped = await Promise.all(written.map((path) => shippedOf(world.files, at, path)))
-  const manifest: Manifest = { build, files: shipped.sort((a, b) => a.path.localeCompare(b.path)), archives: archives.sort((a, b) => a.system.localeCompare(b.system)) }
+  const manifest: Manifest = { build, files: shipped.sort((a, b) => a.path.localeCompare(b.path)), archives: archives.sort((a, b) => a.system.localeCompare(b.system)), from: null }
   await world.files.writeAtomic(`${at}/${MANIFEST}`, new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`))
   return { kind: "packed", at, manifest, failed }
 }

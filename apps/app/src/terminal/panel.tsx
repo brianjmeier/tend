@@ -1,7 +1,7 @@
 import "@xterm/xterm/css/xterm.css"
 import { FitAddon } from "@xterm/addon-fit"
 import { WebglAddon } from "@xterm/addon-webgl"
-import { Terminal, type ILinkHandler, type ITerminalAddon, type ITheme } from "@xterm/xterm"
+import { Terminal, type ITerminalAddon, type ITheme } from "@xterm/xterm"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { StandingBanner } from "../kit/banner"
@@ -181,7 +181,7 @@ export const attachWebglRenderer = (terminal: Pick<Terminal, "loadAddon">, make:
   return release
 }
 
-export const createTendyTerminal = (face: Face, still: boolean, linkHandler: ILinkHandler | null = null): Terminal =>
+export const createTendyTerminal = (face: Face, still: boolean): Terminal =>
   new Terminal({
     cursorBlink: !still,
     cursorStyle: "bar",
@@ -189,7 +189,6 @@ export const createTendyTerminal = (face: Face, still: boolean, linkHandler: ILi
     fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
     fontSize: FONT_SIZE,
     lineHeight: 1.5,
-    linkHandler,
     macOptionClickForcesSelection: true,
     minimumContrastRatio: 1,
     rescaleOverlappingGlyphs: true,

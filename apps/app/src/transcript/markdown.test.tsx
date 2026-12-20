@@ -71,7 +71,7 @@ describe("markdown links", () => {
     const view = render(
       <TimersContext.Provider value={clock}>
         <WordsContext.Provider value={world.words}>
-          <LiveWordsIn find={find} draw={card => <p>{card}</p>}>
+          <LiveWordsIn find={find} access={null} draw={card => <p>{card}</p>}>
             <Markdown text={`[The change](${destination}) and ${bare}. [Jump](#details) [Email](mailto:rose@example.test) \`https://example.test/code\``} drawnIn="row" />
           </LiveWordsIn>
         </WordsContext.Provider>

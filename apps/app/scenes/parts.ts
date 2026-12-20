@@ -6,7 +6,7 @@ import { CLOSED as BUBBLE_CLOSED } from "../src/descriptions/drawn"
 import { openingOf } from "../src/shell/tabs"
 import { agent, CLOVER, dataOf, FERN, heardFrom, HOME, merging, MOSS, person, PLOTMATE, PLOTMATE_NAME, REVIEWER, talked, tendyOf, type Said } from "./decide"
 import { drawnOn } from "./hero"
-import { noted } from "./note"
+import { noted, TAKES_NOTHING } from "./note"
 import { broughtIn, openedFirst, zoomedOutTo, type Kept, type Scene } from "./timeline"
 
 export const FIXER_PREVIEW = "fixer"
@@ -60,7 +60,7 @@ const lineOf = (tendy: TendyId, stand: Stand, fixer: boolean): string | null => 
 
 const lookOf = (stand: Stand, fixer: boolean): Data => {
   const shown = present(stand, fixer)
-  const drawn = drawnOn(dataOf(IDLE, []), new Map([[PLOTMATE, reached(stand, "building") ? noted(LEAD_DESCRIPTION, { kind: "note", name: "flow", title: NOTE, statements: graphOf(stand, fixer) }) : LEAD_DESCRIPTION]]))
+  const drawn = drawnOn(dataOf(IDLE, []), new Map([[PLOTMATE, reached(stand, "building") ? noted(LEAD_DESCRIPTION, { kind: "note", name: "flow", title: NOTE, statements: graphOf(stand, fixer) }, TAKES_NOTHING) : LEAD_DESCRIPTION]]))
   const stateOf = (tendy: TendyId): WorkState => (tendy === MOSS ? mossAt(stand) : tendy === CLOVER ? cloverAt(stand) : IDLE)
   return {
     ...drawn,

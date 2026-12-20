@@ -103,7 +103,7 @@ describe("Home started with neither --ships nor --far, a machine named", () => {
 
 describe("Home told by --ships what it can put on other machines", () => {
   test("links each machine the setting names, and before starting it asks the machine its home and system over the machine's ssh", async () => {
-    const ships = (reach: (alias: string) => Pipe): ThisMachine => ({ kind: "dialing", far: { kind: "ships", ships: { folder: "/ships", build: BuildId.spelled("home-1"), archives: [] }, shell: reach, lanes: () => reach } })
+    const ships = (reach: (alias: string) => Pipe): ThisMachine => ({ kind: "dialing", far: { kind: "ships", ships: { folder: "/ships", build: BuildId.spelled("home-1"), archives: [], from: null }, shell: reach, lanes: () => reach, local: null, cache: null, fetchArchive: null } })
     const b = bench(ships)
     await b.machines.start({ devbox: "devbox-host" })
     await settle()

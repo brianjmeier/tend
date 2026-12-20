@@ -295,7 +295,7 @@ export type Garden = RoleBook & Holding & {
   reading(garden: TendyId, source: string, params: Params): SourceRead | null
   liveWords(garden: TendyId, texts: readonly string[]): Promise<WordsFound>
   wordDetail(garden: TendyId, said: string): Promise<WordDetail | null>
-  pressWord(garden: TendyId, said: string, label: string, body?: string): Promise<Answer>
+  pressWord(garden: TendyId, said: string, label: string, body: string | null): Promise<Answer>
   again(garden: TendyId, source: string, params: Params): Promise<AgainAnswer>
   sources(): SourceCatalogue
   choose(id: string, value: Json): void
@@ -1229,7 +1229,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     onMachine: async (tend, within, machine, call, input) => {
       if (brokeOnce("onMachine")) return BROKE
       const linked = links.get(machine)
-      const lacks = linked?.kind === "answers" ? (linked.lacks ?? []) : []
+      const lacks = linked?.kind === "answers" ? linked.lacks : []
       const tool = lacks.includes(call) ? null : toolAt(call)
       if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls().filter((one) => !lacks.includes(one))) }, noToolWords(call))
       const over = overOf(tend.caller, tend.madeBy)
@@ -1340,7 +1340,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     assign: async (tend, toolkit, to, words, about) => {
       const held = about === null ? null : `${to} ${toolkit} ${about.key}`
       if (held !== null && about !== null && obligations.get(held) === about.generation) return done("held", { to, key: about.key, generation: about.generation })
-      if (held !== null && about !== null && about.quiet === true) {
+      if (held !== null && about !== null && about.quiet) {
         if (getTendy(roster.roster(), to) === null) return refused("invalid", `no Tendy ${to} is on the roster`)
         obligations.set(held, about.generation)
         return done("assigned", { to, key: about.key, generation: about.generation })
@@ -2029,7 +2029,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const chosen = offer?.detail.actions.find(action => action.label === label)
       if (!offer || !chosen) return refused("gone", "The card does not offer that action.")
       const { call } = chosen
-      const input = body === undefined || !isRecord(call.input) ? call.input : { ...call.input, body }
+      const input = body === null || !isRecord(call.input) ? call.input : { ...call.input, body }
       return openTend(opening(personCaller(garden), { kind: "offered", toolkit: offer.toolkit, by: garden }, memStore(NEVER_BROKEN), null, machineOf(garden))).tend.call(call.tool, input)
     },
     again: againFor,

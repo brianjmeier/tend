@@ -108,10 +108,10 @@ describe("model bans", () => {
 
   test("matches patterns canonically and with wildcards", () => {
     expect(modelPatternMatches("glm-3.5.3", "openrouter/zhipu/glm-3.5.3", "GLM 3.5.3")).toBe(true)
-    expect(modelPatternMatches("glm-*", "openrouter/zhipu/glm-3.5.3")).toBe(true)
-    expect(modelPatternMatches("opus", "anthropic/claude-opus-4-6")).toBe(true)
-    expect(modelPatternMatches("openrouter/*", "openrouter/zhipu/glm-3.5.3")).toBe(true)
-    expect(modelPatternMatches("openrouter/*", "anthropic/claude-opus-4-6")).toBe(false)
+    expect(modelPatternMatches("glm-*", "openrouter/zhipu/glm-3.5.3", null)).toBe(true)
+    expect(modelPatternMatches("opus", "anthropic/claude-opus-4-6", null)).toBe(true)
+    expect(modelPatternMatches("openrouter/*", "openrouter/zhipu/glm-3.5.3", null)).toBe(true)
+    expect(modelPatternMatches("openrouter/*", "anthropic/claude-opus-4-6", null)).toBe(false)
   })
 
   test("enforces global bans everywhere and scoped bans only in scope", () => {
@@ -120,8 +120,8 @@ describe("model bans", () => {
       { model: "opus", on: { kind: "pool", pool: API } },
       { model: "opus", on: { kind: "account", program: PI, credential: { kind: "tag", name: "api-key" } } },
     ]
-    expect(isGloballyBanned(bans, "openrouter/zhipu/glm-3.5.3")).toBe(true)
-    expect(isGloballyBanned(bans, "anthropic/claude-opus-4-6")).toBe(false)
+    expect(isGloballyBanned(bans, "openrouter/zhipu/glm-3.5.3", null)).toBe(true)
+    expect(isGloballyBanned(bans, "anthropic/claude-opus-4-6", null)).toBe(false)
 
     // Opus is allowed on Claude Code in Default pool
     expect(isModelBanned(bans, ModelId.spelled("opus"), CLAUDE_CODE_OFFERS, { pool: DEFAULT, program: CLAUDE, credential: { kind: "own" } })).toBeNull()

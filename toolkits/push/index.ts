@@ -1,4 +1,4 @@
-import { branchRef, defineToolkit, parseBranch, parseCommitId, refused, type Answer, type Branch, type NameRefusal } from "tend"
+import { branchRef, decodeWith, defineToolkit, parseBranch, parseCommitId, refused, text, union, type Answer, type Branch, type NameRefusal } from "tend"
 
 const named = (refusal: NameRefusal): Answer => refused("invalid", `${JSON.stringify(refusal.text)} is no ${refusal.name}`)
 
@@ -14,6 +14,10 @@ const notABranch = (branch: Branch): Answer | null => {
   return bare === undefined ? null : refused("invalid", `${branch} names a ref, not a branch: name the branch alone, as ${bare}`)
 }
 
+type Lease = { readonly kind: "fastForward" } | { readonly kind: "lease"; readonly commit: string }
+
+const leaseCodec = union<Lease>({ fastForward: {}, lease: { commit: text } })
+
 const messageRefusal = (message: string): Answer | null => {
   if (message.trim() === "") return refused("invalid", "a squash needs a message: say what the one commit does")
   if (message.startsWith("-")) return refused("invalid", "a squash message may not start with -, which git would read as an option")
@@ -28,14 +32,16 @@ export default defineToolkit({
   secrets: [],
   tools: {
     push: {
-      says: "Pushes your worktree's head to a branch: with lease (a commit) it replaces the branch only while the remote still holds that commit, and without one it only fast-forwards.",
-      input: { branch: "string", lease: { type: "string", optional: true } },
+      says: "Pushes your worktree's head to a branch. lease { kind: \"fastForward\" } only fast-forwards it; { kind: \"lease\", commit } replaces it only while the remote still holds that commit.",
+      input: { branch: "string", lease: { type: "schema", schema: leaseCodec.schema, description: '{ kind: "fastForward" } or { kind: "lease", commit }' } },
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         const branch = parseBranch(input.branch)
         if (isRefusal(branch)) return named(branch)
-        const lease = input.lease === undefined ? null : parseCommitId(input.lease)
+        const decoded = decodeWith(leaseCodec, input.lease)
+        if (decoded.kind === "refused") return refused("invalid", `lease is { kind: "fastForward" } or { kind: "lease", commit }: ${decoded.why}`)
+        const lease = decoded.value.kind === "lease" ? parseCommitId(decoded.value.commit) : null
         if (lease !== null && isRefusal(lease)) return named(lease)
         return tend.push({ to: branchRef(branch), lease })
       },

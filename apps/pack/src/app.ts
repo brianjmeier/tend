@@ -217,7 +217,7 @@ export const shipsFrom = (updates: Updates): string | null => {
 const shipArchives = async (files: Files, at: string, dest: string, build: Manifest["build"], archives: readonly Archive[], from: string | null): Promise<void> => {
   const listed: Archive[] = archives.map((archive) => ({ ...archive, path: archiveName(archive.system) }))
   if (from === null) for (const archive of archives) await files.writeAtomic(`${dest}/${archiveName(archive.system)}`, await files.read(`${at}/${archive.path}`))
-  const ships: Manifest = from === null ? { build, files: [], archives: listed } : { build, files: [], from, archives: listed }
+  const ships: Manifest = { build, files: [], from, archives: listed }
   await files.writeAtomic(`${dest}/${MANIFEST}`, encoded(`${JSON.stringify(ships, null, 2)}\n`))
 }
 

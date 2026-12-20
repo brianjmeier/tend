@@ -18,7 +18,7 @@ const SCENE_TALL_PX = 820
 
 export const playedScene = (scene: Scene, screens: Screens) => {
   const clock = manualClock(FIXTURE_NOW)
-  const { client, stage } = sceneClient(scene, clock, document)
+  const { client, stage } = sceneClient(scene, clock, document, () => document)
   const unscripted: string[] = []
   const scroll = fakeScroll()
   scroll.tall = SCENE_TALL_PX

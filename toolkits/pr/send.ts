@@ -14,7 +14,7 @@ export const clipped = (words: string, limit: number): string => {
   return chars.length <= limit ? chars.join("") : `${chars.slice(0, limit - 1).join("")}…`
 }
 
-export const denied = (why: string): Refused => ({ kind: "refused", refusing: "denied", why })
+export const denied = (why: string): Refused => ({ kind: "refused", missingPull: false, refusing: "denied", why })
 
 export const blank = (words: string): boolean => words.trim() === ""
 
@@ -26,7 +26,7 @@ export const lost = (fault: Fault): boolean =>
 export const wroteRefusal = (fault: Fault, ref: PrRef, what: string): Refused => {
   const gone = missingRefusal(ref, fault)
   if (gone !== null) return gone
-  if (lost(fault)) return { kind: "refused", refusing: "unreachable", why: `${faultWords(fault)}, so ${what} may have landed: read ${named(ref)} with pr.view before you repeat it` }
+  if (lost(fault)) return { kind: "refused", missingPull: false, refusing: "unreachable", why: `${faultWords(fault)}, so ${what} may have landed: read ${named(ref)} with pr.view before you repeat it` }
   return faultRefusal(fault)
 }
 
@@ -42,7 +42,7 @@ const githubWords = (fault: Fault): string => {
 export const answeredRefusal = (fault: Fault, ref: PrRef, what: string): Refused => {
   const refusal = wroteRefusal(fault, ref, what)
   if (refusal.refusing !== "unreachable" || lost(fault)) return refusal
-  if (saysTryAgain(fault)) return { kind: "refused", refusing: "unreachable", why: `GitHub asks to try again: ${githubWords(fault)}` }
+  if (saysTryAgain(fault)) return { kind: "refused", missingPull: false, refusing: "unreachable", why: `GitHub asks to try again: ${githubWords(fault)}` }
   return isAnsweredNo(fault) ? denied(`${GITHUB_SAID_NO}${githubWords(fault)}`) : refusal
 }
 
@@ -90,4 +90,4 @@ export type Wrote = Done | Refused
 
 export const wrote = (done: { readonly [field: string]: Json }): Done => ({ kind: "done", done })
 
-export const invalid = (why: string): Refused => ({ kind: "refused", refusing: "invalid", why })
+export const invalid = (why: string): Refused => ({ kind: "refused", missingPull: false, refusing: "invalid", why })

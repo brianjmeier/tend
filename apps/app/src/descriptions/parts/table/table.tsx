@@ -17,7 +17,7 @@ const NAME = "m-0 text-pane-title font-semibold text-ink"
 const WRAPS = "[overflow-wrap:anywhere]"
 
 const cellOf = (cell: Cell, tendies: TendyRefs): TableCell => ({
-  shown: cell.tone === null ? <LiveText text={cell.words} keyPrefix="cell" tendies={tendies} /> : <span data-tone={cell.tone} className={cx("rounded-chip px-[7px] py-px font-semibold box-decoration-clone", TONE_LOOK[cell.tone])}>{cell.words}</span>,
+  shown: cell.tone === null ? <LiveText garden={null} text={cell.words} keyPrefix="cell" tendies={tendies} /> : <span data-tone={cell.tone} className={cx("rounded-chip px-[7px] py-px font-semibold box-decoration-clone", TONE_LOOK[cell.tone])}>{cell.words}</span>,
   look: WRAPS,
 })
 

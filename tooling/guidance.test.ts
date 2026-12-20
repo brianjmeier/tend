@@ -59,7 +59,7 @@ test("each shipped role shows the actual launch instructions and the effective s
 test("a lookup shows the words behind a decision, including tools added by the daemon", () => {
   const ask = guidance(code, ["messages.ask"])
   expect(ask).toContain(messages.tools.ask.says)
-  expect(ask).toContain("kind: 'blocks'|'assumption'")
+  expect(ask).toContain("wait: {kind: 'blocks'}|{kind: 'assumption', assumption: string}")
   expect(ask).toContain("lean: boolean")
   expect(ask).toContain("builder")
   expect(ask).not.toContain("reader")

@@ -64,7 +64,7 @@ function RowPresses({ row, machine, onLook }: { readonly row: YourPluginRow; rea
   const { name, state, source } = row
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <AskHome machine={machine} topic={{ name, kind: state === "changed" ? "edited" : "installed", source, reason: "" }} />
+      <AskHome machine={machine} handed={false} topic={{ name, kind: state === "changed" ? "edited" : "installed", source, reason: "" }} />
       {state === "as-placed" && <Opener name={`update:${name}`}>
         <Press kind="ghost" icon={PLUGIN_GLYPH.update} onClick={() => onLook({ kind: "update", name })}>
           Update

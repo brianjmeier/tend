@@ -176,7 +176,7 @@ export const poolsOfMaps = <C>(maps: readonly FallbackItem<C>[]): readonly Fallb
   return [...paired, ...alone]
 }
 
-export const poolOfChain = <C>(name: LadderName, accounts: readonly PoolAccount<C>[], models: readonly ModelStep[], applies: MapApplies = { kind: "everything" }): FallbackPool<C> => ({
+export const poolOfChain = <C>(name: LadderName, accounts: readonly PoolAccount<C>[], models: readonly ModelStep[], applies: MapApplies): FallbackPool<C> => ({
   kind: "fallbacks",
   name,
   applies,
