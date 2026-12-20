@@ -63,11 +63,25 @@ test("every option of a Tendy's question has its own words field, words typed un
   expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per plan"], words: "and the free plan gets half" }] }])
 })
 
-test("a card of a Tendy's question offers Skip and My own answer: Skip answers at once, and an own answer is sent with Enter once it has words", () => {
+test("a Tendy's Skip option and Tend's Skip question send distinct replies", async () => {
+  const question = { ...CARD.questions[0]!, asides: "offered" as const, options: [{ ...CARD.questions[0]!.options[0]!, label: "Add" }, { ...CARD.questions[0]!.options[1]!, label: "Skip" }] }
+  const acts: Act[] = []
+  const view = render(<AskCard ask={{ ...CARD, sendsOnPick: false, questions: [question, { ...question, key: "second" }] }} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
+  const option = view.getAllByRole("radio", { name: "Skip" })[0]!
+  const skip = view.getAllByRole("radio", { name: "Skip question" })[1]!
+  expect([option, skip].map((button) => button.getAttribute("aria-keyshortcuts"))).toEqual(["B", "S"])
+  fireEvent.click(option)
+  fireEvent.click(skip)
+  expect(acts).toEqual([])
+  await act(async () => void fireEvent.click(view.getByRole("button", { name: "Send answer" })))
+  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Skip"], words: "" }, { kind: "skipped", words: "" }] }])
+})
+
+test("a card of a Tendy's question offers Skip question and My own answer: skipping answers at once, and an own answer is sent with Enter once it has words", () => {
   const offered: AskView = { ...CARD, questions: CARD.questions.map((one) => ({ ...one, ownWords: "each option", asides: "offered" })) }
   const skipping: Act[] = []
   const skip = render(<AskCard ask={offered} onAct={(act) => void skipping.push(act)} opens={false} rows={null} />)
-  fireEvent.click(skip.getByRole("radio", { name: "Skip" }))
+  fireEvent.click(skip.getByRole("radio", { name: "Skip question" }))
   expect(skipping).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "skipped", words: "" }] }])
   cleanup()
   const acts: Act[] = []

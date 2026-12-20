@@ -954,7 +954,7 @@ describe("Tend goes to the next thing that needs you", () => {
     expect(within(card).getByRole("radio", { name: /Per team/ }).getAttribute("aria-checked")).toBe("true")
     expect(body().queryByRole("region", { name: /^New Tendy/ })).toBeNull()
     key("s")
-    expect(within(card).getByRole("radio", { name: "Skip" }).getAttribute("aria-checked")).toBe("true")
+    expect(within(card).getByRole("radio", { name: "Skip question" }).getAttribute("aria-checked")).toBe("true")
     expect(body().queryByRole("dialog", { name: /^Talking to/ })).toBeNull()
     key("Escape")
     expect([card.hasAttribute("data-selected"), callsTo(client, "asks.answer")]).toEqual([false, []])

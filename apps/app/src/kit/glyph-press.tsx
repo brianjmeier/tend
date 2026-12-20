@@ -1,5 +1,5 @@
 import { cx, Icon, type IconName } from "./icons"
-import { FOCUS_RING, NAV_GLYPH, STANDING_OFF_RING } from "./primitives"
+import { FOCUS_RING, NAV_GLYPH, PRIMARY_PRESS, STANDING_OFF_RING } from "./primitives"
 import { Tip } from "./tip"
 
 export type GlyphLook = "quiet" | "filled" | "action" | "square" | "cell" | "row" | "tree"
@@ -14,7 +14,7 @@ const ROUND = "size-[26px] rounded-full touch:size-11"
 
 const LOOKS: Readonly<Record<GlyphLook, string>> = {
   quiet: cx(ROUND, "min-w-6 shrink-[10000]", QUIET),
-  filled: "press-feedback size-8 flex-none rounded-full bg-accent text-accent-foreground enabled:hover:opacity-90 touch:size-11",
+  filled: cx("press-feedback size-8 flex-none rounded-full touch:size-11", PRIMARY_PRESS),
   action: cx("size-8 flex-none rounded-press touch:size-11", QUIET),
   square: cx("size-7 flex-none rounded-press touch:size-11", QUIET),
   cell: cx("h-7.5 min-w-0 flex-1 rounded-press touch:h-11", QUIET),

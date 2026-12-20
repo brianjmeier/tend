@@ -1,4 +1,4 @@
-import { useContext, useId, useRef, useState } from "react"
+import { useContext, useId, useLayoutEffect, useRef, useState } from "react"
 
 import { QuestionDetails } from "../../../asks/question-details"
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision"
@@ -283,12 +283,18 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   const seat = useCanvasSeat()
   const keys = useCardKeys(useAskKeys(view, answering))
   const foot = useRef<HTMLDivElement>(null)
-  const pick = (at: number, label: string): void => {
-    answering.pick(at, label)
+  const ready = !view.sendsOnPick && replies !== null
+  useLayoutEffect(() => {
+    // Mouse, touch and keyboard choices all reach this point. Keep a writer
+    // or a person editing a distant question in place.
     const row = foot.current
-    if (seat === null || seat.sheet === null || row === null || view.sendsOnPick || at !== view.questions.length - 1) return
-    if (row.getBoundingClientRect().top <= seat.sheet.getBoundingClientRect().bottom) seat.bring(row)
-  }
+    if (!ready || seat === null || row === null) return
+    const focus = row.ownerDocument.activeElement
+    if (focus?.matches("textarea, input, [contenteditable]")) return
+    const question = focus?.closest("[data-question]")
+    if (question && row.getBoundingClientRect().bottom - question.getBoundingClientRect().top > seat.room.height) return
+    seat.bring(row)
+  }, [ready])
   const clearing = useClearAll(view.clearAll, "press", telling)
   const clearingOne = useClearOne(view.clear, clear)
   const sending = pressed === "send"
@@ -324,7 +330,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
             chosen={chosen[at] ?? NOTHING_CHOSEN}
             held={held || sending}
             pressed={pressed}
-            onPick={(label) => pick(at, label)}
+            onPick={(label) => answering.pick(at, label)}
             answering={answering}
           />
         ))}

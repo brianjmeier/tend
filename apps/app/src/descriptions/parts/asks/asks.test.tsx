@@ -410,7 +410,7 @@ test("the selected card still takes the keys when focus returns to its outer fra
 
 test("the action comes first, with the sidebar's key hint after its name and outside its accessible label", () => {
   const { view } = keyboardAsk([{}])
-  const actions = [["Per endpoint", "A"], ["Per plan", "B"], ["Skip", "S"], ["My own answer", "W"]] as const
+  const actions = [["Per endpoint", "A"], ["Per plan", "B"], ["Skip question", "S"], ["My own answer", "W"]] as const
   for (const [name, key] of actions) {
     const action = view.getByRole("radio", { name })
     expect(action.querySelector('[aria-hidden="true"].touch\\:hidden kbd')?.textContent).toBe(key)

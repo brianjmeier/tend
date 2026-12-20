@@ -66,8 +66,10 @@ export type PressKind = "primary" | "quiet" | "line" | "ghost" | "well" | "dange
 
 const SOFT = "bg-control text-control-ink enabled:hover:bg-control-hover aria-expanded:bg-selected data-[popup-open]:bg-selected"
 
+export const PRIMARY_PRESS = "press-primary bg-accent text-accent-foreground"
+
 const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
-  primary: "bg-accent text-accent-foreground enabled:hover:opacity-90 [&_kbd]:bg-current/6",
+  primary: cx(PRIMARY_PRESS, "[&_kbd]:bg-current/6"),
   quiet: SOFT,
   line: "bg-transparent text-accent-text ring-1 ring-line ring-inset enabled:hover:bg-hover",
   ghost: "bg-transparent text-muted enabled:hover:bg-hover enabled:hover:text-ink aria-[current=page]:bg-selected",
@@ -85,7 +87,7 @@ export const COMPACT_PRESS = cx(PRESS_BASE, SOFT, FOCUS_RING, "h-6 px-2 touch:h-
 
 export const SIDE_PRESS = cx(PRESS_BASE, SOFT, FOCUS_RING, "min-h-7.5 w-full px-[7px] py-1 text-left whitespace-normal [overflow-wrap:anywhere]")
 
-const actionLook = (kind: PressKind): string => cx(PRESS_SHAPE, PRESS_LOOK[kind], kind === "primary" ? STANDING_OFF_RING : FOCUS_RING)
+const actionLook = (kind: PressKind): string => cx(PRESS_SHAPE, "press-label", PRESS_LOOK[kind], kind === "primary" ? STANDING_OFF_RING : FOCUS_RING)
 
 export const pressClass = (kind: PressKind): string => cx(actionLook(kind), "whitespace-nowrap")
 
