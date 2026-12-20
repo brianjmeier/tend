@@ -28,6 +28,7 @@ import type { Diagnostics } from "../diagnostics/index";
 import type { ToolkitId } from "../../../../packages/tend/src/ids";
 import type { Claim } from "../state/index";
 import { isHoldPath } from "../update/index";
+import type { LeaseDoor } from "./leasehold";
 import { dataLines } from "./data-lines";
 import { mcpMessage, type McpDoor } from "./mcp";
 import type { Pulse } from "./pulse";
@@ -211,6 +212,7 @@ export type ServeOptions = {
   readonly holder: (credential: string) => TendyId | null;
   readonly procedures: readonly Handler[];
   readonly mcp: McpDoor;
+  readonly leases?: LeaseDoor;
   readonly data: () => Data;
   readonly live: (ask: LiveAsk, signal: AbortSignal) => LiveFollow;
   readonly terminal: (
@@ -454,6 +456,20 @@ export const serve = (options: ServeOptions): Serve => {
     if (method === "POST" && path.startsWith(RPC))
       return rpc(arrived, path.slice(RPC.length));
     if (method === "GET" && path === "/v1/data/stream") return stream(arrived);
+    if (method === "POST" && path === "/v1/leasehold" && options.leases) {
+      const token = credentialOf(arrived);
+      if (!token || token === app) return unheld();
+      const read = parsedBody(arrived);
+      if (read.kind === "unread")
+        return refusedWith("invalid", "Expected a Leasehold request.");
+      const reply = await options.leases(
+        token,
+        holder(token),
+        read.value,
+        arrived.signal,
+      );
+      return whole(reply.status, reply.body);
+    }
     if (method === "POST" && path === "/v1/mcp") return mcp(arrived);
     if (method === "POST" && path === "/v1/live") return live(arrived);
     if (method === "POST" && path === "/v1/terminals/stream")

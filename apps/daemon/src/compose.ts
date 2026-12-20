@@ -286,6 +286,7 @@ import {
   type Held,
 } from "../../../packages/tend/src/holding";
 import type { DaemonRuntime } from "./scope/daemon-runtime";
+import { leaseDoor } from "./serve/leasehold";
 import { ownTask, type Report } from "./scope/task";
 import { finishing } from "./finishing/index";
 import {
@@ -4096,7 +4097,24 @@ const composeIn = async (
   await steps.next("the socket");
   const startedAt = nowAt(world.clock);
   const closing = new AbortController();
+  const leaseToken = tokenOf(world.random, CREDENTIAL_BYTES);
   const door = serve({
+    leases: leaseDoor({
+      world,
+      running,
+      root: roster.root,
+      available: (id) => registry().toolkit(id) !== null,
+      granted: (id, tool) => {
+        const entry = getTendy(roster.roster(), id);
+        return (
+          entry !== null &&
+          held.holds(entry).tools.some((one) => one.call === tool)
+        );
+      },
+      report,
+      own: (name, work) => ownTask(runtime.scope("serve"), name, report, work),
+      credential: leaseToken,
+    }),
     health: { status: "ready", instance, build: buildId, startedAt },
     app,
     holder: ran.holder,
@@ -4134,6 +4152,10 @@ const composeIn = async (
     await listening.listener.close();
   });
   await world.files.writePrivate(credential, new TextEncoder().encode(app));
+  await world.files.writePrivate(
+    under + "/credentials/leasehold",
+    new TextEncoder().encode(leaseToken),
+  );
   runtime.scope("serve").own(async () => phoneHere.stop());
   runtime.scope("serve").own(() => relayHere.stop());
   ownTask(

@@ -209,6 +209,14 @@ const driverOf = (tend: Tend): Driver => ({
   signal: tend.signal,
 });
 
+const EXTERNAL_CHECKOUT: Recipe = {
+  envFile: "",
+  env: [],
+  seed: [],
+  seedNeeds: "db",
+  seedRequires: "",
+};
+
 const NO_ENV: EnvWrite = { kind: "none" };
 
 const encoder = new TextEncoder();
@@ -376,15 +384,27 @@ const lease = async (tend: Tend, needs: Needs): Promise<Answer> => {
   const automations = read(tend, AUTOMATIONS, words(["off", "on"]));
   if (automations.kind === "refused") return automations.answer;
   if (automations.value === "off") return refused("invalid", AUTOMATIONS_OFF);
-  const entry = getTendy(tend.roster(), tendy);
-  const worktree = entry?.worktree ?? null;
+  return request(tend, tendy, needs, null);
+};
+
+const request = async (
+  tend: Tend,
+  tendy: string,
+  needs: Needs,
+  workspace: string | null,
+): Promise<Answer> => {
+  const entry = entryOf(tend, tendy);
+  const worktree = workspace ?? entry?.worktree ?? null;
   if (worktree === null)
     return refused(
       "invalid",
       `${entry?.name ?? tendy} works in no worktree on this machine, and a database is built from the supabase folder of the worktree a Tendy works in`,
     );
   if (tend.folder.kind === "refused") return refused("denied", tend.folder.why);
-  const recipe = read(tend, CHECKOUT, recipeDecoder);
+  const recipe =
+    workspace === null
+      ? read(tend, CHECKOUT, recipeDecoder)
+      : { kind: "read" as const, value: EXTERNAL_CHECKOUT };
   if (recipe.kind === "refused") return recipe.answer;
   const short = seedNeedsRefusal(recipe.value, needs);
   if (short !== null) return refused("invalid", short);
@@ -790,9 +810,10 @@ const startedUp = async (
   tend: Tend,
   driver: Driver,
   claimed: Claimed,
+  workspace: string | null,
 ): Promise<Up> => {
   const held = claimed.lease;
-  const worktree = entryOf(tend, held.tendy)?.worktree ?? null;
+  const worktree = workspace ?? entryOf(tend, held.tendy)?.worktree ?? null;
   if (worktree === null)
     return {
       kind: "failed",
@@ -1010,6 +1031,7 @@ const checkedOut = async (
   claimed: Claimed,
   recipe: Recipe,
   raw: Connect,
+  workspace: string | null,
 ): Promise<CheckedOut> => {
   const prior = claimed.built;
   const login = prior.login ?? prior.admission?.login ?? leaseLogin(tend.world);
@@ -1060,7 +1082,8 @@ const checkedOut = async (
   const built = { ...prior, login, admission: null };
   const connect = { ...raw, dbUrl: leaseUrl(raw.dbUrl, login) };
   const up: Up = { kind: "up", connect, retained: claimed.reuse };
-  const worktree = entryOf(tend, claimed.lease.tendy)?.worktree ?? null;
+  const worktree =
+    workspace ?? entryOf(tend, claimed.lease.tendy)?.worktree ?? null;
   if (worktree === null)
     return {
       up: {
@@ -1108,9 +1131,16 @@ const failedTold = async (
 ): Promise<Outcome> =>
   tell(tend, failedLetter(why, await blockCleared(tend, path), mend));
 
-const build = async (tend: Tend, own: Lease): Promise<Outcome> => {
+const build = async (
+  tend: Tend,
+  own: Lease,
+  workspace: string | null = null,
+): Promise<Outcome> => {
   const driver = driverOf(tend);
-  const recipe = settingOf(tend, CHECKOUT, recipeDecoder);
+  const recipe =
+    workspace === null
+      ? settingOf(tend, CHECKOUT, recipeDecoder)
+      : EXTERNAL_CHECKOUT;
   const first = await takenDownFirst(tend, driver, own);
   if (first !== null) return first;
   const claimed = await change(
@@ -1126,7 +1156,7 @@ const build = async (tend: Tend, own: Lease): Promise<Outcome> => {
           ...claimed.value,
           built: { ...prior, apiSeed: leaseLogin(tend.world) },
         };
-  const up = await startedUp(tend, driver, candidate);
+  const up = await startedUp(tend, driver, candidate, workspace);
   const replaced =
     (up.kind === "up" || up.kind === "uncertain") && !up.retained;
   const actual = replaced
@@ -1144,7 +1174,7 @@ const build = async (tend: Tend, own: Lease): Promise<Outcome> => {
   const wanted = up.kind === "up" && (await stillWanted(tend, actual));
   const checked: CheckedOut =
     wanted && up.kind === "up"
-      ? await checkedOut(tend, driver, actual, recipe, up.connect)
+      ? await checkedOut(tend, driver, actual, recipe, up.connect, workspace)
       : { up, env: NO_ENV, built: actual.built };
   if (checked.up.kind === "uncertain") {
     const why = checked.up.why;
@@ -1229,7 +1259,7 @@ const watch = (tend: Tend, seen: Lease): Promise<Outcome> =>
 
 const restsNow = (tend: Tend, tendy: string): boolean => {
   const entry = entryOf(tend, tendy);
-  return entry !== null && atRest(entry.state);
+  return entry === null ? leasehold.isGuest(tendy) : atRest(entry.state);
 };
 
 const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
@@ -1635,7 +1665,9 @@ const published = async (tend: Tend): Promise<Json> => {
     .map((one) => {
       const now = tend.world.clock.now();
       const held = heldOf(one, leases, most, now);
-      const name = nameIn(tend, one.tendy);
+      const name = leasehold.isGuest(one.tendy)
+        ? "MCP client " + one.tendy.slice(-6)
+        : nameIn(tend, one.tendy);
       return {
         id: one.tendy,
         title: name,
@@ -1645,7 +1677,7 @@ const published = async (tend: Tend): Promise<Json> => {
         word: heldWords(held, roomLine(roomOf(leases, one, most, now), now)),
         tone: toneOf(held),
         address: addressOf(held),
-        opens: one.tendy,
+        opens: leasehold.isGuest(one.tendy) ? null : one.tendy,
         asks: releaseAsked(name),
         press: {
           label: "Release",
@@ -1685,6 +1717,24 @@ const cliRefuses: Refuses = (value) =>
   typeof value === "string" && value.trim() !== ""
     ? null
     : "the Supabase program is a name found on the PATH, such as supabase, or a path to it; it cannot be empty";
+
+// An external client supplies its Supabase checkout, never a Tendy's seed command.
+export const guests = leasehold.guestPool<Lease>({
+  variants: NEEDS,
+  read: leasesIn,
+  inspect: (tend, owner) => heldAnswer(tend, owner, "read"),
+  needs: (one) => one.needs,
+  request: (tend, guest, needs) =>
+    request(tend, guest.owner, needs as Needs, guest.workspace),
+  idle: (tend) => settingOf(tend, IDLE, whole),
+  change,
+  build: (tend, one, workspace) =>
+    withProject(tend, projectOf(one.tendy), SETTLED, () =>
+      build(tend, one, workspace),
+    ),
+  watch,
+  remove: removed,
+});
 
 export default defineToolkit({
   id: "databases",

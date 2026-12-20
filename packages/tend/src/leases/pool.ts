@@ -1,3 +1,4 @@
+import { isGuest, guestPool, type GuestPool } from "./standalone";
 import { idleAction } from "leasehold/policy";
 import {
   atRest,
@@ -109,7 +110,19 @@ export const defineLeasePool = <
   Built extends Json,
 >(
   options: LeasePoolOptions<I, Spec, Connect, Built>,
-): Toolkit => {
+): Toolkit => hostedLeasePool(options).toolkit;
+
+export const hostedLeasePool = <
+  I extends ToolInputSchema,
+  Spec extends Json,
+  Connect extends Json,
+  Built extends Json,
+>(
+  options: LeasePoolOptions<I, Spec, Connect, Built>,
+  variants: readonly string[] = [],
+  fromVariant?: (needs: string) => Spec,
+  variantOf?: (spec: Spec) => string,
+): { readonly toolkit: Toolkit; readonly guests: GuestPool } => {
   const { id, name, needs, leaseInput, leaseSays, specOf, driver } = options;
   const { label } = driver;
   const toolkitId = ToolkitId.spelled(id);
@@ -373,9 +386,17 @@ export const defineLeasePool = <
         `automations are off in this garden, so nothing would start a ${label.singular}: the Tendy heading it proposes Automations on with settings.change`,
       );
     }
+    return request(tend, tendy, spec);
+  };
+
+  const request = async (
+    tend: Tend,
+    tendy: string,
+    spec: Spec,
+  ): Promise<Answer> => {
     if (tend.folder.kind === "refused")
       return refused("denied", tend.folder.why);
-    const entry = getTendy(tend.roster(), tendy);
+    const entry = entryOf(tend, tendy);
     const inspected = await driver.inspect(ctxOf(tend), entry, spec);
     if (inspected.kind === "refused") return refused("invalid", inspected.why);
     const ask = {
@@ -621,11 +642,22 @@ export const defineLeasePool = <
       };
 
       for (let attempt = 0; attempt < PORT_TRIES; attempt += 1) {
-        const latest = await leasesIn(tend);
-        const block =
-          target.block !== null && !tried.includes(target.block)
-            ? target.block
-            : freeBlock(latest, target.tendy, driver.blocks, tried);
+        // Reserve before launching. Independent MCP clients and Tendy listeners
+        // can build concurrently and must never attach to the same CDP port.
+        const reserved = await change<number | null>(tend, (leases) => {
+          const one = leases[target.tendy];
+          if (!one || one.state.kind !== "asked" || !one.state.building)
+            return [leases, null];
+          const block =
+            one.block !== null && !tried.includes(one.block)
+              ? one.block
+              : freeBlock(leases, target.tendy, driver.blocks, tried);
+          return block === null
+            ? [leases, null]
+            : [withLease(leases, target.tendy, { ...one, block }), block];
+        });
+        if (reserved.kind === "closed") return SETTLED;
+        const block = reserved.value;
         if (block === null) {
           outcome = {
             kind: "failed",
@@ -685,6 +717,7 @@ export const defineLeasePool = <
                 }
               : {
                   ...current,
+                  block: finalOutcome.resume ? current.block : null,
                   state: {
                     kind: "failed",
                     why: finalOutcome.why,
@@ -1069,7 +1102,9 @@ export const defineLeasePool = <
       .sort((left, right) => left.tendy.localeCompare(right.tendy))
       .map((one) => {
         const held = heldOf(one, leases, most, tend.world.clock.now());
-        const title = nameIn(tend, one.tendy);
+        const title = isGuest(one.tendy)
+          ? "MCP client " + one.tendy.slice(-6)
+          : nameIn(tend, one.tendy);
         const specText = driver.describeSpec(one.spec);
         return {
           id: one.tendy,
@@ -1081,7 +1116,7 @@ export const defineLeasePool = <
           tone: toneOf(held),
           address:
             held.kind === "ready" ? driver.addressOf(held.connect) : null,
-          opens: one.tendy,
+          opens: isGuest(one.tendy) ? null : one.tendy,
           asks: {
             question: `Release ${title}'s ${label.singular}?`,
             says: `It is stopped and removed. ${title} is not told; it asks for a new one when it needs one.`,
@@ -1143,7 +1178,7 @@ export const defineLeasePool = <
     }
   };
 
-  return defineToolkit({
+  const toolkit = defineToolkit({
     id,
     name,
     needs,
@@ -1246,4 +1281,21 @@ export const defineLeasePool = <
     results: [],
     ended,
   });
+
+  const guests = guestPool<Lease<Spec, Connect, Built>>({
+    variants,
+    read: leasesIn,
+    inspect: (tend, owner) => heldAnswer(tend, owner, "read"),
+    needs: (one) => variantOf?.(one.spec) ?? "",
+    request: (tend, guest, needs) =>
+      fromVariant
+        ? request(tend, guest.owner, fromVariant(needs))
+        : Promise.resolve(refused("invalid", "No external variants")),
+    idle: (tend) => settingOf(tend, IDLE, whole),
+    change,
+    build,
+    watch,
+    remove: (tend, one) => removeNow(tend, one.tendy),
+  });
+  return { toolkit, guests };
 };

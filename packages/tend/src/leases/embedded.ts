@@ -4,3 +4,11 @@ export * as chrome from "leasehold/chrome";
 export * as managed from "leasehold/managed";
 export { idleAction, LIVE_WAIT_MS } from "leasehold/policy";
 export { leaseDecoderOf, durationWords, unremovedWords } from "./lease";
+export {
+  guestPool,
+  isGuest,
+  type Guest,
+  type GuestAction,
+  type GuestPool,
+} from "./standalone";
+export { hostedLeasePool } from "./pool";
