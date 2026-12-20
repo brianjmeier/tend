@@ -1773,6 +1773,32 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     ] as never);
   });
 
+  test("a refused landed letter is delivered on the next look, once", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    await firstRound(loop, built);
+    loop.g.breakOnce("mail", 0);
+    for (const _ of [1, 2]) {
+      loop.shows(built, { state: "MERGED" });
+      await loop.look();
+    }
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("landed");
+    expect(loop.toHead()).toEqual([landedLetter(LINK)]);
+  });
+
+  test("a failed save of the merge does not send a second landed letter on retry", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    await firstRound(loop, built);
+    loop.g.breakOnce({ keep: "review-loop" }, 0);
+    for (const _ of [1, 2]) {
+      loop.shows(built, { state: "MERGED" });
+      await loop.look();
+    }
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("landed");
+    expect(loop.toHead()).toEqual([landedLetter(LINK)]);
+  });
+
   test("a merged pull request is written merged and tells the head it landed once; a closed one is written closed and tells nothing", async () => {
     const merging = loopGarden();
     const merged = await merging.start("shelf", "Build the shelf.");
