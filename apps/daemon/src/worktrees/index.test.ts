@@ -900,6 +900,29 @@ describe("a reader of code", () => {
     expect(await heldBy(kept)).toEqual([]);
   });
 
+  test("a pinned commit already in the mirror can be read without refreshing every remote branch", async () => {
+    const repo = served();
+    const kept = over(repo);
+    const commit = repo.tip(
+      remote,
+      parseRefName("refs/heads/main") as RefName,
+    )!;
+    await kept.read(ash, remote, TIP, null);
+    repo.cut(remote);
+    expect(
+      await kept.read(
+        ash,
+        remote,
+        { kind: "commit", commit, from: { kind: "clone" } },
+        null,
+      ),
+    ).toEqual({
+      kind: "refreshed",
+      at,
+      commit,
+    });
+  });
+
   test("whose repository cannot be reached keeps what it has and says why, and is brought up to date once it can be", async () => {
     const repo = served();
     const kept = over(repo);

@@ -178,11 +178,6 @@ const refusedBy = (why: string): RepoFault => ({ kind: "refused", why });
 const unsigned = (url: string): string =>
   url.replace(/^(https?:\/\/)[^@/]*@/i, "$1");
 
-type Reached = "web" | "ssh" | "asked";
-
-const reachedBy = (origins: Origins, remote: Remote): Reached =>
-  githubRepositoryOf(origins, remote)?.by ?? "asked";
-
 const parsedReadings = (raw: unknown): readonly Reading[] | null => {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) return null;
@@ -483,13 +478,8 @@ export const gitRepo = (
     said: string,
     signal: AbortSignal | null,
   ): Promise<RepoFault> => {
-    const by = reachedBy(origins, remote);
-    if (by === "asked") return { kind: "unreachable", why: said };
-    if (by === "ssh")
-      return {
-        kind: "unreachable",
-        why: `${remote} could not be reached over ssh: give ssh on ${where} a key it can use without a prompt, then try again (git said: ${said})`,
-      };
+    if (githubRepositoryOf(origins, remote)?.by !== "web")
+      return { kind: "unreachable", why: said };
     const cli = await cliAt();
     if (cli === null) return signedOut(remote, "missing");
     return (await signedIn(cli, signal))
@@ -636,6 +626,7 @@ export const gitRepo = (
   const ensure = (
     remote: Remote,
     signal: AbortSignal | null,
+    commit?: CommitId,
   ): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault> =>
     serially(async () => {
       signal?.throwIfAborted();
@@ -664,8 +655,10 @@ export const gitRepo = (
         return resolved;
       const origin = resolved.kind === "kept" ? resolved.origin : again;
       await settle(clone, origin);
-      const unfetched = await fetch(clone, origin, signal);
-      if (unfetched !== null) return unfetched;
+      if (commit === undefined || (await commitAt(clone, commit)) !== commit) {
+        const unfetched = await fetch(clone, origin, signal);
+        if (unfetched !== null) return unfetched;
+      }
       const kept = resolved.kind === "kept" ? resolved.origin : null;
       if (record === null)
         await save(clone, {

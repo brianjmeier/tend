@@ -136,6 +136,7 @@ export type Repo = {
   ensure(
     remote: Remote,
     signal: AbortSignal | null,
+    commit?: CommitId,
   ): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault>;
   fetchHeld(
     remote: Remote,
