@@ -1,3 +1,4 @@
+import { idleAction } from "leasehold/policy";
 import {
   atRest,
   placeWordsOf,
@@ -821,8 +822,14 @@ export const defineLeasePool = <
       const touchedAt = countChanged ? now : latest.touchedAt;
       const unusedFor = now - usedAt;
 
-      if (!latest.kept && resting && unusedFor >= idleLimit) {
-        if (driver.idlePolicy === "stop" && driver.takeDown) {
+      const action = idleAction(
+        driver.idlePolicy,
+        latest.kept,
+        unusedFor,
+        idleLimit,
+      );
+      if (resting && action !== null) {
+        if (action === "stop" && driver.takeDown) {
           await driver.takeDown(ctx, latest).catch(() => undefined);
           await change(tend, (all) => {
             const cur = all[latest.tendy] ?? null;

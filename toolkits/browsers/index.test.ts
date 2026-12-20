@@ -134,6 +134,25 @@ describe("browsers lease pool", () => {
     expect(leaseOf(await w.call("browsers.held", {})).kind).toBe("none");
   });
 
+  test("the shared Chrome launcher preserves the Tend owner and isolates headed profiles", async () => {
+    const g = await setup();
+    const worker = g.wear("worker");
+    await worker.call("browsers.lease", { needs: "headed" });
+    await look(g, BUILD_LOOK_MS);
+    const args = g.world.processes
+      .ran()
+      .find((cmd) => cmd.program === CHROME)!.args;
+    expect(args).toContain("--remote-debugging-address=127.0.0.1");
+    expect(args).toContain("--remote-debugging-port=19222");
+    expect(args).toContain(`--tend-browser-lease=${idOf(worker)}`);
+    expect(
+      args.some(
+        (arg) => arg.startsWith("--user-data-dir=") && arg.endsWith("/profile"),
+      ),
+    ).toBe(true);
+    expect(args.some((arg) => arg.startsWith("--headless"))).toBe(false);
+  });
+
   test("auto-detects Playwright's bundled Chromium when browsers.cli is empty", async () => {
     const g = garden({ toolkits: [browsers], roles: [worker] });
     const pwChrome =

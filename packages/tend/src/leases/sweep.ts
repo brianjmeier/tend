@@ -58,28 +58,8 @@ export const watchOf = (sweeps: Sweeps, machine: string): Watch =>
 export const isDue = (watch: Watch, now: number): boolean =>
   now - watch.lookedAt >= SWEEP_LOOK_MS;
 
-export type Sighted = {
-  readonly unnamed: { readonly [id: string]: number };
-  readonly due: readonly string[];
-};
-
-export const sighted = (
-  listed: readonly string[],
-  named: ReadonlySet<string>,
-  before: Watch["unnamed"],
-  now: number,
-  graceMs: number,
-): Sighted => {
-  const unnamed = Object.fromEntries(
-    [...new Set(listed)]
-      .filter((id) => !named.has(id))
-      .map((id) => [id, before[id] ?? now] as const),
-  );
-  return {
-    unnamed,
-    due: Object.keys(unnamed).filter((id) => now - unnamed[id]! >= graceMs),
-  };
-};
+export type Sighted = import("leasehold/policy").Sighted;
+export { sighted } from "leasehold/policy";
 
 export const withWatch = (
   sweeps: Sweeps,

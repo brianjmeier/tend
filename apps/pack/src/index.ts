@@ -194,6 +194,17 @@ const SDK_PARTS: readonly Part[] = [
     "node_modules/@noble/hashes",
   ].map(scripted),
   {
+    folder: "node_modules/leasehold",
+    keep: /^(package\.json|THIRD_PARTY\.md|src\/(managed|policy|chrome)\.ts)$/,
+    needs: [
+      MANIFESTED,
+      { found: /^src\/managed\.ts$/, named: "src/managed.ts" },
+      { found: /^src\/policy\.ts$/, named: "src/policy.ts" },
+      { found: /^src\/chrome\.ts$/, named: "src/chrome.ts" },
+      { found: /^THIRD_PARTY\.md$/, named: "THIRD_PARTY.md" },
+    ],
+  },
+  {
     folder: "node_modules/typescript",
     keep: /^(package\.json|LICENSE\.txt|ThirdPartyNoticeText\.txt|lib\/_?tsc\.js|lib\/lib(\.[^/]+)?\.d\.ts)$/,
     needs: [

@@ -4,7 +4,7 @@ import type { RosterEntry } from "../ports";
 import type { Tend } from "../tend";
 import type { Lease } from "./lease";
 
-export type IdlePolicy = "stop" | "release";
+export type IdlePolicy = import("leasehold/policy").IdlePolicy;
 
 export type ResourceLabel = {
   readonly singular: string;

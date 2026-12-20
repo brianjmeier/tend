@@ -5,6 +5,7 @@ import {
   done,
   doneAll,
   getTendy,
+  leasehold,
   placeWordsOf,
   refusal,
   refused,
@@ -1272,7 +1273,14 @@ const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   const nowCounted = typeof read === "string" ? counted : read.transactions;
   const usedAt = used ? now : seen.usedAt;
   const touchedAt = touched ? now : seen.touchedAt;
-  if (!seen.kept && now - usedAt >= settingOf(tend, IDLE, whole)) {
+  if (
+    leasehold.idleAction(
+      "stop",
+      seen.kept,
+      now - usedAt,
+      settingOf(tend, IDLE, whole),
+    ) === "stop"
+  ) {
     const current = (await leasesIn(tend))[seen.tendy] ?? null;
     if (
       !sameReady(current, seen) ||

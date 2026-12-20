@@ -33,6 +33,7 @@ bun run install:local
 - [The daemon](apps/daemon) holds state and runs the tools.
 - [The page](apps/app) draws the boards in a [Tauri window](native/shell).
 - [The SDK](packages/tend) defines roles and toolkits.
+- [Resource leases](docs/leases.md) cover browser and database use with Leasehold.
 - [Examples](tests/own/README.md) show how a personal toolkit is put together.
 - [The relay](apps/relay/README.md) connects phones and daemons.
 - [Update design](docs/updates.md) and [release process](docs/releasing.md)

@@ -1,4 +1,19 @@
 import {
+  capacity,
+  failedRemoval,
+  gaveUp,
+  hasRoom as roomAvailable,
+  isRunning,
+  requested,
+  waitAfter,
+  type Asking,
+  type LeaseFields,
+  type Leaving,
+  type State,
+  type Waits,
+} from "leasehold/managed";
+import { leastRecentlyUsed, MINUTE } from "leasehold/policy";
+import {
   decodeWith,
   filledSince,
   flag,
@@ -12,55 +27,29 @@ import {
   type Json,
 } from "../../../protocol/src/index";
 
-export type State<Connect extends Json> =
-  | {
-      readonly kind: "asked";
-      readonly building: boolean;
-      readonly since: number;
-      readonly lookedAt: number;
-      readonly toldStuck: boolean;
-    }
-  | {
-      readonly kind: "ready";
-      readonly connect: Connect;
-      readonly counted: number | null;
-    }
-  | { readonly kind: "stopped"; readonly unusedFor: number }
-  | { readonly kind: "failed"; readonly why: string; readonly resume: boolean }
-  | {
-      readonly kind: "leaving";
-      readonly tried: number;
-      readonly nextAt: number;
-      readonly why: string | null;
-    };
-
-export type Leaving = Extract<State<Json>, { readonly kind: "leaving" }>;
-
-export type Asking = {
-  readonly who: "holder" | "gardener" | "person";
-  readonly for: string;
-  readonly at: number;
-};
+export {
+  claimedToLeave,
+  dueToLeave,
+  freeBlock,
+  gaveUp,
+  isBuilding,
+  isRunning,
+  isWaiting,
+  released,
+  type Asking,
+  type Leaving,
+  type State,
+  type Waits,
+} from "leasehold/managed";
+export { LIVE_WAIT_MS, MINUTE } from "leasehold/policy";
 
 export type Lease<
   Spec extends Json,
   Connect extends Json,
   Built extends Json,
-> = {
+> = LeaseFields<Connect, Built> & {
   readonly tendy: string;
   readonly spec: Spec;
-  readonly wanted: string;
-  readonly built: Built | null;
-  readonly block: number | null;
-  readonly workdir: string;
-  readonly envFile: string | null;
-  readonly usedAt: number;
-  readonly touchedAt: number;
-  readonly kept: boolean;
-  readonly asking: Asking | null;
-  readonly askedTimes: number;
-  readonly sparedUntil: number;
-  readonly state: State<Connect>;
 };
 
 export type Leases<
@@ -68,13 +57,6 @@ export type Leases<
   Connect extends Json,
   Built extends Json,
 > = { readonly [tendy: string]: Lease<Spec, Connect, Built> };
-
-export type Waits = {
-  readonly running: number;
-  readonly kept: number;
-  readonly ahead: number;
-  readonly most: number;
-};
 
 export type Held<Spec extends Json, Connect extends Json> =
   | { readonly kind: "none" }
@@ -100,15 +82,7 @@ export type Ask<Spec extends Json> = {
   readonly at: number;
 };
 
-export const MINUTE = 60_000;
-
 const HOUR = 3_600_000;
-
-export const LIVE_WAIT_MS = MINUTE;
-
-const REMOVE_TRIES = 6;
-
-const TRY_LIMIT_MS = 10 * MINUTE;
 
 const kinded = <T extends { readonly kind: string }>(variants: {
   readonly [K in T["kind"]]: Decoder<Extract<T, { readonly kind: K }>>;
@@ -246,14 +220,6 @@ export const withoutLease = <
 ): Leases<Spec, Connect, Built> =>
   Object.fromEntries(Object.entries(leases).filter(([key]) => key !== tendy));
 
-export const isBuilding = <S extends Json, C extends Json, B extends Json>(
-  held: Lease<S, C, B>,
-): boolean => held.state.kind === "asked" && held.state.building;
-
-export const isRunning = <S extends Json, C extends Json, B extends Json>(
-  held: Lease<S, C, B>,
-): boolean => held.state.kind === "ready" || isBuilding(held);
-
 export const runningBesides = <S extends Json, C extends Json, B extends Json>(
   leases: Leases<S, C, B>,
   tendy: string,
@@ -261,77 +227,23 @@ export const runningBesides = <S extends Json, C extends Json, B extends Json>(
   Object.values(leases).filter((one) => one.tendy !== tendy && isRunning(one))
     .length;
 
-export const isWaiting = <S extends Json, C extends Json, B extends Json>(
-  held: Lease<S, C, B>,
-): held is Lease<S, C, B> & {
-  readonly state: Extract<State<C>, { readonly kind: "asked" }>;
-} => held.state.kind === "asked" && !held.state.building;
-
-const sinceOf = <S extends Json, C extends Json, B extends Json>(
-  held: Lease<S, C, B>,
-): number =>
-  held.state.kind === "asked" ? held.state.since : Number.MAX_SAFE_INTEGER;
-
-const isAheadOf = <S extends Json, C extends Json, B extends Json>(
-  one: Lease<S, C, B>,
-  held: Lease<S, C, B>,
-): boolean =>
-  sinceOf(one) < sinceOf(held) ||
-  (sinceOf(one) === sinceOf(held) && one.tendy < held.tendy);
-
-const isLive = <S extends Json, C extends Json, B extends Json>(
-  one: Lease<S, C, B>,
-  now: number,
-): boolean =>
-  one.state.kind === "asked" && now - one.state.lookedAt <= LIVE_WAIT_MS;
-
 export const aheadOf = <S extends Json, C extends Json, B extends Json>(
   leases: Leases<S, C, B>,
   held: Lease<S, C, B>,
   now: number,
-): number =>
-  Object.values(leases).filter(
-    (one) =>
-      one.tendy !== held.tendy &&
-      isWaiting(one) &&
-      isLive(one, now) &&
-      isAheadOf(one, held),
-  ).length;
+): number => capacity(leases, held.tendy, held, 0, now).ahead;
 
 export const hasRoom = <S extends Json, C extends Json, B extends Json>(
   leases: Leases<S, C, B>,
   held: Lease<S, C, B>,
   most: number,
   now: number,
-): boolean =>
-  runningBesides(leases, held.tendy) + aheadOf(leases, held, now) < most;
-
-export const freeBlock = <S extends Json, C extends Json, B extends Json>(
-  leases: Leases<S, C, B>,
-  tendy: string,
-  blocks: number,
-  tried: readonly number[],
-): number | null => {
-  const held = new Set(
-    Object.values(leases).flatMap((one) =>
-      one.tendy === tendy || one.block === null ? [] : [one.block],
-    ),
-  );
-  const free = Array.from({ length: blocks }, (_, block) => block).find(
-    (block) => !held.has(block) && !tried.includes(block),
-  );
-  return free === undefined ? null : free;
-};
+): boolean => roomAvailable(capacity(leases, held.tendy, held, most, now));
 
 export const durationWords = (ms: number): string =>
   ms >= HOUR
     ? `${Math.round(ms / HOUR)} h`
     : `${Math.max(1, Math.round(ms / MINUTE))} min`;
-
-const waitAfter = (tried: number): number => MINUTE * 2 ** (tried - 1);
-
-export const gaveUp = (state: Leaving): boolean =>
-  state.tried >= REMOVE_TRIES && state.why !== null;
 
 export const unremovedWords = (state: Leaving): string =>
   gaveUp(state)
@@ -341,64 +253,13 @@ export const unremovedWords = (state: Leaving): string =>
 export const asked = <S extends Json, C extends Json, B extends Json>(
   before: Lease<S, C, B> | null,
   ask: Ask<S>,
-): Lease<S, C, B> => {
-  const waiting: State<C> = {
-    kind: "asked",
-    building: false,
-    since: ask.at,
-    lookedAt: ask.at,
-    toldStuck: false,
-  };
-  const fresh: Lease<S, C, B> = {
-    tendy: ask.tendy,
-    spec: ask.spec,
-    wanted: ask.wanted,
-    built: null,
-    block: null,
-    workdir: ask.workdir,
-    envFile: null,
-    usedAt: ask.at,
-    touchedAt: ask.at,
-    kept: false,
-    asking: null,
-    askedTimes: 0,
-    sparedUntil: 0,
-    state: waiting,
-  };
-  if (before === null) return fresh;
-  if (before.state.kind === "leaving") return before;
-  if (before.state.kind === "failed") {
-    return {
-      ...fresh,
-      built: before.state.resume ? before.built : null,
-      block: before.block,
-      workdir: before.workdir,
-      envFile: before.envFile,
-      kept: before.kept,
-    };
-  }
-  const same =
-    before.wanted === ask.wanted &&
-    JSON.stringify(before.spec) === JSON.stringify(ask.spec);
-  if (same && before.state.kind === "stopped")
-    return {
-      ...before,
-      usedAt: ask.at,
-      touchedAt: ask.at,
-      asking: null,
-      state: waiting,
-    };
-  if (same) return before;
-  const state: State<C> =
-    before.state.kind === "asked" ? before.state : waiting;
-  return {
-    ...before,
-    spec: ask.spec,
-    wanted: ask.wanted,
-    usedAt: ask.at,
-    state,
-  };
-};
+): Lease<S, C, B> =>
+  requested<{ readonly tendy: string; readonly spec: S }, C, B>(
+    before,
+    { tendy: ask.tendy, spec: ask.spec },
+    ask,
+    JSON.stringify(before?.spec) === JSON.stringify(ask.spec),
+  );
 
 export const heldOf = <S extends Json, C extends Json, B extends Json>(
   held: Lease<S, C, B> | null,
@@ -418,18 +279,11 @@ export const heldOf = <S extends Json, C extends Json, B extends Json>(
     return gaveUp(state)
       ? { kind: "failed", spec: held.spec, why: `it ${unremovedWords(state)}` }
       : { kind: "leaving", spec: held.spec };
-  const running = runningBesides(leases, held.tendy);
-  const kept = Object.values(leases).filter(
-    (one) => one.tendy !== held.tendy && isRunning(one) && one.kept,
-  ).length;
-  const ahead = aheadOf(leases, held, now);
+  const waits = capacity(leases, held.tendy, held, most, now);
   return {
     kind: "building",
     spec: held.spec,
-    waits:
-      !state.building && running + ahead >= most
-        ? { running, kept, ahead, most }
-        : null,
+    waits: state.building || roomAvailable(waits) ? null : waits,
   };
 };
 
@@ -452,43 +306,11 @@ export const heldWords = <S extends Json, C extends Json>(
 export const nextToAsk = <S extends Json, C extends Json, B extends Json>(
   candidates: readonly Lease<S, C, B>[],
 ): Lease<S, C, B> | null =>
-  [...candidates].sort(
-    (left, right) =>
-      left.touchedAt - right.touchedAt || left.tendy.localeCompare(right.tendy),
-  )[0] ?? null;
-
-const LEAVING: Leaving = { kind: "leaving", tried: 0, nextAt: 0, why: null };
-
-export const dueToLeave = <S extends Json, C extends Json, B extends Json>(
-  held: Lease<S, C, B>,
-  now: number,
-): boolean =>
-  held.state.kind === "leaving" &&
-  !gaveUp(held.state) &&
-  held.state.nextAt <= now;
-
-export const released = <S extends Json, C extends Json, B extends Json>(
-  held: Lease<S, C, B>,
-): Lease<S, C, B> =>
-  held.state.kind === "leaving" && held.state.why === null
-    ? held
-    : { ...held, state: LEAVING };
-
-export const claimedToLeave = <S extends Json, C extends Json, B extends Json>(
-  held: Lease<S, C, B>,
-  now: number,
-): Lease<S, C, B> | null =>
-  held.state.kind === "leaving" && dueToLeave(held, now)
-    ? {
-        ...held,
-        state: {
-          kind: "leaving",
-          tried: held.state.tried + 1,
-          nextAt: now + TRY_LIMIT_MS,
-          why: null,
-        },
-      }
-    : null;
+  leastRecentlyUsed(
+    candidates,
+    (one) => one.touchedAt,
+    (one) => one.tendy,
+  );
 
 export type Unremoved<S extends Json, C extends Json, B extends Json> = {
   readonly lease: Lease<S, C, B>;
@@ -500,11 +322,6 @@ export const unremoved = <S extends Json, C extends Json, B extends Json>(
   now: number,
   why: string,
 ): Unremoved<S, C, B> | null => {
-  if (held.state.kind !== "leaving") return null;
-  const state: Leaving = {
-    ...held.state,
-    nextAt: now + waitAfter(held.state.tried),
-    why,
-  };
-  return { lease: { ...held, state }, words: unremovedWords(state) };
+  const lease = failedRemoval(held, now, why);
+  return lease === null ? null : { lease, words: unremovedWords(lease.state) };
 };

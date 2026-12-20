@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { asked, dueToLeave, leasesOf } from "./lease";
+import { asJson, asked, dueToLeave, leasesOf } from "./lease";
 
 describe("a leaving lease kept by a build from before removals were counted", () => {
   test("is read as never tried, so its removal is due at once", () => {
@@ -65,4 +65,32 @@ test("a confirmed shutdown can resume a pre-upgrade volume, while a failed migra
   expect(
     retry({ kind: "failed", why: "migration failed", resume: false }),
   ).toBeNull();
+});
+
+test("a database lease round-trips with needs and preserves a stopped checkout when asked again", () => {
+  const request = {
+    tendy: "t-one",
+    needs: "db",
+    wanted: "digest",
+    workdir: "/databases/t-one",
+    at: 1,
+  } as const;
+  const saved = {
+    ...asked(null, request),
+    block: 3,
+    envFile: "/app/.env",
+    state: { kind: "stopped", unusedFor: 60000 },
+  } as const;
+  const restored = leasesOf(asJson({ "t-one": saved }))["t-one"]!;
+  expect(restored).toEqual(saved);
+  expect(restored).not.toHaveProperty("spec");
+  expect(asked(restored, { ...request, at: 2 })).toMatchObject({
+    block: 3,
+    envFile: "/app/.env",
+    needs: "db",
+    state: { kind: "asked", since: 2 },
+  });
+  const unknown = leasesOf({ "t-one": { ...saved, spec: "full" } })["t-one"]!;
+  expect(unknown.state.kind).toBe("failed");
+  expect(unknown.block).toBe(3);
 });
