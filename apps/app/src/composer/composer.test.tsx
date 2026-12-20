@@ -1081,7 +1081,7 @@ const TENDIES: readonly Mentionable[] = [
   { id: "t-3", name: "mossy" },
 ];
 
-const menuing = (working: boolean, first: string) => {
+const menuing = (working: boolean, first: string, tendies = TENDIES) => {
   const sent: string[] = [];
   const boxed: string[] = [];
   const shell: string[] = [];
@@ -1106,7 +1106,7 @@ const menuing = (working: boolean, first: string) => {
         stop={NOT_STOPPING}
         carryOn={NO_CARRY_ON}
         commands={{ tend: TEND_COMMANDS, program: PROGRAM_ROWS, foot: null }}
-        tendies={TENDIES}
+        tendies={tendies}
         own="t-own"
         onSend={() => sent.push(draft)}
         onBox={(command: BoxCommand) => {
@@ -1284,6 +1284,40 @@ describe("the @ menu over the box", () => {
     expect(box.rows("Tendies")).toEqual([]);
     box.type("ask @fe");
     expect(box.rows("Tendies")).toEqual([]);
+    box.type("ask @mo then");
+    expect(box.rows("Tendies")).toEqual([]);
+    box.done();
+  });
+
+  test("a space keeps matching names open and Enter completes the whole query at the caret", () => {
+    const box = menuing(false, "");
+    box.type("ask @moss ");
+    expect(box.rows("Tendies")).toEqual(["@Moss Tayberry"]);
+    box.typeAt("ask @moss ta about it", "ask @moss ta".length);
+    expect(box.rows("Tendies")).toEqual(["@Moss Tayberry"]);
+    fireEvent.keyDown(box.field, { key: "Enter" });
+    expect([box.field.value, box.field.selectionStart, box.sent]).toEqual([
+      "ask @Moss Tayberry  about it",
+      19,
+      [],
+    ]);
+    box.done();
+  });
+
+  test("choosing a shorter name closes the menu even when a longer name starts with it", () => {
+    const box = menuing(false, "", [{ id: "t-4", name: "Moss" }, ...TENDIES]);
+    box.type("@Moss ");
+    expect(box.rows("Tendies")).toEqual(["@Moss Tayberry"]);
+    box.type("@Moss");
+    fireEvent.keyDown(box.field, { key: "Tab" });
+    expect([box.field.value, box.rows("Tendies")]).toEqual(["@Moss ", []]);
+    box.type("@Moss T");
+    expect(box.rows("Tendies")).toEqual([]);
+    fireEvent.keyDown(box.field, { key: "Enter" });
+    expect(box.sent).toEqual(["@Moss T"]);
+    box.type("@Moss");
+    box.type("@Moss ");
+    expect(box.rows("Tendies")).toEqual(["@Moss Tayberry"]);
     box.done();
   });
 

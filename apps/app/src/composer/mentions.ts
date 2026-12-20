@@ -9,7 +9,7 @@ export const mentionQueryOf = (
   caret: number,
 ): Mention | null => {
   const before = draft.slice(0, caret);
-  const match = /(^|\s)@([a-z0-9-]*)$/i.exec(before);
+  const match = /(^|\s)@((?:[a-z0-9-]+ )*[a-z0-9-]*)$/i.exec(before);
   if (match === null) return null;
   if (/^[a-z0-9-]/i.test(draft.slice(caret))) return null;
   const query = match[2]!;
