@@ -50,7 +50,7 @@ const CHECKOUT = "actions/checkout@";
 const SETUP_BUN = "oven-sh/setup-bun@";
 const uses = (step: Step, action: string): boolean =>
   step.uses?.startsWith(action) === true;
-const MAC_ARM = "macos-15";
+const MAC_ARM = "macos-26";
 const GATES = [
   "check-types",
   "check-lint",

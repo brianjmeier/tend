@@ -655,12 +655,16 @@ describe("scanning the code on the computer", () => {
       "Point me at the code on the computer.",
       [],
     ]);
+    // Keep the intermediate view observable until the scanner assertions finish.
+    daemon.quiet("proof");
     await scanned(fake, camera, daemon.link);
     await waitFor(() => expect(heading()).toBe("Found it!"));
     expect([
       document.querySelector('[data-phone-finder="got"]') !== null,
       document.querySelector("[data-phone-camera]")?.textContent,
     ]).toEqual([true, "relay.test"]);
+    await waitFor(() => expect(daemon.held()).toBe(1));
+    act(() => daemon.quiet(null));
     await waitFor(() =>
       expect(heading()).toBe("Paired! This phone reaches relay.test."),
     );
