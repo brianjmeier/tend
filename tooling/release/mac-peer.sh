@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-# The linked Mac must receive the same signed daemon as the desktop.
+# The portable runtime doubles as the standalone linked daemon.
 app=${1:?}
 resources="$app/Contents/Resources"
 ships="$resources/ships"
@@ -8,8 +8,9 @@ ships="$resources/ships"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 archive="$tmp/macos-arm64.tar.gz"
-tar -czf "$archive" --no-mac-metadata -C "$app/Contents/MacOS" ./tend-daemon -C "$resources" ./code
-tar -xOzf "$archive" ./tend-daemon | cmp "$app/Contents/MacOS/tend-daemon" -
+cp "$app/Contents/MacOS/tend-runtime" "$tmp/tend-daemon"
+tar -czf "$archive" --no-mac-metadata -C "$tmp" ./tend-daemon -C "$resources" ./code
+tar -xOzf "$archive" ./tend-daemon | cmp "$app/Contents/MacOS/tend-runtime" -
 digest=$(shasum -a 256 "$archive" | cut -d' ' -f1)
 length=$(stat -f '%z' "$archive")
 jq -e --arg digest "$digest" --argjson length "$length" '

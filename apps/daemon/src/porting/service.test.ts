@@ -67,6 +67,9 @@ describe("the porting service", () => {
     await fake.files.createDirAll(`${UNDER}/installs/staged/${BUILD}/Tend/bin`);
     await fake.files.writePrivate(linux, new Uint8Array([1]));
     expect(await stagedDaemon(fake.files, UNDER, BUILD)).toBe(linux);
+    const runtime = `${UNDER}/installs/staged/${BUILD}/Tend/bin/tend-runtime`;
+    await fake.files.writePrivate(runtime, new Uint8Array([2]));
+    expect(await stagedDaemon(fake.files, UNDER, BUILD)).toBe(runtime);
   });
 
   test("the agent's result ends the wait, and an agent that leaves none fails it at the deadline", async () => {

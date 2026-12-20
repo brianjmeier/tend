@@ -750,10 +750,15 @@ describe("worktrees", () => {
       text: "-uupload-pack=touch /tmp/x",
     });
     const unparsed = (kept: Worktrees): Promise<CheckedOut> =>
-      // @ts-expect-error
       kept.checkout(
         ash,
-        { remote: "--mirror", branch: "--force", from: "kept-or-default" },
+        {
+          // @ts-expect-error a remote must be parsed
+          remote: "--mirror",
+          // @ts-expect-error a branch must be parsed
+          branch: "--force",
+          from: "kept-or-default",
+        },
         null,
       );
     expect(typeof unparsed).toBe("function");

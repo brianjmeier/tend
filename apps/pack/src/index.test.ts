@@ -180,6 +180,16 @@ describe("the build command's plan", () => {
         build: BuildId.spelled(NAME),
         commit: HEAD,
         at: `${OUT}/${NAME}`,
+        native: expect.objectContaining({
+          args: [
+            "compile",
+            "--no-script",
+            "--aot-allow-code-from-disk",
+            "--define",
+            "TEND_AOT=true",
+            ...compileOf("native", "native", NAME, sdk).args.slice(4),
+          ],
+        }),
         compiles: [
           {
             folder: "macos-arm64",

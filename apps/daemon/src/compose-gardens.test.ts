@@ -7304,15 +7304,12 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8");
     await writeFile(
       `${code}/roles/builder.ts`,
-      builder.replace(
-        `"shelf.put"]`,
-        `"shelf.put", "board.page", "board.add"]`,
-      ),
+      builder.replace(`"shelf.put"`, `"shelf.put", "board.page", "board.add"`),
     );
     const gardener = await readFile(`${code}/roles/gardener.ts`, "utf8");
     await writeFile(
       `${code}/roles/gardener.ts`,
-      gardener.replace(`"pantry.take"]`, `"pantry.take", "board.page"]`),
+      gardener.replace(`"pantry.take"`, `"pantry.take", "board.page"`),
     );
     return code;
   };

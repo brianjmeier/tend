@@ -9,7 +9,10 @@ const machine = (cores: number, minuteLoad: number): Machine => ({
 });
 
 test("hosted runners finish unit tests before starting the linked daemons and real git repositories", () => {
-  const flags = ["--no-isolate", "--path-ignore-patterns=**/*.lane.test.ts"];
+  const flags = [
+    "--isolate=modules",
+    "--path-ignore-patterns=**/*.lane.test.ts",
+  ];
   const roots = [
     "./apps",
     "./packages",
@@ -80,7 +83,7 @@ describe("the tests run as many at a time as the machine has cores free", () => 
 
 test("a hosted Linux suite runs browser tests once in isolation across all three shards", () => {
   const suite = [
-    "--no-isolate",
+    "--isolate=modules",
     "--path-ignore-patterns=**/tests/tracer/**",
     "./apps",
     "./packages",

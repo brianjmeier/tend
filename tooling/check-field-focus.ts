@@ -6,8 +6,6 @@ const OUTLINE_OFF = /\boutline-(none|hidden|0)\b/;
 
 type Ring = "its own" | "its line" | "its box" | "none";
 
-type Field = { readonly where: string; readonly ring: Ring };
-
 const constsOf = (file: ts.SourceFile): ReadonlyMap<string, string> =>
   new Map(
     file.statements
@@ -101,14 +99,16 @@ const parsed = (path: string, text: string): ts.SourceFile =>
     ts.ScriptKind.TSX,
   );
 
-const fieldsIn = (
+const problemsIn = (
   path: string,
   text: string,
   shared: ReadonlyMap<string, string>,
-): readonly Field[] => {
+): readonly string[] => {
   const file = parsed(path, text);
   const consts = new Map([...shared, ...constsOf(file)]);
-  const found: Field[] = [];
+  const found: string[] = [];
+  const where = (node: ts.Node): string =>
+    `${path}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`;
   const visit = (node: ts.Node): void => {
     const opening = openingOf(node);
     const look =
@@ -118,12 +118,18 @@ const fieldsIn = (
       FIELD_TAGS.has(opening.tagName.getText(file)) &&
       OUTLINE_OFF.test(look)
     ) {
-      const line =
-        file.getLineAndCharacterOfPosition(opening.getStart(file)).line + 1;
-      found.push({
-        where: `${path}:${line}`,
-        ring: ringOf(look, boxed(node, file, consts)),
-      });
+      const ring = ringOf(look, boxed(node, file, consts));
+      if (ring === "none" || ring === "its own")
+        found.push(`${where(opening)}: the field has no visible focus line`);
+      else if (path.startsWith("apps/app/src/comments/") && ring !== "its line")
+        found.push(`${where(opening)}: comment fields use FIELD_LINE_FOCUS`);
+    }
+    if (ts.isCallExpression(node) && node.expression.getText(file) === "cx") {
+      const call = node.getText(file);
+      if (/\bBOX_FOCUS_RING\b/.test(call) && !/\bborder\b(?!-)/.test(call))
+        found.push(`${where(node)}: the focus box needs a border`);
+      if (/\bUNDERLINE_FOCUS_RING\b/.test(call) && !/\bborder-b\b/.test(call))
+        found.push(`${where(node)}: the focus underline needs a bottom border`);
     }
     ts.forEachChild(node, visit);
   };
@@ -147,26 +153,7 @@ export const focusProblems = (
       path.includes(".test.")
     )
       continue;
-    for (const { where, ring } of fieldsIn(path, text, shared)) {
-      if (ring === "none" || ring === "its own")
-        problems.push(`${where}: the field has no visible focus line`);
-      else if (path.startsWith("apps/app/src/comments/") && ring !== "its line")
-        problems.push(`${where}: comment fields use FIELD_LINE_FOCUS`);
-    }
-    text.split("\n").forEach((line, index) => {
-      if (
-        /cx\([^)]*\bBOX_FOCUS_RING\b/.test(line) &&
-        !/\bborder\b(?!-)/.test(line)
-      )
-        problems.push(`${path}:${index + 1}: the focus box needs a border`);
-      if (
-        /cx\([^)]*\bUNDERLINE_FOCUS_RING\b/.test(line) &&
-        !/\bborder-b\b/.test(line)
-      )
-        problems.push(
-          `${path}:${index + 1}: the focus underline needs a bottom border`,
-        );
-    });
+    problems.push(...problemsIn(path, text, shared));
   }
   return problems;
 };

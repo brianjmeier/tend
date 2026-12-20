@@ -9,7 +9,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { done, refusal, refused } from "../../../../packages/tend/src/answers";
 import { hexOf, type World } from "../../../../packages/world/src/index";
-import { sdkDigest } from "../../../pack/src/index";
+import { runtimeBeside, sdkDigest } from "../../../pack/src/index";
 import { reminderStated, takenOf, type Asks, type InName } from "../asks/index";
 import {
   BE_BUN,
@@ -136,7 +136,9 @@ export const stagedDaemon = async (
 ): Promise<string | null> => {
   for (const rel of STAGED_DAEMONS) {
     const path = `${under}/installs/staged/${build}/${rel}`;
-    if ((await files.kind(path)).kind === "file") return path;
+    if ((await files.kind(path)).kind !== "file") continue;
+    const runtime = runtimeBeside(path);
+    return (await files.kind(runtime)).kind === "file" ? runtime : path;
   }
   return null;
 };

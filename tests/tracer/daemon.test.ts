@@ -3,10 +3,39 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
+import ts from "typescript";
+
 import { hearing, waiting } from "./daemon";
 
-const STARTS = "Bun.spawn([process.execPath, MAIN";
-const CALL_LINES = 6;
+const daemonStarts = (name: string, text: string) => {
+  const file = ts.createSourceFile(name, text, ts.ScriptTarget.Latest);
+  const starts: { name: string; hasEnv: boolean }[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.getText(file) === "Bun.spawn"
+    ) {
+      const [args, options] = node.arguments;
+      if (
+        args &&
+        ts.isArrayLiteralExpression(args) &&
+        args.elements[0]?.getText(file) === "process.execPath" &&
+        args.elements[1]?.getText(file) === "MAIN"
+      ) {
+        const hasEnv =
+          !!options &&
+          ts.isObjectLiteralExpression(options) &&
+          options.properties.some(
+            (property) => property.name?.getText(file) === "env",
+          );
+        starts.push({ name, hasEnv });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return starts;
+};
 
 test("every tracer names the environment of the daemon it starts, so none starts one that would ask the person's login shell", async () => {
   const names = (await readdir(import.meta.dir)).filter(
@@ -14,24 +43,15 @@ test("every tracer names the environment of the daemon it starts, so none starts
   );
   const starts = (
     await Promise.all(
-      names.map(async (name) => {
-        const lines = (
-          await readFile(join(import.meta.dir, name), "utf8")
-        ).split("\n");
-        return lines.flatMap((line, at) =>
-          line.includes(STARTS)
-            ? [{ name, call: lines.slice(at, at + CALL_LINES).join("\n") }]
-            : [],
-        );
-      }),
+      names.map(async (name) =>
+        daemonStarts(name, await readFile(join(import.meta.dir, name), "utf8")),
+      ),
     )
   ).flat();
 
   expect(starts.length).toBeGreaterThan(20);
   expect(
-    starts
-      .filter(({ call }) => !call.includes("env: "))
-      .map(({ name }) => name),
+    starts.filter(({ hasEnv }) => !hasEnv).map(({ name }) => name),
   ).toEqual([]);
 });
 

@@ -11,6 +11,12 @@ Upgrade and release never creates a source tag. [Cut a release](../.github/workf
 pushes it with the maintainer's token on a main commit that has passed a rehearsal.
 Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
 
+Each desktop runner builds `tend-daemon` natively with `bun compile`.
+`tend-runtime` is the portable copy built with `bun build --compile`. It
+provides the Bun CLI for the relay, SDK checks and toolkit tests. Linked
+machines receive that portable copy as `tend-daemon`, so their archives
+remain usable without a second executable or a system Bun installation.
+
 The [tag request](../.github/workflows/request-release.yml) has no token
 permissions, checkout, signing environment or artifacts. Its successful
 completion starts the [default branch workflow](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).

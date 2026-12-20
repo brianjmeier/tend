@@ -1087,8 +1087,8 @@ describe("the daemon's account of itself", () => {
     await writeFile(
       role,
       (await readFile(role, "utf8")).replace(
-        `"shelf.put"]`,
-        `"shelf.put", "tendy.compact"]`,
+        `"shelf.put"`,
+        `"shelf.put", "tendy.compact"`,
       ),
     );
     const daemon = await startedOn(
@@ -1326,8 +1326,8 @@ describe("a press the window sends over the socket", () => {
     await writeFile(
       role,
       (await readFile(role, "utf8")).replace(
-        `"shelf.put"]`,
-        `"shelf.put", "presser.draw"]`,
+        `"shelf.put"`,
+        `"shelf.put", "presser.draw"`,
       ),
     );
     const daemon = await startedOn(
@@ -1409,7 +1409,7 @@ describe("a press on a row a toolkit's source reads, sent over the socket", () =
     await writeFile(
       role,
       (await readFile(role, "utf8"))
-        .replace(`"shelf.put"]`, `"shelf.put", "ledger.set"]`)
+        .replace(`"shelf.put"`, `"shelf.put", "ledger.set"`)
         .replace(`board: "board.garden"`, `board: "ledger.desk"`),
     );
     const clock = manualClock(FAKE_START);
@@ -1500,8 +1500,8 @@ describe("a press on a row a toolkit's source reads, sent over the socket", () =
     await writeFile(
       role,
       (await readFile(role, "utf8")).replace(
-        `"shelf.put"]`,
-        `"shelf.put", "tendy.standing"]`,
+        `"shelf.put"`,
+        `"shelf.put", "tendy.standing"`,
       ),
     );
     const clock = manualClock(FAKE_START);
@@ -1588,8 +1588,8 @@ describe("the composed daemon, while its code changes", () => {
     await writeFile(
       role,
       (await readFile(role, "utf8")).replace(
-        '"shelf.put"]',
-        '"shelf.put", "shelf.count"]',
+        '"shelf.put"',
+        '"shelf.put", "shelf.count"',
       ),
     );
     clock.advance(BEAT_MS);
@@ -1915,8 +1915,8 @@ describe("the composed daemon, while its code changes", () => {
     await writeFile(
       role,
       (await readFile(role, "utf8")).replace(
-        '"shelf.put"]',
-        '"shelf.put", "shelf.count"]',
+        '"shelf.put"',
+        '"shelf.put", "shelf.count"',
       ),
     );
     clock.advance(BEAT_MS);
@@ -3178,7 +3178,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     const gardener = await readFile(`${folder}/roles/gardener.ts`, "utf8");
     await writeFile(
       `${folder}/roles/gardener.ts`,
-      gardener.replace(`"pantry.take"]`, `"pantry.take", "models.askAgain"]`),
+      gardener.replace(`"pantry.take"`, `"pantry.take", "models.askAgain"`),
     );
     return { folder, build: (under) => realBuild(`${under}/builds`, SDK) };
   };

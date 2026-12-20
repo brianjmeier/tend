@@ -131,6 +131,7 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
   );
   await write(`${REPO}/native/shell/icons/icon.icns`, encoded("an icon"));
   await write(`${REPO}/native/shell/icons/icon.png`, encoded("a linux icon"));
+  await bench.files.writeProgram(`${AT}/native/tend-daemon`, encoded("native"));
   await bench.files.writeProgram(`${AT}/macos-arm64/tend-daemon`, MAC_DAEMON);
   await bench.files.writeProgram(
     `${AT}/linux-x64/tend-daemon`,
@@ -417,6 +418,20 @@ describe("the app the build command makes", () => {
         "CFBundleName",
       ),
     ).toBe('A & "B"');
+  });
+
+  test("a Linux release starts the native daemon and carries a runnable Bun CLI beside it", async () => {
+    const { bench, world } = await benched();
+    const answer = await packAppFor(world, BUILT, {
+      ...ASKED,
+      target: "linux-x64",
+      updates: RELEASE,
+    });
+    expect(answer.kind).toBe("packed");
+    const bin = `${AT}/Tend/bin`;
+    expect(await read(bench, `${bin}/tend-daemon`)).toBe("native");
+    expect(await read(bench, `${bin}/tend-runtime`)).toBe("linux");
+    expect(await bench.files.isProgram(`${bin}/tend-runtime`)).toBe(true);
   });
 
   test("on Linux, Tend holds bin/tend-window, bin/tend-daemon, share/tend/place.json, share/tend/build.json, code and ships without codesign", async () => {

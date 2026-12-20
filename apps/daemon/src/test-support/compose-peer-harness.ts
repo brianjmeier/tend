@@ -79,8 +79,8 @@ export const keptCode = async (): Promise<string> => {
   await writeFile(
     `${code}/roles/builder.ts`,
     builder.replace(
-      `"reach.name"]`,
-      `"reach.name", "board.page", "messages.ask"]`,
+      `"reach.name"`,
+      `"reach.name", "board.page", "messages.ask"`,
     ),
   );
   return code;
@@ -171,8 +171,8 @@ export const rootCode = async (): Promise<string> => {
   await writeFile(
     `${code}/roles/gardener.ts`,
     gardener.replace(
-      `"pantry.take"]`,
-      `"pantry.take", "messages.ask", "board.page", "vault.peek"]`,
+      `"pantry.take"`,
+      `"pantry.take", "messages.ask", "board.page", "vault.peek"`,
     ),
   );
   return code;
