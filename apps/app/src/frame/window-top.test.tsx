@@ -502,10 +502,10 @@ test("the sidebar that comes in stands on the window's left edge at its full hei
   });
 });
 
-const TAB_HIGH = ["h-8", "-mb-px", "items-center"];
-
-const standsLikeATab = (element: Element): boolean =>
-  TAB_HIGH.every((one) => element.className.split(" ").includes(one));
+const standsLikeATab = (element: Element, rowItem = element): boolean =>
+  element.classList.contains("h-8") &&
+  element.classList.contains("items-center") &&
+  rowItem.classList.contains("-mb-px");
 
 test("the arrows and the pane's presses stand in a box of a tab's height on the row's foot, so their middle is the tabs' middle", async () => {
   const scroll = fakeScroll();
@@ -530,8 +530,9 @@ test("the arrows and the pane's presses stand in a box of a tab's height on the 
     ).getByRole("button", { name: "Close pane" }),
   );
   const row = close.closest<HTMLElement>("[data-pane-top]")!;
+  const tab = within(row).getAllByRole("tab")[0]!;
   expect([
-    standsLikeATab(within(row).getAllByRole("tab")[0]!),
+    standsLikeATab(tab, tab.parentElement!),
     standsLikeATab(row.querySelector("[data-pane-steps]")!),
     standsLikeATab(close.parentElement!),
     row.className.includes("items-end"),

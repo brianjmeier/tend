@@ -17,6 +17,8 @@ import { cx, Icon, type IconName } from "../kit/icons";
 import { MenuButton, type MenuEntry, type MenuItem } from "../kit/menu";
 import { EmptyState, Press } from "../kit/primitives";
 import { PaneTab } from "../kit/tab";
+import { TipGroup } from "../kit/tip";
+import { PaneIdentity } from "./pane-id";
 import { ListingKept, useListing, type Listing } from "../descriptions/listing";
 import { dropWords, washRectOf, type Washed } from "./drag-target";
 import { printedFor, type ShellCommand } from "./keys";
@@ -57,6 +59,34 @@ import { DRAGS } from "../window-room";
 import { GlyphPress } from "../kit/glyph-press";
 
 const ARCHIVE: Subject = { kind: "archive" };
+
+const tabAfterKey = (
+  leaf: Leaf,
+  id: string,
+  key: string,
+): Subject | undefined => {
+  const { tabs } = leaf;
+  const index = tabs.findIndex((tab) => tabKey(tab) === id);
+  if (index < 0) return;
+  if (key === "Home") return tabs[0];
+  if (key === "End") return tabs.at(-1);
+  if (key === "ArrowRight") return tabs[(index + 1) % tabs.length];
+  if (key === "ArrowLeft") return tabs[(index + tabs.length - 1) % tabs.length];
+};
+
+export const focusPane = (id: PaneId, tab?: string): void => {
+  const pane = document.querySelector<HTMLElement>(`[data-pane="${id}"]`);
+  if (!pane) return;
+  const destination =
+    tab === undefined
+      ? pane.querySelector<HTMLElement>('[role="tabpanel"][tabindex]')
+      : [
+          ...pane.querySelectorAll<HTMLElement>(
+            "[data-pane-strip] [data-tab-id]",
+          ),
+        ].find((item) => item.dataset.tabId === tab);
+  (destination ?? pane).focus({ preventScroll: true });
+};
 
 export const roomOf = (pane: PaneId): Room => {
   const box = document
@@ -266,23 +296,25 @@ export function PaneSteps({ stepTo, labelOf, onStep, printed }: StepsProps) {
         ON_THE_TABS_LINE,
       )}
     >
-      {STEPS.map((words) => {
-        const step = stepTo(words.delta);
-        const said =
-          step === null ? words.none : `${words.toward} ${labelOf(step)}`;
-        return (
-          <GlyphPress
-            key={words.delta}
-            glyph={words.icon}
-            words={said}
-            keys={printed(words.delta)}
-            look="square"
-            current={false}
-            disabled={step === null}
-            onPress={() => onStep(words.delta)}
-          />
-        );
-      })}
+      <TipGroup>
+        {STEPS.map((words) => {
+          const step = stepTo(words.delta);
+          const said =
+            step === null ? words.none : `${words.toward} ${labelOf(step)}`;
+          return (
+            <GlyphPress
+              key={words.delta}
+              glyph={words.icon}
+              words={said}
+              keys={printed(words.delta)}
+              look="square"
+              current={false}
+              disabled={step === null}
+              onPress={() => onStep(words.delta)}
+            />
+          );
+        })}
+      </TipGroup>
     </span>
   );
 }
@@ -552,6 +584,12 @@ function Pane(props: PaneProps) {
   }, [hasStrip, narrow, key, tabLabelsKey, scroll]);
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const shownKey = tabKey(leaf.active);
+  const restoreTab = useRef(false);
+  useLayoutEffect(() => {
+    if (!restoreTab.current) return;
+    restoreTab.current = false;
+    focusPane(leaf.id, shownKey);
+  }, [leaf.id, leaf.tabs, shownKey]);
   useLayoutEffect(() => {
     const row = tabsRef.current;
     if (row === null) return;
@@ -618,6 +656,7 @@ function Pane(props: PaneProps) {
   return (
     <section
       ref={paneRef}
+      tabIndex={-1}
       data-pane={leaf.id}
       data-pane-focused={focused ? "" : undefined}
       aria-label={tabs.labelOf(leaf.active)}
@@ -628,6 +667,10 @@ function Pane(props: PaneProps) {
       )}
       onPointerDownCapture={() => {
         if (!focused) change((held) => focusedOn(held, leaf.id));
+      }}
+      onFocusCapture={(event) => {
+        if (!focused && event.currentTarget.contains(event.target))
+          change((held) => focusedOn(held, leaf.id));
       }}
     >
       <div
@@ -661,6 +704,24 @@ function Pane(props: PaneProps) {
               ref={tabsRef}
               role="tablist"
               aria-label="Gardens and Tendies"
+              onKeyDown={(event) => {
+                if (
+                  event.defaultPrevented ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.altKey ||
+                  !(event.target instanceof HTMLElement) ||
+                  !event.target.matches('[role="tab"]')
+                )
+                  return;
+                const id = event.target.dataset.tabId;
+                if (id === undefined) return;
+                const tab = tabAfterKey(leaf, id, event.key);
+                if (!tab) return;
+                event.preventDefault();
+                change((held) => activated(held, leaf.id, tab));
+                focusPane(leaf.id, tabKey(tab));
+              }}
               className="flex min-w-24 flex-auto items-end gap-[2px] overflow-x-auto [scrollbar-width:none]"
             >
               {leaf.tabs.map((tab) => (
@@ -675,7 +736,12 @@ function Pane(props: PaneProps) {
                   }
                   onClose={
                     closable(tabs.workspace, tab)
-                      ? () => change((held) => closedIn(held, leaf.id, tab))
+                      ? () => {
+                          restoreTab.current = !!tabsRef.current?.contains(
+                            document.activeElement,
+                          );
+                          change((held) => closedIn(held, leaf.id, tab));
+                        }
                       : null
                   }
                   menu={tabMenu(tabs.workspace, leaf, tab, change)}
@@ -719,7 +785,9 @@ function Pane(props: PaneProps) {
         ) : null}
       </div>
       <PaneMoreContext.Provider value={paneMore}>
-        <Panel {...props} shownTab={leaf.active} />
+        <PaneIdentity.Provider value={leaf.id}>
+          <Panel {...props} shownTab={leaf.active} />
+        </PaneIdentity.Provider>
       </PaneMoreContext.Provider>
     </section>
   );

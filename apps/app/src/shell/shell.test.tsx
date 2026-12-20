@@ -123,6 +123,53 @@ const growing = (name: string): HTMLElement =>
   ).getByRole("button", { name });
 
 describe("the garden shell", () => {
+  test("arrow keys and the next-tab shortcut keep the selected tab and keyboard focus together", async () => {
+    const { view } = await shell([MOSS_TAB], { kind: "home" }, fixture());
+    const home = view.getByRole("tab", { name: "Home" });
+    const moss = view.getByRole("tab", { name: "Moss" });
+    home.focus();
+    for (const [key, destination] of [
+      ["ArrowRight", moss],
+      ["ArrowRight", home],
+      ["ArrowLeft", moss],
+      ["Home", home],
+      ["End", moss],
+    ] as const) {
+      await act(
+        async () => void fireEvent.keyDown(document.activeElement!, { key }),
+      );
+      expect(document.activeElement).toBe(destination);
+      expect(destination.getAttribute("aria-selected")).toBe("true");
+    }
+    await act(
+      async () =>
+        void fireEvent.keyDown(moss, {
+          key: "]",
+          metaKey: true,
+          shiftKey: true,
+        }),
+    );
+    expect(selected()).toBe("Home");
+    expect(document.activeElement).toBe(home);
+  });
+
+  test("Enter and Space on an inactive tab's Close use native button activation without selecting the tab", async () => {
+    const { view } = await shell(
+      [MOSS_TAB, { kind: "settings" }],
+      { kind: "home" },
+      fixture(),
+    );
+    const close = view.getByRole("button", { name: "Close Moss" });
+    await act(async () => close.focus());
+    for (const key of ["Enter", " "])
+      expect(fireEvent.keyDown(close, { key })).toBe(true);
+    expect(selected()).toBe("Home");
+    await act(async () => void fireEvent.click(close));
+    expect(tabNames()).toEqual(["Home", "Settings"]);
+    expect(document.activeElement).toBe(
+      view.getByRole("tab", { name: "Home" }),
+    );
+  });
   test("opens on Home alone: with one tab and no split there is no strip, so the garden's head is the first thing in the paper", async () => {
     await shell([], { kind: "home" }, fixture());
 

@@ -1,9 +1,7 @@
-import { useLayoutEffect, useRef, useState } from "react";
-
 import { Icon, type IconName } from "./icons";
 import { labelledPress } from "./primitives";
 import { TimeLeft } from "./time-left";
-import { useTimers } from "./timers";
+import { useNoticeTimer } from "./use-notice-timer";
 import { useEscapeCloses } from "./use-overlay-focus";
 
 export const TOAST_MS = 4_000;
@@ -42,10 +40,14 @@ function Toast({
   readonly press: ToastPress | null;
   readonly onPress: () => void;
 }) {
-  const timers = useTimers();
-  const [startedAt] = useState(() => timers.now());
+  const { startedAt, paused, events } = useNoticeTimer(
+    notice,
+    TOAST_MS,
+    onPress,
+  );
   return (
     <div
+      {...events}
       role="status"
       onClick={onPress}
       title="Close"
@@ -76,7 +78,7 @@ function Toast({
       )}
       <TimeLeft
         stand={{ startedAt, ms: TOAST_MS }}
-        paused={false}
+        paused={paused}
         still={still}
       />
     </div>
@@ -94,15 +96,7 @@ export function RefusalStrip({
   readonly press: ToastPress | null;
   readonly onGone: () => void;
 }) {
-  const timers = useTimers();
-  const gone = useRef(onGone);
-  gone.current = onGone;
-  useLayoutEffect(() => {
-    if (notice === null) return;
-    const expiry = timers.setTimeout(() => gone.current(), TOAST_MS);
-    return () => timers.clearTimeout(expiry);
-  }, [notice, timers]);
-  useEscapeCloses(notice !== null, () => gone.current());
+  useEscapeCloses(notice !== null, onGone);
   if (notice === null) return null;
   return (
     <div

@@ -939,7 +939,7 @@ const onePaneGeometry = (element: HTMLElement): Box | null => {
   const tab = element.dataset.tabId;
   if (tab === undefined) return null;
   const at = [
-    ...element.parentElement!.querySelectorAll("[data-tab-id]"),
+    ...element.closest('[role="tablist"]')!.querySelectorAll("[data-tab-id]"),
   ].indexOf(element);
   return { left: 14 + at * 120, top: 4, width: 110, height: 32 };
 };
@@ -956,7 +956,7 @@ const twoPaneGeometry = (element: HTMLElement): Box | null => {
   const tab = element.dataset.tabId;
   if (tab === undefined) return null;
   const at = [
-    ...element.parentElement!.querySelectorAll("[data-tab-id]"),
+    ...element.closest('[role="tablist"]')!.querySelectorAll("[data-tab-id]"),
   ].indexOf(element);
   return { left: left + 14 + at * 120, top: 4, width: 110, height: 32 };
 };
@@ -1776,7 +1776,9 @@ describe("dragging a tab to reorder, split, or open outside", () => {
         return { left: 0, top: 0, width: 640, height: 40 };
       if (element.dataset.tabId === undefined) return null;
       const at = [
-        ...element.parentElement!.querySelectorAll("[data-tab-id]"),
+        ...element
+          .closest('[role="tablist"]')!
+          .querySelectorAll("[data-tab-id]"),
       ].indexOf(element);
       return { left: 14 + at * 120, top: 4, width: 110, height: 32 };
     });

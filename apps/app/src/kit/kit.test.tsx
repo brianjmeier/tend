@@ -166,6 +166,38 @@ describe("the kit pieces the conversation draws with", () => {
     expect(gone).toBe(1);
   });
 
+  test("the visible action and accessible timer pause through overlapping hover and focus, then resume only the remaining time", () => {
+    const clock = manualClock(0);
+    let gone = 0;
+    const view = render(
+      <TimersContext.Provider value={clock}>
+        <RefusalStrip
+          notice={{ words: "Started Mint.", tone: "info" }}
+          press={{ word: "Call back", glyph: "archive", onPress: () => {} }}
+          still={false}
+          onGone={() => gone++}
+        />
+      </TimersContext.Provider>,
+    );
+    const action = view.getByRole("button", { name: "Call back" });
+    const bar = view.getByRole("progressbar");
+    act(() => clock.advance(3500));
+    expect(bar.getAttribute("aria-valuetext")).toBe("1 second left");
+    act(() => action.focus());
+    fireEvent.mouseEnter(view.getByRole("status"));
+    act(() => clock.advance(5000));
+    expect(document.activeElement).toBe(action);
+    expect(bar.getAttribute("aria-valuenow")).toBe("500");
+    act(() => action.blur());
+    act(() => clock.advance(5000));
+    expect(gone).toBe(0);
+    fireEvent.mouseLeave(view.getByRole("status"));
+    act(() => clock.advance(499));
+    expect(gone).toBe(0);
+    act(() => clock.advance(1));
+    expect(gone).toBe(1);
+  });
+
   test("a toast owns Esc from the moment it is on screen", () => {
     let gone = 0;
     let prevented = false;

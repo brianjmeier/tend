@@ -5,6 +5,7 @@ import { NEW_TENDY, type Choice } from "../../../../packages/view/src/index";
 import { Icon, cx } from "../kit/icons";
 import { navRowClass } from "../kit/primitives";
 import { KeyHint } from "./key-hint";
+import { Suggestion } from "../kit/suggestion";
 
 export type DraftPlace = {
   readonly parent: TendyId;
@@ -16,12 +17,42 @@ type DraftLink = {
   readonly title: string;
   readonly busy: boolean;
   readonly visible: boolean;
+  readonly failed: boolean;
 };
 
 export const GardenDraft = createContext<{
   readonly open: () => void;
   readonly draft: DraftLink | null;
 } | null>(null);
+
+export function FailedStart({
+  title,
+  reason,
+  still,
+  onResume,
+  onDismiss,
+}: {
+  readonly title: string;
+  readonly reason: string;
+  readonly still: boolean;
+  readonly onResume: () => void;
+  readonly onDismiss: () => void;
+}) {
+  return (
+    <div className="pointer-events-auto flex min-h-0 max-w-[min(480px,calc(100%-24px))] flex-col">
+      <Suggestion
+        head={`${title} couldn’t start`}
+        ms={null}
+        still={still}
+        action={{ label: "Resume", icon: "arrow_ur", onPress: onResume }}
+        dismissLabel="Dismiss"
+        onDismiss={onDismiss}
+      >
+        {reason}
+      </Suggestion>
+    </div>
+  );
+}
 
 export function NewGarden() {
   const start = useContext(GardenDraft);
@@ -32,6 +63,7 @@ export function NewGarden() {
     <button
       type="button"
       aria-label={draft === null ? title : `Resume ${title}`}
+      aria-description={draft?.failed ? "Start failed" : undefined}
       aria-current={draft?.visible ? "page" : undefined}
       className={cx(
         navRowClass("window"),
@@ -43,8 +75,10 @@ export function NewGarden() {
       <Icon name={draft === null ? "plus" : "sprout"} size={16} />
       <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
       {draft === null ? null : (
-        <span className="text-meta text-muted">
-          {draft.busy ? "Starting…" : "Draft"}
+        <span
+          className={cx("text-meta", draft.failed ? "text-red" : "text-muted")}
+        >
+          {draft.busy ? "Starting…" : draft.failed ? "Start failed" : "Draft"}
         </span>
       )}
       <KeyHint command="start" mods="⌘" />

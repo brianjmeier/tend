@@ -4101,6 +4101,74 @@ describe("each pane says where it is, under its tabs", () => {
     );
   });
 
+  test("switching panes while composing moves the cursor and sends only to the new agent", async () => {
+    const { client } = mountedOn(
+      {
+        ...described,
+        script: {
+          ...NO_TRANSCRIPT,
+          "tendies.say": () =>
+            answered({ kind: "done", done: { delivered: true } }),
+        },
+      },
+      splitOpening(LINDEN_TAB, MOSS_TAB),
+      { runs: [] },
+    );
+    await waitFor(() => expect(shownIn()).toEqual(["Linden", "Moss"]));
+    await act(async () => void fireEvent.keyDown(document.body, { key: "s" }));
+    const field = (n: number) =>
+      within(panes()[n]!).getByRole("textbox", {
+        name: "Message",
+      }) as HTMLTextAreaElement;
+    const moss = field(1);
+    fireEvent.change(moss, { target: { value: "Moss draft" } });
+    await act(
+      async () => void fireEvent.keyDown(moss, { key: "1", ctrlKey: true }),
+    );
+    expect(selected()).toBe("Linden");
+    expect(document.activeElement).toBe(field(0));
+    const active = document.activeElement!;
+    fireEvent.change(active, { target: { value: "For Linden" } });
+    await act(async () => void fireEvent.keyDown(active, { key: "Enter" }));
+    await waitFor(() =>
+      expect(callsTo(client, "tendies.say")).toMatchObject([
+        { tendy: LINDEN, words: "For Linden" },
+      ]),
+    );
+    expect(moss.value).toBe("Moss draft");
+    await act(async () => moss.focus());
+    expect(selected()).toBe("Moss");
+    await act(
+      async () => void fireEvent.keyDown(moss, { key: "1", ctrlKey: true }),
+    );
+    expect(document.activeElement).toBe(field(0));
+  });
+
+  test("S focuses the selected copy of a split garden and refocuses an already open chat", async () => {
+    mountedOn(described, splitOpening(MOSS_TAB, MOSS_TAB), { runs: [] });
+    await waitFor(() => expect(shownIn()).toEqual(["Moss", "Moss"]));
+    await act(
+      async () =>
+        void fireEvent.keyDown(document.body, { key: "1", ctrlKey: true }),
+    );
+    await act(
+      async () => void fireEvent.keyDown(document.activeElement!, { key: "s" }),
+    );
+    const field = within(panes()[0]!).getByRole("textbox", { name: "Message" });
+    expect(document.activeElement).toBe(field);
+    expect(panes()[1]!.querySelector("[data-bubble]")).toBeNull();
+    const press = panes()[0]!.querySelector<HTMLElement>("[data-tendy-press]")!;
+    await act(async () => press.focus());
+    await act(async () => void fireEvent.keyDown(press, { key: "s" }));
+    expect(document.activeElement).toBe(field);
+    const resize = within(panes()[0]!).getByRole("button", {
+      name: /^Make it /,
+    });
+    await act(async () => resize.focus());
+    fireEvent.keyDown(resize, { key: "s" });
+    expect(document.activeElement).toBe(field);
+  });
+
   test("with a split, each pane's own Tendy stands in its corner, and S opens the focused pane's bubble", async () => {
     mountedOn(described, splitOpening(LINDEN_TAB, MOSS_TAB), { runs: [] });
     await waitFor(() => expect(shownIn()).toEqual(["Linden", "Moss"]));

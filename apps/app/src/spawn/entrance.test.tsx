@@ -61,6 +61,62 @@ const submit = () =>
       }),
   );
 
+test("a start confirmed after leaving offers Open, keeping the other garden and its cursor in place", async () => {
+  const { client } = await mount(() =>
+    answered({ kind: "done", done: { started: SPROUT } }),
+  );
+  const release = client.holds();
+  await submit();
+  await act(
+    async () =>
+      void fireEvent.click(body().getByRole("treeitem", { name: "Moss" })),
+  );
+  expect(selected()).toBe("Moss");
+  const focus = document.activeElement;
+  await act(async () => release());
+  await act(async () => client.show(planted(fixture(), [sprout])));
+  expect(selected()).toBe("Moss");
+  expect(document.activeElement).toBe(focus);
+  expect(document.querySelector("[data-vine]")).toBeNull();
+  await act(
+    async () =>
+      void fireEvent.click(body().getByRole("button", { name: "Open" })),
+  );
+  expect(selected()).toBe("sprout");
+});
+
+test("a refused background start keeps a persistent Resume action, reason and original brief", async () => {
+  const { client, clock } = await mount(() =>
+    answered({
+      kind: "refused",
+      refusal: { kind: { kind: "invalid" }, why: "Check the folder." },
+    }),
+  );
+  const release = client.holds();
+  await submit();
+  await act(
+    async () =>
+      void fireEvent.click(body().getByRole("treeitem", { name: "Moss" })),
+  );
+  await act(async () => release());
+  await act(async () => clock.advance(20000));
+  expect(selected()).toBe("Moss");
+  expect(body().getByText("Check the folder.")).toBeDefined();
+  expect(body().getByText("Start failed")).toBeDefined();
+  await act(
+    async () =>
+      void fireEvent.click(body().getByRole("button", { name: "Resume" })),
+  );
+  expect(
+    (
+      body().getByRole("textbox", {
+        name: "What it is for",
+      }) as HTMLTextAreaElement
+    ).value,
+  ).toBe("Review the test");
+  expect(body().queryByRole("button", { name: "Resume" })).toBeNull();
+});
+
 for (const failure of ["refusal", "exception"]) {
   test(`a fast ${failure} leaves the brief editable even when the view transition runs late during a retry`, async () => {
     const changes: (() => void)[] = [];

@@ -22,14 +22,6 @@ type AskRow = {
 const noticeKeyOf = (ask: Call): string =>
   `${ask.id} ${ask.changes.filter((change) => change.options === "changed").length}`;
 
-type AskNotice =
-  | { readonly kind: "one"; readonly key: string; readonly row: AskRow }
-  | {
-      readonly kind: "many";
-      readonly key: string;
-      readonly rows: readonly AskRow[];
-    };
-
 const waits = (row: AskRow): boolean => waitOf(row.ask).kind === "blocks";
 
 const cut = (line: string): string =>
@@ -51,34 +43,6 @@ export const askNoteOf = (name: string, ask: Call): AskNote => ({
   title: name,
   body: noteBody(ask, cut(askLineOf(ask))),
 });
-
-const noticeOf = (rows: readonly AskRow[]): AskNotice => {
-  const [only] = rows;
-  if (rows.length === 1 && only !== undefined)
-    return { kind: "one", key: only.key, row: only };
-  return { kind: "many", key: rows.map((row) => row.key).join("\n"), rows };
-};
-
-const rowsOf = (notice: AskNotice): readonly AskRow[] =>
-  notice.kind === "one" ? [notice.row] : notice.rows;
-
-const noticeKeys = (notice: AskNotice): readonly string[] =>
-  rowsOf(notice).map((row) => row.key);
-
-const standingWith = (
-  current: readonly AskNotice[],
-  rows: readonly AskRow[],
-  fresh: readonly AskRow[],
-  inView: ReadonlySet<TendyId>,
-): readonly AskNotice[] => {
-  const standing = new Set(current.flatMap(noticeKeys));
-  const kept = rows.filter(
-    (row) => standing.has(row.key) && !inView.has(row.tendy),
-  );
-  if (fresh.length === 0 && kept.length === standing.size) return current;
-  const merged = [...kept, ...fresh];
-  return merged.length === 0 ? [] : [noticeOf(merged)];
-};
 
 export type AskNoticesProps = {
   readonly asks: readonly Call[];
@@ -105,7 +69,9 @@ export function AskNotices({
   onOpenTendy,
   onOpenAll,
 }: AskNoticesProps) {
-  const [notices, setNotices] = useState<readonly AskNotice[]>([]);
+  const [notices, setNotices] = useState<readonly AskRow[]>([]);
+  const [focused, setFocused] = useState<string | null>(null);
+  const exiting = useRef<ReadonlySet<string>>(new Set());
   const known = useRef(new Set<string>());
   const pastTime = useRef(new Set<string>());
   const pastTimeTaken = useRef(false);
@@ -118,13 +84,6 @@ export function AskNotices({
     .filter(quiet)
     .map((ask) => ask.id)
     .join(" ");
-
-  const drop = (keys: readonly string[]) =>
-    setNotices((current) =>
-      current.filter(
-        (notice) => !noticeKeys(notice).some((key) => keys.includes(key)),
-      ),
-    );
 
   useEffect(() => {
     if (!connected) {
@@ -156,12 +115,24 @@ export function AskNotices({
               .catch(() => {}),
         );
     pastTimeTaken.current = true;
-    if (!primed.current) {
-      primed.current = true;
-      return;
-    }
-    const fresh = unknown.filter((row) => !now.inView.has(row.tendy));
-    setNotices((current) => standingWith(current, rows, fresh, now.inView));
+    // Reconcile existing actions even on reconnect, without announcing backlog.
+    const fresh = primed.current
+      ? unknown.filter((row) => !now.inView.has(row.tendy))
+      : [];
+    primed.current = true;
+    // An expired notice can still be visible while it fades out.
+    const expired = exiting.current;
+    setNotices((current) => {
+      if (!current.length && !fresh.length) return current;
+      const standing = new Set(current.map((row) => row.key));
+      const kept = rows.filter(
+        (row) =>
+          standing.has(row.key) &&
+          !now.inView.has(row.tendy) &&
+          !expired.has(row.key),
+      );
+      return [...kept, ...fresh];
+    });
     if (fresh.length === 0 || now.focus.focused()) return;
     fresh.forEach(
       (row) =>
@@ -169,50 +140,74 @@ export function AskNotices({
     );
   }, [asks, connected, viewing, hushed]);
 
+  // Keep an individual action pointed at the same agent while it has focus.
+  const held = notices.find((row) => row.key === focused);
+  const visible = held ? [held] : notices;
+  const only = visible.length === 1 ? visible[0] : undefined;
+  const waiting = visible.some(waits);
+  const keys = new Set(visible.map((row) => row.key));
+  const drop = () => {
+    setFocused(null);
+    setNotices((current) => current.filter((row) => !keys.has(row.key)));
+  };
+  const open = () => {
+    if (only) onOpenTendy(only.tendy);
+    else onOpenAll();
+    drop();
+  };
   return (
     <div
       data-ask-notices=""
       className="pointer-events-none mr-3 flex max-h-full min-h-0 max-w-[min(480px,calc(100%-24px))] flex-col items-end gap-2 self-end"
     >
-      {notices.map((notice) => {
-        const open = () => {
-          if (notice.kind === "one") onOpenTendy(notice.row.tendy);
-          else onOpenAll();
-          drop(noticeKeys(notice));
-        };
-        const waiting = rowsOf(notice).some(waits);
-        return (
-          <div
-            key={notice.key}
-            data-ask-notice=""
-            className="pointer-events-auto flex min-h-0 max-w-full flex-col"
+      {visible.length === 0 ? null : (
+        <div
+          key={only?.key ?? "group"}
+          data-ask-notice=""
+          className="pointer-events-auto flex min-h-0 max-w-full flex-col"
+          onFocus={() => setFocused(only?.key ?? null)}
+          onBlur={(event) => {
+            if (
+              !(event.relatedTarget instanceof Node) ||
+              !event.currentTarget.contains(event.relatedTarget)
+            )
+              setFocused(null);
+          }}
+        >
+          <Suggestion
+            timerKey={JSON.stringify([...keys].sort())}
+            ms={waiting ? null : SUGGESTION_MS}
+            dismissLabel="Dismiss"
+            still={still}
+            action={{ label: "Open", icon: "arrow_ur", onPress: open }}
+            onDismiss={drop}
+            onLeaving={() => {
+              exiting.current = keys;
+            }}
+            head={
+              <>
+                {only ? (
+                  <span className="mr-2 font-medium">{only.name}</span>
+                ) : (
+                  <span className="mr-2">{visible.length} new questions</span>
+                )}
+                {waiting ? (
+                  <span className="inline-flex h-[18px] items-center rounded-chip px-[6px] align-middle text-fact text-waits-text">
+                    waiting
+                  </span>
+                ) : null}
+                {held && notices.length > 1 ? (
+                  <span className="ml-2 text-meta text-muted">
+                    {notices.length - 1} more pending
+                  </span>
+                ) : null}
+              </>
+            }
           >
-            <Suggestion
-              ms={waiting ? null : SUGGESTION_MS}
-              dismissLabel="Dismiss"
-              still={still}
-              action={{ label: "Open", icon: "arrow_ur", onPress: open }}
-              onDismiss={() => drop(noticeKeys(notice))}
-              head={
-                <>
-                  {notice.kind === "one" ? (
-                    <span className="mr-2 font-medium">{notice.row.name}</span>
-                  ) : (
-                    <span className="mr-2">{`${notice.rows.length} new questions`}</span>
-                  )}
-                  {waiting ? (
-                    <span className="inline-flex h-[18px] items-center rounded-chip px-[6px] align-middle text-fact text-waits-text">
-                      waiting
-                    </span>
-                  ) : null}
-                </>
-              }
-            >
-              {notice.kind === "one" ? askLineOf(notice.row.ask) : null}
-            </Suggestion>
-          </div>
-        );
-      })}
+            {only ? askLineOf(only.ask) : null}
+          </Suggestion>
+        </div>
+      )}
     </div>
   );
 }
