@@ -429,6 +429,20 @@ describe("detail reads", () => {
     ).toEqual(Array.from({ length: 6 }, () => "timeout"));
   });
 
+  test("listing shares the pass deadline even when the first GitHub page stalls", async () => {
+    const g = planted("t0ken");
+    g.world.http.respondNever("POST", "https://api.github.com/graphql");
+    const { answer, waited } = await drive(
+      g,
+      pulls(g.wear("lander")),
+      1_000,
+      90_000,
+    );
+    expect(kindOf(answer)).toBe("unreachable");
+    expect(waited).toBeLessThan(60_000);
+    expect(why(answer)).toContain("GitHub did not answer in time");
+  });
+
   test("a pass of thirteen stalled details answers inside the tool deadline", async () => {
     const g = planted("t0ken");
     const tend = g.wear("lander");

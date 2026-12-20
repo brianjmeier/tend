@@ -39,6 +39,8 @@ import {
   methodsOf,
   MOST_PAGES,
   OLDER_DISMISSALS,
+  OLDER_THREADS,
+  thread,
   OLDER_REVIEWS,
   paged,
   rawPull,
@@ -485,6 +487,25 @@ export const pull = async (
     0,
   );
   if (reviews.kind === "fault") return reviews;
+  let reviewThreads = raw.reviewThreads;
+  if (reviewThreads.pageInfo?.hasPreviousPage) {
+    const threads = await pageBack(
+      github,
+      variables,
+      reviewThreads,
+      "reviewThreads",
+      OLDER_THREADS,
+      thread,
+      0,
+    );
+    if (threads.kind === "fault") return threads;
+    if (threads.value.pageInfo?.hasPreviousPage)
+      return faulted({
+        kind: "decode",
+        why: "GitHub did not return every review thread",
+      });
+    reviewThreads = threads.value;
+  }
   const dismissals =
     raw.timelineItems === null
       ? null
@@ -510,6 +531,7 @@ export const pull = async (
   const whole = {
     ...raw,
     reviews: reviews.value,
+    reviewThreads,
     timelineItems: dismissals === null ? null : dismissals.value,
     commits,
   };
@@ -525,33 +547,17 @@ export const pull = async (
   };
 };
 
-const detailWithin = async (
+const detailWithin = (
   tend: Tend,
   github: Client,
   query: Query,
   number: number,
   by: number,
 ): Promise<Read<PrFacts | null>> => {
-  const clock = tend.world.clock;
-  const until = Math.min(by, clock.now() + DETAIL_STALL_MS);
-  if (clock.now() >= until) return faulted({ kind: "timeout" });
-  const stall = new AbortController();
-  const timer = clock.setTimeout(() => stall.abort(), until - clock.now());
-  const read = await pull(
-    github.cancelledBy(stall.signal),
-    query,
-    number,
-    "all",
-  );
-  clock.clearTimeout(timer);
-  if (
-    read.kind === "fault" &&
-    read.fault.kind === "cancelled" &&
-    stall.signal.aborted &&
-    !tend.signal.aborted
-  )
-    return faulted({ kind: "timeout" });
-  return read;
+  const left = Math.min(by - tend.world.clock.now(), DETAIL_STALL_MS);
+  return left <= 0
+    ? Promise.resolve(faulted({ kind: "timeout" }))
+    : github.within(left, (bounded) => pull(bounded, query, number, "all"));
 };
 
 type Kept = {
@@ -649,7 +655,9 @@ export const readPulls = async (
   await Promise.all(earlier.map((key) => tend.store.remove(key)));
   const github = client(tend);
   const by = tend.world.clock.now() + DETAILS_DEADLINE_MS;
-  const open = await listed(github, query, null, []);
+  const open = await github.within(DETAILS_DEADLINE_MS, (bounded) =>
+    listed(bounded, query, null, []),
+  );
   if (open.kind === "fault") return open;
   const now = tend.world.clock.now();
   const kept = keptIn(tend.world);

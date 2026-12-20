@@ -10,6 +10,7 @@ import {
   drive,
   head,
   kindOf,
+  older,
   ok,
   pull,
   status,
@@ -300,7 +301,7 @@ describe("pr.edit", () => {
   });
 });
 
-const threads = (...each: readonly (readonly [string, boolean])[]): Json => ({
+const threads = (...each: readonly (readonly [string, boolean])[]) => ({
   nodes: each.map(([id, resolved]) => ({
     id,
     isResolved: resolved,
@@ -332,6 +333,45 @@ const sentBodies = (g: Garden): readonly string[] =>
   );
 
 describe("pr.reply", () => {
+  test("a reply reaches a thread outside the latest hundred on the same pull request", async () => {
+    const g = planted("t0ken");
+    const http = g.world.http;
+    const recent = threads(
+      ...Array.from({ length: 100 }, (_, i) => [`T${i}`, true] as const),
+    );
+    answer(
+      http,
+      detailOf(
+        {
+          ...pull(1, 1),
+          reviewThreads: {
+            ...recent,
+            pageInfo: { hasPreviousPage: true, startCursor: "before100" },
+          },
+        },
+        { login: TEND },
+      ),
+    );
+    answer(
+      http,
+      older("reviewThreads", {
+        ...threads(["old", false]),
+        pageInfo: { hasPreviousPage: false, startCursor: null },
+      }),
+    );
+    answer(http, REPLIED);
+    const done = doneOf(
+      await asFixer(g, "pr.reply", {
+        ...ONE,
+        replies: [
+          { outcome: "asked", thread: "old", body: "I asked.", resolve: false },
+        ],
+      }),
+    );
+    expect(done.posted).toBe(1);
+    expect(writesSent(g)).toHaveLength(1);
+  });
+
   test("answers a thread of the pull request and resolves it, posts a comment of its own, and refuses a foreign thread alone (report 43)", async () => {
     const g = planted("t0ken");
     const http = g.world.http;
