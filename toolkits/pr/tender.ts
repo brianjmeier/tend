@@ -93,6 +93,35 @@ export const forTender = (tend: Tend, record: PrRecord): boolean => {
 export const sameRef = (one: PrRef, other: PrRef): boolean =>
   keyOf(one) === keyOf(other);
 
+// Resume before the first PR we did not reach. Leave room for the last
+// read and the actions that can follow it before the listener deadline.
+export const lookInTurn = async <Item, Result>(
+  tend: Tend,
+  cursor: string,
+  pulls: readonly Item[],
+  key: (item: Item) => string,
+  look: (item: Item) => Promise<Result>,
+  unkept: Result,
+): Promise<readonly Result[]> => {
+  const from = await tend.store.get(cursor);
+  const at = Math.max(
+    0,
+    pulls.findIndex((one) => key(one) === from),
+  );
+  const order = [...pulls.slice(at), ...pulls.slice(0, at)];
+  const results: Result[] = [];
+  const started = tend.world.clock.now();
+  for (const one of order) {
+    if (results.length > 0 && tend.world.clock.now() - started >= 20_000) break;
+    results.push(await look(one));
+  }
+  const left =
+    results.length === order.length ? null : key(order[results.length]!);
+  if (from !== left && (await tend.store.put(cursor, left)).kind !== "written")
+    results.push(unkept);
+  return results;
+};
+
 export const known = async (tend: Tend): Promise<readonly Known[]> => {
   const keys = (await tend.store.keys())
     .filter((key) => key.startsWith(RECORD_PREFIX))
