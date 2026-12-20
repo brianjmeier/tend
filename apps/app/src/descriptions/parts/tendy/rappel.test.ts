@@ -15,8 +15,8 @@ describe("Tendy rappels from under its bubble onto its corner", () => {
   test("it starts tucked above the knot with no vine out", () => {
     const first = rappelPoses(DROP, 48, 900)[0]!;
     expect({
-      x: first.hand.x,
-      y: first.hand.y,
+      x: first.root.x,
+      y: first.root.y,
       length: first.length,
       tilt: first.tilt,
     }).toEqual({ x: 10, y: -48, length: 0, tilt: 0 });
@@ -25,8 +25,8 @@ describe("Tendy rappels from under its bubble onto its corner", () => {
   test("it lands on its spot, upright, hanging straight down", () => {
     const last = rappelPoses(DROP, 48, 900).at(-1)!;
     expect({
-      x: rounded(last.hand.x),
-      y: rounded(last.hand.y),
+      x: rounded(last.root.x),
+      y: rounded(last.root.y),
       tilt: last.tilt,
       angle: last.angle,
       length: rounded(last.length),
@@ -40,8 +40,8 @@ describe("Tendy rappels from under its bubble onto its corner", () => {
         -1,
       );
     expect([
-      sideOf(1).some((pose) => pose.hand.x > 10.5),
-      sideOf(-1).some((pose) => pose.hand.x < 9.5),
+      sideOf(1).some((pose) => pose.root.x > 10.5),
+      sideOf(-1).some((pose) => pose.root.x < 9.5),
     ]).toEqual([true, true]);
     expect(sideOf(1).some((pose) => pose.tilt > 8)).toBe(true);
   });
@@ -49,6 +49,20 @@ describe("Tendy rappels from under its bubble onto its corner", () => {
   test("the vine is never paid out shorter than nothing", () => {
     expect(rappelPoses(DROP, 48, 900).every((pose) => pose.length >= 0)).toBe(
       true,
+    );
+  });
+
+  test("the leaves stay at the knot during a short diagonal drop without a last-frame jump", () => {
+    const landed = { x: 29, y: 18 };
+    const poses = rappelPoses({ ...DROP, landed }, 48, 900);
+    for (const { root, length, angle } of poses) {
+      if (length === 0) continue;
+      expect(root.x - Math.sin(angle) * length).toBeCloseTo(DROP.knot.x);
+      expect(root.y - Math.cos(angle) * length).toBeCloseTo(DROP.knot.y);
+    }
+    const before = poses.at(-2)!.root;
+    expect(Math.hypot(landed.x - before.x, landed.y - before.y)).toBeLessThan(
+      1,
     );
   });
 });

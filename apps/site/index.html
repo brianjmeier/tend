@@ -119,9 +119,8 @@
         --peek: 210px;
         --stage: 450px;
         --card-top: calc(var(--head) + 6px + var(--pad) + var(--perch));
-        --vine: light-dark(#4d7a3a, #7fb069);
-        --vine-hi: light-dark(#8fbf6a, #c4e6a0);
-        --leaf: light-dark(#5f9a43, #9bd07a);
+        --vine: light-dark(#647931, #798c3c);
+        --vine-hi: light-dark(#9fb854, #bfd474);
       }
       :root[data-theme="light"] {
         color-scheme: light;
@@ -336,9 +335,40 @@
       }
       .peek.grip {
         z-index: 2;
+        transition: none;
       }
       .peek.away {
         transform: translateY(calc(var(--peek) * 0.78));
+      }
+      /* The fork of the peek is at (540, 254) in the 1056 × 704 cell. */
+      .peek.ducking {
+        transition: none;
+      }
+      .peek.ducking:not(.away) {
+        transform: translateY(calc(var(--peek) * 0.316 * var(--duck)));
+      }
+      .bud {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: var(--peek);
+        aspect-ratio: 3 / 2;
+        background: url("tendy/peek.webp") center / contain no-repeat;
+        clip-path: polygon(
+          0 0,
+          100% 0,
+          100% 40%,
+          60% 40%,
+          54% 36%,
+          46% 36%,
+          0 34%
+        );
+        transform-origin: 51.14% 36.08%;
+        translate: -51.14% -36.08%;
+      }
+      #board {
+        /* The standing cell splits just above the forehead. */
+        --crown: 0 24%, 54% 24%, 60% 26%, 69% 31%, 100% 31%;
       }
       .tendy {
         position: absolute;
@@ -354,7 +384,7 @@
         z-index: 3;
       }
       .lean {
-        transform-origin: 21px 40px;
+        transform-origin: var(--root);
       }
       .hop {
         transform-origin: 60px 116px;
@@ -364,45 +394,42 @@
         height: 128px;
         background: url("tendy/standing.png") center / contain no-repeat;
       }
+      .tendy.stretched .sprite {
+        clip-path: polygon(var(--crown), 100% 100%, 0 100%);
+      }
       .liana {
         position: absolute;
         inset: 0;
-        z-index: 2;
+        z-index: 3;
+        pointer-events: none;
+      }
+      .liana.behind {
+        z-index: 0;
+      }
+      .liana > svg {
         width: 100%;
         height: 100%;
         overflow: visible;
-        opacity: 0;
-        transition: opacity 0.3s;
       }
-      .liana.out {
-        opacity: 1;
-        transition-duration: 0.05s;
-      }
-      .liana.back {
-        z-index: 0;
+      .sprout {
+        position: absolute;
+        top: 0;
+        left: 0;
+        clip-path: polygon(var(--crown), 100% 0, 0 0);
+        transform-origin: var(--root);
       }
       .vine {
         fill: none;
         stroke: var(--vine);
-        stroke-width: 4.5;
+        stroke-width: 3.8;
         stroke-linecap: round;
       }
       .shine {
         fill: none;
         stroke: var(--vine-hi);
-        stroke-width: 1.4;
+        stroke-width: 1.2;
         stroke-linecap: round;
-        transform: translate(-1px, -1px);
-      }
-      .leaves {
-        fill: var(--leaf);
-        stroke: var(--vine);
-        stroke-width: 1;
-        stroke-linejoin: round;
-      }
-      .knot {
-        fill: var(--vine);
-        transition: opacity 0.15s;
+        transform: translate(-0.65px, -0.65px);
       }
       .card {
         position: relative;
@@ -1315,7 +1342,6 @@
                   alt=""
                 />
               </div>
-              <svg class="liana back" id="lianaBack"><path class="vine" /></svg>
               <div class="tendy" id="tendy">
                 <div class="lean">
                   <div class="hop"><div class="sprite"></div></div>
@@ -1331,17 +1357,44 @@
                   <path d="M8 3v10M4 9l4 4 4-4" /></svg
                 >Scroll, and I’ll show you how it works.
               </p>
-              <svg class="liana" id="lianaLow">
-                <path class="vine" />
-                <path class="shine" />
-                <path class="leaves" />
-              </svg>
-              <svg class="liana" id="liana">
-                <path class="vine" />
-                <path class="shine" />
-                <path class="leaves" />
-                <circle class="knot" r="5" />
-              </svg>
+              <div class="liana" id="liana" hidden>
+                <svg>
+                  <path class="vine" />
+                  <path class="shine" />
+                  <defs>
+                    <!-- The right leaf of the peek, with its base at (0,0). -->
+                    <svg
+                      id="offshoot"
+                      viewBox="544 96 280 184"
+                      y="-7.6"
+                      width="20"
+                      height="10"
+                      preserveAspectRatio="none"
+                    >
+                      <image
+                        href="tendy/peek.webp"
+                        width="1056"
+                        height="704"
+                        style="
+                          clip-path: polygon(
+                            555px 96px,
+                            824px 96px,
+                            824px 280px,
+                            620px 280px,
+                            599px 248px,
+                            566px 246px,
+                            544px 236px,
+                            555px 191px
+                          );
+                        "
+                      />
+                    </svg>
+                  </defs>
+                  <g class="leaves"></g>
+                </svg>
+                <div class="sprite sprout"></div>
+                <div class="bud"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -1830,19 +1883,13 @@ listens: [
       const tendy = document.querySelector("#tendy"),
         lean = tendy.querySelector(".lean"),
         hopper = tendy.querySelector(".hop");
-      const strand = (svg) => ({
-        svg,
-        vine: svg.querySelector(".vine"),
-        shine: svg.querySelector(".shine"),
-        leaves: svg.querySelector(".leaves"),
-      });
-      const liana = document.querySelector("#liana"),
-        high = strand(liana),
-        low = strand(document.querySelector("#lianaLow")),
-        knotDot = liana.querySelector(".knot");
       const peek = document.querySelector("#peek"),
-        lianaBack = document.querySelector("#lianaBack"),
-        hook = lianaBack.querySelector(".vine");
+        liana = document.querySelector("#liana"),
+        vine = liana.querySelector(".vine"),
+        shine = liana.querySelector(".shine"),
+        leaves = liana.querySelector(".leaves"),
+        sprout = liana.querySelector(".sprout"),
+        bud = liana.querySelector(".bud");
       const hows = [...document.querySelectorAll(".how")];
       const asks = hows.map((el) => el.querySelector(".q"));
       const wide = matchMedia("(min-width: 1041px)");
@@ -1850,7 +1897,8 @@ listens: [
         pending = [];
 
       const CELL = { w: 120, h: 128 };
-      const HAND = { x: 21, y: 40 };
+      const ROOT = { x: 66.5, y: 33 };
+      board.style.setProperty("--root", `${ROOT.x}px ${ROOT.y}px`);
       const HANG = 16;
       const GUIDE = 0.75;
 
@@ -1868,7 +1916,10 @@ listens: [
       const outCubic = (k) => 1 - (1 - k) ** 3;
       const backOut = (k) => 1 + 2.4 * (k - 1) ** 3 + 1.4 * (k - 1) ** 2;
       const draw = () => {
-        const whole = now.tilt === 0 ? Math.round : (value) => value.toFixed(2);
+        const whole =
+          now.tilt === 0 && liana.hidden
+            ? Math.round
+            : (value) => value.toFixed(2);
         tendy.style.transform = `translate(${whole(now.x + (now.flip ? CELL.w * now.s : 0))}px, ${whole(now.y)}px) scale(${now.flip ? -now.s : now.s}, ${now.s})`;
         lean.style.transform = `rotate(${now.tilt.toFixed(2)}deg)`;
         tendy.style.clipPath =
@@ -1876,14 +1927,14 @@ listens: [
             ? "none"
             : `inset(${((now.cut - now.y) / now.s).toFixed(1)}px -400px -400px -400px)`;
       };
-      const handOf = (at) => ({
-        x: at.x + (at.flip ? CELL.w - HAND.x : HAND.x) * at.s,
-        y: at.y + HAND.y * at.s,
+      const rootOf = (at) => ({
+        x: at.x + (at.flip ? CELL.w - ROOT.x : ROOT.x) * at.s,
+        y: at.y + ROOT.y * at.s,
       });
-      const hand = () => handOf(now);
-      const holdAt = (point) => {
-        now.x = point.x - (now.flip ? CELL.w - HAND.x : HAND.x) * now.s;
-        now.y = point.y - HAND.y * now.s;
+      const root = () => rootOf(now);
+      const hangAt = (point) => {
+        now.x = point.x - (now.flip ? CELL.w - ROOT.x : ROOT.x) * now.s;
+        now.y = point.y - ROOT.y * now.s;
       };
       const hangTilt = (angle) =>
         HANG + (now.flip ? -1 : 1) * clamp(-degrees(angle) * 0.55, -26, 26);
@@ -1922,61 +1973,88 @@ listens: [
           ],
           { duration: 300, easing: "ease-out" },
         );
-      const stow = (on = high) => {
-        on.svg.classList.remove("out");
-        if (on === high) lianaBack.classList.remove("out");
+      let tip = null;
+      const stow = () => {
+        tip = null;
+        peek.classList.remove("ducking");
+        tendy.classList.remove("stretched");
+        liana.hidden = true;
       };
 
-      function rope(
-        from,
-        to,
-        { bow = 0, reach = 1, knot = "none", leaf = 1, on = high } = {},
-      ) {
-        const dx = to.x - from.x,
-          dy = to.y - from.y,
+      // The peek and standing pose share the same tip. The two smaller
+      // leaves branch from the curved stem at different distances along it.
+      function stretch(anchor, reach = 1, bow = 0, unfold = 1) {
+        const from = root(),
+          dx = (anchor.x - from.x) * reach,
+          dy = (anchor.y - from.y) * reach,
+          to = { x: from.x + dx, y: from.y + dy, peek: anchor.peek },
           length = Math.hypot(dx, dy) || 1;
-        const cx = from.x + dx / 2 - (dy / length) * bow,
-          cy = from.y + dy / 2 + (dx / length) * bow;
+        const bend = bow + Math.min(length * 0.065, 8);
+        const cx = from.x + dx / 2 - (dy / length) * bend,
+          cy = from.y + dy / 2 + (dx / length) * bend;
+        const n = (value) => value.toFixed(2);
+        const flip = now.flip ? -1 : 1;
+        const held = anchor.peek ? Math.min(1, reach * 5) : 0;
+        const angle =
+          now.tilt * (1 - reach) - flip * 8 * Math.sin(Math.PI * reach);
+        sprout.style.opacity = 1 - held;
+        sprout.style.transform = `translate(${n(to.x - ROOT.x)}px, ${n(to.y - ROOT.y)}px) scale(${flip * now.s}, ${now.s * unfold}) rotate(${angle}deg) translate(${-reach}px, ${2 * reach}px)`;
+        bud.style.opacity = held;
+        if (held)
+          bud.style.transform = `translate(${n(to.x)}px, ${n(to.y)}px) scale(${0.5 + 0.5 * reach})`;
+        const d = `M${n(from.x)} ${n(from.y)}Q${n(cx)} ${n(cy)} ${n(to.x)} ${n(to.y)}`;
+        vine.setAttribute("d", d);
+        shine.setAttribute("d", d);
+        if (!tip) {
+          hopper.getAnimations().forEach((motion) => motion.cancel());
+          tendy.classList.add("stretched");
+          liana.classList.toggle("behind", !!anchor.peek);
+          liana.hidden = false;
+        }
+        tip = to;
         const at = (t) => ({
           x: (1 - t) ** 2 * from.x + 2 * (1 - t) * t * cx + t * t * to.x,
           y: (1 - t) ** 2 * from.y + 2 * (1 - t) * t * cy + t * t * to.y,
         });
-        const n = (value) => value.toFixed(1);
-        const end = at(reach);
-        const d = `M${n(from.x)} ${n(from.y)}Q${n(from.x + (cx - from.x) * reach)} ${n(from.y + (cy - from.y) * reach)} ${n(end.x)} ${n(end.y)}`;
-        on.vine.setAttribute("d", d);
-        on.shine.setAttribute("d", d);
-        let grown = "";
-        if (leaf > 0.05)
-          for (
-            let along = 36, side = 1, count = 0;
-            along < length * reach - 26;
-            along += 56, side = -side, count += 1
-          ) {
-            const t = along / length,
-              p = at(t),
-              q = at(Math.min(1, t + 0.02)),
-              step = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-            const ux = (q.x - p.x) / step,
-              uy = (q.y - p.y) / step;
-            const ax = ux * 0.5 - uy * side * 0.87,
-              ay = uy * 0.5 + ux * side * 0.87;
-            const size = (14 + (count % 3) * 2.5) * leaf,
-              belly = size * 0.34;
-            grown += `M${n(p.x)} ${n(p.y)}Q${n(p.x + ax * size * 0.5 - ay * belly)} ${n(p.y + ay * size * 0.5 + ax * belly)} ${n(p.x + ax * size)} ${n(p.y + ay * size)}Q${n(p.x + ax * size * 0.5 + ay * belly)} ${n(p.y + ay * size * 0.5 - ax * belly)} ${n(p.x)} ${n(p.y)}Z`;
+        let count = 0;
+        const branch = (along, side, size) => {
+          if (size <= 0 || along >= length) return;
+          const t = along / length,
+            p = at(t),
+            q = at(Math.min(1, t + 0.02)),
+            step = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+          const ux = (q.x - p.x) / step,
+            uy = (q.y - p.y) / step;
+          const ax = ux * 0.5 - uy * side * 0.87,
+            ay = uy * 0.5 + ux * side * 0.87;
+          let leaf = leaves.children[count++];
+          if (!leaf) {
+            leaf = document.createElementNS(
+              "http://www.w3.org/2000/svg",
+              "use",
+            );
+            leaf.setAttribute("href", "#offshoot");
+            leaves.append(leaf);
           }
-        on.leaves.setAttribute("d", grown);
-        on.svg.classList.add("out");
-        if (on !== high) return;
-        knotDot.setAttribute("cx", n(from.x));
-        knotDot.setAttribute("cy", n(from.y));
-        knotDot.style.opacity = knot === "dot" ? 1 : 0;
-        if (knot === "card")
-          hook.setAttribute(
-            "d",
-            `M${n(from.x + 14)} ${n(from.y + 28)}Q${n(from.x + 13)} ${n(from.y - 10)} ${n(from.x)} ${n(from.y)}`,
+          // Mirror left-facing leaves so the lit side always faces up.
+          const angle = degrees(Math.atan2(ay, Math.abs(ax))) + 6;
+          const scale = size / 20;
+          leaf.setAttribute(
+            "transform",
+            `translate(${n(p.x)} ${n(p.y)}) scale(${ax < 0 ? -scale : scale} ${scale}) rotate(${n(angle)})`,
           );
-        lianaBack.classList.toggle("out", knot === "card");
+        };
+        const growth = clamp((length / now.s - 18) / 18, 0, 1);
+        branch(12 * now.s, 1, 21 * now.s * growth);
+        branch(22 * now.s, -1, 19 * now.s * growth);
+        for (
+          let along = 58, side = 1;
+          along < length - 28;
+          along += 64, side = -side
+        )
+          branch(along, side, 12 * clamp((length - along - 28) / 22, 0, 1));
+        while (leaves.childElementCount > count)
+          leaves.lastElementChild.remove();
       }
       function play(ms, frame) {
         const mine = turn;
@@ -2009,46 +2087,59 @@ listens: [
           now.tilt = k === 1 ? 0 : from.tilt * (1 - e);
         });
       }
-      const throwVine = (knot, ms) =>
-        play(ms, (k) =>
-          rope(hand(), knot(), {
-            reach: outCubic(k),
-            bow: (1 - k) * -28,
-            leaf: 0,
-          }),
-        );
-      const dropVine = (knot) =>
-        play(240, (k) =>
-          rope(knot(), hand(), {
-            reach: outCubic(k),
-            bow: (1 - k) * 24,
-            knot: "card",
-            leaf: 0,
-          }),
-        );
-      const reelIn = async (knot, how) => {
-        if (
-          await play(280, (k) =>
-            rope(knot(), hand(), { ...how, reach: 1 - k * k, leaf: 1 - k }),
-          )
-        )
-          stow(how.on);
+      const reelIn = async () => {
+        const anchor = tip;
+        if (!anchor) return true;
+        const done = await play(280, (k) => {
+          const reach = 1 - swingCurve(k);
+          stretch(anchor, reach, Math.sin(Math.PI * k) * 14);
+        });
+        if (done) stow();
+        return done;
       };
-      const lowRope = (K, how) => {
-        if (hand().y > K.y + 3) rope(K, hand(), { ...how, on: low });
-        else stow(low);
+      const reachFor = async (knot) => {
+        if (tip && !(await reelIn())) return false;
+        return play(240, (k) =>
+          stretch(knot(), outCubic(k), -24 * Math.sin(Math.PI * k)),
+        );
+      };
+      const catchRim = (K, bow = 0) => {
+        const below = root().y - K.y;
+        if (below > 0) stretch(K, 1, bow, Math.min(1, below / 8));
+        else stow();
       };
       const ledge = (x) => {
         const c = cardBox();
         return { x: clamp(x, c.left + 60, c.right - 60), y: c.bottom };
       };
 
-      async function swing(knot, endOf, { size, flip, tie }) {
+      const perch = () => ({
+        x: board.offsetWidth / 2 + (540 / 1056 - 0.5) * peek.offsetWidth,
+        y: cardBox().top,
+        peek: true,
+      });
+      const duckPeek = async (down) => {
+        peek.getAnimations().forEach((motion) => motion.cancel());
+        peek.classList.remove("grip", "away");
+        peek.classList.add("ducking");
+        peek.style.setProperty("--duck", down ? 0 : 1);
+        const done = await play(320, (k) => {
+          peek.style.setProperty("--duck", swingCurve(down ? k : 1 - k));
+        });
+        if (done) {
+          peek.classList.toggle("away", down);
+          peek.classList.toggle("grip", !down);
+          if (!down) peek.classList.remove("ducking");
+        }
+        return done;
+      };
+
+      async function swing(knot, endOf, { size, flip }) {
         const K0 = knot(),
-          H0 = hand(),
+          H0 = root(),
           s0 = now.s;
         now.flip = flip;
-        holdAt(H0);
+        hangAt(H0);
         const H1 = endOf(K0),
           below = H0.y > K0.y + 24;
         const a0 = Math.atan2(H0.x - K0.x, H0.y - K0.y),
@@ -2073,13 +2164,9 @@ listens: [
             };
             angle = Math.atan2(H.x - K.x, Math.max(1, H.y - K.y));
           }
-          holdAt(H);
+          hangAt(H);
           tiltToward(hangTilt(angle));
-          rope(K, H, {
-            bow: clamp((last - angle) * 700, -24, 24),
-            knot: tie,
-            leaf: Math.min(1, k * 2.5),
-          });
+          stretch(K, 1, clamp((last - angle) * 700, -24, 24));
           last = angle;
         });
         if (!flew) return false;
@@ -2091,22 +2178,20 @@ listens: [
             angle =
               a1 +
               way * sway * Math.exp(-4.5 * k) * Math.sin(2 * Math.PI * 1.6 * k);
-          holdAt({
+          hangAt({
             x: K.x + Math.sin(angle) * l1,
             y: K.y + Math.cos(angle) * l1,
           });
           tiltToward(hangTilt(angle) * (1 - k));
-          rope(K, hand(), {
-            bow: way * (1 - k) * 4 * Math.cos(2 * Math.PI * 1.6 * k),
-            knot: tie,
-          });
+          stretch(K, 1, way * (1 - k) * 4 * Math.cos(2 * Math.PI * 1.6 * k));
         });
       }
-      async function rappelOut(to, mine) {
-        const H1 = handOf(to);
-        peek.classList.remove("grip");
-        peek.classList.add("away");
-        if (!(await wait(300, mine))) return null;
+      async function rappelOut(to) {
+        const H1 = rootOf(to);
+        if (!(await duckPeek(true))) return null;
+        // The sprout holds the top. The card hides the rest of the stem
+        // until Tendy clears the lower edge.
+        const top = perch();
         const K = ledge(H1.x),
           hung = K.y + 46 * to.s,
           end = H1.y >= hung ? H1 : { x: K.x, y: hung };
@@ -2116,10 +2201,11 @@ listens: [
           tilt: 0,
           cut: K.y,
         });
-        holdAt({ x: K.x, y: K.y - 90 * to.s });
+        hangAt({ x: K.x, y: K.y - 90 * to.s });
         front(true);
+        stretch(top);
         draw();
-        const l0 = hand().y - K.y,
+        const l0 = root().y - K.y,
           l1 = Math.hypot(end.x - K.x, end.y - K.y),
           a1 = Math.atan2(end.x - K.x, end.y - K.y);
         const way = K.x >= board.offsetWidth / 2 ? 1 : -1,
@@ -2139,25 +2225,25 @@ listens: [
               Math.exp(-3 * k) *
               Math.cos(2 * Math.PI * 1.5 * k) *
               (1 - k);
-          holdAt(
+          hangAt(
             l > 0
               ? { x: K.x + Math.sin(angle) * l, y: K.y + Math.cos(angle) * l }
               : { x: K.x, y: K.y + l },
           );
           tiltToward(hangTilt(angle) * (k < 0.8 ? 1 : (1 - k) / 0.2));
-          lowRope(K, {
-            bow:
-              -way *
+          stretch(
+            top,
+            1,
+            -way *
               5 *
               free *
               Math.exp(-3 * k) *
               Math.sin(2 * Math.PI * 1.5 * k),
-            leaf: Math.min(1, k * 2),
-          });
+          );
         });
         if (!down) return null;
         now.cut = null;
-        return { K, end, landed: end === H1 };
+        return { landed: end === H1 };
       }
 
       function nod() {
@@ -2195,7 +2281,6 @@ listens: [
       function put(at, forward) {
         turn += 1;
         stow();
-        stow(low);
         Object.assign(now, at, { tilt: 0, cut: null });
         front(forward);
         draw();
@@ -2221,7 +2306,6 @@ listens: [
       }
       async function tuckIn(mine) {
         stow();
-        stow(low);
         Object.assign(now, home().down, { flip: false, tilt: 0, cut: null });
         front(false);
         draw();
@@ -2256,7 +2340,8 @@ listens: [
         const [x, y] = {
           left: [t.left - b.left - 84, middle],
           right: [t.right - b.left + 2, middle],
-          below: [t.left - b.left + t.width / 2 - 45, s.bottom - b.top + 2],
+          // Descend along the edge, clear of the name and status.
+          below: [t.right - b.left - ROOT.x * GUIDE - 11, s.bottom - b.top + 2],
         }[side];
         return { x: Math.max(-70, x), y, s: GUIDE, flip: side === "left" };
       }
@@ -2265,47 +2350,42 @@ listens: [
           snap();
           return;
         }
-        const mine = ++turn,
-          to = aim(step);
+        const mine = ++turn;
+        const to = aim(step);
         if (!to) return;
-        const H1 = handOf(to);
-        const land = async (knot, how) => {
+        const H1 = rootOf(to);
+        const land = async () => {
           Object.assign(now, to, { tilt: 0 });
           draw();
-          squash();
-          if (await wait(170, mine)) await reelIn(knot, how);
+          if (tip?.peek && !(await wait(180, mine))) return;
+          if (await reelIn()) squash();
         };
         if (inFront()) {
           if (
             now.flip === to.flip &&
-            Math.hypot(H1.x - hand().x, H1.y - hand().y) < 30
+            Math.hypot(H1.x - root().x, H1.y - root().y) < 30
           ) {
             stow();
             await slide(to, 200);
             return;
           }
         } else {
-          const came = await rappelOut(to, mine);
+          const came = await rappelOut(to);
           if (!came) return;
-          if (came.landed) {
-            await land(() => came.K, { on: low });
-            return;
-          }
+          if (came.landed) return land();
         }
         const c = cardBox(),
           K = { x: clamp(H1.x, c.left + 16, c.right - 16), y: c.top - 5 },
           knot = () => K;
-        if (!(await dropVine(knot))) return;
-        stow(low);
+        if (!(await reachFor(knot))) return;
         if (
           !(await swing(knot, () => H1, {
             size: to.s,
             flip: to.flip,
-            tie: "card",
           }))
         )
           return;
-        await land(knot, { knot: "card" });
+        await land();
       }
       async function climbHome() {
         if (REDUCED) {
@@ -2319,51 +2399,44 @@ listens: [
           await duck();
           return;
         }
-        if (hand().y < c.top) {
-          if (!(await dropVine(homeKnot))) return;
+        if (root().y < c.top) {
+          if (!(await reachFor(homeKnot))) return;
           if (
             !(await swing(homeKnot, (K) => ({ x: K.x, y: K.y + 16 }), {
               size: h.s,
               flip: false,
-              tie: "card",
             }))
           )
             return;
+          if (!(await reelIn())) return;
           if (!(await slide(h.up, 300, outCubic, 18))) return;
-          stow();
           squash();
           if (await wait(280, mine)) await duck();
           return;
         }
-        const K = ledge(hand().x),
+        const K = ledge(root().x),
           hung = K.y + 46 * now.s,
           above = () => ({ x: K.x, y: c.top - 5 }),
-          onCard = hand().y < hung - 2;
+          onCard = root().y < hung - 2;
         if (onCard) {
-          if (!(await dropVine(above))) return;
+          if (!(await reachFor(above))) return;
           if (
             !(await swing(above, () => ({ x: K.x, y: hung }), {
               size: now.s,
               flip: false,
-              tie: "card",
             }))
           )
             return;
         }
-        if (
-          !(await play(220, (k) =>
-            rope(K, hand(), { on: low, reach: outCubic(k), leaf: 0 }),
-          ))
-        )
-          return;
-        if (onCard) reelIn(above, { knot: "card" });
+        const top = perch();
+        if (!(await reachFor(() => top))) return;
         now.cut = K.y;
-        const l0 = hand().y - K.y,
+        const l0 = root().y - K.y,
           l1 = -90 * now.s,
-          x0 = hand().x;
+          x0 = root().x;
         const up = await play(clamp((l0 - l1) * 3.6, 560, 1000), (k) => {
           const e = swingCurve(k);
-          holdAt({
+          hangAt({
             x: x0 + (K.x - x0) * Math.min(1, e * 2),
             y:
               K.y +
@@ -2372,9 +2445,11 @@ listens: [
               3 * Math.sin(k * Math.PI * 5) * (1 - k),
           });
           tiltToward(HANG);
-          lowRope(K, {});
+          stretch(top);
         });
-        if (up) await tuckIn(mine);
+        if (!up) return;
+        put({ ...home().down, flip: false }, false);
+        await duckPeek(false);
       }
       async function run() {
         if (moving) return;
@@ -2405,23 +2480,23 @@ listens: [
         const spot = () => {
           const b = board.getBoundingClientRect(),
             r = item.getBoundingClientRect();
-          return { x: r.left - b.left + r.width / 2, y: r.bottom - b.top - 5 };
+          return { x: r.left - b.left + r.width / 2, y: r.bottom - b.top + 14 };
         };
         const reach = async () => {
           if (!(await comeOut())) return;
           crouch();
-          if (!(await wait(150, mine))) return;
-          if (!(await throwVine(spot, 240))) return;
+          if (!(await wait(190, mine))) return;
+          if (!(await reachFor(spot))) return;
           if (
             !(await swing(spot, (K) => ({ x: K.x, y: K.y + 10 }), {
               size: GUIDE,
               flip: false,
-              tie: "dot",
             }))
           )
             return;
           item.classList.add("tapped");
           setTimeout(() => item.classList.remove("tapped"), 280);
+          if (!(await reelIn())) return;
           bounce(7, 220);
           await wait(180, mine);
         };
@@ -2488,7 +2563,7 @@ listens: [
             ? { x: right + 4, y: top + r.height / 2 - 64 * s }
             : { x: right - 132 * s, y: top - 121 * s }),
         };
-        const H1 = handOf(to),
+        const H1 = rootOf(to),
           c = cardBox(),
           ledgeY =
             H1.x > c.left + 16 && H1.x < c.right - 16 ? c.bottom : -Infinity;
@@ -2499,7 +2574,7 @@ listens: [
             x: H1.x,
             y: Math.min(
               H1.y - 60,
-              Math.max(ledgeY, siteHead.offsetHeight - b.top),
+              Math.max(ledgeY, siteHead.offsetHeight - b.top + 18),
             ),
           },
         };
@@ -2511,12 +2586,11 @@ listens: [
           draw();
           if (lowered.landed) return;
           lowered.landed = true;
-          if (REDUCED) {
-            stow(low);
-            return;
-          }
-          squash();
-          reelIn(() => K, { on: low });
+          if (REDUCED) stow();
+          else
+            reelIn().then((done) => {
+              if (done) squash();
+            });
           return;
         }
         if (lowered.landed) {
@@ -2530,9 +2604,9 @@ listens: [
           cut: K.y,
           tilt: HANG * Math.min(1, (1 - k) * 6),
         });
-        holdAt({ x: K.x, y: top + (H1.y - top) * k });
+        hangAt({ x: K.x, y: top + (H1.y - top) * k });
         draw();
-        lowRope(K, { leaf: Math.min(1, k * 4) });
+        catchRim(K);
       }
       function ease() {
         if (lowered === null) {
@@ -2563,7 +2637,6 @@ listens: [
         easing = true;
         turn += 1;
         stow();
-        stow(low);
         board.querySelector(".lit")?.classList.remove("lit");
         peek.classList.remove("grip");
         peek.classList.add("away");
@@ -2574,8 +2647,8 @@ listens: [
           if (
             !(await slide(
               {
-                x: K.x - HAND.x * to.s,
-                y: K.y - 66 * to.s - HAND.y * to.s,
+                x: K.x - ROOT.x * to.s,
+                y: K.y - 66 * to.s - ROOT.y * to.s,
                 s: to.s,
               },
               360,
