@@ -1,0 +1,261 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import {
+  nextUpdate,
+  requireSignedDelivery,
+  submitUpdate,
+  whatsNew,
+} from "./app-store";
+
+const sha = "a".repeat(40);
+const release = (version: string) => ({
+  tag_name: "v" + version,
+  draft: false,
+  prerelease: false,
+  body: "Source commit " + sha,
+});
+const ready = release("0.0.17");
+
+test("drain signed releases in version order, never drafts, unsigned builds or older versions", () => {
+  const ignored = [
+    release("0.0.16"),
+    { ...ready, draft: true },
+    { ...ready, prerelease: true },
+    {
+      ...ready,
+      body:
+        ready.body +
+        ". Mac build is ad hoc and not notarized by Apple. No TestFlight build in this release.",
+    },
+    { ...ready, tag_name: "local/v0.0.17" },
+    { ...ready, body: "Source commit abc" },
+  ];
+  expect(nextUpdate(ignored, "0.0.16")).toBeUndefined();
+  expect(nextUpdate([release("0.0.100"), ...ignored, ready], "0.0.16")).toEqual(
+    {
+      version: "0.0.17",
+      number: 2017,
+      sha,
+    },
+  );
+  expect(whatsNew("0.0.17")).toContain("Wi-Fi");
+  expect(whatsNew("0.2.0")).toContain("0.2.0");
+});
+
+test("a published tag must have passed both TestFlight and promotion", async () => {
+  const api = (flight: string) => async (path: string) =>
+    path.includes("/jobs?")
+      ? {
+          jobs: [
+            { name: "testflight", conclusion: flight },
+            { name: "publish", conclusion: "success" },
+          ],
+        }
+      : { workflow_runs: [{ id: 42, display_title: ready.tag_name }] };
+  await requireSignedDelivery(api("success"), ready.tag_name);
+  await expect(
+    requireSignedDelivery(api("skipped"), ready.tag_name),
+  ).rejects.toThrow("testflight");
+  await expect(
+    requireSignedDelivery(api("success"), "v0.0.18"),
+  ).rejects.toThrow("No successful");
+});
+
+const app = "6847770979";
+const live = {
+  id: "live",
+  attributes: {
+    versionString: "0.0.16",
+    appVersionState: "READY_FOR_DISTRIBUTION",
+  },
+};
+const draft = {
+  id: "new",
+  attributes: {
+    versionString: "0.0.17",
+    appVersionState: "PREPARE_FOR_SUBMISSION",
+    releaseType: "AFTER_APPROVAL",
+  },
+};
+const valid = {
+  id: "processed",
+  attributes: {
+    version: "2017",
+    expired: false,
+    usesNonExemptEncryption: false,
+    processingState: "VALID",
+  },
+};
+const item = { relationships: { appStoreVersion: { data: { id: "new" } } } };
+const locale = {
+  id: "locale",
+  attributes: { locale: "en-US", whatsNew: whatsNew("0.0.17") },
+};
+
+function apple() {
+  const writes: { method: string; path: string; data?: object }[] = [];
+  const responses: Record<string, unknown[]> = {
+    [`apps/${app}/appStoreVersions`]: [live],
+    [`apps/${app}/reviewSubmissions`]: [],
+    builds: [valid],
+    "appStoreVersions/new/appStoreVersionLocalizations": [
+      { id: "locale", attributes: { locale: "en-US" } },
+    ],
+    "reviewSubmissions/review/items": [],
+  };
+  const api = {
+    app: async () => app,
+    async list<T>(path: string, fields?: Record<string, string>) {
+      if (path === "builds")
+        expect(fields).toEqual({
+          "filter[app]": app,
+          "filter[version]": "2017",
+          "filter[preReleaseVersion.version]": "0.0.17",
+          "filter[preReleaseVersion.platform]": "IOS",
+        });
+      if (!responses[path]) throw new Error("Unexpected query " + path);
+      return responses[path] as T[];
+    },
+    async request(method: string, path: string, data?: object) {
+      if (
+        method === "GET" &&
+        path === "appStoreVersions/new/relationships/build"
+      )
+        return { data: { id: "processed" } };
+      writes.push({ method, path, data });
+      if (path === "reviewSubmissionItems")
+        responses["reviewSubmissions/review/items"] = [item];
+      return {
+        data: {
+          type: path,
+          id: path === "appStoreVersions" ? "new" : "review",
+          attributes: { state: "WAITING_FOR_REVIEW" },
+        },
+      };
+    },
+  };
+  const verify = async (version: string, commit: string) => {
+    expect([version, commit]).toEqual(["0.0.17", sha]);
+    expect(writes).toHaveLength(0);
+  };
+  return {
+    api,
+    responses,
+    writes,
+    run: (check = false) => submitUpdate(api, [ready], verify, check),
+  };
+}
+
+test("a read-only check makes no changes, then the exact processed build ships automatically after approval", async () => {
+  const { run, writes } = apple();
+  expect(await run(true)).toContain("No changes");
+  expect(writes).toHaveLength(0);
+  expect(await run()).toContain("WAITING_FOR_REVIEW");
+  expect(writes.map((w) => w.path)).toEqual([
+    "appStoreVersions",
+    "appStoreVersionLocalizations/locale",
+    "reviewSubmissions",
+    "reviewSubmissionItems",
+    "reviewSubmissions/review",
+  ]);
+  expect(writes[0]?.data).toMatchObject({
+    attributes: {
+      platform: "IOS",
+      versionString: "0.0.17",
+      releaseType: "AFTER_APPROVAL",
+    },
+    relationships: {
+      app: { data: { id: app } },
+      build: { data: { id: "processed" } },
+    },
+  });
+  expect(writes[1]?.data).toMatchObject({
+    attributes: { whatsNew: whatsNew("0.0.17") },
+  });
+  expect(writes[3]?.data).toMatchObject({
+    relationships: { appStoreVersion: { data: { id: "new" } } },
+  });
+  expect(writes[4]?.data).toMatchObject({ attributes: { submitted: true } });
+});
+
+test("no second submission during review or distribution", async () => {
+  for (const state of [
+    "IN_REVIEW",
+    "WAITING_FOR_REVIEW",
+    "PROCESSING_FOR_DISTRIBUTION",
+  ]) {
+    const { run, responses, writes } = apple();
+    responses[`apps/${app}/appStoreVersions`]!.push({
+      ...draft,
+      attributes: { ...draft.attributes, appVersionState: state },
+    });
+    expect(await run()).toContain("Waiting for Apple");
+    expect(writes).toHaveLength(0);
+  }
+});
+
+test("reject missing, ambiguous, mismatched or noncompliant builds and failed tag verification before writing", async () => {
+  for (const builds of [
+    [],
+    [valid, valid],
+    ...[
+      { version: "2018" },
+      { expired: true },
+      { usesNonExemptEncryption: true },
+      { processingState: "PROCESSING" },
+    ].map((patch) => [
+      { ...valid, attributes: { ...valid.attributes, ...patch } },
+    ]),
+  ]) {
+    const { run, writes, responses } = apple();
+    responses.builds = builds;
+    await expect(run()).rejects.toThrow("TestFlight");
+    expect(writes).toHaveLength(0);
+  }
+  const { api, writes } = apple();
+  await expect(
+    submitUpdate(
+      api,
+      [ready],
+      async () => {
+        throw new Error("wrong tag");
+      },
+      false,
+    ),
+  ).rejects.toThrow("wrong tag");
+  expect(writes).toHaveLength(0);
+});
+
+test("retry a prepared review with just this version and never submit other items", async () => {
+  for (const extra of [false, true]) {
+    const { run, responses, writes } = apple();
+    responses[`apps/${app}/appStoreVersions`]!.push(draft);
+    responses[`apps/${app}/reviewSubmissions`] = [
+      { id: "review", attributes: { state: "READY_FOR_REVIEW" } },
+    ];
+    responses["appStoreVersions/new/appStoreVersionLocalizations"] = [locale];
+    responses["reviewSubmissions/review/items"] = extra ? [item, {}] : [item];
+    if (extra) {
+      await expect(run()).rejects.toThrow("unrelated");
+      expect(writes).toHaveLength(0);
+    } else {
+      await run();
+      expect(writes.map((w) => w.path)).toEqual(["reviewSubmissions/review"]);
+    }
+  }
+});
+
+test("store delivery uses protected main after successful CD or a scheduled retry", () => {
+  const source = readFileSync(
+    new URL("../../.github/workflows/app-store.yml", import.meta.url),
+    "utf8",
+  );
+  expect(source).toContain("workflows: [Upgrade and release]");
+  expect(source).toContain("github.ref == 'refs/heads/main'");
+  expect(source).toContain("github.event.workflow_run.conclusion == 'success'");
+  expect(source).toContain("github.event.workflow_run.event == 'workflow_run'");
+  expect(source).toContain("environment: deliver-app-store");
+  expect(source).toContain("secrets.APP_STORE_API_PRIVATE_KEY");
+  expect(source).toContain("cancel-in-progress: false");
+  expect(source).not.toContain("head_sha");
+});

@@ -152,43 +152,29 @@ export const requiredEnvironments = (purpose: string, mode: string) => {
   throw new Error("Unknown delivery mode");
 };
 
-if (import.meta.main) {
-  if (process.env.GITHUB_REF !== "refs/heads/main")
-    throw new Error("Signing requires main");
-  const purpose = process.argv[2] ?? "";
-  const targets = requiredEnvironments(purpose, process.argv[3] ?? "");
-  const repo = process.env.GITHUB_REPOSITORY;
-  const sha = process.env.SOURCE;
-  if (!repo || !sha) throw new Error("Missing repository or source commit");
-  const request = signingRequest(
-    purpose,
-    process.env.GITHUB_EVENT_NAME ?? "",
-    repo,
-    sha,
-    () => {
-      const path = process.env.GITHUB_EVENT_PATH;
-      if (!path) throw new Error("Missing request event");
-      return JSON.parse(readFileSync(path, "utf8")).workflow_run;
+export const repositoryReader = (repo: string) => async (path: string) => {
+  const response = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+    headers: {
+      Authorization: "Bearer " + process.env.CHANNEL_TOKEN,
+      Accept: "application/vnd.github+json",
     },
-  );
-  const get = async (path: string) => {
-    const response = await fetch(
-      `https://api.github.com/repos/${repo}/${path}`,
-      {
-        headers: {
-          Authorization: "Bearer " + process.env.CHANNEL_TOKEN,
-          Accept: "application/vnd.github+json",
-        },
-        signal: AbortSignal.timeout(20000),
-        redirect: "error",
-      },
+    signal: AbortSignal.timeout(20000),
+    redirect: "error",
+  });
+  if (!response.ok)
+    throw new Error(
+      `Cannot confirm ${path} (HTTP ${response.status}). Signing disabled.`,
     );
-    if (!response.ok)
-      throw new Error(
-        `Cannot confirm ${path} (HTTP ${response.status}). Signing disabled.`,
-      );
-    return response.json();
-  };
+  return response.json();
+};
+
+export async function verifyDeployment(
+  repo: string,
+  sha: string,
+  targets: readonly string[],
+  request: SigningRequest,
+) {
+  const get = repositoryReader(repo);
   const main = await get("branches/main");
   const compared: { status: string } = await get(
     `compare/${sha}...${main.commit.sha}`,
@@ -231,4 +217,26 @@ if (import.meta.main) {
       request,
     );
   }
+}
+
+if (import.meta.main) {
+  if (process.env.GITHUB_REF !== "refs/heads/main")
+    throw new Error("Signing requires main");
+  const purpose = process.argv[2] ?? "";
+  const targets = requiredEnvironments(purpose, process.argv[3] ?? "");
+  const repo = process.env.GITHUB_REPOSITORY;
+  const sha = process.env.SOURCE;
+  if (!repo || !sha) throw new Error("Missing repository or source commit");
+  const request = signingRequest(
+    purpose,
+    process.env.GITHUB_EVENT_NAME ?? "",
+    repo,
+    sha,
+    () => {
+      const path = process.env.GITHUB_EVENT_PATH;
+      if (!path) throw new Error("Missing request event");
+      return JSON.parse(readFileSync(path, "utf8")).workflow_run;
+    },
+  );
+  await verifyDeployment(repo, sha, targets, request);
 }

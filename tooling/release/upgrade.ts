@@ -5,6 +5,9 @@ import { updateManifest } from "../../packages/protocol/src/update";
 import { requestedVersion } from "./protection";
 import { decodeWith } from "../../packages/protocol/src/decode";
 
+import { mobileCode, PHONE_BUILD_BASE } from "./mobile-code";
+export { mobileCode } from "./mobile-code";
+
 export type Input = {
   readonly tag: string | null;
   readonly current: string;
@@ -14,10 +17,9 @@ export type Input = {
   readonly baseline: string;
 };
 
-const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const COMMIT = /^[a-f0-9]{40}$/;
 const BOOTSTRAP = "v0.0.0";
-const PHONE_BUILD_BASE = 2000;
+
 export const baselineRef = (current: string, published: boolean) => {
   if (published) {
     if (mobileCode(current.slice(1)) <= mobileCode(BOOTSTRAP.slice(1)))
@@ -34,20 +36,6 @@ export const baselineRef = (current: string, published: boolean) => {
   ).trim();
   if (!COMMIT.test(pin)) throw new Error("Expected a pinned bootstrap commit");
   return pin;
-};
-
-export const mobileCode = (version: string): number => {
-  const parsed = SEMVER.exec(version);
-  if (!parsed) throw new Error("Expected a stable major.minor.patch version");
-  const major = Number(parsed[1]),
-    minor = Number(parsed[2]),
-    patch = Number(parsed[3]);
-  const code = PHONE_BUILD_BASE + major * 1000000 + minor * 1000 + patch;
-  if (minor >= 1000 || patch >= 1000 || code > 2100000000)
-    throw new Error(
-      "Version cannot be represented as a monotonic phone build number",
-    );
-  return code;
 };
 
 export const followingPatch = (pins: readonly string[], current: string) => {
