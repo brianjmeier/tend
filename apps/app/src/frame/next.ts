@@ -1,5 +1,6 @@
 import type { Tendy } from "../../../../packages/view/src/index";
-import { pathTo, waitersIn, type Live } from "../descriptions/live";
+import { pathTo } from "../../../../packages/view/src/fill";
+import { waitersIn, type Live } from "../descriptions/live";
 
 export type Waiting = {
   readonly asker: Tendy;

@@ -842,17 +842,19 @@ export const gardenLineOf = (data: Data, garden: Tendy): GardenLine =>
     palette: paletteIn(data, garden),
   });
 
+export const pathTo = (data: Data, here: TendyId): readonly Tendy[] => {
+  const tendy = dataIndexOf(data).byId.get(here);
+  if (tendy === undefined) return [];
+  return tendy.parent === null
+    ? [tendy]
+    : [...pathTo(data, tendy.parent), tendy];
+};
+
 export const gardenPathOf = (
   data: Data,
   here: TendyId,
-): readonly GardenLine[] => {
-  const tendy = data.tendies.find((one) => one.id === here);
-  if (tendy === undefined) return [];
-  return [
-    ...(tendy.parent === null ? [] : gardenPathOf(data, tendy.parent)),
-    gardenLineOf(data, tendy),
-  ];
-};
+): readonly GardenLine[] =>
+  pathTo(data, here).map((tendy) => gardenLineOf(data, tendy));
 
 export type GardenTree = {
   readonly home: TendyRowView;

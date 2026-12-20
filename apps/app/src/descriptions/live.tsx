@@ -376,14 +376,6 @@ export function GardensInWords({ children }: { readonly children: ReactNode }) {
   );
 }
 
-export const pathTo = (data: Data, id: TendyId): readonly Tendy[] => {
-  const tendy = tendyIn(data, id);
-  if (tendy === null) return [];
-  return tendy.parent === null
-    ? [tendy]
-    : [...pathTo(data, tendy.parent), tendy];
-};
-
 export const ancestorsIn = (live: Live) => {
   const path = gardenPathOf(live.data, live.here);
   return path.length === 0 ? null : path.slice(0, -1);

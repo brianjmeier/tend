@@ -16,6 +16,7 @@ import {
 } from "../../../../../../packages/protocol/src/index";
 import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/gardens";
 import {
+  pathTo,
   gardenTreeOf,
   placedBefore,
   type GardenTree,
@@ -48,13 +49,7 @@ import { usePhoneApp } from "../../../kit/offered";
 import { Leaf } from "../../../kit/leaf";
 import { HeldCalls } from "../../region-kinds/regions";
 import { movingWhy, RowMenu } from "../../region-kinds/tendy-menu";
-import {
-  callingRows,
-  gardenInView,
-  pathTo,
-  Reading,
-  type Live,
-} from "../../live";
+import { callingRows, gardenInView, Reading, type Live } from "../../live";
 import { drawn } from "../drawing";
 import { NameInPlace, sideSpot } from "../../name-in-place";
 import { GlyphPress, glyphPressClass } from "../../../kit/glyph-press";
