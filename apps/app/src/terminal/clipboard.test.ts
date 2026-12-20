@@ -45,6 +45,12 @@ describe("terminal clipboard & shortcuts", () => {
     });
   });
 
+  test("releasing Ctrl+C leaves the selection alone", () => {
+    expect(
+      terminalKeyAction(key({ type: "keyup", key: "c", ctrlKey: true }), true),
+    ).toEqual({ kind: "pass" });
+  });
+
   test("maps paste, select-all, find, clear, font zoom, macOS line editing, and scroll shortcuts", () => {
     expect(terminalKeyAction(key({ key: "v", metaKey: true }), false)).toEqual({
       kind: "native-paste",
