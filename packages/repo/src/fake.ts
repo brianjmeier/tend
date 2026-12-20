@@ -182,20 +182,13 @@ export const fakeRepo = (): FakeRepo => {
       tree === undefined ? undefined : local?.branches.get(tree.branch);
     if (tree === undefined || local === undefined || tip === undefined)
       return { kind: "missing", path: at };
-    if (use !== "observe" && tree.underway !== null) {
-      const why = underwayWords(tree.underway, tree.branch);
-      return {
-        kind: "refused",
-        why: use === "land" ? unlandedWords(why) : why,
-      };
-    }
-    if (tree.detached) {
-      const why = detachedWords(tree.branch);
-      return {
-        kind: "refused",
-        why: use === "land" ? unlandedWords(why) : why,
-      };
-    }
+    const stopped = (why: string): RepoFault => ({
+      kind: "refused",
+      why: use === "land" ? unlandedWords(why) : why,
+    });
+    if (use !== "observe" && tree.underway !== null)
+      return stopped(underwayWords(tree.underway, tree.branch));
+    if (tree.detached) return stopped(detachedWords(tree.branch));
     if (use !== "observe" && tree.on !== tree.branch)
       return { kind: "refused", why: switchedWords(tree.branch, tree.on) };
     return { dir: tree.dir, local, branch: tree.branch, tip };
