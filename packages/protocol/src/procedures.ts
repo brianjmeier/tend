@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import type { ReadingAt } from "../../world/src/index";
 import {
   at,
@@ -43,14 +44,7 @@ import {
   type Answering,
   type Dismissing,
 } from "./ask";
-import {
-  letter,
-  mailAbout,
-  pointed,
-  type Letter,
-  type MailAbout,
-  type Pointed,
-} from "./comments";
+import { letter, mailAbout, pointed, type Letter } from "./comments";
 import { letterFromCodec, type LetterFrom } from "./letter-from";
 import { pageToldRefusal } from "./page-contract";
 import { filter, boardFilter } from "./filters";
@@ -173,7 +167,6 @@ import {
   startsOn,
   type ModelsAskedAgain,
   type Picked,
-  type PickedCredential,
   type PicksOf,
   type PinnedOn,
 } from "./picks";
@@ -361,12 +354,8 @@ export const commandKind = words<CommandKind>([
   "unsaid",
 ]);
 
-export type ProgramCommand = {
-  readonly name: string;
-  readonly description: string | null;
-  readonly kind: CommandKind;
-};
-export const programCommand = struct<ProgramCommand>({
+export type ProgramCommand = MessageOf<typeof programCommand>;
+export const programCommand = message({
   name: text,
   description: nullable(text),
   kind: commandKind,
@@ -374,12 +363,8 @@ export const programCommand = struct<ProgramCommand>({
 
 export type WidgetPlacement = "above" | "below";
 
-export type ProgramWidget = {
-  readonly key: string;
-  readonly placement: WidgetPlacement;
-  readonly lines: readonly string[];
-};
-export const programWidget = struct<ProgramWidget>({
+export type ProgramWidget = MessageOf<typeof programWidget>;
+export const programWidget = message({
   key: text,
   placement: words<WidgetPlacement>(["above", "below"]),
   lines: list(text),
@@ -388,12 +373,8 @@ export const programWidget = struct<ProgramWidget>({
 export type ProgramCan = { readonly steer: boolean; readonly compact: boolean };
 export const programCan = struct<ProgramCan>({ steer: flag, compact: flag });
 
-export type KeptProgram = {
-  readonly name: ProgramName;
-  readonly kind: string;
-  readonly shown: string;
-};
-export const keptProgram = struct<KeptProgram>({
+export type KeptProgram = MessageOf<typeof keptProgram>;
+export const keptProgram = message({
   name: ProgramName,
   kind: text,
   shown: text,
@@ -403,17 +384,8 @@ export const STEP_STATES = ["now", "spent", "free", "elsewhere"] as const;
 
 export type StepState = (typeof STEP_STATES)[number];
 
-export type LadderStep = {
-  readonly program: ProgramName;
-  readonly credential: PickedCredential;
-  readonly model: ModelId | null;
-  readonly modelShown: string | null;
-  readonly effort: Effort | null;
-  readonly state: StepState;
-  readonly frees: At | null;
-};
-
-export const ladderStep = struct<LadderStep>({
+export type LadderStep = MessageOf<typeof ladderStep>;
+export const ladderStep = message({
   program: ProgramName,
   credential: pickedCredential,
   model: nullable(ModelId),
@@ -599,12 +571,8 @@ export const tendyEnding = struct<TendyEnding>({ tendy: TendyId, why: text });
 export type Renaming = { readonly tendy: TendyId; readonly name: string };
 export const renaming = struct<Renaming>({ tendy: TendyId, name: text });
 
-export type Moving = {
-  readonly tendy: TendyId;
-  readonly parent: TendyId;
-  readonly why: string;
-};
-export const moving = struct<Moving>({
+export type Moving = MessageOf<typeof moving>;
+export const moving = message({
   tendy: TendyId,
   parent: TendyId,
   why: text,
@@ -617,13 +585,8 @@ const moveAnswer: Schemed<MoveAnswer> = {
   ...words<MoveAnswer>(["agree", "refuse"]),
   schema: { type: "string", enum: ["agree", "refuse"] },
 };
-export type MoveAnswering = {
-  readonly tendy: TendyId;
-  readonly head: TendyId;
-  readonly answer: MoveAnswer;
-  readonly words: string;
-};
-export const moveAnswering = struct<MoveAnswering>({
+export type MoveAnswering = MessageOf<typeof moveAnswering>;
+export const moveAnswering = message({
   tendy: TendyId,
   head: TendyId,
   answer: moveAnswer,
@@ -650,24 +613,14 @@ const ORDER_SAYS =
 export type Pinning = { readonly tendy: TendyId; readonly on: PinnedOn };
 export const pinning = struct<Pinning>({ tendy: TendyId, on: pinnedOn });
 
-export type RoleWords = {
-  readonly tools: readonly string[];
-  readonly listens: readonly string[];
-};
-export const roleWords = struct<RoleWords>({
+export type RoleWords = MessageOf<typeof roleWords>;
+export const roleWords = message({
   tools: list(text),
   listens: list(text),
 });
 
-export type BoardPress = {
-  readonly board: Subject;
-  readonly region: RegionId;
-  readonly at: number;
-  readonly label: string;
-  readonly tool: string;
-  readonly input: Json;
-};
-export const boardPress = struct<BoardPress>({
+export type BoardPress = MessageOf<typeof boardPress>;
+export const boardPress = message({
   board: subject,
   region: RegionId,
   at: whole,
@@ -676,12 +629,8 @@ export const boardPress = struct<BoardPress>({
   input: json,
 });
 
-export type BoardTell = {
-  readonly board: Subject;
-  readonly region: RegionId;
-  readonly words: string;
-};
-export const boardTell = struct<BoardTell>({
+export type BoardTell = MessageOf<typeof boardTell>;
+export const boardTell = message({
   board: subject,
   region: RegionId,
   words: refined(text, pageToldRefusal),
@@ -690,12 +639,8 @@ export const boardTell = struct<BoardTell>({
 export type FieldsAsked = { readonly board: Subject; readonly tool: string };
 export const fieldsAsked = struct<FieldsAsked>({ board: subject, tool: text });
 
-export type FileWrite = {
-  readonly tendy: TendyId;
-  readonly path: string;
-  readonly text: string;
-};
-export const fileWrite = struct<FileWrite>({
+export type FileWrite = MessageOf<typeof fileWrite>;
+export const fileWrite = message({
   tendy: TendyId,
   path: text,
   text,
@@ -712,11 +657,8 @@ const sendKey = refined(text, (key) =>
 export type Sending = { readonly letter: Letter; readonly key: string };
 export const sending = struct<Sending>({ letter, key: sendKey });
 
-export type Resolving = {
-  readonly thread: ThreadId;
-  readonly resolved: boolean;
-};
-export const resolving = struct<Resolving>({
+export type Resolving = MessageOf<typeof resolving>;
+export const resolving = message({
   thread: ThreadId,
   resolved: flag,
 });
@@ -734,13 +676,8 @@ export const SHARED_TEXT_LIMIT = 32768;
 
 export const SHARED_FILES_LIMIT = 8;
 
-export type SharedMedia = {
-  readonly id: SayId;
-  readonly text: string;
-  readonly files: readonly FileId[];
-};
-
-export const sharedMedia = struct<SharedMedia>({
+export type SharedMedia = MessageOf<typeof sharedMedia>;
+export const sharedMedia = message({
   id: SayId,
   text: refined(text, (value) =>
     value.length <= SHARED_TEXT_LIMIT
@@ -756,15 +693,8 @@ export const sharedMedia = struct<SharedMedia>({
   ),
 });
 
-export type Saying = {
-  readonly tendy: TendyId;
-  readonly words: string;
-  readonly id: SayId;
-  readonly goes: Goes;
-  readonly files: readonly FileId[];
-  readonly pointed: readonly Pointed[];
-};
-export const saying = struct<Saying>({
+export type Saying = MessageOf<typeof saying>;
+export const saying = message({
   tendy: TendyId,
   words: text,
   id: SayId,
@@ -811,13 +741,8 @@ export const roleTaking = struct<RoleTaking>({ tendy: TendyId, role: RoleId });
 export type ToolCall = { readonly call: string; readonly input: Json };
 export const toolCall = struct<ToolCall>({ call: text, input: json });
 
-export type ToolRun = {
-  readonly machine: string;
-  readonly within: ToolkitId;
-  readonly call: string;
-  readonly input: Json;
-};
-export const toolRun = struct<ToolRun>({
+export type ToolRun = MessageOf<typeof toolRun>;
+export const toolRun = message({
   machine: text,
   within: ToolkitId,
   call: text,
@@ -865,14 +790,8 @@ export const boardChanged = union<BoardChanged>({
 export type ProgramCallKind =
   "command" | "edit" | "read" | "mcp" | "web" | "other";
 
-export type ProgramCall = {
-  readonly tool: string;
-  readonly input: Json;
-  readonly call: ProgramCallKind;
-  readonly subject: string | null;
-  readonly cwd: string;
-};
-export const programCall = struct<ProgramCall>({
+export type ProgramCall = MessageOf<typeof programCall>;
+export const programCall = message({
   tool: text,
   input: json,
   call: words<ProgramCallKind>([
@@ -895,12 +814,8 @@ export const gateAnswer = union<GateAnswer>({
   refuse: { reason: text },
 });
 
-export type Published = {
-  readonly name: string;
-  readonly value: Json;
-  readonly at: At;
-};
-export const published = struct<Published>({ name: text, value: json, at });
+export type Published = MessageOf<typeof published>;
+export const published = message({ name: text, value: json, at });
 
 export type Kept = "ask" | "thread" | "run" | "check" | "capture";
 
@@ -968,14 +883,8 @@ const withTool = <I, A, S extends Silent, const T extends ToolOf>(
 
 const unkept = "refused";
 
-export type Mailing = {
-  readonly to: TendyId;
-  readonly from: string;
-  readonly body: string;
-  readonly key: string | null;
-  readonly about: MailAbout;
-};
-export const mailing = struct<Mailing>({
+export type Mailing = MessageOf<typeof mailing>;
+export const mailing = message({
   to: TendyId,
   from: text,
   body: text,

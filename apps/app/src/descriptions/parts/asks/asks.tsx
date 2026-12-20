@@ -24,6 +24,7 @@ import {
 import { callsReach } from "../../../../../../packages/view/src/snooze";
 import { CLEAR_GLYPH, useClearAll, useClearOne } from "../../../asks/clear-all";
 import {
+  NOT_HERE,
   helpersOf,
   neededOfAsk,
   Reading,
@@ -66,8 +67,6 @@ const placed = (asks: readonly Reached[]): readonly Placed[] => {
 const reachedAs =
   (reach: Reach) =>
   (ask: AskView): Reached => ({ ask, reach });
-
-const NOT_HERE = { words: "The garden in view is not here." };
 
 export const insideOf = (
   data: Data,

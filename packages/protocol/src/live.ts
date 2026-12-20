@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   json,
   list,
@@ -8,10 +9,10 @@ import {
   whole,
   type Json,
 } from "./decode";
-import { hand, type Hand } from "./answer";
+import { hand } from "./answer";
 import { SayId, TendyId } from "./ids";
-import { fileFacts, type FileFacts } from "./files";
-import { mailAbout, type MailAbout } from "./comments";
+import { fileFacts } from "./files";
+import { mailAbout } from "./comments";
 import {
   row,
   called,
@@ -82,17 +83,8 @@ export const sayWaits = union<SayWaits>({
   fyi: {},
 });
 
-export type QueuedSay = {
-  readonly id: SayId;
-  readonly from: Hand;
-  readonly words: string;
-  readonly about: MailAbout;
-  readonly files: readonly FileFacts[];
-  readonly pointed: readonly string[];
-  readonly waits: SayWaits;
-};
-
-export const queuedSay = struct<QueuedSay>({
+export type QueuedSay = MessageOf<typeof queuedSay>;
+export const queuedSay = message({
   id: SayId,
   from: hand,
   words: text,

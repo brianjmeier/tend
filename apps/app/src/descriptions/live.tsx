@@ -16,6 +16,7 @@ import {
   fillBoard,
   gardenFactsOf,
   gardenLineOf,
+  gardenPathOf,
   holdsWaits,
   listWaits,
   type GardenLine,
@@ -101,6 +102,8 @@ export function LiveData({
 }
 
 export const NO_LIVE_DATA = "Nothing live reaches this part here.";
+
+export const NOT_HERE = { words: "The garden in view is not here." };
 
 export type Missing = { readonly words: string };
 
@@ -379,6 +382,11 @@ export const pathTo = (data: Data, id: TendyId): readonly Tendy[] => {
   return tendy.parent === null
     ? [tendy]
     : [...pathTo(data, tendy.parent), tendy];
+};
+
+export const ancestorsIn = (live: Live) => {
+  const path = gardenPathOf(live.data, live.here);
+  return path.length === 0 ? null : path.slice(0, -1);
 };
 
 export const stepInto = (live: Live, line: GardenLine) =>

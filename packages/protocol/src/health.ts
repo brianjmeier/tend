@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   at,
   list,
@@ -117,14 +118,8 @@ export type ReportedGroup = {
   readonly giveUp: { readonly owner: TendyId } | null;
 };
 
-export type DaemonReport = {
-  readonly build: BuildId;
-  readonly startedAt: At;
-  readonly phases: readonly PhaseLength[];
-  readonly groups: readonly ReportedGroup[];
-};
-
-export const daemonReport = struct<DaemonReport>({
+export type DaemonReport = MessageOf<typeof daemonReport>;
+export const daemonReport = message({
   build: BuildId,
   startedAt: at,
   phases: list(struct<PhaseLength>({ name: text, ms: whole })),
@@ -146,12 +141,8 @@ export type ReportAsked = { readonly machine: string };
 
 export const reportAsked = struct<ReportAsked>({ machine: text });
 
-export type WorktreeGiveUp = {
-  readonly machine: string;
-  readonly owner: TendyId;
-};
-
-export const worktreeGiveUp = struct<WorktreeGiveUp>({
+export type WorktreeGiveUp = MessageOf<typeof worktreeGiveUp>;
+export const worktreeGiveUp = message({
   machine: text,
   owner: TendyId,
 });

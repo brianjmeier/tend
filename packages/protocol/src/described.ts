@@ -1,8 +1,8 @@
+import { message, type MessageOf } from "./message";
 import {
   expectList,
   expectString,
   shaped,
-  struct,
   text,
   union,
   whole,
@@ -56,27 +56,16 @@ export const pressDone = union<PressDone>({
   set: { value: setValue },
 });
 
-export type GardenPress = {
-  readonly tendy: TendyId;
-  readonly word: string;
-  readonly what: string;
-  readonly done: PressDone;
-};
-
-export const gardenPress = struct<GardenPress>({
+export type GardenPress = MessageOf<typeof gardenPress>;
+export const gardenPress = message({
   tendy: TendyId,
   word: text,
   what: text,
   done: pressDone,
 });
 
-export type GardenDescription = {
-  readonly tendy: TendyId;
-  readonly text: string;
-  readonly kit: number;
-};
-
-export const gardenDescription = struct<GardenDescription>({
+export type GardenDescription = MessageOf<typeof gardenDescription>;
+export const gardenDescription = message({
   tendy: TendyId,
   text,
   kit: whole,

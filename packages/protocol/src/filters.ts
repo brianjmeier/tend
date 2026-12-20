@@ -1,13 +1,9 @@
+import { message, type MessageOf } from "./message";
 import { dict, list, struct, text } from "./decode";
 import { subject, type Subject } from "./view";
 
-export type Filter = {
-  readonly text: string;
-  readonly clauses: Readonly<Record<string, readonly string[]>>;
-  readonly options: Readonly<Record<string, string>>;
-};
-
-export const filter = struct<Filter>({
+export type Filter = MessageOf<typeof filter>;
+export const filter = message({
   text,
   clauses: dict(text, list(text)),
   options: dict(text, text),

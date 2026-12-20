@@ -1,33 +1,29 @@
 import { Out } from "../../../../../../packages/kit/src/parts/out/out";
-import {
-  gardenPathOf,
-  type GardenLine,
-} from "../../../../../../packages/view/src/fill";
+import type { GardenLine } from "../../../../../../packages/view/src/fill";
 import { printedFor } from "../../../shell/keys";
-import { Reading, stepInto, type Live } from "../../live";
+import {
+  ancestorsIn,
+  NOT_HERE,
+  Reading,
+  stepInto,
+  type Live,
+} from "../../live";
 import { drawn } from "../drawing";
 import { GlyphPress } from "../../../kit/glyph-press";
 
-const NOT_HERE = { words: "The garden in view is not here." };
-
 const OUT_KEY = printedFor("out", "none");
-
-const aroundIn = (
-  live: Live,
-): { readonly around: GardenLine | null } | null => {
-  const path = gardenPathOf(live.data, live.here);
-  return path.length === 0 ? null : { around: path.at(-2) ?? null };
-};
 
 export function OutPress({
   word,
   live,
+  ancestors,
 }: {
   readonly word: string;
+  readonly ancestors: readonly GardenLine[];
   readonly live: Live;
 }) {
-  const around = aroundIn(live)?.around ?? null;
-  if (around === null) return null;
+  const around = ancestors.at(-1);
+  if (around === undefined) return null;
   return (
     <GlyphPress
       glyph="chevron_l"
@@ -42,7 +38,9 @@ export function OutPress({
 }
 
 export const DrawnOut = drawn(Out, ({ props }) => (
-  <Reading find={aroundIn} missing={NOT_HERE}>
-    {(_, live) => <OutPress word={props.word} live={live} />}
+  <Reading find={ancestorsIn} missing={NOT_HERE}>
+    {(around, live) => (
+      <OutPress ancestors={around} word={props.word} live={live} />
+    )}
   </Reading>
 ));

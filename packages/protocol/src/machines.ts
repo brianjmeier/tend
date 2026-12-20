@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   at,
   droppedSince,
@@ -16,7 +17,7 @@ import {
 import { BuildId } from "./health";
 import { RoleId, TendyId } from "./ids";
 import { DIALING_MACHINE } from "./garden-home";
-import { linkState, type LinkState } from "./state";
+import { linkState } from "./state";
 
 export type MachineStart =
   | { readonly kind: "steady" }
@@ -66,17 +67,8 @@ export const ownHandOff = union<OwnHandOff>({
   failed: { why: text },
 });
 
-export type MachineLink = {
-  readonly machine: string;
-  readonly host: string;
-  readonly link: LinkState;
-  readonly seen: At | null;
-  readonly build: BuildId | null;
-  readonly start: MachineStart;
-  readonly ownHandOff: OwnHandOff;
-};
-
-export const machineLink = struct<MachineLink>({
+export type MachineLink = MessageOf<typeof machineLink>;
+export const machineLink = message({
   machine: text,
   host: text,
   link: linkState,
@@ -121,13 +113,8 @@ export type UnreachedGarden = {
   readonly stands: "here" | "faint";
 };
 
-export type Unreached = {
-  readonly on: string;
-  readonly gardens: readonly UnreachedGarden[];
-  readonly movable: boolean;
-};
-
-const unreached = struct<Unreached>({
+export type Unreached = MessageOf<typeof unreached>;
+const unreached = message({
   on: text,
   gardens: list(
     struct<UnreachedGarden>({
@@ -253,12 +240,8 @@ export const machineReports = union<MachineReports>({
   unread: { machine: text, why: text },
 });
 
-export type MemoryFloor = {
-  readonly machine: string;
-  readonly floorBytes: number | null;
-};
-
-export const memoryFloor = struct<MemoryFloor>({
+export type MemoryFloor = MessageOf<typeof memoryFloor>;
+export const memoryFloor = message({
   machine: text,
   floorBytes: nullable(whole),
 });
@@ -266,12 +249,8 @@ export const memoryFloor = struct<MemoryFloor>({
 export type MachineVerb =
   "reconnect" | "restart" | "reload" | "sync" | "stop" | "start" | "forceStop";
 
-export type MachinePress = {
-  readonly machine: string;
-  readonly verb: MachineVerb;
-};
-
-export const machinePress = struct<MachinePress>({
+export type MachinePress = MessageOf<typeof machinePress>;
+export const machinePress = message({
   machine: text,
   verb: words<MachineVerb>([
     "reconnect",
@@ -284,12 +263,8 @@ export const machinePress = struct<MachinePress>({
   ]),
 });
 
-export type SshHosts = {
-  readonly hosts: readonly string[];
-  readonly notes: readonly string[];
-};
-
-export const sshHosts = struct<SshHosts>({
+export type SshHosts = MessageOf<typeof sshHosts>;
+export const sshHosts = message({
   hosts: list(text),
   notes: list(text),
 });
