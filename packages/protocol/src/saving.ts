@@ -21,18 +21,15 @@ const line = (limit: number) =>
       : null,
   );
 
-export const saveExplanation = refined(
-  message({
-    title: line(90),
-    why: line(240),
-    before: line(220),
-    after: line(220),
-  }),
-  ({ before, after }) =>
-    before.trim() === after.trim()
-      ? "Explain what changes between before and after."
-      : null,
-);
+export const saveExplanation = message({
+  title: line(90),
+  why: line(240),
+  statements: refined(text, (value) =>
+    value.trim() !== "" && value.length <= 16384
+      ? null
+      : "Give the board visual in up to 16,384 characters of OpenUI Lang.",
+  ),
+});
 
 export type SaveDraft = {
   readonly explanation: MessageOf<typeof saveExplanation>;

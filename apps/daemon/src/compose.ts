@@ -1,4 +1,5 @@
-import { readDraft, savingOn } from "./saving";
+import { SAVE_REVIEW } from "../../../packages/protocol/src/index";
+import { checkExplanation, readDraft, savingOn } from "./saving";
 import { storeOver } from "./runtime/stores";
 import {
   TEND_HAND,
@@ -2169,7 +2170,13 @@ const composeIn = async (
       toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND_HAND))),
     ask: (by, ask) => asks.raise(by, ask),
     revise: (by, revision) => asks.revise(by, revision),
-    show: (by, look) => asks.show(by, look),
+    show: async (by, look) => {
+      if (by.kind === "tendy" && look.key === SAVE_REVIEW) {
+        const invalid = await checkExplanation(drafts, by.tendy, look.context);
+        if (invalid) return invalid;
+      }
+      return asks.show(by, look);
+    },
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) =>
       asks.close(by, ask, why, answeredElsewhere),

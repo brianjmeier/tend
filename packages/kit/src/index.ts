@@ -18,7 +18,7 @@ export {
   type Pressed,
   type Value,
 } from "./language";
-export { KIT_DESCRIBER } from "./describer";
+export { KIT_DESCRIBER, staticNote } from "./describer";
 export { merged, refusedIn } from "./merge";
 export { actOf, type ActionKey, type Part } from "./part";
 export {

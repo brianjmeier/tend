@@ -17,8 +17,8 @@ const edit = {
 const explanation = {
   title: "Update the fruit tool",
   why: "Find fresh fruit sooner.",
-  before: "The basket is checked daily.",
-  after: "The basket is checked hourly.",
+  statements:
+    'root = Stack("stack", [Table("Checks", ["Fruit", "Interval"], [["Pear", "Hourly"]], false)])',
 };
 const show = (withExplanation = true) => {
   const client = fakeClient({
@@ -45,7 +45,12 @@ const show = (withExplanation = true) => {
   });
   const view = render(
     <OnTheMac>
-      <SavingCalls.Provider value={client.call}>
+      <SavingCalls.Provider
+        value={{
+          call: client.call,
+          draw: (text) => <div data-drawing={text}>Hourly</div>,
+        }}
+      >
         <SaveCard request={request} />
       </SavingCalls.Provider>
     </OnTheMac>,
@@ -57,8 +62,9 @@ test("the explanation and approval appear together without opening the diff", as
   const { view, client } = show();
   expect(view.queryByText("Approve and save")).toBeNull();
   await view.findByText(explanation.why);
-  expect(view.getByText(explanation.before)).toBeTruthy();
-  expect(view.getByText(explanation.after)).toBeTruthy();
+  expect(view.getByText("Hourly").getAttribute("data-drawing")).toBe(
+    explanation.statements,
+  );
   expect(view.getByText("/garden")).toBeTruthy();
   expect(view.queryByText("+ new")).toBeNull();
   fireEvent.click(view.getByText("Approve and save"));

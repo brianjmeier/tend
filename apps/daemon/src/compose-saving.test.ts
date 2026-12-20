@@ -31,8 +31,8 @@ afterEach(cleanupScratch);
 const explanation = {
   title: "Add a lamp to the board",
   why: "Make the status of the current task visible at a glance.",
-  before: "People open the task to see its status.",
-  after: "The lamp on the board shows its status.",
+  statements:
+    'root = Diagram("Task signal", "flow", [Node("task","Task",[],"","same"), Node("lamp","Lamp",[],"","added"),Edge("task","lamp","status","solid","","added")])',
 };
 
 const open = async () => {
@@ -130,7 +130,10 @@ test("a linked Builder's board saves only the reviewed snapshot on the Mac, once
     if (result.kind !== "done") throw new Error(JSON.stringify(result));
     const seen = decodeWith(saveReview, result.done.review);
     if (seen.kind === "refused") throw new Error(seen.why);
-    expect(seen.value.explanation).toEqual(explanation);
+    expect(seen.value.explanation.title).toBe(explanation.title);
+    expect(seen.value.explanation.statements).toContain(
+      'Diagram("Task signal"',
+    );
     expect(seen.value.edits).toEqual([
       { path: kit, before: null, after: lamp },
       { path: tests, before: null, after: "// checks\n" },
@@ -272,13 +275,32 @@ test("a Builder must explain its draft and a revised explanation invalidates the
     const invalid: Json[] = [
       { files },
       { files, explanation: { ...explanation, why: "  " } },
-      { files, explanation: { ...explanation, before: explanation.after } },
+      { files, explanation: { ...explanation, statements: " " } },
+      {
+        files,
+        explanation: { ...explanation, statements: "root = UnknownPart()" },
+      },
+      {
+        files,
+        explanation: {
+          ...explanation,
+          statements: 'root = Press("Save","check",@Do("go"))',
+        },
+      },
       { files, explanation: { ...explanation, title: "T".repeat(91) } },
     ];
     for (const input of invalid) {
       expect((await call("saving.propose", input)).kind).toBe("refused");
     }
     const first = await propose(files);
+    expect(
+      (
+        await call("saving.propose", {
+          files,
+          explanation: { ...explanation, statements: 'Decision("spoof", [])' },
+        })
+      ).kind,
+    ).toBe("refused");
     const current = await first.review();
     if (current.kind !== "done") throw new Error(JSON.stringify(current));
     const old = decodeWith(saveReview, current.done.review);
@@ -311,7 +333,7 @@ test("a Builder must explain its draft and a revised explanation invalidates the
     const latest = await rpcAnswer(mac, "code.review", mac.app, input);
     expect(latest).toMatchObject({
       kind: "done",
-      done: { review: { explanation: changed } },
+      done: { review: { explanation: { why: changed.why } } },
     });
   } finally {
     await pair.stop();

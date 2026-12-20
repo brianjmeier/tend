@@ -12,6 +12,7 @@ import {
   type SaveReview,
   type TendyId,
 } from "../../../packages/protocol/src/index";
+import { staticNote } from "../../../packages/kit/src/index";
 import { done, refused } from "../../../packages/tend/src/answers";
 import type { Store } from "../../../packages/tend/src/tend";
 import {
@@ -45,6 +46,18 @@ const pending = (asks: readonly Call[], input: SaveAsked) =>
 
 const GONE =
   "This draft is no longer on the board. Ask the Builder for a fresh proposal.";
+
+export const checkExplanation = async (
+  store: Store,
+  id: TendyId,
+  revision: string,
+): Promise<Answer | null> => {
+  const read = decodeWith(saveDraft, await store.get(saveKey(id)));
+  if (read.kind === "refused" || read.value.revision !== revision)
+    return refused("gone", GONE);
+  const visual = staticNote(read.value.explanation.statements);
+  return visual.kind === "refused" ? refused("invalid", visual.why) : null;
+};
 
 export const readDraft = async (
   store: Store,
@@ -149,7 +162,14 @@ export const savingOn = (ports: Ports) => {
         );
       edits.push(seen);
     }
-    const shown = { ...draft, edits, machine };
+    const visual = staticNote(draft.explanation.statements);
+    if (visual.kind === "refused") throw new Error(visual.why);
+    const shown = {
+      ...draft,
+      edits,
+      machine,
+      explanation: { ...draft.explanation, statements: visual.text },
+    };
     const approval = await hash(
       encoder.encode(JSON.stringify([ask.id, ask.version, ask.from, shown])),
     );

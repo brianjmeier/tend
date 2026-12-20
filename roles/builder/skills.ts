@@ -12,7 +12,7 @@ const SAVING = `When the person asks for a toolkit, listener or role they can ke
 
 2. Generalise first. Make names, paths and values specific to this garden configurable. Put the toolkit under \`toolkits\` and any role under \`roles\`. Include tests like \`toolkits/notes/index.test.ts\` using \`garden\` from \`tend/testing\`.
 
-3. Run \`typeCheck\` and \`test\` from the draft. Fix failures and repeat. Call \`saving.propose\` with only the files you changed, including tests, and explain the change. Give it a short title, why it matters, what happens before and what happens after. Name who is affected, when it takes effect and any risk or further setup. The board puts this comparison beside the approval and lets the person open the diff. Until the person approves, nothing is saved.
+3. Run \`typeCheck\` and \`test\` from the draft. Fix failures and repeat. Call \`saving.propose\` with only the files you changed, including tests, and explain the change. Give a short title and why it matters. Follow the visual-kit skill to draw the change in the proposal itself. Show the path the person cares about, label what changes and name any further setup. Tend places your visual beside the approval and supplies the exact diff on demand. Until the person approves, nothing is saved.
 
 4. After approval, call \`saving.where\` to check the loaded state. If the toolkit should run on a role, ask Home to propose adding it to that role, keeping existing assignments. Report what is saved separately from what is enabled.`;
 

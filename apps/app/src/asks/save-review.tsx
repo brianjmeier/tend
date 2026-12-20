@@ -1,4 +1,5 @@
 import {
+  type ReactNode,
   createContext,
   useContext,
   useEffect,
@@ -21,7 +22,10 @@ import { noticeOf, outcomeOf } from "../outcome";
 import { Diff, NotesContext, type DiffLine } from "../transcript/diff";
 import { useWords } from "../transcript/words-context";
 
-export const SavingCalls = createContext<Call | null>(null);
+export const SavingCalls = createContext<{
+  readonly call: Call;
+  readonly draw: (text: string) => ReactNode;
+} | null>(null);
 
 const linesOf = (value: string) => value.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 
@@ -117,36 +121,20 @@ function FileDiff({ edit }: { readonly edit: SaveEdit }) {
   );
 }
 
-function Explanation({ review }: { readonly review: SaveReview }) {
-  const { why, before, after } = review.explanation;
+function Explanation({
+  review,
+  draw,
+}: {
+  readonly review: SaveReview;
+  readonly draw: (text: string) => ReactNode;
+}) {
+  const { why, statements } = review.explanation;
   return (
-    <div className="@container/compare flex min-w-0 flex-col gap-3 [overflow-wrap:anywhere]">
+    <div className="flex min-w-0 flex-col gap-3 [overflow-wrap:anywhere]">
       <p className="m-0 text-ui text-ink">{why}</p>
-      <dl
-        aria-label="What changes"
-        className="m-0 grid min-w-0 grid-cols-1 items-stretch gap-1.5 @min-[440px]/compare:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @min-[440px]/compare:gap-2"
-      >
-        <div className="flex min-w-0 flex-col gap-1 rounded-card bg-paper-deep px-3 py-2.5">
-          <dt className="flex items-center gap-1.5 text-meta font-semibold text-muted">
-            <Icon name="minus" size={14} />
-            Before
-          </dt>
-          <dd className="m-0 text-ui text-ink">{before}</dd>
-        </div>
-        <div
-          aria-hidden="true"
-          className="grid place-items-center self-center justify-self-center text-muted rotate-90 @min-[440px]/compare:rotate-0"
-        >
-          <Icon name="right" size={16} />
-        </div>
-        <div className="flex min-w-0 flex-col gap-1 rounded-card bg-accent-wash px-3 py-2.5">
-          <dt className="flex items-center gap-1.5 text-meta font-semibold text-accent-text">
-            <Icon name="plus" size={14} />
-            After
-          </dt>
-          <dd className="m-0 text-ui text-ink">{after}</dd>
-        </div>
-      </dl>
+      <div data-save-explanation="" className="min-w-0">
+        {draw(statements)}
+      </div>
       <div className="flex flex-col gap-1 text-meta text-muted">
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
           <Icon name="machine" size={14} />
@@ -164,7 +152,8 @@ function Explanation({ review }: { readonly review: SaveReview }) {
 }
 
 export function SaveCard({ request }: { readonly request: SaveAsked }) {
-  const call = useContext(SavingCalls);
+  const port = useContext(SavingCalls);
+  const call = port?.call;
   const { notice } = useWords();
   const { ask, version } = request;
   const [review, setReview] = useState<SaveReview | null>(null);
@@ -201,7 +190,7 @@ export function SaveCard({ request }: { readonly request: SaveAsked }) {
       live = false;
     };
   }, [ask, version, call, retry]);
-  if (!call)
+  if (!port || !call)
     return (
       <p className="text-meta text-muted">
         Open this board on your computer to review and save.
@@ -247,7 +236,7 @@ export function SaveCard({ request }: { readonly request: SaveAsked }) {
       className="flex min-w-0 flex-1 basis-full flex-col gap-3"
       data-save-review=""
     >
-      {review && <Explanation review={review} />}
+      {review && <Explanation review={review} draw={port.draw} />}
       {error && (
         <p
           role="alert"

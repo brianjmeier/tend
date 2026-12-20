@@ -178,6 +178,7 @@ export const propose = async (
     if (!edits.length)
       return refused("invalid", "None of the named files changed.");
     const revision = "Draft " + tend.world.ids.mint().slice(0, 12);
+    const previous = await tend.store.get(saveKey(id));
     const put = await tend.store.put(saveKey(id), {
       folder: was.source,
       explanation: explained.value,
@@ -192,6 +193,18 @@ export const propose = async (
       context: revision,
       at: { kind: "none" },
     });
+    if (shown.kind === "refused") {
+      await tend.store.update(saveKey(id), (current) => {
+        if (
+          current &&
+          typeof current === "object" &&
+          "revision" in current &&
+          current.revision === revision
+        )
+          return previous;
+        return current;
+      });
+    }
     return shown.kind === "done"
       ? done(
           "proposed",

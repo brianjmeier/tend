@@ -1,3 +1,4 @@
+import { drawStaticNote } from "./descriptions/description";
 import { SavingCalls } from "./asks/save-review";
 import {
   Activity,
@@ -2645,7 +2646,13 @@ function Shell(props: ShellProps) {
       <Activity mode={practicing ? "hidden" : "visible"}>
         <OpenTour.Provider value={Practice ? takeTour : null}>
           <TouchSheets.Provider value={sheets}>
-            <SavingCalls.Provider value={offered.saveCode ? client.call : null}>
+            <SavingCalls.Provider
+              value={
+                offered.saveCode
+                  ? { call: client.call, draw: drawStaticNote }
+                  : null
+              }
+            >
               {workspace}
             </SavingCalls.Provider>
           </TouchSheets.Provider>

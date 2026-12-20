@@ -246,32 +246,27 @@ export default defineToolkit({
       },
     },
     propose: {
-      says: "Explain your latest saving.draft on the board. The person sees why it matters and a before-and-after comparison beside Approve and save. They can open the exact diff. Describe effects, including risks or a separate role assignment, in plain words. Each proposal replaces the previous one. Nothing is saved without approval.",
+      says: "Explain your latest saving.draft beside the approval on your board. Read the visual-kit skill and use board.kit for recipes. Draw the actual change using the same parts as board.note. The person can toggle the exact diff. A new proposal replaces the previous one. Nothing is saved without approval.",
       input: {
         explanation: {
           type: "object",
           description:
-            "Explain this change to the person who will approve the code.",
+            "Describe the effect and draw the change for the person deciding whether to save.",
           properties: {
             title: {
               type: "string",
               description:
-                "Name the change in one short headline, up to 90 characters.",
+                "Name the change in a short headline, up to 90 characters.",
             },
             why: {
               type: "string",
               description:
-                "What problem does this solve for the person? Up to 240 characters.",
+                "Explain why it matters and any further setup in one line, up to 240 characters.",
             },
-            before: {
+            statements: {
               type: "string",
               description:
-                "What happens today? Give one concrete observation in up to 220 characters.",
-            },
-            after: {
-              type: "string",
-              description:
-                "What will happen instead and when? Include any prerequisites. Up to 220 characters.",
+                "A read-only OpenUI visual as in board.note. Use the visual-kit guidance for explaining a diff. Mark the changed path. Leave out actions, live facts, and the raw diff. Tend supplies the buttons and source.",
             },
           },
         },
