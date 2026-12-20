@@ -644,12 +644,10 @@ describe("scanning the code on the computer", () => {
     const camera = fedCamera();
     const keep = memoryKeep();
     mount(fake, keep, nearbySurface(searching()), camera);
-    fireEvent.click(body().getByRole("button", { name: "Scan" }));
-    await waitFor(() =>
-      expect(
-        document.querySelector("[data-phone-camera] video"),
-      ).not.toBeNull(),
-    );
+    await act(async () => {
+      fireEvent.click(body().getByRole("button", { name: "Scan" }));
+    });
+    expect(document.querySelector("[data-phone-camera] video")).not.toBeNull();
     await scanned(fake, camera, "https://example.com/menu");
     expect([heading(), fake.lines.dialed()]).toEqual([
       "Point me at the code on the computer.",
