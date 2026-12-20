@@ -10,7 +10,6 @@ import {
   type ModelBan,
   type ModelOffer,
   type ModelStep,
-  type ModelTarget,
   type PoolAccount,
   type RoleId,
   type TendyId,

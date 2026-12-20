@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { WINDOW_REACH } from "./kit/offered"
 import { CARDS } from "./descriptions/canvas-holds"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
-import { answered, failed, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
+import { answered, failed, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { KIT_VERSION } from "../../../packages/kit/src/version"
 import { DATABASES_REGION as DATABASES } from "../../../toolkits/databases/fixtures"
@@ -24,7 +24,7 @@ import { fakeScroll } from "../test-support/scroll"
 import { HOME_RUNS } from "../test-support/home-runs"
 import type { Builds, UpdateSnapshot, UpdatesPort } from "./updates/updates"
 import { BUILDS_EVERY_MS } from "./updates/update-settings"
-import { DUSK_OTTER, JUNIPER, MOSS, NOWHERE_OUTSIDE, NO_TRANSCRIPT, OWN_ASKS, REED, SPROUT, WREN, askIn, body, callsTo, canvas, clicked, describedAs, gardenLine, headed, lostLine, menuOf, mounted, mountedIn, mountedOn, mountedWide, mountedWith, narrowIn, outSeen, proposals, selected, sideTree, sprout, startTendy, strip, talk, talkedTo, tend, waited } from "../test-support/garden-app-harness"
+import { DUSK_OTTER, JUNIPER, MOSS, NOWHERE_OUTSIDE, NO_TRANSCRIPT, OWN_ASKS, REED, SPROUT, WREN, askIn, body, callsTo, canvas, clicked, describedAs, gardenLine, headed, lostLine, menuOf, mounted, mountedIn, mountedOn, mountedWide, mountedWith, narrowIn, outSeen, selected, sideTree, sprout, startTendy, strip, talk, talkedTo, tend, waited } from "../test-support/garden-app-harness"
 
 afterEach(cleanup)
 

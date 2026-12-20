@@ -112,13 +112,13 @@ export const columnsWidth = (count: number): string => `calc(${count} * var(--co
 const SPANS = { canvas: "min-w-(--wants) phone:min-w-0 phone:max-w-full", page: "min-w-0 max-w-full" } as const
 
 export function ColumnsOf({ title, view, act }: { readonly title: string; readonly view: ListView; readonly act: Live["act"] }) {
+  const onCanvas = useCanvasSeat() !== null
   if (!view.here) return null
   const opening: Opening = { on: view.on, onOpen: (tendy) => void openGarden(act, tendy) }
   const itemsOf = (name: string) => view.items.filter((item) => item.group === name)
   const groupOf = (group: RowGroup) => <Group key={group.name} group={group} items={itemsOf(group.name)} {...opening} />
   const waiting = view.groups.filter((group) => group.waits && itemsOf(group.name).length > 0)
   const columns = view.items.length === 0 ? [] : view.groups.filter((group) => !group.waits)
-  const onCanvas = useCanvasSeat() !== null
   return (
     <section
       aria-label={title}

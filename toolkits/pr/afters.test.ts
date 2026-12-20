@@ -4,7 +4,6 @@ import type { Garden } from "tend/testing"
 
 import { answer, detailOf, head, ok, pull, status, TEND, why, type Pull } from "../github/fixtures"
 import { allSent, doneOf, planted, REST, supervisedBy } from "./fixtures"
-import pr from "./index"
 import { NOBODY_LOOKS } from "./landing"
 
 const LOOK = 5 * 60_000

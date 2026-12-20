@@ -16,8 +16,6 @@ import { WATCH_LOOK_MS } from "./watch"
 
 const NAMES: Names = (hand) => (hand === "person" ? "the person" : hand)
 
-const LINK = "https://github.com/o/r/pull/1"
-
 const holding = async (): Promise<Garden> => {
   const g = planted("t0ken")
   await g.wear("fixer").call("pr.take", { owner: "o", repo: "r", number: 1 })

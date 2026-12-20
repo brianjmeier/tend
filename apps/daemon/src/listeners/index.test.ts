@@ -436,7 +436,7 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
 
   test("a Tendy that takes another role while its listener's when still runs keeps no record of that listener once the when answers", async () => {
     const t = tallied()
-    const answered = { now: (seen: Json): void => {} }
+    const answered = { now: (_seen: Json): void => {} }
     t.answer = () => new Promise<Json>((resolve) => {
       answered.now = resolve
     })

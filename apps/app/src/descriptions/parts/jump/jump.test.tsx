@@ -1,11 +1,11 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, within } from "@testing-library/react"
+import { cleanup, fireEvent } from "@testing-library/react"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
-import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+import {  drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 

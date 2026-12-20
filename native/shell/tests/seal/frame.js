@@ -1,3 +1,4 @@
+/* eslint-disable no-unused-vars */
 const OWN_NONCE = document.currentScript?.nonce ?? ""
 const OWN_NONCE_ATTRIBUTE = document.currentScript?.getAttribute("nonce") ?? null
 

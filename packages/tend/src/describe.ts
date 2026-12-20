@@ -266,7 +266,6 @@ const refusedPress = (press: Pressable, done: PressDone, most: number): Answer |
   const word = quoted(press.word)
   if (press.act.kind === "pressed") return done.kind === "pressed" ? null : refused("invalid", `${word} is pressed, not set, so it carries no value: ${NOTHING_TOLD}`)
   const act = press.act
-  const sets = act.sets
   if (done.kind !== "set") return refused("invalid", `${word} ${setsWords(act)}, and this press carries none: ${NOTHING_TOLD}`)
   const chars = charsOf(done.value)
   if (chars > most) return refused("invalid", `the value set for ${word} is ${chars} characters, and a value holds at most ${most}, so ${NOTHING_TOLD}`)

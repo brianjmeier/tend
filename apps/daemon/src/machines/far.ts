@@ -1,4 +1,4 @@
-import { decodeWith, DIALING_MACHINE, isRecord, placeWordsOf, PROCEDURES, type Decoder, type Hand, type Json, type Pressed, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, DIALING_MACHINE, isRecord, placeWordsOf, PROCEDURES, type Decoder, type Hand, type Json, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import { farEnds } from "../../../../packages/pipe/src/far"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import { farLink, type Answer, type Link, type LinkCredential, type ListedAt, type Served } from "../link/index"

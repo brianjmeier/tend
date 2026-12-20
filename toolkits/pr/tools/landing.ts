@@ -3,7 +3,6 @@ import { decodeWith, defineTool, refused, text, type Tend } from "tend"
 import { BLOCK_FORMS } from "../blocks"
 import { autoMerge, blockBy, BOT_NUDGE, draft, GIVEN_SCHEMA, givenCodec, keepBlocks, merge, MERGE_WAYS, proved, ready, unblock } from "../landing"
 import { askBot, resolveBot } from "../nudge"
-import type { Refused } from "../reads"
 import { answered, PR, refOf } from "./answers"
 
 const nudgeOf = (tend: Tend): string | null => {

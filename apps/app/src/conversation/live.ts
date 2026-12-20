@@ -1,5 +1,5 @@
 import { isRefused, isWaits, type Client } from "../../../../packages/client/src/index"
-import { grownInto, type Cursor, type LiveChange, type LiveLine, type OpenItem, type QueuedSay, type Row, type Since, type TendyId } from "../../../../packages/protocol/src/index"
+import { grownInto, type Cursor, type LiveChange, type LiveLine, type OpenItem, type QueuedSay, type Since, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Clock } from "../../../../packages/world/src/index"
 import { history, HISTORY_BYTES, type Merged } from "./history"
 import type { Transcript } from "./transcript"

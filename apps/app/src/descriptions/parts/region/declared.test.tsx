@@ -16,8 +16,6 @@ const NOTE = ComponentId.spelled("greeting.note")
 const LONE = ComponentId.spelled("greeting.lone")
 const WIDE = ComponentId.spelled("greeting.wide")
 
-const at = (column: number, row: number, columns: number) => ({ column, row, columns, rows: 1 })
-
 const NOTE_REGIONS: readonly Region[] = [
   { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
   { id: "leases", title: "Leases", component: "bound-list", source: own(LEASES) },

@@ -7,7 +7,6 @@ import { atBound, atBoundWords, byPersonWords, nextFixers, OWES_NOTHING } from "
 import { findings, lapsedOf } from "./owes"
 import { fresh, SETTLED, type PrRef } from "./reads"
 import { changeAt, keyOf, type Changed, type Fixers, type Tending, type Left } from "./record"
-import { named } from "./send"
 import { rulingsOf, type Rulings } from "./rulings"
 
 export const ORPHAN_LOOK_MS = 5 * 60_000

@@ -1204,7 +1204,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
   const EVERY_MINUTE = 60_000
 
   const listenerCases: readonly (readonly [string, (daemon: Daemon, token: string, clock: ManualClock, sources: Sources) => Promise<Json>])[] = [
-    ["throws on its look", async (daemon, token, clock, sources) => {
+    ["throws on its look", async (daemon, token, clock) => {
       await tool(daemon, token, "tendy.listen", { id: "eyes", every: EVERY_MINUTE, when: "async () => { throw new Error('the feed is down') }", then: "async () => null" })
       clock.advance(EVERY_MINUTE)
       const lasts = async (): Promise<Json> => {

@@ -183,7 +183,7 @@ import {
   type Ruled,
 } from "../ports"
 import { findWords, detailOfWord, type Words as WordSources } from "../live-words"
-import { ASK_RAISED_BY_ITS_TENDY, ASK_REVISED_BY_ITS_TENDY, AUTOMATIONS_OFF, LOOK_SHOWN_BY_ITS_TENDY, awayCallsWords, hear, notHeldWords, reservedBranchWords, nobodyRuled, noToolWords, notItsOwnWords, notPinnedWords, notReadWords, ONLY_A_TENDY_LISTENS, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { ASK_RAISED_BY_ITS_TENDY, ASK_REVISED_BY_ITS_TENDY, AUTOMATIONS_OFF, LOOK_SHOWN_BY_ITS_TENDY, awayCallsWords, hear, notHeldWords, reservedBranchWords, nobodyRuled, noToolWords, notItsOwnWords, notPinnedWords, notReadWords, ONLY_A_TENDY_LISTENS, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
@@ -571,10 +571,6 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     openAsks.set(id, { kind: "tendy", tendy })
     kept.asks.push(raisedCall({ ...raising, argument: { kind: "none" } }, id, tendy, askedBy))
     return id
-  }
-  const raiseAs = (tendy: TendyId, raising: CodeRaising, askedBy: RaisedAs): Answer => {
-    const unasked = questionsRefusal(raising.questions)
-    return unasked !== null ? refused("invalid", unasked) : queued("the person to answer", { kind: "asks", asks: [raisedId(tendy, raising, askedBy)] })
   }
   const showAs = (tendy: TendyId, look: Showing, askedBy: RaisedAs): Answer => {
     const wants: Wants = { kind: "look", what: look.what, at: look.at }

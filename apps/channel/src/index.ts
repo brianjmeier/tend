@@ -49,7 +49,7 @@ export type Started = { readonly kind: "started"; readonly version: string; read
 
 export type Published = { readonly installed: boolean; readonly line: string }
 
-export const MINIMUM_BUN_VERSION = "1.4.4"
+export const MINIMUM_BUN_VERSION = "1.5.0"
 
 export const LOCAL_UPDATES_LABEL = "dev.tend.local-updates"
 

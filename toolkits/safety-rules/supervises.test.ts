@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { actsFor, defineRole, defineToolkit, done, type Answer, type CheckId, type GatedCall, type Json, type Tend, type TendyId } from "tend"
+import { actsFor, defineRole, defineToolkit, done, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { POLL_MS } from "./review"
@@ -17,7 +17,6 @@ import { NEEDS_HOME } from "./credential"
 
 
 const VIEW = "pr.view"
-const AT = "2026-01-05T09:00:00.000Z"
 
 const pr = defineToolkit({
   id: "pr",
@@ -40,8 +39,6 @@ const pr = defineToolkit({
 })
 
 const builder = defineRole({ id: "builder", tools: [VIEW, "tendy.listen", "pr.requestReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
-
-const builderOnly = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 type Planted = { readonly g: Garden; readonly tend: Tend; readonly id: TendyId }
 

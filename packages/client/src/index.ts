@@ -3,7 +3,6 @@ import {
   filledSince,
   NO_NOTE_FACTS,
   noteFacts,
-  archivedLine,
   ask,
   answeredAsk,
   decodeWith,

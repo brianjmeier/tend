@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
 import { ModalLayer, ModalPanel } from "./modal-layer"
-import type { Call, Client, Refused, Waits } from "../../../../packages/client/src/index"
+import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
 import { folderPathOf, type FolderListing, type FolderLooked, type FoldersAsked, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderAnswer, type FolderGroup, type FolderRead, type FolderRow, type FolderTakes } from "../../../../packages/view/src/folder-picker"
 import { cx, Icon } from "./icons"

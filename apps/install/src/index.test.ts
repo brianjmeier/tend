@@ -17,7 +17,6 @@ const AGENT = launchAgentOf(HOME)
 const PLACED = installForHome(HOME, "macos")
 const SOCKET = PLACED.kind === "placed" ? PLACED.install.socket : ""
 const DATA = PLACED.kind === "placed" ? PLACED.install.dataDir : ""
-const HEALTH = "http://tend.local/v1/health"
 
 const ASKED: Asked = {
   repo: REPO,

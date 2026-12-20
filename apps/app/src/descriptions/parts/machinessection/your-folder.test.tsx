@@ -220,7 +220,7 @@ describe("your folder on a linked machine", () => {
   })
 
   test("its section says what it was handed from the machine you sit at, under the path named there, asking that machine alone, and holds no field to type a folder in", async () => {
-    const { view, shown, macBefore } = await onDevbox({ kind: "current", plugins: [], from: "handed", notes: [], refused: [], folder: FOLDER, roles: ["lighter"], toolkits: [] })
+    const { shown, macBefore } = await onDevbox({ kind: "current", plugins: [], from: "handed", notes: [], refused: [], folder: FOLDER, roles: ["lighter"], toolkits: [] })
     const folder = await said("devbox", "Loaded.")
     expect([within(folder).getByText("Your folder").textContent, linesIn("devbox"), within(folder).queryByRole("textbox"), within(folder).queryByRole("button"), within(onDevboxGroup()).queryByRole("textbox", { name: LABEL }), within(onDevboxGroup()).queryByRole("button", { name: "Browse" }), shown.called("devbox"), shown.called("mac") - macBefore]).toEqual([
       "Your folder",

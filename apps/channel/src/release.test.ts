@@ -47,7 +47,7 @@ const BUILDING: Channel = {
   machine: { platform: "darwin", arch: "arm64", uid: 501, home: HOME },
   tools: { launchctl: "/bin/launchctl", pgrep: "/usr/bin/pgrep", ditto: "/usr/bin/ditto", osascript: "/usr/bin/osascript", tauri: `${REPO}/node_modules/.bin/tauri`, tar: "/usr/bin/tar", tarFlags: ["--no-mac-metadata"] },
   bun: BUN,
-  bunVersion: "1.4.5",
+  bunVersion: "1.5.0",
   env: [["PATH", "/usr/bin:/bin"], ["HOME", HOME]],
 }
 

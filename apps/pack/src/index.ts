@@ -1,7 +1,7 @@
 import { BuildId, BUILD_GRAMMAR, buildOf } from "../../../packages/protocol/src/index"
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import { handedOn, outputWords, parseCommitId, succeeded, thrownWords, type CommitId, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
-import { daemonArchive, folderArchive, localDaemonArchive } from "./archive"
+import { daemonArchive } from "./archive"
 import { sourceDigest } from "./digest"
 import { relayFilesIn } from "./relay"
 

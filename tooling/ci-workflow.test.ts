@@ -19,7 +19,7 @@ const CHECKOUT = "actions/checkout@"
 const SETUP_BUN = "oven-sh/setup-bun@"
 const uses = (step: Step, action: string): boolean => step.uses?.startsWith(action) === true
 const MAC_ARM = "macos-15"
-const GATES = ["check-types", "check-deps"] as const
+const GATES = ["check-types", "check-lint", "check-format", "check-deps"] as const
 const LINUX_SUITES = ["test:suite", "test:lane"] as const
 const MAC_SUITES = ["test:mac", "test:shell", "test:computer", "test:seal"] as const
 

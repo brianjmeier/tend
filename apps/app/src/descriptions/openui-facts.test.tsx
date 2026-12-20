@@ -16,7 +16,7 @@ const Said = defineComponent({
   name: "Said",
   description: "words",
   props: z.object({ words: z.any() }),
-  component: ({ props }) => {
+  component: function SaidView({ props }) {
     useEffect(() => {
       mounted.push(String(props.words))
     }, [])
@@ -143,7 +143,7 @@ const Typed = defineComponent({
   name: "Typed",
   description: "a box whose words go to the form",
   props: z.object({ name: z.string() }),
-  component: ({ props }) => {
+  component: function TypedView({ props }) {
     const form = useFormName()
     const set = useSetFieldValue()
     return <input aria-label={props.name} onChange={(event) => set(form, "Typed", props.name, event.target.value, false)} />
@@ -154,7 +154,7 @@ const Send = defineComponent({
   name: "Send",
   description: "the form's one press",
   props: z.object({ word: z.string() }),
-  component: ({ props }) => {
+  component: function SendView({ props }) {
     const form = useFormName()
     const trigger = useTriggerAction()
     return (

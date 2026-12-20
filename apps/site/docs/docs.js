@@ -1,3 +1,4 @@
+/* global LANDED */
 (() => {
   "use strict"
 

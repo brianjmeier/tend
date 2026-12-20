@@ -7,10 +7,6 @@ import type { Itself } from "../itself"
 import { carriedBeside, isHeldWhole, treeAbove, type HeldSdk } from "../loader/sdk"
 import { entries, holdsCode } from "../registry/index"
 
-declare module "bun" {
-  const JSONC: { parse(text: string): unknown }
-}
-
 export type Compiler = { readonly sdk: HeldSdk; readonly program: string; readonly env: readonly (readonly [string, string])[] }
 
 export type Against = { readonly kind: "against"; readonly code: string } | { readonly kind: "previous"; readonly under: string }
