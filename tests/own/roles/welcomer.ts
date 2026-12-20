@@ -1,4 +1,4 @@
-import { defineRole } from "tend"
+import { defineRole } from "tend";
 
 export default defineRole({
   id: "welcomer",
@@ -14,4 +14,4 @@ export default defineRole({
   programTools: "all",
   palette: "role-5",
   offeredFirst: false,
-})
+});

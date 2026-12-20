@@ -1,22 +1,48 @@
-import { useState } from "react"
+import { useState } from "react";
 
-import { useTimers } from "./timers"
+import { useTimers } from "./timers";
 
-const SECOND_MS = 1_000
+const SECOND_MS = 1_000;
 
-const secondsWord = (seconds: number): string => (seconds === 1 ? "1 second left" : `${seconds} seconds left`)
+const secondsWord = (seconds: number): string =>
+  seconds === 1 ? "1 second left" : `${seconds} seconds left`;
 
-export type Stand = { readonly startedAt: number; readonly ms: number }
+export type Stand = { readonly startedAt: number; readonly ms: number };
 
-export function TimeLeft({ stand, paused, still }: { readonly stand: Stand; readonly paused: boolean; readonly still: boolean }) {
-  return <Shrink key={`${stand.startedAt}:${stand.ms}`} stand={stand} paused={paused} still={still} />
+export function TimeLeft({
+  stand,
+  paused,
+  still,
+}: {
+  readonly stand: Stand;
+  readonly paused: boolean;
+  readonly still: boolean;
+}) {
+  return (
+    <Shrink
+      key={`${stand.startedAt}:${stand.ms}`}
+      stand={stand}
+      paused={paused}
+      still={still}
+    />
+  );
 }
 
-function Shrink({ stand, paused, still }: { readonly stand: Stand; readonly paused: boolean; readonly still: boolean }) {
-  const timers = useTimers()
-  const [elapsed] = useState(() => Math.min(stand.ms, Math.max(0, timers.now() - stand.startedAt)))
-  const leftMs = stand.ms - elapsed
-  const steps = Math.max(1, Math.ceil(stand.ms / SECOND_MS))
+function Shrink({
+  stand,
+  paused,
+  still,
+}: {
+  readonly stand: Stand;
+  readonly paused: boolean;
+  readonly still: boolean;
+}) {
+  const timers = useTimers();
+  const [elapsed] = useState(() =>
+    Math.min(stand.ms, Math.max(0, timers.now() - stand.startedAt)),
+  );
+  const leftMs = stand.ms - elapsed;
+  const steps = Math.max(1, Math.ceil(stand.ms / SECOND_MS));
   return (
     <span
       role="progressbar"
@@ -34,5 +60,5 @@ function Shrink({ stand, paused, still }: { readonly stand: Stand; readonly paus
       }}
       className="pointer-events-none absolute bottom-0 left-0 h-[2px] w-full origin-left animate-time-left bg-accent"
     />
-  )
+  );
 }

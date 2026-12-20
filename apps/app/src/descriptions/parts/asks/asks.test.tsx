@@ -1,27 +1,59 @@
-import "../../../../test-support/dom"
+import "../../../../test-support/dom";
 
-import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
+import { afterEach, expect, test } from "bun:test";
+import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 
-import { questionsOf, withQuestions, CallId, RegionId, TendyId, ToolkitId, type Call, type CallReply, type Question } from "../../../../../../packages/protocol/src/index"
-import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
-import type { Act, Data } from "../../../../../../packages/view/src/index"
-import { GARDEN_TEMPLATE } from "../../../../../../toolkits/board/index"
-import { drawnLiveAt, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
-import { boxHeightPx, PHONE_LIGHT } from "../../../../test-support/drawn-style"
+import {
+  questionsOf,
+  withQuestions,
+  CallId,
+  RegionId,
+  TendyId,
+  ToolkitId,
+  type Call,
+  type CallReply,
+  type Question,
+} from "../../../../../../packages/protocol/src/index";
+import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake";
+import type { Act, Data } from "../../../../../../packages/view/src/index";
+import { GARDEN_TEMPLATE } from "../../../../../../toolkits/board/index";
+import {
+  drawnLiveAt,
+  wrenHelpsMoss,
+} from "../../../../test-support/descriptions/seen-live";
+import { boxHeightPx, PHONE_LIGHT } from "../../../../test-support/drawn-style";
 
-afterEach(cleanup)
+afterEach(cleanup);
 
-const WREN = TendyId.spelled("t-tidal-wren")
-const MOSS = TendyId.spelled("t-moss")
+const WREN = TendyId.spelled("t-tidal-wren");
+const MOSS = TendyId.spelled("t-moss");
 const CHOICES = [
-  { label: "Per endpoint", consequence: "Each endpoint gets its own limit.", lean: false, whole: null },
-  { label: "Per plan", consequence: "One limit covers every call a plan makes.", lean: false, whole: null },
-]
+  {
+    label: "Per endpoint",
+    consequence: "Each endpoint gets its own limit.",
+    lean: false,
+    whole: null,
+  },
+  {
+    label: "Per plan",
+    consequence: "One limit covers every call a plan makes.",
+    lean: false,
+    whole: null,
+  },
+];
 
-type Wanted = { readonly kind: "answer" } | { readonly kind: "secret"; readonly signIn: string | null } | { readonly kind: "signIn"; readonly url: string }
+type Wanted =
+  | { readonly kind: "answer" }
+  | { readonly kind: "secret"; readonly signIn: string | null }
+  | { readonly kind: "signIn"; readonly url: string };
 
-const asked = (id: string, words: string, change: Partial<Question>, wanted: Wanted, askedBy: Call["askedBy"]): Call => ({
+const asked = (
+  id: string,
+  words: string,
+  change: Partial<Question>,
+  wanted: Wanted,
+  askedBy: Call["askedBy"],
+): Call => ({
   id: CallId.spelled(id),
   from: WREN,
   askedBy,
@@ -29,407 +61,836 @@ const asked = (id: string, words: string, change: Partial<Question>, wanted: Wan
   version: 1,
   changes: [],
   context: `Why ${words}`,
-  wants: { ...wanted, questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", settings: null, ...change }], wait: { kind: "blocks" }, holdsUp: null, answerBy: "2026-11-11T13:00:00Z", overdue: false, argument: { kind: "none" } },
+  wants: {
+    ...wanted,
+    questions: [
+      {
+        question: words,
+        options: CHOICES,
+        several: false,
+        ownWords: "none",
+        settings: null,
+        ...change,
+      },
+    ],
+    wait: { kind: "blocks" },
+    holdsUp: null,
+    answerBy: "2026-11-11T13:00:00Z",
+    overdue: false,
+    argument: { kind: "none" },
+  },
   raisedAt: "2026-11-11T10:50:00Z",
-})
+});
 
-const CHOICE: Wanted = { kind: "answer" }
+const CHOICE: Wanted = { kind: "answer" };
 
 const EVERY_KIND: readonly Call[] = [
   asked("ask-one", "One cap?", {}, CHOICE, "tendy"),
   asked("ask-several", "Which caps?", { several: true }, CHOICE, "tendy"),
-  asked("ask-own", "Which cap, in your words?", { ownWords: "shown" }, CHOICE, "tendy"),
-  asked("ask-free", "How many a minute?", { options: [], ownWords: "shown" }, CHOICE, "tendy"),
-  asked("ask-secret", "The rate limiter's key?", { options: [], ownWords: "masked" }, { kind: "secret", signIn: "https://keys.example.test/new" }, "tendy"),
+  asked(
+    "ask-own",
+    "Which cap, in your words?",
+    { ownWords: "shown" },
+    CHOICE,
+    "tendy",
+  ),
+  asked(
+    "ask-free",
+    "How many a minute?",
+    { options: [], ownWords: "shown" },
+    CHOICE,
+    "tendy",
+  ),
+  asked(
+    "ask-secret",
+    "The rate limiter's key?",
+    { options: [], ownWords: "masked" },
+    { kind: "secret", signIn: "https://keys.example.test/new" },
+    "tendy",
+  ),
   asked("ask-program", "Let the tool run?", {}, CHOICE, "program"),
-]
+];
 
 const withAsks = (asks: readonly Call[]): Data => {
-  const data = fixture()
-  return { ...data, asks: [...asks, ...data.asks.filter((ask) => ask.from !== WREN)] }
-}
+  const data = fixture();
+  return {
+    ...data,
+    asks: [...asks, ...data.asks.filter((ask) => ask.from !== WREN)],
+  };
+};
 
-const answering = (id: string, replies: readonly CallReply[]): Act => ({ kind: "answer", ask: CallId.spelled(id), version: 1, replies })
+const answering = (id: string, replies: readonly CallReply[]): Act => ({
+  kind: "answer",
+  ask: CallId.spelled(id),
+  version: 1,
+  replies,
+});
 
 test("a worker's own look stands apart under To look at, beside its questions, with what it shows, a press to show its page, and Seen", () => {
-  const look: Call = { ...asked("ask-look", "unused", {}, CHOICE, "tendy"), context: "", wants: { kind: "look", what: "The cap is in", at: { kind: "page", region: RegionId.spelled("nowhere") } } }
-  const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks([asked("ask-one", "One cap?", {}, CHOICE, "tendy"), look]), WREN)
-  const looks = within(view.container.querySelector('[data-calls="looks"]') as HTMLElement)
-  expect([looks.getByRole("heading").getAttribute("aria-label"), looks.getByText("The cap is in") !== null, looks.getAllByRole("button").map((one) => one.textContent), view.getByRole("region", { name: "One cap?" }) !== null]).toEqual(["To look at: 1 to look at", true, ["Seen"], true])
-  fireEvent.click(looks.getByRole("button", { name: "Seen: it clears, and Linden is not told" }))
-  expect(seen.acts).toEqual([{ kind: "dismiss", ask: CallId.spelled("ask-look") }])
-})
+  const look: Call = {
+    ...asked("ask-look", "unused", {}, CHOICE, "tendy"),
+    context: "",
+    wants: {
+      kind: "look",
+      what: "The cap is in",
+      at: { kind: "page", region: RegionId.spelled("nowhere") },
+    },
+  };
+  const { view, seen } = drawnLiveAt(
+    GARDEN_TEMPLATE,
+    withAsks([asked("ask-one", "One cap?", {}, CHOICE, "tendy"), look]),
+    WREN,
+  );
+  const looks = within(
+    view.container.querySelector('[data-calls="looks"]') as HTMLElement,
+  );
+  expect([
+    looks.getByRole("heading").getAttribute("aria-label"),
+    looks.getByText("The cap is in") !== null,
+    looks.getAllByRole("button").map((one) => one.textContent),
+    view.getByRole("region", { name: "One cap?" }) !== null,
+  ]).toEqual(["To look at: 1 to look at", true, ["Seen"], true]);
+  fireEvent.click(
+    looks.getByRole("button", {
+      name: "Seen: it clears, and Linden is not told",
+    }),
+  );
+  expect(seen.acts).toEqual([
+    { kind: "dismiss", ask: CallId.spelled("ask-look") },
+  ]);
+});
 
 test("a worker's template draws each of its own questions as a kit Decision, and every kind of answer reaches the asks call", () => {
-  const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks(EVERY_KIND), WREN)
-  expect(view.container.querySelector("article[data-ask]")).toBeNull()
+  const { view, seen } = drawnLiveAt(
+    GARDEN_TEMPLATE,
+    withAsks(EVERY_KIND),
+    WREN,
+  );
+  expect(view.container.querySelector("article[data-ask]")).toBeNull();
   const opened = (words: string) => {
-    const line = view.container.querySelector(`[data-asks-line="${words}"]`)
-    if (line !== null) fireEvent.click(within(line as HTMLElement).getByRole("button", { name: /Open/ }))
-    return within(view.getByRole("region", { name: words }))
-  }
-  fireEvent.click(opened("One cap?").getByRole("radio", { name: /Per plan/ }))
-  const several = opened("Which caps?")
-  fireEvent.click(several.getByRole("checkbox", { name: /Per endpoint/ }))
-  fireEvent.click(several.getByRole("checkbox", { name: /Per plan/ }))
-  fireEvent.click(several.getByRole("button", { name: "Answer" }))
-  const own = opened("Which cap, in your words?")
-  fireEvent.change(own.getByRole("textbox"), { target: { value: "Per plan, doubled" } })
-  fireEvent.click(own.getByRole("button", { name: "Answer" }))
-  const free = opened("How many a minute?")
-  fireEvent.change(free.getByRole("textbox"), { target: { value: "Ten" } })
-  fireEvent.click(free.getByRole("button", { name: "Answer" }))
-  const secret = opened("Why The rate limiter's key?")
-  expect(secret.getByText("https://keys.example.test/new")).toBeTruthy()
-  fireEvent.change(secret.getByLabelText("The rate limiter's key?"), { target: { value: "sk-1" } })
-  fireEvent.click(secret.getByRole("button", { name: "Keep" }))
-  fireEvent.click(opened("Let the tool run?").getByRole("button", { name: /^Clear without answering/ }))
-  fireEvent.click(within(view.getByRole("alertdialog", { name: "Clear Linden's question?" })).getByRole("button", { name: "Clear" }))
+    const line = view.container.querySelector(`[data-asks-line="${words}"]`);
+    if (line !== null)
+      fireEvent.click(
+        within(line as HTMLElement).getByRole("button", { name: /Open/ }),
+      );
+    return within(view.getByRole("region", { name: words }));
+  };
+  fireEvent.click(opened("One cap?").getByRole("radio", { name: /Per plan/ }));
+  const several = opened("Which caps?");
+  fireEvent.click(several.getByRole("checkbox", { name: /Per endpoint/ }));
+  fireEvent.click(several.getByRole("checkbox", { name: /Per plan/ }));
+  fireEvent.click(several.getByRole("button", { name: "Answer" }));
+  const own = opened("Which cap, in your words?");
+  fireEvent.change(own.getByRole("textbox"), {
+    target: { value: "Per plan, doubled" },
+  });
+  fireEvent.click(own.getByRole("button", { name: "Answer" }));
+  const free = opened("How many a minute?");
+  fireEvent.change(free.getByRole("textbox"), { target: { value: "Ten" } });
+  fireEvent.click(free.getByRole("button", { name: "Answer" }));
+  const secret = opened("Why The rate limiter's key?");
+  expect(secret.getByText("https://keys.example.test/new")).toBeTruthy();
+  fireEvent.change(secret.getByLabelText("The rate limiter's key?"), {
+    target: { value: "sk-1" },
+  });
+  fireEvent.click(secret.getByRole("button", { name: "Keep" }));
+  fireEvent.click(
+    opened("Let the tool run?").getByRole("button", {
+      name: /^Clear without answering/,
+    }),
+  );
+  fireEvent.click(
+    within(
+      view.getByRole("alertdialog", { name: "Clear Linden's question?" }),
+    ).getByRole("button", { name: "Clear" }),
+  );
   expect(seen.acts).toEqual([
     answering("ask-one", [{ kind: "picked", labels: ["Per plan"], words: "" }]),
-    answering("ask-several", [{ kind: "picked", labels: ["Per endpoint", "Per plan"], words: "" }]),
+    answering("ask-several", [
+      { kind: "picked", labels: ["Per endpoint", "Per plan"], words: "" },
+    ]),
     answering("ask-own", [{ kind: "words", words: "Per plan, doubled" }]),
     answering("ask-free", [{ kind: "words", words: "Ten" }]),
     answering("ask-secret", [{ kind: "words", words: "sk-1" }]),
     { kind: "dismiss", ask: CallId.spelled("ask-program") },
-  ])
-})
+  ]);
+});
 
 test("a question waiting as a line offers Clear beside Open, and the open card, as the oldest of its Tendy's Safety asks, offers to clear them together, which asks first and then clears each", async () => {
-  const safety = [asked("ask-one", "One cap?", {}, CHOICE, "safety"), asked("ask-several", "Which caps?", { several: true }, CHOICE, "safety")]
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(safety), WREN)
-  const line = view.container.querySelector<HTMLElement>('[data-asks-line="Which caps?"]')!
-  fireEvent.click(within(line).getByRole("button", { name: /^Clear without answering/ }))
-  const card = within(view.getByRole("region", { name: "One cap?" }))
-  fireEvent.click(card.getByRole("button", { name: "Clear the 2 Safety asks" }))
-  const confirm = within(view.getByRole("alertdialog", { name: "Clear these 2 Safety asks?" }))
-  expect(confirm.getByText(/without an answer/)).toBeTruthy()
-  fireEvent.click(confirm.getByRole("button", { name: "Clear the 2 Safety asks" }))
-  await waitFor(() => expect(seen.acts).toEqual([{ kind: "dismiss", ask: CallId.spelled("ask-several") }, { kind: "dismiss", ask: CallId.spelled("ask-one") }, { kind: "dismiss", ask: CallId.spelled("ask-several") }]))
-})
+  const safety = [
+    asked("ask-one", "One cap?", {}, CHOICE, "safety"),
+    asked("ask-several", "Which caps?", { several: true }, CHOICE, "safety"),
+  ];
+  const { view, seen } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    withAsks(safety),
+    WREN,
+  );
+  const line = view.container.querySelector<HTMLElement>(
+    '[data-asks-line="Which caps?"]',
+  )!;
+  fireEvent.click(
+    within(line).getByRole("button", { name: /^Clear without answering/ }),
+  );
+  const card = within(view.getByRole("region", { name: "One cap?" }));
+  fireEvent.click(
+    card.getByRole("button", { name: "Clear the 2 Safety asks" }),
+  );
+  const confirm = within(
+    view.getByRole("alertdialog", { name: "Clear these 2 Safety asks?" }),
+  );
+  expect(confirm.getByText(/without an answer/)).toBeTruthy();
+  fireEvent.click(
+    confirm.getByRole("button", { name: "Clear the 2 Safety asks" }),
+  );
+  await waitFor(() =>
+    expect(seen.acts).toEqual([
+      { kind: "dismiss", ask: CallId.spelled("ask-several") },
+      { kind: "dismiss", ask: CallId.spelled("ask-one") },
+      { kind: "dismiss", ask: CallId.spelled("ask-several") },
+    ]),
+  );
+});
 
 test("on a phone a question waiting as a line keeps room for its words, so its presses wrap under it", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
-  const line = view.container.querySelector<HTMLElement>('[data-asks-line="Which caps?"]')!
-  expect(within(line).getByText("Which caps?").parentElement!.className.split(" ")).toContain("basis-[16rem]")
-})
+  const { view } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    withAsks(EVERY_KIND.slice(0, 2)),
+    WREN,
+  );
+  const line = view.container.querySelector<HTMLElement>(
+    '[data-asks-line="Which caps?"]',
+  )!;
+  expect(
+    within(line).getByText("Which caps?").parentElement!.className.split(" "),
+  ).toContain("basis-[16rem]");
+});
 
 test("a Tendy's own questions are cleared one at a time, with no press clearing several", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
-  expect(view.queryByRole("button", { name: /^Clear (the|all)/ })).toBeNull()
-})
+  const { view } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    withAsks(EVERY_KIND.slice(0, 2)),
+    WREN,
+  );
+  expect(view.queryByRole("button", { name: /^Clear (the|all)/ })).toBeNull();
+});
 
 test("the first question is open and the rest wait as lines that open in place", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
-  expect([view.getByRole("region", { name: "One cap?" }) !== null, view.queryByRole("region", { name: "Which caps?" }), view.container.querySelector('[data-asks-line="Which caps?"]') !== null]).toEqual([true, null, true])
-})
+  const { view } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    withAsks(EVERY_KIND.slice(0, 2)),
+    WREN,
+  );
+  expect([
+    view.getByRole("region", { name: "One cap?" }) !== null,
+    view.queryByRole("region", { name: "Which caps?" }),
+    view.container.querySelector('[data-asks-line="Which caps?"]') !== null,
+  ]).toEqual([true, null, true]);
+});
 
 test("a question waiting as a line carries the alert mark, and in the asker's own garden does not say who asks", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
-  const line = view.container.querySelector<HTMLElement>('[data-asks-line="Which caps?"]')!
-  expect([line.querySelector("[data-alert-mark]") !== null, line.textContent?.includes("Linden asks")]).toEqual([true, false])
-})
+  const { view } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    withAsks(EVERY_KIND.slice(0, 2)),
+    WREN,
+  );
+  const line = view.container.querySelector<HTMLElement>(
+    '[data-asks-line="Which caps?"]',
+  )!;
+  expect([
+    line.querySelector("[data-alert-mark]") !== null,
+    line.textContent?.includes("Linden asks"),
+  ]).toEqual([true, false]);
+});
 
 test("a helper's program ask waiting as a line is its question, with the Tendy that asks named once below it", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', wrenHelpsMoss(withAsks([asked("ask-one", "One cap?", {}, CHOICE, "program"), asked("ask-two", "Which caps?", {}, CHOICE, "program")])), MOSS)
-  const line = view.container.querySelector<HTMLElement>("[data-asks-line]")!
-  expect([line.dataset.asksLine, line.textContent]).toEqual(["Which caps?", "Which caps?Safety reviewer for Moss asksClearOpen"])
-})
+  const { view } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    wrenHelpsMoss(
+      withAsks([
+        asked("ask-one", "One cap?", {}, CHOICE, "program"),
+        asked("ask-two", "Which caps?", {}, CHOICE, "program"),
+      ]),
+    ),
+    MOSS,
+  );
+  const line = view.container.querySelector<HTMLElement>("[data-asks-line]")!;
+  expect([line.dataset.asksLine, line.textContent]).toEqual([
+    "Which caps?",
+    "Which caps?Safety reviewer for Moss asksClearOpen",
+  ]);
+});
 
 test("with inside, a question asked further in is a line that steps into the garden it arose in, never answered here", () => {
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', fixture(), MOSS)
-  expect(view.queryByRole("radio")).toBeNull()
-  const lines = [...view.container.querySelectorAll("[data-need]")]
-  expect(lines.map((line) => line.textContent)).toEqual(["Linden asks: Cap per endpoint, or per plan?", "Maple asks: Let Maple run bun install?"])
-  fireEvent.click(lines[0]!)
-  expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: WREN } }])
-})
+  const { view, seen } = drawnLiveAt(
+    'root = Stack("stack", [Asks("inside")])',
+    fixture(),
+    MOSS,
+  );
+  expect(view.queryByRole("radio")).toBeNull();
+  const lines = [...view.container.querySelectorAll("[data-need]")];
+  expect(lines.map((line) => line.textContent)).toEqual([
+    "Linden asks: Cap per endpoint, or per plan?",
+    "Maple asks: Let Maple run bun install?",
+  ]);
+  fireEvent.click(lines[0]!);
+  expect(seen.acts).toEqual([
+    { kind: "open", subject: { kind: "tendy", tendy: WREN } },
+  ]);
+});
 
-const LOOK_IN: Call = { ...asked("ask-demo", "unused", {}, CHOICE, "tendy"), context: "So you see the copy before the release.", wants: { kind: "look", what: "The refunds page with the new copy", at: { kind: "link", url: "https://example.com/refunds-demo" } } }
+const LOOK_IN: Call = {
+  ...asked("ask-demo", "unused", {}, CHOICE, "tendy"),
+  context: "So you see the copy before the release.",
+  wants: {
+    kind: "look",
+    what: "The refunds page with the new copy",
+    at: { kind: "link", url: "https://example.com/refunds-demo" },
+  },
+};
 
-const looksIn = (container: HTMLElement) => within(container.querySelector('[data-calls="looks"]') as HTMLElement)
+const looksIn = (container: HTMLElement) =>
+  within(container.querySelector('[data-calls="looks"]') as HTMLElement);
 
 test("with inside, a look alone further in stands under To look at with what it shows, a press to open it, Seen and a press into its Tendy, and no line says it asks", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', { ...fixture(), asks: [LOOK_IN] }, MOSS)
-  const looks = looksIn(view.container)
+  const { view } = drawnLiveAt(
+    'root = Stack("stack", [Asks("inside")])',
+    { ...fixture(), asks: [LOOK_IN] },
+    MOSS,
+  );
+  const looks = looksIn(view.container);
   expect([
     looks.getByRole("heading").getAttribute("aria-label"),
     looks.getByText("The refunds page with the new copy") !== null,
     looks.getAllByRole("button").map((one) => one.textContent),
     looks.getByRole("link").getAttribute("href"),
-    [...view.container.querySelectorAll("[data-need]")].map((stop) => stop.getAttribute("data-look")),
+    [...view.container.querySelectorAll("[data-need]")].map((stop) =>
+      stop.getAttribute("data-look"),
+    ),
     view.container.textContent?.includes("asks"),
-  ]).toEqual(["To look at: 1 to look at", true, ["Seen", "Open"], "https://example.com/refunds-demo", ["ask-demo"], false])
-})
+  ]).toEqual([
+    "To look at: 1 to look at",
+    true,
+    ["Seen", "Open"],
+    "https://example.com/refunds-demo",
+    ["ask-demo"],
+    false,
+  ]);
+});
 
 test("with inside, a look beside questions further in is counted apart from them, the questions as lines and the look under To look at", () => {
-  const data = fixture()
-  const { view } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', { ...data, asks: [...data.asks, LOOK_IN] }, MOSS)
-  expect([[...view.container.querySelectorAll("[data-need]:not([data-look])")].map((line) => line.textContent), looksIn(view.container).getByRole("heading").getAttribute("aria-label"), looksIn(view.container).queryAllByText(/Cap per endpoint/).length]).toEqual([["Linden asks: Cap per endpoint, or per plan?", "Maple asks: Let Maple run bun install?"], "To look at: 1 to look at", 0])
-})
+  const data = fixture();
+  const { view } = drawnLiveAt(
+    'root = Stack("stack", [Asks("inside")])',
+    { ...data, asks: [...data.asks, LOOK_IN] },
+    MOSS,
+  );
+  expect([
+    [...view.container.querySelectorAll("[data-need]:not([data-look])")].map(
+      (line) => line.textContent,
+    ),
+    looksIn(view.container).getByRole("heading").getAttribute("aria-label"),
+    looksIn(view.container).queryAllByText(/Cap per endpoint/).length,
+  ]).toEqual([
+    [
+      "Linden asks: Cap per endpoint, or per plan?",
+      "Maple asks: Let Maple run bun install?",
+    ],
+    "To look at: 1 to look at",
+    0,
+  ]);
+});
 
 test("with inside, Seen on a look further in dismisses it, and once it is gone To look at goes and the questions stay", () => {
-  const data = fixture()
-  const { view, seen, movedTo } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', { ...data, asks: [...data.asks, LOOK_IN] }, MOSS)
-  fireEvent.click(looksIn(view.container).getByRole("button", { name: "Seen: it clears, and Linden is not told" }))
-  movedTo(data, FIXTURE_NOW)
-  expect([seen.acts, view.container.querySelector("[data-calls]"), view.container.querySelectorAll("[data-need]").length]).toEqual([[{ kind: "dismiss", ask: CallId.spelled("ask-demo") }], null, 2])
-})
+  const data = fixture();
+  const { view, seen, movedTo } = drawnLiveAt(
+    'root = Stack("stack", [Asks("inside")])',
+    { ...data, asks: [...data.asks, LOOK_IN] },
+    MOSS,
+  );
+  fireEvent.click(
+    looksIn(view.container).getByRole("button", {
+      name: "Seen: it clears, and Linden is not told",
+    }),
+  );
+  movedTo(data, FIXTURE_NOW);
+  expect([
+    seen.acts,
+    view.container.querySelector("[data-calls]"),
+    view.container.querySelectorAll("[data-need]").length,
+  ]).toEqual([[{ kind: "dismiss", ask: CallId.spelled("ask-demo") }], null, 2]);
+});
 
 test("with own, nothing asked further in is drawn, and a garden with no question of its own draws nothing", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', fixture(), MOSS)
-  expect([view.container.querySelector("[data-need]"), view.container.querySelector("[data-asks]")]).toEqual([null, null])
-})
+  const { view } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    fixture(),
+    MOSS,
+  );
+  expect([
+    view.container.querySelector("[data-need]"),
+    view.container.querySelector("[data-asks]"),
+  ]).toEqual([null, null]);
+});
 
 test("on a touch screen each question waiting further in is a line at least 40 px tall", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', fixture(), MOSS)
-  const lines = [...view.container.querySelectorAll("[data-need]")]
-  expect(lines.map((line) => boxHeightPx(line, PHONE_LIGHT) >= 40)).toEqual([true, true])
-})
+  const { view } = drawnLiveAt(
+    'root = Stack("stack", [Asks("inside")])',
+    fixture(),
+    MOSS,
+  );
+  const lines = [...view.container.querySelectorAll("[data-need]")];
+  expect(lines.map((line) => boxHeightPx(line, PHONE_LIGHT) >= 40)).toEqual([
+    true,
+    true,
+  ]);
+});
 
 test("a card a toolkit drew in the region named for it stands with the asks on any board, its words and presses whole and what each press runs folded", () => {
   const card: Data["drawn"][number] = {
     by: WREN,
     region: RegionId.spelled("settings"),
-    view: { kind: "card", items: [{ kind: "prose", markdown: "Change in Linden:\n\n- **Automations**: On (now Off)" }, { kind: "press", label: "Change 1 setting", tool: "settings.change", input: { garden: WREN, changes: [] }, open: [], glyph: "play" }, { kind: "press", label: "Drop", tool: "settings.change", input: { garden: WREN, changes: [] }, open: [], glyph: "trash" }] },
+    view: {
+      kind: "card",
+      items: [
+        {
+          kind: "prose",
+          markdown: "Change in Linden:\n\n- **Automations**: On (now Off)",
+        },
+        {
+          kind: "press",
+          label: "Change 1 setting",
+          tool: "settings.change",
+          input: { garden: WREN, changes: [] },
+          open: [],
+          glyph: "play",
+        },
+        {
+          kind: "press",
+          label: "Drop",
+          tool: "settings.change",
+          input: { garden: WREN, changes: [] },
+          open: [],
+          glyph: "trash",
+        },
+      ],
+    },
     made: { kind: "toolkit", toolkit: ToolkitId.spelled("settings") },
     at: "2026-11-11T11:00:00Z",
-  }
-  const data = fixture()
-  const { view } = drawnLiveAt(GARDEN_TEMPLATE, { ...data, drawn: [...data.drawn, card] }, WREN)
-  const asks = view.container.querySelector("[data-asks]") as HTMLElement
-  const presses = within(asks).getAllByRole("button").map((one) => one.textContent)
-  expect([within(asks).getByText("Automations").closest("[data-drawing-card]") !== null, presses.includes("Change 1 setting"), presses.includes("Drop"), presses.filter((one) => one === "Show what these run").length, asks.querySelector("[data-runs]")]).toEqual([true, true, true, 1, null])
-})
+  };
+  const data = fixture();
+  const { view } = drawnLiveAt(
+    GARDEN_TEMPLATE,
+    { ...data, drawn: [...data.drawn, card] },
+    WREN,
+  );
+  const asks = view.container.querySelector("[data-asks]") as HTMLElement;
+  const presses = within(asks)
+    .getAllByRole("button")
+    .map((one) => one.textContent);
+  expect([
+    within(asks).getByText("Automations").closest("[data-drawing-card]") !==
+      null,
+    presses.includes("Change 1 setting"),
+    presses.includes("Drop"),
+    presses.filter((one) => one === "Show what these run").length,
+    asks.querySelector("[data-runs]"),
+  ]).toEqual([true, true, true, 1, null]);
+});
 
 test("a Tendy's ask for two secrets is titled by the garden that needs them, takes each hidden as it is typed beside its name, says the Tendy never hears the words, and sends them only in the one answer Keep gives", () => {
-  const typed = asked("ask-secrets", "Linear API key", { options: [], ownWords: "masked" }, { kind: "secret", signIn: null }, "tendy")
+  const typed = asked(
+    "ask-secrets",
+    "Linear API key",
+    { options: [], ownWords: "masked" },
+    { kind: "secret", signIn: null },
+    "tendy",
+  );
   const secrets: Call = {
     ...typed,
     context: "Shed needs 2 secrets",
     wants: withQuestions(typed.wants, [
-      { question: "Linear API key", options: [], several: false, ownWords: "masked", settings: null },
-      { question: "GitHub token", options: [], several: false, ownWords: "masked", settings: null },
+      {
+        question: "Linear API key",
+        options: [],
+        several: false,
+        ownWords: "masked",
+        settings: null,
+      },
+      {
+        question: "GitHub token",
+        options: [],
+        several: false,
+        ownWords: "masked",
+        settings: null,
+      },
     ]),
-  }
-  const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks([secrets]), WREN)
-  const card = within(view.getByRole("region", { name: "Shed needs 2 secrets" }))
-  const fields = [card.getByLabelText("Linear API key"), card.getByLabelText("GitHub token")] as HTMLInputElement[]
-  const keep = card.getByRole("button", { name: "Keep" }) as HTMLButtonElement
-  const unready = keep.disabled
-  expect([fields.map((field) => [field.type, field.placeholder]), unready, card.getByText(/hears that you typed them, never what they are\.$/) !== null]).toEqual([[["password", "Paste…"], ["password", "Paste…"]], true, true])
-  fireEvent.change(fields[0]!, { target: { value: "lin_made_up" } })
-  fireEvent.change(fields[1]!, { target: { value: "ghp_made_up" } })
-  expect(view.container.textContent?.includes("made_up")).toBe(false)
-  fireEvent.click(keep)
-  expect(seen.acts).toEqual([answering("ask-secrets", [{ kind: "words", words: "lin_made_up" }, { kind: "words", words: "ghp_made_up" }])])
-})
+  };
+  const { view, seen } = drawnLiveAt(
+    GARDEN_TEMPLATE,
+    withAsks([secrets]),
+    WREN,
+  );
+  const card = within(
+    view.getByRole("region", { name: "Shed needs 2 secrets" }),
+  );
+  const fields = [
+    card.getByLabelText("Linear API key"),
+    card.getByLabelText("GitHub token"),
+  ] as HTMLInputElement[];
+  const keep = card.getByRole("button", { name: "Keep" }) as HTMLButtonElement;
+  const unready = keep.disabled;
+  expect([
+    fields.map((field) => [field.type, field.placeholder]),
+    unready,
+    card.getByText(/hears that you typed them, never what they are\.$/) !==
+      null,
+  ]).toEqual([
+    [
+      ["password", "Paste…"],
+      ["password", "Paste…"],
+    ],
+    true,
+    true,
+  ]);
+  fireEvent.change(fields[0]!, { target: { value: "lin_made_up" } });
+  fireEvent.change(fields[1]!, { target: { value: "ghp_made_up" } });
+  expect(view.container.textContent?.includes("made_up")).toBe(false);
+  fireEvent.click(keep);
+  expect(seen.acts).toEqual([
+    answering("ask-secrets", [
+      { kind: "words", words: "lin_made_up" },
+      { kind: "words", words: "ghp_made_up" },
+    ]),
+  ]);
+});
 
 const keyboardAsk = (questions: readonly Partial<Question>[]) => {
-  const ask = asked("ask-keys", "Which cap?", { ownWords: "each option" }, CHOICE, "tendy")
-  const data = withAsks([{ ...ask, wants: withQuestions(ask.wants, questions.map((change) => ({ ...questionsOf(ask)[0]!, ...change }))) }])
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Asks("own")])', data, WREN)
-  const card = view.container.querySelector<HTMLElement>("[data-card]")!
-  fireEvent.click(card)
-  return { card, seen, view }
-}
+  const ask = asked(
+    "ask-keys",
+    "Which cap?",
+    { ownWords: "each option" },
+    CHOICE,
+    "tendy",
+  );
+  const data = withAsks([
+    {
+      ...ask,
+      wants: withQuestions(
+        ask.wants,
+        questions.map((change) => ({ ...questionsOf(ask)[0]!, ...change })),
+      ),
+    },
+  ]);
+  const { view, seen } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    data,
+    WREN,
+  );
+  const card = view.container.querySelector<HTMLElement>("[data-card]")!;
+  fireEvent.click(card);
+  return { card, seen, view };
+};
 
-const pressKey = (key: string, shiftKey = false) => fireEvent.keyDown(document.activeElement!, { key, shiftKey })
-const activeQuestion = () => document.activeElement?.closest<HTMLElement>("[data-question]")?.dataset.question
-const writeHere = (words: string) => fireEvent.change(document.activeElement!, { target: { value: words } })
+const pressKey = (key: string, shiftKey = false) =>
+  fireEvent.keyDown(document.activeElement!, { key, shiftKey });
+const activeQuestion = () =>
+  document.activeElement?.closest<HTMLElement>("[data-question]")?.dataset
+    .question;
+const writeHere = (words: string) =>
+  fireEvent.change(document.activeElement!, { target: { value: words } });
 
 test("selecting the board card gives the ask the keys, and Escape releases them without forgetting the pick", () => {
-  const { card, seen, view } = keyboardAsk([{}])
-  const plan = view.getByRole("radio", { name: /Per plan/ })
-  expect(card.hasAttribute("data-selected")).toBe(true)
-  pressKey("b")
-  expect(plan.getAttribute("aria-checked")).toBe("true")
-  expect(seen.acts).toEqual([])
-  pressKey("Tab")
-  expect(document.activeElement === view.getByLabelText("Your words on Per plan")).toBe(true)
-  expect(pressKey("s")).toBe(true)
-  expect(pressKey("Enter", true)).toBe(true)
-  writeHere("For teams only")
-  pressKey("Escape")
-  expect(document.activeElement === plan).toBe(true)
-  pressKey("Escape")
-  expect(card.hasAttribute("data-selected")).toBe(false)
-  pressKey("a")
-  pressKey("Enter")
-  expect(seen.acts).toEqual([])
-  fireEvent.click(card)
-  pressKey("Enter")
-  expect(seen.acts).toEqual([answering("ask-keys", [{ kind: "picked", labels: ["Per plan"], words: "For teams only" }])])
-})
+  const { card, seen, view } = keyboardAsk([{}]);
+  const plan = view.getByRole("radio", { name: /Per plan/ });
+  expect(card.hasAttribute("data-selected")).toBe(true);
+  pressKey("b");
+  expect(plan.getAttribute("aria-checked")).toBe("true");
+  expect(seen.acts).toEqual([]);
+  pressKey("Tab");
+  expect(
+    document.activeElement === view.getByLabelText("Your words on Per plan"),
+  ).toBe(true);
+  expect(pressKey("s")).toBe(true);
+  expect(pressKey("Enter", true)).toBe(true);
+  writeHere("For teams only");
+  pressKey("Escape");
+  expect(document.activeElement === plan).toBe(true);
+  pressKey("Escape");
+  expect(card.hasAttribute("data-selected")).toBe(false);
+  pressKey("a");
+  pressKey("Enter");
+  expect(seen.acts).toEqual([]);
+  fireEvent.click(card);
+  pressKey("Enter");
+  expect(seen.acts).toEqual([
+    answering("ask-keys", [
+      { kind: "picked", labels: ["Per plan"], words: "For teams only" },
+    ]),
+  ]);
+});
 
 test("single picks advance, Shift opens the right words field, and all four answers leave together on a final Enter", () => {
-  const { seen } = keyboardAsk([{}, { question: "Second?" }, { question: "Third?" }, { question: "Fourth?" }])
-  pressKey("b")
-  expect(activeQuestion()).toBe("1")
-  pressKey("A", true)
-  expect(document.activeElement?.getAttribute("data-option-words")).toBe("Per endpoint")
-  writeHere("After lunch")
-  pressKey("Enter")
-  expect(activeQuestion()).toBe("2")
-  pressKey("s")
-  expect(activeQuestion()).toBe("3")
-  pressKey("w")
-  expect(document.activeElement?.getAttribute("data-aside-words")).toBe("own")
-  writeHere("Neither")
-  pressKey("Enter")
-  expect(seen.acts).toEqual([])
-  pressKey("Enter")
-  expect(seen.acts).toEqual([answering("ask-keys", [
-    { kind: "picked", labels: ["Per plan"], words: "" },
-    { kind: "picked", labels: ["Per endpoint"], words: "After lunch" },
-    { kind: "skipped", words: "" },
-    { kind: "words", words: "Neither" },
-  ])])
-})
+  const { seen } = keyboardAsk([
+    {},
+    { question: "Second?" },
+    { question: "Third?" },
+    { question: "Fourth?" },
+  ]);
+  pressKey("b");
+  expect(activeQuestion()).toBe("1");
+  pressKey("A", true);
+  expect(document.activeElement?.getAttribute("data-option-words")).toBe(
+    "Per endpoint",
+  );
+  writeHere("After lunch");
+  pressKey("Enter");
+  expect(activeQuestion()).toBe("2");
+  pressKey("s");
+  expect(activeQuestion()).toBe("3");
+  pressKey("w");
+  expect(document.activeElement?.getAttribute("data-aside-words")).toBe("own");
+  writeHere("Neither");
+  pressKey("Enter");
+  expect(seen.acts).toEqual([]);
+  pressKey("Enter");
+  expect(seen.acts).toEqual([
+    answering("ask-keys", [
+      { kind: "picked", labels: ["Per plan"], words: "" },
+      { kind: "picked", labels: ["Per endpoint"], words: "After lunch" },
+      { kind: "skipped", words: "" },
+      { kind: "words", words: "Neither" },
+    ]),
+  ]);
+});
 
 test("Shift+S edits a skip before a one-question ask can send it", () => {
-  const { seen, view } = keyboardAsk([{}])
-  pressKey("S", true)
-  expect(seen.acts).toEqual([])
-  expect(document.activeElement === view.getByLabelText("Your words: Which cap?")).toBe(true)
-  writeHere("Waiting for Fern")
-  pressKey("Enter")
-  expect(seen.acts).toEqual([answering("ask-keys", [{ kind: "skipped", words: "Waiting for Fern" }])])
-})
+  const { seen, view } = keyboardAsk([{}]);
+  pressKey("S", true);
+  expect(seen.acts).toEqual([]);
+  expect(
+    document.activeElement === view.getByLabelText("Your words: Which cap?"),
+  ).toBe(true);
+  writeHere("Waiting for Fern");
+  pressKey("Enter");
+  expect(seen.acts).toEqual([
+    answering("ask-keys", [{ kind: "skipped", words: "Waiting for Fern" }]),
+  ]);
+});
 
 test("multiple picks stay put, horizontal arrows move without choosing, and vertical arrows revisit questions", () => {
-  const { seen } = keyboardAsk([{ several: true, ownWords: "none" }, { question: "Second?" }])
-  pressKey("a")
-  fireEvent.keyDown(document.activeElement!, { key: "a", repeat: true })
-  pressKey("ArrowRight")
-  expect(document.activeElement?.getAttribute("data-option")).toBe("B")
-  expect(document.activeElement?.getAttribute("aria-checked")).toBe("false")
-  pressKey(" ")
-  expect(activeQuestion()).toBe("0")
-  pressKey("ArrowDown")
-  expect(activeQuestion()).toBe("1")
-  pressKey("ArrowUp")
-  expect(activeQuestion()).toBe("0")
-  pressKey("ArrowDown")
-  pressKey("b")
-  pressKey("Enter")
-  expect(seen.acts).toEqual([answering("ask-keys", [
-    { kind: "picked", labels: ["Per endpoint", "Per plan"], words: "" },
-    { kind: "picked", labels: ["Per plan"], words: "" },
-  ])])
-})
+  const { seen } = keyboardAsk([
+    { several: true, ownWords: "none" },
+    { question: "Second?" },
+  ]);
+  pressKey("a");
+  fireEvent.keyDown(document.activeElement!, { key: "a", repeat: true });
+  pressKey("ArrowRight");
+  expect(document.activeElement?.getAttribute("data-option")).toBe("B");
+  expect(document.activeElement?.getAttribute("aria-checked")).toBe("false");
+  pressKey(" ");
+  expect(activeQuestion()).toBe("0");
+  pressKey("ArrowDown");
+  expect(activeQuestion()).toBe("1");
+  pressKey("ArrowUp");
+  expect(activeQuestion()).toBe("0");
+  pressKey("ArrowDown");
+  pressKey("b");
+  pressKey("Enter");
+  expect(seen.acts).toEqual([
+    answering("ask-keys", [
+      { kind: "picked", labels: ["Per endpoint", "Per plan"], words: "" },
+      { kind: "picked", labels: ["Per plan"], words: "" },
+    ]),
+  ]);
+});
 
 test("keyboard shortcuts respect modifiers, composition and questions without extra answers", () => {
-  const { seen, view } = keyboardAsk([{ ownWords: "none" }])
-  for (const modifier of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { isComposing: true }]) fireEvent.keyDown(document.activeElement!, { key: "a", ...modifier })
-  pressKey("s")
-  pressKey("w")
-  expect(view.getAllByRole("radio").map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "false"])
-  expect(seen.acts).toEqual([])
-})
+  const { seen, view } = keyboardAsk([{ ownWords: "none" }]);
+  for (const modifier of [
+    { metaKey: true },
+    { ctrlKey: true },
+    { altKey: true },
+    { isComposing: true },
+  ])
+    fireEvent.keyDown(document.activeElement!, { key: "a", ...modifier });
+  pressKey("s");
+  pressKey("w");
+  expect(
+    view
+      .getAllByRole("radio")
+      .map((option) => option.getAttribute("aria-checked")),
+  ).toEqual(["false", "false"]);
+  expect(seen.acts).toEqual([]);
+});
 
 test("M still comments on the whole card while Shift plus an option adds words only to that option", () => {
-  const { seen, view } = keyboardAsk([{}])
-  pressKey("B", true)
-  expect(pressKey("m")).toBe(true)
-  pressKey("Escape")
-  pressKey("m")
-  expect(view.getByRole("textbox", { name: "Comment" })).toBeDefined()
-  expect(seen.acts).toEqual([])
-})
+  const { seen, view } = keyboardAsk([{}]);
+  pressKey("B", true);
+  expect(pressKey("m")).toBe(true);
+  pressKey("Escape");
+  pressKey("m");
+  expect(view.getByRole("textbox", { name: "Comment" })).toBeDefined();
+  expect(seen.acts).toEqual([]);
+});
 
 test("M leaves the Clear dialog in control of the keyboard", () => {
-  const { view } = keyboardAsk([{}])
-  fireEvent.click(view.getByRole("button", { name: /^Clear without answering/ }))
-  const cancel = within(view.getByRole("alertdialog")).getByRole("button", { name: "Cancel" })
-  pressKey("m")
-  expect(document.activeElement === cancel).toBe(true)
-  expect(view.queryByRole("textbox", { name: "Comment" })).toBeNull()
-})
+  const { view } = keyboardAsk([{}]);
+  fireEvent.click(
+    view.getByRole("button", { name: /^Clear without answering/ }),
+  );
+  const cancel = within(view.getByRole("alertdialog")).getByRole("button", {
+    name: "Cancel",
+  });
+  pressKey("m");
+  expect(document.activeElement === cancel).toBe(true);
+  expect(view.queryByRole("textbox", { name: "Comment" })).toBeNull();
+});
 
 test("skipping after writing an own answer does not send the abandoned draft as a comment", () => {
-  const { seen } = keyboardAsk([{}])
-  pressKey("w")
-  writeHere("Not ready to share")
-  pressKey("Escape")
-  pressKey("s")
-  pressKey("Enter")
-  expect(seen.acts).toEqual([answering("ask-keys", [{ kind: "skipped", words: "" }])])
-})
+  const { seen } = keyboardAsk([{}]);
+  pressKey("w");
+  writeHere("Not ready to share");
+  pressKey("Escape");
+  pressKey("s");
+  pressKey("Enter");
+  expect(seen.acts).toEqual([
+    answering("ask-keys", [{ kind: "skipped", words: "" }]),
+  ]);
+});
 
 test("an ask with a long list reserves Skip, My own answer and the board comment shortcut", () => {
-  const options = Array.from({ length: 36 }, (_, index) => ({ ...CHOICES[0]!, label: String(index + 1) }))
-  const { view } = keyboardAsk([{ options }])
-  const keys = view.getAllByRole("radio").flatMap((option) => option.getAttribute("aria-keyshortcuts") ?? [])
-  expect(new Set(keys).size).toBe(keys.length)
-  expect(keys).not.toContain("M")
-  expect(keys.every((key) => key.length === 1)).toBe(true)
-  const last = view.getByRole("radio", { name: "36" })
-  expect(last.querySelector("kbd")).toBeNull()
-  pressKey("ArrowLeft")
-  pressKey("ArrowLeft")
-  pressKey("ArrowLeft")
-  pressKey(" ")
-  expect(last.getAttribute("aria-checked")).toBe("true")
-})
+  const options = Array.from({ length: 36 }, (_, index) => ({
+    ...CHOICES[0]!,
+    label: String(index + 1),
+  }));
+  const { view } = keyboardAsk([{ options }]);
+  const keys = view
+    .getAllByRole("radio")
+    .flatMap((option) => option.getAttribute("aria-keyshortcuts") ?? []);
+  expect(new Set(keys).size).toBe(keys.length);
+  expect(keys).not.toContain("M");
+  expect(keys.every((key) => key.length === 1)).toBe(true);
+  const last = view.getByRole("radio", { name: "36" });
+  expect(last.querySelector("kbd")).toBeNull();
+  pressKey("ArrowLeft");
+  pressKey("ArrowLeft");
+  pressKey("ArrowLeft");
+  pressKey(" ");
+  expect(last.getAttribute("aria-checked")).toBe("true");
+});
 
 test("opening a second question hands its card the keys without changing the first", () => {
-  const { view, seen } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
-  fireEvent.click(view.getByText("One cap?"))
-  pressKey("a")
-  fireEvent.click(view.getByRole("button", { name: "Open" }))
-  pressKey("b")
-  pressKey("Enter")
-  expect(seen.acts).toEqual([answering("ask-several", [{ kind: "picked", labels: ["Per plan"], words: "" }])])
-  expect(view.getByRole("radio", { name: /Per endpoint/ }).getAttribute("aria-checked")).toBe("true")
-})
+  const { view, seen } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    withAsks(EVERY_KIND.slice(0, 2)),
+    WREN,
+  );
+  fireEvent.click(view.getByText("One cap?"));
+  pressKey("a");
+  fireEvent.click(view.getByRole("button", { name: "Open" }));
+  pressKey("b");
+  pressKey("Enter");
+  expect(seen.acts).toEqual([
+    answering("ask-several", [
+      { kind: "picked", labels: ["Per plan"], words: "" },
+    ]),
+  ]);
+  expect(
+    view
+      .getByRole("radio", { name: /Per endpoint/ })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+});
 
 test("W reaches a free answer and the last field in a group leaves final confirmation on its own question", () => {
-  const { seen } = keyboardAsk([{}, { question: "What time?", ownWords: "shown", options: [] }])
-  pressKey("b")
-  expect(document.activeElement?.getAttribute("placeholder")).toBe("Your own words")
-  pressKey("Escape")
-  expect(activeQuestion()).toBe("1")
-  pressKey("w")
-  writeHere("Tomorrow")
-  pressKey("Enter")
-  expect(activeQuestion()).toBe("1")
-  expect(seen.acts).toEqual([])
-  pressKey("Enter")
-  expect(seen.acts).toEqual([answering("ask-keys", [{ kind: "picked", labels: ["Per plan"], words: "" }, { kind: "words", words: "Tomorrow" }])])
-})
+  const { seen } = keyboardAsk([
+    {},
+    { question: "What time?", ownWords: "shown", options: [] },
+  ]);
+  pressKey("b");
+  expect(document.activeElement?.getAttribute("placeholder")).toBe(
+    "Your own words",
+  );
+  pressKey("Escape");
+  expect(activeQuestion()).toBe("1");
+  pressKey("w");
+  writeHere("Tomorrow");
+  pressKey("Enter");
+  expect(activeQuestion()).toBe("1");
+  expect(seen.acts).toEqual([]);
+  pressKey("Enter");
+  expect(seen.acts).toEqual([
+    answering("ask-keys", [
+      { kind: "picked", labels: ["Per plan"], words: "" },
+      { kind: "words", words: "Tomorrow" },
+    ]),
+  ]);
+});
 
 test("the selected card still takes the keys when focus returns to its outer frame", () => {
-  const { card, seen } = keyboardAsk([{}])
-  pressKey("a")
-  card.focus()
-  pressKey("b")
-  pressKey("Enter")
-  expect(seen.acts).toEqual([answering("ask-keys", [{ kind: "picked", labels: ["Per plan"], words: "" }])])
-})
+  const { card, seen } = keyboardAsk([{}]);
+  pressKey("a");
+  card.focus();
+  pressKey("b");
+  pressKey("Enter");
+  expect(seen.acts).toEqual([
+    answering("ask-keys", [
+      { kind: "picked", labels: ["Per plan"], words: "" },
+    ]),
+  ]);
+});
 
 test("the action comes first, with the sidebar's key hint after its name and outside its accessible label", () => {
-  const { view } = keyboardAsk([{}])
-  const actions = [["Per endpoint", "A"], ["Per plan", "B"], ["Skip question", "S"], ["My own answer", "W"]] as const
+  const { view } = keyboardAsk([{}]);
+  const actions = [
+    ["Per endpoint", "A"],
+    ["Per plan", "B"],
+    ["Skip question", "S"],
+    ["My own answer", "W"],
+  ] as const;
   for (const [name, key] of actions) {
-    const action = view.getByRole("radio", { name })
-    expect(action.querySelector('[aria-hidden="true"].touch\\:hidden kbd')?.textContent).toBe(key)
-    expect(action.textContent?.indexOf(name)).toBeLessThan(action.textContent!.lastIndexOf(key))
+    const action = view.getByRole("radio", { name });
+    expect(
+      action.querySelector('[aria-hidden="true"].touch\\:hidden kbd')
+        ?.textContent,
+    ).toBe(key);
+    expect(action.textContent?.indexOf(name)).toBeLessThan(
+      action.textContent!.lastIndexOf(key),
+    );
   }
-  pressKey("b")
-  expect(view.getByRole("button", { name: "Answer" }).querySelector("kbd")?.textContent).toBe("↵")
-})
+  pressKey("b");
+  expect(
+    view.getByRole("button", { name: "Answer" }).querySelector("kbd")
+      ?.textContent,
+  ).toBe("↵");
+});
 
 test("questions drawn in one note wait together on one card titled by the note, each with its own Clear and Show in context, which reveals that question on the board", () => {
-  const inNote = (id: string, words: string): Call => ({ ...asked(id, words, {}, CHOICE, "tendy"), context: "Queue check: two choices for you" })
+  const inNote = (id: string, words: string): Call => ({
+    ...asked(id, words, {}, CHOICE, "tendy"),
+    context: "Queue check: two choices for you",
+  });
   const board = [
     'root = Stack("stack", [Asks("own"), queueCheck])',
     'queueCheck = Card([Title("Queue check: two choices for you"), Markdown("The check runs in the merge queue."), Decision("ask-ci", []), Decision("ask-repo", [])])',
-  ].join("\n")
-  const { view, seen } = drawnLiveAt(board, withAsks([inNote("ask-ci", "Also on PR CI?"), inNote("ask-repo", "Set up a sandbox repo?"), asked("ask-one", "One cap?", {}, CHOICE, "tendy")]), WREN)
-  const asks = within(view.container.querySelector("[data-asks]") as HTMLElement)
-  const card = view.container.querySelector("[data-asks] [data-asks-note]")!.closest<HTMLElement>("[data-card]")!
-  const inCard = within(card)
+  ].join("\n");
+  const { view, seen } = drawnLiveAt(
+    board,
+    withAsks([
+      inNote("ask-ci", "Also on PR CI?"),
+      inNote("ask-repo", "Set up a sandbox repo?"),
+      asked("ask-one", "One cap?", {}, CHOICE, "tendy"),
+    ]),
+    WREN,
+  );
+  const asks = within(
+    view.container.querySelector("[data-asks]") as HTMLElement,
+  );
+  const card = view.container
+    .querySelector("[data-asks] [data-asks-note]")!
+    .closest<HTMLElement>("[data-card]")!;
+  const inCard = within(card);
   const shown = [
     card.getAttribute("data-card"),
     inCard.getAllByRole("heading", { level: 3 }).map((one) => one.textContent),
@@ -437,9 +898,13 @@ test("questions drawn in one note wait together on one card titled by the note, 
     inCard.getAllByRole("button", { name: /Show in context/ }).length,
     inCard.queryAllByText("Queue check: two choices for you").length,
     asks.queryByText("One cap?") !== null,
-    within(view.container.querySelector("[data-drawn-ask]") as HTMLElement).queryByRole("button", { name: /Show in context/ }),
-  ]
-  fireEvent.click(inCard.getAllByRole("button", { name: /Show in context/ })[1]!)
+    within(
+      view.container.querySelector("[data-drawn-ask]") as HTMLElement,
+    ).queryByRole("button", { name: /Show in context/ }),
+  ];
+  fireEvent.click(
+    inCard.getAllByRole("button", { name: /Show in context/ })[1]!,
+  );
   expect([...shown, seen.acts.at(-1)]).toEqual([
     "Queue check: two choices for you",
     ["Also on PR CI?", "Set up a sandbox repo?"],
@@ -448,32 +913,79 @@ test("questions drawn in one note wait together on one card titled by the note, 
     1,
     true,
     null,
-    { kind: "viewBoard", garden: WREN, view: { kind: "ask", ask: CallId.spelled("ask-repo") } },
-  ])
-})
+    {
+      kind: "viewBoard",
+      garden: WREN,
+      view: { kind: "ask", ask: CallId.spelled("ask-repo") },
+    },
+  ]);
+});
 
 test("a secret drawn in a note and a closed question drawn in another each keep Show in context in the asks region, and a look drawn in a note keeps its own card", () => {
-  const look: Call = { ...asked("ask-look", "unused", {}, CHOICE, "tendy"), context: "", wants: { kind: "look", what: "The cap is in", at: { kind: "page", region: RegionId.spelled("nowhere") } } }
-  const otherLook: Call = { ...look, id: CallId.spelled("ask-look-two"), wants: { ...look.wants, what: "The plan is in" } as Call["wants"] }
+  const look: Call = {
+    ...asked("ask-look", "unused", {}, CHOICE, "tendy"),
+    context: "",
+    wants: {
+      kind: "look",
+      what: "The cap is in",
+      at: { kind: "page", region: RegionId.spelled("nowhere") },
+    },
+  };
+  const otherLook: Call = {
+    ...look,
+    id: CallId.spelled("ask-look-two"),
+    wants: { ...look.wants, what: "The plan is in" } as Call["wants"],
+  };
   const board = [
     'root = Stack("stack", [Asks("own"), keys, caps])',
     'keys = Card([Title("Keys"), Decision("ask-secret", []), Decision("ask-look", []), Decision("ask-look-two", [])])',
     'caps = Card([Title("Caps"), Decision("ask-one", [])])',
-  ].join("\n")
-  const secret = asked("ask-secret", "The rate limiter's key?", { options: [], ownWords: "masked" }, { kind: "secret", signIn: null }, "tendy")
-  const { view, seen } = drawnLiveAt(board, withAsks([secret, asked("ask-one", "One cap?", {}, CHOICE, "tendy"), look, otherLook]), WREN)
-  const asks = view.container.querySelector("[data-asks]") as HTMLElement
-  const keysCard = within(within(asks).getByRole("region", { name: "Why The rate limiter's key?" }))
-  const closed = within(asks.querySelector('[data-asks-line="One cap?"]') as HTMLElement)
-  fireEvent.click(keysCard.getByRole("button", { name: /Show in context/ }))
-  fireEvent.click(closed.getByRole("button", { name: /Show in context/ }))
-  const looks = asks.querySelector('[data-calls="looks"]') as HTMLElement
-  expect([within(looks).getAllByText(/^The (cap|plan) is in$/).length, looks.querySelector("[data-asks-note]") === null, seen.acts.slice(-2)]).toEqual([
+  ].join("\n");
+  const secret = asked(
+    "ask-secret",
+    "The rate limiter's key?",
+    { options: [], ownWords: "masked" },
+    { kind: "secret", signIn: null },
+    "tendy",
+  );
+  const { view, seen } = drawnLiveAt(
+    board,
+    withAsks([
+      secret,
+      asked("ask-one", "One cap?", {}, CHOICE, "tendy"),
+      look,
+      otherLook,
+    ]),
+    WREN,
+  );
+  const asks = view.container.querySelector("[data-asks]") as HTMLElement;
+  const keysCard = within(
+    within(asks).getByRole("region", { name: "Why The rate limiter's key?" }),
+  );
+  const closed = within(
+    asks.querySelector('[data-asks-line="One cap?"]') as HTMLElement,
+  );
+  fireEvent.click(keysCard.getByRole("button", { name: /Show in context/ }));
+  fireEvent.click(closed.getByRole("button", { name: /Show in context/ }));
+  const looks = asks.querySelector('[data-calls="looks"]') as HTMLElement;
+  expect([
+    within(looks).getAllByText(/^The (cap|plan) is in$/).length,
+    looks.querySelector("[data-asks-note]") === null,
+    seen.acts.slice(-2),
+  ]).toEqual([
     2,
     true,
     [
-      { kind: "viewBoard", garden: WREN, view: { kind: "ask", ask: CallId.spelled("ask-secret") } },
-      { kind: "viewBoard", garden: WREN, view: { kind: "ask", ask: CallId.spelled("ask-one") } },
+      {
+        kind: "viewBoard",
+        garden: WREN,
+        view: { kind: "ask", ask: CallId.spelled("ask-secret") },
+      },
+      {
+        kind: "viewBoard",
+        garden: WREN,
+        view: { kind: "ask", ask: CallId.spelled("ask-one") },
+      },
     ],
-  ])
-})
+  ]);
+});

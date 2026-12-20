@@ -8,19 +8,11 @@
     "noEmit": true,
     "skipLibCheck": true,
     "jsx": "react-jsx",
-    "types": [
-      "bun"
-    ],
-    "typeRoots": [
-      "./node_modules/@types"
-    ],
+    "types": ["bun"],
+    "typeRoots": ["./node_modules/@types"],
     "paths": {
-      "tend": [
-        "./packages/tend/src/index.ts"
-      ],
-      "tend/testing": [
-        "./packages/tend/src/testing/index.ts"
-      ]
+      "tend": ["./packages/tend/src/index.ts"],
+      "tend/testing": ["./packages/tend/src/testing/index.ts"]
     }
   },
   "include": [
@@ -37,7 +29,5 @@
     "tooling/**/*.ts",
     "native/shell/tests/**/*.ts"
   ],
-  "exclude": [
-    "apps/site"
-  ]
+  "exclude": ["apps/site"]
 }

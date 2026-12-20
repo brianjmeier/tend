@@ -1,87 +1,150 @@
-import { folderPathOf, isRecord, parentFolderOf } from "../../../protocol/src/index"
-import { FileError, type World } from "../../../world/src/index"
-import { objectAt, type Personal } from "../home"
-import type { LaunchRefusal } from "../index"
-import { inside } from "../launch-refusals"
+import {
+  folderPathOf,
+  isRecord,
+  parentFolderOf,
+} from "../../../protocol/src/index";
+import { FileError, type World } from "../../../world/src/index";
+import { objectAt, type Personal } from "../home";
+import type { LaunchRefusal } from "../index";
+import { inside } from "../launch-refusals";
 
-type Files = World["files"]
+type Files = World["files"];
 
-export type Unapproved = { readonly kind: "read"; readonly names: readonly string[] } | LaunchRefusal
+export type Unapproved =
+  { readonly kind: "read"; readonly names: readonly string[] } | LaunchRefusal;
 
-type Listed = { readonly kind: "listed"; readonly names: readonly string[] } | { readonly kind: "unread"; readonly why: string }
+type Listed =
+  | { readonly kind: "listed"; readonly names: readonly string[] }
+  | { readonly kind: "unread"; readonly why: string };
 
-type Approved = { readonly kind: "all" } | { readonly kind: "named"; readonly names: readonly string[] }
+type Approved =
+  | { readonly kind: "all" }
+  | { readonly kind: "named"; readonly names: readonly string[] };
 
 const upward = (folder: string): readonly string[] => {
-  const parent = parentFolderOf(folder)
-  return parent === null ? [] : [folder, ...upward(parent)]
-}
+  const parent = parentFolderOf(folder);
+  return parent === null ? [] : [folder, ...upward(parent)];
+};
 
-const unlessUnread = async <T>(read: () => Promise<T | null>): Promise<T | null> => {
+const unlessUnread = async <T>(
+  read: () => Promise<T | null>,
+): Promise<T | null> => {
   try {
-    return await read()
+    return await read();
   } catch (error) {
-    if (error instanceof FileError) return null
-    throw error
+    if (error instanceof FileError) return null;
+    throw error;
   }
-}
+};
 
 const textAt = (files: Files, path: string): Promise<string | null> =>
-  unlessUnread(async () => ((await files.size(path)) === null ? null : new TextDecoder().decode(await files.read(path))))
+  unlessUnread(async () =>
+    (await files.size(path)) === null
+      ? null
+      : new TextDecoder().decode(await files.read(path)),
+  );
 
 const serversAt = async (files: Files, folder: string): Promise<Listed> => {
-  const path = `${folder === "/" ? "" : folder}/.mcp.json`
-  const text = await textAt(files, path)
-  if (text === null || text.trim() === "") return { kind: "listed", names: [] }
+  const path = `${folder === "/" ? "" : folder}/.mcp.json`;
+  const text = await textAt(files, path);
+  if (text === null || text.trim() === "") return { kind: "listed", names: [] };
   try {
-    const parsed: unknown = JSON.parse(text)
-    const servers = isRecord(parsed) ? parsed.mcpServers : undefined
-    return { kind: "listed", names: isRecord(servers) ? Object.keys(servers) : [] }
+    const parsed: unknown = JSON.parse(text);
+    const servers = isRecord(parsed) ? parsed.mcpServers : undefined;
+    return {
+      kind: "listed",
+      names: isRecord(servers) ? Object.keys(servers) : [],
+    };
   } catch (error) {
-    if (error instanceof SyntaxError) return { kind: "unread", why: `${path} is not JSON Tend can read, so Tend cannot keep its MCP servers off until the person approves them` }
-    throw error
+    if (error instanceof SyntaxError)
+      return {
+        kind: "unread",
+        why: `${path} is not JSON Tend can read, so Tend cannot keep its MCP servers off until the person approves them`,
+      };
+    throw error;
   }
-}
+};
 
-export const gitRoot = async (files: Files, folder: string): Promise<string> => {
-  for (const at of upward(folder)) if ((await files.kind(`${at}/.git`)).kind !== "missing") return at
-  return folder
-}
+export const gitRoot = async (
+  files: Files,
+  folder: string,
+): Promise<string> => {
+  for (const at of upward(folder))
+    if ((await files.kind(`${at}/.git`)).kind !== "missing") return at;
+  return folder;
+};
 
-const heldAt = (files: Files, path: string): Promise<Record<string, unknown> | null> =>
+const heldAt = (
+  files: Files,
+  path: string,
+): Promise<Record<string, unknown> | null> =>
   unlessUnread(async () => {
-    const held = await objectAt(files, path)
-    return held.kind === "held" ? held.value : null
-  })
+    const held = await objectAt(files, path);
+    return held.kind === "held" ? held.value : null;
+  });
 
 const approvedIn = (entry: unknown): Approved => {
-  if (!isRecord(entry)) return { kind: "named", names: [] }
-  if (entry.enableAllProjectMcpServers === true) return { kind: "all" }
-  const names = Array.isArray(entry.enabledMcpjsonServers) ? entry.enabledMcpjsonServers : []
-  return { kind: "named", names: names.filter((name): name is string => typeof name === "string") }
-}
+  if (!isRecord(entry)) return { kind: "named", names: [] };
+  if (entry.enableAllProjectMcpServers === true) return { kind: "all" };
+  const names = Array.isArray(entry.enabledMcpjsonServers)
+    ? entry.enabledMcpjsonServers
+    : [];
+  return {
+    kind: "named",
+    names: names.filter((name): name is string => typeof name === "string"),
+  };
+};
 
-const approvals = async (files: Files, person: Personal | null, roots: readonly string[]): Promise<readonly Approved[]> => {
-  if (person === null) return []
-  const settings = await heldAt(files, `${person.primary}/settings.json`)
-  const projects = (await heldAt(files, `${person.top}/.claude.json`))?.projects
-  return [approvedIn(settings), ...roots.map((root) => approvedIn(isRecord(projects) ? projects[root] : null))]
-}
+const approvals = async (
+  files: Files,
+  person: Personal | null,
+  roots: readonly string[],
+): Promise<readonly Approved[]> => {
+  if (person === null) return [];
+  const settings = await heldAt(files, `${person.primary}/settings.json`);
+  const projects = (await heldAt(files, `${person.top}/.claude.json`))
+    ?.projects;
+  return [
+    approvedIn(settings),
+    ...roots.map((root) =>
+      approvedIn(isRecord(projects) ? projects[root] : null),
+    ),
+  ];
+};
 
-export const unapprovedServers = async (files: Files, cwd: string, person: Personal | null): Promise<Unapproved> => {
-  const given = folderPathOf(cwd) ?? cwd
-  const folders = [...new Set([given, (await unlessUnread(() => files.canonicalize(given))) ?? given])]
-  const roots = await Promise.all(folders.map((folder) => gitRoot(files, folder)))
-  const checkout = folders.flatMap((folder, at) => upward(folder).filter((above) => inside(above, roots[at]!)))
-  const named = new Set<string>()
+export const unapprovedServers = async (
+  files: Files,
+  cwd: string,
+  person: Personal | null,
+): Promise<Unapproved> => {
+  const given = folderPathOf(cwd) ?? cwd;
+  const folders = [
+    ...new Set([
+      given,
+      (await unlessUnread(() => files.canonicalize(given))) ?? given,
+    ]),
+  ];
+  const roots = await Promise.all(
+    folders.map((folder) => gitRoot(files, folder)),
+  );
+  const checkout = folders.flatMap((folder, at) =>
+    upward(folder).filter((above) => inside(above, roots[at]!)),
+  );
+  const named = new Set<string>();
   for (const at of new Set(checkout)) {
-    const listed = await serversAt(files, at)
-    if (listed.kind === "unread") return { kind: "invalid", why: listed.why }
-    for (const name of listed.names) named.add(name)
+    const listed = await serversAt(files, at);
+    if (listed.kind === "unread") return { kind: "invalid", why: listed.why };
+    for (const name of listed.names) named.add(name);
   }
-  if (named.size === 0) return { kind: "read", names: [] }
-  const approved = await approvals(files, person, roots)
-  if (approved.some((one) => one.kind === "all")) return { kind: "read", names: [] }
-  const allowed = new Set(approved.flatMap((one) => (one.kind === "named" ? one.names : [])))
-  return { kind: "read", names: [...named].filter((name) => !allowed.has(name)).sort() }
-}
+  if (named.size === 0) return { kind: "read", names: [] };
+  const approved = await approvals(files, person, roots);
+  if (approved.some((one) => one.kind === "all"))
+    return { kind: "read", names: [] };
+  const allowed = new Set(
+    approved.flatMap((one) => (one.kind === "named" ? one.names : [])),
+  );
+  return {
+    kind: "read",
+    names: [...named].filter((name) => !allowed.has(name)).sort(),
+  };
+};

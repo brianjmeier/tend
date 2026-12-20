@@ -1,47 +1,96 @@
-import { shownKey } from "tend"
+import { shownKey } from "tend";
 
-import { isTend, mention, sameLogin, tends, type Association, type PrFacts, type Review, type Thread } from "../github/facts"
-import { approvedByPerson, byAuthor, byPerson, latestOpinions } from "./hands"
-import type { FindingVerdict, Judged, Wait } from "./record"
-import type { Rulings } from "./rulings"
+import {
+  isTend,
+  mention,
+  sameLogin,
+  tends,
+  type Association,
+  type PrFacts,
+  type Review,
+  type Thread,
+} from "../github/facts";
+import { approvedByPerson, byAuthor, byPerson, latestOpinions } from "./hands";
+import type { FindingVerdict, Judged, Wait } from "./record";
+import type { Rulings } from "./rulings";
 
-export type Owing = "fix" | "answer" | "rebase"
+export type Owing = "fix" | "answer" | "rebase";
 
-export type Debt = { readonly owes: Owing; readonly to: string; readonly id: string; readonly why: string }
+export type Debt = {
+  readonly owes: Owing;
+  readonly to: string;
+  readonly id: string;
+  readonly why: string;
+};
 
-export type Finding = { readonly id: string; readonly to: string; readonly why: string }
+export type Finding = {
+  readonly id: string;
+  readonly to: string;
+  readonly why: string;
+};
 
-export type Lapsed = { readonly finding: string; readonly why: string | null }
+export type Lapsed = { readonly finding: string; readonly why: string | null };
 
 export type Owed =
-  | { readonly kind: "nothing"; readonly why: string; readonly followUps: readonly Debt[] }
-  | { readonly kind: "owed"; readonly debts: readonly Debt[]; readonly followUps: readonly Debt[] }
+  | {
+      readonly kind: "nothing";
+      readonly why: string;
+      readonly followUps: readonly Debt[];
+    }
+  | {
+      readonly kind: "owed";
+      readonly debts: readonly Debt[];
+      readonly followUps: readonly Debt[];
+    };
 
-const BLOCKING_BADGE = /\bP[12](?: Badge|-)/
+const BLOCKING_BADGE = /\bP[12](?: Badge|-)/;
 
 const hasLaterVerdictAtHead = (facts: PrFacts, review: Review): boolean => {
-  const later = facts.reviews.slice(facts.reviews.indexOf(review) + 1)
-  return later.some((next) => (next.state === "APPROVED" || next.state === "CHANGES_REQUESTED") && next.by !== null && review.by !== null && sameLogin(next.by.login, review.by.login) && next.head === review.head)
-}
+  const later = facts.reviews.slice(facts.reviews.indexOf(review) + 1);
+  return later.some(
+    (next) =>
+      (next.state === "APPROVED" || next.state === "CHANGES_REQUESTED") &&
+      next.by !== null &&
+      review.by !== null &&
+      sameLogin(next.by.login, review.by.login) &&
+      next.head === review.head,
+  );
+};
 
-const ONLY_MARKERS = /^(?:\s*<!--(?!-?>)(?:(?!--!?>)[\s\S])*-->)+\s*$/
+const ONLY_MARKERS = /^(?:\s*<!--(?!-?>)(?:(?!--!?>)[\s\S])*-->)+\s*$/;
 
-const onlyMarkers = (words: string): boolean => ONLY_MARKERS.test(words)
+const onlyMarkers = (words: string): boolean => ONLY_MARKERS.test(words);
 
-const unquoted = (words: string): string => words.replace(/^> ?/gm, "")
+const unquoted = (words: string): string => words.replace(/^> ?/gm, "");
 
 const fromOthers = (facts: PrFacts, review: Review): boolean => {
-  const by = review.by
-  return by === null || (!byAuthor(facts, by) && !tends(facts, by) && (!by.bot || BLOCKING_BADGE.test(review.body)))
-}
+  const by = review.by;
+  return (
+    by === null ||
+    (!byAuthor(facts, by) &&
+      !tends(facts, by) &&
+      (!by.bot || BLOCKING_BADGE.test(review.body)))
+  );
+};
 
-const hasWords = (body: string): boolean => body.trim() !== "" && !onlyMarkers(body)
+const hasWords = (body: string): boolean =>
+  body.trim() !== "" && !onlyMarkers(body);
 
-const isCommentBy = (facts: PrFacts, review: Review): boolean => review.state === "COMMENTED" && hasWords(review.body) && fromOthers(facts, review)
+const isCommentBy = (facts: PrFacts, review: Review): boolean =>
+  review.state === "COMMENTED" &&
+  hasWords(review.body) &&
+  fromOthers(facts, review);
 
-const isApprovalWithWords = (facts: PrFacts, review: Review): boolean => review.state === "APPROVED" && hasWords(review.body) && review.by !== null && byPerson(facts, review.by)
+const isApprovalWithWords = (facts: PrFacts, review: Review): boolean =>
+  review.state === "APPROVED" &&
+  hasWords(review.body) &&
+  review.by !== null &&
+  byPerson(facts, review.by);
 
-const blocksAsBot = (thread: Thread): boolean => thread.openedIn === "CHANGES_REQUESTED" || thread.severity === "P1" || thread.severity === "P2"
+const blocksAsBot = (thread: Thread): boolean =>
+  thread.openedIn === "CHANGES_REQUESTED" ||
+  thread.severity === "P1" ||
+  thread.severity === "P2";
 
 const awaitsAnswer = (facts: PrFacts, thread: Thread): boolean =>
   !thread.resolved &&
@@ -50,132 +99,367 @@ const awaitsAnswer = (facts: PrFacts, thread: Thread): boolean =>
   !tends(facts, thread.openedBy) &&
   !byAuthor(facts, thread.lastBy) &&
   !tends(facts, thread.lastBy) &&
-  (!thread.openedBy.bot || blocksAsBot(thread))
+  (!thread.openedBy.bot || blocksAsBot(thread));
 
-export const madeSinceHead = (facts: PrFacts, at: string | null): boolean => at !== null && facts.headAt !== null && Date.parse(at) > Date.parse(facts.headAt)
+export const madeSinceHead = (facts: PrFacts, at: string | null): boolean =>
+  at !== null &&
+  facts.headAt !== null &&
+  Date.parse(at) > Date.parse(facts.headAt);
 
-const stacked = (facts: PrFacts): boolean => facts.defaultBranch !== null && facts.baseRef !== facts.defaultBranch
+const stacked = (facts: PrFacts): boolean =>
+  facts.defaultBranch !== null && facts.baseRef !== facts.defaultBranch;
 
 const rebase = (facts: PrFacts): readonly Debt[] => {
-  if (facts.mergeable === "CONFLICTING") return [{ owes: "rebase", to: facts.baseRef, id: `conflict:${facts.baseHead}`, why: `it conflicts with ${facts.baseRef}` }]
-  if (stacked(facts) && facts.behindBase !== null && facts.behindBase > 0) return [{ owes: "rebase", to: facts.baseRef, id: `behind:${facts.baseHead}`, why: `its base ${facts.baseRef} moved ${facts.behindBase} commits ahead of it` }]
-  return []
-}
+  if (facts.mergeable === "CONFLICTING")
+    return [
+      {
+        owes: "rebase",
+        to: facts.baseRef,
+        id: `conflict:${facts.baseHead}`,
+        why: `it conflicts with ${facts.baseRef}`,
+      },
+    ];
+  if (stacked(facts) && facts.behindBase !== null && facts.behindBase > 0)
+    return [
+      {
+        owes: "rebase",
+        to: facts.baseRef,
+        id: `behind:${facts.baseHead}`,
+        why: `its base ${facts.baseRef} moved ${facts.behindBase} commits ahead of it`,
+      },
+    ];
+  return [];
+};
 
 const always = (facts: PrFacts): readonly Debt[] => [
   ...rebase(facts),
-  ...(facts.ci === "red" ? [{ owes: "fix" as const, to: "CI", id: `ci:${facts.head}`, why: "CI fails at the head" }] : []),
+  ...(facts.ci === "red"
+    ? [
+        {
+          owes: "fix" as const,
+          to: "CI",
+          id: `ci:${facts.head}`,
+          why: "CI fails at the head",
+        },
+      ]
+    : []),
   ...latestOpinions(facts)
-    .filter((review) => review.state === "CHANGES_REQUESTED" && review.head === facts.head)
-    .map((review) => ({ owes: "fix" as const, to: mention(review.by), id: `change:${review.id}`, why: `${mention(review.by)} requested changes at the head` })),
-]
+    .filter(
+      (review) =>
+        review.state === "CHANGES_REQUESTED" && review.head === facts.head,
+    )
+    .map((review) => ({
+      owes: "fix" as const,
+      to: mention(review.by),
+      id: `change:${review.id}`,
+      why: `${mention(review.by)} requested changes at the head`,
+    })),
+];
 
-type Left = { readonly debt: Debt; readonly atHead: Debt | null; readonly hasSay: boolean; readonly bot: boolean }
+type Left = {
+  readonly debt: Debt;
+  readonly atHead: Debt | null;
+  readonly hasSay: boolean;
+  readonly bot: boolean;
+};
 
-const leftOf = (debt: Debt, atHead: string | null, association: Association, bot: boolean): Left => ({ debt, atHead: atHead === null ? null : { ...debt, why: `${debt.why}${atHead}` }, hasSay: association !== "OTHER", bot })
+const leftOf = (
+  debt: Debt,
+  atHead: string | null,
+  association: Association,
+  bot: boolean,
+): Left => ({
+  debt,
+  atHead: atHead === null ? null : { ...debt, why: `${debt.why}${atHead}` },
+  hasSay: association !== "OTHER",
+  bot,
+});
 
 const left = (facts: PrFacts): readonly Left[] => [
   ...facts.reviews
     .filter((review) => isApprovalWithWords(facts, review))
-    .map((review) => leftOf({ owes: "fix", to: mention(review.by), id: `approval:${review.id}`, why: `${mention(review.by)} wrote more in their approval` }, null, review.association, review.by !== null && review.by.bot)),
+    .map((review) =>
+      leftOf(
+        {
+          owes: "fix",
+          to: mention(review.by),
+          id: `approval:${review.id}`,
+          why: `${mention(review.by)} wrote more in their approval`,
+        },
+        null,
+        review.association,
+        review.by !== null && review.by.bot,
+      ),
+    ),
   ...facts.reviews
     .filter((review) => isCommentBy(facts, review))
-    .map((review) => leftOf({ owes: "fix", to: mention(review.by), id: `comment-review:${review.id}`, why: `${mention(review.by)} left review comments` }, review.head === facts.head && !hasLaterVerdictAtHead(facts, review) ? " at the head" : null, review.association, review.by !== null && review.by.bot)),
+    .map((review) =>
+      leftOf(
+        {
+          owes: "fix",
+          to: mention(review.by),
+          id: `comment-review:${review.id}`,
+          why: `${mention(review.by)} left review comments`,
+        },
+        review.head === facts.head && !hasLaterVerdictAtHead(facts, review)
+          ? " at the head"
+          : null,
+        review.association,
+        review.by !== null && review.by.bot,
+      ),
+    ),
   ...facts.comments
-    .filter((comment) => byPerson(facts, comment.by) && !onlyMarkers(comment.body))
-    .map((comment) => leftOf({ owes: "answer", to: mention(comment.by), id: `comment:${comment.id}`, why: `${mention(comment.by)} commented` }, madeSinceHead(facts, comment.at) ? " since the head was pushed" : null, comment.association, comment.by.bot)),
+    .filter(
+      (comment) => byPerson(facts, comment.by) && !onlyMarkers(comment.body),
+    )
+    .map((comment) =>
+      leftOf(
+        {
+          owes: "answer",
+          to: mention(comment.by),
+          id: `comment:${comment.id}`,
+          why: `${mention(comment.by)} commented`,
+        },
+        madeSinceHead(facts, comment.at) ? " since the head was pushed" : null,
+        comment.association,
+        comment.by.bot,
+      ),
+    ),
   ...facts.threads
     .filter((thread) => awaitsAnswer(facts, thread))
-    .map((thread) => leftOf({ owes: "answer", to: mention(thread.openedBy), id: `thread:${thread.id}`, why: `${mention(thread.openedBy)}'s thread is unresolved` }, "", thread.association, thread.openedBy.bot)),
-]
+    .map((thread) =>
+      leftOf(
+        {
+          owes: "answer",
+          to: mention(thread.openedBy),
+          id: `thread:${thread.id}`,
+          why: `${mention(thread.openedBy)}'s thread is unresolved`,
+        },
+        "",
+        thread.association,
+        thread.openedBy.bot,
+      ),
+    ),
+];
 
-const feedback = (facts: PrFacts): readonly Debt[] => left(facts).flatMap((one) => (one.atHead === null ? [] : [one.atHead]))
+const feedback = (facts: PrFacts): readonly Debt[] =>
+  left(facts).flatMap((one) => (one.atHead === null ? [] : [one.atHead]));
 
-const leftAtAnyHead = (facts: PrFacts): readonly Debt[] => left(facts).flatMap((one) => ((one.bot ? one.atHead !== null : one.hasSay) ? [one.debt] : []))
+const leftAtAnyHead = (facts: PrFacts): readonly Debt[] =>
+  left(facts).flatMap((one) =>
+    (one.bot ? one.atHead !== null : one.hasSay) ? [one.debt] : [],
+  );
 
-export const READ_WITHIN_MS = 10 * 60_000
+export const READ_WITHIN_MS = 10 * 60_000;
 
-export const lapsedOf = (waits: readonly Wait[], head: string, now: number): readonly Lapsed[] => waits.filter((one) => one.head === head && now >= one.owedAt).map((one) => ({ finding: one.finding, why: one.why }))
+export const lapsedOf = (
+  waits: readonly Wait[],
+  head: string,
+  now: number,
+): readonly Lapsed[] =>
+  waits
+    .filter((one) => one.head === head && now >= one.owedAt)
+    .map((one) => ({ finding: one.finding, why: one.why }));
 
 const keyedOf = (facts: PrFacts, finding: string): string | null => {
-  const split = finding.indexOf(":")
-  const kind = finding.slice(0, split)
-  const id = finding.slice(split + 1)
-  if (kind === "comment-review") return facts.reviews.find((one) => one.id === id)?.body ?? null
-  if (kind === "comment") return facts.comments.find((one) => one.id === id)?.body ?? null
-  const thread = kind === "thread" ? facts.threads.find((one) => one.id === id) : undefined
-  if (thread !== undefined) return `${thread.replies}\n${thread.words}`
-  return null
-}
+  const split = finding.indexOf(":");
+  const kind = finding.slice(0, split);
+  const id = finding.slice(split + 1);
+  if (kind === "comment-review")
+    return facts.reviews.find((one) => one.id === id)?.body ?? null;
+  if (kind === "comment")
+    return facts.comments.find((one) => one.id === id)?.body ?? null;
+  const thread =
+    kind === "thread" ? facts.threads.find((one) => one.id === id) : undefined;
+  if (thread !== undefined) return `${thread.replies}\n${thread.words}`;
+  return null;
+};
 
 export const readKey = (facts: PrFacts, finding: string): string | null => {
-  const words = keyedOf(facts, finding)
-  return words === null ? null : shownKey(words)
-}
+  const words = keyedOf(facts, finding);
+  return words === null ? null : shownKey(words);
+};
 
-type Owning = Exclude<FindingVerdict, "nothing">
+type Owning = Exclude<FindingVerdict, "nothing">;
 
-const VERDICT_OWES: { readonly [V in Owning]: Owing } = { "needs-change": "fix", "needs-answer": "answer" }
+const VERDICT_OWES: { readonly [V in Owning]: Owing } = {
+  "needs-change": "fix",
+  "needs-answer": "answer",
+};
 
-const VERDICT_WORDS: { readonly [V in Owning]: string } = { "needs-change": "read as needing a change", "needs-answer": "read as needing an answer" }
+const VERDICT_WORDS: { readonly [V in Owning]: string } = {
+  "needs-change": "read as needing a change",
+  "needs-answer": "read as needing an answer",
+};
 
-const verdictOn = (verdicts: readonly Judged[], facts: PrFacts, finding: string): Judged | null => verdicts.find((one) => one.finding === finding && one.read === readKey(facts, finding)) ?? null
+const verdictOn = (
+  verdicts: readonly Judged[],
+  facts: PrFacts,
+  finding: string,
+): Judged | null =>
+  verdicts.find(
+    (one) => one.finding === finding && one.read === readKey(facts, finding),
+  ) ?? null;
 
-const lapsedWords = (failed: Lapsed): string => (failed.why === null ? "not read in time" : `could not be read: ${failed.why}`)
+const lapsedWords = (failed: Lapsed): string =>
+  failed.why === null ? "not read in time" : `could not be read: ${failed.why}`;
 
-const judgedDebt = (debt: Debt, judged: Judged | null, lapsed: readonly Lapsed[]): readonly Debt[] => {
-  const failed = lapsed.find((one) => one.finding === debt.id) ?? null
-  if (judged === null) return failed === null ? [] : [{ ...debt, why: `${debt.why}; ${lapsedWords(failed)}` }]
-  if (judged.verdict === "nothing") return []
-  return [{ ...debt, owes: VERDICT_OWES[judged.verdict], why: `${debt.why}; ${VERDICT_WORDS[judged.verdict]}:\n> ${judged.why}` }]
-}
+const judgedDebt = (
+  debt: Debt,
+  judged: Judged | null,
+  lapsed: readonly Lapsed[],
+): readonly Debt[] => {
+  const failed = lapsed.find((one) => one.finding === debt.id) ?? null;
+  if (judged === null)
+    return failed === null
+      ? []
+      : [{ ...debt, why: `${debt.why}; ${lapsedWords(failed)}` }];
+  if (judged.verdict === "nothing") return [];
+  return [
+    {
+      ...debt,
+      owes: VERDICT_OWES[judged.verdict],
+      why: `${debt.why}; ${VERDICT_WORDS[judged.verdict]}:\n> ${judged.why}`,
+    },
+  ];
+};
 
 const readNothing = (debt: Debt, judged: Judged | null): readonly Finding[] =>
-  judged !== null && judged.verdict === "nothing" ? [{ id: debt.id, to: debt.to, why: `> ${judged.why}` }] : []
+  judged !== null && judged.verdict === "nothing"
+    ? [{ id: debt.id, to: debt.to, why: `> ${judged.why}` }]
+    : [];
 
-const findingOf = (debt: Debt): Finding => ({ id: debt.id, to: debt.to, why: debt.why })
+const findingOf = (debt: Debt): Finding => ({
+  id: debt.id,
+  to: debt.to,
+  why: debt.why,
+});
 
-const nothingWhy = (facts: PrFacts, left: readonly Debt[], unread: readonly Finding[]): string => {
-  if (left.length > 0) return writtenByTend(facts) ? `it is approved, so the ${left.length} things people left on it are follow-ups` : `it is approved and someone else wrote it, so the ${left.length} things people left on it are for its author`
-  if (facts.draft) return "it is a draft, which owes only a conflict with its base, and it has none"
-  if (unread.length > 0) return `its ${unread.length} comments and threads wait to be read before they are owed`
-  return "the Tendy that tends it owes nothing; what it waits on is in waits"
-}
+const nothingWhy = (
+  facts: PrFacts,
+  left: readonly Debt[],
+  unread: readonly Finding[],
+): string => {
+  if (left.length > 0)
+    return writtenByTend(facts)
+      ? `it is approved, so the ${left.length} things people left on it are follow-ups`
+      : `it is approved and someone else wrote it, so the ${left.length} things people left on it are for its author`;
+  if (facts.draft)
+    return "it is a draft, which owes only a conflict with its base, and it has none";
+  if (unread.length > 0)
+    return `its ${unread.length} comments and threads wait to be read before they are owed`;
+  return "the Tendy that tends it owes nothing; what it waits on is in waits";
+};
 
-const endedWhy = (state: "merged" | "closed", followUps: readonly Debt[]): string =>
-  followUps.length === 0 ? `it is ${state}` : `it is merged, and its approval stood when it merged, so the ${followUps.length} things people left on it are follow-ups`
+const endedWhy = (
+  state: "merged" | "closed",
+  followUps: readonly Debt[],
+): string =>
+  followUps.length === 0
+    ? `it is ${state}`
+    : `it is merged, and its approval stood when it merged, so the ${followUps.length} things people left on it are follow-ups`;
 
-type Sorted = { readonly owed: Owed; readonly unread: readonly Finding[]; readonly readAsNothing: readonly Finding[]; readonly standing: readonly string[] }
+type Sorted = {
+  readonly owed: Owed;
+  readonly unread: readonly Finding[];
+  readonly readAsNothing: readonly Finding[];
+  readonly standing: readonly string[];
+};
 
-const unsettled = (facts: PrFacts): readonly string[] => (facts.mergeable === "UNKNOWN" ? [`conflict:${facts.baseHead}`] : [])
+const unsettled = (facts: PrFacts): readonly string[] =>
+  facts.mergeable === "UNKNOWN" ? [`conflict:${facts.baseHead}`] : [];
 
-const approvedOnce = (facts: PrFacts, rulings: Rulings): boolean => rulings.followUpsOnceApproved && approvedByPerson(facts).length > 0
+const approvedOnce = (facts: PrFacts, rulings: Rulings): boolean =>
+  rulings.followUpsOnceApproved && approvedByPerson(facts).length > 0;
 
-const writtenByTend = (facts: PrFacts): boolean => isTend(facts, facts.author)
+const writtenByTend = (facts: PrFacts): boolean => isTend(facts, facts.author);
 
-const sorted = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly Lapsed[]): Sorted => {
+const sorted = (
+  facts: PrFacts,
+  rulings: Rulings,
+  verdicts: readonly Judged[],
+  lapsed: readonly Lapsed[],
+): Sorted => {
   if (facts.state !== "open") {
-    const followUps = facts.state === "merged" && approvedOnce(facts, rulings) && writtenByTend(facts) ? leftAtAnyHead(facts) : []
-    return { owed: { kind: "nothing", why: endedWhy(facts.state, followUps), followUps }, unread: [], readAsNothing: [], standing: [] }
+    const followUps =
+      facts.state === "merged" &&
+      approvedOnce(facts, rulings) &&
+      writtenByTend(facts)
+        ? leftAtAnyHead(facts)
+        : [];
+    return {
+      owed: {
+        kind: "nothing",
+        why: endedWhy(facts.state, followUps),
+        followUps,
+      },
+      unread: [],
+      readAsNothing: [],
+      standing: [],
+    };
   }
-  const owing = always(facts)
-  const asked = facts.draft ? [] : feedback(facts)
-  const approved = approvedOnce(facts, rulings)
-  const reading = rulings.readFirst && !approved
-  const owedAsked = reading ? asked.flatMap((debt) => judgedDebt(debt, verdictOn(verdicts, facts, debt.id), lapsed)) : asked
-  const unread = reading ? asked.filter((debt) => verdictOn(verdicts, facts, debt.id) === null && !lapsed.some((one) => one.finding === debt.id)).map(findingOf) : []
-  const readAsNothing = reading ? asked.flatMap((debt) => readNothing(debt, verdictOn(verdicts, facts, debt.id))) : []
-  const debts = facts.draft ? owing.filter((debt) => debt.owes === "rebase") : [...owing, ...(approved ? [] : owedAsked)]
-  const left = approved && !facts.draft ? leftAtAnyHead(facts) : []
-  const followUps = writtenByTend(facts) ? left : []
-  const standing = [...[...owing, ...feedback(facts)].map((debt) => debt.id), ...unsettled(facts)].filter((id) => !debts.some((debt) => debt.id === id))
-  return { owed: debts.length === 0 ? { kind: "nothing", why: nothingWhy(facts, left, unread), followUps } : { kind: "owed", debts, followUps }, unread, readAsNothing, standing }
-}
+  const owing = always(facts);
+  const asked = facts.draft ? [] : feedback(facts);
+  const approved = approvedOnce(facts, rulings);
+  const reading = rulings.readFirst && !approved;
+  const owedAsked = reading
+    ? asked.flatMap((debt) =>
+        judgedDebt(debt, verdictOn(verdicts, facts, debt.id), lapsed),
+      )
+    : asked;
+  const unread = reading
+    ? asked
+        .filter(
+          (debt) =>
+            verdictOn(verdicts, facts, debt.id) === null &&
+            !lapsed.some((one) => one.finding === debt.id),
+        )
+        .map(findingOf)
+    : [];
+  const readAsNothing = reading
+    ? asked.flatMap((debt) =>
+        readNothing(debt, verdictOn(verdicts, facts, debt.id)),
+      )
+    : [];
+  const debts = facts.draft
+    ? owing.filter((debt) => debt.owes === "rebase")
+    : [...owing, ...(approved ? [] : owedAsked)];
+  const left = approved && !facts.draft ? leftAtAnyHead(facts) : [];
+  const followUps = writtenByTend(facts) ? left : [];
+  const standing = [
+    ...[...owing, ...feedback(facts)].map((debt) => debt.id),
+    ...unsettled(facts),
+  ].filter((id) => !debts.some((debt) => debt.id === id));
+  return {
+    owed:
+      debts.length === 0
+        ? { kind: "nothing", why: nothingWhy(facts, left, unread), followUps }
+        : { kind: "owed", debts, followUps },
+    unread,
+    readAsNothing,
+    standing,
+  };
+};
 
-export const findings = sorted
+export const findings = sorted;
 
-export const owes = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly Lapsed[]): Owed => sorted(facts, rulings, verdicts, lapsed).owed
+export const owes = (
+  facts: PrFacts,
+  rulings: Rulings,
+  verdicts: readonly Judged[],
+  lapsed: readonly Lapsed[],
+): Owed => sorted(facts, rulings, verdicts, lapsed).owed;
 
-export const unread = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly Lapsed[]): readonly Finding[] => sorted(facts, rulings, verdicts, lapsed).unread
+export const unread = (
+  facts: PrFacts,
+  rulings: Rulings,
+  verdicts: readonly Judged[],
+  lapsed: readonly Lapsed[],
+): readonly Finding[] => sorted(facts, rulings, verdicts, lapsed).unread;
 
-export const readAsNothing = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly Lapsed[]): readonly Finding[] => sorted(facts, rulings, verdicts, lapsed).readAsNothing
+export const readAsNothing = (
+  facts: PrFacts,
+  rulings: Rulings,
+  verdicts: readonly Judged[],
+  lapsed: readonly Lapsed[],
+): readonly Finding[] => sorted(facts, rulings, verdicts, lapsed).readAsNothing;

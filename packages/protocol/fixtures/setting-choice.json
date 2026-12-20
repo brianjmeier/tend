@@ -8,10 +8,7 @@
   {
     "tendy": "payments",
     "id": "plan.columns",
-    "path": [
-      "build",
-      "auto"
-    ],
+    "path": ["build", "auto"],
     "value": false
   }
 ]

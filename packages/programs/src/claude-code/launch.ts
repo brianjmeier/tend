@@ -1,70 +1,158 @@
-import { gated, renderGuidance, type Capabilities, type HomeKind, type Hook, type LaunchPlan, type LaunchRefusal, type McpServer, type Takes } from "../index"
-import type { Home } from "../home"
-import { onDaemon, type Daemon, type Vars } from "../environment"
-import { invalid, placesRefusal } from "../launch-refusals"
+import {
+  gated,
+  renderGuidance,
+  type Capabilities,
+  type HomeKind,
+  type Hook,
+  type LaunchPlan,
+  type LaunchRefusal,
+  type McpServer,
+  type Takes,
+} from "../index";
+import type { Home } from "../home";
+import { onDaemon, type Daemon, type Vars } from "../environment";
+import { invalid, placesRefusal } from "../launch-refusals";
 
 export const HOME: HomeKind = {
   variable: "CLAUDE_CONFIG_DIR",
   under: ".claude",
   unshared: [
-    ".credentials.json", ".claude.json", ".oauth_refresh*", "sessions", "shell-snapshots",
-    "statsig", "todos", "policy-limits*", "remote-settings*", "telemetry", "backups", ".last-cleanup", "cache",
-    "stats-cache.json", "mcp-needs-auth-cache.json", "daemon*",
+    ".credentials.json",
+    ".claude.json",
+    ".oauth_refresh*",
+    "sessions",
+    "shell-snapshots",
+    "statsig",
+    "todos",
+    "policy-limits*",
+    "remote-settings*",
+    "telemetry",
+    "backups",
+    ".last-cleanup",
+    "cache",
+    "stats-cache.json",
+    "mcp-needs-auth-cache.json",
+    "daemon*",
   ],
   threads: ["projects", "session-env"],
   merged: { file: ".claude.json", keys: ["mcpServers", "projects"] },
   signIn: { login: ["auth", "login"], device: false },
-  signedIn: { file: ".credentials.json", elsewhere: { file: ".claude.json", key: "oauthAccount" } },
-}
+  signedIn: {
+    file: ".credentials.json",
+    elsewhere: { file: ".claude.json", key: "oauthAccount" },
+  },
+};
 
-export const TAKES: Takes = { kind: "home", home: HOME }
+export const TAKES: Takes = { kind: "home", home: HOME };
 
-export const GATED_FROM = [2, 1, 295] as const
+export const GATED_FROM = [2, 1, 295] as const;
 
-export const HOOK_TIMEOUT_SECONDS = 150
+export const HOOK_TIMEOUT_SECONDS = 150;
 
-export const toolsAt = (server: string): string => `\`mcp__${server}__<tool>\``
+export const toolsAt = (server: string): string => `\`mcp__${server}__<tool>\``;
 
 export const mcpConfig = (server: string, mcp: McpServer): string => {
-  const env = Object.fromEntries(Object.keys(mcp.env).map((name) => [name, `\${${name}}`]))
-  return JSON.stringify({ mcpServers: { [server]: { type: "stdio", command: mcp.command, args: mcp.args, env, alwaysLoad: true } } })
-}
+  const env = Object.fromEntries(
+    Object.keys(mcp.env).map((name) => [name, `\${${name}}`]),
+  );
+  return JSON.stringify({
+    mcpServers: {
+      [server]: {
+        type: "stdio",
+        command: mcp.command,
+        args: mcp.args,
+        env,
+        alwaysLoad: true,
+      },
+    },
+  });
+};
 
-const FROM_FOLDER = 'cd -- "$1" && shift && exec "$@"'
+const FROM_FOLDER = 'cd -- "$1" && shift && exec "$@"';
 
-export const gateSettings = (server: string, hook: Hook, runFolder: string, unapproved: readonly string[], without: LaunchPlan["withoutMcp"]): string => {
-  const command = { type: "command", command: "/bin/sh", args: ["-c", FROM_FOLDER, "sh", runFolder, hook.command, ...hook.args], timeout: HOOK_TIMEOUT_SECONDS, onFailure: "block" }
-  const deniedMcpServers = without.map(({ name }) => ({ serverName: name }))
-  return JSON.stringify({ ...(deniedMcpServers.length === 0 ? {} : { deniedMcpServers }), disableAllHooks: false, disabledMcpjsonServers: unapproved, hooks: { PreToolUse: [{ matcher: `^(?!mcp__${server}__)`, hooks: [command] }] } })
-}
+export const gateSettings = (
+  server: string,
+  hook: Hook,
+  runFolder: string,
+  unapproved: readonly string[],
+  without: LaunchPlan["withoutMcp"],
+): string => {
+  const command = {
+    type: "command",
+    command: "/bin/sh",
+    args: ["-c", FROM_FOLDER, "sh", runFolder, hook.command, ...hook.args],
+    timeout: HOOK_TIMEOUT_SECONDS,
+    onFailure: "block",
+  };
+  const deniedMcpServers = without.map(({ name }) => ({ serverName: name }));
+  return JSON.stringify({
+    ...(deniedMcpServers.length === 0 ? {} : { deniedMcpServers }),
+    disableAllHooks: false,
+    disabledMcpjsonServers: unapproved,
+    hooks: {
+      PreToolUse: [{ matcher: `^(?!mcp__${server}__)`, hooks: [command] }],
+    },
+  });
+};
 
-const gating = (plan: LaunchPlan, server: string, unapproved: readonly string[]): readonly string[] =>
-  plan.hook === null ? [] : ["--settings", gateSettings(server, plan.hook, plan.folder, unapproved, plan.withoutMcp), "--dangerously-skip-permissions"]
+const gating = (
+  plan: LaunchPlan,
+  server: string,
+  unapproved: readonly string[],
+): readonly string[] =>
+  plan.hook === null
+    ? []
+    : [
+        "--settings",
+        gateSettings(
+          server,
+          plan.hook,
+          plan.folder,
+          unapproved,
+          plan.withoutMcp,
+        ),
+        "--dangerously-skip-permissions",
+      ];
 
-const builtIn = (plan: LaunchPlan): readonly string[] => (plan.programTools === "none" ? ["--tools", ""] : [])
+const builtIn = (plan: LaunchPlan): readonly string[] =>
+  plan.programTools === "none" ? ["--tools", ""] : [];
 
 const resumed = (plan: LaunchPlan): readonly string[] => {
-  if (plan.resume === null) return []
-  if (plan.resume.kind === "fork") return ["--resume", plan.resume.token, "--fork-session"]
-  return ["--resume", plan.resume.token]
-}
+  if (plan.resume === null) return [];
+  if (plan.resume.kind === "fork")
+    return ["--resume", plan.resume.token, "--fork-session"];
+  return ["--resume", plan.resume.token];
+};
 
-export const PLUGIN_MANIFEST = '{"name":"tend"}'
+export const PLUGIN_MANIFEST = '{"name":"tend"}';
 
-export const pluginFolder = (plan: LaunchPlan): string | null => (plan.skills.length === 0 ? null : `${plan.folder}/claude-code`)
+export const pluginFolder = (plan: LaunchPlan): string | null =>
+  plan.skills.length === 0 ? null : `${plan.folder}/claude-code`;
 
-export const pluginFiles = (plan: LaunchPlan): readonly (readonly [string, string])[] => {
-  const folder = pluginFolder(plan)
-  if (folder === null) return []
-  return [[`${folder}/.claude-plugin/plugin.json`, PLUGIN_MANIFEST], ...plan.skills.map((skill): readonly [string, string] => [`${folder}/skills/${skill.name}/SKILL.md`, skill.body])]
-}
+export const pluginFiles = (
+  plan: LaunchPlan,
+): readonly (readonly [string, string])[] => {
+  const folder = pluginFolder(plan);
+  if (folder === null) return [];
+  return [
+    [`${folder}/.claude-plugin/plugin.json`, PLUGIN_MANIFEST],
+    ...plan.skills.map((skill): readonly [string, string] => [
+      `${folder}/skills/${skill.name}/SKILL.md`,
+      skill.body,
+    ]),
+  ];
+};
 
 const plugged = (plan: LaunchPlan): readonly string[] => {
-  const folder = pluginFolder(plan)
-  return folder === null ? [] : ["--plugin-dir", folder]
-}
+  const folder = pluginFolder(plan);
+  return folder === null ? [] : ["--plugin-dir", folder];
+};
 
-export const launchArgs = (plan: LaunchPlan, server: string, unapproved: readonly string[]): readonly string[] => [
+export const launchArgs = (
+  plan: LaunchPlan,
+  server: string,
+  unapproved: readonly string[],
+): readonly string[] => [
   "-p",
   "--input-format",
   "stream-json",
@@ -87,38 +175,70 @@ export const launchArgs = (plan: LaunchPlan, server: string, unapproved: readonl
   ...(plan.route.model === null ? [] : ["--model", plan.route.model]),
   ...(plan.route.effort === null ? [] : ["--effort", plan.route.effort]),
   ...resumed(plan),
-]
+];
 
-const OLD_TENDS_OWN = ["TEND_SOCKET", "TEND_SESSION_TOKEN"]
+const OLD_TENDS_OWN = ["TEND_SOCKET", "TEND_SESSION_TOKEN"];
 
-export const modelsEnv = (daemon: Daemon): Vars => onDaemon(daemon).filter(([name]) => !OLD_TENDS_OWN.includes(name))
+export const modelsEnv = (daemon: Daemon): Vars =>
+  onDaemon(daemon).filter(([name]) => !OLD_TENDS_OWN.includes(name));
 
-const homeOf = (home: Home | null): Vars => (home === null ? [] : [[home.variable, home.path]])
+const homeOf = (home: Home | null): Vars =>
+  home === null ? [] : [[home.variable, home.path]];
 
-export const launchEnv = (plan: LaunchPlan, daemon: Daemon, home: Home | null): Vars =>
-  onDaemon(daemon, homeOf(home), Object.entries(plan.mcp.env), Object.entries(plan.hook?.env ?? {}))
+export const launchEnv = (
+  plan: LaunchPlan,
+  daemon: Daemon,
+  home: Home | null,
+): Vars =>
+  onDaemon(
+    daemon,
+    homeOf(home),
+    Object.entries(plan.mcp.env),
+    Object.entries(plan.hook?.env ?? {}),
+  );
 
-export const refusal = (can: Capabilities, plan: LaunchPlan): LaunchRefusal | null => {
-  if (plan.hook === null || !gated(can)) return invalid("Claude Code waits on Tend's gate through its hook, so every launch takes one")
-  if (plan.resume?.kind === "fork" && !can.fork) return invalid("Claude Code here does not fork")
-  if (plan.route.credential.kind === "tag") return invalid(`Claude Code runs on an account home or its own sign-in, not on the key tag ${plan.route.credential.name}`)
-  return placesRefusal(plan, plan.hook)
-}
+export const refusal = (
+  can: Capabilities,
+  plan: LaunchPlan,
+): LaunchRefusal | null => {
+  if (plan.hook === null || !gated(can))
+    return invalid(
+      "Claude Code waits on Tend's gate through its hook, so every launch takes one",
+    );
+  if (plan.resume?.kind === "fork" && !can.fork)
+    return invalid("Claude Code here does not fork");
+  if (plan.route.credential.kind === "tag")
+    return invalid(
+      `Claude Code runs on an account home or its own sign-in, not on the key tag ${plan.route.credential.name}`,
+    );
+  return placesRefusal(plan, plan.hook);
+};
 
 const versionOf = (printed: string): readonly number[] | null => {
-  const found = /^(\d+)\.(\d+)\.(\d+)\b/.exec(printed.trim())
-  return found === null ? null : found.slice(1).map(Number)
-}
+  const found = /^(\d+)\.(\d+)\.(\d+)\b/.exec(printed.trim());
+  return found === null ? null : found.slice(1).map(Number);
+};
 
-const older = (version: readonly number[], than: readonly number[]): boolean => {
-  const differs = version.findIndex((part, at) => part !== than[at])
-  return differs >= 0 && version[differs]! < than[differs]!
-}
+const older = (
+  version: readonly number[],
+  than: readonly number[],
+): boolean => {
+  const differs = version.findIndex((part, at) => part !== than[at]);
+  return differs >= 0 && version[differs]! < than[differs]!;
+};
 
 export const versionRefusal = (printed: string): LaunchRefusal | null => {
-  const needed = GATED_FROM.join(".")
-  const version = versionOf(printed)
-  if (version === null) return { kind: "missing", why: `Claude Code did not say its version (it printed ${JSON.stringify(printed.trim())}); a gated launch needs ${needed} or newer` }
-  if (older(version, GATED_FROM)) return { kind: "missing", why: `Claude Code ${version.join(".")} is older than ${needed}, which a gated launch needs; update Claude Code` }
-  return null
-}
+  const needed = GATED_FROM.join(".");
+  const version = versionOf(printed);
+  if (version === null)
+    return {
+      kind: "missing",
+      why: `Claude Code did not say its version (it printed ${JSON.stringify(printed.trim())}); a gated launch needs ${needed} or newer`,
+    };
+  if (older(version, GATED_FROM))
+    return {
+      kind: "missing",
+      why: `Claude Code ${version.join(".")} is older than ${needed}, which a gated launch needs; update Claude Code`,
+    };
+  return null;
+};

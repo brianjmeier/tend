@@ -1,58 +1,151 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
-import type { Client } from "../../../../packages/client/src/index"
-import { forgetPairing, keepPairing, keptPairing, linkRead, pairByCode, pairByNumber, pairFrom, unpairFrom, type Keep, type Paired as PairedOutcome, type Pairing, type Unpaired } from "../../../../packages/client/src/pairing"
-import { relayClient, type RelayClient, type RelayReach, type RelayState } from "../../../../packages/client/src/relay"
-import type { Handed } from "../../../../packages/client/src/sealed"
-import type { WireOurs } from "../../../../packages/protocol/src/wire"
-import { PAIRING_CODE_LETTERS } from "../../../../packages/protocol/src/phone"
-import { openTicket, pushKey } from "../../../../packages/protocol/src/notifications"
-import { HOME_NAME } from "../../../../packages/view/src/index"
-import { hostOf, NOT_THE_CODE, phoneWordsFor, type Route, type Held, type LineShown, type Offer, type OfferPress, type Named, type OfferShown, type Pairing as PairingProgress, type PairingEnded, type PhoneWords, type Progress } from "../../../../packages/view/src/phone-line"
-import type { Clock, Cryptography } from "../../../../packages/world/src/index"
-import type { Every } from "../conversation/transcript"
-import { cx, Icon, type IconName } from "../kit/icons"
-import { pressClass, type PressKind } from "../kit/primitives"
-import { nativeReach, NO_NATIVE, type Arrival, type GardenReach, type NativePhone } from "../kit/offered"
-import { heldArrivals, type HeldArrivals } from "./arrivals"
-import { Sharing } from "./share"
-import { BottomSheet, SheetPresses, SURFACE_EVERY_MS, TendyBubble, usePushTold } from "./native"
-import { behindBy, Download, ForgetPairing } from "./this-phone"
-import { NO_SURFACE, openedOf, type Asked, type NearbyComputer, type Pin, type Surface, type SurfaceAsk, type SurfaceRead } from "./surface"
-import type { Camera } from "./camera"
-import { useNearby, type Looked } from "./nearby"
-import { codeLetters, PairingScreen, type Card, type CardActs, type CodeTold } from "./pairing-screen"
+import type { Client } from "../../../../packages/client/src/index";
+import {
+  forgetPairing,
+  keepPairing,
+  keptPairing,
+  linkRead,
+  pairByCode,
+  pairByNumber,
+  pairFrom,
+  unpairFrom,
+  type Keep,
+  type Paired as PairedOutcome,
+  type Pairing,
+  type Unpaired,
+} from "../../../../packages/client/src/pairing";
+import {
+  relayClient,
+  type RelayClient,
+  type RelayReach,
+  type RelayState,
+} from "../../../../packages/client/src/relay";
+import type { Handed } from "../../../../packages/client/src/sealed";
+import type { WireOurs } from "../../../../packages/protocol/src/wire";
+import { PAIRING_CODE_LETTERS } from "../../../../packages/protocol/src/phone";
+import {
+  openTicket,
+  pushKey,
+} from "../../../../packages/protocol/src/notifications";
+import { HOME_NAME } from "../../../../packages/view/src/index";
+import {
+  hostOf,
+  NOT_THE_CODE,
+  phoneWordsFor,
+  type Route,
+  type Held,
+  type LineShown,
+  type Offer,
+  type OfferPress,
+  type Named,
+  type OfferShown,
+  type Pairing as PairingProgress,
+  type PairingEnded,
+  type PhoneWords,
+  type Progress,
+} from "../../../../packages/view/src/phone-line";
+import type { Clock, Cryptography } from "../../../../packages/world/src/index";
+import type { Every } from "../conversation/transcript";
+import { cx, Icon, type IconName } from "../kit/icons";
+import { pressClass, type PressKind } from "../kit/primitives";
+import {
+  nativeReach,
+  NO_NATIVE,
+  type Arrival,
+  type GardenReach,
+  type NativePhone,
+} from "../kit/offered";
+import { heldArrivals, type HeldArrivals } from "./arrivals";
+import { Sharing } from "./share";
+import {
+  BottomSheet,
+  SheetPresses,
+  SURFACE_EVERY_MS,
+  TendyBubble,
+  usePushTold,
+} from "./native";
+import { behindBy, Download, ForgetPairing } from "./this-phone";
+import {
+  NO_SURFACE,
+  openedOf,
+  type Asked,
+  type NearbyComputer,
+  type Pin,
+  type Surface,
+  type SurfaceAsk,
+  type SurfaceRead,
+} from "./surface";
+import type { Camera } from "./camera";
+import { useNearby, type Looked } from "./nearby";
+import {
+  codeLetters,
+  PairingScreen,
+  type Card,
+  type CardActs,
+  type CodeTold,
+} from "./pairing-screen";
 
 export type Links = {
-  readonly take: () => Promise<string | null>
-  readonly shown: (again: () => void) => () => void
-  readonly surface: Surface
-  readonly camera: Camera
-}
+  readonly take: () => Promise<string | null>;
+  readonly shown: (again: () => void) => () => void;
+  readonly surface: Surface;
+  readonly camera: Camera;
+};
 
 export type PhoneAppProps = {
-  readonly keep: Keep
-  readonly reach: RelayReach
-  readonly ours: WireOurs
-  readonly named: Named
-  readonly links: Links
-  readonly clock: Clock
-  readonly every: Every
-  readonly garden: (client: Client, reach: GardenReach) => ReactNode
-}
+  readonly keep: Keep;
+  readonly reach: RelayReach;
+  readonly ours: WireOurs;
+  readonly named: Named;
+  readonly links: Links;
+  readonly clock: Clock;
+  readonly every: Every;
+  readonly garden: (client: Client, reach: GardenReach) => ReactNode;
+};
 
-const TICK_MS = 1_000
-const RECONNECT_GRACE_MS = 5_000
+const TICK_MS = 1_000;
+const RECONNECT_GRACE_MS = 5_000;
 
-const SAFE_PAGE = "min-h-dvh bg-paper pt-[max(var(--safe-area-inset-top),24px)] pr-[max(var(--safe-area-inset-right),20px)] pb-[max(var(--safe-area-inset-bottom),24px)] pl-[max(var(--safe-area-inset-left),20px)] text-ink"
+const SAFE_PAGE =
+  "min-h-dvh bg-paper pt-[max(var(--safe-area-inset-top),24px)] pr-[max(var(--safe-area-inset-right),20px)] pb-[max(var(--safe-area-inset-bottom),24px)] pl-[max(var(--safe-area-inset-left),20px)] text-ink";
 
-export const PAIRED_BEAT_MS = 1_500
+export const PAIRED_BEAT_MS = 1_500;
 
-function LineWords({ shown, heading, native, update, onTry, onPair }: { readonly shown: LineShown; readonly heading: "h1" | "h2"; readonly native: NativePhone; readonly update: string | null; readonly onTry: () => void; readonly onPair: () => void }) {
-  const Heading = heading
+function LineWords({
+  shown,
+  heading,
+  native,
+  update,
+  onTry,
+  onPair,
+}: {
+  readonly shown: LineShown;
+  readonly heading: "h1" | "h2";
+  readonly native: NativePhone;
+  readonly update: string | null;
+  readonly onTry: () => void;
+  readonly onPair: () => void;
+}) {
+  const Heading = heading;
   return (
     <>
-      <Heading className={cx("m-0 font-semibold", heading === "h1" ? "text-page-heading" : "text-row-title")}>{shown.title}</Heading>
+      <Heading
+        className={cx(
+          "m-0 font-semibold",
+          heading === "h1" ? "text-page-heading" : "text-row-title",
+        )}
+      >
+        {shown.title}
+      </Heading>
       <p className="m-0 text-ui wrap-anywhere">{shown.words}</p>
       {shown.doing === null ? null : (
         <p role="status" className="m-0 text-meta text-muted">
@@ -70,491 +163,825 @@ function LineWords({ shown, heading, native, update, onTry, onPair }: { readonly
       ) : null}
       {shown.press === "pair" ? (
         <span>
-          <button type="button" className={pressClass("primary")} onClick={onPair}>
+          <button
+            type="button"
+            className={pressClass("primary")}
+            onClick={onPair}
+          >
             <Icon name="machine" size={14} />
             Pair again
           </button>
         </span>
       ) : null}
     </>
-  )
+  );
 }
 
-const useLineNotice = (state: RelayState, seen: boolean, { clock, every, onShown, words }: PairedProps): LineShown | null => {
-  const reconnecting = seen && (state.kind === "waiting" || state.kind === "dialling" || state.kind === "sealing" || state.kind === "proving")
-  const [elapsed, setElapsed] = useState(false)
+const useLineNotice = (
+  state: RelayState,
+  seen: boolean,
+  { clock, every, onShown, words }: PairedProps,
+): LineShown | null => {
+  const reconnecting =
+    seen &&
+    (state.kind === "waiting" ||
+      state.kind === "dialling" ||
+      state.kind === "sealing" ||
+      state.kind === "proving");
+  const [elapsed, setElapsed] = useState(false);
   useEffect(() => {
-    if (!reconnecting) return setElapsed(false)
-    const show = () => setElapsed(true)
-    let timer = clock.setTimeout(show, RECONNECT_GRACE_MS)
+    if (!reconnecting) return setElapsed(false);
+    const show = () => setElapsed(true);
+    let timer = clock.setTimeout(show, RECONNECT_GRACE_MS);
     const stop = onShown(() => {
-      setElapsed(false)
-      clock.clearTimeout(timer)
-      timer = clock.setTimeout(show, RECONNECT_GRACE_MS)
-    })
+      setElapsed(false);
+      clock.clearTimeout(timer);
+      timer = clock.setTimeout(show, RECONNECT_GRACE_MS);
+    });
     return () => {
-      stop()
-      clock.clearTimeout(timer)
-    }
-  }, [clock, onShown, reconnecting])
+      stop();
+      clock.clearTimeout(timer);
+    };
+  }, [clock, onShown, reconnecting]);
 
-  const quiet = reconnecting && !elapsed
-  const counting = state.kind === "waiting" && !quiet
-  const [, tick] = useState(0)
-  useEffect(() => counting ? every(TICK_MS, () => tick((n) => n + 1)) : undefined, [counting, every])
-  return quiet ? null : words.line(state, clock.now())
-}
+  const quiet = reconnecting && !elapsed;
+  const counting = state.kind === "waiting" && !quiet;
+  const [, tick] = useState(0);
+  useEffect(
+    () => (counting ? every(TICK_MS, () => tick((n) => n + 1)) : undefined),
+    [counting, every],
+  );
+  return quiet ? null : words.line(state, clock.now());
+};
 
-const pinnedArrival = (pin: Pin | null): Arrival => (pin === null ? { kind: "home" } : { kind: "tendy", tendy: pin.id })
+const pinnedArrival = (pin: Pin | null): Arrival =>
+  pin === null ? { kind: "home" } : { kind: "tendy", tendy: pin.id };
 
 type PairedProps = {
-  readonly words: PhoneWords
-  readonly here: string
-  readonly client: RelayClient
-  readonly pairing: Pairing
-  readonly crypto: Cryptography
-  readonly clock: Clock
-  readonly every: Every
-  readonly garden: PhoneAppProps["garden"]
-  readonly native: NativePhone
-  readonly onShown: Links["shown"]
-  readonly arrivals: HeldArrivals
-  readonly piece: Surface["piece"]
-  readonly onAsk: (ask: SurfaceAsk) => Promise<Asked>
-  readonly onForget: () => void
-  readonly onLeave: () => Promise<void>
-}
+  readonly words: PhoneWords;
+  readonly here: string;
+  readonly client: RelayClient;
+  readonly pairing: Pairing;
+  readonly crypto: Cryptography;
+  readonly clock: Clock;
+  readonly every: Every;
+  readonly garden: PhoneAppProps["garden"];
+  readonly native: NativePhone;
+  readonly onShown: Links["shown"];
+  readonly arrivals: HeldArrivals;
+  readonly piece: Surface["piece"];
+  readonly onAsk: (ask: SurfaceAsk) => Promise<Asked>;
+  readonly onForget: () => void;
+  readonly onLeave: () => Promise<void>;
+};
 
 function Paired(props: PairedProps) {
-  const { words, here, client, pairing, crypto, garden, native, arrivals, onShown, piece, onAsk, onForget, onLeave } = props
-  const state = useSyncExternalStore(client.watch, client.state)
-  const [seen, setSeen] = useState(false)
-  if (state.kind === "up" && !seen) setSeen(true)
-  const met = state.kind === "up" ? state.computer : state.kind === "outdated" ? state.met.theirs : null
-  const [computer, setComputer] = useState<string | null>(null)
-  if (met !== null && met !== computer) setComputer(met)
-  const versions = useMemo(() => ({ here, computer }), [here, computer])
-  const update = state.kind === "outdated" ? behindBy(versions) : null
-  const shown = useLineNotice(state, seen, props)
-  const read = native.kind === "native" ? native.read : null
-  const keyOf = useCallback(() => pushKey(crypto, pairing.key.secret, pairing.device), [crypto, pairing])
-  const pushFailure = usePushTold(client, state.kind === "up", read === null ? null : read.push, keyOf)
-  const [later, setLater] = useState<string | null>(null)
-  useEffect(() => later === null ? undefined : onShown(() => setLater(null)), [later, onShown])
-  const share = read === null || read.share === null || read.share.id === later ? null : read.share
+  const {
+    words,
+    here,
+    client,
+    pairing,
+    crypto,
+    garden,
+    native,
+    arrivals,
+    onShown,
+    piece,
+    onAsk,
+    onForget,
+    onLeave,
+  } = props;
+  const state = useSyncExternalStore(client.watch, client.state);
+  const [seen, setSeen] = useState(false);
+  if (state.kind === "up" && !seen) setSeen(true);
+  const met =
+    state.kind === "up"
+      ? state.computer
+      : state.kind === "outdated"
+        ? state.met.theirs
+        : null;
+  const [computer, setComputer] = useState<string | null>(null);
+  if (met !== null && met !== computer) setComputer(met);
+  const versions = useMemo(() => ({ here, computer }), [here, computer]);
+  const update = state.kind === "outdated" ? behindBy(versions) : null;
+  const shown = useLineNotice(state, seen, props);
+  const read = native.kind === "native" ? native.read : null;
+  const keyOf = useCallback(
+    () => pushKey(crypto, pairing.key.secret, pairing.device),
+    [crypto, pairing],
+  );
+  const pushFailure = usePushTold(
+    client,
+    state.kind === "up",
+    read === null ? null : read.push,
+    keyOf,
+  );
+  const [later, setLater] = useState<string | null>(null);
+  useEffect(
+    () => (later === null ? undefined : onShown(() => setLater(null))),
+    [later, onShown],
+  );
+  const share =
+    read === null || read.share === null || read.share.id === later
+      ? null
+      : read.share;
   useEffect(() => {
-    if (share !== null && arrivals.next() === null) arrivals.hand({ kind: "share" })
-  }, [arrivals, share?.id])
-  const pin = read === null ? null : read.pin
-  const bubbled = read !== null && read.platform === "ios" && read.bubble
-  const reach = useMemo(() => nativeReach({ name: pairing.name, relay: pairing.relay, words, versions, forget: onLeave }, native.kind === "native" ? { ...native, pushFailure } : native, arrivals), [pairing, words, versions, onLeave, native, arrivals, pushFailure])
+    if (share !== null && arrivals.next() === null)
+      arrivals.hand({ kind: "share" });
+  }, [arrivals, share?.id]);
+  const pin = read === null ? null : read.pin;
+  const bubbled = read !== null && read.platform === "ios" && read.bubble;
+  const reach = useMemo(
+    () =>
+      nativeReach(
+        {
+          name: pairing.name,
+          relay: pairing.relay,
+          words,
+          versions,
+          forget: onLeave,
+        },
+        native.kind === "native" ? { ...native, pushFailure } : native,
+        arrivals,
+      ),
+    [pairing, words, versions, onLeave, native, arrivals, pushFailure],
+  );
   if (!seen && shown !== null)
     return (
-      <main data-app="" data-phone-line="" className={cx(SAFE_PAGE, "flex flex-col justify-center gap-3")}>
-        <LineWords shown={shown} heading="h1" native={native} update={update} onTry={client.again} onPair={onForget} />
-        {shown.press === "pair" ? null : <ForgetPairing name={pairing.name} words={words} onForget={onLeave} />}
+      <main
+        data-app=""
+        data-phone-line=""
+        className={cx(SAFE_PAGE, "flex flex-col justify-center gap-3")}
+      >
+        <LineWords
+          shown={shown}
+          heading="h1"
+          native={native}
+          update={update}
+          onTry={client.again}
+          onPair={onForget}
+        />
+        {shown.press === "pair" ? null : (
+          <ForgetPairing name={pairing.name} words={words} onForget={onLeave} />
+        )}
       </main>
-    )
+    );
   return (
     <>
-      <Sharing share={share} read={piece} call={client.call} ack={(id) => onAsk({ kind: "ack", id })} later={setLater}>
+      <Sharing
+        share={share}
+        read={piece}
+        call={client.call}
+        ack={(id) => onAsk({ kind: "ack", id })}
+        later={setLater}
+      >
         {garden(client, reach)}
       </Sharing>
-      {bubbled && share === null ? <TendyBubble name={pin === null ? HOME_NAME : pin.name} onOpen={() => arrivals.hand(pinnedArrival(pin))} /> : null}
+      {bubbled && share === null ? (
+        <TendyBubble
+          name={pin === null ? HOME_NAME : pin.name}
+          onOpen={() => arrivals.hand(pinnedArrival(pin))}
+        />
+      ) : null}
       {shown === null ? null : (
-        <section data-phone-line="" aria-label={shown.title} className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong bg-surface px-5 pt-4 pb-[max(var(--safe-area-inset-bottom),16px)] text-ink">
-          <LineWords shown={shown} heading="h2" native={native} update={update} onTry={client.again} onPair={onForget} />
+        <section
+          data-phone-line=""
+          aria-label={shown.title}
+          className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong bg-surface px-5 pt-4 pb-[max(var(--safe-area-inset-bottom),16px)] text-ink"
+        >
+          <LineWords
+            shown={shown}
+            heading="h2"
+            native={native}
+            update={update}
+            onTry={client.again}
+            onPair={onForget}
+          />
         </section>
       )}
     </>
-  )
+  );
 }
 
-type ArrivedLink = { readonly link: string; readonly offer: Offer; readonly arrival: symbol }
+type ArrivedLink = {
+  readonly link: string;
+  readonly offer: Offer;
+  readonly arrival: symbol;
+};
 
-const sheetOf = (link: string, shown: PairingProgress | null, arrival: symbol): ArrivedLink | null => (shown === null ? null : { link, offer: shown, arrival })
+const sheetOf = (
+  link: string,
+  shown: PairingProgress | null,
+  arrival: symbol,
+): ArrivedLink | null =>
+  shown === null ? null : { link, offer: shown, arrival };
 
-type Replacing = { readonly kind: "first" } | { readonly kind: "instead"; readonly old: RelayClient | null }
+type Replacing =
+  | { readonly kind: "first" }
+  | { readonly kind: "instead"; readonly old: RelayClient | null };
 
-const leftBefore = (old: RelayClient | null, clock: Clock): Promise<Unpaired> => (old === null ? Promise.resolve("unconfirmed") : unpairFrom(old, clock))
+const leftBefore = (
+  old: RelayClient | null,
+  clock: Clock,
+): Promise<Unpaired> =>
+  old === null ? Promise.resolve("unconfirmed") : unpairFrom(old, clock);
 
-const OFFER_PRESSES: Readonly<Record<OfferPress, { readonly label: string; readonly icon: IconName; readonly kind: PressKind }>> = {
+const OFFER_PRESSES: Readonly<
+  Record<
+    OfferPress,
+    {
+      readonly label: string;
+      readonly icon: IconName;
+      readonly kind: PressKind;
+    }
+  >
+> = {
   pair: { label: "Pair with the computer", icon: "machine", kind: "primary" },
-  replace: { label: "Pair with this instead", icon: "machine", kind: "primary" },
+  replace: {
+    label: "Pair with this instead",
+    icon: "machine",
+    kind: "primary",
+  },
   keep: { label: "Keep this pairing", icon: "check", kind: "quiet" },
   close: { label: "Close", icon: "x", kind: "quiet" },
-}
+};
 
-const isDismissal = (press: OfferPress): boolean => press === "keep" || press === "close"
+const isDismissal = (press: OfferPress): boolean =>
+  press === "keep" || press === "close";
 
 function CodeToCompare({ code }: { readonly code: string }) {
   return (
     <div className="flex flex-col items-center gap-1 rounded-press border border-line bg-paper px-4 py-3 touch:py-4">
       <span className="text-meta text-muted">Code</span>
-      <span data-phone-code="" className="font-mono text-page-heading font-semibold tracking-[0.18em] touch:text-garden-title">
+      <span
+        data-phone-code=""
+        className="font-mono text-page-heading font-semibold tracking-[0.18em] touch:text-garden-title"
+      >
         {code}
       </span>
     </div>
-  )
+  );
 }
 
-function OfferSheet({ shown, onPress }: { readonly shown: OfferShown; readonly onPress: (press: OfferPress) => void }) {
-  const dismissal = shown.presses.find(isDismissal)
+function OfferSheet({
+  shown,
+  onPress,
+}: {
+  readonly shown: OfferShown;
+  readonly onPress: (press: OfferPress) => void;
+}) {
+  const dismissal = shown.presses.find(isDismissal);
   return (
-    <BottomSheet title={shown.title} onDismiss={dismissal === undefined ? null : () => onPress(dismissal)}>
+    <BottomSheet
+      title={shown.title}
+      onDismiss={dismissal === undefined ? null : () => onPress(dismissal)}
+    >
       {shown.code === null ? null : <CodeToCompare code={shown.code} />}
-      <p role={shown.tone === "refused" ? "alert" : "status"} className="m-0 text-ui wrap-anywhere">
+      <p
+        role={shown.tone === "refused" ? "alert" : "status"}
+        className="m-0 text-ui wrap-anywhere"
+      >
         {shown.words}
       </p>
-      {shown.presses.length === 0 ? null : <SheetPresses presses={shown.presses.map((press) => ({ key: press, ...OFFER_PRESSES[press], onPress: () => onPress(press) }))} />}
+      {shown.presses.length === 0 ? null : (
+        <SheetPresses
+          presses={shown.presses.map((press) => ({
+            key: press,
+            ...OFFER_PRESSES[press],
+            onPress: () => onPress(press),
+          }))}
+        />
+      )}
     </BottomSheet>
-  )
+  );
 }
 
-type Settled = { readonly kind: "kept"; readonly left: Unpaired } | { readonly kind: "ended"; readonly ended: PairingEnded } | { readonly kind: "gone" }
+type Settled =
+  | { readonly kind: "kept"; readonly left: Unpaired }
+  | { readonly kind: "ended"; readonly ended: PairingEnded }
+  | { readonly kind: "gone" };
 
-const FIRST: Replacing = { kind: "first" }
+const FIRST: Replacing = { kind: "first" };
 
-const FIND: Card = { kind: "find" }
+const FIND: Card = { kind: "find" };
 
-type Tried = { readonly outcome: PairedOutcome; readonly computer: NearbyComputer }
+type Tried = {
+  readonly outcome: PairedOutcome;
+  readonly computer: NearbyComputer;
+};
 
-const notTheCode = (ended: PairedOutcome | PairingEnded): boolean => ended.kind === "denied" && ended.why === NOT_THE_CODE
+const notTheCode = (ended: PairedOutcome | PairingEnded): boolean =>
+  ended.kind === "denied" && ended.why === NOT_THE_CODE;
 
-const liveCodes = (looked: Looked): readonly NearbyComputer[] => (looked.kind === "found" ? looked.computers.filter((computer) => computer.code) : [])
+const liveCodes = (looked: Looked): readonly NearbyComputer[] =>
+  looked.kind === "found"
+    ? looked.computers.filter((computer) => computer.code)
+    : [];
 
-const heldOf = (pairing: Pairing | null, progress: PairingProgress | null): Held => {
-  if (pairing !== null) return { kind: "kept", relay: pairing.relay }
-  if (progress?.kind === "working") return { kind: "pairing", relay: progress.relay }
-  return { kind: "none" }
-}
+const heldOf = (
+  pairing: Pairing | null,
+  progress: PairingProgress | null,
+): Held => {
+  if (pairing !== null) return { kind: "kept", relay: pairing.relay };
+  if (progress?.kind === "working")
+    return { kind: "pairing", relay: progress.relay };
+  return { kind: "none" };
+};
 
-export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden }: PhoneAppProps) {
-  const { name, device } = named
-  const words = useMemo(() => phoneWordsFor(device), [device])
-  const [first] = useState(() => keptPairing(keep))
-  const [pairing, setPairing] = useState<Pairing | null>(first.kind === "kept" ? first.pairing : null)
-  const [progress, setProgress] = useState<PairingProgress | null>(first.kind === "spoiled" ? { kind: "ended", ended: { kind: "spoiled" }, route: "link" } : null)
-  const [card, setCard] = useState<Card>(FIND)
-  const [beat, setBeat] = useState<string | null>(null)
-  const [arrived, setArrived] = useState<ArrivedLink | null>(null)
-  const [client, setClient] = useState<RelayClient | null>(null)
-  const paired = pairing !== null
-  const { surface, camera } = links
-  const looked = useNearby(surface, every, clock, pairing === null)
-  const shownNow = useRef({ card, looked })
-  shownNow.current = { card, looked }
-  const [native, setNative] = useState<SurfaceRead | null>(null)
-  const arrivals = useMemo(heldArrivals, [pairing])
-  const latest = useRef({ pairing, arrivals })
-  latest.current = { pairing, arrivals }
-  const nativeHeld = useRef("")
-  const nativeEpoch = useRef(0)
+export function PhoneApp({
+  keep,
+  reach,
+  ours,
+  named,
+  links,
+  clock,
+  every,
+  garden,
+}: PhoneAppProps) {
+  const { name, device } = named;
+  const words = useMemo(() => phoneWordsFor(device), [device]);
+  const [first] = useState(() => keptPairing(keep));
+  const [pairing, setPairing] = useState<Pairing | null>(
+    first.kind === "kept" ? first.pairing : null,
+  );
+  const [progress, setProgress] = useState<PairingProgress | null>(
+    first.kind === "spoiled"
+      ? { kind: "ended", ended: { kind: "spoiled" }, route: "link" }
+      : null,
+  );
+  const [card, setCard] = useState<Card>(FIND);
+  const [beat, setBeat] = useState<string | null>(null);
+  const [arrived, setArrived] = useState<ArrivedLink | null>(null);
+  const [client, setClient] = useState<RelayClient | null>(null);
+  const paired = pairing !== null;
+  const { surface, camera } = links;
+  const looked = useNearby(surface, every, clock, pairing === null);
+  const shownNow = useRef({ card, looked });
+  shownNow.current = { card, looked };
+  const [native, setNative] = useState<SurfaceRead | null>(null);
+  const arrivals = useMemo(heldArrivals, [pairing]);
+  const latest = useRef({ pairing, arrivals });
+  latest.current = { pairing, arrivals };
+  const nativeHeld = useRef("");
+  const nativeEpoch = useRef(0);
   const clearNative = useCallback(async (): Promise<Asked> => {
-    if (surface === NO_SURFACE) return { kind: "done" }
-    nativeEpoch.current++
-    const result = await surface.ask({ kind: "clear" })
-    nativeEpoch.current++
+    if (surface === NO_SURFACE) return { kind: "done" };
+    nativeEpoch.current++;
+    const result = await surface.ask({ kind: "clear" });
+    nativeEpoch.current++;
     if (result.kind === "done") {
-      nativeHeld.current = ""
-      setNative(null)
+      nativeHeld.current = "";
+      setNative(null);
     }
-    return result
-  }, [surface])
+    return result;
+  }, [surface]);
 
   const openedNative = useCallback(
     async (link: string, pin: Pin | null): Promise<void> => {
-      const { pairing: at, arrivals: to } = latest.current
-      const asked = openedOf(link)
-      if (at === null || asked.kind === "none") return
-      if (asked.kind === "pinned") return to.hand(pinnedArrival(pin))
-      const tendy = await openTicket(reach.crypto, await pushKey(reach.crypto, at.key.secret, at.device), asked.ticket)
-      if (latest.current.pairing === at) to.hand(tendy === null ? { kind: "elsewhere" } : { kind: "question", tendy })
+      const { pairing: at, arrivals: to } = latest.current;
+      const asked = openedOf(link);
+      if (at === null || asked.kind === "none") return;
+      if (asked.kind === "pinned") return to.hand(pinnedArrival(pin));
+      const tendy = await openTicket(
+        reach.crypto,
+        await pushKey(reach.crypto, at.key.secret, at.device),
+        asked.ticket,
+      );
+      if (latest.current.pairing === at)
+        to.hand(
+          tendy === null ? { kind: "elsewhere" } : { kind: "question", tendy },
+        );
     },
     [reach],
-  )
+  );
 
   const readNative = useCallback(async (): Promise<void> => {
-    const epoch = nativeEpoch.current
-    const owner = latest.current.pairing
-    const read = await surface.read()
-    if (read === null || epoch !== nativeEpoch.current || latest.current.pairing !== owner) return
+    const epoch = nativeEpoch.current;
+    const owner = latest.current.pairing;
+    const read = await surface.read();
+    if (
+      read === null ||
+      epoch !== nativeEpoch.current ||
+      latest.current.pairing !== owner
+    )
+      return;
     if (owner === null) {
-      if (read.pin !== null || read.share !== null || read.bubble || (read.push.kind !== "off" && read.push.kind !== "unavailable")) await clearNative()
-      return
+      if (
+        read.pin !== null ||
+        read.share !== null ||
+        read.bubble ||
+        (read.push.kind !== "off" && read.push.kind !== "unavailable")
+      )
+        await clearNative();
+      return;
     }
-    const held: SurfaceRead = { ...read, open: null }
-    const heldText = JSON.stringify(held)
+    const held: SurfaceRead = { ...read, open: null };
+    const heldText = JSON.stringify(held);
     if (heldText !== nativeHeld.current) {
-      nativeHeld.current = heldText
-      setNative(held)
+      nativeHeld.current = heldText;
+      setNative(held);
     }
-    if (read.open !== null) void openedNative(read.open, read.pin)
-  }, [surface, openedNative, clearNative])
+    if (read.open !== null) void openedNative(read.open, read.pin);
+  }, [surface, openedNative, clearNative]);
 
   const askNative = useCallback(
     async (ask: SurfaceAsk): Promise<Asked> => {
-      const said = await surface.ask(ask)
-      await readNative()
-      return said
+      const said = await surface.ask(ask);
+      await readNative();
+      return said;
     },
     [surface, readNative],
-  )
+  );
 
-  const nativePhone = useMemo<NativePhone>(() => (native === null ? NO_NATIVE : { kind: "native", pushFailure: null, read: native, ask: askNative }), [native, askNative])
+  const nativePhone = useMemo<NativePhone>(
+    () =>
+      native === null
+        ? NO_NATIVE
+        : { kind: "native", pushFailure: null, read: native, ask: askNative },
+    [native, askNative],
+  );
 
-  useEffect(() => every(SURFACE_EVERY_MS, () => void readNative()), [every, readNative])
+  useEffect(
+    () => every(SURFACE_EVERY_MS, () => void readNative()),
+    [every, readNative],
+  );
 
-  const flight = useRef<AbortController | null>(null)
-  const handed = useRef<{ readonly pairing: Pairing; readonly line: Handed } | null>(null)
+  const flight = useRef<AbortController | null>(null);
+  const handed = useRef<{
+    readonly pairing: Pairing;
+    readonly line: Handed;
+  } | null>(null);
 
   const takeOff = (): AbortController => {
-    flight.current?.abort()
-    const mine = new AbortController()
-    flight.current = mine
-    return mine
-  }
+    flight.current?.abort();
+    const mine = new AbortController();
+    flight.current = mine;
+    return mine;
+  };
 
   const landed = useCallback(
-    async (outcome: PairedOutcome, mine: AbortController, replacing: Replacing, beatOn: string | null): Promise<Settled> => {
+    async (
+      outcome: PairedOutcome,
+      mine: AbortController,
+      replacing: Replacing,
+      beatOn: string | null,
+    ): Promise<Settled> => {
       const dropped = (): Settled => {
-        if (outcome.kind === "paired") outcome.line.close()
-        return { kind: "gone" }
-      }
-      if (flight.current !== mine) return dropped()
+        if (outcome.kind === "paired") outcome.line.close();
+        return { kind: "gone" };
+      };
+      if (flight.current !== mine) return dropped();
       if (outcome.kind !== "paired") {
-        flight.current = null
-        return { kind: "ended", ended: outcome }
+        flight.current = null;
+        return { kind: "ended", ended: outcome };
       }
-      const kept = keptPairing(keep)
+      const kept = keptPairing(keep);
       if (kept.kind === "kept" && replacing.kind === "first") {
-        dropped()
-        flight.current = null
-        setPairing(kept.pairing)
-        return { kind: "kept", left: "confirmed" }
+        dropped();
+        flight.current = null;
+        setPairing(kept.pairing);
+        return { kind: "kept", left: "confirmed" };
       }
-      const cleared = await clearNative()
-      if (flight.current !== mine || mine.signal.aborted) return dropped()
-      const written = cleared.kind === "refused" ? cleared : keepPairing(keep, outcome.pairing)
+      const cleared = await clearNative();
+      if (flight.current !== mine || mine.signal.aborted) return dropped();
+      const written =
+        cleared.kind === "refused"
+          ? cleared
+          : keepPairing(keep, outcome.pairing);
       if (written.kind === "refused") {
-        dropped()
-        flight.current = null
-        return { kind: "ended", ended: { kind: "unkept", why: written.why } }
+        dropped();
+        flight.current = null;
+        return { kind: "ended", ended: { kind: "unkept", why: written.why } };
       }
-      const left = replacing.kind === "instead" ? await leftBefore(replacing.old, clock) : "confirmed"
-      if (flight.current !== mine || mine.signal.aborted) return dropped()
-      flight.current = null
-      handed.current = { pairing: outcome.pairing, line: outcome.line }
-      setBeat(beatOn)
-      setPairing(outcome.pairing)
-      return { kind: "kept", left }
+      const left =
+        replacing.kind === "instead"
+          ? await leftBefore(replacing.old, clock)
+          : "confirmed";
+      if (flight.current !== mine || mine.signal.aborted) return dropped();
+      flight.current = null;
+      handed.current = { pairing: outcome.pairing, line: outcome.line };
+      setBeat(beatOn);
+      setPairing(outcome.pairing);
+      return { kind: "kept", left };
     },
     [clock, keep, clearNative],
-  )
+  );
 
   const pairWith = useCallback(
-    (link: string, show: (progress: PairingProgress | null) => void, replacing: Replacing): void => {
-      const read = linkRead(link)
-      if (read.kind !== "link") return show({ kind: "ended", ended: read, route: "link" })
-      const mine = takeOff()
-      const { relay } = read.link
+    (
+      link: string,
+      show: (progress: PairingProgress | null) => void,
+      replacing: Replacing,
+    ): void => {
+      const read = linkRead(link);
+      if (read.kind !== "link")
+        return show({ kind: "ended", ended: read, route: "link" });
+      const mine = takeOff();
+      const { relay } = read.link;
       const shownIfMine = (progress: Progress): void => {
-        if (flight.current === mine) show(progress)
-      }
-      shownIfMine({ kind: "working", step: "dialling", relay })
-      void pairFrom(link, name, reach, ours, (step) => shownIfMine({ kind: "working", step, relay }), mine.signal)
+        if (flight.current === mine) show(progress);
+      };
+      shownIfMine({ kind: "working", step: "dialling", relay });
+      void pairFrom(
+        link,
+        name,
+        reach,
+        ours,
+        (step) => shownIfMine({ kind: "working", step, relay }),
+        mine.signal,
+      )
         .then((outcome) => landed(outcome, mine, replacing, null))
         .then((settled) => {
-          if (settled.kind === "ended") return show({ kind: "ended", ended: settled.ended, route: "link" })
-          if (settled.kind === "kept") show(settled.left === "confirmed" ? null : { kind: "unconfirmed" })
-        })
+          if (settled.kind === "ended")
+            return show({ kind: "ended", ended: settled.ended, route: "link" });
+          if (settled.kind === "kept")
+            show(settled.left === "confirmed" ? null : { kind: "unconfirmed" });
+        });
     },
     [name, ours, reach, landed],
-  )
+  );
 
   const endedOn =
     (route: Route) =>
     (settled: Settled): void => {
-      if (settled.kind !== "ended") return
-      setCard(FIND)
-      setProgress({ kind: "ended", ended: settled.ended, route })
-    }
+      if (settled.kind !== "ended") return;
+      setCard(FIND);
+      setProgress({ kind: "ended", ended: settled.ended, route });
+    };
 
-  const matching = useRef<(() => void) | null>(null)
+  const matching = useRef<(() => void) | null>(null);
 
   const pick = (computer: NearbyComputer): void => {
-    const mine = takeOff()
-    setProgress(null)
-    setCard({ kind: "number", computer, number: null, matched: false })
+    const mine = takeOff();
+    setProgress(null);
+    setCard({ kind: "number", computer, number: null, matched: false });
     const matched = new Promise<void>((resolve) => {
-      matching.current = resolve
-      mine.signal.addEventListener("abort", () => resolve(), { once: true })
-    })
+      matching.current = resolve;
+      mine.signal.addEventListener("abort", () => resolve(), { once: true });
+    });
     const shown = (number: string): void => {
-      if (flight.current === mine) setCard({ kind: "number", computer, number, matched: false })
-    }
+      if (flight.current === mine)
+        setCard({ kind: "number", computer, number, matched: false });
+    };
     void pairByNumber(computer, name, reach, ours, () => {}, shown, mine.signal)
       .then(async (outcome) => {
-        if (outcome.kind === "paired") await matched
-        return landed(outcome, mine, FIRST, computer.name)
+        if (outcome.kind === "paired") await matched;
+        return landed(outcome, mine, FIRST, computer.name);
       })
-      .then(endedOn("list"))
-  }
+      .then(endedOn("list"));
+  };
 
   const matched = (): void => {
-    setCard((now) => (now.kind === "number" && now.number !== null ? { ...now, matched: true } : now))
-    matching.current?.()
-  }
+    setCard((now) =>
+      now.kind === "number" && now.number !== null
+        ? { ...now, matched: true }
+        : now,
+    );
+    matching.current?.();
+  };
 
   const back = (): void => {
-    flight.current?.abort()
-    flight.current = null
-    setProgress(null)
-    setCard(FIND)
-  }
+    flight.current?.abort();
+    flight.current = null;
+    setProgress(null);
+    setCard(FIND);
+  };
 
   const seen = (text: string): void => {
-    const read = linkRead(text)
-    const now = shownNow.current
-    if (read.kind !== "link" || now.card.kind !== "scan" || now.card.got !== null) return
-    const known = now.looked.kind === "found" ? now.looked.computers.find((computer) => computer.seal === read.link.seal) : undefined
-    const got = known === undefined ? hostOf(read.link.relay) : known.name
-    const mine = takeOff()
-    setProgress(null)
-    setCard({ kind: "scan", got })
+    const read = linkRead(text);
+    const now = shownNow.current;
+    if (
+      read.kind !== "link" ||
+      now.card.kind !== "scan" ||
+      now.card.got !== null
+    )
+      return;
+    const known =
+      now.looked.kind === "found"
+        ? now.looked.computers.find(
+            (computer) => computer.seal === read.link.seal,
+          )
+        : undefined;
+    const got = known === undefined ? hostOf(read.link.relay) : known.name;
+    const mine = takeOff();
+    setProgress(null);
+    setCard({ kind: "scan", got });
     void pairFrom(text, name, reach, ours, () => {}, mine.signal)
       .then((outcome) => landed(outcome, mine, FIRST, got))
-      .then(endedOn("scan"))
-  }
+      .then(endedOn("scan"));
+  };
 
-  const triedInTurn = async (computer: NearbyComputer, rest: readonly NearbyComputer[], code: string, mine: AbortController, before: Tried | null): Promise<Tried> => {
-    const outcome = await pairByCode(computer, code, name, reach, ours, () => {}, mine.signal)
-    if (outcome.kind === "paired" || mine.signal.aborted) return { outcome, computer }
-    const telling = before !== null && notTheCode(before.outcome) ? before : { outcome, computer }
-    const [next, ...after] = rest
-    return next === undefined ? telling : triedInTurn(next, after, code, mine, telling)
-  }
+  const triedInTurn = async (
+    computer: NearbyComputer,
+    rest: readonly NearbyComputer[],
+    code: string,
+    mine: AbortController,
+    before: Tried | null,
+  ): Promise<Tried> => {
+    const outcome = await pairByCode(
+      computer,
+      code,
+      name,
+      reach,
+      ours,
+      () => {},
+      mine.signal,
+    );
+    if (outcome.kind === "paired" || mine.signal.aborted)
+      return { outcome, computer };
+    const telling =
+      before !== null && notTheCode(before.outcome)
+        ? before
+        : { outcome, computer };
+    const [next, ...after] = rest;
+    return next === undefined
+      ? telling
+      : triedInTurn(next, after, code, mine, telling);
+  };
 
   const typed = (said: string): void => {
-    const code = codeLetters(said).slice(0, PAIRING_CODE_LETTERS)
-    const told = (now: CodeTold): void => setCard({ kind: "code", typed: code, told: now })
-    if (code.length < PAIRING_CODE_LETTERS) return told({ kind: "none" })
-    const [first, ...rest] = liveCodes(shownNow.current.looked)
-    if (first === undefined) return told({ kind: "nobody" })
-    const mine = takeOff()
-    setProgress(null)
-    told({ kind: "trying" })
-    void triedInTurn(first, rest, code, mine, null).then(async ({ outcome, computer }) => {
-      const settled = await landed(outcome, mine, FIRST, computer.name)
-      if (settled.kind !== "ended") return
-      if (notTheCode(settled.ended)) return told({ kind: "wrong" })
-      told({ kind: "ended", words: words.pairing({ kind: "ended", ended: settled.ended, route: "code" }).words })
-    })
-  }
+    const code = codeLetters(said).slice(0, PAIRING_CODE_LETTERS);
+    const told = (now: CodeTold): void =>
+      setCard({ kind: "code", typed: code, told: now });
+    if (code.length < PAIRING_CODE_LETTERS) return told({ kind: "none" });
+    const [first, ...rest] = liveCodes(shownNow.current.looked);
+    if (first === undefined) return told({ kind: "nobody" });
+    const mine = takeOff();
+    setProgress(null);
+    told({ kind: "trying" });
+    void triedInTurn(first, rest, code, mine, null).then(
+      async ({ outcome, computer }) => {
+        const settled = await landed(outcome, mine, FIRST, computer.name);
+        if (settled.kind !== "ended") return;
+        if (notTheCode(settled.ended)) return told({ kind: "wrong" });
+        told({
+          kind: "ended",
+          words: words.pairing({
+            kind: "ended",
+            ended: settled.ended,
+            route: "code",
+          }).words,
+        });
+      },
+    );
+  };
 
   const acts: CardActs = {
     pick,
     matched,
     scan: () => {
-      back()
-      setCard({ kind: "scan", got: null })
+      back();
+      setCard({ kind: "scan", got: null });
     },
     type: () => {
-      back()
-      setCard({ kind: "code", typed: "", told: { kind: "none" } })
+      back();
+      setCard({ kind: "code", typed: "", told: { kind: "none" } });
     },
     back,
     seen,
     typed,
-  }
+  };
 
   useEffect(() => {
-    if (beat === null) return
-    const timer = clock.setTimeout(() => setBeat(null), PAIRED_BEAT_MS)
-    return () => clock.clearTimeout(timer)
-  }, [beat, clock])
+    if (beat === null) return;
+    const timer = clock.setTimeout(() => setBeat(null), PAIRED_BEAT_MS);
+    return () => clock.clearTimeout(timer);
+  }, [beat, clock]);
 
-  useEffect(() => () => flight.current?.abort(), [])
+  useEffect(() => () => flight.current?.abort(), []);
 
   const linkArrived = useCallback(
     (link: string): void => {
-      const read = linkRead(link)
-      if (read.kind === "link") return setArrived({ link, offer: { kind: "offered", link: read.link }, arrival: Symbol(link) })
-      if (!paired && flight.current === null) return setProgress({ kind: "ended", ended: read, route: "link" })
-      setArrived({ link, offer: { kind: "ended", ended: read, route: "link" }, arrival: Symbol(link) })
+      const read = linkRead(link);
+      if (read.kind === "link")
+        return setArrived({
+          link,
+          offer: { kind: "offered", link: read.link },
+          arrival: Symbol(link),
+        });
+      if (!paired && flight.current === null)
+        return setProgress({ kind: "ended", ended: read, route: "link" });
+      setArrived({
+        link,
+        offer: { kind: "ended", ended: read, route: "link" },
+        arrival: Symbol(link),
+      });
     },
     [paired],
-  )
+  );
 
   useEffect(() => {
-    if (pairing === null) return
-    const held = handed.current
-    handed.current = null
-    if (held !== null && held.pairing !== pairing) held.line.close()
-    const made = relayClient(pairing, reach, ours, words.tooBig, held !== null && held.pairing === pairing ? held.line : null)
-    setClient(made)
+    if (pairing === null) return;
+    const held = handed.current;
+    handed.current = null;
+    if (held !== null && held.pairing !== pairing) held.line.close();
+    const made = relayClient(
+      pairing,
+      reach,
+      ours,
+      words.tooBig,
+      held !== null && held.pairing === pairing ? held.line : null,
+    );
+    setClient(made);
     return () => {
-      made.stop()
-      setClient(null)
-    }
-  }, [pairing, reach, ours, words])
+      made.stop();
+      setClient(null);
+    };
+  }, [pairing, reach, ours, words]);
 
   useEffect(() => {
     const opened = (): void => {
       void links.take().then((link) => {
-        if (link !== null) linkArrived(link)
-      })
-      void readNative()
-    }
-    opened()
+        if (link !== null) linkArrived(link);
+      });
+      void readNative();
+    };
+    opened();
     return links.shown(() => {
-      opened()
-      client?.again()
-    })
-  }, [links, linkArrived, client, readNative])
+      opened();
+      client?.again();
+    });
+  }, [links, linkArrived, client, readNative]);
 
   const forget = useCallback((): void => {
-    flight.current?.abort()
-    flight.current = null
-    forgetPairing(keep)
-    setArrived(null)
-    setBeat(null)
-    setCard(FIND)
-    setPairing(null)
-    void clearNative()
-  }, [keep, clearNative])
+    flight.current?.abort();
+    flight.current = null;
+    forgetPairing(keep);
+    setArrived(null);
+    setBeat(null);
+    setCard(FIND);
+    setPairing(null);
+    void clearNative();
+  }, [keep, clearNative]);
 
   const leave = useCallback(async (): Promise<void> => {
-    const left = client === null ? "unconfirmed" : await unpairFrom(client, clock)
-    forget()
-    setProgress(left === "confirmed" ? null : { kind: "unconfirmed" })
-  }, [client, clock, forget])
+    const left =
+      client === null ? "unconfirmed" : await unpairFrom(client, clock);
+    forget();
+    setProgress(left === "confirmed" ? null : { kind: "unconfirmed" });
+  }, [client, clock, forget]);
 
   const pressed = (press: OfferPress): void => {
-    if (arrived === null || press === "keep" || press === "close") return setArrived(null)
-    const { link, arrival } = arrived
+    if (arrived === null || press === "keep" || press === "close")
+      return setArrived(null);
+    const { link, arrival } = arrived;
     if (pairing === null) {
-      setArrived(null)
-      return pairWith(link, setProgress, { kind: "first" })
+      setArrived(null);
+      return pairWith(link, setProgress, { kind: "first" });
     }
-    const shownIfShowing = (shown: PairingProgress | null): void => setArrived((now) => (now?.arrival === arrival ? sheetOf(link, shown, arrival) : now))
-    pairWith(link, shownIfShowing, { kind: "instead", old: client })
-  }
+    const shownIfShowing = (shown: PairingProgress | null): void =>
+      setArrived((now) =>
+        now?.arrival === arrival ? sheetOf(link, shown, arrival) : now,
+      );
+    pairWith(link, shownIfShowing, { kind: "instead", old: client });
+  };
 
-  const offerSheet = arrived === null ? null : <OfferSheet shown={words.offer(arrived.offer, heldOf(pairing, progress))} onPress={pressed} />
+  const offerSheet =
+    arrived === null ? null : (
+      <OfferSheet
+        shown={words.offer(arrived.offer, heldOf(pairing, progress))}
+        onPress={pressed}
+      />
+    );
 
   if (pairing === null || beat !== null)
     return (
       <>
-        <PairingScreen words={words} card={card} looked={looked} progress={progress === null ? null : words.pairing(progress)} paired={pairing === null ? null : beat} camera={camera} every={every} acts={acts} />
+        <PairingScreen
+          words={words}
+          card={card}
+          looked={looked}
+          progress={progress === null ? null : words.pairing(progress)}
+          paired={pairing === null ? null : beat}
+          camera={camera}
+          every={every}
+          acts={acts}
+        />
         {offerSheet}
       </>
-    )
-  if (client === null) return null
+    );
+  if (client === null) return null;
   return (
     <>
-      <Paired key={pairing.device + pairing.route} words={words} here={ours.version} client={client} pairing={pairing} crypto={reach.crypto} clock={clock} every={every} garden={garden} native={nativePhone} arrivals={arrivals} onShown={links.shown} piece={surface.piece} onAsk={askNative} onForget={forget} onLeave={leave} />
+      <Paired
+        key={pairing.device + pairing.route}
+        words={words}
+        here={ours.version}
+        client={client}
+        pairing={pairing}
+        crypto={reach.crypto}
+        clock={clock}
+        every={every}
+        garden={garden}
+        native={nativePhone}
+        arrivals={arrivals}
+        onShown={links.shown}
+        piece={surface.piece}
+        onAsk={askNative}
+        onForget={forget}
+        onLeave={leave}
+      />
       {offerSheet}
     </>
-  )
+  );
 }

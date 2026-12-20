@@ -1,38 +1,40 @@
-import type { ProgramEvent } from "./index"
+import type { ProgramEvent } from "./index";
 
 export type EventQueue = {
-  push(...events: readonly ProgramEvent[]): void
-  end(): void
-  events(): AsyncGenerator<ProgramEvent>
-}
+  push(...events: readonly ProgramEvent[]): void;
+  end(): void;
+  events(): AsyncGenerator<ProgramEvent>;
+};
 
 export const eventQueue = (first: readonly ProgramEvent[]): EventQueue => {
-  const queued: ProgramEvent[] = [...first]
-  const wakes: (() => void)[] = []
-  let ended = false
+  const queued: ProgramEvent[] = [...first];
+  const wakes: (() => void)[] = [];
+  let ended = false;
 
   const wake = (): void => {
-    for (const woken of wakes.splice(0)) woken()
-  }
+    for (const woken of wakes.splice(0)) woken();
+  };
 
   return {
     push: (...events) => {
-      queued.push(...events)
-      wake()
+      queued.push(...events);
+      wake();
     },
     end: () => {
-      ended = true
-      wake()
+      ended = true;
+      wake();
     },
     events: async function* () {
       while (!ended || queued.length > 0) {
-        const event = queued.shift()
+        const event = queued.shift();
         if (event === undefined) {
-          await new Promise<void>((resolve) => { wakes.push(resolve) })
+          await new Promise<void>((resolve) => {
+            wakes.push(resolve);
+          });
         } else {
-          yield event
+          yield event;
         }
       }
     },
-  }
-}
+  };
+};

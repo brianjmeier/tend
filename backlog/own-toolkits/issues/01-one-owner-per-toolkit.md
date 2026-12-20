@@ -16,6 +16,7 @@ ones stay up to date for everyone, personal flows do not leak into generic
 code, and each has one source of truth.
 
 **Rulings (16 Dec)**:
+
 - Generic ships, personal configures. Anything generic moves into Tend's
   `roles/` and `toolkits/` and loads by name. A person's folder keeps only
   what is theirs and changes shipped code through settings and skills,
@@ -40,6 +41,7 @@ code, and each has one source of truth.
   not collide with it.
 
 **What**:
+
 - Each generic toolkit and role from a person's folder lands in
   `toolkits/` or `roles/`. Its personal hunks become settings or skills in
   that folder. Its copy in the folder and in `tests/own` is deleted in the

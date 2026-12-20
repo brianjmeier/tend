@@ -1,34 +1,55 @@
-import "../../../../test-support/dom"
+import "../../../../test-support/dom";
 
-import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
+import { afterEach, expect, test } from "bun:test";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 
-import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
-import { CallId, SettingId, TendyId, type Call, type Json, type ListedSetting, type ProposedRow } from "../../../../../../packages/protocol/src/index"
-import { fallbacksFixture, fixture, settingsFixture } from "../../../../../../packages/view/src/fake"
-import type { Data } from "../../../../../../packages/view/src/index"
-import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
-import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live"
-import { boardOf } from "../../../../test-support/settings-page"
-import { frame, openMenu } from "../../../../test-support/dom"
-import { secretWords } from "../../../../../../packages/view/src/machines"
-import { SECRET_LEFT_OUT, typedSecretWords } from "./held"
+import {
+  answered,
+  fakeClient,
+} from "../../../../../../packages/client/src/fake";
+import {
+  CallId,
+  SettingId,
+  TendyId,
+  type Call,
+  type Json,
+  type ListedSetting,
+  type ProposedRow,
+} from "../../../../../../packages/protocol/src/index";
+import {
+  fallbacksFixture,
+  fixture,
+  settingsFixture,
+} from "../../../../../../packages/view/src/fake";
+import type { Data } from "../../../../../../packages/view/src/index";
+import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
+import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live";
+import { boardOf } from "../../../../test-support/settings-page";
+import { frame, openMenu } from "../../../../test-support/dom";
+import { secretWords } from "../../../../../../packages/view/src/machines";
+import { SECRET_LEFT_OUT, typedSecretWords } from "./held";
 
-afterEach(cleanup)
+afterEach(cleanup);
 
-const MOSS = TendyId.spelled("t-moss")
+const MOSS = TendyId.spelled("t-moss");
 
-const JUNIPER = TendyId.spelled("t-juniper")
+const JUNIPER = TendyId.spelled("t-juniper");
 
-const SOUND = SettingId.spelled("agents.sound")
+const SOUND = SettingId.spelled("agents.sound");
 
-const SAFETY = SettingId.spelled("gate.safety")
+const SAFETY = SettingId.spelled("gate.safety");
 
-const SHELF = SettingId.spelled("garden.shelf")
+const SHELF = SettingId.spelled("garden.shelf");
 
-const QUESTION = "Change 2 settings in Moss"
+const QUESTION = "Change 2 settings in Moss";
 
-const MODELS_LINE = "Builder's models: Lamp large → Lamp small"
+const MODELS_LINE = "Builder's models: Lamp large → Lamp small";
 
 const proposalsOf = (from: TendyId, rows: readonly ProposedRow[]): Call => ({
   id: CallId.spelled("ask-proposals"),
@@ -38,37 +59,128 @@ const proposalsOf = (from: TendyId, rows: readonly ProposedRow[]): Call => ({
   version: 1,
   changes: [],
   context: "",
-  wants: { kind: "answer", questions: [
-    {
-      question: `${QUESTION}\nSound: Off → On\n${MODELS_LINE}`,
-      options: [
-        { label: "Change 2 settings", consequence: "Each is written as its row stands.", lean: false, whole: null },
-        { label: "Drop", consequence: "Nothing is written.", lean: false, whole: null },
-      ],
-      several: false,
-      ownWords: "each option",
-      settings: { garden: from, rows },
-    },
-  ], wait: { kind: "nothing" }, holdsUp: null, overdue: false, argument: { kind: "none" }, answerBy: "2026-11-12T10:50:00Z" },
+  wants: {
+    kind: "answer",
+    questions: [
+      {
+        question: `${QUESTION}\nSound: Off → On\n${MODELS_LINE}`,
+        options: [
+          {
+            label: "Change 2 settings",
+            consequence: "Each is written as its row stands.",
+            lean: false,
+            whole: null,
+          },
+          {
+            label: "Drop",
+            consequence: "Nothing is written.",
+            lean: false,
+            whole: null,
+          },
+        ],
+        several: false,
+        ownWords: "each option",
+        settings: { garden: from, rows },
+      },
+    ],
+    wait: { kind: "nothing" },
+    holdsUp: null,
+    overdue: false,
+    argument: { kind: "none" },
+    answerBy: "2026-11-12T10:50:00Z",
+  },
   raisedAt: "2026-11-11T10:50:00Z",
-})
+});
 
-const proposals = proposalsOf(MOSS, [{ kind: "setting", id: SOUND, value: true, now: "Off" }])
+const proposals = proposalsOf(MOSS, [
+  { kind: "setting", id: SOUND, value: true, now: "Off" },
+]);
 
 const withAsk = (ask: Call): Data => {
-  const data = fixture()
-  return { ...data, asks: [ask, ...data.asks.filter((one) => one.from !== ask.from)] }
-}
+  const data = fixture();
+  return {
+    ...data,
+    asks: [ask, ...data.asks.filter((one) => one.from !== ask.from)],
+  };
+};
 
-const SHELF_LISTED: ListedSetting = { setting: { id: SHELF, path: [], label: "Shelf toolkit", control: { kind: "toolkit" }, value: "shelf" }, heading: "Agents", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: null, aboveValue: "shelf", default: "shelf", items: null }
+const SHELF_LISTED: ListedSetting = {
+  setting: {
+    id: SHELF,
+    path: [],
+    label: "Shelf toolkit",
+    control: { kind: "toolkit" },
+    value: "shelf",
+  },
+  heading: "Agents",
+  chosen: false,
+  from: { kind: "default" },
+  above: { kind: "default" },
+  critical: null,
+  aboveValue: "shelf",
+  default: "shelf",
+  items: null,
+};
 
-const LADDERS: ListedSetting = { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Fallbacks", control: { kind: "fallbacks", list: { kind: "list", titledBy: "name", shows: [], starts: {}, fields: [] } }, value: [] }, heading: "Tend", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: "it changes what every Tendy runs on", aboveValue: [], default: [], items: [] }
+const LADDERS: ListedSetting = {
+  setting: {
+    id: SettingId.spelled("models.ladders"),
+    path: [],
+    label: "Fallbacks",
+    control: {
+      kind: "fallbacks",
+      list: {
+        kind: "list",
+        titledBy: "name",
+        shows: [],
+        starts: {},
+        fields: [],
+      },
+    },
+    value: [],
+  },
+  heading: "Tend",
+  chosen: false,
+  from: { kind: "default" },
+  above: { kind: "default" },
+  critical: "it changes what every Tendy runs on",
+  aboveValue: [],
+  default: [],
+  items: [],
+};
 
-const OFFER = { id: "fern-large", name: "Fern Large", efforts: [], defaultEffort: null, preferred: false, route: null, price: null, context: null, output: null, reasoning: null, images: null }
+const OFFER = {
+  id: "fern-large",
+  name: "Fern Large",
+  efforts: [],
+  defaultEffort: null,
+  preferred: false,
+  route: null,
+  price: null,
+  context: null,
+  output: null,
+  reasoning: null,
+  images: null,
+};
 
-const ENTRIES = [{ name: "pi", kind: "pi", shown: "Pi", on: true, models: { listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" }, failed: null }, accounts: [] }]
+const ENTRIES = [
+  {
+    name: "pi",
+    kind: "pi",
+    shown: "Pi",
+    on: true,
+    models: {
+      listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" },
+      failed: null,
+    },
+    accounts: [],
+  },
+];
 
-const daemon = (home: readonly ListedSetting[], garden: readonly ListedSetting[]) =>
+const daemon = (
+  home: readonly ListedSetting[],
+  garden: readonly ListedSetting[],
+) =>
   fakeClient({
     live: [],
     reachable: true,
@@ -79,242 +191,624 @@ const daemon = (home: readonly ListedSetting[], garden: readonly ListedSetting[]
       "settings.change": () => answered({ kind: "done", done: {} }),
       "tendies.picks": () => answered({ entries: ENTRIES, ladders: [] }),
     },
-  })
+  });
 
-const mossDaemon = () => daemon(settingsFixture("home"), settingsFixture(MOSS))
+const mossDaemon = () => daemon(settingsFixture("home"), settingsFixture(MOSS));
 
-type Client = ReturnType<typeof daemon>
+type Client = ReturnType<typeof daemon>;
 
-const onBoard = (client: Client, ask: Call) => drawnOnBoard('root = Stack("stack", [Asks("own")])', withAsk(ask), ask.from, client.call, boardOf(client.call, ask.from, RESTING_APPEARANCE, null))
+const onBoard = (client: Client, ask: Call) =>
+  drawnOnBoard(
+    'root = Stack("stack", [Asks("own")])',
+    withAsk(ask),
+    ask.from,
+    client.call,
+    boardOf(client.call, ask.from, RESTING_APPEARANCE, null),
+  );
 
-type View = ReturnType<typeof onBoard>["view"]
+type View = ReturnType<typeof onBoard>["view"];
 
 const heldRow = async (view: View, id: SettingId): Promise<HTMLElement> =>
   waitFor(() => {
-    const found = view.container.querySelector<HTMLElement>(`[data-held-row="${id}"]`)
-    if (found === null || found.querySelector("[data-setting]") === null) throw new Error("the held row is not drawn yet")
-    return found
-  })
+    const found = view.container.querySelector<HTMLElement>(
+      `[data-held-row="${id}"]`,
+    );
+    if (found === null || found.querySelector("[data-setting]") === null)
+      throw new Error("the held row is not drawn yet");
+    return found;
+  });
 
-const soundRow = (view: View) => heldRow(view, SOUND)
+const soundRow = (view: View) => heldRow(view, SOUND);
 
-const flipSound = async (view: View) => act(async () => void fireEvent.click(within(await soundRow(view)).getByRole("switch", { name: "Sound" })))
+const flipSound = async (view: View) =>
+  act(
+    async () =>
+      void fireEvent.click(
+        within(await soundRow(view)).getByRole("switch", { name: "Sound" }),
+      ),
+  );
 
-const pressSave = async (view: View) => act(async () => void fireEvent.click(view.getByRole("button", { name: "Save" })))
+const pressSave = async (view: View) =>
+  act(
+    async () =>
+      void fireEvent.click(view.getByRole("button", { name: "Save" })),
+  );
 
-const answersOf = (seen: ReturnType<typeof onBoard>["seen"]) => seen.acts.filter((one) => one.kind === "answer")
+const answersOf = (seen: ReturnType<typeof onBoard>["seen"]) =>
+  seen.acts.filter((one) => one.kind === "answer");
 
 test("a proposals card draws its settings question as live rows holding the proposed values, with no mark of where they come from, and what each is now struck through under its label, not the question's lines", async () => {
-  const { view } = onBoard(mossDaemon(), proposals)
-  const row = await soundRow(view)
-  const card = view.container.querySelector<HTMLElement>("[data-question]")!
-  const was = row.querySelector("[data-row-label] s")
-  expect([within(row).getByRole("switch", { name: "Sound" }).getAttribute("aria-checked"), was?.textContent, row.hasAttribute("data-changed-by-you"), row.querySelector("[data-source-mark]")]).toEqual(["true", "Off", false, null])
-  expect([card.textContent?.includes("Sound: Off → On"), card.textContent?.includes(MODELS_LINE)]).toEqual([false, false])
-})
+  const { view } = onBoard(mossDaemon(), proposals);
+  const row = await soundRow(view);
+  const card = view.container.querySelector<HTMLElement>("[data-question]")!;
+  const was = row.querySelector("[data-row-label] s");
+  expect([
+    within(row)
+      .getByRole("switch", { name: "Sound" })
+      .getAttribute("aria-checked"),
+    was?.textContent,
+    row.hasAttribute("data-changed-by-you"),
+    row.querySelector("[data-source-mark]"),
+  ]).toEqual(["true", "Off", false, null]);
+  expect([
+    card.textContent?.includes("Sound: Off → On"),
+    card.textContent?.includes(MODELS_LINE),
+  ]).toEqual([false, false]);
+});
 
 test("a settings proposal is answered by Save and Drop under its rows, never a lettered pick: Save sends Change as the rows stand, and Drop sends Drop", async () => {
-  const saving = onBoard(mossDaemon(), proposals)
-  await soundRow(saving.view)
-  const picks = saving.view.queryAllByRole("radio")
-  await pressSave(saving.view)
-  cleanup()
-  const dropping = onBoard(mossDaemon(), proposals)
-  await soundRow(dropping.view)
-  await act(async () => void fireEvent.click(dropping.view.getByRole("button", { name: "Drop" })))
+  const saving = onBoard(mossDaemon(), proposals);
+  await soundRow(saving.view);
+  const picks = saving.view.queryAllByRole("radio");
+  await pressSave(saving.view);
+  cleanup();
+  const dropping = onBoard(mossDaemon(), proposals);
+  await soundRow(dropping.view);
+  await act(
+    async () =>
+      void fireEvent.click(dropping.view.getByRole("button", { name: "Drop" })),
+  );
   expect([picks, answersOf(saving.seen), answersOf(dropping.seen)]).toEqual([
     [],
-    [{ kind: "answer", ask: proposals.id, version: 1, replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }] }],
-    [{ kind: "answer", ask: proposals.id, version: 1, replies: [{ kind: "picked", labels: ["Drop"], words: "" }] }],
-  ])
-})
+    [
+      {
+        kind: "answer",
+        ask: proposals.id,
+        version: 1,
+        replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }],
+      },
+    ],
+    [
+      {
+        kind: "answer",
+        ask: proposals.id,
+        version: 1,
+        replies: [{ kind: "picked", labels: ["Drop"], words: "" }],
+      },
+    ],
+  ]);
+});
 
 test("a settings proposal has one Add words press, no field under each answer, and the words written go with the answer pressed", async () => {
-  const { view, seen } = onBoard(mossDaemon(), proposals)
-  await soundRow(view)
-  const before = view.queryAllByRole("textbox").length
-  await act(async () => void fireEvent.click(view.getByRole("button", { name: "Add words" })))
-  fireEvent.change(view.getByRole("textbox", { name: "Your words" }), { target: { value: "keep it quiet at night" } })
-  await act(async () => void fireEvent.click(view.getByRole("button", { name: "Drop" })))
-  expect([before, answersOf(seen)]).toEqual([0, [{ kind: "answer", ask: proposals.id, version: 1, replies: [{ kind: "picked", labels: ["Drop"], words: "keep it quiet at night" }] }]])
-})
+  const { view, seen } = onBoard(mossDaemon(), proposals);
+  await soundRow(view);
+  const before = view.queryAllByRole("textbox").length;
+  await act(
+    async () =>
+      void fireEvent.click(view.getByRole("button", { name: "Add words" })),
+  );
+  fireEvent.change(view.getByRole("textbox", { name: "Your words" }), {
+    target: { value: "keep it quiet at night" },
+  });
+  await act(
+    async () =>
+      void fireEvent.click(view.getByRole("button", { name: "Drop" })),
+  );
+  expect([before, answersOf(seen)]).toEqual([
+    0,
+    [
+      {
+        kind: "answer",
+        ask: proposals.id,
+        version: 1,
+        replies: [
+          { kind: "picked", labels: ["Drop"], words: "keep it quiet at night" },
+        ],
+      },
+    ],
+  ]);
+});
 
 test("a settings proposal keeps Clear behind its ⋯, and Clear there clears it without an answer", async () => {
-  const { view, seen } = onBoard(mossDaemon(), proposals)
-  await soundRow(view)
-  const beside = view.queryByRole("button", { name: /^Clear/ })
+  const { view, seen } = onBoard(mossDaemon(), proposals);
+  await soundRow(view);
+  const beside = view.queryByRole("button", { name: /^Clear/ });
   await act(async () => {
-    openMenu(view.getByRole("button", { name: "More for this proposal" }))
-    await frame()
-  })
-  await act(async () => void fireEvent.click(within(document.body).getByRole("menuitem", { name: "Clear without answering" })))
-  expect([beside, seen.acts.filter((one) => one.kind === "dismiss")]).toEqual([null, [{ kind: "dismiss", ask: proposals.id }]])
-})
+    openMenu(view.getByRole("button", { name: "More for this proposal" }));
+    await frame();
+  });
+  await act(
+    async () =>
+      void fireEvent.click(
+        within(document.body).getByRole("menuitem", {
+          name: "Clear without answering",
+        }),
+      ),
+  );
+  expect([beside, seen.acts.filter((one) => one.kind === "dismiss")]).toEqual([
+    null,
+    [{ kind: "dismiss", ask: proposals.id }],
+  ]);
+});
 
 test("a settings proposal's title bar states the change and who proposed it when, with no waiting mark", async () => {
-  const { view } = onBoard(mossDaemon(), proposals)
-  await soundRow(view)
-  const bar = view.container.querySelector<HTMLElement>("[data-card-title]")!
-  expect([within(bar).getByRole("heading").textContent, bar.querySelector("[data-byline]")?.textContent, view.container.querySelector("[data-waits-mark]")]).toEqual([QUESTION, expect.stringMatching(/^proposed .+ ago$/), null])
-})
+  const { view } = onBoard(mossDaemon(), proposals);
+  await soundRow(view);
+  const bar = view.container.querySelector<HTMLElement>("[data-card-title]")!;
+  expect([
+    within(bar).getByRole("heading").textContent,
+    bar.querySelector("[data-byline]")?.textContent,
+    view.container.querySelector("[data-waits-mark]"),
+  ]).toEqual([QUESTION, expect.stringMatching(/^proposed .+ ago$/), null]);
+});
 
-const LADDERS_ID = SettingId.spelled("models.ladders")
+const LADDERS_ID = SettingId.spelled("models.ladders");
 
-const builderOn = (model: string, x: number): Json => ({ kind: "models", name: "Builder", applies: { kind: "roles", roles: ["builder"] }, start: "model-1", cards: [{ id: "model-1", target: { kind: "model", model }, effort: null, at: { x, y: 0 } }], lines: [] })
+const builderOn = (model: string, x: number): Json => ({
+  kind: "models",
+  name: "Builder",
+  applies: { kind: "roles", roles: ["builder"] },
+  start: "model-1",
+  cards: [
+    {
+      id: "model-1",
+      target: { kind: "model", model },
+      effort: null,
+      at: { x, y: 0 },
+    },
+  ],
+  lines: [],
+});
 
-const mapsProposed = proposalsOf(MOSS, [{ kind: "setting", id: SOUND, value: true, now: "Off" }, { kind: "setting", id: LADDERS_ID, value: [builderOn("lamp-small", 0)], now: "none" }])
+const mapsProposed = proposalsOf(MOSS, [
+  { kind: "setting", id: SOUND, value: true, now: "Off" },
+  {
+    kind: "setting",
+    id: LADDERS_ID,
+    value: [builderOn("lamp-small", 0)],
+    now: "none",
+  },
+]);
 
-const mapsDaemon = () => daemon([...settingsFixture("home"), fallbacksFixture([])], [...settingsFixture(MOSS), fallbacksFixture([])])
+const mapsDaemon = () =>
+  daemon(
+    [...settingsFixture("home"), fallbacksFixture([])],
+    [...settingsFixture(MOSS), fallbacksFixture([])],
+  );
 
 const mapOn = (view: View): Promise<HTMLElement> =>
   waitFor(() => {
-    const found = view.container.querySelector<HTMLElement>(`[data-held-row="${LADDERS_ID}"] [data-fallback-map="Builder"][data-kind="fallbacks"]`)
-    if (found === null) throw new Error("the proposed pool is not drawn yet")
-    return found
-  })
+    const found = view.container.querySelector<HTMLElement>(
+      `[data-held-row="${LADDERS_ID}"] [data-fallback-map="Builder"][data-kind="fallbacks"]`,
+    );
+    if (found === null) throw new Error("the proposed pool is not drawn yet");
+    return found;
+  });
 
 test("a change to Fallbacks or a role's models stands on the card holding the proposed pool, titled Fallbacks, with no Now line", async () => {
-  const { view } = onBoard(mapsDaemon(), mapsProposed)
-  const map = await mapOn(view)
-  const row = view.container.querySelector<HTMLElement>(`[data-held-row="${LADDERS_ID}"]`)!
-  expect([within(map).queryByText("lamp-small") !== null, within(row).queryByText("Fallbacks") !== null, within(row).queryByText(/^Now /)]).toEqual([true, true, null])
-})
+  const { view } = onBoard(mapsDaemon(), mapsProposed);
+  const map = await mapOn(view);
+  const row = view.container.querySelector<HTMLElement>(
+    `[data-held-row="${LADDERS_ID}"]`,
+  )!;
+  expect([
+    within(map).queryByText("lamp-small") !== null,
+    within(row).queryByText("Fallbacks") !== null,
+    within(row).queryByText(/^Now /),
+  ]).toEqual([true, true, null]);
+});
 
 test("a held row says what it is now in the question's own words, so a value this window cannot name is said all the same", async () => {
-  const client = daemon(settingsFixture("home"), [...settingsFixture(MOSS), SHELF_LISTED])
-  const { view } = onBoard(client, proposalsOf(MOSS, [{ kind: "setting", id: SHELF, value: "lantern", now: "Shelf" }]))
-  expect((await heldRow(view, SHELF)).querySelector("[data-row-label] s")?.textContent).toBe("Shelf")
-})
+  const client = daemon(settingsFixture("home"), [
+    ...settingsFixture(MOSS),
+    SHELF_LISTED,
+  ]);
+  const { view } = onBoard(
+    client,
+    proposalsOf(MOSS, [
+      { kind: "setting", id: SHELF, value: "lantern", now: "Shelf" },
+    ]),
+  );
+  expect(
+    (await heldRow(view, SHELF)).querySelector("[data-row-label] s")
+      ?.textContent,
+  ).toBe("Shelf");
+});
 
 test("a press on a held row changes only what the answer will carry: nothing is written, and picking Change sends the person's change with it", async () => {
-  const client = mossDaemon()
-  const { view, seen } = onBoard(client, proposals)
-  await flipSound(view)
-  await pressSave(view)
-  const asked = client.calls.filter((call) => call.name === "settings.change")
-  expect([asked, view.queryByRole("alertdialog")]).toEqual([[], null])
-  expect(answersOf(seen)).toEqual([{ kind: "answer", ask: proposals.id, version: 1, replies: [{ kind: "edited", labels: ["Change 2 settings"], words: "", edits: [{ id: SOUND, value: null }] }] }])
-})
+  const client = mossDaemon();
+  const { view, seen } = onBoard(client, proposals);
+  await flipSound(view);
+  await pressSave(view);
+  const asked = client.calls.filter((call) => call.name === "settings.change");
+  expect([asked, view.queryByRole("alertdialog")]).toEqual([[], null]);
+  expect(answersOf(seen)).toEqual([
+    {
+      kind: "answer",
+      ask: proposals.id,
+      version: 1,
+      replies: [
+        {
+          kind: "edited",
+          labels: ["Change 2 settings"],
+          words: "",
+          edits: [{ id: SOUND, value: null }],
+        },
+      ],
+    },
+  ]);
+});
 
 test("a held row set back to what it is now shows it once: nothing struck through and no changed by you", async () => {
-  const { view } = onBoard(mossDaemon(), proposals)
-  await flipSound(view)
-  const row = await soundRow(view)
-  expect([within(row).getByRole("switch", { name: "Sound" }).getAttribute("aria-checked"), row.querySelector("[data-row-label] s"), row.hasAttribute("data-changed-by-you"), row.textContent?.includes("changed by you")]).toEqual(["false", null, false, false])
-})
+  const { view } = onBoard(mossDaemon(), proposals);
+  await flipSound(view);
+  const row = await soundRow(view);
+  expect([
+    within(row)
+      .getByRole("switch", { name: "Sound" })
+      .getAttribute("aria-checked"),
+    row.querySelector("[data-row-label] s"),
+    row.hasAttribute("data-changed-by-you"),
+    row.textContent?.includes("changed by you"),
+  ]).toEqual(["false", null, false, false]);
+});
 
 test("a row changed back to what was proposed is no change, and picking Change sends a plain pick", async () => {
-  const { view, seen } = onBoard(mossDaemon(), proposals)
-  await flipSound(view)
-  await flipSound(view)
-  const changed = (await soundRow(view)).hasAttribute("data-changed-by-you")
-  await pressSave(view)
-  expect([changed, answersOf(seen)]).toEqual([false, [{ kind: "answer", ask: proposals.id, version: 1, replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }] }]])
-})
+  const { view, seen } = onBoard(mossDaemon(), proposals);
+  await flipSound(view);
+  await flipSound(view);
+  const changed = (await soundRow(view)).hasAttribute("data-changed-by-you");
+  await pressSave(view);
+  expect([changed, answersOf(seen)]).toEqual([
+    false,
+    [
+      {
+        kind: "answer",
+        ask: proposals.id,
+        version: 1,
+        replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }],
+      },
+    ],
+  ]);
+});
 
 test("a row changed back to a proposal that matches the garden above is no change either, and picking Change sends a plain pick", async () => {
-  const ask = proposalsOf(MOSS, [{ kind: "setting", id: SOUND, value: false, now: "Off" }])
-  const { view, seen } = onBoard(mossDaemon(), ask)
-  await flipSound(view)
-  await flipSound(view)
-  const changed = (await soundRow(view)).hasAttribute("data-changed-by-you")
-  await pressSave(view)
-  expect([changed, answersOf(seen)]).toEqual([false, [{ kind: "answer", ask: ask.id, version: 1, replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }] }]])
-})
+  const ask = proposalsOf(MOSS, [
+    { kind: "setting", id: SOUND, value: false, now: "Off" },
+  ]);
+  const { view, seen } = onBoard(mossDaemon(), ask);
+  await flipSound(view);
+  await flipSound(view);
+  const changed = (await soundRow(view)).hasAttribute("data-changed-by-you");
+  await pressSave(view);
+  expect([changed, answersOf(seen)]).toEqual([
+    false,
+    [
+      {
+        kind: "answer",
+        ask: ask.id,
+        version: 1,
+        replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }],
+      },
+    ],
+  ]);
+});
 
 test("Safety proposed as reviewing where no reviewer is chosen offers the pick, but a pick on the card writes nothing and says where a reviewer is chosen", async () => {
-  const client = daemon([...settingsFixture("home"), LADDERS], [])
-  const { view } = onBoard(client, proposalsOf(JUNIPER, [{ kind: "setting", id: SAFETY, value: "reviewing", now: "Reviews each call" }]))
-  const row = await heldRow(view, SAFETY)
-  await act(async () => void fireEvent.click(await within(row).findByRole("button", { name: "Choose what the reviewer runs on" })))
-  const picker = await within(document.body).findByRole("dialog", { name: "What the reviewer runs on" })
-  await act(async () => void fireEvent.click(within(picker).getAllByRole("option", { name: /^Pi/ })[0]!))
-  await act(async () => void fireEvent.click(within(picker).getByRole("option", { name: "Fern Large" })))
-  await waitFor(() => expect(row.textContent?.includes("A reviewer is chosen on the settings page")).toBe(true))
-  expect([client.calls.filter((call) => call.name === "settings.change"), view.queryByRole("alertdialog")]).toEqual([[], null])
-})
+  const client = daemon([...settingsFixture("home"), LADDERS], []);
+  const { view } = onBoard(
+    client,
+    proposalsOf(JUNIPER, [
+      {
+        kind: "setting",
+        id: SAFETY,
+        value: "reviewing",
+        now: "Reviews each call",
+      },
+    ]),
+  );
+  const row = await heldRow(view, SAFETY);
+  await act(
+    async () =>
+      void fireEvent.click(
+        await within(row).findByRole("button", {
+          name: "Choose what the reviewer runs on",
+        }),
+      ),
+  );
+  const picker = await within(document.body).findByRole("dialog", {
+    name: "What the reviewer runs on",
+  });
+  await act(
+    async () =>
+      void fireEvent.click(
+        within(picker).getAllByRole("option", { name: /^Pi/ })[0]!,
+      ),
+  );
+  await act(
+    async () =>
+      void fireEvent.click(
+        within(picker).getByRole("option", { name: "Fern Large" }),
+      ),
+  );
+  await waitFor(() =>
+    expect(
+      row.textContent?.includes("A reviewer is chosen on the settings page"),
+    ).toBe(true),
+  );
+  expect([
+    client.calls.filter((call) => call.name === "settings.change"),
+    view.queryByRole("alertdialog"),
+  ]).toEqual([[], null]);
+});
 
-const CHECKOUT = SettingId.spelled("databases.checkout")
+const CHECKOUT = SettingId.spelled("databases.checkout");
 
-const NO_RECIPE: Json = { envFile: "", env: {}, seed: [], seedNeeds: "db", seedRequires: "" }
+const NO_RECIPE: Json = {
+  envFile: "",
+  env: {},
+  seed: [],
+  seedNeeds: "db",
+  seedRequires: "",
+};
 
-const RECIPE_NOW: Json = { envFile: ".env.local", env: { DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:54322/postgres" }, seed: ["bun", "run", "db:seed", "--fixtures", "acceptance"], seedNeeds: "db", seedRequires: "" }
+const RECIPE_NOW: Json = {
+  envFile: ".env.local",
+  env: {
+    DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:54322/postgres",
+  },
+  seed: ["bun", "run", "db:seed", "--fixtures", "acceptance"],
+  seedNeeds: "db",
+  seedRequires: "",
+};
 
-const CHECKOUT_LISTED: ListedSetting = { setting: { id: CHECKOUT, path: [], label: "How a checkout is pointed at its database and seeded", control: { kind: "json" }, value: RECIPE_NOW }, heading: "Databases", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: "it names the command run to seed each database", aboveValue: NO_RECIPE, default: NO_RECIPE, items: null }
+const CHECKOUT_LISTED: ListedSetting = {
+  setting: {
+    id: CHECKOUT,
+    path: [],
+    label: "How a checkout is pointed at its database and seeded",
+    control: { kind: "json" },
+    value: RECIPE_NOW,
+  },
+  heading: "Databases",
+  chosen: false,
+  from: { kind: "default" },
+  above: { kind: "default" },
+  critical: "it names the command run to seed each database",
+  aboveValue: NO_RECIPE,
+  default: NO_RECIPE,
+  items: null,
+};
 
 test("a Tendy's change to a JSON setting stands on the card as code: what is proposed with one Copy, what it holds now whole behind a closed Was, no box to type into, and Save sends it as proposed", async () => {
-  const proposed = { envFile: ".env", env: {}, seed: ["make", "seed"], seedNeeds: "db", seedRequires: "" }
-  const ask = proposalsOf(MOSS, [{ kind: "setting", id: CHECKOUT, value: proposed, now: `\`${JSON.stringify(RECIPE_NOW)}\`` }])
-  const { view, seen } = onBoard(daemon(settingsFixture("home"), [...settingsFixture(MOSS), CHECKOUT_LISTED]), ask)
-  const row = await heldRow(view, CHECKOUT)
-  await waitFor(() => expect(row.querySelectorAll("[data-code-line] code").length).toEqual(2))
-  const was = row.querySelector<HTMLDetailsElement>("details")
-  const copies = [...row.querySelectorAll("button")].filter((one) => one.textContent?.includes("Copy") && one.closest("details") === null).length
-  const shown = [[...row.querySelectorAll("[data-code-line] code")].map((one) => one.textContent), was?.querySelector("summary")?.textContent, was?.open, was?.querySelector("[data-code-line] code")?.textContent, copies, row.textContent?.includes("`"), within(row).queryByRole("textbox")]
-  await pressSave(view)
-  expect([shown, answersOf(seen)]).toEqual([[[JSON.stringify(proposed), JSON.stringify(RECIPE_NOW)], "Was", false, JSON.stringify(RECIPE_NOW), 1, false, null], [{ kind: "answer", ask: ask.id, version: 1, replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }] }]])
-})
+  const proposed = {
+    envFile: ".env",
+    env: {},
+    seed: ["make", "seed"],
+    seedNeeds: "db",
+    seedRequires: "",
+  };
+  const ask = proposalsOf(MOSS, [
+    {
+      kind: "setting",
+      id: CHECKOUT,
+      value: proposed,
+      now: `\`${JSON.stringify(RECIPE_NOW)}\``,
+    },
+  ]);
+  const { view, seen } = onBoard(
+    daemon(settingsFixture("home"), [
+      ...settingsFixture(MOSS),
+      CHECKOUT_LISTED,
+    ]),
+    ask,
+  );
+  const row = await heldRow(view, CHECKOUT);
+  await waitFor(() =>
+    expect(row.querySelectorAll("[data-code-line] code").length).toEqual(2),
+  );
+  const was = row.querySelector<HTMLDetailsElement>("details");
+  const copies = [...row.querySelectorAll("button")].filter(
+    (one) =>
+      one.textContent?.includes("Copy") && one.closest("details") === null,
+  ).length;
+  const shown = [
+    [...row.querySelectorAll("[data-code-line] code")].map(
+      (one) => one.textContent,
+    ),
+    was?.querySelector("summary")?.textContent,
+    was?.open,
+    was?.querySelector("[data-code-line] code")?.textContent,
+    copies,
+    row.textContent?.includes("`"),
+    within(row).queryByRole("textbox"),
+  ];
+  await pressSave(view);
+  expect([shown, answersOf(seen)]).toEqual([
+    [
+      [JSON.stringify(proposed), JSON.stringify(RECIPE_NOW)],
+      "Was",
+      false,
+      JSON.stringify(RECIPE_NOW),
+      1,
+      false,
+      null,
+    ],
+    [
+      {
+        kind: "answer",
+        ask: ask.id,
+        version: 1,
+        replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }],
+      },
+    ],
+  ]);
+});
 
 test("a proposed JSON value holding a zero-width space and a right-to-left override reads on the card with each written as its \\u code, so the card shows what Change writes", async () => {
-  const proposed = { envFile: ".env", env: {}, seed: ["make", "se​ed‮txt.exe"], seedNeeds: "db", seedRequires: "" }
-  const ask = proposalsOf(MOSS, [{ kind: "setting", id: CHECKOUT, value: proposed, now: `\`${JSON.stringify(RECIPE_NOW)}\`` }])
-  const { view } = onBoard(daemon(settingsFixture("home"), [...settingsFixture(MOSS), CHECKOUT_LISTED]), ask)
-  const row = await heldRow(view, CHECKOUT)
+  const proposed = {
+    envFile: ".env",
+    env: {},
+    seed: ["make", "se​ed‮txt.exe"],
+    seedNeeds: "db",
+    seedRequires: "",
+  };
+  const ask = proposalsOf(MOSS, [
+    {
+      kind: "setting",
+      id: CHECKOUT,
+      value: proposed,
+      now: `\`${JSON.stringify(RECIPE_NOW)}\``,
+    },
+  ]);
+  const { view } = onBoard(
+    daemon(settingsFixture("home"), [
+      ...settingsFixture(MOSS),
+      CHECKOUT_LISTED,
+    ]),
+    ask,
+  );
+  const row = await heldRow(view, CHECKOUT);
   const code = await waitFor(() => {
-    const found = row.querySelectorAll<HTMLElement>("[data-code-line] code")
-    expect(found.length).toEqual(2)
-    return found[0]!.textContent
-  })
-  expect([code, JSON.parse(code!)]).toEqual(['{"envFile":".env","env":{},"seed":["make","se\\u200Bed\\u202Etxt.exe"],"seedNeeds":"db","seedRequires":""}', proposed])
-})
+    const found = row.querySelectorAll<HTMLElement>("[data-code-line] code");
+    expect(found.length).toEqual(2);
+    return found[0]!.textContent;
+  });
+  expect([code, JSON.parse(code!)]).toEqual([
+    '{"envFile":".env","env":{},"seed":["make","se\\u200Bed\\u202Etxt.exe"],"seedNeeds":"db","seedRequires":""}',
+    proposed,
+  ]);
+});
 
-const LINEAR = SettingId.spelled("tickets.linear.token")
+const LINEAR = SettingId.spelled("tickets.linear.token");
 
-const LINEAR_TYPED: ProposedRow = { kind: "secret", id: LINEAR, label: "Linear API key", why: null }
+const LINEAR_TYPED: ProposedRow = {
+  kind: "secret",
+  id: LINEAR,
+  label: "Linear API key",
+  why: null,
+};
 
 const secretRow = (view: View): Promise<HTMLElement> =>
   waitFor(() => {
-    const found = view.container.querySelector<HTMLElement>(`[data-held-row="${LINEAR}"]`)
-    if (found === null) throw new Error("the secret's row is not drawn yet")
-    return found
-  })
+    const found = view.container.querySelector<HTMLElement>(
+      `[data-held-row="${LINEAR}"]`,
+    );
+    if (found === null) throw new Error("the secret's row is not drawn yet");
+    return found;
+  });
 
 test("a typed secret on the card is a row of fixed words with one glyph: never a field to type into, Leave out takes it out of what Save keeps, and Keep puts it back", async () => {
-  const ask = proposalsOf(MOSS, [{ kind: "setting", id: SOUND, value: true, now: "Off" }, LINEAR_TYPED])
-  const { view, seen } = onBoard(mossDaemon(), ask)
-  const secret = await secretRow(view)
-  const typed = [secret.textContent?.includes(typedSecretWords(secretWords(withAsk(ask)))), secret.querySelector("input")]
-  const press = (name: string) => act(async () => void fireEvent.click(within(secret).getByRole("button", { name })))
-  await press("Leave out Linear API key")
-  const left = [secret.hasAttribute("data-left-out"), secret.textContent?.includes(SECRET_LEFT_OUT)]
-  await press("Keep Linear API key")
-  const keptAgain = secret.hasAttribute("data-left-out")
-  await press("Leave out Linear API key")
-  await pressSave(view)
-  expect([typed, left, keptAgain]).toEqual([[true, null], [true, true], false])
-  expect(answersOf(seen)).toEqual([{ kind: "answer", ask: ask.id, version: 1, replies: [{ kind: "edited", labels: ["Change 2 settings"], words: "", edits: [{ id: LINEAR, value: null }] }] }])
-})
+  const ask = proposalsOf(MOSS, [
+    { kind: "setting", id: SOUND, value: true, now: "Off" },
+    LINEAR_TYPED,
+  ]);
+  const { view, seen } = onBoard(mossDaemon(), ask);
+  const secret = await secretRow(view);
+  const typed = [
+    secret.textContent?.includes(typedSecretWords(secretWords(withAsk(ask)))),
+    secret.querySelector("input"),
+  ];
+  const press = (name: string) =>
+    act(
+      async () =>
+        void fireEvent.click(within(secret).getByRole("button", { name })),
+    );
+  await press("Leave out Linear API key");
+  const left = [
+    secret.hasAttribute("data-left-out"),
+    secret.textContent?.includes(SECRET_LEFT_OUT),
+  ];
+  await press("Keep Linear API key");
+  const keptAgain = secret.hasAttribute("data-left-out");
+  await press("Leave out Linear API key");
+  await pressSave(view);
+  expect([typed, left, keptAgain]).toEqual([[true, null], [true, true], false]);
+  expect(answersOf(seen)).toEqual([
+    {
+      kind: "answer",
+      ask: ask.id,
+      version: 1,
+      replies: [
+        {
+          kind: "edited",
+          labels: ["Change 2 settings"],
+          words: "",
+          edits: [{ id: LINEAR, value: null }],
+        },
+      ],
+    },
+  ]);
+});
 
 test("a typed secret Tend could not keep says why under its row in a sentence of its own, read with the row and not announced", async () => {
-  const { view } = onBoard(mossDaemon(), proposalsOf(MOSS, [{ ...LINEAR_TYPED, why: "the keychain is locked" }]))
-  const secret = await secretRow(view)
-  expect([within(secret).queryByText("Not kept last time. The keychain is locked.") !== null, within(secret).queryByRole("alert")]).toEqual([true, null])
-})
+  const { view } = onBoard(
+    mossDaemon(),
+    proposalsOf(MOSS, [{ ...LINEAR_TYPED, why: "the keychain is locked" }]),
+  );
+  const secret = await secretRow(view);
+  expect([
+    within(secret).queryByText(
+      "Not kept last time. The keychain is locked.",
+    ) !== null,
+    within(secret).queryByRole("alert"),
+  ]).toEqual([true, null]);
+});
 
-const RULES = SettingId.spelled("safety-rules.rules")
+const RULES = SettingId.spelled("safety-rules.rules");
 
-const GIT = { kind: "command", tier: "allow", pattern: "git *" }
+const GIT = { kind: "command", tier: "allow", pattern: "git *" };
 
-const OLD = { bash: { allow: ["ls*", "wc*"], deny: ["drop *"], check: ["hg push*"] }, tend: { read: { allow: ["*"], denyAbsolute: ["~/.ssh/*"] } } }
+const OLD = {
+  bash: { allow: ["ls*", "wc*"], deny: ["drop *"], check: ["hg push*"] },
+  tend: { read: { allow: ["*"], denyAbsolute: ["~/.ssh/*"] } },
+};
 
 const RULE_FIELDS = [
-  { path: ["kind"], label: "Calls", control: { kind: "text", trims: false }, when: null },
-  { path: ["tier"], label: "Then", control: { kind: "text", trims: false }, when: null },
-  { path: ["pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: null },
-] as const
+  {
+    path: ["kind"],
+    label: "Calls",
+    control: { kind: "text", trims: false },
+    when: null,
+  },
+  {
+    path: ["tier"],
+    label: "Then",
+    control: { kind: "text", trims: false },
+    when: null,
+  },
+  {
+    path: ["pattern"],
+    label: "Pattern",
+    control: { kind: "text", trims: false },
+    when: null,
+  },
+] as const;
 
 const HOME_RULES: ListedSetting = {
-  setting: { id: RULES, path: [], label: "The rules Safety judges every call by", control: { kind: "list", titledBy: "pattern", shows: [], starts: { kind: "command", tier: "allow", pattern: "" }, fields: RULE_FIELDS }, value: [GIT] },
+  setting: {
+    id: RULES,
+    path: [],
+    label: "The rules Safety judges every call by",
+    control: {
+      kind: "list",
+      titledBy: "pattern",
+      shows: [],
+      starts: { kind: "command", tier: "allow", pattern: "" },
+      fields: RULE_FIELDS,
+    },
+    value: [GIT],
+  },
   heading: "Safety rules",
   chosen: true,
   from: { kind: "chosen", at: JUNIPER },
@@ -323,19 +817,62 @@ const HOME_RULES: ListedSetting = {
   aboveValue: [],
   default: [],
   items: [{ value: GIT, from: { kind: "chosen", at: JUNIPER } }],
-}
+};
 
 test("importing a file on Home's held Safety rules changes only what the answer carries: nothing is written, no ask, and picking Change sends the imported rules", async () => {
-  const client = daemon([...settingsFixture("home"), HOME_RULES], [])
-  const ask = proposalsOf(JUNIPER, [{ kind: "setting", id: RULES, value: [GIT], now: "1 rule" }])
-  const { view, seen } = onBoard(client, ask)
-  const row = await heldRow(view, RULES)
-  await act(async () => void fireEvent.click(within(row).getByRole("button", { name: "Import rules from a file" })))
-  const input = row.querySelector('input[type="file"]') as HTMLInputElement
-  await act(async () => void fireEvent.change(input, { target: { files: [new File([JSON.stringify(OLD)], "old-rules.json", { type: "application/json" })] } }))
-  await act(async () => void fireEvent.click(await within(row).findByRole("button", { name: "Replace Home's 1 rule with these 6" })))
-  const changed = row.hasAttribute("data-changed-by-you")
-  await pressSave(view)
-  expect([changed, client.calls.filter((call) => call.name === "settings.change"), view.queryByRole("alertdialog")]).toEqual([true, [], null])
-  expect(answersOf(seen)).toEqual([{ kind: "answer", ask: ask.id, version: 1, replies: [{ kind: "edited", labels: ["Change 2 settings"], words: "", edits: [{ id: RULES, value: OLD }] }] }])
-})
+  const client = daemon([...settingsFixture("home"), HOME_RULES], []);
+  const ask = proposalsOf(JUNIPER, [
+    { kind: "setting", id: RULES, value: [GIT], now: "1 rule" },
+  ]);
+  const { view, seen } = onBoard(client, ask);
+  const row = await heldRow(view, RULES);
+  await act(
+    async () =>
+      void fireEvent.click(
+        within(row).getByRole("button", { name: "Import rules from a file" }),
+      ),
+  );
+  const input = row.querySelector('input[type="file"]') as HTMLInputElement;
+  await act(
+    async () =>
+      void fireEvent.change(input, {
+        target: {
+          files: [
+            new File([JSON.stringify(OLD)], "old-rules.json", {
+              type: "application/json",
+            }),
+          ],
+        },
+      }),
+  );
+  await act(
+    async () =>
+      void fireEvent.click(
+        await within(row).findByRole("button", {
+          name: "Replace Home's 1 rule with these 6",
+        }),
+      ),
+  );
+  const changed = row.hasAttribute("data-changed-by-you");
+  await pressSave(view);
+  expect([
+    changed,
+    client.calls.filter((call) => call.name === "settings.change"),
+    view.queryByRole("alertdialog"),
+  ]).toEqual([true, [], null]);
+  expect(answersOf(seen)).toEqual([
+    {
+      kind: "answer",
+      ask: ask.id,
+      version: 1,
+      replies: [
+        {
+          kind: "edited",
+          labels: ["Change 2 settings"],
+          words: "",
+          edits: [{ id: RULES, value: OLD }],
+        },
+      ],
+    },
+  ]);
+});

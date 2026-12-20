@@ -1,95 +1,181 @@
-import type { ListenerDeclaration, Outcome, Tend, TendyId } from "tend"
+import type { ListenerDeclaration, Outcome, Tend, TendyId } from "tend";
 
-import { client } from "../github/client"
-import type { PrFacts } from "../github/facts"
-import { askAgain } from "./asking"
-import { landOutvoted } from "./outvoted-landing"
-import { WATCH } from "./outvoted-plan"
-import { callerOf, forTender, linkOf, tendedByCaller, type Tended } from "./tender"
-import { BOT_NUDGE } from "./landing"
-import { askOnClock, resolveOnClockFrom, settingOf } from "./nudge"
-import { lapsedOf, owes, type Debt, type Owing } from "./owes"
-import { failedOf, fresh, SETTLED, type PrRef } from "./reads"
-import { keyOf, readRecord, type PrRecord } from "./record"
-import { endStale, staleReadings } from "./reading"
-import { together } from "./reviewers"
-import { BOT_ASK, rulingsOf, type Rulings } from "./rulings"
-import { named } from "./send"
-import { markStand, standOf } from "./stand"
-import { waitsNow } from "./waits"
-import { finishWord } from "./word-status"
+import { client } from "../github/client";
+import type { PrFacts } from "../github/facts";
+import { askAgain } from "./asking";
+import { landOutvoted } from "./outvoted-landing";
+import { WATCH } from "./outvoted-plan";
+import {
+  callerOf,
+  forTender,
+  linkOf,
+  tendedByCaller,
+  type Tended,
+} from "./tender";
+import { BOT_NUDGE } from "./landing";
+import { askOnClock, resolveOnClockFrom, settingOf } from "./nudge";
+import { lapsedOf, owes, type Debt, type Owing } from "./owes";
+import { failedOf, fresh, SETTLED, type PrRef } from "./reads";
+import { keyOf, readRecord, type PrRecord } from "./record";
+import { endStale, staleReadings } from "./reading";
+import { together } from "./reviewers";
+import { BOT_ASK, rulingsOf, type Rulings } from "./rulings";
+import { named } from "./send";
+import { markStand, standOf } from "./stand";
+import { waitsNow } from "./waits";
+import { finishWord } from "./word-status";
 
-export const WATCH_LOOK_MS = 15 * 60_000
+export const WATCH_LOOK_MS = 15 * 60_000;
 
-const NEEDS: { readonly [K in Owing]: string } = { fix: "fixes", answer: "answers", rebase: "rebase" }
+const NEEDS: { readonly [K in Owing]: string } = {
+  fix: "fixes",
+  answer: "answers",
+  rebase: "rebase",
+};
 
 // The words open with what the pull request still needs, up to the colon: a name for the work that reads on its own.
 const tenderOwesWords = (pull: PrRef, debts: readonly Debt[]): string =>
-  `the ${together([...new Set(debts.map((debt) => NEEDS[debt.owes]))])} ${named(pull)} still needs: ${debts.map((debt) => debt.why).join("; ")}. Read what it owes at ${linkOf(pull)} with \`pr.owes\` and do it.`
+  `the ${together([...new Set(debts.map((debt) => NEEDS[debt.owes]))])} ${named(pull)} still needs: ${debts.map((debt) => debt.why).join("; ")}. Read what it owes at ${linkOf(pull)} with \`pr.owes\` and do it.`;
 
-const debtsOf = (facts: PrFacts, record: PrRecord, rulings: Rulings, now: number): readonly Debt[] => {
-  if (facts.state !== "open") return []
-  const owed = owes(facts, rulings, record.verdicts, lapsedOf(record.waits, facts.head, now))
-  return owed.kind === "owed" ? owed.debts : []
-}
+const debtsOf = (
+  facts: PrFacts,
+  record: PrRecord,
+  rulings: Rulings,
+  now: number,
+): readonly Debt[] => {
+  if (facts.state !== "open") return [];
+  const owed = owes(
+    facts,
+    rulings,
+    record.verdicts,
+    lapsedOf(record.waits, facts.head, now),
+  );
+  return owed.kind === "owed" ? owed.debts : [];
+};
 
-const recordOwed = async (tend: Tend, me: TendyId, tended: Tended, debts: readonly Debt[], head: string): Promise<Outcome> => {
-  const key = keyOf(tended)
-  const answer = debts.length === 0 ? await tend.settled(me, key) : await tend.assign(me, tenderOwesWords(tended, debts), { key, generation: [head, ...debts.map((debt) => debt.id).sort()].join(" "), quiet: true })
-  return answer.kind === "refused" ? { kind: "failed", refusal: answer.refusal } : SETTLED
-}
+const recordOwed = async (
+  tend: Tend,
+  me: TendyId,
+  tended: Tended,
+  debts: readonly Debt[],
+  head: string,
+): Promise<Outcome> => {
+  const key = keyOf(tended);
+  const answer =
+    debts.length === 0
+      ? await tend.settled(me, key)
+      : await tend.assign(me, tenderOwesWords(tended, debts), {
+          key,
+          generation: [head, ...debts.map((debt) => debt.id).sort()].join(" "),
+          quiet: true,
+        });
+  return answer.kind === "refused"
+    ? { kind: "failed", refusal: answer.refusal }
+    : SETTLED;
+};
 
-const asksOnClock = (tend: Tend, tended: Tended, facts: PrFacts, record: PrRecord): Promise<Outcome> => {
-  const ask = settingOf(tend, BOT_ASK)
-  const resolve = settingOf(tend, BOT_NUDGE)
-  if (ask !== "") return askOnClock(tend, tended, facts, record, ask, resolve)
-  return resolve === "" ? Promise.resolve(SETTLED) : resolveOnClockFrom(tend, tended, facts, record)
-}
+const asksOnClock = (
+  tend: Tend,
+  tended: Tended,
+  facts: PrFacts,
+  record: PrRecord,
+): Promise<Outcome> => {
+  const ask = settingOf(tend, BOT_ASK);
+  const resolve = settingOf(tend, BOT_NUDGE);
+  if (ask !== "") return askOnClock(tend, tended, facts, record, ask, resolve);
+  return resolve === ""
+    ? Promise.resolve(SETTLED)
+    : resolveOnClockFrom(tend, tended, facts, record);
+};
 
-const afterWrites = async (tend: Tend, tended: Tended, facts: PrFacts, wrote: boolean): Promise<PrFacts | null> => {
-  if (!wrote) return facts
-  const again = await fresh(client(tend), tended, "all")
-  return again.kind === "found" ? again.facts : null
-}
+const afterWrites = async (
+  tend: Tend,
+  tended: Tended,
+  facts: PrFacts,
+  wrote: boolean,
+): Promise<PrFacts | null> => {
+  if (!wrote) return facts;
+  const again = await fresh(client(tend), tended, "all");
+  return again.kind === "found" ? again.facts : null;
+};
 
 const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
-  const found = await fresh(client(tend), tended, "all")
-  if (found.kind !== "found") return found.missingPull ? SETTLED : failedOf(found)
-  const ruled = rulingsOf(tend)
-  if (ruled.kind === "refused") return { kind: "failed", refusal: ruled.refusal }
-  const landed = await landOutvoted(tend, tended, found.facts, ruled.rulings)
-  const facts = await afterWrites(tend, tended, found.facts, landed.wrote)
-  if (facts === null) return landed.outcome
-  const kept = await readRecord(tend, tended)
-  if (kept.kind === "refused") return failedOf(kept)
-  const outcomes = [landed.outcome, await asksOnClock(tend, tended, facts, kept.record), await askAgain(tend, tended, facts, ruled.rulings)]
-  const now = await readRecord(tend, tended)
-  const me = callerOf(tend)
+  const found = await fresh(client(tend), tended, "all");
+  if (found.kind !== "found")
+    return found.missingPull ? SETTLED : failedOf(found);
+  const ruled = rulingsOf(tend);
+  if (ruled.kind === "refused")
+    return { kind: "failed", refusal: ruled.refusal };
+  const landed = await landOutvoted(tend, tended, found.facts, ruled.rulings);
+  const facts = await afterWrites(tend, tended, found.facts, landed.wrote);
+  if (facts === null) return landed.outcome;
+  const kept = await readRecord(tend, tended);
+  if (kept.kind === "refused") return failedOf(kept);
+  const outcomes = [
+    landed.outcome,
+    await asksOnClock(tend, tended, facts, kept.record),
+    await askAgain(tend, tended, facts, ruled.rulings),
+  ];
+  const now = await readRecord(tend, tended);
+  const me = callerOf(tend);
   if (now.kind === "kept" && me !== null && forTender(tend, now.record)) {
-    if (facts.state === "open") await markStand(tend, tended, standOf(me, tend.world.clock.now(), facts, ruled.rulings, await waitsNow(tend, tended, facts, now.record, ruled.rulings)))
-    else await finishWord(tend, tended, now.record.tending, facts.state)
-    outcomes.push(await recordOwed(tend, me, tended, debtsOf(facts, now.record, ruled.rulings, tend.world.clock.now()), facts.head))
+    if (facts.state === "open")
+      await markStand(
+        tend,
+        tended,
+        standOf(
+          me,
+          tend.world.clock.now(),
+          facts,
+          ruled.rulings,
+          await waitsNow(tend, tended, facts, now.record, ruled.rulings),
+        ),
+      );
+    else await finishWord(tend, tended, now.record.tending, facts.state);
+    outcomes.push(
+      await recordOwed(
+        tend,
+        me,
+        tended,
+        debtsOf(facts, now.record, ruled.rulings, tend.world.clock.now()),
+        facts.head,
+      ),
+    );
   }
-  return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
-}
+  return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED;
+};
 
-const watchAll = async (tend: Tend, tended: readonly Tended[]): Promise<Outcome> => {
-  const outcomes: Outcome[] = []
-  for (const one of tended) outcomes.push(await watch(tend, one))
-  return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
-}
+const watchAll = async (
+  tend: Tend,
+  tended: readonly Tended[],
+): Promise<Outcome> => {
+  const outcomes: Outcome[] = [];
+  for (const one of tended) outcomes.push(await watch(tend, one));
+  return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED;
+};
 
-type Watched = { readonly tended: readonly Tended[]; readonly stale: readonly Tended[] }
+type Watched = {
+  readonly tended: readonly Tended[];
+  readonly stale: readonly Tended[];
+};
 
 const watchedNow = async (tend: Tend): Promise<Watched | null> => {
-  const tended = await tendedByCaller(tend)
-  const stale = await staleReadings(tend)
-  return tended.length === 0 && stale.length === 0 ? null : { tended, stale }
-}
+  const tended = await tendedByCaller(tend);
+  const stale = await staleReadings(tend);
+  return tended.length === 0 && stale.length === 0 ? null : { tended, stale };
+};
 
 const watchThen = async (tend: Tend, watched: Watched): Promise<Outcome> => {
-  const outcomes = [await endStale(tend, watched.stale), await watchAll(tend, watched.tended)]
-  return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
-}
+  const outcomes = [
+    await endStale(tend, watched.stale),
+    await watchAll(tend, watched.tended),
+  ];
+  return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED;
+};
 
-export const watching: ListenerDeclaration<Watched> = { id: WATCH, every: WATCH_LOOK_MS, when: watchedNow, then: watchThen }
+export const watching: ListenerDeclaration<Watched> = {
+  id: WATCH,
+  every: WATCH_LOOK_MS,
+  when: watchedNow,
+  then: watchThen,
+};

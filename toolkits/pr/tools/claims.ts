@@ -1,7 +1,7 @@
-import { defineTool } from "tend"
+import { defineTool } from "tend";
 
-import { claim, release } from "../claims"
-import { answered, PR, refOf } from "./answers"
+import { claim, release } from "../claims";
+import { answered, PR, refOf } from "./answers";
 
 export const claimTools = {
   claim: defineTool({
@@ -9,7 +9,8 @@ export const claimTools = {
     input: { ...PR, minutes: "number" },
     onlyReads: false,
     calledBy: "anyone",
-    call: async (tend, input) => answered(await claim(tend, refOf(input), input.minutes)),
+    call: async (tend, input) =>
+      answered(await claim(tend, refOf(input), input.minutes)),
   }),
   release: defineTool({
     says: "Give up your claim on a pull request.",
@@ -18,4 +19,4 @@ export const claimTools = {
     calledBy: "anyone",
     call: async (tend, input) => answered(await release(tend, refOf(input))),
   }),
-}
+};

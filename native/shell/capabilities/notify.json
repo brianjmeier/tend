@@ -1,14 +1,7 @@
 {
   "identifier": "notify",
   "description": "Only the main window tells the system that a Tendy asks you something, through the shell's own notify command; a tab in a window of its own does not.",
-  "windows": [
-    "main"
-  ],
-  "permissions": [
-    "allow-notify"
-  ],
-  "platforms": [
-    "macOS",
-    "linux"
-  ]
+  "windows": ["main"],
+  "permissions": ["allow-notify"],
+  "platforms": ["macOS", "linux"]
 }

@@ -1,4 +1,13 @@
-export type { BringUpResult, DriverContext, IdlePolicy, InspectResult, ProbeResult, ResourceDriver, ResourceLabel, VerifyResult } from "./driver"
+export type {
+  BringUpResult,
+  DriverContext,
+  IdlePolicy,
+  InspectResult,
+  ProbeResult,
+  ResourceDriver,
+  ResourceLabel,
+  VerifyResult,
+} from "./driver";
 export {
   aheadOf,
   asJson,
@@ -34,7 +43,7 @@ export {
   type State,
   type Unremoved,
   type Waits,
-} from "./lease"
+} from "./lease";
 export {
   ANSWER_WITHIN_MS,
   ASK_AFTER_MS,
@@ -52,6 +61,24 @@ export {
   type Named,
   type RoomWords,
   type Step,
-} from "./room"
-export { isDue, recorded, sighted, SWEEP_LOOK_MS, sweepsJson, sweepsOf, watchOf, withWatch, type Sighted, type Sweeps, type Swept, type Watch } from "./sweep"
-export { BUILD_LOOK_MS, defineLeasePool, IDLE_LOOK_MS, type LeasePoolOptions } from "./pool"
+} from "./room";
+export {
+  isDue,
+  recorded,
+  sighted,
+  SWEEP_LOOK_MS,
+  sweepsJson,
+  sweepsOf,
+  watchOf,
+  withWatch,
+  type Sighted,
+  type Sweeps,
+  type Swept,
+  type Watch,
+} from "./sweep";
+export {
+  BUILD_LOOK_MS,
+  defineLeasePool,
+  IDLE_LOOK_MS,
+  type LeasePoolOptions,
+} from "./pool";

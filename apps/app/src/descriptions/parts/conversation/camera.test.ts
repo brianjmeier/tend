@@ -1,107 +1,256 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "bun:test";
 
-import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { TendyId } from "../../../../../../packages/protocol/src/index";
 
-import { cameraOf, cameraKey, reachOf, COLUMN_PX, firstCamera, keptOf, pinchCamera, readCamera, showsAny, wheelCamera, wheelPixels, WHEEL_LINE_PX, ZOOM_MAX, ZOOM_MIN, ZOOM_SIZES, zoomStepOf, type Camera, type Kept } from "./camera"
-import type { Size } from "../../../kit/measure"
-import { writeKept } from "../../../composer/stash"
+import {
+  cameraOf,
+  cameraKey,
+  reachOf,
+  COLUMN_PX,
+  firstCamera,
+  keptOf,
+  pinchCamera,
+  readCamera,
+  showsAny,
+  wheelCamera,
+  wheelPixels,
+  WHEEL_LINE_PX,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  ZOOM_SIZES,
+  zoomStepOf,
+  type Camera,
+  type Kept,
+} from "./camera";
+import type { Size } from "../../../kit/measure";
+import { writeKept } from "../../../composer/stash";
 
-const placeOf = (held: { text: string | null }) => ({ read: () => held.text, write: (text: string) => void (held.text = text) })
+const placeOf = (held: { text: string | null }) => ({
+  read: () => held.text,
+  write: (text: string) => void (held.text = text),
+});
 
-const PANE: Size = { width: 800, height: 600 }
+const PANE: Size = { width: 800, height: 600 };
 
 test("the wheel pans; ⌘-wheel zooms about the cursor, a few notches doubling it, within 0.1–10", () => {
-  const at = { x: 100, y: 100 }
-  expect(wheelCamera({ x: 0, y: 0, scale: 1 }, { deltaX: 10, deltaY: 20, zoom: false, at })).toEqual({ x: -10, y: -20, scale: 1 })
-  const once = wheelCamera({ x: 0, y: 0, scale: 1 }, { deltaX: 0, deltaY: -100, zoom: true, at })
-  expect(once.scale).toBeCloseTo(1.2, 10)
-  expect((at.x - once.x) / once.scale).toBeCloseTo(100, 8)
-  const four = [1, 2, 3, 4].reduce((camera) => wheelCamera(camera, { deltaX: 0, deltaY: -100, zoom: true, at }), { x: 0, y: 0, scale: 1 })
-  expect(four.scale).toBeGreaterThan(2)
-  expect(wheelCamera({ x: 0, y: 0, scale: 9.9 }, { deltaX: 0, deltaY: -1000, zoom: true, at }).scale).toBe(ZOOM_MAX)
-  expect(wheelCamera({ x: 0, y: 0, scale: 0.11 }, { deltaX: 0, deltaY: 1000, zoom: true, at }).scale).toBe(ZOOM_MIN)
-})
+  const at = { x: 100, y: 100 };
+  expect(
+    wheelCamera(
+      { x: 0, y: 0, scale: 1 },
+      { deltaX: 10, deltaY: 20, zoom: false, at },
+    ),
+  ).toEqual({ x: -10, y: -20, scale: 1 });
+  const once = wheelCamera(
+    { x: 0, y: 0, scale: 1 },
+    { deltaX: 0, deltaY: -100, zoom: true, at },
+  );
+  expect(once.scale).toBeCloseTo(1.2, 10);
+  expect((at.x - once.x) / once.scale).toBeCloseTo(100, 8);
+  const four = [1, 2, 3, 4].reduce(
+    (camera) =>
+      wheelCamera(camera, { deltaX: 0, deltaY: -100, zoom: true, at }),
+    { x: 0, y: 0, scale: 1 },
+  );
+  expect(four.scale).toBeGreaterThan(2);
+  expect(
+    wheelCamera(
+      { x: 0, y: 0, scale: 9.9 },
+      { deltaX: 0, deltaY: -1000, zoom: true, at },
+    ).scale,
+  ).toBe(ZOOM_MAX);
+  expect(
+    wheelCamera(
+      { x: 0, y: 0, scale: 0.11 },
+      { deltaX: 0, deltaY: 1000, zoom: true, at },
+    ).scale,
+  ).toBe(ZOOM_MIN);
+});
 
 test("a wheel's lines and pages are pixels before the canvas moves by them", () => {
-  expect(wheelPixels({ deltaX: 3, deltaY: -40, deltaMode: 0 }, 600)).toEqual({ x: 3, y: -40 })
-  expect(wheelPixels({ deltaX: 0, deltaY: 3, deltaMode: 1 }, 600)).toEqual({ x: 0, y: 3 * WHEEL_LINE_PX })
-  expect(wheelPixels({ deltaX: 0, deltaY: 1, deltaMode: 2 }, 600)).toEqual({ x: 0, y: 600 })
-})
+  expect(wheelPixels({ deltaX: 3, deltaY: -40, deltaMode: 0 }, 600)).toEqual({
+    x: 3,
+    y: -40,
+  });
+  expect(wheelPixels({ deltaX: 0, deltaY: 3, deltaMode: 1 }, 600)).toEqual({
+    x: 0,
+    y: 3 * WHEEL_LINE_PX,
+  });
+  expect(wheelPixels({ deltaX: 0, deltaY: 1, deltaMode: 2 }, 600)).toEqual({
+    x: 0,
+    y: 600,
+  });
+});
 
 test("two fingers moving apart zoom about their middle, and moving together pan", () => {
-  const from = { camera: { x: 0, y: 0, scale: 1 }, a: { x: 100, y: 100 }, b: { x: 200, y: 100 } }
-  const wider = pinchCamera(from, { x: 50, y: 100 }, { x: 250, y: 100 })
-  expect([wider.scale, (150 - wider.x) / wider.scale]).toEqual([2, 150])
-  expect(pinchCamera(from, { x: 110, y: 120 }, { x: 210, y: 120 })).toEqual({ x: 10, y: 20, scale: 1 })
-})
+  const from = {
+    camera: { x: 0, y: 0, scale: 1 },
+    a: { x: 100, y: 100 },
+    b: { x: 200, y: 100 },
+  };
+  const wider = pinchCamera(from, { x: 50, y: 100 }, { x: 250, y: 100 });
+  expect([wider.scale, (150 - wider.x) / wider.scale]).toEqual([2, 150]);
+  expect(pinchCamera(from, { x: 110, y: 120 }, { x: 210, y: 120 })).toEqual({
+    x: 10,
+    y: 20,
+    scale: 1,
+  });
+});
 
 test("a canvas opens at 100 % at the top left, or at the content's width when it is wider than the pane", () => {
-  expect(firstCamera({ width: 600, height: 900 }, PANE)).toEqual({ x: 24, y: 24, scale: 1 })
-  const narrow = firstCamera({ width: 600, height: 900 }, { width: 380, height: 700 })
-  expect([narrow.scale, narrow.x, narrow.y]).toEqual([(380 - 48) / 600, 24, 24])
-})
+  expect(firstCamera({ width: 600, height: 900 }, PANE)).toEqual({
+    x: 24,
+    y: 24,
+    scale: 1,
+  });
+  const narrow = firstCamera(
+    { width: 600, height: 900 },
+    { width: 380, height: 700 },
+  );
+  expect([narrow.scale, narrow.x, narrow.y]).toEqual([
+    (380 - 48) / 600,
+    24,
+    24,
+  ]);
+});
 
 test("what is kept is the content's point at the pane's top left in shares of the column's 720 px measure, the zoom as the scale itself, and the pane's width", () => {
-  const camera = { x: 24 - 360 * 1.5, y: 24 - 900 * 1.5, scale: 1.5 }
-  const kept = keptOf(camera, PANE)
-  expect(kept.across).toBeCloseTo(360 / COLUMN_PX, 10)
-  expect(kept.down).toBeCloseTo(900 / COLUMN_PX, 10)
-  expect([kept.zoom, kept.width]).toEqual([1.5, PANE.width])
-  const back = cameraOf(kept, PANE)
-  expect([back.x, back.y, back.scale].map((one) => Math.round(one * 1e6) / 1e6)).toEqual([camera.x, camera.y, camera.scale])
-})
+  const camera = { x: 24 - 360 * 1.5, y: 24 - 900 * 1.5, scale: 1.5 };
+  const kept = keptOf(camera, PANE);
+  expect(kept.across).toBeCloseTo(360 / COLUMN_PX, 10);
+  expect(kept.down).toBeCloseTo(900 / COLUMN_PX, 10);
+  expect([kept.zoom, kept.width]).toEqual([1.5, PANE.width]);
+  const back = cameraOf(kept, PANE);
+  expect(
+    [back.x, back.y, back.scale].map((one) => Math.round(one * 1e6) / 1e6),
+  ).toEqual([camera.x, camera.y, camera.scale]);
+});
 
 test("kept where the column fits, on any pane the column fits in the same point stays at the top left at the same percent, and on a pane narrower than the column the same share of the column stays visible", () => {
-  const kept: Kept = { across: 0.25, down: 0.6, zoom: 2, width: 1440 }
-  const shareShown = (camera: Camera, pane: Size) => pane.width / (COLUMN_PX * camera.scale)
-  const [big, middle, column, phone] = [{ width: 1600, height: 1000 }, { width: 1024, height: 700 }, { width: COLUMN_PX, height: 700 }, { width: 360, height: 700 }]
-  const [onBig, onMiddle, onColumn, onPhone] = [cameraOf(kept, big), cameraOf(kept, middle), cameraOf(kept, column), cameraOf(kept, phone)]
-  const topLeft = (camera: Camera) => [(24 - camera.x) / camera.scale / COLUMN_PX, (24 - camera.y) / camera.scale / COLUMN_PX]
-  expect([onBig.scale, onMiddle.scale, onColumn.scale, onPhone.scale]).toEqual([2, 2, 2, 1])
-  expect(shareShown(onPhone, phone)).toBeCloseTo(shareShown(onColumn, column), 10)
-  expect([onBig, onMiddle, onColumn, onPhone].flatMap(topLeft).map((one) => Math.round(one * 1e6) / 1e6)).toEqual([0.25, 0.6, 0.25, 0.6, 0.25, 0.6, 0.25, 0.6])
-})
+  const kept: Kept = { across: 0.25, down: 0.6, zoom: 2, width: 1440 };
+  const shareShown = (camera: Camera, pane: Size) =>
+    pane.width / (COLUMN_PX * camera.scale);
+  const [big, middle, column, phone] = [
+    { width: 1600, height: 1000 },
+    { width: 1024, height: 700 },
+    { width: COLUMN_PX, height: 700 },
+    { width: 360, height: 700 },
+  ];
+  const [onBig, onMiddle, onColumn, onPhone] = [
+    cameraOf(kept, big),
+    cameraOf(kept, middle),
+    cameraOf(kept, column),
+    cameraOf(kept, phone),
+  ];
+  const topLeft = (camera: Camera) => [
+    (24 - camera.x) / camera.scale / COLUMN_PX,
+    (24 - camera.y) / camera.scale / COLUMN_PX,
+  ];
+  expect([onBig.scale, onMiddle.scale, onColumn.scale, onPhone.scale]).toEqual([
+    2, 2, 2, 1,
+  ]);
+  expect(shareShown(onPhone, phone)).toBeCloseTo(
+    shareShown(onColumn, column),
+    10,
+  );
+  expect(
+    [onBig, onMiddle, onColumn, onPhone]
+      .flatMap(topLeft)
+      .map((one) => Math.round(one * 1e6) / 1e6),
+  ).toEqual([0.25, 0.6, 0.25, 0.6, 0.25, 0.6, 0.25, 0.6]);
+});
 
 test("a camera kept at 100 % on a wide pane opens at 100 % on any pane the column fits in", () => {
-  const kept = keptOf({ x: 24, y: 24, scale: 1 }, { width: 1440, height: 900 })
-  expect([cameraOf(kept, { width: 1024, height: 700 }).scale, cameraOf(kept, { width: 720, height: 700 }).scale, cameraOf(kept, { width: 390, height: 700 }).scale]).toEqual([1, 1, 390 / 720])
-})
+  const kept = keptOf({ x: 24, y: 24, scale: 1 }, { width: 1440, height: 900 });
+  expect([
+    cameraOf(kept, { width: 1024, height: 700 }).scale,
+    cameraOf(kept, { width: 720, height: 700 }).scale,
+    cameraOf(kept, { width: 390, height: 700 }).scale,
+  ]).toEqual([1, 1, 390 / 720]);
+});
 
 test("Back to 100 % on a pane narrower than the column opens at 100 % there again and on any wider pane, and scales down only on a narrower one", () => {
-  const kept = keptOf({ x: 24, y: 24, scale: 1 }, { width: 466, height: 800 })
-  expect([466, 720, 1186, 360].map((width) => cameraOf(kept, { width, height: 800 }).scale)).toEqual([1, 1, 1, 360 / 466])
-})
+  const kept = keptOf({ x: 24, y: 24, scale: 1 }, { width: 466, height: 800 });
+  expect(
+    [466, 720, 1186, 360].map(
+      (width) => cameraOf(kept, { width, height: 800 }).scale,
+    ),
+  ).toEqual([1, 1, 1, 360 / 466]);
+});
 
 test("a camera that shows none of the content is told apart from one that shows some", () => {
-  const extent = { width: 720, height: 900 }
-  expect(showsAny({ x: 24, y: 24, scale: 1 }, extent, PANE)).toBe(true)
-  expect(showsAny({ x: -5000, y: 24, scale: 1 }, extent, PANE)).toBe(false)
-  expect(showsAny({ x: 24, y: 700, scale: 1 }, extent, PANE)).toBe(false)
-  expect(showsAny(cameraOf({ across: 4, down: 0.5, zoom: 1, width: PANE.width }, PANE), extent, PANE)).toBe(false)
-})
+  const extent = { width: 720, height: 900 };
+  expect(showsAny({ x: 24, y: 24, scale: 1 }, extent, PANE)).toBe(true);
+  expect(showsAny({ x: -5000, y: 24, scale: 1 }, extent, PANE)).toBe(false);
+  expect(showsAny({ x: 24, y: 700, scale: 1 }, extent, PANE)).toBe(false);
+  expect(
+    showsAny(
+      cameraOf({ across: 4, down: 0.5, zoom: 1, width: PANE.width }, PANE),
+      extent,
+      PANE,
+    ),
+  ).toBe(false);
+});
 
 test("a kept camera is read back as shares, and anything else kept there reads as nothing kept", () => {
-  const held = { text: null as string | null }
-  writeKept(placeOf(held), { across: 0.5, down: 0.25, zoom: 1.2, width: 1440 })
+  const held = { text: null as string | null };
+  writeKept(placeOf(held), { across: 0.5, down: 0.25, zoom: 1.2, width: 1440 });
   expect([JSON.parse(held.text!), readCamera(placeOf(held))]).toEqual([
     { across: 0.5, down: 0.25, zoom: 1.2, width: 1440 },
     { across: 0.5, down: 0.25, zoom: 1.2, width: 1440 },
+  ]);
+  for (const text of [
+    null,
+    "not json",
+    "[]",
+    '{"across":0.5,"down":0.2}',
+    '{"across":0.5,"down":0.2,"zoom":1}',
+    '{"across":0.5,"down":0.2,"zoom":0,"width":1440}',
+    '{"x":10,"y":20,"scale":1}',
   ])
-  for (const text of [null, "not json", "[]", '{"across":0.5,"down":0.2}', '{"across":0.5,"down":0.2,"zoom":1}', '{"across":0.5,"down":0.2,"zoom":0,"width":1440}', '{"x":10,"y":20,"scale":1}']) expect(readCamera(placeOf({ text }))).toBeNull()
-  expect(readCamera({ read: () => { throw new Error("storage is off") }, write: () => {} })).toBeNull()
-})
+    expect(readCamera(placeOf({ text }))).toBeNull();
+  expect(
+    readCamera({
+      read: () => {
+        throw new Error("storage is off");
+      },
+      write: () => {},
+    }),
+  ).toBeNull();
+});
 
 test("each garden keeps its camera under its own key", () => {
-  expect(cameraKey(TendyId.spelled("t-moss"))).toBe("tend.canvas.camera.t-moss")
-})
+  expect(cameraKey(TendyId.spelled("t-moss"))).toBe(
+    "tend.canvas.camera.t-moss",
+  );
+});
 
 test("what the canvas fits reaches the farthest card, even one wider than the board column, so Fit shows a wide card whole", () => {
-  const column = { width: 680, height: 900 }
-  expect([reachOf(column, []), reachOf(column, [{ x: 0, y: 0, width: 600, height: 300 }]), reachOf(column, [{ x: 0, y: 40, width: 1100, height: 1200 }])]).toEqual([column, column, { width: 1100, height: 1240 }])
-  expect(firstCamera(reachOf(column, [{ x: 0, y: 40, width: 1100, height: 1200 }]), { width: 900, height: 700 }).scale).toBe((900 - 48) / 1100)
-})
+  const column = { width: 680, height: 900 };
+  expect([
+    reachOf(column, []),
+    reachOf(column, [{ x: 0, y: 0, width: 600, height: 300 }]),
+    reachOf(column, [{ x: 0, y: 40, width: 1100, height: 1200 }]),
+  ]).toEqual([column, column, { width: 1100, height: 1240 }]);
+  expect(
+    firstCamera(reachOf(column, [{ x: 0, y: 40, width: 1100, height: 1200 }]), {
+      width: 900,
+      height: 700,
+    }).scale,
+  ).toBe((900 - 48) / 1100);
+});
 
 test("Fit goes no smaller than the smallest size a zoom press reaches, so after a Fit the zoom-out press says it is at the end and zoom-in steps up from there", () => {
-  const fitted = firstCamera({ width: 1234, height: 400 }, { width: 330, height: 700 })
-  expect([fitted.scale, zoomStepOf(fitted, "out"), zoomStepOf(fitted, "in")]).toEqual([ZOOM_SIZES[0] / 100, { kind: "end", percent: ZOOM_SIZES[0] }, { kind: "to", percent: ZOOM_SIZES[1] }])
-})
+  const fitted = firstCamera(
+    { width: 1234, height: 400 },
+    { width: 330, height: 700 },
+  );
+  expect([
+    fitted.scale,
+    zoomStepOf(fitted, "out"),
+    zoomStepOf(fitted, "in"),
+  ]).toEqual([
+    ZOOM_SIZES[0] / 100,
+    { kind: "end", percent: ZOOM_SIZES[0] },
+    { kind: "to", percent: ZOOM_SIZES[1] },
+  ]);
+});

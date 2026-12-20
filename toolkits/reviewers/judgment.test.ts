@@ -1,6 +1,6 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test";
 
-import reviewApproval, { POST_OR_HOLD } from "../review-approval/index"
+import reviewApproval, { POST_OR_HOLD } from "../review-approval/index";
 
 const TRIALLED = `You decide this yourself. No code decides it for you.
 
@@ -27,16 +27,23 @@ If a weak spot is something the author must change, it is not a hold: ask for ch
 
 When your brief says the author gets the closer look, code holds your approval; that
 is not a reason to call \`review-approval.hold\`. Review as closely as the brief says, and post
-as usual.`
+as usual.`;
 
-const spaced = (text: string): string => text.replace(/\s+/g, " ").trim()
+const spaced = (text: string): string => text.replace(/\s+/g, " ").trim();
 
 describe("the Reviewer's judgment skill", () => {
   test("is the text that passed the weak-model trial, word for word", () => {
-    expect([spaced(POST_OR_HOLD), POST_OR_HOLD.split(/\s+/).filter((word) => word !== "").length]).toEqual([spaced(TRIALLED), 249] as never)
-  })
+    expect([
+      spaced(POST_OR_HOLD),
+      POST_OR_HOLD.split(/\s+/).filter((word) => word !== "").length,
+    ]).toEqual([spaced(TRIALLED), 249] as never);
+  });
 
   test("is carried by the Reviewer through review-approval, as post-or-hold", () => {
-    expect(reviewApproval.skills.filter((skill) => String(skill.body).endsWith(POST_OR_HOLD)).map((skill) => String(skill.name))).toEqual(["post-or-hold"])
-  })
-})
+    expect(
+      reviewApproval.skills
+        .filter((skill) => String(skill.body).endsWith(POST_OR_HOLD))
+        .map((skill) => String(skill.name)),
+    ).toEqual(["post-or-hold"]);
+  });
+});

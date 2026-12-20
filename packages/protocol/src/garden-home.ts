@@ -1,1 +1,1 @@
-export const DIALING_MACHINE: string = "local"
+export const DIALING_MACHINE: string = "local";

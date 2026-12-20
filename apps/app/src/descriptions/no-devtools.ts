@@ -1,1 +1,1 @@
-export const OpenUIDevtools = (): null => null
+export const OpenUIDevtools = (): null => null;

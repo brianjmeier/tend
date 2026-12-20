@@ -1,77 +1,131 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "bun:test";
 
-import { TendyId, type ListedSetting } from "../../../../packages/protocol/src/index"
-import { settingsFixture } from "../../../../packages/view/src/fake"
-import type { Answers, AnyQuestion, Ask, Question } from "../descriptions/acts"
-import { settingsReaders, type GardenAt } from "./readers"
+import {
+  TendyId,
+  type ListedSetting,
+} from "../../../../packages/protocol/src/index";
+import { settingsFixture } from "../../../../packages/view/src/fake";
+import type { Answers, AnyQuestion, Ask, Question } from "../descriptions/acts";
+import { settingsReaders, type GardenAt } from "./readers";
 
-type Asked = { readonly question: AnyQuestion; readonly answer: (answered: Answers[keyof Answers]) => void }
+type Asked = {
+  readonly question: AnyQuestion;
+  readonly answer: (answered: Answers[keyof Answers]) => void;
+};
 
 const asking = () => {
-  const asked: Asked[] = []
+  const asked: Asked[] = [];
   const ask: Ask = <K extends keyof Answers>(question: Question<K>) =>
-    new Promise<Answers[K]>((resolve) => void asked.push({ question: question as AnyQuestion, answer: (answered) => resolve(answered as Answers[K]) }))
-  return { asked, readers: settingsReaders(() => ask, async () => true) }
-}
+    new Promise<Answers[K]>(
+      (resolve) =>
+        void asked.push({
+          question: question as AnyQuestion,
+          answer: (answered) => resolve(answered as Answers[K]),
+        }),
+    );
+  return {
+    asked,
+    readers: settingsReaders(
+      () => ask,
+      async () => true,
+    ),
+  };
+};
 
-const HOME: GardenAt = { id: TendyId.spelled("t-juniper"), name: "Home", home: true }
+const HOME: GardenAt = {
+  id: TendyId.spelled("t-juniper"),
+  name: "Home",
+  home: true,
+};
 
-const MOSS: GardenAt = { id: TendyId.spelled("t-moss"), name: "Moss", home: false }
+const MOSS: GardenAt = {
+  id: TendyId.spelled("t-moss"),
+  name: "Moss",
+  home: false,
+};
 
-const settled = (): Promise<void> => new Promise((resolve) => queueMicrotask(resolve))
+const settled = (): Promise<void> =>
+  new Promise((resolve) => queueMicrotask(resolve));
 
-const soundOf = (listed: readonly ListedSetting[]): ListedSetting => listed.find((one) => one.setting.id === "agents.sound")!
+const soundOf = (listed: readonly ListedSetting[]): ListedSetting =>
+  listed.find((one) => one.setting.id === "agents.sound")!;
 
-const withSound = (listed: readonly ListedSetting[], value: boolean): ListedSetting[] => listed.map((one) => (one.setting.id === "agents.sound" ? { ...one, setting: { ...one.setting, value } } : one))
+const withSound = (
+  listed: readonly ListedSetting[],
+  value: boolean,
+): ListedSetting[] =>
+  listed.map((one) =>
+    one.setting.id === "agents.sound"
+      ? { ...one, setting: { ...one.setting, value } }
+      : one,
+  );
 
 test("each garden is read once while the live data stays, and once more for each move of it", () => {
-  const { asked, readers } = asking()
-  const first = { moved: 1 }
-  for (const at of [HOME, MOSS, HOME, MOSS]) readers.store.readFor(readers.sourceOf(at), first)
-  const second = { moved: 2 }
-  for (const at of [HOME, MOSS, HOME]) readers.store.readFor(readers.sourceOf(at), second)
+  const { asked, readers } = asking();
+  const first = { moved: 1 };
+  for (const at of [HOME, MOSS, HOME, MOSS])
+    readers.store.readFor(readers.sourceOf(at), first);
+  const second = { moved: 2 };
+  for (const at of [HOME, MOSS, HOME])
+    readers.store.readFor(readers.sourceOf(at), second);
   expect(asked.map((one) => one.question)).toEqual([
     { kind: "readSettings", garden: "home" },
     { kind: "readSettings", garden: MOSS.id },
     { kind: "readSettings", garden: "home" },
     { kind: "readSettings", garden: MOSS.id },
-  ])
-})
+  ]);
+});
 
 test("a reading answered after a newer one is dropped, and the newer listing stays", async () => {
-  const { asked, readers } = asking()
-  const source = readers.sourceOf(MOSS)
-  void readers.store.read(source)
-  void readers.store.read(source)
-  const older = withSound(settingsFixture(MOSS.id), true)
-  const newer = withSound(settingsFixture(MOSS.id), false)
-  asked[1]!.answer({ kind: "read", listed: newer })
-  await settled()
-  asked[0]!.answer({ kind: "read", listed: older })
-  await settled()
-  expect(readers.store.held(MOSS.id).listing).toEqual({ kind: "read", listed: newer })
-})
+  const { asked, readers } = asking();
+  const source = readers.sourceOf(MOSS);
+  void readers.store.read(source);
+  void readers.store.read(source);
+  const older = withSound(settingsFixture(MOSS.id), true);
+  const newer = withSound(settingsFixture(MOSS.id), false);
+  asked[1]!.answer({ kind: "read", listed: newer });
+  await settled();
+  asked[0]!.answer({ kind: "read", listed: older });
+  await settled();
+  expect(readers.store.held(MOSS.id).listing).toEqual({
+    kind: "read",
+    listed: newer,
+  });
+});
 
 test("a refused change takes back the value pressed, and the row says why", async () => {
-  const { asked, readers } = asking()
-  const source = readers.sourceOf(HOME)
-  const listed = settingsFixture("home")
-  void readers.store.read(source)
-  asked[0]!.answer({ kind: "read", listed })
-  await settled()
-  const sound = soundOf(listed).setting
-  const writing = readers.store.write(source, sound, { kind: "value", value: true })
-  const pressed = readers.store.held(HOME.id).edits.get(sound.id)
-  asked[1]!.answer({ kind: "refused", why: "Home is busy" })
-  await settled()
-  asked[2]!.answer({ kind: "read", listed })
-  await writing
-  const held = readers.store.held(HOME.id)
-  expect([asked[1]!.question, pressed, held.edits.get(sound.id), held.listing, held.notes.get(sound.id)]).toEqual([
-    { kind: "changeSettings", garden: HOME.id, changes: [{ id: sound.id, value: true, was: false }] },
+  const { asked, readers } = asking();
+  const source = readers.sourceOf(HOME);
+  const listed = settingsFixture("home");
+  void readers.store.read(source);
+  asked[0]!.answer({ kind: "read", listed });
+  await settled();
+  const sound = soundOf(listed).setting;
+  const writing = readers.store.write(source, sound, {
+    kind: "value",
+    value: true,
+  });
+  const pressed = readers.store.held(HOME.id).edits.get(sound.id);
+  asked[1]!.answer({ kind: "refused", why: "Home is busy" });
+  await settled();
+  asked[2]!.answer({ kind: "read", listed });
+  await writing;
+  const held = readers.store.held(HOME.id);
+  expect([
+    asked[1]!.question,
+    pressed,
+    held.edits.get(sound.id),
+    held.listing,
+    held.notes.get(sound.id),
+  ]).toEqual([
+    {
+      kind: "changeSettings",
+      garden: HOME.id,
+      changes: [{ id: sound.id, value: true, was: false }],
+    },
     { kind: "value", value: true },
     undefined,
     { kind: "read", listed },
     { words: "Home is busy", tone: "error" },
-  ])
-})
+  ]);
+});

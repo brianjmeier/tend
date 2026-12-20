@@ -1143,9 +1143,7 @@
         "replies": [
           {
             "kind": "picked",
-            "labels": [
-              "Per endpoint"
-            ],
+            "labels": ["Per endpoint"],
             "words": ""
           }
         ],
@@ -1652,17 +1650,11 @@
           }
         ],
         "above": {
-          "from": [
-            "t-juniper"
-          ],
-          "to": [
-            "t-juniper"
-          ]
+          "from": ["t-juniper"],
+          "to": ["t-juniper"]
         },
         "due": "2026-11-12T11:30:00.000Z",
-        "waiting": [
-          "t-fern"
-        ]
+        "waiting": ["t-fern"]
       }
     ],
     "snoozes": [

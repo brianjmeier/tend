@@ -1,111 +1,262 @@
-import { useLayoutEffect, useState, useSyncExternalStore } from "react"
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 
-import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks"
-import { callPlaceOf, countOfCalls, countedCalls, SHARED_CALLS, TendyId, type CallPlace } from "../../../../../../packages/protocol/src/index"
-import { askerWords, tendyAsks } from "../../../../../../packages/view/src/asks"
-import { toolkitCardsOf } from "../../../../../../packages/view/src/fill"
-import { tallyOf, type Act, type AskView, type Data, type DrawingView } from "../../../../../../packages/view/src/index"
-import { callsReach } from "../../../../../../packages/view/src/snooze"
-import { CLEAR_GLYPH, useClearAll, useClearOne } from "../../../asks/clear-all"
-import { helpersOf, neededOfAsk, Reading, tendyIn, type Live } from "../../live"
-import { Decided, InContext } from "../decision/decision"
-import { useWindowPorts } from "../../window"
-import { drawn } from "../drawing"
-import { AlertMark, NeedLine } from "../need/need"
-import { PressButton } from "../press/press"
-import { Card, useCard } from "../../card"
-import { DrawingCard, RegionHeading } from "../../region-kinds/regions"
-import { CallCard } from "../../../asks/call-card"
-import { useNotesOfAsks } from "../../asked-about"
-import { CardFace, CardTitle, InOneCard } from "../card/card"
+import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks";
+import {
+  callPlaceOf,
+  countOfCalls,
+  countedCalls,
+  SHARED_CALLS,
+  TendyId,
+  type CallPlace,
+} from "../../../../../../packages/protocol/src/index";
+import {
+  askerWords,
+  tendyAsks,
+} from "../../../../../../packages/view/src/asks";
+import { toolkitCardsOf } from "../../../../../../packages/view/src/fill";
+import {
+  tallyOf,
+  type Act,
+  type AskView,
+  type Data,
+  type DrawingView,
+} from "../../../../../../packages/view/src/index";
+import { callsReach } from "../../../../../../packages/view/src/snooze";
+import { CLEAR_GLYPH, useClearAll, useClearOne } from "../../../asks/clear-all";
+import {
+  helpersOf,
+  neededOfAsk,
+  Reading,
+  tendyIn,
+  type Live,
+} from "../../live";
+import { Decided, InContext } from "../decision/decision";
+import { useWindowPorts } from "../../window";
+import { drawn } from "../drawing";
+import { AlertMark, NeedLine } from "../need/need";
+import { PressButton } from "../press/press";
+import { Card, useCard } from "../../card";
+import { DrawingCard, RegionHeading } from "../../region-kinds/regions";
+import { CallCard } from "../../../asks/call-card";
+import { useNotesOfAsks } from "../../asked-about";
+import { CardFace, CardTitle, InOneCard } from "../card/card";
 
-type Reach = "own" | "inside"
+type Reach = "own" | "inside";
 
-type Reached = { readonly ask: AskView; readonly reach: Reach }
+type Reached = { readonly ask: AskView; readonly reach: Reach };
 
-type Placed = { readonly place: CallPlace; readonly asks: readonly Reached[] }
+type Placed = { readonly place: CallPlace; readonly asks: readonly Reached[] };
 
-type Waiting = { readonly cards: readonly DrawingView[]; readonly placed: readonly Placed[] }
+type Waiting = {
+  readonly cards: readonly DrawingView[];
+  readonly placed: readonly Placed[];
+};
 
 const placed = (asks: readonly Reached[]): readonly Placed[] => {
-  const byPlace = new Map<CallPlace, readonly Reached[]>([[SHARED_CALLS, []]])
+  const byPlace = new Map<CallPlace, readonly Reached[]>([[SHARED_CALLS, []]]);
   for (const reached of asks) {
-    const place = callPlaceOf([reached.ask.wants.kind])
-    byPlace.set(place, [...(byPlace.get(place) ?? []), reached])
+    const place = callPlaceOf([reached.ask.wants.kind]);
+    byPlace.set(place, [...(byPlace.get(place) ?? []), reached]);
   }
-  return [...byPlace].flatMap(([place, here]) => (here.length === 0 ? [] : [{ place, asks: here }]))
-}
+  return [...byPlace].flatMap(([place, here]) =>
+    here.length === 0 ? [] : [{ place, asks: here }],
+  );
+};
 
-const reachedAs = (reach: Reach) => (ask: AskView): Reached => ({ ask, reach })
+const reachedAs =
+  (reach: Reach) =>
+  (ask: AskView): Reached => ({ ask, reach });
 
-const NOT_HERE = { words: "The garden in view is not here." }
+const NOT_HERE = { words: "The garden in view is not here." };
 
-export const insideOf = (data: Data, tendy: TendyId, skip: ReadonlySet<TendyId>): readonly TendyId[] =>
-  data.tendies.filter((one) => one.parent === tendy && !skip.has(one.id)).flatMap((one) => [one.id, ...insideOf(data, one.id, skip)])
+export const insideOf = (
+  data: Data,
+  tendy: TendyId,
+  skip: ReadonlySet<TendyId>,
+): readonly TendyId[] =>
+  data.tendies
+    .filter((one) => one.parent === tendy && !skip.has(one.id))
+    .flatMap((one) => [one.id, ...insideOf(data, one.id, skip)]);
 
 const waitingIn = (live: Live, reach: Reach): Waiting | null => {
-  const tendy = tendyIn(live.data, live.here)
-  if (tendy === null) return null
-  const own = [tendy.id, ...helpersOf(live.data, tendy.id)]
-  const asksOf = (ids: readonly TendyId[]) => ids.flatMap((id) => tendyAsks(live.data, id, live.now))
-  const inside = reach === "inside" ? asksOf(insideOf(live.data, tendy.id, new Set(own)).filter((id) => callsReach(live.data, live.here, id))) : []
-  const insideFirst = [...inside.filter((ask) => ask.wentAheadOn === null), ...inside.filter((ask) => ask.wentAheadOn !== null)]
-  return { cards: toolkitCardsOf(live.data, tendy.id, live.now), placed: placed([...asksOf(own).map(reachedAs("own")), ...insideFirst.map(reachedAs("inside"))]) }
-}
+  const tendy = tendyIn(live.data, live.here);
+  if (tendy === null) return null;
+  const own = [tendy.id, ...helpersOf(live.data, tendy.id)];
+  const asksOf = (ids: readonly TendyId[]) =>
+    ids.flatMap((id) => tendyAsks(live.data, id, live.now));
+  const inside =
+    reach === "inside"
+      ? asksOf(
+          insideOf(live.data, tendy.id, new Set(own)).filter((id) =>
+            callsReach(live.data, live.here, id),
+          ),
+        )
+      : [];
+  const insideFirst = [
+    ...inside.filter((ask) => ask.wentAheadOn === null),
+    ...inside.filter((ask) => ask.wentAheadOn !== null),
+  ];
+  return {
+    cards: toolkitCardsOf(live.data, tendy.id, live.now),
+    placed: placed([
+      ...asksOf(own).map(reachedAs("own")),
+      ...insideFirst.map(reachedAs("inside")),
+    ]),
+  };
+};
 
-function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly own: boolean; readonly onOpen: () => void; readonly onAct: (act: Act) => Promise<void> | void }) {
-  const card = useCard()
+function Closed({
+  ask,
+  own,
+  onOpen,
+  onAct,
+}: {
+  readonly ask: AskView;
+  readonly own: boolean;
+  readonly onOpen: () => void;
+  readonly onAct: (act: Act) => Promise<void> | void;
+}) {
+  const card = useCard();
   const open = () => {
-    card.pick(null)
-    onOpen()
-  }
-  const clearing = useClearAll(ask.clearAll, "press", onAct)
-  const clearingOne = useClearOne(ask.clear, () => void onAct(ask.clear.act))
+    card.pick(null);
+    onOpen();
+  };
+  const clearing = useClearAll(ask.clearAll, "press", onAct);
+  const clearingOne = useClearOne(ask.clear, () => void onAct(ask.clear.act));
   return (
-    <div data-asks-line={ask.title} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-card border border-line bg-card px-3 py-2.5">
+    <div
+      data-asks-line={ask.title}
+      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-card border border-line bg-card px-3 py-2.5"
+    >
       <AlertMark size={15} />
       <span className="flex min-w-0 flex-1 basis-[16rem] flex-col">
-        <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">{ask.title}</span>
-        {own ? null : <span className="text-meta text-muted">{askerWords(ask.who.name, ask.wants.kind)}</span>}
+        <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">
+          {ask.title}
+        </span>
+        {own ? null : (
+          <span className="text-meta text-muted">
+            {askerWords(ask.who.name, ask.wants.kind)}
+          </span>
+        )}
       </span>
-      <PressButton look="plain" glyph={CLEAR_GLYPH[ask.clear.word]} word={ask.clear.word} title={ask.clear.says} aria-label={ask.clear.says} onPress={clearingOne.press} />
-      {ask.clearAll === null ? null : <PressButton look="plain" glyph="close_all" word={ask.clearAll.press} onPress={clearing.ask} />}
+      <PressButton
+        look="plain"
+        glyph={CLEAR_GLYPH[ask.clear.word]}
+        word={ask.clear.word}
+        title={ask.clear.says}
+        aria-label={ask.clear.says}
+        onPress={clearingOne.press}
+      />
+      {ask.clearAll === null ? null : (
+        <PressButton
+          look="plain"
+          glyph="close_all"
+          word={ask.clearAll.press}
+          onPress={clearing.ask}
+        />
+      )}
       <InContext ask={ask.ask} />
-      <PressButton look="plain" glyph="chevron_d" word="Open" data-stop="" data-need="" onPress={open} />
+      <PressButton
+        look="plain"
+        glyph="chevron_d"
+        word="Open"
+        data-stop=""
+        data-need=""
+        onPress={open}
+      />
       {clearing.confirm}
       {clearingOne.confirm}
     </div>
-  )
+  );
 }
 
-const groupedByNote = (asks: readonly AskView[], notes: ReadonlyMap<string, string>): readonly (readonly AskView[])[] => {
-  const groups = new Map<string, readonly AskView[]>()
+const groupedByNote = (
+  asks: readonly AskView[],
+  notes: ReadonlyMap<string, string>,
+): readonly (readonly AskView[])[] => {
+  const groups = new Map<string, readonly AskView[]>();
   for (const ask of asks) {
-    const note = ask.wants.kind === "look" ? undefined : notes.get(ask.ask)
-    const key = note === undefined ? `ask ${ask.key}` : `note ${note}`
-    groups.set(key, [...(groups.get(key) ?? []), ask])
+    const note = ask.wants.kind === "look" ? undefined : notes.get(ask.ask);
+    const key = note === undefined ? `ask ${ask.key}` : `note ${note}`;
+    groups.set(key, [...(groups.get(key) ?? []), ask]);
   }
-  return [...groups.values()]
-}
+  return [...groups.values()];
+};
 
-type Opens = { readonly isOpen: (asks: readonly AskView[], at: number) => boolean; readonly opening: (ask: AskView) => () => void }
+type Opens = {
+  readonly isOpen: (asks: readonly AskView[], at: number) => boolean;
+  readonly opening: (ask: AskView) => () => void;
+};
 
-function Own({ ask, open, live, onOpen }: { readonly ask: AskView; readonly open: boolean; readonly live: Live; readonly onOpen: () => void }) {
+function Own({
+  ask,
+  open,
+  live,
+  onOpen,
+}: {
+  readonly ask: AskView;
+  readonly open: boolean;
+  readonly live: Live;
+  readonly onOpen: () => void;
+}) {
   return (
-    <Card tendy={TendyId.spelled(ask.who.id)} about={{ kind: "ask", ask: ask.ask }} name={ask.title} proposals={[]} erases={null} as="div" look="flex min-w-0 flex-col rounded-card" marks={{}}>
-      {ask.wants.kind === "look" ? <CallCard call={ask} onAct={live.act} opens={ask.who.id !== live.here} rows={null} /> : open ? <Decided ask={ask.ask} /> : <Closed ask={ask} own={ask.who.id === live.here} onOpen={onOpen} onAct={live.act} />}
+    <Card
+      tendy={TendyId.spelled(ask.who.id)}
+      about={{ kind: "ask", ask: ask.ask }}
+      name={ask.title}
+      proposals={[]}
+      erases={null}
+      as="div"
+      look="flex min-w-0 flex-col rounded-card"
+      marks={{}}
+    >
+      {ask.wants.kind === "look" ? (
+        <CallCard
+          call={ask}
+          onAct={live.act}
+          opens={ask.who.id !== live.here}
+          rows={null}
+        />
+      ) : open ? (
+        <Decided ask={ask.ask} />
+      ) : (
+        <Closed
+          ask={ask}
+          own={ask.who.id === live.here}
+          onOpen={onOpen}
+          onAct={live.act}
+        />
+      )}
     </Card>
-  )
+  );
 }
 
-function OneNote({ asks, title }: { readonly asks: readonly [AskView, ...AskView[]]; readonly title: string }) {
-  const [first] = asks
+function OneNote({
+  asks,
+  title,
+}: {
+  readonly asks: readonly [AskView, ...AskView[]];
+  readonly title: string;
+}) {
+  const [first] = asks;
   return (
-    <Card tendy={TendyId.spelled(first.who.id)} about={{ kind: "ask", ask: first.ask }} name={title} proposals={[]} erases={null} as="div" look="flex min-w-0 flex-col rounded-card" marks={{}}>
+    <Card
+      tendy={TendyId.spelled(first.who.id)}
+      about={{ kind: "ask", ask: first.ask }}
+      name={title}
+      proposals={[]}
+      erases={null}
+      as="div"
+      look="flex min-w-0 flex-col rounded-card"
+      marks={{}}
+    >
       <CardFace stop={false}>
         <CardTitle words={title} byline={null} />
         <InOneCard.Provider value={title}>
-          <div data-asks-note="" className="flex w-full min-w-0 flex-col divide-y divide-line">
+          <div
+            data-asks-note=""
+            className="flex w-full min-w-0 flex-col divide-y divide-line"
+          >
             {asks.map((ask) => (
               <div key={ask.key} className="min-w-0 py-3 first:pt-1 last:pb-0">
                 <Decided ask={ask.ask} />
@@ -115,28 +266,75 @@ function OneNote({ asks, title }: { readonly asks: readonly [AskView, ...AskView
         </InOneCard.Provider>
       </CardFace>
     </Card>
-  )
+  );
 }
 
-function OwnAsks({ asks, opens, live }: { readonly asks: readonly AskView[]; readonly opens: Opens; readonly live: Live }) {
-  const groups = groupedByNote(asks, useNotesOfAsks())
+function OwnAsks({
+  asks,
+  opens,
+  live,
+}: {
+  readonly asks: readonly AskView[];
+  readonly opens: Opens;
+  readonly live: Live;
+}) {
+  const groups = groupedByNote(asks, useNotesOfAsks());
   return groups.map((here, at) => {
-    const [first, ...rest] = here
-    if (first === undefined) return null
-    const open = opens.isOpen(here, at)
-    if (rest.length === 0 || !open) return here.map((ask) => <Own key={ask.key} ask={ask} open={open} live={live} onOpen={opens.opening(ask)} />)
-    return <OneNote key={first.key} asks={[first, ...rest]} title={first.why ?? first.title} />
-  })
+    const [first, ...rest] = here;
+    if (first === undefined) return null;
+    const open = opens.isOpen(here, at);
+    if (rest.length === 0 || !open)
+      return here.map((ask) => (
+        <Own
+          key={ask.key}
+          ask={ask}
+          open={open}
+          live={live}
+          onOpen={opens.opening(ask)}
+        />
+      ));
+    return (
+      <OneNote
+        key={first.key}
+        asks={[first, ...rest]}
+        title={first.why ?? first.title}
+      />
+    );
+  });
 }
 
-function PlaceHeading({ place, asks }: { readonly place: CallPlace; readonly asks: readonly Reached[] }) {
-  const tallies = asks.map(({ ask }) => tallyOf(ask))
-  return <RegionHeading title={place.title} count={countOfCalls(tallies)} said={countedCalls(tallies).join(", ")} voice="loud" end={null} />
+function PlaceHeading({
+  place,
+  asks,
+}: {
+  readonly place: CallPlace;
+  readonly asks: readonly Reached[];
+}) {
+  const tallies = asks.map(({ ask }) => tallyOf(ask));
+  return (
+    <RegionHeading
+      title={place.title}
+      count={countOfCalls(tallies)}
+      said={countedCalls(tallies).join(", ")}
+      voice="loud"
+      end={null}
+    />
+  );
 }
 
-function Shared({ asks, opens, live }: { readonly asks: readonly Reached[]; readonly opens: Opens; readonly live: Live }) {
-  const own = asks.flatMap(({ ask, reach }) => (reach === "own" ? [ask] : []))
-  const inside = asks.flatMap(({ ask, reach }) => (reach === "inside" ? [ask] : []))
+function Shared({
+  asks,
+  opens,
+  live,
+}: {
+  readonly asks: readonly Reached[];
+  readonly opens: Opens;
+  readonly live: Live;
+}) {
+  const own = asks.flatMap(({ ask, reach }) => (reach === "own" ? [ask] : []));
+  const inside = asks.flatMap(({ ask, reach }) =>
+    reach === "inside" ? [ask] : [],
+  );
   return (
     <>
       <OwnAsks asks={own} opens={opens} live={live} />
@@ -148,42 +346,79 @@ function Shared({ asks, opens, live }: { readonly asks: readonly Reached[]; read
         </div>
       )}
     </>
-  )
+  );
 }
 
-function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Live }) {
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
-  const { shows } = useWindowPorts()
-  const requested = useSyncExternalStore(shows.watch, () => shows.wanted(live.here))
-  const target = requested?.kind === "ask" ? waiting.placed.flatMap((one) => one.asks).find(({ ask, reach }) => reach === "own" && ask.ask === requested.ask)?.ask : null
+function Waits({
+  waiting,
+  live,
+}: {
+  readonly waiting: Waiting;
+  readonly live: Live;
+}) {
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const { shows } = useWindowPorts();
+  const requested = useSyncExternalStore(shows.watch, () =>
+    shows.wanted(live.here),
+  );
+  const target =
+    requested?.kind === "ask"
+      ? waiting.placed
+          .flatMap((one) => one.asks)
+          .find(
+            ({ ask, reach }) => reach === "own" && ask.ask === requested.ask,
+          )?.ask
+      : null;
   useLayoutEffect(() => {
-    if (target) setOpened((was) => was.has(target.key) ? was : new Set([...was, target.key]))
-  }, [target?.key])
-  if (waiting.cards.length + waiting.placed.length === 0) return null
-  const opens: Opens = { isOpen: (asks, at) => at === 0 || asks.some((ask) => opened.has(ask.key)), opening: (ask) => () => setOpened(new Set([...opened, ask.key])) }
+    if (target)
+      setOpened((was) =>
+        was.has(target.key) ? was : new Set([...was, target.key]),
+      );
+  }, [target?.key]);
+  if (waiting.cards.length + waiting.placed.length === 0) return null;
+  const opens: Opens = {
+    isOpen: (asks, at) => at === 0 || asks.some((ask) => opened.has(ask.key)),
+    opening: (ask) => () => setOpened(new Set([...opened, ask.key])),
+  };
   return (
     <section data-asks="" className="flex min-w-0 flex-col gap-3">
       {waiting.cards.map((card) => (
-        <DrawingCard key={card.drawing.kind === "view" ? card.drawing.on.region : card.maker ?? ""} title={null} view={card} />
+        <DrawingCard
+          key={
+            card.drawing.kind === "view"
+              ? card.drawing.on.region
+              : (card.maker ?? "")
+          }
+          title={null}
+          view={card}
+        />
       ))}
       {waiting.placed.map(({ place, asks }) =>
         place === SHARED_CALLS ? (
           <Shared key={place.id} asks={asks} opens={opens} live={live} />
         ) : (
-          <section key={place.id} data-calls={place.id} className="flex min-w-0 flex-col">
+          <section
+            key={place.id}
+            data-calls={place.id}
+            className="flex min-w-0 flex-col"
+          >
             <PlaceHeading place={place} asks={asks} />
             <div className="divide-y divide-line">
-              <OwnAsks asks={asks.map(({ ask }) => ask)} opens={opens} live={live} />
+              <OwnAsks
+                asks={asks.map(({ ask }) => ask)}
+                opens={opens}
+                live={live}
+              />
             </div>
           </section>
         ),
       )}
     </section>
-  )
+  );
 }
 
 export const DrawnAsks = drawn(Asks, ({ props }) => (
   <Reading find={(live) => waitingIn(live, props.reach)} missing={NOT_HERE}>
     {(waiting, live) => <Waits waiting={waiting} live={live} />}
   </Reading>
-))
+));

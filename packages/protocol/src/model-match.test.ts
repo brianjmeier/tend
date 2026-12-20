@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test";
 import {
   canonicalModel,
   decodeWith,
@@ -15,9 +15,14 @@ import {
   resolveEffort,
   type ModelBan,
   type ModelOffer,
-} from "./index"
+} from "./index";
 
-const offer = (id: string, name: string, efforts: readonly string[] = [], preferred = false): ModelOffer => ({
+const offer = (
+  id: string,
+  name: string,
+  efforts: readonly string[] = [],
+  preferred = false,
+): ModelOffer => ({
   id: ModelId.spelled(id),
   name,
   efforts: efforts.map((one) => Effort.spelled(one)),
@@ -29,107 +34,225 @@ const offer = (id: string, name: string, efforts: readonly string[] = [], prefer
   output: null,
   reasoning: efforts.length > 0 ? true : null,
   images: null,
-})
+});
 
 const CLAUDE_CODE_OFFERS: readonly ModelOffer[] = [
   offer("opus", "Claude Opus 4.6", ["low", "medium", "high", "max"], true),
   offer("sonnet", "Claude Sonnet 4.6", ["low", "medium", "high"]),
   offer("haiku", "Claude Haiku 4.5", []),
-]
+];
 
 const PI_OFFERS: readonly ModelOffer[] = [
-  offer("anthropic/claude-opus-4-6", "Claude Opus 4.6", ["off", "low", "medium", "high", "max"]),
-  offer("anthropic/claude-sonnet-4-6", "Claude Sonnet 4.6", ["off", "low", "medium", "high"]),
-  offer("litellm/openai/gpt-5.4", "GPT-5.4", ["low", "medium", "high", "xhigh"]),
+  offer("anthropic/claude-opus-4-6", "Claude Opus 4.6", [
+    "off",
+    "low",
+    "medium",
+    "high",
+    "max",
+  ]),
+  offer("anthropic/claude-sonnet-4-6", "Claude Sonnet 4.6", [
+    "off",
+    "low",
+    "medium",
+    "high",
+  ]),
+  offer("litellm/openai/gpt-5.4", "GPT-5.4", [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+  ]),
   offer("openrouter/zhipu/glm-3.5.3", "GLM 3.5.3", []),
-]
+];
 
 describe("canonicalModel", () => {
   test("normalizes provider prefixes, date stamps, context brackets, and version dots", () => {
-    expect(canonicalModel("anthropic/claude-sonnet-4-6")).toBe("claude-sonnet-4-6")
-    expect(canonicalModel("litellm/anthropic/claude-sonnet-4.6-20260219")).toBe("claude-sonnet-4-6")
-    expect(canonicalModel("opus[1m]")).toBe("opus")
-    expect(canonicalModel("openrouter/zhipu/glm-3.5.3")).toBe("glm-3-5-3")
-  })
-})
+    expect(canonicalModel("anthropic/claude-sonnet-4-6")).toBe(
+      "claude-sonnet-4-6",
+    );
+    expect(canonicalModel("litellm/anthropic/claude-sonnet-4.6-20260219")).toBe(
+      "claude-sonnet-4-6",
+    );
+    expect(canonicalModel("opus[1m]")).toBe("opus");
+    expect(canonicalModel("openrouter/zhipu/glm-3.5.3")).toBe("glm-3-5-3");
+  });
+});
 
 describe("matchModelOffer", () => {
   test("matches exact IDs first and preserves effort", () => {
-    const matched = matchModelOffer({ kind: "model", model: ModelId.spelled("sonnet") }, Effort.spelled("high"), CLAUDE_CODE_OFFERS)
-    expect(matched?.model).toBe(ModelId.spelled("sonnet"))
-    expect(matched?.effort).toBe(Effort.spelled("high"))
-  })
+    const matched = matchModelOffer(
+      { kind: "model", model: ModelId.spelled("sonnet") },
+      Effort.spelled("high"),
+      CLAUDE_CODE_OFFERS,
+    );
+    expect(matched?.model).toBe(ModelId.spelled("sonnet"));
+    expect(matched?.effort).toBe(Effort.spelled("high"));
+  });
 
   test("matches Claude Code aliases across to Pi provider/model IDs", () => {
-    const matched = matchModelOffer({ kind: "model", model: ModelId.spelled("sonnet") }, Effort.spelled("high"), PI_OFFERS)
-    expect(matched?.model).toBe(ModelId.spelled("anthropic/claude-sonnet-4-6"))
-    expect(matched?.effort).toBe(Effort.spelled("high"))
-  })
+    const matched = matchModelOffer(
+      { kind: "model", model: ModelId.spelled("sonnet") },
+      Effort.spelled("high"),
+      PI_OFFERS,
+    );
+    expect(matched?.model).toBe(ModelId.spelled("anthropic/claude-sonnet-4-6"));
+    expect(matched?.effort).toBe(Effort.spelled("high"));
+  });
 
   test("matches Pi provider/model IDs back to Claude Code aliases", () => {
-    const matched = matchModelOffer({ kind: "model", model: ModelId.spelled("anthropic/claude-opus-4-6") }, Effort.spelled("max"), CLAUDE_CODE_OFFERS)
-    expect(matched?.model).toBe(ModelId.spelled("opus"))
-    expect(matched?.effort).toBe(Effort.spelled("max"))
-  })
+    const matched = matchModelOffer(
+      { kind: "model", model: ModelId.spelled("anthropic/claude-opus-4-6") },
+      Effort.spelled("max"),
+      CLAUDE_CODE_OFFERS,
+    );
+    expect(matched?.model).toBe(ModelId.spelled("opus"));
+    expect(matched?.effort).toBe(Effort.spelled("max"));
+  });
 
   test("matches models across different provider prefixes canonically", () => {
-    const matched = matchModelOffer({ kind: "model", model: ModelId.spelled("openai/gpt-5.4") }, Effort.spelled("xhigh"), PI_OFFERS)
-    expect(matched?.model).toBe(ModelId.spelled("litellm/openai/gpt-5.4"))
-    expect(matched?.effort).toBe(Effort.spelled("xhigh"))
-  })
+    const matched = matchModelOffer(
+      { kind: "model", model: ModelId.spelled("openai/gpt-5.4") },
+      Effort.spelled("xhigh"),
+      PI_OFFERS,
+    );
+    expect(matched?.model).toBe(ModelId.spelled("litellm/openai/gpt-5.4"));
+    expect(matched?.effort).toBe(Effort.spelled("xhigh"));
+  });
 
   test("returns null when a program does not serve the model", () => {
-    expect(matchModelOffer({ kind: "model", model: ModelId.spelled("openai/gpt-5.4") }, null, CLAUDE_CODE_OFFERS)).toBeNull()
-  })
+    expect(
+      matchModelOffer(
+        { kind: "model", model: ModelId.spelled("openai/gpt-5.4") },
+        null,
+        CLAUDE_CODE_OFFERS,
+      ),
+    ).toBeNull();
+  });
 
   test("clamps unsupported effort levels to the nearest supported level", () => {
-    expect(resolveEffort(Effort.spelled("xhigh"), CLAUDE_CODE_OFFERS[0]!)).toBe(Effort.spelled("high"))
-    expect(resolveEffort(Effort.spelled("high"), CLAUDE_CODE_OFFERS[2]!)).toBeNull()
-  })
-})
+    expect(resolveEffort(Effort.spelled("xhigh"), CLAUDE_CODE_OFFERS[0]!)).toBe(
+      Effort.spelled("high"),
+    );
+    expect(
+      resolveEffort(Effort.spelled("high"), CLAUDE_CODE_OFFERS[2]!),
+    ).toBeNull();
+  });
+});
 
 describe("model bans", () => {
-  const PI = ProgramName.spelled("pi")
-  const CLAUDE = ProgramName.spelled("claude-code")
-  const API = LadderName.spelled("API")
-  const DEFAULT = LadderName.spelled("Default")
+  const PI = ProgramName.spelled("pi");
+  const CLAUDE = ProgramName.spelled("claude-code");
+  const API = LadderName.spelled("API");
+  const DEFAULT = LadderName.spelled("Default");
 
   test("decodes legacy { model } entries as everywhere bans", () => {
-    const decoded = decodeWith(pickedModelBan, { model: "glm-3.5.3" })
-    expect(decoded).toEqual({ kind: "decoded", value: { model: "glm-3.5.3", on: EVERYWHERE_BAN } })
-  })
+    const decoded = decodeWith(pickedModelBan, { model: "glm-3.5.3" });
+    expect(decoded).toEqual({
+      kind: "decoded",
+      value: { model: "glm-3.5.3", on: EVERYWHERE_BAN },
+    });
+  });
 
   test("decodes scoped bans for pools, programs, and accounts", () => {
-    const poolBan = decodeWith(pickedModelBan, { model: "opus", on: { kind: "pool", pool: "API" } })
-    expect(poolBan.kind).toBe("decoded")
-    const accountBan = decodeWith(pickedModelBan, { model: "opus", on: { kind: "account", program: "pi", credential: { kind: "tag", name: "work" } } })
-    expect(accountBan.kind).toBe("decoded")
-  })
+    const poolBan = decodeWith(pickedModelBan, {
+      model: "opus",
+      on: { kind: "pool", pool: "API" },
+    });
+    expect(poolBan.kind).toBe("decoded");
+    const accountBan = decodeWith(pickedModelBan, {
+      model: "opus",
+      on: {
+        kind: "account",
+        program: "pi",
+        credential: { kind: "tag", name: "work" },
+      },
+    });
+    expect(accountBan.kind).toBe("decoded");
+  });
 
   test("matches patterns canonically and with wildcards", () => {
-    expect(modelPatternMatches("glm-3.5.3", "openrouter/zhipu/glm-3.5.3", "GLM 3.5.3")).toBe(true)
-    expect(modelPatternMatches("glm-*", "openrouter/zhipu/glm-3.5.3", null)).toBe(true)
-    expect(modelPatternMatches("opus", "anthropic/claude-opus-4-6", null)).toBe(true)
-    expect(modelPatternMatches("openrouter/*", "openrouter/zhipu/glm-3.5.3", null)).toBe(true)
-    expect(modelPatternMatches("openrouter/*", "anthropic/claude-opus-4-6", null)).toBe(false)
-  })
+    expect(
+      modelPatternMatches(
+        "glm-3.5.3",
+        "openrouter/zhipu/glm-3.5.3",
+        "GLM 3.5.3",
+      ),
+    ).toBe(true);
+    expect(
+      modelPatternMatches("glm-*", "openrouter/zhipu/glm-3.5.3", null),
+    ).toBe(true);
+    expect(modelPatternMatches("opus", "anthropic/claude-opus-4-6", null)).toBe(
+      true,
+    );
+    expect(
+      modelPatternMatches("openrouter/*", "openrouter/zhipu/glm-3.5.3", null),
+    ).toBe(true);
+    expect(
+      modelPatternMatches("openrouter/*", "anthropic/claude-opus-4-6", null),
+    ).toBe(false);
+  });
 
   test("enforces global bans everywhere and scoped bans only in scope", () => {
     const bans: readonly ModelBan[] = [
       { model: "glm-3.5.3", on: { kind: "everywhere" } },
       { model: "opus", on: { kind: "pool", pool: API } },
-      { model: "opus", on: { kind: "account", program: PI, credential: { kind: "tag", name: "api-key" } } },
-    ]
-    expect(isGloballyBanned(bans, "openrouter/zhipu/glm-3.5.3", null)).toBe(true)
-    expect(isGloballyBanned(bans, "anthropic/claude-opus-4-6", null)).toBe(false)
+      {
+        model: "opus",
+        on: {
+          kind: "account",
+          program: PI,
+          credential: { kind: "tag", name: "api-key" },
+        },
+      },
+    ];
+    expect(isGloballyBanned(bans, "openrouter/zhipu/glm-3.5.3", null)).toBe(
+      true,
+    );
+    expect(isGloballyBanned(bans, "anthropic/claude-opus-4-6", null)).toBe(
+      false,
+    );
 
     // Opus is allowed on Claude Code in Default pool
-    expect(isModelBanned(bans, ModelId.spelled("opus"), CLAUDE_CODE_OFFERS, { pool: DEFAULT, program: CLAUDE, credential: { kind: "own" } })).toBeNull()
+    expect(
+      isModelBanned(bans, ModelId.spelled("opus"), CLAUDE_CODE_OFFERS, {
+        pool: DEFAULT,
+        program: CLAUDE,
+        credential: { kind: "own" },
+      }),
+    ).toBeNull();
     // Opus is banned on API pool even on Claude Code
-    expect(isModelBanned(bans, ModelId.spelled("opus"), CLAUDE_CODE_OFFERS, { pool: API, program: CLAUDE, credential: { kind: "own" } })).not.toBeNull()
+    expect(
+      isModelBanned(bans, ModelId.spelled("opus"), CLAUDE_CODE_OFFERS, {
+        pool: API,
+        program: CLAUDE,
+        credential: { kind: "own" },
+      }),
+    ).not.toBeNull();
     // Opus is banned on Pi api-key even in Default pool
-    expect(isModelBanned(bans, ModelId.spelled("anthropic/claude-opus-4-6"), PI_OFFERS, { pool: DEFAULT, program: PI, credential: { kind: "tag", name: "api-key" } })).not.toBeNull()
+    expect(
+      isModelBanned(
+        bans,
+        ModelId.spelled("anthropic/claude-opus-4-6"),
+        PI_OFFERS,
+        {
+          pool: DEFAULT,
+          program: PI,
+          credential: { kind: "tag", name: "api-key" },
+        },
+      ),
+    ).not.toBeNull();
     // Sonnet is still allowed on Pi api-key in API pool
-    expect(isModelBanned(bans, ModelId.spelled("anthropic/claude-sonnet-4-6"), PI_OFFERS, { pool: API, program: PI, credential: { kind: "tag", name: "api-key" } })).toBeNull()
-  })
-})
+    expect(
+      isModelBanned(
+        bans,
+        ModelId.spelled("anthropic/claude-sonnet-4-6"),
+        PI_OFFERS,
+        {
+          pool: API,
+          program: PI,
+          credential: { kind: "tag", name: "api-key" },
+        },
+      ),
+    ).toBeNull();
+  });
+});

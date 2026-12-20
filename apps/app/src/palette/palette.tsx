@@ -1,137 +1,307 @@
-import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react"
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 
-import { ModalLayer } from "../kit/modal-layer"
-import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import type { ListedSetting, TendyId } from "../../../../packages/protocol/src/index"
-import { HOME_NAME } from "../../../../packages/view/src/index"
-import { machineHeadingOf, THIS_MACHINE_WORDS } from "../../../../packages/view/src/machines"
-import type { Offered } from "../../../../packages/view/src/offered"
-import { EVERY_SETTING, withDeviceSettings, type DeviceSettings, type PaletteRow, type PaletteSection, type PaletteSetting, type PaletteView } from "../../../../packages/view/src/palette"
-import { labelParts, searchScorer, type LabelPart } from "../../../../packages/view/src/search-match"
-import type { Layout } from "../screen/screen"
-import type { IconName } from "../kit/icons"
-import { ReachContext } from "../kit/offered"
-import { LabelText, Palette } from "../kit/palette"
-import { facedKey, facedParts } from "../shell/key-face"
-import { Kbd } from "../kit/primitives"
-import { usePointerMoves } from "../kit/use-pointer-moves"
-import { outcomeOf } from "../outcome"
-import { drawnOnThePage } from "../settings/on-the-page"
-import { printedFor, shortcutOf, SHORTCUTS, type Platform, type ShellCommand } from "../shell/keys"
+import { ModalLayer } from "../kit/modal-layer";
+import type {
+  Client,
+  Refused,
+  Waits,
+} from "../../../../packages/client/src/index";
+import type {
+  ListedSetting,
+  TendyId,
+} from "../../../../packages/protocol/src/index";
+import { HOME_NAME } from "../../../../packages/view/src/index";
+import {
+  machineHeadingOf,
+  THIS_MACHINE_WORDS,
+} from "../../../../packages/view/src/machines";
+import type { Offered } from "../../../../packages/view/src/offered";
+import {
+  EVERY_SETTING,
+  withDeviceSettings,
+  type DeviceSettings,
+  type PaletteRow,
+  type PaletteSection,
+  type PaletteSetting,
+  type PaletteView,
+} from "../../../../packages/view/src/palette";
+import {
+  labelParts,
+  searchScorer,
+  type LabelPart,
+} from "../../../../packages/view/src/search-match";
+import type { Layout } from "../screen/screen";
+import type { IconName } from "../kit/icons";
+import { ReachContext } from "../kit/offered";
+import { LabelText, Palette } from "../kit/palette";
+import { facedKey, facedParts } from "../shell/key-face";
+import { Kbd } from "../kit/primitives";
+import { usePointerMoves } from "../kit/use-pointer-moves";
+import { outcomeOf } from "../outcome";
+import { drawnOnThePage } from "../settings/on-the-page";
+import {
+  printedFor,
+  shortcutOf,
+  SHORTCUTS,
+  type Platform,
+  type ShellCommand,
+} from "../shell/keys";
 
-export type CommandRow = { readonly id: string; readonly label: string; readonly parts: readonly LabelPart[]; readonly keys: string; readonly command: ShellCommand }
+export type CommandRow = {
+  readonly id: string;
+  readonly label: string;
+  readonly parts: readonly LabelPart[];
+  readonly keys: string;
+  readonly command: ShellCommand;
+};
 
-export type Opens = "here" | "beside"
+export type Opens = "here" | "beside";
 
-export const SHELL_SECTION = "Shell"
+export const SHELL_SECTION = "Shell";
 
-const OFFERED: ReadonlySet<ShellCommand["kind"]> = new Set(["split", "new-tab", "close-tab", "tab", "history", "settings", "reload", "composer", "talk", "start", "kit", "sidebar", "next", "out", "rename"])
+const OFFERED: ReadonlySet<ShellCommand["kind"]> = new Set([
+  "split",
+  "new-tab",
+  "close-tab",
+  "tab",
+  "history",
+  "settings",
+  "reload",
+  "composer",
+  "talk",
+  "start",
+  "kit",
+  "sidebar",
+  "next",
+  "out",
+  "rename",
+]);
 
-const PANE_ONLY: ReadonlySet<ShellCommand["kind"]> = new Set(["split", "new-tab", "close-tab", "tab"])
+const PANE_ONLY: ReadonlySet<ShellCommand["kind"]> = new Set([
+  "split",
+  "new-tab",
+  "close-tab",
+  "tab",
+]);
 
-const ACTIONS_ONLY = ">"
+const ACTIONS_ONLY = ">";
 
-export type ShellRowScope = { readonly layout: Layout; readonly offered: Offered; readonly draftingGarden: boolean }
+export type ShellRowScope = {
+  readonly layout: Layout;
+  readonly offered: Offered;
+  readonly draftingGarden: boolean;
+};
 
-const allowedCommand = (command: ShellCommand, scope: ShellRowScope): boolean => {
-  if (!OFFERED.has(command.kind)) return false
-  if (scope.draftingGarden && !["split", "sidebar", "settings", "start", "close-tab", "out"].includes(command.kind)) return false
-  if (command.kind === "composer" && command.command.kind === "mark") return false
-  if (scope.layout !== "panes" && PANE_ONLY.has(command.kind)) return false
-  if (command.kind === "start" && !scope.offered.startTendies) return false
-  if (command.kind === "rename" && !scope.offered.tendTendies) return false
-  return true
-}
+const allowedCommand = (
+  command: ShellCommand,
+  scope: ShellRowScope,
+): boolean => {
+  if (!OFFERED.has(command.kind)) return false;
+  if (
+    scope.draftingGarden &&
+    !["split", "sidebar", "settings", "start", "close-tab", "out"].includes(
+      command.kind,
+    )
+  )
+    return false;
+  if (command.kind === "composer" && command.command.kind === "mark")
+    return false;
+  if (scope.layout !== "panes" && PANE_ONLY.has(command.kind)) return false;
+  if (command.kind === "start" && !scope.offered.startTendies) return false;
+  if (command.kind === "rename" && !scope.offered.tendTendies) return false;
+  return true;
+};
 
-export const shellRows = (query: string, scope: ShellRowScope): readonly CommandRow[] => {
-  const trimmed = query.trim()
-  const words = trimmed.startsWith(ACTIONS_ONLY) ? trimmed.slice(ACTIONS_ONLY.length).trim() : trimmed
-  if (trimmed.length === 0) return []
-  const score = searchScorer(words)
+export const shellRows = (
+  query: string,
+  scope: ShellRowScope,
+): readonly CommandRow[] => {
+  const trimmed = query.trim();
+  const words = trimmed.startsWith(ACTIONS_ONLY)
+    ? trimmed.slice(ACTIONS_ONLY.length).trim()
+    : trimmed;
+  if (trimmed.length === 0) return [];
+  const score = searchScorer(words);
   return SHORTCUTS.flatMap((shortcut, index) => {
-    const command = shortcut.command(shortcut.keys.keys[0]!)
-    if (!allowedCommand(command, scope) || SHORTCUTS.findIndex((one) => one.words === shortcut.words) !== index) return []
-    const match = score(shortcut.words, shortcut.group, [])
-    if (match === null) return []
-    const parts = match.ranges.length === 0 ? [{ text: shortcut.words, matched: false }] : labelParts(shortcut.words, match.ranges)
-    return [{ id: `shell-${index}`, label: shortcut.words, parts, keys: shortcut.keys.printed, command }]
-  })
-}
+    const command = shortcut.command(shortcut.keys.keys[0]!);
+    if (
+      !allowedCommand(command, scope) ||
+      SHORTCUTS.findIndex((one) => one.words === shortcut.words) !== index
+    )
+      return [];
+    const match = score(shortcut.words, shortcut.group, []);
+    if (match === null) return [];
+    const parts =
+      match.ranges.length === 0
+        ? [{ text: shortcut.words, matched: false }]
+        : labelParts(shortcut.words, match.ranges);
+    return [
+      {
+        id: `shell-${index}`,
+        label: shortcut.words,
+        parts,
+        keys: shortcut.keys.printed,
+        command,
+      },
+    ];
+  });
+};
 
-const COMMAND_ICON: Readonly<Partial<Record<ShellCommand["kind"], IconName>>> = { sidebar: "tree", settings: "settings", reload: "retry", "new-tab": "home", "close-tab": "x", rename: "pencil" }
+const COMMAND_ICON: Readonly<Partial<Record<ShellCommand["kind"], IconName>>> =
+  {
+    sidebar: "tree",
+    settings: "settings",
+    reload: "retry",
+    "new-tab": "home",
+    "close-tab": "x",
+    rename: "pencil",
+  };
 
 const commandIcon = (command: ShellCommand): IconName => {
-  if (command.kind === "split") return command.edge === "right" ? "split_right" : "split_down"
-  return COMMAND_ICON[command.kind] ?? "chevron_r"
-}
+  if (command.kind === "split")
+    return command.edge === "right" ? "split_right" : "split_down";
+  return COMMAND_ICON[command.kind] ?? "chevron_r";
+};
 
-const opensBeside = (platform: Platform, event: KeyboardEvent<HTMLInputElement>): boolean => {
-  const shortcut = shortcutOf(platform, { key: event.key, metaKey: event.metaKey, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, repeat: false })
-  return shortcut !== null && shortcut.command(event.key.toLowerCase()).kind === "beside"
-}
+const opensBeside = (
+  platform: Platform,
+  event: KeyboardEvent<HTMLInputElement>,
+): boolean => {
+  const shortcut = shortcutOf(platform, {
+    key: event.key,
+    metaKey: event.metaKey,
+    ctrlKey: event.ctrlKey,
+    shiftKey: event.shiftKey,
+    altKey: event.altKey,
+    repeat: false,
+  });
+  return (
+    shortcut !== null &&
+    shortcut.command(event.key.toLowerCase()).kind === "beside"
+  );
+};
 
-const inHeldOrder = <Item,>(held: readonly string[], items: readonly Item[], key: (item: Item) => string): Item[] => {
-  const byKey = new Map(items.map((item) => [key(item), item]))
+const inHeldOrder = <Item,>(
+  held: readonly string[],
+  items: readonly Item[],
+  key: (item: Item) => string,
+): Item[] => {
+  const byKey = new Map(items.map((item) => [key(item), item]));
   const kept = held.flatMap((at) => {
-    const item = byKey.get(at)
-    return item === undefined ? [] : [item]
-  })
-  const known = new Set(held)
-  return [...kept, ...items.filter((item) => !known.has(key(item)))]
-}
+    const item = byKey.get(at);
+    return item === undefined ? [] : [item];
+  });
+  const known = new Set(held);
+  return [...kept, ...items.filter((item) => !known.has(key(item)))];
+};
 
-type HeldOrder = { readonly query: string; readonly labels: readonly string[]; readonly rows: ReadonlyMap<string, readonly string[]> }
+type HeldOrder = {
+  readonly query: string;
+  readonly labels: readonly string[];
+  readonly rows: ReadonlyMap<string, readonly string[]>;
+};
 
-const useOrderWhileOpen = (sections: readonly PaletteSection[], query: string): readonly PaletteSection[] => {
-  const held = useRef<HeldOrder | null>(null)
-  const last = held.current
+const useOrderWhileOpen = (
+  sections: readonly PaletteSection[],
+  query: string,
+): readonly PaletteSection[] => {
+  const held = useRef<HeldOrder | null>(null);
+  const last = held.current;
   const ordered =
     last === null || last.query !== query
       ? sections
-      : inHeldOrder(last.labels, sections, (section) => section.label).map((section) => ({
-          label: section.label,
-          rows: inHeldOrder(last.rows.get(section.label) ?? [], section.rows, (row) => row.id),
-        }))
+      : inHeldOrder(last.labels, sections, (section) => section.label).map(
+          (section) => ({
+            label: section.label,
+            rows: inHeldOrder(
+              last.rows.get(section.label) ?? [],
+              section.rows,
+              (row) => row.id,
+            ),
+          }),
+        );
   held.current = {
     query,
     labels: ordered.map((section) => section.label),
-    rows: new Map(ordered.map((section) => [section.label, section.rows.map((row) => row.id)])),
-  }
-  return ordered
-}
+    rows: new Map(
+      ordered.map((section) => [
+        section.label,
+        section.rows.map((row) => row.id),
+      ]),
+    ),
+  };
+  return ordered;
+};
 
-const optionId = (id: string): string => `palette-${id}`
+const optionId = (id: string): string => `palette-${id}`;
 
-const NO_SETTINGS: readonly PaletteSetting[] = []
+const NO_SETTINGS: readonly PaletteSetting[] = [];
 
-const ON_THIS_MACHINE = { kind: "machine" } as const
+const ON_THIS_MACHINE = { kind: "machine" } as const;
 
-const keptIn = (called: readonly ListedSetting[] | Refused | Waits, where: string, drawn: (one: ListedSetting) => boolean): readonly PaletteSetting[] => {
-  const outcome = outcomeOf(called)
-  return outcome.kind === "answer" ? outcome.answer.filter(drawn).map((listed) => ({ listed, where })) : NO_SETTINGS
-}
+const keptIn = (
+  called: readonly ListedSetting[] | Refused | Waits,
+  where: string,
+  drawn: (one: ListedSetting) => boolean,
+): readonly PaletteSetting[] => {
+  const outcome = outcomeOf(called);
+  return outcome.kind === "answer"
+    ? outcome.answer.filter(drawn).map((listed) => ({ listed, where }))
+    : NO_SETTINGS;
+};
 
-export const useSettingsWhileOpen = (client: Client, home: TendyId, open: boolean): readonly PaletteSetting[] => {
-  const [settings, setSettings] = useState(NO_SETTINGS)
+export const useSettingsWhileOpen = (
+  client: Client,
+  home: TendyId,
+  open: boolean,
+): readonly PaletteSetting[] => {
+  const [settings, setSettings] = useState(NO_SETTINGS);
   useEffect(() => {
-    setSettings(NO_SETTINGS)
-    if (!open) return
-    const held = { open: true }
-    void Promise.all([client.call("settings.list", {}), client.call("settings.listHere", {})]).then(([atHome, here]) => {
-      if (held.open) setSettings([...keptIn(atHome, HOME_NAME, drawnOnThePage({ kind: "chosen", at: home })), ...keptIn(here, machineHeadingOf(THIS_MACHINE_WORDS), drawnOnThePage(ON_THIS_MACHINE))])
-    })
-    return () => void (held.open = false)
-  }, [client, home, open])
-  return settings
-}
+    setSettings(NO_SETTINGS);
+    if (!open) return;
+    const held = { open: true };
+    void Promise.all([
+      client.call("settings.list", {}),
+      client.call("settings.listHere", {}),
+    ]).then(([atHome, here]) => {
+      if (held.open)
+        setSettings([
+          ...keptIn(
+            atHome,
+            HOME_NAME,
+            drawnOnThePage({ kind: "chosen", at: home }),
+          ),
+          ...keptIn(
+            here,
+            machineHeadingOf(THIS_MACHINE_WORDS),
+            drawnOnThePage(ON_THIS_MACHINE),
+          ),
+        ]);
+    });
+    return () => void (held.open = false);
+  }, [client, home, open]);
+  return settings;
+};
 
 const useDeviceSettings = (): DeviceSettings => {
-  const reach = useContext(ReachContext)
-  if (reach === null || reach.settings.kind === "every") return EVERY_SETTING
-  return { kind: "own", title: reach.settings.phone.words.title, native: reach.native.kind === "native" }
-}
+  const reach = useContext(ReachContext);
+  if (reach === null || reach.settings.kind === "every") return EVERY_SETTING;
+  return {
+    kind: "own",
+    title: reach.settings.phone.words.title,
+    native: reach.native.kind === "native",
+  };
+};
 
-type Entry = { readonly kind: "row"; readonly row: PaletteRow } | { readonly kind: "command"; readonly row: CommandRow }
+type Entry =
+  | { readonly kind: "row"; readonly row: PaletteRow }
+  | { readonly kind: "command"; readonly row: CommandRow };
 
 export function JumpPalette({
   draftingGarden,
@@ -145,68 +315,94 @@ export function JumpPalette({
   onCommand,
   onClose,
 }: {
-  readonly draftingGarden: boolean
-  readonly platform: Platform
-  readonly layout: Layout
-  readonly offered: Offered
-  readonly view: PaletteView
-  readonly query: string
-  readonly onQuery: (query: string) => void
-  readonly onRun: (row: PaletteRow, opens: Opens) => void
-  readonly onCommand: (command: ShellCommand) => void
-  readonly onClose: () => void
+  readonly draftingGarden: boolean;
+  readonly platform: Platform;
+  readonly layout: Layout;
+  readonly offered: Offered;
+  readonly view: PaletteView;
+  readonly query: string;
+  readonly onQuery: (query: string) => void;
+  readonly onRun: (row: PaletteRow, opens: Opens) => void;
+  readonly onCommand: (command: ShellCommand) => void;
+  readonly onClose: () => void;
 }) {
-  const [cursor, setCursor] = useState<string | null>(null)
-  const ran = useRef(false)
-  const pointerArmed = useRef(false)
-  const pointer = usePointerMoves()
-  const reveal = useRef<string | null>(null)
-  const revealedQuery = useRef(query)
-  const device = useDeviceSettings()
-  const ordered = useOrderWhileOpen(withDeviceSettings(view, query, device).sections, query)
-  const actions = new Set(ordered.flatMap((section) => section.rows.map((row) => row.label)))
-  const commands = shellRows(query, { layout, offered, draftingGarden }).filter((row) => !actions.has(row.label))
-  const flat: readonly Entry[] = [...ordered.flatMap((section) => section.rows.map((row): Entry => ({ kind: "row", row }))), ...commands.map((row): Entry => ({ kind: "command", row }))]
-  const found = cursor === null ? -1 : flat.findIndex((entry) => entry.row.id === cursor)
-  const selected = flat.length === 0 ? -1 : Math.max(found, 0)
-  const selectedId = flat[selected]?.row.id
+  const [cursor, setCursor] = useState<string | null>(null);
+  const ran = useRef(false);
+  const pointerArmed = useRef(false);
+  const pointer = usePointerMoves();
+  const reveal = useRef<string | null>(null);
+  const revealedQuery = useRef(query);
+  const device = useDeviceSettings();
+  const ordered = useOrderWhileOpen(
+    withDeviceSettings(view, query, device).sections,
+    query,
+  );
+  const actions = new Set(
+    ordered.flatMap((section) => section.rows.map((row) => row.label)),
+  );
+  const commands = shellRows(query, { layout, offered, draftingGarden }).filter(
+    (row) => !actions.has(row.label),
+  );
+  const flat: readonly Entry[] = [
+    ...ordered.flatMap((section) =>
+      section.rows.map((row): Entry => ({ kind: "row", row })),
+    ),
+    ...commands.map((row): Entry => ({ kind: "command", row })),
+  ];
+  const found =
+    cursor === null ? -1 : flat.findIndex((entry) => entry.row.id === cursor);
+  const selected = flat.length === 0 ? -1 : Math.max(found, 0);
+  const selectedId = flat[selected]?.row.id;
   const run = (entry: Entry, opens: Opens) => {
-    ran.current = true
-    if (entry.kind === "command") return onCommand(entry.row.command)
-    onRun(entry.row, opens)
-  }
+    ran.current = true;
+    if (entry.kind === "command") return onCommand(entry.row.command);
+    onRun(entry.row, opens);
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    pointerArmed.current = false
+    pointerArmed.current = false;
     if (event.key === "Escape") {
-      event.preventDefault()
-      event.stopPropagation()
-      onClose()
-      return
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+      return;
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault()
-      if (flat.length === 0) return
-      const delta = event.key === "ArrowDown" ? 1 : -1
-      const next = flat[(selected + delta + flat.length) % flat.length]?.row.id ?? null
-      reveal.current = next
-      setCursor(next)
-      return
+      event.preventDefault();
+      if (flat.length === 0) return;
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      const next =
+        flat[(selected + delta + flat.length) % flat.length]?.row.id ?? null;
+      reveal.current = next;
+      setCursor(next);
+      return;
     }
-    if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return
-    event.preventDefault()
-    const entry = flat[selected]
-    if (entry !== undefined) run(entry, opensBeside(platform, event) ? "beside" : "here")
-  }
+    if (
+      event.key !== "Enter" ||
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229
+    )
+      return;
+    event.preventDefault();
+    const entry = flat[selected];
+    if (entry !== undefined)
+      run(entry, opensBeside(platform, event) ? "beside" : "here");
+  };
   useEffect(() => {
-    const queryChanged = revealedQuery.current !== query
-    revealedQuery.current = query
-    if (selectedId === undefined || (!queryChanged && reveal.current !== selectedId)) return
-    reveal.current = null
-    document.getElementById(`palette-${selectedId}`)?.scrollIntoView?.({ block: "nearest" })
-  }, [selectedId, query])
+    const queryChanged = revealedQuery.current !== query;
+    revealedQuery.current = query;
+    if (
+      selectedId === undefined ||
+      (!queryChanged && reveal.current !== selectedId)
+    )
+      return;
+    reveal.current = null;
+    document
+      .getElementById(`palette-${selectedId}`)
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedId, query]);
   const hover = (id: string) => () => {
-    if (pointerArmed.current) setCursor(id)
-  }
+    if (pointerArmed.current) setCursor(id);
+  };
   const sections = [
     ...ordered.map((section) => ({
       label: section.label,
@@ -238,17 +434,17 @@ export function JumpPalette({
         onHover: hover(row.id),
       })),
     },
-  ]
+  ];
   return (
     <ModalLayer
       dismiss={onClose}
       className="fixed inset-0 z-[var(--z-dialog)] bg-scrim"
       data-palette=""
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (event.target === event.currentTarget) onClose();
       }}
       onPointerMoveCapture={(event) => {
-        pointerArmed.current = pointer.moved(event) !== null
+        pointerArmed.current = pointer.moved(event) !== null;
       }}
     >
       <div className="absolute left-1/2 top-[120px] -translate-x-1/2 touch:contents">
@@ -257,8 +453,8 @@ export function JumpPalette({
           placeholder={view.placeholder}
           query={query}
           onQuery={(next) => {
-            setCursor(null)
-            onQuery(next)
+            setCursor(null);
+            onQuery(next);
           }}
           onKeyDown={onKeyDown}
           onClose={layout !== "panes" ? onClose : null}
@@ -280,5 +476,5 @@ export function JumpPalette({
         />
       </div>
     </ModalLayer>
-  )
+  );
 }

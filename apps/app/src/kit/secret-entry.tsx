@@ -1,28 +1,36 @@
-import { useState, type KeyboardEvent } from "react"
+import { useState, type KeyboardEvent } from "react";
 
-import { cx } from "./icons"
-import { GlyphPress } from "./glyph-press"
-import { FOCUS_RING, Press } from "./primitives"
+import { cx } from "./icons";
+import { GlyphPress } from "./glyph-press";
+import { FOCUS_RING, Press } from "./primitives";
 
-export function SecretEntry({ label, onSave, onCancel }: { readonly label: string; readonly onSave: (words: string) => Promise<void>; readonly onCancel: () => void }) {
-  const [draft, setDraft] = useState("")
+export function SecretEntry({
+  label,
+  onSave,
+  onCancel,
+}: {
+  readonly label: string;
+  readonly onSave: (words: string) => Promise<void>;
+  readonly onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState("");
   const save = (): void => {
-    const words = draft.trim()
-    if (words === "") return
-    setDraft("")
-    void onSave(words)
-  }
+    const words = draft.trim();
+    if (words === "") return;
+    setDraft("");
+    void onSave(words);
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    event.stopPropagation()
+    event.stopPropagation();
     if (event.key === "Escape") {
-      event.preventDefault()
-      onCancel()
+      event.preventDefault();
+      onCancel();
     }
     if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-      event.preventDefault()
-      save()
+      event.preventDefault();
+      save();
     }
-  }
+  };
   return (
     <div className="flex items-center gap-2 pb-2" data-secret-entry="">
       <input
@@ -42,7 +50,15 @@ export function SecretEntry({ label, onSave, onCancel }: { readonly label: strin
       <Press kind="primary" icon="check" onClick={save}>
         Keep
       </Press>
-      <GlyphPress glyph="x" words="Cancel" keys="Esc" look="row" current={false} disabled={false} onPress={onCancel} />
+      <GlyphPress
+        glyph="x"
+        words="Cancel"
+        keys="Esc"
+        look="row"
+        current={false}
+        disabled={false}
+        onPress={onCancel}
+      />
     </div>
-  )
+  );
 }

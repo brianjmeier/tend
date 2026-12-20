@@ -1,27 +1,31 @@
-export type EvalBucket = "system" | "work" | "iterate" | "control"
+export type EvalBucket = "system" | "work" | "iterate" | "control";
 
 export type EvalScenario = {
-  readonly id: string
-  readonly bucket: EvalBucket
-  readonly context: string
-  readonly prompts: readonly string[]
-  readonly expectNote: boolean
-  readonly preferredParts: readonly string[]
-}
+  readonly id: string;
+  readonly bucket: EvalBucket;
+  readonly context: string;
+  readonly prompts: readonly string[];
+  readonly expectNote: boolean;
+  readonly preferredParts: readonly string[];
+};
 
 export const EVAL_SCENARIOS: readonly EvalScenario[] = [
   {
     id: "system-sync-flow",
     bucket: "system",
-    context: "Daemon runs a file watcher that emits changed paths into an in-memory sync queue (currently unbounded under burst), seals batches with a machine key, and pushes them over an encrypted RPC link to a linked machine receiver that verifies the seal and applies patches.",
-    prompts: ["How does the file sync pipeline work between the daemon and a linked machine, and where is the bottleneck?"],
+    context:
+      "Daemon runs a file watcher that emits changed paths into an in-memory sync queue (currently unbounded under burst), seals batches with a machine key, and pushes them over an encrypted RPC link to a linked machine receiver that verifies the seal and applies patches.",
+    prompts: [
+      "How does the file sync pipeline work between the daemon and a linked machine, and where is the bottleneck?",
+    ],
     expectNote: true,
     preferredParts: ["Diagram", "Group", "Pin"],
   },
   {
     id: "system-erd",
     bucket: "system",
-    context: "Database tables: gardens(id uuid PK, parent_id uuid FK -> gardens.id, role text, standing text), asks(id uuid PK, garden_id uuid FK -> gardens.id, status enum, deadline_at int), comments(id uuid PK, garden_id uuid FK -> gardens.id, target text, resolved bool). We are adding a composite index on asks(garden_id, status).",
+    context:
+      "Database tables: gardens(id uuid PK, parent_id uuid FK -> gardens.id, role text, standing text), asks(id uuid PK, garden_id uuid FK -> gardens.id, status enum, deadline_at int), comments(id uuid PK, garden_id uuid FK -> gardens.id, target text, resolved bool). We are adding a composite index on asks(garden_id, status).",
     prompts: ["Walk me through the gardens, asks, and comments data model."],
     expectNote: true,
     preferredParts: ["Diagram", "Entity", "Edge"],
@@ -29,31 +33,41 @@ export const EVAL_SCENARIOS: readonly EvalScenario[] = [
   {
     id: "system-before-after-code",
     bucket: "system",
-    context: "Before: syncQueue.push(events) grew unbounded during git checkout bursts and dropped the whole batch on transient network errors. After: coalesce by path when queue length > 500 and retry sealed RPC sends up to 3 times with exponential backoff.",
-    prompts: ["What changes if we switch the sync queue to a bounded coalescing buffer with retries?"],
+    context:
+      "Before: syncQueue.push(events) grew unbounded during git checkout bursts and dropped the whole batch on transient network errors. After: coalesce by path when queue length > 500 and retry sealed RPC sends up to 3 times with exponential backoff.",
+    prompts: [
+      "What changes if we switch the sync queue to a bounded coalescing buffer with retries?",
+    ],
     expectNote: true,
     preferredParts: ["Compare", "Code", "Diagram"],
   },
   {
     id: "system-branches",
     bucket: "system",
-    context: "We need local persistence for turn history. Option A: SQLite WAL (local, transactional, fast queries, zero compaction work; recommended). Option B: append-only JSONL log (human-readable, trivially replayable, but needs manual rotation/compaction and linear scans).",
-    prompts: ["Should we store turn history in SQLite WAL or an append-only JSONL log? Help me think through the trade-offs."],
+    context:
+      "We need local persistence for turn history. Option A: SQLite WAL (local, transactional, fast queries, zero compaction work; recommended). Option B: append-only JSONL log (human-readable, trivially replayable, but needs manual rotation/compaction and linear scans).",
+    prompts: [
+      "Should we store turn history in SQLite WAL or an append-only JSONL log? Help me think through the trade-offs.",
+    ],
     expectNote: true,
     preferredParts: ["Branches", "Branch"],
   },
   {
     id: "system-modules",
     bucket: "system",
-    context: "Monorepo boundaries: packages/kit (pure OpenUI schema & layout, no React), packages/tend (SDK & note merging), apps/daemon (owns state & tools, imports kit + tend), apps/app (React OpenUI renderer, imports kit + view). Shared packages never import apps.",
-    prompts: ["How are packages/kit, packages/tend, apps/daemon, and apps/app structured and wired together?"],
+    context:
+      "Monorepo boundaries: packages/kit (pure OpenUI schema & layout, no React), packages/tend (SDK & note merging), apps/daemon (owns state & tools, imports kit + tend), apps/app (React OpenUI renderer, imports kit + view). Shared packages never import apps.",
+    prompts: [
+      "How are packages/kit, packages/tend, apps/daemon, and apps/app structured and wired together?",
+    ],
     expectNote: true,
     preferredParts: ["Diagram", "Group", "Node"],
   },
   {
     id: "work-overview",
     bucket: "work",
-    context: "Active work right now: 5 of 7 sprint tickets done. PR #412 (Auth seal, owner Alder) has 1 flaky CI failure blocking PR #415 (Phone relay, owner Birch, green and queued). Ticket TND-41 is blocked on #412; TND-44 waits on #415.",
+    context:
+      "Active work right now: 5 of 7 sprint tickets done. PR #412 (Auth seal, owner Alder) has 1 flaky CI failure blocking PR #415 (Phone relay, owner Birch, green and queued). Ticket TND-41 is blocked on #412; TND-44 waits on #415.",
     prompts: ["What's going on right now?"],
     expectNote: true,
     preferredParts: ["Diagram", "Table", "Reading", "Meter", "Board", "Graph"],
@@ -61,7 +75,8 @@ export const EVAL_SCENARIOS: readonly EvalScenario[] = [
   {
     id: "work-pr-train",
     bucket: "work",
-    context: "Release train: PR #501 (Schema v2) merged; PR #504 (Migration runner, stacked on #501) waits on review; PR #508 (CLI command, stacked on #504) has red lint check; PR #510 (Docs, independent) ready to merge.",
+    context:
+      "Release train: PR #501 (Schema v2) merged; PR #504 (Migration runner, stacked on #501) waits on review; PR #508 (CLI command, stacked on #504) has red lint check; PR #510 (Docs, independent) ready to merge.",
     prompts: ["Where is the release train stuck?"],
     expectNote: true,
     preferredParts: ["Diagram", "Graph", "Pin"],
@@ -69,7 +84,8 @@ export const EVAL_SCENARIOS: readonly EvalScenario[] = [
   {
     id: "work-tickets",
     bucket: "work",
-    context: "Open tickets: Blocked: TND-10 (OAuth timeout), TND-14 (Flaky seal test). In progress: TND-18 (Diagram layout), TND-19 (Visual kit skill). Ready for review: TND-21 (Phone pairing copy).",
+    context:
+      "Open tickets: Blocked: TND-10 (OAuth timeout), TND-14 (Flaky seal test). In progress: TND-18 (Diagram layout), TND-19 (Visual kit skill). Ready for review: TND-21 (Phone pairing copy).",
     prompts: ["Give me the state of the open tickets."],
     expectNote: true,
     preferredParts: ["Board", "Column", "Table"],
@@ -77,7 +93,8 @@ export const EVAL_SCENARIOS: readonly EvalScenario[] = [
   {
     id: "iterate-map",
     bucket: "iterate",
-    context: "Initial system: Watcher emits paths to Queue, Queue sends batches to Receiver. Follow-up change: insert a RateLimiter between Queue and Receiver and flag backpressure at Queue.",
+    context:
+      "Initial system: Watcher emits paths to Queue, Queue sends batches to Receiver. Follow-up change: insert a RateLimiter between Queue and Receiver and flag backpressure at Queue.",
     prompts: [
       "Map out the Watcher -> Queue -> Receiver pipeline.",
       "Now add a RateLimiter between Queue and Receiver and mark where backpressure hits.",
@@ -88,8 +105,11 @@ export const EVAL_SCENARIOS: readonly EvalScenario[] = [
   {
     id: "iterate-versions",
     bucket: "iterate",
-    context: "v1 polls every 5s from Daemon to Remote. v2 pushes sealed batches over an open link. Show both iterations so we can compare them.",
-    prompts: ["We iterated from v1 polling to v2 sealed push — lay out both versions for review."],
+    context:
+      "v1 polls every 5s from Daemon to Remote. v2 pushes sealed batches over an open link. Show both iterations so we can compare them.",
+    prompts: [
+      "We iterated from v1 polling to v2 sealed push — lay out both versions for review.",
+    ],
     expectNote: true,
     preferredParts: ["Branches", "Compare", "Diagram"],
   },
@@ -109,4 +129,4 @@ export const EVAL_SCENARIOS: readonly EvalScenario[] = [
     expectNote: false,
     preferredParts: [],
   },
-]
+];

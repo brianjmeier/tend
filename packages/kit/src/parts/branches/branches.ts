@@ -1,23 +1,36 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { holdsNamed, lines, part, words } from "../../part"
-import { Branch } from "../branch/branch"
-import { SIGNED } from "./branches.signature"
+import { holdsNamed, lines, part, words } from "../../part";
+import { Branch } from "../branch/branch";
+import { SIGNED } from "./branches.signature";
 
-export const BRANCH_MODES = ["options", "versions"] as const
+export const BRANCH_MODES = ["options", "versions"] as const;
 
-export type BranchMode = (typeof BRANCH_MODES)[number]
+export type BranchMode = (typeof BRANCH_MODES)[number];
 
-export const BRANCHES_MAX = 8
+export const BRANCHES_MAX = 8;
 
 export const Branches = part({
   name: "Branches",
-  description: 'Forked discussion options ("options") or linear design iterations ("versions") across 2 to 8 Branches, with a Compare toggle to inspect two branches side by side.',
+  description:
+    'Forked discussion options ("options") or linear design iterations ("versions") across 2 to 8 Branches, with a Compare toggle to inspect two branches side by side.',
   props: z
-    .object({ name: words, mode: z.enum(BRANCH_MODES), children: holdsNamed(Branch.name) })
+    .object({
+      name: words,
+      mode: z.enum(BRANCH_MODES),
+      children: holdsNamed(Branch.name),
+    })
     .superRefine((props, context) => {
-      if (props.children.length < 2) context.addIssue({ code: "custom", message: `Branches holds at least 2 Branch children, and this one holds ${props.children.length}` })
-      if (props.children.length > BRANCHES_MAX) context.addIssue({ code: "custom", message: `Branches holds at most ${BRANCHES_MAX} Branch children, and this one holds ${props.children.length}` })
+      if (props.children.length < 2)
+        context.addIssue({
+          code: "custom",
+          message: `Branches holds at least 2 Branch children, and this one holds ${props.children.length}`,
+        });
+      if (props.children.length > BRANCHES_MAX)
+        context.addIssue({
+          code: "custom",
+          message: `Branches holds at most ${BRANCHES_MAX} Branch children, and this one holds ${props.children.length}`,
+        });
     }),
   controls: {},
   signed: SIGNED,
@@ -30,4 +43,4 @@ export const Branches = part({
     ),
     narrow: true,
   },
-})
+});

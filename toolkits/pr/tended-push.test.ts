@@ -1,471 +1,813 @@
-import { describe, expect, test } from "bun:test"
-import { actsFor, defineRole, getTendy, type Answer, type Json, type Tend, type TendyId, type Written } from "tend"
-import { garden, type Garden } from "tend/testing"
+import { describe, expect, test } from "bun:test";
+import {
+  actsFor,
+  defineRole,
+  getTendy,
+  type Answer,
+  type Json,
+  type Tend,
+  type TendyId,
+  type Written,
+} from "tend";
+import { garden, type Garden } from "tend/testing";
 
-import github from "../github/index"
-import { answer, detailOf, head, kindOf, pull, signedIn, TEND, why } from "../github/fixtures"
-import push from "../push/index"
-import { doneOf, keeping } from "./fixtures"
-import pr from "./index"
-import { EMPTY, keyOf } from "./record"
+import github from "../github/index";
+import {
+  answer,
+  detailOf,
+  head,
+  kindOf,
+  pull,
+  signedIn,
+  TEND,
+  why,
+} from "../github/fixtures";
+import push from "../push/index";
+import { doneOf, keeping } from "./fixtures";
+import pr from "./index";
+import { EMPTY, keyOf } from "./record";
 
-const ORIGIN = "git@github.com:o/r.git"
-const LINK = "https://github.com/o/r/pull/1"
-const ONE = { owner: "o", repo: "r", number: 1 }
-const TWO = { owner: "o", repo: "r", number: 2 }
+const ORIGIN = "git@github.com:o/r.git";
+const LINK = "https://github.com/o/r/pull/1";
+const ONE = { owner: "o", repo: "r", number: 1 };
+const TWO = { owner: "o", repo: "r", number: 2 };
 
-const CALLS = [...Object.keys(keeping.tools).map((name) => `pr.${name}`), "push.push", "push.squash"]
+const CALLS = [
+  ...Object.keys(keeping.tools).map((name) => `pr.${name}`),
+  "push.push",
+  "push.squash",
+];
 
-const fixerRole = defineRole({ id: "fixer", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "worktree" }, programTools: "all", palette: "role-1", offeredFirst: false })
+const fixerRole = defineRole({
+  id: "fixer",
+  tools: CALLS,
+  listens: [],
+  skills: [],
+  settings: [],
+  secrets: [],
+  board: "board.garden",
+  helpers: [],
+  carries: [],
+  worksIn: { kind: "worktree" },
+  programTools: "all",
+  palette: "role-1",
+  offeredFirst: false,
+});
 
 const plantedOf = (kit: typeof pr): Garden => {
-  const g = garden({ toolkits: [github, kit, push], roles: [fixerRole] })
-  signedIn(g.world.processes, "t0ken")
-  return g
-}
+  const g = garden({ toolkits: [github, kit, push], roles: [fixerRole] });
+  signedIn(g.world.processes, "t0ken");
+  return g;
+};
 
-const planted = (): Garden => plantedOf(keeping)
+const planted = (): Garden => plantedOf(keeping);
 
 const idOf = (tend: Tend): TendyId => {
-  if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
-  return tend.caller.who.tendy
-}
+  if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+  return tend.caller.who.tendy;
+};
 
-const nameOf = (tend: Tend): string => tend.roster().entries.find((entry) => entry.id === idOf(tend))?.name ?? ""
+const nameOf = (tend: Tend): string =>
+  tend.roster().entries.find((entry) => entry.id === idOf(tend))?.name ?? "";
 
 const fixer = (g: Garden, remote: string): Tend => {
-  const worn = g.wear("fixer")
-  g.worktree(idOf(worn), remote)
-  return worn
-}
+  const worn = g.wear("fixer");
+  g.worktree(idOf(worn), remote);
+  return worn;
+};
 
 const shows = (g: Garden, n: number, changes: Json): void => {
-  answer(g.world.http, detailOf({ ...pull(n, 1), ...(changes as { readonly [field: string]: Json }) }, { login: TEND }))
-}
+  answer(
+    g.world.http,
+    detailOf(
+      { ...pull(n, 1), ...(changes as { readonly [field: string]: Json }) },
+      { login: TEND },
+    ),
+  );
+};
 
 const standsOn = async (tend: Tend): Promise<string> => {
-  const here = await tend.worktree()
-  return here.kind === "worktree" ? here.branch : here.why
-}
+  const here = await tend.worktree();
+  return here.kind === "worktree" ? here.branch : here.why;
+};
 
-const pushes = (tend: Tend, branch: string): Promise<Answer> => tend.call("push.push", { branch, lease: { kind: "lease", commit: head(1, 1) } })
+const pushes = (tend: Tend, branch: string): Promise<Answer> =>
+  tend.call("push.push", {
+    branch,
+    lease: { kind: "lease", commit: head(1, 1) },
+  });
 
-const held = async (tend: Tend): Promise<Json> => doneOf(await tend.call("pr.tended", {})).tended ?? null
+const held = async (tend: Tend): Promise<Json> =>
+  doneOf(await tend.call("pr.tended", {})).tended ?? null;
 
 describe("a Tendy that takes a pull request another opened pushes its branch", () => {
   test("taking it puts the Tendy's worktree on the head branch, and the Tendy pushes that branch under a lease, never its own", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    shows(g, 1, {})
-    const took = await taker.call("pr.take", ONE)
-    const pushed = await pushes(taker, "robin/pr-1")
-    const own = await pushes(taker, idOf(taker))
-    expect([doneOf(took), await standsOn(taker), pushed.kind, kindOf(own)]).toEqual([{ tends: LINK, branch: "robin/pr-1" }, "robin/pr-1", "done", "denied"])
-    expect(g.record().pushes.map((one) => one.push)).toEqual([{ to: "refs/heads/robin/pr-1", lease: head(1, 1) } as never])
-  })
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    const took = await taker.call("pr.take", ONE);
+    const pushed = await pushes(taker, "robin/pr-1");
+    const own = await pushes(taker, idOf(taker));
+    expect([
+      doneOf(took),
+      await standsOn(taker),
+      pushed.kind,
+      kindOf(own),
+    ]).toEqual([
+      { tends: LINK, branch: "robin/pr-1" },
+      "robin/pr-1",
+      "done",
+      "denied",
+    ]);
+    expect(g.record().pushes.map((one) => one.push)).toEqual([
+      { to: "refs/heads/robin/pr-1", lease: head(1, 1) } as never,
+    ]);
+  });
 
   test("a Tendy that tends no pull request is refused the head branch as before", async () => {
-    const g = planted()
-    const stranger = fixer(g, ORIGIN)
-    const pushed = await pushes(stranger, "robin/pr-1")
-    expect([kindOf(pushed), why(pushed)]).toEqual(["denied", `this worktree may push only refs/heads/${idOf(stranger)}, the branch it holds, not refs/heads/robin/pr-1: put the worktree on that branch with push.stand first, then push again`])
-  })
+    const g = planted();
+    const stranger = fixer(g, ORIGIN);
+    const pushed = await pushes(stranger, "robin/pr-1");
+    expect([kindOf(pushed), why(pushed)]).toEqual([
+      "denied",
+      `this worktree may push only refs/heads/${idOf(stranger)}, the branch it holds, not refs/heads/robin/pr-1: put the worktree on that branch with push.stand first, then push again`,
+    ]);
+  });
 
   test("a tender is refused the default branch and another pull request's branch", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    shows(g, 1, {})
-    await taker.call("pr.take", ONE)
-    const refusals = [await pushes(taker, "main"), await pushes(taker, "robin/pr-2")]
-    expect(refusals.map(kindOf)).toEqual(["denied", "denied"])
-    expect(g.record().pushes).toEqual([])
-  })
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    await taker.call("pr.take", ONE);
+    const refusals = [
+      await pushes(taker, "main"),
+      await pushes(taker, "robin/pr-2"),
+    ];
+    expect(refusals.map(kindOf)).toEqual(["denied", "denied"]);
+    expect(g.record().pushes).toEqual([]);
+  });
 
   test("a pull request from a fork is not taken, and the worktree does not move", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    shows(g, 1, { isCrossRepository: true })
-    const took = await taker.call("pr.take", ONE)
-    expect([kindOf(took), why(took), await held(taker), g.record().moves]).toEqual([
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, { isCrossRepository: true });
+    const took = await taker.call("pr.take", ONE);
+    expect([
+      kindOf(took),
+      why(took),
+      await held(taker),
+      g.record().moves,
+    ]).toEqual([
       "invalid",
       "o/r#1 comes from a fork, so its branch lives in another repository than o/r: your worktree cannot push it, so it is not taken and your worktree stays where it was",
       [],
       [],
-    ])
-  })
+    ]);
+  });
 
   test("a refusal from moving the worktree reaches the Tendy, and nothing is tended", async () => {
-    const g = planted()
-    const first = fixer(g, ORIGIN)
-    const second = fixer(g, ORIGIN)
-    shows(g, 1, { headRefName: "robin/shelf" })
-    shows(g, 2, { headRefName: "robin/shelf" })
-    await first.call("pr.take", ONE)
-    const refused = await second.call("pr.take", TWO)
-    expect([kindOf(refused), why(refused)]).toEqual(["denied", `o/r#2 is not taken: Tend reserves robin/shelf for ${nameOf(first)}'s worktree until it moves off that branch in Tend. Detaching HEAD in Git does not release it.`])
-    expect([await held(second), await standsOn(second), await standsOn(first)]).toEqual([[], idOf(second), "robin/shelf"])
-    shows(g, 2, { headRefName: "robin/pr-2" })
-    expect(doneOf(await second.call("pr.take", TWO))).toEqual({ tends: "https://github.com/o/r/pull/2", branch: "robin/pr-2" })
-  })
-
+    const g = planted();
+    const first = fixer(g, ORIGIN);
+    const second = fixer(g, ORIGIN);
+    shows(g, 1, { headRefName: "robin/shelf" });
+    shows(g, 2, { headRefName: "robin/shelf" });
+    await first.call("pr.take", ONE);
+    const refused = await second.call("pr.take", TWO);
+    expect([kindOf(refused), why(refused)]).toEqual([
+      "denied",
+      `o/r#2 is not taken: Tend reserves robin/shelf for ${nameOf(first)}'s worktree until it moves off that branch in Tend. Detaching HEAD in Git does not release it.`,
+    ]);
+    expect([
+      await held(second),
+      await standsOn(second),
+      await standsOn(first),
+    ]).toEqual([[], idOf(second), "robin/shelf"]);
+    shows(g, 2, { headRefName: "robin/pr-2" });
+    expect(doneOf(await second.call("pr.take", TWO))).toEqual({
+      tends: "https://github.com/o/r/pull/2",
+      branch: "robin/pr-2",
+    });
+  });
 
   test("a tender whose worktree Tend still keeps on its own branch is put on the head branch by taking again", async () => {
-    const g = planted()
-    const taker = g.wear("fixer")
-    await taker.call("pr.take", ONE)
-    g.worktree(idOf(taker), ORIGIN)
-    const before = await pushes(taker, "robin/pr-1")
-    shows(g, 1, {})
-    const again = await taker.call("pr.take", ONE)
-    const after = await pushes(taker, "robin/pr-1")
-    expect([kindOf(before), doneOf(again), after.kind, await held(taker)]).toEqual(["denied", { tends: LINK, branch: "robin/pr-1" }, "done", [{ owner: "o", repo: "r", number: 1, link: LINK }]])
-  })
+    const g = planted();
+    const taker = g.wear("fixer");
+    await taker.call("pr.take", ONE);
+    g.worktree(idOf(taker), ORIGIN);
+    const before = await pushes(taker, "robin/pr-1");
+    shows(g, 1, {});
+    const again = await taker.call("pr.take", ONE);
+    const after = await pushes(taker, "robin/pr-1");
+    expect([
+      kindOf(before),
+      doneOf(again),
+      after.kind,
+      await held(taker),
+    ]).toEqual([
+      "denied",
+      { tends: LINK, branch: "robin/pr-1" },
+      "done",
+      [{ owner: "o", repo: "r", number: 1, link: LINK }],
+    ]);
+  });
 
   test("a Tendy whose worktree is of another repository tends it, asking nothing of GitHub and moving nothing, and is told its worktree stays", async () => {
-    const g = planted()
-    const taker = fixer(g, "git@github.com:o/elsewhere.git")
-    const stays = `you tend o/r#1, but your worktree stays on ${idOf(taker)}: it is a worktree of git@github.com:o/elsewhere.git, not of o/r, so push.push cannot push o/r#1's branch from it`
-    expect([doneOf(await taker.call("pr.take", ONE)), g.world.http.sent(), g.record().moves]).toEqual([{ tends: LINK, stays }, [], []])
-  })
+    const g = planted();
+    const taker = fixer(g, "git@github.com:o/elsewhere.git");
+    const stays = `you tend o/r#1, but your worktree stays on ${idOf(taker)}: it is a worktree of git@github.com:o/elsewhere.git, not of o/r, so push.push cannot push o/r#1's branch from it`;
+    expect([
+      doneOf(await taker.call("pr.take", ONE)),
+      g.world.http.sent(),
+      g.record().moves,
+    ]).toEqual([{ tends: LINK, stays }, [], []]);
+  });
 
   test("a Tendy whose worktree is of a folder Tend could not follow to its origin is told so by name", async () => {
-    const g = planted()
-    const taker = fixer(g, "/work/shed")
-    expect(doneOf(await taker.call("pr.take", ONE))).toEqual({ tends: LINK, stays: `you tend o/r#1, but your worktree stays on ${idOf(taker)}: it is a worktree of /work/shed, not of o/r, so push.push cannot push o/r#1's branch from it` })
-  })
+    const g = planted();
+    const taker = fixer(g, "/work/shed");
+    expect(doneOf(await taker.call("pr.take", ONE))).toEqual({
+      tends: LINK,
+      stays: `you tend o/r#1, but your worktree stays on ${idOf(taker)}: it is a worktree of /work/shed, not of o/r, so push.push cannot push o/r#1's branch from it`,
+    });
+  });
 
   test("an https address with a user and no password is the repository: taking it puts the worktree on the head branch", async () => {
-    const g = planted()
-    const taker = fixer(g, "https://moss@github.com/o/r.git")
-    shows(g, 1, {})
-    expect([doneOf(await taker.call("pr.take", ONE)), await standsOn(taker)]).toEqual([{ tends: LINK, branch: "robin/pr-1" }, "robin/pr-1"])
-  })
+    const g = planted();
+    const taker = fixer(g, "https://moss@github.com/o/r.git");
+    shows(g, 1, {});
+    expect([
+      doneOf(await taker.call("pr.take", ONE)),
+      await standsOn(taker),
+    ]).toEqual([{ tends: LINK, branch: "robin/pr-1" }, "robin/pr-1"]);
+  });
 
   test("an address Tend would not push to as GitHub, though it names github.com and o/r, is another repository: the take moves nothing and says so", async () => {
-    const g = planted()
-    const takers = ["http://github.com/o/r.git", "git://github.com/o/r.git", "ssh://moss@github.com/o/r.git"].map((remote) => fixer(g, remote))
-    const took = await Promise.all(takers.map(async (one, at) => doneOf(await one.call("pr.take", { ...ONE, number: at + 1 }))))
-    expect([took.map((one) => typeof one.stays), g.world.http.sent(), g.record().moves]).toEqual([["string", "string", "string"], [], []])
-  })
+    const g = planted();
+    const takers = [
+      "http://github.com/o/r.git",
+      "git://github.com/o/r.git",
+      "ssh://moss@github.com/o/r.git",
+    ].map((remote) => fixer(g, remote));
+    const took = await Promise.all(
+      takers.map(async (one, at) =>
+        doneOf(await one.call("pr.take", { ...ONE, number: at + 1 })),
+      ),
+    );
+    expect([
+      took.map((one) => typeof one.stays),
+      g.world.http.sent(),
+      g.record().moves,
+    ]).toEqual([["string", "string", "string"], [], []]);
+  });
 
   test("a remote that only names github.com inside its host or path is another repository: the take moves nothing", async () => {
-    const g = planted()
-    const takers = ["https://evilgithub.com/o/r.git", "https://example.com/github.com/o/r.git", "git@notgithub.com:o/r.git"].map((remote) => fixer(g, remote))
-    const took = await Promise.all(takers.map(async (one, at) => doneOf(await one.call("pr.take", { ...ONE, number: at + 1 }))))
-    expect([took.length, g.world.http.sent(), g.record().moves]).toEqual([3, [], []])
-  })
+    const g = planted();
+    const takers = [
+      "https://evilgithub.com/o/r.git",
+      "https://example.com/github.com/o/r.git",
+      "git@notgithub.com:o/r.git",
+    ].map((remote) => fixer(g, remote));
+    const took = await Promise.all(
+      takers.map(async (one, at) =>
+        doneOf(await one.call("pr.take", { ...ONE, number: at + 1 })),
+      ),
+    );
+    expect([took.length, g.world.http.sent(), g.record().moves]).toEqual([
+      3,
+      [],
+      [],
+    ]);
+  });
 
   test("a Tendy that leaves the pull request it took stands on its own branch again and no longer pushes the head branch", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    shows(g, 1, {})
-    await taker.call("pr.take", ONE)
-    const left = await taker.call("pr.leave", { ...ONE, why: "the person took it over" })
-    const refused = await pushes(taker, "robin/pr-1")
-    expect([left.kind, await standsOn(taker), kindOf(refused), (await pushes(taker, idOf(taker))).kind]).toEqual(["done", idOf(taker), "denied", "done"])
-  })
-})
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    await taker.call("pr.take", ONE);
+    const left = await taker.call("pr.leave", {
+      ...ONE,
+      why: "the person took it over",
+    });
+    const refused = await pushes(taker, "robin/pr-1");
+    expect([
+      left.kind,
+      await standsOn(taker),
+      kindOf(refused),
+      (await pushes(taker, idOf(taker))).kind,
+    ]).toEqual(["done", idOf(taker), "denied", "done"]);
+  });
+});
 
-const LINK_TWO = "https://github.com/o/r/pull/2"
-const heldOne = { owner: "o", repo: "r", number: 1, link: LINK }
-const heldTwo = { owner: "o", repo: "r", number: 2, link: LINK_TWO }
+const LINK_TWO = "https://github.com/o/r/pull/2";
+const heldOne = { owner: "o", repo: "r", number: 1, link: LINK };
+const heldTwo = { owner: "o", repo: "r", number: 2, link: LINK_TWO };
 
 describe("a Tendy tends any number of pull requests, its one worktree on one branch at a time", () => {
   test("a Tendy takes a second pull request and tends both, its worktree on the one it took last", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    shows(g, 1, {})
-    shows(g, 2, {})
-    const first = await taker.call("pr.take", ONE)
-    const second = await taker.call("pr.take", TWO)
-    expect([doneOf(first), doneOf(second), await held(taker), await standsOn(taker)]).toEqual([
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    shows(g, 2, {});
+    const first = await taker.call("pr.take", ONE);
+    const second = await taker.call("pr.take", TWO);
+    expect([
+      doneOf(first),
+      doneOf(second),
+      await held(taker),
+      await standsOn(taker),
+    ]).toEqual([
       { tends: LINK, branch: "robin/pr-1" },
       { tends: LINK_TWO, branch: "robin/pr-2" },
       [heldOne, heldTwo],
       "robin/pr-2",
-    ])
-  })
+    ]);
+  });
 
   test("taking again one it tends moves its worktree there, and it pushes each pull request's branch from where its worktree stands", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    for (const n of [1, 2, 1, 1, 2]) shows(g, n, {})
-    await taker.call("pr.take", ONE)
-    await taker.call("pr.take", TWO)
-    const onTwo = [(await pushes(taker, "robin/pr-2")).kind, kindOf(await pushes(taker, "robin/pr-1"))]
-    const back = await taker.call("pr.take", ONE)
-    const onOne = [(await pushes(taker, "robin/pr-1")).kind, kindOf(await pushes(taker, "robin/pr-2"))]
-    expect([onTwo, doneOf(back), onOne, await held(taker)]).toEqual([["done", "denied"], { tends: LINK, branch: "robin/pr-1" }, ["done", "denied"], [heldOne, heldTwo]])
-  })
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    for (const n of [1, 2, 1, 1, 2]) shows(g, n, {});
+    await taker.call("pr.take", ONE);
+    await taker.call("pr.take", TWO);
+    const onTwo = [
+      (await pushes(taker, "robin/pr-2")).kind,
+      kindOf(await pushes(taker, "robin/pr-1")),
+    ];
+    const back = await taker.call("pr.take", ONE);
+    const onOne = [
+      (await pushes(taker, "robin/pr-1")).kind,
+      kindOf(await pushes(taker, "robin/pr-2")),
+    ];
+    expect([onTwo, doneOf(back), onOne, await held(taker)]).toEqual([
+      ["done", "denied"],
+      { tends: LINK, branch: "robin/pr-1" },
+      ["done", "denied"],
+      [heldOne, heldTwo],
+    ]);
+  });
 
   test("a move refused for changes not committed keeps both tended and the worktree where it stood", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    for (const n of [1, 2, 1, 1, 2]) shows(g, n, {})
-    await taker.call("pr.take", ONE)
-    await taker.call("pr.take", TWO)
-    g.worktreeChanged(idOf(taker))
-    const refused = await taker.call("pr.take", ONE)
-    expect([kindOf(refused), why(refused), await held(taker), await standsOn(taker)]).toEqual([
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    for (const n of [1, 2, 1, 1, 2]) shows(g, n, {});
+    await taker.call("pr.take", ONE);
+    await taker.call("pr.take", TWO);
+    g.worktreeChanged(idOf(taker));
+    const refused = await taker.call("pr.take", ONE);
+    expect([
+      kindOf(refused),
+      why(refused),
+      await held(taker),
+      await standsOn(taker),
+    ]).toEqual([
       "invalid",
       `o/r#1 is not taken: ${nameOf(taker)}'s worktree has changes that are not committed, so it stays on robin/pr-2: commit them or drop them first`,
       [heldOne, heldTwo],
       "robin/pr-2",
-    ])
-  })
+    ]);
+  });
 
   test("leaving one keeps the other tended, and the worktree goes back to its own branch only off the branch of the one left", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    shows(g, 1, {})
-    shows(g, 2, {})
-    await taker.call("pr.take", ONE)
-    await taker.call("pr.take", TWO)
-    await taker.call("pr.leave", { ...ONE, why: "the person closed it" })
-    const afterOne = [await held(taker), await standsOn(taker)]
-    await taker.call("pr.leave", { ...TWO, why: "the person took it over" })
-    expect([afterOne, await held(taker), await standsOn(taker)]).toEqual([[[heldTwo], "robin/pr-2"], [], idOf(taker)])
-  })
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    shows(g, 2, {});
+    await taker.call("pr.take", ONE);
+    await taker.call("pr.take", TWO);
+    await taker.call("pr.leave", { ...ONE, why: "the person closed it" });
+    const afterOne = [await held(taker), await standsOn(taker)];
+    await taker.call("pr.leave", { ...TWO, why: "the person took it over" });
+    expect([afterOne, await held(taker), await standsOn(taker)]).toEqual([
+      [[heldTwo], "robin/pr-2"],
+      [],
+      idOf(taker),
+    ]);
+  });
 
   test("two Tendies cannot tend the same pull request: the second is refused naming the tender, asking GitHub nothing, and its worktree stays", async () => {
-    const g = planted()
-    const first = fixer(g, ORIGIN)
-    const second = fixer(g, ORIGIN)
-    shows(g, 1, {})
-    await first.call("pr.take", ONE)
-    const sent = g.world.http.sent().length
-    const refused = await second.call("pr.take", ONE)
-    expect([kindOf(refused), why(refused), g.world.http.sent().length - sent, await standsOn(second), await held(second)]).toEqual([
+    const g = planted();
+    const first = fixer(g, ORIGIN);
+    const second = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    await first.call("pr.take", ONE);
+    const sent = g.world.http.sent().length;
+    const refused = await second.call("pr.take", ONE);
+    expect([
+      kindOf(refused),
+      why(refused),
+      g.world.http.sent().length - sent,
+      await standsOn(second),
+      await held(second),
+    ]).toEqual([
       "denied",
       `${nameOf(first)} tends o/r#1: a pull request has one tender while it lives`,
       0,
       idOf(second),
       [],
-    ])
-  })
+    ]);
+  });
 
   test("what pr kept in the old shapes still reads: a Tendy's one take and a tending with no branch are a set of one it adds to, and leaving moves nothing", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    const me = idOf(taker)
-    const record = { ...EMPTY, tending: { pull: ONE, garden: g.home, tendy: me, was: null, left: null, fixers: null } }
-    await taker.call("pr.plant", { key: `take:${me}`, value: JSON.stringify({ pull: ONE, how: "taken" }) })
-    await taker.call("pr.plant", { key: keyOf(ONE), value: JSON.stringify(record) })
-    const before = await held(taker)
-    shows(g, 2, {})
-    const second = await taker.call("pr.take", TWO)
-    const both = await held(taker)
-    shows(g, 1, {})
-    const left = await taker.call("pr.leave", { ...ONE, why: "done with it" })
-    expect([before, doneOf(second), both, left.kind, await standsOn(taker), await held(taker)]).toEqual([[heldOne], { tends: LINK_TWO, branch: "robin/pr-2" }, [heldOne, heldTwo], "done", "robin/pr-2", [heldTwo]])
-  })
-})
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    const me = idOf(taker);
+    const record = {
+      ...EMPTY,
+      tending: {
+        pull: ONE,
+        garden: g.home,
+        tendy: me,
+        was: null,
+        left: null,
+        fixers: null,
+      },
+    };
+    await taker.call("pr.plant", {
+      key: `take:${me}`,
+      value: JSON.stringify({ pull: ONE, how: "taken" }),
+    });
+    await taker.call("pr.plant", {
+      key: keyOf(ONE),
+      value: JSON.stringify(record),
+    });
+    const before = await held(taker);
+    shows(g, 2, {});
+    const second = await taker.call("pr.take", TWO);
+    const both = await held(taker);
+    shows(g, 1, {});
+    const left = await taker.call("pr.leave", { ...ONE, why: "done with it" });
+    expect([
+      before,
+      doneOf(second),
+      both,
+      left.kind,
+      await standsOn(taker),
+      await held(taker),
+    ]).toEqual([
+      [heldOne],
+      { tends: LINK_TWO, branch: "robin/pr-2" },
+      [heldOne, heldTwo],
+      "done",
+      "robin/pr-2",
+      [heldTwo],
+    ]);
+  });
+});
 
-const startedBy = async (parent: Tend, g: Garden, machine: "devbox"): Promise<Tend> => {
-  const started = doneOf(await parent.start({ role: "fixer", parent: actsFor(parent.caller), name: null, brief: "Fix it.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })).started as TendyId
-  const entry = getTendy(g.roster.roster(), started)
-  if (entry === null) throw new Error("the started Fixer is not on the roster")
-  g.roster.put({ ...entry, machine: machine as never })
-  g.worktree(started, ORIGIN)
-  return g.tendOf(started)
-}
+const startedBy = async (
+  parent: Tend,
+  g: Garden,
+  machine: "devbox",
+): Promise<Tend> => {
+  const started = doneOf(
+    await parent.start({
+      role: "fixer",
+      parent: actsFor(parent.caller),
+      name: null,
+      brief: "Fix it.",
+      machine: null,
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+    }),
+  ).started as TendyId;
+  const entry = getTendy(g.roster.roster(), started);
+  if (entry === null) throw new Error("the started Fixer is not on the roster");
+  g.roster.put({ ...entry, machine: machine as never });
+  g.worktree(started, ORIGIN);
+  return g.tendOf(started);
+};
 
 const lastMove = (g: Garden): Json => {
-  const moved = g.record().moves.at(-1)
-  return moved === undefined ? null : { to: moved.to, leaving: moved.leaving }
-}
+  const moved = g.record().moves.at(-1);
+  return moved === undefined ? null : { to: moved.to, leaving: moved.leaving };
+};
 
-const worktreeOn = async (tend: Tend): Promise<Json> => doneOf(await tend.call("pr.tended", {})).worktreeOn ?? null
+const worktreeOn = async (tend: Tend): Promise<Json> =>
+  doneOf(await tend.call("pr.tended", {})).worktreeOn ?? null;
 
 describe("what pr.take says", () => {
   test("it tends any pull request, the Tendy's own included, and names no opener", () => {
-    expect([/did not open/.test(keeping.tools.take.says), keeping.tools.take.says.startsWith("Tend a pull request, so its debts are yours to hear")]).toEqual([false, true])
-  })
-})
+    expect([
+      /did not open/.test(keeping.tools.take.says),
+      keeping.tools.take.says.startsWith(
+        "Tend a pull request, so its debts are yours to hear",
+      ),
+    ]).toEqual([false, true]);
+  });
+});
 
 describe("a take records its tending first and moves only onto an open pull request's branch, and a leave moves the tender's worktree on its own machine", () => {
   test("a merged or closed pull request is not taken onto its branch: refused before any move, nothing tended", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    shows(g, 1, { state: "MERGED" })
-    shows(g, 2, { state: "CLOSED" })
-    const merged = await taker.call("pr.take", ONE)
-    const closed = await taker.call("pr.take", TWO)
-    expect([[kindOf(merged), why(merged)], [kindOf(closed), why(closed)], await held(taker), g.record().moves, await standsOn(taker)]).toEqual([
-      ["invalid", "o/r#1 is merged, so it is not taken: a worktree stands only on the branch of an open pull request, and yours stays where it was"],
-      ["invalid", "o/r#2 is closed, so it is not taken: a worktree stands only on the branch of an open pull request, and yours stays where it was"],
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, { state: "MERGED" });
+    shows(g, 2, { state: "CLOSED" });
+    const merged = await taker.call("pr.take", ONE);
+    const closed = await taker.call("pr.take", TWO);
+    expect([
+      [kindOf(merged), why(merged)],
+      [kindOf(closed), why(closed)],
+      await held(taker),
+      g.record().moves,
+      await standsOn(taker),
+    ]).toEqual([
+      [
+        "invalid",
+        "o/r#1 is merged, so it is not taken: a worktree stands only on the branch of an open pull request, and yours stays where it was",
+      ],
+      [
+        "invalid",
+        "o/r#2 is closed, so it is not taken: a worktree stands only on the branch of an open pull request, and yours stays where it was",
+      ],
       [],
       [],
       idOf(taker),
-    ])
-  })
+    ]);
+  });
 
   test("a take that is refused moves no worktree, and a move that is refused leaves nothing tended", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    shows(g, 1, {})
-    await taker.call("pr.take", ONE)
-    await taker.call("pr.leave", { ...ONE, why: "the person took it over" })
-    const moves = g.record().moves.length
-    shows(g, 1, {})
-    const again = await taker.call("pr.take", ONE)
-    g.worktreeChanged(idOf(taker))
-    shows(g, 2, {})
-    const dirty = await taker.call("pr.take", TWO)
-    expect([kindOf(again), g.record().moves.length - moves, kindOf(dirty), await held(taker), await standsOn(taker)]).toEqual(["denied", 0, "invalid", [], idOf(taker)])
-  })
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    await taker.call("pr.take", ONE);
+    await taker.call("pr.leave", { ...ONE, why: "the person took it over" });
+    const moves = g.record().moves.length;
+    shows(g, 1, {});
+    const again = await taker.call("pr.take", ONE);
+    g.worktreeChanged(idOf(taker));
+    shows(g, 2, {});
+    const dirty = await taker.call("pr.take", TWO);
+    expect([
+      kindOf(again),
+      g.record().moves.length - moves,
+      kindOf(dirty),
+      await held(taker),
+      await standsOn(taker),
+    ]).toEqual(["denied", 0, "invalid", [], idOf(taker)]);
+  });
 
   test("moving off the branch of a merged pull request it tends says that branch landed, on a take of another and on a leave", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    shows(g, 1, {})
-    await taker.call("pr.take", ONE)
-    shows(g, 2, {})
-    shows(g, 1, { state: "MERGED" })
-    await taker.call("pr.take", TWO)
-    const onTwo = lastMove(g)
-    shows(g, 2, { state: "MERGED" })
-    await taker.call("pr.leave", { ...TWO, why: "it landed" })
-    expect([onTwo, lastMove(g)]).toEqual([{ to: "robin/pr-2", leaving: "landed" }, { to: idOf(taker), leaving: "landed" }])
-  })
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    await taker.call("pr.take", ONE);
+    shows(g, 2, {});
+    shows(g, 1, { state: "MERGED" });
+    await taker.call("pr.take", TWO);
+    const onTwo = lastMove(g);
+    shows(g, 2, { state: "MERGED" });
+    await taker.call("pr.leave", { ...TWO, why: "it landed" });
+    expect([onTwo, lastMove(g)]).toEqual([
+      { to: "robin/pr-2", leaving: "landed" },
+      { to: idOf(taker), leaving: "landed" },
+    ]);
+  });
 
   test("a head leaving a pull request its child tends on another machine moves the child's worktree there, and the child no longer pushes that branch", async () => {
-    const g = planted()
-    const head = g.wear("fixer")
-    const child = await startedBy(head, g, "devbox")
-    shows(g, 1, {})
-    await child.call("pr.take", ONE)
-    shows(g, 1, {})
-    const left = await head.call("pr.leave", { ...ONE, why: "the person took it over" })
-    expect([left.kind, g.record().ranOn.map((one) => [one.machine, one.call]), await standsOn(child), kindOf(await pushes(child, "robin/pr-1"))]).toEqual([
+    const g = planted();
+    const head = g.wear("fixer");
+    const child = await startedBy(head, g, "devbox");
+    shows(g, 1, {});
+    await child.call("pr.take", ONE);
+    shows(g, 1, {});
+    const left = await head.call("pr.leave", {
+      ...ONE,
+      why: "the person took it over",
+    });
+    expect([
+      left.kind,
+      g.record().ranOn.map((one) => [one.machine, one.call]),
+      await standsOn(child),
+      kindOf(await pushes(child, "robin/pr-1")),
+    ]).toEqual([
       "done",
-      [["devbox", "pr.leaveFor"], ["devbox", "pr.offHere"]],
+      [
+        ["devbox", "pr.leaveFor"],
+        ["devbox", "pr.offHere"],
+      ],
       idOf(child),
       "denied",
-    ])
-  })
+    ]);
+  });
 
   test("a Tendy cannot leave for another through pr.leaveFor, nor move another Tendy's worktree through pr.offHere", async () => {
-    const g = planted()
-    const holder = fixer(g, ORIGIN)
-    const other = fixer(g, ORIGIN)
-    shows(g, 1, {})
-    await holder.call("pr.take", ONE)
-    const leftFor = await other.call("pr.leaveFor", { ...ONE, why: "mine now", by: idOf(holder) })
-    const moved = await other.call("pr.offHere", { tendy: idOf(holder), branch: "robin/pr-1", leaving: "open" })
-    expect([kindOf(leftFor), kindOf(moved), await held(holder), await standsOn(holder)]).toEqual(["denied", "denied", [heldOne], "robin/pr-1"])
-  })
+    const g = planted();
+    const holder = fixer(g, ORIGIN);
+    const other = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    await holder.call("pr.take", ONE);
+    const leftFor = await other.call("pr.leaveFor", {
+      ...ONE,
+      why: "mine now",
+      by: idOf(holder),
+    });
+    const moved = await other.call("pr.offHere", {
+      tendy: idOf(holder),
+      branch: "robin/pr-1",
+      leaving: "open",
+    });
+    expect([
+      kindOf(leftFor),
+      kindOf(moved),
+      await held(holder),
+      await standsOn(holder),
+    ]).toEqual(["denied", "denied", [heldOne], "robin/pr-1"]);
+  });
 
   test("pr.tended names the pull request the worktree stands on, and none when it stands on its own branch", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    const before = await worktreeOn(taker)
-    for (const n of [1, 2, 1, 1, 2]) shows(g, n, {})
-    await taker.call("pr.take", ONE)
-    await taker.call("pr.take", TWO)
-    const onTwo = await worktreeOn(taker)
-    await taker.call("pr.take", ONE)
-    expect([before, onTwo, await worktreeOn(taker)]).toEqual([null, LINK_TWO, LINK])
-  })
-})
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    const before = await worktreeOn(taker);
+    for (const n of [1, 2, 1, 1, 2]) shows(g, n, {});
+    await taker.call("pr.take", ONE);
+    await taker.call("pr.take", TWO);
+    const onTwo = await worktreeOn(taker);
+    await taker.call("pr.take", ONE);
+    expect([before, onTwo, await worktreeOn(taker)]).toEqual([
+      null,
+      LINK_TWO,
+      LINK,
+    ]);
+  });
+});
 
 const refusingSecondWrite = (key: string): typeof pr => {
-  const take = keeping.tools.take
+  const take = keeping.tools.take;
   const call = async (tend: Tend, input: Parameters<typeof take.call>[1]) => {
-    const writes = { count: 0 }
-    const update = async (at: string, change: (now: Json | null) => Json | null): Promise<Written> => {
-      writes.count += at === key ? 1 : 0
-      return at === key && writes.count === 2 ? { kind: "closed" } : tend.store.update(at, change)
-    }
-    return take.call({ ...tend, store: { ...tend.store, update } }, input)
-  }
-  return { ...keeping, tools: { ...keeping.tools, take: { ...take, call } } } as typeof pr
-}
+    const writes = { count: 0 };
+    const update = async (
+      at: string,
+      change: (now: Json | null) => Json | null,
+    ): Promise<Written> => {
+      writes.count += at === key ? 1 : 0;
+      return at === key && writes.count === 2
+        ? { kind: "closed" }
+        : tend.store.update(at, change);
+    };
+    return take.call({ ...tend, store: { ...tend.store, update } }, input);
+  };
+  return {
+    ...keeping,
+    tools: { ...keeping.tools, take: { ...take, call } },
+  } as typeof pr;
+};
 
 const leftover = (head: Tend): Promise<Answer> =>
-  head.call("pr.plant", { key: keyOf(ONE), value: JSON.stringify({ ...EMPTY, tending: { pull: ONE, garden: idOf(head), tendy: null, was: "t-gone", left: null, fixers: null, branch: null } }) })
+  head.call("pr.plant", {
+    key: keyOf(ONE),
+    value: JSON.stringify({
+      ...EMPTY,
+      tending: {
+        pull: ONE,
+        garden: idOf(head),
+        tendy: null,
+        was: "t-gone",
+        left: null,
+        fixers: null,
+        branch: null,
+      },
+    }),
+  });
 
 const leftHere = async (tend: Tend): Promise<boolean> => {
-  const kept = doneOf(await tend.call("pr.peek", { key: keyOf(ONE) })).value as { readonly tending: { readonly left: Json } | null } | null
-  return kept?.tending?.left !== null && kept?.tending?.left !== undefined
-}
+  const kept = doneOf(await tend.call("pr.peek", { key: keyOf(ONE) }))
+    .value as { readonly tending: { readonly left: Json } | null } | null;
+  return kept?.tending?.left !== null && kept?.tending?.left !== undefined;
+};
 
-const UNREAD = "GitHub could not be read, so pr cannot tell whether o/r#1 landed, and moves no worktree off its branch: "
+const UNREAD =
+  "GitHub could not be read, so pr cannot tell whether o/r#1 landed, and moves no worktree off its branch: ";
 
 describe("a leave is decided by where its tender lives, and a take names its branch in the write that records its tending", () => {
   test("a head whose machine keeps only a leftover record asks the machine where its child tends: the child's worktree moves off there, it no longer pushes that branch, and the leftover here is left too", async () => {
-    const g = planted()
-    const head = g.wear("fixer")
-    await leftover(head)
-    const child = await startedBy(head, g, "devbox")
-    shows(g, 1, {})
-    await child.call("pr.take", ONE)
-    shows(g, 1, {})
-    const left = await head.call("pr.leave", { ...ONE, why: "the person took it over" })
-    expect([left.kind, g.record().ranOn.map((one) => [one.machine, one.call]), await standsOn(child), kindOf(await pushes(child, "robin/pr-1")), await leftHere(head)]).toEqual([
+    const g = planted();
+    const head = g.wear("fixer");
+    await leftover(head);
+    const child = await startedBy(head, g, "devbox");
+    shows(g, 1, {});
+    await child.call("pr.take", ONE);
+    shows(g, 1, {});
+    const left = await head.call("pr.leave", {
+      ...ONE,
+      why: "the person took it over",
+    });
+    expect([
+      left.kind,
+      g.record().ranOn.map((one) => [one.machine, one.call]),
+      await standsOn(child),
+      kindOf(await pushes(child, "robin/pr-1")),
+      await leftHere(head),
+    ]).toEqual([
       "done",
-      [["devbox", "pr.leaveFor"], ["devbox", "pr.offHere"]],
+      [
+        ["devbox", "pr.leaveFor"],
+        ["devbox", "pr.offHere"],
+      ],
       idOf(child),
       "denied",
       true,
-    ])
-  })
+    ]);
+  });
 
   test("with the child's machine out of reach the leave says so and changes nothing here or there", async () => {
-    const g = planted()
-    const head = g.wear("fixer")
-    await leftover(head)
-    const child = await startedBy(head, g, "devbox")
-    shows(g, 1, {})
-    await child.call("pr.take", ONE)
-    g.breakOnce("onMachine", 0)
-    const left = await head.call("pr.leave", { ...ONE, why: "the person took it over" })
-    expect([kindOf(left), why(left), await standsOn(child), await held(child), await leftHere(head)]).toEqual([
+    const g = planted();
+    const head = g.wear("fixer");
+    await leftover(head);
+    const child = await startedBy(head, g, "devbox");
+    shows(g, 1, {});
+    await child.call("pr.take", ONE);
+    g.breakOnce("onMachine", 0);
+    const left = await head.call("pr.leave", {
+      ...ONE,
+      why: "the person took it over",
+    });
+    expect([
+      kindOf(left),
+      why(left),
+      await standsOn(child),
+      await held(child),
+      await leftHere(head),
+    ]).toEqual([
       "unreachable",
       "o/r#1 is not left alone, and nothing here changed: from devbox, where its tender lives: the fake garden broke this once, as it was told to",
       "robin/pr-1",
       [heldOne],
       false,
-    ])
-  })
+    ]);
+  });
 
   test("a store that refuses a write after the tending leaves a take done: the tending names its branch, and a leave puts the worktree back on its own", async () => {
-    const g = plantedOf(refusingSecondWrite(keyOf(ONE)))
-    const taker = fixer(g, ORIGIN)
-    shows(g, 1, {})
-    const took = await taker.call("pr.take", ONE)
-    shows(g, 1, {})
-    await taker.call("pr.leave", { ...ONE, why: "done with it" })
-    expect([took.kind, await standsOn(taker), kindOf(await pushes(taker, "robin/pr-1"))]).toEqual(["done", idOf(taker), "denied"])
-  })
+    const g = plantedOf(refusingSecondWrite(keyOf(ONE)));
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    const took = await taker.call("pr.take", ONE);
+    shows(g, 1, {});
+    await taker.call("pr.leave", { ...ONE, why: "done with it" });
+    expect([
+      took.kind,
+      await standsOn(taker),
+      kindOf(await pushes(taker, "robin/pr-1")),
+    ]).toEqual(["done", idOf(taker), "denied"]);
+  });
 
   test("a leave of a tending whose branch was never kept still moves the worktree off when it stands on that pull request's branch", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    shows(g, 1, {})
-    await taker.call("pr.take", ONE)
-    await taker.call("pr.plant", { key: keyOf(ONE), value: JSON.stringify({ ...EMPTY, tending: { pull: ONE, garden: g.home, tendy: idOf(taker), was: null, left: null, fixers: null, branch: null } }) })
-    shows(g, 1, {})
-    const left = await taker.call("pr.leave", { ...ONE, why: "done with it" })
-    expect([left.kind, await standsOn(taker), kindOf(await pushes(taker, "robin/pr-1"))]).toEqual(["done", idOf(taker), "denied"])
-  })
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    await taker.call("pr.take", ONE);
+    await taker.call("pr.plant", {
+      key: keyOf(ONE),
+      value: JSON.stringify({
+        ...EMPTY,
+        tending: {
+          pull: ONE,
+          garden: g.home,
+          tendy: idOf(taker),
+          was: null,
+          left: null,
+          fixers: null,
+          branch: null,
+        },
+      }),
+    });
+    shows(g, 1, {});
+    const left = await taker.call("pr.leave", { ...ONE, why: "done with it" });
+    expect([
+      left.kind,
+      await standsOn(taker),
+      kindOf(await pushes(taker, "robin/pr-1")),
+    ]).toEqual(["done", idOf(taker), "denied"]);
+  });
 
   test("when GitHub cannot be read and the move off is refused, a leave and a take say GitHub could not be read and to try again, never that commits are on no remote branch", async () => {
-    const g = planted()
-    const taker = fixer(g, ORIGIN)
-    shows(g, 1, {})
-    await taker.call("pr.take", ONE)
-    g.worktreeChanged(idOf(taker))
-    const left = await taker.call("pr.leave", { ...ONE, why: "done with it" })
-    shows(g, 2, {})
-    const took = await taker.call("pr.take", TWO)
-    const words = [why(left), why(took)]
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    await taker.call("pr.take", ONE);
+    g.worktreeChanged(idOf(taker));
+    const left = await taker.call("pr.leave", { ...ONE, why: "done with it" });
+    shows(g, 2, {});
+    const took = await taker.call("pr.take", TWO);
+    const words = [why(left), why(took)];
     expect([
       [kindOf(left), kindOf(took)],
-      words.map((one) => one.startsWith(`o/r#1 is not left alone: ${UNREAD}`) || one.startsWith(`o/r#2 is not taken: ${UNREAD}`)),
+      words.map(
+        (one) =>
+          one.startsWith(`o/r#1 is not left alone: ${UNREAD}`) ||
+          one.startsWith(`o/r#2 is not taken: ${UNREAD}`),
+      ),
       words.map((one) => one.endsWith(". Try again once GitHub answers")),
       words.map((one) => one.includes("no remote branch")),
       await held(taker),
-    ]).toEqual([["unreachable", "unreachable"], [true, true], [true, true], [false, false], [heldOne]])
-  })
-})
+    ]).toEqual([
+      ["unreachable", "unreachable"],
+      [true, true],
+      [true, true],
+      [false, false],
+      [heldOne],
+    ]);
+  });
+});

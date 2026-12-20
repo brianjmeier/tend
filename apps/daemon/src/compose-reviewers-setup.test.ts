@@ -1,162 +1,362 @@
-import { afterEach, describe, expect, test } from "bun:test"
-import { TendyId, type Answer, type Json } from "../../../packages/protocol/src/index"
-import { NONE } from "../../../packages/programs/src/index"
-import { fakeSecretStore } from "./settings/fake"
-import { buildersInWorld, buildersWith, cleanupScratch, firstData, GITHUB_SHED, githubStandIn, kindOfBody, listedOf, pressCard, rowsOf, rpc, rpcAnswer, sayOf, scratch, settingsCard, shedCode, startUnder, tendyToken, until, type Builders, type GitHubStandIn } from "./test-support/compose-harness"
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  TendyId,
+  type Answer,
+  type Json,
+} from "../../../packages/protocol/src/index";
+import { NONE } from "../../../packages/programs/src/index";
+import { fakeSecretStore } from "./settings/fake";
+import {
+  buildersInWorld,
+  buildersWith,
+  cleanupScratch,
+  firstData,
+  GITHUB_SHED,
+  githubStandIn,
+  kindOfBody,
+  listedOf,
+  pressCard,
+  rowsOf,
+  rpc,
+  rpcAnswer,
+  sayOf,
+  scratch,
+  settingsCard,
+  shedCode,
+  startUnder,
+  tendyToken,
+  until,
+  type Builders,
+  type GitHubStandIn,
+} from "./test-support/compose-harness";
 
-afterEach(cleanupScratch)
+afterEach(cleanupScratch);
 
-const SHELF = "file:///shelf.git"
-const GARDEN = "shelf reviews"
-const SET_UP = ["roles.carry", "roles.board", "automations", "reviewers.watch", "reviewers.guardians", "reviewers.autoReview", "repository"]
+const SHELF = "file:///shelf.git";
+const GARDEN = "shelf reviews";
+const SET_UP = [
+  "roles.carry",
+  "roles.board",
+  "automations",
+  "reviewers.watch",
+  "reviewers.guardians",
+  "reviewers.autoReview",
+  "repository",
+];
 
-type Home = { readonly daemon: Builders; readonly call: (name: string, input: Json) => Promise<Answer> }
+type Home = {
+  readonly daemon: Builders;
+  readonly call: (name: string, input: Json) => Promise<Answer>;
+};
 
-const homeCarryingReviewers = async (): Promise<Home> => carryingReviewers(await buildersWith(await scratch(), NONE, await shedCode(), fakeSecretStore()))
+const homeCarryingReviewers = async (): Promise<Home> =>
+  carryingReviewers(
+    await buildersWith(
+      await scratch(),
+      NONE,
+      await shedCode(),
+      fakeSecretStore(),
+    ),
+  );
 
 const carryingReviewers = async (daemon: Builders): Promise<Home> => {
-  await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "roles.carry", path: [], value: [{ role: "gardener", toolkit: "reviewers" }] })
-  daemon.program.play([{ kind: "say", text: "hello" }])
-  const said = await rpc(daemon, "tendies.say", daemon.app, { tendy: daemon.home, words: "set up reviews", id: sayOf("set up reviews"), goes: "now", files: [], pointed: [] })
-  if (kindOfBody(said.body) !== "done") throw new Error(JSON.stringify(said.body))
-  await until(() => rowsOf(daemon, daemon.home), (rows) => rows.some((row) => row.kind === "agent"))
-  const token = tendyToken(daemon, daemon.program.launches().length - 1)
-  return { daemon, call: (name, input) => rpcAnswer(daemon, "tools.call", token, { call: name, input }) }
-}
+  await rpc(daemon, "settings.write", daemon.app, {
+    tendy: daemon.home,
+    id: "roles.carry",
+    path: [],
+    value: [{ role: "gardener", toolkit: "reviewers" }],
+  });
+  daemon.program.play([{ kind: "say", text: "hello" }]);
+  const said = await rpc(daemon, "tendies.say", daemon.app, {
+    tendy: daemon.home,
+    words: "set up reviews",
+    id: sayOf("set up reviews"),
+    goes: "now",
+    files: [],
+    pointed: [],
+  });
+  if (kindOfBody(said.body) !== "done")
+    throw new Error(JSON.stringify(said.body));
+  await until(
+    () => rowsOf(daemon, daemon.home),
+    (rows) => rows.some((row) => row.kind === "agent"),
+  );
+  const token = tendyToken(daemon, daemon.program.launches().length - 1);
+  return {
+    daemon,
+    call: (name, input) =>
+      rpcAnswer(daemon, "tools.call", token, { call: name, input }),
+  };
+};
 
 const gardensOf = async (home: Home): Promise<readonly string[]> => {
-  const peers = await home.call("garden.peers", {})
-  const all = peers.kind === "done" ? (peers.done.peers as readonly { readonly name: string; readonly parent: string | null; readonly role: string }[]) : []
-  return all.filter((one) => one.parent === String(home.daemon.home) && one.role === "gardener").map((one) => one.name)
-}
+  const peers = await home.call("garden.peers", {});
+  const all =
+    peers.kind === "done"
+      ? (peers.done.peers as readonly {
+          readonly name: string;
+          readonly parent: string | null;
+          readonly role: string;
+        }[])
+      : [];
+  return all
+    .filter(
+      (one) =>
+        one.parent === String(home.daemon.home) && one.role === "gardener",
+    )
+    .map((one) => one.name);
+};
 
 const gardenId = async (home: Home): Promise<TendyId> => {
-  const peers = await home.call("garden.peers", {})
-  const found = peers.kind === "done" ? (peers.done.peers as readonly { readonly id: string; readonly name: string }[]).find((one) => one.name === GARDEN) : undefined
-  if (found === undefined) throw new Error(`${GARDEN} was not started`)
-  return found.id as TendyId
-}
+  const peers = await home.call("garden.peers", {});
+  const found =
+    peers.kind === "done"
+      ? (
+          peers.done.peers as readonly {
+            readonly id: string;
+            readonly name: string;
+          }[]
+        ).find((one) => one.name === GARDEN)
+      : undefined;
+  if (found === undefined) throw new Error(`${GARDEN} was not started`);
+  return found.id as TendyId;
+};
 
 const settingsOf = async (home: Home, garden: TendyId) =>
-  listedOf((await rpcAnswer(home.daemon, "tendies.settings", home.daemon.app, { tendy: garden }))).filter(([id]) => SET_UP.includes(id))
+  listedOf(
+    await rpcAnswer(home.daemon, "tendies.settings", home.daemon.app, {
+      tendy: garden,
+    }),
+  ).filter(([id]) => SET_UP.includes(id));
 
-const ANSWERS = { machine: "local", repository: SHELF, guardians: "show" }
+const ANSWERS = { machine: "local", repository: SHELF, guardians: "show" };
 
 describe("reviewers.setUp sets up a garden that reviews a repository's pull requests, when Home is asked", () => {
   test("its choices are every repository each machine holds, the garden each would make, and the ways a guardian may take a review", async () => {
-    const home = await homeCarryingReviewers()
-    const choices = await home.call("reviewers.setUpChoices", {})
-    await home.daemon.stop()
-    expect(choices.kind === "done" ? [choices.done.repositories, choices.done.guardians] : choices).toEqual([
-      [{ machine: "local", machineName: "the machine you sit at", repository: SHELF, garden: GARDEN }],
-      [{ value: "off", words: "Off: every review is read here" }, { value: "show", words: "Show who would guard it, and read it here" }, { value: "hand", words: "Hand it to its guardian" }],
-    ])
-  })
+    const home = await homeCarryingReviewers();
+    const choices = await home.call("reviewers.setUpChoices", {});
+    await home.daemon.stop();
+    expect(
+      choices.kind === "done"
+        ? [choices.done.repositories, choices.done.guardians]
+        : choices,
+    ).toEqual([
+      [
+        {
+          machine: "local",
+          machineName: "the machine you sit at",
+          repository: SHELF,
+          garden: GARDEN,
+        },
+      ],
+      [
+        { value: "off", words: "Off: every review is read here" },
+        { value: "show", words: "Show who would guard it, and read it here" },
+        { value: "hand", words: "Hand it to its guardian" },
+      ],
+    ]);
+  });
 
   test("it starts the garden, chooses its repository and proposes its settings on one card, Auto Review left off; the person's Change writes them", async () => {
-    const home = await homeCarryingReviewers()
-    const set = await home.call("reviewers.setUp", ANSWERS)
-    const garden = await gardenId(home)
-    const card = await settingsCard(home.daemon, home.daemon.home)
-    await pressCard(home.daemon, home.daemon.home, card.presses[0]!)
-    const after = await settingsOf(home, garden)
-    await home.daemon.stop()
-    expect(set.kind).toBe("done")
-    expect(card.words[0]).toBe(`Change 5 settings in ${GARDEN}`)
+    const home = await homeCarryingReviewers();
+    const set = await home.call("reviewers.setUp", ANSWERS);
+    const garden = await gardenId(home);
+    const card = await settingsCard(home.daemon, home.daemon.home);
+    await pressCard(home.daemon, home.daemon.home, card.presses[0]!);
+    const after = await settingsOf(home, garden);
+    await home.daemon.stop();
+    expect(set.kind).toBe("done");
+    expect(card.words[0]).toBe(`Change 5 settings in ${GARDEN}`);
     expect(after).toEqual([
       ["automations", "on", true],
       ["repository", SHELF, true],
-      ["roles.carry", [{ role: "gardener", toolkit: "pr" }, { role: "gardener", toolkit: "github" }, { role: "reviewer", toolkit: "review-approval" }, { role: "gardener", toolkit: "reviewers" }], true],
-      ["roles.board", [{ role: "gardener", component: "reviewers.desk" }, { role: "reviewer", component: "reviewers.review" }], true],
+      [
+        "roles.carry",
+        [
+          { role: "gardener", toolkit: "pr" },
+          { role: "gardener", toolkit: "github" },
+          { role: "reviewer", toolkit: "review-approval" },
+          { role: "gardener", toolkit: "reviewers" },
+        ],
+        true,
+      ],
+      [
+        "roles.board",
+        [
+          { role: "gardener", component: "reviewers.desk" },
+          { role: "reviewer", component: "reviewers.review" },
+        ],
+        true,
+      ],
       ["reviewers.autoReview", false, false],
       ["reviewers.watch", true, true],
       ["reviewers.guardians", "show", true],
-    ])
-  })
+    ]);
+  });
 
   test("one Gardener watches its own repository after five minutes while Home, its sibling and a child inheriting watch stay off", async () => {
-    const github: GitHubStandIn = { shown: null, asked: [], opened: [], tips: new Map(), merged: [] }
-    const daemon = await buildersInWorld(await scratch(), NONE, await shedCode(), fakeSecretStore(), (world) => githubStandIn(world, github))
+    const github: GitHubStandIn = {
+      shown: null,
+      asked: [],
+      opened: [],
+      tips: new Map(),
+      merged: [],
+    };
+    const daemon = await buildersInWorld(
+      await scratch(),
+      NONE,
+      await shedCode(),
+      fakeSecretStore(),
+      (world) => githubStandIn(world, github),
+    );
     try {
-      const home = await carryingReviewers(daemon)
-      const sibling = await startUnder(daemon, "gardener", daemon.home)
-      const enabled = await rpcAnswer(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "reviewers.watch", path: [], value: true })
-      expect(enabled.kind).toBe("done")
-      await home.call("reviewers.setUp", ANSWERS)
-      const garden = await gardenId(home)
-      const card = await settingsCard(daemon, daemon.home)
-      await pressCard(daemon, daemon.home, card.presses[0]!)
+      const home = await carryingReviewers(daemon);
+      const sibling = await startUnder(daemon, "gardener", daemon.home);
+      const enabled = await rpcAnswer(daemon, "settings.write", daemon.app, {
+        tendy: daemon.home,
+        id: "reviewers.watch",
+        path: [],
+        value: true,
+      });
+      expect(enabled.kind).toBe("done");
+      await home.call("reviewers.setUp", ANSWERS);
+      const garden = await gardenId(home);
+      const card = await settingsCard(daemon, daemon.home);
+      await pressCard(daemon, daemon.home, card.presses[0]!);
       const write = async (tendy: TendyId, id: string, value: Json) => {
-        const written = await rpcAnswer(daemon, "settings.write", daemon.app, { tendy, id, path: [], value })
-        if (written.kind !== "done") throw new Error(JSON.stringify(written))
-      }
-      await write(garden, "repository", GITHUB_SHED)
-      await write(daemon.home, "reviewers.watch", false)
-      await write(daemon.home, "automations", "on")
-      const child = await startUnder(daemon, "gardener", garden)
+        const written = await rpcAnswer(daemon, "settings.write", daemon.app, {
+          tendy,
+          id,
+          path: [],
+          value,
+        });
+        if (written.kind !== "done") throw new Error(JSON.stringify(written));
+      };
+      await write(garden, "repository", GITHUB_SHED);
+      await write(daemon.home, "reviewers.watch", false);
+      await write(daemon.home, "automations", "on");
+      const child = await startUnder(daemon, "gardener", garden);
       const watchers = async () => {
-        const { data } = await firstData(daemon)
-        return [daemon.home, sibling, child, garden].map((id) => data.tendies.find((entry) => entry.id === id)?.holds?.listeners.find(({ of }) => of.kind === "toolkit" && of.toolkit === "reviewers" && of.id === "look"))
-      }
-      const ready = await until(watchers, (seen) => seen.every((listener) => listener !== undefined))
-      expect(ready.map((listener) => listener?.looked)).toEqual([null, null, null, null])
-      expect(github.asked).toEqual([])
-      daemon.clock.advance(5 * 60_000)
-      const looked = await until(watchers, (seen) => github.asked.length > 0 && seen.every((listener) => listener?.looked != null))
-      expect(looked.map((listener) => [listener?.looked != null, listener?.acted != null, listener?.failed])).toEqual([
+        const { data } = await firstData(daemon);
+        return [daemon.home, sibling, child, garden].map((id) =>
+          data.tendies
+            .find((entry) => entry.id === id)
+            ?.holds?.listeners.find(
+              ({ of }) =>
+                of.kind === "toolkit" &&
+                of.toolkit === "reviewers" &&
+                of.id === "look",
+            ),
+        );
+      };
+      const ready = await until(watchers, (seen) =>
+        seen.every((listener) => listener !== undefined),
+      );
+      expect(ready.map((listener) => listener?.looked)).toEqual([
+        null,
+        null,
+        null,
+        null,
+      ]);
+      expect(github.asked).toEqual([]);
+      daemon.clock.advance(5 * 60_000);
+      const looked = await until(
+        watchers,
+        (seen) =>
+          github.asked.length > 0 &&
+          seen.every((listener) => listener?.looked != null),
+      );
+      expect(
+        looked.map((listener) => [
+          listener?.looked != null,
+          listener?.acted != null,
+          listener?.failed,
+        ]),
+      ).toEqual([
         [true, false, null],
         [true, false, null],
         [true, false, null],
         [true, true, null],
-      ])
-      expect(github.asked).toEqual([{ owner: "o", name: "shed", after: null }])
-      expect(github.opened).toEqual([])
+      ]);
+      expect(github.asked).toEqual([{ owner: "o", name: "shed", after: null }]);
+      expect(github.opened).toEqual([]);
     } finally {
-      await daemon.stop()
+      await daemon.stop();
     }
-  })
+  });
 
   test("asked again once it is set up, it starts nothing and proposes nothing", async () => {
-    const home = await homeCarryingReviewers()
-    await home.call("reviewers.setUp", ANSWERS)
-    await pressCard(home.daemon, home.daemon.home, (await settingsCard(home.daemon, home.daemon.home)).presses[0]!)
-    const again = await home.call("reviewers.setUp", ANSWERS)
-    const gardens = await gardensOf(home)
-    const card = await settingsCard(home.daemon, home.daemon.home)
-    await home.daemon.stop()
-    expect(again.kind === "done" ? again.done.setUp : again).toBe(GARDEN)
-    expect([gardens, card.presses]).toEqual([[GARDEN], []])
-  })
+    const home = await homeCarryingReviewers();
+    await home.call("reviewers.setUp", ANSWERS);
+    await pressCard(
+      home.daemon,
+      home.daemon.home,
+      (await settingsCard(home.daemon, home.daemon.home)).presses[0]!,
+    );
+    const again = await home.call("reviewers.setUp", ANSWERS);
+    const gardens = await gardensOf(home);
+    const card = await settingsCard(home.daemon, home.daemon.home);
+    await home.daemon.stop();
+    expect(again.kind === "done" ? again.done.setUp : again).toBe(GARDEN);
+    expect([gardens, card.presses]).toEqual([[GARDEN], []]);
+  });
 
   test("a garden of that name started by hand is finished, not started twice", async () => {
-    const home = await homeCarryingReviewers()
-    await home.call("garden.start", { role: "gardener", parent: home.daemon.home, name: GARDEN, brief: "Review shelf.", machine: null, route: null, works: { kind: "garden" }, once: null })
-    const set = await home.call("reviewers.setUp", ANSWERS)
-    const gardens = await gardensOf(home)
-    const card = await settingsCard(home.daemon, home.daemon.home)
-    await home.daemon.stop()
-    expect(set.kind).toBe("done")
-    expect([gardens, card.words[0]]).toEqual([[GARDEN], `Change 5 settings in ${GARDEN}`])
-  })
+    const home = await homeCarryingReviewers();
+    await home.call("garden.start", {
+      role: "gardener",
+      parent: home.daemon.home,
+      name: GARDEN,
+      brief: "Review shelf.",
+      machine: null,
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+    });
+    const set = await home.call("reviewers.setUp", ANSWERS);
+    const gardens = await gardensOf(home);
+    const card = await settingsCard(home.daemon, home.daemon.home);
+    await home.daemon.stop();
+    expect(set.kind).toBe("done");
+    expect([gardens, card.words[0]]).toEqual([
+      [GARDEN],
+      `Change 5 settings in ${GARDEN}`,
+    ]);
+  });
 
   test("a garden of that name that works in another repository is refused, and nothing is proposed", async () => {
-    const home = await homeCarryingReviewers()
-    await home.call("garden.start", { role: "gardener", parent: home.daemon.home, name: GARDEN, brief: "Review shelf.", machine: null, route: null, works: { kind: "garden" }, once: null })
-    await home.call("garden.chooseRepository", { garden: GARDEN, repository: SHELF })
-    const set = await home.call("reviewers.setUp", { ...ANSWERS, repository: "file:///other.git" })
-    const card = await settingsCard(home.daemon, home.daemon.home)
-    await home.daemon.stop()
-    expect(set.kind).toBe("refused")
-    expect(card.presses).toEqual([])
-  })
+    const home = await homeCarryingReviewers();
+    await home.call("garden.start", {
+      role: "gardener",
+      parent: home.daemon.home,
+      name: GARDEN,
+      brief: "Review shelf.",
+      machine: null,
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+    });
+    await home.call("garden.chooseRepository", {
+      garden: GARDEN,
+      repository: SHELF,
+    });
+    const set = await home.call("reviewers.setUp", {
+      ...ANSWERS,
+      repository: "file:///other.git",
+    });
+    const card = await settingsCard(home.daemon, home.daemon.home);
+    await home.daemon.stop();
+    expect(set.kind).toBe("refused");
+    expect(card.presses).toEqual([]);
+  });
 
   test("reviewers.tearDown ends the garden, and asked again ends nothing and refuses nothing", async () => {
-    const home = await homeCarryingReviewers()
-    await home.call("reviewers.setUp", ANSWERS)
-    const down = await home.call("reviewers.tearDown", { repository: SHELF })
-    const gardens = await gardensOf(home)
-    const again = await home.call("reviewers.tearDown", { repository: SHELF })
-    await home.daemon.stop()
-    expect([down.kind, gardens, again.kind]).toEqual(["done", [], "done"])
-  })
-})
+    const home = await homeCarryingReviewers();
+    await home.call("reviewers.setUp", ANSWERS);
+    const down = await home.call("reviewers.tearDown", { repository: SHELF });
+    const gardens = await gardensOf(home);
+    const again = await home.call("reviewers.tearDown", { repository: SHELF });
+    await home.daemon.stop();
+    expect([down.kind, gardens, again.kind]).toEqual(["done", [], "done"]);
+  });
+});

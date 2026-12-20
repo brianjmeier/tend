@@ -1,78 +1,169 @@
-import { ABOUT_NOTHING, about, at, closest, decodeWith, hand, json, KEPT_NAMES, letterFrom, mailing, placeWordsOf, list, nullable, refusal as refusalCodec, struct, text, words, type Address, type Answer, type At, type Decoder, type Hand, type Json, type KeptName, type LetterFrom, type MailAbout, type Refusal, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
-import { done, refusal, refused, type Refusing } from "../../../../packages/tend/src/answers"
-import { nowAt, sleep, type Clock, type MachineId } from "../../../../packages/world/src/index"
-import { spanWords } from "../../../../packages/view/src/age"
-import type { Link } from "../link/index"
-import { partKey } from "../runtime/stores"
-import type { Report } from "../scope/task"
-import type { Read, ReadError } from "../serve/index"
-import type { PartKey, Writer } from "../state/index"
+import {
+  ABOUT_NOTHING,
+  about,
+  at,
+  closest,
+  decodeWith,
+  hand,
+  json,
+  KEPT_NAMES,
+  letterFrom,
+  mailing,
+  placeWordsOf,
+  list,
+  nullable,
+  refusal as refusalCodec,
+  struct,
+  text,
+  words,
+  type Address,
+  type Answer,
+  type At,
+  type Decoder,
+  type Hand,
+  type Json,
+  type KeptName,
+  type LetterFrom,
+  type MailAbout,
+  type Refusal,
+  type TendyId,
+  type WaitingCall,
+} from "../../../../packages/protocol/src/index";
+import {
+  done,
+  refusal,
+  refused,
+  type Refusing,
+} from "../../../../packages/tend/src/answers";
+import {
+  nowAt,
+  sleep,
+  type Clock,
+  type MachineId,
+} from "../../../../packages/world/src/index";
+import { spanWords } from "../../../../packages/view/src/age";
+import type { Link } from "../link/index";
+import { partKey } from "../runtime/stores";
+import type { Report } from "../scope/task";
+import type { Read, ReadError } from "../serve/index";
+import type { PartKey, Writer } from "../state/index";
 
-export const WAITING = partKey(["machines", "waiting"])
+export const WAITING = partKey(["machines", "waiting"]);
 
-export const ASK_AGAIN_MS = 5_000
+export const ASK_AGAIN_MS = 5_000;
 
-export const WAITING_AT_MOST = 256
+export const WAITING_AT_MOST = 256;
 
-export type Waiting = { readonly id: string; readonly procedure: KeptName; readonly about: Address; readonly input: Json; readonly hand: Hand; readonly machine: MachineId; readonly at: At; readonly refused: Refusal | null }
+export type Waiting = {
+  readonly id: string;
+  readonly procedure: KeptName;
+  readonly about: Address;
+  readonly input: Json;
+  readonly hand: Hand;
+  readonly machine: MachineId;
+  readonly at: At;
+  readonly refused: Refusal | null;
+};
 
-export type Asked = Omit<Waiting, "at" | "refused">
+export type Asked = Omit<Waiting, "at" | "refused">;
 
-export type Keeping = { readonly kind: "kept" } | { readonly kind: "full"; readonly waiting: number }
+export type Keeping =
+  | { readonly kind: "kept" }
+  | { readonly kind: "full"; readonly waiting: number };
 
-export type Tried = { readonly kind: "answered"; readonly read: Read<unknown> } | { readonly kind: "silent"; readonly refusal: Refusal }
+export type Tried =
+  | { readonly kind: "answered"; readonly read: Read<unknown> }
+  | { readonly kind: "silent"; readonly refusal: Refusal };
 
-export type AskAgain = (call: Waiting, signal: AbortSignal) => Promise<Tried>
+export type AskAgain = (call: Waiting, signal: AbortSignal) => Promise<Tried>;
 
-export type Tell = (tendy: TendyId, words: string, key: string) => Promise<void>
+export type Tell = (
+  tendy: TendyId,
+  words: string,
+  key: string,
+) => Promise<void>;
 
 export type Waits = {
-  holds(machine: MachineId): boolean
-  keep(call: Asked): Promise<Keeping>
-  listed(): readonly WaitingCall[]
-  drop(id: string): Promise<Answer>
-  follow(again: AskAgain, signal: AbortSignal): Promise<void>
-}
+  holds(machine: MachineId): boolean;
+  keep(call: Asked): Promise<Keeping>;
+  listed(): readonly WaitingCall[];
+  drop(id: string): Promise<Answer>;
+  follow(again: AskAgain, signal: AbortSignal): Promise<void>;
+};
 
 export type WaitsOptions = {
-  readonly writer: Writer
-  readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">
-  readonly link: (machine: MachineId) => Link | null
-  readonly named: (tendy: TendyId) => string
-  readonly tell: Tell
-  readonly touched: () => void
-  readonly report: Report
-}
+  readonly writer: Writer;
+  readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
+  readonly link: (machine: MachineId) => Link | null;
+  readonly named: (tendy: TendyId) => string;
+  readonly tell: Tell;
+  readonly touched: () => void;
+  readonly report: Report;
+};
 
-type Stored = Omit<Waiting, "machine"> & { readonly machine: string }
+type Stored = Omit<Waiting, "machine"> & { readonly machine: string };
 
-export const waitingCalls: Decoder<readonly Stored[]> = list(struct<Stored>({ id: text, procedure: words<KeptName>(KEPT_NAMES), about, input: json, hand, machine: text, at, refused: nullable(refusalCodec) }))
+export const waitingCalls: Decoder<readonly Stored[]> = list(
+  struct<Stored>({
+    id: text,
+    procedure: words<KeptName>(KEPT_NAMES),
+    about,
+    input: json,
+    hand,
+    machine: text,
+    at,
+    refused: nullable(refusalCodec),
+  }),
+);
 
-const REFUSING: Readonly<Record<ReadError, Refusing>> = { gone: "gone", invalid: "invalid", machine: "unreachable", unknown: { kind: "unknown", closest: [] } }
+const REFUSING: Readonly<Record<ReadError, Refusing>> = {
+  gone: "gone",
+  invalid: "invalid",
+  machine: "unreachable",
+  unknown: { kind: "unknown", closest: [] },
+};
 
-type RefusedAnswer = { readonly kind: "refused"; readonly refusal: Refusal }
+type RefusedAnswer = { readonly kind: "refused"; readonly refusal: Refusal };
 
-const refusedAnswer = struct<RefusedAnswer>({ kind: words<"refused">(["refused"]), refusal: refusalCodec })
+const refusedAnswer = struct<RefusedAnswer>({
+  kind: words<"refused">(["refused"]),
+  refusal: refusalCodec,
+});
 
-type RefusedReasons = { readonly kind: "refused"; readonly reasons: readonly string[] }
+type RefusedReasons = {
+  readonly kind: "refused";
+  readonly reasons: readonly string[];
+};
 
-const refusedReasons = struct<RefusedReasons>({ kind: words<"refused">(["refused"]), reasons: list(text) })
+const refusedReasons = struct<RefusedReasons>({
+  kind: words<"refused">(["refused"]),
+  reasons: list(text),
+});
 
 export const refusalOf = (read: Read<unknown>): Refusal | null => {
-  if (read.kind === "refused") return refusal(REFUSING[read.error], read.why)
-  if (read.kind === "waits") return refusal("invalid", `a call asked again was answered that it waits for the link to ${read.machine}, where it is applied or refused`)
-  const answered = decodeWith(refusedAnswer, read.answer)
-  if (answered.kind === "decoded") return answered.value.refusal
-  const reasons = decodeWith(refusedReasons, read.answer)
-  return reasons.kind === "decoded" ? refusal("invalid", reasons.value.reasons.join(" ")) : null
-}
+  if (read.kind === "refused") return refusal(REFUSING[read.error], read.why);
+  if (read.kind === "waits")
+    return refusal(
+      "invalid",
+      `a call asked again was answered that it waits for the link to ${read.machine}, where it is applied or refused`,
+    );
+  const answered = decodeWith(refusedAnswer, read.answer);
+  if (answered.kind === "decoded") return answered.value.refusal;
+  const reasons = decodeWith(refusedReasons, read.answer);
+  return reasons.kind === "decoded"
+    ? refusal("invalid", reasons.value.reasons.join(" "))
+    : null;
+};
 
-const aboutWords = (address: Address, named: (tendy: TendyId) => string): string => {
-  if (address.kind === "tendy") return named(address.tendy)
-  if (address.kind === "kept") return `${address.what} ${address.id}`
-  if (address.kind === "machine") return placeWordsOf(address.machine)
-  return address.kind === "daemon" ? "this daemon" : "its caller"
-}
+const aboutWords = (
+  address: Address,
+  named: (tendy: TendyId) => string,
+): string => {
+  if (address.kind === "tendy") return named(address.tendy);
+  if (address.kind === "kept") return `${address.what} ${address.id}`;
+  if (address.kind === "machine") return placeWordsOf(address.machine);
+  return address.kind === "daemon" ? "this daemon" : "its caller";
+};
 
 const KEPT_WORDS: { readonly [N in KeptName]: (about: string) => string } = {
   "settings.write": (about) => `A setting for ${about}`,
@@ -97,171 +188,258 @@ const KEPT_WORDS: { readonly [N in KeptName]: (about: string) => string } = {
   "comments.delete": (about) => `Deleting a comment to ${about}`,
   "comments.clear": (about) => `Clearing the resolved comments to ${about}`,
   "mail.deliver": (about) => `Mail to ${about}`,
-}
+};
 
-type Asking = { readonly again: AskAgain; readonly signal: AbortSignal }
+type Asking = { readonly again: AskAgain; readonly signal: AbortSignal };
 
 const storedOf = (writer: Writer, report: Report): readonly Stored[] => {
-  const read = decodeWith(waitingCalls, writer.doc().part(WAITING) ?? [])
-  if (read.kind === "decoded") return read.value
-  report("the calls that wait for a link do not read, so this daemon starts with none", new Error(read.why))
-  return []
-}
+  const read = decodeWith(waitingCalls, writer.doc().part(WAITING) ?? []);
+  if (read.kind === "decoded") return read.value;
+  report(
+    "the calls that wait for a link do not read, so this daemon starts with none",
+    new Error(read.why),
+  );
+  return [];
+};
 
 const letterAbout = (procedure: KeptName, input: Json): MailAbout => {
-  if (procedure !== "mail.deliver") return ABOUT_NOTHING
-  const read = decodeWith(mailing, input)
-  return read.kind === "decoded" ? read.value.about : ABOUT_NOTHING
-}
+  if (procedure !== "mail.deliver") return ABOUT_NOTHING;
+  const read = decodeWith(mailing, input);
+  return read.kind === "decoded" ? read.value.about : ABOUT_NOTHING;
+};
 
-const writtenBy = (call: Waiting): LetterFrom => letterFrom(call.hand, letterAbout(call.procedure, call.input))
+const writtenBy = (call: Waiting): LetterFrom =>
+  letterFrom(call.hand, letterAbout(call.procedure, call.input));
 
 const lineOf = (call: Waiting): WaitingCall => {
-  const { input: _input, ...line } = call
-  return { ...line, from: writtenBy(call) }
-}
+  const { input: _input, ...line } = call;
+  return { ...line, from: writtenBy(call) };
+};
 
 export const openWaits = (options: WaitsOptions): Waits => {
-  const { writer, clock, link, named, tell, touched, report } = options
-  let calls: readonly Waiting[] = storedOf(writer, report).map((one) => ({ ...one, machine: one.machine as MachineId }))
-  let asking: Asking | null = null
-  const watched = new Map<MachineId, Link>()
-  const draining = new Set<MachineId>()
-  const beingAsked = new Map<string, AbortController>()
+  const { writer, clock, link, named, tell, touched, report } = options;
+  let calls: readonly Waiting[] = storedOf(writer, report).map((one) => ({
+    ...one,
+    machine: one.machine as MachineId,
+  }));
+  let asking: Asking | null = null;
+  const watched = new Map<MachineId, Link>();
+  const draining = new Set<MachineId>();
+  const beingAsked = new Map<string, AbortController>();
 
-  const keptWords = (call: Waiting): string => KEPT_WORDS[call.procedure](aboutWords(call.about, named))
+  const keptWords = (call: Waiting): string =>
+    KEPT_WORDS[call.procedure](aboutWords(call.about, named));
 
-  const waitedWords = (call: Waiting): string => `after waiting ${spanWords(clock.now() - Date.parse(call.at))} for the link to ${placeWordsOf(call.machine)}`
+  const waitedWords = (call: Waiting): string =>
+    `after waiting ${spanWords(clock.now() - Date.parse(call.at))} for the link to ${placeWordsOf(call.machine)}`;
 
   const written = async (): Promise<void> => {
-    await writer.commit(() => new Map<PartKey, Json | null>([[WAITING, calls.length === 0 ? null : calls]]))
-    touched()
-  }
+    await writer.commit(
+      () =>
+        new Map<PartKey, Json | null>([
+          [WAITING, calls.length === 0 ? null : calls],
+        ]),
+    );
+    touched();
+  };
 
-  const firstFor = (machine: MachineId): Waiting | null => calls.find((one) => one.machine === machine && one.refused === null) ?? null
+  const firstFor = (machine: MachineId): Waiting | null =>
+    calls.find((one) => one.machine === machine && one.refused === null) ??
+    null;
 
-  const machines = (): readonly MachineId[] => [...new Set(calls.map((one) => one.machine))]
+  const machines = (): readonly MachineId[] => [
+    ...new Set(calls.map((one) => one.machine)),
+  ];
 
   const removed = async (call: Waiting): Promise<void> => {
-    calls = calls.filter((one) => one.id !== call.id)
-    await written().catch((error: unknown) => report(`${keptWords(call)} for ${placeWordsOf(call.machine)} was answered, but this daemon's state document still keeps it to ask again`, error))
-  }
+    calls = calls.filter((one) => one.id !== call.id);
+    await written().catch((error: unknown) =>
+      report(
+        `${keptWords(call)} for ${placeWordsOf(call.machine)} was answered, but this daemon's state document still keeps it to ask again`,
+        error,
+      ),
+    );
+  };
 
   const marked = async (call: Waiting, why: Refusal): Promise<void> => {
-    calls = calls.map((one) => (one.id === call.id ? { ...one, refused: why } : one))
-    await written().catch((error: unknown) => report(`${keptWords(call)} for ${placeWordsOf(call.machine)} was refused, and this daemon's state document did not keep that it was, so it is asked again`, error))
-  }
+    calls = calls.map((one) =>
+      one.id === call.id ? { ...one, refused: why } : one,
+    );
+    await written().catch((error: unknown) =>
+      report(
+        `${keptWords(call)} for ${placeWordsOf(call.machine)} was refused, and this daemon's state document did not keep that it was, so it is asked again`,
+        error,
+      ),
+    );
+  };
 
   const told = async (call: Waiting, why: Refusal): Promise<void> => {
-    const by = call.hand
+    const by = call.hand;
     if (by.kind !== "tendy") {
-      report(`${keptWords(call)} made in Tend's hand, ${waitedWords(call)}, was refused when it was asked again`, new Error(why.why))
-      return
+      report(
+        `${keptWords(call)} made in Tend's hand, ${waitedWords(call)}, was refused when it was asked again`,
+        new Error(why.why),
+      );
+      return;
     }
-    await tell(by.tendy, `${keptWords(call)}, ${waitedWords(call)}, was refused when it was asked again: ${why.why}`, `refused-${call.id}`).catch((error: unknown) => report(`${named(by.tendy)} could not be told that ${keptWords(call)} was refused`, error))
-  }
+    await tell(
+      by.tendy,
+      `${keptWords(call)}, ${waitedWords(call)}, was refused when it was asked again: ${why.why}`,
+      `refused-${call.id}`,
+    ).catch((error: unknown) =>
+      report(
+        `${named(by.tendy)} could not be told that ${keptWords(call)} was refused`,
+        error,
+      ),
+    );
+  };
 
-  const settled = async (call: Waiting, answered: Read<unknown>): Promise<void> => {
-    const why = refusalOf(answered)
-    if (why !== null && call.hand.kind === "person") return marked(call, why)
-    if (why !== null) await told(call, why)
-    await removed(call)
-  }
+  const settled = async (
+    call: Waiting,
+    answered: Read<unknown>,
+  ): Promise<void> => {
+    const why = refusalOf(answered);
+    if (why !== null && call.hand.kind === "person") return marked(call, why);
+    if (why !== null) await told(call, why);
+    await removed(call);
+  };
 
-  const afterAsk = async (call: Waiting, tried: Tried | null, signal: AbortSignal): Promise<Waiting | null> => {
-    if (!calls.some((one) => one.id === call.id)) return firstFor(call.machine)
-    if (tried === null || signal.aborted || tried.kind === "silent") return null
-    await settled(call, tried.read)
-    return firstFor(call.machine)
-  }
+  const afterAsk = async (
+    call: Waiting,
+    tried: Tried | null,
+    signal: AbortSignal,
+  ): Promise<Waiting | null> => {
+    if (!calls.some((one) => one.id === call.id)) return firstFor(call.machine);
+    if (tried === null || signal.aborted || tried.kind === "silent")
+      return null;
+    await settled(call, tried.read);
+    return firstFor(call.machine);
+  };
 
-  const askedOnce = async (call: Waiting, again: AskAgain, signal: AbortSignal): Promise<Tried | null> => {
-    const stop = new AbortController()
-    beingAsked.set(call.id, stop)
+  const askedOnce = async (
+    call: Waiting,
+    again: AskAgain,
+    signal: AbortSignal,
+  ): Promise<Tried | null> => {
+    const stop = new AbortController();
+    beingAsked.set(call.id, stop);
     try {
-      return await again(call, AbortSignal.any([signal, stop.signal]))
+      return await again(call, AbortSignal.any([signal, stop.signal]));
     } catch (error) {
-      if (!signal.aborted && !stop.signal.aborted) report(`${keptWords(call)} kept for ${placeWordsOf(call.machine)} could not be asked again`, error)
-      return null
+      if (!signal.aborted && !stop.signal.aborted)
+        report(
+          `${keptWords(call)} kept for ${placeWordsOf(call.machine)} could not be asked again`,
+          error,
+        );
+      return null;
     } finally {
-      beingAsked.delete(call.id)
+      beingAsked.delete(call.id);
     }
-  }
+  };
 
-  const drain = async (machine: MachineId, { again, signal }: Asking): Promise<void> => {
-    if (draining.has(machine)) return
-    draining.add(machine)
+  const drain = async (
+    machine: MachineId,
+    { again, signal }: Asking,
+  ): Promise<void> => {
+    if (draining.has(machine)) return;
+    draining.add(machine);
     try {
-      let next = firstFor(machine)
+      let next = firstFor(machine);
       while (next !== null && !signal.aborted) {
-        const call: Waiting = next
-        next = await afterAsk(call, await askedOnce(call, again, signal), signal)
+        const call: Waiting = next;
+        next = await afterAsk(
+          call,
+          await askedOnce(call, again, signal),
+          signal,
+        );
       }
     } finally {
-      draining.delete(machine)
+      draining.delete(machine);
     }
-  }
+  };
 
   const askNow = (machine: MachineId): void => {
-    if (asking === null) return
-    void drain(machine, asking).catch((error: unknown) => report(`asking again what waits for ${placeWordsOf(machine)} failed`, error))
-  }
+    if (asking === null) return;
+    void drain(machine, asking).catch((error: unknown) =>
+      report(
+        `asking again what waits for ${placeWordsOf(machine)} failed`,
+        error,
+      ),
+    );
+  };
 
   const watch = (machine: MachineId): void => {
-    const reached = link(machine)
-    if (asking === null || reached === null || watched.get(machine) === reached) return
-    watched.set(machine, reached)
+    const reached = link(machine);
+    if (asking === null || reached === null || watched.get(machine) === reached)
+      return;
+    watched.set(machine, reached);
     reached.watch((state) => {
-      if (state.kind === "connected") askNow(machine)
-    }, asking.signal)
-  }
+      if (state.kind === "connected") askNow(machine);
+    }, asking.signal);
+  };
 
-  const connected = (machine: MachineId): boolean => link(machine)?.state().kind === "connected"
+  const connected = (machine: MachineId): boolean =>
+    link(machine)?.state().kind === "connected";
 
   return {
     holds: (machine) => firstFor(machine) !== null,
     keep: async (call) => {
-      const waiting = calls.filter((one) => one.machine === call.machine).length
-      if (waiting >= WAITING_AT_MOST) return { kind: "full", waiting }
-      const kept: Waiting = { ...call, at: nowAt(clock), refused: null }
-      calls = [...calls, kept]
+      const waiting = calls.filter(
+        (one) => one.machine === call.machine,
+      ).length;
+      if (waiting >= WAITING_AT_MOST) return { kind: "full", waiting };
+      const kept: Waiting = { ...call, at: nowAt(clock), refused: null };
+      calls = [...calls, kept];
       try {
-        await written()
+        await written();
       } catch (error) {
-        calls = calls.filter((one) => one !== kept)
-        throw error
+        calls = calls.filter((one) => one !== kept);
+        throw error;
       }
-      watch(call.machine)
-      return { kind: "kept" }
+      watch(call.machine);
+      return { kind: "kept" };
     },
     listed: () => calls.map(lineOf),
     drop: async (id) => {
-      const found = calls.find((one) => one.id === id)
-      if (found === undefined) return refused({ kind: "unknown", closest: closest(id, calls.map((one) => one.id)) }, `no call waits under ${id} on this daemon`)
-      const before = calls
-      calls = calls.filter((one) => one !== found)
+      const found = calls.find((one) => one.id === id);
+      if (found === undefined)
+        return refused(
+          {
+            kind: "unknown",
+            closest: closest(
+              id,
+              calls.map((one) => one.id),
+            ),
+          },
+          `no call waits under ${id} on this daemon`,
+        );
+      const before = calls;
+      calls = calls.filter((one) => one !== found);
       try {
-        await written()
+        await written();
       } catch (error) {
-        calls = before
-        return refused("invalid", `${keptWords(found)} waiting under ${id} was not dropped: this daemon's state document did not write: ${String(error)}`)
+        calls = before;
+        return refused(
+          "invalid",
+          `${keptWords(found)} waiting under ${id} was not dropped: this daemon's state document did not write: ${String(error)}`,
+        );
       }
-      beingAsked.get(id)?.abort()
-      return done("dropped", id)
+      beingAsked.get(id)?.abort();
+      return done("dropped", id);
     },
     follow: async (again, signal) => {
-      asking = { again, signal }
+      asking = { again, signal };
       machines().forEach((machine) => {
-        watch(machine)
-        askNow(machine)
-      })
+        watch(machine);
+        askNow(machine);
+      });
       while (!signal.aborted) {
-        await sleep(clock, ASK_AGAIN_MS, signal).catch(() => undefined)
+        await sleep(clock, ASK_AGAIN_MS, signal).catch(() => undefined);
         machines().forEach((machine) => {
-          watch(machine)
-          if (!signal.aborted && connected(machine)) askNow(machine)
-        })
+          watch(machine);
+          if (!signal.aborted && connected(machine)) askNow(machine);
+        });
       }
     },
-  }
-}
+  };
+};

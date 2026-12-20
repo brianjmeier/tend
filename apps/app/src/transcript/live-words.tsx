@@ -1,235 +1,394 @@
-import { Popover } from "@base-ui/react/popover"
-import { createContext, Fragment, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
+import { Popover } from "@base-ui/react/popover";
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
-import type { FoundWord, RowTone, TendyId, WordsFound } from "../../../../packages/protocol/src/index"
-import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING } from "../kit/primitives"
-import { useTimers, type Timers } from "../kit/timers"
-import { escaped, withTendyChips, type TendyRefs } from "./tendy-refs"
-import { WordPanel, type WordAccess } from "./word-card"
+import type {
+  FoundWord,
+  RowTone,
+  TendyId,
+  WordsFound,
+} from "../../../../packages/protocol/src/index";
+import { cx, Icon } from "../kit/icons";
+import { FOCUS_RING } from "../kit/primitives";
+import { useTimers, type Timers } from "../kit/timers";
+import { escaped, withTendyChips, type TendyRefs } from "./tendy-refs";
+import { WordPanel, type WordAccess } from "./word-card";
 
-export const GATHER_MS = 16
+export const GATHER_MS = 16;
 
-export const AGAIN_MS = 60_000
+export const AGAIN_MS = 60_000;
 
-export type FindWords = (texts: readonly string[]) => Promise<WordsFound | null>
+export type FindWords = (
+  texts: readonly string[],
+) => Promise<WordsFound | null>;
 
-export type Heard = ReadonlyMap<string, FoundWord>
+export type Heard = ReadonlyMap<string, FoundWord>;
 
 export type LiveWords = {
-  readonly heard: () => Heard
-  readonly listen: (told: () => void) => () => void
-  readonly see: (text: string) => () => void
-  readonly refresh: (said: string) => void
-  readonly stop: () => void
-}
+  readonly heard: () => Heard;
+  readonly listen: (told: () => void) => () => void;
+  readonly see: (text: string) => () => void;
+  readonly refresh: (said: string) => void;
+  readonly stop: () => void;
+};
 
 export const liveWordsOf = (find: FindWords, timers: Timers): LiveWords => {
-  const shown = new Map<string, number>()
-  const unasked = new Set<string>()
-  const listening = new Set<() => void>()
-  let heard: Heard = new Map()
-  let gathering: unknown = null
-  let again: unknown = null
-  let live = true
-  const updated = new Map<string, number>()
-  let sequence = 0
+  const shown = new Map<string, number>();
+  const unasked = new Set<string>();
+  const listening = new Set<() => void>();
+  let heard: Heard = new Map();
+  let gathering: unknown = null;
+  let again: unknown = null;
+  let live = true;
+  const updated = new Map<string, number>();
+  let sequence = 0;
   const ask = async (texts: readonly string[]): Promise<void> => {
-    const turn = ++sequence
-    const read = await find(texts)
-    if (!live || read === null) return
-    const kept = new Map(heard)
+    const turn = ++sequence;
+    const read = await find(texts);
+    if (!live || read === null) return;
+    const kept = new Map(heard);
     const current = (said: string) => {
-      if ((updated.get(said) ?? 0) > turn) return false
-      updated.set(said, turn)
-      return true
-    }
-    for (const said of read.plain) if (current(said)) kept.delete(said)
-    for (const one of read.found) if (current(one.said)) kept.set(one.said, one)
-    heard = kept
-    for (const told of listening) told()
-  }
+      if ((updated.get(said) ?? 0) > turn) return false;
+      updated.set(said, turn);
+      return true;
+    };
+    for (const said of read.plain) if (current(said)) kept.delete(said);
+    for (const one of read.found)
+      if (current(one.said)) kept.set(one.said, one);
+    heard = kept;
+    for (const told of listening) told();
+  };
   const gather = (): void => {
-    gathering = null
-    const texts = [...unasked]
-    unasked.clear()
-    if (texts.length > 0) void ask(texts)
-  }
+    gathering = null;
+    const texts = [...unasked];
+    unasked.clear();
+    if (texts.length > 0) void ask(texts);
+  };
   const askAgain = (): void => {
-    if (shown.size === 0) return void (again = null)
-    again = timers.setTimeout(askAgain, AGAIN_MS)
-    void ask([...shown.keys()])
-  }
+    if (shown.size === 0) return void (again = null);
+    again = timers.setTimeout(askAgain, AGAIN_MS);
+    void ask([...shown.keys()]);
+  };
   const unsee = (text: string): void => {
-    const left = (shown.get(text) ?? 1) - 1
-    if (left > 0) return void shown.set(text, left)
-    shown.delete(text)
-    unasked.delete(text)
-  }
+    const left = (shown.get(text) ?? 1) - 1;
+    if (left > 0) return void shown.set(text, left);
+    shown.delete(text);
+    unasked.delete(text);
+  };
   return {
     heard: () => heard,
     listen: (told) => {
-      listening.add(told)
-      return () => void listening.delete(told)
+      listening.add(told);
+      return () => void listening.delete(told);
     },
     see: (text) => {
-      const seen = shown.get(text) ?? 0
-      shown.set(text, seen + 1)
-      if (seen === 0) unasked.add(text)
-      if (seen === 0 && gathering === null) gathering = timers.setTimeout(gather, GATHER_MS)
-      if (again === null) again = timers.setTimeout(askAgain, AGAIN_MS)
-      return () => unsee(text)
+      const seen = shown.get(text) ?? 0;
+      shown.set(text, seen + 1);
+      if (seen === 0) unasked.add(text);
+      if (seen === 0 && gathering === null)
+        gathering = timers.setTimeout(gather, GATHER_MS);
+      if (again === null) again = timers.setTimeout(askAgain, AGAIN_MS);
+      return () => unsee(text);
     },
     refresh: (said) => {
-      if (live) void ask([said])
+      if (live) void ask([said]);
     },
     stop: () => {
-      live = false
-      timers.clearTimeout(gathering)
-      timers.clearTimeout(again)
+      live = false;
+      timers.clearTimeout(gathering);
+      timers.clearTimeout(again);
     },
-  }
-}
+  };
+};
 
-export type Piece = { readonly kind: "text"; readonly text: string } | { readonly kind: "word"; readonly found: FoundWord }
+export type Piece =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "word"; readonly found: FoundWord };
 
-const BEFORE = "(?<![\\p{L}\\p{N}_#/@=.-])"
+const BEFORE = "(?<![\\p{L}\\p{N}_#/@=.-])";
 
-const AFTER = "(?![\\p{L}\\p{N}_/@%=-]|\\.[\\p{L}\\p{N}_])"
+const AFTER = "(?![\\p{L}\\p{N}_/@%=-]|\\.[\\p{L}\\p{N}_])";
 
 export const piecesOf = (text: string, heard: Heard): readonly Piece[] => {
-  const saids = [...heard.keys()].filter((said) => text.includes(said)).sort((one, other) => other.length - one.length)
-  if (saids.length === 0) return [{ kind: "text", text }]
-  const pieces: Piece[] = []
-  let last = 0
-  for (const match of text.matchAll(new RegExp(`${BEFORE}(?:${saids.map(escaped).join("|")})${AFTER}`, "gu"))) {
-    if (match.index > last) pieces.push({ kind: "text", text: text.slice(last, match.index) })
-    pieces.push({ kind: "word", found: heard.get(match[0])! })
-    last = match.index + match[0].length
+  const saids = [...heard.keys()]
+    .filter((said) => text.includes(said))
+    .sort((one, other) => other.length - one.length);
+  if (saids.length === 0) return [{ kind: "text", text }];
+  const pieces: Piece[] = [];
+  let last = 0;
+  for (const match of text.matchAll(
+    new RegExp(`${BEFORE}(?:${saids.map(escaped).join("|")})${AFTER}`, "gu"),
+  )) {
+    if (match.index > last)
+      pieces.push({ kind: "text", text: text.slice(last, match.index) });
+    pieces.push({ kind: "word", found: heard.get(match[0])! });
+    last = match.index + match[0].length;
   }
-  if (last < text.length) pieces.push({ kind: "text", text: text.slice(last) })
-  return pieces
-}
+  if (last < text.length) pieces.push({ kind: "text", text: text.slice(last) });
+  return pieces;
+};
 
-type Card = { readonly draw: (card: string) => ReactNode; readonly access: WordAccess | null }
+type Card = {
+  readonly draw: (card: string) => ReactNode;
+  readonly access: WordAccess | null;
+};
 
-type Source = Card & { readonly words: LiveWords | null }
+type Source = Card & { readonly words: LiveWords | null };
 
-const LiveWordsContext = createContext<Source | null>(null)
+const LiveWordsContext = createContext<Source | null>(null);
 
-export function LiveWordsIn({ find, draw, access, children }: Card & { readonly find: FindWords | null; readonly children: ReactNode }) {
-  const timers = useTimers()
-  const [reader, setReader] = useState<{ find: FindWords; words: LiveWords } | null>(null)
+export function LiveWordsIn({
+  find,
+  draw,
+  access,
+  children,
+}: Card & { readonly find: FindWords | null; readonly children: ReactNode }) {
+  const timers = useTimers();
+  const [reader, setReader] = useState<{
+    find: FindWords;
+    words: LiveWords;
+  } | null>(null);
   useEffect(() => {
-    if (find === null) return setReader(null)
-    const words = liveWordsOf(find, timers)
-    setReader({ find, words })
-    return words.stop
-  }, [find, timers])
-  const words = reader?.find === find ? reader.words : null
-  const drawn = useMemo(() => ({ words, draw, access }), [words, draw, access])
-  return <LiveWordsContext.Provider value={drawn}>{children}</LiveWordsContext.Provider>
+    if (find === null) return setReader(null);
+    const words = liveWordsOf(find, timers);
+    setReader({ find, words });
+    return words.stop;
+  }, [find, timers]);
+  const words = reader?.find === find ? reader.words : null;
+  const drawn = useMemo(() => ({ words, draw, access }), [words, draw, access]);
+  return (
+    <LiveWordsContext.Provider value={drawn}>
+      {children}
+    </LiveWordsContext.Provider>
+  );
 }
 
-const DOT: Readonly<Record<RowTone, string>> = { plain: "bg-faint", ok: "bg-green", warn: "bg-amber", waits: "bg-waits" }
+const DOT: Readonly<Record<RowTone, string>> = {
+  plain: "bg-faint",
+  ok: "bg-green",
+  warn: "bg-amber",
+  waits: "bg-waits",
+};
 
-function WordChip({ found, source, linked }: { readonly found: FoundWord; readonly source: Source; readonly linked: boolean }) {
-  const status = found.chip.words
-  const known = status !== ""
+function WordChip({
+  found,
+  source,
+  linked,
+}: {
+  readonly found: FoundWord;
+  readonly source: Source;
+  readonly linked: boolean;
+}) {
+  const status = found.chip.words;
+  const known = status !== "";
   return (
     <Popover.Root>
       <Popover.Trigger
         data-live-word={found.said}
-        aria-label={linked ? `Preview ${found.said}${known ? `, ${status}` : ""}` : undefined}
-        onClick={event => event.stopPropagation()}
-        onPointerDown={event => event.stopPropagation()}
+        aria-label={
+          linked
+            ? `Preview ${found.said}${known ? `, ${status}` : ""}`
+            : undefined
+        }
+        onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
         className={cx(
           "relative inline-block max-w-full cursor-pointer rounded-chip border-0 align-baseline text-[max(0.9em,var(--text-meta))] leading-[1.4] font-sans text-ink text-left [overflow-wrap:anywhere] hover:underline",
           linked && "ml-1",
-          known || linked ? "bg-hover py-px pl-[6px] pr-[7px]" : "bg-transparent p-0 text-accent-text underline underline-offset-2",
+          known || linked
+            ? "bg-hover py-px pl-[6px] pr-[7px]"
+            : "bg-transparent p-0 text-accent-text underline underline-offset-2",
           FOCUS_RING,
         )}
       >
-        {known && <span aria-hidden="true" className={cx("mr-[5px] inline-block size-[7px] rounded-full align-[1px]", DOT[found.chip.tone])} />}
-        {linked ? (!known && <Icon name="eye" size={13} />) : <span className="font-mono">{found.said}</span>}
-        {known && <span className={cx(!linked && "ml-[5px]", "text-muted")}>{status}</span>}
-        <span data-hit="" aria-hidden="true" className="absolute inset-x-0 top-1/2 hidden h-11 -translate-y-1/2 touch:block" />
+        {known && (
+          <span
+            aria-hidden="true"
+            className={cx(
+              "mr-[5px] inline-block size-[7px] rounded-full align-[1px]",
+              DOT[found.chip.tone],
+            )}
+          />
+        )}
+        {linked ? (
+          !known && <Icon name="eye" size={13} />
+        ) : (
+          <span className="font-mono">{found.said}</span>
+        )}
+        {known && (
+          <span className={cx(!linked && "ml-[5px]", "text-muted")}>
+            {status}
+          </span>
+        )}
+        <span
+          data-hit=""
+          aria-hidden="true"
+          className="absolute inset-x-0 top-1/2 hidden h-11 -translate-y-1/2 touch:block"
+        />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="bottom" align="start" sideOffset={4} collisionPadding={8} className="z-[var(--z-menu)]">
+        <Popover.Positioner
+          side="bottom"
+          align="start"
+          sideOffset={4}
+          collisionPadding={8}
+          className="z-[var(--z-menu)]"
+        >
           <Popover.Popup
             aria-label={found.said}
             className="pops-in max-h-[var(--available-height)] w-[460px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-palette bg-surface shadow-pop outline-none"
-            onClick={event => event.stopPropagation()}
-            onPointerDown={event => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
           >
             <LiveWordsContext.Provider value={null}>
-              <WordPanel found={found} access={source.access} draw={source.draw} onRefresh={() => source.words?.refresh(found.said)} />
+              <WordPanel
+                found={found}
+                access={source.access}
+                draw={source.draw}
+                onRefresh={() => source.words?.refresh(found.said)}
+              />
             </LiveWordsContext.Provider>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
-  )
+  );
 }
 
 const useHeard = (words: LiveWords, text: string): Heard => {
-  useEffect(() => words.see(text), [words, text])
-  return useSyncExternalStore(words.listen, words.heard)
-}
+  useEffect(() => words.see(text), [words, text]);
+  return useSyncExternalStore(words.listen, words.heard);
+};
 
-function LinkChip({ source, words, href }: { readonly source: Source; readonly words: LiveWords; readonly href: string }) {
-  const heard = useHeard(words, href)
-  const found = heard.get(href) ?? [...heard.values()].find(item => href.startsWith(item.said + "/"))
-  return found === undefined ? null : <WordChip key={found.said} found={found} source={source} linked={true} />
+function LinkChip({
+  source,
+  words,
+  href,
+}: {
+  readonly source: Source;
+  readonly words: LiveWords;
+  readonly href: string;
+}) {
+  const heard = useHeard(words, href);
+  const found =
+    heard.get(href) ??
+    [...heard.values()].find((item) => href.startsWith(item.said + "/"));
+  return found === undefined ? null : (
+    <WordChip key={found.said} found={found} source={source} linked={true} />
+  );
 }
 
 const previewOf = (href: string): string | null => {
   try {
-    const url = new URL(href)
-    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) return null
-    return url.origin + url.pathname.replace(/\/$/, "")
+    const url = new URL(href);
+    if (
+      (url.protocol !== "https:" && url.protocol !== "http:") ||
+      url.username ||
+      url.password
+    )
+      return null;
+    return url.origin + url.pathname.replace(/\/$/, "");
   } catch {
-    return null
+    return null;
   }
-}
+};
 
-export function LiveLink({ href, children }: { readonly href: string; readonly children: ReactNode }) {
-  const source = useContext(LiveWordsContext)
-  const preview = useMemo(() => previewOf(href), [href])
+export function LiveLink({
+  href,
+  children,
+}: {
+  readonly href: string;
+  readonly children: ReactNode;
+}) {
+  const source = useContext(LiveWordsContext);
+  const preview = useMemo(() => previewOf(href), [href]);
   return (
     <>
       {children}
-      {source?.words && preview !== null ? <LinkChip source={source} words={source.words} href={preview} /> : null}
+      {source?.words && preview !== null ? (
+        <LinkChip source={source} words={source.words} href={preview} />
+      ) : null}
     </>
-  )
+  );
 }
 
-type Line = { readonly text: string; readonly keyPrefix: string; readonly tendies: TendyRefs }
+type Line = {
+  readonly text: string;
+  readonly keyPrefix: string;
+  readonly tendies: TendyRefs;
+};
 
-function HeardText({ source, words, text, keyPrefix, tendies }: Line & { readonly source: Source; readonly words: LiveWords }) {
-  const heard = useHeard(words, text)
-  const pieces = useMemo(() => piecesOf(text, heard), [text, heard])
+function HeardText({
+  source,
+  words,
+  text,
+  keyPrefix,
+  tendies,
+}: Line & { readonly source: Source; readonly words: LiveWords }) {
+  const heard = useHeard(words, text);
+  const pieces = useMemo(() => piecesOf(text, heard), [text, heard]);
   return pieces.map((piece, at) =>
-    piece.kind === "text" ? <Fragment key={`${keyPrefix}-l${at}`}>{withTendyChips(piece.text, `${keyPrefix}-l${at}`, tendies)}</Fragment> : <WordChip key={`${keyPrefix}-l${at}-${piece.found.said}`} found={piece.found} source={source} linked={false} />,
-  )
+    piece.kind === "text" ? (
+      <Fragment key={`${keyPrefix}-l${at}`}>
+        {withTendyChips(piece.text, `${keyPrefix}-l${at}`, tendies)}
+      </Fragment>
+    ) : (
+      <WordChip
+        key={`${keyPrefix}-l${at}-${piece.found.said}`}
+        found={piece.found}
+        source={source}
+        linked={false}
+      />
+    ),
+  );
 }
 
-function GardenText({ ask, garden, draw, ...line }: Line & { readonly ask: WordAccess["ask"]; readonly garden: TendyId; readonly draw: Card["draw"] }) {
-  const access = useMemo(() => ({ garden, ask }), [garden, ask])
-  const find = useMemo<FindWords>(() => texts => ask({ kind: "findWords", garden, texts }), [ask, garden])
+function GardenText({
+  ask,
+  garden,
+  draw,
+  ...line
+}: Line & {
+  readonly ask: WordAccess["ask"];
+  readonly garden: TendyId;
+  readonly draw: Card["draw"];
+}) {
+  const access = useMemo(() => ({ garden, ask }), [garden, ask]);
+  const find = useMemo<FindWords>(
+    () => (texts) => ask({ kind: "findWords", garden, texts }),
+    [ask, garden],
+  );
   return (
     <LiveWordsIn find={find} access={access} draw={draw}>
       <LiveText garden={null} {...line} />
     </LiveWordsIn>
-  )
+  );
 }
 
-export function LiveText({ garden, ...line }: Line & { readonly garden: TendyId | null }) {
-  const source = useContext(LiveWordsContext)
+export function LiveText({
+  garden,
+  ...line
+}: Line & { readonly garden: TendyId | null }) {
+  const source = useContext(LiveWordsContext);
   if (garden !== null && source?.access && source.access.garden !== garden) {
-    return <GardenText garden={garden} ask={source.access.ask} draw={source.draw} {...line} />
+    return (
+      <GardenText
+        garden={garden}
+        ask={source.access.ask}
+        draw={source.draw}
+        {...line}
+      />
+    );
   }
-  if (!source?.words) return withTendyChips(line.text, line.keyPrefix, line.tendies)
-  return <HeardText source={source} words={source.words} {...line} />
+  if (!source?.words)
+    return withTendyChips(line.text, line.keyPrefix, line.tendies);
+  return <HeardText source={source} words={source.words} {...line} />;
 }

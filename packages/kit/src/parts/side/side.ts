@@ -1,12 +1,13 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { holdsAny, lines, part, words } from "../../part"
-import { TONES } from "../badge/badge"
-import { SIGNED } from "./side.signature"
+import { holdsAny, lines, part, words } from "../../part";
+import { TONES } from "../badge/badge";
+import { SIGNED } from "./side.signature";
 
 export const Side = part({
   name: "Side",
-  description: "One labeled pane inside a Compare (for example Before or After), holding any parts.",
+  description:
+    "One labeled pane inside a Compare (for example Before or After), holding any parts.",
   props: z.object({ label: words, tone: z.enum(TONES), children: holdsAny }),
   controls: {},
   signed: SIGNED,
@@ -18,4 +19,4 @@ export const Side = part({
     ),
     narrow: false,
   },
-})
+});

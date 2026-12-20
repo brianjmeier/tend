@@ -1,14 +1,20 @@
-import { Toast } from "../../../../../../packages/kit/src/parts/toast/toast"
-import { cx } from "../../../kit/icons"
-import { closesOnEscape, NOTHING_MORE, RETURNS_WHEN_LOST, useOpener, useReturnsFocus } from "../../../kit/use-overlay-focus"
-import { drawn } from "../drawing"
-import { PressButton } from "../press/press"
-import { usePlace } from "../../place"
+import { Toast } from "../../../../../../packages/kit/src/parts/toast/toast";
+import { cx } from "../../../kit/icons";
+import {
+  closesOnEscape,
+  NOTHING_MORE,
+  RETURNS_WHEN_LOST,
+  useOpener,
+  useReturnsFocus,
+} from "../../../kit/use-overlay-focus";
+import { drawn } from "../drawing";
+import { PressButton } from "../press/press";
+import { usePlace } from "../../place";
 
 export const DrawnToast = drawn(Toast, ({ props: { said, glyph }, press }) => {
-  const { toast } = usePlace()
-  useReturnsFocus(useOpener(), RETURNS_WHEN_LOST)
-  const close = press("closes")
+  const { toast } = usePlace();
+  useReturnsFocus(useOpener(), RETURNS_WHEN_LOST);
+  const close = press("closes");
   return (
     <div
       aria-live="polite"
@@ -19,11 +25,13 @@ export const DrawnToast = drawn(Toast, ({ props: { said, glyph }, press }) => {
       )}
       onKeyDown={closesOnEscape(close.act, NOTHING_MORE)}
     >
-      <span className="min-w-0 text-ui font-medium [overflow-wrap:anywhere]">{said}</span>
+      <span className="min-w-0 text-ui font-medium [overflow-wrap:anywhere]">
+        {said}
+      </span>
       <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
         <PressButton look="toast" glyph={glyph} tells={press("does")} />
         <PressButton look="toast-quiet" glyph="x" tells={close} />
       </span>
     </div>
-  )
-})
+  );
+});

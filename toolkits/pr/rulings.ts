@@ -1,18 +1,29 @@
-import { flag, refusesNothing, text, whole, type Control, type Critical, type Decoder, type SettingDeclaration, type SettingRead, type Tend } from "tend"
+import {
+  flag,
+  refusesNothing,
+  text,
+  whole,
+  type Control,
+  type Critical,
+  type Decoder,
+  type SettingDeclaration,
+  type SettingRead,
+  type Tend,
+} from "tend";
 
 export type Rulings = {
-  readonly followUpsOnceApproved: boolean
-  readonly landNeedsApproval: boolean
-  readonly stackedStayDrafts: boolean
-  readonly adrLabel: string
-  readonly readFirst: boolean
-  readonly reviewBotOutvotes: boolean
-  readonly protectedReviewers: readonly string[]
-  readonly dismissalListsFindings: boolean
-  readonly holdMarker: string
-  readonly holdHours: number
-  readonly reviewBot: string | null
-}
+  readonly followUpsOnceApproved: boolean;
+  readonly landNeedsApproval: boolean;
+  readonly stackedStayDrafts: boolean;
+  readonly adrLabel: string;
+  readonly readFirst: boolean;
+  readonly reviewBotOutvotes: boolean;
+  readonly protectedReviewers: readonly string[];
+  readonly dismissalListsFindings: boolean;
+  readonly holdMarker: string;
+  readonly holdHours: number;
+  readonly reviewBot: string | null;
+};
 
 export const DEFAULT_RULINGS: Rulings = {
   followUpsOnceApproved: true,
@@ -26,107 +37,154 @@ export const DEFAULT_RULINGS: Rulings = {
   holdMarker: "",
   holdHours: 24,
   reviewBot: null,
-}
+};
 
-type Declared = Exclude<keyof Rulings, "reviewBot">
+type Declared = Exclude<keyof Rulings, "reviewBot">;
 
-const DECLARED: readonly Declared[] = ["followUpsOnceApproved", "landNeedsApproval", "stackedStayDrafts", "adrLabel", "readFirst", "reviewBotOutvotes", "protectedReviewers", "dismissalListsFindings", "holdMarker", "holdHours"]
+const DECLARED: readonly Declared[] = [
+  "followUpsOnceApproved",
+  "landNeedsApproval",
+  "stackedStayDrafts",
+  "adrLabel",
+  "readFirst",
+  "reviewBotOutvotes",
+  "protectedReviewers",
+  "dismissalListsFindings",
+  "holdMarker",
+  "holdHours",
+];
 
 const LABELS: { readonly [K in Declared]: string } = {
-  followUpsOnceApproved: "Once someone other than the author approves, what people left on it becomes follow-ups: words in an approval, review comments, comments and threads",
+  followUpsOnceApproved:
+    "Once someone other than the author approves, what people left on it becomes follow-ups: words in an approval, review comments, comments and threads",
   landNeedsApproval: "A pull request lands only with an approval at its head",
-  stackedStayDrafts: "A pull request stacked on another stays a draft until its base is the default branch",
-  adrLabel: "The label that marks an ADR, which lands only with the person's consent",
-  readFirst: "Comments and threads wait for a reader's verdict before the Fixer is told of them",
-  reviewBotOutvotes: "The review bot's approval counts toward the two approvals of the head that outvote a change request made on an older head",
-  protectedReviewers: "Reviewers whose change requests Tend never dismisses, as GitHub logins separated by commas: each stays until that reviewer clears it",
-  dismissalListsFindings: "When Tend dismisses an outvoted change request, its message lists that reviewer's findings, each with what Tend's reply on it says fixed it, and the commits pushed since, and Tend asks the reviewer to review again before it lands",
-  holdMarker: "The marker a reviewer writes in a pull request comment, as <!-- marker head=commit -->, to make Tend wait for their review before it lands that commit. Empty turns holds off",
-  holdHours: "The most hours Tend waits on a reviewer's hold, counted from when its comment was last written",
-}
+  stackedStayDrafts:
+    "A pull request stacked on another stays a draft until its base is the default branch",
+  adrLabel:
+    "The label that marks an ADR, which lands only with the person's consent",
+  readFirst:
+    "Comments and threads wait for a reader's verdict before the Fixer is told of them",
+  reviewBotOutvotes:
+    "The review bot's approval counts toward the two approvals of the head that outvote a change request made on an older head",
+  protectedReviewers:
+    "Reviewers whose change requests Tend never dismisses, as GitHub logins separated by commas: each stays until that reviewer clears it",
+  dismissalListsFindings:
+    "When Tend dismisses an outvoted change request, its message lists that reviewer's findings, each with what Tend's reply on it says fixed it, and the commits pushed since, and Tend asks the reviewer to review again before it lands",
+  holdMarker:
+    "The marker a reviewer writes in a pull request comment, as <!-- marker head=commit -->, to make Tend wait for their review before it lands that commit. Empty turns holds off",
+  holdHours:
+    "The most hours Tend waits on a reviewer's hold, counted from when its comment was last written",
+};
 
-const BY_AGENTS: readonly Declared[] = ["dismissalListsFindings", "holdMarker", "holdHours"]
+const BY_AGENTS: readonly Declared[] = [
+  "dismissalListsFindings",
+  "holdMarker",
+  "holdHours",
+];
 
-const LANDING = "it decides which pull requests may land without you"
+const LANDING = "it decides which pull requests may land without you";
 
-const DISMISSING = "it decides which change requests Tend dismisses without you"
+const DISMISSING =
+  "it decides which change requests Tend dismisses without you";
 
 const CRITICAL: { readonly [K in Declared]: Critical } = {
-  followUpsOnceApproved: { why: "it turns reading first off for a pull request once anyone approves it" },
+  followUpsOnceApproved: {
+    why: "it turns reading first off for a pull request once anyone approves it",
+  },
   landNeedsApproval: { why: LANDING },
   stackedStayDrafts: { why: LANDING },
   adrLabel: { why: LANDING },
-  readFirst: { why: "it decides whether others' comments reach the Fixer before a reader weighs them" },
+  readFirst: {
+    why: "it decides whether others' comments reach the Fixer before a reader weighs them",
+  },
   reviewBotOutvotes: { why: DISMISSING },
   protectedReviewers: { why: DISMISSING },
   dismissalListsFindings: { why: DISMISSING },
   holdMarker: { why: LANDING },
   holdHours: { why: LANDING },
-}
+};
 
-const idOf = (field: Declared): string => `pr.${field}`
+const idOf = (field: Declared): string => `pr.${field}`;
 
-const written = (value: boolean | string | number | readonly string[]): boolean | string | number => (typeof value === "object" ? value.join(", ") : value)
+const written = (
+  value: boolean | string | number | readonly string[],
+): boolean | string | number =>
+  typeof value === "object" ? value.join(", ") : value;
 
-const HOLD_HOURS_MOST = 168
+const HOLD_HOURS_MOST = 168;
 
 const controlOf = (value: boolean | string | number): Control => {
-  if (typeof value === "boolean") return { kind: "toggle" }
-  return typeof value === "number" ? { kind: "count", least: 1, most: HOLD_HOURS_MOST } : { kind: "text", trims: true }
-}
+  if (typeof value === "boolean") return { kind: "toggle" };
+  return typeof value === "number"
+    ? { kind: "count", least: 1, most: HOLD_HOURS_MOST }
+    : { kind: "text", trims: true };
+};
 
-export const SETTINGS: readonly SettingDeclaration[] = DECLARED.map((field) => ({
-  shownOn: BY_AGENTS.includes(field) ? "agent" : "page",
-  id: idOf(field),
-  label: LABELS[field],
-  default: written(DEFAULT_RULINGS[field]),
-  control: controlOf(written(DEFAULT_RULINGS[field])),
-  refuses: refusesNothing,
-  critical: CRITICAL[field],
-}))
+export const SETTINGS: readonly SettingDeclaration[] = DECLARED.map(
+  (field) => ({
+    shownOn: BY_AGENTS.includes(field) ? "agent" : "page",
+    id: idOf(field),
+    label: LABELS[field],
+    default: written(DEFAULT_RULINGS[field]),
+    control: controlOf(written(DEFAULT_RULINGS[field])),
+    refuses: refusesNothing,
+    critical: CRITICAL[field],
+  }),
+);
 
-export const BOT_ASK = "pr.botAsk"
+export const BOT_ASK = "pr.botAsk";
 
-const NAMED = /(?<![\p{L}\p{N}._-])@([a-z\d](?:[a-z\d-]*[a-z\d])?(?:\[bot\])?)/giu
+const NAMED =
+  /(?<![\p{L}\p{N}._-])@([a-z\d](?:[a-z\d-]*[a-z\d])?(?:\[bot\])?)/giu;
 
-export const namedIn = (ask: string): readonly string[] => [...ask.matchAll(NAMED)].map((one) => one[1] ?? "")
+export const namedIn = (ask: string): readonly string[] =>
+  [...ask.matchAll(NAMED)].map((one) => one[1] ?? "");
 
 export const botOf = (ask: string): string | null => {
-  const named = namedIn(ask)
-  return named.length === 1 ? (named[0] ?? null) : null
-}
+  const named = namedIn(ask);
+  return named.length === 1 ? (named[0] ?? null) : null;
+};
 
 const reviewBotOf = (tend: Pick<Tend, "setting">): string | null => {
-  const ask = tend.setting(BOT_ASK, text)
-  return ask.kind === "value" ? botOf(ask.value.trim()) : null
-}
+  const ask = tend.setting(BOT_ASK, text);
+  return ask.kind === "value" ? botOf(ask.value.trim()) : null;
+};
 
-export const loginsIn = (said: string): readonly string[] => said.split(/[\s,]+/).map((one) => one.replace(/^@/, "")).filter((one) => one !== "")
+export const loginsIn = (said: string): readonly string[] =>
+  said
+    .split(/[\s,]+/)
+    .map((one) => one.replace(/^@/, ""))
+    .filter((one) => one !== "");
 
-export type RulingsRead = { readonly kind: "rulings"; readonly rulings: Rulings } | Extract<SettingRead<never>, { readonly kind: "refused" }>
+export type RulingsRead =
+  | { readonly kind: "rulings"; readonly rulings: Rulings }
+  | Extract<SettingRead<never>, { readonly kind: "refused" }>;
 
 export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
-  const read = <K extends Declared>(field: K, as: Decoder<Rulings[K]>): SettingRead<Rulings[K]> => tend.setting(idOf(field), as)
-  const followUpsOnceApproved = read("followUpsOnceApproved", flag)
-  const landNeedsApproval = read("landNeedsApproval", flag)
-  const stackedStayDrafts = read("stackedStayDrafts", flag)
-  const adrLabel = read("adrLabel", text)
-  const readFirst = read("readFirst", flag)
-  const reviewBotOutvotes = read("reviewBotOutvotes", flag)
-  const protectedReviewers = tend.setting(idOf("protectedReviewers"), text)
-  const dismissalListsFindings = read("dismissalListsFindings", flag)
-  const holdMarker = read("holdMarker", text)
-  const holdHours = read("holdHours", whole)
-  if (followUpsOnceApproved.kind === "refused") return followUpsOnceApproved
-  if (landNeedsApproval.kind === "refused") return landNeedsApproval
-  if (stackedStayDrafts.kind === "refused") return stackedStayDrafts
-  if (adrLabel.kind === "refused") return adrLabel
-  if (readFirst.kind === "refused") return readFirst
-  if (reviewBotOutvotes.kind === "refused") return reviewBotOutvotes
-  if (protectedReviewers.kind === "refused") return protectedReviewers
-  if (dismissalListsFindings.kind === "refused") return dismissalListsFindings
-  if (holdMarker.kind === "refused") return holdMarker
-  if (holdHours.kind === "refused") return holdHours
+  const read = <K extends Declared>(
+    field: K,
+    as: Decoder<Rulings[K]>,
+  ): SettingRead<Rulings[K]> => tend.setting(idOf(field), as);
+  const followUpsOnceApproved = read("followUpsOnceApproved", flag);
+  const landNeedsApproval = read("landNeedsApproval", flag);
+  const stackedStayDrafts = read("stackedStayDrafts", flag);
+  const adrLabel = read("adrLabel", text);
+  const readFirst = read("readFirst", flag);
+  const reviewBotOutvotes = read("reviewBotOutvotes", flag);
+  const protectedReviewers = tend.setting(idOf("protectedReviewers"), text);
+  const dismissalListsFindings = read("dismissalListsFindings", flag);
+  const holdMarker = read("holdMarker", text);
+  const holdHours = read("holdHours", whole);
+  if (followUpsOnceApproved.kind === "refused") return followUpsOnceApproved;
+  if (landNeedsApproval.kind === "refused") return landNeedsApproval;
+  if (stackedStayDrafts.kind === "refused") return stackedStayDrafts;
+  if (adrLabel.kind === "refused") return adrLabel;
+  if (readFirst.kind === "refused") return readFirst;
+  if (reviewBotOutvotes.kind === "refused") return reviewBotOutvotes;
+  if (protectedReviewers.kind === "refused") return protectedReviewers;
+  if (dismissalListsFindings.kind === "refused") return dismissalListsFindings;
+  if (holdMarker.kind === "refused") return holdMarker;
+  if (holdHours.kind === "refused") return holdHours;
   return {
     kind: "rulings",
     rulings: {
@@ -142,5 +200,5 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
       holdHours: holdHours.value,
       reviewBot: reviewBotOf(tend),
     },
-  }
-}
+  };
+};

@@ -55,9 +55,7 @@
           "consequence": "it waits for morning"
         }
       ],
-      "picked": [
-        "Yes, ship it tonight"
-      ],
+      "picked": ["Yes, ship it tonight"],
       "words": "only after the backup ends",
       "page": {
         "kind": "none"
@@ -83,9 +81,7 @@
           "consequence": "nothing ships"
         }
       ],
-      "picked": [
-        "No"
-      ],
+      "picked": ["No"],
       "words": "",
       "page": {
         "kind": "shown",
@@ -112,9 +108,7 @@
           "consequence": "nothing ships"
         }
       ],
-      "picked": [
-        "Yes"
-      ],
+      "picked": ["Yes"],
       "words": "",
       "page": {
         "kind": "unkept",

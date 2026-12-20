@@ -1,324 +1,544 @@
-import "./design-system.css"
+import "./design-system.css";
 
-import { lazy, Suspense, StrictMode, useEffect, type ReactElement } from "react"
-import { flushSync } from "react-dom"
-import { createRoot } from "react-dom/client"
+import {
+  lazy,
+  Suspense,
+  StrictMode,
+  useEffect,
+  type ReactElement,
+} from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 
-import type { Client } from "../../../packages/client/src/index"
-import { bridgeClient } from "../../../packages/client/src/bridge"
-import { hotBridge, type HotLink } from "../../../packages/client/src/hot"
-import { realClient } from "../../../packages/client/src/real"
-import { WIRE_MARK } from "../../../packages/protocol/src/wire"
-import { PERSON_ZONE } from "../../../packages/protocol/src/snooze"
-import { zoneTeller } from "./zone"
-import { deviceNameOf, phoneWordsFor } from "../../../packages/view/src/phone-line"
-import { fullScreenIn, shellCommandsIn, shellIn, trayIn } from "../../desktop/src/shell"
-import { VERSION_PIN } from "../../../packages/world/src/install"
-import { browserClock } from "./browser-clock"
-import type { Ids } from "../../../packages/world/src/index"
-import type { Every } from "./conversation/transcript"
-import type { FilePorts } from "./composer/attachments"
-import type { Stashes } from "./composer/stash"
-import { storedOver, type Stored } from "./stored/stored"
-import { reportActivity } from "./asks/activity"
-import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts"
-import { GardenApp } from "./garden-app"
-import { Press } from "./kit/primitives"
-import { FirstWindow } from "./first-home"
-import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
-import { devPhoneShell } from "./phone/dev-shell"
-import type { StartNotes } from "./descriptions/starts"
-import { durableStartNotes, notesAtStartup, openedNotes } from "./descriptions/starts-kept"
-import type { Links } from "./phone/phone-app"
-import type { GardenReach } from "./kit/offered"
-import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./phone/start"
-import type { Opening } from "./shell/tabs"
-import { platformOf } from "./shell/keys"
-import type { Appearances } from "./settings/appearance"
-import type { UpdatesPort } from "./updates/updates"
-import { appearanceKept, hearing, keptAppearance } from "./settings/appearance"
-import { faceTurnOn } from "./settings/face-turn"
-import { boardOfQuery, boardWindowAddress, ownWindowOpening, OWN_WINDOW_SIZE } from "./shell/own-window"
-import { revealInBrowser } from "./files/downloads"
-import type { BoardWindows, Place } from "./shell/tabs"
-import type { Outside } from "./transcript/markdown"
-import { updatesPortOf } from "./updates/updates"
-import { keptOverlay, overlayKept, overlayShellOf, type OverlayShell, type OverlaySwitch } from "./overlay/switch"
-import { START_LIMIT_MS, startDrawn, type StartPorts } from "./start/first-paint"
-import { browserScroll as scroll, browserVisibility as visibility } from "./browser-window"
-import { screensOf, type Screens } from "./screen/screen"
-import { UNLIT, windowScreenOf, type Lit } from "./screen/window-screen"
-import { movedByIn } from "./screen/moved-by"
-import type { Leaves } from "./transcript/tail-loader"
-import type { ViewerClock } from "./transcript/turn-time"
+import type { Client } from "../../../packages/client/src/index";
+import { bridgeClient } from "../../../packages/client/src/bridge";
+import { hotBridge, type HotLink } from "../../../packages/client/src/hot";
+import { realClient } from "../../../packages/client/src/real";
+import { WIRE_MARK } from "../../../packages/protocol/src/wire";
+import { PERSON_ZONE } from "../../../packages/protocol/src/snooze";
+import { zoneTeller } from "./zone";
+import {
+  deviceNameOf,
+  phoneWordsFor,
+} from "../../../packages/view/src/phone-line";
+import {
+  fullScreenIn,
+  shellCommandsIn,
+  shellIn,
+  trayIn,
+} from "../../desktop/src/shell";
+import { VERSION_PIN } from "../../../packages/world/src/install";
+import { browserClock } from "./browser-clock";
+import type { Ids } from "../../../packages/world/src/index";
+import type { Every } from "./conversation/transcript";
+import type { FilePorts } from "./composer/attachments";
+import type { Stashes } from "./composer/stash";
+import { storedOver, type Stored } from "./stored/stored";
+import { reportActivity } from "./asks/activity";
+import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts";
+import { GardenApp } from "./garden-app";
+import { Press } from "./kit/primitives";
+import { FirstWindow } from "./first-home";
+import { bindingsOf, type Bindings, type Shell } from "./shell-bridge";
+import { devPhoneShell } from "./phone/dev-shell";
+import type { StartNotes } from "./descriptions/starts";
+import {
+  durableStartNotes,
+  notesAtStartup,
+  openedNotes,
+} from "./descriptions/starts-kept";
+import type { Links } from "./phone/phone-app";
+import type { GardenReach } from "./kit/offered";
+import {
+  pageFor,
+  PHONE_SHOWN,
+  shownIn,
+  startOf,
+  WINDOW_SHOWN,
+} from "./phone/start";
+import type { Opening } from "./shell/tabs";
+import { platformOf } from "./shell/keys";
+import type { Appearances } from "./settings/appearance";
+import type { UpdatesPort } from "./updates/updates";
+import { appearanceKept, hearing, keptAppearance } from "./settings/appearance";
+import { faceTurnOn } from "./settings/face-turn";
+import {
+  boardOfQuery,
+  boardWindowAddress,
+  ownWindowOpening,
+  OWN_WINDOW_SIZE,
+} from "./shell/own-window";
+import { revealInBrowser } from "./files/downloads";
+import type { BoardWindows, Place } from "./shell/tabs";
+import type { Outside } from "./transcript/markdown";
+import { updatesPortOf } from "./updates/updates";
+import {
+  keptOverlay,
+  overlayKept,
+  overlayShellOf,
+  type OverlayShell,
+  type OverlaySwitch,
+} from "./overlay/switch";
+import {
+  START_LIMIT_MS,
+  startDrawn,
+  type StartPorts,
+} from "./start/first-paint";
+import {
+  browserScroll as scroll,
+  browserVisibility as visibility,
+} from "./browser-window";
+import { screensOf, type Screens } from "./screen/screen";
+import { UNLIT, windowScreenOf, type Lit } from "./screen/window-screen";
+import { movedByIn } from "./screen/moved-by";
+import type { Leaves } from "./transcript/tail-loader";
+import type { ViewerClock } from "./transcript/turn-time";
 
-const clock = browserClock
+const clock = browserClock;
 
-const platform = platformOf(navigator.userAgent)
+const platform = platformOf(navigator.userAgent);
 
-const ids: Ids = { mint: () => crypto.randomUUID() }
+const ids: Ids = { mint: () => crypto.randomUUID() };
 
 const every: Every = (ms, act) => {
-  const timer = window.setInterval(act, ms)
-  return () => window.clearInterval(timer)
-}
+  const timer = window.setInterval(act, ms);
+  return () => window.clearInterval(timer);
+};
 
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-movedByIn(window, document.documentElement)
+movedByIn(window, document.documentElement);
 
-const screensUnder = (lit: Lit): Screens => screensOf(windowScreenOf(window, lit), document.documentElement)
+const screensUnder = (lit: Lit): Screens =>
+  screensOf(windowScreenOf(window, lit), document.documentElement);
 
-const leaves: Leaves = { random: () => Math.random(), still: () => reducedMotion.matches }
+const leaves: Leaves = {
+  random: () => Math.random(),
+  still: () => reducedMotion.matches,
+};
 
-const { timeZone, locale } = Intl.DateTimeFormat().resolvedOptions()
+const { timeZone, locale } = Intl.DateTimeFormat().resolvedOptions();
 
-const viewer: ViewerClock = { timeZone, locale }
+const viewer: ViewerClock = { timeZone, locale };
 
-const dark = window.matchMedia("(prefers-color-scheme: dark)")
+const dark = window.matchMedia("(prefers-color-scheme: dark)");
 
 const keptAt = (key: string): Place => ({
   read: () => window.localStorage.getItem(key),
   write: (text) => window.localStorage.setItem(key, text),
-})
+});
 
-const stashes: Stashes = keptAt
+const stashes: Stashes = keptAt;
 
-const storedFor = new WeakMap<Client, Stored>()
+const storedFor = new WeakMap<Client, Stored>();
 
 const storedOf = (client: Client): Stored => {
-  const kept = storedFor.get(client)
-  if (kept !== undefined) return kept
-  const made = storedOver(client.call, clock, ids.mint())
-  storedFor.set(client, made)
-  return made
-}
+  const kept = storedFor.get(client);
+  if (kept !== undefined) return kept;
+  const made = storedOver(client.call, clock, ids.mint());
+  storedFor.set(client, made);
+  return made;
+};
 
-const startsKept = notesAtStartup(clock, () => openedNotes(window.indexedDB)).then((opened) => durableStartNotes(opened, window.localStorage))
+const startsKept = notesAtStartup(clock, () =>
+  openedNotes(window.indexedDB),
+).then((opened) => durableStartNotes(opened, window.localStorage));
 
 const browserOutside: Outside = {
   open: (href) => void window.open(href, "_blank", "noopener,noreferrer"),
   copy: (text) => navigator.clipboard.writeText(text),
   file: async () => ({ kind: "desktop" }),
-}
+};
 
 const browserWindows: BoardWindows = {
   open: async (tab) => {
-    const address = boardWindowAddress(tab)
-    const opened = window.open(`${window.location.pathname}?${address.query}`, address.name, `popup,width=${OWN_WINDOW_SIZE.width},height=${OWN_WINDOW_SIZE.height},left=${window.screenX + 120},top=${window.screenY + 120}`)
-    if (opened === null) return "The browser refused to open the window."
-    opened.focus()
-    return null
+    const address = boardWindowAddress(tab);
+    const opened = window.open(
+      `${window.location.pathname}?${address.query}`,
+      address.name,
+      `popup,width=${OWN_WINDOW_SIZE.width},height=${OWN_WINDOW_SIZE.height},left=${window.screenX + 120},top=${window.screenY + 120}`,
+    );
+    if (opened === null) return "The browser refused to open the window.";
+    opened.focus();
+    return null;
   },
-}
+};
 
-const browserBindings = (client: Client): Bindings => ({ client, outside: browserOutside, windows: browserWindows, reveal: revealInBrowser, notifier: QUIET_NOTIFIER })
+const browserBindings = (client: Client): Bindings => ({
+  client,
+  outside: browserOutside,
+  windows: browserWindows,
+  reveal: revealInBrowser,
+  notifier: QUIET_NOTIFIER,
+});
 
 const focus: WindowFocus = {
   focused: () => document.hasFocus(),
-}
+};
 
-function Activity({ client, kind }: { readonly client: Client; readonly kind: "window" | "phone" }) {
-  useEffect(() => reportActivity(window, clock, () => document.visibilityState === "visible" && document.hasFocus() && !document.querySelector("[data-practice]"), () => {
-    void client.call("person.activity", { kind }).catch((error: unknown) => console.error("Could not report activity", error))
-  }), [client, kind])
-  return null
+function Activity({
+  client,
+  kind,
+}: {
+  readonly client: Client;
+  readonly kind: "window" | "phone";
+}) {
+  useEffect(
+    () =>
+      reportActivity(
+        window,
+        clock,
+        () =>
+          document.visibilityState === "visible" &&
+          document.hasFocus() &&
+          !document.querySelector("[data-practice]"),
+        () => {
+          void client
+            .call("person.activity", { kind })
+            .catch((error: unknown) =>
+              console.error("Could not report activity", error),
+            );
+        },
+      ),
+    [client, kind],
+  );
+  return null;
 }
 
 const alertsOf = ({ notifier, client }: Bindings): Alerts => {
-  if (boardOfQuery(window.location.search) !== null) return { kind: "none" }
-  if (notifier === QUIET_NOTIFIER) return { kind: "main", notifier, pairing: notifier, focus }
+  if (boardOfQuery(window.location.search) !== null) return { kind: "none" };
+  if (notifier === QUIET_NOTIFIER)
+    return { kind: "main", notifier, pairing: notifier, focus };
   return {
-    kind: "main", focus, pairing: notifier,
+    kind: "main",
+    focus,
+    pairing: notifier,
     notifier: {
       notify: async (note) => {
-        const presence = await client.call("person.activity", { kind: "check" })
-        if (!("active" in presence && presence.active)) await notifier.notify(note)
+        const presence = await client.call("person.activity", {
+          kind: "check",
+        });
+        if (!("active" in presence && presence.active))
+          await notifier.notify(note);
       },
     },
-  }
-}
+  };
+};
 
 const files: FilePorts = {
   pick: () =>
     new Promise((resolve) => {
-      const input = document.createElement("input")
-      input.type = "file"
-      input.multiple = true
-      input.addEventListener("change", () => resolve([...(input.files ?? [])]))
-      input.addEventListener("cancel", () => resolve([]))
-      input.click()
+      const input = document.createElement("input");
+      input.type = "file";
+      input.multiple = true;
+      input.addEventListener("change", () => resolve([...(input.files ?? [])]));
+      input.addEventListener("cancel", () => resolve([]));
+      input.click();
     }),
   read: async (file) => new Uint8Array(await file.arrayBuffer()),
-}
+};
 
 const paintedOn = {
   machineDark: () => dark.matches,
   paint: (face: string) => {
-    document.documentElement.dataset.appearance = face
+    document.documentElement.dataset.appearance = face;
   },
-}
+};
 
-const faceTurn = faceTurnOn(document, () => reducedMotion.matches, flushSync)
+const faceTurn = faceTurnOn(document, () => reducedMotion.matches, flushSync);
 
 const paintedWhile = (signal: AbortSignal) => ({
   machineDark: paintedOn.machineDark,
-  onMachine: (changed: () => void) => dark.addEventListener("change", changed, { signal }),
+  onMachine: (changed: () => void) =>
+    dark.addEventListener("change", changed, { signal }),
   paint: (face: string) => {
-    if (!signal.aborted) paintedOn.paint(face)
+    if (!signal.aborted) paintedOn.paint(face);
   },
   turn: (change: () => void) => {
-    if (!signal.aborted) faceTurn(change)
+    if (!signal.aborted) faceTurn(change);
   },
-})
+});
 
 const heldWhile = (signal: AbortSignal, held: () => () => void): void => {
-  if (signal.aborted) return
-  signal.addEventListener("abort", held(), { once: true })
-}
+  if (signal.aborted) return;
+  signal.addEventListener("abort", held(), { once: true });
+};
 
-const overlayShellWhile = (shell: Shell, signal: AbortSignal): OverlayShell => ({
-  set: (choice) => (signal.aborted ? Promise.resolve(null) : overlayShellOf(shell).set(choice)),
-})
+const overlayShellWhile = (
+  shell: Shell,
+  signal: AbortSignal,
+): OverlayShell => ({
+  set: (choice) =>
+    signal.aborted ? Promise.resolve(null) : overlayShellOf(shell).set(choice),
+});
 
-const openingFor = (windows: BoardWindows): Opening => ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
+const openingFor = (windows: BoardWindows): Opening =>
+  ownWindowOpening(window.location.search, {
+    keptAt,
+    windows,
+    reload: () => window.location.reload(),
+  });
 
-const Tour = lazy(() => import("./tour"))
+const Tour = lazy(() => import("./tour"));
 
-const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, starts: StartNotes, updates: UpdatesPort | null, overlay: OverlaySwitch | null, reach: GardenReach, screens: Screens) => {
-  const ports = { clock, every, appearance, leaves, scroll, visibility, screens, platform }
+const garden = (
+  bindings: Bindings,
+  opening: Opening,
+  appearance: Appearances,
+  starts: StartNotes,
+  updates: UpdatesPort | null,
+  overlay: OverlaySwitch | null,
+  reach: GardenReach,
+  screens: Screens,
+) => {
+  const ports = {
+    clock,
+    every,
+    appearance,
+    leaves,
+    scroll,
+    visibility,
+    screens,
+    platform,
+  };
   const Practice = ({ onReturn }: { readonly onReturn: () => void }) => (
-    <Suspense fallback={<div className="flex h-full flex-col items-center justify-center gap-3">
-      <div role="status">Opening the tour…</div>
-      <Press kind="quiet" icon="left" onClick={onReturn}>Return to Tend</Press>
-    </div>}>
+    <Suspense
+      fallback={
+        <div className="flex h-full flex-col items-center justify-center gap-3">
+          <div role="status">Opening the tour…</div>
+          <Press kind="quiet" icon="left" onClick={onReturn}>
+            Return to Tend
+          </Press>
+        </div>
+      }
+    >
       <Tour ports={ports} onReturn={onReturn} />
     </Suspense>
-  )
-  return <>
-    <Activity client={bindings.client} kind={reach.settings.kind === "own" ? "phone" : "window"} />
-    <GardenApp
-      practice={Practice}
-      stashes={stashes}
-      stored={storedOf(bindings.client)}
-      starts={starts}
-      client={bindings.client}
-      clock={clock}
-      every={every}
-      opening={opening}
-      viewer={viewer}
-      outside={bindings.outside}
-      leaves={leaves}
-      turn={faceTurn}
-      appearance={appearance}
-      ids={ids}
-      scroll={scroll}
-      visibility={visibility}
-      files={files}
-      reveal={bindings.reveal}
-      alerts={alertsOf(bindings)}
-      updates={updates}
-      overlay={overlay}
-      screens={screens}
-      reach={reach}
-      platform={platform}
-    />
-  </>
-}
+  );
+  return (
+    <>
+      <Activity
+        client={bindings.client}
+        kind={reach.settings.kind === "own" ? "phone" : "window"}
+      />
+      <GardenApp
+        practice={Practice}
+        stashes={stashes}
+        stored={storedOf(bindings.client)}
+        starts={starts}
+        client={bindings.client}
+        clock={clock}
+        every={every}
+        opening={opening}
+        viewer={viewer}
+        outside={bindings.outside}
+        leaves={leaves}
+        turn={faceTurn}
+        appearance={appearance}
+        ids={ids}
+        scroll={scroll}
+        visibility={visibility}
+        files={files}
+        reveal={bindings.reveal}
+        alerts={alertsOf(bindings)}
+        updates={updates}
+        overlay={overlay}
+        screens={screens}
+        reach={reach}
+        platform={platform}
+      />
+    </>
+  );
+};
 
-const isHotLink = (hot: unknown): hot is HotLink => typeof hot === "object" && hot !== null && "send" in hot && typeof hot.send === "function" && "on" in hot && typeof hot.on === "function"
+const isHotLink = (hot: unknown): hot is HotLink =>
+  typeof hot === "object" &&
+  hot !== null &&
+  "send" in hot &&
+  typeof hot.send === "function" &&
+  "on" in hot &&
+  typeof hot.on === "function";
 
 const pageClient = (): Client => {
-  const hot: unknown = import.meta.hot
-  return isHotLink(hot) ? bridgeClient(hotBridge(hot)) : realClient(window.location.origin)
-}
+  const hot: unknown = import.meta.hot;
+  return isHotLink(hot)
+    ? bridgeClient(hotBridge(hot))
+    : realClient(window.location.origin);
+};
 
-const drawn = (page: ReactElement): void => createRoot(document.getElementById("root")!).render(<StrictMode>{page}</StrictMode>)
+const drawn = (page: ReactElement): void =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>{page}</StrictMode>,
+  );
 
 const litIn = (shell: Shell | null): Lit => {
-  const full = shell === null ? null : fullScreenIn(window, (why) => console.error(why))
-  return full === null ? UNLIT : { kind: "lit", full }
-}
+  const full =
+    shell === null ? null : fullScreenIn(window, (why) => console.error(why));
+  return full === null ? UNLIT : { kind: "lit", full };
+};
 
-const startPorts: StartPorts = { clock, limitMs: START_LIMIT_MS, said: (line, error) => console.error(line, error), draw: drawn }
+const startPorts: StartPorts = {
+  clock,
+  limitMs: START_LIMIT_MS,
+  said: (line, error) => console.error(line, error),
+  draw: drawn,
+};
 
-const machinePainted = (): void => paintedOn.paint(paintedOn.machineDark() ? "dark" : "light")
+const machinePainted = (): void =>
+  paintedOn.paint(paintedOn.machineDark() ? "dark" : "light");
 
 const startWindow = (shell: Shell | null, reach: GardenReach): void => {
-  const bindings = bindingsOf(shell, browserBindings(pageClient()), (why) => console.error(why))
-  const commands = shell === null ? null : shellCommandsIn(window)
-  const primary = boardOfQuery(window.location.search) === null
-  const main = shell !== null && primary
-  const updates = commands === null || !main ? null : updatesPortOf(commands)
-  machinePainted()
+  const bindings = bindingsOf(shell, browserBindings(pageClient()), (why) =>
+    console.error(why),
+  );
+  const commands = shell === null ? null : shellCommandsIn(window);
+  const primary = boardOfQuery(window.location.search) === null;
+  const main = shell !== null && primary;
+  const updates = commands === null || !main ? null : updatesPortOf(commands);
+  machinePainted();
   startDrawn(
     startPorts,
     async (signal) => {
-      const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedWhile(signal) })
-      const tellZone = zoneTeller({ zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone, write: (zone) => bindings.client.call("stored.write", { key: PERSON_ZONE, value: zone }), said: (why, error) => console.error(why, error) })
-      tellZone()
-      heldWhile(signal, () => visibility.watch((seen) => (seen === "shown" ? tellZone() : undefined)))
+      const appearance = await keptAppearance({
+        ...appearanceKept(bindings.client.call),
+        ...paintedWhile(signal),
+      });
+      const tellZone = zoneTeller({
+        zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+        write: (zone) =>
+          bindings.client.call("stored.write", {
+            key: PERSON_ZONE,
+            value: zone,
+          }),
+        said: (why, error) => console.error(why, error),
+      });
+      tellZone();
+      heldWhile(signal, () =>
+        visibility.watch((seen) => (seen === "shown" ? tellZone() : undefined)),
+      );
       heldWhile(signal, () => {
-        window.addEventListener("focus", tellZone)
-        return () => window.removeEventListener("focus", tellZone)
-      })
-      const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellWhile(shell, signal), onShown: (shown) => heldWhile(signal, () => shownIn(window, WINDOW_SHOWN)(shown)) })
-      return { appearance, overlay, starts: await startsKept }
+        window.addEventListener("focus", tellZone);
+        return () => window.removeEventListener("focus", tellZone);
+      });
+      const overlay =
+        shell === null || !main
+          ? null
+          : await keptOverlay({
+              ...overlayKept(bindings.client.call),
+              ...overlayShellWhile(shell, signal),
+              onShown: (shown) =>
+                heldWhile(signal, () => shownIn(window, WINDOW_SHOWN)(shown)),
+            });
+      return { appearance, overlay, starts: await startsKept };
     },
     ({ appearance, overlay, starts }) => (
       <FirstWindow.Provider value={primary ? "main" : "board"}>
-        {garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, starts, updates, overlay, reach, screensUnder(litIn(shell)))}
+        {garden(
+          { ...bindings, client: hearing(bindings.client, appearance) },
+          openingFor(bindings.windows),
+          appearance,
+          starts,
+          updates,
+          overlay,
+          reach,
+          screensUnder(litIn(shell)),
+        )}
       </FirstWindow.Provider>
     ),
-  )
-}
+  );
+};
 
 const startOverlay = (shell: Shell): void => {
-  const said = (why: unknown): void => console.error(why)
-  const client = bindingsOf(shell, browserBindings(pageClient()), said).client
-  const tray = trayIn(window, said)
-  if (tray === null) return
-  document.documentElement.dataset.overlay = ""
-  machinePainted()
+  const said = (why: unknown): void => console.error(why);
+  const client = bindingsOf(shell, browserBindings(pageClient()), said).client;
+  const tray = trayIn(window, said);
+  if (tray === null) return;
+  document.documentElement.dataset.overlay = "";
+  machinePainted();
   startDrawn(
     startPorts,
     async (signal) => {
       const [appearance, starts, { OverlayApp }] = await Promise.all([
-        keptAppearance({ ...appearanceKept(client.call), ...paintedWhile(signal) }),
+        keptAppearance({
+          ...appearanceKept(client.call),
+          ...paintedWhile(signal),
+        }),
         startsKept,
         import("./overlay/overlay-app"),
-      ])
-      return { appearance, starts, OverlayApp }
+      ]);
+      return { appearance, starts, OverlayApp };
     },
     ({ appearance, starts, OverlayApp }) => (
       <>
         <Activity client={client} kind="window" />
-        <OverlayApp client={hearing(client, appearance)} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} platform={platform} />
+        <OverlayApp
+          client={hearing(client, appearance)}
+          clock={clock}
+          ids={ids}
+          viewer={viewer}
+          leaves={leaves}
+          scroll={scroll}
+          visibility={visibility}
+          starts={starts}
+          files={files}
+          stashes={stashes}
+          stored={storedOf(client)}
+          tray={tray}
+          appearance={appearance}
+          platform={platform}
+        />
       </>
     ),
-  )
-}
+  );
+};
 
 const startPhone = (links: Links): void => {
-  const named = deviceNameOf(navigator.userAgent, navigator.maxTouchPoints)
-  const { appearance: followed } = phoneWordsFor(named.device)
-  const opening = openingFor(browserWindows)
-  const screens = screensUnder(UNLIT)
-  machinePainted()
+  const named = deviceNameOf(navigator.userAgent, navigator.maxTouchPoints);
+  const { appearance: followed } = phoneWordsFor(named.device);
+  const opening = openingFor(browserWindows);
+  const screens = screensUnder(UNLIT);
+  machinePainted();
   startDrawn(
     startPorts,
     async (signal) => {
-      const [appearance, starts, { PhoneApp }, { PAIRING_KEY, storageKeep }, { systemCryptography }, { realLines }] = await Promise.all([
-        keptAppearance({ read: async () => null, write: async () => followed, ...paintedWhile(signal) }),
+      const [
+        appearance,
+        starts,
+        { PhoneApp },
+        { PAIRING_KEY, storageKeep },
+        { systemCryptography },
+        { realLines },
+      ] = await Promise.all([
+        keptAppearance({
+          read: async () => null,
+          write: async () => followed,
+          ...paintedWhile(signal),
+        }),
         startsKept,
         import("./phone/phone-app"),
         import("./phone/keep"),
         import("../../../packages/world/src/post-quantum"),
         import("../../../packages/world/src/real-line"),
-      ])
-      return { appearance, starts, PhoneApp, PAIRING_KEY, storageKeep, systemCryptography, realLines }
+      ]);
+      return {
+        appearance,
+        starts,
+        PhoneApp,
+        PAIRING_KEY,
+        storageKeep,
+        systemCryptography,
+        realLines,
+      };
     },
-    ({ appearance, starts, PhoneApp, PAIRING_KEY, storageKeep, systemCryptography, realLines }) => (
+    ({
+      appearance,
+      starts,
+      PhoneApp,
+      PAIRING_KEY,
+      storageKeep,
+      systemCryptography,
+      realLines,
+    }) => (
       <PhoneApp
         keep={storageKeep(window.localStorage, PAIRING_KEY)}
         reach={{ lines: realLines, crypto: systemCryptography, clock }}
@@ -327,12 +547,34 @@ const startPhone = (links: Links): void => {
         links={links}
         clock={clock}
         every={every}
-        garden={(client, reach) => garden(browserBindings(client), opening, appearance, starts, null, null, reach, screens)}
+        garden={(client, reach) =>
+          garden(
+            browserBindings(client),
+            opening,
+            appearance,
+            starts,
+            null,
+            null,
+            reach,
+            screens,
+          )
+        }
       />
     ),
-  )
-}
+  );
+};
 
-const devServer = (import.meta as ImportMeta & { readonly env?: { readonly DEV?: boolean } }).env?.DEV === true
+const devServer =
+  (import.meta as ImportMeta & { readonly env?: { readonly DEV?: boolean } })
+    .env?.DEV === true;
 
-void startOf(shellIn(window) ?? devPhoneShell(window.location.search, devServer), shownIn(window, PHONE_SHOWN)).then((start) => pageFor(start, { phone: startPhone, window: startWindow, overlay: startOverlay }, window.location.search))
+void startOf(
+  shellIn(window) ?? devPhoneShell(window.location.search, devServer),
+  shownIn(window, PHONE_SHOWN),
+).then((start) =>
+  pageFor(
+    start,
+    { phone: startPhone, window: startWindow, overlay: startOverlay },
+    window.location.search,
+  ),
+);

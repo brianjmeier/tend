@@ -68,10 +68,7 @@
           {
             "kind": "setting",
             "id": "plan.columns",
-            "path": [
-              "build",
-              "auto"
-            ],
+            "path": ["build", "auto"],
             "label": "Auto",
             "value": true,
             "control": {
@@ -217,13 +214,7 @@
     "label": "Working hours",
     "value": {
       "zone": "America/Los_Angeles",
-      "days": [
-        1,
-        2,
-        3,
-        4,
-        5
-      ],
+      "days": [1, 2, 3, 4, 5],
       "start": 9,
       "end": 18
     },
@@ -285,11 +276,7 @@
     "kind": "unknown",
     "value": {
       "kind": "sparkline",
-      "points": [
-        1,
-        2,
-        3
-      ]
+      "points": [1, 2, 3]
     }
   }
 ]

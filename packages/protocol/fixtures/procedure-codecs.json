@@ -586,11 +586,7 @@
             "union": {
               "turn": {
                 "edge": {
-                  "words": [
-                    "ended",
-                    "opened",
-                    "stopped"
-                  ]
+                  "words": ["ended", "opened", "stopped"]
                 }
               },
               "person": {
@@ -966,9 +962,7 @@
                     "comments": {
                       "threads": {
                         "list": {
-                          "droppedSince": [
-                            "mark"
-                          ],
+                          "droppedSince": ["mark"],
                           "of": {
                             "keptSince": "page and on moved into about",
                             "of": {
@@ -988,9 +982,7 @@
                     },
                     "reply": {
                       "thread": {
-                        "droppedSince": [
-                          "mark"
-                        ],
+                        "droppedSince": ["mark"],
                         "of": {
                           "keptSince": "page and on moved into about",
                           "of": {
@@ -1035,10 +1027,7 @@
                         }
                       },
                       "told": {
-                        "words": [
-                          "fyi",
-                          "mail"
-                        ]
+                        "words": ["fyi", "mail"]
                       }
                     }
                   }
@@ -1386,12 +1375,7 @@
                             },
                             "glyph": {
                               "nullable": {
-                                "words": [
-                                  "off",
-                                  "on",
-                                  "play",
-                                  "trash"
-                                ]
+                                "words": ["off", "on", "play", "trash"]
                               }
                             }
                           }
@@ -1416,12 +1400,7 @@
                             },
                             "glyph": {
                               "nullable": {
-                                "words": [
-                                  "off",
-                                  "on",
-                                  "play",
-                                  "trash"
-                                ]
+                                "words": ["off", "on", "play", "trash"]
                               }
                             }
                           }
@@ -1642,12 +1621,7 @@
                 },
                 "glyph": {
                   "nullable": {
-                    "words": [
-                      "off",
-                      "on",
-                      "play",
-                      "trash"
-                    ]
+                    "words": ["off", "on", "play", "trash"]
                   }
                 }
               }
@@ -1698,11 +1672,7 @@
           "struct": {
             "words": "text",
             "tone": {
-              "words": [
-                "amber",
-                "calm",
-                "red"
-              ]
+              "words": ["amber", "calm", "red"]
             }
           }
         },
@@ -1750,18 +1720,10 @@
               "shown": "text",
               "adapter": "text",
               "takes": {
-                "words": [
-                  "home",
-                  "none",
-                  "tag"
-                ]
+                "words": ["home", "none", "tag"]
               },
               "signsIn": {
-                "words": [
-                  "afterUpdate",
-                  "here",
-                  "none"
-                ]
+                "words": ["afterUpdate", "here", "none"]
               },
               "underWay": {
                 "list": {
@@ -1833,9 +1795,7 @@
               },
               "accounts": {
                 "list": {
-                  "droppedSince": [
-                    "signIn"
-                  ],
+                  "droppedSince": ["signIn"],
                   "of": {
                     "union": {
                       "own": {
@@ -1857,11 +1817,7 @@
                         "name": "text",
                         "home": "text",
                         "state": {
-                          "words": [
-                            "signedIn",
-                            "signedOut",
-                            "unknown"
-                          ]
+                          "words": ["signedIn", "signedOut", "unknown"]
                         },
                         "spent": {
                           "nullable": {
@@ -2148,10 +2104,7 @@
             "id": "AskId"
           },
           "by": {
-            "words": [
-              "person",
-              "tendy"
-            ]
+            "words": ["person", "tendy"]
           },
           "at": "at",
           "replies": {
@@ -2217,13 +2170,7 @@
               "id": "TendyId"
             },
             "askedBy": {
-              "words": [
-                "program",
-                "proposal",
-                "reminder",
-                "safety",
-                "tendy"
-              ]
+              "words": ["program", "proposal", "reminder", "safety", "tendy"]
             },
             "key": {
               "nullable": "text"
@@ -2235,10 +2182,7 @@
                   "at": "at",
                   "why": "text",
                   "options": {
-                    "words": [
-                      "changed",
-                      "kept"
-                    ]
+                    "words": ["changed", "kept"]
                   }
                 }
               }
@@ -2272,12 +2216,7 @@
                           },
                           "several": "flag",
                           "ownWords": {
-                            "words": [
-                              "each option",
-                              "masked",
-                              "none",
-                              "shown"
-                            ]
+                            "words": ["each option", "masked", "none", "shown"]
                           },
                           "settings": {
                             "nullable": {
@@ -2367,12 +2306,7 @@
                           },
                           "several": "flag",
                           "ownWords": {
-                            "words": [
-                              "each option",
-                              "masked",
-                              "none",
-                              "shown"
-                            ]
+                            "words": ["each option", "masked", "none", "shown"]
                           },
                           "settings": {
                             "nullable": {
@@ -2460,12 +2394,7 @@
                           },
                           "several": "flag",
                           "ownWords": {
-                            "words": [
-                              "each option",
-                              "masked",
-                              "none",
-                              "shown"
-                            ]
+                            "words": ["each option", "masked", "none", "shown"]
                           },
                           "settings": {
                             "nullable": {
@@ -3033,12 +2962,7 @@
                           },
                           "glyph": {
                             "nullable": {
-                              "words": [
-                                "off",
-                                "on",
-                                "play",
-                                "trash"
-                              ]
+                              "words": ["off", "on", "play", "trash"]
                             }
                           }
                         }
@@ -3212,32 +3136,13 @@
           },
           "edit": {
             "edit": {
-              "add": [
-                "kind",
-                "region"
-              ],
-              "remove": [
-                "kind",
-                "region"
-              ]
+              "add": ["kind", "region"],
+              "remove": ["kind", "region"]
             },
             "region": {
-              "declared": [
-                "id",
-                "title",
-                "component",
-                "params"
-              ],
-              "sourced": [
-                "id",
-                "title",
-                "component",
-                "source"
-              ],
-              "source": [
-                "name",
-                "params"
-              ]
+              "declared": ["id", "title", "component", "params"],
+              "sourced": ["id", "title", "component", "source"],
+              "source": ["name", "params"]
             }
           }
         }
@@ -3383,27 +3288,18 @@
         "union": {
           "unnamed": {
             "from": {
-              "words": [
-                "handed",
-                "here"
-              ]
+              "words": ["handed", "here"]
             }
           },
           "loading": {
             "from": {
-              "words": [
-                "handed",
-                "here"
-              ]
+              "words": ["handed", "here"]
             },
             "folder": "text"
           },
           "current": {
             "from": {
-              "words": [
-                "handed",
-                "here"
-              ]
+              "words": ["handed", "here"]
             },
             "notes": {
               "list": "text"
@@ -3432,10 +3328,7 @@
                   "version": "text",
                   "from": "text",
                   "state": {
-                    "words": [
-                      "as-placed",
-                      "changed"
-                    ]
+                    "words": ["as-placed", "changed"]
                   }
                 }
               }
@@ -3443,10 +3336,7 @@
           },
           "refused": {
             "from": {
-              "words": [
-                "handed",
-                "here"
-              ]
+              "words": ["handed", "here"]
             },
             "folder": "text",
             "why": "text",
@@ -3477,10 +3367,7 @@
                   "version": "text",
                   "from": "text",
                   "state": {
-                    "words": [
-                      "as-placed",
-                      "changed"
-                    ]
+                    "words": ["as-placed", "changed"]
                   }
                 }
               }
@@ -3542,9 +3429,7 @@
                 },
                 "comments": {
                   "list": {
-                    "droppedSince": [
-                      "mark"
-                    ],
+                    "droppedSince": ["mark"],
                     "of": {
                       "keptSince": "page and on moved into about",
                       "of": {
@@ -4033,10 +3918,7 @@
         "struct": {
           "at": "text",
           "kind": {
-            "words": [
-              "plain",
-              "repository"
-            ]
+            "words": ["plain", "repository"]
           }
         }
       }
@@ -4078,14 +3960,7 @@
           "tool": "text",
           "input": "json",
           "call": {
-            "words": [
-              "command",
-              "edit",
-              "mcp",
-              "other",
-              "read",
-              "web"
-            ]
+            "words": ["command", "edit", "mcp", "other", "read", "web"]
           },
           "subject": {
             "nullable": "text"
@@ -4476,9 +4351,7 @@
               "comments": {
                 "threads": {
                   "list": {
-                    "droppedSince": [
-                      "mark"
-                    ],
+                    "droppedSince": ["mark"],
                     "of": {
                       "keptSince": "page and on moved into about",
                       "of": {
@@ -4498,9 +4371,7 @@
               },
               "reply": {
                 "thread": {
-                  "droppedSince": [
-                    "mark"
-                  ],
+                  "droppedSince": ["mark"],
                   "of": {
                     "keptSince": "page and on moved into about",
                     "of": {
@@ -4545,10 +4416,7 @@
                   }
                 },
                 "told": {
-                  "words": [
-                    "fyi",
-                    "mail"
-                  ]
+                  "words": ["fyi", "mail"]
                 }
               }
             }
@@ -4807,10 +4675,7 @@
         "struct": {
           "senses": {
             "list": {
-              "words": [
-                "hearing",
-                "seeing"
-              ]
+              "words": ["hearing", "seeing"]
             }
           }
         }
@@ -4986,11 +4851,7 @@
       "input": {
         "struct": {
           "kind": {
-            "words": [
-              "check",
-              "phone",
-              "window"
-            ]
+            "words": ["check", "phone", "window"]
           }
         }
       },
@@ -5319,10 +5180,7 @@
               "id": "RoleId"
             },
             "kind": {
-              "words": [
-                "command",
-                "tool"
-              ]
+              "words": ["command", "tool"]
             },
             "subject": "text",
             "reason": "text",
@@ -5388,10 +5246,7 @@
             "offeredFirst": "flag",
             "pickable": "flag",
             "worksIn": {
-              "words": [
-                "folder",
-                "worktree"
-              ]
+              "words": ["folder", "worktree"]
             }
           }
         }
@@ -5882,10 +5737,7 @@
             "id": "TendyId"
           },
           "answer": {
-            "words": [
-              "agree",
-              "refuse"
-            ]
+            "words": ["agree", "refuse"]
           },
           "words": "text"
         }
@@ -5998,10 +5850,7 @@
                 },
                 "name": "text",
                 "from": {
-                  "words": [
-                    "tend",
-                    "yours"
-                  ]
+                  "words": ["tend", "yours"]
                 }
               }
             }
@@ -6033,12 +5882,7 @@
                 },
                 "fault": {
                   "nullable": {
-                    "words": [
-                      "always",
-                      "base",
-                      "role",
-                      "toolkit"
-                    ]
+                    "words": ["always", "base", "role", "toolkit"]
                   }
                 }
               }
@@ -6255,12 +6099,7 @@
                       }
                     },
                     "state": {
-                      "words": [
-                        "elsewhere",
-                        "free",
-                        "now",
-                        "spent"
-                      ]
+                      "words": ["elsewhere", "free", "now", "spent"]
                     },
                     "frees": {
                       "nullable": "at"
@@ -6410,12 +6249,7 @@
                       "nullable": "text"
                     },
                     "kind": {
-                      "words": [
-                        "command",
-                        "ownSkill",
-                        "tendSkill",
-                        "unsaid"
-                      ]
+                      "words": ["command", "ownSkill", "tendSkill", "unsaid"]
                     }
                   }
                 }
@@ -6425,10 +6259,7 @@
                   "struct": {
                     "key": "text",
                     "placement": {
-                      "words": [
-                        "above",
-                        "below"
-                      ]
+                      "words": ["above", "below"]
                     },
                     "lines": {
                       "list": "text"
@@ -6673,9 +6504,7 @@
           "after": {
             "either": [
               {
-                "words": [
-                  "first"
-                ]
+                "words": ["first"]
               },
               {
                 "id": "TendyId"
@@ -6804,10 +6633,7 @@
                         "list": {
                           "struct": {
                             "kind": {
-                              "words": [
-                                "home",
-                                "tag"
-                              ]
+                              "words": ["home", "tag"]
                             },
                             "name": "text"
                           }
@@ -6948,10 +6774,7 @@
                           "list": {
                             "struct": {
                               "kind": {
-                                "words": [
-                                  "home",
-                                  "tag"
-                                ]
+                                "words": ["home", "tag"]
                               },
                               "name": "text"
                             }
@@ -7167,10 +6990,7 @@
             "id": "SayId"
           },
           "goes": {
-            "words": [
-              "after",
-              "now"
-            ]
+            "words": ["after", "now"]
           },
           "files": {
             "list": {
@@ -7337,10 +7157,7 @@
             }
           },
           "tells": {
-            "words": [
-              "nobody",
-              "starter"
-            ]
+            "words": ["nobody", "starter"]
           }
         }
       },
@@ -7354,9 +7171,7 @@
           {
             "struct": {
               "machine": {
-                "words": [
-                  "local"
-                ]
+                "words": ["local"]
               },
               "program": "text"
             }
@@ -7412,10 +7227,7 @@
                 },
                 "name": "text",
                 "from": {
-                  "words": [
-                    "tend",
-                    "yours"
-                  ]
+                  "words": ["tend", "yours"]
                 },
                 "components": {
                   "list": {
@@ -7620,11 +7432,7 @@
       "input": {
         "struct": {
           "choice": {
-            "words": [
-              "ask",
-              "keep",
-              "leave"
-            ]
+            "words": ["ask", "keep", "leave"]
           }
         }
       },
@@ -7925,13 +7733,7 @@
           },
           "row": "whole",
           "part": {
-            "words": [
-              "code",
-              "edits",
-              "output",
-              "summary",
-              "words"
-            ]
+            "words": ["code", "edits", "output", "summary", "words"]
           },
           "from": "whole"
         }
@@ -8150,12 +7952,7 @@
                   "struct": {
                     "words": "text",
                     "tone": {
-                      "words": [
-                        "ok",
-                        "plain",
-                        "waits",
-                        "warn"
-                      ]
+                      "words": ["ok", "plain", "waits", "warn"]
                     }
                   }
                 },
@@ -8192,12 +7989,7 @@
                   "struct": {
                     "words": "text",
                     "tone": {
-                      "words": [
-                        "ok",
-                        "plain",
-                        "waits",
-                        "warn"
-                      ]
+                      "words": ["ok", "plain", "waits", "warn"]
                     }
                   }
                 },
@@ -8301,10 +8093,7 @@
           },
           "edges": {
             "list": {
-              "pair": [
-                "whole",
-                "whole"
-              ]
+              "pair": ["whole", "whole"]
             }
           }
         }

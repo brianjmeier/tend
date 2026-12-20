@@ -1,12 +1,13 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { holdsOnly, lines, part, words } from "../../part"
-import { Comment } from "../comment/comment"
-import { SIGNED } from "./sketch.signature"
+import { holdsOnly, lines, part, words } from "../../part";
+import { Comment } from "../comment/comment";
+import { SIGNED } from "./sketch.signature";
 
 export const Sketch = part({
   name: "Sketch",
-  description: "The holder for a free drawing, under its name, with the Comments pinned to it.",
+  description:
+    "The holder for a free drawing, under its name, with the Comments pinned to it.",
   props: z.object({ name: words, children: holdsOnly(Comment) }),
   controls: {},
   signed: SIGNED,
@@ -20,4 +21,4 @@ export const Sketch = part({
     ),
     narrow: false,
   },
-})
+});

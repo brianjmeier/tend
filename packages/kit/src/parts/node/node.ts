@@ -1,13 +1,20 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { given, longWordIn } from "../../given"
-import { lines, part, words } from "../../part"
-import { CHANGES, detailLinesOf, DIAGRAM_TITLE_WORDS, diagramStateProp, shortWordsWrong } from "../diagram/shared"
-import { SIGNED } from "./node.signature"
+import { given, longWordIn } from "../../given";
+import { lines, part, words } from "../../part";
+import {
+  CHANGES,
+  detailLinesOf,
+  DIAGRAM_TITLE_WORDS,
+  diagramStateProp,
+  shortWordsWrong,
+} from "../diagram/shared";
+import { SIGNED } from "./node.signature";
 
 export const Node = part({
   name: "Node",
-  description: 'A box inside a Diagram or Group: id, concise title, up to 4 short detail lines ([] for none), state ("" or words or ["words", "tone"]), and change ("same", "added", "removed" or "changed").',
+  description:
+    'A box inside a Diagram or Group: id, concise title, up to 4 short detail lines ([] for none), state ("" or words or ["words", "tone"]), and change ("same", "added", "removed" or "changed").',
   props: z
     .object({
       id: words,
@@ -20,8 +27,10 @@ export const Node = part({
       const reasons = [
         ...longWordIn(props.id, "a Node's id has"),
         ...shortWordsWrong(props.title, DIAGRAM_TITLE_WORDS, "a Node's title"),
-      ]
-      reasons.forEach((message) => context.addIssue({ code: "custom", message }))
+      ];
+      reasons.forEach((message) =>
+        context.addIssue({ code: "custom", message }),
+      );
     }),
   controls: {},
   signed: SIGNED,
@@ -34,4 +43,4 @@ export const Node = part({
     ),
     narrow: false,
   },
-})
+});

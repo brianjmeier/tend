@@ -1,11 +1,12 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { lines, part, words } from "../../part"
-import { SIGNED } from "./record.signature"
+import { lines, part, words } from "../../part";
+import { SIGNED } from "./record.signature";
 
 export const RecordPart = part({
   name: "Record",
-  description: "Something that happened, kept as one quiet line with when, and its references if it has any.",
+  description:
+    "Something that happened, kept as one quiet line with when, and its references if it has any.",
   props: z.object({ what: words, when: words, refs: z.array(words) }),
   controls: {},
   signed: SIGNED,
@@ -17,4 +18,4 @@ export const RecordPart = part({
     ),
     narrow: false,
   },
-})
+});

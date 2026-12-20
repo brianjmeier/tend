@@ -1,69 +1,130 @@
-import { memo, useMemo, type ReactNode } from "react"
+import { memo, useMemo, type ReactNode } from "react";
 
-import { cx, Icon } from "../kit/icons"
-import { pressClass } from "../kit/primitives"
-import { useBoardScrollX } from "../kit/shows-more"
-import { Fold } from "../kit/fold"
-import type { Notice } from "../kit/refusal"
-import { parseMarkdownBlocks, type CodeBlock as CodeBlockShape, type MarkdownBlock, type TableAlignment } from "../../../../packages/protocol/src/markdown-blocks"
-import type { MachineLink } from "../../../../packages/protocol/src/index"
-import { renderMarkdownInline, renderProseAutolinks, type Links } from "./markdown-inline"
-import type { FileLink } from "./markdown-links"
-import { useWords, type Words, type FileMachine, type FileOpened } from "./words-context"
+import { cx, Icon } from "../kit/icons";
+import { pressClass } from "../kit/primitives";
+import { useBoardScrollX } from "../kit/shows-more";
+import { Fold } from "../kit/fold";
+import type { Notice } from "../kit/refusal";
+import {
+  parseMarkdownBlocks,
+  type CodeBlock as CodeBlockShape,
+  type MarkdownBlock,
+  type TableAlignment,
+} from "../../../../packages/protocol/src/markdown-blocks";
+import type { MachineLink } from "../../../../packages/protocol/src/index";
+import {
+  renderMarkdownInline,
+  renderProseAutolinks,
+  type Links,
+} from "./markdown-inline";
+import type { FileLink } from "./markdown-links";
+import {
+  useWords,
+  type Words,
+  type FileMachine,
+  type FileOpened,
+} from "./words-context";
 
-export { useWords, WordsContext, type Words, type Outside, type FileMachine, type FileOpened, type FileHost, type MachineFile } from "./words-context"
+export {
+  useWords,
+  WordsContext,
+  type Words,
+  type Outside,
+  type FileMachine,
+  type FileOpened,
+  type FileHost,
+  type MachineFile,
+} from "./words-context";
 
-export const fileMachineOf = (machine: string, here: boolean, links: () => Promise<readonly MachineLink[]>): FileMachine => ({
+export const fileMachineOf = (
+  machine: string,
+  here: boolean,
+  links: () => Promise<readonly MachineLink[]>,
+): FileMachine => ({
   name: machine,
   host: async () => {
-    if (here) return { kind: "here" }
-    const linked = (await links()).find((one) => one.machine === machine)
-    return linked === undefined ? null : { kind: "ssh", name: linked.host }
+    if (here) return { kind: "here" };
+    const linked = (await links()).find((one) => one.machine === machine);
+    return linked === undefined ? null : { kind: "ssh", name: linked.host };
   },
-})
+});
 
-export const opensFromTheDesktop = (machine: string): string => `Opens on ${machine} from the desktop`
+export const opensFromTheDesktop = (machine: string): string =>
+  `Opens on ${machine} from the desktop`;
 
-export const noHostFor = (machine: string, path: string): string => `${path} is on ${machine}, and Tend knows no ssh host that reaches ${machine} from here`
+export const noHostFor = (machine: string, path: string): string =>
+  `${path} is on ${machine}, and Tend knows no ssh host that reaches ${machine} from here`;
 
-export const couldNotOpen = (path: string): string => `Tend could not open ${path}`
+export const couldNotOpen = (path: string): string =>
+  `Tend could not open ${path}`;
 
-const openedNotice = (machine: string, path: string, opened: FileOpened): Notice | null => {
-  if (opened.kind === "desktop") return { words: opensFromTheDesktop(machine), tone: "info" }
-  if (opened.kind === "refused") return { words: opened.why === "" ? couldNotOpen(path) : opened.why, tone: "error" }
-  return null
-}
+const openedNotice = (
+  machine: string,
+  path: string,
+  opened: FileOpened,
+): Notice | null => {
+  if (opened.kind === "desktop")
+    return { words: opensFromTheDesktop(machine), tone: "info" };
+  if (opened.kind === "refused")
+    return {
+      words: opened.why === "" ? couldNotOpen(path) : opened.why,
+      tone: "error",
+    };
+  return null;
+};
 
-const openOn = async (machine: FileMachine, file: FileLink, words: Words): Promise<Notice | null> => {
-  const host = await machine.host()
-  if (host === null) return { words: noHostFor(machine.name, file.path), tone: "error" }
-  return openedNotice(machine.name, file.path, await words.file({ machine: machine.name, host, path: file.path, position: file.position }))
-}
+const openOn = async (
+  machine: FileMachine,
+  file: FileLink,
+  words: Words,
+): Promise<Notice | null> => {
+  const host = await machine.host();
+  if (host === null)
+    return { words: noHostFor(machine.name, file.path), tone: "error" };
+  return openedNotice(
+    machine.name,
+    file.path,
+    await words.file({
+      machine: machine.name,
+      host,
+      path: file.path,
+      position: file.position,
+    }),
+  );
+};
 
 const opening = (machine: FileMachine, words: Words) => (file: FileLink) =>
   void openOn(machine, file, words).then(
     (notice) => (notice === null ? undefined : words.notice(notice)),
     () => words.notice({ words: couldNotOpen(file.path), tone: "error" }),
-  )
+  );
 
 const useLinks = (): Links => {
-  const words = useWords()
+  const words = useWords();
   return useMemo(
-    () => ({ web: words.open, file: words.machine === null ? null : opening(words.machine, words), tendies: words.tendies }),
+    () => ({
+      web: words.open,
+      file: words.machine === null ? null : opening(words.machine, words),
+      tendies: words.tendies,
+    }),
     [words],
-  )
-}
+  );
+};
 
 function CodeBlock({ block }: { readonly block: CodeBlockShape }) {
-  const scroll = useBoardScrollX<HTMLPreElement>()
-  const { copy, notice } = useWords()
-  const text = block.lines.join("\n")
+  const scroll = useBoardScrollX<HTMLPreElement>();
+  const { copy, notice } = useWords();
+  const text = block.lines.join("\n");
   const copied = () => {
     void copy(text).then(
-      () => notice({ words: block.language === "" ? "Copied" : `Copied ${block.language}`, tone: "info" }),
+      () =>
+        notice({
+          words: block.language === "" ? "Copied" : `Copied ${block.language}`,
+          tone: "info",
+        }),
       () => notice({ words: "The clipboard refused", tone: "error" }),
-    )
-  }
+    );
+  };
   return (
     <div className="my-2 overflow-hidden rounded-card border border-line bg-paper-deep [contain:inline-size]">
       <div className="flex items-center justify-end gap-2 border-b border-line px-2 py-1">
@@ -75,46 +136,75 @@ function CodeBlock({ block }: { readonly block: CodeBlockShape }) {
           <Icon name="copy" size={14} />
           Copy
         </button>
-        {block.language !== "" ? <span className="px-1.5 font-mono text-fact text-muted">{block.language}</span> : null}
+        {block.language !== "" ? (
+          <span className="px-1.5 font-mono text-fact text-muted">
+            {block.language}
+          </span>
+        ) : null}
       </div>
-      <pre {...scroll} className="m-0 overflow-x-auto px-3 py-[10px] font-mono text-meta leading-[1.5] text-ink">
+      <pre
+        {...scroll}
+        className="m-0 overflow-x-auto px-3 py-[10px] font-mono text-meta leading-[1.5] text-ink"
+      >
         <code className="whitespace-pre">{text}</code>
         {block.open ? <span className="text-accent">▌</span> : null}
       </pre>
     </div>
-  )
+  );
 }
 
 export function ProseLinks({ text }: { readonly text: string }) {
-  return <>{renderProseAutolinks(text, "prose", useLinks())}</>
+  return <>{renderProseAutolinks(text, "prose", useLinks())}</>;
 }
 
 const tableCellClass = (alignment: TableAlignment): string | null => {
-  if (alignment === "center") return "text-center"
-  if (alignment === "right") return "text-right"
-  return null
-}
+  if (alignment === "center") return "text-center";
+  if (alignment === "right") return "text-right";
+  return null;
+};
 
-const CELL = "min-w-[8rem] max-w-[40rem] border-b border-r border-line px-[10px] py-[7px] text-left align-top last:border-r-0"
+const CELL =
+  "min-w-[8rem] max-w-[40rem] border-b border-r border-line px-[10px] py-[7px] text-left align-top last:border-r-0";
 
-export type TableCell = { readonly shown: ReactNode; readonly look: string | null }
+export type TableCell = {
+  readonly shown: ReactNode;
+  readonly look: string | null;
+};
 
 const TABLE_ROOM: Readonly<Record<DrawnIn, string>> = {
   row: "[contain:inline-size]",
   said: "",
   page: "",
   card: "[contain:inline-size]",
-}
+};
 
-export function TableFace({ head, rows, drawnIn }: { readonly head: readonly TableCell[]; readonly rows: readonly (readonly TableCell[])[]; readonly drawnIn: DrawnIn }) {
-  const scroll = useBoardScrollX<HTMLDivElement>()
+export function TableFace({
+  head,
+  rows,
+  drawnIn,
+}: {
+  readonly head: readonly TableCell[];
+  readonly rows: readonly (readonly TableCell[])[];
+  readonly drawnIn: DrawnIn;
+}) {
+  const scroll = useBoardScrollX<HTMLDivElement>();
   return (
-    <div {...scroll} className={cx("my-2 w-full min-w-0 max-w-full overflow-x-auto rounded-card border border-line", TABLE_ROOM[drawnIn])}>
+    <div
+      {...scroll}
+      className={cx(
+        "my-2 w-full min-w-0 max-w-full overflow-x-auto rounded-card border border-line",
+        TABLE_ROOM[drawnIn],
+      )}
+    >
       <table className="w-full border-collapse text-meta leading-[1.45]">
         <thead>
           <tr>
             {head.map((cell, at) => (
-              <th className={cx(CELL, "bg-paper-deep font-semibold", cell.look)} key={at} scope="col">
+              <th
+                className={cx(CELL, "bg-paper-deep font-semibold", cell.look)}
+                key={at}
+                scope="col"
+              >
                 {cell.shown}
               </th>
             ))}
@@ -133,89 +223,187 @@ export function TableFace({ head, rows, drawnIn }: { readonly head: readonly Tab
         </tbody>
       </table>
     </div>
-  )
+  );
 }
 
-export type DrawnIn = "row" | "said" | "page" | "card"
+export type DrawnIn = "row" | "said" | "page" | "card";
 
-const PAGE_HEADING: readonly string[] = ["mb-2 mt-5 text-wordmark leading-[1.25]", "mb-1.5 mt-5 text-page-heading leading-[1.3]", "mb-1 mt-4 text-touch leading-[1.4]"]
+const PAGE_HEADING: readonly string[] = [
+  "mb-2 mt-5 text-wordmark leading-[1.25]",
+  "mb-1.5 mt-5 text-page-heading leading-[1.3]",
+  "mb-1 mt-4 text-touch leading-[1.4]",
+];
 
 const headingLook = (level: number, drawnIn: DrawnIn): string => {
-  if (drawnIn === "page") return PAGE_HEADING[Math.min(level, PAGE_HEADING.length) - 1]!
-  return "mb-1 mt-3 text-row-title leading-[1.4]"
-}
+  if (drawnIn === "page")
+    return PAGE_HEADING[Math.min(level, PAGE_HEADING.length) - 1]!;
+  return "mb-1 mt-3 text-row-title leading-[1.4]";
+};
 
-const LINE_JOIN: Readonly<Record<DrawnIn, string>> = { row: " ", said: "\n", page: " ", card: " " }
+const LINE_JOIN: Readonly<Record<DrawnIn, string>> = {
+  row: " ",
+  said: "\n",
+  page: " ",
+  card: " ",
+};
 
-const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: DrawnIn): ReactNode => {
+const blockOf = (
+  block: MarkdownBlock,
+  key: string,
+  links: Links,
+  drawnIn: DrawnIn,
+): ReactNode => {
   switch (block.kind) {
     case "code":
-      return <CodeBlock key={key} block={block} />
+      return <CodeBlock key={key} block={block} />;
     case "heading":
       return (
-        <h4 key={key} className={cx(headingLook(block.level, drawnIn), "font-semibold text-ink")}>
+        <h4
+          key={key}
+          className={cx(
+            headingLook(block.level, drawnIn),
+            "font-semibold text-ink",
+          )}
+        >
           {renderMarkdownInline(block.text, key, links)}
         </h4>
-      )
+      );
     case "list": {
-      const Tag = block.ordered ? "ol" : "ul"
+      const Tag = block.ordered ? "ol" : "ul";
       return (
-        <Tag key={key} className={cx("my-2 pl-[22px]", block.ordered ? "list-decimal" : "list-disc")}>
+        <Tag
+          key={key}
+          className={cx(
+            "my-2 pl-[22px]",
+            block.ordered ? "list-decimal" : "list-disc",
+          )}
+        >
           {block.items.map((item, index) => (
             <li key={`${key}-${index}`} className="mt-[3px] first:mt-0">
-              {item.map((part, at) => (part.kind === "text" ? <span key={`${key}-${index}-${at}`}>{renderMarkdownInline(part.text, `${key}-${index}-${at}`, links)}</span> : <CodeBlock key={`${key}-${index}-${at}`} block={part} />))}
+              {item.map((part, at) =>
+                part.kind === "text" ? (
+                  <span key={`${key}-${index}-${at}`}>
+                    {renderMarkdownInline(
+                      part.text,
+                      `${key}-${index}-${at}`,
+                      links,
+                    )}
+                  </span>
+                ) : (
+                  <CodeBlock key={`${key}-${index}-${at}`} block={part} />
+                ),
+              )}
             </li>
           ))}
         </Tag>
-      )
+      );
     }
     case "quote":
       return (
-        <blockquote key={key} className="my-2 border-l-2 border-line pl-[10px] text-muted">
+        <blockquote
+          key={key}
+          className="my-2 border-l-2 border-line pl-[10px] text-muted"
+        >
           {renderMarkdownInline(block.lines.join(" "), key, links)}
         </blockquote>
-      )
+      );
     case "table":
       return (
         <TableFace
           key={key}
           drawnIn={drawnIn}
-          head={(block.rows[0] ?? []).map((cell, cellIndex) => ({ shown: renderMarkdownInline(cell, `${key}-head-${cellIndex}`, links), look: tableCellClass(block.alignments[cellIndex] ?? null) }))}
-          rows={block.rows.slice(1).map((row, rowIndex) => row.map((cell, cellIndex) => ({ shown: renderMarkdownInline(cell, `${key}-row-${rowIndex}-${cellIndex}`, links), look: tableCellClass(block.alignments[cellIndex] ?? null) })))}
+          head={(block.rows[0] ?? []).map((cell, cellIndex) => ({
+            shown: renderMarkdownInline(
+              cell,
+              `${key}-head-${cellIndex}`,
+              links,
+            ),
+            look: tableCellClass(block.alignments[cellIndex] ?? null),
+          }))}
+          rows={block.rows.slice(1).map((row, rowIndex) =>
+            row.map((cell, cellIndex) => ({
+              shown: renderMarkdownInline(
+                cell,
+                `${key}-row-${rowIndex}-${cellIndex}`,
+                links,
+              ),
+              look: tableCellClass(block.alignments[cellIndex] ?? null),
+            })),
+          )}
         />
-      )
+      );
     case "paragraph":
       return (
         <p key={key} className="my-2">
-          {renderMarkdownInline(block.lines.join(LINE_JOIN[drawnIn]), key, links)}
+          {renderMarkdownInline(
+            block.lines.join(LINE_JOIN[drawnIn]),
+            key,
+            links,
+          )}
         </p>
-      )
+      );
     case "fold":
       return (
-        <Fold key={key} summary={renderMarkdownInline(block.summary, `${key}-summary`, links)} voice="heading" className="my-2" marks={{}} opens={false}>
-          {block.blocks.map((inner, index) => blockOf(inner, `${key}-${index}`, links, drawnIn))}
+        <Fold
+          key={key}
+          summary={renderMarkdownInline(block.summary, `${key}-summary`, links)}
+          voice="heading"
+          className="my-2"
+          marks={{}}
+          opens={false}
+        >
+          {block.blocks.map((inner, index) =>
+            blockOf(inner, `${key}-${index}`, links, drawnIn),
+          )}
         </Fold>
-      )
+      );
   }
-}
+};
 
-export const MARKDOWN_LOOK = "min-w-0 max-w-full text-prose leading-[1.55] text-ink [overflow-wrap:anywhere]"
+export const MARKDOWN_LOOK =
+  "min-w-0 max-w-full text-prose leading-[1.55] text-ink [overflow-wrap:anywhere]";
 
-const TRIMMED = "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+const TRIMMED = "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0";
 
 const LOOK: Readonly<Record<DrawnIn, string>> = {
   row: MARKDOWN_LOOK,
-  said: cx("min-w-0 max-w-full [overflow-wrap:anywhere] [&_p]:whitespace-pre-wrap [&_[data-inline-code]]:bg-paper-deep", TRIMMED),
+  said: cx(
+    "min-w-0 max-w-full [overflow-wrap:anywhere] [&_p]:whitespace-pre-wrap [&_[data-inline-code]]:bg-paper-deep",
+    TRIMMED,
+  ),
   page: cx(MARKDOWN_LOOK, "self-stretch", TRIMMED),
-  card: cx("min-w-0 self-stretch max-w-full text-ui leading-[1.5] text-muted [overflow-wrap:anywhere] [&_a]:font-normal", TRIMMED),
+  card: cx(
+    "min-w-0 self-stretch max-w-full text-ui leading-[1.5] text-muted [overflow-wrap:anywhere] [&_a]:font-normal",
+    TRIMMED,
+  ),
+};
+
+export function MarkdownBlockShown({
+  block,
+  index,
+  drawnIn,
+}: {
+  readonly block: MarkdownBlock;
+  readonly index: number;
+  readonly drawnIn: DrawnIn;
+}) {
+  return blockOf(block, `b${index}`, useLinks(), drawnIn);
 }
 
-export function MarkdownBlockShown({ block, index, drawnIn }: { readonly block: MarkdownBlock; readonly index: number; readonly drawnIn: DrawnIn }) {
-  return blockOf(block, `b${index}`, useLinks(), drawnIn)
-}
-
-export const Markdown = memo(function Markdown({ text, drawnIn }: { readonly text: string; readonly drawnIn: DrawnIn }) {
-  const links = useLinks()
-  const blocks = useMemo(() => parseMarkdownBlocks(text), [text])
-  return <div className={LOOK[drawnIn]}>{blocks.map((block, index) => blockOf(block, `b${index}`, links, drawnIn))}</div>
-})
+export const Markdown = memo(function Markdown({
+  text,
+  drawnIn,
+}: {
+  readonly text: string;
+  readonly drawnIn: DrawnIn;
+}) {
+  const links = useLinks();
+  const blocks = useMemo(() => parseMarkdownBlocks(text), [text]);
+  return (
+    <div className={LOOK[drawnIn]}>
+      {blocks.map((block, index) =>
+        blockOf(block, `b${index}`, links, drawnIn),
+      )}
+    </div>
+  );
+});

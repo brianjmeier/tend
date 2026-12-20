@@ -1,29 +1,46 @@
-import { createContext, useContext } from "react"
+import { createContext, useContext } from "react";
 
-import type { Notice } from "../kit/refusal"
-import type { Position } from "./markdown-links"
-import type { TendyRefs } from "./tendy-refs"
+import type { Notice } from "../kit/refusal";
+import type { Position } from "./markdown-links";
+import type { TendyRefs } from "./tendy-refs";
 
-export type FileHost = { readonly kind: "here" } | { readonly kind: "ssh"; readonly name: string }
+export type FileHost =
+  { readonly kind: "here" } | { readonly kind: "ssh"; readonly name: string };
 
-export type MachineFile = { readonly machine: string; readonly host: FileHost; readonly path: string; readonly position: Position }
+export type MachineFile = {
+  readonly machine: string;
+  readonly host: FileHost;
+  readonly path: string;
+  readonly position: Position;
+};
 
-export type FileOpened = { readonly kind: "opened" } | { readonly kind: "desktop" } | { readonly kind: "refused"; readonly why: string }
+export type FileOpened =
+  | { readonly kind: "opened" }
+  | { readonly kind: "desktop" }
+  | { readonly kind: "refused"; readonly why: string };
 
 export type Outside = {
-  readonly open: (href: string) => void
-  readonly copy: (text: string) => Promise<void>
-  readonly file: (target: MachineFile) => Promise<FileOpened>
-}
+  readonly open: (href: string) => void;
+  readonly copy: (text: string) => Promise<void>;
+  readonly file: (target: MachineFile) => Promise<FileOpened>;
+};
 
-export type FileMachine = { readonly name: string; readonly host: () => Promise<FileHost | null> }
+export type FileMachine = {
+  readonly name: string;
+  readonly host: () => Promise<FileHost | null>;
+};
 
-export type Words = Outside & { readonly notice: (notice: Notice) => void; readonly tendies: TendyRefs; readonly machine: FileMachine | null }
+export type Words = Outside & {
+  readonly notice: (notice: Notice) => void;
+  readonly tendies: TendyRefs;
+  readonly machine: FileMachine | null;
+};
 
-export const WordsContext = createContext<Words | null>(null)
+export const WordsContext = createContext<Words | null>(null);
 
 export const useWords = (): Words => {
-  const words = useContext(WordsContext)
-  if (words === null) throw new Error("Links and the clipboard are handed in at the app's root.")
-  return words
-}
+  const words = useContext(WordsContext);
+  if (words === null)
+    throw new Error("Links and the clipboard are handed in at the app's root.");
+  return words;
+};

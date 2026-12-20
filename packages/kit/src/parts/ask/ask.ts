@@ -1,11 +1,11 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { lines, part, words } from "../../part"
-import { SIGNED } from "./ask.signature"
+import { lines, part, words } from "../../part";
+import { SIGNED } from "./ask.signature";
 
-export const ASK_MINUTES = { least: 10, most: 7 * 24 * 60 } as const
+export const ASK_MINUTES = { least: 10, most: 7 * 24 * 60 } as const;
 
-const option = z.tuple([words, z.string(), z.enum(["lean", ""])])
+const option = z.tuple([words, z.string(), z.enum(["lean", ""])]);
 
 export const Ask = part({
   name: "Ask",
@@ -21,8 +21,14 @@ export const Ask = part({
       about: z.array(z.any()),
     })
     .superRefine((props, context) => {
-      const leans = props.options.filter(([, , lean]) => lean === "lean").length
-      if (leans > 1) context.addIssue({ code: "custom", message: `${leans} options lean; at most one may` })
+      const leans = props.options.filter(
+        ([, , lean]) => lean === "lean",
+      ).length;
+      if (leans > 1)
+        context.addIssue({
+          code: "custom",
+          message: `${leans} options lean; at most one may`,
+        });
     }),
   controls: {},
   signed: SIGNED,
@@ -36,4 +42,4 @@ export const Ask = part({
     ),
     narrow: false,
   },
-})
+});

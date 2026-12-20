@@ -197,14 +197,22 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["BOARD_CALL_REGIONS", 55],
   ["CALL_REGIONS", 55],
   ["macHelperOf", 62],
-]
+];
 
-export const GONE: readonly (readonly [name: string, since: number, goneAt: number])[] = [
+export const GONE: readonly (readonly [
+  name: string,
+  since: number,
+  goneAt: number,
+])[] = [
   ["fill", 1, 23],
   ["voiceOf", 1, 23],
-]
+];
 
-export const SHAPES: readonly (readonly [type: string, at: number, shape: string])[] = [
+export const SHAPES: readonly (readonly [
+  type: string,
+  at: number,
+  shape: string,
+])[] = [
   ["Admission", 23, "c6b569520e8752d0"],
   ["Admit", 23, "d5b51c518e8eeeff"],
   ["Admitted", 23, "d33ef71809a223c1"],
@@ -425,4 +433,4 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["Sweeps", 53, "9edb1ef49430a1e1"],
   ["Swept", 53, "b9c95fc2181ec480"],
   ["VerifyResult", 53, "3ff8f55303b16a59"],
-]
+];

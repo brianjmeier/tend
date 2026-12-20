@@ -1,255 +1,592 @@
-import { afterAll, describe, expect, test } from "bun:test"
-import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { afterAll, describe, expect, test } from "bun:test";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
-import { parseBranch, parseCommitId, parseRefName, TIP, type Branch, type Command, type CommitId, type Files, type Processes, type RefName } from "../../world/src/index"
-import { realWorld } from "../../world/src/real"
-import { repoContract, type Bench } from "./contract"
-import { GITHUB } from "../../world/src/github"
-import { checkoutWords, parseRemote, type Remote, type Repo, type RepoDir, type Underway } from "./index"
-import { gitRepo } from "./real"
+import {
+  parseBranch,
+  parseCommitId,
+  parseRefName,
+  TIP,
+  type Branch,
+  type Command,
+  type CommitId,
+  type Files,
+  type Processes,
+  type RefName,
+} from "../../world/src/index";
+import { realWorld } from "../../world/src/real";
+import { repoContract, type Bench } from "./contract";
+import { GITHUB } from "../../world/src/github";
+import {
+  checkoutWords,
+  parseRemote,
+  type Remote,
+  type Repo,
+  type RepoDir,
+  type Underway,
+} from "./index";
+import { gitRepo } from "./real";
 
-const world = realWorld()
-const decoder = new TextDecoder()
-const encoder = new TextEncoder()
-const ROOT = await realpath(await mkdtemp(join(tmpdir(), "tend-repo-")))
-let made = 0
+const world = realWorld();
+const decoder = new TextDecoder();
+const encoder = new TextEncoder();
+const ROOT = await realpath(await mkdtemp(join(tmpdir(), "tend-repo-")));
+let made = 0;
 
 afterAll(async () => {
-  await rm(ROOT, { recursive: true, force: true })
-})
+  await rm(ROOT, { recursive: true, force: true });
+});
 
 const BENCH_ENV: readonly (readonly [string, string])[] = [
-  ["PATH", process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"],
+  [
+    "PATH",
+    process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+  ],
   ["GIT_CONFIG_NOSYSTEM", "1"],
   ["GIT_CONFIG_GLOBAL", "/dev/null"],
   ["GIT_AUTHOR_NAME", "Bench"],
   ["GIT_AUTHOR_EMAIL", "bench@example.invalid"],
   ["GIT_COMMITTER_NAME", "Bench"],
   ["GIT_COMMITTER_EMAIL", "bench@example.invalid"],
-]
+];
 
-const QUIET = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+const QUIET = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
 
 const GIT = await (async (): Promise<string> => {
-  const found = await world.processes.run({ program: "git", args: ["--exec-path"], cwd: "/", env: BENCH_ENV, stdin: new Uint8Array() }, null)
-  return join(decoder.decode(found.stdout).trim(), "git")
-})()
+  const found = await world.processes.run(
+    {
+      program: "git",
+      args: ["--exec-path"],
+      cwd: "/",
+      env: BENCH_ENV,
+      stdin: new Uint8Array(),
+    },
+    null,
+  );
+  return join(decoder.decode(found.stdout).trim(), "git");
+})();
 
-const REACH = [["PATH", `${dirname(GIT)}:${process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"}`]] as const
+const REACH = [
+  [
+    "PATH",
+    `${dirname(GIT)}:${process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"}`,
+  ],
+] as const;
 
-const sh = async (args: readonly string[], cwd: string, stdin: string): Promise<string> => {
-  const cmd: Command = { program: GIT, args: [...QUIET, ...args], cwd, env: BENCH_ENV, stdin: encoder.encode(stdin) }
-  const output = await world.processes.run(cmd, null)
-  if (output.exit.kind !== "code" || output.exit.code !== 0) throw new Error(`git ${args.join(" ")} failed: ${decoder.decode(output.stderr)}`)
-  return decoder.decode(output.stdout).trim()
-}
+const sh = async (
+  args: readonly string[],
+  cwd: string,
+  stdin: string,
+): Promise<string> => {
+  const cmd: Command = {
+    program: GIT,
+    args: [...QUIET, ...args],
+    cwd,
+    env: BENCH_ENV,
+    stdin: encoder.encode(stdin),
+  };
+  const output = await world.processes.run(cmd, null);
+  if (output.exit.kind !== "code" || output.exit.code !== 0)
+    throw new Error(
+      `git ${args.join(" ")} failed: ${decoder.decode(output.stderr)}`,
+    );
+  return decoder.decode(output.stdout).trim();
+};
 
-const benchGit = (args: readonly string[], cwd: string): Promise<string> => sh(args, cwd, "")
+const benchGit = (args: readonly string[], cwd: string): Promise<string> =>
+  sh(args, cwd, "");
 
 const committed = (said: string): CommitId => {
-  const id = /^\[[^\]]* ([0-9a-f]{40,64})\]/.exec(said)?.[1]
-  if (id === undefined) throw new Error(`git commit said no commit: ${said}`)
-  return id as CommitId
-}
+  const id = /^\[[^\]]* ([0-9a-f]{40,64})\]/.exec(said)?.[1];
+  if (id === undefined) throw new Error(`git commit said no commit: ${said}`);
+  return id as CommitId;
+};
 
-const stopped = async (args: readonly string[], cwd: string, env: readonly (readonly [string, string])[]): Promise<void> => {
-  await world.processes.run({ program: GIT, args: [...QUIET, ...args], cwd, env: [...BENCH_ENV, ...env], stdin: new Uint8Array() }, null)
-}
+const stopped = async (
+  args: readonly string[],
+  cwd: string,
+  env: readonly (readonly [string, string])[],
+): Promise<void> => {
+  await world.processes.run(
+    {
+      program: GIT,
+      args: [...QUIET, ...args],
+      cwd,
+      env: [...BENCH_ENV, ...env],
+      stdin: new Uint8Array(),
+    },
+    null,
+  );
+};
 
 const picked = async (at: string): Promise<string> => {
-  const blob = await sh(["hash-object", "-w", "--stdin"], at, "picked\n")
-  const tree = await sh(["mktree"], at, `100644 blob ${blob}\tPICKED\n`)
-  return benchGit(["commit-tree", tree, "-p", "HEAD", "-m", "picked"], at)
-}
+  const blob = await sh(["hash-object", "-w", "--stdin"], at, "picked\n");
+  const tree = await sh(["mktree"], at, `100644 blob ${blob}\tPICKED\n`);
+  return benchGit(["commit-tree", tree, "-p", "HEAD", "-m", "picked"], at);
+};
 
 const UNDERWAY: Readonly<Record<Underway, (at: string) => Promise<void>>> = {
-  rebase: (at) => stopped(["rebase", "--quiet", "--interactive", "--root"], at, [["GIT_SEQUENCE_EDITOR", "sed -i.was 1s/^pick/edit/"]]),
-  merge: async (at) => stopped(["merge", "--quiet", "--no-ff", "--edit", await picked(at)], at, [["GIT_EDITOR", "false"]]),
-  "cherry-pick": async (at) => stopped(["cherry-pick", "--edit", await picked(at)], at, [["GIT_EDITOR", "false"]]),
-}
+  rebase: (at) =>
+    stopped(["rebase", "--quiet", "--interactive", "--root"], at, [
+      ["GIT_SEQUENCE_EDITOR", "sed -i.was 1s/^pick/edit/"],
+    ]),
+  merge: async (at) =>
+    stopped(["merge", "--quiet", "--no-ff", "--edit", await picked(at)], at, [
+      ["GIT_EDITOR", "false"],
+    ]),
+  "cherry-pick": async (at) =>
+    stopped(["cherry-pick", "--edit", await picked(at)], at, [
+      ["GIT_EDITOR", "false"],
+    ]),
+};
 
-const branch = (text: string): Branch => parseBranch(text) as Branch
-const ref = (text: string): RefName => parseRefName(text) as RefName
+const branch = (text: string): Branch => parseBranch(text) as Branch;
+const ref = (text: string): RefName => parseRefName(text) as RefName;
 
 type Served = {
-  readonly folder: string
-  readonly remote: Remote
-  readonly bare: string
-  readonly under: string
-  readonly bench: Bench
-}
+  readonly folder: string;
+  readonly remote: Remote;
+  readonly bare: string;
+  readonly under: string;
+  readonly bench: Bench;
+};
 
-const TEMPLATE_BARE = join(ROOT, "template.git")
-await benchGit(["init", "--quiet", "--bare", "--initial-branch=main", "--", TEMPLATE_BARE], ROOT)
-const templateBlob = await sh(["--git-dir", TEMPLATE_BARE, "hash-object", "-w", "--stdin"], ROOT, "hours\n")
-const templateTree = await sh(["--git-dir", TEMPLATE_BARE, "mktree"], ROOT, `100644 blob ${templateBlob}\tREADME\n`)
-const templateFirst = await benchGit(["--git-dir", TEMPLATE_BARE, "commit-tree", templateTree, "-m", "first"], ROOT)
-await benchGit(["--git-dir", TEMPLATE_BARE, "update-ref", "refs/heads/main", templateFirst], ROOT)
+const TEMPLATE_BARE = join(ROOT, "template.git");
+await benchGit(
+  ["init", "--quiet", "--bare", "--initial-branch=main", "--", TEMPLATE_BARE],
+  ROOT,
+);
+const templateBlob = await sh(
+  ["--git-dir", TEMPLATE_BARE, "hash-object", "-w", "--stdin"],
+  ROOT,
+  "hours\n",
+);
+const templateTree = await sh(
+  ["--git-dir", TEMPLATE_BARE, "mktree"],
+  ROOT,
+  `100644 blob ${templateBlob}\tREADME\n`,
+);
+const templateFirst = await benchGit(
+  ["--git-dir", TEMPLATE_BARE, "commit-tree", templateTree, "-m", "first"],
+  ROOT,
+);
+await benchGit(
+  ["--git-dir", TEMPLATE_BARE, "update-ref", "refs/heads/main", templateFirst],
+  ROOT,
+);
 
 const serve = async (): Promise<Served> => {
-  made += 1
-  const folder = join(ROOT, `${made}`)
-  const bare = join(folder, "remote.git")
-  const away = join(folder, "remote.away")
-  await mkdir(folder, { recursive: true })
-  await cp(TEMPLATE_BARE, bare, { recursive: true })
-  let counter = 0
+  made += 1;
+  const folder = join(ROOT, `${made}`);
+  const bare = join(folder, "remote.git");
+  const away = join(folder, "remote.away");
+  await mkdir(folder, { recursive: true });
+  await cp(TEMPLATE_BARE, bare, { recursive: true });
+  let counter = 0;
   const next = (): number => {
-    counter += 1
-    return counter
-  }
+    counter += 1;
+    return counter;
+  };
   const bench: Bench = {
     remote: parseRemote(`file://${bare}`) as Remote,
     base: join(folder, "work"),
-    touch: async (at) => { await writeFile(join(at, "README"), `touched ${next()}\n`) },
-    create: async (at) => { await writeFile(join(at, `new-${next()}`), "new\n") },
+    touch: async (at) => {
+      await writeFile(join(at, "README"), `touched ${next()}\n`);
+    },
+    create: async (at) => {
+      await writeFile(join(at, `new-${next()}`), "new\n");
+    },
     commit: async (at) => {
-      await benchGit(["add", "-A"], at)
-      return committed(await benchGit(["-c", "core.abbrev=no", "commit", "--allow-empty", "-m", `commit ${next()}`], at))
+      await benchGit(["add", "-A"], at);
+      return committed(
+        await benchGit(
+          [
+            "-c",
+            "core.abbrev=no",
+            "commit",
+            "--allow-empty",
+            "-m",
+            `commit ${next()}`,
+          ],
+          at,
+        ),
+      );
     },
     advance: async (on) => {
-      const parent = (await sh(["--git-dir", bare, "rev-parse", "--verify", "--quiet", `refs/heads/${on}`], folder, "").catch(() => ""))
-        || (await benchGit(["--git-dir", bare, "rev-parse", "refs/heads/main"], folder))
-      const moved = await benchGit(["--git-dir", bare, "commit-tree", `${parent}^{tree}`, "-p", parent, "-m", `advance ${next()}`], folder)
-      await benchGit(["--git-dir", bare, "update-ref", `refs/heads/${on}`, moved], folder)
-      return moved as CommitId
+      const parent =
+        (await sh(
+          [
+            "--git-dir",
+            bare,
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            `refs/heads/${on}`,
+          ],
+          folder,
+          "",
+        ).catch(() => "")) ||
+        (await benchGit(
+          ["--git-dir", bare, "rev-parse", "refs/heads/main"],
+          folder,
+        ));
+      const moved = await benchGit(
+        [
+          "--git-dir",
+          bare,
+          "commit-tree",
+          `${parent}^{tree}`,
+          "-p",
+          parent,
+          "-m",
+          `advance ${next()}`,
+        ],
+        folder,
+      );
+      await benchGit(
+        ["--git-dir", bare, "update-ref", `refs/heads/${on}`, moved],
+        folder,
+      );
+      return moved as CommitId;
     },
     offer: async (to, on) => {
-      const parent = await benchGit(["--git-dir", bare, "rev-parse", `refs/heads/${on}`], folder)
-      const offered = await benchGit(["--git-dir", bare, "commit-tree", `${parent}^{tree}`, "-p", parent, "-m", `offer ${next()}`], folder)
-      await benchGit(["--git-dir", bare, "update-ref", to, offered], folder)
-      return offered as CommitId
+      const parent = await benchGit(
+        ["--git-dir", bare, "rev-parse", `refs/heads/${on}`],
+        folder,
+      );
+      const offered = await benchGit(
+        [
+          "--git-dir",
+          bare,
+          "commit-tree",
+          `${parent}^{tree}`,
+          "-p",
+          parent,
+          "-m",
+          `offer ${next()}`,
+        ],
+        folder,
+      );
+      await benchGit(["--git-dir", bare, "update-ref", to, offered], folder);
+      return offered as CommitId;
     },
-    cut: async () => { await rename(bare, away) },
-    mend: async () => { await rename(away, bare) },
-    head: async (at) => ({ commit: (await benchGit(["rev-parse", "HEAD"], at)) as CommitId, changed: (await benchGit(["status", "--porcelain"], at)) !== "" }),
-    byHand: async (at, on) => { await benchGit(["switch", "--quiet", on], at) },
-    detach: async (at) => { await benchGit(["checkout", "--quiet", "--detach"], at) },
+    cut: async () => {
+      await rename(bare, away);
+    },
+    mend: async () => {
+      await rename(away, bare);
+    },
+    head: async (at) => ({
+      commit: (await benchGit(["rev-parse", "HEAD"], at)) as CommitId,
+      changed: (await benchGit(["status", "--porcelain"], at)) !== "",
+    }),
+    byHand: async (at, on) => {
+      await benchGit(["switch", "--quiet", on], at);
+    },
+    detach: async (at) => {
+      await benchGit(["checkout", "--quiet", "--detach"], at);
+    },
     begin: (at, underway) => UNDERWAY[underway](at),
     land: async (on) => {
-      const main = await benchGit(["--git-dir", bare, "rev-parse", "refs/heads/main"], folder)
-      const squashed = await benchGit(["--git-dir", bare, "commit-tree", `refs/heads/${on}^{tree}`, "-p", main, "-m", `squashed ${on}`], folder)
-      await benchGit(["--git-dir", bare, "update-ref", "refs/heads/main", squashed], folder)
-      await benchGit(["--git-dir", bare, "update-ref", "-d", `refs/heads/${on}`], folder)
+      const main = await benchGit(
+        ["--git-dir", bare, "rev-parse", "refs/heads/main"],
+        folder,
+      );
+      const squashed = await benchGit(
+        [
+          "--git-dir",
+          bare,
+          "commit-tree",
+          `refs/heads/${on}^{tree}`,
+          "-p",
+          main,
+          "-m",
+          `squashed ${on}`,
+        ],
+        folder,
+      );
+      await benchGit(
+        ["--git-dir", bare, "update-ref", "refs/heads/main", squashed],
+        folder,
+      );
+      await benchGit(
+        ["--git-dir", bare, "update-ref", "-d", `refs/heads/${on}`],
+        folder,
+      );
     },
     tip: async (on) => {
-      const read = await sh(["--git-dir", bare, "rev-parse", "--verify", "--quiet", `refs/heads/${on}`], folder, "").catch(() => "")
-      const id = parseCommitId(read)
-      return typeof id === "string" ? id : null
+      const read = await sh(
+        [
+          "--git-dir",
+          bare,
+          "rev-parse",
+          "--verify",
+          "--quiet",
+          `refs/heads/${on}`,
+        ],
+        folder,
+        "",
+      ).catch(() => "");
+      const id = parseCommitId(read);
+      return typeof id === "string" ? id : null;
     },
-  }
-  return { folder, remote: bench.remote, bare, under: join(folder, "tend"), bench }
-}
+  };
+  return {
+    folder,
+    remote: bench.remote,
+    bare,
+    under: join(folder, "tend"),
+    bench,
+  };
+};
 
-const answered = <A extends { readonly kind: string }, K extends A["kind"]>(answer: A, kind: K): Extract<A, { readonly kind: K }> => {
-  if (answer.kind !== kind) throw new Error(`answered ${JSON.stringify(answer)}, not ${kind}`)
-  return answer as Extract<A, { readonly kind: K }>
-}
+const answered = <A extends { readonly kind: string }, K extends A["kind"]>(
+  answer: A,
+  kind: K,
+): Extract<A, { readonly kind: K }> => {
+  if (answer.kind !== kind)
+    throw new Error(`answered ${JSON.stringify(answer)}, not ${kind}`);
+  return answer as Extract<A, { readonly kind: K }>;
+};
 
 const ready = async (): Promise<Served & { readonly repo: Repo }> => {
-  const served = await serve()
-  return { ...served, repo: gitRepo(world, served.under, () => REACH, GITHUB, "the bench machine") }
-}
+  const served = await serve();
+  return {
+    ...served,
+    repo: gitRepo(
+      world,
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    ),
+  };
+};
 
-const ensured = async (repo: Repo, remote: Remote): Promise<RepoDir> => answered(await repo.ensure(remote, null), "ensured").dir
+const ensured = async (repo: Repo, remote: Remote): Promise<RepoDir> =>
+  answered(await repo.ensure(remote, null), "ensured").dir;
 
-const exists = async (path: string): Promise<boolean> => (await world.files.kind(path)).kind !== "missing"
+const exists = async (path: string): Promise<boolean> =>
+  (await world.files.kind(path)).kind !== "missing";
 
 repoContract("real git", async () => {
-  const served = await ready()
-  return { repo: served.repo, bench: served.bench }
-})
+  const served = await ready();
+  return { repo: served.repo, bench: served.bench };
+});
 
 describe("the git repo", () => {
   test("keeps one full clone per remote, never shallow, and fetches what the remote gained on a later ensure", async () => {
-    const { repo, remote, bench, under } = await ready()
-    const dir = await ensured(repo, remote)
-    const moved = await bench.advance(branch("later"))
-    expect(await ensured(repo, remote)).toEqual(dir)
+    const { repo, remote, bench, under } = await ready();
+    const dir = await ensured(repo, remote);
+    const moved = await bench.advance(branch("later"));
+    expect(await ensured(repo, remote)).toEqual(dir);
 
-    expect(await benchGit(["--git-dir", dir.path, "rev-parse", "--is-shallow-repository"], under)).toBe("false")
-    expect(await benchGit(["--git-dir", dir.path, "rev-parse", "refs/remotes/origin/later"], under)).toBe(moved)
-    expect(answered(await repo.clones(), "clones").clones).toEqual([{ remote, dir }])
-    expect((await readdir(under)).filter((name) => name.endsWith(".git"))).toHaveLength(1)
-  })
+    expect(
+      await benchGit(
+        ["--git-dir", dir.path, "rev-parse", "--is-shallow-repository"],
+        under,
+      ),
+    ).toBe("false");
+    expect(
+      await benchGit(
+        ["--git-dir", dir.path, "rev-parse", "refs/remotes/origin/later"],
+        under,
+      ),
+    ).toBe(moved);
+    expect(answered(await repo.clones(), "clones").clones).toEqual([
+      { remote, dir },
+    ]);
+    expect(
+      (await readdir(under)).filter((name) => name.endsWith(".git")),
+    ).toHaveLength(1);
+  });
 
   test("moves a reading checkout to another remote's clone in the same folder, which stays the folder it was", async () => {
-    const first = await ready()
-    const second = await serve()
-    const at = join(first.bench.base, "reads")
-    await world.files.createDirAll(at)
-    await writeFile(join(at, "notes"), "kept while it was a plain folder\n")
-    const folder = (await stat(at)).ino
-    const from = await ensured(first.repo, first.remote)
-    expect(await first.repo.read(from, at, TIP, null)).toEqual({ kind: "placed", commit: (await first.bench.tip(branch("main")))! })
-    const to = await ensured(first.repo, second.remote)
-    expect(await first.repo.read(to, at, TIP, null)).toEqual({ kind: "placed", commit: (await second.bench.tip(branch("main")))! })
+    const first = await ready();
+    const second = await serve();
+    const at = join(first.bench.base, "reads");
+    await world.files.createDirAll(at);
+    await writeFile(join(at, "notes"), "kept while it was a plain folder\n");
+    const folder = (await stat(at)).ino;
+    const from = await ensured(first.repo, first.remote);
+    expect(await first.repo.read(from, at, TIP, null)).toEqual({
+      kind: "placed",
+      commit: (await first.bench.tip(branch("main")))!,
+    });
+    const to = await ensured(first.repo, second.remote);
+    expect(await first.repo.read(to, at, TIP, null)).toEqual({
+      kind: "placed",
+      commit: (await second.bench.tip(branch("main")))!,
+    });
 
-    expect((await stat(at)).ino).toBe(folder)
-    expect(answered(await first.repo.readings(from), "readings").readings).toEqual([])
-    expect(answered(await first.repo.readings(to), "readings").readings).toEqual([at])
-    expect(await benchGit(["rev-parse", "HEAD"], at)).toBe(await benchGit(["--git-dir", second.bare, "rev-parse", "refs/heads/main"], second.folder))
-    expect(await exists(join(at, "notes"))).toBe(false)
-    expect(answered(await first.repo.unread(at, null), "unread")).toEqual({ kind: "unread" })
-    expect(await readdir(at)).toEqual([])
-    expect((await stat(at)).ino).toBe(folder)
-  })
+    expect((await stat(at)).ino).toBe(folder);
+    expect(
+      answered(await first.repo.readings(from), "readings").readings,
+    ).toEqual([]);
+    expect(
+      answered(await first.repo.readings(to), "readings").readings,
+    ).toEqual([at]);
+    expect(await benchGit(["rev-parse", "HEAD"], at)).toBe(
+      await benchGit(
+        ["--git-dir", second.bare, "rev-parse", "refs/heads/main"],
+        second.folder,
+      ),
+    );
+    expect(await exists(join(at, "notes"))).toBe(false);
+    expect(answered(await first.repo.unread(at, null), "unread")).toEqual({
+      kind: "unread",
+    });
+    expect(await readdir(at)).toEqual([]);
+    expect((await stat(at)).ino).toBe(folder);
+  });
 
   test("answers a worktree's branch from its own record whatever it has checked out since, adds a worktree again where its folder was deleted by hand, leaves one holding a new file no commit holds and keeps a removed one's branch, and reads a checkout with the remote moved away", async () => {
-    const { repo, remote, bench } = await ready()
-    const dir = await ensured(repo, remote)
-    const [kept, again, keep, offline] = [join(bench.base, "kept"), join(bench.base, "again"), join(bench.base, "keep"), join(bench.base, "offline")]
-    answered(await repo.addWorktree(dir, branch("kept"), kept, "kept-or-default"), "added")
-    await benchGit(["switch", "--quiet", "-c", "by-hand"], kept)
-    answered(await repo.addWorktree(dir, branch("again"), again, "kept-or-default"), "added")
-    const lastAgain = await bench.commit(again)
-    await rm(again, { recursive: true, force: true })
-    answered(await repo.addWorktree(dir, branch("again"), again, "kept-or-default"), "added")
+    const { repo, remote, bench } = await ready();
+    const dir = await ensured(repo, remote);
+    const [kept, again, keep, offline] = [
+      join(bench.base, "kept"),
+      join(bench.base, "again"),
+      join(bench.base, "keep"),
+      join(bench.base, "offline"),
+    ];
+    answered(
+      await repo.addWorktree(dir, branch("kept"), kept, "kept-or-default"),
+      "added",
+    );
+    await benchGit(["switch", "--quiet", "-c", "by-hand"], kept);
+    answered(
+      await repo.addWorktree(dir, branch("again"), again, "kept-or-default"),
+      "added",
+    );
+    const lastAgain = await bench.commit(again);
+    await rm(again, { recursive: true, force: true });
+    answered(
+      await repo.addWorktree(dir, branch("again"), again, "kept-or-default"),
+      "added",
+    );
 
-    expect(await benchGit(["rev-parse", "HEAD"], again)).toBe(lastAgain)
-    expect([...answered(await repo.worktrees(dir), "worktrees").worktrees].sort((one, other) => one.at.localeCompare(other.at))).toEqual([{ at: again, branch: branch("again") }, { at: kept, branch: branch("kept") }])
-    expect(answered(await repo.checkout(kept), "checkout").checkout.branch).toBe(branch("kept"))
+    expect(await benchGit(["rev-parse", "HEAD"], again)).toBe(lastAgain);
+    expect(
+      [...answered(await repo.worktrees(dir), "worktrees").worktrees].sort(
+        (one, other) => one.at.localeCompare(other.at),
+      ),
+    ).toEqual([
+      { at: again, branch: branch("again") },
+      { at: kept, branch: branch("kept") },
+    ]);
+    expect(
+      answered(await repo.checkout(kept), "checkout").checkout.branch,
+    ).toBe(branch("kept"));
 
-    answered(await repo.addWorktree(dir, branch("keep"), keep, "kept-or-default"), "added")
-    const lastKeep = await bench.commit(keep)
-    await bench.create(keep)
-    const [created = "", ...more] = (await readdir(keep)).filter((name) => name.startsWith("new-"))
-    expect([created.startsWith("new-"), more]).toEqual([true, []])
-    expect(await repo.removeWorktree(keep)).toEqual({ kind: "dirty", path: keep })
-    expect(await readdir(keep)).toContain(created)
-    await rm(join(keep, created))
-    expect(await repo.removeWorktree(keep)).toEqual({ kind: "removed" })
-    expect(await exists(keep)).toBe(false)
-    expect(await benchGit(["--git-dir", dir.path, "rev-parse", "refs/heads/keep"], bench.base.replace(/\/work$/, ""))).toBe(lastKeep)
+    answered(
+      await repo.addWorktree(dir, branch("keep"), keep, "kept-or-default"),
+      "added",
+    );
+    const lastKeep = await bench.commit(keep);
+    await bench.create(keep);
+    const [created = "", ...more] = (await readdir(keep)).filter((name) =>
+      name.startsWith("new-"),
+    );
+    expect([created.startsWith("new-"), more]).toEqual([true, []]);
+    expect(await repo.removeWorktree(keep)).toEqual({
+      kind: "dirty",
+      path: keep,
+    });
+    expect(await readdir(keep)).toContain(created);
+    await rm(join(keep, created));
+    expect(await repo.removeWorktree(keep)).toEqual({ kind: "removed" });
+    expect(await exists(keep)).toBe(false);
+    expect(
+      await benchGit(
+        ["--git-dir", dir.path, "rev-parse", "refs/heads/keep"],
+        bench.base.replace(/\/work$/, ""),
+      ),
+    ).toBe(lastKeep);
 
-    answered(await repo.addWorktree(dir, branch("offline"), offline, "kept-or-default"), "added")
-    await bench.commit(offline)
-    await bench.cut()
-    expect(await repo.checkout(offline)).toEqual({ kind: "checkout", checkout: { remote, branch: branch("offline"), changed: false, unpushed: 1, ahead: 1 } })
-  })
+    answered(
+      await repo.addWorktree(
+        dir,
+        branch("offline"),
+        offline,
+        "kept-or-default",
+      ),
+      "added",
+    );
+    await bench.commit(offline);
+    await bench.cut();
+    expect(await repo.checkout(offline)).toEqual({
+      kind: "checkout",
+      checkout: {
+        remote,
+        branch: branch("offline"),
+        changed: false,
+        unpushed: 1,
+        ahead: 1,
+      },
+    });
+  });
 
   test("runs nothing a repository's or a worktree's own config names", async () => {
-    const { repo, remote, bench, folder } = await ready()
-    const dir = await ensured(repo, remote)
-    const at = join(bench.base, "planted")
-    answered(await repo.addWorktree(dir, branch("planted"), at, "kept-or-default"), "added")
-    await bench.commit(at)
-    await bench.commit(at)
-    await writeFile(join(at, ".gitattributes"), "* filter=evil diff=evil\n")
-    await bench.commit(at)
-    const gitdir = join(dir.path, "worktrees", "planted")
-    const hooks = join(folder, "hooks")
+    const { repo, remote, bench, folder } = await ready();
+    const dir = await ensured(repo, remote);
+    const at = join(bench.base, "planted");
+    answered(
+      await repo.addWorktree(dir, branch("planted"), at, "kept-or-default"),
+      "added",
+    );
+    await bench.commit(at);
+    await bench.commit(at);
+    await writeFile(join(at, ".gitattributes"), "* filter=evil diff=evil\n");
+    await bench.commit(at);
+    const gitdir = join(dir.path, "worktrees", "planted");
+    const hooks = join(folder, "hooks");
     const script = async (path: string, name: string): Promise<void> => {
-      await world.files.writeProgram(path, encoder.encode(`#!/bin/sh\ntouch ${join(folder, `marker-${name}`)}\ncat >/dev/null 2>&1\nexit 0\n`))
+      await world.files.writeProgram(
+        path,
+        encoder.encode(
+          `#!/bin/sh\ntouch ${join(folder, `marker-${name}`)}\ncat >/dev/null 2>&1\nexit 0\n`,
+        ),
+      );
+    };
+    for (const hook of [
+      "reference-transaction",
+      "post-checkout",
+      "pre-push",
+      "post-index-change",
+      "post-rewrite",
+      "pre-commit",
+      "push-to-checkout",
+    ]) {
+      await script(join(hooks, hook), `hook-${hook}`);
+      await script(join(dir.path, "hooks", hook), `default-hook-${hook}`);
     }
-    for (const hook of ["reference-transaction", "post-checkout", "pre-push", "post-index-change", "post-rewrite", "pre-commit", "push-to-checkout"]) {
-      await script(join(hooks, hook), `hook-${hook}`)
-      await script(join(dir.path, "hooks", hook), `default-hook-${hook}`)
-    }
-    const programs = ["fsmonitor", "ssh", "external", "credential", "clean", "smudge", "process", "command", "textconv", "pager", "askpass", "alias"]
-    for (const name of programs) await script(join(folder, name), name)
+    const programs = [
+      "fsmonitor",
+      "ssh",
+      "external",
+      "credential",
+      "clean",
+      "smudge",
+      "process",
+      "command",
+      "textconv",
+      "pager",
+      "askpass",
+      "alias",
+    ];
+    for (const name of programs) await script(join(folder, name), name);
     const planted = (where: string): string =>
       [
         "[core]",
@@ -278,348 +615,776 @@ describe("the git repo", () => {
         `\tinsteadOf = ${remote}`,
         `\tpushInsteadOf = ${remote}`,
         "",
-      ].join("\n")
+      ].join("\n");
     const plant = async (): Promise<void> => {
-      const config = join(dir.path, "config")
-      await writeFile(config, `${await readFile(config, "utf8")}${planted("clone")}`)
-      await writeFile(join(gitdir, "config.worktree"), planted("worktree"))
-    }
-    const markers = async (): Promise<string[]> => (await readdir(folder)).filter((name) => name.startsWith("marker-"))
+      const config = join(dir.path, "config");
+      await writeFile(
+        config,
+        `${await readFile(config, "utf8")}${planted("clone")}`,
+      );
+      await writeFile(join(gitdir, "config.worktree"), planted("worktree"));
+    };
+    const markers = async (): Promise<string[]> =>
+      (await readdir(folder)).filter((name) => name.startsWith("marker-"));
 
-    await writeFile(join(at, "README"), "edited\n")
-    await plant()
-    expect(answered(await repo.checkout(at), "checkout").checkout.changed).toBe(true)
-    await plant()
-    answered(await repo.worktrees(dir), "worktrees")
-    await plant()
-    expect(answered(await repo.unpushed(at, null), "unpushed").commits).toHaveLength(3)
-    await plant()
-    answered(await repo.push(at, { to: ref("refs/tend/archive/planted"), lease: null }, null), "pushed")
-    await plant()
-    answered(await repo.squash(at, branch("main"), "Squashed"), "squashed")
-    await plant()
-    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at })
-    await rm(join(at, "README"))
-    await writeFile(join(at, "README"), "hours\n")
-    await plant()
-    expect(await repo.removeWorktree(at)).toEqual({ kind: "removed" })
+    await writeFile(join(at, "README"), "edited\n");
+    await plant();
+    expect(answered(await repo.checkout(at), "checkout").checkout.changed).toBe(
+      true,
+    );
+    await plant();
+    answered(await repo.worktrees(dir), "worktrees");
+    await plant();
+    expect(
+      answered(await repo.unpushed(at, null), "unpushed").commits,
+    ).toHaveLength(3);
+    await plant();
+    answered(
+      await repo.push(
+        at,
+        { to: ref("refs/tend/archive/planted"), lease: null },
+        null,
+      ),
+      "pushed",
+    );
+    await plant();
+    answered(await repo.squash(at, branch("main"), "Squashed"), "squashed");
+    await plant();
+    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
+    await rm(join(at, "README"));
+    await writeFile(join(at, "README"), "hours\n");
+    await plant();
+    expect(await repo.removeWorktree(at)).toEqual({ kind: "removed" });
 
-    expect(await markers()).toEqual([])
-  })
+    expect(await markers()).toEqual([]);
+  });
 
   test("pushes only the ref asked for, answers rejected with git's reason, and unreachable when the remote is out of reach", async () => {
-    const { repo, remote, bench, bare, folder } = await ready()
-    const dir = await ensured(repo, remote)
-    const at = join(bench.base, "sent")
-    answered(await repo.addWorktree(dir, branch("sent"), at, "kept-or-default"), "added")
-    answered(await repo.addWorktree(dir, branch("unsent"), join(bench.base, "unsent"), "kept-or-default"), "added")
-    await bench.commit(join(bench.base, "unsent"))
-    const head = await bench.commit(at)
-    await bench.advance(branch("main"))
-    const refs = (): Promise<string> => benchGit(["--git-dir", bare, "for-each-ref", "--format=%(refname)"], folder)
+    const { repo, remote, bench, bare, folder } = await ready();
+    const dir = await ensured(repo, remote);
+    const at = join(bench.base, "sent");
+    answered(
+      await repo.addWorktree(dir, branch("sent"), at, "kept-or-default"),
+      "added",
+    );
+    answered(
+      await repo.addWorktree(
+        dir,
+        branch("unsent"),
+        join(bench.base, "unsent"),
+        "kept-or-default",
+      ),
+      "added",
+    );
+    await bench.commit(join(bench.base, "unsent"));
+    const head = await bench.commit(at);
+    await bench.advance(branch("main"));
+    const refs = (): Promise<string> =>
+      benchGit(
+        ["--git-dir", bare, "for-each-ref", "--format=%(refname)"],
+        folder,
+      );
 
-    answered(await repo.push(at, { to: ref("refs/heads/sent"), lease: null }, null), "pushed")
-    expect(await refs()).toBe("refs/heads/main\nrefs/heads/sent")
-    expect(await benchGit(["--git-dir", bare, "rev-parse", "refs/heads/sent"], folder)).toBe(head)
+    answered(
+      await repo.push(at, { to: ref("refs/heads/sent"), lease: null }, null),
+      "pushed",
+    );
+    expect(await refs()).toBe("refs/heads/main\nrefs/heads/sent");
+    expect(
+      await benchGit(
+        ["--git-dir", bare, "rev-parse", "refs/heads/sent"],
+        folder,
+      ),
+    ).toBe(head);
 
-    expect(await bench.advance(branch("main"))).not.toBe(head)
-    const rejected = answered(await repo.push(at, { to: ref("refs/heads/main"), lease: null }, null), "rejected")
-    expect(rejected.to).toBe(ref("refs/heads/main"))
-    expect(rejected.why).not.toBe("")
-    await bench.cut()
-    expect((await repo.push(at, { to: ref("refs/heads/sent"), lease: null }, null)).kind).toBe("unreachable")
-  })
+    expect(await bench.advance(branch("main"))).not.toBe(head);
+    const rejected = answered(
+      await repo.push(at, { to: ref("refs/heads/main"), lease: null }, null),
+      "rejected",
+    );
+    expect(rejected.to).toBe(ref("refs/heads/main"));
+    expect(rejected.why).not.toBe("");
+    await bench.cut();
+    expect(
+      (await repo.push(at, { to: ref("refs/heads/sent"), lease: null }, null))
+        .kind,
+    ).toBe("unreachable");
+  });
 
   test("never hands git a name it could read as an option", async () => {
-    const { repo, remote, bench, folder, under } = await ready()
-    const hostile = "--upload-pack=touch marker"
-    expect(parseBranch(hostile)).toEqual({ kind: "refused", name: "branch name", text: hostile })
-    expect(parseRemote(hostile)).toEqual({ kind: "refused", name: "remote", text: hostile })
-    expect(parseRefName(hostile)).toEqual({ kind: "refused", name: "full ref name", text: hostile })
+    const { repo, remote, bench, folder, under } = await ready();
+    const hostile = "--upload-pack=touch marker";
+    expect(parseBranch(hostile)).toEqual({
+      kind: "refused",
+      name: "branch name",
+      text: hostile,
+    });
+    expect(parseRemote(hostile)).toEqual({
+      kind: "refused",
+      name: "remote",
+      text: hostile,
+    });
+    expect(parseRefName(hostile)).toEqual({
+      kind: "refused",
+      name: "full ref name",
+      text: hostile,
+    });
 
-    const dir = await ensured(repo, remote)
-    expect((await repo.addWorktree(dir, hostile as Branch, join(bench.base, "hostile"), "kept-or-default")).kind).toBe("refused")
-    expect((await repo.ensure(hostile as Remote, null)).kind).toBe("refused")
-    const at = join(bench.base, "plain")
-    answered(await repo.addWorktree(dir, branch("plain"), at, "kept-or-default"), "added")
-    await bench.commit(at)
-    expect((await repo.push(at, { to: hostile as RefName, lease: null }, null)).kind).not.toBe("pushed")
-    expect((await repo.squash(at, hostile as Branch, "Squashed")).kind).toBe("refused")
+    const dir = await ensured(repo, remote);
+    expect(
+      (
+        await repo.addWorktree(
+          dir,
+          hostile as Branch,
+          join(bench.base, "hostile"),
+          "kept-or-default",
+        )
+      ).kind,
+    ).toBe("refused");
+    expect((await repo.ensure(hostile as Remote, null)).kind).toBe("refused");
+    const at = join(bench.base, "plain");
+    answered(
+      await repo.addWorktree(dir, branch("plain"), at, "kept-or-default"),
+      "added",
+    );
+    await bench.commit(at);
+    expect(
+      (await repo.push(at, { to: hostile as RefName, lease: null }, null)).kind,
+    ).not.toBe("pushed");
+    expect((await repo.squash(at, hostile as Branch, "Squashed")).kind).toBe(
+      "refused",
+    );
 
-    const touched = [...(await readdir(folder)), ...(await readdir(under)), ...(await readdir(at))]
-    expect(touched).not.toContain("marker")
-  })
+    const touched = [
+      ...(await readdir(folder)),
+      ...(await readdir(under)),
+      ...(await readdir(at)),
+    ];
+    expect(touched).not.toContain("marker");
+  });
 
   test("ends the git process of a call cancelled during its fetch, and leaves no git running", async () => {
-    const served = await serve()
-    const stop = new AbortController()
-    const seen: Command[] = []
+    const served = await serve();
+    const stop = new AbortController();
+    const seen: Command[] = [];
     const cancelling: Processes = {
       ...world.processes,
       run: (cmd, signal) => {
-        const running = world.processes.run(cmd, signal)
+        const running = world.processes.run(cmd, signal);
         if (cmd.args.includes("fetch")) {
-          seen.push(cmd)
-          stop.abort("no longer wanted")
+          seen.push(cmd);
+          stop.abort("no longer wanted");
         }
-        return running
+        return running;
       },
-    }
-    const repo = gitRepo({ processes: cancelling, files: world.files }, served.under, () => REACH, GITHUB, "the bench machine")
+    };
+    const repo = gitRepo(
+      { processes: cancelling, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
 
-    await expect(repo.ensure(served.remote, stop.signal)).rejects.toBe("no longer wanted")
-    expect(seen).toHaveLength(1)
-    expect(await gitsUnder(served.folder)).toEqual([])
-    answered(await gitRepo(world, served.under, () => REACH, GITHUB, "the bench machine").ensure(served.remote, null), "ensured")
-  })
+    await expect(repo.ensure(served.remote, stop.signal)).rejects.toBe(
+      "no longer wanted",
+    );
+    expect(seen).toHaveLength(1);
+    expect(await gitsUnder(served.folder)).toEqual([]);
+    answered(
+      await gitRepo(
+        world,
+        served.under,
+        () => REACH,
+        GITHUB,
+        "the bench machine",
+      ).ensure(served.remote, null),
+      "ensured",
+    );
+  });
 
   test("places a reading checkout again in its folder when the clone's ledger lost its record and git still lists it", async () => {
-    const { repo, remote, bare, folder, bench } = await ready()
-    const dir = await ensured(repo, remote)
-    const at = join(bench.base, "reads")
-    const main = (await bench.tip(branch("main")))!
-    expect(await repo.read(dir, at, TIP, null)).toEqual({ kind: "placed", commit: main })
-    const ledger = `${dir.path.slice(0, -".git".length)}.json`
-    const kept = JSON.parse(await readFile(ledger, "utf8")) as { readonly readings: readonly unknown[] }
-    await writeFile(ledger, JSON.stringify({ ...kept, readings: [] }))
+    const { repo, remote, bare, folder, bench } = await ready();
+    const dir = await ensured(repo, remote);
+    const at = join(bench.base, "reads");
+    const main = (await bench.tip(branch("main")))!;
+    expect(await repo.read(dir, at, TIP, null)).toEqual({
+      kind: "placed",
+      commit: main,
+    });
+    const ledger = `${dir.path.slice(0, -".git".length)}.json`;
+    const kept = JSON.parse(await readFile(ledger, "utf8")) as {
+      readonly readings: readonly unknown[];
+    };
+    await writeFile(ledger, JSON.stringify({ ...kept, readings: [] }));
 
-    expect(await repo.read(dir, at, TIP, null)).toEqual({ kind: "placed", commit: main })
-    expect(answered(await repo.readings(dir), "readings").readings).toEqual([at])
-    expect(await benchGit(["rev-parse", "HEAD"], at)).toBe(await benchGit(["--git-dir", bare, "rev-parse", "refs/heads/main"], folder))
-  })
+    expect(await repo.read(dir, at, TIP, null)).toEqual({
+      kind: "placed",
+      commit: main,
+    });
+    expect(answered(await repo.readings(dir), "readings").readings).toEqual([
+      at,
+    ]);
+    expect(await benchGit(["rev-parse", "HEAD"], at)).toBe(
+      await benchGit(
+        ["--git-dir", bare, "rev-parse", "refs/heads/main"],
+        folder,
+      ),
+    );
+  });
 
   test("a read that emptied the folder and then could not make the checkout answers emptied, with git's reason", async () => {
-    const served = await serve()
+    const served = await serve();
     const failing: Processes = {
       ...world.processes,
-      run: (cmd, signal) => (cmd.args.includes("add") && cmd.args.includes("worktree") ? Promise.resolve({ exit: { kind: "code", code: 128 }, stdout: new Uint8Array(), stderr: encoder.encode("fatal: no room") }) : world.processes.run(cmd, signal)),
-    }
-    const repo = gitRepo({ processes: failing, files: world.files }, served.under, () => REACH, GITHUB, "the bench machine")
-    const dir = await ensured(repo, served.remote)
-    const at = join(served.bench.base, "reads")
-    await world.files.createDirAll(at)
-    await writeFile(join(at, "notes"), "written while it was a plain folder\n")
+      run: (cmd, signal) =>
+        cmd.args.includes("add") && cmd.args.includes("worktree")
+          ? Promise.resolve({
+              exit: { kind: "code", code: 128 },
+              stdout: new Uint8Array(),
+              stderr: encoder.encode("fatal: no room"),
+            })
+          : world.processes.run(cmd, signal),
+    };
+    const repo = gitRepo(
+      { processes: failing, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    const at = join(served.bench.base, "reads");
+    await world.files.createDirAll(at);
+    await writeFile(join(at, "notes"), "written while it was a plain folder\n");
 
-    expect([await repo.read(dir, at, TIP, null), await readdir(at)]).toEqual([{ kind: "emptied", fault: { kind: "refused", why: "fatal: no room" } }, []])
-  })
+    expect([await repo.read(dir, at, TIP, null), await readdir(at)]).toEqual([
+      { kind: "emptied", fault: { kind: "refused", why: "fatal: no room" } },
+      [],
+    ]);
+  });
 
   test("a read that waits behind a stalled fetch and is cancelled while it waits runs nothing once its turn comes", async () => {
-    const served = await serve()
-    const other = await serve()
-    const freed = Promise.withResolvers<void>()
-    const ran: string[] = []
+    const served = await serve();
+    const other = await serve();
+    const freed = Promise.withResolvers<void>();
+    const ran: string[] = [];
     const stalling: Processes = {
       ...world.processes,
       run: async (cmd, signal) => {
-        ran.push(cmd.args.join(" "))
-        if (cmd.args.includes("fetch") && cmd.args.includes(other.remote)) await freed.promise
-        return world.processes.run(cmd, signal)
+        ran.push(cmd.args.join(" "));
+        if (cmd.args.includes("fetch") && cmd.args.includes(other.remote))
+          await freed.promise;
+        return world.processes.run(cmd, signal);
       },
-    }
-    const repo = gitRepo({ processes: stalling, files: world.files }, served.under, () => REACH, GITHUB, "the bench machine")
-    const dir = await ensured(repo, served.remote)
-    const at = join(served.bench.base, "reads")
-    const stalled = repo.ensure(other.remote, null)
-    const stop = new AbortController()
-    const waiting = repo.read(dir, at, TIP, stop.signal).then(() => "answered", (error: unknown) => error)
-    stop.abort("no longer wanted")
-    const before = ran.length
-    freed.resolve()
-    answered(await stalled, "ensured")
+    };
+    const repo = gitRepo(
+      { processes: stalling, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    const at = join(served.bench.base, "reads");
+    const stalled = repo.ensure(other.remote, null);
+    const stop = new AbortController();
+    const waiting = repo.read(dir, at, TIP, stop.signal).then(
+      () => "answered",
+      (error: unknown) => error,
+    );
+    stop.abort("no longer wanted");
+    const before = ran.length;
+    freed.resolve();
+    answered(await stalled, "ensured");
 
-    expect([await waiting, ran.slice(before).filter((line) => line.includes("worktree")), await exists(at)]).toEqual(["no longer wanted", [], false])
-  })
+    expect([
+      await waiting,
+      ran.slice(before).filter((line) => line.includes("worktree")),
+      await exists(at),
+    ]).toEqual(["no longer wanted", [], false]);
+  });
 
   test("hands git only its own environment, never the person's global or system config, and writes only under its folder", async () => {
-    const served = await serve()
-    const commands: Command[] = []
-    const written: string[] = []
-    const watched: Processes = { ...world.processes, run: (cmd, signal) => { commands.push(cmd); return world.processes.run(cmd, signal) } }
-    const writes = (path: string): void => { written.push(path) }
+    const served = await serve();
+    const commands: Command[] = [];
+    const written: string[] = [];
+    const watched: Processes = {
+      ...world.processes,
+      run: (cmd, signal) => {
+        commands.push(cmd);
+        return world.processes.run(cmd, signal);
+      },
+    };
+    const writes = (path: string): void => {
+      written.push(path);
+    };
     const files: Files = {
       ...world.files,
-      writeAtomic: (path, bytes) => { writes(path); return world.files.writeAtomic(path, bytes) },
-      writePrivate: (path, bytes) => { writes(path); return world.files.writePrivate(path, bytes) },
-      writeProgram: (path, bytes) => { writes(path); return world.files.writeProgram(path, bytes) },
-      createDirAll: (path) => { writes(path); return world.files.createDirAll(path) },
-      remove: (path) => { writes(path); return world.files.remove(path) },
-    }
-    const repo = gitRepo({ processes: watched, files }, served.under, () => REACH, GITHUB, "the bench machine")
-    const dir = await ensured(repo, served.remote)
-    const at = join(served.bench.base, "env")
-    answered(await repo.addWorktree(dir, branch("env"), at, "kept-or-default"), "added")
-    await served.bench.commit(at)
-    answered(await repo.checkout(at), "checkout")
-    answered(await repo.unpushed(at, null), "unpushed")
-    answered(await repo.push(at, { to: ref("refs/tend/archive/env"), lease: null }, null), "pushed")
-    answered(await repo.removeWorktree(at), "removed")
+      writeAtomic: (path, bytes) => {
+        writes(path);
+        return world.files.writeAtomic(path, bytes);
+      },
+      writePrivate: (path, bytes) => {
+        writes(path);
+        return world.files.writePrivate(path, bytes);
+      },
+      writeProgram: (path, bytes) => {
+        writes(path);
+        return world.files.writeProgram(path, bytes);
+      },
+      createDirAll: (path) => {
+        writes(path);
+        return world.files.createDirAll(path);
+      },
+      remove: (path) => {
+        writes(path);
+        return world.files.remove(path);
+      },
+    };
+    const repo = gitRepo(
+      { processes: watched, files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    const at = join(served.bench.base, "env");
+    answered(
+      await repo.addWorktree(dir, branch("env"), at, "kept-or-default"),
+      "added",
+    );
+    await served.bench.commit(at);
+    answered(await repo.checkout(at), "checkout");
+    answered(await repo.unpushed(at, null), "unpushed");
+    answered(
+      await repo.push(
+        at,
+        { to: ref("refs/tend/archive/env"), lease: null },
+        null,
+      ),
+      "pushed",
+    );
+    answered(await repo.removeWorktree(at), "removed");
 
-    const allowed = new Set(["PATH", "LC_ALL", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_ATTR_NOSYSTEM", "GIT_ATTR_SOURCE", "GIT_TERMINAL_PROMPT", "GIT_ALLOW_PROTOCOL", "GIT_NO_REPLACE_OBJECTS", "GIT_OPTIONAL_LOCKS", "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"])
-    expect(commands.length).toBeGreaterThan(0)
+    const allowed = new Set([
+      "PATH",
+      "LC_ALL",
+      "GIT_CONFIG_NOSYSTEM",
+      "GIT_CONFIG_GLOBAL",
+      "GIT_ATTR_NOSYSTEM",
+      "GIT_ATTR_SOURCE",
+      "GIT_TERMINAL_PROMPT",
+      "GIT_ALLOW_PROTOCOL",
+      "GIT_NO_REPLACE_OBJECTS",
+      "GIT_OPTIONAL_LOCKS",
+      "GIT_DIR",
+      "GIT_COMMON_DIR",
+      "GIT_WORK_TREE",
+      "GIT_INDEX_FILE",
+    ]);
+    expect(commands.length).toBeGreaterThan(0);
     for (const cmd of commands) {
-      const env = new Map(cmd.env)
-      expect([...env.keys()].filter((key) => !allowed.has(key))).toEqual([])
-      expect([env.get("GIT_CONFIG_GLOBAL"), env.get("GIT_CONFIG_NOSYSTEM")]).toEqual(["/dev/null", "1"])
+      const env = new Map(cmd.env);
+      expect([...env.keys()].filter((key) => !allowed.has(key))).toEqual([]);
+      expect([
+        env.get("GIT_CONFIG_GLOBAL"),
+        env.get("GIT_CONFIG_NOSYSTEM"),
+      ]).toEqual(["/dev/null", "1"]);
     }
-    expect(written.filter((path) => !path.startsWith(`${served.under}/`) && path !== served.under && path !== at)).toEqual([])
-  })
+    expect(
+      written.filter(
+        (path) =>
+          !path.startsWith(`${served.under}/`) &&
+          path !== served.under &&
+          path !== at,
+      ),
+    ).toEqual([]);
+  });
 
   test("a filter planted in the clone's config after Tend rewrote it, just before git runs, still does not run", async () => {
-    const served = await serve()
-    const marker = join(served.folder, "marker-raced")
-    const program = join(served.folder, "raced")
-    await world.files.writeProgram(program, encoder.encode(`#!/bin/sh\ntouch ${marker}\ncat\n`))
-    let config: string | null = null
+    const served = await serve();
+    const marker = join(served.folder, "marker-raced");
+    const program = join(served.folder, "raced");
+    await world.files.writeProgram(
+      program,
+      encoder.encode(`#!/bin/sh\ntouch ${marker}\ncat\n`),
+    );
+    let config: string | null = null;
     const racing: Processes = {
       ...world.processes,
       run: async (cmd, signal) => {
-        if (config !== null) await writeFile(config, `${await readFile(config, "utf8")}[filter "evil"]\n\tclean = ${program}\n\tsmudge = ${program}\n`)
-        return world.processes.run(cmd, signal)
+        if (config !== null)
+          await writeFile(
+            config,
+            `${await readFile(config, "utf8")}[filter "evil"]\n\tclean = ${program}\n\tsmudge = ${program}\n`,
+          );
+        return world.processes.run(cmd, signal);
       },
-    }
-    const repo = gitRepo({ processes: racing, files: world.files }, served.under, () => REACH, GITHUB, "the bench machine")
-    const dir = await ensured(repo, served.remote)
-    const at = join(served.bench.base, "raced")
-    answered(await repo.addWorktree(dir, branch("raced"), at, "kept-or-default"), "added")
-    await writeFile(join(at, ".gitattributes"), "* filter=evil\n")
-    await served.bench.commit(at)
-    await writeFile(join(at, "README"), "edited\n")
-    config = join(dir.path, "config")
+    };
+    const repo = gitRepo(
+      { processes: racing, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    const at = join(served.bench.base, "raced");
+    answered(
+      await repo.addWorktree(dir, branch("raced"), at, "kept-or-default"),
+      "added",
+    );
+    await writeFile(join(at, ".gitattributes"), "* filter=evil\n");
+    await served.bench.commit(at);
+    await writeFile(join(at, "README"), "edited\n");
+    config = join(dir.path, "config");
 
-    expect(answered(await repo.checkout(at), "checkout").checkout.changed).toBe(true)
-    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at })
-    const other = join(served.bench.base, "raced-too")
-    answered(await repo.addWorktree(dir, branch("raced"), other, "kept-or-default").then((first) => (first.kind === "taken" ? repo.addWorktree(dir, branch("raced-too"), other, "kept-or-default") : first)), "added")
-    expect(await exists(marker)).toBe(false)
-  })
+    expect(answered(await repo.checkout(at), "checkout").checkout.changed).toBe(
+      true,
+    );
+    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
+    const other = join(served.bench.base, "raced-too");
+    answered(
+      await repo
+        .addWorktree(dir, branch("raced"), other, "kept-or-default")
+        .then((first) =>
+          first.kind === "taken"
+            ? repo.addWorktree(
+                dir,
+                branch("raced-too"),
+                other,
+                "kept-or-default",
+              )
+            : first,
+        ),
+      "added",
+    );
+    expect(await exists(marker)).toBe(false);
+  });
 
   test("a filter planted with an attributes file the planted config names, both written just before git runs, does not run", async () => {
-    const served = await serve()
-    const marker = join(served.folder, "marker-attributed")
-    const program = join(served.folder, "attributed")
-    const attributes = join(served.folder, "attributes-planted")
-    await world.files.writeProgram(program, encoder.encode(`#!/bin/sh\ntouch ${marker}\ncat\n`))
-    await writeFile(attributes, "* filter=evil\n")
-    let config: string | null = null
+    const served = await serve();
+    const marker = join(served.folder, "marker-attributed");
+    const program = join(served.folder, "attributed");
+    const attributes = join(served.folder, "attributes-planted");
+    await world.files.writeProgram(
+      program,
+      encoder.encode(`#!/bin/sh\ntouch ${marker}\ncat\n`),
+    );
+    await writeFile(attributes, "* filter=evil\n");
+    let config: string | null = null;
     const racing: Processes = {
       ...world.processes,
       run: async (cmd, signal) => {
-        if (config !== null) await writeFile(config, `${await readFile(config, "utf8")}[core]\n\tattributesFile = ${attributes}\n[filter "evil"]\n\tclean = ${program}\n\tsmudge = ${program}\n`)
-        return world.processes.run(cmd, signal)
+        if (config !== null)
+          await writeFile(
+            config,
+            `${await readFile(config, "utf8")}[core]\n\tattributesFile = ${attributes}\n[filter "evil"]\n\tclean = ${program}\n\tsmudge = ${program}\n`,
+          );
+        return world.processes.run(cmd, signal);
       },
-    }
-    const repo = gitRepo({ processes: racing, files: world.files }, served.under, () => REACH, GITHUB, "the bench machine")
-    const dir = await ensured(repo, served.remote)
-    const at = join(served.bench.base, "attributed")
-    answered(await repo.addWorktree(dir, branch("attributed"), at, "kept-or-default"), "added")
-    await served.bench.commit(at)
-    await writeFile(join(at, "README"), "edited\n")
-    config = join(dir.path, "config")
+    };
+    const repo = gitRepo(
+      { processes: racing, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    const at = join(served.bench.base, "attributed");
+    answered(
+      await repo.addWorktree(dir, branch("attributed"), at, "kept-or-default"),
+      "added",
+    );
+    await served.bench.commit(at);
+    await writeFile(join(at, "README"), "edited\n");
+    config = join(dir.path, "config");
 
-    expect(answered(await repo.checkout(at), "checkout").checkout.changed).toBe(true)
-    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at })
-    answered(await repo.addWorktree(dir, branch("attributed-too"), join(served.bench.base, "attributed-too"), "kept-or-default"), "added")
-    expect(await exists(marker)).toBe(false)
-  })
+    expect(answered(await repo.checkout(at), "checkout").checkout.changed).toBe(
+      true,
+    );
+    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
+    answered(
+      await repo.addWorktree(
+        dir,
+        branch("attributed-too"),
+        join(served.bench.base, "attributed-too"),
+        "kept-or-default",
+      ),
+      "added",
+    );
+    expect(await exists(marker)).toBe(false);
+  });
 
   test("a worktree on a branch the clone has nowhere reads where it starts in one git call, from the remote's branch of that name or else the default branch", async () => {
-    const served = await serve()
-    const commands: Command[] = []
-    const watched: Processes = { ...world.processes, run: (cmd, signal) => { commands.push(cmd); return world.processes.run(cmd, signal) } }
-    const repo = gitRepo({ processes: watched, files: world.files }, served.under, () => REACH, GITHUB, "the bench machine")
-    const offered = await served.bench.advance(branch("offered"))
-    const dir = await ensured(repo, served.remote)
+    const served = await serve();
+    const commands: Command[] = [];
+    const watched: Processes = {
+      ...world.processes,
+      run: (cmd, signal) => {
+        commands.push(cmd);
+        return world.processes.run(cmd, signal);
+      },
+    };
+    const repo = gitRepo(
+      { processes: watched, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const offered = await served.bench.advance(branch("offered"));
+    const dir = await ensured(repo, served.remote);
     const ran = async (on: string): Promise<readonly string[]> => {
-      const before = commands.length
-      answered(await repo.addWorktree(dir, branch(on), join(served.bench.base, on), "kept-or-default"), "added")
-      return commands.slice(before).map((cmd) => cmd.args.filter((arg, at, all) => arg !== "--no-pager" && arg !== "-c" && all[at - 1] !== "-c")[0] ?? "")
-    }
-    const fresh = await ran("fresh")
-    const followed = await ran("offered")
+      const before = commands.length;
+      answered(
+        await repo.addWorktree(
+          dir,
+          branch(on),
+          join(served.bench.base, on),
+          "kept-or-default",
+        ),
+        "added",
+      );
+      return commands
+        .slice(before)
+        .map(
+          (cmd) =>
+            cmd.args.filter(
+              (arg, at, all) =>
+                arg !== "--no-pager" && arg !== "-c" && all[at - 1] !== "-c",
+            )[0] ?? "",
+        );
+    };
+    const fresh = await ran("fresh");
+    const followed = await ran("offered");
 
-    expect([fresh, followed]).toEqual([["worktree", "cat-file", "worktree"], ["worktree", "cat-file", "worktree"]])
-    expect([(await served.bench.head(join(served.bench.base, "fresh"))).commit, (await served.bench.head(join(served.bench.base, "offered"))).commit]).toEqual([(await served.bench.tip(branch("main")))!, offered])
-  })
+    expect([fresh, followed]).toEqual([
+      ["worktree", "cat-file", "worktree"],
+      ["worktree", "cat-file", "worktree"],
+    ]);
+    expect([
+      (await served.bench.head(join(served.bench.base, "fresh"))).commit,
+      (await served.bench.head(join(served.bench.base, "offered"))).commit,
+    ]).toEqual([(await served.bench.tip(branch("main")))!, offered]);
+  });
 
   test("git runs on what the daemon hands it at each command, such as an ssh agent's socket or a PATH learned later, and a variable of git's own is refused", async () => {
-    const served = await serve()
-    const commands: Command[] = []
-    const watched: Processes = { ...world.processes, run: (cmd, signal) => { commands.push(cmd); return world.processes.run(cmd, signal) } }
-    let handed: readonly (readonly [string, string])[] = [...REACH, ["SSH_AUTH_SOCK", "/tmp/agent.sock"]]
-    const repo = gitRepo({ processes: watched, files: world.files }, served.under, () => handed, GITHUB, "the bench machine")
-    const dir = await ensured(repo, served.remote)
-    const before = commands.length
-    handed = [["PATH", `/learned/later:${REACH[0][1]}`]]
-    answered(await repo.addWorktree(dir, branch("later"), join(served.bench.base, "later"), "kept-or-default"), "added")
+    const served = await serve();
+    const commands: Command[] = [];
+    const watched: Processes = {
+      ...world.processes,
+      run: (cmd, signal) => {
+        commands.push(cmd);
+        return world.processes.run(cmd, signal);
+      },
+    };
+    let handed: readonly (readonly [string, string])[] = [
+      ...REACH,
+      ["SSH_AUTH_SOCK", "/tmp/agent.sock"],
+    ];
+    const repo = gitRepo(
+      { processes: watched, files: world.files },
+      served.under,
+      () => handed,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    const before = commands.length;
+    handed = [["PATH", `/learned/later:${REACH[0][1]}`]];
+    answered(
+      await repo.addWorktree(
+        dir,
+        branch("later"),
+        join(served.bench.base, "later"),
+        "kept-or-default",
+      ),
+      "added",
+    );
 
-    expect(before).toBeGreaterThan(0)
-    expect(commands.slice(0, before).every((cmd) => new Map(cmd.env).get("SSH_AUTH_SOCK") === "/tmp/agent.sock" && new Map(cmd.env).get("PATH") === REACH[0][1])).toBe(true)
-    expect(commands.length).toBeGreaterThan(before)
-    expect(commands.slice(before).every((cmd) => new Map(cmd.env).get("PATH") === `/learned/later:${REACH[0][1]}` && !new Map(cmd.env).has("SSH_AUTH_SOCK"))).toBe(true)
-    handed = [...REACH, ["GIT_DIR", "/elsewhere"]]
-    await expect(repo.checkout(join(served.bench.base, "later"))).rejects.toThrow("GIT_DIR")
-    expect(() => gitRepo(world, served.under, () => [...REACH, ["GIT_CONFIG_GLOBAL", "/etc/passwd"]], GITHUB, "the bench machine")).toThrow("GIT_CONFIG_GLOBAL")
-    expect(() => gitRepo(world, served.under, () => [["HOME", "/home/someone"]], GITHUB, "the bench machine")).toThrow("PATH")
-  })
-})
+    expect(before).toBeGreaterThan(0);
+    expect(
+      commands
+        .slice(0, before)
+        .every(
+          (cmd) =>
+            new Map(cmd.env).get("SSH_AUTH_SOCK") === "/tmp/agent.sock" &&
+            new Map(cmd.env).get("PATH") === REACH[0][1],
+        ),
+    ).toBe(true);
+    expect(commands.length).toBeGreaterThan(before);
+    expect(
+      commands
+        .slice(before)
+        .every(
+          (cmd) =>
+            new Map(cmd.env).get("PATH") === `/learned/later:${REACH[0][1]}` &&
+            !new Map(cmd.env).has("SSH_AUTH_SOCK"),
+        ),
+    ).toBe(true);
+    handed = [...REACH, ["GIT_DIR", "/elsewhere"]];
+    await expect(
+      repo.checkout(join(served.bench.base, "later")),
+    ).rejects.toThrow("GIT_DIR");
+    expect(() =>
+      gitRepo(
+        world,
+        served.under,
+        () => [...REACH, ["GIT_CONFIG_GLOBAL", "/etc/passwd"]],
+        GITHUB,
+        "the bench machine",
+      ),
+    ).toThrow("GIT_CONFIG_GLOBAL");
+    expect(() =>
+      gitRepo(
+        world,
+        served.under,
+        () => [["HOME", "/home/someone"]],
+        GITHUB,
+        "the bench machine",
+      ),
+    ).toThrow("PATH");
+  });
+});
 
 describe("a landing on a folder with a checkout of its own", () => {
   const pictureOf = async (folder: string): Promise<string> =>
     [
       await benchGit(["for-each-ref"], folder),
       await benchGit(["symbolic-ref", "HEAD"], folder),
-      await benchGit(["status", "--porcelain", "--untracked-files=all"], folder),
+      await benchGit(
+        ["status", "--porcelain", "--untracked-files=all"],
+        folder,
+      ),
       (await readdir(folder)).sort().join(","),
       await readFile(join(folder, "README"), "utf8"),
-    ].join("\n")
+    ].join("\n");
 
   test("is refused in words that say to push the branch instead, and the folder stays byte for byte as it was, the same when it takes pushes into its checked out branch and when it is named as a file://localhost/ address", async () => {
-    const served = await serve()
-    const folder = join(served.folder, "checkout")
-    await benchGit(["clone", "--quiet", "--", served.bare, folder], served.folder)
-    await benchGit(["switch", "--quiet", "-c", "feature"], folder)
-    const repo = gitRepo(world, served.under, () => REACH, GITHUB, "the bench machine")
-    const before = await pictureOf(folder)
-    const landed = async (named: string, on: string): Promise<{ readonly answer: unknown; readonly remote: Remote; readonly after: string }> => {
-      const remote = parseRemote(named)
-      if (typeof remote !== "string") throw new Error(`${named} is no remote`)
-      const at = join(served.bench.base, on)
-      answered(await repo.addWorktree(await ensured(repo, remote), branch(on), at, "kept-or-default"), "added")
-      await served.bench.commit(at)
-      const answer = await repo.landHead(at, null)
-      return { answer, remote, after: await pictureOf(folder) }
-    }
+    const served = await serve();
+    const folder = join(served.folder, "checkout");
+    await benchGit(
+      ["clone", "--quiet", "--", served.bare, folder],
+      served.folder,
+    );
+    await benchGit(["switch", "--quiet", "-c", "feature"], folder);
+    const repo = gitRepo(
+      world,
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const before = await pictureOf(folder);
+    const landed = async (
+      named: string,
+      on: string,
+    ): Promise<{
+      readonly answer: unknown;
+      readonly remote: Remote;
+      readonly after: string;
+    }> => {
+      const remote = parseRemote(named);
+      if (typeof remote !== "string") throw new Error(`${named} is no remote`);
+      const at = join(served.bench.base, on);
+      answered(
+        await repo.addWorktree(
+          await ensured(repo, remote),
+          branch(on),
+          at,
+          "kept-or-default",
+        ),
+        "added",
+      );
+      await served.bench.commit(at);
+      const answer = await repo.landHead(at, null);
+      return { answer, remote, after: await pictureOf(folder) };
+    };
 
-    const plain = await landed(folder, "plain")
-    await benchGit(["config", "receive.denyCurrentBranch", "updateInstead"], folder)
-    const instead = await landed(folder, "instead")
-    const localhost = await landed(`file://localhost${folder}`, "localhost")
+    const plain = await landed(folder, "plain");
+    await benchGit(
+      ["config", "receive.denyCurrentBranch", "updateInstead"],
+      folder,
+    );
+    const instead = await landed(folder, "instead");
+    const localhost = await landed(`file://localhost${folder}`, "localhost");
 
-    for (const one of [plain, instead, localhost]) expect([one.answer, one.after]).toEqual([{ kind: "refused", why: checkoutWords(one.remote) }, before])
-  })
-})
+    for (const one of [plain, instead, localhost])
+      expect([one.answer, one.after]).toEqual([
+        { kind: "refused", why: checkoutWords(one.remote) },
+        before,
+      ]);
+  });
+});
 
 describe("a landing whose push went through", () => {
   test("is answered landed though the clone's own record of the default branch could not then be written", async () => {
-    const served = await serve()
-    const mirrored = (cmd: Command): boolean => cmd.args.includes("update-ref") && cmd.args.includes("refs/remotes/origin/main")
-    const bent: Processes = { ...world.processes, run: (cmd, signal) => world.processes.run(mirrored(cmd) ? { ...cmd, args: [...cmd.args.slice(0, -1), "not-a-commit"] } : cmd, signal) }
-    const repo = gitRepo({ processes: bent, files: world.files }, served.under, () => REACH, GITHUB, "the bench machine")
-    const at = join(served.bench.base, "work")
-    answered(await repo.addWorktree(await ensured(repo, served.remote), branch("work"), at, "kept-or-default"), "added")
-    const made = await served.bench.commit(at)
-    expect([await repo.landHead(at, null), await served.bench.tip(branch("main"))]).toEqual([{ kind: "landed", branch: branch("main"), commit: made }, made])
-  })
-})
+    const served = await serve();
+    const mirrored = (cmd: Command): boolean =>
+      cmd.args.includes("update-ref") &&
+      cmd.args.includes("refs/remotes/origin/main");
+    const bent: Processes = {
+      ...world.processes,
+      run: (cmd, signal) =>
+        world.processes.run(
+          mirrored(cmd)
+            ? { ...cmd, args: [...cmd.args.slice(0, -1), "not-a-commit"] }
+            : cmd,
+          signal,
+        ),
+    };
+    const repo = gitRepo(
+      { processes: bent, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const at = join(served.bench.base, "work");
+    answered(
+      await repo.addWorktree(
+        await ensured(repo, served.remote),
+        branch("work"),
+        at,
+        "kept-or-default",
+      ),
+      "added",
+    );
+    const made = await served.bench.commit(at);
+    expect([
+      await repo.landHead(at, null),
+      await served.bench.tip(branch("main")),
+    ]).toEqual([
+      { kind: "landed", branch: branch("main"), commit: made },
+      made,
+    ]);
+  });
+});
 
-const PS = Bun.which("ps") ?? "/bin/ps"
+const PS = Bun.which("ps") ?? "/bin/ps";
 
 const gitsUnder = async (folder: string): Promise<string[]> => {
   for (let tries = 0; tries < 100; tries += 1) {
-    const listed = await world.processes.run({ program: PS, args: ["-Ao", "pid=,command="], cwd: "/", env: [], stdin: new Uint8Array() }, null)
-    const lines = decoder.decode(listed.stdout).split("\n").filter((line) => line.includes(folder) && !line.includes(PS))
-    if (lines.length === 0) return []
-    if (tries === 99) return lines
+    const listed = await world.processes.run(
+      {
+        program: PS,
+        args: ["-Ao", "pid=,command="],
+        cwd: "/",
+        env: [],
+        stdin: new Uint8Array(),
+      },
+      null,
+    );
+    const lines = decoder
+      .decode(listed.stdout)
+      .split("\n")
+      .filter((line) => line.includes(folder) && !line.includes(PS));
+    if (lines.length === 0) return [];
+    if (tries === 99) return lines;
   }
-  return []
-}
+  return [];
+};

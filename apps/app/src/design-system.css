@@ -1,4 +1,3 @@
-
 @layer theme, base, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
@@ -79,15 +78,26 @@
   --press-light: color-mix(in srgb, var(--color-accent), white 32%);
   --press-dark: color-mix(in srgb, var(--color-accent), black 32%);
   &:enabled:not([aria-disabled="true"]) {
-    background-image: linear-gradient(var(--color-accent) 50%, color-mix(in srgb, var(--color-accent), white 5%));
-    box-shadow: inset 0 1px 0.5px var(--press-light), inset 0 -0.5px 0.5px var(--press-dark);
+    background-image: linear-gradient(
+      var(--color-accent) 50%,
+      color-mix(in srgb, var(--color-accent), white 5%)
+    );
+    box-shadow:
+      inset 0 1px 0.5px var(--press-light),
+      inset 0 -0.5px 0.5px var(--press-dark);
     @media (hover: hover) {
       &:hover {
-        background-image: linear-gradient(color-mix(in srgb, var(--color-accent), black 6%), var(--color-accent));
+        background-image: linear-gradient(
+          color-mix(in srgb, var(--color-accent), black 6%),
+          var(--color-accent)
+        );
       }
     }
     &:active {
-      background-image: linear-gradient(color-mix(in srgb, var(--color-accent), black 12%), var(--color-accent) 85%);
+      background-image: linear-gradient(
+        color-mix(in srgb, var(--color-accent), black 12%),
+        var(--color-accent) 85%
+      );
       box-shadow: inset 0 1px 0.5px var(--press-dark);
     }
   }
@@ -95,7 +105,9 @@
 
 @utility press-label {
   /* Move the contents toward the icon without changing the target's width. */
-  &:not(.rounded-full):has(> :is([data-glyph], [data-loader], [data-press-icon]):first-child) {
+  &:not(.rounded-full):has(
+      > :is([data-glyph], [data-loader], [data-press-icon]):first-child
+    ) {
     padding-inline: calc(2 * var(--spacing)) calc(3 * var(--spacing));
     @variant touch {
       padding-inline: calc(2.5 * var(--spacing)) calc(3.5 * var(--spacing));
@@ -134,7 +146,11 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: max(min(calc(var(--screen-height, 100dvh) * 0.06), 48px), var(--safe-area-inset-top)) var(--safe-area-inset-right) 0 var(--safe-area-inset-left);
+  padding: max(
+      min(calc(var(--screen-height, 100dvh) * 0.06), 48px),
+      var(--safe-area-inset-top)
+    )
+    var(--safe-area-inset-right) 0 var(--safe-area-inset-left);
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -151,7 +167,10 @@
   border-radius: var(--radius-palette);
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
-  padding-bottom: max(var(--safe-area-inset-bottom), var(--sheet-padding, 16px));
+  padding-bottom: max(
+    var(--safe-area-inset-bottom),
+    var(--sheet-padding, 16px)
+  );
   overflow-y: auto;
   overscroll-behavior: contain;
   transition-property: translate;
@@ -240,9 +259,14 @@
   transition-duration: var(--duration-fade);
   transition-timing-function: var(--ease-out);
   &[data-look="waits"] {
-    background-color: color-mix(in srgb, currentColor var(--leaf-halo), var(--leaf-halo-base));
+    background-color: color-mix(
+      in srgb,
+      currentColor var(--leaf-halo),
+      var(--leaf-halo-base)
+    );
     box-shadow:
-      0 0 0 2px color-mix(in srgb, currentColor var(--leaf-halo), var(--leaf-halo-base)),
+      0 0 0 2px
+        color-mix(in srgb, currentColor var(--leaf-halo), var(--leaf-halo-base)),
       0 0 0 3px currentColor;
   }
   &[data-look="working"]::after {
@@ -282,7 +306,8 @@
   &[data-look="waits"] > [data-part="sprout"] {
     background-position: 0% 100%;
   }
-  &:is([data-look="working"], [data-look="waits"], [data-look="stuck"]) > [data-part] {
+  &:is([data-look="working"], [data-look="waits"], [data-look="stuck"])
+    > [data-part] {
     opacity: 1;
   }
   &[data-look="working"] > [data-part] {
@@ -367,7 +392,13 @@
     --more-after: 2rem;
   }
   &:is([data-more-before], [data-more-after]) {
-    mask-image: linear-gradient(to right, transparent, black var(--more-before), black calc(100% - var(--more-after)), transparent);
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black var(--more-before),
+      black calc(100% - var(--more-after)),
+      transparent
+    );
   }
 }
 
@@ -536,7 +567,8 @@
   --color-dialog-overlay: var(--color-scrim);
   --color-board-paper: var(--color-surface);
 
-  --font-sans: "Geist", -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-sans:
+    "Geist", -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-hand: "Caveat", "Bradley Hand", "Chalkboard SE", cursive;
 
@@ -550,8 +582,11 @@
   --radius-palette: 18px;
 
   --shadow-card: 0 1px 2px rgb(17 52 35 / 4%), 0 4px 14px rgb(17 52 35 / 3%);
-  --shadow-pop: 0 8px 32px rgb(15 43 28 / 12%), 0 2px 5px rgb(15 43 28 / 6%), 0 0 0 1px rgb(15 43 28 / 5%);
-  --shadow-speech: drop-shadow(0 6px 14px rgb(15 43 28 / 13%)) drop-shadow(0 1px 2px rgb(15 43 28 / 8%));
+  --shadow-pop:
+    0 8px 32px rgb(15 43 28 / 12%), 0 2px 5px rgb(15 43 28 / 6%),
+    0 0 0 1px rgb(15 43 28 / 5%);
+  --shadow-speech: drop-shadow(0 6px 14px rgb(15 43 28 / 13%))
+    drop-shadow(0 1px 2px rgb(15 43 28 / 8%));
 
   --animate-working: tend-working 1.6s ease-in-out infinite;
   @keyframes tend-working {
@@ -614,7 +649,8 @@
       opacity: 1;
     }
   }
-  --animate-sprout-breathe: tend-sprout-breathe 3.6s ease-in-out infinite alternate;
+  --animate-sprout-breathe: tend-sprout-breathe 3.6s ease-in-out infinite
+    alternate;
   @keyframes tend-sprout-breathe {
     to {
       opacity: 0.35;
@@ -716,9 +752,17 @@
   --color-waits: #ef7a52;
   --color-waits-text: #ffb69c;
   --color-waits-wash: #3d2219;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 35%), 0 4px 14px rgb(0 0 0 / 22%), 0 0 0 1px rgb(237 246 239 / 5%);
-  --shadow-pop: 0 2px 5px rgb(0 0 0 / 35%), 0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(237 246 239 / 10%);
-  --shadow-speech: drop-shadow(0.5px 0 0 rgb(237 246 239 / 16%)) drop-shadow(-0.5px 0 0 rgb(237 246 239 / 16%)) drop-shadow(0 0.5px 0 rgb(237 246 239 / 16%)) drop-shadow(0 -0.5px 0 rgb(237 246 239 / 16%)) drop-shadow(0 8px 18px rgb(0 0 0 / 45%));
+  --shadow-card:
+    0 1px 2px rgb(0 0 0 / 35%), 0 4px 14px rgb(0 0 0 / 22%),
+    0 0 0 1px rgb(237 246 239 / 5%);
+  --shadow-pop:
+    0 2px 5px rgb(0 0 0 / 35%), 0 12px 32px rgb(0 0 0 / 50%),
+    0 0 0 1px rgb(237 246 239 / 10%);
+  --shadow-speech: drop-shadow(0.5px 0 0 rgb(237 246 239 / 16%))
+    drop-shadow(-0.5px 0 0 rgb(237 246 239 / 16%))
+    drop-shadow(0 0.5px 0 rgb(237 246 239 / 16%))
+    drop-shadow(0 -0.5px 0 rgb(237 246 239 / 16%))
+    drop-shadow(0 8px 18px rgb(0 0 0 / 45%));
 }
 
 @utility shadow-card {
@@ -735,7 +779,8 @@
   padding-inline: var(--row-inset, 0px);
 }
 @utility row-inset-* {
-  padding-inline: calc(var(--row-inset, 0px) + var(--spacing) * --value(number)) var(--row-inset, 0px);
+  padding-inline: calc(var(--row-inset, 0px) + var(--spacing) * --value(number))
+    var(--row-inset, 0px);
 }
 
 @utility type-stamp {
@@ -807,8 +852,12 @@
 @layer base {
   :root {
     --safe-area-inset-top: var(--android-top,env(safe-area-inset-top,0px));
-    --safe-area-inset-right: var(--android-right,env(safe-area-inset-right,0px));
-    --safe-area-inset-bottom: var(--screen-bottom,var(--android-bottom,env(safe-area-inset-bottom,0px)));
+    --safe-area-inset-right: var(
+      --android-right,env(safe-area-inset-right,0px)
+    );
+    --safe-area-inset-bottom: var(
+      --screen-bottom,var(--android-bottom,env(safe-area-inset-bottom,0px))
+    );
     --safe-area-inset-left: var(--android-left,env(safe-area-inset-left,0px));
     color-scheme: light;
     font-synthesis: weight style;
@@ -956,7 +1005,10 @@
 }
 
 :root[data-phone]:not([data-keyboard]) [data-window]:has([data-phone-talk]) {
-  background-image: linear-gradient(var(--color-chrome) var(--safe-area-inset-top), transparent var(--safe-area-inset-top));
+  background-image: linear-gradient(
+    var(--color-chrome) var(--safe-area-inset-top),
+    transparent var(--safe-area-inset-top)
+  );
 }
 
 :root:is([data-phone], [data-tablet]) #root {
@@ -987,11 +1039,15 @@
 }
 
 :root[data-phone] [data-described]:has([data-phone-talk]) [data-garden-strip],
-:root[data-phone][data-keyboard] [data-shell]:has([data-phone-talk] textarea:focus) [data-shell-top] {
+:root[data-phone][data-keyboard]
+  [data-shell]:has([data-phone-talk] textarea:focus)
+  [data-shell-top] {
   display: none;
 }
 
-:root[data-phone] [data-bubble] :is([data-glyph="fold"], [data-glyph="grow"], [data-glyph="shrink"]) {
+:root[data-phone]
+  [data-bubble]
+  :is([data-glyph="fold"], [data-glyph="grow"], [data-glyph="shrink"]) {
   width: 18px;
   height: 18px;
 }
@@ -1044,7 +1100,11 @@
   &[data-ear="hearing"] {
     opacity: calc(0.55 + 0.45 * var(--level));
     & > span {
-      transform: scaleY(calc((3 + 11 * pow(clamp(0, var(--level) * var(--weight), 1), 0.7)) / 14));
+      transform: scaleY(
+        calc(
+          (3 + 11 * pow(clamp(0, var(--level) * var(--weight), 1), 0.7)) / 14
+        )
+      );
     }
   }
   &[data-ear="thinking"] {

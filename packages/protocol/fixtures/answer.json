@@ -38,10 +38,7 @@
     "refusal": {
       "kind": {
         "kind": "unknown",
-        "closest": [
-          "quiet-heron",
-          "quiet-hare"
-        ]
+        "closest": ["quiet-heron", "quiet-hare"]
       },
       "why": "no Tendy is called quiet-hero"
     }

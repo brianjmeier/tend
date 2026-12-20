@@ -1,114 +1,173 @@
-import "../test-support/dom"
+import "../test-support/dom";
 
-import { afterEach, expect, test } from "bun:test"
+import { afterEach, expect, test } from "bun:test";
 
-import { browserScroll, browserVisibility, curveOf, millisecondsOf, roomOnScreen } from "./browser-window"
-import type { Seen } from "./transcript/visibility"
+import {
+  browserScroll,
+  browserVisibility,
+  curveOf,
+  millisecondsOf,
+  roomOnScreen,
+} from "./browser-window";
+import type { Seen } from "./transcript/visibility";
 
-const shownAs = (state: DocumentVisibilityState): void => void Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state })
+const shownAs = (state: DocumentVisibilityState): void =>
+  void Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => state,
+  });
 
 test("a pane uses its own screen height even when the host of the layout test is shorter", () => {
-  const pane = document.createElement("div")
-  pane.style.overflowY = "auto"
-  Object.defineProperty(pane, "clientHeight", { value: 860 })
-  const canvas = document.createElement("div")
-  pane.append(canvas)
-  document.body.append(pane)
-  const rooms: (number | null)[] = []
+  const pane = document.createElement("div");
+  pane.style.overflowY = "auto";
+  Object.defineProperty(pane, "clientHeight", { value: 860 });
+  const canvas = document.createElement("div");
+  pane.append(canvas);
+  document.body.append(pane);
+  const rooms: (number | null)[] = [];
   try {
     for (const height of [681, 900]) {
-      const stop = roomOnScreen(() => height)(canvas, (room) => rooms.push(room))
-      stop()
+      const stop = roomOnScreen(() => height)(canvas, (room) =>
+        rooms.push(room),
+      );
+      stop();
     }
-    expect(rooms).toEqual([681, 860])
+    expect(rooms).toEqual([681, 860]);
   } finally {
-    pane.remove()
+    pane.remove();
   }
-})
+});
 
-afterEach(() => shownAs("visible"))
+afterEach(() => shownAs("visible"));
 
 test("the window's visibility tells a new watcher how the window is at once, then each change", () => {
-  shownAs("hidden")
-  const heard: Seen[] = []
-  const stop = browserVisibility.watch((seen) => heard.push(seen))
-  shownAs("visible")
-  document.dispatchEvent(new window.Event("visibilitychange"))
-  stop()
-  document.dispatchEvent(new window.Event("visibilitychange"))
-  expect(heard).toEqual(["hidden", "shown"])
-})
+  shownAs("hidden");
+  const heard: Seen[] = [];
+  const stop = browserVisibility.watch((seen) => heard.push(seen));
+  shownAs("visible");
+  document.dispatchEvent(new window.Event("visibilitychange"));
+  stop();
+  document.dispatchEvent(new window.Event("visibilitychange"));
+  expect(heard).toEqual(["hidden", "shown"]);
+});
 
 test("a duration token reads the same however the built sheet writes it", () => {
-  expect(["200ms", " 200ms", ".2s", "0.2s", "0s", "0ms"].map(millisecondsOf)).toEqual([200, 200, 200, 200, 0, 0])
-})
+  expect(
+    ["200ms", " 200ms", ".2s", "0.2s", "0s", "0ms"].map(millisecondsOf),
+  ).toEqual([200, 200, 200, 200, 0, 0]);
+});
 
 test("a curve token reads as the curve it writes: it starts at 0, ends at 1, and an ease-out is most of the way there at half time", () => {
-  const easeOut = curveOf("cubic-bezier(0.23, 1, 0.32, 1)")
-  const even = curveOf("cubic-bezier(0, 0, 1, 1)")
-  expect([easeOut(0), easeOut(1), easeOut(0.5) > 0.9, Math.round(even(0.3) * 100) / 100]).toEqual([0, 1, true, 0.3])
-})
+  const easeOut = curveOf("cubic-bezier(0.23, 1, 0.32, 1)");
+  const even = curveOf("cubic-bezier(0, 0, 1, 1)");
+  expect([
+    easeOut(0),
+    easeOut(1),
+    easeOut(0.5) > 0.9,
+    Math.round(even(0.3) * 100) / 100,
+  ]).toEqual([0, 1, true, 0.3]);
+});
 
 test("an element no class of this window made, as a page's frame holds, is placed by its own offsets", () => {
-  const body = document.createElement("div")
-  const section = document.createElement("section")
-  const risks = document.createElement("div")
-  body.append(section)
-  section.append(risks)
-  Object.defineProperties(section, { offsetParent: { value: body }, offsetTop: { value: 860 }, offsetLeft: { value: 8 } })
-  Object.defineProperties(risks, { offsetParent: { value: section }, offsetTop: { value: 40 }, offsetLeft: { value: 16 }, offsetWidth: { value: 600 }, offsetHeight: { value: 120 } })
-  expect(browserScroll.box(risks, body)).toEqual({ x: 24, y: 900, width: 600, height: 120 })
-})
+  const body = document.createElement("div");
+  const section = document.createElement("section");
+  const risks = document.createElement("div");
+  body.append(section);
+  section.append(risks);
+  Object.defineProperties(section, {
+    offsetParent: { value: body },
+    offsetTop: { value: 860 },
+    offsetLeft: { value: 8 },
+  });
+  Object.defineProperties(risks, {
+    offsetParent: { value: section },
+    offsetTop: { value: 40 },
+    offsetLeft: { value: 16 },
+    offsetWidth: { value: 600 },
+    offsetHeight: { value: 120 },
+  });
+  expect(browserScroll.box(risks, body)).toEqual({
+    x: 24,
+    y: 900,
+    width: 600,
+    height: 120,
+  });
+});
 
 test("revealing a settings section scrolls its pane without moving the page around an embedded demo", () => {
-  const pane = document.createElement("div")
-  const section = document.createElement("section")
-  pane.style.overflowY = "auto"
-  section.style.scrollMarginTop = "24px"
-  Object.defineProperties(pane, { clientHeight: { value: 300 }, scrollHeight: { value: 1000 } })
-  pane.getBoundingClientRect = () => new window.DOMRect(0, 100, 600, 300)
-  section.getBoundingClientRect = () => new window.DOMRect(0, 550, 600, 200)
-  pane.append(section)
-  document.body.append(pane)
+  const pane = document.createElement("div");
+  const section = document.createElement("section");
+  pane.style.overflowY = "auto";
+  section.style.scrollMarginTop = "24px";
+  Object.defineProperties(pane, {
+    clientHeight: { value: 300 },
+    scrollHeight: { value: 1000 },
+  });
+  pane.getBoundingClientRect = () => new window.DOMRect(0, 100, 600, 300);
+  section.getBoundingClientRect = () => new window.DOMRect(0, 550, 600, 200);
+  pane.append(section);
+  document.body.append(pane);
   try {
-    pane.scrollTop = 50
-    browserScroll.reveal(section, "jump")
-    expect(pane.scrollTop).toBe(476)
+    pane.scrollTop = 50;
+    browserScroll.reveal(section, "jump");
+    expect(pane.scrollTop).toBe(476);
   } finally {
-    pane.remove()
+    pane.remove();
   }
-})
+});
 
 test("the garden tree moves its own scroll pane just far enough to show the selected row", () => {
-  const pane = document.createElement("div")
-  const row = document.createElement("div")
-  pane.style.overflowY = "auto"
-  pane.getBoundingClientRect = () => new window.DOMRect(0, 120, 220, 300)
-  pane.append(row)
-  document.body.append(pane)
+  const pane = document.createElement("div");
+  const row = document.createElement("div");
+  pane.style.overflowY = "auto";
+  pane.getBoundingClientRect = () => new window.DOMRect(0, 120, 220, 300);
+  pane.append(row);
+  document.body.append(pane);
   try {
-    pane.scrollTop = 90
+    pane.scrollTop = 90;
     const revealAt = (top: number) => {
-      row.getBoundingClientRect = () => new window.DOMRect(0, top, 220, 40)
-      browserScroll.reveal(row, "nearest")
-      return pane.scrollTop
-    }
-    expect([revealAt(160), revealAt(400), revealAt(110)]).toEqual([90, 110, 100])
+      row.getBoundingClientRect = () => new window.DOMRect(0, top, 220, 40);
+      browserScroll.reveal(row, "nearest");
+      return pane.scrollTop;
+    };
+    expect([revealAt(160), revealAt(400), revealAt(110)]).toEqual([
+      90, 110, 100,
+    ]);
   } finally {
-    pane.remove()
+    pane.remove();
   }
-})
+});
 
 test("a node's box on the board includes the drawing's local scale, while layout measures the full node", () => {
-  const board = document.createElement("div")
-  const drawing = document.createElement("div")
-  const node = document.createElement("div")
-  board.append(drawing)
-  drawing.append(node)
-  drawing.dataset.drawingScale = "0.5"
-  Object.defineProperties(drawing, { offsetParent: { value: board }, offsetLeft: { value: 10 }, offsetTop: { value: 30 } })
-  Object.defineProperties(node, { offsetParent: { value: drawing }, offsetLeft: { value: 160 }, offsetTop: { value: 200 }, offsetWidth: { value: 120 }, offsetHeight: { value: 40 } })
-  expect(browserScroll.place(node)).toEqual({ width: 120, height: 40 })
-  expect(browserScroll.box(node, board)).toEqual({ x: 90, y: 130, width: 60, height: 20 })
-  expect(browserScroll.box(node, drawing)).toEqual({ x: 160, y: 200, width: 120, height: 40 })
-})
+  const board = document.createElement("div");
+  const drawing = document.createElement("div");
+  const node = document.createElement("div");
+  board.append(drawing);
+  drawing.append(node);
+  drawing.dataset.drawingScale = "0.5";
+  Object.defineProperties(drawing, {
+    offsetParent: { value: board },
+    offsetLeft: { value: 10 },
+    offsetTop: { value: 30 },
+  });
+  Object.defineProperties(node, {
+    offsetParent: { value: drawing },
+    offsetLeft: { value: 160 },
+    offsetTop: { value: 200 },
+    offsetWidth: { value: 120 },
+    offsetHeight: { value: 40 },
+  });
+  expect(browserScroll.place(node)).toEqual({ width: 120, height: 40 });
+  expect(browserScroll.box(node, board)).toEqual({
+    x: 90,
+    y: 130,
+    width: 60,
+    height: 20,
+  });
+  expect(browserScroll.box(node, drawing)).toEqual({
+    x: 160,
+    y: 200,
+    width: 120,
+    height: 40,
+  });
+});

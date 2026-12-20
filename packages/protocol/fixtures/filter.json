@@ -7,20 +7,14 @@
   {
     "text": "heron",
     "clauses": {
-      "kind": [
-        "agent",
-        "ask"
-      ]
+      "kind": ["agent", "ask"]
     },
     "options": {}
   },
   {
     "text": "",
     "clauses": {
-      "tendy": [
-        "t-calm-otter",
-        "t-quiet-heron"
-      ]
+      "tendy": ["t-calm-otter", "t-quiet-heron"]
     },
     "options": {
       "group": "tendy",

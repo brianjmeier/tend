@@ -1,6 +1,6 @@
-import { composedHarness } from "./daemon"
-import type { Harness } from "./harness"
-import type { ModuleId } from "./modules"
+import { composedHarness } from "./daemon";
+import type { Harness } from "./harness";
+import type { ModuleId } from "./modules";
 
 export const WIRED: readonly ModuleId[] = [
   "state/state",
@@ -24,6 +24,6 @@ export const WIRED: readonly ModuleId[] = [
   "gardens/boards",
   "runtime/listeners",
   "runtime/isolate",
-]
+];
 
-export const harness = (): Harness | null => composedHarness
+export const harness = (): Harness | null => composedHarness;

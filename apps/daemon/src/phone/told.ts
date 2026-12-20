@@ -1,4 +1,7 @@
-import type { SealReadBroken, SealRefusal } from "../../../../packages/protocol/src/seal"
+import type {
+  SealReadBroken,
+  SealRefusal,
+} from "../../../../packages/protocol/src/seal";
 
 export const TOLD = {
   sealLate: "the pipe did not seal in time",
@@ -26,19 +29,24 @@ export const TOLD = {
   notAFinish: "not a finish this seal knows",
   tooShort: "The seal is broken: a frame too short to be sealed.",
   tooLarge: "The seal is broken: a frame larger than the seal carries.",
-  notNext: "The seal is broken: a frame that is not the next one from the other end.",
+  notNext:
+    "The seal is broken: a frame that is not the next one from the other end.",
   noEndMark: "The seal is broken: a frame with no end mark.",
   notAFrame: "a frame that is not one",
-} as const
+} as const;
 
-export type ToldRelay = (typeof TOLD)[keyof typeof TOLD]
+export type ToldRelay = (typeof TOLD)[keyof typeof TOLD];
 
-export type ToldCode = 1000 | 1001 | 1013 | 4400 | 4403 | 4408 | 4413 | 4429
+export type ToldCode = 1000 | 1001 | 1013 | 4400 | 4403 | 4408 | 4413 | 4429;
 
-type Closed<Listed, Any> = [Any] extends [Listed] ? "what a daemon tells a relay is a closed list, and this one is open" : true
+type Closed<Listed, Any> = [Any] extends [Listed]
+  ? "what a daemon tells a relay is a closed list, and this one is open"
+  : true;
 
-type Holds<Listed, Said> = [Said] extends [Listed] ? true : "the seal says words the list does not hold"
+type Holds<Listed, Said> = [Said] extends [Listed]
+  ? true
+  : "the seal says words the list does not hold";
 
-true satisfies Closed<ToldRelay, string>
-true satisfies Closed<ToldCode, number>
-true satisfies Holds<ToldRelay, SealRefusal | SealReadBroken>
+true satisfies Closed<ToldRelay, string>;
+true satisfies Closed<ToldCode, number>;
+true satisfies Holds<ToldRelay, SealRefusal | SealReadBroken>;

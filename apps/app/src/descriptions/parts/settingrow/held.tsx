@@ -1,114 +1,255 @@
-import { sameJson, type Json, type ListedSetting, type ProposedRow, type ProposedSettings, type TendyId } from "../../../../../../packages/protocol/src/index"
-import type { HeldFrame, Hold } from "../../../asks/answering"
-import { heldOf, isLeftOut, type Chosen } from "../../../../../../packages/view/src/asks"
-import { GlyphPress } from "../../../kit/glyph-press"
-import { Fold } from "../../../kit/fold"
-import { JsonCode } from "../../../settings/json-code"
-import { Was } from "../../../settings/declared"
-import type { Edit } from "../../../settings/edits"
-import { RowLabel } from "../../../settings/row-label"
-import type { HeldWas } from "../../../settings/row-at"
-import { ROW_LINE } from "../../../settings/row"
-import { cx } from "../../../kit/icons"
-import { drawnAsValue, standsApart } from "./by-kind"
-import { FromLive, HeldSettingRow, useListed, type SettingsAt } from "./settingrow"
+import {
+  sameJson,
+  type Json,
+  type ListedSetting,
+  type ProposedRow,
+  type ProposedSettings,
+  type TendyId,
+} from "../../../../../../packages/protocol/src/index";
+import type { HeldFrame, Hold } from "../../../asks/answering";
+import {
+  heldOf,
+  isLeftOut,
+  type Chosen,
+} from "../../../../../../packages/view/src/asks";
+import { GlyphPress } from "../../../kit/glyph-press";
+import { Fold } from "../../../kit/fold";
+import { JsonCode } from "../../../settings/json-code";
+import { Was } from "../../../settings/declared";
+import type { Edit } from "../../../settings/edits";
+import { RowLabel } from "../../../settings/row-label";
+import type { HeldWas } from "../../../settings/row-at";
+import { ROW_LINE } from "../../../settings/row";
+import { cx } from "../../../kit/icons";
+import { drawnAsValue, standsApart } from "./by-kind";
+import {
+  FromLive,
+  HeldSettingRow,
+  useListed,
+  type SettingsAt,
+} from "./settingrow";
 
-type SettingRow = Extract<ProposedRow, { readonly kind: "setting" }>
+type SettingRow = Extract<ProposedRow, { readonly kind: "setting" }>;
 
-type SecretRow = Extract<ProposedRow, { readonly kind: "secret" }>
+type SecretRow = Extract<ProposedRow, { readonly kind: "secret" }>;
 
-const lowered = (words: string): string => `${words.charAt(0).toLowerCase()}${words.slice(1)}`
+const lowered = (words: string): string =>
+  `${words.charAt(0).toLowerCase()}${words.slice(1)}`;
 
-export const typedSecretWords = (kept: string): string => `Typed by you just now · ${lowered(kept)} when you Save`
+export const typedSecretWords = (kept: string): string =>
+  `Typed by you just now · ${lowered(kept)} when you Save`;
 
-export const SECRET_LEFT_OUT = "Left out: nothing is kept"
+export const SECRET_LEFT_OUT = "Left out: nothing is kept";
 
-const capitalised = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+const capitalised = (words: string): string =>
+  `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 
-export const notKeptWords = (why: string): string => `Not kept last time. ${capitalised(why)}${why.endsWith(".") ? "" : "."}`
+export const notKeptWords = (why: string): string =>
+  `Not kept last time. ${capitalised(why)}${why.endsWith(".") ? "" : "."}`;
 
-const HIDDEN = "••••••••"
+const HIDDEN = "••••••••";
 
-const editOf = (value: Json): Edit => (value === null ? { kind: "default" } : { kind: "value", value })
+const editOf = (value: Json): Edit =>
+  value === null ? { kind: "default" } : { kind: "value", value };
 
 const valueOf = (edit: Edit, row: SettingRow, above: Json): Json => {
-  if (edit.kind === "value") return edit.value
-  return row.value !== null && sameJson(row.value, above) ? row.value : null
-}
+  if (edit.kind === "value") return edit.value;
+  return row.value !== null && sameJson(row.value, above) ? row.value : null;
+};
 
-const isJson = (listed: ListedSetting | null): boolean => listed !== null && listed.setting.control.kind === "json"
+const isJson = (listed: ListedSetting | null): boolean =>
+  listed !== null && listed.setting.control.kind === "json";
 
-const staysAsNow = (listed: ListedSetting | null, value: Json): boolean => listed !== null && sameJson(value === null ? listed.aboveValue : value, listed.setting.value)
+const staysAsNow = (listed: ListedSetting | null, value: Json): boolean =>
+  listed !== null &&
+  sameJson(value === null ? listed.aboveValue : value, listed.setting.value);
 
-const wasOf = (listed: ListedSetting | null, row: SettingRow, changed: boolean, stays: boolean): HeldWas => ({ words: !stays && listed !== null && drawnAsValue(listed) && !isJson(listed) ? row.now : null, changed })
+const wasOf = (
+  listed: ListedSetting | null,
+  row: SettingRow,
+  changed: boolean,
+  stays: boolean,
+): HeldWas => ({
+  words:
+    !stays && listed !== null && drawnAsValue(listed) && !isJson(listed)
+      ? row.now
+      : null,
+  changed,
+});
 
-function Under({ listed, row, changed, stays }: { readonly listed: ListedSetting | null; readonly row: SettingRow; readonly changed: boolean; readonly stays: boolean }) {
-  if (listed === null || stays) return null
+function Under({
+  listed,
+  row,
+  changed,
+  stays,
+}: {
+  readonly listed: ListedSetting | null;
+  readonly row: SettingRow;
+  readonly changed: boolean;
+  readonly stays: boolean;
+}) {
+  if (listed === null || stays) return null;
   if (standsApart(listed))
     return changed ? (
       <p className="row-inset m-0 pb-2 text-meta">
         <Was was={{ words: null, changed }} />
       </p>
-    ) : null
+    ) : null;
   if (isJson(listed))
     return (
-      <Fold summary="Was" voice="meta" className="row-inset pb-2" marks={{}} opens={false}>
+      <Fold
+        summary="Was"
+        voice="meta"
+        className="row-inset pb-2"
+        marks={{}}
+        opens={false}
+      >
         <div className="pt-1">
           <JsonCode value={listed.setting.value} />
         </div>
       </Fold>
-    )
-  if (drawnAsValue(listed)) return null
+    );
+  if (drawnAsValue(listed)) return null;
   return (
     <p className="row-inset m-0 -mt-1 pb-2 text-meta text-muted [overflow-wrap:anywhere]">
       <Was was={{ words: row.now, changed }} />
     </p>
-  )
+  );
 }
 
-function HeldRow({ at, garden, row, value, onHold }: { readonly at: SettingsAt; readonly garden: TendyId; readonly row: SettingRow; readonly value: Json; readonly onHold: Hold }) {
-  const listed = useListed(at, garden, row.id)
-  const stays = staysAsNow(listed, value)
-  const changed = !stays && !sameJson(value, row.value)
+function HeldRow({
+  at,
+  garden,
+  row,
+  value,
+  onHold,
+}: {
+  readonly at: SettingsAt;
+  readonly garden: TendyId;
+  readonly row: SettingRow;
+  readonly value: Json;
+  readonly onHold: Hold;
+}) {
+  const listed = useListed(at, garden, row.id);
+  const stays = staysAsNow(listed, value);
+  const changed = !stays && !sameJson(value, row.value);
   return (
-    <div data-held-row={row.id} data-changed-by-you={changed ? "" : undefined} className="flex min-w-0 flex-col [&_[data-setting]]:border-b-0">
-      <HeldSettingRow at={at} garden={garden} id={row.id} held={{ edit: editOf(value), was: wasOf(listed, row, changed, stays), onEdit: (edit) => onHold(row, valueOf(edit, row, listed === null ? null : listed.aboveValue)) }} />
+    <div
+      data-held-row={row.id}
+      data-changed-by-you={changed ? "" : undefined}
+      className="flex min-w-0 flex-col [&_[data-setting]]:border-b-0"
+    >
+      <HeldSettingRow
+        at={at}
+        garden={garden}
+        id={row.id}
+        held={{
+          edit: editOf(value),
+          was: wasOf(listed, row, changed, stays),
+          onEdit: (edit) =>
+            onHold(
+              row,
+              valueOf(edit, row, listed === null ? null : listed.aboveValue),
+            ),
+        }}
+      />
       <Under listed={listed} row={row} changed={changed} stays={stays} />
     </div>
-  )
+  );
 }
 
-function HeldSecret({ row, left, kept, onHold }: { readonly row: SecretRow; readonly left: boolean; readonly kept: string; readonly onHold: Hold }) {
+function HeldSecret({
+  row,
+  left,
+  kept,
+  onHold,
+}: {
+  readonly row: SecretRow;
+  readonly left: boolean;
+  readonly kept: string;
+  readonly onHold: Hold;
+}) {
   return (
-    <div data-held-row={row.id} data-left-out={left ? "" : undefined} className="row-inset flex min-w-0 flex-col">
+    <div
+      data-held-row={row.id}
+      data-left-out={left ? "" : undefined}
+      className="row-inset flex min-w-0 flex-col"
+    >
       <div className={cx(ROW_LINE, "flex-wrap")}>
-        <RowLabel label={row.label} sub={left ? SECRET_LEFT_OUT : typedSecretWords(kept)} />
+        <RowLabel
+          label={row.label}
+          sub={left ? SECRET_LEFT_OUT : typedSecretWords(kept)}
+        />
         <span className="flex flex-none items-center gap-2">
           {left ? null : <span className="text-meta text-muted">{HIDDEN}</span>}
-          <GlyphPress glyph={left ? "undo" : "x"} words={left ? `Keep ${row.label}` : `Leave out ${row.label}`} keys={null} look="row" current={false} disabled={false} onPress={() => onHold(row, left ? true : null)} />
+          <GlyphPress
+            glyph={left ? "undo" : "x"}
+            words={left ? `Keep ${row.label}` : `Leave out ${row.label}`}
+            keys={null}
+            look="row"
+            current={false}
+            disabled={false}
+            onPress={() => onHold(row, left ? true : null)}
+          />
         </span>
       </div>
-      {left || row.why === null ? null : <p className="m-0 -mt-1 pb-2 text-meta text-muted [overflow-wrap:anywhere]">{notKeptWords(row.why)}</p>}
+      {left || row.why === null ? null : (
+        <p className="m-0 -mt-1 pb-2 text-meta text-muted [overflow-wrap:anywhere]">
+          {notKeptWords(row.why)}
+        </p>
+      )}
     </div>
-  )
+  );
 }
 
-const FRAME: Readonly<Record<HeldFrame, string>> = { edge: "", boxed: "overflow-hidden rounded-press" }
+const FRAME: Readonly<Record<HeldFrame, string>> = {
+  edge: "",
+  boxed: "overflow-hidden rounded-press",
+};
 
-export function HeldSettings({ settings, chosen, onHold, frame }: { readonly settings: ProposedSettings; readonly chosen: Chosen; readonly onHold: Hold; readonly frame: HeldFrame }) {
+export function HeldSettings({
+  settings,
+  chosen,
+  onHold,
+  frame,
+}: {
+  readonly settings: ProposedSettings;
+  readonly chosen: Chosen;
+  readonly onHold: Hold;
+  readonly frame: HeldFrame;
+}) {
   return (
-    <div data-held-settings={settings.garden} className={cx("flex min-w-0 flex-col divide-y divide-line bg-amber-wash [--row-inset:calc(var(--spacing)*3.5)] [&_[data-row-label]]:min-w-[120px]", FRAME[frame])}>
+    <div
+      data-held-settings={settings.garden}
+      className={cx(
+        "flex min-w-0 flex-col divide-y divide-line bg-amber-wash [--row-inset:calc(var(--spacing)*3.5)] [&_[data-row-label]]:min-w-[120px]",
+        FRAME[frame],
+      )}
+    >
       <FromLive>
         {(at) =>
           settings.rows.map((row) =>
             row.kind === "setting" ? (
-              <HeldRow key={row.id} at={at} garden={settings.garden} row={row} value={heldOf(chosen, row)} onHold={onHold} />
+              <HeldRow
+                key={row.id}
+                at={at}
+                garden={settings.garden}
+                row={row}
+                value={heldOf(chosen, row)}
+                onHold={onHold}
+              />
             ) : (
-              <HeldSecret key={row.id} row={row} left={isLeftOut(chosen, row)} kept={at.facts.secrets} onHold={onHold} />
+              <HeldSecret
+                key={row.id}
+                row={row}
+                left={isLeftOut(chosen, row)}
+                kept={at.facts.secrets}
+                onHold={onHold}
+              />
             ),
           )
         }
       </FromLive>
     </div>
-  )
+  );
 }

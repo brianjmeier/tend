@@ -1,18 +1,53 @@
-import type { ProcedureName, Subject } from "../../protocol/src/index"
-import { refusedAtTheDoor } from "../../protocol/src/phone"
-import type { Act, Board, BoardRegion, Drawing, DrawingView, SourceView } from "./index"
-import type { GridLine, Piece } from "./press"
+import type { ProcedureName, Subject } from "../../protocol/src/index";
+import { refusedAtTheDoor } from "../../protocol/src/phone";
+import type {
+  Act,
+  Board,
+  BoardRegion,
+  Drawing,
+  DrawingView,
+  SourceView,
+} from "./index";
+import type { GridLine, Piece } from "./press";
 
 export const OFFERS = {
-  startTendies: ["tendies.start", "tendies.picks", "models.recents", "models.recent"],
-  tendTendies: ["tendies.rename", "tendies.end", "tendies.forget", "tendies.takeRole", "tendies.move", "tendies.order", "tendies.snooze", "tendies.answerMove", "tendies.startOver", "tendies.bringBack"],
-  pickPrograms: ["tendies.picks", "models.askAgain", "models.recents", "models.recent", "tendies.pin", "tendies.unpin"],
+  startTendies: [
+    "tendies.start",
+    "tendies.picks",
+    "models.recents",
+    "models.recent",
+  ],
+  tendTendies: [
+    "tendies.rename",
+    "tendies.end",
+    "tendies.forget",
+    "tendies.takeRole",
+    "tendies.move",
+    "tendies.order",
+    "tendies.snooze",
+    "tendies.answerMove",
+    "tendies.startOver",
+    "tendies.bringBack",
+  ],
+  pickPrograms: [
+    "tendies.picks",
+    "models.askAgain",
+    "models.recents",
+    "models.recent",
+    "tendies.pin",
+    "tendies.unpin",
+  ],
   readHosting: ["tendies.hosting"],
   stopTurns: ["tendies.stop"],
   continueTurns: ["tendies.continue"],
   compactTurns: ["tendies.compact"],
   editSent: ["tendies.goBack", "tendies.withdraw"],
-  attachFiles: ["files.begin", "files.append", "files.complete", "files.discard"],
+  attachFiles: [
+    "files.begin",
+    "files.append",
+    "files.complete",
+    "files.discard",
+  ],
   listen: ["overlay.listen", "overlay.heard", "settings.listHere"],
   senses: ["overlay.allow", "settings.writeHere"],
   readDownloads: ["downloads.list", "downloads.again", "downloads.retry"],
@@ -60,27 +95,58 @@ export const OFFERS = {
   openFiles: ["machines.links"],
   reconnectMachines: ["machines.press"],
   moveHome: ["tendies.claimHome"],
-  signInMachines: ["machines.signIn.begin", "machines.signIn.complete", "machines.signIn.status", "machines.signIn.cancel", "machines.signIn.underWay"],
-  openTerminals: ["terminals.open", "terminals.read", "terminals.write", "terminals.resize", "terminals.close"],
-  setUpHome: ["tendies.startHome", "machines.hosts", "machines.programs", "machines.links", "machines.press", "settings.list", "settings.listHere", "settings.write", "settings.writeHere"],
+  signInMachines: [
+    "machines.signIn.begin",
+    "machines.signIn.complete",
+    "machines.signIn.status",
+    "machines.signIn.cancel",
+    "machines.signIn.underWay",
+  ],
+  openTerminals: [
+    "terminals.open",
+    "terminals.read",
+    "terminals.write",
+    "terminals.resize",
+    "terminals.close",
+  ],
+  setUpHome: [
+    "tendies.startHome",
+    "machines.hosts",
+    "machines.programs",
+    "machines.links",
+    "machines.press",
+    "settings.list",
+    "settings.listHere",
+    "settings.write",
+    "settings.writeHere",
+  ],
   readHealth: ["daemon.report", "machines.links"],
   dropWaiting: ["waiting.drop"],
   arrangeBoards: ["boards.discard", "boards.lock"],
   pressBoards: ["boards.fields", "boards.press"],
   readAgain: ["boards.again"],
-  commentPages: ["comments.send", "comments.reply", "comments.resolve", "comments.delete", "comments.clear"],
+  commentPages: [
+    "comments.send",
+    "comments.reply",
+    "comments.resolve",
+    "comments.delete",
+    "comments.clear",
+  ],
   readKit: [],
-} as const satisfies Readonly<Record<string, readonly ProcedureName[]>>
+} as const satisfies Readonly<Record<string, readonly ProcedureName[]>>;
 
-export type Offer = keyof typeof OFFERS
+export type Offer = keyof typeof OFFERS;
 
-export type Offered = Readonly<Record<Offer, boolean>>
+export type Offered = Readonly<Record<Offer, boolean>>;
 
-export type MayCall = (name: ProcedureName) => boolean
+export type MayCall = (name: ProcedureName) => boolean;
 
-export const EVERY_CALL: MayCall = () => true
+export const EVERY_CALL: MayCall = () => true;
 
-export const offeredBy = (may: MayCall): Offered => Object.fromEntries(Object.entries(OFFERS).map(([offer, needs]) => [offer, needs.every(may)])) as Offered
+export const offeredBy = (may: MayCall): Offered =>
+  Object.fromEntries(
+    Object.entries(OFFERS).map(([offer, needs]) => [offer, needs.every(may)]),
+  ) as Offered;
 
 const TAB_NEEDS: Readonly<Record<Subject["kind"], Offer | null>> = {
   home: null,
@@ -90,129 +156,161 @@ const TAB_NEEDS: Readonly<Record<Subject["kind"], Offer | null>> = {
   health: "readHealth",
   kit: "readKit",
   terminal: "openTerminals",
-}
+};
 
-export const tabOffered = (tab: Pick<Subject, "kind">, offered: Offered): boolean => {
-  const needs = TAB_NEEDS[tab.kind]
-  return needs === null || offered[needs]
-}
+export const tabOffered = (
+  tab: Pick<Subject, "kind">,
+  offered: Offered,
+): boolean => {
+  const needs = TAB_NEEDS[tab.kind];
+  return needs === null || offered[needs];
+};
 
-const ACT_NEEDS: Readonly<Record<Exclude<Act["kind"], "open">, Offer | null>> = {
-  close: null,
-  show: null,
-  readEnded: "readArchive",
-  answer: null,
-  dismiss: null,
-  jump: null,
-  next: null,
-  settings: null,
-  rename: "tendTendies",
-  name: "tendTendies",
-  forget: "tendTendies",
-  takeRole: "tendTendies",
-  move: "tendTendies",
-  order: "tendTendies",
-  snooze: "tendTendies",
-  wakeInto: "tendTendies",
-  answerMove: "tendTendies",
-  restart: "tendTendies",
-  archive: "tendTendies",
-  spawn: "startTendies",
-  erase: "arrangeBoards",
-  place: "arrangeBoards",
-  discard: "arrangeBoards",
-  lock: "arrangeBoards",
-  dropWaiting: "dropWaiting",
-}
+const ACT_NEEDS: Readonly<Record<Exclude<Act["kind"], "open">, Offer | null>> =
+  {
+    close: null,
+    show: null,
+    readEnded: "readArchive",
+    answer: null,
+    dismiss: null,
+    jump: null,
+    next: null,
+    settings: null,
+    rename: "tendTendies",
+    name: "tendTendies",
+    forget: "tendTendies",
+    takeRole: "tendTendies",
+    move: "tendTendies",
+    order: "tendTendies",
+    snooze: "tendTendies",
+    wakeInto: "tendTendies",
+    answerMove: "tendTendies",
+    restart: "tendTendies",
+    archive: "tendTendies",
+    spawn: "startTendies",
+    erase: "arrangeBoards",
+    place: "arrangeBoards",
+    discard: "arrangeBoards",
+    lock: "arrangeBoards",
+    dropWaiting: "dropWaiting",
+  };
 
 export const actOffered = (act: Act, offered: Offered): boolean => {
-  if (act.kind === "open") return tabOffered(act.subject, offered)
-  const needs = ACT_NEEDS[act.kind]
-  return needs === null || offered[needs]
-}
+  if (act.kind === "open") return tabOffered(act.subject, offered);
+  const needs = ACT_NEEDS[act.kind];
+  return needs === null || offered[needs];
+};
 
 const COMMAND_NEEDS: ReadonlyMap<string, Offer> = new Map<string, Offer>([
   ["compact", "compactTurns"],
   ["model", "pickPrograms"],
   ["effort", "pickPrograms"],
   ["fork", "editSent"],
-])
+]);
 
 export const commandOffered = (command: string, offered: Offered): boolean => {
-  const needs = COMMAND_NEEDS.get(command)
-  return needs === undefined || offered[needs]
-}
+  const needs = COMMAND_NEEDS.get(command);
+  return needs === undefined || offered[needs];
+};
 
-const itemsOffered = (items: readonly (readonly Piece[])[]): readonly (readonly Piece[])[] => items.map(piecesOffered).filter((item) => item.length > 0)
+const itemsOffered = (
+  items: readonly (readonly Piece[])[],
+): readonly (readonly Piece[])[] =>
+  items.map(piecesOffered).filter((item) => item.length > 0);
 
 const pieceOffered = (piece: Piece): readonly Piece[] => {
   switch (piece.kind) {
     case "press":
     case "presses":
-      return []
+      return [];
     case "card": {
-      const pieces = piecesOffered(piece.pieces)
-      return pieces.length === 0 ? [] : [{ kind: "card", pieces }]
+      const pieces = piecesOffered(piece.pieces);
+      return pieces.length === 0 ? [] : [{ kind: "card", pieces }];
     }
     case "row":
     case "list": {
-      const items = itemsOffered(piece.items)
-      return items.length === 0 ? [] : [{ kind: piece.kind, items }]
+      const items = itemsOffered(piece.items);
+      return items.length === 0 ? [] : [{ kind: piece.kind, items }];
     }
     case "grid":
       return [
         {
           kind: "grid",
-          heads: piece.heads.map((head) => ({ label: head.label, beside: piecesOffered(head.beside) })),
-          lines: piece.lines.map((line): GridLine => ({ header: line.header, beside: piecesOffered(line.beside), cells: line.cells.map(piecesOffered), press: null, menu: [] })),
+          heads: piece.heads.map((head) => ({
+            label: head.label,
+            beside: piecesOffered(head.beside),
+          })),
+          lines: piece.lines.map((line): GridLine => ({
+            header: line.header,
+            beside: piecesOffered(line.beside),
+            cells: line.cells.map(piecesOffered),
+            press: null,
+            menu: [],
+          })),
         },
-      ]
+      ];
     default:
-      return [piece]
+      return [piece];
   }
-}
+};
 
-const piecesOffered = (pieces: readonly Piece[]): readonly Piece[] => pieces.flatMap(pieceOffered)
+const piecesOffered = (pieces: readonly Piece[]): readonly Piece[] =>
+  pieces.flatMap(pieceOffered);
 
 const drawingOffered = (drawing: Drawing, offered: Offered): Drawing | null => {
-  if (drawing.kind !== "view") return drawing
-  if (offered.pressBoards) return drawing
-  const pieces = piecesOffered(drawing.pieces)
-  return pieces.length === 0 ? null : { ...drawing, pieces }
-}
+  if (drawing.kind !== "view") return drawing;
+  if (offered.pressBoards) return drawing;
+  const pieces = piecesOffered(drawing.pieces);
+  return pieces.length === 0 ? null : { ...drawing, pieces };
+};
 
-const drawnOffered = (drawn: DrawingView, offered: Offered): DrawingView | null => {
-  const drawing = drawingOffered(drawn.drawing, offered)
-  return drawing === null ? null : { ...drawn, drawing }
-}
+const drawnOffered = (
+  drawn: DrawingView,
+  offered: Offered,
+): DrawingView | null => {
+  const drawing = drawingOffered(drawn.drawing, offered);
+  return drawing === null ? null : { ...drawn, drawing };
+};
 
-const viewOffered = (source: SourceView, offered: Offered): SourceView | null => {
+const viewOffered = (
+  source: SourceView,
+  offered: Offered,
+): SourceView | null => {
   if (source.shape === "drawing") {
-    const drawn = drawnOffered(source.view, offered)
-    return drawn === null ? null : { shape: "drawing", view: drawn }
+    const drawn = drawnOffered(source.view, offered);
+    return drawn === null ? null : { shape: "drawing", view: drawn };
   }
-  if (source.shape !== "canvas" || source.view.drawn === null) return source
-  const drawn = drawnOffered(source.view.drawn, offered)
-  return drawn === null ? null : { shape: "canvas", view: { ...source.view, drawn } }
-}
+  if (source.shape !== "canvas" || source.view.drawn === null) return source;
+  const drawn = drawnOffered(source.view.drawn, offered);
+  return drawn === null
+    ? null
+    : { shape: "canvas", view: { ...source.view, drawn } };
+};
 
-const regionOffered = (region: BoardRegion, offered: Offered): readonly BoardRegion[] => {
-  if (region.view === null) return [region]
-  const view = viewOffered(region.view, offered)
-  return view === null ? [] : [{ ...region, view }]
-}
+const regionOffered = (
+  region: BoardRegion,
+  offered: Offered,
+): readonly BoardRegion[] => {
+  if (region.view === null) return [region];
+  const view = viewOffered(region.view, offered);
+  return view === null ? [] : [{ ...region, view }];
+};
 
-const FILTERED_BOARDS = new WeakMap<Board, Board>()
+const FILTERED_BOARDS = new WeakMap<Board, Board>();
 
 export const boardOffered = (board: Board, offered: Offered): Board => {
-  if (offered.pressBoards) return board
-  const cached = FILTERED_BOARDS.get(board)
-  if (cached !== undefined) return cached
-  const filtered: Board = { ...board, regions: board.regions.flatMap((region) => regionOffered(region, offered)) }
-  FILTERED_BOARDS.set(board, filtered)
-  return filtered
-}
+  if (offered.pressBoards) return board;
+  const cached = FILTERED_BOARDS.get(board);
+  if (cached !== undefined) return cached;
+  const filtered: Board = {
+    ...board,
+    regions: board.regions.flatMap((region) => regionOffered(region, offered)),
+  };
+  FILTERED_BOARDS.set(board, filtered);
+  return filtered;
+};
 
-export const DONE_ON_THE_COMPUTER = "This is done on the computer."
+export const DONE_ON_THE_COMPUTER = "This is done on the computer.";
 
-export const refusalShown = (kind: string, why: string): string => (kind === "unauthorized" && refusedAtTheDoor(why) ? DONE_ON_THE_COMPUTER : why)
+export const refusalShown = (kind: string, why: string): string =>
+  kind === "unauthorized" && refusedAtTheDoor(why) ? DONE_ON_THE_COMPUTER : why;

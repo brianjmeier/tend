@@ -41,14 +41,14 @@ the top left of that image. The helper maps them to Mac display points.
 
 Every input takes the latest `frame` plus these arguments.
 
-| Tool | Arguments |
-| --- | --- |
-| `computer.move` | `x`, `y` |
-| `computer.click` | `x`, `y`, `button` (left or right), `count` (1 or 2) |
-| `computer.drag` | `x`, `y`, `toX`, `toY` |
-| `computer.scroll` | `x`, `y`, `direction` (up, down, left or right), `pixels` (1–2000) |
-| `computer.key` | `key` and `modifiers`, such as `"a"` and `["command"]`. Use `[]` for a plain key. Keys use US physical positions. |
-| `computer.type` | `text` of up to 4096 UTF-16 units. The clipboard stays untouched. |
+| Tool              | Arguments                                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `computer.move`   | `x`, `y`                                                                                                          |
+| `computer.click`  | `x`, `y`, `button` (left or right), `count` (1 or 2)                                                              |
+| `computer.drag`   | `x`, `y`, `toX`, `toY`                                                                                            |
+| `computer.scroll` | `x`, `y`, `direction` (up, down, left or right), `pixels` (1–2000)                                                |
+| `computer.key`    | `key` and `modifiers`, such as `"a"` and `["command"]`. Use `[]` for a plain key. Keys use US physical positions. |
+| `computer.type`   | `text` of up to 4096 UTF-16 units. The clipboard stays untouched.                                                 |
 
 The Mac daemon keeps a single frame ID and its display and foreground
 window metadata in memory. Another capture replaces it. It expires in

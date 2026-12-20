@@ -1,44 +1,68 @@
-import { sleep, type Clock } from "../../../../packages/world/src/index"
-import type { Entry } from "../diagnostics/index"
-import { holderOf, type Holder } from "../state/holder"
-import type { Opened } from "../state/index"
-import type { ThisMachine } from "./here"
+import { sleep, type Clock } from "../../../../packages/world/src/index";
+import type { Entry } from "../diagnostics/index";
+import { holderOf, type Holder } from "../state/holder";
+import type { Opened } from "../state/index";
+import type { ThisMachine } from "./here";
 
-export const TAKE_OVER_MS = 30_000
+export const TAKE_OVER_MS = 30_000;
 
-export const HELD_LOOK_MS = 100
+export const HELD_LOOK_MS = 100;
 
-export type Held = { readonly kind: "held"; readonly holder: string }
+export type Held = { readonly kind: "held"; readonly holder: string };
 
-export type StillHeld = { readonly kind: "still-held"; readonly holder: string }
+export type StillHeld = {
+  readonly kind: "still-held";
+  readonly holder: string;
+};
 
-export type TakenOver = Exclude<Opened, Held> | StillHeld
+export type TakenOver = Exclude<Opened, Held> | StillHeld;
 
-type Asked = { readonly holder: Holder; readonly at: number }
+type Asked = { readonly holder: Holder; readonly at: number };
 
-export const takeOver = async <Taken extends { readonly kind: string }>(open: () => Promise<Taken | Held>, askToStop: (pid: number) => void, log: (entry: Entry) => void, clock: Clock, waitMs: number): Promise<Exclude<Taken, Held> | StillHeld> => {
-  const until = clock.now() + waitMs
-  const asked = new Set<number>()
-  let last: Asked | null = null
-  let opened = await open()
+export const takeOver = async <Taken extends { readonly kind: string }>(
+  open: () => Promise<Taken | Held>,
+  askToStop: (pid: number) => void,
+  log: (entry: Entry) => void,
+  clock: Clock,
+  waitMs: number,
+): Promise<Exclude<Taken, Held> | StillHeld> => {
+  const until = clock.now() + waitMs;
+  const asked = new Set<number>();
+  let last: Asked | null = null;
+  let opened = await open();
   while (opened.kind === "held" && clock.now() < until) {
-    const holder = holderOf((opened as Held).holder)
+    const holder = holderOf((opened as Held).holder);
     if (holder !== null && !asked.has(holder.pid)) {
-      asked.add(holder.pid)
-      last = { holder, at: clock.now() }
-      askToStop(holder.pid)
+      asked.add(holder.pid);
+      last = { holder, at: clock.now() };
+      askToStop(holder.pid);
     }
-    await sleep(clock, HELD_LOOK_MS, null)
-    opened = await open()
+    await sleep(clock, HELD_LOOK_MS, null);
+    opened = await open();
   }
-  if (opened.kind === "held") return { kind: "still-held", holder: (opened as Held).holder }
-  if (last !== null) log({ kind: "start", reason: "took over", subject: "the folder", words: `this daemon took its folder over from ${last.holder.words}, and it ${letGoWords(clock.now() - last.at)}` })
-  return opened as Exclude<Taken, Held>
-}
+  if (opened.kind === "held")
+    return { kind: "still-held", holder: (opened as Held).holder };
+  if (last !== null)
+    log({
+      kind: "start",
+      reason: "took over",
+      subject: "the folder",
+      words: `this daemon took its folder over from ${last.holder.words}, and it ${letGoWords(clock.now() - last.at)}`,
+    });
+  return opened as Exclude<Taken, Held>;
+};
 
-const letGoWords = (ms: number): string => (ms < 1_000 ? "let go at once" : `let go ${Math.round(ms / 1_000)} s after it was asked to stop`)
+const letGoWords = (ms: number): string =>
+  ms < 1_000
+    ? "let go at once"
+    : `let go ${Math.round(ms / 1_000)} s after it was asked to stop`;
 
-export const openHere = (here: ThisMachine, open: () => Promise<Opened>, log: (entry: Entry) => void, clock: Clock): Promise<Opened | TakenOver> => {
-  if (here.kind === "dialing") return open()
-  return takeOver(open, here.askToStop, log, clock, TAKE_OVER_MS)
-}
+export const openHere = (
+  here: ThisMachine,
+  open: () => Promise<Opened>,
+  log: (entry: Entry) => void,
+  clock: Clock,
+): Promise<Opened | TakenOver> => {
+  if (here.kind === "dialing") return open();
+  return takeOver(open, here.askToStop, log, clock, TAKE_OVER_MS);
+};
