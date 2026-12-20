@@ -3131,32 +3131,43 @@ describe("what is still being written", () => {
     ).toBe("Jam is");
   });
 
-  test("says when live output was interrupted", () => {
-    const view = drawn(page([]), []);
-    expect(view.queryByRole("status")).toBeNull();
-    cleanup();
-    const cut = wrapped(
-      <TranscriptView
-        working={RESTING}
-        kept={NOWHERE}
-        above={NO_ABOVE}
-        label="Transcript with Moss"
-        transcript={page([])}
-        open={[]}
-        interrupted
-        mine={[]}
-        nameOf={nameOf}
-        programOf={NO_PROGRAMS}
-        now={NOW}
-        viewer={VIEWER}
-        paging={PAGING}
-        back={NO_BACK}
-      />,
-    );
-    expect(cut.getByRole("status").textContent).toBe(
-      "Live output was interrupted. Waiting for the completed message.",
-    );
-  });
+  test.each([
+    RESTING,
+    {
+      kind: "working",
+      leaves: { random: () => 0, still: () => true },
+    } as const,
+  ])(
+    "an interrupted stream shows one loader without a waiting message while $kind",
+    (working) => {
+      const view = drawn(page([]), []);
+      expect(view.queryByRole("status")).toBeNull();
+      cleanup();
+      const cut = wrapped(
+        <TranscriptView
+          working={working}
+          kept={NOWHERE}
+          above={NO_ABOVE}
+          label="Transcript with Moss"
+          transcript={page([])}
+          open={[]}
+          interrupted
+          mine={[]}
+          nameOf={nameOf}
+          programOf={NO_PROGRAMS}
+          now={NOW}
+          viewer={VIEWER}
+          paging={PAGING}
+          back={NO_BACK}
+        />,
+      );
+      expect(
+        cut.getByRole("status").querySelector("[data-loader]"),
+      ).not.toBeNull();
+      expect(cut.container.textContent).not.toContain("Waiting for");
+      expect(cut.container.textContent).not.toContain("interrupted");
+    },
+  );
 });
 
 describe("mail from another Tendy", () => {

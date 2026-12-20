@@ -75,7 +75,7 @@ import {
 import { LOST_AFTER_MS } from "./live";
 import { stopsOf } from "./stop";
 import { ScrollContext } from "../transcript/scroll";
-import { fakeScroll } from "../../test-support/scroll";
+import { fakeScroll, reachEarlier } from "../../test-support/scroll";
 import { pickingNothing } from "../../test-support/files";
 import { UNSAID } from "../../test-support/picker";
 import { VisibilityContext } from "../transcript/visibility";
@@ -5249,7 +5249,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
     ]);
   });
 
-  test("a long conversation above comes a page on open; Load earlier messages asks the next page by the older the daemon gave", async () => {
+  test("a long conversation above comes a page on open; scrolling up asks for the next page with its cursor", async () => {
     const script: Script = {
       "tendies.above": ({ at }) => {
         if (at === null)
@@ -5271,7 +5271,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
         );
       },
     };
-    talking(script, MOSS, fixture(), MOSSES);
+    const { scroll } = talking(script, MOSS, fixture(), MOSSES);
     const part = await body().findByRole("region", {
       name: "Fern's conversation",
     });
@@ -5279,14 +5279,9 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
       "10:30 AMplan the shelves",
       "10:30 AMThe plan has three shelves.",
     ]);
-    fireEvent.click(
-      await body().findByRole("button", { name: "Load earlier messages" }),
-    );
+    await act(async () => reachEarlier(scroll));
     await waitFor(() => expect(entries(part).length).toBe(3));
-    expect([
-      entries(part),
-      body().queryByRole("button", { name: "Load earlier messages" }),
-    ]).toEqual([
+    expect([entries(part), document.querySelector("[data-earlier]")]).toEqual([
       [
         "10:30 AMShelves come first.",
         "10:30 AMplan the shelves",
@@ -5303,7 +5298,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
           ? pageOf(MOSS, "Moss", MOSSES, 0, { fork: MOSS, row: 2 })
           : pageOf(FERN, "Fern", FERNS, 0, null),
     };
-    talking(
+    const { scroll } = talking(
       script,
       POPPY,
       {
@@ -5326,9 +5321,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
       ],
     );
     await body().findByRole("region", { name: "Moss's conversation" });
-    fireEvent.click(
-      await body().findByRole("button", { name: "Load earlier messages" }),
-    );
+    await act(async () => reachEarlier(scroll));
     await body().findByRole("region", { name: "Fern's conversation" });
     const parts = [...document.querySelectorAll("[data-above]")].map((one) =>
       one.getAttribute("aria-label"),

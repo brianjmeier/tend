@@ -176,6 +176,9 @@ export const following = (
       tools() >= PAINT_TOOLS
     )
       interrupt();
+    // A fresh reply can stream independently of a preview that was cut off.
+    if (change.kind === "opened" && change.open.kind === "message")
+      interrupted = false;
     if (change.kind === "opened" && !interrupted) hold(change.open);
     const was = change.kind === "grew" ? open.get(change.item) : undefined;
     if (change.kind === "grew" && was !== undefined)
@@ -188,9 +191,9 @@ export const following = (
     standing = true;
     why = null;
     dropOpen();
+    interrupted = false;
     for (const item of line.open) hold(item);
     queued = line.queued;
-    interrupted = false;
     lost = false;
     failures = 0;
     away = 0;
