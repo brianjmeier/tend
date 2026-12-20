@@ -660,7 +660,7 @@ export const decide = (
     const best = firstIn(routes, freed);
     if (best === null)
       return card !== null && firstIn([current], freed) !== null ? STAY : hold;
-    return rankOf(best) < rankOf(current)
+    return !freed(current) || rankOf(best) < rankOf(current)
       ? move(best, { kind: "pinned" })
       : STAY;
   }
