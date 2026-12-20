@@ -530,6 +530,24 @@ const ASKED = 'root = Stack("stack", [Conversation("Talk", [Asks("inside"), Regi
 
 const askedBy = (data: Data): Data => ({ ...data, asks: [{ ...fixture().asks[0]!, id: CallId.spelled("ask-moss"), from: MOSS_GARDEN }] })
 
+test("a drawing entirely below the question board's clip keeps its arrow and stays unread until revealed", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const boxes: Boxes = {
+    "ask-moss": { x: 0, y: 0, width: 720, height: 250 },
+    plan: { x: 196, y: 523, width: 720, height: 80 },
+    canvas: { x: 0, y: 1000, width: 600, height: 200 },
+    zoom: { x: 12, y: 546, width: 170, height: 42 },
+    bubble: NOTHING,
+  }
+  const { view, clock } = drawnBoard(ASKED, stored, askedBy(withNotes(1)), boxes, fakeVisibility(), WIDE)
+  expect(cameraOf(view).y + boxes.plan!.y).toBe(547)
+  await act(async () => clock.advance(1000))
+  expect([arrowsIn(view), await keptIn(stored)]).toEqual([[["down", "A changed drawing below: go to it", ""]], { plan: STALE, canvas: NOTES_MARK }])
+  await act(async () => void fireEvent.click(view.getByRole("button", { name: "A changed drawing below: go to it" })))
+  await act(async () => clock.advance(1000))
+  expect(await keptIn(stored)).toEqual({ plan: PLAN_AT, canvas: NOTES_MARK })
+})
+
 test("an open ask out of view gets its own arrow in the colour that waits on you, beside a changed drawing's on the same edge, and its press brings the ask into the open part", async () => {
   const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
   const boxes: Boxes = { "ask-moss": { x: 0, y: 0, width: 720, height: 250 }, plan: { x: 0, y: 300, width: 600, height: 200 }, canvas: { x: 0, y: 1000, width: 600, height: 200 }, bubble: NOTHING }

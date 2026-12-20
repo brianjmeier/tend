@@ -5,6 +5,15 @@ import { barBeside, broughtIn, clearOf } from "./seen"
 
 const meets = (one: Box, other: Box): boolean => one.x < other.x + other.width && other.x < one.x + one.width && one.y < other.y + other.height && other.y < one.y + one.height
 
+test("a reply wider than the open pane can still fit above Answer at 125% zoom", () => {
+  const open = { x: 0, y: 0, width: 610, height: 554 }
+  const editor = { x: 0, y: 280, width: 532, height: 136 }
+  const footer = { x: 0, y: 428, width: 532, height: 44 }
+  const camera = broughtIn(footer, { x: 4, y: 0, scale: 1.25 }, open, editor)
+  expect(camera.y + editor.y * camera.scale).toBeGreaterThanOrEqual(0)
+  expect(camera.y + (footer.y + footer.height) * camera.scale).toBeLessThanOrEqual(open.height)
+})
+
 test("a bar with no room beside its ring and a card above it keeps its own card's top-right corner, never over the other card", () => {
   const open = { x: 0, y: 56, width: 380, height: 700 }
   const above = { x: 6, y: 100, width: 368, height: 200 }

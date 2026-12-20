@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { questionsOf, TendyId, withQuestions } from "../../../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../../../packages/world/src/fake"
 import type { Stashes } from "../../../composer/stash"
 import type { Data } from "../../../../../../packages/view/src/index"
@@ -905,6 +905,66 @@ test("a question board stops at the measured zoom controls when they move", () =
     act(() => scroll.resize())
     expect(clip.style.height).toBe(`${y}px`)
   }
+})
+
+const twoQuestions = () => {
+  const data = fixture()
+  const first = data.asks[0]!
+  const question = questionsOf(first)[0]!
+  const ask = { ...first, from: MOSS_GARDEN, wants: withQuestions(first.wants, [question, { ...question, question: "And for the free tier?" }]) }
+  const { view, scroll } = drawnOf(1000, { ...data, asks: [ask] }, 'root = Stack("stack", [Conversation("Talk", [Asks("own")])])')
+  const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key })
+  fireEvent.click(canvasOf(view).querySelector("[data-card]")!)
+  return { view, scroll, press }
+}
+
+test("revealing Answer at 300% keeps the last checked option in sight", () => {
+  const { view, scroll, press } = twoQuestions()
+  scroll.boxOf = (element) => {
+    if (element.dataset.option === "B") return { x: 400, y: 200, width: 250, height: 60 }
+    if (element.querySelector(':scope > [aria-keyshortcuts="Enter"]')) return { x: 0, y: 320, width: 720, height: 42 }
+    return { x: 0, y: 0, width: 0, height: 0 }
+  }
+  for (let i = 0; i < 4; i++) fireEvent.click(zoomPress(view, "in"))
+  expect(cameraOf(view).scale).toBe(3)
+  press("a")
+  press("ArrowRight")
+  const focused = document.activeElement!
+  expect(focused.getAttribute("data-option")).toBe("B")
+  expect(cameraOf(view).x + 400 * 3).toBeLessThan(1000)
+  press(" ")
+  expect(focused.getAttribute("aria-checked")).toBe("true")
+  expect(document.activeElement).toBe(focused)
+  const { x, y } = cameraOf(view)
+  expect(x + 400 * 3).toBeGreaterThanOrEqual(0)
+  expect(x + 650 * 3).toBeLessThanOrEqual(1000)
+  expect(y + 200 * 3).toBeGreaterThanOrEqual(0)
+  expect(y + 260 * 3).toBeLessThanOrEqual(600)
+})
+
+test("a growing custom answer and its submit button stay above the zoom bar without taking focus", async () => {
+  const { view, scroll, press } = twoQuestions()
+  let height = 28
+  scroll.boxOf = (element) => {
+    if (element.hasAttribute("data-zoom")) return { x: 12, y: 546, width: 170, height: 42 }
+    if (element.hasAttribute("data-aside-words")) return { x: 0, y: 470, width: 720, height }
+    if (element.querySelector(':scope > [aria-keyshortcuts="Enter"]')) return { x: 0, y: 482 + height, width: 720, height: 42 }
+    return { x: 0, y: 0, width: 0, height: 0 }
+  }
+  scroll.tall = 588
+  act(() => scroll.resize())
+  press("a")
+  press("w")
+  const field = document.activeElement as HTMLElement
+  expect(field.dataset.asideWords).toBe("own")
+  fireEvent.change(field, { target: { value: "Keep the current limit." } })
+  expect(cameraOf(view).y + 482 + height + 42).toBeLessThanOrEqual(546)
+  height = 152
+  fireEvent.change(field, { target: { value: "Keep the current limit.\n".repeat(7) } })
+  await act(async () => scroll.resizeWhere((element) => element === field))
+  expect(document.activeElement).toBe(field)
+  expect(cameraOf(view).y + 470).toBeGreaterThanOrEqual(0)
+  expect(cameraOf(view).y + 482 + height + 42).toBeLessThanOrEqual(546)
 })
 
 test("an Ask taller than the canvas brings keyboard picks and their fields into view without adding navigation stops", () => {
