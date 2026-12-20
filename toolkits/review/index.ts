@@ -275,7 +275,7 @@ const briefOf = (kept: Kept, earlier: readonly Finding[]): string =>
 const checkoutWords = (moves: boolean, head: string): string =>
   moves
     ? "Your checkout stands there for your next turn."
-    : `Your checkout was not moved, as this came during a turn: name ${head} in ${POST} and it is put there for you to read first.`;
+    : `Your checkout was not moved: name ${head} in ${POST} and it is put there for you to read first.`;
 
 const againWords = (
   kept: Kept,
@@ -501,12 +501,23 @@ const again = async (
   const idle = entry !== null && atRest(entry.state);
   const asking =
     tend.caller.kind === "tendy" && tend.caller.who.tendy === reviewer;
-  const mailed = await tend.assign(
-    reviewer,
-    againWords(kept, round.round, earlier, idle || asking),
-    null,
-  );
-  if (mailed.kind === "refused") {
+  const before = tend.readingOf(reviewer);
+  const move = (idle || asking) && before.kind !== "refused";
+  const moved =
+    move && (before.kind !== "commit" || before.commit !== kept.change.head)
+      ? await tend.moveReading(reviewer, readingOf(kept.change))
+      : null;
+  const assigned =
+    moved !== null && moved.kind !== "done"
+      ? moved
+      : await tend.assign(
+          reviewer,
+          againWords(kept, round.round, earlier, move),
+          null,
+        );
+  if (assigned.kind !== "done") {
+    if (moved?.kind === "done" && before.kind !== "refused")
+      await tend.moveReading(reviewer, before);
     await settled(tend, kept.key, (now) => {
       const last = now.rounds.at(-1);
       return last !== undefined &&
@@ -521,9 +532,8 @@ const again = async (
           }
         : now;
     });
-    return mailed;
+    return assigned;
   }
-  if (idle || asking) await tend.moveReading(reviewer, readingOf(kept.change));
   return done("reviewer", reviewer);
 };
 
@@ -725,7 +735,7 @@ const leave = async (
   me: TendyId,
   key: string,
   round: Round,
-  review: Review,
+  review: Pick<Review, "summary"> & { readonly verdict: Verdict | "waiting" },
   answer: Answer,
 ): Promise<Answer> => {
   const current = await keptAt(tend, key);
@@ -797,11 +807,21 @@ const post = async (
           round: newest.round,
           review: review as unknown as Json,
         });
-  if (answer.kind !== "done") {
+  const wait = answer.kind === "done" ? answer.done["reviewWait"] : null;
+  if (answer.kind !== "done" || typeof wait === "string") {
     await settled(tend, kept.key, (now) =>
       mine(now, receiving) ? { ...now, receiving: null } : now,
     );
-    return answer;
+    return typeof wait === "string"
+      ? leave(
+          tend,
+          me,
+          kept.key,
+          newest,
+          { verdict: "waiting", summary: wait },
+          refused("invalid", wait),
+        )
+      : answer;
   }
   const save = () =>
     settled(tend, kept.key, (now) => ({

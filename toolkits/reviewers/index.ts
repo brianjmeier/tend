@@ -1359,7 +1359,7 @@ const cleared = async (
   key: string,
   review: Reviewing,
 ): Promise<Answer> => {
-  const mailed = await tend.mail(review.tendy as TendyId, CLEAR_LETTER);
+  const mailed = await tend.assign(review.tendy as TendyId, CLEAR_LETTER, null);
   if (mailed.kind === "refused") return mailed;
   return keeping(tend, key, waitsFor(review.tendy, null), mailed);
 };
@@ -1393,7 +1393,13 @@ const reviewed = async (
     return movedHere(tend, key, was, at, lost, lostWords(lost.name));
   if (review !== null && isAt(review, at.head, at.round))
     return done("already", review.tendy);
-  if (living) return moved(tend, key, was, review, at);
+  if (living && found?.kind === "taken" && found.reviewer === review.tendy)
+    return handed(tend, key, was, at, { ...found, kind: "guardian" });
+  if (
+    living &&
+    (found === null || found.kind === "here" || found.kind === "would")
+  )
+    return moved(tend, key, was, review, at);
   return guarded(tend, look, key, was, at, guardAt(found, at));
 };
 
@@ -2383,10 +2389,13 @@ const postableAt = async (
   return view;
 };
 
+const waitRefusal = (why: string): Answer => refused("invalid", why);
+
 const viewBeforePosting = async (
   tend: Tend,
   found: Mine,
   at: At,
+  onWait: (why: string) => Answer,
 ): Promise<Viewed | Passed | Answer> => {
   const lookout = await lookoutOf(tend, found.lookout, found.review.tendy);
   const view = await postableAt(
@@ -2414,7 +2423,7 @@ const viewBeforePosting = async (
       tend,
       found.key,
       waitsFor(found.review.tendy, why),
-      refused("invalid", waitsWords(why)),
+      onWait(waitsWords(why)),
     );
   return view;
 };
@@ -2427,7 +2436,12 @@ const flushProgress = (tend: Tend, found: Mine, held: boolean) =>
     found.me,
     held,
     async (snapshot, line) => {
-      const view = await viewBeforePosting(tend, found, found.review);
+      const view = await viewBeforePosting(
+        tend,
+        found,
+        found.review,
+        waitRefusal,
+      );
       if (view.kind !== "facts") return answerOf(view);
       const facts = view.facts;
       if (
@@ -2461,7 +2475,7 @@ const recordProgress = async (
   if (blocked !== null) return blocked;
   if (
     (isHeld(kept.hold) && kept.hold.head === review.head) ||
-    (await draftOf(tend, found.key)) !== null
+    isAt(await draftOf(tend, found.key), review.head, review.round)
   )
     return refused(
       "invalid",
@@ -2542,10 +2556,15 @@ const reviewedOf = async (
   if (review.kind !== "decoded") return refused("invalid", review.why);
   const change = decodeWith(headRead, input.change);
   if (change.kind !== "decoded") return refused("invalid", change.why);
-  const view = await viewBeforePosting(tend, found, {
-    head: change.value.head,
-    round: found.review.round,
-  });
+  const view = await viewBeforePosting(
+    tend,
+    found,
+    {
+      head: change.value.head,
+      round: found.review.round,
+    },
+    (why) => done("reviewWait", why),
+  );
   if (view.kind !== "facts") return answerOf(view);
   const incomplete = await checklist.finish(
     tend,
@@ -2931,10 +2950,15 @@ const postChecked = async (
 ): Promise<Outcome> => {
   const found = await mineOf(tend);
   if (!isMine(found)) return unposted(tend, mine, found, "tell");
-  const view = await viewBeforePosting(tend, found, {
-    head: mine.draft.head,
-    round: mine.draft.round,
-  });
+  const view = await viewBeforePosting(
+    tend,
+    found,
+    {
+      head: mine.draft.head,
+      round: mine.draft.round,
+    },
+    waitRefusal,
+  );
   if (view.kind === "passed")
     return view.told
       ? draftDropped(tend, mine)
