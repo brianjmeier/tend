@@ -491,7 +491,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
         "You are a Builder. Your brief says what the work is for",
       ),
       "pull-requests": expect.stringContaining(
-        "Your work ends only when your change is committed, its tests and typechecks have run, and it is pushed and handed in",
+        "Your work ends only when your change is committed, its tests and typechecks have run, and it is handed in",
       ),
       fixing: expect.stringContaining("Treat every finding as a hypothesis"),
       saving: expect.stringContaining("Generalise first."),

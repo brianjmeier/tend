@@ -312,6 +312,14 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     ]).toEqual([true, false, []]);
   });
 
+  test("a local review hands in the checked commit without publishing a branch", () => {
+    const words = builder.skills.map((skill) => skill.body).join("\n");
+    expect(words).toContain(
+      "For a local hand-in, give the commit without pushing",
+    );
+    expect(words).not.toContain("or the work opens no pull request");
+  });
+
   test("it picks push.stand, to put its own worktree on a branch it names", () => {
     expect(builder.tools.includes(CallName.spelled("push.stand"))).toBe(true);
   });
@@ -322,7 +330,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     );
   });
 
-  test("it holds garden.leaveResult and garden.result as every Tendy does and picks neither itself; its skills say to hand in with build.handIn once its change is pushed and again when every finding is answered, name garden.leaveResult nowhere, and say nothing of whose result to read or what follows", () => {
+  test("it holds garden.leaveResult and garden.result as every Tendy does and picks neither itself; its skills say to hand in with build.handIn once its change is checked and again when every finding is answered, name garden.leaveResult nowhere, and say nothing of whose result to read or what follows", () => {
     const said = (name: string): string =>
       (builder.skills.find((skill) => skill.name === name)?.body ?? "").replace(
         /\s+/g,
@@ -338,10 +346,10 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
       ),
     ).toEqual([]);
     expect(said("pull-requests")).toContain(
-      "Run its tests and typechecks, commit it, push your branch with `push.push`, then hand it in with `build.handIn`: your branch, its head commit and a summary of what the change does, its first line a title.",
+      "For a pull request, push your branch with `push.push`, then hand it in with `build.handIn`: your branch, its head commit and a summary of what the change does, its first line a title.",
     );
     expect(said("fixing")).toContain(
-      "When every finding is answered and your branch is pushed, hand it in again with `build.handIn`: your branch, its head commit and what you changed.",
+      "When every finding is answered, push only if this is a pull request, then hand it in again with `build.handIn`: your branch, its head commit and what you changed.",
     );
     expect([
       words.includes("garden.leaveresult"),
@@ -476,7 +484,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     ).replace(/\s+/g, " ");
     expect([
       said.includes(
-        "Your work ends only when your change is committed, its tests and typechecks have run, and it is pushed and handed in with build.handIn",
+        "Your work ends only when your change is committed, its tests and typechecks have run, and it is handed in with build.handIn",
       ),
       said.includes(
         "do not watch its checks or set a timer on it, rebase it because its base moved, mark it ready or a draft, merge it or lay out a merge order, unless the person asks you in words.",
