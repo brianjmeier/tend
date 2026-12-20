@@ -201,6 +201,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["SAVE_REVIEW", 63],
   ["saveKey", 63],
   ["savePaths", 63],
+  ["saveExplanation", 63],
 ];
 
 export const GONE: readonly (readonly [

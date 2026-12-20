@@ -1,4 +1,5 @@
-import { list, nullable, struct, text, whole } from "./decode";
+import { list, nullable, refined, struct, text, whole } from "./decode";
+import { message, type MessageOf } from "./message";
 import { CallId, TendyId } from "./ids";
 import { placeable } from "./plugins";
 
@@ -11,7 +12,30 @@ export type SaveEdit = {
   readonly before: string | null;
   readonly after: string;
 };
+const line = (limit: number) =>
+  refined(text, (value) =>
+    !/[\p{L}\p{N}]/u.test(value) ||
+    /[\u0000-\u001f\u007f\u2028-\u202e\u2066-\u2069]/.test(value) ||
+    value.length > limit
+      ? `Write one line in plain language, up to ${limit} characters.`
+      : null,
+  );
+
+export const saveExplanation = refined(
+  message({
+    title: line(90),
+    why: line(240),
+    before: line(220),
+    after: line(220),
+  }),
+  ({ before, after }) =>
+    before.trim() === after.trim()
+      ? "Explain what changes between before and after."
+      : null,
+);
+
 export type SaveDraft = {
+  readonly explanation: MessageOf<typeof saveExplanation>;
   readonly folder: string;
   readonly revision: string;
   readonly edits: readonly SaveEdit[];
@@ -26,7 +50,12 @@ const edit = struct<SaveEdit>({
   before: nullable(text),
   after: text,
 });
-const fields = { folder: text, revision: text, edits: list(edit) };
+const fields = {
+  folder: text,
+  revision: text,
+  explanation: saveExplanation,
+  edits: list(edit),
+};
 export const saveDraft = struct<SaveDraft>(fields);
 export const saveReview = struct<SaveReview>({
   ...fields,

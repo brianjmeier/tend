@@ -9,6 +9,7 @@ import {
   thrownWords,
   saveKey,
   savePaths,
+  saveExplanation,
   MAX_SAVE_BYTES,
   SAVE_REVIEW,
   type Answer,
@@ -141,9 +142,17 @@ const changedFile = async (tend: Tend, folder: string, path: string) => {
 export const propose = async (
   tend: Tend,
   paths: readonly string[],
+  explanation: unknown,
 ): Promise<Answer> => {
   if (tend.caller.kind !== "tendy")
     return refused("denied", "Only a Tendy can propose a draft.");
+  const explained = decodeWith(saveExplanation, explanation);
+  if (explained.kind === "refused")
+    return refused(
+      "invalid",
+      "Explain the change before asking the person to save it. " +
+        explained.why,
+    );
   if (!savePaths(paths))
     return refused(
       "invalid",
@@ -171,6 +180,7 @@ export const propose = async (
     const revision = "Draft " + tend.world.ids.mint().slice(0, 12);
     const put = await tend.store.put(saveKey(id), {
       folder: was.source,
+      explanation: explained.value,
       revision,
       edits,
     });
@@ -178,14 +188,14 @@ export const propose = async (
       return refused("unreachable", "The draft was not kept.");
     const shown = await tend.show({
       key: SAVE_REVIEW,
-      what: `Review and save ${edits.length === 1 ? edits[0]!.path : edits.length + " files"} to your Tend folder`,
+      what: explained.value.title,
       context: revision,
       at: { kind: "none" },
     });
     return shown.kind === "done"
       ? done(
           "proposed",
-          "The diff is on your board. Nothing has been saved yet. Wait for the person to approve or drop this draft. Role assignments require a separate settings change through Home.",
+          "Your explanation and the optional diff are on your board. Nothing has been saved yet. Wait for the person to approve or drop this draft. Role assignments require a separate settings change through Home.",
         )
       : shown;
   } catch (error) {

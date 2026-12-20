@@ -1,4 +1,11 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from "react";
 import type { Call } from "../../../../packages/client/src/index";
 import {
   decodeWith,
@@ -8,6 +15,7 @@ import {
   type SaveEdit,
 } from "../../../../packages/protocol/src/index";
 import { thrownWords } from "../../../../packages/world/src/index";
+import { Icon } from "../kit/icons";
 import { pressClass } from "../kit/primitives";
 import { noticeOf, outcomeOf } from "../outcome";
 import { Diff, NotesContext, type DiffLine } from "../transcript/diff";
@@ -109,13 +117,90 @@ function FileDiff({ edit }: { readonly edit: SaveEdit }) {
   );
 }
 
+function Explanation({ review }: { readonly review: SaveReview }) {
+  const { why, before, after } = review.explanation;
+  return (
+    <div className="@container/compare flex min-w-0 flex-col gap-3 [overflow-wrap:anywhere]">
+      <p className="m-0 text-ui text-ink">{why}</p>
+      <dl
+        aria-label="What changes"
+        className="m-0 grid min-w-0 grid-cols-1 items-stretch gap-1.5 @min-[440px]/compare:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @min-[440px]/compare:gap-2"
+      >
+        <div className="flex min-w-0 flex-col gap-1 rounded-card bg-paper-deep px-3 py-2.5">
+          <dt className="flex items-center gap-1.5 text-meta font-semibold text-muted">
+            <Icon name="minus" size={14} />
+            Before
+          </dt>
+          <dd className="m-0 text-ui text-ink">{before}</dd>
+        </div>
+        <div
+          aria-hidden="true"
+          className="grid place-items-center self-center justify-self-center text-muted rotate-90 @min-[440px]/compare:rotate-0"
+        >
+          <Icon name="right" size={16} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-1 rounded-card bg-accent-wash px-3 py-2.5">
+          <dt className="flex items-center gap-1.5 text-meta font-semibold text-accent-text">
+            <Icon name="plus" size={14} />
+            After
+          </dt>
+          <dd className="m-0 text-ui text-ink">{after}</dd>
+        </div>
+      </dl>
+      <div className="flex flex-col gap-1 text-meta text-muted">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          <Icon name="machine" size={14} />
+          {review.machine}
+          <Icon name="right" size={14} />
+          <span className="font-mono text-ink">{review.folder}</span>
+        </div>
+        <p className="m-0">
+          Saving loads the code on your computer and syncs it to linked
+          machines. Role assignments stay the same.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function SaveCard({ request }: { readonly request: SaveAsked }) {
   const call = useContext(SavingCalls);
   const { notice } = useWords();
+  const { ask, version } = request;
   const [review, setReview] = useState<SaveReview | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [busy, setBusy] = useState<"save" | "drop" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   const [finished, setFinished] = useState(false);
+  const diffId = useId();
+
+  // Fetch the immutable proposal as soon as its card opens. The diff is
+  // calculated only if the person wants the source behind the explanation.
+  useEffect(() => {
+    if (!call) return;
+    let live = true;
+    const read = async () => {
+      const result = outcomeOf(await call("code.review", { ask, version }));
+      if (result.kind !== "answer") throw new Error(result.why);
+      if (result.answer.kind !== "done")
+        throw new Error(
+          noticeOf(result.answer) ?? "Could not read this proposal.",
+        );
+      const decoded = decodeWith(saveReview, result.answer.done.review);
+      if (decoded.kind === "refused")
+        throw new Error(
+          "This draft needs an explanation. Ask the Builder to propose it again.",
+        );
+      if (live) setReview(decoded.value);
+    };
+    void read().catch((problem: unknown) => {
+      if (live) setError(thrownWords(problem));
+    });
+    return () => {
+      live = false;
+    };
+  }, [ask, version, call, retry]);
   if (!call)
     return (
       <p className="text-meta text-muted">
@@ -123,85 +208,113 @@ export function SaveCard({ request }: { readonly request: SaveAsked }) {
       </p>
     );
   if (finished) return <p className="text-meta text-muted">Decision sent</p>;
-  const run = async (action: "review" | "save" | "drop") => {
-    if (busy || !call) return;
-    setBusy(true);
-    setError(null);
+
+  const decide = async (action: "save" | "drop") => {
+    if (busy || (action === "save" && !review)) return;
+    setBusy(action);
     try {
-      const answer =
-        action === "review"
-          ? await call("code.review", request)
-          : await call("code.decide", {
-              ...request,
-              approval: action === "save" ? review!.approval : null,
-            });
-      const result = outcomeOf(answer);
-      if (result.kind !== "answer" || result.answer.kind !== "done")
-        throw new Error(noticeOf(answer) ?? "Could not read this proposal.");
-      if (action === "review") {
-        const read = decodeWith(saveReview, result.answer.done.review);
-        if (read.kind === "refused") throw new Error(read.why);
-        setReview(read.value);
-      } else {
-        setFinished(true);
-        notice({
-          tone: "info",
-          words:
-            action === "save"
-              ? "Saved and reloaded your Tend folder."
-              : "Draft dropped. No files changed.",
-        });
-      }
+      const answer = await call("code.decide", {
+        ask,
+        version,
+        approval: action === "save" ? review!.approval : null,
+      });
+      const why = noticeOf(answer);
+      if (why !== null) throw new Error(why);
+      setFinished(true);
+      notice({
+        tone: "info",
+        words:
+          action === "save"
+            ? "Saved and reloaded your Tend folder."
+            : "Draft dropped. No files changed.",
+      });
     } catch (problem) {
+      setExpanded(false);
       setReview(null);
       setError(thrownWords(problem));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
+  if (!review && !error)
+    return (
+      <p role="status" className="m-0 text-meta text-muted">
+        Checking the proposed changes…
+      </p>
+    );
   return (
-    <div className="min-w-0 flex-1 basis-full" data-save-review="">
-      {review && (
-        <>
-          <div className="mb-2 text-meta text-muted [overflow-wrap:anywhere]">
-            From {review.machine} · {review.edits.length}{" "}
-            {review.edits.length === 1 ? "file" : "files"}
-            <br />
-            Save to <span className="font-mono text-ink">{review.folder}</span>
-          </div>
+    <div
+      className="flex min-w-0 flex-1 basis-full flex-col gap-3"
+      data-save-review=""
+    >
+      {review && <Explanation review={review} />}
+      {error && (
+        <p
+          role="alert"
+          className="m-0 text-meta text-red [overflow-wrap:anywhere]"
+        >
+          {error}
+        </p>
+      )}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
+        {review ? (
+          <button
+            type="button"
+            className={pressClass("ghost")}
+            aria-expanded={expanded}
+            aria-controls={diffId}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            <Icon name={expanded ? "chevron_u" : "chevron_d"} size={14} />
+            {expanded ? "Hide diff" : "Show diff"}
+            <span className="text-meta text-muted">
+              {review.edits.length}{" "}
+              {review.edits.length === 1 ? "file" : "files"}
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={pressClass("quiet")}
+            disabled={!!busy}
+            onClick={() => {
+              setError(null);
+              setRetry((n) => n + 1);
+            }}
+          >
+            Retry
+          </button>
+        )}
+        <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            className={pressClass("quiet")}
+            disabled={!!busy}
+            onClick={() => void decide("drop")}
+          >
+            {busy === "drop" ? "Dropping…" : "Drop"}
+          </button>
+          {review && (
+            <button
+              type="button"
+              className={pressClass("primary")}
+              disabled={!!busy}
+              onClick={() => void decide("save")}
+            >
+              <Icon name="check" size={15} />
+              {busy === "save" ? "Saving…" : "Approve and save"}
+            </button>
+          )}
+        </div>
+      </div>
+      <div id={diffId} hidden={!expanded}>
+        {expanded && review && (
           <div className="flex max-h-[41vh] min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain [&>details]:shrink-0">
             {review.edits.map((edit) => (
               <FileDiff key={edit.path} edit={edit} />
             ))}
           </div>
-          <p className="my-2 text-meta text-muted">
-            Saving loads this code on your computer and syncs it to linked
-            machines. Role assignments stay the same.
-          </p>
-        </>
-      )}
-      {error && (
-        <p role="alert" className="my-2 text-meta text-red">
-          {error}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          className={pressClass("primary")}
-          disabled={busy}
-          onClick={() => void run(review ? "save" : "review")}
-        >
-          {busy ? "Working…" : review ? "Approve and save" : "Review diff"}
-        </button>
-        <button
-          type="button"
-          className={pressClass("quiet")}
-          disabled={busy}
-          onClick={() => void run("drop")}
-        >
-          Drop
-        </button>
+        )}
       </div>
     </div>
   );

@@ -120,7 +120,12 @@ export const savingOn = (ports: Ports) => {
     const draft = read.value;
     if (draft.folder !== ports.folder())
       throw new Error("Your Tend folder changed. Start a fresh draft.");
-    if (draft.revision !== ask.context || !pending(ports.asks(), input))
+    if (
+      draft.revision !== ask.context ||
+      ask.wants.kind !== "look" ||
+      draft.explanation.title !== ask.wants.what ||
+      !pending(ports.asks(), input)
+    )
       throw new Error(GONE);
     if (!savePaths(draft.edits.map((edit) => edit.path)))
       throw new Error("Choose different files under toolkits/ or roles/.");
@@ -173,7 +178,7 @@ export const savingOn = (ports: Ports) => {
             if (seen.approval !== input.approval)
               return refused(
                 "invalid",
-                "The diff changed. Review the new diff before saving.",
+                "The proposal changed. Check the new explanation and files before saving.",
               );
             await placeDraft(
               { files: world.files, ids: world.ids, served: ports.served },

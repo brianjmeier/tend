@@ -28,6 +28,13 @@ import {
 
 afterEach(cleanupScratch);
 
+const explanation = {
+  title: "Add a lamp to the board",
+  why: "Make the status of the current task visible at a glance.",
+  before: "People open the task to see its status.",
+  after: "The lamp on the board shows its status.",
+};
+
 const open = async () => {
   const code = await scratch(),
     folder = await scratch(),
@@ -84,7 +91,7 @@ const open = async () => {
     if (draft.kind !== "done") throw new Error(JSON.stringify(draft));
     const path = (draft.done.draft as { folder: string }).folder;
     const propose = async (files: string[]) => {
-      const answer = await call("saving.propose", { files });
+      const answer = await call("saving.propose", { files, explanation });
       if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
       const shown = await until(
         async () =>
@@ -123,6 +130,7 @@ test("a linked Builder's board saves only the reviewed snapshot on the Mac, once
     if (result.kind !== "done") throw new Error(JSON.stringify(result));
     const seen = decodeWith(saveReview, result.done.review);
     if (seen.kind === "refused") throw new Error(seen.why);
+    expect(seen.value.explanation).toEqual(explanation);
     expect(seen.value.edits).toEqual([
       { path: kit, before: null, after: lamp },
       { path: tests, before: null, after: "// checks\n" },
@@ -160,12 +168,18 @@ test("drafts preserve a concurrent edit, refuse links and traversal and can be d
     const kit = "toolkits/presser.ts";
     await writeFile(path + "/" + kit, PRESSER + "\n");
     for (const files of [["toolkits/../file"], [kit, kit], ["/tmp/test.ts"]]) {
-      expect((await call("saving.propose", { files })).kind).toBe("refused");
+      expect((await call("saving.propose", { files, explanation })).kind).toBe(
+        "refused",
+      );
     }
     await symlink(folder + "/toolkits", path + "/toolkits/link");
     expect(
-      (await call("saving.propose", { files: ["toolkits/link/presser.ts"] }))
-        .kind,
+      (
+        await call("saving.propose", {
+          files: ["toolkits/link/presser.ts"],
+          explanation,
+        })
+      ).kind,
     ).toBe("refused");
     const { review, decide } = await propose([kit]);
     const result = await review();
@@ -246,5 +260,60 @@ test("Home proposes a toolkit once for all gardens and needs approval to widen t
     expect(roles).toContain("reviewer");
   } finally {
     await daemon.stop();
+  }
+}, 30000);
+
+test("a Builder must explain its draft and a revised explanation invalidates the old approval", async () => {
+  const { pair, folder, path, call, propose, mac } = await open();
+  try {
+    const file = "toolkits/presser.ts";
+    const files = [file];
+    await writeFile(path + "/" + file, PRESSER + "\n");
+    const invalid: Json[] = [
+      { files },
+      { files, explanation: { ...explanation, why: "  " } },
+      { files, explanation: { ...explanation, before: explanation.after } },
+      { files, explanation: { ...explanation, title: "T".repeat(91) } },
+    ];
+    for (const input of invalid) {
+      expect((await call("saving.propose", input)).kind).toBe("refused");
+    }
+    const first = await propose(files);
+    const current = await first.review();
+    if (current.kind !== "done") throw new Error(JSON.stringify(current));
+    const old = decodeWith(saveReview, current.done.review);
+    if (old.kind === "refused") throw new Error(old.why);
+    const changed = {
+      ...explanation,
+      why: "The status must be visible before opening the task.",
+    };
+    expect(
+      (await call("saving.propose", { files, explanation: changed })).kind,
+    ).toBe("done");
+    const next = await until(
+      async () =>
+        (await firstData(mac)).data.asks.find(
+          (a) => a.id === first.input.ask && a.version !== first.input.version,
+        ),
+      (a) => !!a,
+    );
+    expect((await first.decide(old.value.approval)).kind).toBe("refused");
+    const input = { ask: next!.id, version: next!.version };
+    expect(
+      (
+        await rpcAnswer(mac, "code.decide", mac.app, {
+          ...input,
+          approval: old.value.approval,
+        })
+      ).kind,
+    ).toBe("refused");
+    expect(await readFile(folder + "/" + file, "utf8")).toBe(PRESSER);
+    const latest = await rpcAnswer(mac, "code.review", mac.app, input);
+    expect(latest).toMatchObject({
+      kind: "done",
+      done: { review: { explanation: changed } },
+    });
+  } finally {
+    await pair.stop();
   }
 }, 30000);

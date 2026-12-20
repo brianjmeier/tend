@@ -419,5 +419,6 @@ export {
   SAVE_REVIEW,
   saveKey,
   savePaths,
+  saveExplanation,
   type SaveEdit,
 } from "../../protocol/src/saving";

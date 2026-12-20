@@ -14,7 +14,13 @@ const edit = {
   before: "// one\nold\n",
   after: "// one\nnew\n",
 };
-const show = () => {
+const explanation = {
+  title: "Update the fruit tool",
+  why: "Find fresh fruit sooner.",
+  before: "The basket is checked daily.",
+  after: "The basket is checked hourly.",
+};
+const show = (withExplanation = true) => {
   const client = fakeClient({
     reachable: true,
     stream: [],
@@ -25,6 +31,7 @@ const show = () => {
           kind: "done",
           done: {
             review: {
+              ...(withExplanation ? { explanation } : {}),
               folder: "/garden",
               machine: "devbox",
               revision: "draft",
@@ -46,28 +53,45 @@ const show = () => {
   return { view, client };
 };
 
-test("the board shows the diff and destination before allowing approval of that exact revision", async () => {
+test("the explanation and approval appear together without opening the diff", async () => {
   const { view, client } = show();
   expect(view.queryByText("Approve and save")).toBeNull();
-  fireEvent.click(view.getByText("Review diff"));
-  await view.findByText("/garden");
+  await view.findByText(explanation.why);
+  expect(view.getByText(explanation.before)).toBeTruthy();
+  expect(view.getByText(explanation.after)).toBeTruthy();
+  expect(view.getByText("/garden")).toBeTruthy();
+  expect(view.queryByText("+ new")).toBeNull();
+  fireEvent.click(view.getByText("Approve and save"));
+  await view.findByText("Decision sent");
+  expect(client.calls).toEqual([
+    { name: "code.review", input: request },
+    { name: "code.decide", input: { ...request, approval: "reviewed" } },
+  ]);
+});
+test("opening and closing the diff leaves the same explanation and approval in place", async () => {
+  const { view, client } = show();
+  const toggle = await view.findByRole("button", { name: /Show diff/ });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
   expect(view.getByText("- old")).toBeTruthy();
   expect(view.getByText("+ new")).toBeTruthy();
+  expect(view.getByText(explanation.why)).toBeTruthy();
+  expect(view.getByText("Approve and save")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: /Hide diff/ }));
+  expect(view.queryByText("- old")).toBeNull();
   expect(client.calls.map((c) => c.name)).toEqual(["code.review"]);
-  fireEvent.click(view.getByText("Approve and save"));
+  fireEvent.click(view.getByText("Drop"));
   await view.findByText("Decision sent");
   expect(client.calls.at(-1)).toEqual({
     name: "code.decide",
-    input: { ...request, approval: "reviewed" },
+    input: { ...request, approval: null },
   });
 });
-test("dropping a draft sends no approval", async () => {
-  const { view, client } = show();
-  fireEvent.click(view.getByText("Drop"));
-  await view.findByText("Decision sent");
-  expect(client.calls).toEqual([
-    { name: "code.decide", input: { ...request, approval: null } },
-  ]);
+test("a draft missing an explanation cannot be approved", async () => {
+  const { view } = show(false);
+  await view.findByRole("alert");
+  expect(view.queryByText("Approve and save")).toBeNull();
+  expect(view.getByText("Drop")).toBeTruthy();
 });
 test("edits keep separate changes, trailing newlines and directional controls visible", () => {
   const shown = editLines({

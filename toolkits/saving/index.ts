@@ -246,8 +246,35 @@ export default defineToolkit({
       },
     },
     propose: {
-      says: "Put a diff of the named files from your latest saving.draft on your board for the person to save on their computer. Give paths relative to your draft folder. A proposal replaces your previous proposal. Nothing is written without their approval.",
+      says: "Explain your latest saving.draft on the board. The person sees why it matters and a before-and-after comparison beside Approve and save. They can open the exact diff. Describe effects, including risks or a separate role assignment, in plain words. Each proposal replaces the previous one. Nothing is saved without approval.",
       input: {
+        explanation: {
+          type: "object",
+          description:
+            "Explain this change to the person who will approve the code.",
+          properties: {
+            title: {
+              type: "string",
+              description:
+                "Name the change in one short headline, up to 90 characters.",
+            },
+            why: {
+              type: "string",
+              description:
+                "What problem does this solve for the person? Up to 240 characters.",
+            },
+            before: {
+              type: "string",
+              description:
+                "What happens today? Give one concrete observation in up to 220 characters.",
+            },
+            after: {
+              type: "string",
+              description:
+                "What will happen instead and when? Include any prerequisites. Up to 220 characters.",
+            },
+          },
+        },
         files: {
           type: "schema",
           schema: { type: "array", items: { type: "string" } },
@@ -261,7 +288,7 @@ export default defineToolkit({
         const paths = decodeWith(list(text), input.files);
         return paths.kind === "refused"
           ? refused("invalid", paths.why)
-          : propose(tend, paths.value);
+          : propose(tend, paths.value, input.explanation);
       },
     },
     where: {
