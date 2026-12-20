@@ -1179,6 +1179,34 @@ describe("revising an ask", () => {
     ).toEqual([[id, { kind: "page", region: RegionId.spelled("notes") }]]);
   });
 
+  test("a 0.0.13 question keeps its identity, answers and wait across an upgrade and a second restart", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const roster = fakeRoster([FERN, MOSS]);
+    const first = await opened(fake, roster, recording().send);
+    const id = await raised(first, FERN, BLOCKS);
+    const [asked] = first.asks.open();
+    await first.asks.stop();
+    const part = partOf(first.writer, id) as { ask: Record<string, Json> };
+    const { holdsUp, overdue, answerBy, argument, ...wants } = answersOf(
+      asked!.wants,
+    )!;
+    const before = { ...part.ask, holdsUp, overdue, answerBy, argument, wants };
+    await first.writer.commit(
+      () =>
+        new Map([
+          [parsePartKey(`asks/${id}`) as PartKey, { ...part, ask: before }],
+        ]),
+    );
+    await first.writer.close();
+    for (const _ of [1, 2]) {
+      const reopened = await opened(fake, roster, recording().send);
+      expect(reopened.asks.open()).toEqual([asked!]);
+      expect(partOf(reopened.writer, id)).toEqual(part);
+      await reopened.asks.stop();
+      await reopened.writer.close();
+    }
+  });
+
   test("asks kept in a shape this build does not read are cleared once on load and reported once, and every ask in today's shape stays", async () => {
     const fake = fakeWorld(FAKE_START);
     const roster = fakeRoster([FERN, MOSS]);
