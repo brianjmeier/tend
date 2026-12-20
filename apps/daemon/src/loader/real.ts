@@ -139,10 +139,77 @@ const needsOf = (
   };
 };
 
+// Bun reports real files in the metafile. Keep the spelling used by the
+// importer as well, so changing a link or repairing a failed resolution
+// wakes the loader. Limit the search to imports outside the watched tree.
+const importPaths = async (
+  specifiers: Set<string> | null,
+  output: Bun.BuildOutput,
+  root: string,
+) => {
+  const dependencies = new Set<string>();
+  for (const file of Object.keys(output.metafile?.inputs ?? {})) {
+    if (file.startsWith(NAMESPACE + ":")) continue;
+    const path = resolve(file);
+    if (!path.startsWith(root + "/")) dependencies.add(path);
+  }
+  if (!specifiers?.size) return dependencies;
+  const suffixes = [
+    ".tsx",
+    ".ts",
+    ".jsx",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".mts",
+    ".cts",
+    ".json",
+  ];
+  // TypeScript sources commonly use the eventual JS extension in imports.
+  const replacements: Readonly<Record<string, readonly string[]>> = {
+    ".js": [".ts", ".tsx"],
+    ".jsx": [".tsx"],
+    ".mjs": [".mts"],
+    ".cjs": [".cts"],
+  };
+  for (const path of specifiers) {
+    const extension = path.slice(path.lastIndexOf("."));
+    const paths = [
+      path,
+      ...(replacements[extension] ?? []).map(
+        (ext) => path.slice(0, -extension.length) + ext,
+      ),
+      ...suffixes.map((ext) => path + ext),
+      ...suffixes.map((ext) => path + "/index" + ext),
+    ];
+    // An ordinary import is already covered by the physical inputs.
+    if (paths.some((file) => dependencies.has(file))) continue;
+    let found = false;
+    for (const file of paths) {
+      if (
+        !(await stat(file).then(
+          (item) => item.isFile(),
+          () => false,
+        ))
+      )
+        continue;
+      dependencies.add(file);
+      found = true;
+      break;
+    }
+    // There is no metafile for a failed resolution. Keep the possible
+    // spellings until one appears, then replace them with the actual graph.
+    if (!found && !output.success)
+      for (const file of paths) dependencies.add(file);
+  }
+  return dependencies;
+};
+
 const pluginOf = (
   sources: ReadonlyMap<string, string>,
   imports: Imports,
   roots: readonly string[],
+  external: Set<string> | null,
 ): Bun.BunPlugin => ({
   name: "tend-sdk",
   setup(build) {
@@ -152,7 +219,9 @@ const pluginOf = (
     });
     build.onResolve({ filter: RELATIVE }, (args) => {
       const from = childIn(roots, args.importer);
-      const to = childIn(roots, resolve(dirname(args.importer), args.path));
+      const path = resolve(dirname(args.importer), args.path);
+      const to = childIn(roots, path);
+      if (to === null) external?.add(path);
       if (from !== null && to !== null && from !== to)
         imports.set(from, new Set([...(imports.get(from) ?? []), to]));
       return undefined;
@@ -191,13 +260,17 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
     const into = await realpath(placed);
     const within = [root, await realpath(root)];
     const imports: Imports = new Map();
-    const plugin = pluginOf(sources, imports, within);
+    const external = folder.kind === "shipped" ? new Set<string>() : null;
+    const plugin = pluginOf(sources, imports, within, external);
     const bundled = (
       entrypoints: readonly string[],
     ): Promise<Bun.BuildOutput> =>
       Bun.build({
         entrypoints: [...entrypoints],
         root,
+        // Let Bun resolve imports relative to the physical source. The metadata
+        // maps each emitted file back to the entry registered by the loader.
+        metafile: folder.kind === "shipped",
         outdir: into,
         naming: "[dir]/[name]-[hash].[ext]",
         target: "bun",
@@ -206,8 +279,13 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
         throw: false,
       });
     const together = await bundled(entries);
+    const dependencies = await importPaths(external, together, within[1]!);
     if (!together.success && folder.kind === "shipped")
-      return { kind: "refused", why: together.logs.map(messageOf).join("; ") };
+      return {
+        kind: "refused",
+        why: together.logs.map(messageOf).join("; "),
+        dependencies: [...dependencies],
+      };
     const builds = together.success
       ? [{ entries, built: together }]
       : await aloneEach(bundled, entries);
@@ -215,6 +293,16 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       return { kind: "refused", why: "the build was cancelled" };
     const needs = needsOf(imports, within, entries);
     const found = new Map<string, BuiltEntry>();
+    const aliases = new Map<string, string[]>();
+    if (folder.kind === "shipped") {
+      const physical = await Promise.all(
+        entries.map((entry) => realpath(entry)),
+      );
+      entries.forEach((entry, i) => {
+        const path = physical[i]!;
+        aliases.set(path, [...(aliases.get(path) ?? []), entry]);
+      });
+    }
     for (const { entries: built, built: output } of builds) {
       if (!output.success)
         for (const entry of built)
@@ -223,14 +311,23 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
             why: output.logs.map(messageOf).join("; "),
             needs: needs(entry),
           });
+      const origins = new Map<string, string>();
+      if (output.metafile) {
+        for (const [file, info] of Object.entries(output.metafile.outputs)) {
+          if (info.entryPoint)
+            origins.set(resolve(into, file), resolve(info.entryPoint));
+        }
+      }
       for (const one of output.outputs.filter(
         (artifact) => artifact.kind === "entry-point",
       )) {
-        const entry = join(
-          root,
-          relative(into, one.path).replace(HASHED, ".ts"),
-        );
-        found.set(entry, await imported(one.path, needs(entry)));
+        const origin = origins.get(one.path);
+        const logical = origin ? aliases.get(origin) : undefined;
+        const paths = logical ?? [
+          join(root, relative(into, one.path).replace(HASHED, ".ts")),
+        ];
+        for (const entry of paths)
+          found.set(entry, await imported(one.path, needs(entry)));
       }
     }
     await sweep(
@@ -241,7 +338,12 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
         ),
       ),
     );
-    return { kind: "built", entries: found, notes };
+    return {
+      kind: "built",
+      entries: found,
+      notes,
+      dependencies: [...dependencies],
+    };
   };
 };
 

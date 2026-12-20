@@ -1692,6 +1692,7 @@ const composeIn = async (
     report,
     life.signal,
   );
+  lookup.watch(held.beginRoster, life.signal);
   const letters = mail({
     world,
     lookup,
@@ -2320,13 +2321,8 @@ const composeIn = async (
       ),
   });
   schedule = looking;
-  ownTask(
-    runtime.scope("runs"),
-    "reading the sources the boards show",
-    report,
-    (signal) =>
-      eachChange(changes, async () => looking.boardsChanged(), signal),
-  );
+  // The listener's roster watcher already follows every changes pulse,
+  // including edits that only affect a board or note.
   loaded.code.watch(() => looking.reload(), loading.signal);
   loaded.code.watch(() => machines.codeReloaded(), loading.signal);
   loaded.code.watch(

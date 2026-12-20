@@ -11,6 +11,10 @@ import * as tendSdk from "../../../packages/tend/src/index";
 import { GITHUB } from "../../../packages/world/src/github";
 import { gitRepo } from "../../../packages/repo/src/real";
 import {
+  command,
+  handedOn,
+  outputWords,
+  succeeded,
   parseMachineId,
   type MachineId,
 } from "../../../packages/world/src/index";
@@ -25,6 +29,7 @@ import {
   buildOf,
   builtFromOf,
   HELPER_MODE,
+  FETCH_PEER,
   runsAgain,
   type Itself,
 } from "./itself";
@@ -38,9 +43,16 @@ import {
 import { machineOf, type ThisMachine } from "./machines/here";
 import { OWN_FLAG } from "./machines/own";
 import { readShips, SHIPS_FLAG, type FetchArchive } from "./machines/placer";
-import { hostTarget, MANIFEST, runtimeOf } from "../../pack/src/index";
+import { localArchive } from "./machines/local-archive";
+import {
+  archiveName,
+  hostTarget,
+  MANIFEST,
+  runtimeOf,
+} from "../../pack/src/index";
 import { CREDENTIAL_FLAG, MACHINE_FLAG } from "./machines/start";
 import { realBuild } from "./loader/real";
+import { withShipped } from "./loader/shipped";
 import { pointsAt, type HeldSdk } from "./loader/sdk";
 import { fileSecretStore } from "./settings/real";
 import {
@@ -279,37 +291,45 @@ export const runDaemon = async (
       const read = readShips(folder, bytes, flags.build);
       if (read.kind === "refused") return ended(read.why);
       const host = hostTarget(process.platform, process.arch);
+      const cache = `${resolve(flags.under)}/ships`;
+      // One verified local archive per platform, replaced atomically on upgrade.
       const local =
         itself.kind === "compiled" && host !== null
-          ? {
-              system: host.folder,
-              daemon: world.program,
-              code: resolve(flags.code),
-            }
+          ? localArchive(
+              world.processes,
+              host.folder,
+              itself.file,
+              resolve(flags.code),
+              `${cache}/local/${archiveName(host.folder)}`,
+            )
           : null;
-      const fetchArchive: FetchArchive = async (url, signal) => {
-        if (!url.startsWith("https://"))
-          return {
-            kind: "refused",
-            why: `refusing to download ${url}: only HTTPS addresses are allowed`,
-          };
-        try {
-          const response = await fetch(url, { signal });
-          if (!response.ok)
-            return {
+      const fetchArchive: FetchArchive = async (url, path, archive, signal) => {
+        const child = runsAgain(itself, [
+          FETCH_PEER,
+          url,
+          path,
+          archive.sha256,
+          String(archive.bytes),
+        ]);
+        const result = await world.processes.run(
+          {
+            ...command(child.program, child.args, "/"),
+            env: handedOn(launchWorld.env, [
+              "NODE_EXTRA_CA_CERTS",
+              "HTTPS_PROXY",
+              "https_proxy",
+              "NO_PROXY",
+              "no_proxy",
+            ]),
+          },
+          signal,
+        );
+        return succeeded(result)
+          ? { kind: "verified" }
+          : {
               kind: "refused",
-              why: `${url} answered HTTP ${response.status}`,
+              why: `Peer archive verification failed: ${outputWords(result)}`,
             };
-          return {
-            kind: "fetched",
-            bytes: new Uint8Array(await response.arrayBuffer()),
-          };
-        } catch (error) {
-          return {
-            kind: "refused",
-            why: `${url} could not be downloaded: ${String(error)}`,
-          };
-        }
       };
       return {
         kind: "dialing",
@@ -319,7 +339,7 @@ export const runDaemon = async (
           shell: shellOver(launchWorld, ssh),
           lanes: (far) => reachOver(launchWorld, ssh, far),
           local,
-          cache: `${resolve(flags.under)}/ships`,
+          cache,
           fetchArchive,
         },
       };
@@ -365,10 +385,13 @@ export const runDaemon = async (
         adapters: ADAPTERS,
         helper: { command: helper.program, args: helper.args },
         isolate: runsAgain(itself, [ISOLATE_FLAG]),
-        build: realBuild(`${resolve(flags.under)}/builds`, {
-          modules: { tend: tendSdk },
-          point: pointsAt(world.files, held),
-        }),
+        build: withShipped(
+          world.files,
+          realBuild(`${resolve(flags.under)}/builds`, {
+            modules: { tend: tendSdk },
+            point: pointsAt(world.files, held),
+          }),
+        ),
         report,
         repo: gitRepo(
           launchWorld,

@@ -46,6 +46,10 @@ const shellTo = (alias: string): Pipe => {
   });
   return {
     ...pipe,
+    handFile: (machine, file, path, signal) => {
+      handed++;
+      return pipe.handFile!(machine, file, path, signal);
+    },
     hand: (machine, bytes, path, signal) => {
       handed += 1;
       return pipe.hand(machine, bytes, path, signal);

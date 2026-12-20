@@ -11,11 +11,38 @@ Upgrade and release never creates a source tag. [Cut a release](../.github/workf
 pushes it with the maintainer's token on a main commit that has passed a rehearsal.
 Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
 
-Each desktop runner builds `tend-daemon` natively with `bun compile`.
-`tend-runtime` is the portable copy built with `bun build --compile`. It
-provides the Bun CLI for the relay, SDK checks and toolkit tests. Linked
-machines receive that portable copy as `tend-daemon`, so their archives
-remain usable without a second executable or a system Bun installation.
+Each desktop runner builds `tend-daemon` with `bun compile` on its own
+architecture. The daemon and the local relay share the executable and run
+as separate processes. The daemon uses its compiled roles and toolkits
+when the shipped source matches its build. Edits to that folder switch it
+to the live loader until the original files return. Personal roles and
+toolkits always use the live loader.
+
+The signing job takes each architecture's native daemon, `tend-runtime`
+and code from the tested desktop. It creates all three linked-machine
+archives after signing the Mac binaries and writes their sizes and digests
+into every desktop manifest before signing the updates. A desktop can
+also pack its own pair offline for another machine on the same platform.
+A helper fingerprints the current executables and code before reusing a
+local archive or accepting a matching peer marker. It checks the cached
+bytes under `ships/local` in the data directory. After a restart, the
+inputs must match the saved record and the archive must match the release
+digest. Otherwise the helper rebuilds it. The package includes regular
+files from the source directory under `code/`. A symlink to an external
+role or toolkit can reload on Home, but its target stays on that machine.
+
+For other platforms, a helper streams the release archive into a private
+temporary file. It verifies size and SHA-256 before renaming the file into
+the cache. Concurrent links share preparation. Each SSH process reads
+the verified file from disk, and the peer checks the digest again.
+The [cross-platform benchmark](backend-cross.md) exercises that path.
+
+The companion supplies the Bun CLI for SDK checks and toolkit tests.
+Linked machines need no system Bun installation. Earlier releases that
+sent only the portable executable retain their original upgrade checks.
+
+[Backend benchmarks](backend-benchmark.md) compare the three daemon builds,
+including a run with 100 simultaneous agents.
 
 The [tag request](../.github/workflows/request-release.yml) has no token
 permissions, checkout, signing environment or artifacts. Its successful

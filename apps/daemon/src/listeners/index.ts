@@ -52,7 +52,7 @@ import {
   type World,
 } from "../../../../packages/world/src/index";
 import type { Diagnostics } from "../diagnostics/index";
-import { toolkitsInUse, type Registry } from "../registry/index";
+import { toolkitsPicked, type Registry } from "../registry/index";
 import type { From } from "../runtime/index";
 import { partKey } from "../runtime/stores";
 import {
@@ -202,36 +202,46 @@ const idOf = (from: Exclude<From, { readonly kind: "written" }>): string =>
   from.kind === "role" ? from.role : from.toolkit;
 
 const listening = (
+  units: ReadonlyMap<string, Unit>,
   entry: RosterEntry,
   from: Exclude<From, { readonly kind: "written" }>,
   listener: Listener,
-): Listening => ({
-  kind: "listener",
-  key: `listen:${from.kind}:${entry.id}:${idOf(from)}:${listener.id}`,
-  named: `${idOf(from)}.${listener.id}`,
-  looker: { kind: "tendy", entry, from },
-  every: listener.every,
-  listener,
-  part: partKey([
-    "listeners",
-    KEPT_UNDER[from.kind],
-    entry.id,
-    idOf(from),
-    listener.id,
-  ]),
-  ran: partKey([
-    "listeners",
-    RAN,
-    entry.id,
-    KEPT_UNDER[from.kind],
-    idOf(from),
-    listener.id,
-  ]),
-  retired:
-    from.kind === "toolkit"
-      ? partKey(["listeners", from.toolkit, listener.id])
-      : null,
-});
+): Listening => {
+  const key = `listen:${from.kind}:${entry.id}:${idOf(from)}:${listener.id}`;
+  const current = units.get(key);
+  if (current?.kind === "listener" && current.listener === listener) {
+    // Keep the validated storage paths, but let the next look see the
+    // current work state, name and other live fields.
+    return { ...current, looker: { kind: "tendy", entry, from } };
+  }
+  return {
+    kind: "listener",
+    key,
+    named: `${idOf(from)}.${listener.id}`,
+    looker: { kind: "tendy", entry, from },
+    every: listener.every,
+    listener,
+    part: partKey([
+      "listeners",
+      KEPT_UNDER[from.kind],
+      entry.id,
+      idOf(from),
+      listener.id,
+    ]),
+    ran: partKey([
+      "listeners",
+      RAN,
+      entry.id,
+      KEPT_UNDER[from.kind],
+      idOf(from),
+      listener.id,
+    ]),
+    retired:
+      from.kind === "toolkit"
+        ? partKey(["listeners", from.toolkit, listener.id])
+        : null,
+  };
+};
 
 const isolated = async (
   isolate: Isolate,
@@ -340,27 +350,6 @@ const publishUnits = (
         published,
       })),
   );
-
-const wearingUnits = (
-  code: Registry,
-  holding: Holding,
-  entries: readonly RosterEntry[],
-): readonly Listening[] =>
-  entries.flatMap((entry) => {
-    const own = (code.role(entry.role)?.listens ?? []).map((listener) =>
-      listening(entry, { kind: "role", role: entry.role }, listener),
-    );
-    const held = holding
-      .holds(entry)
-      .listens.map((one) =>
-        listening(
-          entry,
-          { kind: "toolkit", toolkit: one.toolkit },
-          one.listener,
-        ),
-      );
-    return [...own, ...held];
-  });
 
 const readingKey = (garden: TendyId, source: SourceBinding): string =>
   `read:${garden}:${sourceKey(source)}`;
@@ -802,7 +791,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const outcome = await readSource(
       clock,
       hands.toolkit(unit.garden, unit.toolkit),
-      (tend) => unit.published.read(tend, unit.source.params),
+      (tend) => unit.published.read(tend, { ...unit.source.params }),
     );
     if (units.get(unit.key) !== unit || !newest()) return;
     keepHeld(
@@ -926,25 +915,49 @@ export const listeners = (options: ListenersOptions): Listeners => {
       });
   };
 
-  const follow = (roster: Roster): void => {
+  const follow = (roster: Roster, reload = false): void => {
     if (stopped) return;
     readHeard();
     const code = registry();
-    if (toolkitsInUse(code, holding, roster.entries).join(" ") !== publishedFor)
-      rebuild(roster);
-    const entries = roster.entries.filter((entry) => hosts(entry.id));
-    const next = [
-      ...wearingUnits(code, holding, entries),
-      ...writtenUnits(writer.doc(), entries, isolate),
-    ];
-    const keys = new Set(next.map((unit) => unit.key));
-    const gone = [...units.values()].filter(
-      (unit): unit is Listening =>
-        unit.kind === "listener" && !keys.has(unit.key),
-    );
-    const fresh = next.filter((unit) => !units.has(unit.key));
-    gone.forEach((unit) => drop(unit.key));
-    next.forEach((unit) => units.set(unit.key, unit));
+    const inUse = new Set(toolkitsPicked(code));
+    const entries: RosterEntry[] = [];
+    const next: Listening[] = [];
+    // All machines contribute publications. Only local members need timers.
+    // Resolve inherited settings once per member for both tasks.
+    for (const entry of roster.entries) {
+      const held = holding.holds(entry);
+      for (const id of held.toolkits) inUse.add(id);
+      if (!hosts(entry.id)) continue;
+      entries.push(entry);
+      for (const listener of code.role(entry.role)?.listens ?? [])
+        next.push(
+          listening(units, entry, { kind: "role", role: entry.role }, listener),
+        );
+      for (const { toolkit, listener } of held.listens)
+        next.push(
+          listening(units, entry, { kind: "toolkit", toolkit }, listener),
+        );
+    }
+    const ids = [...inUse];
+    if (reload || ids.join(" ") !== publishedFor) rebuild(code, ids);
+    for (const unit of writtenUnits(writer.doc(), entries, isolate))
+      next.push(unit);
+
+    const keys = new Set<string>();
+    const fresh: Listening[] = [];
+    for (const unit of next) {
+      keys.add(unit.key);
+      if (!units.has(unit.key)) fresh.push(unit);
+      units.set(unit.key, unit);
+    }
+    const gone: Listening[] = [];
+    for (const unit of units.values()) {
+      if (unit.kind === "listener" && !keys.has(unit.key)) {
+        gone.push(unit);
+        drop(unit.key);
+      }
+    }
+    if (fresh.length === 0 && gone.length === 0) return showing();
     const now = clock.now();
     const doc = writer.doc();
     const firsts = fresh.filter(
@@ -976,14 +989,12 @@ export const listeners = (options: ListenersOptions): Listeners => {
 
   let publishedFor = "";
 
-  const rebuild = (roster: Roster): void => {
+  const rebuild = (code: Registry, inUse: readonly ToolkitId[]): void => {
     if (stopped) return;
     const publishing = [...units.values()].filter(
       (unit) => unit.kind === "publish",
     );
     publishing.forEach((unit) => drop(unit.key));
-    const code = registry();
-    const inUse = toolkitsInUse(code, holding, roster.entries);
     publishedFor = inUse.join(" ");
     const built = publishUnits(code, inUse);
     built.forEach((unit) => units.set(unit.key, unit));
@@ -997,7 +1008,6 @@ export const listeners = (options: ListenersOptions): Listeners => {
         report(`${unit.named} failed to read`, error),
       );
     });
-    follow(roster);
   };
 
   const reload = (): void => {
@@ -1005,10 +1015,10 @@ export const listeners = (options: ListenersOptions): Listeners => {
       (unit) => unit.kind === "reading",
     );
     readings.forEach((unit) => drop(unit.key));
-    rebuild(lookup.now());
+    follow(lookup.now(), true);
   };
 
-  rebuild(lookup.now());
+  follow(lookup.now(), true);
   lookup.watch(follow, life.signal);
 
   return {

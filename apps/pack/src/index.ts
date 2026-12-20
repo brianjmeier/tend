@@ -63,6 +63,7 @@ export type Shipped = {
 export type Archive = Shipped & { readonly system: string };
 
 export type Manifest = {
+  readonly nativePeers?: boolean;
   readonly build: BuildId;
   readonly files: readonly Shipped[];
   readonly archives: readonly Archive[];
@@ -394,6 +395,7 @@ export const daemonCompile = (
   commit: CommitId,
   target: Target["target"] | "native",
   outfile: string,
+  shipped?: string,
 ): Command => ({
   program: bun,
   args: [
@@ -407,6 +409,8 @@ export const daemonCompile = (
         ]
       : ["build", "--compile", "--minify", `--target=${target}`]),
     "--define",
+    `TEND_SHIPPED_AS=${JSON.stringify(shipped ?? null)}`,
+    "--define",
     `TEND_BUILT_AS=${JSON.stringify(build)}`,
     "--define",
     `TEND_SDK_AS=${JSON.stringify(sdk)}`,
@@ -414,7 +418,7 @@ export const daemonCompile = (
     `TEND_FROM_AS=${JSON.stringify(commit)}`,
     "--outfile",
     outfile,
-    `${repo}/${ENTRY}`,
+    `${repo}/${target === "native" ? "apps/pack/src/native.ts" : ENTRY}`,
   ],
   cwd: repo,
   env,
@@ -454,6 +458,12 @@ export const shippedFilesIn = async (
   )
     .flat()
     .map((path) => path.slice(repo.length + 1));
+
+export const shippedDigest = async (
+  files: Files,
+  root: string,
+): Promise<string> =>
+  digestOf(files, root, [...(await shippedFilesIn(files, root))].sort());
 
 export type Code =
   | {
@@ -517,6 +527,7 @@ export const planOf = async (
     head.value,
     "native",
     `${at}/native/${PROGRAM}`,
+    await shippedDigest(world.files, asked.repo),
   );
   const compiles = TARGETS.map(({ folder, target }) => ({
     folder,

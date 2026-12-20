@@ -1900,15 +1900,14 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   let known = new Map<TendyId, Known>();
   lookup.watch((roster) => {
-    const left = [...known.values()].filter(
-      (one) => getTendy(roster, one.entry.id) === null,
-    );
+    const before = known;
     known = new Map(
       roster.entries.map((entry) => [
         entry.id,
         { entry, held: holding.holds(entry).toolkits },
       ]),
     );
+    const left = [...before.values()].filter((one) => !known.has(one.entry.id));
     left.filter((one) => one.entry.machine === machine).forEach(ending);
   }, life.signal);
 

@@ -593,6 +593,33 @@ describe("a hand-over is one more ssh", () => {
     };
   };
 
+  test("compressed data and cached archives go directly to SSH without another gzip pass", async () => {
+    const made = bench({ devbox: HOST }, ["tend-far"]);
+    const raw = Bun.gzipSync("already an archive");
+    for (const executable of ["/usr/bin/ssh", "/bin/sh"])
+      made.fake.processes.script(executable, {
+        kind: "ends",
+        output: output({ kind: "code", code: 0 }, "", ""),
+      });
+    await made.pipe.hand(devbox, raw, PATH_THERE, null);
+    await made.pipe.handFile!(
+      devbox,
+      { path: "/local/cache file", bytes: raw.length },
+      PATH_THERE,
+      null,
+    );
+    const [first, second] = made.fake.processes.ran();
+    expect(first?.stdin).toEqual(raw);
+    expect(second?.program).toBe("/bin/sh");
+    expect(second?.args.slice(3, 5)).toEqual([
+      "/local/cache file",
+      "/usr/bin/ssh",
+    ]);
+    expect(second?.stdin).toEqual(new Uint8Array());
+    for (const cmd of [first, second])
+      expect(cmd?.args.at(-1)).toContain('cat > "$t"');
+  });
+
   test("the bytes go gzipped on ssh's input to one quoted sh that writes them beside the path, owner-only, and moves them onto it once whole", async () => {
     const { made, handed } = await handedWith(
       output({ kind: "code", code: 0 }, "", ""),

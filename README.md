@@ -56,6 +56,14 @@ bun run test:computer
 bun run test:seal
 ```
 
+Use `bun run bench:backend` for [backend benchmarks](docs/backend-benchmark.md)
+with local stand-ins. The second argument sets the agent count, so
+`bun run bench:backend 3 100` runs three rounds with 100 agents.
+Use `--mixed` for inherited tools, `--boards` for a distinct board per
+agent or `--cold` to [measure peer linking](docs/backend-review.md).
+On Apple Silicon with Docker, `bun run bench:cross 3 100` measures
+[concurrent macOS to Linux links](docs/backend-cross.md) over OpenSSH.
+
 From a clean checkout, `bun run build` creates a development build under
 `.cache/tend/build/` without installing it. Keep development builds and
 public builds on separate OS accounts. [Release and upgrade notes](docs/releasing.md)
