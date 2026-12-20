@@ -215,34 +215,39 @@ const lastSilence = async (
 const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
   const ran = await runScript(tend, [String(port)]);
   if (ran.kind === "refused") return ran.answer;
-  const pid = /\bup \(PID (\d+)\)/.exec(
+  const opening = /\b(already )?up \(PID (\d+)\)/.exec(
     new TextDecoder().decode(ran.value.stdout),
   );
-  if (!succeeded(ran.value) || pid === null)
+  if (!succeeded(ran.value) || opening === null)
     return refused(
       "unreachable",
       `The tunnel on :${port} did not come up: ${said(ran.value)}`,
     );
   const listed = await processes(tend);
   if (listed.kind === "refused") return listed.answer;
-  const started = Number(pid[1]);
-  if (listed.value.get(port) !== started)
+  const reused = opening[1] !== undefined;
+  const pid = Number(opening[2]);
+  if (listed.value.get(port) !== pid)
     return refused("unreachable", `The tunnel on :${port} did not stay up.`);
-  const silent = await lastSilence(tend, port, "start");
-  if (silent !== null) {
-    const stopped = await stopMatching(tend, port, started);
-    const left =
-      stopped.kind !== "done"
-        ? `it could not be stopped: ${refusalWords(stopped)}`
-        : stopped.done["closed"] === port
-          ? "it was stopped"
-          : "the original tunnel was already gone";
+  const silent = await lastSilence(tend, port, reused ? "check" : "start");
+  if (silent === null)
+    return reused ? done("url", urlOf(port)) : keepOpener(tend, port, pid, by);
+  if (reused)
     return refused(
       "unreachable",
-      `The tunnel on :${port} started, but nothing answered on ${urlOf(port)} within ${ANSWER_WITHIN_MS / 1000} s (${silent}), so ${left}. Check the server runs on the remote machine and that ${USER} is your user there.`,
+      `The existing tunnel on :${port} is still running, but ${urlOf(port)} did not answer (${silent}). Check the remote server.`,
     );
-  }
-  return keepOpener(tend, port, started, by);
+  const stopped = await stopMatching(tend, port, pid);
+  const left =
+    stopped.kind !== "done"
+      ? `it could not be stopped: ${refusalWords(stopped)}`
+      : stopped.done["closed"] === port
+        ? "it was stopped"
+        : "the original tunnel was already gone";
+  return refused(
+    "unreachable",
+    `The tunnel on :${port} started, but nothing answered on ${urlOf(port)} within ${ANSWER_WITHIN_MS / 1000} s (${silent}), so ${left}. Check the server runs on the remote machine and that ${USER} is your user there.`,
+  );
 };
 
 const close = async (tend: Tend, port: number): Promise<Answer> => {

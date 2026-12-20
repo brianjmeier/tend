@@ -93,6 +93,13 @@ const responds = (
   });
 };
 
+const alreadyUp = (processes: ReturnType<typeof withRemote>["processes"]) =>
+  processes.scriptArgs(
+    "tunnel",
+    ["3000"],
+    ends(0, "  :3000  already up (PID 4242)\n  :3000  up (PID 4242)\n", ""),
+  );
+
 const waitedOut = async (
   g: ReturnType<typeof withRemote>["g"],
   asked: Promise<Answer>,
@@ -193,6 +200,19 @@ describe("tunnels.tunnel", () => {
     expect(tunnelsOf(await builder.call("tunnels.list", {}))).toEqual([
       { port: 3000, pid: 77, url: "http://localhost:3000", by: null },
     ]);
+  });
+
+  test("rechecking a silent tunnel that was already up cannot stop it", async () => {
+    const { g, builder, processes } = withRemote();
+    alreadyUp(processes);
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""));
+    const answer = await waitedOut(
+      g,
+      builder.call("tunnels.tunnel", { port: 3000 }),
+    );
+    expect(kindOf(answer)).toBe("unreachable");
+    expect(g.world.http.sent().length).toBeGreaterThan(0);
+    expect(processes.ran().some((one) => one.args[0] === "stop")).toBe(false);
   });
 
   test("a tunnel whose process is up but whose local address never answers is refused, stopped, and not kept as opened", async () => {
@@ -385,7 +405,7 @@ describe("tunnels.list", () => {
     expect(processes.ran().map((one) => one.args)).toEqual([["ls"]]);
   });
 
-  test("names the Tendy that opened each tunnel until it is closed", async () => {
+  test("names the original opener even after another Tendy rechecks a tunnel that was already up", async () => {
     const { g, builder, processes } = withRemote();
     comesUp(g, processes, 3000, 4242);
     processes.scriptArgs("tunnel", ["stop"], ends(0, "", ""));
@@ -397,6 +417,11 @@ describe("tunnels.list", () => {
     const opener =
       builder.caller.who.kind === "tendy" ? builder.caller.who.tendy : null;
     await builder.call("tunnels.tunnel", { port: 3000 });
+    alreadyUp(processes);
+    responds(g, 3000);
+    expect(
+      await g.wear("builder").call("tunnels.tunnel", { port: 3000 }),
+    ).toEqual(done("url", "http://localhost:3000"));
     responds(g, 3000);
     expect(tunnelsOf(await builder.call("tunnels.list", {}))).toEqual([
       {
