@@ -156,17 +156,10 @@ import {
   READING,
   RoutePicker,
   type PickerOpens,
-  type Picks,
   type RouteChoice,
   type RunsNow,
 } from "../kit/route-picker";
-import {
-  noticeOf,
-  outcomeOf,
-  pickerHostOf,
-  readPicks,
-  toldOf,
-} from "../outcome";
+import { noticeOf, outcomeOf, toldOf } from "../outcome";
 import {
   fileMachineOf,
   WordsContext,
@@ -204,6 +197,7 @@ import {
 import { FYI_WAITS_FOR, type Caption } from "../transcript/turns";
 import { atWords, type ViewerClock } from "../transcript/turn-time";
 import { lastRead, useHosting, type Hosting } from "./hosting";
+import { modelPicks, type ModelPicks } from "./model-picks";
 import { useReach } from "../kit/offered";
 import {
   commandOffered,
@@ -1227,7 +1221,15 @@ export function Talk({
     [queued, sends, waitingGoing, steers, offers.editSent],
   );
 
-  const [picking, setPicking] = useState<Picks | null>(null);
+  const list = modelPicks(client.call, tendy, timers);
+  const [opened, setOpened] = useState<ModelPicks | null>(null);
+  const picking = useSyncExternalStore(list.watch, () =>
+    opened === list ? list.last() : null,
+  );
+  const canPick = offers.pickPrograms && shared === null;
+  useEffect(() => {
+    if (canPick && list.last().kind !== "read") void list.read();
+  }, [canPick, list]);
   const [opens, setOpens] = useState<PickerOpens>(OPENS_ON_ROUTE);
   const [routeRefusal, setRouteRefusal] = useState<string | null>(null);
   const [stepped, setStepped] = useState<Stepped | null>(null);
@@ -1260,29 +1262,11 @@ export function Talk({
     programShown,
   );
 
-  const lastPicks = useRef<Picks>(READING);
-  const picksRead = useRef(0);
-  const readLatest = async (): Promise<Picks> => {
-    picksRead.current += 1;
-    const reading = picksRead.current;
-    const read = await readPicks(client.call, {
-      kind: "tendy",
-      tendy: tendy.id,
-    });
-    if (
-      reading === picksRead.current &&
-      (read.kind === "read" || lastPicks.current.kind !== "read")
-    )
-      lastPicks.current = read;
-    return read;
-  };
   const openPicker = (): void => {
     setOpens(OPENS_ON_ROUTE);
-    setPicking(lastPicks.current);
+    setOpened(list);
     setRouteRefusal(null);
-    void readLatest().then(() =>
-      setPicking((was) => (was === null ? null : lastPicks.current)),
-    );
+    void list.read();
   };
 
   const pinned = async (
@@ -1299,7 +1283,7 @@ export function Talk({
   const stepEffort = async (delta: 1 | -1): Promise<void> => {
     if (hosting.kind === "stale") return refused(NO_EFFORT);
     if (runsOn === null || route === null || route.model === null) return;
-    const picks = await readLatest();
+    const picks = await list.read();
     if (picks.kind !== "read") return;
     const offer = offerIn(picks.pickable.entries, runsOn, route.model);
     if (offer === null) return;
@@ -1338,7 +1322,7 @@ export function Talk({
   const openEffort = async (): Promise<void> => {
     if (runsOn === null || route === null || route.model === null)
       return refused(NO_EFFORT);
-    const picks = await readLatest();
+    const picks = await list.read();
     const offer =
       picks.kind === "read"
         ? offerIn(picks.pickable.entries, runsOn, route.model)
@@ -1351,7 +1335,7 @@ export function Talk({
       model: offer.id,
       effort: offer.efforts.find((level) => level === route.effort) ?? null,
     });
-    setPicking(picks);
+    setOpened(list);
   };
 
   const compact = async (): Promise<void> => {
@@ -1427,7 +1411,7 @@ export function Talk({
   };
 
   const choose = (choice: RouteChoice): void => {
-    setPicking(null);
+    setOpened(null);
     if (choice.kind === "garden")
       return void pinned(
         client.call("tendies.unpin", { tendy: tendy.id }),
@@ -1954,7 +1938,7 @@ export function Talk({
                           from={fromPress(press)}
                           open={picking !== null}
                           onOpenChange={(open) =>
-                            open ? openPicker() : setPicking(null)
+                            open ? openPicker() : setOpened(null)
                           }
                           picks={picking ?? READING}
                           chosen={chosenOf(hosting)}
@@ -1969,13 +1953,13 @@ export function Talk({
                             when: (at) => atWords(at, now, viewer),
                           }}
                           opens={opens}
-                          host={pickerHostOf(client.call)}
+                          host={list.host}
                           onModel={null}
                           onChoose={choose}
                           onSettings={
                             offers.readSettings
                               ? () => {
-                                  setPicking(null);
+                                  setOpened(null);
                                   onSettings(tendy.parent ?? tendy.id);
                                 }
                               : null

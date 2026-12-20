@@ -2792,60 +2792,59 @@ describe("the conversation region", () => {
     });
   });
 
-  test("opened again, the picker draws the list it read last while it reads the list again", async () => {
-    const refresh = Promise.withResolvers<void>();
-    const updated = withReplies({
-      "tendies.picks": () => answered({ ...PICKS, entries: [] }),
+  for (const reopen of ["the picker", "the conversation"] as const) {
+    test(`reopening ${reopen} draws the last list immediately and replaces it when the refresh lands`, async () => {
+      const refresh = Promise.withResolvers<void>();
+      const updated = withReplies({
+        "tendies.picks": () => answered({ ...PICKS, entries: [] }),
+      });
+      let refreshing = false;
+      const { remount } = talkingThrough(
+        picking(HOSTING),
+        (call) => async (name, input) => {
+          if (name !== "tendies.picks" || !refreshing) return call(name, input);
+          await refresh.promise;
+          return updated(call)(name, input);
+        },
+        REED,
+        fixture(),
+        [],
+        [],
+        NOWHERE,
+      );
+      const first = await picker();
+      await first.findByRole("option", { name: "Claude Code" });
+      fireEvent.keyDown(
+        body().getByRole("dialog", { name: "What Thistle runs on" }),
+        { key: "Escape" },
+      );
+      await waitFor(() =>
+        expect(
+          body().queryByRole("dialog", { name: "What Thistle runs on" }),
+        ).toBeNull(),
+      );
+      refreshing = true;
+      if (reopen === "the conversation") remount();
+      const again = await picker();
+      expect(again.getByRole("option", { name: "Claude Code" })).toBeDefined();
+      refresh.resolve();
+      await again.findByRole("button", { name: "Open the garden's settings" });
+      expect(again.queryByRole("option", { name: "Claude Code" })).toBeNull();
     });
-    const { clock } = talkingThrough(
-      picking(HOSTING),
-      (call) => async (name, input) => {
-        if (name !== "tendies.picks" || clock.now() === 0)
-          return call(name, input);
-        await refresh.promise;
-        return updated(call)(name, input);
-      },
-      REED,
-      fixture(),
-      [],
-      [],
-      NOWHERE,
-    );
-    const first = await picker();
-    await first.findByRole("option", { name: "Claude Code" });
-    fireEvent.keyDown(
-      body().getByRole("dialog", { name: "What Thistle runs on" }),
-      { key: "Escape" },
-    );
-    await waitFor(() =>
-      expect(
-        body().queryByRole("dialog", { name: "What Thistle runs on" }),
-      ).toBeNull(),
-    );
-    act(() => clock.advance(1));
-    const again = await picker();
-    expect(again.getByRole("option", { name: "Claude Code" })).toBeDefined();
-    refresh.resolve();
-    await again.findByRole("button", { name: "Open the garden's settings" });
-    expect(again.queryByRole("option", { name: "Claude Code" })).toBeNull();
-  });
+  }
 
-  test("of two reads of what may be picked, the later one is drawn, whichever answers first", async () => {
-    const answers: ((pickable: Pickable) => void)[] = [];
-    const ON_NOTHING: Pickable = {
-      entries: [],
-      ladders: [],
-      maps: [],
-      banned: [],
-    };
+  test("the picker joins the conversation's pending read even when opened twice", async () => {
+    const ready = Promise.withResolvers<void>();
+    let reads = 0;
     talkingThrough(
       picking(HOSTING),
-      (call) => (name, input) =>
-        name === "tendies.picks"
-          ? (new Promise((resolve) => answers.push(resolve)) as ReturnType<
-              typeof call
-            >)
-          : call(name, input),
+      (call) => async (name, input) => {
+        if (name === "tendies.picks") {
+          reads++;
+          await ready.promise;
+        }
+        return call(name, input);
+      },
       REED,
       fixture(),
       [],
@@ -2855,17 +2854,16 @@ describe("the conversation region", () => {
     const press = await body().findByRole("button", {
       name: /^Choose the program and model\./,
     });
+    expect(reads).toBe(1);
     fireEvent.click(press);
-    await waitFor(() => expect(answers.length).toBe(1));
     fireEvent.click(press);
     fireEvent.click(press);
-    await waitFor(() => expect(answers.length).toBe(2));
-    await act(async () => answers[1]!(PICKS));
-    await act(async () => answers[0]!(ON_NOTHING));
     const open = within(
       body().getByRole("dialog", { name: "What Thistle runs on" }),
     );
-    expect(open.getByRole("option", { name: "Claude Code" })).toBeDefined();
+    ready.resolve();
+    await open.findByRole("option", { name: "Claude Code" });
+    expect(reads).toBe(1);
   });
 
   test("a model picked is recorded as recent through models.recent, beside the pin; the recents are read when the picker opens", async () => {
@@ -4939,13 +4937,25 @@ describe("the conversation draws each program's mark from the kinds its hosting 
     ].map(markBeside);
   };
 
-  test("the route press draws the mark of the kind the hosting lists for its program, before the program's name, and is still read by it; opening the conversation asks for no picks", async () => {
-    const { client } = talking(hostingScript(ON_PI), REED, fixture(), []);
+  test("the route press draws its mark and name from hosting even while the model list is pending", async () => {
+    const ready = Promise.withResolvers<void>();
+    talkingThrough(
+      hostingScript(ON_PI),
+      (call) => async (name, input) => {
+        if (name === "tendies.picks") await ready.promise;
+        return call(name, input);
+      },
+      REED,
+      fixture(),
+      [],
+      [],
+      NOWHERE,
+    );
     const press = await body().findByRole("button", {
       name: /^Choose the program and model\. Runs on Pi/,
     });
     await waitFor(() => expect(markBeside(press)).toBe(markOf("pi")));
-    expect(callsOf(client.calls, "tendies.picks")).toBe(0);
+    ready.resolve();
   });
 
   test("both sides of a switch between two kept programs carry their own marks, the same before and after the Tendy moves back", async () => {
