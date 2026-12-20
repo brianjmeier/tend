@@ -1,4 +1,4 @@
-import { leasehold, refusesNothing } from "tend";
+import { resourcePools, refusesNothing } from "tend";
 
 import {
   BROWSER_CLI,
@@ -8,7 +8,7 @@ import {
   type BrowserNeeds,
 } from "./chrome";
 
-const pool = leasehold.hostedLeasePool(
+const pool = resourcePools.hostedLeasePool(
   {
     id: "browsers",
     name: "Browsers",
@@ -31,7 +31,7 @@ const pool = leasehold.hostedLeasePool(
         id: BROWSER_MEMORY,
         label:
           "Maximum memory (MB) per leased browser before Tend stops it to protect this machine",
-        default: leasehold.chrome.CHROME.maxMemoryMb,
+        default: 2048,
         control: { kind: "count", least: 256, most: 65536 },
         refuses: refusesNothing,
         critical: null,

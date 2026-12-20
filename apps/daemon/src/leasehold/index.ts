@@ -1,4 +1,5 @@
-import { operation, type Opened } from "leasehold/tend-protocol";
+import { fileURLToPath } from "node:url";
+import type { GuestAction } from "../../../../packages/tend/src/leases/guests";
 import {
   isRecord,
   type TendyId,
@@ -45,20 +46,81 @@ type Options = SessionHost & {
   credential: string;
 };
 
+function operation(
+  action: unknown,
+  input: Record<string, unknown>,
+  variants: readonly string[],
+): GuestAction | null {
+  switch (action) {
+    case "lease": {
+      const needs = input.needs ?? variants[0];
+      return typeof needs === "string" && variants.includes(needs)
+        ? { kind: "lease", needs }
+        : null;
+    }
+    case "keep":
+      return typeof input.kept === "boolean"
+        ? { kind: "keep", kept: input.kept }
+        : null;
+    case "held":
+    case "using":
+    case "release":
+      return { kind: action };
+    default:
+      return null;
+  }
+}
+
+// Scoped clients use the daemon's MCP endpoint. Only the public lease tools
+// cross this boundary. The private worker's supervisor tools are never proxied.
 export function leaseDoor(host: Options): LeaseDoor {
   const { world, credential, granted, running, report } = host;
   const registry = poolRegistry(host);
   const sessions = guestSessions(host, registry);
-  return async (token, tendy, body, signal) => {
-    if (!isRecord(body)) return invalid("Expected a Leasehold request.");
-    if (body.action === "open") {
+  return async (token, tendy, message, signal) => {
+    if (
+      !isRecord(message) ||
+      message.jsonrpc !== "2.0" ||
+      !isRecord(message.params) ||
+      !(typeof message.id === "number" || typeof message.id === "string")
+    )
+      return invalid("Expected an MCP request.");
+    const { id, method, params } = message;
+    const reply = (result: unknown) => ok({ jsonrpc: "2.0", id, result });
+    const failure = (code: number, error: string) =>
+      ok({ jsonrpc: "2.0", id, error: { code, message: error } });
+
+    const complete = (result: Result) =>
+      result.status !== 200
+        ? result
+        : reply({
+            content: [{ type: "text", text: "Lease operation complete." }],
+            structuredContent: result.body,
+          });
+
+    if (method === "initialize") {
+      const opened = (_meta: unknown) =>
+        reply({
+          protocolVersion: "2025-06-18",
+          capabilities: { tools: {} },
+          serverInfo: { name: "tend", version: "1" },
+          _meta,
+        });
       if (tendy !== null)
-        return ok({
+        return opened({
           pools: registry.pools(tendy),
           attached: true,
-        } satisfies Opened);
+        });
       if (token !== credential) return denied();
-      const path = body.workspace;
+      const root = Array.isArray(params.roots) ? params.roots[0] : null;
+      if (!isRecord(root) || typeof root.uri !== "string")
+        return invalid("Expected a file URL.");
+      let path: string;
+      try {
+        path = fileURLToPath(root.uri);
+      } catch {
+        return invalid("Expected a workspace file URL.");
+      }
       if (
         typeof path !== "string" ||
         !path.startsWith("/") ||
@@ -73,26 +135,59 @@ export function leaseDoor(host: Options): LeaseDoor {
       )
         return invalid("Workspace does not exist.");
 
-      return ok({
+      return opened({
         ticket: sessions.open(workspace),
         pools: registry.pools(),
         attached: false,
-      } satisfies Opened);
+      });
     }
+
     const session = tendy === null ? sessions.resume(token) : null;
     if (tendy === null && !session) return denied();
-    if (session && body.action === "close") {
-      sessions.close(token);
-      return ok({});
+    if (method === "ping") return reply({});
+    if (method === "tools/list") {
+      const allowed = registry.pools(tendy).map((one) => one.name);
+      const tools = [
+        "lease",
+        "held",
+        "using",
+        "keep",
+        "release",
+        ...(tendy === null ? ["close"] : []),
+      ].map((name) => ({
+        name,
+        inputSchema: {
+          type: "object",
+          properties: {
+            pool: { type: "string", enum: allowed },
+            needs: { type: "string" },
+            kept: { type: "boolean" },
+          },
+        },
+      }));
+      return reply({ tools });
     }
-    if (session && body.action === "heartbeat") return ok({});
-    const selected = registry.find(body.pool);
+    if (method !== "tools/call") return failure(-32601, "Unknown MCP method.");
+    if (
+      typeof params.name !== "string" ||
+      !["lease", "held", "using", "keep", "release", "close"].includes(
+        params.name,
+      )
+    )
+      return failure(-32602, "Unknown lease tool.");
+    const args = isRecord(params.arguments) ? params.arguments : {};
+
+    if (session && params.name === "close") {
+      sessions.close(token);
+      return complete(ok({}));
+    }
+    const selected = registry.find(args.pool);
     if (!selected) return invalid("No such pool in Tend.");
-    const { name, id, pool } = selected;
-    const action = operation(body, pool.variants);
+    const { name, id: toolkit, pool } = selected;
+    const action = operation(params.name, args, pool.variants);
     if (!action) return invalid("Unsupported lease operation or variant.");
     if (tendy !== null) {
-      if (!granted(tendy, id + "." + action.kind)) return denied();
+      if (!granted(tendy, toolkit + "." + action.kind)) return denied();
       const input: Json =
         action.kind === "lease"
           ? { needs: action.needs }
@@ -101,14 +196,16 @@ export function leaseDoor(host: Options): LeaseDoor {
             : action.kind === "using"
               ? { tendy }
               : {};
-      return answer(
-        await running.call(tendy, id + "." + action.kind, input, signal),
+      return complete(
+        answer(
+          await running.call(tendy, toolkit + "." + action.kind, input, signal),
+        ),
       );
     }
     if (!session) return denied();
     try {
       const result = await sessions.call(session, name, action);
-      return result ? answer(result) : denied();
+      return result ? complete(answer(result)) : denied();
     } catch (error) {
       report("answering a Leasehold request", error);
       return invalid("Tend could not complete this lease request.");

@@ -1,5 +1,4 @@
 import {
-  leasehold,
   command,
   isRecord,
   mintGroupId,
@@ -22,9 +21,7 @@ import {
   scopedCommand,
 } from "../servers/process-memory";
 
-const { CHROME, CHROME_PATHS, PLAYWRIGHT_BINARIES, chromeArgs } =
-  leasehold.chrome;
-export const BROWSER_NEEDS = CHROME.modes;
+export const BROWSER_NEEDS = ["headless", "headed"] as const;
 export type BrowserNeeds = (typeof BROWSER_NEEDS)[number];
 
 export type BrowserSpec = { readonly needs: BrowserNeeds };
@@ -47,11 +44,20 @@ export type BrowserBuilt = {
 
 export const BROWSER_CLI = "browsers.cli";
 export const BROWSER_MEMORY = "browsers.maxMemoryMb";
-export const BROWSER_BLOCKS = CHROME.slots;
-const BASE_PORT = CHROME.basePort;
+export const BROWSER_BLOCKS = 32;
+const BASE_PORT = 19_222;
 const READY_WAIT_MS = 15_000;
 const POLL_MS = 250;
 const MARKER_PREFIX = "--tend-browser-lease=";
+
+const CANDIDATES = [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/Applications/Chromium.app/Contents/MacOS/Chromium",
+  "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+] as const;
 
 const decoder = new TextDecoder();
 
@@ -87,6 +93,12 @@ const playwrightBinary = async (ctx: DriverContext): Promise<string | null> => {
     `${home}/.cache/ms-playwright`,
     `${home}/Library/Caches/ms-playwright`,
   ];
+  const suffixes = [
+    "chrome-linux/chrome",
+    "chrome-linux64/chrome",
+    "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+    "chrome-mac/Chromium.app/Contents/MacOS/Chromium",
+  ];
   for (const root of roots) {
     const entries = await ctx.world.files
       .list(root)
@@ -102,7 +114,7 @@ const playwrightBinary = async (ctx: DriverContext): Promise<string | null> => {
       .sort()
       .reverse();
     for (const dir of chromiumDirs) {
-      for (const suffix of PLAYWRIGHT_BINARIES) {
+      for (const suffix of suffixes) {
         const candidate = `${dir}/${suffix}`;
         if ((await ctx.world.files.kind(candidate)).kind === "file")
           return candidate;
@@ -117,7 +129,7 @@ export const resolveBinary = async (
 ): Promise<string | null> => {
   const configured = cliFrom(ctx);
   if (configured !== "") return configured;
-  for (const path of CHROME_PATHS) {
+  for (const path of CANDIDATES) {
     if ((await ctx.world.files.kind(path)).kind === "file") return path;
   }
   return playwrightBinary(ctx);
@@ -214,8 +226,8 @@ export const browserDriver: ResourceDriver<
   label: { singular: "browser", plural: "browsers", group: "Browsers" },
   blocks: BROWSER_BLOCKS,
   idlePolicy: "release",
-  defaultMaxRunning: CHROME.maxRunning,
-  defaultIdleLimitMs: CHROME.idleMs,
+  defaultMaxRunning: 4,
+  defaultIdleLimitMs: 15 * MINUTE,
   sweepGraceMs: 2 * MINUTE,
   specDecoder,
   connectDecoder,
@@ -244,12 +256,18 @@ export const browserDriver: ResourceDriver<
     const profileDir = `${lease.workdir}/profile`;
     const leaseId = lease.tendy;
     await ctx.world.files.createDirAll(profileDir);
-    const args = chromeArgs(
-      lease.spec.needs,
-      port,
-      profileDir,
-      MARKER_PREFIX + leaseId,
-    );
+    const args = [
+      `--remote-debugging-address=127.0.0.1`,
+      `--remote-debugging-port=${port}`,
+      `--user-data-dir=${profileDir}`,
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-background-networking",
+      "--disable-dev-shm-usage",
+      `${MARKER_PREFIX}${leaseId}`,
+      ...(lease.spec.needs === "headless" ? ["--headless=new"] : []),
+      "about:blank",
+    ];
     const direct = command(binary, args, lease.workdir);
     const wrapped = await scopedCommand(
       ctx,

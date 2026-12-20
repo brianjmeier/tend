@@ -1,3 +1,4 @@
+import { LEASE_WORKER } from "./index";
 import { describe, expect, test } from "bun:test";
 
 import { BuildId } from "../../../packages/protocol/src/index";
@@ -221,6 +222,10 @@ describe("the build command's plan", () => {
             from: `${REPO}/${path}`,
             to: `${OUT}/${NAME}/code/${path}`,
           })),
+          ...LEASE_WORKER.map((path) => ({
+            from: REPO + "/" + path,
+            to: OUT + "/" + NAME + "/code/" + path,
+          })),
           ...RELAY_PATHS.map((path) => ({
             from: `${REPO}/${path}`,
             to: `${OUT}/${NAME}/code/${path}`,
@@ -282,7 +287,7 @@ describe("the build command's plan", () => {
       "packages/view/src/index.ts",
       "node_modules/bun-types/docs/api.md",
       "node_modules/leasehold/src/standalone/daemon.ts",
-      "node_modules/leasehold/src/mcp/server.ts",
+      "node_modules/leasehold/src/cli.ts",
       "node_modules/leasehold/test/sdk.test.ts",
       "node_modules/typescript/README.md",
       "node_modules/typescript/lib/typescript.js",
@@ -313,9 +318,10 @@ describe("the build command's plan", () => {
           ]
         : answer,
     ).toEqual([
-      [...carried]
-        .sort()
-        .map((path) => ({ from: `${REPO}/${path}`, to: `${at}/code/${path}` })),
+      [...[...carried].sort(), ...LEASE_WORKER].map((path) => ({
+        from: `${REPO}/${path}`,
+        to: `${at}/code/${path}`,
+      })),
       [
         compileOf("bun-darwin-arm64", "macos-arm64", NAME, sdk),
         compileOf("bun-linux-x64", "linux-x64", NAME, sdk),
@@ -326,9 +332,9 @@ describe("the build command's plan", () => {
 
   test.each([
     [
-      "the Leasehold policy missing from the SDK",
+      "a required Leasehold worker file missing from the distribution",
       "node_modules/leasehold/src/core/policy.ts",
-      "/checkout/node_modules/leasehold holds no src/core/policy.ts as a plain file, so the SDK cannot be carried whole",
+      "/checkout/node_modules/leasehold/src/core/policy.ts is missing or not a plain file, so the Leasehold MCP worker cannot be carried",
     ],
     [
       "a type package with no package.json",
@@ -498,10 +504,12 @@ describe("what the build command writes", () => {
       ["code/roles/builder/index.ts", encoded("export default 1\n")],
       ["code/toolkits/pr/fixtures.ts", encoded("export const one = 1\n")],
       ["code/toolkits/shelf.ts", encoded("export default 2\n")],
-      ...SDK_FIXTURE.map((path): readonly [string, Uint8Array] => [
-        `code/${path}`,
-        encoded(`${path}\n`),
-      ]),
+      ...[...SDK_FIXTURE, ...LEASE_WORKER].map(
+        (path): readonly [string, Uint8Array] => [
+          `code/${path}`,
+          encoded(`${path}\n`),
+        ],
+      ),
       ...RELAY_CARRIED.map(([path, text]): readonly [string, Uint8Array] => [
         `code/${path}`,
         encoded(text),

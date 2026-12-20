@@ -35,6 +35,7 @@ import {
   AUTOMATIONS,
   CLOSED,
   leasesIn,
+  forOwner,
   change,
   read,
   settingOf,
@@ -62,13 +63,18 @@ export const heldAnswer = async (
   tendy: string | null,
   intent: "read" | "lease",
 ): Promise<Answer> => {
-  const leases = await leasesIn(tend);
-  const held: Held = heldOf(
+  const limit = settingOf(tend, MOST, whole);
+  const { records: leases, waits } = await forOwner(tend, tendy, limit);
+  const state: Held = heldOf(
     tendy === null ? null : (leases[tendy] ?? null),
     leases,
-    settingOf(tend, MOST, whole),
+    limit,
     tend.world.clock.now(),
   );
+  const held =
+    state.kind === "building" && waits !== undefined
+      ? { ...state, waits }
+      : state;
   if (held.kind !== "ready" || tendy === null)
     return done("lease", held as unknown as Json);
   const seen = leases[tendy]!;
@@ -190,32 +196,42 @@ export const request = async (
     workdir: `${tend.folder.path}/${tendy}`,
     at: tend.world.clock.now(),
   };
-  const changed = await change<Lease | "unverified" | null>(tend, (leases) => {
-    if (
-      Object.keys(leases).some(
-        (other) => other !== tendy && projectOf(other) === projectOf(tendy),
-      )
-    )
-      return [leases, null];
-    const previous = leases[tendy] ?? null;
-    if (previous !== null && !previous.built?.login) {
-      const state = previous.state;
-      const resuming =
-        state.kind === "failed" &&
-        state.resume &&
-        previous.built !== null &&
-        !previous.built.admission;
+  const changed = await change<Lease | "unverified" | null>(
+    tend,
+    (leases) => {
       if (
-        state.kind === "ready" ||
-        state.kind === "stopped" ||
-        resuming ||
-        (previous.built !== null && previous.wanted === "")
+        Object.keys(leases).some(
+          (other) => other !== tendy && projectOf(other) === projectOf(tendy),
+        )
       )
-        return [leases, "unverified"];
-    }
-    const next = asked(previous, ask);
-    return [withLease(leases, tendy, next), next];
-  });
+        return [leases, null];
+      const previous = leases[tendy] ?? null;
+      if (previous !== null && !previous.built?.login) {
+        const state = previous.state;
+        const resuming =
+          state.kind === "failed" &&
+          state.resume &&
+          previous.built !== null &&
+          !previous.built.admission;
+        if (
+          state.kind === "ready" ||
+          state.kind === "stopped" ||
+          resuming ||
+          (previous.built !== null && previous.wanted === "")
+        )
+          return [leases, "unverified"];
+      }
+      const next = asked(previous, ask);
+      return [withLease(leases, tendy, next), next];
+    },
+    {
+      name: "lease",
+      owner: tendy,
+      fields: { tendy, needs },
+      wanted: ask.wanted,
+      workdir: ask.workdir,
+    },
+  );
   if (changed.kind === "closed") return refused("gone", CLOSED);
   if (changed.value === "unverified")
     return refused("unreachable", NO_SAVED_LOGIN);
@@ -279,19 +295,23 @@ const usingBy = async (
     return refused("denied", USING_BY_ITSELF);
   const now = tend.world.clock.now();
   const idle = settingOf(tend, IDLE, whole);
-  const changed = await change(tend, (leases) => {
-    const own = leases[tendy] ?? null;
-    if (own === null || own.state.kind !== "ready") return [leases, null];
-    const spared = sparedFor(own.askedTimes, idle);
-    return [
-      withLease(leases, tendy, {
-        ...own,
-        asking: null,
-        sparedUntil: now + spared,
-      }),
-      spared,
-    ];
-  });
+  const changed = await change(
+    tend,
+    (leases) => {
+      const own = leases[tendy] ?? null;
+      if (own === null || own.state.kind !== "ready") return [leases, null];
+      const spared = sparedFor(own.askedTimes, idle);
+      return [
+        withLease(leases, tendy, {
+          ...own,
+          asking: null,
+          sparedUntil: now + spared,
+        }),
+        spared,
+      ];
+    },
+    { name: "using", owner: tendy, idle },
+  );
   if (changed.kind !== "written") return refused("gone", CLOSED);
   if (changed.value === null)
     return refused(
@@ -347,12 +367,16 @@ const keptBy = async (
   if (by.kind === "tendy" && by.tendy !== tendy)
     return refused("denied", notOwnWords(tend, by.tendy, tendy, kept));
   const seen = heldInTree(tend);
-  const changed = await change(tend, (leases) => {
-    const own = leases[tendy] ?? null;
-    return own === null || !seen(tendy)
-      ? [leases, false]
-      : [withLease(leases, tendy, { ...own, kept }), true];
-  });
+  const changed = await change(
+    tend,
+    (leases) => {
+      const own = leases[tendy] ?? null;
+      return own === null || !seen(tendy)
+        ? [leases, false]
+        : [withLease(leases, tendy, { ...own, kept }), true];
+    },
+    { name: "keep", owner: tendy, kept },
+  );
   if (changed.kind !== "written") return refused("gone", CLOSED);
   if (changed.value) return doneAll({ tendy, kept });
   const name = nameIn(tend, tendy);

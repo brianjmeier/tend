@@ -1,3 +1,6 @@
+import { claimBuild } from "./context";
+import { claimedBuild } from "./startup";
+import { BLOCKS } from "../supabase";
 import {
   placeWordsOf,
   thrownWords as wordsOf,
@@ -227,17 +230,28 @@ export const build = async (
       : EXTERNAL_CHECKOUT;
   const first = await takenDownFirst(tend, driver, own);
   if (first !== null) return first;
-  const claimed = await change(
-    tend,
-    claim(own.tendy, settingOf(tend, MOST, whole), tend.world.clock.now()),
-  );
-  if (claimed.kind !== "written" || claimed.value === null) return SETTLED;
-  const prior = claimed.value.built;
+  const limit = settingOf(tend, MOST, whole);
+  const reserve = async () => {
+    if (tend.store.pool) {
+      const row = (await claimBuild(tend, own.tendy, limit, BLOCKS, true))?.[
+        own.tendy
+      ];
+      return row && row.block !== null ? claimedBuild(row, row.block) : null;
+    }
+    const local = await change(
+      tend,
+      claim(own.tendy, limit, tend.world.clock.now()),
+    );
+    return local.kind === "written" ? local.value : null;
+  };
+  const reservation = await reserve();
+  if (!reservation) return SETTLED;
+  const prior = reservation.built;
   const candidate =
     prior.needs === "db" || prior.apiSeed !== null
-      ? claimed.value
+      ? reservation
       : {
-          ...claimed.value,
+          ...reservation,
           built: { ...prior, apiSeed: leaseLogin(tend.world) },
         };
   const up = await startedUp(tend, driver, candidate, workspace);
@@ -283,11 +297,11 @@ export const build = async (
     return attempts > 0 ? SETTLED : failedOutcome(why);
   }
   const stays =
-    checked.up.kind === "up" && (await stillWanted(tend, claimed.value));
+    checked.up.kind === "up" && (await stillWanted(tend, reservation));
   const downWhy =
     stays || nothingStarted(checked.up)
       ? null
-      : await tookDown(driver, claimed.value.lease);
+      : await tookDown(driver, reservation.lease);
   const after = await change(
     tend,
     settle(own.tendy, checked, tend.world.clock.now(), downWhy, {

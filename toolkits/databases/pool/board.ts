@@ -1,5 +1,5 @@
 import {
-  leasehold,
+  resourcePools,
   placeWordsOf,
   whole,
   type Json,
@@ -96,7 +96,7 @@ export const published = async (tend: Tend): Promise<Json> => {
     .map((one) => {
       const now = tend.world.clock.now();
       const held = heldOf(one, leases, most, now);
-      const name = leasehold.isGuest(one.tendy)
+      const name = resourcePools.isGuest(one.tendy)
         ? "MCP client " + one.tendy.slice(-6)
         : nameIn(tend, one.tendy);
       return {
@@ -108,7 +108,7 @@ export const published = async (tend: Tend): Promise<Json> => {
         word: heldWords(held, roomLine(roomOf(leases, one, most, now), now)),
         tone: toneOf(held),
         address: addressOf(held),
-        opens: leasehold.isGuest(one.tendy) ? null : one.tendy,
+        opens: resourcePools.isGuest(one.tendy) ? null : one.tendy,
         asks: releaseAsked(name),
         press: {
           label: "Release",

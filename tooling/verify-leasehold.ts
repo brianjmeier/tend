@@ -35,6 +35,36 @@ const project = temp + "/project";
 const socket = under + "/daemon.sock";
 const noDaemon = temp + "/no-daemon";
 const clients: Client[] = [];
+let workerPid: number | undefined;
+function workerOf(pid: number) {
+  const rows = execFileSync("ps", ["-axo", "pid=,ppid=,command="], {
+    encoding: "utf8",
+  })
+    .trim()
+    .split("\n");
+  const found = rows.flatMap((line) => {
+    const match = /^\s*(\d+)\s+(\d+)\s+(.+)$/.exec(line);
+    return match &&
+      Number(match[2]) === pid &&
+      match[3]!.endsWith("/leasehold/bin/run.mjs mcp --supervised")
+      ? [Number(match[1])]
+      : [];
+  });
+  assert.equal(
+    found.length,
+    1,
+    "expected one supervised Leasehold child of Tend",
+  );
+  return found[0]!;
+}
+const gone = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
+  }
+};
 const until = async (
   label: string,
   ready: () => Promise<boolean> | boolean,
@@ -134,6 +164,20 @@ async function verify() {
     ["automations", "on"],
     ["browsers.maxRunning", 1],
     ["databases.maxRunning", 1],
+    [
+      "databases.checkout",
+      {
+        envFile: ".env.leasehold-test",
+        env: { DATABASE_URL: "{dbUrl}" },
+        seed: [
+          "sh",
+          "-c",
+          'test -n "$DATABASE_URL" && echo seeded >> .leasehold-seed',
+        ],
+        seedNeeds: "db",
+        seedRequires: "",
+      },
+    ],
   ] as const)
     assert.equal(
       (
@@ -187,6 +231,10 @@ async function verify() {
         return state === "ready";
       });
       const ready = (await native(tool + ".held"))!.connect;
+      const worker = workerOf(daemon.pid);
+      workerPid ??= worker;
+      assert.equal(worker, workerPid);
+      assert.ok(existsSync(under + "/leasehold/pools.sqlite"));
       const current = await attached.call("lease", { pool });
       assert.equal(current.state, "ready");
       if (pool === "chrome")
@@ -199,7 +247,20 @@ async function verify() {
         pool,
         "reused the Tendy connection and queued an independent client",
       );
+      const checkout: string = under + "/worktrees/" + builder;
       if (pool === "supabase") {
+        const env: string = readFileSync(
+          checkout + "/.env.leasehold-test",
+          "utf8",
+        );
+        assert.ok(
+          env.includes("DATABASE_URL=" + ready.dbUrl),
+          "native checkout URL mismatch",
+        );
+        assert.equal(
+          readFileSync(checkout + "/.leasehold-seed", "utf8"),
+          "seeded\n",
+        );
         await attached.close();
         assert.equal((await native("databases.held"))?.kind, "ready");
       }
@@ -211,7 +272,22 @@ async function verify() {
       assert.equal(next.state, "ready");
       if (pool === "chrome")
         assert.ok((await fetch(next.outputs.CDP_URL + "/json/version")).ok);
-      else await verifySupabase(next);
+      else {
+        assert.ok(
+          next.outputs.DATABASE_URL !== ready.dbUrl,
+          "a different holder must have private credentials",
+        );
+        assert.ok(
+          !existsSync(project + "/.env.leasehold-test") &&
+            !existsSync(project + "/.leasehold-seed"),
+          "guest inherited the native checkout",
+        );
+        assert.ok(
+          !existsSync(checkout + "/.env.leasehold-test"),
+          "native env was not cleaned up",
+        );
+        await verifySupabase(next);
+      }
       const again = await external.call("lease", { pool, variant });
       assert.equal(again.id, next.id);
       assert.ok(JSON.stringify(again.outputs) === JSON.stringify(next.outputs));
@@ -222,6 +298,8 @@ async function verify() {
         await native(tool + ".release");
     }
   }
+  assert.equal(workerOf(daemon.pid), workerPid);
+  assert.ok(!existsSync(under + "/leasehold/leasehold.sock"));
   assert.ok(!existsSync(noDaemon + "/daemon.log"));
 }
 
@@ -297,7 +375,11 @@ try {
   } finally {
     daemon.kill("SIGTERM");
     await daemon.exited;
+    if (workerPid)
+      await until("worker exit with supervisor", () => gone(workerPid!));
   }
   rmSync(temp, { recursive: true, force: true });
 }
-console.log("All checks passed. Tend was the only daemon.");
+console.log(
+  "All checks passed. One Leasehold worker served both pools and exited with Tend.",
+);

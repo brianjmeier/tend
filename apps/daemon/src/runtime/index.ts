@@ -252,6 +252,7 @@ export type Assigned = Obligated & {
 };
 
 export type RuntimeOptions = {
+  readonly resourcePool?: (toolkit: string) => Store["pool"];
   readonly world: World;
   readonly folders: string;
   readonly machine: MachineId;
@@ -738,8 +739,10 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const endings = new Set<Promise<void>>();
   const starting = serially<string>().on;
 
-  const toolkitStore = (toolkit: ToolkitId): Store =>
-    storeOver(writer, ["tools", toolkit]);
+  const toolkitStore = (toolkit: ToolkitId): Store => ({
+    ...storeOver(writer, ["tools", toolkit]),
+    pool: options.resourcePool?.(toolkit),
+  });
   const tendyStore = (tendy: TendyId): Store =>
     storeOver(writer, tendyStoreScope(tendy));
   const opening = (

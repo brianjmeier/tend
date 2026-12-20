@@ -1,6 +1,6 @@
 import {
   getTendy,
-  leasehold,
+  resourcePools,
   refusal,
   text,
   treeBelow,
@@ -28,11 +28,9 @@ export const SETTLED: Outcome = { kind: "settled" };
 
 export const CLOSED = "the call ended before the lease was kept";
 
-export const { leasesIn, change } = leasehold.leaseStore<Leases>(
-  leasesOf,
-  asJson,
-);
-export const { readSetting: read, settingOf } = leasehold;
+export const { leasesIn, change, claimBuild, forOwner } =
+  resourcePools.leaseStore<Leases>(leasesOf, asJson);
+export const { readSetting: read, settingOf } = resourcePools;
 export const driverOf = (tend: Tend): Driver => ({
   world: tend.world,
   cli: settingOf(tend, CLI, text).trim(),
@@ -79,5 +77,5 @@ export const withProject = async <T>(
   act: () => Promise<T>,
 ) => {
   if (tend.folder.kind === "refused") throw new Error(tend.folder.why);
-  return leasehold.withLeaseLock(tend, project, busy, act);
+  return resourcePools.withLeaseLock(tend, project, busy, act);
 };

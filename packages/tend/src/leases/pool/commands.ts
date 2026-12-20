@@ -29,7 +29,7 @@ export function leaseCommands<
     MOST,
     IDLE,
     ctxOf,
-    leasesIn,
+    forOwner,
     change,
     entryOf,
     nameIn,
@@ -42,13 +42,18 @@ export function leaseCommands<
     tendy: string | null,
     intent: "read" | "lease",
   ): Promise<Answer> => {
-    const leases = await leasesIn(tend);
-    const held: Held<Spec, Connect> = heldOf(
+    const limit = settingOf(tend, MOST, whole);
+    const { records: leases, waits } = await forOwner(tend, tendy, limit);
+    const state: Held<Spec, Connect> = heldOf(
       tendy === null ? null : (leases[tendy] ?? null),
       leases,
-      settingOf(tend, MOST, whole),
+      limit,
       tend.world.clock.now(),
     );
+    const held =
+      state.kind === "building" && waits !== undefined
+        ? { ...state, waits }
+        : state;
     if (held.kind !== "ready" || tendy === null)
       return done("lease", held as unknown as Json);
     const seen = leases[tendy]!;
@@ -123,10 +128,20 @@ export function leaseCommands<
       workdir: `${tend.folder.path}/${tendy}`,
       at: tend.world.clock.now(),
     };
-    const changed = await change(tend, (leases) => {
-      const next = asked(leases[tendy] ?? null, ask);
-      return [withLease(leases, tendy, next), next];
-    });
+    const changed = await change(
+      tend,
+      (leases) => {
+        const next = asked(leases[tendy] ?? null, ask);
+        return [withLease(leases, tendy, next), next];
+      },
+      {
+        name: "lease",
+        owner: tendy,
+        fields: { tendy, spec },
+        wanted: ask.wanted,
+        workdir: ask.workdir,
+      },
+    );
     if (changed.kind === "closed") return refused("gone", CLOSED);
     return heldAnswer(tend, tendy, "lease");
   };
@@ -135,12 +150,16 @@ export function leaseCommands<
     const tendy = callerTendy(tend);
     if (tendy === null)
       return refused("denied", `a ${label.singular} belongs to a Tendy`);
-    const changed = await change(tend, (leases) => {
-      const own = leases[tendy] ?? null;
-      return own === null
-        ? [leases, false]
-        : [withLease(leases, tendy, released(own)), true];
-    });
+    const changed = await change(
+      tend,
+      (leases) => {
+        const own = leases[tendy] ?? null;
+        return own === null
+          ? [leases, false]
+          : [withLease(leases, tendy, released(own)), true];
+      },
+      { name: "release", owner: tendy },
+    );
     if (changed.kind === "closed") return refused("gone", CLOSED);
     return done("released", changed.value);
   };
@@ -162,12 +181,16 @@ export function leaseCommands<
         `${nameIn(tend, by.tendy)} may only keep or stop keeping its own ${label.singular}`,
       );
     const seen = heldInTree(tend);
-    const changed = await change(tend, (leases) => {
-      const own = leases[tendy] ?? null;
-      return own === null || !seen(tendy)
-        ? [leases, false]
-        : [withLease(leases, tendy, { ...own, kept }), true];
-    });
+    const changed = await change(
+      tend,
+      (leases) => {
+        const own = leases[tendy] ?? null;
+        return own === null || !seen(tendy)
+          ? [leases, false]
+          : [withLease(leases, tendy, { ...own, kept }), true];
+      },
+      { name: "keep", owner: tendy, kept },
+    );
     if (changed.kind !== "written") return refused("gone", CLOSED);
     if (changed.value) return doneAll({ tendy, kept });
     return refused(
@@ -215,19 +238,24 @@ export function leaseCommands<
         );
       const now = tend.world.clock.now();
       const idle = settingOf(tend, IDLE, whole);
-      const changed = await change(tend, (leases) => {
-        const own = leases[tendy] ?? null;
-        if (own === null || own.state.kind !== "ready") return [leases, false];
-        const spared = sparedFor(own.askedTimes, idle);
-        return [
-          withLease(leases, tendy, {
-            ...own,
-            asking: null,
-            sparedUntil: now + spared,
-          }),
-          true,
-        ];
-      });
+      const changed = await change(
+        tend,
+        (leases) => {
+          const own = leases[tendy] ?? null;
+          if (own === null || own.state.kind !== "ready")
+            return [leases, false];
+          const spared = sparedFor(own.askedTimes, idle);
+          return [
+            withLease(leases, tendy, {
+              ...own,
+              asking: null,
+              sparedUntil: now + spared,
+            }),
+            true,
+          ];
+        },
+        { name: "using", owner: tendy, idle },
+      );
       if (changed.kind !== "written") return refused("gone", CLOSED);
       return changed.value
         ? done("using", tendy)
@@ -249,12 +277,16 @@ export function leaseCommands<
           "denied",
           `only the person or ${nameIn(tend, tendy)}'s Gardener may release its ${label.singular}`,
         );
-      const changed = await change(tend, (leases) => {
-        const own = leases[tendy] ?? null;
-        return own === null
-          ? [leases, false]
-          : [withLease(leases, tendy, released(own)), true];
-      });
+      const changed = await change(
+        tend,
+        (leases) => {
+          const own = leases[tendy] ?? null;
+          return own === null
+            ? [leases, false]
+            : [withLease(leases, tendy, released(own)), true];
+        },
+        { name: "release", owner: tendy },
+      );
       if (changed.kind !== "written") return refused("gone", CLOSED);
       return changed.value
         ? done("released", tendy)

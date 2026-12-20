@@ -1,4 +1,3 @@
-import { idleAction } from "leasehold/policy";
 import { atRest, whole, type Json } from "../../../../protocol/src/index";
 import { type Outcome } from "../../answers";
 import { type Tend } from "../../tend";
@@ -111,12 +110,8 @@ export function watchLeases<
       const touchedAt = countChanged ? now : latest.touchedAt;
       const unusedFor = now - usedAt;
 
-      const action = idleAction(
-        driver.idlePolicy,
-        latest.kept,
-        unusedFor,
-        idleLimit,
-      );
+      const action =
+        latest.kept || unusedFor < idleLimit ? null : driver.idlePolicy;
       if (resting && action !== null) {
         if (action === "stop" && driver.takeDown) {
           await driver.takeDown(ctx, latest).catch(() => undefined);

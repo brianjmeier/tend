@@ -1,5 +1,5 @@
 import {
-  leasehold,
+  resourcePools,
   thrownWords as wordsOf,
   type Ending,
   type Outcome,
@@ -101,14 +101,18 @@ export const removed = async (tend: Tend, seen: Lease): Promise<Outcome> => {
 export const markedLeaving = (
   tend: Tend,
   tendy: string,
-): Promise<leasehold.Changed<null>> =>
-  change(tend, (leases) => {
-    const own = leases[tendy] ?? null;
-    return [
-      own === null ? leases : withLease(leases, tendy, released(own)),
-      null,
-    ];
-  });
+): Promise<resourcePools.Changed<null>> =>
+  change(
+    tend,
+    (leases) => {
+      const own = leases[tendy] ?? null;
+      return [
+        own === null ? leases : withLease(leases, tendy, released(own)),
+        null,
+      ];
+    },
+    { name: "release", owner: tendy },
+  );
 
 export const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   await markedLeaving(tend, tendy);

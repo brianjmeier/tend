@@ -1,23 +1,24 @@
 import type { Json } from "../../../protocol/src/index";
 import {
-  decide,
-  stepFor as leaseStep,
-  type Step as LeaseStep,
-} from "leasehold/managed";
-import { ANSWER_WITHIN_MS } from "leasehold/policy";
-import {
   durationWords,
+  isBuilding,
   isWaiting,
+  MINUTE,
+  nextToAsk,
+  withLease,
   type Asking,
   type Lease,
   type Leases,
 } from "./lease";
-export {
-  ASK_AFTER_MS,
-  ANSWER_WITHIN_MS,
-  SPARED_MS,
-  sparedFor,
-} from "leasehold/policy";
+
+export const ASK_AFTER_MS = 10 * MINUTE;
+
+export const ANSWER_WITHIN_MS = 10 * MINUTE;
+
+export const SPARED_MS = 30 * MINUTE;
+
+export const sparedFor = (times: number, idleLimit: number): number =>
+  Math.min(idleLimit, SPARED_MS * 2 ** Math.max(0, times - 1));
 
 export type RoomWords = {
   readonly singular: string;
@@ -50,26 +51,39 @@ const isOpen = <S extends Json, C extends Json, B extends Json>(
   return asker !== null && isWaiting(asker);
 };
 
-const tendStep = <S extends Json, C extends Json, B extends Json>(
-  step: LeaseStep<Lease<S, C, B>>,
-): Step<S, C, B> => {
-  if (step.kind === "ask-supervisor")
-    return {
-      kind: "ask-gardener",
-      holder: step.holder,
-      gardener: step.supervisor,
-    };
-  if (step.kind === "ask-holder")
-    return { kind: step.kind, holder: step.holder, gardener: step.supervisor };
-  return step;
-};
-
 export const stepFor = <S extends Json, C extends Json, B extends Json>(
   leases: Leases<S, C, B>,
   waiter: Lease<S, C, B>,
   now: number,
   gardenerOf: (tendy: string) => string | null,
-): Step<S, C, B> => tendStep(leaseStep(leases, waiter.tendy, now, gardenerOf));
+): Step<S, C, B> => {
+  const open = Object.values(leases)
+    .filter((one) => isOpen(leases, one))
+    .filter((one) => one.asking.who !== "person");
+  const unanswered =
+    open.find((one) => now - one.asking.at >= ANSWER_WITHIN_MS) ?? null;
+  if (unanswered !== null) {
+    const gardener =
+      unanswered.asking.who === "holder" ? gardenerOf(unanswered.tendy) : null;
+    return gardener === null
+      ? { kind: "spare", holder: unanswered }
+      : { kind: "ask-gardener", holder: unanswered, gardener };
+  }
+  if (open.length > 0) return { kind: "wait" };
+  const others = Object.values(leases).filter(
+    (one) => one.tendy !== waiter.tendy,
+  );
+  const askable = others.filter(
+    (one) => one.state.kind === "ready" && !one.kept && one.sparedUntil <= now,
+  );
+  const holder = nextToAsk(askable);
+  if (holder !== null)
+    return { kind: "ask-holder", holder, gardener: gardenerOf(holder.tendy) };
+  if (others.some(isBuilding)) return { kind: "wait" };
+  return waiter.state.kind === "asked" && !waiter.state.toldStuck
+    ? { kind: "stuck" }
+    : { kind: "wait" };
+};
 
 export type Named = (tendy: string) => string;
 
@@ -174,6 +188,12 @@ export type Decided<S extends Json, C extends Json, B extends Json> = {
   readonly waiter: Lease<S, C, B>;
 };
 
+const withHolder = <S extends Json, C extends Json, B extends Json>(
+  leases: Leases<S, C, B>,
+  holder: Lease<S, C, B>,
+  change: Partial<Lease<S, C, B>>,
+): Leases<S, C, B> => withLease(leases, holder.tendy, { ...holder, ...change });
+
 export const decided =
   <S extends Json, C extends Json, B extends Json>(
     tendy: string,
@@ -184,11 +204,53 @@ export const decided =
   (
     leases: Leases<S, C, B>,
   ): readonly [Leases<S, C, B>, Decided<S, C, B> | null] => {
-    const [next, decision] = decide(leases, tendy, now, idle, gardenerOf);
+    const waiter = leases[tendy] ?? null;
+    if (waiter === null || !isWaiting(waiter)) return [leases, null];
+    const step = stepFor(leases, waiter, now, gardenerOf);
+    const seen = { step, waiter };
+    if (step.kind === "wait") return [leases, seen];
+    if (step.kind === "stuck") {
+      const asking: Asking = { who: "person", for: tendy, at: now };
+      const held = Object.values(leases).filter(
+        (one) => one.tendy !== tendy && one.state.kind === "ready",
+      );
+      const asked = held.reduce(
+        (all, holder) => withHolder(all, holder, { asking }),
+        leases,
+      );
+      return [
+        withLease(asked, tendy, {
+          ...waiter,
+          state: { ...waiter.state, toldStuck: true },
+        }),
+        seen,
+      ];
+    }
+    if (step.kind === "spare")
+      return [
+        withHolder(leases, step.holder, {
+          asking: null,
+          sparedUntil: now + sparedFor(step.holder.askedTimes, idle),
+        }),
+        seen,
+      ];
+    if (step.kind === "ask-gardener")
+      return [
+        withHolder(leases, step.holder, {
+          asking: { who: "gardener", for: tendy, at: now },
+        }),
+        seen,
+      ];
+    const holder: Lease<S, C, B> = {
+      ...step.holder,
+      asking: { who: "holder", for: tendy, at: now },
+      askedTimes: step.holder.askedTimes + 1,
+    };
     return [
-      next,
-      decision === null
-        ? null
-        : { waiter: decision.waiter, step: tendStep(decision.step) },
+      withLease(withLease(leases, holder.tendy, holder), tendy, {
+        ...waiter,
+        state: { ...waiter.state, toldStuck: false },
+      }),
+      { step: { ...step, holder }, waiter },
     ];
   };

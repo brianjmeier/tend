@@ -1,4 +1,3 @@
-import { SESSION_MS } from "leasehold/tend-protocol";
 import type {
   Guest,
   GuestAction,
@@ -11,6 +10,7 @@ import {
 import type { Report } from "../scope/task";
 import type { Registry, Pool } from "./pools";
 
+const SESSION_MS = 45_000;
 const WATCH = 60_000;
 type Session = Guest & {
   until: number;

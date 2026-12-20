@@ -1,6 +1,6 @@
 import {
   defineToolkit,
-  leasehold,
+  resourcePools,
   refusesNothing,
   whole,
   type Refuses,
@@ -57,7 +57,7 @@ export const IDLE_LOOK_MS = MINUTE;
 
 export { SWEEP_GRACE_MS, SWEEP_LOOK_MS };
 
-const { toSweep, sweep } = leasehold.orphanSweep({
+const { toSweep, sweep } = resourcePools.orphanSweep({
   graceMs: SWEEP_GRACE_MS,
   read: readSweeps,
   write: writeSweeps,
@@ -81,7 +81,7 @@ const cliRefuses: Refuses = (value) =>
     : "the Supabase program is a name found on the PATH, such as supabase, or a path to it; it cannot be empty";
 
 // An external client supplies its Supabase checkout, never a Tendy's seed command.
-export const guests = leasehold.guestPool<Lease>({
+export const guests = resourcePools.guestPool<Lease>({
   variants: NEEDS,
   read: leasesIn,
   inspect: (tend, owner) => heldAnswer(tend, owner, "read"),

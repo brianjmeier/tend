@@ -121,6 +121,21 @@ export type Written =
   { readonly kind: "written" } | { readonly kind: "closed" };
 
 export type Store = {
+  // Present only in the two built-in resource drivers. The host supplies the
+  // pool identity and keeps the private MCP connection outside the toolkit.
+  readonly pool?: (
+    name:
+      | "held"
+      | "lease"
+      | "release"
+      | "keep"
+      | "using"
+      | "driver_claim"
+      | "driver_publish"
+      | "lease_wait",
+    args: Record<string, Json>,
+    legacy: () => Promise<Record<string, Json>>,
+  ) => Promise<Record<string, Json>>;
   get(key: string): Promise<Json | null>;
   put(key: string, value: Json): Promise<Written>;
   remove(key: string): Promise<Written>;
@@ -821,6 +836,12 @@ const editCodec: Decoder<BoardEdit> = {
 const closedStore = (store: Store, ended: AbortSignal): Store => {
   const closed: Promise<Written> = Promise.resolve({ kind: "closed" });
   return {
+    pool:
+      store.pool &&
+      ((name, args, legacy) => {
+        if (ended.aborted) throw new Error(CALL_ENDED);
+        return store.pool!(name, args, legacy);
+      }),
     get: (key) => store.get(key),
     keys: () => store.keys(),
     put: (key, value) => (ended.aborted ? closed : store.put(key, value)),

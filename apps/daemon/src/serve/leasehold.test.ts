@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
-import { type Json } from "../../../../packages/protocol/src/index";
+import { isRecord, type Json } from "../../../../packages/protocol/src/index";
 import {
   buildersAtHome,
   cleanupScratch,
@@ -10,7 +10,52 @@ import {
 
 afterEach(cleanupScratch);
 
-test("a Leasehold ticket opens only the lease route, expires on the monotonic clock and can be closed", async () => {
+async function request(
+  daemon: Awaited<ReturnType<typeof buildersAtHome>>,
+  token: string | null,
+  body: Json,
+) {
+  if (!isRecord(body)) throw new Error("Expected request");
+  const { action, ...args } = body;
+  const method =
+    action === "open"
+      ? "initialize"
+      : action === "heartbeat"
+        ? "ping"
+        : "tools/call";
+  const params: Json = {
+    _meta: { "leasehold.dev/session": true },
+    name: action ?? "",
+    arguments: args,
+    roots:
+      typeof body.workspace === "string"
+        ? [
+            {
+              uri: body.workspace.startsWith("/")
+                ? "file://" + body.workspace
+                : "invalid",
+            },
+          ]
+        : [],
+  };
+  const response = await send(daemon, "POST", "/v1/mcp", token, {
+    jsonrpc: "2.0",
+    id: 1,
+    method,
+    params,
+  });
+  const message = response.body;
+  if (response.status !== 200 || !isRecord(message)) return response;
+  if (isRecord(message.error)) return { status: 400, body: message.error };
+  if (isRecord(message.result))
+    return {
+      status: response.status,
+      body: message.result._meta ?? message.result.structuredContent ?? {},
+    };
+  return response;
+}
+
+test("a Leasehold ticket opens only scoped MCP tools, expires on the monotonic clock and can be closed", async () => {
   const daemon = await buildersAtHome();
   try {
     const bootstrap = await readFile(
@@ -18,7 +63,7 @@ test("a Leasehold ticket opens only the lease route, expires on the monotonic cl
       "utf8",
     );
     const call = (token: string | null, body: Json) =>
-      send(daemon, "POST", "/v1/leasehold", token, body);
+      request(daemon, token, body);
     const open = { action: "open", workspace: daemon.under };
     for (const bad of [null, daemon.app, "unknown"])
       expect((await call(bad, open)).status).toBe(401);
@@ -64,6 +109,17 @@ test("a Leasehold ticket opens only the lease route, expires on the monotonic cl
         })
       ).body,
     ).toEqual({ lease: { kind: "none" } });
+    for (const action of [
+      "pool_open",
+      "driver_claim",
+      "driver_publish",
+      "shutdown",
+      "sweep",
+    ]) {
+      expect(
+        (await call(ticket, { action, pool: "chrome", records: {} })).status,
+      ).toBe(400);
+    }
     daemon.clock.advance(30000);
     expect((await call(ticket, { action: "heartbeat" })).status).toBe(200);
     daemon.clock.advance(30000);
@@ -84,8 +140,7 @@ test("the Tendy credential stays under the role's tool grants and automation gat
   const daemon = await buildersAtHome();
   try {
     const token = tendyToken(daemon, daemon.program.launches().length - 1);
-    const call = (body: Json) =>
-      send(daemon, "POST", "/v1/leasehold", token, body);
+    const call = (body: Json) => request(daemon, token, body);
     const opened = await call({ action: "open" });
     expect(opened.body).toEqual({
       attached: true,

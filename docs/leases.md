@@ -1,46 +1,57 @@
 # Resource leases
 
-Tend embeds [Leasehold](https://leasehold.brianmeier.dev) in the toolkit SDK.
-A normal Tend installation needs no extra service, Node installation, or MCP
-configuration. Browser and database leases continue to live in the Tend store.
+Tend connects to [Leasehold](https://leasehold.brianmeier.dev) as an MCP
+client. Its daemon starts one Node.js worker on demand for both the browser
+and Supabase pools. **Install Node.js 22.18 or newer on Tend’s PATH** to use
+these pools. Tend ships the worker with the application, so native Tendies
+need no extra MCP configuration.
 
-The [SDK adapter](../packages/tend/src/leases/embedded.ts) exposes the pure
-modules through `import { leasehold } from "tend"`. Leasehold makes queue,
-capacity, port allocation, contention, idle, removal retry, and orphan sweep
-decisions. Tend persists the results, checks who may use or release a lease,
-and delivers questions and mail.
-
-- [Browsers](../toolkits/browsers/chrome.ts) uses Leasehold's Chrome paths,
-  defaults and launch arguments. Tend starts the process through its host
-  interface and keeps its own ownership marker and memory controls.
-- [Databases](../toolkits/databases/lease.ts) retains the stored `needs` field
-  and converts it to the common spec when decoding. Supabase admission,
-  migrations, login checks, seed data and checkout files stay with the driver.
-  A failed login that can resume still occupies a running slot.
+```text
+Tendy or attached client → toolkit permissions ─┐
+Independent MCP client   → scoped session ─────┤
+                                              ↓
+                                          Tend daemon
+                                           ↙       ↘
+                              Native drivers        One Leasehold worker
+                              Chrome, Supabase      MCP over private stdio
+                                                    SQLite pool records
+```
 
 ## Where a lease lives
 
-Both paths use the toolkit's durable lease map. The daemon keeps guest tickets
-and pending calls in memory. Reconnecting after a daemon restart creates a new
-ticket and the old guest's resources go through normal removal.
+The [MCP client](../apps/daemon/src/leasehold/worker.ts) launches the pinned
+worker with `mcp --supervised`. The worker makes admission decisions, keeps
+the queue and reserves port blocks before a build. Its private driver tools
+allow Tend to report the result of a build, health check or removal against a
+specific revision. Only the worker writes the lease records. An outdated
+write retries the record update without replaying a seed or migration.
 
-```text
-Tendy or attached client → toolkit permissions → toolkit commands ─┐
-Independent client → session ticket → guest adapter ───────────────┤
-                                                                  ↓
-                                                      one toolkit store
-                                                                  ↓
-                                                   browser or Supabase driver
-```
+Tend checks permissions, resolves worktrees and settings, drives the
+browser and Supabase CLI, and handles notifications, periodic health checks
+and cleanup. The [store adapter](../packages/tend/src/leases/store.ts)
+retains the local store interface for custom toolkit pools. The built-in
+drivers use the worker and fail if it is unavailable.
 
-| If you change                                | Start here                                                                                                                                                                                              |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Socket messages or session timing            | The shared [v1 protocol](https://github.com/brianjmeier/leasehold/blob/a64a59a7bc5a8d7fa30ac2c513fd5b7e60c3558f/src/contracts/tend.ts) and the [request handler](../apps/daemon/src/leasehold/index.ts) |
-| Which pools are accessible                   | The daemon's [pool registry](../apps/daemon/src/leasehold/pools.ts) and the tool grants for the role                                                                                                    |
-| Heartbeats, disconnects and restart recovery | [Session tasks](../apps/daemon/src/leasehold/sessions.ts) and the [guest adapter](../packages/tend/src/leases/guests.ts)                                                                                |
-| Persistence or locking                       | The common [store](../packages/tend/src/leases/store.ts) and [orphan sweep](../packages/tend/src/leases/orphans.ts)                                                                                     |
-| Generic resource lifecycle                   | The [pool factory](../packages/tend/src/leases/pool/index.ts), which composes commands, builds, idle checks, contention and board rows                                                                  |
-| Supabase lifecycle                           | The [database toolkit](../toolkits/databases/index.ts) and its [pool modules](../toolkits/databases/pool/), including startup, login admission and checkout writes                                      |
+The worker keeps `leasehold/pools.sqlite` in Tend’s private data directory.
+The first time a pool opens, it imports any existing toolkit lease records.
+Treat this file as private because the records include connection details.
+The original records are a migration source and are no longer updated.
+Before rolling back to a build with the previous store, release active leases
+and check for stale entries. Back up anything you intend to keep first.
+
+The worker exits on stdin EOF. A later request after an unexpected worker
+exit starts a replacement that reopens the database. Guest tickets live
+only in Tend’s memory and expire on daemon restart. Reconnect the MCP
+client to open a new ticket.
+
+| If you change                                | Start here                                                                                                                                                                                           |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Socket messages or session timing            | The [bridge contract](https://github.com/brianjmeier/leasehold/blob/8dafc0097393fc482de97629bd26f7179266afda/src/contracts/tend.ts) and the [request handler](../apps/daemon/src/leasehold/index.ts) |
+| Which pools are accessible                   | The daemon's [pool registry](../apps/daemon/src/leasehold/pools.ts) and the tool grants for the role                                                                                                 |
+| Heartbeats, disconnects and restart recovery | [Session tasks](../apps/daemon/src/leasehold/sessions.ts) and the [guest adapter](../packages/tend/src/leases/guests.ts)                                                                             |
+| Persistence or locking                       | The common [store](../packages/tend/src/leases/store.ts) and [orphan sweep](../packages/tend/src/leases/orphans.ts)                                                                                  |
+| Generic resource lifecycle                   | The [pool factory](../packages/tend/src/leases/pool/index.ts), which composes commands, builds, idle checks, contention and board rows                                                               |
+| Supabase lifecycle                           | The [database toolkit](../toolkits/databases/index.ts) and its [pool modules](../toolkits/databases/pool/), including startup, login admission and checkout writes                                   |
 
 Requests for one guest and pool run in order. Chrome and Supabase progress
 independently. A build takes the owner lock before claiming its slot. Cleanup
@@ -51,7 +62,7 @@ saved logins and the historical sweep records still load.
 ## Connect another MCP client
 
 With Tend running, configure the client to run `leasehold mcp --tend`. Use
-the [client configurations](https://github.com/brianjmeier/leasehold/tree/a64a59a7bc5a8d7fa30ac2c513fd5b7e60c3558f/adapters/tend)
+the [client configurations](https://github.com/brianjmeier/leasehold/tree/8dafc0097393fc482de97629bd26f7179266afda/adapters/tend)
 or point your client at `node_modules/.bin/leasehold` in this checkout.
 The bridge requires Node 22.18 or later. It exits if it cannot reach Tend.
 
@@ -70,8 +81,8 @@ CLI on the machine running Tend.
 
 ### Ownership and cleanup
 
-Tend owns the queue, running limits, port reservations and resource records.
-Clients communicate over [the daemon's Unix socket](../apps/daemon/src/leasehold/index.ts).
+The same running limits, queue and port reservations apply to all clients.
+Clients use MCP at `/v1/mcp` on [the daemon’s Unix socket](../apps/daemon/src/leasehold/index.ts).
 No Leasehold daemon runs in this mode.
 
 - An independent client uses the private `credentials/leasehold` file to open a
@@ -94,17 +105,20 @@ work in the same directory.
 Run `bun tooling/verify-leasehold.ts` from the checkout with Chrome or Chromium,
 Docker, Supabase, Git, Node and `psql` available. It creates an isolated Tend home
 and a disposable local project, caps both pools at one, and verifies connection
-reuse, queue handoff, SQL, Auth, REST and cleanup. Supabase may download images.
+reuse, queue handoff, private login isolation, checkout environment cleanup,
+a single seed run, SQL, Auth, REST and worker exit with Tend. Supabase may download images.
 
 ## Updating the dependency
 
 Pin the full Leasehold commit in `package.json` and refresh `bun.lock` with
-`bun install`. Keep the embedded module list in
-[the SDK packer](../apps/pack/src/index.ts) in sync with any new imports.
+`bun install`. Keep the runtime file list in
+[the app packer](../apps/pack/src/index.ts) in sync with any new imports.
+The toolkit SDK excludes the worker.
 Check both the toolkit behavior and the copy installed outside the checkout.
 
 ```sh
 bun run check-types
 bun test ./packages/tend ./toolkits/browsers ./toolkits/databases ./apps/pack
+bun test ./apps/daemon/src/leasehold ./apps/daemon/src/serve/leasehold.test.ts
 bun test ./tests/tracer/your-folder-sdk.test.ts
 ```

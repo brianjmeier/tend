@@ -1,4 +1,4 @@
-import { atRest, leasehold, whole, type Outcome, type Tend } from "tend";
+import { atRest, resourcePools, whole, type Outcome, type Tend } from "tend";
 
 import { withLease, type Lease } from "../lease";
 import { activity, projectOf, serving, stopKeeping } from "../supabase";
@@ -43,7 +43,7 @@ export const watch = (tend: Tend, seen: Lease): Promise<Outcome> =>
 
 const restsNow = (tend: Tend, tendy: string): boolean => {
   const entry = entryOf(tend, tendy);
-  return entry === null ? leasehold.isGuest(tendy) : atRest(entry.state);
+  return entry === null ? resourcePools.isGuest(tendy) : atRest(entry.state);
 };
 
 const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
@@ -87,14 +87,7 @@ const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   const nowCounted = typeof read === "string" ? counted : read.transactions;
   const usedAt = used ? now : seen.usedAt;
   const touchedAt = touched ? now : seen.touchedAt;
-  if (
-    leasehold.idleAction(
-      "stop",
-      seen.kept,
-      now - usedAt,
-      settingOf(tend, IDLE, whole),
-    ) === "stop"
-  ) {
+  if (!seen.kept && now - usedAt >= settingOf(tend, IDLE, whole)) {
     const current = (await leasesIn(tend))[seen.tendy] ?? null;
     if (
       !sameReady(current, seen) ||

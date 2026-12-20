@@ -1,6 +1,6 @@
-import type { Managed } from "leasehold/managed";
-import { dueToLeave, gaveUp, released } from "leasehold/managed";
-import { sparedFor } from "leasehold/policy";
+import { gaveUp, type Lease } from "./lease";
+import { sparedFor } from "./room";
+import type { Json } from "../../../protocol/src/index";
 import type { Answer } from "../../../protocol/src/index";
 import { done, refused } from "../answers";
 import type { Tend } from "../tend";
@@ -8,7 +8,10 @@ import type { Tend } from "../tend";
 // Local MCP sessions never acquire a Tendy's other tools, mail or worktree.
 // The host chooses the owner, and the toolkit owns the complete durable record.
 export type Guest = { readonly owner: string; readonly workspace: string };
-export type GuestAction = import("leasehold/tend-protocol").Operation;
+export type GuestAction =
+  | { kind: "lease"; needs: string }
+  | { kind: "keep"; kept: boolean }
+  | { kind: "held" | "using" | "release" };
 
 export type GuestPool = {
   readonly variants: readonly string[];
@@ -22,7 +25,7 @@ export type GuestPool = {
 };
 
 type RecordOf<L> = Readonly<Record<string, L>>;
-type Resource = Managed & { readonly tendy: string };
+type Resource = Omit<Lease<Json, Json, Json>, "spec">;
 
 export const isGuest = (owner: string): boolean =>
   /^mcp-[a-f0-9]{24}$/.test(owner);
@@ -33,6 +36,7 @@ export function guestPool<L extends Resource>(driver: {
   change(
     tend: Tend,
     step: (leases: RecordOf<L>) => readonly [RecordOf<L>, boolean],
+    operation?: import("./store").PoolCommand,
   ): Promise<{ kind: "written"; value: boolean } | { kind: "closed" }>;
   request(tend: Tend, guest: Guest, needs: string): Promise<Answer>;
   inspect(tend: Tend, owner: string): Promise<Answer>;
@@ -65,7 +69,13 @@ export function guestPool<L extends Resource>(driver: {
         return driver.request(tend, guest, driver.needs(current));
       const now = tend.world.clock.now();
       const update = (one: L): L => {
-        if (action.kind === "release") return released(one);
+        if (action.kind === "release")
+          return one.state.kind === "leaving" && one.state.why === null
+            ? one
+            : {
+                ...one,
+                state: { kind: "leaving", tried: 0, nextAt: 0, why: null },
+              };
         if (one.state.kind === "leaving") return one;
         return {
           ...one,
@@ -79,12 +89,26 @@ export function guestPool<L extends Resource>(driver: {
               : now + sparedFor(one.askedTimes, driver.idle(tend)),
         };
       };
-      const updated = await driver.change(tend, (leases) => {
-        const held = leases[owner];
-        return held
-          ? [{ ...leases, [owner]: update(held) }, true]
-          : [leases, false];
-      });
+      const updated = await driver.change(
+        tend,
+        (leases) => {
+          const held = leases[owner];
+          return held
+            ? [{ ...leases, [owner]: update(held) }, true]
+            : [leases, false];
+        },
+        action.kind === "release"
+          ? { name: "release", owner }
+          : action.kind === "keep"
+            ? {
+                name: "keep",
+                owner,
+                kept: action.kept,
+                touch: true,
+                idle: driver.idle(tend),
+              }
+            : { name: "using", owner, touch: true, idle: driver.idle(tend) },
+      );
       if (updated.kind === "closed" || !updated.value)
         return refused("gone", "The lease is no longer held.");
       if (action.kind === "release") return done("released", true);
@@ -94,7 +118,10 @@ export function guestPool<L extends Resource>(driver: {
       const one = (await driver.read(tend))[guest.owner];
       if (!one || (one.state.kind === "leaving" && gaveUp(one.state)))
         return "finished";
-      if (dueToLeave(one, tend.world.clock.now()))
+      if (
+        one.state.kind === "leaving" &&
+        one.state.nextAt <= tend.world.clock.now()
+      )
         await driver.remove(tend, one);
       else if (one.state.kind === "asked")
         await driver.build(tend, one, guest.workspace);

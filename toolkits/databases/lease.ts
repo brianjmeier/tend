@@ -4,7 +4,8 @@ import {
   factKey,
   filledSince,
   isRecord,
-  leasehold,
+  resourcePools as pool,
+  type Lease as Resource,
   list,
   MINUTE,
   nullable,
@@ -29,8 +30,8 @@ import {
   type Needs,
 } from "./supabase";
 
-const { leaseDecoderOf, durationWords, unremovedWords, LIVE_WAIT_MS, managed } =
-  leasehold;
+const { leaseDecoderOf, durationWords, unremovedWords, LIVE_WAIT_MS, gaveUp } =
+  pool;
 
 type Admission = { readonly login: string; readonly attempts: number };
 
@@ -48,12 +49,25 @@ export type Checkout = {
   readonly seeded: readonly string[] | null;
 };
 
-export type State = leasehold.managed.State<Connect>;
-export type Asking = leasehold.managed.Asking;
-type Identity = { readonly tendy: string; readonly needs: Needs };
-export type Lease = Identity & leasehold.managed.LeaseFields<Connect, Built>;
-export type Leases = { readonly [tendy: string]: Lease };
-export type Waits = leasehold.managed.Waits;
+export type State = pool.State<Connect>;
+export type Asking = pool.Asking;
+type Generic = Resource<Needs, Connect, Built>;
+export type Lease = Omit<Generic, "spec"> & { readonly needs: Needs };
+export type Leases = { readonly [owner: string]: Lease };
+export type Waits = pool.Waits;
+
+// Only the Supabase store uses the historical "needs" key. Convert at
+// the boundary so every driver uses the SDK's record and retry rules.
+function generic({ needs, ...fields }: Lease): Generic {
+  return { ...fields, spec: needs };
+}
+function database({ spec, ...fields }: Generic): Lease {
+  return { ...fields, needs: spec };
+}
+const asResources = (all: Leases) =>
+  Object.fromEntries(
+    Object.entries(all).map(([owner, one]) => [owner, generic(one)]),
+  );
 
 export type Held =
   | { readonly kind: "none" }
@@ -200,8 +214,19 @@ export const asJson = (leases: Leases): Json =>
   JSON.parse(JSON.stringify(leases)) as Json;
 
 export { durationWords, MINUTE, LIVE_WAIT_MS };
-export const { isWaiting, released, claimedToLeave, dueToLeave } = managed;
-const { sinceOf, gaveUp } = managed;
+export const isWaiting = (
+  held: Lease,
+): held is Lease & { state: Extract<State, { kind: "asked" }> } =>
+  held.state.kind === "asked" && !held.state.building;
+export const released = (held: Lease) => database(pool.released(generic(held)));
+export const claimedToLeave = (held: Lease, now: number) => {
+  const claim = pool.claimedToLeave(generic(held), now);
+  return claim === null ? null : database(claim);
+};
+export const dueToLeave = (held: Lease, now: number) =>
+  pool.dueToLeave(generic(held), now);
+const sinceOf = (one: Lease) =>
+  one.state.kind === "asked" ? one.state.since : Number.MAX_SAFE_INTEGER;
 
 const retainsSlot = (held: Lease): boolean =>
   held.built?.admission != null &&
@@ -209,10 +234,12 @@ const retainsSlot = (held: Lease): boolean =>
     (held.state.kind === "failed" && held.state.resume));
 
 export const isRunning = (held: Lease): boolean =>
-  managed.isRunning(held) || retainsSlot(held);
+  held.state.kind === "ready" ||
+  (held.state.kind === "asked" && held.state.building) ||
+  retainsSlot(held);
 
 export const aheadOf = (leases: Leases, held: Lease, now: number): number =>
-  managed.capacity(leases, held.tendy, held, 0, now, isRunning).ahead;
+  pool.aheadOf(asResources(leases), generic(held), now);
 
 const ROOM_SOURCE = "databases.leases";
 
@@ -233,23 +260,25 @@ export const roomOf = (
   most: number,
   now: number,
 ): Room => {
-  const waits = managed.capacity(
-    leases,
-    held.tendy,
-    held,
-    most,
-    now,
-    isRunning,
+  const others = Object.values(leases).filter(
+    (one) => one.tendy !== held.tendy && isRunning(one),
   );
+  const waits = {
+    running: others.length,
+    kept: others.filter((one) => one.kept).length,
+    ahead: aheadOf(leases, held, now),
+    most,
+  };
   if (!isWaiting(held)) return { standing: FREE, waits };
   const fact = roomFact(held);
-  const seen: Seen = managed.hasRoom(waits)
-    ? { kind: "met", at: now }
-    : {
-        kind: "pending",
-        at: now,
-        resume: { kind: "look", every: LIVE_WAIT_MS },
-      };
+  const seen: Seen =
+    waits.running + waits.ahead < most
+      ? { kind: "met", at: now }
+      : {
+          kind: "pending",
+          at: now,
+          resume: { kind: "look", every: LIVE_WAIT_MS },
+        };
   return {
     standing: standingOf(
       [{ fact, waitsFor: roomWords(waits) }],
@@ -268,17 +297,15 @@ export const freeBlock = (
   leases: Leases,
   tendy: string,
   tried: readonly number[],
-): number | null => managed.freeBlock(leases, tendy, BLOCKS, tried);
+): number | null => pool.freeBlock(asResources(leases), tendy, BLOCKS, tried);
 
 export const sameBuild = (built: Built | null, held: Lease): boolean =>
   built !== null && built.digest === held.wanted && built.needs === held.needs;
 
 export const asked = (before: Lease | null, ask: Ask): Lease => {
-  const next = managed.requested<Identity, Connect, Built>(
-    before,
-    { tendy: ask.tendy, needs: ask.needs },
-    ask,
-    before?.needs === ask.needs,
+  const { needs, ...request } = ask;
+  const next = database(
+    pool.asked(before ? generic(before) : null, { ...request, spec: needs }),
   );
   // A resumed Supabase admission already owns a running slot.
   if (
@@ -340,8 +367,8 @@ export const unremoved = (
   now: number,
   why: string,
 ): Unremoved | null => {
-  const lease = managed.failedRemoval(held, now, why);
-  return lease === null ? null : { lease, words: unremovedWords(lease.state) };
+  const result = pool.unremoved(generic(held), now, why);
+  return result ? { lease: database(result.lease), words: result.words } : null;
 };
 
 const roomWords = (waits: Waits): string => {

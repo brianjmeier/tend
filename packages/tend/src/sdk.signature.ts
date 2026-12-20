@@ -197,7 +197,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["BOARD_CALL_REGIONS", 55],
   ["CALL_REGIONS", 55],
   ["macHelperOf", 62],
-  ["leasehold", 63],
+  ["resourcePools", 63],
 ];
 
 export const GONE: readonly (readonly [
@@ -366,7 +366,7 @@ export const SHAPES: readonly (readonly [
   ["Stands", 23, "2fb2a40e69dd8890"],
   ["StartAsked", 54, "15498a867ce1ce2d"],
   ["Startable", 55, "3371b3ad62cb47da"],
-  ["Store", 44, "0586d06334dc4368"],
+  ["Store", 63, "474633b8dedc6dca"],
   ["Stored", 44, "c95cdaeaeec061cd"],
   ["Supervising", 23, "e39cb58b79c09ca6"],
   ["SupervisingDeclaration", 23, "70e3c0f754cfa84a"],
@@ -421,7 +421,7 @@ export const SHAPES: readonly (readonly [
   ["DriverContext", 53, "a21a6c7855819f38"],
   ["IdlePolicy", 53, "4d2f5c2d3b6df599"],
   ["InspectResult", 53, "e8e33bb68ed2723c"],
-  ["Lease", 63, "1a486c3e460eed13"],
+  ["Lease", 53, "1c070cab4eda02e7"],
   ["LeasePoolOptions", 59, "2896745de0269584"],
   ["Leases", 53, "4ffb2ab81320760a"],
   ["ProbeResult", 59, "36f344fc406f4a75"],
@@ -429,7 +429,7 @@ export const SHAPES: readonly (readonly [
   ["ResourceLabel", 53, "fe5668dd264db667"],
   ["RoomStep", 53, "02db0c0813c6e618"],
   ["RoomWords", 53, "53ebb7785e168490"],
-  ["Sighted", 63, "2cfe1e3f523a0a63"],
+  ["Sighted", 53, "c035271d520b6506"],
   ["SweepWatch", 53, "fb30c4b7f34e50a2"],
   ["Sweeps", 53, "9edb1ef49430a1e1"],
   ["Swept", 53, "b9c95fc2181ec480"],

@@ -194,18 +194,6 @@ const SDK_PARTS: readonly Part[] = [
     "node_modules/@noble/hashes",
   ].map(scripted),
   {
-    folder: "node_modules/leasehold",
-    keep: /^(package\.json|THIRD_PARTY\.md|src\/core\/(managed|policy|chrome)\.ts|src\/contracts\/tend\.ts)$/,
-    needs: [
-      MANIFESTED,
-      { found: /^src\/core\/managed\.ts$/, named: "src/core/managed.ts" },
-      { found: /^src\/core\/policy\.ts$/, named: "src/core/policy.ts" },
-      { found: /^src\/contracts\/tend\.ts$/, named: "src/contracts/tend.ts" },
-      { found: /^src\/core\/chrome\.ts$/, named: "src/core/chrome.ts" },
-      { found: /^THIRD_PARTY\.md$/, named: "THIRD_PARTY.md" },
-    ],
-  },
-  {
     folder: "node_modules/typescript",
     keep: /^(package\.json|LICENSE\.txt|ThirdPartyNoticeText\.txt|lib\/_?tsc\.js|lib\/lib(\.[^/]+)?\.d\.ts)$/,
     needs: [
@@ -475,6 +463,23 @@ export type Code =
     }
   | { readonly kind: "refused"; readonly why: string };
 
+// Runtime-only stdio server. A toolkit consuming the SDK neither imports
+// Leasehold nor receives the worker or its private driver operations.
+export const LEASE_WORKER = [
+  "package.json",
+  "THIRD_PARTY.md",
+  "bin/run.mjs",
+  "src/core/managed.ts",
+  "src/core/policy.ts",
+  "src/supervised/store.ts",
+  "src/supervised/worker.ts",
+  "src/mcp/server.ts",
+  "src/mcp/tools.ts",
+  "src/version.ts",
+]
+  .map((file) => "node_modules/leasehold/" + file)
+  .sort();
+
 export const codeFilesIn = async (
   files: Files,
   repo: string,
@@ -483,7 +488,22 @@ export const codeFilesIn = async (
   if (sdk.kind === "refused") return sdk;
   const relay = await relayFilesIn(files, repo);
   if (relay.kind === "refused") return relay;
-  const paths = [...(await shippedFilesIn(files, repo)), ...sdk.paths];
+  for (const path of LEASE_WORKER) {
+    if ((await files.kind(repo + "/" + path)).kind !== "file")
+      return {
+        kind: "refused",
+        why:
+          repo +
+          "/" +
+          path +
+          " is missing or not a plain file, so the Leasehold MCP worker cannot be carried",
+      };
+  }
+  const paths = [
+    ...(await shippedFilesIn(files, repo)),
+    ...sdk.paths,
+    ...LEASE_WORKER,
+  ];
   return {
     kind: "code",
     sdk: sdk.paths,

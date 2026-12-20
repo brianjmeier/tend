@@ -493,6 +493,7 @@ export { START_PHASES } from "./diagnostics/start-phases";
 export { GATE_SAFETY, safetyOf } from "./settings/tend";
 
 export type Composition = {
+  readonly resourcePool?: import("./runtime/index").RuntimeOptions["resourcePool"];
   readonly world: World;
   readonly runtime: DaemonRuntime;
   readonly adapters: Adapters;
@@ -2020,6 +2021,7 @@ const composeIn = async (
       .catch((error: unknown) => report("keeping Tendies' records", error)),
   ]).then(() => undefined);
   const running = callRuntime({
+    resourcePool: composition.resourcePool,
     world,
     folders: `${under}/toolkits`,
     machine,

@@ -47,32 +47,34 @@ export const claim =
       ];
     const block = now.block ?? freeBlock(leases, tendy, []);
     if (block === null) return [leases, null];
-    const built: Built =
-      now.built !== null && sameBuild(now.built, now)
-        ? now.built
-        : {
-            admission: null,
-            apiSeed: null,
-            login: null,
-            digest: now.wanted,
-            needs: now.needs,
-            seeded: null,
-          };
     const next: Lease = {
       ...now,
       block,
       state: { ...now.state, building: true },
     };
-    return [
-      withLease(leases, tendy, next),
-      {
-        lease: next,
-        block,
-        built,
-        reuse: now.built !== null && sameBuild(now.built, now),
-      },
-    ];
+    return [withLease(leases, tendy, next), claimedBuild(next, block)];
   };
+
+export const claimedBuild = (now: Lease, block: number): Claimed => {
+  const built: Built =
+    now.built !== null && sameBuild(now.built, now)
+      ? now.built
+      : {
+          admission: null,
+          apiSeed: null,
+          login: null,
+          digest: now.wanted,
+          needs: now.needs,
+          seeded: null,
+        };
+
+  return {
+    lease: now,
+    block,
+    built,
+    reuse: now.built !== null && sameBuild(now.built, now),
+  };
+};
 
 const moveBlock =
   (tendy: string, tried: readonly number[]) =>
