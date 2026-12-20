@@ -114,6 +114,7 @@ import {
   createDaemonRuntime,
   type DaemonRuntime,
 } from "../scope/daemon-runtime";
+import { serially } from "../scope/serial";
 import { fakeSecretStore } from "../settings/fake";
 import type { SecretStore } from "../settings/index";
 import { fetchOver } from "../mcp-proxy/index";
@@ -2142,6 +2143,7 @@ export const linkedPairWith = async (
       }),
     ),
   });
+  const starts = serially();
   const pipe: Pipe = {
     hand: async () => ({ kind: "unreachable" }),
     open: clock.counted(
@@ -2188,38 +2190,37 @@ export const linkedPairWith = async (
     ),
     run: clock.counted(
       "devbox started",
-      async (
-        ...[, script]: Parameters<Pipe["run"]>
-      ): ReturnType<Pipe["run"]> => {
-        const said =
-          /<<'TEND'\n([0-9a-f]+)\n/.exec(
-            new TextDecoder().decode(script),
-          )?.[1] ?? "";
-        const handed = handedLinkCredential(said);
-        if (handed !== null && said !== handedLast) {
-          handedLast = said;
-          await farDaemon?.stop();
-          farDaemon = await daemonOf(
-            await composedWith(
-              code,
-              build,
-              repoOf,
-              {
-                kind: "linked",
-                machine: DEVBOX,
-                credential: handed,
-                askToStop: () => {},
-                own: farOwn,
-              },
+      (...[, script]: Parameters<Pipe["run"]>): ReturnType<Pipe["run"]> =>
+        starts(async () => {
+          const said =
+            /<<'TEND'\n([0-9a-f]+)\n/.exec(
+              new TextDecoder().decode(script),
+            )?.[1] ?? "";
+          const handed = handedLinkCredential(said);
+          if (handed !== null && said !== handedLast) {
+            handedLast = said;
+            await farDaemon?.stop();
+            farDaemon = await daemonOf(
+              await composedWith(
+                code,
+                build,
+                repoOf,
+                {
+                  kind: "linked",
+                  machine: DEVBOX,
+                  credential: handed,
+                  askToStop: () => {},
+                  own: farOwn,
+                },
+                farUnder,
+                reports,
+                clock,
+              ),
               farUnder,
-              reports,
-              clock,
-            ),
-            farUnder,
-          );
-        }
-        return { kind: "ran", output: DONE_OUTPUT };
-      },
+            );
+          }
+          return { kind: "ran", output: DONE_OUTPUT };
+        }),
     ),
   };
   const told: ThisMachine = {
@@ -2259,7 +2260,7 @@ export const linkedPairWith = async (
       (lines) => lines.some((one) => one.id === gardener),
     );
   const stopFar = async (): Promise<void> => {
-    await clock.rest();
+    await starts.drain();
     await farDaemon?.stop();
   };
   return {
