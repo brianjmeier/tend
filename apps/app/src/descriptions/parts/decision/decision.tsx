@@ -284,17 +284,20 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   const keys = useCardKeys(useAskKeys(view, answering))
   const foot = useRef<HTMLDivElement>(null)
   const ready = !view.sendsOnPick && replies !== null
+  const wasReady = useRef(false)
   useLayoutEffect(() => {
-    // Mouse, touch and keyboard choices all reach this point. Keep a writer
-    // or a person editing a distant question in place.
+    const completed = ready && !wasReady.current
+    wasReady.current = ready
     const row = foot.current
-    if (!ready || seat === null || row === null) return
-    const focus = row.ownerDocument.activeElement
-    if (focus?.matches("textarea, input, [contenteditable]")) return
-    const question = focus?.closest("[data-question]")
-    if (question && row.getBoundingClientRect().bottom - question.getBoundingClientRect().top > seat.room.height) return
-    seat.bring(row)
-  }, [ready])
+    if (seat === null || row === null) return
+    const active = row.ownerDocument.activeElement
+    const focus = active instanceof HTMLElement && keys.ref.current?.contains(active) && active.closest("[data-question]") ? active : undefined
+    // A text reply can keep growing after the first keystroke enables Answer.
+    if (focus?.matches("textarea")) {
+      if (ready) seat.bring(row, focus)
+      else seat.bring(focus)
+    } else if (completed) seat.bring(row, focus)
+  }, [ready, chosen])
   const clearing = useClearAll(view.clearAll, "press", telling)
   const clearingOne = useClearOne(view.clear, clear)
   const sending = pressed === "send"

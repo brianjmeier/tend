@@ -572,8 +572,6 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const outlined = useMemo(() => new Set<string>(JSON.parse(outlinedKey)), [outlinedKey])
   const changed = useMemo(() => measured.cards.filter((card) => unseen.has(card.region)), [measured.cards, unseen])
   const opening = fitOf(extent, pane, talk).scale
-  const looked = shown === "shown" && !covering && changed.length > 0 ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale, opening)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
-  useSeenAfter(looked, see)
   const openIn = (seen: Box): Box => {
     const free = clearOf(seen, measured.foot, [])
     return phone ? clearOf(free, [], measured.head) : clearOf(free, measured.head, [])
@@ -581,6 +579,12 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const seen = openPartOf(pane, measured.covered)
   const free = clearOf(seen, measured.foot, [])
   const open = openIn(seen)
+  // The clip, unread timer and directional arrows must agree on what is visible.
+  const aboveTools = free.y + free.height
+  const boardHeight = measured.asks.length > 0 && free.height > 0 && aboveTools < seen.y + seen.height ? aboveTools : undefined
+  const boardPane = boardHeight === undefined ? pane : { ...pane, height: boardHeight }
+  const looked = shown === "shown" && !covering && changed.length > 0 ? changed.filter((card) => inView(onScreen(card.box, camera), boardPane, measured.covered, camera.scale, opening)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
+  useSeenAfter(looked, see)
   now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, seen, held: measured.held, cards: measured.cards, talk }
   useLayoutEffect(() => {
     const content = world.current
@@ -770,8 +774,12 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
         const placed = placeClear({ ...shown, x: shown.x - currentOpen.x, y: shown.y - currentOpen.y }, { ...barred, x: barred.x - currentOpen.x, y: barred.y - currentOpen.y }, { width: Math.min(composer.width, maxWidth), height: composer.height }, currentOpen, from - currentOpen.y)
         return { left: currentOpen.x + placed.left, top: currentOpen.y + placed.top, maxWidth }
       },
-      bring: (card) => {
-        if (world.current !== null) moveTo(broughtIn(scroll.box(card, world.current), now.current.camera, now.current.open))
+      bring: (card, keep) => {
+        const content = world.current
+        if (content === null) return
+        const { camera, open } = now.current
+        const next = broughtIn(scroll.box(card, content), camera, open, keep && scroll.box(keep, content))
+        if (keep === undefined || next !== camera) moveTo(next)
       },
       roomFor: (card, bar) => {
         if (covering || world.current === null) return
@@ -880,9 +888,6 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     [commentsShown, boardDrafts, boardThreads, comments.entries, barred, launcher, pane.width, panelLayout, showResolved, bringPin],
   )
   const cameraView = useMemo(() => ({ camera, open, seen, cards: measured.cards }), [camera, open.x, open.y, open.width, open.height, seen.x, seen.y, seen.width, seen.height, measured.cards])
-  // Match the camera's clear area so the zoom bar cannot sit on top of an answer.
-  const aboveTools = free.y + free.height
-  const boardHeight = measured.asks.length > 0 && free.height > 0 && aboveTools < seen.y + seen.height ? aboveTools : undefined
   const canvas = (
     <div
       ref={ground}
@@ -928,8 +933,8 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
       {covering ? null : <Zoom camera={camera} onView={view} pane={pane} mode={mode} compact={barred && pane.width < ZOOM_WORDED_PX} />}
       {hasCompass ? (
         <Compass
-          changed={compassOf(changed, () => 1, camera, pane, measured.covered, open)}
-          asked={compassOf(measured.asks, (ask) => countOfCalls(live.data.asks.filter((one) => one.id === ask.region).map(tallyOfCall)), camera, pane, measured.covered, open)}
+          changed={compassOf(changed, () => 1, camera, boardPane, measured.covered, open)}
+          asked={compassOf(measured.asks, (ask) => countOfCalls(live.data.asks.filter((one) => one.id === ask.region).map(tallyOfCall)), camera, boardPane, measured.covered, open)}
           askerOf={(ask) => askIn(live, ask)?.who.name ?? ""}
           open={open}
           pane={pane}

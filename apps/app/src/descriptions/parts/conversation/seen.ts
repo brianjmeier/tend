@@ -227,8 +227,21 @@ export const readDownTo = (note: Box, question: Box, scale: number, open: Box): 
   return { x: left, y: top, width: Math.max(note.x + note.width, question.x + question.width) - left, height: bottom - top }
 }
 
-export const broughtIn = (box: Box, camera: Camera, open: Box): Camera => {
-  const shown = onScreen(box, camera)
+// A wide reply may still fit above Answer. Prefer the focused control on each
+// axis where the pair doesn't fit.
+const together = (target: Box, focus: Box, open: Box): Box => {
+  const x = Math.min(target.x, focus.x)
+  const y = Math.min(target.y, focus.y)
+  const width = Math.max(target.x + target.width, focus.x + focus.width) - x
+  const height = Math.max(target.y + target.height, focus.y + focus.height) - y
+  const across = fitsAlong(width, open.width)
+  const down = fitsAlong(height, open.height)
+  return { x: across ? x : focus.x, y: down ? y : focus.y, width: across ? width : focus.width, height: down ? height : focus.height }
+}
+
+export const broughtIn = (box: Box, camera: Camera, open: Box, keep?: Box): Camera => {
+  const target = onScreen(box, camera)
+  const shown = keep === undefined ? target : together(target, onScreen(keep, camera), open)
   if (wholly(shown, { x: open.x + OUTLINE_PX, y: open.y + OUTLINE_PX, width: open.width - 2 * OUTLINE_PX, height: open.height - 2 * OUTLINE_PX })) return camera
   return { ...camera, x: camera.x + shortestShift(shown.x, shown.width, open.x, open.width), y: camera.y + shortestShift(shown.y, shown.height, open.y, open.height) }
 }
