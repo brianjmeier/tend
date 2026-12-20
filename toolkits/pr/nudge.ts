@@ -330,18 +330,18 @@ const reconcile = (
     // The HTTP timer starts only after the claim commits. A live sender
     // owns the claim until it settles or its enclosing tool is cancelled.
     if (inFlight && readAt - slot.at < TOOL_DEADLINE_MS) return [slot];
-    const before = pending?.before ?? [];
+    const before = new Set(pending?.before);
     const body = pending?.body ?? ask;
     const next = asks.slots[index + 1];
-    // The comment order survives clock skew between Home and GitHub.
+    // The last surviving ID preserves order across clock skew and deletions.
     // Use local time only for old slots or a missing page boundary.
-    const last = before.at(-1);
-    const boundary = facts.comments.findIndex((comment) => comment.id === last);
-    const ordered = pending !== null && (last === undefined || boundary >= 0);
+    let boundary = -1;
+    for (const [i, comment] of facts.comments.entries())
+      if (before.has(comment.id)) boundary = i;
+    const ordered = pending !== null && (before.size === 0 || boundary >= 0);
     const matched = facts.comments.find(
       (comment, index) =>
         comment.at !== null &&
-        !before.includes(comment.id) &&
         tends(facts, comment.by) &&
         comment.body.trim() === body &&
         madeSinceHead(facts, comment.at) &&
@@ -511,17 +511,14 @@ const botNext = (
   if (seen.heads.includes(facts.head)) return { kind: "reviewed" };
   const count = countAt(asks, facts.head, now);
   const { asked, wait, checking } = count;
-  if (checking) return { kind: "checking", asked };
+  const stop = askGates(facts, seen, bot, now, afterMs);
+  if (checking && stop === null) return { kind: "checking", asked };
   if (wait > 0) return { kind: "young", asked, ms: wait };
   if (asked >= MOST_ASKS)
     return resolving && resolveRipe(facts, seen, count, bot)
       ? { kind: "resolves", asked }
       : { kind: "used", asked };
-  return {
-    kind: "asks",
-    asked,
-    stop: askGates(facts, seen, bot, now, afterMs),
-  };
+  return { kind: "asks", asked, stop };
 };
 
 export const botLookAt = (
