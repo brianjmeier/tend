@@ -9,6 +9,7 @@ import { CHANGES_NEED_FINDINGS, otherReviewWords } from "../review/index";
 import { commented } from "../garden/voice";
 import { ENDED_WHY } from "../reading/index";
 import { CHECKED_MS, CHECKER_ROLE, waitsWords } from "./index";
+import { STEPS } from "./progress";
 import { CHECKED_WITHIN_MS } from "./checking";
 import {
   leave,
@@ -457,6 +458,21 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
       ),
       refusal(again),
     ]).toEqual([[], 1, [true], "done"] as never);
+  });
+
+  test("an unanswered draft blocks progress only for its own review round", async () => {
+    const { g, as, lookStarting } = await ready();
+    await drafting(g, as, "changes", `First.\n${FINDING}`);
+    const report = (version: number) =>
+      as.call("review-approval.progress", {
+        head: headOf(g, 7, version),
+        step: STEPS[0],
+        state: "done",
+        line: "Read the change in src/kettle.ts",
+      });
+    expect((await report(1)).kind).toBe("refused");
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)]);
+    expect(refusal(await report(2))).toBe("done");
   });
 
   test("a draft on the next head replaces the unanswered check and ends its Reader", async () => {
