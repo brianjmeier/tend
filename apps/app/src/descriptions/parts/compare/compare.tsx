@@ -40,9 +40,13 @@ export const DrawnCompare = drawn(Compare, ({ props, kept }) => {
   const toggleLabel =
     mode === "beside" ? "Switch to Flip view" : "Switch to Side by side view";
   const columns =
-    sides.length === 2
-      ? "@min-[760px]/compare:grid-cols-2"
-      : "@min-[920px]/compare:grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))]";
+    sizedBy === "what it holds"
+      ? sides.length === 2
+        ? "grid-cols-2"
+        : "grid-flow-col auto-cols-fr"
+      : sides.length === 2
+        ? "grid-cols-1 @min-[760px]/compare:grid-cols-2"
+        : "grid-cols-1 @min-[920px]/compare:grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))]";
   return (
     <section
       data-compare=""
@@ -98,7 +102,7 @@ export const DrawnCompare = drawn(Compare, ({ props, kept }) => {
           <div className="min-w-0">{sides[shownIndex]?.drawn}</div>
         </div>
       ) : (
-        <div className={cx("grid grid-cols-1 items-start gap-3", columns)}>
+        <div className={cx("grid items-start gap-3", columns)}>
           {sides.map((side, at) => (
             <div key={at} className="min-w-0">
               {side.drawn}
