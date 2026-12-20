@@ -6,10 +6,15 @@ import { garden } from "tend/testing"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
 import { DERIVED_PROVIDED } from "../../apps/daemon/src/settings/test-support/provided"
-import { PROCEDURES, RoleId } from "../../packages/protocol/src/index"
+import { PROCEDURES, RoleId, TendyId, ToolkitId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
+import { holding, type Code, type Held, type KeptCarry } from "../../packages/tend/src/holding"
+import type { RosterEntry } from "../../packages/tend/src/ports"
+import type { Toolkit } from "../../packages/tend/src/toolkit"
+import { localMachine } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import databasesToolkit from "../../toolkits/databases/index"
+import tunnelsToolkit from "../../toolkits/tunnels/index"
 import board from "../../toolkits/board/index"
 import buildToolkit from "../../toolkits/build/index"
 import githubToolkit from "../../toolkits/github/index"
@@ -25,6 +30,7 @@ import savingToolkit, { whereOf } from "../../toolkits/saving/index"
 import builder from "./index"
 
 const ROOT = resolve(import.meta.dir, "../..")
+const HOME = TendyId.spelled("t-home")
 const EXAMPLES = "tests/own"
 const SDK_WORDS = ["garden", "tend/testing", "toolkits", "roles", "index.test.ts"]
 const QUOTED = /`([^`]+)`/g
@@ -82,13 +88,28 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(["pr.keepBlocks", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff"].filter((call) => !builder.tools.includes(call as never))).toEqual([])
   })
 
-  test("the Builder, the Fixer and the Reviewer hold a database of their own, and each one's first skill points at databases.lease, whose words alone hold the rule", () => {
-    const pointer = "When a test, a seed or a run needs a database, read what `databases.lease` says first, and do as it says."
-    const calls = ["databases.lease", "databases.held", "databases.release"]
-    const roles = [builder, fixer, reviewer]
-    expect(roles.map((one) => calls.filter((call) => !one.tools.includes(call as never)))).toEqual([[], [], []])
-    expect(roles.map((one) => one.skills.find((skill) => skill.name === "role")!.body.split(pointer).length - 1)).toEqual([1, 1, 1])
-    expect(roles.map((one) => one.skills.map((skill) => skill.body).join("\n").includes("supabase"))).toEqual([false, false, false])
+  test("the Builder, the Fixer, the Reviewer and the Gardener carry no database or tunnel of their own, and none of their skills names one", () => {
+    const roles = [builder, fixer, reviewer, gardener]
+    expect(roles.map((one) => one.tools.filter((call) => call.startsWith("databases.") || call.startsWith("tunnels.")))).toEqual([[], [], [], []])
+    expect(roles.map((one) => one.carries.filter((toolkit) => toolkit === "databases" || toolkit === "tunnels"))).toEqual([[], [], [], []])
+    expect(roles.map((one) => ["databases.", "tunnels.", "supabase"].filter((word) => one.skills.map((skill) => skill.body).join("\n").includes(word)))).toEqual([[], [], [], []])
+  })
+
+  test("a garden that adds databases and tunnels to the Builder through its roles carry gives it their tools and the skills that point at databases.lease and tunnels.tunnel", () => {
+    const toolkits: readonly Toolkit[] = [databasesToolkit, tunnelsToolkit]
+    const code: Code = { role: (id) => (id === builder.id ? builder : null), toolkit: (id) => toolkits.find((one) => one.id === id) ?? null }
+    const kept = (toolkit: string): KeptCarry => ({ role: builder.id, toolkit: ToolkitId.spelled(toolkit), at: HOME })
+    const entry: RosterEntry = { id: HOME, name: "Home", role: builder.id, parent: null, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null }
+    const skillOf = (held: Held, name: string): string | null => held.skills.find((skill) => skill.name === name)?.body ?? null
+    const bare = holding(() => code, () => []).holds(entry)
+    const carrying = holding(() => code, () => [kept("databases"), kept("tunnels")]).holds(entry)
+    const calls = ["databases.lease", "databases.held", "databases.release", "tunnels.tunnel"]
+    expect([calls.filter((call) => bare.tools.some((one) => one.call === call)), skillOf(bare, "databases"), skillOf(bare, "tunnels")]).toEqual([[], null, null])
+    expect([
+      calls.filter((call) => !carrying.tools.some((one) => one.call === call)),
+      skillOf(carrying, "databases")?.endsWith("When a test, a seed or a run needs a database, read what `databases.lease` says first, and do as it says."),
+      skillOf(carrying, "tunnels")?.includes("`tunnels.tunnel`"),
+    ]).toEqual([[], true, true])
   })
 
   test("databases.lease's words scope the rule to a worktree with a supabase/config.toml, say what to do without one, and how two suites share one database", () => {

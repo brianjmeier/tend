@@ -94,7 +94,7 @@ describe("tests/own, a folder laid out as yours, loaded the way a daemon loads i
   test("two of its roles start their boards from one component its own toolkit declares, and a shipped role still starts from the board toolkit's", async () => {
     const registry = (await loaded()).now()
     const regionsOf = (role: string): readonly string[] => startedBoard(registry, RoleId.spelled(role), []).template.regions.map((region) => region.id)
-    expect([startedBoard(registry, RoleId.spelled("greeter"), []).template.id, regionsOf("greeter"), regionsOf("welcomer"), regionsOf("builder")]).toEqual(["greeting.desk", ["asks", "looks", "conversation", "holds"], ["asks", "looks", "conversation", "holds"], ["canvas", "asks", "looks", "conversation", "databases"]])
+    expect([startedBoard(registry, RoleId.spelled("greeter"), []).template.id, regionsOf("greeter"), regionsOf("welcomer"), regionsOf("builder")]).toEqual(["greeting.desk", ["asks", "looks", "conversation", "holds"], ["asks", "looks", "conversation", "holds"], ["canvas", "asks", "looks", "conversation"]])
     expect(troublesOf(startedBoard(registry, RoleId.spelled("greeter"), []), loadedCatalogue(registry.toolkits()))).toEqual([])
   }, 30_000)
 })

@@ -197,22 +197,34 @@ function OwnSettings({ title, phone, lands }: { readonly title: string; readonly
   )
 }
 
+type Kept = { readonly row: HTMLElement; readonly offset: number }
+
+const shownRow = (scroll: Scroll, row: HTMLElement): boolean => row.isConnected && scroll.place(row).height > 0
+
+const keptAt = (scroll: Scroll, page: HTMLElement): Kept | null => {
+  const at = scroll.position(page)
+  if (at <= 0) return null
+  const row = [...page.querySelectorAll<HTMLElement>("[data-setting]")].find((one) => shownRow(scroll, one) && scroll.box(one, page).y >= at)
+  return row === undefined ? null : { row, offset: scroll.box(row, page).y - at }
+}
+
 type Held = { readonly kind: "section"; readonly section: NamedSection } | { readonly kind: "row"; readonly id: SettingId }
 
 const LIT_MS = 1600
 
 const NOTHING_FOUND = (finding: string): string => `No setting matches “${finding}”.`
 
-function SectionedPage({ title, kinds, first, lands, home, onShown, children }: {
+function SectionedPage({ title, kinds, first, lands, asked, home, onShown, children }: {
   readonly title: string
   readonly kinds: readonly NamedSection[]
   readonly first: FirstSection
   readonly lands: SettingId | null
+  readonly asked: number
   readonly home: TendyId
   readonly onShown: (shown: FirstSection) => void
   readonly children: ReactNode
 }) {
-  const [opened] = useState(() => openedFor(first) ?? home)
+  const opened = useRef(openedFor(first) ?? home)
   const reported = useRef<FirstSection>(first)
   const scroll = useScroll()
   const pageRef = useRef<HTMLDivElement | null>(null)
@@ -251,9 +263,27 @@ function SectionedPage({ title, kinds, first, lands, home, onShown, children }: 
     },
     [scroll, top],
   )
+  const kept = useRef<Kept | null>(null)
+  const answered = useRef(asked)
+  useLayoutEffect(() => {
+    if (answered.current === asked) return
+    answered.current = asked
+    opened.current = openedFor(first) ?? home
+    reported.current = first
+    held.current = lands === null ? { kind: "section", section: sectionOf(first) } : { kind: "row", id: lands }
+    lit.current = false
+    setFinding("")
+    setCurrent(sectionOf(first))
+    reveal("glide")
+  }, [asked, first, lands, home, reveal])
   useLayoutEffect(() => {
     const measure = pageRef.current?.querySelector<HTMLElement>("[data-settings-measure]") ?? null
-    const hold = (): void => reveal("jump")
+    const hold = (): void => {
+      if (held.current !== null) return reveal("jump")
+      const page = pageRef.current
+      const was = kept.current
+      if (page !== null && was !== null && shownRow(scroll, was.row)) scroll.move(page, scroll.box(was.row, page).y - was.offset)
+    }
     hold()
     return measure === null ? undefined : scroll.resized(measure, hold)
   }, [reveal, scroll])
@@ -261,14 +291,16 @@ function SectionedPage({ title, kinds, first, lands, home, onShown, children }: 
     held.current = { kind: "section", section: kind }
     setCurrent(kind)
     reveal("glide")
-    report(shownOf(kind, opened, home))
+    report(shownOf(kind, opened.current, home))
   }
   const scrolled = (): void => {
     const page = pageRef.current
-    const kind = page === null ? null : inView(scroll, page)
+    if (page === null) return
+    kept.current = keptAt(scroll, page)
+    const kind = inView(scroll, page)
     if (kind === null) return
     if (held.current === null) setCurrent(kind)
-    report(shownOf(kind, opened, home))
+    report(shownOf(kind, opened.current, home))
   }
   const watch: Watch = { page: pageRef, onScroll: scrolled, onTouched: () => void (held.current = null) }
   const found = finding.trim()
@@ -302,7 +334,7 @@ function PageOf({ kinds, children }: { readonly kinds: readonly NamedSection[]; 
   return (
     <FromLive>
       {(at) => (
-        <SectionedPage title={SETTINGS_TITLE} kinds={shown} first={port.opensAt} lands={port.lands} home={at.facts.home} onShown={port.onShown}>
+        <SectionedPage title={SETTINGS_TITLE} kinds={shown} first={port.opensAt} lands={port.lands} asked={port.asked} home={at.facts.home} onShown={port.onShown}>
           {children}
         </SectionedPage>
       )}

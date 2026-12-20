@@ -4,6 +4,8 @@ import { RoleId, TendyId, type MachineEntry, type MachineReach, type Unreached }
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import type { Files, MachineId } from "../../../../packages/world/src/index"
+import { HOME_PART } from "../settings/index"
+import { keepDroppedToolkits } from "../settings/kept-toolkits"
 import { openWriter } from "../state/index"
 import { drawsKey } from "../draws/index"
 import { transcript, WHOLES_BYTES } from "../turns/transcript"
@@ -25,6 +27,21 @@ const benchOn = async (files: Files) => {
   const copy = homeCopy({ machine: "the loft", roster: { homeMoving: () => null, homeHeld: () => null, homes: () => ({}), root: () => null }, entries: () => [], writer: opened.writer, asks: () => null, files, clock: world.world.clock, conversations: "/loft/tend/conversations", state: STATE, secrets: () => [] })
   return { copy, writer: opened.writer }
 }
+
+test("a pending upgrade notice follows Home without restoring roles removed before the move", async () => {
+  const source = await benchOn(fakeWorld(FAKE_START).files)
+  const target = await benchOn(fakeWorld(FAKE_START).files)
+  const root = () => FERN
+  const settings = { "tunnels.script": "tunnel", "roles.carry": [] }
+  await source.writer.commit(() => new Map([[HOME_PART, settings]]))
+  await expect(keepDroppedToolkits({ writer: source.writer, root, tell: async () => { throw new Error("offline") } })).rejects.toThrow("offline")
+  await source.writer.commit(() => new Map([[HOME_PART, settings]]))
+  await target.writer.commit(() => new Map(source.copy.keysOf(FERN).map((key) => [key, source.writer.doc().part(key)])))
+  const notices: string[] = []
+  await keepDroppedToolkits({ writer: target.writer, root, tell: async (_, words) => void notices.push(words) })
+  expect(target.writer.doc().part(HOME_PART)).toEqual(settings)
+  expect(notices).toHaveLength(1)
+})
 
 const writesCounted = (files: Files, written: string[]): Files => ({
   ...files,

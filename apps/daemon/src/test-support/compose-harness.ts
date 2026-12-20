@@ -564,7 +564,7 @@ export default defineToolkit({
   id: "post",
   name: "Post",
   needs: "Needs nothing beside it.",
-  settings: [{ id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }, { value: "blue", words: "Blue" }] }, refuses: refusesNothing, critical: null }],
+  settings: [{ shownOn: "page", id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }, { value: "blue", words: "Blue" }] }, refuses: refusesNothing, critical: null }],
   secrets: [],
   tools: {
     send: { says: "Mails a Tendy by its id.", input: { to: "string", body: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.mail(input.to as never, input.body) },
@@ -1561,6 +1561,12 @@ export const homeTendyWith = async (secrets: SecretStore): Promise<Shed> => {
   const shed = startedBy(await call("garden.start", { role: "gardener", parent: daemon.home, name: SHED, brief: "Review the pull requests of o/shed.", machine: null, route: null, works: { kind: "garden" }, once: null }))
   if (shed === null) throw new Error("Shed reviews was not started")
   return { daemon, call, shed }
+}
+export const homeTendyCarryingDatabases = async (): Promise<Shed> => {
+  const shed = await homeTendyIn()
+  const written = await rpc(shed.daemon, "settings.write", shed.daemon.app, { tendy: shed.daemon.home, id: "roles.carry", path: [], value: [{ role: "builder", toolkit: "databases" }] })
+  if (written.status !== 200) throw new Error("Home did not take databases for the Builder")
+  return shed
 }
 export const shedChosen = async (daemon: Daemon, garden: TendyId): Promise<readonly (readonly [string, Json, boolean])[]> =>
   listedOf(await rpcAnswer(daemon, "tendies.settings", daemon.app, { tendy: garden }) as unknown as Json).filter(([id]) => SHED_IDS.includes(id))

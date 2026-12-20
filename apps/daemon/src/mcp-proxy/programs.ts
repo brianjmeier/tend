@@ -21,6 +21,7 @@ const isSelection = (value: unknown): value is Selection =>
   isRecord(value) && Object.keys(value).length === 2 && KINDS.some((kind) => kind === value.program) && typeof value.host === "string" && value.host !== "" && (mcpProxyHost(`https://${value.host}`) === value.host || mcpProxyHost(`http://${value.host}`) === value.host)
 
 export const PROGRAM_MCP_SETTING: SettingDecl = {
+  shownOn: "page",
   id: OFF_IN_PROGRAMS,
   label: "MCP connections turned off in programs launched by Tend",
   default: [],

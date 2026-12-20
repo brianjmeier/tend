@@ -65,9 +65,10 @@ const connected = async (declared: readonly Declared[], depth = 0) => {
   running.push(daemons)
   const local = daemons.daemon(0)
   const home = await homeTendy(local)
-  for (const prefix of new Set(declared.map((one) => one.id.split(".")[0]!))) {
+  const toolkits = [...new Set(declared.map((one) => one.id.split(".")[0]!))]
+  for (const prefix of toolkits) {
     const rows = declared.filter((one) => one.id.startsWith(`${prefix}.`))
-    const settings = rows.filter((one) => one.control.kind !== "secret").map(({ id, label, control, default: value }) => ({ id, label, control, default: value, critical: null }))
+    const settings = rows.filter((one) => one.control.kind !== "secret").map(({ id, label, control, default: value }) => ({ id, label, control, default: value, critical: null, shownOn: "page" }))
     const secrets = rows.filter((one) => one.control.kind === "secret").map(({ id, label }) => ({ id, label }))
     const legacy = rows.some((one) => one.id === "safety-rules.rules")
     const source = `import { defineToolkit, done } from "tend"
@@ -80,11 +81,11 @@ const connected = async (declared: readonly Declared[], depth = 0) => {
       })`
     await written(daemons.world(0).files, [[`toolkits/${prefix}.ts`, new TextEncoder().encode(source)]], CODE_FOLDER)
   }
-  const ready = async () => {
-    const rows = await local.call("settings.list", {}, PERSON)
-    return declared.every(({ id }) => rows.some((one) => one.setting.id === id))
+  if (toolkits.length) {
+    const value = toolkits.map((toolkit) => ({ role: "gardener", toolkit }))
+    const carry = () => local.call("settings.write", { tendy: home, id: SettingId.spelled("roles.carry"), path: [], value }, PERSON)
+    expect(await eventually(daemons, carry, (answer) => answer.kind === "done")).toMatchObject({ kind: "done" })
   }
-  if (declared.length) expect(await eventually(daemons, ready, Boolean)).toBe(true)
   const ids = [home]
   for (const role of ["builder", "fixer"].slice(0, depth)) {
     daemons.program(0).play([{ kind: "say", text: "Ready." }])
@@ -379,6 +380,26 @@ describe("the one page", () => {
       ["Machines", true],
       ["Gardens", true],
     ])
+  })
+
+  test("scrolled by hand, the row at the top of the view stays put while rows above it fill in, and at the very top the page stays at its top", async () => {
+    const { scroll } = await drawnIn(dataOn("local", LOCAL), atHome([SOUND], ALWAYS).client, "signins", null, () => {})
+    await waitFor(() => expect(document.querySelector('[data-setting="agents.sound"]')).not.toBeNull())
+    const page = document.querySelector<HTMLElement>("[data-settings]")!
+    const above = { grown: 0 }
+    scroll.placeOf = () => ({ width: 100, height: 20 })
+    scroll.boxOf = (element) => ({ x: 0, y: (element.dataset["setting"] === "agents.sound" ? 1000 : 0) + above.grown, width: 100, height: 20 })
+    above.grown = 40
+    act(() => scroll.resize())
+    const atTheTop = [...scroll.moved]
+    await act(async () => {
+      scroll.top = 900
+      fireEvent.scroll(page)
+    })
+    fireEvent.wheel(page)
+    above.grown = 190
+    act(() => scroll.resize())
+    expect([atTheTop, scroll.moved]).toEqual([[], [1050]])
   })
 
   test("scrolled by hand, it says the section whose heading has reached the top of the page, and the last section once the page is at its end", async () => {

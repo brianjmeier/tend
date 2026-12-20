@@ -145,6 +145,9 @@ export const browserScroll: Scroll = {
   bottom: (log) => {
     log.scrollTop = log.scrollHeight
   },
+  move: (log, position) => {
+    log.scrollTop = position
+  },
   reveal: (element, way) => ({ jump, glide, nearest })[way](element),
   revealAcross: (element, row) => {
     const padding = getComputedStyle(row)

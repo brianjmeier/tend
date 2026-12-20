@@ -45,6 +45,8 @@ const LABELS: { readonly [K in Declared]: string } = {
   holdHours: "The most hours Tend waits on a reviewer's hold, counted from when its comment was last written",
 }
 
+const BY_AGENTS: readonly Declared[] = ["dismissalListsFindings", "holdMarker", "holdHours"]
+
 const LANDING = "it decides which pull requests may land without you"
 
 const DISMISSING = "it decides which change requests Tend dismisses without you"
@@ -74,6 +76,7 @@ const controlOf = (value: boolean | string | number): Control => {
 }
 
 export const SETTINGS: readonly SettingDeclaration[] = DECLARED.map((field) => ({
+  shownOn: BY_AGENTS.includes(field) ? "agent" : "page",
   id: idOf(field),
   label: LABELS[field],
   default: written(DEFAULT_RULINGS[field]),

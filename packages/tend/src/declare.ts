@@ -13,7 +13,9 @@ export type OlderItems = (kept: Json) => readonly Json[]
 
 export type Critical = { readonly why: string } | null
 
-type Declares<Id> = { readonly id: Id; readonly label: string; readonly default: Json; readonly refuses: Refuses; readonly critical: Critical }
+export type ShownOn = "page" | "agent"
+
+type Declares<Id> = { readonly id: Id; readonly label: string; readonly default: Json; readonly refuses: Refuses; readonly critical: Critical; readonly shownOn: ShownOn }
 
 type Declaring<Id> = (Declares<Id> & { readonly control: Control }) | (Declares<Id> & { readonly control: ListControl; readonly older: OlderItems })
 
@@ -156,6 +158,12 @@ const criticalOf = (critical: unknown, field: string, fault: Fault): Critical =>
   return { why: oneLine(critical.why, `${field}.why`, fault) }
 }
 
+const SHOWN_ON: readonly ShownOn[] = ["page", "agent"]
+
+const UNSHOWN = 'must be "page" for a setting the person sees and changes on the Settings page, or "agent" for one only Tendies read and write'
+
+const shownOf = (shownOn: unknown, field: string, fault: Fault): ShownOn => (SHOWN_ON as readonly unknown[]).includes(shownOn) ? (shownOn as ShownOn) : fault(field, UNSHOWN)
+
 const settingsOf = (owner: string, settings: unknown, fault: Fault): readonly SettingDecl[] =>
   listed<SettingDeclaration>(settings, "settings", fault).map((setting, index) => {
     const field = `settings[${index}]`
@@ -179,7 +187,7 @@ const settingsOf = (owner: string, settings: unknown, fault: Fault): readonly Se
     const refuses = fn(setting.refuses, `${field}.refuses`, fault)
     const refusal = refuses(setting.default)
     if (refusal !== null) fault(`${field}.default`, `is refused by its own refuses: ${refusal}`)
-    const declares = { id, label: words(setting.label, `${field}.label`, fault), default: structuredClone(setting.default), refuses, critical: criticalOf(setting.critical, `${field}.critical`, fault) }
+    const declares = { id, label: words(setting.label, `${field}.label`, fault), default: structuredClone(setting.default), refuses, critical: criticalOf(setting.critical, `${field}.critical`, fault), shownOn: shownOf(setting.shownOn, `${field}.shownOn`, fault) }
     if (!("older" in setting)) return { ...declares, control: structuredClone(setting.control) }
     if (setting.control.kind !== "list") fault(`${field}.older`, "reads an older shape as items, so only a list setting has one")
     return { ...declares, control: structuredClone(setting.control as ListControl), older: fn(setting.older, `${field}.older`, fault) }

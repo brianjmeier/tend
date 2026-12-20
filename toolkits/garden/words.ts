@@ -124,7 +124,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "machine",
-    says: "A Tendy may run on another machine than the person's computer. `garden.machines` lists the linked machines and the repositories each holds. A garden stands on one machine for its life: one started on the wrong machine is ended with `garden.end` and started again on the right one with `garden.start`, its brief restated whole; only Home moves, and only the person moves it. Never hand the person a path or a localhost address of yours: give a file with `files.give`, and open a server you run with `tunnels.tunnel`.",
+    says: "A Tendy may run on another machine than the person's computer. `garden.machines` lists the linked machines and the repositories each holds. A garden stands on one machine for its life: one started on the wrong machine is ended with `garden.end` and started again on the right one with `garden.start`, its brief restated whole; only Home moves, and only the person moves it. Never hand the person a path or a localhost address of yours: give a file with `files.give`.",
   },
   {
     word: "folder",

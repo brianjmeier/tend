@@ -334,6 +334,28 @@ describe("the palette", () => {
     expect([palette(), selected(), lit, row.hasAttribute("data-landed")]).toEqual([null, "Settings", true, false])
   })
 
+  test("a second ⌘K pick glides to its row on the Settings page already open, keeping every row it had read", async () => {
+    const spent = { setting: { id: "models.spent", path: [], label: "Errors that mean a key is spent", value: [], control: { kind: "list", titledBy: "status", shows: [], starts: { status: 0 }, fields: [{ path: ["status"], label: "Status", control: { kind: "count", least: 100, most: 599 }, when: null }] } }, heading: "Models", chosen: true, from: { kind: "default" }, above: { kind: "default" }, critical: null, aboveValue: [], default: [], items: [] }
+    const sound = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, heading: "Agents", chosen: false, from: { kind: "default" }, above: { kind: "default" }, critical: null, aboveValue: true, default: true, items: null }
+    const { scroll } = mounted({ script: { ...NO_TRANSCRIPT, "settings.list": () => answered([sound, spent, ...HOME_RUNS]), "settings.listHere": () => answered([]) } })
+    await waitFor(() => gardenLine(MOSS))
+    const picked = async (words: string, label: string): Promise<void> => {
+      await act(async () => commandK())
+      await typed(words)
+      await waitFor(() => expect(labels()).toContainEqual(["Settings", [label]]))
+      await act(async () => fireEvent.click([...document.querySelectorAll<HTMLElement>('[role="group"][aria-label="Settings"] [role="option"]')][0]!))
+    }
+    await picked("spent", "Errors that mean a key is spent")
+    const first = await waitFor(() => document.querySelector<HTMLElement>('[data-setting="models.spent"]')!)
+    await picked("sound", "Sound")
+    const landed = await waitFor(() => {
+      const found = scroll.revealed.find((one) => one.element.getAttribute("data-setting") === "agents.sound")
+      expect(found?.way).toBe("glide")
+      return found!.element
+    })
+    expect([document.querySelector('[data-setting="models.spent"]') === first, landed.hasAttribute("data-landed")]).toEqual([true, true])
+  })
+
   test("⌘K offers a secret only once it is kept, as the page draws no row for one not kept", async () => {
     const secret = (id: string, label: string, from: unknown) => ({ setting: { id, path: [], label, value: null, control: { kind: "secret" } }, heading: "GitHub", chosen: false, from, above: { kind: "default" }, critical: null, aboveValue: null, default: null, items: null })
     mounted({ script: { ...NO_TRANSCRIPT, "settings.list": () => answered([secret("github.token", "GitHub token", { kind: "default" }), secret("linear.token", "Linear token", { kind: "chosen", at: JUNIPER }), ...HOME_RUNS]), "settings.listHere": () => answered([]) } })

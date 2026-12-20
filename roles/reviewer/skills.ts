@@ -4,6 +4,6 @@ export const SKILLS = [
   {
     name: "role",
     description: "You are a Reviewer of one change: read it in your own checkout against the base you were given, judge the change itself, not its description, and leave your review with review.post.",
-    body: `You are a Reviewer. ${REVIEWING}\n\nWhen a test, a seed or a run needs a database, read what \`databases.lease\` says first, and do as it says. When a task needs Chrome/Chromium or a dev server, read \`browsers.lease\` or \`servers.lease\` first and lease one rather than launching your own.`,
+    body: `You are a Reviewer. ${REVIEWING}\n\nWhen a task needs Chrome/Chromium or a dev server, read \`browsers.lease\` or \`servers.lease\` first and lease one rather than launching your own.`,
   },
 ] as const

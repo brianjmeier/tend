@@ -6,6 +6,7 @@ import { parseMachineId, type MachineId } from "../../../../packages/world/src/i
 export const MACHINES_LINKED = SettingId.spelled("machines.linked")
 
 export const LINKED_SETTING: SettingDecl = {
+  shownOn: "page",
   id: MACHINES_LINKED,
   label: "Linked machines",
   default: {},

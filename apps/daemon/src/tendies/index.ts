@@ -131,6 +131,7 @@ import { nameOf, PLANT_NAMES } from "./names"
 import { BACKYARD, BACKYARD_NAME, backyardIn, earlierOf, placeBack, snoozesIn, snoozesPart, SNOOZES, WOKEN, wokenIn, wokenPart, type Grounds, type Replanted, type Snoozed, type Snoozes, type Awoke, type WakeTold } from "./snoozes"
 import { givenFolderIn, folderPart } from "./folder"
 import { folderPlace, givenPlace, placeOf, type HeldRepositories, type Place, type Placing, type Reader } from "./place"
+import { KEPT_TOOLKITS } from "../settings/kept-toolkits"
 import { gardenPart, HOME_PART } from "../settings/index"
 import type { FirstHome } from "../settings/first-home"
 import { inFlight, serially, singleFlight } from "../scope/serial"
@@ -1290,6 +1291,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await writer.commit((doc) => {
         const parts = new Map<PartKey, Json | null>([[INDEX, { ids: [...order, home.id] }], [keyOf(home.id), home]])
+        parts.set(KEPT_TOOLKITS, true)
         if (initial !== null) {
           if (doc.part(HOME_PART) !== null) throw new Error("Home already has settings. Start it manually to keep them.")
           parts.set(HOME_PART, initial.settings)

@@ -23,7 +23,7 @@ const SAFETY_WORDS: { readonly [S in Safety]: string } = { reviewing: "Reviews e
 
 export const SNOOZE_ROLE = SettingId.spelled("snooze.role")
 
-export const SNOOZE_ROLE_SETTING: SettingDecl = { id: SNOOZE_ROLE, label: "The Backyard's role", default: "gardener", control: { kind: "role", none: null }, refuses: refusesNothing, critical: { why: "it chooses the role that keeps every snoozed garden" } }
+export const SNOOZE_ROLE_SETTING: SettingDecl = { shownOn: "page", id: SNOOZE_ROLE, label: "The Backyard's role", default: "gardener", control: { kind: "role", none: null }, refuses: refusesNothing, critical: { why: "it chooses the role that keeps every snoozed garden" } }
 
 export const snoozeRoleOf = (read: SettingValue | null): RoleId => {
   const value = valueOf(read)
@@ -36,14 +36,14 @@ const AT_ONCE_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
 
 export type AtOnce = "free" | (typeof AT_ONCE_COUNTS)[number]
 
-export const SNOOZE_AT_ONCE_SETTING: SettingDecl = { id: SNOOZE_AT_ONCE, label: "Snoozed turns at once", default: "free", control: { kind: "select", options: [{ value: "free", words: "No limit" }, ...AT_ONCE_COUNTS.map((count) => ({ value: String(count), words: String(count) }))] }, refuses: refusesNothing, critical: { why: "it sets how slowly every snoozed garden works" } }
+export const SNOOZE_AT_ONCE_SETTING: SettingDecl = { shownOn: "page", id: SNOOZE_AT_ONCE, label: "Snoozed turns at once", default: "free", control: { kind: "select", options: [{ value: "free", words: "No limit" }, ...AT_ONCE_COUNTS.map((count) => ({ value: String(count), words: String(count) }))] }, refuses: refusesNothing, critical: { why: "it sets how slowly every snoozed garden works" } }
 
 export const atOnceOf = (read: SettingValue | null): AtOnce => {
   const value = valueOf(read)
   return AT_ONCE_COUNTS.find((count) => String(count) === value) ?? "free"
 }
 
-export const GATE_SAFETY_SETTING: SettingDecl = { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "gate", options: [{ value: "reviewing", words: SAFETY_WORDS.reviewing }, { value: "yolo", words: SAFETY_WORDS.yolo }] }, refuses: refusesNothing, critical: { why: "it is the fence every call of a Tendy passes" } }
+export const GATE_SAFETY_SETTING: SettingDecl = { shownOn: "page", id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "gate", options: [{ value: "reviewing", words: SAFETY_WORDS.reviewing }, { value: "yolo", words: SAFETY_WORDS.yolo }] }, refuses: refusesNothing, critical: { why: "it is the fence every call of a Tendy passes" } }
 
 const fromWords = (from: From, garden: (id: TendyId) => string): string => {
   if (from.kind === "chosen") return `from ${garden(from.at)}`
@@ -78,7 +78,7 @@ export const moveChanges =
 
 export const FIRST_RUN = SettingId.spelled("first-run")
 
-export const FIRST_RUN_SETTING: SettingDecl = { id: FIRST_RUN, label: "First run", default: "asks", control: { kind: "select", options: [{ value: "asks", words: "Asks which programs Tendies use and whether Safety checks each call" }, { value: "answered", words: "Answered" }] }, refuses: refusesNothing, critical: { why: "it skips the first questions about programs and Safety" } }
+export const FIRST_RUN_SETTING: SettingDecl = { shownOn: "page", id: FIRST_RUN, label: "First run", default: "asks", control: { kind: "select", options: [{ value: "asks", words: "Asks which programs Tendies use and whether Safety checks each call" }, { value: "answered", words: "Answered" }] }, refuses: refusesNothing, critical: { why: "it skips the first questions about programs and Safety" } }
 
 export const AUTOMATIONS = SettingId.spelled("automations")
 
@@ -86,7 +86,7 @@ export const PROGRAMS = SettingId.spelled("programs")
 
 export const MODELS_LADDERS = SettingId.spelled("models.ladders")
 
-export const MODELS_LADDERS_SETTING: SettingDecl = { id: MODELS_LADDERS, label: "Fallbacks", default: [], control: { kind: "fallbacks", list: LADDERS_LIST }, refuses: laddersRefusal, critical: { why: "it spends your seats and names your accounts" } }
+export const MODELS_LADDERS_SETTING: SettingDecl = { shownOn: "page", id: MODELS_LADDERS, label: "Fallbacks", default: [], control: { kind: "fallbacks", list: LADDERS_LIST }, refuses: laddersRefusal, critical: { why: "it spends your seats and names your accounts" } }
 
 export const MODELS_BANNED = SettingId.spelled("models.banned")
 
@@ -105,7 +105,7 @@ const bannedRefusal = (value: Json): string | null => {
 
 const BANNED_LIST: ListControl = { kind: "list", titledBy: "model", shows: [], starts: { model: "" }, fields: [{ path: ["model"], label: "Model", control: { kind: "text", trims: true }, when: null }] }
 
-export const MODELS_BANNED_SETTING: SettingDecl = { id: MODELS_BANNED, label: BANNED_MODELS_TITLE, default: [], control: BANNED_LIST, refuses: bannedRefusal, critical: { why: "it decides which models may be used" } }
+export const MODELS_BANNED_SETTING: SettingDecl = { shownOn: "page", id: MODELS_BANNED, label: BANNED_MODELS_TITLE, default: [], control: BANNED_LIST, refuses: bannedRefusal, critical: { why: "it decides which models may be used" } }
 
 export const bansIn = (value: Json): readonly ModelBan[] => (Array.isArray(value) ? value.flatMap((item) => banOf(item) ?? []) : [])
 
@@ -143,7 +143,7 @@ const SPENT_LIST: ListControl = {
   ],
 }
 
-export const MODELS_SPENT_SETTING: SettingDecl = { id: MODELS_SPENT, label: "Errors that mean a key is spent", default: [], control: SPENT_LIST, refuses: spentRefusal, critical: { why: "it decides when a Tendy leaves its model for the next one on its Fallbacks" } }
+export const MODELS_SPENT_SETTING: SettingDecl = { shownOn: "page", id: MODELS_SPENT, label: "Errors that mean a key is spent", default: [], control: SPENT_LIST, refuses: spentRefusal, critical: { why: "it decides when a Tendy leaves its model for the next one on its Fallbacks" } }
 
 export const spentSignsIn = (value: Json): readonly SpentSign[] => (Array.isArray(value) ? value.flatMap((item) => spentSignOf(item) ?? []) : [])
 
@@ -158,11 +158,12 @@ export const OVERLAY_ON = SettingId.spelled(OVERLAY_ON_SETTING)
 export const OVERLAY_KEYS = SettingId.spelled(OVERLAY_KEYS_SETTING)
 
 export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
-  { id: OVERLAY_ON, label: "Home's Tendy over your other windows", default: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, refuses: overlayOnRefusal, critical: null },
-  { id: OVERLAY_KEYS, label: "The keys that open Home's Tendy", default: spelledKeys(OVERLAY_KEYS_DEFAULT), control: { kind: "text", trims: true }, refuses: keysRefusal, critical: null },
+  { shownOn: "page", id: OVERLAY_ON, label: "Home's Tendy over your other windows", default: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, refuses: overlayOnRefusal, critical: null },
+  { shownOn: "page", id: OVERLAY_KEYS, label: "The keys that open Home's Tendy", default: spelledKeys(OVERLAY_KEYS_DEFAULT), control: { kind: "text", trims: true }, refuses: keysRefusal, critical: null },
 ]
 
 export const CODE_OWN_SETTING: SettingDecl = {
+  shownOn: "page",
   id: CODE_OWN,
   label: "Your folder of toolkits/ and roles/",
   default: "",
@@ -231,7 +232,7 @@ const ROLES_CARRY_LIST: ListControl = {
   ],
 }
 
-export const ROLES_CARRY_SETTING: SettingDecl = { id: ROLES_CARRY, label: ROLES_CARRY_TITLE, default: [], control: { kind: "carried", list: ROLES_CARRY_LIST }, refuses: pairsRefusal(CARRIED), critical: { why: "it gives a role tools, listeners that run on a clock and sometimes a supervisor over its calls" } }
+export const ROLES_CARRY_SETTING: SettingDecl = { shownOn: "page", id: ROLES_CARRY, label: ROLES_CARRY_TITLE, default: [], control: { kind: "carried", list: ROLES_CARRY_LIST }, refuses: pairsRefusal(CARRIED), critical: { why: "it gives a role tools, listeners that run on a clock and sometimes a supervisor over its calls" } }
 
 export const carriedIn = (value: SettingValue | null): readonly Carried[] => pairsIn(CARRIED, valueOf(value))
 
@@ -292,7 +293,7 @@ const ROLES_BOARD_LIST: ListControl = {
   ],
 }
 
-export const ROLES_BOARD_SETTING: SettingDecl = { id: ROLES_BOARD, label: ROLES_BOARD_TITLE, default: [], control: { kind: "starts", list: ROLES_BOARD_LIST }, refuses: pairsRefusal(STARTS), critical: null }
+export const ROLES_BOARD_SETTING: SettingDecl = { shownOn: "page", id: ROLES_BOARD, label: ROLES_BOARD_TITLE, default: [], control: { kind: "starts", list: ROLES_BOARD_LIST }, refuses: pairsRefusal(STARTS), critical: null }
 
 export const keptStarts = (items: readonly ListItem[]): readonly KeptStart[] => keptPairs(STARTS, items)
 

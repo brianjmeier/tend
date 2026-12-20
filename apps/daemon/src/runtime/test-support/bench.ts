@@ -321,7 +321,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   }
   const declared = declarationsOf(registry, [ROLES_CARRY_SETTING, ROLES_BOARD_SETTING, REPOSITORY_SETTING])
   if (declared.kind === "refused") throw new Error(declared.why)
-  const settingsOpening = await settingsOn({ writer, declarations: () => declared.declarations, above: (garden) => gardensAbove(roster.roster(), garden), root: roster.root, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], chosenElsewhere: new Map(), hosts: () => true, far: () => null, touched: changes.touch, report })
+  const settingsOpening = await settingsOn({ writer, declarations: () => declared.declarations, above: (garden) => gardensAbove(roster.roster(), garden), root: roster.root, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], chosenElsewhere: new Map(), inUse: () => new Set(registry.toolkits().map((toolkit) => toolkit.id)), hosts: () => true, far: () => null, touched: changes.touch, report })
   if (settingsOpening.kind === "refused") throw new Error(settingsOpening.why)
   const settings = settingsOpening.settings
   const safety = (): Safety => "reviewing"

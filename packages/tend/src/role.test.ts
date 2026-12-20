@@ -33,7 +33,7 @@ describe("defineRole checks the declaration when the file loads", () => {
     expect(() => defineRole(role({ id: "" }))).toThrow('role "": id not a RoleId')
     expect(() => defineRole(role({ tools: ["hours"] }))).toThrow('role "builder": tools[0] not a CallName')
     expect(() => defineRole(role({ tools: ["hours.now@noon"] }))).toThrow('role "builder": tools[0] not a CallName')
-    expect(() => defineRole(role({ settings: [{ id: "hours.week", label: "Week", default: 1, control: { kind: "json" }, critical: null, refuses: refusesNothing }] }))).toThrow(
+    expect(() => defineRole(role({ settings: [{ shownOn: "page", id: "hours.week", label: "Week", default: 1, control: { kind: "json" }, critical: null, refuses: refusesNothing }] }))).toThrow(
       'role "builder": settings[0].id hours.week is not declared under builder',
     )
   })

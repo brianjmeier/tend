@@ -1592,10 +1592,10 @@ export default defineToolkit({
   name: "Reviewers",
   needs: "Carried by the Gardener of a garden that reviews other people's pull requests, beside pr and github, with Review approval on its Reviewer and Draft findings on its Reader: reviewers.setUp proposes all of it for a repository.",
   settings: [
-    { id: AUTO_REVIEW, label: "Auto Review", default: false, control: { kind: "toggle" }, refuses: refusesNothing, critical: { why: "it posts reviews of pull requests in your name" } },
-    { id: checklist.LIVE, label: "Show live review progress on GitHub", default: false, control: { kind: "toggle" }, refuses: refusesNothing, critical: { why: "it posts and updates a public checklist under your GitHub account" } },
-    { id: WATCH, label: "Watch this repository's pull requests here", default: false, control: { kind: "toggle" }, refuses: refusesNothing, critical: null },
-    { id: GUARDIANS, label: "Guardians: a Tendy that changes the same files reviews a pull request in its own garden", default: "off", control: { kind: "select", options: GUARDING.map((value) => ({ value, words: GUARDING_WORDS[value] })) }, refuses: refusesNothing, critical: null },
+    { shownOn: "page", id: AUTO_REVIEW, label: "Auto Review", default: false, control: { kind: "toggle" }, refuses: refusesNothing, critical: { why: "it posts reviews of pull requests in your name" } },
+    { shownOn: "page", id: checklist.LIVE, label: "Show live review progress on GitHub", default: false, control: { kind: "toggle" }, refuses: refusesNothing, critical: { why: "it posts and updates a public checklist under your GitHub account" } },
+    { shownOn: "page", id: WATCH, label: "Watch this repository's pull requests here", default: false, control: { kind: "toggle" }, refuses: refusesNothing, critical: null },
+    { shownOn: "page", id: GUARDIANS, label: "Guardians: a Tendy that changes the same files reviews a pull request in its own garden", default: "off", control: { kind: "select", options: GUARDING.map((value) => ({ value, words: GUARDING_WORDS[value] })) }, refuses: refusesNothing, critical: null },
   ],
   secrets: [],
   tools: {
