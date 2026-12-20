@@ -16,7 +16,6 @@ import {
   type TendyId,
 } from "tend";
 
-import { client } from "../github/client";
 import {
   findingWords,
   foundOf,
@@ -365,7 +364,7 @@ const givenFor = async (
   const cached = kept === null || kept.head !== asked.head ? [] : kept.given;
   const all = ids.flatMap((id) => cached.filter((one) => one.id === id));
   if (all.length === ids.length) return { kind: "given", given: all };
-  const found = await fresh(client(tend), tended, "all");
+  const found = await fresh(tend, tended, "all");
   return found.kind === "found"
     ? { kind: "given", given: givenOf(found.facts, tended.link, ids) }
     : { kind: "refused", answer: refusing(found) };
@@ -485,7 +484,7 @@ const judgedOn = async (
   const record = await readRecord(tend, tended);
   if (record.kind === "refused")
     return given.map((each) => itemOutcomeOf(each.one.item, refusing(record)));
-  const found = await fresh(client(tend), tended, "all");
+  const found = await fresh(tend, tended, "all");
   if (found.kind !== "found")
     return given.map((each) => itemOutcomeOf(each.one.item, refusing(found)));
   const facts = found.facts;

@@ -12,7 +12,6 @@ import {
   type WorktreeLeaving,
 } from "tend";
 
-import { client } from "../github/client";
 import { actingOf, UNDRAWN_WORDS, type AdrConsent } from "./acting";
 
 import {
@@ -356,7 +355,7 @@ const unreadWords = (ref: PrRef, why: string): string =>
   `GitHub could not be read, so pr cannot tell whether ${named(ref)} landed, and moves no worktree off its branch: ${why}. Try again once GitHub answers`;
 
 const landingOf = async (tend: Tend, ref: PrRef): Promise<Landing> => {
-  const found = await fresh(client(tend), ref, "all");
+  const found = await fresh(tend, ref, "all");
   if (found.kind !== "found")
     return { kind: "unread", why: unreadWords(ref, found.why) };
   return {
@@ -421,7 +420,7 @@ const takeOnto = async (
       refusing: "denied",
       why: tendedWords(tend, ref, other),
     };
-  const found = await fresh(client(tend), ref, "all");
+  const found = await fresh(tend, ref, "all");
   if (found.kind !== "found") return found;
   if (found.facts.fork) return invalid(forkWords(ref));
   if (found.facts.state !== "open")

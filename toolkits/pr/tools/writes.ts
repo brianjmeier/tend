@@ -21,6 +21,8 @@ import {
   changeCodec,
   decodeReply,
   dismiss,
+  confirmDismissal,
+  requestDismissal,
   edit,
   reply,
   REPLY_SCHEMA,
@@ -213,6 +215,30 @@ export const writeTools = {
     calledBy: "anyone",
     call: async (tend, input) =>
       answered(await requestReview(tend, refOf(input), input.reviewers)),
+  }),
+  requestDismissal: defineTool({
+    says: "Ask the person about one change request on a pull request you tend. Use its review ID and the current head from pr.view. Give the reason to post on GitHub. Only the person's choice can dismiss it or confirm a dismissal already made under the shared login.",
+    input: { ...PR, review: "string", head: "string", message: "string" },
+    onlyReads: false,
+    calledBy: "anyone",
+    call: (tend, input) =>
+      requestDismissal(
+        tend,
+        refOf(input),
+        input.review,
+        input.head,
+        input.message,
+      ),
+  }),
+  confirmDismissal: defineTool({
+    says: "The person's confirmation of an existing GitHub dismissal under the shared login. No GitHub write.",
+    input: { ...PR, review: "string", head: "string" },
+    onlyReads: false,
+    calledBy: "anyone",
+    call: async (tend, input) =>
+      answered(
+        await confirmDismissal(tend, refOf(input), input.review, input.head),
+      ),
   }),
   dismiss: defineTool({
     says: "Dismiss an approval or a change request on a pull request at head, named by its review id from pr.view, saying why, after the opening Tend writes as Tendy. Only the person's own press dismisses; pr's watch may dismiss by itself a change request on an older head that two later approvals of the head outvote, on a pull request it tends while nothing else holds it, never one by a reviewer pr.protectedReviewers names, as pr.view says. Refused when GitHub shows another head now, or the review is not on this pull request.",
