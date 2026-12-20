@@ -69,7 +69,6 @@ const leanWords = (asker: string): string => `${asker} would take this one.`;
 type ChoiceProps = QuestionProps & {
   readonly chosen: Chosen;
   readonly option: AskOptionView;
-  readonly on: boolean;
   readonly detailed: boolean;
   readonly shown: OptionPress;
 };
@@ -79,7 +78,6 @@ function Choice({
   question,
   option,
   view,
-  on,
   detailed,
   shown,
   held,
@@ -87,6 +85,7 @@ function Choice({
   answering,
 }: ChoiceProps) {
   const id = useId();
+  const on = chosen.picked.includes(option.label);
   const shortcut = option.key.length === 1 ? option.key : null;
   const told = [
     option.consequence === "" ? null : `${id}-leads`,
@@ -198,7 +197,6 @@ export function QuestionInputs({
                 {...fields}
                 view={view}
                 option={option}
-                on={chosen.picked.includes(option.label)}
                 detailed={detailed}
                 shown={pressOf(option, index)}
               />

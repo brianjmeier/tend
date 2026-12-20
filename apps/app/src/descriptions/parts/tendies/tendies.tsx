@@ -3,10 +3,10 @@ import {
   faceOf,
   type FaceState,
 } from "../../../../../../packages/view/src/index";
-import { Reading, type Live } from "../../live";
+import { useLive, type Live } from "../../live";
 import { drawn } from "../drawing";
 import { Card } from "../../card";
-import { grownOf, Grows, type Grown } from "../plot/plot";
+import { Grows, type Grown } from "../plot/plot";
 import { growingIn } from "../plots/plots";
 
 const COLUMNS: readonly { readonly state: FaceState; readonly name: string }[] =
@@ -15,8 +15,6 @@ const COLUMNS: readonly { readonly state: FaceState; readonly name: string }[] =
     { state: "working", name: "Working" },
     { state: "idle", name: "Idle" },
   ];
-
-const WORDS = { away: "The garden in view is not here." } as const;
 
 const stateOf = (grown: Grown): FaceState =>
   faceOf(
@@ -64,16 +62,9 @@ function Band({
 
 const BANDS = "@container/tendies flex min-w-0 flex-col gap-2.5";
 
-function Kanban({
-  name,
-  live,
-}: {
-  readonly name: string;
-  readonly live: Live;
-}) {
-  const grown = growingIn(live, live.here).flatMap(
-    (tendy) => grownOf(live, tendy.id) ?? [],
-  );
+function Kanban({ name }: { readonly name: string }) {
+  const live = useLive();
+  const grown = growingIn(live);
   const columns: readonly Column[] = COLUMNS.map((column) => ({
     ...column,
     held: grown.filter((one) => stateOf(one) === column.state),
@@ -112,7 +103,5 @@ function Kanban({
 }
 
 export const DrawnTendies = drawn(Tendies, ({ props }) => (
-  <Reading find={(live) => live} missing={{ words: WORDS.away }}>
-    {(live) => <Kanban name={props.name} live={live} />}
-  </Reading>
+  <Kanban name={props.name} />
 ));
