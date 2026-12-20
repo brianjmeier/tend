@@ -1,3 +1,5 @@
+import { readingState, receivedAll, receiverTool, START_ENDED, type Received as Batch, type ItemOutcome } from "../reading/index"
+import { wrongReason } from "../pr/verdicts"
 import { BOARD_CALL_REGIONS, decodedOr, decodeWith, defineToolkit, own, words, doneAll, done, flag, isRecord, json, list, nullable, outcomeOf, refusal, refused, refusesNothing, REPOSITORY, resting, struct, succeeded, text, valueOf, whole, getTendy, type Answer, type Decoder, type Ending, type Got, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 import { publishOn, postOn, type GitHubVerdict } from "./compatibility"
@@ -7,13 +9,13 @@ import * as manual from "./manual"
 import { tally, type Update } from "./progress"
 import { AUTHOR_RULES, authors, authorsBoard, authorsKey, isListed, NO_AUTHORS, sameLogin, withSeen, type Authors } from "./authors"
 import { boardOf, type Posted, type Standing } from "./board"
-import { draft as draftShape, dueOf, findingId, heldPosting, JUDGMENTS, nextOf, type Draft, type Judgment, type Posting, type Reader } from "./checking"
+import { draft as draftShape, dueOf, findingId, heldPosting, CHECK_A_FINDING, judgment, type Draft, type Posting } from "./checking"
 import { linesOf, pathOf, splitReview, VERDICTS, wordsWith, type Patch, type Split, type Typed, type Verdict } from "./findings"
 import { claimOf, eligibleOf, guard, guardianOf, hereOf, isSameRepository, refusedOf, repositoryIn, seen, takenOf, waitedOn, type At, type Guard, type Head, type Known, type Pick, type Repository, type Seen, type Waiting } from "./guardians"
 import { CLEARED, draftCard, heldCard, hold, isHeld, REASONS, reviewBoard, type HeldDraft, type HeldStanding, type Hold, type Settled } from "./hold"
 import { asksOf, byTend, facts, intakeOf, isBot, isOurs, roundAt, shape, type Facts, type Intake } from "./intake"
 import { choicesOf, REVIEW_CARRIES, setUpOf, tearDownOf, watchSetting } from "./setup"
-import { HELD_FOR_THE_PERSON, uncarriedHereWords, type Uncarried, lostWords, refusedStartWords, reviewedAbout, unlistedWords, unseenWords, LOOKOUT_ENDS, ADR_WHY, ALREADY_POSTED, BEING_POSTED, RECORD_GONE, APPROVAL_KEPT, APPROVAL_ALREADY_KEPT, HELD_AGAIN, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, UNKNOWN_WHY, waitLetter, waitsWords, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, unmovedWords, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, TAKEN_OFF_BY_THE_PERSON, UNKEPT, allDroppedLetter, BEING_CHECKED, CHECKED_BEFORE, CHECKED_FIRST, CHECKING_OVER, CHECKER_FIRST, checkerBrief, NOTHING_DRAFTED, NOTHING_TO_CHECK, notPostedLetter, notShownWords, ONE_SENTENCE, ONLY_THE_PERSON_POSTS, unchangedLineWords, unchangedPathWords, unstartedWhy } from "./words"
+import { HELD_FOR_THE_PERSON, uncarriedHereWords, type Uncarried, lostWords, refusedStartWords, reviewedAbout, unlistedWords, unseenWords, LOOKOUT_ENDS, ADR_WHY, ALREADY_POSTED, BEING_POSTED, RECORD_GONE, APPROVAL_KEPT, APPROVAL_ALREADY_KEPT, HELD_AGAIN, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, UNKNOWN_WHY, waitLetter, waitsWords, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, unmovedWords, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, TAKEN_OFF_BY_THE_PERSON, UNKEPT, allDroppedLetter, BEING_CHECKED, CHECKED_BEFORE, CHECKED_FIRST, CHECKER_FIRST, NOTHING_DRAFTED, NOTHING_TO_CHECK, notPostedLetter, ONLY_THE_PERSON_POSTS, unchangedLineWords, unchangedPathWords, unstartedWhy } from "./words"
 
 export { ALREADY_POSTED, BEING_POSTED, ADR_WHY, NOTHING_HELD, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, APPROVAL_KEPT, APPROVAL_ALREADY_KEPT, ASK_INSTEAD, POST_ASKS, AUTO_OFF, NOT_WANTED, briefOf, CLEAR_LETTER, waitLetter, waitsWords, CLOSER_LOOK, notAnAuthor, ONLY_HERE, TAKEN_OFF_BY_THE_PERSON, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
 
@@ -624,7 +626,7 @@ const stopped = async (tend: Tend, key: string, was: Kept, intake: Intake, now: 
 
 const ending = async (tend: Tend, tendy: TendyId, why: string): Promise<Answer> => {
   const drafts = (await draftsOf(tend)).filter((one) => one.draft.reviewer === tendy)
-  await Promise.all(drafts.map((one) => tend.store.remove(one.key)))
+  await Promise.all(drafts.map((one) => retire(tend, one.key, one.draft)))
   return tend.roster().entries.some((entry) => entry.parent === tendy) ? done("waits", CHECKER_FIRST) : tend.end(tendy, why)
 }
 
@@ -665,7 +667,7 @@ const headOf = (one: Facts): Head => (one.fork ? { kind: "fork" } : { kind: "her
 
 const removed = async (tend: Tend, key: string, keys: readonly string[]): Promise<void> => {
   const asked = keys.filter((one) => one.startsWith(ASK) && one.endsWith(` ${key}`))
-  await Promise.all([key, ...PARTS.map((part) => partKey(part, key)), ...asked].map((one) => tend.store.remove(one)))
+  await Promise.all([key, ...PARTS.map((part) => partKey(part, key)), ...asked].map((one) => retire(tend, one, null)))
 }
 
 const closed = async (tend: Tend, me: TendyId, key: string, was: Kept, keys: readonly string[]): Promise<Answer> => {
@@ -1104,6 +1106,18 @@ const draftChanged = async (tend: Tend, key: string, change: (was: Draft) => Dra
   return changed.kind === "won" ? changed.now : null
 }
 
+const retire = async (tend: Tend, key: string, expected: Draft | null): Promise<void> => {
+  if (!key.startsWith(DRAFT)) {
+    await tend.store.remove(key)
+    return
+  }
+  await tend.store.update(key, (raw) => {
+    const draft = draftIn(raw)
+    if (expected !== null && (draft === null || draft.reviewer !== expected.reviewer || !isAt(draft, expected.head, expected.round))) return raw
+    return draft !== null && alive(tend, draft.reviewer) ? { ...draft, checking: { kind: "closing" } } : null
+  })
+}
+
 const patchesFrom = async (tend: Tend, pull: Pull, findings: readonly Typed[]): Promise<Got<readonly Patch[]>> => {
   const paths = findings.map(pathOf)
   const answer = await tend.call("pr.diff", { ...refOf(pull), page: 1, scope: { kind: "some", paths } })
@@ -1120,128 +1134,97 @@ const wrongWords = (split: Extract<Split, { readonly kind: "wrong" }>): string =
   return unchangedLineWords(split.words, wrong.path, wrong.line)
 }
 
-const checkerPrefix = (reviewer: string) => `checking ${reviewer} `
-
-const checkerClaim = (reviewer: string, reader: string): string => checkerPrefix(reviewer) + reader
-
 const checkerKey = (draft: Draft): string => `checker of ${draft.link} at ${draft.head} after ${draft.round} reviews there`
 
-type Started = { readonly kind: "reading"; readonly reader: string } | { readonly kind: "held"; readonly why: string } | { readonly kind: "unkept" }
-
-const checkerStart = (tend: Tend, me: TendyId, draft: Draft): Promise<Answer> =>
-  tend.start({ role: CHECKER_ROLE, parent: me, name: null, brief: checkerBrief(draft.link), machine: null, route: null, works: { kind: "garden" }, once: checkerKey(draft), reads: { kind: "tip" }, tells: "nobody" })
-
-const readerFor = async (tend: Tend, me: TendyId, draft: Draft): Promise<Started> => {
-  const starting = await tend.store.put(checkerClaim(me, checkerKey(draft)), true)
-  if (starting.kind !== "written") return { kind: "unkept" }
-  const start = await checkerStart(tend, me, draft)
-  const ended = start.kind === "done" && "ended" in start.done
-  const reader = valueOf(start, "started", text)
-  if (ended || reader.kind !== "value") {
-    await tend.store.remove(checkerClaim(me, checkerKey(draft)))
-    return { kind: "held", why: ended ? CHECKED_BEFORE : unstartedWhy(whyNot(start)) }
-  }
-  const claim = await tend.store.put(checkerClaim(me, reader.value), true)
-  if (claim.kind !== "written") return { kind: "unkept" }
-  await tend.store.remove(checkerClaim(me, checkerKey(draft)))
-  return { kind: "reading", reader: reader.value }
+const assignDraft = (tend: Tend, mine: Drafted, findings: Draft["findings"]): Promise<Answer> => {
+  const { draft } = mine
+  const key = checkerKey(draft)
+  const items = findings.map((one, at) => ({ id: findingId(at), words: `${draft.link} at ${draft.head}\n${one.words}\n${one.lines}`, asks: CHECK_A_FINDING, about: mine.key }))
+  return tend.call("reading.assign", { key, under: "caller", adopt: "none", once: key, items, then: "reviewers.checked" })
 }
 
-const readerOf = (draft: Draft): string | null => (draft.checking.kind === "reading" ? draft.checking.reader : null)
-
 // A held draft is the person's: its author is told once, as for a held approval.
-const heldDraft = async (tend: Tend, found: Mine, key: string, why: string): Promise<Answer> => {
-  const before = await draftOf(tend, found.key)
-  if (before === null || before.checking.kind === "held") return done("held", why)
+const heldDraft = async (tend: Tend, found: Mine, mine: Drafted, why: string): Promise<Answer> => {
+  const { key, draft } = mine
+  const before = draft.checking.kind === "holding" ? draft : await draftChanged(tend, key, (was) =>
+    was.checking.kind === draft.checking.kind && was.reviewer === draft.reviewer && isAt(was, draft.head, draft.round) ? { ...was, checking: { kind: "holding", why } } : null)
+  if (before === null) return refused("unreachable", UNKEPT)
+  const closed = await assignDraft(tend, mine, [])
+  if (closed.kind !== "done") return closed
   const drawn = await tend.draw(CANVAS, draftCard(before.link, why, wordsOfPosting(heldPosting(before))), "own")
   if (drawn.kind === "refused") return drawn
   const told = await waitingComment(tend, found, found.kept, before.head)
   if (told.kind === "refused") return told
-  await draftChanged(tend, key, (was) => (was.checking.kind === "held" ? null : { ...was, shown: null, checking: { kind: "held", why } }))
-  return done("held", why)
+  const held = await draftChanged(tend, key, (was) => was.checking.kind === "holding" && was.reviewer === before.reviewer && isAt(was, before.head, before.round) ? { ...was, checking: { kind: "held", why } } : null)
+  return held === null ? refused("unreachable", UNKEPT) : done("held", why)
 }
 
 const wordsOfPosting = (posting: Posting): string => wordsWith(posting.summary, posting.comments)
 
 const drafted = async (tend: Tend, found: Mine, view: Facts, verdict: Verdict, summary: string, split: Extract<Split, { readonly kind: "split" }>): Promise<Answer> => {
   const key = partKey("draft", found.key)
-  const fresh: Draft = { link: found.kept.link, reviewer: found.review.tendy, head: view.head, round: found.review.round, verdict, summary, findings: split.findings.map((one) => ({ ...one, judged: null })), shown: null, checking: { kind: "starting", since: tend.world.clock.now() } }
-  const kept = await changedAt(tend, key, draftShape, (was) => (was === null || !isAt(was, fresh.head, fresh.round) ? fresh : null))
+  const fresh: Draft = { link: found.kept.link, reviewer: found.review.tendy, head: view.head, round: found.review.round, verdict, summary, findings: split.findings.map((one) => ({ ...one, judged: null })), checking: { kind: "starting", since: tend.world.clock.now() } }
+  const previous = await draftOf(tend, found.key)
+  if (previous !== null) {
+    if (isAt(previous, fresh.head, fresh.round)) return refused("invalid", BEING_CHECKED)
+    if (previous.reviewer !== fresh.reviewer) {
+      await retire(tend, key, previous)
+      return refused("unreachable", BEING_CHECKED)
+    }
+    const closed = await assignDraft(tend, { key, draft: previous }, [])
+    if (closed.kind !== "done") return closed
+  }
+  const kept = await changedAt(tend, key, draftShape, (was) => was === null || (previous !== null && was.reviewer === previous.reviewer && isAt(was, previous.head, previous.round) && was.checking.kind !== "closing") ? fresh : null)
   if (kept.kind === "unkept") return refused("unreachable", UNKEPT)
   if (kept.kind === "lost") return refused("invalid", BEING_CHECKED)
   return done("kept", CHECKED_FIRST)
 }
 
-const readingBy = async (tend: Tend, reader: string): Promise<Drafted | null> => (await draftsOf(tend)).find((one) => readerOf(one.draft) === reader) ?? null
-
-const unreadOf = async (tend: Tend): Promise<Answer> => {
-  const me = whoOf(tend)
-  const mine = me === null ? null : await readingBy(tend, me)
-  if (mine === null) return refused("gone", NOTHING_TO_CHECK)
-  const at = nextOf(mine.draft)
-  const next = at === null ? null : (mine.draft.findings[at] ?? null)
-  const waiting = mine.draft.findings.filter((one) => one.judged === null).length
-  if (at === null || next === null) return doneAll({ pull: mine.draft.link, head: mine.draft.head, finding: null, waiting })
-  const shown = await draftChanged(tend, mine.key, (was) => (readerOf(was) === me ? { ...was, shown: at } : null))
-  if (shown === null) return refused("unreachable", UNKEPT)
-  return doneAll({ pull: mine.draft.link, head: mine.draft.head, finding: { id: findingId(at), by: "a review of this pull request, before it is posted", where: `${next.path} line ${next.line}`, words: next.words, cut: null, lines: next.lines }, waiting })
-}
-
-const BREAK = /[\r\n\v\f\u0085\u2028\u2029]/
-
-const SENTENCE_AT_MOST = 300
-
-const isOneSentence = (why: string): boolean => why.trim() !== "" && !BREAK.test(why.trim()) && [...why.trim()].length <= SENTENCE_AT_MOST
-
-const judgeOf = async (tend: Tend, input: { readonly finding: string; readonly verdict: Judgment; readonly why: string }): Promise<Answer> => {
-  const me = whoOf(tend)
-  const mine = me === null ? null : await readingBy(tend, me)
-  if (me === null || mine === null) return refused("gone", NOTHING_TO_CHECK)
-  const shown = mine.draft.shown === null ? null : findingId(mine.draft.shown)
-  if (shown === null || shown !== input.finding) return refused("invalid", notShownWords(input.finding, shown))
-  if (!isOneSentence(input.why)) return refused("invalid", ONE_SENTENCE)
-  const judged = await draftChanged(tend, mine.key, (was) => (readerOf(was) === me && was.shown === mine.draft.shown ? { ...was, shown: null, findings: was.findings.map((one, at) => (at === was.shown ? { ...one, judged: { verdict: input.verdict, why: input.why.trim() } } : one)) } : null))
-  if (judged === null) return refused("unreachable", UNKEPT)
-  return doneAll({ kept: input.finding, verdict: input.verdict, waiting: judged.findings.filter((one) => one.judged === null).length })
+const checked = async (tend: Tend, input: Batch, reader: TendyId): Promise<Answer> => {
+  const key = input.answers[0]?.about
+  if (typeof key !== "string" || !key.startsWith(DRAFT) || input.answers.some((one) => one.about !== key)) return refused("gone", NOTHING_TO_CHECK)
+  const outcomes: ItemOutcome[] = []
+  const changed = await changedAt(tend, key, draftShape, (draft) => {
+    if (draft === null || checkerKey(draft) !== input.key) return null
+    if (draft.checking.kind === "starting") {
+      for (const { item } of input.answers) outcomes.push({ kind: "refused", item, why: "The draft is still being assigned. Answer again once it is ready." })
+      return draft
+    }
+    if (draft.checking.kind !== "reading" || draft.checking.reader !== reader) return null
+    const findings = [...draft.findings]
+    const positions = new Map(findings.map((_, at) => [findingId(at), at]))
+    for (const { item, answer } of input.answers) {
+      const at = positions.get(item)
+      if (at === undefined) {
+        outcomes.push({ kind: "gone", item, why: NOTHING_TO_CHECK })
+        continue
+      }
+      const given = decodedOr(judgment, answer, null)
+      if (given === null) {
+        outcomes.push({ kind: "refused", item, why: "Answer { verdict, why }: needs-change, needs-answer or nothing and why." })
+        continue
+      }
+      const wrong = wrongReason(given.why)
+      if (wrong !== null) {
+        outcomes.push({ kind: "refused", item, why: wrong })
+        continue
+      }
+      const finding = findings[at]!
+      const judged = { verdict: given.verdict, why: given.why.trim() }
+      if (finding.judged !== null && (finding.judged.verdict !== judged.verdict || finding.judged.why !== judged.why)) {
+        outcomes.push({ kind: "gone", item, why: "This finding already has a verdict." })
+        continue
+      }
+      findings[at] = { ...finding, judged }
+      outcomes.push({ kind: "kept", item })
+    }
+    return { ...draft, findings }
+  })
+  if (changed.kind === "unkept") return refused("unreachable", UNKEPT)
+  return changed.kind === "lost" ? refused("gone", NOTHING_TO_CHECK) : receivedAll(outcomes)
 }
 
 export { CHECKED_MS } from "../review-approval"
-
-const readerNow = (tend: Tend, draft: Draft): Reader => {
-  const reader = readerOf(draft)
-  const entry = reader === null ? null : getTendy(tend.roster(), reader as TendyId)
-  return entry === null ? { kind: "gone" } : { kind: "living", state: entry.state, turns: entry.turns }
-}
-
-type Duty = { readonly kind: "due"; readonly key: string } | { readonly kind: "over"; readonly checker: TendyId }
-
-const checkerOver = (tend: Tend, me: TendyId, drafts: readonly Drafted[], keys: readonly string[]): TendyId | null => {
-  if (drafts.some((one) => one.draft.reviewer === me && one.draft.checking.kind === "starting")) return null
-  return tend.roster().entries.find((entry) => entry.parent === me && entry.role === CHECKER_ROLE && keys.includes(checkerClaim(me, entry.id)) && !drafts.some((one) => readerOf(one.draft) === entry.id))?.id ?? null
-}
-
-const heldStarting = async (tend: Tend, found: Mine, key: string, draft: Draft, why: string): Promise<Answer> => {
-  const held = await heldDraft(tend, found, key, why)
-  const starting = checkerClaim(found.me, checkerKey(draft))
-  if (held.kind === "refused" || (await tend.store.get(starting)) === null) return held
-  const again = await checkerStart(tend, found.me, draft)
-  const reader = again.kind === "done" && !("ended" in again.done) ? valueOf(again, "started", text) : null
-  const ended = reader !== null && reader.kind === "value" ? await tend.end(reader.value as TendyId, CHECKING_OVER) : null
-  if (ended === null || ended.kind !== "refused") await tend.store.remove(starting)
-  return held
-}
-
-const dutyOf = async (tend: Tend): Promise<Duty | null> => {
-  const me = whoOf(tend)
-  if (me === null) return null
-  const keys = await tend.store.keys()
-  const drafts = await draftsAt(tend, keys)
-  const over = checkerOver(tend, me, drafts, keys)
-  if (over !== null) return { kind: "over", checker: over }
-  const mine = drafts.find((one) => one.draft.reviewer === me) ?? null
-  if (mine === null) return null
-  return dueOf(mine.draft, readerNow(tend, mine.draft), tend.world.clock.now()).kind === "wait" ? null : { kind: "due", key: mine.key }
-}
 
 const forgetDraft = async (tend: Tend, key: string, draft: Draft): Promise<void> => {
   await tend.store.update(key, (raw) => {
@@ -1260,11 +1243,15 @@ const unposted = async (tend: Tend, mine: Drafted, answer: Answer, again: Again)
   const words = notPostedLetter(mine.draft.link, whyNot(answer))
   const told = again === "reassign" && !isRefused(answer, "gone") ? await toldAgain(tend, mine, words) : await tend.mail(mine.draft.reviewer as TendyId, words)
   if (told.kind === "refused") return outcomeOf(told)
-  await forgetDraft(tend, mine.key, mine.draft)
-  return SETTLED
+  return draftDropped(tend, mine)
 }
 
 const draftDropped = async (tend: Tend, mine: Drafted): Promise<Outcome> => {
+  const closed = await assignDraft(tend, mine, [])
+  if (closed.kind !== "done") {
+    await retire(tend, mine.key, mine.draft)
+    return outcomeOf(closed)
+  }
   await forgetDraft(tend, mine.key, mine.draft)
   return SETTLED
 }
@@ -1284,37 +1271,43 @@ const postChecked = async (tend: Tend, mine: Drafted, posting: Posting): Promise
   if (view.kind !== "facts") return unposted(tend, mine, view, "reassign")
   const sent = await delivered(tend, found, view.facts, mine.draft.verdict, posting)
   if (sent.kind !== "done") return unposted(tend, mine, sent, "reassign")
-  await forgetDraft(tend, mine.key, mine.draft)
-  return SETTLED
+  return draftDropped(tend, mine)
 }
 
 const droppedAll = async (tend: Tend, mine: Drafted, reasons: readonly { readonly finding: string; readonly why: string }[]): Promise<Outcome> => {
   const told = await toldAgain(tend, mine, allDroppedLetter(mine.draft.link, reasons))
   if (told.kind === "refused") return outcomeOf(told)
-  await forgetDraft(tend, mine.key, mine.draft)
-  return SETTLED
+  return draftDropped(tend, mine)
 }
 
-const checkedThen = async (tend: Tend, key: string): Promise<Outcome> => {
-  const draft = draftIn(await tend.store.get(key))
-  if (draft === null || draft.reviewer !== whoOf(tend)) return SETTLED
-  const mine = { key, draft }
-  const due = dueOf(mine.draft, readerNow(tend, mine.draft), tend.world.clock.now())
+const checkedThen = async (tend: Tend, mine: Drafted): Promise<Outcome | null> => {
+  const { key, draft } = mine
+  if (draft.checking.kind === "closing") return draftDropped(tend, mine)
+  const status = draft.checking.kind === "reading" ? await tend.call("reading.reader", { key: checkerKey(draft) }) : null
+  if (status !== null && status.kind !== "done") return outcomeOf(status)
+  const state = status === null ? null : valueOf(status, "state", readingState)
+  if (state !== null && state.kind !== "value") return outcomeOf(refused("unreachable", UNKEPT))
+  const due = dueOf(draft, state === null ? { kind: "idle" } : state.value, tend.world.clock.now())
+  if (due.kind === "wait") return null
   if (due.kind === "post") return postChecked(tend, mine, due.posting)
   if (due.kind === "dropped") return droppedAll(tend, mine, due.reasons)
-  if (due.kind === "wait") return SETTLED
   const found = await mineOf(tend)
   if (!isMine(found)) return SETTLED
   if (found.key !== recordOfDraft(key) || !isAt(found.review, draft.head, draft.round)) return draftDropped(tend, mine)
-  if (due.kind === "hold") return outcomeOf(await heldStarting(tend, found, key, draft, due.why))
-  const started = await readerFor(tend, found.me, draft)
-  if (started.kind === "held") return outcomeOf(await heldDraft(tend, found, key, started.why))
-  if (started.kind === "unkept") return outcomeOf(refused("unreachable", UNKEPT))
-  const reading = await draftChanged(tend, key, (was) => (was.checking.kind === "starting" && was.reviewer === draft.reviewer && isAt(was, draft.head, draft.round) ? { ...was, checking: { kind: "reading", reader: started.reader, since: tend.world.clock.now() } } : null))
+  if (due.kind === "hold") return outcomeOf(await heldDraft(tend, found, mine, due.why))
+  const started = await assignDraft(tend, mine, draft.findings)
+  if (started.kind !== "done") return outcomeOf(started)
+  const assigned = valueOf(started, "state", readingState)
+  if (assigned.kind !== "value") return outcomeOf(refused("unreachable", UNKEPT))
+  if (assigned.value.kind === "unstarted") {
+    const why = assigned.value.why
+    return outcomeOf(await heldDraft(tend, found, mine, why === START_ENDED ? CHECKED_BEFORE : unstartedWhy(why)))
+  }
+  const reader = valueOf(started, "reader", text)
+  if (reader.kind !== "value") return SETTLED
+  const reading = await draftChanged(tend, key, (was) => (was.checking.kind === "starting" && was.reviewer === draft.reviewer && isAt(was, draft.head, draft.round) ? { ...was, checking: { kind: "reading", reader: reader.value, since: was.checking.since } } : null))
   return reading === null ? outcomeOf(refused("unreachable", UNKEPT)) : SETTLED
 }
-
-const dutyThen = async (tend: Tend, duty: Duty): Promise<Outcome> => (duty.kind === "over" ? outcomeOf(await tend.end(duty.checker, CHECKING_OVER)) : checkedThen(tend, duty.key))
 
 const checkDecision = async (tend: Tend, found: Mine): Promise<Answer> => {
   const key = partKey("decision", found.key)
@@ -1339,8 +1332,9 @@ const checkDecision = async (tend: Tend, found: Mine): Promise<Answer> => {
 
 const finishCheck = async (tend: Tend): Promise<Answer> => {
   if (tend.caller.kind !== "tendy" || tend.caller.role !== REVIEWER_ROLE || tend.madeBy.kind !== "listener" || tend.madeBy.listener !== "checked") return refused("denied", "Only the assigned reviewer's listener finishes a draft check.")
-  const duty = await dutyOf(tend)
-  if (duty === null) {
+  const mine = (await draftsOf(tend)).find(({ draft }) => draft.reviewer === whoOf(tend))
+  const outcome = mine === undefined ? null : await checkedThen(tend, mine)
+  if (outcome === null) {
     const found = await mineOf(tend)
     if (!isMine(found)) return done("waiting", true)
     const decision = await checkDecision(tend, found)
@@ -1348,7 +1342,6 @@ const finishCheck = async (tend: Tend): Promise<Answer> => {
     if (!checklist.live(tend) || found.review.waits !== null || claimRefusal(found.kept, found.review) !== null) return done("waiting", true)
     return await flushProgress(tend, found, false) ?? done("waiting", true)
   }
-  const outcome = await dutyThen(tend, duty)
   if (outcome.kind === "failed") return { kind: "refused", refusal: outcome.refusal }
   if (outcome.kind === "parked") return { kind: "queued", condition: outcome.condition }
   if (outcome.kind === "crashed") return refused("unreachable", outcome.words)
@@ -1581,16 +1574,15 @@ const authorsRead = async (tend: Tend): Promise<Json> => {
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   const keys = await tend.store.keys()
   const written = (await draftsAt(tend, keys)).filter((one) => one.draft.reviewer === tendy).map((one) => one.key)
-  const checks = keys.filter((key) => key.startsWith(checkerPrefix(tendy)) || (key.startsWith("checking ") && key.endsWith(` ${tendy}`)))
-  const spent = [...keys.filter(isOwnedBy(tendy)), ...written, ...checks]
-  await Promise.all(spent.map((key) => tend.store.remove(key)))
+  const spent = [...keys.filter(isOwnedBy(tendy)), ...written]
+  await Promise.all(spent.map((key) => retire(tend, key, null)))
 }
 
 
 export default defineToolkit({
   id: "reviewers",
   name: "Reviewers",
-  needs: "Carried by the Gardener of a garden that reviews other people's pull requests, beside pr and github, with Review approval on its Reviewer and Draft findings on its Reader: reviewers.setUp proposes all of it for a repository.",
+  needs: "Carried by the Gardener of a garden that reviews other people's pull requests, beside pr and github, with Review approval on its Reviewer: reviewers.setUp proposes all of it for a repository.",
   settings: [
     { shownOn: "page", id: AUTO_REVIEW, label: "Auto Review", default: false, control: { kind: "toggle" }, refuses: refusesNothing, critical: { why: "it posts reviews of pull requests in your name" } },
     { shownOn: "page", id: checklist.LIVE, label: "Show live review progress on GitHub", default: false, control: { kind: "toggle" }, refuses: refusesNothing, critical: { why: "it posts and updates a public checklist under your GitHub account" } },
@@ -1694,20 +1686,7 @@ export default defineToolkit({
       calledBy: "anyone",
       call: holdOf,
     },
-    unread: {
-      says: "The next finding of the review you check that waits for your verdict: where it points, its words, and the lines it cites. finding is null when nothing waits.",
-      input: {},
-      onlyReads: true,
-      calledBy: "anyone",
-      call: unreadOf,
-    },
-    judge: {
-      says: "Keeps your verdict on the finding reviewers.unread last showed you: needs-change, needs-answer or nothing, and why in one sentence on one line.",
-      input: { finding: "string", verdict: { type: "string", enum: JUDGMENTS }, why: "string" },
-      onlyReads: false,
-      calledBy: "anyone",
-      call: judgeOf,
-    },
+    checked: { ...receiverTool("Keeps verdicts on a review draft from reading.answer.", NOTHING_TO_CHECK, checked), calledBy: "toolkit:reading" },
   },
   listens: [
     { id: "look", every: LOOK_MS, when: dueLook, then: lookThen },

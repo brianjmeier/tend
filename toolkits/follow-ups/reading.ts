@@ -62,7 +62,7 @@ const built = async (tend: Tend, waiting: readonly Waiting[], read: (held: Pull)
 export const toRead = async (tend: Tend, garden: string, read: (held: Pull) => Promise<Read>): Promise<Outcome> => {
   const made = await built(tend, waitingIn(await allFollows(tend), garden), read)
   if (made.kind === "failed") return made.outcome
-  const answer = await tend.call("reading.assign", { key: readingKey(garden), under: "garden", items: made.items, then: WRITTEN })
+  const answer = await tend.call("reading.assign", { adopt: "any", once: tend.world.ids.mint(), key: readingKey(garden), under: "garden", items: made.items, then: WRITTEN })
   const state = valueOf(answer, "state", readingState)
   if (state.kind !== "value") return outcomeOf(answer)
   return state.value.kind === "failed" || state.value.kind === "unstarted" ? failedWith(state.value.why) : SETTLED

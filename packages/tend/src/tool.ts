@@ -1,12 +1,12 @@
 import type { Answer } from "../../protocol/src/index"
 import { declaredAs, fn, spelledAs, words, type Fault } from "./declare"
-import { ToolName } from "./ids"
+import { ToolkitId, ToolName } from "./ids"
 import type { Tend } from "./tend"
 import { InputShapeRefused, validateInputSchema, type InferToolInput, type ToolInputSchema } from "./tool-schema"
 
-const CALLED_BY = ["anyone", "toolkits"] as const
+export type CalledBy = "anyone" | "toolkits" | "any-toolkit" | `toolkit:${string}`
 
-export type CalledBy = (typeof CALLED_BY)[number]
+const validCaller = (by: CalledBy): boolean => by === "anyone" || by === "toolkits" || by === "any-toolkit" || (typeof by === "string" && by.startsWith("toolkit:") && ToolkitId.parse(by.slice(8)).kind !== "refused")
 
 export const onlyToolkitsWords = (call: string): string => `${call} is called only from toolkits' own code, never directly`
 
@@ -36,7 +36,7 @@ const described = <Schema extends ToolInputSchema>(tool: Omit<Tool<Schema>, "cal
     throw error
   }
   if (typeof tool.onlyReads !== "boolean") fault(at("onlyReads"), "must be true or false")
-  if (!CALLED_BY.includes(tool.calledBy)) fault(at("calledBy"), `must be ${CALLED_BY.map((one) => JSON.stringify(one)).join(" or ")}`)
+  if (!validCaller(tool.calledBy)) fault(at("calledBy"), 'must be "anyone", "toolkits", "any-toolkit" or "toolkit:<id>"')
   return { says: words(tool.says, at("says"), fault), input: structuredClone(tool.input), onlyReads: tool.onlyReads, calledBy: tool.calledBy }
 }
 

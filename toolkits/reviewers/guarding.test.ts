@@ -10,7 +10,7 @@ import memory from "../memory/index"
 import pr from "../pr/index"
 import review from "../review/index"
 import type { Script } from "../../packages/world/src/fake"
-import { reviewersIn, reviewsIn, REVIEWING, localSettings, settingsFor, leave, asksForChanges, lettersTo, readerStarts, roundLetter, COMMENTS, FILES, headOf, idOf, KIM, LINK, leadOn, lookerOn, opened, refusal, REPOSITORY, REVIEWS, reviewsSent, ROLES, shownAt } from "./fixtures"
+import { drafting, lastReader, reviewersIn, reviewsIn, REVIEWING, localSettings, settingsFor, leave, asksForChanges, lettersTo, readerStarts, roundLetter, COMMENTS, FILES, headOf, idOf, KIM, LINK, leadOn, lookerOn, opened, refusal, REPOSITORY, REVIEWS, reviewsSent, ROLES, shownAt } from "./fixtures"
 import reviewers, { AUTO_REVIEW, CLOSED_ENDS, GUARDIANS, LOOK_MS, TAKE_MS, WATCH } from "./index"
 import { askedWords, uncarriedWords, HELD_FOR_THE_PERSON, endedFirstWords, guardsWords, hereWords, lostWords, noWorktreeWords, refusedRowWords, refusedStartWords, reviewedAbout, staleWords, LOOKOUT_ENDS, wouldGuardWords } from "./words"
 
@@ -60,7 +60,7 @@ const plantedAs = async (guarding: Guarding, role: GuardianRole, carried: Carrie
   const fern = idOf(g.wear(role))
   g.roster.put({ ...getTendy(g.roster.roster(), fern)!, name: "Fern", worktree: "/w/fern" })
   for (const toolkit of ["reviewers", "pr"]) expect(g.carry(fern, role, toolkit).kind).toBe("done")
-  expect(carried === "both" ? reviewersIn(g, fern) : []).toEqual(carried === "both" ? ["done", "done", "done"] : [])
+  expect(carried === "both" ? reviewersIn(g, fern) : []).toEqual(carried === "both" ? ["done", "done"] : [])
   expect((await g.tendOf(fern).chooseRepository("own", REPOSITORY)).kind).toBe("done")
   scripted(g, { folder: "/w/fern", branch: "fern/kettle", changed: "src/kettle.ts\nsrc/other.ts\n" })
   const looker = lookerOn(g)
@@ -214,6 +214,18 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     expect([starts().map((one) => one.tendy), lettersTo(g, reviewer)]).toEqual([[reviewer], [roundLetter(g, 2, 2)]] as never)
   })
 
+  test("closing a guarded pull request during a draft check releases both the Reader and Reviewer", async () => {
+    const { g, as, look, reviewer } = await handedOver()
+    expect((await drafting(g, as, "changes", "Fix it.\nsrc/kettle.ts:1 boils dry.")).kind).toBe("done")
+    const reader = lastReader(g)
+    await look([{ ...opened(7, 1, KIM), state: "CLOSED" }])
+    await g.advance(TAKE_MS)
+    await g.acted()
+    await g.advance(TAKE_MS)
+    await g.acted()
+    expect([getTendy(g.roster.roster(), reader), getTendy(g.roster.roster(), reviewer), reviewsSent(g)]).toEqual([null, null, []] as never)
+  })
+
   test("once the pull request closes, the Lookout forgets it and the guardian's take ends its Reviewer", async () => {
     const { g, look, reviewer } = await handedOver()
     const outcome = await look([{ ...opened(7, 1, KIM), state: "CLOSED" }])
@@ -303,13 +315,13 @@ describe("when the guardian's garden does not take it, the Lookout reads it here
     expect([refusedThere, starts().map((one) => parentOf(one.tendy)), (await row()).word]).toEqual([[0, refusedRowWords("Fern", REFUSED_WHY), []], [lookout], hereWords(refusedStartWords("Fern", REFUSED_WHY))] as never)
   })
 
-  test("a guardian whose garden's Reviewer carries no Review approval and whose Reader carries no Draft findings is never handed a review, and the row says which carries to add and where", async () => {
+  test("a guardian whose garden's Reviewer carries no Review approval is never handed a review, and the row says which carries to add and where", async () => {
     const { g, files, lookStarting, starts, parentOf, lookout, row, asks } = await plantedAs("hand", "builder", "none")
     files()
     await g.advance(TAKE_MS)
     await g.acted()
     await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
-    const missing = [{ role: "reviewer", name: "Review approval" }, { role: "reader", name: "Draft findings" }]
+    const missing = [{ role: "reviewer", name: "Review approval" }]
     expect([starts().map((one) => parentOf(one.tendy)), await asks(), (await row()).word]).toEqual([[lookout], [], hereWords(uncarriedWords("Fern", missing))] as never)
   })
 

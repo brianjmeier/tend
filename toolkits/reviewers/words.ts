@@ -188,17 +188,9 @@ export const CHECKED_FIRST = "Your review is kept, and each finding is checked a
 export const BEING_CHECKED = "your review of this head is being checked already, so nothing more was kept: it posts once each finding is checked"
 
 
-export const checkerBrief = (link: string): string => `Your assignment is the draft review of ${link}. Use the checking skill and only the following pair of tools for this draft. Read findings one at a time with \`draft-checks.unread\`, and judge each with \`draft-checks.judge\`.`
-
 export const NOTHING_TO_CHECK = "no review's findings are yours to check"
 
-export const notShownWords = (finding: string, shown: string | null): string => `${quoted(finding)} is not the finding draft-checks.unread last showed you${shown === null ? ", and it has shown you none" : `, ${shown}`}: judge only that one, and read the next with draft-checks.unread`
-
-export const ONE_SENTENCE = "a verdict says why in one sentence on one line, of at most 300 characters"
-
 export const CHECKER_FIRST = "its checker ends first"
-
-export const CHECKING_OVER = "the review whose findings it checked is posted, held or gone"
 
 export const allDroppedLetter = (link: string, reasons: readonly { readonly finding: string; readonly why: string }[]): string =>
   [
@@ -216,12 +208,6 @@ export const unstartedWhy = (why: string): string => `${READER_UNSTARTED}: ${why
 export const CHECKED_BEFORE = "its findings were checked once at this head already, and were posted again"
 
 export const READER_ENDED = "the Tendy checking its findings ended before it judged them all"
-
-export const READER_REFUSED = "the model checking its findings refused or reached a limit"
-
-export const READER_STOPPED = "the Tendy checking its findings was stopped"
-
-export const READER_IDLE = "the Tendy checking its findings ended its turn without judging them all"
 
 export const notJudgedWithin = (minutes: number): string => `its findings were not all judged within ${minutes} minutes`
 
