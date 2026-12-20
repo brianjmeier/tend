@@ -78,6 +78,24 @@ test("each role links to the same skill files it receives, with separate role in
   );
 });
 
+test("the launch story leads to the dependency guide and the shared skill is available to each role", async () => {
+  const guide = await Bun.file(new URL("board.html", import.meta.url)).text();
+  const html = new browser.DOMParser().parseFromString(guide, "text/html");
+  expect(files.get("index.html")).toContain(
+    'href="docs/board.html#dependencies"',
+  );
+  expect(html.getElementById("dependencies")).not.toBeNull();
+  for (const term of ["work", "dependency"]) {
+    expect(html.querySelector(`a[href="words.html#${term}"]`)).not.toBeNull();
+    expect(page("words").getElementById(term)).not.toBeNull();
+  }
+  const library = JSON.parse(files.get("library.json")!);
+  const path = "skills/toolkits/garden/work-and-dependencies/SKILL.md";
+  for (const { id } of registry.roles())
+    expect(library.roles[id]).toContain(path);
+  expect(files.get(path)).toContain("garden.peers");
+});
+
 test("the deploy copies every file the front page asks for", async () => {
   const page = await Bun.file(new URL("../index.html", import.meta.url)).text();
   const asked = [

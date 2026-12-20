@@ -99,22 +99,50 @@
           A Tendy that asks either stops until you answer, or acts on an
           assumption while it waits.
         </p>
+        <h2 id="dependencies">Work and dependencies</h2>
         <p>
-          A Tendy can also wait on something other than you, such as a Tendy it
-          started or work its program runs in the background. Its row on the
-          board then says what it waits for. That wait never counts as waiting
-          on you, and the <i class="sprout-t" role="img" aria-label="T"></i> key
-          passes it by.
+          A piece of <a href="words.html#work">work</a> has a result to deliver.
+          A <a href="words.html#dependency">dependency</a> is something it needs
+          along the way. Follow the waits on the board to see where you can
+          help.
+        </p>
+        <div class="card">
+          <p>
+            <b>Fern waits for Moss.</b> She started him to build Export CSV. His
+            result will wake her.
+          </p>
+          <p>
+            <b>Moss waits on you.</b> Should the button go in the toolbar or the
+            menu? Press <kbd>T</kbd> to focus his question and
+            <kbd>Enter</kbd> to open it. Pick the toolbar and send your answer.
+          </p>
+          <p>
+            <b>Moss waits for his tests.</b> His program is running them in the
+            background. Neither Tendy needs you now, so <kbd>T</kbd>
+            skips both.
+          </p>
+        </div>
+        <p>
+          A Tendy keeps working on anything it can do independently. It can rest
+          while it waits for your answer to a blocking question, a result from a
+          Tendy it started or its own background work. The board names what it’s
+          waiting for. A quiet turn can still be working.
         </p>
         <p>
-          A Tendy that ends its turn owing a result, or owing work a toolkit
-          holds for it such as the fixes its pull request still needs, is
-          reminded once. If it ends its turn again still owing it, or the
-          reminder cannot reach it, it has <b>stalled</b>. While it rests, its
-          row reads Stalled, with what it owes, why, and how long ago. When it
-          owes a result and the Tendy that started it is still in the garden,
-          the row names that Tendy, and that Tendy is told. When no Tendy is
-          told, the stall waits on you and your phone is told once.
+          A dependency can also decide
+          <a href="flows.html#dependencies">when another ticket starts</a>.
+        </p>
+        <h3 id="stalled">When work stalls</h3>
+        <p>
+          If a Tendy stops while it still owes a result or a fix and nothing
+          will wake it, Tend sends one reminder. If the reminder can’t reach it
+          or it stops again without finishing, its row shows <b>Stalled</b>
+          with what it owes, why and when it stopped.
+        </p>
+        <p>
+          If another Tendy is waiting for the result, Tend names that Tendy on
+          the row and tells it about the stall. Otherwise the stall needs your
+          attention and Tend alerts your phone once.
         </p>
 
         <h2 id="t">
@@ -123,7 +151,8 @@
         <p>
           In a garden, press
           <kbd><i class="sprout-t" role="img" aria-label="T"></i></kbd>. Tend
-          takes you to the nearest Tendy that waits on you. Answer it, press
+          focuses the nearest item waiting on you. Press <kbd>Enter</kbd> to
+          open it. Answer it, press
           <kbd><i class="sprout-t" role="img" aria-label="T"></i></kbd> again,
           and go on until nothing waits.
         </p>

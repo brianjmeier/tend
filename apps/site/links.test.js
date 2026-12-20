@@ -113,6 +113,20 @@ test("the first-run and toolkit guides take readers to actual install and update
   expect(guide.includes("Not yet")).toBe(false);
 });
 
+test("the website and setup guides link to Tend on the App Store", async () => {
+  for (const page of [
+    "index.html",
+    "phone/index.html",
+    "docs/phone.html",
+    "docs/install.html",
+  ]) {
+    const html = await readFile(new URL(page, import.meta.url), "utf8");
+    expect(html).toContain(
+      'href="https://apps.apple.com/app/tend-agent-gardens/id6847770979"',
+    );
+  }
+});
+
 test("the phone page sends Android to the latest public release", async () => {
   const phone = await readFile(
     new URL("phone/index.html", import.meta.url),

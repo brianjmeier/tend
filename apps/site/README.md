@@ -45,14 +45,16 @@ at its source. Personal roles, live settings and garden data stay local.
 ## The front page
 
 `index.html` is one board in plain HTML, CSS and one inline script. It tells
-a single feature from Tendy's question to the message that ships it, on a
-loop that starts by itself. Scrolling pins the board and Tendy explains roles,
-toolkits, listeners, MCP servers, the board and gardens on that same example.
+a single feature from Moss’s question to the message that ships it, on a
+loop that starts by itself. Scrolling pins the board and Tendy explains
+dependencies, roles, toolkits, listeners, MCP servers, the board and gardens
+on that same example.
 Nothing on it reaches a daemon, and every name and number is sample data.
 The downloads sit outside the story: one button under the greeting, a
 header link, and a still "Want to tend with me?" card after the last
-section. Its Android code is drawn at build time and opens `phone/`; on a
-phone, Android leads instead of the code.
+section. Its QR code is drawn at build time and opens `phone/`. On phones and
+tablets the matching download leads. The iPhone and iPad link opens the App
+Store. Android visitors to `phone/` get the APK from the latest GitHub release.
 
 The board is drawn by the page, not by the app's own components, so it can
 drift from the app. When the app's look or words change, change the page too.

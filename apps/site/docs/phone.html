@@ -34,11 +34,20 @@
       <main class="page">
         <h1>Phone and relay</h1>
         <p class="lede">
-          Your phone reaches Tend on your computer through a
-          <span class="kw">relay</span>. Your computer dials out to the relay,
-          the phone dials the same relay, and the relay passes sealed bytes
-          between them.
+          See what’s waiting and answer questions from your phone or tablet.
+          Start with <a href="install.html">Tend on your computer</a>. Keep it
+          running while you’re away.
         </p>
+        <div class="cta-row">
+          <a
+            class="cta lead"
+            href="https://apps.apple.com/app/tend-agent-gardens/id6847770979"
+            ><svg class="g"><use href="#g-phone" /></svg>iPhone and iPad</a
+          >
+          <a class="cta" href="../phone/"
+            ><svg class="g"><use href="#g-phone" /></svg>Android</a
+          >
+        </div>
 
         <div class="card">
           <p>
@@ -48,8 +57,9 @@
             stay up.
           </p>
           <p>
-            Tend needs no account. A phone pairs with a link and a code that
-            your computer shows.
+            You don’t need a Tend account. Your computer and phone both connect
+            to the same relay. If yours is already running,
+            <a href="#pair">pair your phone</a>.
           </p>
         </div>
 
@@ -142,7 +152,9 @@ bunx wrangler deploy</code></pre>
             </p>
           </li>
           <li>
-            <p>Turn on <b>A phone reaches this machine</b>.</p>
+            <p>
+              Turn on <b>A phone reaches</b> followed by your computer’s name.
+            </p>
           </li>
           <li>
             <p>
@@ -192,29 +204,37 @@ bunx wrangler deploy</code></pre>
         </div>
 
         <h2 id="pair">3. Pair the phone</h2>
-        <ol class="steps">
-          <li>
-            <p>
-              On your computer, under Phone, press <b>Pair a phone</b>. Tend
-              shows a QR code, the pairing code and the link, with how many
-              minutes the code still works.
-            </p>
-          </li>
-          <li>
-            <p>
-              Point the phone's camera at the code, and open the link it finds.
-            </p>
-          </li>
-          <li>
-            <p>
-              The phone shows the code it was given. If it matches your
-              computer, press <b>Pair with the computer</b>.
-            </p>
-          </li>
-        </ol>
         <p>
-          Your computer lists the phone under <b>Paired phones</b>.
-          <b>Revoke</b> ends a phone's pairing and its open line.
+          Open Tend on your phone. Pairing options depend on the version
+          installed. The QR code on the website gets you the app. Your
+          <b>pairing code</b> comes from Tend on your computer.
+        </p>
+        <h3 id="link">With a pairing link or QR code</h3>
+        <p>
+          On your computer, open <b>Settings → Phone → Pair a phone</b>. Scan
+          the QR code with your phone’s camera and open the link. If the app
+          offers a field for a link, you can also choose <b>Copy the link</b>
+          on the computer and paste it there. When asked to compare codes, press
+          <b>Pair with the computer</b> only if they match.
+        </p>
+        <h3 id="nearby">From the Wi-Fi list</h3>
+        <p>
+          Connect both devices to the same Wi-Fi. If Tend shows nearby
+          computers, choose yours. Check the number on both screens. If it
+          matches, press <b>Pair</b> on the computer and <b>Yes</b> on the
+          phone. If you didn’t start pairing or the numbers differ, choose
+          <b>Not this phone</b>.
+        </p>
+        <p>
+          If the app offers <b>Scan the code</b>, you can scan the computer’s QR
+          code inside Tend, even on a different network. To pair without a
+          camera on the same Wi-Fi, choose <b>Type a code</b> and enter the
+          letters beside the QR code.
+        </p>
+        <h3 id="unpair">Disconnect a phone</h3>
+        <p>
+          In <b>Settings → Phone</b> on the computer, open the menu beside the
+          device and choose <b>Unpair</b> to disconnect it.
         </p>
         <p>
           <b>New key</b> makes a new key for this machine. Every paired phone
@@ -253,9 +273,6 @@ bun run open:phone-sim iphone 'tend://...'</code></pre>
         <div class="card not-yet">
           <h2 id="not-yet">Not yet</h2>
           <ul>
-            <li data-until="PHN-06">
-              Publicly distributed, signed phone builds.
-            </li>
             <li data-until="LD-10">
               Reaching another machine with your computer off.
             </li>

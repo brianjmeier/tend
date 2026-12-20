@@ -156,6 +156,7 @@ describe("the texts a Tendy reads about Tend", () => {
       "result",
       "work",
       "condition",
+      "dependency",
       "memory",
       "ask",
       "look",

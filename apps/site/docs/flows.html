@@ -38,24 +38,68 @@
           Tendy can do. The toolkit’s code decides what happens after each
           result.
         </p>
+        <h2 id="dependencies">When one ticket depends on another</h2>
+        <p>
+          Suppose the Export CSV button needs a new export endpoint. The help
+          text can be written right away. In the review loop, give each ticket a
+          key and start the prerequisites first.
+        </p>
+        <div class="wide">
+          <table>
+            <thead>
+              <tr>
+                <th>Ticket</th>
+                <th><code>waitsOn</code></th>
+                <th>When its Builder starts</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Export endpoint</td>
+                <td><code>[]</code></td>
+                <td>Right away</td>
+              </tr>
+              <tr>
+                <td>Help text</td>
+                <td><code>[]</code></td>
+                <td>Right away</td>
+              </tr>
+              <tr>
+                <td>Export CSV button</td>
+                <td><code>["endpoint"]</code></td>
+                <td>After the endpoint lands</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Here the endpoint’s key is <code>endpoint</code>. Pass it in the
+          button ticket’s <code>waitsOn</code> list when calling
+          <code>review-loop.start</code>. The graph connects the waiting ticket
+          to its prerequisite. The loop starts its Builder once every ticket in
+          that list has landed. You can also
+          <a href="board.html#dependencies">follow a Tendy’s own waits</a>
+          once work starts.
+        </p>
         <h2 id="built">Follow a change through review</h2>
         <h3 id="results">1. A Builder hands in a change</h3>
         <p>
           The Builder records the branch and commit. The review loop reads that
           result and assigns a Reviewer to that version of the change.
         </p>
-        <h3 id="listeners">2. A Reviewer posts a verdict</h3>
+        <h3 id="listeners">2. A Reviewer records a verdict</h3>
         <p>
           The Reviewer uses <code>review.post</code> to record
-          <code>approve</code> or <code>changes</code>, with a summary. A
-          listener can check the result without asking the Gardener to keep
-          checking a conversation.
+          <code>approve</code> or <code>changes</code>, with a summary. Starting
+          in 0.0.18, when a Tendy manages the pull request, Tend keeps the
+          review in the garden and sends findings directly to the Builder or
+          Fixer. GitHub’s own review requirements still apply.
         </p>
         <h3 id="units">3. The toolkit follows up</h3>
         <p>
-          If the review calls for changes, the toolkit passes the findings on.
-          An approval alone does not guarantee a merge. The current commit,
-          checks and permissions still matter.
+          When Moss fixes the missing rows and hands in the new commit, Clover
+          checks the fix. Even after approval, the current commit must pass the
+          required checks before the change can land.
         </p>
         <h2 id="contrast">Where a flow lives</h2>
         <p>
