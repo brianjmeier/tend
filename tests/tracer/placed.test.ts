@@ -131,16 +131,24 @@ const packedOf = (
 const macOnly = (plan: Plan, out: string, build: BuildId): Plan => {
   const at = `${out}/${build}`;
   const compile = plan.compiles.find((one) => one.folder === SYSTEM)!;
-  const args = compile.command.args.map((arg) =>
+  const forBuild = (arg: string) =>
     arg.startsWith("TEND_BUILT_AS=")
       ? `TEND_BUILT_AS=${JSON.stringify(build)}`
-      : arg.replace(plan.at, at),
-  );
+      : arg.replace(plan.at, at);
   return {
     build,
     commit: plan.commit,
     at,
-    compiles: [{ folder: SYSTEM, command: { ...compile.command, args } }],
+    native: { ...plan.native, args: plan.native.args.map(forBuild) },
+    compiles: [
+      {
+        folder: SYSTEM,
+        command: {
+          ...compile.command,
+          args: compile.command.args.map(forBuild),
+        },
+      },
+    ],
     copies: plan.copies.map((copy) => ({
       from: copy.from,
       to: copy.to.replace(plan.at, at),

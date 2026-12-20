@@ -1,3 +1,4 @@
+import { join, dirname } from "node:path";
 import {
   BuildId,
   BUILD_GRAMMAR,
@@ -44,6 +45,7 @@ export type Plan = {
   readonly build: BuildId;
   readonly commit: CommitId;
   readonly at: string;
+  readonly native: Command;
   readonly compiles: readonly Compile[];
   readonly copies: readonly Copy[];
 };
@@ -79,6 +81,14 @@ export type Packed =
   | { readonly kind: "refused"; readonly why: string };
 
 export const PROGRAM = "tend-daemon";
+export const RUNTIME = "tend-runtime";
+
+export const runtimeBeside = (file: string): string =>
+  join(dirname(file), RUNTIME);
+
+declare const TEND_AOT: boolean | undefined;
+export const runtimeOf = (file: string): string =>
+  typeof TEND_AOT !== "undefined" && TEND_AOT ? runtimeBeside(file) : file;
 
 export const MANIFEST = "manifest.json";
 
@@ -382,15 +392,20 @@ export const daemonCompile = (
   build: string,
   sdk: string,
   commit: CommitId,
-  target: string,
+  target: Target["target"] | "native",
   outfile: string,
 ): Command => ({
   program: bun,
   args: [
-    "build",
-    "--compile",
-    "--minify",
-    `--target=${target}`,
+    ...(target === "native"
+      ? [
+          "compile",
+          "--no-script",
+          "--aot-allow-code-from-disk",
+          "--define",
+          "TEND_AOT=true",
+        ]
+      : ["build", "--compile", "--minify", `--target=${target}`]),
     "--define",
     `TEND_BUILT_AS=${JSON.stringify(build)}`,
     "--define",
@@ -493,6 +508,16 @@ export const planOf = async (
   const code = await codeFilesIn(world.files, asked.repo);
   if (code.kind === "refused") return code;
   const sdk = await digestOf(world.files, asked.repo, code.sdk);
+  const native = daemonCompile(
+    asked.repo,
+    asked.bun,
+    env,
+    build,
+    sdk,
+    head.value,
+    "native",
+    `${at}/native/${PROGRAM}`,
+  );
   const compiles = TARGETS.map(({ folder, target }) => ({
     folder,
     command: daemonCompile(
@@ -512,7 +537,7 @@ export const planOf = async (
   }));
   return {
     kind: "planned",
-    plan: { build, commit: head.value, at, compiles, copies },
+    plan: { build, commit: head.value, at, native, compiles, copies },
   };
 };
 
@@ -610,6 +635,21 @@ export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
     new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`),
   );
   return { kind: "packed", at, manifest, failed };
+};
+
+export const builtRelease = async (
+  world: PackWorld,
+  plan: Plan,
+): Promise<Packed> => {
+  const packed = await built(world, plan);
+  if (packed.kind === "refused") return packed;
+  const output = await world.processes.run(plan.native, null);
+  return succeeded(output)
+    ? packed
+    : {
+        kind: "refused",
+        why: `Native daemon compilation failed: ${outputWords(output)}`,
+      };
 };
 
 export const pack = async (world: PackWorld, asked: Asked): Promise<Packed> => {

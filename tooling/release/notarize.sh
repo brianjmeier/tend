@@ -48,6 +48,7 @@ fi
 
 sign=(codesign --force --options runtime --timestamp --keychain "$keychain" --sign "$APPLE_SIGNING_IDENTITY")
 "${sign[@]}" --entitlements tooling/release/daemon.plist "$app/Contents/MacOS/tend-daemon"
+"${sign[@]}" --entitlements tooling/release/daemon.plist "$app/Contents/MacOS/tend-runtime"
 "${sign[@]}" --entitlements tooling/release/computer.plist "$app/Contents/MacOS/tend-computer"
 bash tooling/release/mac-peer.sh "$app"
 "${sign[@]}" "$app"

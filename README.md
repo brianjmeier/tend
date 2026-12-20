@@ -46,7 +46,9 @@ commands are for Apple silicon Macs. The Computer Use tests require macOS.
 
 ```sh
 bun install --frozen-lockfile
-bun run check-types
+bun check -i
+bun lint
+bun fmt --check
 bun run check-deps
 bun run test
 bun run test:shell

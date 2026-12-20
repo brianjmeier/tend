@@ -11,7 +11,7 @@ import {
   type Output,
   type World,
 } from "../../../../packages/world/src/index";
-import { SDK_CONFIG, TSC } from "../../../pack/src/index";
+import { SDK_CONFIG, TSC, runtimeOf } from "../../../pack/src/index";
 import type { Itself } from "../itself";
 import {
   carriedBeside,
@@ -100,7 +100,7 @@ export const compilerOf = (itself: Itself): Compiler =>
   itself.kind === "compiled"
     ? {
         sdk: carriedBeside(itself.file, itself.sdk),
-        program: itself.file,
+        program: runtimeOf(itself.file),
         env: [[BE_BUN, "1"]],
       }
     : { sdk: treeAbove(itself.entry), program: itself.runtime, env: [] };

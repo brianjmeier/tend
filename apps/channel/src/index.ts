@@ -32,7 +32,12 @@ import {
   type Updates,
 } from "../../pack/src/app";
 import { sourceDigest } from "../../pack/src/digest";
-import { built, planOf, type PackWorld } from "../../pack/src/index";
+import {
+  built,
+  builtRelease,
+  planOf,
+  type PackWorld,
+} from "../../pack/src/index";
 import { daemonPlace } from "../../../packages/world/src/install";
 import { place, type Machine, type Say } from "../../install/src/index";
 import { minisignPublicKey, verifyMinisign } from "./minisign";
@@ -135,7 +140,10 @@ export const madeApp = async (
     dirty: false,
   });
   if (planned.kind === "refused") return planned;
-  const packed = await built(world, planned.plan);
+  const packed = await (updates.kind === "release" ? builtRelease : built)(
+    world,
+    planned.plan,
+  );
   if (packed.kind === "refused") return packed;
   const app = await packAppFor(world, packed, {
     repo: making.repo,

@@ -965,9 +965,8 @@ describe("stopping", () => {
   test("ends both ends with no timer left armed and every waiting request answered", async () => {
     const { clock, near, far: farEnd, life, served } = await up();
     const small = near.request(nextId(), tendy, "slow", null, null);
-    const reading = near
-      .frames(0, new AbortController().signal)
-      [Symbol.asyncIterator]();
+    const frames = near.frames(0, new AbortController().signal);
+    const reading = frames[Symbol.asyncIterator]();
     const frame = reading.next();
     await settle();
     life.abort();

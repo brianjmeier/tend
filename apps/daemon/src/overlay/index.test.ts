@@ -83,31 +83,36 @@ const hearingOf = (read: Read<Hearing>): Hearing => {
 };
 
 describe("glancing at the Mac's screen", () => {
-  test("runs the helper beside the daemon with the excluded apps on stdin, and answers what it saw", async () => {
-    const { processes, overlay } = made(DAEMON);
-    processes.script(HELPER, ends(0, `${JSON.stringify(seen)}\n`, ""));
-    expect(await overlay.glance(["com.1password.1password"], never())).toEqual({
-      kind: "read",
-      answer: seen,
-    });
-    expect(
-      processes
-        .ran()
-        .map((ran) => [
-          ran.program,
-          ran.args,
-          ran.env,
-          JSON.parse(text(ran.stdin)),
-        ]),
-    ).toEqual([
-      [
-        HELPER,
-        [],
-        [],
-        { action: "glance", exclude: ["com.1password.1password"] },
-      ],
-    ]);
-  });
+  test.each([DAEMON, "/Applications/Tend.app/Contents/MacOS/tend-runtime"])(
+    "returns what the helper beside %s saw with the excluded apps on stdin",
+    async (program) => {
+      const { processes, overlay } = made(program);
+      processes.script(HELPER, ends(0, `${JSON.stringify(seen)}\n`, ""));
+      expect(
+        await overlay.glance(["com.1password.1password"], never()),
+      ).toEqual({
+        kind: "read",
+        answer: seen,
+      });
+      expect(
+        processes
+          .ran()
+          .map((ran) => [
+            ran.program,
+            ran.args,
+            ran.env,
+            JSON.parse(text(ran.stdin)),
+          ]),
+      ).toEqual([
+        [
+          HELPER,
+          [],
+          [],
+          { action: "glance", exclude: ["com.1password.1password"] },
+        ],
+      ]);
+    },
+  );
 
   test("off the Mac, or with no helper beside the daemon, it is refused without running anything", async () => {
     const away = made("/usr/local/bin/tend");

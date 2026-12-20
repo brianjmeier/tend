@@ -394,6 +394,24 @@ test("the tree reports heap walks, handwritten motion and unmarked keyboard focu
   expect(found.some((line) => line.includes("good.tsx"))).toBe(false);
 });
 
+test("focus rings need their borders even when cx spans lines", async () => {
+  expect(
+    await violations({
+      "apps/app/src/row.tsx": `cx(
+  BOX_FOCUS_RING,
+  "border-b",
+);
+cx(
+  UNDERLINE_FOCUS_RING,
+  "border",
+);`,
+    }),
+  ).toEqual([
+    "apps/app/src/row.tsx:1: the focus box needs a border",
+    "apps/app/src/row.tsx:5: the focus underline needs a bottom border",
+  ]);
+});
+
 test("a toolkit that writes to GitHub uses the shared voice; reading needs no voice", async () => {
   const found = await violations({
     "toolkits/example/write.ts": `await github.restWrite("POST", path, { body: "Tendy here." }, again)`,

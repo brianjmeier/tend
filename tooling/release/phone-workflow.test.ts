@@ -353,7 +353,9 @@ test("the Play bundle is verified before the keys are used and kept separate fro
   expect(step[check]!.run).toContain("$BUNDLE_DIGEST");
   expect(step[check]!.run).toContain("shasum -a 256 -c");
   expect(source).toContain("needs.android.outputs.bundle_digest");
-  expect(source).toContain("TEND_SIGN_PLAY_BUNDLE: 'true'");
+  expect(jobs["phone-android"]?.env).toMatchObject({
+    TEND_SIGN_PLAY_BUNDLE: "true",
+  });
   const uploads = step.filter((one) =>
     one.uses?.startsWith("actions/upload-artifact@"),
   );

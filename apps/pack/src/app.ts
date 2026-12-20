@@ -12,6 +12,7 @@ import {
   filesUnder,
   MANIFEST,
   PROGRAM,
+  RUNTIME,
   shippedOf,
   type Archive,
   type Manifest,
@@ -398,6 +399,22 @@ const copyCode = async (
     );
 };
 
+export const installDaemon = async (
+  files: Files,
+  at: string,
+  bin: string,
+  target: TargetFolder,
+  kind: Updates["kind"],
+) => {
+  const portable = await files.read(`${at}/${target}/${PROGRAM}`);
+  if (kind === "release")
+    await files.writeProgram(`${bin}/${RUNTIME}`, portable);
+  await files.writeProgram(
+    `${bin}/${PROGRAM}`,
+    kind === "release" ? await files.read(`${at}/native/${PROGRAM}`) : portable,
+  );
+};
+
 const macBundle: AppBundle = {
   bundleName: appName,
   missingReason: (built, conf) => {
@@ -425,9 +442,12 @@ const macBundle: AppBundle = {
       `${contents}/MacOS/${WINDOW}`,
       await files.read(builtWindow(asked)),
     );
-    await files.writeProgram(
-      `${contents}/MacOS/${PROGRAM}`,
-      await files.read(`${at}/${MAC}/${PROGRAM}`),
+    await installDaemon(
+      files,
+      at,
+      `${contents}/MacOS`,
+      MAC,
+      asked.updates.kind,
     );
     const computer = await processes.run(
       computerBuild(asked.repo, contents, env),
@@ -486,10 +506,7 @@ const linuxBundle = (
       `${app}/bin/${WINDOW}`,
       await files.read(builtWindow(asked)),
     );
-    await files.writeProgram(
-      `${app}/bin/${PROGRAM}`,
-      await files.read(`${at}/${target}/${PROGRAM}`),
-    );
+    await installDaemon(files, at, `${app}/bin`, target, asked.updates.kind);
     await files.writeAtomic(
       `${share}/${BUILD_FILE}`,
       encoded(buildDocument(conf, manifest.build)),

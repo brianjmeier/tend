@@ -269,7 +269,7 @@ test("a version tag can only make a request without credentials or checkout", as
   const tag = await Bun.file(
     root + "/.github/workflows/request-release.yml",
   ).text();
-  expect(tag).toContain("tags: ['v*']");
+  expect(Bun.YAML.parse(tag)).toMatchObject({ on: { push: { tags: ["v*"] } } });
   expect(tag).toContain("github.event.created");
   expect(tag).toContain("!github.event.forced");
   expect(tag).toContain("permissions: {}");

@@ -114,8 +114,8 @@ const reloaded = async (root: string): Promise<Seen> => {
     await writeFile(
       role,
       (await readFile(role, "utf8")).replace(
-        '"shelf.put"]',
-        '"shelf.put", "shelf.count"]',
+        '"shelf.put"',
+        '"shelf.put", "shelf.count"',
       ),
     );
     const seen: Sent[] = [];
