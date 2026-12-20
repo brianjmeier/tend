@@ -97,6 +97,7 @@ test("all architecture, OS, real remote desktop, linked and phone tests block pu
     "nix",
   ])
     expect(source).toContain(target);
+  expect(jobs["package-mac"]?.["runs-on"]).toBe("macos-26");
   expect(runs("package-mac")).toContain("probe-desktop.sh");
   expect(runs("package-linux")).toContain("probe-desktop.sh");
   expect(runs("linux")).toContain("linux-runtime.sh");
