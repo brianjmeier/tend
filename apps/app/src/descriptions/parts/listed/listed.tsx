@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Listed } from "../../../../../../packages/kit/src/parts/listed/listed";
 import type {
   BoardRegion,
+  ListItem,
   ListView,
   PressedOn,
   RowsRead,
@@ -190,6 +191,26 @@ export function RowsHead({
   return <TitledHead title={title} look={TITLE} view={view} count={count} />;
 }
 
+const loneFormOf = (view: ListView, title: string) => {
+  const first = view.items[0];
+  return first?.press?.open.length === 1 &&
+    first.asks !== null &&
+    first.also === null &&
+    first.reference === null &&
+    first.address === null &&
+    first.opens === null &&
+    first.word === null &&
+    first.end === "" &&
+    view.from === title &&
+    view.groups.length === 0 &&
+    view.items.every(
+      (item, index) =>
+        index === 0 || (item.press === null && item.also === null),
+    )
+    ? { id: first.id, title: first.title, press: first.press, asks: first.asks }
+    : null;
+};
+
 function Rows({
   title,
   view,
@@ -200,8 +221,8 @@ function Rows({
   readonly act: Live["act"];
 }) {
   if (!view.here) return null;
-  const first = view.items[0];
-  const row = (item: ListView["items"][number]) => (
+  const first = loneFormOf(view, title);
+  const row = (item: ListItem) => (
     <ListRow
       key={item.id}
       item={item}
@@ -211,22 +232,7 @@ function Rows({
       }
     />
   );
-  // Keep a single input beside its action, above any queued results.
-  if (
-    first?.press?.open.length === 1 &&
-    first.asks !== null &&
-    first.also === null &&
-    first.reference === null &&
-    first.address === null &&
-    first.opens === null &&
-    first.word === null &&
-    first.end === "" &&
-    view.from === title &&
-    view.groups.length === 0 &&
-    view.items
-      .slice(1)
-      .every((item) => item.press === null && item.also === null)
-  )
+  if (first !== null)
     return (
       <section
         aria-label={title}

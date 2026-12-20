@@ -32,6 +32,7 @@ const refused = (why: string): BoardLayout => ({ kind: "refused", why });
 
 type Saved = Extract<Described, { kind: "described" }>;
 type Applied = { readonly template: string; readonly shown: Described | null };
+type Installed = { readonly component: string; readonly next: string };
 
 export const layouts = (
   { writer, template, place, touched, unread, describer }: DescriptionsOptions,
@@ -55,15 +56,25 @@ export const layouts = (
     applied.set(saved, { template: next, shown });
     return shown;
   };
-  const sourceOf = (doc: Doc, tendy: TendyId, saved: Saved) => {
+  const installed = (tendy: TendyId): Installed | null => {
+    const here = place(tendy);
+    const next = template(tendy);
+    return here.kind === "here" && next !== null
+      ? { component: here.starter.template.id, next }
+      : null;
+  };
+  const sourceOf = (
+    doc: Doc,
+    tendy: TendyId,
+    saved: Saved,
+    component: string,
+  ) => {
     const raw = doc.part(layoutKey(tendy));
     if (raw === null) return null;
     const read = decodeWith(following, raw);
-    if (read.kind !== "decoded" || read.value.saved !== markOf(saved))
-      return null;
-    const here = place(tendy);
-    return here.kind === "here" &&
-      read.value.component === here.starter.template.id
+    return read.kind === "decoded" &&
+      read.value.saved === markOf(saved) &&
+      read.value.component === component
       ? read.value
       : null;
   };
@@ -75,11 +86,12 @@ export const layouts = (
         ? saved
         : { kind: "described", text: next, kit: describer.kit };
     }
-    const source = sourceOf(doc, tendy, saved);
-    if (source === null) return saved;
-    const next = template(tendy);
-    if (next === null || source.base === shownKey(next)) return saved;
-    return withNotes(saved, next) ?? saved;
+    if (doc.part(layoutKey(tendy)) === null) return saved;
+    const at = installed(tendy);
+    if (at === null) return saved;
+    const source = sourceOf(doc, tendy, saved, at.component);
+    if (source === null || source.base === shownKey(at.next)) return saved;
+    return withNotes(saved, at.next) ?? saved;
   };
   const written = (
     doc: Doc,
@@ -88,12 +100,12 @@ export const layouts = (
     change: Describing,
   ): readonly [PartKey, Json] => {
     const key = layoutKey(tendy);
-    const here = place(tendy);
-    const next = template(tendy);
-    if (here.kind !== "here" || next === null || after.kind !== "described")
-      return [key, null];
+    const at = installed(tendy);
+    if (at === null || after.kind !== "described") return [key, null];
+    const { component, next } = at;
     const before = savedIn(doc, tendy);
-    const source = before.kind === "none" ? null : sourceOf(doc, tendy, before);
+    const source =
+      before.kind === "none" ? null : sourceOf(doc, tendy, before, component);
     const follows =
       before.kind === "none" ||
       before.text === next ||
@@ -104,21 +116,20 @@ export const layouts = (
     return [
       key,
       {
-        component: here.starter.template.id,
+        component,
         saved: shownKey(after.text),
         base: shownKey(next),
       },
     ];
   };
   const inspect = (doc: Doc, tendy: TendyId): BoardLayout => {
-    const here = place(tendy);
-    const next = template(tendy);
-    if (here.kind !== "here" || next === null)
+    const at = installed(tendy);
+    if (at === null)
       return refused("This garden has no toolkit layout available.");
-    const component = here.starter.template.id;
+    const { component, next } = at;
     const saved = savedIn(doc, tendy);
     if (saved.kind === "none") return { kind: "current", component };
-    const active = sourceOf(doc, tendy, saved);
+    const active = sourceOf(doc, tendy, saved, component);
     if (active?.base === shownKey(next)) return { kind: "current", component };
     if (withNotes(saved, next) === null)
       return refused(
