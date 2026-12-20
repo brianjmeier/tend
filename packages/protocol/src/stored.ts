@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import { json, list, nullable, struct, text, union, type Json } from "./decode";
 
 export const STORED_NAME_BYTES = 200;
@@ -34,12 +35,8 @@ export const heard = union<Heard>({
 
 export type StoredHeld = { readonly key: string; readonly heard: Heard };
 
-export type StoredNext = {
-  readonly follower: string;
-  readonly held: readonly StoredHeld[];
-};
-
-export const storedNext = struct<StoredNext>({
+export type StoredNext = MessageOf<typeof storedNext>;
+export const storedNext = message({
   follower: text,
   held: list(struct<StoredHeld>({ key: text, heard })),
 });

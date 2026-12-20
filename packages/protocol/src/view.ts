@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   at,
   decodeWith,
@@ -81,14 +82,8 @@ export const fieldTakes = union<FieldTakes>({
   json: {},
 });
 
-export type InputField = {
-  readonly name: string;
-  readonly required: boolean;
-  readonly says: string | null;
-  readonly takes: FieldTakes;
-};
-
-export const inputField = struct<InputField>({
+export type InputField = MessageOf<typeof inputField>;
+export const inputField = message({
   name: text,
   required: flag,
   says: nullable(text),

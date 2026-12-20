@@ -35,6 +35,7 @@ import { LiveText } from "../../../transcript/live-words";
 import { useScroll } from "../../../transcript/scroll";
 import { NO_TENDY_REFS } from "../../../transcript/tendy-refs";
 import {
+  NOT_HERE,
   standingIn,
   tendyIn,
   Unread,
@@ -68,8 +69,6 @@ import {
 import { GlyphPress } from "../../../kit/glyph-press";
 import { ArrivingTendy } from "../../arriving";
 import { TendyArrival } from "./rappelling";
-
-const NOT_HERE = { words: "The garden in view is not here." };
 
 type Dragging = {
   readonly grip: Grip;

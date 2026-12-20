@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import { list, refined, struct, text, union, whole } from "./decode";
 import { refusal, type Refusal } from "./answer";
 import { GRAMMAR, idKind, passes, TendyId, type Id } from "./ids";
@@ -37,14 +38,8 @@ export const fileFacts = struct<FileFacts>({
   sizeBytes: whole,
 });
 
-export type KeptFile = {
-  readonly id: FileId;
-  readonly name: string;
-  readonly mimeType: string;
-  readonly sizeBytes: number;
-};
-
-export const keptFile = struct<KeptFile>({
+export type KeptFile = MessageOf<typeof keptFile>;
+export const keptFile = message({
   id: FileId,
   name: text,
   mimeType: text,
@@ -60,14 +55,8 @@ export const factsOf = (file: KeptFile): FileFacts => ({
 export const isImage = (file: { readonly mimeType: string }): boolean =>
   file.mimeType.startsWith("image/");
 
-export type UploadStart = {
-  readonly tendy: TendyId;
-  readonly name: string;
-  readonly mimeType: string;
-  readonly sizeBytes: number;
-};
-
-export const uploadStart = struct<UploadStart>({
+export type UploadStart = MessageOf<typeof uploadStart>;
+export const uploadStart = message({
   tendy: TendyId,
   name: text,
   mimeType: text,
@@ -83,14 +72,8 @@ export const begun = union<Begun>({
   refused: { refusal },
 });
 
-export type UploadPiece = {
-  readonly tendy: TendyId;
-  readonly upload: UploadId;
-  readonly offset: number;
-  readonly data: string;
-};
-
-export const uploadPiece = struct<UploadPiece>({
+export type UploadPiece = MessageOf<typeof uploadPiece>;
+export const uploadPiece = message({
   tendy: TendyId,
   upload: UploadId,
   offset: whole,
@@ -144,13 +127,8 @@ export const shareStart = struct<FileFacts>({
   ),
 });
 
-export type SharePiece = {
-  readonly upload: UploadId;
-  readonly offset: number;
-  readonly data: string;
-};
-
-export const sharePiece = struct<SharePiece>({
+export type SharePiece = MessageOf<typeof sharePiece>;
+export const sharePiece = message({
   upload: UploadId,
   offset: whole,
   data: piece,
@@ -160,12 +138,8 @@ export type ShareUpload = { readonly upload: UploadId };
 
 export const shareUpload = struct<ShareUpload>({ upload: UploadId });
 
-export type Returned = {
-  readonly words: string;
-  readonly files: readonly KeptFile[];
-};
-
-export const returned = struct<Returned>({
+export type Returned = MessageOf<typeof returned>;
+export const returned = message({
   words: text,
   files: list(keptFile),
 });

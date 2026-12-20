@@ -1,4 +1,5 @@
-import { hand, type Hand } from "./answer";
+import { message, type MessageOf } from "./message";
+import { hand } from "./answer";
 import {
   at,
   flag,
@@ -19,7 +20,7 @@ import {
   TendyId,
   ToolkitId,
 } from "./ids";
-import { workState, type WorkState } from "./state";
+import { workState } from "./state";
 
 export const GARDENER = RoleId.spelled("gardener");
 
@@ -74,12 +75,8 @@ export const roleInfo = struct<RoleInfo>({
   worksIn: words<RoleWorksIn>(["folder", "worktree"]),
 });
 
-export type MachineRoles = {
-  readonly machine: string;
-  readonly roles: readonly RoleInfo[];
-};
-
-export const machineRoles = struct<MachineRoles>({
+export type MachineRoles = MessageOf<typeof machineRoles>;
+export const machineRoles = message({
   machine: text,
   roles: list(roleInfo),
 });
@@ -132,19 +129,8 @@ export const markOf = (result: TendyResult | null): ResultMark | null =>
     ? null
     : { id: result.id, outcome: result.outcome, at: result.at };
 
-export type TendyLine = {
-  readonly id: TendyId;
-  readonly name: string;
-  readonly role: RoleId;
-  readonly parent: TendyId | null;
-  readonly machine: string;
-  readonly helping: ToolkitId | null;
-  readonly state: WorkState;
-  readonly turns: number;
-  readonly result: ResultMark | null;
-};
-
-export const tendyLine = struct<TendyLine>({
+export type TendyLine = MessageOf<typeof tendyLine>;
+export const tendyLine = message({
   id: TendyId,
   name: text,
   role: RoleId,
@@ -231,22 +217,8 @@ export const leaves = union<Leaves>({
   checkout: { at: text, why: text },
 });
 
-export type ArchivedLine = {
-  readonly id: TendyId;
-  readonly name: string;
-  readonly role: RoleId;
-  readonly parent: TendyId | null;
-  readonly startedAt: At;
-  readonly endedAt: At;
-  readonly endedBy: Hand;
-  readonly why: string | null;
-  readonly kept: boolean;
-  readonly machine: string;
-  readonly deletion: Deletion | null;
-  readonly leaves: Leaves;
-};
-
-export const archivedLine = struct<ArchivedLine>({
+export type ArchivedLine = MessageOf<typeof archivedLine>;
+export const archivedLine = message({
   id: TendyId,
   name: text,
   role: RoleId,

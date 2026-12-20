@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   at,
   expectRecord,
@@ -11,7 +12,6 @@ import {
   union,
   whole,
   words,
-  type At,
   type Shaped,
   type Json,
 } from "./decode";
@@ -183,18 +183,8 @@ export const closest = (name: string, live: Iterable<string>): string[] =>
 
 export type RefusedKind = "command" | "tool";
 
-export type RefusalRecord = {
-  readonly check: CheckId;
-  readonly tendy: TendyId;
-  readonly role: RoleId;
-  readonly kind: RefusedKind;
-  readonly subject: string;
-  readonly reason: string;
-  readonly at: At;
-  readonly dismissed: boolean;
-};
-
-export const refusalRecord = struct<RefusalRecord>({
+export type RefusalRecord = MessageOf<typeof refusalRecord>;
+export const refusalRecord = message({
   check: CheckId,
   tendy: TendyId,
   role: RoleId,

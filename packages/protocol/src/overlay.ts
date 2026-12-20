@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   at,
   flag,
@@ -210,22 +211,11 @@ export const SHOT_NAME = "screen.jpg";
 
 export const SHOT_MIME = "image/jpeg";
 
-export type Shot = {
-  readonly name: string;
-  readonly mimeType: string;
-  readonly image: string;
-};
+export type Shot = MessageOf<typeof shot>;
+export const shot = message({ name: text, mimeType: text, image: text });
 
-export const shot = struct<Shot>({ name: text, mimeType: text, image: text });
-
-export type Allowed = {
-  readonly screen: boolean;
-  readonly accessibility: boolean;
-  readonly microphone: boolean;
-  readonly speech: boolean;
-};
-
-export const allowed = struct<Allowed>({
+export type Allowed = MessageOf<typeof allowed>;
+export const allowed = message({
   screen: flag,
   accessibility: flag,
   microphone: flag,
@@ -289,13 +279,8 @@ export const HEARD_WAIT_MS = 25_000;
 
 export const LEVEL_EVERY_MS = 50;
 
-export type EarSeen = {
-  readonly started: boolean;
-  readonly ready: boolean;
-  readonly level: number;
-};
-
-export const earSeen = struct<EarSeen>({
+export type EarSeen = MessageOf<typeof earSeen>;
+export const earSeen = message({
   started: flag,
   ready: flag,
   level: real,
@@ -303,12 +288,8 @@ export const earSeen = struct<EarSeen>({
 
 export const EAR_UNSEEN: EarSeen = { started: false, ready: false, level: 0 };
 
-export type HeardAfter = {
-  readonly after: number;
-  readonly seen: EarSeen | null;
-};
-
-export const heardAfter = struct<HeardAfter>({
+export type HeardAfter = MessageOf<typeof heardAfter>;
+export const heardAfter = message({
   after: whole,
   seen: nullable(earSeen),
 });

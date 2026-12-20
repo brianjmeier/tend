@@ -22,14 +22,17 @@ import type {
 } from "../../../../../../packages/view/src/index";
 import { useAnswering, type Answering } from "../../../asks/answering";
 import { QUESTION_FOCUS, useAskKeys } from "../../../asks/keys";
-import { Choices, type OptionPress } from "../../../asks/ask-card";
+import {
+  QuestionInputs,
+  type QuestionProps,
+  type OptionPress,
+} from "../../../asks/ask-card";
 import {
   useClearAll,
   useClearOne,
   type ClearingAll,
   type ClearingOne,
 } from "../../../asks/clear-all";
-import { AsideChoices, QuestionWords } from "../../../asks/question-words";
 import { AskStanding } from "../../../asks/standing";
 import { useShowWords } from "../../../asks/shown-page";
 import { Sprite } from "../../../face/sprite";
@@ -81,30 +84,14 @@ const askedOf = (live: Live, id: string): Asked | null => {
       };
 };
 
-type ChoicesProps = {
-  readonly at: number;
-  readonly view: AskView;
-  readonly question: AskQuestionView;
-  readonly chosen: Chosen;
-  readonly held: boolean;
-  readonly pressed: string | null;
-  readonly onPick: (label: string) => void;
-  readonly answering: Pick<
-    Answering,
-    "write" | "writeUnder" | "hold" | "aside" | "writeAside"
-  >;
-};
-
-function Question({
-  at,
-  view,
-  question,
-  chosen,
-  held,
-  pressed,
-  onPick,
-  answering,
-}: ChoicesProps) {
+function Question(props: QuestionProps) {
+  const {
+    view,
+    question,
+    at,
+    held,
+    answering: { pressed },
+  } = props;
   const words = heldWords(question);
   const single = view.questions.length === 1;
   const body =
@@ -137,40 +124,11 @@ function Question({
           {body}
         </p>
       )}
-      {question.settings === null ? null : (
-        <HeldSettings
-          settings={question.settings}
-          chosen={chosen}
-          onHold={(row, value) => answering.hold(at, row, value)}
-          frame="boxed"
-        />
-      )}
-      <Choices
-        at={at}
-        question={question}
-        asker={view.who.name}
-        sendsOnPick={view.sendsOnPick}
-        chosen={chosen}
-        held={held}
+      <QuestionInputs
+        {...props}
+        rows={HeldSettings}
         pressOf={pressOf}
-        onPick={onPick}
-        answering={answering}
-      />
-      <AsideChoices
-        at={at}
-        question={question}
-        chosen={chosen}
-        held={held || (view.sendsOnPick && pressed !== null)}
-        className=""
-        answering={answering}
-      />
-      <QuestionWords
-        at={at}
-        question={question}
-        chosen={chosen}
-        held={held}
-        className="w-full"
-        answering={answering}
+        hint={null}
       />
     </div>
   );
@@ -748,10 +706,7 @@ function Deciding({
             at={at}
             view={view}
             question={question}
-            chosen={chosen[at] ?? NOTHING_CHOSEN}
             held={held || sending}
-            pressed={pressed}
-            onPick={(label) => answering.pick(at, label)}
             answering={answering}
           />
         ))}

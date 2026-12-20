@@ -8,15 +8,13 @@ import {
   type AnsweredView,
 } from "../../../../../../packages/view/src/asks";
 import { cx, Icon } from "../../../kit/icons";
-import { helpersOf, Reading, tendyIn, type Live } from "../../live";
+import { NOT_HERE, helpersOf, Reading, tendyIn, type Live } from "../../live";
 import type { Tendy as Planted } from "../../../../../../packages/view/src/index";
 import { insideOf } from "../asks/asks";
 import { drawn } from "../drawing";
 import { PressButton } from "../press/press";
 
 type Reach = "own" | "inside";
-
-const NOT_HERE = { words: "The garden in view is not here.", id: null };
 
 const YOUR_ANSWER = "Your answer";
 

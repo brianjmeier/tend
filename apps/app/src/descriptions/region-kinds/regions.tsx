@@ -20,11 +20,7 @@ import type {
   DrawingView,
   FaceState,
   GraphView,
-  HeldView,
-  HoldingView,
   HoldsView,
-  LineTone,
-  ListenerLine,
   ListView,
   Pose,
   RunningView,
@@ -52,9 +48,10 @@ import { CommentablePage } from "../../comments/page";
 import { PageFetched, type PageBar, type PageDrawing } from "../../pages/shown";
 import { useDrawingNamer } from "../drawing-name";
 import { usePresses } from "../presses";
-import { ListRow } from "../../kit/list-row";
+import { ListRow, TONE } from "../../kit/list-row";
 import { COUNT_VOICE } from "./count-voice";
 import { DrawnPieces } from "./press";
+import { Holding } from "../parts/holds/holds";
 import { GraphShown } from "../parts/graph/graph";
 import { HeldSettings } from "../parts/settingrow/held";
 import { ColumnsOf } from "../parts/columns/columns";
@@ -78,13 +75,6 @@ import { RowMenu, terminalOf } from "./tendy-menu";
 import { lineSpot, NameInPlace } from "../name-in-place";
 import { Card, regionAbout, regionErased } from "../card";
 import { GlyphPress } from "../../kit/glyph-press";
-
-const TONE_TEXT: Readonly<Record<LineTone, string>> = {
-  plain: "text-muted",
-  ok: "text-green",
-  warn: "text-amber",
-  waits: "text-waits-text",
-};
 
 const FACT = "font-mono text-fact text-muted";
 
@@ -1100,83 +1090,13 @@ function AlwaysRunning({
             className="flex h-7 min-w-0 items-center gap-2 text-ui"
           >
             <b className="flex-none font-medium text-ink">{item.name}</b>
-            <span
-              className={cx("[overflow-wrap:anywhere]", TONE_TEXT[item.tone])}
-            >
+            <span className={cx("[overflow-wrap:anywhere]", TONE[item.tone])}>
               {item.line}
             </span>
           </div>
         ))}
       </div>
     </>
-  );
-}
-
-function HeldRows({ held }: { readonly held: HeldView }) {
-  if (held.kind === "only")
-    return <p className="m-0 text-meta text-muted">{held.words}</p>;
-  return (
-    <ul className="m-0 list-none p-0">
-      {held.toolkits.map((toolkit) => (
-        <li
-          key={toolkit.key}
-          className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5"
-        >
-          <span className="text-ui font-medium text-ink">{toolkit.name}</span>
-          <span className="min-w-0 text-meta text-muted [overflow-wrap:anywhere]">
-            {toolkit.why}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function ListenerRow({ line }: { readonly line: ListenerLine }) {
-  return (
-    <li className="py-0.5">
-      <p
-        data-listener=""
-        className="m-0 text-ui text-ink [overflow-wrap:anywhere]"
-      >
-        <span className="font-medium">{line.name}</span> {line.says}
-      </p>
-      {line.failed === null ? null : (
-        <p
-          data-failed={line.trouble ? "trouble" : "past"}
-          className={cx(
-            "m-0 text-meta [overflow-wrap:anywhere]",
-            line.trouble ? "text-amber" : "text-muted",
-          )}
-        >
-          {line.failed}
-        </p>
-      )}
-    </li>
-  );
-}
-
-function Holding({ holding }: { readonly holding: HoldingView }) {
-  return (
-    <li className="flex min-w-0 flex-col gap-1 border-t border-line py-2">
-      <div className="flex h-6 min-w-0 items-center gap-2">
-        <h4 className="m-0 min-w-0 [overflow-wrap:anywhere] text-row-title font-medium text-ink">
-          {holding.name}
-        </h4>
-        <RoleChip role={holding.role} palette={holding.palette} />
-      </div>
-      <HeldRows held={holding.held} />
-      {holding.stopped === null ? null : (
-        <p className="m-0 text-meta text-muted">{holding.stopped}</p>
-      )}
-      {holding.listeners.length === 0 ? null : (
-        <ul className="m-0 list-none p-0">
-          {holding.listeners.map((line) => (
-            <ListenerRow key={line.key} line={line} />
-          ))}
-        </ul>
-      )}
-    </li>
   );
 }
 
@@ -1199,7 +1119,7 @@ function Holds({
       {view.says === null ? null : <Quiet words={view.says} />}
       <ul className="m-0 list-none p-0">
         {view.tendies.map((holding) => (
-          <Holding key={holding.tendy} holding={holding} />
+          <Holding key={holding.tendy} holding={holding} layout="region" />
         ))}
       </ul>
     </>
