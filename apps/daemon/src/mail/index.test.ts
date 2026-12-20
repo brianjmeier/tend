@@ -176,6 +176,9 @@ const machineOn = async (
       attached(world, "/tend/turns").prepare,
       async () => null,
       {
+        reminded: (tendy, round) =>
+          lookup.get(tendy)?.generation === round &&
+          lookup.get(tendy)?.owing === "reminded",
         forking: () => false,
         signedOut: () => false,
         paced: () => false,
@@ -613,6 +616,65 @@ describe("delivery is through the receiver's conversation", () => {
       "look into it",
       `Mail from quiet fern, another Tendy; if you will not do what it asks, tell quiet fern so with \`messages.mail\`:\n\nmeanwhile`,
     ]);
+  });
+
+  test("a reminder belongs only to the round that raised it, including after a later assignment", async () => {
+    const { home } = await oneMachine([FERN, MOSS]);
+    const program = await home.open(MOSS);
+    home.roster.put({ ...MOSS, generation: 2, owing: "reminded" });
+    for (const n of [1, 2]) {
+      await home.mail.send(
+        TEND_HAND,
+        MOSS.id,
+        `round ${n}`,
+        `finishing/${MOSS.id}/${n}/reminder`,
+        ABOUT_NOTHING,
+      );
+      await settle();
+    }
+    expect(
+      program.deliveries().map((one) => one.text.split("\n").at(-1)),
+    ).toEqual(["round 2"]);
+  });
+
+  test("a result received during a turn cancels its queued reminder and preserves ordinary mail", async () => {
+    const { w, home } = await oneMachine([FERN, MOSS]);
+    const program = await home.open(MOSS);
+    w.processes.script(HELPER, { kind: "runs" });
+    program.play([{ kind: "call", tool: "shelf_peek" }]);
+    await home.mail.send(
+      by(FERN),
+      MOSS.id,
+      "finish the review",
+      null,
+      ABOUT_NOTHING,
+    );
+    await settle();
+    home.roster.put({ ...MOSS, generation: 1, owing: "reminded" });
+    const key = `finishing/${MOSS.id}/1/reminder`;
+    await home.mail.send(
+      TEND_HAND,
+      MOSS.id,
+      "missing result",
+      key,
+      ABOUT_NOTHING,
+    );
+    await home.mail.send(by(FERN), MOSS.id, "keep this", null, ABOUT_NOTHING);
+    expect(program.deliveries()).toHaveLength(1);
+    home.roster.put({ ...MOSS, generation: 1, owing: "nothing" });
+    w.processes.scriptArgs(HELPER, [], {
+      kind: "ends",
+      output: {
+        exit: { kind: "code", code: 0 },
+        stdout: new Uint8Array(),
+        stderr: new Uint8Array(),
+      },
+    });
+    await settle();
+    const delivered = program
+      .deliveries()
+      .map((one) => one.text.split("\n").at(-1));
+    expect(delivered).toEqual(["finish the review", "keep this"]);
   });
 
   test("the person's words are never mail", async () => {

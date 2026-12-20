@@ -204,6 +204,7 @@ const listing = async (
     attached(fake.world, "/under/conversations").prepare,
     async () => null,
     {
+      reminded: () => true,
       forking: () => false,
       signedOut: (on) => choices.signedOut(accountOf(on)),
       paced: () => false,

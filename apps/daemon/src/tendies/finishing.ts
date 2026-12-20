@@ -228,6 +228,20 @@ const stallOf = (finishing: Finishing | "none"): Stall | null => {
   return stalls.find((one) => one !== null) ?? null;
 };
 
+export const resultReminderKey = (tendy: TendyId, round: number): string =>
+  `finishing/${tendy}/${round}/reminder`;
+
+export const reminderRound = (
+  tendy: TendyId,
+  key: string | null,
+): number | null => {
+  if (key === null) return null;
+  const round = Number(key.split("/")[2]);
+  return Number.isSafeInteger(round) && key === resultReminderKey(tendy, round)
+    ? round
+    : null;
+};
+
 export const LEAVE_RESULT = "garden.leaveResult";
 
 const OWED_AT_MOST = 60;

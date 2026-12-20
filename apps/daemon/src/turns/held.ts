@@ -14,6 +14,7 @@ import {
   struct,
   text,
   words,
+  whole,
   type Decoder,
 } from "../../../../packages/protocol/src/index";
 import { FileError, type Files } from "../../../../packages/world/src/index";
@@ -47,6 +48,7 @@ export const NOTHING_HELD: Held = {
 const letterRow = struct<LetterRow>({ words: text, about: mailAbout });
 
 const fields = struct<Delivery>({
+  reminder: nullable(whole),
   by: hand,
   words: text,
   kind: words<Delivery["kind"]>(["words", "mail", "wake", "fyi"]),
@@ -60,7 +62,7 @@ const fields = struct<Delivery>({
 });
 
 const delivery: Decoder<Delivery> = filledSince(
-  { pressed: null, pointed: [], seen: null },
+  { pressed: null, pointed: [], seen: null, reminder: null },
   fields,
 );
 

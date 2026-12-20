@@ -133,6 +133,7 @@ export type { HandOffWhy } from "./hand-off";
 export type LetterRow = { readonly words: string; readonly about: MailAbout };
 
 export type Delivery = {
+  readonly reminder?: number | null;
   readonly by: Hand;
   readonly words: string;
   readonly kind: "words" | "mail" | "wake" | "fyi";
@@ -163,6 +164,7 @@ export type HeldWhy =
   | "paced";
 
 export type Holding = {
+  readonly reminded: (tendy: TendyId, round: number) => boolean;
   readonly forking: (tendy: TendyId) => boolean;
   readonly signedOut: (on: Route) => boolean;
   readonly paced: (tendy: TendyId) => boolean;
@@ -1597,6 +1599,9 @@ const owned = ({
     asked.resolve(held);
   };
 
+  const stillDue = (delivery: Delivery): boolean =>
+    delivery.reminder == null || holding.reminded(tendy, delivery.reminder);
+
   const dispatch = async (): Promise<void> => {
     if (rested || compacting || turn !== null || draining !== null) return;
     if (retiring !== null && (switching === null || !switching.begun)) {
@@ -1616,6 +1621,7 @@ const owned = ({
     )
       return;
     if (armed !== null) return compactArmed(armed);
+    queue = queue.filter(stillDue);
     const next =
       queue.length > 0 && heldForPace() ? queue.find(isPersonsWords) : queue[0];
     if (next === undefined) return;
@@ -1631,6 +1637,7 @@ const owned = ({
   ): Promise<Delivered> => {
     if (rested)
       return refused({ kind: "gone" }, `${tendy}'s conversation is resting`);
+    if (!stillDue(delivery)) return QUEUED;
     if (gone)
       return refused({ kind: "gone" }, "the conversation's program has ended");
     const before = since < stops;
