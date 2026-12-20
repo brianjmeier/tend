@@ -63,6 +63,7 @@ export type LoadReport = {
 
 export type Code = {
   now(): Registry;
+  shipped(): Registry;
   state(): CodeState;
   watch(heard: (registry: Registry) => void, signal: AbortSignal): void;
   watchLoads(heard: (load: LoadReport) => void, signal: AbortSignal): void;
@@ -617,6 +618,7 @@ export const loadCode = async (
     kind: "loaded",
     code: {
       now: () => current.registry,
+      shipped: () => alone.registry,
       state: () => ({
         ...state,
         folders: state.folders.map((line): FolderLine => {
