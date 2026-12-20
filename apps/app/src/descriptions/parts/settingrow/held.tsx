@@ -89,7 +89,7 @@ function Under({
   readonly stays: boolean;
 }) {
   if (listed === null || stays) return null;
-  if (standsApart(listed))
+  if (standsApart(listed) || listed.setting.control.kind === "carried")
     return changed ? (
       <p className="row-inset m-0 pb-2 text-meta">
         <Was was={{ words: null, changed }} />

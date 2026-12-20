@@ -63,7 +63,8 @@ export const draftFor = async (tend: Tend, code: CodeHere): Promise<string> => {
   const source = code.yours.from === "handed" ? code.copy : origin;
   if (!source)
     throw new Error("The linked copy is not ready. Reconnect and try again.");
-  const folder = tend.folder.path + "/drafts/" + tend.world.ids.mint();
+  const folder =
+    tend.folder.path + "/drafts/" + id + "/" + tend.world.ids.mint();
   const base: { path: string; hash: string }[] = [];
   const copy = async (path: string): Promise<void> => {
     const src = source + "/" + path;
@@ -193,13 +194,13 @@ export const propose = async (
 };
 
 export const endDraft = async (tend: Tend, id: TendyId) => {
-  const was = await readDraft(tend, id);
-  if (
-    was &&
-    tend.folder.kind === "folder" &&
-    was.folder.startsWith(tend.folder.path + "/drafts/")
-  )
-    await tend.world.files.remove(was.folder);
-  await tend.store.remove(draftKey(id));
-  await tend.store.remove(saveKey(id));
+  if (tend.folder.kind !== "folder" || !(await readDraft(tend, id))) return;
+  await tend.world.files.remove(tend.folder.path + "/drafts/" + id);
+  await tend.store.transact(
+    () =>
+      new Map([
+        [draftKey(id), null],
+        [saveKey(id), null],
+      ]),
+  );
 };
