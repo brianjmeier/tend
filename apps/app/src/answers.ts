@@ -323,6 +323,30 @@ export const answersOn = (call: Call): Answering => ({
       reportAnswerOf,
       (why) => ({ kind: "refused", why: `${FAILED}: ${why}` }),
     ),
+  boardLayout: ({ tendy, choice }) =>
+    asked(
+      () => call("boards.layout", { tendy, choice }),
+      (called) => {
+        if (isRefused(called))
+          return {
+            kind: "refused",
+            why:
+              called.kind === "unknown" || called.kind === "unwired"
+                ? "Update Tend on the machine hosting this garden to check its layout."
+                : called.why,
+          };
+        if (isWaits(called))
+          return {
+            kind: "refused",
+            why: `Reconnect to ${called.machine} to check this garden’s layout.`,
+          };
+        return called;
+      },
+      (why) => ({
+        kind: "refused",
+        why: `Could not reach this garden. ${why}`,
+      }),
+    ),
   viewBoard: ({ garden, view }) =>
     asked(
       () => call("boards.view", { garden, view }),

@@ -1,7 +1,9 @@
 import type {
   AgainAnswer,
   ArchivedLine,
+  BoardLayout,
   BoardView,
+  LayoutRequest,
   DaemonReport,
   Goes,
   Json,
@@ -100,6 +102,7 @@ export type Answers = {
   readonly restoreTendy: ArchivedAnswer;
   readonly forgetTendy: ArchivedAnswer;
   readonly readAgain: AgainAnswer;
+  readonly boardLayout: BoardLayout;
   readonly viewBoard: CommentAnswer;
   readonly readSettings: SettingsAnswer;
   readonly changeSettings: ChangeAnswer;
@@ -150,6 +153,7 @@ type Asks = {
     readonly on: PressedOn;
     readonly source: SourceBinding;
   };
+  readonly boardLayout: LayoutRequest;
   readonly viewBoard: { readonly garden: TendyId; readonly view: BoardView };
   readonly readSettings: { readonly garden: SettingsOf };
   readonly changeSettings: {

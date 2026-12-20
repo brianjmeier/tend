@@ -675,6 +675,7 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
     did(`give up the worktree of ${owner}`),
     { kind: "done" }
   ),
+  boardLayout: async () => ({ kind: "current", component: "board.garden" }),
   viewBoard: async () => ({ kind: "done" }),
   readArchive: async () => ({ kind: "read", lines: archivedFixture() }),
   restoreTendy: async ({ tendy }) => (

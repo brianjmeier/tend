@@ -7,6 +7,7 @@ import type {
   PressedOn,
   RowsRead,
 } from "../../../../../../packages/view/src/index";
+import { FormPress } from "../../../kit/press-card";
 import { ListRow } from "../../../kit/list-row";
 import { useOffered } from "../../../kit/offered";
 import { cx, Icon } from "../../../kit/icons";
@@ -199,6 +200,51 @@ function Rows({
   readonly act: Live["act"];
 }) {
   if (!view.here) return null;
+  const first = view.items[0];
+  const row = (item: ListView["items"][number]) => (
+    <ListRow
+      key={item.id}
+      item={item}
+      on={view.on}
+      onOpen={(tendy) =>
+        act({ kind: "open", subject: { kind: "tendy", tendy } })
+      }
+    />
+  );
+  // Keep a single input beside its action, above any queued results.
+  if (
+    first?.press?.open.length === 1 &&
+    first.asks !== null &&
+    first.also === null &&
+    first.reference === null &&
+    first.address === null &&
+    first.opens === null &&
+    first.word === null &&
+    first.end === "" &&
+    view.from === title &&
+    view.groups.length === 0 &&
+    view.items
+      .slice(1)
+      .every((item) => item.press === null && item.also === null)
+  )
+    return (
+      <section
+        aria-label={title}
+        className="flex min-w-0 flex-1 basis-80 flex-col gap-2"
+      >
+        <FormPress
+          key={first.id}
+          label={first.title}
+          press={first.press}
+          on={view.on}
+          asks={first.asks}
+        />
+        {view.read.failed || view.read.quiet ? (
+          <RowsHead title={title} view={view} count={null} />
+        ) : null}
+        {view.items.slice(1).map(row)}
+      </section>
+    );
   const empty = view.items.length === 0;
   return (
     <section
@@ -218,16 +264,7 @@ function Rows({
           </span>
         }
       />
-      {view.items.map((item) => (
-        <ListRow
-          key={item.id}
-          item={item}
-          on={view.on}
-          onOpen={(tendy) =>
-            act({ kind: "open", subject: { kind: "tendy", tendy } })
-          }
-        />
-      ))}
+      {view.items.map(row)}
     </section>
   );
 }

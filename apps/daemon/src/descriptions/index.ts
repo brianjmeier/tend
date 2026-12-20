@@ -4,10 +4,12 @@ import {
   NOT_DESCRIBED,
   TendyId as TendyIds,
   type Answer,
+  type BoardLayout,
   type Described,
   type GardenDescription,
   type GardenPress,
   type Json,
+  type LayoutRequest,
   type SourceTakes,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
@@ -33,6 +35,7 @@ import {
   type AsksHere,
 } from "../../../../packages/tend/src/drawn-asks";
 import type { Doc, PartKey, Writer } from "../state/index";
+import { layouts } from "./layout";
 
 export type DescriptionsOptions = {
   readonly describer: Describer;
@@ -58,6 +61,7 @@ export type DescriptionsOptions = {
 };
 
 export type Descriptions = {
+  layout(input: LayoutRequest): Promise<BoardLayout>;
   write(tendy: TendyId, describing: Describing): Promise<Answer>;
   read(tendy: TendyId): Described;
   press(press: GardenPress): Promise<Answer>;
@@ -108,20 +112,6 @@ const placedOf = (place: Place, tendy: TendyId, doing: string): Placed => {
   };
 };
 
-const shownOf = (
-  doc: Doc,
-  tendy: TendyId,
-  describer: Describer,
-  template: (tendy: TendyId) => string | null,
-): Described => {
-  const kept = describedIn(doc, tendy);
-  if (kept.kind === "described") return kept;
-  const handed = template(tendy);
-  return handed === null
-    ? NOT_DESCRIBED
-    : { kind: "described", text: handed, kit: describer.kit };
-};
-
 const standingIn = (
   id: string,
   place: (tendy: TendyId) => Place,
@@ -137,23 +127,29 @@ const unreadWords = (reasons: readonly string[]): string =>
     "Rewrite the named parts with board.describe in the shape shown, or use board.erase to remove a broken note. You can still edit other notes.",
   ].join("\n");
 
-export const descriptions = ({
-  describer,
-  unread,
-  writer,
-  place,
-  touched,
-  tell,
-  template,
-  kept,
-  asks,
-  takes,
-  written: noted,
-}: DescriptionsOptions): Descriptions => ({
+export const descriptions = (options: DescriptionsOptions): Descriptions =>
+  descriptionsOn(options, layouts(options, describedIn));
+
+const descriptionsOn = (
+  {
+    describer,
+    unread,
+    writer,
+    place,
+    touched,
+    tell,
+    kept,
+    asks,
+    takes,
+    written: noted,
+  }: DescriptionsOptions,
+  board: ReturnType<typeof layouts>,
+): Descriptions => ({
+  layout: board.layout,
   write: async (tendy, asked) => {
     const placed = placedOf(place(tendy), tendy, "described");
     if (placed.kind === "refused") return placed.answer;
-    const shown = shownOf(writer.doc(), tendy, describer, template);
+    const shown = board.shown(writer.doc(), tendy);
     const tendies: TendiesKept = {
       standingOf: (id) => standingIn(id, place),
       kept,
@@ -161,7 +157,7 @@ export const descriptions = ({
     const wouldWrite = (describing: Describing): Answer | null => {
       const would = describedBy(
         describer,
-        keptText(shownOf(writer.doc(), tendy, describer, template)),
+        keptText(board.shown(writer.doc(), tendy)),
         describing,
         tendies,
         takes,
@@ -183,7 +179,7 @@ export const descriptions = ({
       await writer.commit((doc) => {
         const written = describedBy(
           describer,
-          keptText(shownOf(doc, tendy, describer, template)),
+          keptText(board.shown(doc, tendy)),
           describing,
           tendies,
           takes,
@@ -193,6 +189,7 @@ export const descriptions = ({
           ? new Map()
           : new Map<PartKey, Json | null>([
               [descriptionKey(tendy), written.described],
+              board.written(doc, tendy, written.described, describing),
               ...noted(doc, tendy, written.described, describing),
             ]);
       });
@@ -210,11 +207,11 @@ export const descriptions = ({
     if (outcome.written.described !== null) touched();
     return writtenAnswer(outcome.written.answer, raised);
   },
-  read: (tendy) => shownOf(writer.doc(), tendy, describer, template),
+  read: (tendy) => board.shown(writer.doc(), tendy),
   shown: (live) => {
     const doc = writer.doc();
     return live.flatMap((tendy) => {
-      const shown = shownOf(doc, tendy, describer, template);
+      const shown = board.shown(doc, tendy);
       return shown.kind === "described"
         ? [{ tendy, text: shown.text, kit: shown.kit }]
         : [];
@@ -226,7 +223,7 @@ export const descriptions = ({
       const kept = describedIn(doc, tendy);
       const reasons =
         place(tendy).kind === "here" && kept.kind === "described"
-          ? unread(kept.text)
+          ? unread(keptText(board.shown(doc, tendy)))
           : [];
       return reasons.length === 0
         ? []
@@ -249,7 +246,7 @@ export const descriptions = ({
     const found = pressFoundIn(
       describer,
       placed.name,
-      shownOf(writer.doc(), tendy, describer, template),
+      board.shown(writer.doc(), tendy),
       pressing,
     );
     if (found.kind === "refused") return found.answer;

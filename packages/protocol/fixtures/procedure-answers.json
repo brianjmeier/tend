@@ -494,6 +494,7 @@
       "erased": "t-quiet-heron"
     }
   },
+  "boards.layout": { "kind": "current", "component": "board.garden" },
   "boards.place": {
     "kind": "done",
     "done": {

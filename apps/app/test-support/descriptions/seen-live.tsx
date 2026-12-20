@@ -94,6 +94,10 @@ const noted = (answering: Answering, seen: Pressed[]): Answering => ({
     seen.push(question),
     answering.giveUpWorktree(question)
   ),
+  boardLayout: (question) => (
+    seen.push(question),
+    answering.boardLayout(question)
+  ),
   viewBoard: (question) => (seen.push(question), answering.viewBoard(question)),
   readArchive: (question) => (
     seen.push(question),

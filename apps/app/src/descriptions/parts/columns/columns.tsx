@@ -82,11 +82,6 @@ function Card({
             ))}
           </div>
         )}
-        {item.end === "" ? null : (
-          <p className="m-0 min-w-0 text-meta text-muted [overflow-wrap:anywhere]">
-            {item.end}
-          </p>
-        )}
         {item.progress === null ? null : (
           <MeterBar
             words={item.progress.words}
@@ -94,12 +89,19 @@ function Card({
             of={item.progress.of}
           />
         )}
-        <CardPresses
-          press={item.press}
-          also={item.also}
-          on={on}
-          asks={item.asks}
-        />
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 self-stretch empty:hidden">
+          {item.end === "" ? null : (
+            <p className="m-0 min-w-0 text-meta text-muted [overflow-wrap:anywhere]">
+              {item.end}
+            </p>
+          )}
+          <CardPresses
+            press={item.press}
+            also={item.also}
+            on={on}
+            asks={item.asks}
+          />
+        </div>
       </CardFace>
     </div>
   );

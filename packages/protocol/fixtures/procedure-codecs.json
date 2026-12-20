@@ -2860,6 +2860,36 @@
         }
       }
     },
+    "boards.layout": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "choice": {
+            "nullable": "text"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "current": {
+            "component": "text"
+          },
+          "saved": {
+            "component": "text",
+            "choice": "text"
+          },
+          "following": {
+            "component": "text",
+            "choice": "text"
+          },
+          "refused": {
+            "why": "text"
+          }
+        }
+      }
+    },
     "boards.lock": {
       "input": {
         "struct": {
