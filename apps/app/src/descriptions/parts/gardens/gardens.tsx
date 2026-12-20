@@ -195,7 +195,7 @@ const Line = memo(function Line({ seen, line, look, stop, onStop, onFold, drag, 
   const name = said.name
   const told = toldOf(look)
   const mobile = usePhoneApp()
-  const leaf = <Leaf glyph={said.glyph} look={look.look} palette={row.palette} ink={MARK[row.palette]} />
+  const leaf = <Leaf glyph={said.glyph} current={here} look={look.look} palette={row.palette} ink={MARK[row.palette]} />
   const moving = row.moves.moving
   const held = drag.held?.dragged.id === row.id
   const into = droppedOn(drag.target) === row.id
@@ -216,7 +216,7 @@ const Line = memo(function Line({ seen, line, look, stop, onStop, onFold, drag, 
       data-name-spot={sideSpot(row.id)}
       data-group={depth === 1 ? "" : undefined}
       style={{ paddingLeft: `${indentOf(depth)}px` }}
-      className={cx(navRowClass("window"), "group/line relative pr-1 transition-colors", mobile ? "min-h-14! gap-3 rounded-press py-1.5" : "min-h-10!", depth === 1 && "font-semibold", ground, held && "opacity-50")}
+      className={cx(navRowClass("window"), "group/line relative pr-1", mobile ? "min-h-14! gap-3 rounded-press py-1.5" : "min-h-10!", depth === 1 && "font-semibold", ground, held && "opacity-50")}
       onClick={() => {
         if (!drag.swallowsClick()) opened(seen, row)
       }}

@@ -25,7 +25,7 @@ import { useKeeping } from "../keeping"
 import { bubbleKey, bubbleStyleOf, CLOSED, coversPane, draggedTo, firstBubbleIn, GAP_PX, grippedAt, INSET_PX, keptBubbleOf, modeOf, onPhone, readingOf, shownIn, stepOf, type Grip, type Gripped, type Kept } from "./sizes"
 import { GlyphPress } from "../../../kit/glyph-press"
 import { ArrivingTendy } from "../../arriving"
-import { Rappelling } from "./rappelling"
+import { TendyArrival } from "./rappelling"
 
 const NOT_HERE = { words: "The garden in view is not here." }
 
@@ -157,12 +157,14 @@ export const Corner = memo(function Corner({ tendy, pane, bubble: { keptIn, show
   const who = whoIn(live.data, tendy)
   const shared = useContext(ArrivingTendy)
   const arriving = shared !== null && shared.tendy === tendy ? shared : null
+  const fullTurn = coversPane(kept, pane) && onPhone(pane)
+  const fullPhone = fullTurn && mobile
   const [touchedDown, setTouchedDown] = useState(false)
-  const hanging = arriving !== null && !touchedDown
+  const hanging = arriving !== null && !fullPhone && !touchedDown
   const down = useCallback(() => setTouchedDown(true), [])
   useEffect(() => {
-    if (arriving !== null && !kept.open && pane.width > 0) arriving.landed()
-  }, [arriving, kept.open, pane.width])
+    if (arriving !== null && (!kept.open || fullPhone) && pane.width > 0) arriving.landed()
+  }, [arriving, kept.open, fullPhone, pane.width])
   if (talk === null) return null
   if (planted === null || who === null)
     return (
@@ -219,8 +221,6 @@ export const Corner = memo(function Corner({ tendy, pane, bubble: { keptIn, show
   })
   const step = stepOf(kept, pane)
   const mode = modeOf(pane)
-  const fullTurn = coversPane(kept, pane) && onPhone(pane)
-  const fullPhone = fullTurn && mobile
   const grips = mode === "side" ? WIDE_GRIPS : mode === "split" ? PHONE_GRIPS : []
   const named = shownNameOf(live.data, planted)
   const foldKeys = escapeStops ? null : printedFor("out", "none")
@@ -260,10 +260,10 @@ export const Corner = memo(function Corner({ tendy, pane, bubble: { keptIn, show
         ) : null}
         {fullPhone ? null : <Tip detail={null} text={words} keys={keys}>
           <button ref={press} type="button" data-tendy-press="" aria-label={words} aria-expanded={kept.open} className={cx("pointer-events-auto relative flex size-14 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent p-0 press-feedback", fullTurn && "keyboard:hidden", FOCUS_RING)} onClick={toggle}>
-            <span className={cx("flex", hanging && "invisible")}>
+            <span className={cx("flex", hanging && arriving.kind === "rappel" && "invisible")}>
               <Sprite palette={who.palette} size="garden" pose={faceIn(live.data, planted).pose} ahead={null} />
             </span>
-            {arriving !== null && kept.open ? <Rappelling palette={who.palette} from={arriving.from} press={press} bubble={drawnBubble} veil={veil} onDown={down} onLanded={arriving.landed} /> : null}
+            {arriving !== null && kept.open ? <TendyArrival palette={who.palette} arriving={arriving} bubble={drawnBubble} veil={veil} onDown={down} /> : null}
             {waitsOnYou(live, tendy) ? <span data-waits-dot="" aria-hidden="true" className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-waits ring-2 ring-surface" /> : null}
           </button>
         </Tip>}

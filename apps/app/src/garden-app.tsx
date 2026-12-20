@@ -17,7 +17,7 @@ import { isBackyard, snoozeOf } from "../../../packages/view/src/snooze"
 import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
 import { spawnRepositoryOf } from "../../../packages/view/src/repository"
 import { stampOf, type Clock, type Ids } from "../../../packages/world/src/index"
-import type { Alerts, WindowFocus } from "./asks/alerts"
+import type { Alerts } from "./asks/alerts"
 import { AskNotices } from "./asks/notices"
 import { turnOpen } from "../../../packages/view/src/asks"
 import { footOf, GARDEN_IN_VIEW, inViewOf, useLive, type InView, type Moment } from "./descriptions/live"
@@ -91,7 +91,8 @@ import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { ArchiveSearchKept, keptSearch } from "./shell/archive-search"
 import { GardenDraft } from "./shell/garden-draft"
 import { PEEK, SpawnComposer, NOTHING_GIVEN, type Draft, type ReadPicks, type Unstarted } from "./spawn/spawn"
-import { ArrivingTendy, type Arriving } from "./descriptions/arriving"
+import { ArrivingTendy, entrancesIn, type Arriving, type Entrance } from "./descriptions/arriving"
+import type { MovedBy } from "./screen/moved-by"
 import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
 import type { TerminalOutside } from "./terminal/panel"
 import { couldNotOpen, fileMachineOf, noHostFor, opensFromTheDesktop, type FileOpened, type Outside } from "./transcript/markdown"
@@ -230,8 +231,6 @@ const SEATS_NOTHING = (): ReactNode => null
 export const ARRIVED_ELSEWHERE = "That alert came for another pairing of this phone, so it opens nothing here."
 
 export const ARRIVED_GONE = "That Tendy is no longer in the garden, so nothing was opened."
-
-const focusOpening = (focus: WindowFocus, opens: boolean): WindowFocus => (opens ? focus : { focused: focus.focused, onFocus: () => () => {} })
 
 const ASKS_REGION = "asks"
 
@@ -458,8 +457,7 @@ const WALKING_ON: Readonly<Record<ScreenKind, Walking>> = {
 function Shell(props: ShellProps) {
   const { client, ids, clock, every, opening, viewer, outside, leaves, turn, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holdStore, holding, lost, archiving, ordering, layout, steps, behind, platform } = props
   const reach = useReach()
-  const { offered, tellsTheLine, arrivals, opensAskedOnFocus } = reach
-  const alertFocus = useMemo(() => (alerts.kind === "none" ? null : focusOpening(alerts.focus, opensAskedOnFocus)), [alerts, opensAskedOnFocus])
+  const { offered, tellsTheLine, arrivals } = reach
   const reached = lost === null
   const phoneMachineKey = phoneMachinesOf(data.machines).join("\n")
   const phoneMachines = useMemo(() => phoneMachinesOf(data.machines), [phoneMachineKey])
@@ -477,7 +475,8 @@ function Shell(props: ShellProps) {
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
   const [starting, setStarting] = useState<{ readonly parent: TendyId; readonly unstarted: Unstarted | null; readonly visible: boolean; readonly pending: Draft | null } | null>(null)
   const [archiveSearch] = useState(keptSearch)
-  const startInFlight = useRef(false)
+  const startInFlight = useRef<symbol | null>(null)
+  const entrances = useMemo(() => entrancesIn(stashes), [stashes])
   const startingBrief = useRef<HTMLParagraphElement | null>(null)
   const startingPeek = useRef<HTMLImageElement | null>(null)
   const [arriving, setArriving] = useState<Arriving | null>(null)
@@ -624,6 +623,10 @@ function Shell(props: ShellProps) {
   const startingIn = starting === null ? null : (parents.find((each) => each.id === starting.parent) ?? null)
   const draftingGarden = starting?.visible === true
   const draftTitle = starting?.unstarted?.draft.name.trim() || NEW_TENDY
+  const visibleGardens = useMemo(() => new Set(draftingGarden ? [] : panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id))), [draftingGarden, tabs.tabs.workspace.panes, home.id])
+  useLayoutEffect(() => {
+    if (arriving !== null && !visibleGardens.has(arriving.tendy)) arriving.landed()
+  }, [arriving, visibleGardens])
 
   const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
 
@@ -959,7 +962,7 @@ function Shell(props: ShellProps) {
   const startingId = startingIn?.id ?? null
   const readStartPicks = useCallback<ReadPicks>(async (role, machine) => (startingId === null ? { kind: "reading" } : readPicks(client.call, { kind: "start", parent: startingId, role, machine })), [client, startingId])
 
-  const started = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, works: StartWorks, turned: Promise<void>): Promise<Notice | null> => {
+  const started = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, works: StartWorks, entrance: Entrance, turned: Promise<void>): Promise<Notice | null> => {
     const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route, works, once: null, reads: { kind: "tip" }, tells: "nobody" }))
     if (outcome.kind === "refused") return { words: outcome.why, tone: "error" }
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { words: outcome.answer.refusal.why, tone: "error" }
@@ -970,26 +973,35 @@ function Shell(props: ShellProps) {
     }
     const tendy = outcome.kind === "answer" ? startedBy(outcome.answer) : null
     if (tendy === null) return { words: "Tend could not confirm the new Tendy. Check the sidebar before trying again.", tone: "error" }
+    const kind = await entrances.confirmed(entrance)
     await turned
     const card = startingBrief.current?.getBoundingClientRect() ?? null
     const peek = startingPeek.current?.getBoundingClientRect() ?? null
-    setArriving({ tendy, from: card === null || peek === null ? null : { card, peek }, landed: () => setArriving(null) })
+    setStarting(null)
+    const landed = () => setArriving((current) => current?.landed === landed ? null : current)
+    setArriving(kind === "instant" ? null : { tendy, kind, from: card === null || peek === null ? null : { card, peek }, landed })
     tabs.openStarted(tendy, name ?? NEW_TENDY)
     const where = nameIn(data, parent.id)
     offer({ words: name === null ? `Started a Tendy in ${where}.` : `Started ${name} in ${where}.`, tone: "info" }, { kind: "callBack", tendy })
     return null
   }
 
-  const start = (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, works: StartWorks, draft: Draft): void => {
-    if (startInFlight.current) return
-    startInFlight.current = true
-    const turned = turn(() => setStarting((now) => now === null ? null : { ...now, pending: draft }))
+  const start = (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, works: StartWorks, draft: Draft, by: MovedBy): void => {
+    if (startInFlight.current !== null) return
+    const attempt = Symbol()
+    startInFlight.current = attempt
+    const entrance = entrances.next(by, leaves.still())
+    const pending = () => {
+      // The view transition can run after a refusal has restored the draft.
+      if (startInFlight.current === attempt) setStarting((now) => now === null ? null : { ...now, pending: draft })
+    }
+    const turned = entrance === "rappel" ? turn(pending) : Promise.resolve(pending())
     void asked(
-      () => started(parent, role, name, brief, machine, route, works, turned),
+      () => started(parent, role, name, brief, machine, route, works, entrance, turned),
       (notice) => notice,
       (why): Notice => ({ words: `Nothing was started: ${FAILED}: ${why}`, tone: "error" }),
     ).then((notice) => {
-      startInFlight.current = false
+      startInFlight.current = null
       setStarting((now) => notice === null || now === null ? null : { ...now, unstarted: { draft, notice }, pending: null })
     })
   }
@@ -1206,7 +1218,7 @@ function Shell(props: ShellProps) {
           hideDraft()
           programsOf(startingIn.id)
         }}
-        onStart={(role, name, brief, machine, route, works, draft) => start(startingIn, role, name, brief, machine, route, works, draft)}
+        onStart={(...args) => start(startingIn, ...args)}
         onCancel={() => setStarting(null)}
       />
     )
@@ -1251,16 +1263,16 @@ function Shell(props: ShellProps) {
   const toastSeat = useCallback(
     () => (
       <>
-        <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOfRef.current(toast.undo)} onGone={() => setNotice(null)} />
-        {alerts.kind === "none" || alertFocus === null ? null : (
+        <RefusalStrip still={leaves.still()} notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOfRef.current(toast.undo)} onGone={() => setNotice(null)} />
+        {alerts.kind === "none" ? null : (
           <AskNotices
             asks={dataRef.current.asks}
             quiet={(ask) => !calling.has(ask.id)}
             connected={lost === null}
             nameOf={(tendy) => nameIn(dataRef.current, tendy)}
-            inView={new Set(draftingGarden ? [] : panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}
+            inView={visibleGardens}
             notifier={alerts.notifier}
-            focus={alertFocus}
+            focus={alerts.focus}
             still={leaves.still()}
             onOpenTendy={(tendy) => openFromNoticeRef.current(tendy)}
             onOpenAll={() => openFromNoticeRef.current(home.id)}
@@ -1268,7 +1280,7 @@ function Shell(props: ShellProps) {
         )}
       </>
     ),
-    [toast, alerts, alertFocus, data.asks, calling, lost, namesKey, draftingGarden, tabs, home.id, leaves, setNotice],
+    [toast, alerts, data.asks, calling, lost, namesKey, visibleGardens, home.id, leaves, setNotice],
   )
 
   const update = useMemo(
@@ -1470,7 +1482,7 @@ function OutSettings({ app, data, now, drafting, pages, onOpen }: { readonly app
   return (
     <>
       <Surface text={MACHINE_SETTINGS} ports={shippedPortsOf({ window, presses, renaming: null }, { data, now, here: NO_GARDEN_OUT, inView: SETTINGS_IN_VIEW }, IN_THE_WINDOW, { kind: "own", screen: "window" }, listing, settings)} />
-      <RefusalStrip notice={notice} press={null} onGone={() => setNotice(null)} />
+      <RefusalStrip still={app.leaves.still()} notice={notice} press={null} onGone={() => setNotice(null)} />
     </>
   )
 }

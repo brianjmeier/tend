@@ -11,6 +11,7 @@ import { choiceClass, COMPOSER_BOX, FOCUS_RING, LABELLED_PRESS, Press, pressClas
 import { fromPress } from "../kit/dropdown"
 import { ChosenRoute, NO_LADDER, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
 import { kindIn } from "../kit/program-mark"
+import type { MovedBy } from "../screen/moved-by"
 import { FolderPicker, type FolderLook, type FoldersOn } from "../kit/folder-picker"
 import { useRoutePicks, type ReadPicks } from "./use-route-picks"
 
@@ -128,7 +129,7 @@ export function SpawnComposer({
   readonly foldersOn: (machine: string) => FoldersOn
   readonly lookFolder: (machine: string, at: string) => Promise<FolderLook>
   readonly onSettings: () => void
-  readonly onStart: (role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, works: StartWorks, draft: Draft) => void
+  readonly onStart: (role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, works: StartWorks, draft: Draft, by: MovedBy) => void
   readonly onCancel: () => void
 }) {
   const kept = unstarted?.draft ?? null
@@ -190,9 +191,9 @@ export function SpawnComposer({
     { words: "the folder to be read", is: reading },
     { words: "what it is for", is: purpose === "" },
   ])
-  const start = () => {
+  const start = (by: MovedBy) => {
     if (role === null || submits.kind === "waits") return
-    onStart(role.value, name.trim() === "" ? null : name, purpose, on, routeOf(choice), worksOf(given, repository), { role: role.value, machine: on, name, brief, given, choice })
+    onStart(role.value, name.trim() === "" ? null : name, purpose, on, routeOf(choice), worksOf(given, repository), { role: role.value, machine: on, name, brief, given, choice }, by)
   }
   const words = choiceWords(choice, picks)
   const keyed = (event: KeyboardEvent<HTMLElement>): void => {
@@ -205,7 +206,7 @@ export function SpawnComposer({
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey || (event.target instanceof Element && event.target.tagName === "TEXTAREA" && !event.shiftKey && !event.altKey))) {
       event.preventDefault()
       event.stopPropagation()
-      start()
+      start("keys")
     }
   }
   const waiting = submits.kind === "waits"
@@ -332,7 +333,7 @@ export function SpawnComposer({
               <div aria-live="polite" id={hint} className="min-w-0 flex-1 px-1 text-meta text-muted">
                 {submits.kind === "waits" ? submits.words : "Enter to start · Shift + Enter for a new line"}
               </div>
-              <button type="button" aria-disabled={waiting || undefined} aria-describedby={waiting ? hint : undefined} onClick={start}
+              <button type="button" aria-disabled={waiting || undefined} aria-describedby={waiting ? hint : undefined} onClick={(event) => start(event.detail === 0 ? "keys" : "pointer")}
                 className={cx(pressClass("primary"), "aria-disabled:cursor-default aria-disabled:opacity-40")}>
                 <Icon name="up" size={16} />
                 Start
