@@ -100,11 +100,11 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "listener",
-    says: "Code that looks at something outside your conversation on an interval and mails you when there is a reason to wake you, so you never wait in a turn. Roles and toolkits carry some; a role that holds `tendy.listen` adds its own. Listeners look only while the garden's Automations are on.",
+    says: "Code that checks something on a schedule. It can show an alert on the board or mail you when you need to act. Roles and toolkits can supply listeners. `tendy.listeners` only lists the ones you added with `tendy.listen`. All of them use Automations in the garden you stand in.",
   },
   {
     word: "Automations",
-    says: "A switch in each garden's settings. Its head or a Tendy above it proposes it with `settings.change`, and the person chooses Save to apply it. While it is off, no listener in that garden looks, so nothing wakes its Tendies but the person and mail. `tendy.listen` answers when it is off.",
+    says: "A switch that starts on in a new Home. Each garden inherits it unless changed. The garden you stand in controls your listeners. Your own switch controls the Tendies you start in your garden. The garden’s head or a Tendy above it proposes it with `settings.change`, and the person chooses Save to apply it. While it is off, no listener in that garden looks, so nothing wakes its Tendies but the person and mail. `tendy.listen` answers when it is off.",
   },
   {
     word: "settings",

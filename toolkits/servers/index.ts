@@ -11,7 +11,7 @@ export default defineLeasePool({
   id: "servers",
   name: "Servers",
   needs:
-    "Carried by a role that runs a local dev server in its worktree; configure servers.command and turn Automations on in the garden.",
+    "Carried by a role that runs a local dev server in its worktree; configure servers.command and check that Automations are on in the garden.",
   settings: [
     {
       shownOn: "agent",
