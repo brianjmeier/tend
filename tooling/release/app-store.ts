@@ -1,0 +1,316 @@
+import { appendFileSync, readFileSync } from "node:fs";
+import { appStoreConnect, needed } from "./app-store-connect";
+import notes from "./app-store-notes.json";
+import { mobileCode } from "./mobile-code";
+import { repositoryReader, verifyDeployment } from "./protection";
+import { buildFilters } from "./testflight";
+
+type Release = {
+  tag_name: string;
+  draft: boolean;
+  prerelease: boolean;
+  body: string | null;
+};
+
+// The release job publishes this exact body only after TestFlight succeeds.
+// Unsigned releases have a different body, even if they have the same APK.
+export function nextUpdate(releases: Release[], live: string) {
+  const current = mobileCode(live);
+  const candidates = releases.flatMap((release) => {
+    const source = /^Source commit ([a-f0-9]{40})$/.exec(release.body ?? "");
+    if (
+      release.draft ||
+      release.prerelease ||
+      !source ||
+      !/^v\d+\.\d+\.\d+$/.test(release.tag_name)
+    )
+      return [];
+    const version = release.tag_name.slice(1);
+    const number = mobileCode(version);
+    if (number <= current) return [];
+    return [{ version, number, sha: source[1]! }];
+  });
+  return candidates.sort((a, b) => a.number - b.number)[0];
+}
+
+// A release page can be edited. Check the successful trusted workflow too.
+export async function requireSignedDelivery(
+  get: ReturnType<typeof repositoryReader>,
+  tag: string,
+) {
+  const {
+    workflow_runs,
+  }: { workflow_runs: { id: number; display_title: string }[] } = await get(
+    "actions/workflows/update.yml/runs?event=workflow_run&branch=main&status=success&per_page=100",
+  );
+  const run = workflow_runs.find((one) => one.display_title === tag);
+  if (!run) throw new Error("No successful release workflow for " + tag);
+  const { jobs }: { jobs: { name: string; conclusion: string }[] } = await get(
+    `actions/runs/${run.id}/jobs?per_page=100`,
+  );
+  for (const name of ["testflight", "publish"]) {
+    if (!jobs.some((job) => job.name === name && job.conclusion === "success"))
+      throw new Error(`Missing successful ${name} job for ${tag}`);
+  }
+}
+
+type Version = {
+  id: string;
+  attributes: {
+    versionString: string;
+    appVersionState: string;
+    releaseType: string;
+  };
+};
+type Build = {
+  id: string;
+  attributes: {
+    version: string;
+    processingState: string;
+    expired: boolean;
+    usesNonExemptEncryption: boolean;
+  };
+};
+type Review = { id: string; attributes: { state: string } };
+type Localization = {
+  id: string;
+  attributes: { locale: string; whatsNew?: string };
+};
+type Api = ReturnType<typeof appStoreConnect>;
+
+export function whatsNew(version: string) {
+  const text =
+    (notes as Record<string, string>)[version] ??
+    `This update keeps pairing and conversations compatible with Tend ${version} on your computer. Update both devices to use the same version.`;
+  if (!text.trim() || Array.from(text).length > 4000)
+    throw new Error("Invalid App Store release notes");
+  return text;
+}
+
+const pending = [
+  "WAITING_FOR_REVIEW",
+  "IN_REVIEW",
+  "ACCEPTED",
+  "PENDING_APPLE_RELEASE",
+  "PROCESSING_FOR_DISTRIBUTION",
+];
+const activeStates = [
+  ...pending,
+  "READY_FOR_DISTRIBUTION",
+  "PREPARE_FOR_SUBMISSION",
+  "READY_FOR_REVIEW",
+  "PENDING_DEVELOPER_RELEASE",
+  "REJECTED",
+  "INVALID_BINARY",
+  "METADATA_REJECTED",
+  "DEVELOPER_REJECTED",
+  "WAITING_FOR_EXPORT_COMPLIANCE",
+];
+
+const idOf = (resource: { id?: string; type?: string }, type: string) => {
+  if (resource?.type !== type || !resource.id)
+    throw new Error("Expected " + type + " from Apple");
+  return resource.id;
+};
+
+export async function submitUpdate(
+  api: Api,
+  releases: Release[],
+  verify: (version: string, sha: string) => Promise<void>,
+  checkOnly: boolean,
+) {
+  const app = await api.app();
+  if (app !== "6847770979") throw new Error("Expected Tend – Agent Gardens");
+  const versions = await api.list<Version>(`apps/${app}/appStoreVersions`, {
+    "filter[platform]": "IOS",
+    "filter[appVersionState]": activeStates.join(","),
+  });
+  const waiting = versions.find((v) =>
+    pending.includes(v.attributes.appVersionState),
+  );
+  if (waiting)
+    return `Waiting for Apple on ${waiting.attributes.versionString} (${waiting.attributes.appVersionState}).`;
+  const live = versions.filter(
+    (v) => v.attributes.appVersionState === "READY_FOR_DISTRIBUTION",
+  );
+  if (live.length !== 1) throw new Error("Expected one live iOS version");
+  const current = live[0]!.attributes.versionString;
+  const next = nextUpdate(releases, current);
+  if (!next) return `The App Store is up to date at ${current}.`;
+  const { version, number, sha } = next;
+  await verify(version, sha);
+  const drafts = versions.filter((v) => v.id !== live[0]!.id);
+  const draft = drafts[0];
+  if (
+    drafts.length > 1 ||
+    (draft &&
+      (draft.attributes.versionString !== version ||
+        !["PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW"].includes(
+          draft.attributes.appVersionState,
+        ) ||
+        draft.attributes.releaseType !== "AFTER_APPROVAL"))
+  )
+    throw new Error(
+      "Resolve the existing iOS version in App Store Connect before submitting " +
+        version,
+    );
+
+  const reviews = await api.list<Review>(`apps/${app}/reviewSubmissions`, {
+    "filter[platform]": "IOS",
+    "filter[state]":
+      "READY_FOR_REVIEW,WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES,CANCELING,COMPLETING",
+  });
+  const existing = reviews[0];
+  if (
+    reviews.length > 1 ||
+    (existing && (existing.attributes.state !== "READY_FOR_REVIEW" || !draft))
+  )
+    throw new Error("An existing App Review submission needs attention");
+
+  const builds = await api.list<Build>(
+    "builds",
+    buildFilters(app, version, String(number)),
+  );
+  const build = builds[0];
+  if (
+    builds.length !== 1 ||
+    !build?.id ||
+    build.attributes.version !== String(number) ||
+    build.attributes.expired !== false ||
+    build.attributes.processingState !== "VALID" ||
+    build.attributes.usesNonExemptEncryption !== false
+  )
+    throw new Error(
+      `Expected one processed, unexpired TestFlight build with the declared encryption setting for ${version} (${number})`,
+    );
+
+  const text = whatsNew(version);
+  if (draft) {
+    const linked = await api.request(
+      "GET",
+      `appStoreVersions/${draft.id}/relationships/build`,
+    );
+    if (linked.data?.id !== build.id)
+      throw new Error("Refusing to replace a different App Store build");
+  }
+  if (checkOnly) return `Checked Tend ${version} (${number}). No changes made.`;
+
+  const appLink = { data: { type: "apps", id: app } };
+  const versionId =
+    draft?.id ??
+    idOf(
+      (
+        await api.request("POST", "appStoreVersions", {
+          type: "appStoreVersions",
+          attributes: {
+            platform: "IOS",
+            versionString: version,
+            releaseType: "AFTER_APPROVAL",
+          },
+          relationships: {
+            app: appLink,
+            build: { data: { type: "builds", id: build.id } },
+          },
+        })
+      ).data,
+      "appStoreVersions",
+    );
+
+  const localizations = await api.list<Localization>(
+    `appStoreVersions/${versionId}/appStoreVersionLocalizations`,
+  );
+  const locale = localizations[0];
+  if (localizations.length !== 1 || locale?.attributes.locale !== "en-US")
+    throw new Error(
+      "Expected the approved en-US listing. Check localizations before submitting.",
+    );
+  if (locale.attributes.whatsNew !== text) {
+    if (existing || draft?.attributes.appVersionState === "READY_FOR_REVIEW")
+      throw new Error("The prepared update has different release notes");
+    await api.request("PATCH", "appStoreVersionLocalizations/" + locale.id, {
+      type: "appStoreVersionLocalizations",
+      id: locale.id,
+      attributes: { whatsNew: text },
+    });
+  }
+
+  const reviewId =
+    existing?.id ??
+    idOf(
+      (
+        await api.request("POST", "reviewSubmissions", {
+          type: "reviewSubmissions",
+          attributes: { platform: "IOS" },
+          relationships: { app: appLink },
+        })
+      ).data,
+      "reviewSubmissions",
+    );
+  const items = () =>
+    api.list<{ relationships: { appStoreVersion?: { data: { id: string } } } }>(
+      `reviewSubmissions/${reviewId}/items`,
+      { include: "appStoreVersion" },
+    );
+  if (!existing || (await items()).length === 0) {
+    await api.request("POST", "reviewSubmissionItems", {
+      type: "reviewSubmissionItems",
+      relationships: {
+        reviewSubmission: { data: { type: "reviewSubmissions", id: reviewId } },
+        appStoreVersion: { data: { type: "appStoreVersions", id: versionId } },
+      },
+    });
+  }
+  const prepared = await items();
+  if (
+    prepared.length !== 1 ||
+    prepared[0]?.relationships.appStoreVersion?.data?.id !== versionId
+  )
+    throw new Error("Refusing to submit unrelated review items");
+  const result = await api.request("PATCH", "reviewSubmissions/" + reviewId, {
+    type: "reviewSubmissions",
+    id: reviewId,
+    attributes: { submitted: true },
+  });
+  const state = result.data?.attributes?.state;
+  if (
+    !["WAITING_FOR_REVIEW", "IN_REVIEW", "COMPLETING", "COMPLETE"].includes(
+      state,
+    )
+  )
+    throw new Error("Unexpected Apple submission state: " + state);
+  return `Submitted Tend ${version} (${number}) for automatic release after approval. Apple reports ${state}.`;
+}
+
+if (import.meta.main) {
+  const event = needed("GITHUB_EVENT_NAME");
+  if (
+    needed("GITHUB_REF") !== "refs/heads/main" ||
+    !["workflow_run", "schedule", "workflow_dispatch"].includes(event)
+  )
+    throw new Error("App Store delivery requires main");
+  if (
+    [needed("NOTARY_ID"), needed("TESTFLIGHT_ID")].includes(
+      needed("ASC_KEY_ID"),
+    )
+  )
+    throw new Error("Use a dedicated App Manager key");
+  const releases: Release[][] = JSON.parse(
+    readFileSync(process.argv[2]!, "utf8"),
+  );
+  const summary = await submitUpdate(
+    appStoreConnect(needed("ASC_PRIVATE_KEY")),
+    releases.flat(),
+    async (version, sha) => {
+      const repo = needed("GITHUB_REPOSITORY");
+      const tag = "v" + version;
+      await verifyDeployment(repo, sha, ["deliver-app-store"], {
+        kind: "tag",
+        version: tag,
+      });
+      await requireSignedDelivery(repositoryReader(repo), tag);
+    },
+    event === "workflow_dispatch",
+  );
+  console.log(summary);
+  appendFileSync(needed("GITHUB_STEP_SUMMARY"), summary + "\n");
+}

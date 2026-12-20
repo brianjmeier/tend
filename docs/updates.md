@@ -116,9 +116,9 @@ simulator. The [Android builder](../apps/phone/src/android.ts) currently
 produces a debug APK. Keep both for development. Neither is a public
 update channel.
 
-- **iPhone and iPad.** Use a separately numbered, device-signed
-  [TestFlight](https://testflight.apple.com/) build. Testers can opt into
-  automatic installation without a public App Store launch. Each beta
+- **iPhone and iPad.** Signed releases go to [App Review](releasing.md#app-store-updates)
+  after the matching [TestFlight](https://testflight.apple.com/) build is processed.
+  Testers can opt into automatic installation before App Store approval. Each beta
   build expires after 90 days. Prepare a replacement by day 75 even if
   the desktop protocol has stayed compatible. Use internal testers first
   and allow time for external beta review. Keep the app identifier,

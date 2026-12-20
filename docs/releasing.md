@@ -192,9 +192,9 @@ before moving to signed builds.
    the tag to exist. A separate downloads repository requires a
    `TEND_RELEASE_TOKEN` secret with contents write access only there. Back up signing keys securely.
 
-4. Configure [phone signing and TestFlight](phone-betas.md) in
-   `phone-android` and, for signed Apple delivery, `phone-ios` and
-   `deliver-ios`. The phone build number
+4. Configure [phone signing and store access](phone-betas.md) in
+   `phone-android` and, for signed Apple delivery, `phone-ios`,
+   `deliver-ios` and `deliver-app-store`. The phone build number
    is 2,000 + major × 1,000,000 + minor × 1,000 + patch. Minor and patch
    must each be below 1,000. This reserves a positive build for the test
    fixture and leaves the first public build (2001) above the development
@@ -321,3 +321,30 @@ A failure blocks subsequent steps. A late failure may leave a draft or
 an already uploaded TestFlight build. Inspect those before retrying.
 GitHub and Apple cannot publish atomically. Never promote a partial draft
 or move a release tag. Use a higher version for a corrected build.
+
+### App Store updates
+
+[Publish iOS updates](../.github/workflows/app-store.yml) runs on main
+after **Upgrade and release** succeeds for a signed release. It also checks
+every three hours so a second update can wait for Apple to finish reviewing
+the first. Running the workflow manually on main checks eligibility without
+changing App Store Connect. Rehearsals and manual phone betas cannot publish.
+
+The workflow starts with the oldest signed GitHub release newer than the
+live iOS version. It checks the tag and source commit on protected main,
+the main-only deployment environment, and the successful TestFlight and
+publish jobs for that tag. It requires a single valid, unexpired iOS build
+matching the app, version, build number and existing encryption declaration.
+
+Apple [carries forward the approved listing](https://developer.apple.com/help/app-store-connect/update-your-app/create-a-new-version/).
+CD adds the English (US) release notes, attaches the processed build and
+submits only that version for [automatic release after approval](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/select-an-app-store-version-release-option/).
+Add version-specific notes to [app-store-notes.json](../tooling/release/app-store-notes.json)
+for user-visible changes. Other versions get a short compatibility note with
+the matching desktop version.
+
+Check the workflow summary for the submission state. An interrupted run can
+resume a matching draft. A rejection, conflicting draft, unexpected locale,
+different build or unrelated review item requires attention in App Store
+Connect. Resolve it there and let the scheduled check retry. A store failure
+does not invalidate the published GitHub release or require another tag.

@@ -21,11 +21,12 @@ the maintainer’s tag push authorizes the phone builds alongside desktop.
 Manual beta builds require an independent environment reviewer. If no
 reviewers are configured, only the tagged route can sign.
 
-| Environment     | Inputs                                                                                                                                                                                                                                  |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `phone-android` | Set the `ANDROID_CERT_SHA256` variable to the expected signing certificate's 64 hexadecimal digits. Secrets are the single-line base64 `ANDROID_KEYSTORE`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`. |
-| `phone-ios`     | Set `APPLE_DEVELOPMENT_TEAM` to the signing team ID. Secrets are a base64 Apple Distribution identity in `IOS_CERTIFICATE`, its `IOS_CERTIFICATE_PASSWORD`, and a base64 App Store distribution profile in `IOS_MOBILE_PROVISION`.      |
-| `deliver-ios`   | Use the repository variable `TESTFLIGHT_API_KEY_ID` and set `TESTFLIGHT_API_ISSUER` in this environment. Keep the PEM contents in `TESTFLIGHT_API_PRIVATE_KEY`. Use a separate identity for Mac notarization.                           |
+| Environment         | Inputs                                                                                                                                                                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `phone-android`     | Set the `ANDROID_CERT_SHA256` variable to the expected signing certificate's 64 hexadecimal digits. Secrets are the single-line base64 `ANDROID_KEYSTORE`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`. |
+| `phone-ios`         | Set `APPLE_DEVELOPMENT_TEAM` to the signing team ID. Secrets are a base64 Apple Distribution identity in `IOS_CERTIFICATE`, its `IOS_CERTIFICATE_PASSWORD`, and a base64 App Store distribution profile in `IOS_MOBILE_PROVISION`.      |
+| `deliver-ios`       | Use the repository variable `TESTFLIGHT_API_KEY_ID` and set `TESTFLIGHT_API_ISSUER` in this environment. Keep the PEM contents in `TESTFLIGHT_API_PRIVATE_KEY`. Use a separate identity for Mac notarization.                           |
+| `deliver-app-store` | Set `APP_STORE_API_KEY_ID` and `APP_STORE_API_ISSUER` as environment variables. Store the App Manager key’s PEM in the `APP_STORE_API_PRIVATE_KEY` environment secret. Keep this key separate from TestFlight and notarization.         |
 
 For Android push, the build reads the four public Firebase app variables.
 It also reads the `TEND_RELEASE_REPOSITORY` variable, so a phone behind its
@@ -61,23 +62,23 @@ install and pairing. Check a second upgrade on the same phone and verify
 the old pairing still works.
 
 The separate `tend-play-<build number>` Actions artifact holds the signed
-AAB and its checksum for seven days. No workflow sends it to Google Play.
-Before the first upload, confirm the app record for `dev.tend.window` and
-choose a [Play App Signing](https://developer.android.com/studio/publish/app-signing)
-identity. Cross-store updates require matching app signing certificates.
-If Google generates a different app signing key, the direct APK cannot
-update a Play installation in place. Keep upload credentials and Play API
-access separate from the signing identity. Automating uploads requires
-[Play Developer API access](https://developers.google.com/android-publisher/getting_started)
-for the chosen app and track.
+AAB and its checksum for seven days. To update the existing Google Play
+closed test, verify the artifact digest and bundle checksum, then upload
+the AAB to the Alpha track for `dev.tend.window`. Review the version code
+and release notes before sending the rollout to Google. Play App Signing
+uses Tend's existing signing certificate so users can update in place.
+Keep the upload key and app signing identity backed up.
+[Eligible testers can opt in here](https://play.google.com/apps/testing/dev.tend.window).
+Production access requires a separate [closed test and application](https://support.google.com/googleplay/android-developer/answer/14151465).
 
 ### iPhone and iPad
 
 Create the matching app in App Store Connect before delivery. The delivery
 job checks for an existing build of the same app, platform, marketing version
 and build number. If one exists, review the earlier upload before retrying.
-Otherwise it validates the IPA, uploads it and waits for TestFlight to process it. It does not submit an
-App Store release. Enable automatic distribution for the
+Otherwise it validates the IPA, uploads it and waits for TestFlight to process it.
+[App Store delivery](releasing.md#app-store-updates) follows successful publication
+of the signed release. Enable automatic distribution for the
 [internal testing group](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/).
 Allow time for Apple's review when using external testers.
 [TestFlight](https://testflight.apple.com/) supports automatic updates

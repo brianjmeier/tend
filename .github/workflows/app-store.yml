@@ -1,0 +1,53 @@
+name: Publish iOS updates
+
+on:
+  workflow_run:
+    workflows: [Upgrade and release]
+    types: [completed]
+    branches: [main]
+  # Apple can still be reviewing an earlier update when the next tag ships.
+  schedule:
+    - cron: "37 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tend-app-store
+  cancel-in-progress: false
+
+jobs:
+  app-store:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.TEND_APPLE_DISTRIBUTION == 'signed' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.event == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.path == '.github/workflows/update.yml' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    environment: deliver-app-store
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.5.0 }
+      - name: Find published releases with a processed TestFlight build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISTRIBUTION: ${{ vars.TEND_RELEASE_REPOSITORY }}
+        run: |
+          gh api --paginate --slurp "repos/$DISTRIBUTION/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+      - name: Submit the next update for automatic release after review (manual runs only check)
+        env:
+          CHANNEL_TOKEN: ${{ github.token }}
+          ASC_KEY_ID: ${{ vars.APP_STORE_API_KEY_ID }}
+          ASC_ISSUER: ${{ vars.APP_STORE_API_ISSUER }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_API_PRIVATE_KEY }}
+          TESTFLIGHT_ID: ${{ vars.TESTFLIGHT_API_KEY_ID }}
+          NOTARY_ID: ${{ vars.NOTARY_API_KEY_ID }}
+        run: bun tooling/release/app-store.ts "$RUNNER_TEMP/releases.json"
