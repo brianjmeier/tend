@@ -1227,6 +1227,11 @@
           padding: 6px 5px;
         }
       }
+      @media (prefers-reduced-motion: no-preference) {
+        html {
+          scroll-behavior: smooth;
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
         *,
         *::before,
@@ -2543,7 +2548,8 @@ listens: [
       }
       const askCard = document.querySelector(".ask-end .card"),
         siteHead = document.querySelector("header.site");
-      let lowered = null,
+      let returning = false,
+        lowered = null,
         easing = false;
       const toDownload = () => {
         const r = askCard.getBoundingClientRect(),
@@ -2668,13 +2674,32 @@ listens: [
       function rise() {
         lowered = null;
         easing = false;
-        rest();
         going = null;
+        if (returning) {
+          // On the pinned board, wait behind the card until the greeting
+          // comes back into view or the visitor stops the scroll.
+          waiting = active !== null;
+          if (waiting) put({ ...home().down, flip: false }, false);
+          else rest();
+          return;
+        }
+        rest();
         follow();
         head();
       }
 
       function follow() {
+        // Keep the current scene pinned on the way home. Let Tendy leave
+        // with the download card instead of chasing it up the page.
+        if (returning) {
+          if (lowered !== null) {
+            if (toDownload() === 0) rise();
+            else if (lowered.landed) place(1);
+          }
+          if (tale.getBoundingClientRect().top >= 0) show(null);
+          if (scrollY <= 0) returning = false;
+          return;
+        }
         if (!wide.matches) show(null);
         else {
           const tops = asks.map((el) => el.getBoundingClientRect().top);
@@ -2694,6 +2719,12 @@ listens: [
         });
       };
       addEventListener("scroll", onMove, { passive: true });
+      addEventListener("scrollend", () => {
+        if (!returning || scrollY <= 0) return;
+        returning = false;
+        follow();
+        if (waiting) run();
+      });
       addEventListener("resize", () => {
         onMove();
         snap();
@@ -2713,15 +2744,17 @@ listens: [
             delete item.dataset.go;
             return;
           }
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+            return;
+          if (item.matches(".wordmark")) {
+            returning = scrollY > 0;
+            return;
+          }
           const b = board.getBoundingClientRect();
           if (
             REDUCED ||
             lowered !== null ||
             event.detail === 0 ||
-            event.metaKey ||
-            event.ctrlKey ||
-            event.shiftKey ||
-            event.altKey ||
             b.bottom < 160 ||
             b.top > innerHeight
           )
