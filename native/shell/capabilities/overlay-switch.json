@@ -1,14 +1,7 @@
 {
   "identifier": "overlay-switch",
   "description": "Only the main window turns Home's Tendy over your other windows on or off and sets the keys that open it, as Settings says.",
-  "windows": [
-    "main"
-  ],
-  "permissions": [
-    "allow-overlay-set"
-  ],
-  "platforms": [
-    "macOS",
-    "linux"
-  ]
+  "windows": ["main"],
+  "permissions": ["allow-overlay-set"],
+  "platforms": ["macOS", "linux"]
 }

@@ -1,614 +1,1219 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test";
 
-import { TendyId } from "../../../../packages/protocol/src/index"
-import { fakeRepo, foldered, type FakeRepo } from "../../../../packages/repo/src/fake"
-import { parseRemote, type Remote, type Repo, type Worktree } from "../../../../packages/repo/src/index"
-import { FAKE_START, manualClock, memFiles } from "../../../../packages/world/src/fake"
-import { parseBranch, parseRefName, TIP, type Branch, type Files, type RefName } from "../../../../packages/world/src/index"
-import { strays, SWEEP_EVERY_MS, sweepEvery, worktrees, type CheckedOut, type Held, type Fate, type Stranger, type Swept, type Worktrees } from "./index"
+import { TendyId } from "../../../../packages/protocol/src/index";
+import {
+  fakeRepo,
+  foldered,
+  type FakeRepo,
+} from "../../../../packages/repo/src/fake";
+import {
+  parseRemote,
+  type Remote,
+  type Repo,
+  type Worktree,
+} from "../../../../packages/repo/src/index";
+import {
+  FAKE_START,
+  manualClock,
+  memFiles,
+} from "../../../../packages/world/src/fake";
+import {
+  parseBranch,
+  parseRefName,
+  TIP,
+  type Branch,
+  type Files,
+  type RefName,
+} from "../../../../packages/world/src/index";
+import {
+  strays,
+  SWEEP_EVERY_MS,
+  sweepEvery,
+  worktrees,
+  type CheckedOut,
+  type Held,
+  type Fate,
+  type Stranger,
+  type Swept,
+  type Worktrees,
+} from "./index";
 
-const ROOT = "/work/tendies"
-const remote = parseRemote("ssh://git.example/hours.git") as Remote
-const branch = (text: string): Branch => parseBranch(text) as Branch
-const ash = TendyId.spelled("t-ash")
-const birch = TendyId.spelled("t-birch")
-const cedar = TendyId.spelled("t-cedar")
+const ROOT = "/work/tendies";
+const remote = parseRemote("ssh://git.example/hours.git") as Remote;
+const branch = (text: string): Branch => parseBranch(text) as Branch;
+const ash = TendyId.spelled("t-ash");
+const birch = TendyId.spelled("t-birch");
+const cedar = TendyId.spelled("t-cedar");
 
 const served = (): FakeRepo => {
-  const repo = fakeRepo()
-  repo.serve(remote)
-  return repo
-}
+  const repo = fakeRepo();
+  repo.serve(remote);
+  return repo;
+};
 
 const overIn = (repo: Repo, files: Files): Worktrees => {
-  const made = worktrees(foldered(repo, files), files, ROOT)
-  if ("kind" in made) throw new Error(made.why)
-  return made
-}
+  const made = worktrees(foldered(repo, files), files, ROOT);
+  if ("kind" in made) throw new Error(made.why);
+  return made;
+};
 
-const over = (repo: Repo): Worktrees => overIn(repo, memFiles())
+const over = (repo: Repo): Worktrees => overIn(repo, memFiles());
 
 const heldBy = async (kept: Worktrees): Promise<readonly Held[]> => {
-  const answer = await kept.held()
-  if (answer.kind !== "held") throw new Error(`answered ${JSON.stringify(answer)}`)
-  return answer.held
-}
+  const answer = await kept.held();
+  if (answer.kind !== "held")
+    throw new Error(`answered ${JSON.stringify(answer)}`);
+  return answer.held;
+};
 
-const endedBut = (live: readonly TendyId[]) => (owner: TendyId): Fate => (live.includes(owner) ? "live" : "ended")
+const endedBut =
+  (live: readonly TendyId[]) =>
+  (owner: TendyId): Fate =>
+    live.includes(owner) ? "live" : "ended";
 
-const sweptBy = async (kept: Worktrees, live: readonly TendyId[]): Promise<readonly Swept[]> => {
-  const answer = await kept.sweep(endedBut(live), null)
-  if (answer.kind !== "swept") throw new Error(`answered ${JSON.stringify(answer)}`)
-  return answer.swept
-}
+const sweptBy = async (
+  kept: Worktrees,
+  live: readonly TendyId[],
+): Promise<readonly Swept[]> => {
+  const answer = await kept.sweep(endedBut(live), null);
+  if (answer.kind !== "swept")
+    throw new Error(`answered ${JSON.stringify(answer)}`);
+  return answer.swept;
+};
 
 const tree = (answer: CheckedOut): Worktree => {
-  if (answer.kind !== "checked-out") throw new Error(`answered ${JSON.stringify(answer)}`)
-  return answer.worktree
-}
+  if (answer.kind !== "checked-out")
+    throw new Error(`answered ${JSON.stringify(answer)}`);
+  return answer.worktree;
+};
 
-const counted = (repo: FakeRepo): { readonly repo: Repo; readonly ensures: () => number } => {
-  let ensures = 0
+const counted = (
+  repo: FakeRepo,
+): { readonly repo: Repo; readonly ensures: () => number } => {
+  let ensures = 0;
   return {
     repo: {
       ...repo,
       ensure: (on, signal) => {
-        ensures += 1
-        return repo.ensure(on, signal)
+        ensures += 1;
+        return repo.ensure(on, signal);
       },
     },
     ensures: () => ensures,
-  }
-}
+  };
+};
 
 describe("worktrees", () => {
   test("two Tendies on one repository share one clone, each in its own worktree, and held lists both with their owners", async () => {
-    const fake = served()
-    const { repo, ensures } = counted(fake)
-    const kept = over(repo)
+    const fake = served();
+    const { repo, ensures } = counted(fake);
+    const kept = over(repo);
 
-    const first = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const second = tree(await kept.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
+    const first = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const second = tree(
+      await kept.checkout(
+        birch,
+        { remote, branch: branch("birch-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
 
-    const clones = await fake.clones()
-    expect(clones.kind === "clones" ? clones.clones.length : null).toBe(1)
-    expect(ensures()).toBe(2)
-    expect(first).toEqual({ at: `${ROOT}/t-ash`, branch: branch("ash-work") })
+    const clones = await fake.clones();
+    expect(clones.kind === "clones" ? clones.clones.length : null).toBe(1);
+    expect(ensures()).toBe(2);
+    expect(first).toEqual({ at: `${ROOT}/t-ash`, branch: branch("ash-work") });
     expect(await heldBy(kept)).toEqual([
       { owner: ash, remote, worktree: first },
       { owner: birch, remote, worktree: second },
-    ])
-  })
+    ]);
+  });
 
   test("a branch another Tendy holds is refused naming the holder", async () => {
-    const kept = over(served())
-    tree(await kept.checkout(ash, { remote, branch: branch("shared"), from: "kept-or-default" }, null))
+    const kept = over(served());
+    tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("shared"), from: "kept-or-default" },
+        null,
+      ),
+    );
 
-    expect(await kept.checkout(birch, { remote, branch: branch("shared"), from: "kept-or-default" }, null)).toEqual({ kind: "branch-held", by: ash })
-  })
+    expect(
+      await kept.checkout(
+        birch,
+        { remote, branch: branch("shared"), from: "kept-or-default" },
+        null,
+      ),
+    ).toEqual({ kind: "branch-held", by: ash });
+  });
 
   test("release removes the worktree and keeps the clone, and held no longer lists it", async () => {
-    const fake = served()
-    const kept = over(fake)
-    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
+    const fake = served();
+    const kept = over(fake);
+    const held = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
 
-    expect(await kept.release(held, null)).toEqual({ kind: "removed" })
-    expect(await heldBy(kept)).toEqual([])
-    const clones = await fake.clones()
-    expect(clones.kind === "clones" ? clones.clones.length : null).toBe(1)
-    expect(await fake.checkout(held.at)).toEqual({ kind: "missing", path: held.at })
-  })
+    expect(await kept.release(held, null)).toEqual({ kind: "removed" });
+    expect(await heldBy(kept)).toEqual([]);
+    const clones = await fake.clones();
+    expect(clones.kind === "clones" ? clones.clones.length : null).toBe(1);
+    expect(await fake.checkout(held.at)).toEqual({
+      kind: "missing",
+      path: held.at,
+    });
+  });
 
   test("release with unpushed commits removes nothing, archive pushes them to an archive ref, and a release after that removes the worktree", async () => {
-    const fake = served()
-    const kept = over(fake)
-    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const made = fake.commit(held.at)
-    if (made.kind !== "committed") throw new Error("no commit")
+    const fake = served();
+    const kept = over(fake);
+    const held = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const made = fake.commit(held.at);
+    if (made.kind !== "committed") throw new Error("no commit");
 
-    expect(await kept.release(held, null)).toEqual({ kind: "unpushed", commits: [made.commit] })
-    expect(await heldBy(kept)).toEqual([{ owner: ash, remote, worktree: held }])
+    expect(await kept.release(held, null)).toEqual({
+      kind: "unpushed",
+      commits: [made.commit],
+    });
+    expect(await heldBy(kept)).toEqual([
+      { owner: ash, remote, worktree: held },
+    ]);
 
-    const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName
-    expect(await kept.archive(held, null)).toEqual({ kind: "archived", ref: archive })
-    expect(fake.tip(remote, archive)).toBe(made.commit)
-    expect(await kept.release(held, null)).toEqual({ kind: "removed" })
-    expect(await heldBy(kept)).toEqual([])
-  })
+    const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName;
+    expect(await kept.archive(held, null)).toEqual({
+      kind: "archived",
+      ref: archive,
+    });
+    expect(fake.tip(remote, archive)).toBe(made.commit);
+    expect(await kept.release(held, null)).toEqual({ kind: "removed" });
+    expect(await heldBy(kept)).toEqual([]);
+  });
 
   test("archive refuses a worktree outside the root, since no owner names it", async () => {
-    const kept = over(served())
+    const kept = over(served());
 
-    expect((await kept.archive({ at: "/elsewhere/t-ash", branch: branch("x") }, null)).kind).toBe("refused")
-  })
+    expect(
+      (
+        await kept.archive(
+          { at: "/elsewhere/t-ash", branch: branch("x") },
+          null,
+        )
+      ).kind,
+    ).toBe("refused");
+  });
 
   test("a new Worktrees over the same repository, as after a restart, lists every worktree with its owner", async () => {
-    const fake = served()
-    const before = over(fake)
-    const first = tree(await before.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const second = tree(await before.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
+    const fake = served();
+    const before = over(fake);
+    const first = tree(
+      await before.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const second = tree(
+      await before.checkout(
+        birch,
+        { remote, branch: branch("birch-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
 
     expect(await heldBy(over(fake))).toEqual([
       { owner: ash, remote, worktree: first },
       { owner: birch, remote, worktree: second },
-    ])
-  })
+    ]);
+  });
 
   test("held leaves out a worktree of the clone that is not under the root", async () => {
-    const fake = served()
-    const kept = over(fake)
-    const ensured = await fake.ensure(remote, null)
-    if (ensured.kind !== "ensured") throw new Error("no clone")
-    await fake.addWorktree(ensured.dir, branch("by-hand"), "/elsewhere/by-hand", "kept-or-default")
-    await fake.addWorktree(ensured.dir, branch("deeper"), `${ROOT}/t-ash/deeper`, "kept-or-default")
+    const fake = served();
+    const kept = over(fake);
+    const ensured = await fake.ensure(remote, null);
+    if (ensured.kind !== "ensured") throw new Error("no clone");
+    await fake.addWorktree(
+      ensured.dir,
+      branch("by-hand"),
+      "/elsewhere/by-hand",
+      "kept-or-default",
+    );
+    await fake.addWorktree(
+      ensured.dir,
+      branch("deeper"),
+      `${ROOT}/t-ash/deeper`,
+      "kept-or-default",
+    );
 
-    expect(await heldBy(kept)).toEqual([])
-  })
+    expect(await heldBy(kept)).toEqual([]);
+  });
 
   test("a root with a dot-folder segment is refused, saying why", () => {
-    const made = worktrees(served(), memFiles(), "/a/.local/b")
+    const made = worktrees(served(), memFiles(), "/a/.local/b");
 
-    expect("kind" in made ? made.kind : null).toBe("refused")
-    expect("kind" in made ? made.why : "").toContain("dot-folder")
-  })
+    expect("kind" in made ? made.kind : null).toBe("refused");
+    expect("kind" in made ? made.why : "").toContain("dot-folder");
+  });
 
   test("a root that is not an absolute path, or has an empty segment, is refused", () => {
-    expect(["work/tendies", "/work//tendies", "/work/tendies/", ""].map((root) => {
-      const made = worktrees(served(), memFiles(), root)
-      return "kind" in made ? made.kind : "made"
-    })).toEqual(["refused", "refused", "refused", "refused"])
-  })
+    expect(
+      ["work/tendies", "/work//tendies", "/work/tendies/", ""].map((root) => {
+        const made = worktrees(served(), memFiles(), root);
+        return "kind" in made ? made.kind : "made";
+      }),
+    ).toEqual(["refused", "refused", "refused", "refused"]);
+  });
 
   test("sweep gives up every worktree whose owner is not live, goes on past one that cannot be removed, and reports each", async () => {
-    const fake = served()
-    const stuck = `${ROOT}/t-birch`
+    const fake = served();
+    const stuck = `${ROOT}/t-birch`;
     const repo: Repo = {
       ...fake,
-      removeWorktree: async (at) => (at === stuck ? { kind: "refused", why: "the folder is busy" } : fake.removeWorktree(at)),
-    }
-    const kept = over(repo)
-    const live = TendyId.spelled("t-live")
-    for (const owner of [ash, birch, cedar, live]) tree(await kept.checkout(owner, { remote, branch: branch(`${owner}-work`), from: "kept-or-default" }, null))
+      removeWorktree: async (at) =>
+        at === stuck
+          ? { kind: "refused", why: "the folder is busy" }
+          : fake.removeWorktree(at),
+    };
+    const kept = over(repo);
+    const live = TendyId.spelled("t-live");
+    for (const owner of [ash, birch, cedar, live])
+      tree(
+        await kept.checkout(
+          owner,
+          { remote, branch: branch(`${owner}-work`), from: "kept-or-default" },
+          null,
+        ),
+      );
 
     expect(await sweptBy(kept, [live])).toEqual([
       { at: `${ROOT}/t-ash`, owner: ash, given: { kind: "removed" } },
-      { at: stuck, owner: birch, given: { kind: "failed", at: stuck, why: "the folder is busy" } },
+      {
+        at: stuck,
+        owner: birch,
+        given: { kind: "failed", at: stuck, why: "the folder is busy" },
+      },
       { at: `${ROOT}/t-cedar`, owner: cedar, given: { kind: "removed" } },
-    ])
-    expect((await heldBy(kept)).map((held) => held.owner)).toEqual([birch, live])
-  })
+    ]);
+    expect((await heldBy(kept)).map((held) => held.owner)).toEqual([
+      birch,
+      live,
+    ]);
+  });
 
   test("sweep reads who is live after it has listed the worktrees, so a Tendy that checked out while it looked is not swept", async () => {
-    const fake = served()
-    const kept = over(fake)
-    tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    let listed = false
-    const watched = over({ ...fake, worktrees: async (dir) => {
-      listed = true
-      return fake.worktrees(dir)
-    } })
+    const fake = served();
+    const kept = over(fake);
+    tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    let listed = false;
+    const watched = over({
+      ...fake,
+      worktrees: async (dir) => {
+        listed = true;
+        return fake.worktrees(dir);
+      },
+    });
 
-    const answer = await watched.sweep(() => (listed ? "live" : "ended"), null)
-    expect(answer).toEqual({ kind: "swept", swept: [], strangers: [] })
-  })
+    const answer = await watched.sweep(() => (listed ? "live" : "ended"), null);
+    expect(answer).toEqual({ kind: "swept", swept: [], strangers: [] });
+  });
 
   test("sweep archives a gone owner's unpushed commits before it removes the worktree", async () => {
-    const fake = served()
-    const kept = over(fake)
-    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const made = fake.commit(held.at)
-    if (made.kind !== "committed") throw new Error("no commit")
-    const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName
+    const fake = served();
+    const kept = over(fake);
+    const held = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const made = fake.commit(held.at);
+    if (made.kind !== "committed") throw new Error("no commit");
+    const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName;
 
-    expect(await sweptBy(kept, [])).toEqual([{ at: held.at, owner: ash, given: { kind: "archived", ref: archive } }])
-    expect(fake.tip(remote, archive)).toBe(made.commit)
-  })
+    expect(await sweptBy(kept, [])).toEqual([
+      { at: held.at, owner: ash, given: { kind: "archived", ref: archive } },
+    ]);
+    expect(fake.tip(remote, archive)).toBe(made.commit);
+  });
 
   test("give up removes a worktree with nothing unpushed, archives then removes one with unpushed commits, and keeps one it cannot archive or remove, saying why", async () => {
-    const fake = served()
-    const kept = over(fake)
-    const clean = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const ahead = tree(await kept.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
-    const dirty = tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work"), from: "kept-or-default" }, null))
-    fake.commit(ahead.at)
-    fake.touch(dirty.at)
+    const fake = served();
+    const kept = over(fake);
+    const clean = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const ahead = tree(
+      await kept.checkout(
+        birch,
+        { remote, branch: branch("birch-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const dirty = tree(
+      await kept.checkout(
+        cedar,
+        { remote, branch: branch("cedar-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    fake.commit(ahead.at);
+    fake.touch(dirty.at);
 
-    expect(await kept.giveUp(clean, null)).toEqual({ kind: "removed" })
-    expect(await kept.giveUp(ahead, null)).toEqual({ kind: "archived", ref: parseRefName("refs/tend/archive/t-birch/birch-work") as RefName })
-    expect(await kept.giveUp(dirty, null)).toEqual({ kind: "dirty", at: dirty.at, why: `${dirty.at} has changes that are not committed` })
-    expect((await heldBy(kept)).map((held) => held.owner)).toEqual([cedar])
-  })
+    expect(await kept.giveUp(clean, null)).toEqual({ kind: "removed" });
+    expect(await kept.giveUp(ahead, null)).toEqual({
+      kind: "archived",
+      ref: parseRefName("refs/tend/archive/t-birch/birch-work") as RefName,
+    });
+    expect(await kept.giveUp(dirty, null)).toEqual({
+      kind: "dirty",
+      at: dirty.at,
+      why: `${dirty.at} has changes that are not committed`,
+    });
+    expect((await heldBy(kept)).map((held) => held.owner)).toEqual([cedar]);
+  });
 
   test("give up keeps a worktree whose unpushed commits cannot be archived, naming the fault, and removes nothing", async () => {
-    const fake = served()
-    const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName
-    const kept = over({ ...fake, push: async () => ({ kind: "rejected", to: archive, why: "the remote is read-only" }) })
-    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    fake.commit(held.at)
+    const fake = served();
+    const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName;
+    const kept = over({
+      ...fake,
+      push: async () => ({
+        kind: "rejected",
+        to: archive,
+        why: "the remote is read-only",
+      }),
+    });
+    const held = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    fake.commit(held.at);
 
-    expect(await kept.giveUp(held, null)).toEqual({ kind: "unarchived", at: held.at, why: `its commits could not be archived: the remote refused ${archive}: the remote is read-only` })
-    expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash])
-  })
+    expect(await kept.giveUp(held, null)).toEqual({
+      kind: "unarchived",
+      at: held.at,
+      why: `its commits could not be archived: the remote refused ${archive}: the remote is read-only`,
+    });
+    expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash]);
+  });
 
   test("the sweep runs at once and then every hour on the clock it is given, reports what it kept, and stops with its signal", async () => {
-    const fake = served()
-    const kept = over(fake)
-    const clock = manualClock(FAKE_START)
-    const reports: string[] = []
-    const stop = new AbortController()
+    const fake = served();
+    const kept = over(fake);
+    const clock = manualClock(FAKE_START);
+    const reports: string[] = [];
+    const stop = new AbortController();
     const settle = async (): Promise<void> => {
-      for (let turns = 0; turns < 50; turns += 1) await Promise.resolve()
-    }
-    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    fake.touch(held.at)
-    const sweeping = sweepEvery(kept, endedBut([]), clock, (what, error) => reports.push(`${what}: ${String(error)}`), () => undefined, () => undefined, stop.signal)
-    await settle()
-    tree(await kept.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
-    const afterFirst = (await heldBy(kept)).map((one) => one.owner)
-    clock.advance(SWEEP_EVERY_MS - 1)
-    await settle()
-    const beforeHour = (await heldBy(kept)).map((one) => one.owner)
-    clock.advance(1)
-    await settle()
-    const afterHour = (await heldBy(kept)).map((one) => one.owner)
-    stop.abort()
-    await sweeping
+      for (let turns = 0; turns < 50; turns += 1) await Promise.resolve();
+    };
+    const held = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    fake.touch(held.at);
+    const sweeping = sweepEvery(
+      kept,
+      endedBut([]),
+      clock,
+      (what, error) => reports.push(`${what}: ${String(error)}`),
+      () => undefined,
+      () => undefined,
+      stop.signal,
+    );
+    await settle();
+    tree(
+      await kept.checkout(
+        birch,
+        { remote, branch: branch("birch-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const afterFirst = (await heldBy(kept)).map((one) => one.owner);
+    clock.advance(SWEEP_EVERY_MS - 1);
+    await settle();
+    const beforeHour = (await heldBy(kept)).map((one) => one.owner);
+    clock.advance(1);
+    await settle();
+    const afterHour = (await heldBy(kept)).map((one) => one.owner);
+    stop.abort();
+    await sweeping;
 
-    expect([SWEEP_EVERY_MS, afterFirst, beforeHour, afterHour]).toEqual([3_600_000, [ash, birch], [ash, birch], [ash]])
-    expect(reports.map((said) => said.includes(held.at))).toEqual([true, true])
-  })
+    expect([SWEEP_EVERY_MS, afterFirst, beforeHour, afterHour]).toEqual([
+      3_600_000,
+      [ash, birch],
+      [ash, birch],
+      [ash],
+    ]);
+    expect(reports.map((said) => said.includes(held.at))).toEqual([true, true]);
+  });
 
   test("the sweep logs one line for each worktree it removes or archives, reports one it kept, and hands on, unreported, one whose Tendy it does not know", async () => {
-    const fake = served()
-    const kept = over(fake)
-    const fern = TendyId.spelled("t-fern")
-    const clean = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const ahead = tree(await kept.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
-    const dirty = tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work"), from: "kept-or-default" }, null))
-    const stray = tree(await kept.checkout(fern, { remote, branch: branch("fern-work"), from: "kept-or-default" }, null))
-    fake.commit(ahead.at)
-    fake.touch(dirty.at)
-    const logged: string[] = []
-    const reports: string[] = []
-    const stop = new AbortController()
-    const found: (readonly Stranger[])[] = []
-    const fate = (owner: TendyId): Fate => (owner === fern ? "unknown" : "ended")
-    const sweeping = sweepEvery(kept, fate, manualClock(FAKE_START), (what, error) => reports.push(`${what}: ${String(error)}`), (entry) => logged.push(`${entry.kind} ${entry.reason} ${entry.subject}`), (strangers) => found.push(strangers), stop.signal)
-    for (let turns = 0; turns < 50; turns += 1) await Promise.resolve()
-    stop.abort()
-    await sweeping
+    const fake = served();
+    const kept = over(fake);
+    const fern = TendyId.spelled("t-fern");
+    const clean = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const ahead = tree(
+      await kept.checkout(
+        birch,
+        { remote, branch: branch("birch-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const dirty = tree(
+      await kept.checkout(
+        cedar,
+        { remote, branch: branch("cedar-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const stray = tree(
+      await kept.checkout(
+        fern,
+        { remote, branch: branch("fern-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    fake.commit(ahead.at);
+    fake.touch(dirty.at);
+    const logged: string[] = [];
+    const reports: string[] = [];
+    const stop = new AbortController();
+    const found: (readonly Stranger[])[] = [];
+    const fate = (owner: TendyId): Fate =>
+      owner === fern ? "unknown" : "ended";
+    const sweeping = sweepEvery(
+      kept,
+      fate,
+      manualClock(FAKE_START),
+      (what, error) => reports.push(`${what}: ${String(error)}`),
+      (entry) => logged.push(`${entry.kind} ${entry.reason} ${entry.subject}`),
+      (strangers) => found.push(strangers),
+      stop.signal,
+    );
+    for (let turns = 0; turns < 50; turns += 1) await Promise.resolve();
+    stop.abort();
+    await sweeping;
 
-    expect(logged).toEqual([`worktree removed ${clean.at}`, `worktree archived ${ahead.at}`])
-    expect(reports.map((said) => said.includes(dirty.at))).toEqual([true])
-    expect(found).toEqual([[{ at: stray.at, owner: fern }]])
-  })
+    expect(logged).toEqual([
+      `worktree removed ${clean.at}`,
+      `worktree archived ${ahead.at}`,
+    ]);
+    expect(reports.map((said) => said.includes(dirty.at))).toEqual([true]);
+    expect(found).toEqual([[{ at: stray.at, owner: fern }]]);
+  });
 
   test("sweep gives up only what a record says ended; a worktree or a reader of a Tendy the roster does not know is kept and answered as a stranger", async () => {
-    const kept = over(served())
-    const fern = TendyId.spelled("t-fern")
-    const moss = TendyId.spelled("t-moss")
-    const sorrel = TendyId.spelled("t-sorrel")
-    const ended = tree(await kept.checkout(fern, { remote, branch: branch("fern-work"), from: "kept-or-default" }, null))
-    const stray = tree(await kept.checkout(moss, { remote, branch: branch("moss-work"), from: "kept-or-default" }, null))
-    await kept.read(sorrel, remote, TIP, null)
-    const fate = (owner: TendyId): Fate => (owner === fern ? "ended" : "unknown")
+    const kept = over(served());
+    const fern = TendyId.spelled("t-fern");
+    const moss = TendyId.spelled("t-moss");
+    const sorrel = TendyId.spelled("t-sorrel");
+    const ended = tree(
+      await kept.checkout(
+        fern,
+        { remote, branch: branch("fern-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const stray = tree(
+      await kept.checkout(
+        moss,
+        { remote, branch: branch("moss-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    await kept.read(sorrel, remote, TIP, null);
+    const fate = (owner: TendyId): Fate =>
+      owner === fern ? "ended" : "unknown";
 
     expect(await kept.sweep(fate, null)).toEqual({
       kind: "swept",
       swept: [{ at: ended.at, owner: fern, given: { kind: "removed" } }],
-      strangers: [{ at: stray.at, owner: moss }, { at: `${ROOT}/${sorrel}`, owner: sorrel }],
-    })
-    expect((await heldBy(kept)).map((one) => one.owner)).toEqual([moss])
-  })
+      strangers: [
+        { at: stray.at, owner: moss },
+        { at: `${ROOT}/${sorrel}`, owner: sorrel },
+      ],
+    });
+    expect((await heldBy(kept)).map((one) => one.owner)).toEqual([moss]);
+  });
 
   test("a sweep whose reading checkouts cannot be listed still gives up the worktrees of owners that are not live, and answers why", async () => {
-    const fake = served()
-    const kept = over({ ...fake, readings: async () => ({ kind: "refused", why: "the record of readings cannot be read" }) })
-    tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
+    const fake = served();
+    const kept = over({
+      ...fake,
+      readings: async () => ({
+        kind: "refused",
+        why: "the record of readings cannot be read",
+      }),
+    });
+    tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
 
-    expect([await kept.sweep(endedBut([]), null), await heldBy(kept)]).toEqual([{ kind: "refused", why: "the record of readings cannot be read" }, []])
-  })
+    expect([await kept.sweep(endedBut([]), null), await heldBy(kept)]).toEqual([
+      { kind: "refused", why: "the record of readings cannot be read" },
+      [],
+    ]);
+  });
 
   test("a sweep that cannot list the worktrees is reported, and the next one still runs", async () => {
-    const fake = served()
-    let broken = true
-    const kept = over({ ...fake, clones: async () => (broken ? { kind: "refused", why: "the record of clones cannot be read" } : fake.clones()) })
-    tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const clock = manualClock(FAKE_START)
-    const reports: string[] = []
-    const stop = new AbortController()
+    const fake = served();
+    let broken = true;
+    const kept = over({
+      ...fake,
+      clones: async () =>
+        broken
+          ? { kind: "refused", why: "the record of clones cannot be read" }
+          : fake.clones(),
+    });
+    tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const clock = manualClock(FAKE_START);
+    const reports: string[] = [];
+    const stop = new AbortController();
     const settle = async (): Promise<void> => {
-      for (let turns = 0; turns < 50; turns += 1) await Promise.resolve()
-    }
-    const sweeping = sweepEvery(kept, endedBut([]), clock, (what, error) => reports.push(`${what}: ${String(error)}`), () => undefined, () => undefined, stop.signal)
-    await settle()
-    broken = false
-    clock.advance(SWEEP_EVERY_MS)
-    await settle()
-    stop.abort()
-    await sweeping
+      for (let turns = 0; turns < 50; turns += 1) await Promise.resolve();
+    };
+    const sweeping = sweepEvery(
+      kept,
+      endedBut([]),
+      clock,
+      (what, error) => reports.push(`${what}: ${String(error)}`),
+      () => undefined,
+      () => undefined,
+      stop.signal,
+    );
+    await settle();
+    broken = false;
+    clock.advance(SWEEP_EVERY_MS);
+    await settle();
+    stop.abort();
+    await sweeping;
 
-    expect(reports).toEqual(["sweeping worktrees: Error: the record of clones cannot be read"])
-    expect(await heldBy(kept)).toEqual([])
-  })
+    expect(reports).toEqual([
+      "sweeping worktrees: Error: the record of clones cannot be read",
+    ]);
+    expect(await heldBy(kept)).toEqual([]);
+  });
 
   test("a checkout stopped after the clone is ensured leaves nothing that fails the same owner's next checkout", async () => {
-    const fake = served()
-    const stop = new AbortController()
+    const fake = served();
+    const stop = new AbortController();
     const kept = over({
       ...fake,
       ensure: async (on, signal) => {
-        const answer = await fake.ensure(on, signal)
-        stop.abort("stopped")
-        return answer
+        const answer = await fake.ensure(on, signal);
+        stop.abort("stopped");
+        return answer;
       },
-    })
+    });
 
-    await expect(kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, stop.signal)).rejects.toBe("stopped")
-    expect(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null)).toEqual({ kind: "checked-out", worktree: { at: `${ROOT}/t-ash`, branch: branch("ash-work") } })
-  })
+    await expect(
+      kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        stop.signal,
+      ),
+    ).rejects.toBe("stopped");
+    expect(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    ).toEqual({
+      kind: "checked-out",
+      worktree: { at: `${ROOT}/t-ash`, branch: branch("ash-work") },
+    });
+  });
 
   test("a checkout stopped while its worktree is added leaves nothing that fails the same owner's next checkout", async () => {
-    const fake = served()
-    const stop = new AbortController()
+    const fake = served();
+    const stop = new AbortController();
     const kept = over({
       ...fake,
       addWorktree: async (dir, on, at) => {
-        stop.abort("stopped")
-        return fake.addWorktree(dir, on, at, "kept-or-default")
+        stop.abort("stopped");
+        return fake.addWorktree(dir, on, at, "kept-or-default");
       },
-    })
+    });
 
-    await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, stop.signal)
-    expect(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null)).toEqual({ kind: "checked-out", worktree: { at: `${ROOT}/t-ash`, branch: branch("ash-work") } })
-    expect((await heldBy(kept)).length).toBe(1)
-  })
+    await kept.checkout(
+      ash,
+      { remote, branch: branch("ash-work"), from: "kept-or-default" },
+      stop.signal,
+    );
+    expect(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    ).toEqual({
+      kind: "checked-out",
+      worktree: { at: `${ROOT}/t-ash`, branch: branch("ash-work") },
+    });
+    expect((await heldBy(kept)).length).toBe(1);
+  });
 
   test("an owner already holding another branch is refused by the repository, not checked out twice", async () => {
-    const kept = over(served())
-    tree(await kept.checkout(ash, { remote, branch: branch("one"), from: "kept-or-default" }, null))
+    const kept = over(served());
+    tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("one"), from: "kept-or-default" },
+        null,
+      ),
+    );
 
-    expect((await kept.checkout(ash, { remote, branch: branch("two"), from: "kept-or-default" }, null)).kind).toBe("refused")
-  })
+    expect(
+      (
+        await kept.checkout(
+          ash,
+          { remote, branch: branch("two"), from: "kept-or-default" },
+          null,
+        )
+      ).kind,
+    ).toBe("refused");
+  });
 
   test("a remote nothing serves answers the repository's fault", async () => {
-    const kept = over(served())
-    const elsewhere = parseRemote("ssh://git.example/other.git") as Remote
+    const kept = over(served());
+    const elsewhere = parseRemote("ssh://git.example/other.git") as Remote;
 
-    expect((await kept.checkout(ash, { remote: elsewhere, branch: branch("x"), from: "kept-or-default" }, null)).kind).toBe("unreachable")
-  })
+    expect(
+      (
+        await kept.checkout(
+          ash,
+          { remote: elsewhere, branch: branch("x"), from: "kept-or-default" },
+          null,
+        )
+      ).kind,
+    ).toBe("unreachable");
+  });
 
   test("a branch or remote git would read as an option is refused before it can be named", () => {
-    expect(parseBranch("--upload-pack=touch /tmp/x")).toEqual({ kind: "refused", name: "branch name", text: "--upload-pack=touch /tmp/x" })
-    expect(parseRemote("-uupload-pack=touch /tmp/x")).toEqual({ kind: "refused", name: "remote", text: "-uupload-pack=touch /tmp/x" })
+    expect(parseBranch("--upload-pack=touch /tmp/x")).toEqual({
+      kind: "refused",
+      name: "branch name",
+      text: "--upload-pack=touch /tmp/x",
+    });
+    expect(parseRemote("-uupload-pack=touch /tmp/x")).toEqual({
+      kind: "refused",
+      name: "remote",
+      text: "-uupload-pack=touch /tmp/x",
+    });
     const unparsed = (kept: Worktrees): Promise<CheckedOut> =>
       // @ts-expect-error
-      kept.checkout(ash, { remote: "--mirror", branch: "--force", from: "kept-or-default" }, null)
-    expect(typeof unparsed).toBe("function")
-  })
+      kept.checkout(
+        ash,
+        { remote: "--mirror", branch: "--force", from: "kept-or-default" },
+        null,
+      );
+    expect(typeof unparsed).toBe("function");
+  });
 
   test("a repository that cannot list its clones answers its fault from held and sweep, never an empty list", async () => {
-    const fault = { kind: "refused", why: "the record of clones cannot be read" } as const
-    const kept = over({ ...served(), clones: async () => fault })
+    const fault = {
+      kind: "refused",
+      why: "the record of clones cannot be read",
+    } as const;
+    const kept = over({ ...served(), clones: async () => fault });
 
-    expect(await kept.held()).toEqual(fault)
-    expect(await kept.sweep(endedBut([]), null)).toEqual(fault)
-  })
-})
+    expect(await kept.held()).toEqual(fault);
+    expect(await kept.sweep(endedBut([]), null)).toEqual(fault);
+  });
+});
 
 describe("a worktree given up is checked out again by its owner's next checkout", () => {
-  const given = async (repo: FakeRepo, kept: Worktrees, prepare: (at: string) => void) => {
-    const at = tree(await kept.checkout(ash, { remote, branch: branch("ash"), from: "kept-or-default" }, null))
-    prepare(at.at)
-    const up = await kept.giveUp(at, null)
-    const again = tree(await kept.checkout(ash, { remote, branch: branch("ash"), from: "kept-or-default" }, null))
-    const read = await repo.checkout(again.at)
-    if (read.kind !== "checkout") throw new Error(JSON.stringify(read))
-    return { up, again, read: read.checkout, held: (await heldBy(kept)).map((one) => one.owner) }
-  }
+  const given = async (
+    repo: FakeRepo,
+    kept: Worktrees,
+    prepare: (at: string) => void,
+  ) => {
+    const at = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    prepare(at.at);
+    const up = await kept.giveUp(at, null);
+    const again = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const read = await repo.checkout(again.at);
+    if (read.kind !== "checkout") throw new Error(JSON.stringify(read));
+    return {
+      up,
+      again,
+      read: read.checkout,
+      held: (await heldBy(kept)).map((one) => one.owner),
+    };
+  };
 
   test("removed, with nothing to keep: the same path on the same branch, with nothing ahead", async () => {
-    const repo = served()
-    const seen = await given(repo, over(repo), () => {})
-    expect([seen.up, seen.again, seen.read.ahead, seen.read.changed, seen.held]).toEqual([{ kind: "removed" }, { at: `${ROOT}/${ash}`, branch: branch("ash") }, 0, false, [ash]])
-  })
+    const repo = served();
+    const seen = await given(repo, over(repo), () => {});
+    expect([
+      seen.up,
+      seen.again,
+      seen.read.ahead,
+      seen.read.changed,
+      seen.held,
+    ]).toEqual([
+      { kind: "removed" },
+      { at: `${ROOT}/${ash}`, branch: branch("ash") },
+      0,
+      false,
+      [ash],
+    ]);
+  });
 
   test("archived to a ref: the branch it was archived from comes back with its commit, and nothing is left unpushed", async () => {
-    const repo = served()
-    const kept = over(repo)
-    const seen = await given(repo, kept, (at) => { repo.commit(at) })
-    const unpushed = await repo.unpushed(seen.again.at, null)
-    expect([seen.up.kind, seen.read.ahead, unpushed, seen.held]).toEqual(["archived", 1, { kind: "unpushed", commits: [] }, [ash]])
-  })
+    const repo = served();
+    const kept = over(repo);
+    const seen = await given(repo, kept, (at) => {
+      repo.commit(at);
+    });
+    const unpushed = await repo.unpushed(seen.again.at, null);
+    expect([seen.up.kind, seen.read.ahead, unpushed, seen.held]).toEqual([
+      "archived",
+      1,
+      { kind: "unpushed", commits: [] },
+      [ash],
+    ]);
+  });
 
   test("kept on disk: the same worktree is answered as it is, its uncommitted changes still in it", async () => {
-    const repo = served()
-    const seen = await given(repo, over(repo), (at) => { repo.touch(at) })
-    expect([seen.up, seen.read.changed, seen.held]).toEqual([{ kind: "dirty", at: `${ROOT}/${ash}`, why: `${ROOT}/${ash} has changes that are not committed` }, true, [ash]])
-  })
-})
+    const repo = served();
+    const seen = await given(repo, over(repo), (at) => {
+      repo.touch(at);
+    });
+    expect([seen.up, seen.read.changed, seen.held]).toEqual([
+      {
+        kind: "dirty",
+        at: `${ROOT}/${ash}`,
+        why: `${ROOT}/${ash} has changes that are not committed`,
+      },
+      true,
+      [ash],
+    ]);
+  });
+});
 
 describe("a reader of code", () => {
-  const other = parseRemote("ssh://git.example/rota.git") as Remote
-  const at = `${ROOT}/${ash}`
+  const other = parseRemote("ssh://git.example/rota.git") as Remote;
+  const at = `${ROOT}/${ash}`;
 
   test("stands in a folder under the root until it has a repository, then in a checkout of it in that same folder, refreshed after that, and in an empty folder again once the repository is taken away", async () => {
-    const repo = served()
-    const files = memFiles()
-    const kept = overIn(repo, files)
+    const repo = served();
+    const files = memFiles();
+    const kept = overIn(repo, files);
 
-    expect(await kept.read(ash, null, TIP, null)).toEqual({ kind: "folder", at, cleared: false })
-    expect((await files.kind(at)).kind).toBe("folder")
-    const main = repo.tip(remote, parseRefName("refs/heads/main") as RefName)!
-    expect(await kept.read(ash, remote, TIP, null)).toEqual({ kind: "placed", at, remote, commit: main })
-    expect(repo.reading(at)).toEqual({ commit: main, changed: false })
-    repo.touch(at)
-    const moved = repo.advance(remote, branch("main"))
-    if (moved.kind !== "advanced") throw new Error(JSON.stringify(moved))
-    expect(await kept.read(ash, remote, TIP, null)).toEqual({ kind: "refreshed", at, commit: moved.commit })
-    expect(repo.reading(at)).toEqual({ commit: moved.commit, changed: false })
-    expect(await kept.read(ash, null, TIP, null)).toEqual({ kind: "folder", at, cleared: true })
-    expect(repo.reading(at)).toBeNull()
-    expect((await files.kind(at)).kind).toBe("folder")
-    expect(await heldBy(kept)).toEqual([])
-  })
+    expect(await kept.read(ash, null, TIP, null)).toEqual({
+      kind: "folder",
+      at,
+      cleared: false,
+    });
+    expect((await files.kind(at)).kind).toBe("folder");
+    const main = repo.tip(remote, parseRefName("refs/heads/main") as RefName)!;
+    expect(await kept.read(ash, remote, TIP, null)).toEqual({
+      kind: "placed",
+      at,
+      remote,
+      commit: main,
+    });
+    expect(repo.reading(at)).toEqual({ commit: main, changed: false });
+    repo.touch(at);
+    const moved = repo.advance(remote, branch("main"));
+    if (moved.kind !== "advanced") throw new Error(JSON.stringify(moved));
+    expect(await kept.read(ash, remote, TIP, null)).toEqual({
+      kind: "refreshed",
+      at,
+      commit: moved.commit,
+    });
+    expect(repo.reading(at)).toEqual({ commit: moved.commit, changed: false });
+    expect(await kept.read(ash, null, TIP, null)).toEqual({
+      kind: "folder",
+      at,
+      cleared: true,
+    });
+    expect(repo.reading(at)).toBeNull();
+    expect((await files.kind(at)).kind).toBe("folder");
+    expect(await heldBy(kept)).toEqual([]);
+  });
 
   test("whose repository cannot be reached keeps what it has and says why, and is brought up to date once it can be", async () => {
-    const repo = served()
-    const kept = over(repo)
-    await kept.read(ash, remote, TIP, null)
-    repo.cut(remote)
+    const repo = served();
+    const kept = over(repo);
+    await kept.read(ash, remote, TIP, null);
+    repo.cut(remote);
 
-    expect(await kept.read(ash, remote, TIP, null)).toEqual({ kind: "kept", at, why: `${remote} cannot be reached` })
-    expect(repo.reading(at)?.changed).toBe(false)
-    repo.mend(remote)
-    expect(await kept.read(ash, remote, TIP, null)).toEqual({ kind: "refreshed", at, commit: repo.tip(remote, parseRefName("refs/heads/main") as RefName)! })
-  })
+    expect(await kept.read(ash, remote, TIP, null)).toEqual({
+      kind: "kept",
+      at,
+      why: `${remote} cannot be reached`,
+    });
+    expect(repo.reading(at)?.changed).toBe(false);
+    repo.mend(remote);
+    expect(await kept.read(ash, remote, TIP, null)).toEqual({
+      kind: "refreshed",
+      at,
+      commit: repo.tip(remote, parseRefName("refs/heads/main") as RefName)!,
+    });
+  });
 
   test("moves to another repository in its same folder", async () => {
-    const repo = served()
-    repo.serve(other)
-    const kept = over(repo)
-    await kept.read(ash, remote, TIP, null)
+    const repo = served();
+    repo.serve(other);
+    const kept = over(repo);
+    await kept.read(ash, remote, TIP, null);
 
-    const main = repo.tip(other, parseRefName("refs/heads/main") as RefName)!
-    expect(await kept.read(ash, other, TIP, null)).toEqual({ kind: "placed", at, remote: other, commit: main })
-    expect(repo.reading(at)).toEqual({ commit: main, changed: false })
-  })
+    const main = repo.tip(other, parseRefName("refs/heads/main") as RefName)!;
+    expect(await kept.read(ash, other, TIP, null)).toEqual({
+      kind: "placed",
+      at,
+      remote: other,
+      commit: main,
+    });
+    expect(repo.reading(at)).toEqual({ commit: main, changed: false });
+  });
 
   test("is unread with its folder at its end, and a sweep unreads one whose owner is not live", async () => {
-    const repo = served()
-    const files = memFiles()
-    const kept = overIn(repo, files)
-    await kept.read(ash, remote, TIP, null)
-    await kept.read(birch, remote, TIP, null)
-    tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work"), from: "kept-or-default" }, null))
+    const repo = served();
+    const files = memFiles();
+    const kept = overIn(repo, files);
+    await kept.read(ash, remote, TIP, null);
+    await kept.read(birch, remote, TIP, null);
+    tree(
+      await kept.checkout(
+        cedar,
+        { remote, branch: branch("cedar-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
 
-    expect(await kept.unread(ash)).toEqual({ kind: "unread" })
-    expect((await files.kind(at)).kind).toBe("missing")
-    expect(await sweptBy(kept, [cedar])).toEqual([{ at: `${ROOT}/${birch}`, owner: birch, given: { kind: "unread" } }])
-    expect(repo.reading(`${ROOT}/${birch}`)).toBeNull()
-    expect((await heldBy(kept)).map((held) => held.owner)).toEqual([cedar])
-  })
-})
+    expect(await kept.unread(ash)).toEqual({ kind: "unread" });
+    expect((await files.kind(at)).kind).toBe("missing");
+    expect(await sweptBy(kept, [cedar])).toEqual([
+      { at: `${ROOT}/${birch}`, owner: birch, given: { kind: "unread" } },
+    ]);
+    expect(repo.reading(`${ROOT}/${birch}`)).toBeNull();
+    expect((await heldBy(kept)).map((held) => held.owner)).toEqual([cedar]);
+  });
+});
 
 describe("giving up a worktree answers what happened, one reason for each way it ends", () => {
-  const givenUp = async (repo: Repo, prepare: (fake: FakeRepo, at: string) => unknown, fake: FakeRepo) => {
-    const kept = over(repo)
-    const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    await prepare(fake, held.at)
-    return { up: await kept.giveUp(held, null), at: held.at }
-  }
-  const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName
+  const givenUp = async (
+    repo: Repo,
+    prepare: (fake: FakeRepo, at: string) => unknown,
+    fake: FakeRepo,
+  ) => {
+    const kept = over(repo);
+    const held = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    await prepare(fake, held.at);
+    return { up: await kept.giveUp(held, null), at: held.at };
+  };
+  const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName;
 
   test("a folder with nothing unpushed is removed", async () => {
-    const fake = served()
-    expect((await givenUp(fake, () => undefined, fake)).up).toEqual({ kind: "removed" })
-  })
+    const fake = served();
+    expect((await givenUp(fake, () => undefined, fake)).up).toEqual({
+      kind: "removed",
+    });
+  });
 
   test("a folder already gone is answered as missing, since nothing in it was counted", async () => {
-    const fake = served()
-    const seen = await givenUp(fake, (repo, at) => repo.removeWorktree(at), fake)
-    expect(seen.up).toEqual({ kind: "missing" })
-  })
+    const fake = served();
+    const seen = await givenUp(
+      fake,
+      (repo, at) => repo.removeWorktree(at),
+      fake,
+    );
+    expect(seen.up).toEqual({ kind: "missing" });
+  });
 
   test("unpushed commits are archived, then the folder is removed", async () => {
-    const fake = served()
-    expect((await givenUp(fake, (repo, at) => { repo.commit(at) }, fake)).up).toEqual({ kind: "archived", ref: archive })
-  })
+    const fake = served();
+    expect(
+      (
+        await givenUp(
+          fake,
+          (repo, at) => {
+            repo.commit(at);
+          },
+          fake,
+        )
+      ).up,
+    ).toEqual({ kind: "archived", ref: archive });
+  });
 
   test("changes that are not committed keep the folder as dirty", async () => {
-    const fake = served()
-    const seen = await givenUp(fake, (repo, at) => { repo.touch(at) }, fake)
-    expect(seen.up).toEqual({ kind: "dirty", at: seen.at, why: `${seen.at} has changes that are not committed` })
-  })
+    const fake = served();
+    const seen = await givenUp(
+      fake,
+      (repo, at) => {
+        repo.touch(at);
+      },
+      fake,
+    );
+    expect(seen.up).toEqual({
+      kind: "dirty",
+      at: seen.at,
+      why: `${seen.at} has changes that are not committed`,
+    });
+  });
 
   test("commits still unpushed after the archive keep the folder as unpushed", async () => {
-    const fake = served()
-    const stays: Repo = { ...fake, unpushed: async (at, signal) => {
-      const found = await fake.unpushed(at, signal)
-      return found.kind === "unpushed" && found.commits.length === 0 ? { kind: "unpushed", commits: [fake.tip(remote, archive)!] } : found
-    } }
-    const seen = await givenUp(stays, (repo, at) => { repo.commit(at) }, fake)
-    expect(seen.up).toEqual({ kind: "unpushed", at: seen.at, why: "1 commit is still not pushed" })
-  })
+    const fake = served();
+    const stays: Repo = {
+      ...fake,
+      unpushed: async (at, signal) => {
+        const found = await fake.unpushed(at, signal);
+        return found.kind === "unpushed" && found.commits.length === 0
+          ? { kind: "unpushed", commits: [fake.tip(remote, archive)!] }
+          : found;
+      },
+    };
+    const seen = await givenUp(
+      stays,
+      (repo, at) => {
+        repo.commit(at);
+      },
+      fake,
+    );
+    expect(seen.up).toEqual({
+      kind: "unpushed",
+      at: seen.at,
+      why: "1 commit is still not pushed",
+    });
+  });
 
   test("an archive the remote refuses keeps the folder as unarchived", async () => {
-    const fake = served()
-    const refusing: Repo = { ...fake, push: async () => ({ kind: "rejected", to: archive, why: "the remote is read-only" }) }
-    const seen = await givenUp(refusing, (repo, at) => { repo.commit(at) }, fake)
-    expect(seen.up).toEqual({ kind: "unarchived", at: seen.at, why: `its commits could not be archived: the remote refused ${archive}: the remote is read-only` })
-  })
+    const fake = served();
+    const refusing: Repo = {
+      ...fake,
+      push: async () => ({
+        kind: "rejected",
+        to: archive,
+        why: "the remote is read-only",
+      }),
+    };
+    const seen = await givenUp(
+      refusing,
+      (repo, at) => {
+        repo.commit(at);
+      },
+      fake,
+    );
+    expect(seen.up).toEqual({
+      kind: "unarchived",
+      at: seen.at,
+      why: `its commits could not be archived: the remote refused ${archive}: the remote is read-only`,
+    });
+  });
 
   test("any other fault, or a throw, keeps the folder as failed", async () => {
-    const fake = served()
-    const busy = await givenUp({ ...fake, removeWorktree: async () => ({ kind: "refused", why: "the folder is busy" }) }, () => undefined, fake)
-    const thrown = await givenUp({ ...fake, unpushed: async () => { throw new Error("git is gone") } }, () => undefined, fake)
-    expect([busy.up, thrown.up]).toEqual([{ kind: "failed", at: busy.at, why: "the folder is busy" }, { kind: "failed", at: thrown.at, why: "git is gone" }])
-  })
+    const fake = served();
+    const busy = await givenUp(
+      {
+        ...fake,
+        removeWorktree: async () => ({
+          kind: "refused",
+          why: "the folder is busy",
+        }),
+      },
+      () => undefined,
+      fake,
+    );
+    const thrown = await givenUp(
+      {
+        ...fake,
+        unpushed: async () => {
+          throw new Error("git is gone");
+        },
+      },
+      () => undefined,
+      fake,
+    );
+    expect([busy.up, thrown.up]).toEqual([
+      { kind: "failed", at: busy.at, why: "the folder is busy" },
+      { kind: "failed", at: thrown.at, why: "git is gone" },
+    ]);
+  });
 
   test("a reading copy is given back as unread, and one that cannot be emptied is kept as failed", async () => {
-    const fake = served()
-    const kept = over(fake)
-    await kept.read(ash, remote, TIP, null)
-    const stuck = over({ ...fake, unread: async () => ({ kind: "refused", why: "the folder is busy" }) })
-    await stuck.read(birch, remote, TIP, null)
-    expect([await kept.unread(ash), await stuck.unread(birch)]).toEqual([{ kind: "unread" }, { kind: "failed", at: `${ROOT}/${birch}`, why: "the folder is busy" }])
-  })
-})
+    const fake = served();
+    const kept = over(fake);
+    await kept.read(ash, remote, TIP, null);
+    const stuck = over({
+      ...fake,
+      unread: async () => ({ kind: "refused", why: "the folder is busy" }),
+    });
+    await stuck.read(birch, remote, TIP, null);
+    expect([await kept.unread(ash), await stuck.unread(birch)]).toEqual([
+      { kind: "unread" },
+      { kind: "failed", at: `${ROOT}/${birch}`, why: "the folder is busy" },
+    ]);
+  });
+});
 
 describe("a worktree no Tendy owns", () => {
-  const fern = TendyId.spelled("t-fern")
-  const moss = TendyId.spelled("t-moss")
-  const unknownBut = (known: readonly TendyId[]) => (owner: TendyId): Fate => (known.includes(owner) ? "live" : "unknown")
+  const fern = TendyId.spelled("t-fern");
+  const moss = TendyId.spelled("t-moss");
+  const unknownBut =
+    (known: readonly TendyId[]) =>
+    (owner: TendyId): Fate =>
+      known.includes(owner) ? "live" : "unknown";
 
   test("is shown once, from the first sweep that finds it through every later one, and goes when a sweep no longer finds it", () => {
-    const clock = manualClock(FAKE_START)
-    const kept = strays(over(served()), unknownBut([]), clock)
-    const stray = { at: `${ROOT}/${fern}`, owner: fern }
-    kept.found([stray])
-    clock.advance(SWEEP_EVERY_MS)
-    kept.found([stray])
-    const shown = kept.shown()
-    kept.found([])
-    expect([shown, kept.shown()]).toEqual([[{ ...stray, since: FAKE_START }], []])
-  })
+    const clock = manualClock(FAKE_START);
+    const kept = strays(over(served()), unknownBut([]), clock);
+    const stray = { at: `${ROOT}/${fern}`, owner: fern };
+    kept.found([stray]);
+    clock.advance(SWEEP_EVERY_MS);
+    kept.found([stray]);
+    const shown = kept.shown();
+    kept.found([]);
+    expect([shown, kept.shown()]).toEqual([
+      [{ ...stray, since: FAKE_START }],
+      [],
+    ]);
+  });
 
   test("is given up only when nothing would be lost, and once given up is no longer shown", async () => {
-    const fake = served()
-    const trees = over(fake)
-    const kept = strays(trees, unknownBut([]), manualClock(FAKE_START))
-    const ahead = tree(await trees.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const dirty = tree(await trees.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
-    const clean = tree(await trees.checkout(cedar, { remote, branch: branch("cedar-work"), from: "kept-or-default" }, null))
-    fake.commit(ahead.at)
-    fake.touch(dirty.at)
-    kept.found([ahead, dirty, clean].map((one, at) => ({ at: one.at, owner: [ash, birch, cedar][at] as TendyId })))
+    const fake = served();
+    const trees = over(fake);
+    const kept = strays(trees, unknownBut([]), manualClock(FAKE_START));
+    const ahead = tree(
+      await trees.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const dirty = tree(
+      await trees.checkout(
+        birch,
+        { remote, branch: branch("birch-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const clean = tree(
+      await trees.checkout(
+        cedar,
+        { remote, branch: branch("cedar-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    fake.commit(ahead.at);
+    fake.touch(dirty.at);
+    kept.found(
+      [ahead, dirty, clean].map((one, at) => ({
+        at: one.at,
+        owner: [ash, birch, cedar][at] as TendyId,
+      })),
+    );
 
-    const given = [await kept.release(ash, null), await kept.release(birch, null), await kept.release(cedar, null)]
+    const given = [
+      await kept.release(ash, null),
+      await kept.release(birch, null),
+      await kept.release(cedar, null),
+    ];
 
-    expect(given.map((one) => one.kind)).toEqual(["unpushed", "dirty", "removed"])
-    expect((await heldBy(trees)).map((one) => one.owner)).toEqual([ash, birch])
-    expect(kept.shown().map((one) => one.owner)).toEqual([ash, birch])
-  })
+    expect(given.map((one) => one.kind)).toEqual([
+      "unpushed",
+      "dirty",
+      "removed",
+    ]);
+    expect((await heldBy(trees)).map((one) => one.owner)).toEqual([ash, birch]);
+    expect(kept.shown().map((one) => one.owner)).toEqual([ash, birch]);
+  });
 
   test("is refused when the roster knows its Tendy, and answers none when nothing is there", async () => {
-    const trees = over(served())
-    const kept = strays(trees, unknownBut([fern]), manualClock(FAKE_START))
-    tree(await trees.checkout(fern, { remote, branch: branch("fern-work"), from: "kept-or-default" }, null))
+    const trees = over(served());
+    const kept = strays(trees, unknownBut([fern]), manualClock(FAKE_START));
+    tree(
+      await trees.checkout(
+        fern,
+        { remote, branch: branch("fern-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
 
-    expect([(await kept.release(fern, null)).kind, (await kept.release(moss, null)).kind]).toEqual(["known", "none"])
-    expect((await heldBy(trees)).map((one) => one.owner)).toEqual([fern])
-  })
+    expect([
+      (await kept.release(fern, null)).kind,
+      (await kept.release(moss, null)).kind,
+    ]).toEqual(["known", "none"]);
+    expect((await heldBy(trees)).map((one) => one.owner)).toEqual([fern]);
+  });
 
   test("a reading copy no Tendy owns is given back, and once given back is no longer shown", async () => {
-    const trees = over(served())
-    const kept = strays(trees, unknownBut([]), manualClock(FAKE_START))
-    await trees.read(moss, remote, TIP, null)
-    kept.found([{ at: `${ROOT}/${moss}`, owner: moss }])
+    const trees = over(served());
+    const kept = strays(trees, unknownBut([]), manualClock(FAKE_START));
+    await trees.read(moss, remote, TIP, null);
+    kept.found([{ at: `${ROOT}/${moss}`, owner: moss }]);
 
-    expect((await kept.release(moss, null)).kind).toBe("removed")
-    expect(await trees.readers()).toEqual({ kind: "readers", readers: [] })
-    expect(kept.shown()).toEqual([])
-  })
-})
+    expect((await kept.release(moss, null)).kind).toBe("removed");
+    expect(await trees.readers()).toEqual({ kind: "readers", readers: [] });
+    expect(kept.shown()).toEqual([]);
+  });
+});

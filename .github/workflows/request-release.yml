@@ -3,7 +3,7 @@ run-name: ${{ github.ref_name }}
 
 on:
   push:
-    tags: ['v*']
+    tags: ["v*"]
 
 permissions: {}
 

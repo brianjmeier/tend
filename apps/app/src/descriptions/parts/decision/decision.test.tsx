@@ -1,486 +1,1133 @@
-import "../../../../test-support/dom"
+import "../../../../test-support/dom";
 
-import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
+import { afterEach, expect, test } from "bun:test";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  within,
+} from "@testing-library/react";
 
-import { answersOf, questionsOf, withQuestions, CallId, PageId, RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
-import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
-import type { Call, Question } from "../../../../../../packages/protocol/src/index"
-import type { Data } from "../../../../../../packages/view/src/index"
-import type { Act } from "../../acts"
-import { Surface } from "../../description"
-import { GARDEN_IN_VIEW } from "../../live"
-import { portsFor, pressPort, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
-import { fakeScroll } from "../../../../test-support/scroll"
-import { windowOf } from "../../window"
-import { drawnLiveAt, MOSS_GARDEN, WREN, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
-import { Timed } from "../../../../test-support/descriptions/seen"
-import { seatWith } from "../../../../test-support/descriptions/seat"
-import { CanvasSeatContext } from "../../selection"
+import {
+  answersOf,
+  questionsOf,
+  withQuestions,
+  CallId,
+  PageId,
+  RegionId,
+  TendyId,
+} from "../../../../../../packages/protocol/src/index";
+import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake";
+import type {
+  Call,
+  Question,
+} from "../../../../../../packages/protocol/src/index";
+import type { Data } from "../../../../../../packages/view/src/index";
+import type { Act } from "../../acts";
+import { Surface } from "../../description";
+import { GARDEN_IN_VIEW } from "../../live";
+import {
+  portsFor,
+  pressPort,
+  UNSCRIPTED,
+  windowFactsOn,
+} from "../../../../test-support/descriptions/ports";
+import { fakeScroll } from "../../../../test-support/scroll";
+import { windowOf } from "../../window";
+import {
+  drawnLiveAt,
+  MOSS_GARDEN,
+  WREN,
+  wrenHelpsMoss,
+} from "../../../../test-support/descriptions/seen-live";
+import { Timed } from "../../../../test-support/descriptions/seen";
+import { seatWith } from "../../../../test-support/descriptions/seat";
+import { CanvasSeatContext } from "../../selection";
 
-afterEach(cleanup)
+afterEach(cleanup);
 
-const CAP = CallId.spelled("ask-cap")
-const answer = (label: string): Act => ({ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: [label], words: "" }] })
-const drawnLive = (text: string, data: Data) => drawnLiveAt(text, data, WREN)
-const DECIDES = 'root = Stack("stack", [Decision("ask-cap", [])])'
+const CAP = CallId.spelled("ask-cap");
+const answer = (label: string): Act => ({
+  kind: "answer",
+  ask: CAP,
+  version: 2,
+  replies: [{ kind: "picked", labels: [label], words: "" }],
+});
+const drawnLive = (text: string, data: Data) => drawnLiveAt(text, data, WREN);
+const DECIDES = 'root = Stack("stack", [Decision("ask-cap", [])])';
 
-const asking = (change: (ask: Call) => Call, data: Data = fixture()): Data => ({ ...data, asks: data.asks.map((one) => (one.id === CAP ? change(one) : one)) })
-const capQuestion = (ask: Call): Question => questionsOf(ask)[0]!
-const reshaped = (change: Partial<Question>) => (ask: Call): Call => ({ ...ask, wants: withQuestions(ask.wants, [{ ...capQuestion(ask), ...change }]) })
-const withOwnWords = reshaped({ ownWords: "shown" })
-const typed = (field: HTMLElement, words: string) => fireEvent.change(field, { target: { value: words } })
+const asking = (change: (ask: Call) => Call, data: Data = fixture()): Data => ({
+  ...data,
+  asks: data.asks.map((one) => (one.id === CAP ? change(one) : one)),
+});
+const capQuestion = (ask: Call): Question => questionsOf(ask)[0]!;
+const reshaped =
+  (change: Partial<Question>) =>
+  (ask: Call): Call => ({
+    ...ask,
+    wants: withQuestions(ask.wants, [{ ...capQuestion(ask), ...change }]),
+  });
+const withOwnWords = reshaped({ ownWords: "shown" });
+const typed = (field: HTMLElement, words: string) =>
+  fireEvent.change(field, { target: { value: words } });
 
 test("an MCP proposal shows its title once and gives each value a label", () => {
-  const title = "Change MCP servers on local"
-  const question = [title, "Update chat", "Address\thttps://chat.example/mcp", "Sign-in\tRegisters itself → With a given client", "Client ID\texample-client", "4 other servers unchanged", "Scope\tApplies to every Tendy on this machine."].join("\n")
-  const data = asking(ask => ({ ...reshaped({ question })(ask), askedBy: "proposal", context: "" }))
-  const { view } = drawnLive(DECIDES, data)
-  expect(view.container.textContent!.split(title)).toHaveLength(2)
-  expect(view.getByText("Client ID").tagName).toBe("DT")
-  expect(view.getByText("example-client").tagName).toBe("DD")
-  expect(view.getByText("4 other servers unchanged")).toBeDefined()
-  expect(view.getByText("Applies to every Tendy on this machine.")).toBeDefined()
-})
+  const title = "Change MCP servers on local";
+  const question = [
+    title,
+    "Update chat",
+    "Address\thttps://chat.example/mcp",
+    "Sign-in\tRegisters itself → With a given client",
+    "Client ID\texample-client",
+    "4 other servers unchanged",
+    "Scope\tApplies to every Tendy on this machine.",
+  ].join("\n");
+  const data = asking((ask) => ({
+    ...reshaped({ question })(ask),
+    askedBy: "proposal",
+    context: "",
+  }));
+  const { view } = drawnLive(DECIDES, data);
+  expect(view.container.textContent!.split(title)).toHaveLength(2);
+  expect(view.getByText("Client ID").tagName).toBe("DT");
+  expect(view.getByText("example-client").tagName).toBe("DD");
+  expect(view.getByText("4 other servers unchanged")).toBeDefined();
+  expect(
+    view.getByText("Applies to every Tendy on this machine."),
+  ).toBeDefined();
+});
 
 test("a Decision shows the question, why it is asked, and every option with what it leads to, with nothing picked", () => {
-  const { view } = drawnLive('root = Stack("stack", [Decision("ask-cap", [])])', fixture())
-  expect(view.getByRole("heading", { name: "Cap per endpoint, or per plan?" })).toBeTruthy()
-  expect(view.getByText("The rate limiter takes one cap.")).toBeTruthy()
-  const options = within(view.getByRole("radiogroup", { name: "Cap per endpoint, or per plan?" })).getAllByRole("radio")
-  expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "false"])
-  expect(options[1]!.textContent).toContain("One limit covers every call a plan makes.")
-  expect(view.queryByRole("button", { name: "Pick one to answer" })).toBeNull()
-})
+  const { view } = drawnLive(
+    'root = Stack("stack", [Decision("ask-cap", [])])',
+    fixture(),
+  );
+  expect(
+    view.getByRole("heading", { name: "Cap per endpoint, or per plan?" }),
+  ).toBeTruthy();
+  expect(view.getByText("The rate limiter takes one cap.")).toBeTruthy();
+  const options = within(
+    view.getByRole("radiogroup", { name: "Cap per endpoint, or per plan?" }),
+  ).getAllByRole("radio");
+  expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual([
+    "false",
+    "false",
+  ]);
+  expect(options[1]!.textContent).toContain(
+    "One limit covers every call a plan makes.",
+  );
+  expect(view.queryByRole("button", { name: "Pick one to answer" })).toBeNull();
+});
 
 test("a Decision says what waiting on it holds up, and what changed in it last and when, in words", () => {
-  const { view } = drawnLive(DECIDES, fixture())
-  const decision = within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" }))
-  expect(decision.getByText("Holds up: the rate limiter and the plans page.")).toBeTruthy()
-  expect(decision.getByText("Changed 10m ago: A cap per user was measured too costly at scale, so a cap per plan replaces it.")).toBeTruthy()
-})
+  const { view } = drawnLive(DECIDES, fixture());
+  const decision = within(
+    view.getByRole("region", { name: "Cap per endpoint, or per plan?" }),
+  );
+  expect(
+    decision.getByText("Holds up: the rate limiter and the plans page."),
+  ).toBeTruthy();
+  expect(
+    decision.getByText(
+      "Changed 10m ago: A cap per user was measured too costly at scale, so a cap per plan replaces it.",
+    ),
+  ).toBeTruthy();
+});
 
 test("a Decision past the time its asker gave says how far past, worked out from when it wanted an answer", () => {
-  const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, wants: { ...answersOf(ask.wants)!, overdue: true, answerBy: new Date(FIXTURE_NOW - 12 * 60_000).toISOString() } })))
-  expect(within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" })).getByText("Past its time by 12m, and still waiting.")).toBeTruthy()
-})
+  const { view } = drawnLive(
+    DECIDES,
+    asking((ask) => ({
+      ...ask,
+      wants: {
+        ...answersOf(ask.wants)!,
+        overdue: true,
+        answerBy: new Date(FIXTURE_NOW - 12 * 60_000).toISOString(),
+      },
+    })),
+  );
+  expect(
+    within(
+      view.getByRole("region", { name: "Cap per endpoint, or per plan?" }),
+    ).getByText("Past its time by 12m, and still waiting."),
+  ).toBeTruthy();
+});
 
 test("a Decision kept from before asks said what they hold up shows no holds-up line, and one never changed shows no change", () => {
-  const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, version: 1, changes: [], wants: { ...answersOf(ask.wants)!, holdsUp: null } })))
-  const decision = within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" }))
-  expect([decision.queryByText(/^Holds up/), decision.queryByText(/^Changed /)]).toEqual([null, null])
-})
+  const { view } = drawnLive(
+    DECIDES,
+    asking((ask) => ({
+      ...ask,
+      version: 1,
+      changes: [],
+      wants: { ...answersOf(ask.wants)!, holdsUp: null },
+    })),
+  );
+  const decision = within(
+    view.getByRole("region", { name: "Cap per endpoint, or per plan?" }),
+  );
+  expect([
+    decision.queryByText(/^Holds up/),
+    decision.queryByText(/^Changed /),
+  ]).toEqual([null, null]);
+});
 
 test("Enter answers only once something is picked, and sends what was picked", () => {
-  const { view, seen } = drawnLive(DECIDES, asking(withOwnWords))
-  const decision = view.getByRole("region", { name: "Cap per endpoint, or per plan?" })
-  fireEvent.keyDown(decision, { key: "Enter" })
-  expect(seen.acts).toEqual([])
-  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
-  fireEvent.keyDown(view.getByRole("textbox"), { key: "Enter" })
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
-})
+  const { view, seen } = drawnLive(DECIDES, asking(withOwnWords));
+  const decision = view.getByRole("region", {
+    name: "Cap per endpoint, or per plan?",
+  });
+  fireEvent.keyDown(decision, { key: "Enter" });
+  expect(seen.acts).toEqual([]);
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }));
+  fireEvent.keyDown(view.getByRole("textbox"), { key: "Enter" });
+  expect(seen.acts).toEqual([
+    {
+      kind: "answer",
+      ask: CAP,
+      version: 2,
+      replies: [{ kind: "picked", labels: ["Per plan"], words: "" }],
+    },
+  ]);
+});
 
 test("Enter on Clear stays with Clear, and Enter on the choices confirms the current picks", () => {
-  const { view, seen } = drawnLive(DECIDES, asking((ask) => ({ ...reshaped({ several: true })(ask), askedBy: "program" })))
-  fireEvent.click(view.getByRole("checkbox", { name: /Per endpoint/ }))
-  const [onDismiss, onBox] = [fireEvent.keyDown(view.getByRole("button", { name: /^Clear without answering/ }), { key: "Enter" }), fireEvent.keyDown(view.getByRole("checkbox", { name: /Per plan/ }), { key: "Enter" })]
-  expect([onDismiss, onBox, seen.acts]).toEqual([true, false, [answer("Per endpoint")]])
-})
+  const { view, seen } = drawnLive(
+    DECIDES,
+    asking((ask) => ({
+      ...reshaped({ several: true })(ask),
+      askedBy: "program",
+    })),
+  );
+  fireEvent.click(view.getByRole("checkbox", { name: /Per endpoint/ }));
+  const [onDismiss, onBox] = [
+    fireEvent.keyDown(
+      view.getByRole("button", { name: /^Clear without answering/ }),
+      { key: "Enter" },
+    ),
+    fireEvent.keyDown(view.getByRole("checkbox", { name: /Per plan/ }), {
+      key: "Enter",
+    }),
+  ];
+  expect([onDismiss, onBox, seen.acts]).toEqual([
+    true,
+    false,
+    [answer("Per endpoint")],
+  ]);
+});
 
 test("arrows move between an ask's options, across its questions, and wrap", () => {
-  const { view } = drawnLive(DECIDES, asking(reshaped({ several: true, ownWords: "none" })))
-  const [first, second] = view.getAllByRole("checkbox")
-  first!.focus()
-  fireEvent.keyDown(first!, { key: "ArrowDown" })
-  expect(document.activeElement).toBe(second!)
-  fireEvent.keyDown(second!, { key: "ArrowRight" })
-  expect(document.activeElement).toBe(first!)
-  fireEvent.keyDown(first!, { key: "ArrowUp" })
-  expect(document.activeElement).toBe(second!)
-})
+  const { view } = drawnLive(
+    DECIDES,
+    asking(reshaped({ several: true, ownWords: "none" })),
+  );
+  const [first, second] = view.getAllByRole("checkbox");
+  first!.focus();
+  fireEvent.keyDown(first!, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(second!);
+  fireEvent.keyDown(second!, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(first!);
+  fireEvent.keyDown(first!, { key: "ArrowUp" });
+  expect(document.activeElement).toBe(second!);
+});
 
 test("arrows reach Skip and My own answer after a question's options, and wrap back to its first option", () => {
-  const { view } = drawnLive(DECIDES, asking(reshaped({ several: true })))
-  const [first, second] = view.getAllByRole("checkbox")
-  const skip = view.getByRole("radio", { name: "Skip question" })
-  const own = view.getByRole("radio", { name: "My own answer" })
-  second!.focus()
-  fireEvent.keyDown(second!, { key: "ArrowDown" })
-  expect(document.activeElement === skip).toBe(true)
-  fireEvent.keyDown(skip, { key: "ArrowDown" })
-  expect(document.activeElement === own).toBe(true)
-  fireEvent.keyDown(own, { key: "ArrowDown" })
-  expect(document.activeElement === first).toBe(true)
-})
+  const { view } = drawnLive(DECIDES, asking(reshaped({ several: true })));
+  const [first, second] = view.getAllByRole("checkbox");
+  const skip = view.getByRole("radio", { name: "Skip question" });
+  const own = view.getByRole("radio", { name: "My own answer" });
+  second!.focus();
+  fireEvent.keyDown(second!, { key: "ArrowDown" });
+  expect(document.activeElement === skip).toBe(true);
+  fireEvent.keyDown(skip, { key: "ArrowDown" });
+  expect(document.activeElement === own).toBe(true);
+  fireEvent.keyDown(own, { key: "ArrowDown" });
+  expect(document.activeElement === first).toBe(true);
+});
 
 test("with several questions, the letter keys pick in the question that holds the focus", () => {
-  const two = (ask: Call): Call => ({ ...ask, wants: withQuestions(ask.wants, [{ ...capQuestion(ask), several: true }, { ...capQuestion(ask), question: "And for the free tier?", several: true }]) })
-  const { view } = drawnLive(DECIDES, asking(two))
-  const second = view.getByRole("group", { name: "And for the free tier?" })
-  const [, plan] = within(second).getAllByRole("checkbox")
-  plan!.focus()
-  fireEvent.keyDown(plan!, { key: "a" })
-  expect(within(second).getAllByRole("checkbox").map((one) => one.getAttribute("aria-checked"))).toEqual(["true", "false"])
-  expect(within(view.getByRole("group", { name: "Cap per endpoint, or per plan?" })).getAllByRole("checkbox").map((one) => one.getAttribute("aria-checked"))).toEqual(["false", "false"])
-})
+  const two = (ask: Call): Call => ({
+    ...ask,
+    wants: withQuestions(ask.wants, [
+      { ...capQuestion(ask), several: true },
+      {
+        ...capQuestion(ask),
+        question: "And for the free tier?",
+        several: true,
+      },
+    ]),
+  });
+  const { view } = drawnLive(DECIDES, asking(two));
+  const second = view.getByRole("group", { name: "And for the free tier?" });
+  const [, plan] = within(second).getAllByRole("checkbox");
+  plan!.focus();
+  fireEvent.keyDown(plan!, { key: "a" });
+  expect(
+    within(second)
+      .getAllByRole("checkbox")
+      .map((one) => one.getAttribute("aria-checked")),
+  ).toEqual(["true", "false"]);
+  expect(
+    within(view.getByRole("group", { name: "Cap per endpoint, or per plan?" }))
+      .getAllByRole("checkbox")
+      .map((one) => one.getAttribute("aria-checked")),
+  ).toEqual(["false", "false"]);
+});
 
 test("the Decision's foot says nothing its disabled press already says", () => {
-  const { view } = drawnLive(DECIDES, asking(withOwnWords))
-  expect([view.queryByText("Nothing is picked for you."), view.queryByText("Enter answers with what you picked.")]).toEqual([null, null])
-})
+  const { view } = drawnLive(DECIDES, asking(withOwnWords));
+  expect([
+    view.queryByText("Nothing is picked for you."),
+    view.queryByText("Enter answers with what you picked."),
+  ]).toEqual([null, null]);
+});
 
 test("an answer sent while its ask is still here is not told as gone yet", async () => {
-  const { view } = drawnLive(DECIDES, asking(withOwnWords))
-  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
-  fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  expect(await view.findByText("You answered: Per plan.")).toBeTruthy()
-  expect(view.queryByText(/It has gone to/)).toBeNull()
-})
+  const { view } = drawnLive(DECIDES, asking(withOwnWords));
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }));
+  fireEvent.click(view.getByRole("button", { name: "Answer" }));
+  expect(await view.findByText("You answered: Per plan.")).toBeTruthy();
+  expect(view.queryByText(/It has gone to/)).toBeNull();
+});
 
 test("once the answer has gone, the Decision says what was answered, though the ask has left the stream", async () => {
-  const { view, seen } = drawnLive(DECIDES, fixture())
-  fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }))
-  expect(seen.acts).toEqual([answer("Per endpoint")])
-  expect(await view.findByText("You answered: Per endpoint.")).toBeTruthy()
-})
+  const { view, seen } = drawnLive(DECIDES, fixture());
+  fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }));
+  expect(seen.acts).toEqual([answer("Per endpoint")]);
+  expect(await view.findByText("You answered: Per endpoint.")).toBeTruthy();
+});
 
 test("a Decision whose description names a new ask starts afresh: what was answered or picked for the old ask is not carried to the new one", async () => {
-  const acts: Act[] = []
-  const act = (one: Act) => void acts.push(one)
-  const ports = portsFor({ data: asking(withOwnWords), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: act, answers: UNSCRIPTED }), () => {})
-  const tree = (text: string, data: Data) => <Surface text={text} ports={{ ...ports, live: { data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW } }} />
-  const view = render(tree(DECIDES, asking(withOwnWords)), { wrapper: Timed })
-  fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }))
-  fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  expect(await view.findByText("You answered: Per endpoint.")).toBeTruthy()
-  const planted = asking(withOwnWords)
-  view.rerender(tree('root = Stack("stack", [Decision("ask-later", [])])', { ...planted, asks: planted.asks.filter((one) => one.id !== "ask-cap") }))
-  expect([view.queryByText("You answered: Per endpoint."), view.getByText("That question is no longer there.") !== null]).toEqual([null, true])
-  view.rerender(tree(DECIDES, asking(withOwnWords)))
-  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
-  view.rerender(tree(DECIDES, asking(withOwnWords)))
-  expect(view.getAllByRole("radio").map((one) => one.getAttribute("aria-checked"))).toEqual(["false", "true"])
-})
+  const acts: Act[] = [];
+  const act = (one: Act) => void acts.push(one);
+  const ports = portsFor(
+    {
+      data: asking(withOwnWords),
+      now: FIXTURE_NOW,
+      here: WREN,
+      inView: GARDEN_IN_VIEW,
+    },
+    pressPort({ sent: act, answers: UNSCRIPTED }),
+    () => {},
+  );
+  const tree = (text: string, data: Data) => (
+    <Surface
+      text={text}
+      ports={{
+        ...ports,
+        live: { data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW },
+      }}
+    />
+  );
+  const view = render(tree(DECIDES, asking(withOwnWords)), { wrapper: Timed });
+  fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }));
+  fireEvent.click(view.getByRole("button", { name: "Answer" }));
+  expect(await view.findByText("You answered: Per endpoint.")).toBeTruthy();
+  const planted = asking(withOwnWords);
+  view.rerender(
+    tree('root = Stack("stack", [Decision("ask-later", [])])', {
+      ...planted,
+      asks: planted.asks.filter((one) => one.id !== "ask-cap"),
+    }),
+  );
+  expect([
+    view.queryByText("You answered: Per endpoint."),
+    view.getByText("That question is no longer there.") !== null,
+  ]).toEqual([null, true]);
+  view.rerender(tree(DECIDES, asking(withOwnWords)));
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }));
+  view.rerender(tree(DECIDES, asking(withOwnWords)));
+  expect(
+    view.getAllByRole("radio").map((one) => one.getAttribute("aria-checked")),
+  ).toEqual(["false", "true"]);
+});
 
 test("a Decision whose question changed starts its picks over and keeps the words being typed", () => {
-  const ports = portsFor({ data: asking(withOwnWords), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {})
-  const tree = (data: Data) => <Surface text={DECIDES} ports={{ ...ports, live: { data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW } }} />
-  const view = render(tree(asking(withOwnWords)), { wrapper: Timed })
-  fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }))
-  typed(view.getByRole("textbox"), "per endpoint, but only for writes")
-  view.rerender(tree(asking((ask) => ({ ...withOwnWords(ask), version: ask.version + 1 }))))
-  expect([view.getAllByRole("radio").map((one) => one.getAttribute("aria-checked")), (view.getByRole("textbox") as HTMLTextAreaElement).value]).toEqual([["false", "false"], "per endpoint, but only for writes"])
-})
+  const ports = portsFor(
+    {
+      data: asking(withOwnWords),
+      now: FIXTURE_NOW,
+      here: WREN,
+      inView: GARDEN_IN_VIEW,
+    },
+    pressPort({ sent: () => {}, answers: UNSCRIPTED }),
+    () => {},
+  );
+  const tree = (data: Data) => (
+    <Surface
+      text={DECIDES}
+      ports={{
+        ...ports,
+        live: { data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW },
+      }}
+    />
+  );
+  const view = render(tree(asking(withOwnWords)), { wrapper: Timed });
+  fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }));
+  typed(view.getByRole("textbox"), "per endpoint, but only for writes");
+  view.rerender(
+    tree(asking((ask) => ({ ...withOwnWords(ask), version: ask.version + 1 }))),
+  );
+  expect([
+    view.getAllByRole("radio").map((one) => one.getAttribute("aria-checked")),
+    (view.getByRole("textbox") as HTMLTextAreaElement).value,
+  ]).toEqual([["false", "false"], "per endpoint, but only for writes"]);
+});
 
 test("an answer the app refused leaves the Decision open to answer again", async () => {
-  const acts: Act[] = []
+  const acts: Act[] = [];
   const refuse = (act: Act): Promise<void> => {
-    acts.push(act)
-    return Promise.reject(new Error("refused"))
-  }
+    acts.push(act);
+    return Promise.reject(new Error("refused"));
+  };
   const view = render(
-    <Surface text={'root = Stack("stack", [Decision("ask-cap", [])])'} ports={portsFor({ data: asking(withOwnWords), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: refuse, answers: UNSCRIPTED }), () => {})} />,
+    <Surface
+      text={'root = Stack("stack", [Decision("ask-cap", [])])'}
+      ports={portsFor(
+        {
+          data: asking(withOwnWords),
+          now: FIXTURE_NOW,
+          here: WREN,
+          inView: GARDEN_IN_VIEW,
+        },
+        pressPort({ sent: refuse, answers: UNSCRIPTED }),
+        () => {},
+      )}
+    />,
     { wrapper: Timed },
-  )
-  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
-  fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  const again = await view.findByRole("button", { name: "Answer" })
-  expect(again.hasAttribute("disabled")).toBe(false)
-  expect(view.queryByText(/You answered/)).toBeNull()
-  expect(acts).toHaveLength(1)
-})
+  );
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }));
+  fireEvent.click(view.getByRole("button", { name: "Answer" }));
+  const again = await view.findByRole("button", { name: "Answer" });
+  expect(again.hasAttribute("disabled")).toBe(false);
+  expect(view.queryByText(/You answered/)).toBeNull();
+  expect(acts).toHaveLength(1);
+});
 
 test("a Decision whose ask is no longer there draws one plain line in words, with no id", () => {
-  const { view } = drawnLive('root = Stack("stack", [Decision("ask-gone", [])])', fixture())
-  expect(view.queryByRole("radio")).toBeNull()
-  expect([view.container.querySelector("[data-unread]")?.textContent, view.queryByText("ask-gone")]).toEqual(["That question is no longer there.", null])
-})
+  const { view } = drawnLive(
+    'root = Stack("stack", [Decision("ask-gone", [])])',
+    fixture(),
+  );
+  expect(view.queryByRole("radio")).toBeNull();
+  expect([
+    view.container.querySelector("[data-unread]")?.textContent,
+    view.queryByText("ask-gone"),
+  ]).toEqual(["That question is no longer there.", null]);
+});
 
 test("a picked option takes the leaf wash and a leaf ring, the colour of the press that answers, not an ink outline", () => {
-  const { view } = drawnLive(DECIDES, asking(withOwnWords))
-  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
-  expect(view.getByRole("radio", { name: /Per endpoint/ }).classList.contains("bg-control")).toBe(true)
-  const picked = view.getByRole("radio", { name: /Per plan/ }).className.split(" ")
-  expect([picked.includes("bg-accent-wash"), picked.includes("ring-accent"), picked.includes("border-ink")]).toEqual([true, true, false])
-})
+  const { view } = drawnLive(DECIDES, asking(withOwnWords));
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }));
+  expect(
+    view
+      .getByRole("radio", { name: /Per endpoint/ })
+      .classList.contains("bg-control"),
+  ).toBe(true);
+  const picked = view
+    .getByRole("radio", { name: /Per plan/ })
+    .className.split(" ");
+  expect([
+    picked.includes("bg-accent-wash"),
+    picked.includes("ring-accent"),
+    picked.includes("border-ink"),
+  ]).toEqual([true, true, false]);
+});
 
 test("an answer that waits for its link is not told as gone: the Decision stays held and says so, and opens again if the wait ends with the ask still here", async () => {
-  const text = 'root = Stack("stack", [Decision("ask-cap", [])])'
-  const waiting = (data: Data): Data => ({ ...data, waiting: [...data.waiting, { id: "call-9", procedure: "asks.answer", about: { kind: "kept", what: "ask", id: "ask-cap" }, machine: "devbox", at: "2026-11-11T11:30:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused: null }] })
-  const answering = () => Promise.resolve()
-  const ports = portsFor({ data: asking(withOwnWords), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: answering, answers: UNSCRIPTED }), () => {})
-  const drawnWith = (data: Data) => <Surface text={text} ports={{ ...ports, live: { data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW } }} />
-  const view = render(drawnWith(asking(withOwnWords)), { wrapper: Timed })
-  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
-  fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  view.rerender(drawnWith(waiting(asking(withOwnWords))))
-  await act(async () => {})
-  expect([view.queryByText(/You answered/), view.getByText("Your answer waits for the link to devbox.") !== null, view.getByRole("button", { name: "Answer" }).hasAttribute("disabled")]).toEqual([null, true, true])
-  view.rerender(drawnWith(asking(withOwnWords)))
-  await act(async () => {})
-  expect([view.queryByText(/You answered/), view.getByRole("button", { name: "Answer" }).hasAttribute("disabled")]).toEqual([null, false])
-})
+  const text = 'root = Stack("stack", [Decision("ask-cap", [])])';
+  const waiting = (data: Data): Data => ({
+    ...data,
+    waiting: [
+      ...data.waiting,
+      {
+        id: "call-9",
+        procedure: "asks.answer",
+        about: { kind: "kept", what: "ask", id: "ask-cap" },
+        machine: "devbox",
+        at: "2026-11-11T11:30:00.000Z",
+        hand: { kind: "person" },
+        from: { kind: "person" },
+        refused: null,
+      },
+    ],
+  });
+  const answering = () => Promise.resolve();
+  const ports = portsFor(
+    {
+      data: asking(withOwnWords),
+      now: FIXTURE_NOW,
+      here: WREN,
+      inView: GARDEN_IN_VIEW,
+    },
+    pressPort({ sent: answering, answers: UNSCRIPTED }),
+    () => {},
+  );
+  const drawnWith = (data: Data) => (
+    <Surface
+      text={text}
+      ports={{
+        ...ports,
+        live: { data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW },
+      }}
+    />
+  );
+  const view = render(drawnWith(asking(withOwnWords)), { wrapper: Timed });
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }));
+  fireEvent.click(view.getByRole("button", { name: "Answer" }));
+  view.rerender(drawnWith(waiting(asking(withOwnWords))));
+  await act(async () => {});
+  expect([
+    view.queryByText(/You answered/),
+    view.getByText("Your answer waits for the link to devbox.") !== null,
+    view.getByRole("button", { name: "Answer" }).hasAttribute("disabled"),
+  ]).toEqual([null, true, true]);
+  view.rerender(drawnWith(asking(withOwnWords)));
+  await act(async () => {});
+  expect([
+    view.queryByText(/You answered/),
+    view.getByRole("button", { name: "Answer" }).hasAttribute("disabled"),
+  ]).toEqual([null, false]);
+});
 
 test("a single choice answers on the pick itself, through the asks call, with no Answer press to reach", () => {
-  const { view, seen } = drawnLive(DECIDES, fixture())
-  expect(view.queryByRole("button", { name: /Answer/ })).toBeNull()
-  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
-  expect(seen.acts).toEqual([answer("Per plan")])
-})
+  const { view, seen } = drawnLive(DECIDES, fixture());
+  expect(view.queryByRole("button", { name: /Answer/ })).toBeNull();
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }));
+  expect(seen.acts).toEqual([answer("Per plan")]);
+});
 
 test("each option carries its letter, and the keyboard waits for Enter even on a one-click answer", () => {
-  const { view, seen } = drawnLive(DECIDES, fixture())
-  expect(within(view.getByRole("radiogroup", { name: "Cap per endpoint, or per plan?" })).getAllByRole("radio").map((one) => one.getAttribute("aria-keyshortcuts"))).toEqual(["A", "B"])
-  fireEvent.keyDown(view.getByRole("region", { name: "Cap per endpoint, or per plan?" }), { key: "b" })
-  expect(seen.acts).toEqual([])
-  const picked = view.getByRole("radio", { name: /Per plan/ })
-  expect(document.activeElement === picked).toBe(true)
-  expect(picked.getAttribute("aria-checked")).toBe("true")
-  fireEvent.keyDown(picked, { key: "Enter" })
-  expect(seen.acts).toEqual([answer("Per plan")])
-})
+  const { view, seen } = drawnLive(DECIDES, fixture());
+  expect(
+    within(
+      view.getByRole("radiogroup", { name: "Cap per endpoint, or per plan?" }),
+    )
+      .getAllByRole("radio")
+      .map((one) => one.getAttribute("aria-keyshortcuts")),
+  ).toEqual(["A", "B"]);
+  fireEvent.keyDown(
+    view.getByRole("region", { name: "Cap per endpoint, or per plan?" }),
+    { key: "b" },
+  );
+  expect(seen.acts).toEqual([]);
+  const picked = view.getByRole("radio", { name: /Per plan/ });
+  expect(document.activeElement === picked).toBe(true);
+  expect(picked.getAttribute("aria-checked")).toBe("true");
+  fireEvent.keyDown(picked, { key: "Enter" });
+  expect(seen.acts).toEqual([answer("Per plan")]);
+});
 
 test("several choices are ticked one by one and go together on Answer", () => {
-  const { view, seen } = drawnLive(DECIDES, asking(reshaped({ several: true, ownWords: "none" })))
-  fireEvent.click(view.getByRole("checkbox", { name: /Per endpoint/ }))
-  fireEvent.click(view.getByRole("checkbox", { name: /Per plan/ }))
-  expect(seen.acts).toEqual([])
-  fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per endpoint", "Per plan"], words: "" }] }])
-})
+  const { view, seen } = drawnLive(
+    DECIDES,
+    asking(reshaped({ several: true, ownWords: "none" })),
+  );
+  fireEvent.click(view.getByRole("checkbox", { name: /Per endpoint/ }));
+  fireEvent.click(view.getByRole("checkbox", { name: /Per plan/ }));
+  expect(seen.acts).toEqual([]);
+  fireEvent.click(view.getByRole("button", { name: "Answer" }));
+  expect(seen.acts).toEqual([
+    {
+      kind: "answer",
+      ask: CAP,
+      version: 2,
+      replies: [
+        { kind: "picked", labels: ["Per endpoint", "Per plan"], words: "" },
+      ],
+    },
+  ]);
+});
 
 test("a choice that also takes own words sends the words when some are written", () => {
-  const { view, seen } = drawnLive(DECIDES, asking(withOwnWords))
-  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
-  typed(view.getByRole("textbox"), "Per plan, but double for the free tier")
-  fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "words", words: "Per plan, but double for the free tier" }] }])
-})
+  const { view, seen } = drawnLive(DECIDES, asking(withOwnWords));
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }));
+  typed(view.getByRole("textbox"), "Per plan, but double for the free tier");
+  fireEvent.click(view.getByRole("button", { name: "Answer" }));
+  expect(seen.acts).toEqual([
+    {
+      kind: "answer",
+      ask: CAP,
+      version: 2,
+      replies: [
+        { kind: "words", words: "Per plan, but double for the free tier" },
+      ],
+    },
+  ]);
+});
 
 test("a Tendy's question has a words field under every option, and the pick sends the words written under it", () => {
-  const { view, seen } = drawnLive(DECIDES, asking(reshaped({ ownWords: "each option" })))
-  expect(view.getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Your words on Per endpoint", "Your words on Per plan"])
-  typed(view.getByRole("textbox", { name: "Your words on Per plan" }), "double for the free tier")
-  fireEvent.keyDown(view.getByRole("textbox", { name: "Your words on Per plan" }), { key: "Enter" })
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per plan"], words: "double for the free tier" }] }])
-})
+  const { view, seen } = drawnLive(
+    DECIDES,
+    asking(reshaped({ ownWords: "each option" })),
+  );
+  expect(
+    view.getAllByRole("textbox").map((one) => one.getAttribute("aria-label")),
+  ).toEqual(["Your words on Per endpoint", "Your words on Per plan"]);
+  typed(
+    view.getByRole("textbox", { name: "Your words on Per plan" }),
+    "double for the free tier",
+  );
+  fireEvent.keyDown(
+    view.getByRole("textbox", { name: "Your words on Per plan" }),
+    { key: "Enter" },
+  );
+  expect(seen.acts).toEqual([
+    {
+      kind: "answer",
+      ask: CAP,
+      version: 2,
+      replies: [
+        {
+          kind: "picked",
+          labels: ["Per plan"],
+          words: "double for the free tier",
+        },
+      ],
+    },
+  ]);
+});
 
 test("a Tendy's question can always be skipped or answered in the person's own words: a single choice sends a skip at once, and an own answer waits for its words", () => {
-  const { view, seen } = drawnLive(DECIDES, asking(reshaped({ ownWords: "each option" })))
-  const asides = view.getByRole("radiogroup", { name: /Instead of an option/ })
-  fireEvent.click(within(asides).getByRole("radio", { name: "My own answer" }))
-  expect([seen.acts, view.getByRole("button", { name: "Write your answer to send it" }).hasAttribute("disabled")]).toEqual([[], true])
-  typed(view.getByPlaceholderText("Your answer"), "Per plan, but only after launch")
-  fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "words", words: "Per plan, but only after launch" }] }])
-})
+  const { view, seen } = drawnLive(
+    DECIDES,
+    asking(reshaped({ ownWords: "each option" })),
+  );
+  const asides = view.getByRole("radiogroup", { name: /Instead of an option/ });
+  fireEvent.click(within(asides).getByRole("radio", { name: "My own answer" }));
+  expect([
+    seen.acts,
+    view
+      .getByRole("button", { name: "Write your answer to send it" })
+      .hasAttribute("disabled"),
+  ]).toEqual([[], true]);
+  typed(
+    view.getByPlaceholderText("Your answer"),
+    "Per plan, but only after launch",
+  );
+  fireEvent.click(view.getByRole("button", { name: "Answer" }));
+  expect(seen.acts).toEqual([
+    {
+      kind: "answer",
+      ask: CAP,
+      version: 2,
+      replies: [{ kind: "words", words: "Per plan, but only after launch" }],
+    },
+  ]);
+});
 
 test("Skip on a single choice answers at once, as skipped", () => {
-  const { view, seen } = drawnLive(DECIDES, asking(reshaped({ ownWords: "each option" })))
-  fireEvent.click(view.getByRole("radio", { name: "Skip question" }))
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "skipped", words: "" }] }])
-})
+  const { view, seen } = drawnLive(
+    DECIDES,
+    asking(reshaped({ ownWords: "each option" })),
+  );
+  fireEvent.click(view.getByRole("radio", { name: "Skip question" }));
+  expect(seen.acts).toEqual([
+    {
+      kind: "answer",
+      ask: CAP,
+      version: 2,
+      replies: [{ kind: "skipped", words: "" }],
+    },
+  ]);
+});
 
 test("a question that takes its options alone offers no skip and no own answer", () => {
-  const { view } = drawnLive(DECIDES, asking(reshaped({ ownWords: "none" })))
-  expect([view.queryAllByRole("radio", { name: "Skip question" }).length, view.queryAllByRole("radio", { name: "My own answer" }).length, view.getAllByRole("radio").length]).toEqual([0, 0, 2])
-})
+  const { view } = drawnLive(DECIDES, asking(reshaped({ ownWords: "none" })));
+  expect([
+    view.queryAllByRole("radio", { name: "Skip question" }).length,
+    view.queryAllByRole("radio", { name: "My own answer" }).length,
+    view.getAllByRole("radio").length,
+  ]).toEqual([0, 0, 2]);
+});
 
 test("free text is written and sent, with no option to pick", () => {
-  const { view, seen } = drawnLive(DECIDES, asking(reshaped({ options: [], ownWords: "shown" })))
-  expect([view.queryByRole("radio"), view.getByText("Waits for your answer") !== null]).toEqual([null, true])
-  const press = view.getByRole("button", { name: "Write your answer to send it" })
-  expect(press.hasAttribute("disabled")).toBe(true)
-  typed(view.getByRole("textbox"), "Ten a minute")
-  fireEvent.click(view.getByRole("button", { name: "Answer" }))
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "words", words: "Ten a minute" }] }])
-})
+  const { view, seen } = drawnLive(
+    DECIDES,
+    asking(reshaped({ options: [], ownWords: "shown" })),
+  );
+  expect([
+    view.queryByRole("radio"),
+    view.getByText("Waits for your answer") !== null,
+  ]).toEqual([null, true]);
+  const press = view.getByRole("button", {
+    name: "Write your answer to send it",
+  });
+  expect(press.hasAttribute("disabled")).toBe(true);
+  typed(view.getByRole("textbox"), "Ten a minute");
+  fireEvent.click(view.getByRole("button", { name: "Answer" }));
+  expect(seen.acts).toEqual([
+    {
+      kind: "answer",
+      ask: CAP,
+      version: 2,
+      replies: [{ kind: "words", words: "Ten a minute" }],
+    },
+  ]);
+});
 
 test("a secret is typed into a masked field beside its name, and where to sign in is shown in full", () => {
-  const secret = (ask: Call): Call => ({ ...ask, wants: { ...answersOf(ask.wants)!, kind: "secret", signIn: "https://accounts.example.test/keys/new?scope=rate-limiter", questions: [{ ...capQuestion(ask), options: [], ownWords: "masked" }] } })
-  const { view, seen } = drawnLive(DECIDES, asking(secret))
-  const field = view.getByLabelText("Cap per endpoint, or per plan?")
-  expect(field.getAttribute("type")).toBe("password")
-  expect(view.getByText("https://accounts.example.test/keys/new?scope=rate-limiter")).toBeTruthy()
-  typed(field, "sk-test-1234")
-  fireEvent.click(view.getByRole("button", { name: "Keep" }))
-  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "words", words: "sk-test-1234" }] }])
-})
+  const secret = (ask: Call): Call => ({
+    ...ask,
+    wants: {
+      ...answersOf(ask.wants)!,
+      kind: "secret",
+      signIn: "https://accounts.example.test/keys/new?scope=rate-limiter",
+      questions: [{ ...capQuestion(ask), options: [], ownWords: "masked" }],
+    },
+  });
+  const { view, seen } = drawnLive(DECIDES, asking(secret));
+  const field = view.getByLabelText("Cap per endpoint, or per plan?");
+  expect(field.getAttribute("type")).toBe("password");
+  expect(
+    view.getByText("https://accounts.example.test/keys/new?scope=rate-limiter"),
+  ).toBeTruthy();
+  typed(field, "sk-test-1234");
+  fireEvent.click(view.getByRole("button", { name: "Keep" }));
+  expect(seen.acts).toEqual([
+    {
+      kind: "answer",
+      ask: CAP,
+      version: 2,
+      replies: [{ kind: "words", words: "sk-test-1234" }],
+    },
+  ]);
+});
 
 test("a sign-in ask shows its address in full and offers nothing to send, since signing in there answers it", () => {
-  const signIn = (ask: Call): Call => ({ ...ask, wants: { ...answersOf(ask.wants)!, kind: "signIn", url: "https://login.example.test/device?code=WREN-42", questions: [{ ...capQuestion(ask), options: [], ownWords: "none" }] } })
-  const { view } = drawnLive(DECIDES, asking(signIn))
-  expect([view.getByText("https://login.example.test/device?code=WREN-42") !== null, view.queryByRole("radio"), view.queryByRole("textbox"), view.queryByRole("button", { name: /Answer|Write/ })]).toEqual([true, null, null, null])
-})
+  const signIn = (ask: Call): Call => ({
+    ...ask,
+    wants: {
+      ...answersOf(ask.wants)!,
+      kind: "signIn",
+      url: "https://login.example.test/device?code=WREN-42",
+      questions: [{ ...capQuestion(ask), options: [], ownWords: "none" }],
+    },
+  });
+  const { view } = drawnLive(DECIDES, asking(signIn));
+  expect([
+    view.getByText("https://login.example.test/device?code=WREN-42") !== null,
+    view.queryByRole("radio"),
+    view.queryByRole("textbox"),
+    view.queryByRole("button", { name: /Answer|Write/ }),
+  ]).toEqual([true, null, null, null]);
+});
 
 test("a program's ask is cleared through the asks call", () => {
-  const { view, seen } = drawnLive(DECIDES, asking((ask) => ({ ...ask, askedBy: "program" })))
-  fireEvent.click(view.getByRole("button", { name: /^Clear without answering/ }))
-  fireEvent.click(within(view.getByRole("alertdialog", { name: "Clear Linden's question?" })).getByRole("button", { name: "Clear" }))
-  expect(seen.acts).toEqual([{ kind: "dismiss", ask: CAP }])
-})
+  const { view, seen } = drawnLive(
+    DECIDES,
+    asking((ask) => ({ ...ask, askedBy: "program" })),
+  );
+  fireEvent.click(
+    view.getByRole("button", { name: /^Clear without answering/ }),
+  );
+  fireEvent.click(
+    within(
+      view.getByRole("alertdialog", { name: "Clear Linden's question?" }),
+    ).getByRole("button", { name: "Clear" }),
+  );
+  expect(seen.acts).toEqual([{ kind: "dismiss", ask: CAP }]);
+});
 
 test("a Tendy's own ask is cleared through the same asks call, with a glyph beside the word", () => {
-  const { view, seen } = drawnLive(DECIDES, fixture())
-  const press = view.getByRole("button", { name: /^Clear without answering/ })
-  fireEvent.click(press)
-  fireEvent.click(within(view.getByRole("alertdialog", { name: "Clear Linden's question?" })).getByRole("button", { name: "Clear" }))
-  expect([press.querySelectorAll("svg").length, seen.acts]).toEqual([1, [{ kind: "dismiss", ask: CAP }]])
-})
+  const { view, seen } = drawnLive(DECIDES, fixture());
+  const press = view.getByRole("button", { name: /^Clear without answering/ });
+  fireEvent.click(press);
+  fireEvent.click(
+    within(
+      view.getByRole("alertdialog", { name: "Clear Linden's question?" }),
+    ).getByRole("button", { name: "Clear" }),
+  );
+  expect([press.querySelectorAll("svg").length, seen.acts]).toEqual([
+    1,
+    [{ kind: "dismiss", ask: CAP }],
+  ]);
+});
 
 test("what each option leads to is shown beside it", () => {
-  const { view } = drawnLive(DECIDES, fixture())
-  expect([view.getByRole("radio", { name: /Per endpoint/ }).textContent, view.getByRole("radio", { name: /Per plan/ }).textContent]).toEqual([
+  const { view } = drawnLive(DECIDES, fixture());
+  expect([
+    view.getByRole("radio", { name: /Per endpoint/ }).textContent,
+    view.getByRole("radio", { name: /Per plan/ }).textContent,
+  ]).toEqual([
     expect.stringContaining("Each endpoint gets its own limit."),
     expect.stringContaining("One limit covers every call a plan makes."),
-  ])
-})
+  ]);
+});
 
 test("in the asker's own garden the Decision says nothing the head says: no face, name or role, only when it was asked, beside what it waits for", () => {
-  const { view } = drawnLiveAt(DECIDES, fixture(), TendyId.spelled("t-tidal-wren"))
-  const decision = view.getByRole("region", { name: "Cap per endpoint, or per plan?" })
-  expect([decision.querySelector("[data-sprite]"), decision.querySelector("[data-role-chip]")]).toEqual([null, null])
-  expect(decision.firstElementChild!.textContent).toBe("Waits for your decisionasked 41m ago")
-})
+  const { view } = drawnLiveAt(
+    DECIDES,
+    fixture(),
+    TendyId.spelled("t-tidal-wren"),
+  );
+  const decision = view.getByRole("region", {
+    name: "Cap per endpoint, or per plan?",
+  });
+  expect([
+    decision.querySelector("[data-sprite]"),
+    decision.querySelector("[data-role-chip]"),
+  ]).toEqual([null, null]);
+  expect(decision.firstElementChild!.textContent).toBe(
+    "Waits for your decisionasked 41m ago",
+  );
+});
 
 test("a Decision in a garden whose Tendy neither asked nor has the asker as its helper draws no question", () => {
-  const { view } = drawnLiveAt(DECIDES, fixture(), MOSS_GARDEN)
-  expect(view.queryByRole("radio")).toBeNull()
-  expect(view.getByText("The question “Cap per endpoint, or per plan?” waits on you in Linden.")).toBeTruthy()
-})
+  const { view } = drawnLiveAt(DECIDES, fixture(), MOSS_GARDEN);
+  expect(view.queryByRole("radio")).toBeNull();
+  expect(
+    view.getByText(
+      "The question “Cap per endpoint, or per plan?” waits on you in Linden.",
+    ),
+  ).toBeTruthy();
+});
 
 test("asked by a helper of the garden's own Tendy, the Decision says who asks", () => {
-  const { view } = drawnLiveAt(DECIDES, wrenHelpsMoss(fixture()), MOSS_GARDEN)
-  const decision = view.getByRole("region", { name: "Cap per endpoint, or per plan?" })
-  expect([decision.querySelector("[data-sprite]") !== null, decision.textContent!.includes("Safety reviewer for Moss"), decision.textContent!.includes("asked 41m ago")]).toEqual([true, true, true])
-})
+  const { view } = drawnLiveAt(DECIDES, wrenHelpsMoss(fixture()), MOSS_GARDEN);
+  const decision = view.getByRole("region", {
+    name: "Cap per endpoint, or per plan?",
+  });
+  expect([
+    decision.querySelector("[data-sprite]") !== null,
+    decision.textContent!.includes("Safety reviewer for Moss"),
+    decision.textContent!.includes("asked 41m ago"),
+  ]).toEqual([true, true, true]);
+});
 
-const named = (text: string | null): number => (text ?? "").split("Linden").length - 1
+const named = (text: string | null): number =>
+  (text ?? "").split("Linden").length - 1;
 
-const reviewerNamed = (text: string | null): number => (text ?? "").split("Safety reviewer for Moss").length - 1
+const reviewerNamed = (text: string | null): number =>
+  (text ?? "").split("Safety reviewer for Moss").length - 1;
 
 test("a program's ask and a helper's own ask are headed by the first question and name the Tendy that asks once, open and answered", async () => {
-  const unleaned = (ask: Call): Call => ({ ...ask, wants: withQuestions(ask.wants, questionsOf(ask).map((question) => ({ ...question, options: question.options.map((option) => ({ ...option, lean: false })) }))) })
-  const seen = []
+  const unleaned = (ask: Call): Call => ({
+    ...ask,
+    wants: withQuestions(
+      ask.wants,
+      questionsOf(ask).map((question) => ({
+        ...question,
+        options: question.options.map((option) => ({ ...option, lean: false })),
+      })),
+    ),
+  });
+  const seen = [];
   for (const askedBy of ["program", "tendy"] as const) {
-    const { view } = drawnLiveAt(DECIDES, asking((ask) => ({ ...unleaned(ask), askedBy, context: askedBy === "program" ? "Quill asks" : ask.context }), wrenHelpsMoss(fixture())), MOSS_GARDEN)
-    const open = [view.getByRole("heading", { level: 3 }).textContent, reviewerNamed(view.container.textContent)]
-    fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
-    await act(async () => {})
-    const answered = [view.getByRole("heading", { level: 3 }).textContent, reviewerNamed(view.container.textContent), view.getByText(/You answered/).textContent]
-    cleanup()
-    seen.push([open, answered])
+    const { view } = drawnLiveAt(
+      DECIDES,
+      asking(
+        (ask) => ({
+          ...unleaned(ask),
+          askedBy,
+          context: askedBy === "program" ? "Quill asks" : ask.context,
+        }),
+        wrenHelpsMoss(fixture()),
+      ),
+      MOSS_GARDEN,
+    );
+    const open = [
+      view.getByRole("heading", { level: 3 }).textContent,
+      reviewerNamed(view.container.textContent),
+    ];
+    fireEvent.click(view.getByRole("radio", { name: /Per plan/ }));
+    await act(async () => {});
+    const answered = [
+      view.getByRole("heading", { level: 3 }).textContent,
+      reviewerNamed(view.container.textContent),
+      view.getByText(/You answered/).textContent,
+    ];
+    cleanup();
+    seen.push([open, answered]);
   }
   expect(seen).toEqual([
-    [["Cap per endpoint, or per plan?", 1], ["Cap per endpoint, or per plan?", 0, "You answered: Per plan."]],
-    [["Cap per endpoint, or per plan?", 1], ["Cap per endpoint, or per plan?", 0, "You answered: Per plan."]],
-  ])
-})
+    [
+      ["Cap per endpoint, or per plan?", 1],
+      ["Cap per endpoint, or per plan?", 0, "You answered: Per plan."],
+    ],
+    [
+      ["Cap per endpoint, or per plan?", 1],
+      ["Cap per endpoint, or per plan?", 0, "You answered: Per plan."],
+    ],
+  ]);
+});
 
 test("a program's ask waiting further in names the Tendy that asks once in its Need line, before the question", () => {
-  const { view } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', asking((ask) => ({ ...ask, askedBy: "program", context: "Quill asks" })), MOSS_GARDEN)
-  const line = view.container.querySelector("[data-need]")!.textContent
-  expect([line, named(line)]).toEqual(["Linden asks: Cap per endpoint, or per plan?", 1])
-})
+  const { view } = drawnLiveAt(
+    'root = Stack("stack", [Asks("inside")])',
+    asking((ask) => ({ ...ask, askedBy: "program", context: "Quill asks" })),
+    MOSS_GARDEN,
+  );
+  const line = view.container.querySelector("[data-need]")!.textContent;
+  expect([line, named(line)]).toEqual([
+    "Linden asks: Cap per endpoint, or per plan?",
+    1,
+  ]);
+});
 
-const CANVAS = RegionId.spelled("canvas")
+const CANVAS = RegionId.spelled("canvas");
 
 const showingNotes = (data: Data): Data => ({
-  ...asking((ask) => ({ ...ask, wants: { ...answersOf(ask.wants)!, argument: { kind: "page", region: CANVAS } } }), data),
-  drawn: [...data.drawn, { by: WREN, region: CANVAS, view: { kind: "page", tendy: WREN, page: PageId.spelled("rounding-notes") }, made: { kind: "tendy", tendy: WREN }, at: null }],
-})
+  ...asking(
+    (ask) => ({
+      ...ask,
+      wants: {
+        ...answersOf(ask.wants)!,
+        argument: { kind: "page", region: CANVAS },
+      },
+    }),
+    data,
+  ),
+  drawn: [
+    ...data.drawn,
+    {
+      by: WREN,
+      region: CANVAS,
+      view: {
+        kind: "page",
+        tendy: WREN,
+        page: PageId.spelled("rounding-notes"),
+      },
+      made: { kind: "tendy", tendy: WREN },
+      at: null,
+    },
+  ],
+});
 
 test("a Decision naming a page offers Show and the page's name, in its asker's garden and in the garden it helps, its tooltip saying where it brings the card, and the press shows that card", async () => {
-  const away = drawnLiveAt(DECIDES, wrenHelpsMoss(showingNotes(fixture())), MOSS_GARDEN)
-  const awayPress = away.view.getByRole("button", { name: "Show Rounding notes" })
-  await act(async () => void fireEvent.focus(awayPress))
-  const tip = (await away.view.findByRole("tooltip")).textContent
-  fireEvent.click(awayPress)
-  cleanup()
-  const here = drawnLive(DECIDES, showingNotes(fixture()))
-  fireEvent.click(here.view.getByRole("button", { name: "Show Rounding notes" }))
-  const shown: Act = { kind: "show", tendy: WREN, region: CANVAS }
-  expect([tip, away.seen.acts, here.seen.acts]).toEqual(["Bring Rounding notes into view on Safety reviewer for Moss's canvas", [shown], [shown]])
-})
+  const away = drawnLiveAt(
+    DECIDES,
+    wrenHelpsMoss(showingNotes(fixture())),
+    MOSS_GARDEN,
+  );
+  const awayPress = away.view.getByRole("button", {
+    name: "Show Rounding notes",
+  });
+  await act(async () => void fireEvent.focus(awayPress));
+  const tip = (await away.view.findByRole("tooltip")).textContent;
+  fireEvent.click(awayPress);
+  cleanup();
+  const here = drawnLive(DECIDES, showingNotes(fixture()));
+  fireEvent.click(
+    here.view.getByRole("button", { name: "Show Rounding notes" }),
+  );
+  const shown: Act = { kind: "show", tendy: WREN, region: CANVAS };
+  expect([tip, away.seen.acts, here.seen.acts]).toEqual([
+    "Bring Rounding notes into view on Safety reviewer for Moss's canvas",
+    [shown],
+    [shown],
+  ]);
+});
 
 test("a Decision naming no page, or a page no longer on its asker's board, offers no Show press", () => {
-  const gone = drawnLive(DECIDES, asking((ask) => ({ ...ask, wants: { ...answersOf(ask.wants)!, argument: { kind: "page", region: CANVAS } } })))
-  const named = gone.view.queryByRole("button", { name: /^Show / })
-  cleanup()
-  expect([named, drawnLive(DECIDES, fixture()).view.queryByRole("button", { name: /^Show / })]).toEqual([null, null])
-})
+  const gone = drawnLive(
+    DECIDES,
+    asking((ask) => ({
+      ...ask,
+      wants: {
+        ...answersOf(ask.wants)!,
+        argument: { kind: "page", region: CANVAS },
+      },
+    })),
+  );
+  const named = gone.view.queryByRole("button", { name: /^Show / });
+  cleanup();
+  expect([
+    named,
+    drawnLive(DECIDES, fixture()).view.queryByRole("button", {
+      name: /^Show /,
+    }),
+  ]).toEqual([null, null]);
+});
 
 test("a Decision keeps the lines and indents of why it is asked, and a long word in its title or its context wraps instead of being cut", () => {
-  const context = "Fern made a call, and Safety refused it: it is held.\n  set in\n│ item: jam"
-  const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, context })))
-  const decision = within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" }))
-  const why = decision.getByText((_, element) => element?.tagName === "P" && element.textContent === context)
-  const title = decision.getByRole("heading", { name: "Cap per endpoint, or per plan?" })
-  expect([why.className.includes("whitespace-pre-wrap"), why.className.includes("[overflow-wrap:anywhere]"), title.className.includes("[overflow-wrap:anywhere]")]).toEqual([true, true, true])
-})
+  const context =
+    "Fern made a call, and Safety refused it: it is held.\n  set in\n│ item: jam";
+  const { view } = drawnLive(
+    DECIDES,
+    asking((ask) => ({ ...ask, context })),
+  );
+  const decision = within(
+    view.getByRole("region", { name: "Cap per endpoint, or per plan?" }),
+  );
+  const why = decision.getByText(
+    (_, element) => element?.tagName === "P" && element.textContent === context,
+  );
+  const title = decision.getByRole("heading", {
+    name: "Cap per endpoint, or per plan?",
+  });
+  expect([
+    why.className.includes("whitespace-pre-wrap"),
+    why.className.includes("[overflow-wrap:anywhere]"),
+    title.className.includes("[overflow-wrap:anywhere]"),
+  ]).toEqual([true, true, true]);
+});
 
 test("each option of a Decision is named within its question, so two questions offering the same option are two elements a comment can stand on", () => {
-  const twice = asking((ask) => ({ ...ask, wants: withQuestions(ask.wants, [capQuestion(ask), { ...capQuestion(ask), question: "Cap the free tier the same way?" }]) }))
-  const { view } = drawnLive(DECIDES, twice)
-  const marks = [...view.container.querySelectorAll("[data-comment-element]")].map((one) => one.getAttribute("data-comment-element"))
-  const options = capQuestion(twice.asks.find((one) => one.id === CAP)!).options.map((option) => option.label)
-  expect(marks).toEqual(["question 1", ...options.map((label) => `option ${label} of question 1`), "question 2", ...options.map((label) => `option ${label} of question 2`)])
-})
+  const twice = asking((ask) => ({
+    ...ask,
+    wants: withQuestions(ask.wants, [
+      capQuestion(ask),
+      { ...capQuestion(ask), question: "Cap the free tier the same way?" },
+    ]),
+  }));
+  const { view } = drawnLive(DECIDES, twice);
+  const marks = [
+    ...view.container.querySelectorAll("[data-comment-element]"),
+  ].map((one) => one.getAttribute("data-comment-element"));
+  const options = capQuestion(
+    twice.asks.find((one) => one.id === CAP)!,
+  ).options.map((option) => option.label);
+  expect(marks).toEqual([
+    "question 1",
+    ...options.map((label) => `option ${label} of question 1`),
+    "question 2",
+    ...options.map((label) => `option ${label} of question 2`),
+  ]);
+});
 
 test("a comment on words of one question opens its composer below that question, so the words it quotes and the question's options stay in view", () => {
-  const twice = asking((ask) => ({ ...ask, wants: withQuestions(ask.wants, [capQuestion(ask), { ...capQuestion(ask), question: "Cap the free tier the same way?" }]) }))
-  const scroll = fakeScroll()
-  scroll.sizeOf = (element) => (element.hasAttribute("data-card-bar") ? { width: 80, height: 32 } : null)
-  scroll.boxOf = (element) => (element.tagName === "P" ? { x: 0, y: 140, width: 400, height: 24 } : { x: 0, y: 0, width: 0, height: 0 })
-  const ports = portsFor({ data: twice, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {})
-  const view = render(<Surface text={'root = Stack("stack", [Asks("own")])'} ports={{ ...ports, window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }} />)
-  const question = view.getByText("Cap the free tier the same way?")
-  const range = document.createRange()
-  range.setStart(question.firstChild!, 0)
-  range.setEnd(question.firstChild!, 3)
-  document.getSelection()!.removeAllRanges()
-  document.getSelection()!.addRange(range)
-  fireEvent.pointerDown(question, { pointerId: 1, button: 0, pointerType: "mouse" })
-  fireEvent.click(question)
-  fireEvent.click(view.getByRole("button", { name: /^Comment on the words “Cap” in / }))
-  const at = view.container.querySelector<HTMLElement>("[data-composer-at]")!
-  expect([question.hasAttribute("data-comment-wash"), at.style.top]).toEqual([true, "166px"])
-})
+  const twice = asking((ask) => ({
+    ...ask,
+    wants: withQuestions(ask.wants, [
+      capQuestion(ask),
+      { ...capQuestion(ask), question: "Cap the free tier the same way?" },
+    ]),
+  }));
+  const scroll = fakeScroll();
+  scroll.sizeOf = (element) =>
+    element.hasAttribute("data-card-bar") ? { width: 80, height: 32 } : null;
+  scroll.boxOf = (element) =>
+    element.tagName === "P"
+      ? { x: 0, y: 140, width: 400, height: 24 }
+      : { x: 0, y: 0, width: 0, height: 0 };
+  const ports = portsFor(
+    { data: twice, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW },
+    pressPort({ sent: () => {}, answers: UNSCRIPTED }),
+    () => {},
+  );
+  const view = render(
+    <Surface
+      text={'root = Stack("stack", [Asks("own")])'}
+      ports={{
+        ...ports,
+        window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }),
+      }}
+    />,
+  );
+  const question = view.getByText("Cap the free tier the same way?");
+  const range = document.createRange();
+  range.setStart(question.firstChild!, 0);
+  range.setEnd(question.firstChild!, 3);
+  document.getSelection()!.removeAllRanges();
+  document.getSelection()!.addRange(range);
+  fireEvent.pointerDown(question, {
+    pointerId: 1,
+    button: 0,
+    pointerType: "mouse",
+  });
+  fireEvent.click(question);
+  fireEvent.click(
+    view.getByRole("button", { name: /^Comment on the words “Cap” in / }),
+  );
+  const at = view.container.querySelector<HTMLElement>("[data-composer-at]")!;
+  expect([question.hasAttribute("data-comment-wash"), at.style.top]).toEqual([
+    true,
+    "166px",
+  ]);
+});
 
 test("a tap on a question's words selects its ask card, and the card's bar offers Comment", () => {
-  const twice = asking((ask) => ({ ...ask, wants: withQuestions(ask.wants, [capQuestion(ask), { ...capQuestion(ask), question: "Cap the free tier the same way?" }]) }))
-  const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', twice, WREN)
-  const question = view.getByText("Cap the free tier the same way?")
-  document.getSelection()!.removeAllRanges()
-  fireEvent.pointerDown(question, { pointerId: 1, button: 0, pointerType: "touch" })
-  fireEvent.click(question)
-  expect([question.closest("[data-card]")!.hasAttribute("data-selected"), view.queryAllByRole("button", { name: /^Comment on / }).length]).toEqual([true, 1])
-})
+  const twice = asking((ask) => ({
+    ...ask,
+    wants: withQuestions(ask.wants, [
+      capQuestion(ask),
+      { ...capQuestion(ask), question: "Cap the free tier the same way?" },
+    ]),
+  }));
+  const { view } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    twice,
+    WREN,
+  );
+  const question = view.getByText("Cap the free tier the same way?");
+  document.getSelection()!.removeAllRanges();
+  fireEvent.pointerDown(question, {
+    pointerId: 1,
+    button: 0,
+    pointerType: "touch",
+  });
+  fireEvent.click(question);
+  expect([
+    question.closest("[data-card]")!.hasAttribute("data-selected"),
+    view.queryAllByRole("button", { name: /^Comment on / }).length,
+  ]).toEqual([true, 1]);
+});
 
 test("keyboard picks reveal Answer only when the last reply is ready, without submitting or moving focus", () => {
-  const brought: HTMLElement[] = []
-  const seat = { ...seatWith({ layer: null, scale: 1, room: { width: 720, height: 600 } }), bring: (row: HTMLElement) => brought.push(row) }
-  const data = asking((ask) => ({ ...ask, wants: withQuestions(ask.wants, [capQuestion(ask), { ...capQuestion(ask), question: "And for the free tier?" }]) }))
-  const ports = portsFor({ data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {})
-  const view = render(<CanvasSeatContext.Provider value={seat}><Surface text={DECIDES} ports={ports} /></CanvasSeatContext.Provider>)
-  const first = view.getAllByRole("radio", { name: "Per endpoint" })[0]!
-  fireEvent.keyDown(first, { key: "a" })
-  expect(brought).toHaveLength(0)
-  fireEvent.keyDown(document.activeElement!, { key: "b" })
-  expect(brought).toHaveLength(1)
-  expect(brought[0]?.contains(view.getByRole("button", { name: "Answer" }))).toBe(true)
-  expect(document.activeElement).toBe(view.getAllByRole("radio", { name: "Per plan" })[1]!)
-  fireEvent.keyDown(document.activeElement!, { key: "a" })
-  expect(brought).toHaveLength(1)
-})
+  const brought: HTMLElement[] = [];
+  const seat = {
+    ...seatWith({ layer: null, scale: 1, room: { width: 720, height: 600 } }),
+    bring: (row: HTMLElement) => brought.push(row),
+  };
+  const data = asking((ask) => ({
+    ...ask,
+    wants: withQuestions(ask.wants, [
+      capQuestion(ask),
+      { ...capQuestion(ask), question: "And for the free tier?" },
+    ]),
+  }));
+  const ports = portsFor(
+    { data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW },
+    pressPort({ sent: () => {}, answers: UNSCRIPTED }),
+    () => {},
+  );
+  const view = render(
+    <CanvasSeatContext.Provider value={seat}>
+      <Surface text={DECIDES} ports={ports} />
+    </CanvasSeatContext.Provider>,
+  );
+  const first = view.getAllByRole("radio", { name: "Per endpoint" })[0]!;
+  fireEvent.keyDown(first, { key: "a" });
+  expect(brought).toHaveLength(0);
+  fireEvent.keyDown(document.activeElement!, { key: "b" });
+  expect(brought).toHaveLength(1);
+  expect(
+    brought[0]?.contains(view.getByRole("button", { name: "Answer" })),
+  ).toBe(true);
+  expect(document.activeElement).toBe(
+    view.getAllByRole("radio", { name: "Per plan" })[1]!,
+  );
+  fireEvent.keyDown(document.activeElement!, { key: "a" });
+  expect(brought).toHaveLength(1);
+});
 
 test("picking the last question on a phone brings its Answer row clear of the board controls", () => {
-  const brought: HTMLElement[] = []
-  const seat = { ...seatWith({ layer: null, scale: 1, room: { width: 320, height: 520 } }), sheet: document.createElement("div"), bring: (row: HTMLElement) => brought.push(row) }
-  const ports = portsFor({ data: asking(reshaped({ several: true, ownWords: "none" })), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {})
-  const view = render(<CanvasSeatContext.Provider value={seat}><Surface text={DECIDES} ports={ports} /></CanvasSeatContext.Provider>)
-  expect(brought).toHaveLength(0)
-  fireEvent.click(view.getByRole("checkbox", { name: /Per plan/ }))
-  expect(brought[0]?.contains(view.getByRole("button", { name: "Answer" }))).toBe(true)
-})
+  const brought: HTMLElement[] = [];
+  const seat = {
+    ...seatWith({ layer: null, scale: 1, room: { width: 320, height: 520 } }),
+    sheet: document.createElement("div"),
+    bring: (row: HTMLElement) => brought.push(row),
+  };
+  const ports = portsFor(
+    {
+      data: asking(reshaped({ several: true, ownWords: "none" })),
+      now: FIXTURE_NOW,
+      here: WREN,
+      inView: GARDEN_IN_VIEW,
+    },
+    pressPort({ sent: () => {}, answers: UNSCRIPTED }),
+    () => {},
+  );
+  const view = render(
+    <CanvasSeatContext.Provider value={seat}>
+      <Surface text={DECIDES} ports={ports} />
+    </CanvasSeatContext.Provider>,
+  );
+  expect(brought).toHaveLength(0);
+  fireEvent.click(view.getByRole("checkbox", { name: /Per plan/ }));
+  expect(
+    brought[0]?.contains(view.getByRole("button", { name: "Answer" })),
+  ).toBe(true);
+});

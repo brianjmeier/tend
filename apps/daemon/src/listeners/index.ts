@@ -1,133 +1,289 @@
-import { isRecord, sourceKey, type AgainAnswer, type Answer, type Automations, type Json, type ListenerFailed, type ListenerOf, type ListenerRan, type Published as PublishedLine, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
-import type { Listener } from "../../../../packages/tend/src/declare"
-import type { Holding } from "../../../../packages/tend/src/holding"
-import type { Published } from "../../../../packages/tend/src/toolkit"
-import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
-import type { Isolate, MadeBy, Roster, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
-import { keptWords, readSource, runThen, runWhen, TOOL_DEADLINE_MS, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
-import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../../../../packages/tend/src/source-reads"
-import type { ListenerHeld, ListenerSource } from "../../../../packages/tend/src/work"
-import { stampOf, within, type World } from "../../../../packages/world/src/index"
-import type { Diagnostics } from "../diagnostics/index"
-import { toolkitsInUse, type Registry } from "../registry/index"
-import type { From } from "../runtime/index"
-import { partKey } from "../runtime/stores"
-import { lookPart, ranIn, ranJson, writtenBy, writtenForIn, writtenHeld, writtenRanPart, QUIET_SINCE_SDK, stateAsWrittenFor, type Failed, type Ran } from "../runtime/written"
-import type { Report } from "../scope/task"
-import type { Shown } from "../boards/index"
-import type { Doc, PartKey, Writer } from "../state/index"
+import {
+  isRecord,
+  sourceKey,
+  type AgainAnswer,
+  type Answer,
+  type Automations,
+  type Json,
+  type ListenerFailed,
+  type ListenerOf,
+  type ListenerRan,
+  type Published as PublishedLine,
+  type Reading,
+  type SourceBinding,
+  type TendyId,
+} from "../../../../packages/protocol/src/index";
+import type { Listener } from "../../../../packages/tend/src/declare";
+import type { Holding } from "../../../../packages/tend/src/holding";
+import type { Published } from "../../../../packages/tend/src/toolkit";
+import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids";
+import type {
+  Isolate,
+  MadeBy,
+  Roster,
+  RosterEntry,
+  TendyLookup,
+} from "../../../../packages/tend/src/ports";
+import {
+  keptWords,
+  readSource,
+  runThen,
+  runWhen,
+  TOOL_DEADLINE_MS,
+  wordsOf,
+  type Look,
+  type Opening,
+  type Tend,
+} from "../../../../packages/tend/src/tend";
+import {
+  heldAfter,
+  mayReadAgain,
+  nextReadAt,
+  notShownWords,
+  type HeldRead,
+} from "../../../../packages/tend/src/source-reads";
+import type {
+  ListenerHeld,
+  ListenerSource,
+} from "../../../../packages/tend/src/work";
+import {
+  stampOf,
+  within,
+  type World,
+} from "../../../../packages/world/src/index";
+import type { Diagnostics } from "../diagnostics/index";
+import { toolkitsInUse, type Registry } from "../registry/index";
+import type { From } from "../runtime/index";
+import { partKey } from "../runtime/stores";
+import {
+  lookPart,
+  ranIn,
+  ranJson,
+  writtenBy,
+  writtenForIn,
+  writtenHeld,
+  writtenRanPart,
+  QUIET_SINCE_SDK,
+  stateAsWrittenFor,
+  type Failed,
+  type Ran,
+} from "../runtime/written";
+import type { Report } from "../scope/task";
+import type { Shown } from "../boards/index";
+import type { Doc, PartKey, Writer } from "../state/index";
 
 export type Hands = {
-  readonly toolkit: (garden: TendyId, toolkit: ToolkitId) => Opening
-  readonly tendy: (entry: RosterEntry, from: From, madeBy: MadeBy) => Opening
-}
+  readonly toolkit: (garden: TendyId, toolkit: ToolkitId) => Opening;
+  readonly tendy: (entry: RosterEntry, from: From, madeBy: MadeBy) => Opening;
+};
 
 export type ListenersOptions = {
-  readonly world: World
-  readonly root: () => TendyId | null
-  readonly registry: () => Registry
-  readonly holding: Holding
-  readonly lookup: Pick<TendyLookup, "now" | "watch">
-  readonly hosts: (tendy: TendyId) => boolean
-  readonly moving: (tendy: TendyId) => boolean
-  readonly hands: Hands
-  readonly writer: Writer
-  readonly report: Report
-  readonly tell: (tendy: TendyId, words: string) => Promise<Answer>
-  readonly touched: () => void
-  readonly held: Diagnostics["held"]
-  readonly isolate: Isolate
-  readonly automations: (tendy: TendyId) => Automations
-  readonly shows: () => readonly Shown[]
-}
+  readonly world: World;
+  readonly root: () => TendyId | null;
+  readonly registry: () => Registry;
+  readonly holding: Holding;
+  readonly lookup: Pick<TendyLookup, "now" | "watch">;
+  readonly hosts: (tendy: TendyId) => boolean;
+  readonly moving: (tendy: TendyId) => boolean;
+  readonly hands: Hands;
+  readonly writer: Writer;
+  readonly report: Report;
+  readonly tell: (tendy: TendyId, words: string) => Promise<Answer>;
+  readonly touched: () => void;
+  readonly held: Diagnostics["held"];
+  readonly isolate: Isolate;
+  readonly automations: (tendy: TendyId) => Automations;
+  readonly shows: () => readonly Shown[];
+};
 
 export type Listeners = {
-  published(): readonly PublishedLine[]
-  readings(garden: TendyId, sources: readonly SourceBinding[]): readonly Reading[]
-  ran(tendy: TendyId): readonly ListenerRan[]
-  written(tendy: TendyId): readonly ListenerHeld[]
-  reload(): void
-  changed(): void
-  boardsChanged(): void
-  readShown(source: string): void
-  again(garden: TendyId, source: SourceBinding): Promise<AgainAnswer>
-  stop(): void
-}
+  published(): readonly PublishedLine[];
+  readings(
+    garden: TendyId,
+    sources: readonly SourceBinding[],
+  ): readonly Reading[];
+  ran(tendy: TendyId): readonly ListenerRan[];
+  written(tendy: TendyId): readonly ListenerHeld[];
+  reload(): void;
+  changed(): void;
+  boardsChanged(): void;
+  readShown(source: string): void;
+  again(garden: TendyId, source: SourceBinding): Promise<AgainAnswer>;
+  stop(): void;
+};
 
-type Looker = { readonly kind: "tendy"; readonly entry: RosterEntry; readonly from: From }
+type Looker = {
+  readonly kind: "tendy";
+  readonly entry: RosterEntry;
+  readonly from: From;
+};
 
-type Listening = { readonly kind: "listener"; readonly key: string; readonly named: string; readonly looker: Looker; readonly every: number; readonly listener: Listener; readonly part: PartKey; readonly ran: PartKey; readonly retired: PartKey | null }
+type Listening = {
+  readonly kind: "listener";
+  readonly key: string;
+  readonly named: string;
+  readonly looker: Looker;
+  readonly every: number;
+  readonly listener: Listener;
+  readonly part: PartKey;
+  readonly ran: PartKey;
+  readonly retired: PartKey | null;
+};
 
-type Publishing = { readonly kind: "publish"; readonly key: string; readonly toolkit: ToolkitId; readonly named: string; readonly every: number; readonly published: Published }
+type Publishing = {
+  readonly kind: "publish";
+  readonly key: string;
+  readonly toolkit: ToolkitId;
+  readonly named: string;
+  readonly every: number;
+  readonly published: Published;
+};
 
-type GardenReading = { readonly kind: "reading"; readonly key: string; readonly toolkit: ToolkitId; readonly named: string; readonly every: number; readonly published: Published; readonly garden: TendyId; readonly source: SourceBinding }
+type GardenReading = {
+  readonly kind: "reading";
+  readonly key: string;
+  readonly toolkit: ToolkitId;
+  readonly named: string;
+  readonly every: number;
+  readonly published: Published;
+  readonly garden: TendyId;
+  readonly source: SourceBinding;
+};
 
-type Unit = Listening | Publishing | GardenReading
+type Unit = Listening | Publishing | GardenReading;
 
-type Kept = { readonly held: HeldRead; readonly text: string }
+type Kept = { readonly held: HeldRead; readonly text: string };
 
-type Looked = { readonly kind: "looked"; readonly look: Look } | { readonly kind: "late" }
+type Looked =
+  { readonly kind: "looked"; readonly look: Look } | { readonly kind: "late" };
 
-type Failing = { readonly why: string; readonly what: string }
+type Failing = { readonly why: string; readonly what: string };
 
-type Recent = { readonly due: number | null; readonly ran: Ran; readonly landed: number | null }
+type Recent = {
+  readonly due: number | null;
+  readonly ran: Ran;
+  readonly landed: number | null;
+};
 
-const QUIET_LOOKS_LAND_EVERY_MS = 10 * 60_000
+const QUIET_LOOKS_LAND_EVERY_MS = 10 * 60_000;
 
-const UNDECIDED = "Safety did not decide it in time"
+const UNDECIDED = "Safety did not decide it in time";
 
-const KEPT_UNDER = { role: "roles", toolkit: "tools" } as const
+const KEPT_UNDER = { role: "roles", toolkit: "tools" } as const;
 
-const RAN = "ran"
+const RAN = "ran";
 
-const toldAfter = (from: From): number => (from.kind === "written" ? 3 : 1)
+const toldAfter = (from: From): number => (from.kind === "written" ? 3 : 1);
 
-const stampedOr = (at: number | null): string | null => (at === null ? null : stampOf(at))
+const stampedOr = (at: number | null): string | null =>
+  at === null ? null : stampOf(at);
 
-const failedShown = (failed: Failed | null): ListenerFailed | null => (failed === null ? null : { at: stampOf(failed.at), what: failed.what, why: failed.why })
+const failedShown = (failed: Failed | null): ListenerFailed | null =>
+  failed === null
+    ? null
+    : { at: stampOf(failed.at), what: failed.what, why: failed.why };
 
 const ofUnit = (unit: Listening): ListenerOf => {
-  const from = unit.looker.from
-  if (from.kind === "toolkit") return { kind: "toolkit", toolkit: from.toolkit, id: unit.listener.id }
-  return { kind: from.kind, id: unit.listener.id }
-}
+  const from = unit.looker.from;
+  if (from.kind === "toolkit")
+    return { kind: "toolkit", toolkit: from.toolkit, id: unit.listener.id };
+  return { kind: from.kind, id: unit.listener.id };
+};
 
-const ranShown = (unit: Listening, ran: Ran): ListenerRan => ({ of: ofUnit(unit), every: unit.every, looked: stampedOr(ran.looked), acted: stampedOr(ran.acted), failed: failedShown(ran.failed) })
+const ranShown = (unit: Listening, ran: Ran): ListenerRan => ({
+  of: ofUnit(unit),
+  every: unit.every,
+  looked: stampedOr(ran.looked),
+  acted: stampedOr(ran.acted),
+  failed: failedShown(ran.failed),
+});
 
-const idOf = (from: Exclude<From, { readonly kind: "written" }>): string => (from.kind === "role" ? from.role : from.toolkit)
+const idOf = (from: Exclude<From, { readonly kind: "written" }>): string =>
+  from.kind === "role" ? from.role : from.toolkit;
 
-const listening = (entry: RosterEntry, from: Exclude<From, { readonly kind: "written" }>, listener: Listener): Listening => ({
+const listening = (
+  entry: RosterEntry,
+  from: Exclude<From, { readonly kind: "written" }>,
+  listener: Listener,
+): Listening => ({
   kind: "listener",
   key: `listen:${from.kind}:${entry.id}:${idOf(from)}:${listener.id}`,
   named: `${idOf(from)}.${listener.id}`,
   looker: { kind: "tendy", entry, from },
   every: listener.every,
   listener,
-  part: partKey(["listeners", KEPT_UNDER[from.kind], entry.id, idOf(from), listener.id]),
-  ran: partKey(["listeners", RAN, entry.id, KEPT_UNDER[from.kind], idOf(from), listener.id]),
-  retired: from.kind === "toolkit" ? partKey(["listeners", from.toolkit, listener.id]) : null,
-})
+  part: partKey([
+    "listeners",
+    KEPT_UNDER[from.kind],
+    entry.id,
+    idOf(from),
+    listener.id,
+  ]),
+  ran: partKey([
+    "listeners",
+    RAN,
+    entry.id,
+    KEPT_UNDER[from.kind],
+    idOf(from),
+    listener.id,
+  ]),
+  retired:
+    from.kind === "toolkit"
+      ? partKey(["listeners", from.toolkit, listener.id])
+      : null,
+});
 
-const isolated = async (isolate: Isolate, source: string, tend: Tend, args: readonly Json[]): Promise<Json> => {
-  const ran = await isolate.run(source, tend, args, TOOL_DEADLINE_MS)
-  if (ran.kind === "refused") throw new Error(ran.refusal.why)
-  return ran.value
-}
+const isolated = async (
+  isolate: Isolate,
+  source: string,
+  tend: Tend,
+  args: readonly Json[],
+): Promise<Json> => {
+  const ran = await isolate.run(source, tend, args, TOOL_DEADLINE_MS);
+  if (ran.kind === "refused") throw new Error(ran.refusal.why);
+  return ran.value;
+};
 
-const writtenKey = (tendy: TendyId, source: ListenerSource, sdk: number): string => `written:${tendy}:${source.id}:${JSON.stringify([source.every, source.when, source.then, sdk])}`
+const writtenKey = (
+  tendy: TendyId,
+  source: ListenerSource,
+  sdk: number,
+): string =>
+  `written:${tendy}:${source.id}:${JSON.stringify([source.every, source.when, source.then, sdk])}`;
 
 const peersAsWritten = (answer: Answer, sdk: number): Answer => {
-  const peers = answer.kind === "done" ? answer.done["peers"] : undefined
-  if (answer.kind !== "done" || !Array.isArray(peers)) return answer
-  const stateOf = stateAsWrittenFor(sdk)
-  return { ...answer, done: { ...answer.done, peers: peers.map((peer) => (isRecord(peer) ? { ...peer, state: stateOf(peer.state) as Json } : peer)) } }
-}
+  const peers = answer.kind === "done" ? answer.done["peers"] : undefined;
+  if (answer.kind !== "done" || !Array.isArray(peers)) return answer;
+  const stateOf = stateAsWrittenFor(sdk);
+  return {
+    ...answer,
+    done: {
+      ...answer.done,
+      peers: peers.map((peer) =>
+        isRecord(peer) ? { ...peer, state: stateOf(peer.state) as Json } : peer,
+      ),
+    },
+  };
+};
 
 // A listener reads garden.peers as the SDK it was written for said it.
 const writtenAgainst = (tend: Tend, sdk: number): Tend =>
-  sdk >= QUIET_SINCE_SDK ? tend : { ...tend, call: async (call, input) => (call === "garden.peers" ? peersAsWritten(await tend.call(call, input), sdk) : tend.call(call, input)) }
+  sdk >= QUIET_SINCE_SDK
+    ? tend
+    : {
+        ...tend,
+        call: async (call, input) =>
+          call === "garden.peers"
+            ? peersAsWritten(await tend.call(call, input), sdk)
+            : tend.call(call, input),
+      };
 
-const writing = (entry: RosterEntry, source: ListenerSource, sdk: number, isolate: Isolate): Listening => ({
+const writing = (
+  entry: RosterEntry,
+  source: ListenerSource,
+  sdk: number,
+  isolate: Isolate,
+): Listening => ({
   kind: "listener",
   key: writtenKey(entry.id, source, sdk),
   named: source.id,
@@ -136,435 +292,773 @@ const writing = (entry: RosterEntry, source: ListenerSource, sdk: number, isolat
   listener: {
     id: source.id,
     every: source.every,
-    when: (tend) => isolated(isolate, source.when, writtenAgainst(tend, sdk), []),
+    when: (tend) =>
+      isolated(isolate, source.when, writtenAgainst(tend, sdk), []),
     then: async (tend, seen) => {
-      await isolated(isolate, source.then, writtenAgainst(tend, sdk), [seen as Json])
-      return { kind: "settled" }
+      await isolated(isolate, source.then, writtenAgainst(tend, sdk), [
+        seen as Json,
+      ]);
+      return { kind: "settled" };
     },
   },
   part: lookPart(entry.id, source.id),
   ran: writtenRanPart(entry.id, source.id),
   retired: null,
-})
+});
 
-const writtenUnits = (doc: Doc, entries: readonly RosterEntry[], isolate: Isolate): readonly Listening[] => entries.flatMap((entry) => writtenBy(doc, entry.id).map((source) => writing(entry, source, writtenForIn(doc, entry.id, source.id), isolate)))
+const writtenUnits = (
+  doc: Doc,
+  entries: readonly RosterEntry[],
+  isolate: Isolate,
+): readonly Listening[] =>
+  entries.flatMap((entry) =>
+    writtenBy(doc, entry.id).map((source) =>
+      writing(entry, source, writtenForIn(doc, entry.id, source.id), isolate),
+    ),
+  );
 
-const retiring = (units: readonly Listening[]): readonly (readonly [PartKey, null])[] => units.flatMap((unit) => (unit.retired === null ? [] : [[unit.retired, null] as const]))
+const retiring = (
+  units: readonly Listening[],
+): readonly (readonly [PartKey, null])[] =>
+  units.flatMap((unit) =>
+    unit.retired === null ? [] : [[unit.retired, null] as const],
+  );
 
-const publishUnits = (code: Registry, inUse: readonly ToolkitId[]): readonly Publishing[] =>
+const publishUnits = (
+  code: Registry,
+  inUse: readonly ToolkitId[],
+): readonly Publishing[] =>
   inUse.flatMap((id) =>
-    (code.toolkit(id)?.publishes ?? []).filter((published) => published.readsFor.kind === "everyone").map((published): Publishing => ({ kind: "publish", key: `publish:${id}:${published.name}`, toolkit: id, named: sourceName(id, published.name), every: published.every, published })),
-  )
+    (code.toolkit(id)?.publishes ?? [])
+      .filter((published) => published.readsFor.kind === "everyone")
+      .map((published): Publishing => ({
+        kind: "publish",
+        key: `publish:${id}:${published.name}`,
+        toolkit: id,
+        named: sourceName(id, published.name),
+        every: published.every,
+        published,
+      })),
+  );
 
-const wearingUnits = (code: Registry, holding: Holding, entries: readonly RosterEntry[]): readonly Listening[] =>
+const wearingUnits = (
+  code: Registry,
+  holding: Holding,
+  entries: readonly RosterEntry[],
+): readonly Listening[] =>
   entries.flatMap((entry) => {
-    const own = (code.role(entry.role)?.listens ?? []).map((listener) => listening(entry, { kind: "role", role: entry.role }, listener))
-    const held = holding.holds(entry).listens.map((one) => listening(entry, { kind: "toolkit", toolkit: one.toolkit }, one.listener))
-    return [...own, ...held]
-  })
+    const own = (code.role(entry.role)?.listens ?? []).map((listener) =>
+      listening(entry, { kind: "role", role: entry.role }, listener),
+    );
+    const held = holding
+      .holds(entry)
+      .listens.map((one) =>
+        listening(
+          entry,
+          { kind: "toolkit", toolkit: one.toolkit },
+          one.listener,
+        ),
+      );
+    return [...own, ...held];
+  });
 
-const readingKey = (garden: TendyId, source: SourceBinding): string => `read:${garden}:${sourceKey(source)}`
+const readingKey = (garden: TendyId, source: SourceBinding): string =>
+  `read:${garden}:${sourceKey(source)}`;
 
-const publishedOf = (code: Registry, name: string): { readonly toolkit: ToolkitId; readonly published: Published } | null =>
+const publishedOf = (
+  code: Registry,
+  name: string,
+): { readonly toolkit: ToolkitId; readonly published: Published } | null =>
   code
     .toolkits()
-    .flatMap((toolkit) => toolkit.publishes.filter((one) => sourceName(toolkit.id, one.name) === name).map((published) => ({ toolkit: toolkit.id, published })))[0] ?? null
+    .flatMap((toolkit) =>
+      toolkit.publishes
+        .filter((one) => sourceName(toolkit.id, one.name) === name)
+        .map((published) => ({ toolkit: toolkit.id, published })),
+    )[0] ?? null;
 
-const gardenReadings = (code: Registry, shown: readonly Shown[]): readonly GardenReading[] =>
+const gardenReadings = (
+  code: Registry,
+  shown: readonly Shown[],
+): readonly GardenReading[] =>
   shown.flatMap(({ garden, sources }) =>
     sources.flatMap((source): readonly GardenReading[] => {
-      const found = publishedOf(code, source.name)
-      if (found === null || found.published.readsFor.kind !== "garden") return []
-      return [{ kind: "reading", key: readingKey(garden, source), toolkit: found.toolkit, named: source.name, every: found.published.every, published: found.published, garden, source }]
+      const found = publishedOf(code, source.name);
+      if (found === null || found.published.readsFor.kind !== "garden")
+        return [];
+      return [
+        {
+          kind: "reading",
+          key: readingKey(garden, source),
+          toolkit: found.toolkit,
+          named: source.name,
+          every: found.published.every,
+          published: found.published,
+          garden,
+          source,
+        },
+      ];
     }),
-  )
+  );
 
-const lateWords = (named: string): Error => new Error(`${named} ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`)
+const lateWords = (named: string): Error =>
+  new Error(`${named} ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`);
 
-const titleOf = (unit: Listening): string => `${unit.named} looking as ${unit.looker.entry.name}`
+const titleOf = (unit: Listening): string =>
+  `${unit.named} looking as ${unit.looker.entry.name}`;
 
-const toldWords = (from: From, named: string, what: string, error: unknown): string => {
-  if (from.kind === "toolkit") return `The listener ${named} of the toolkit ${from.toolkit}, which your role picks, ${what}: ${wordsOf(error)}`
-  if (from.kind === "written") return `Your listener ${named}, which you wrote with tendy.listen, ${what}: ${wordsOf(error)}`
-  return `Your role's listener ${named} ${what}: ${wordsOf(error)}`
-}
+const toldWords = (
+  from: From,
+  named: string,
+  what: string,
+  error: unknown,
+): string => {
+  if (from.kind === "toolkit")
+    return `The listener ${named} of the toolkit ${from.toolkit}, which your role picks, ${what}: ${wordsOf(error)}`;
+  if (from.kind === "written")
+    return `Your listener ${named}, which you wrote with tendy.listen, ${what}: ${wordsOf(error)}`;
+  return `Your role's listener ${named} ${what}: ${wordsOf(error)}`;
+};
 
-const failedOn = (failings: Failing[], named: string, answer: Answer): Answer => {
-  if (answer.kind === "refused") failings.push({ why: answer.refusal.why, what: `was refused ${named}` })
-  if (answer.kind === "queued" && answer.condition.on.kind === "gate") failings.push({ why: UNDECIDED, what: `waited on Safety for ${named}` })
-  return answer
-}
+const failedOn = (
+  failings: Failing[],
+  named: string,
+  answer: Answer,
+): Answer => {
+  if (answer.kind === "refused")
+    failings.push({ why: answer.refusal.why, what: `was refused ${named}` });
+  if (answer.kind === "queued" && answer.condition.on.kind === "gate")
+    failings.push({ why: UNDECIDED, what: `waited on Safety for ${named}` });
+  return answer;
+};
 
 const watched = (on: Opening, failings: Failing[]): Opening => ({
   ...on,
   host: {
     ...on.host,
-    call: async (tend, within, call, input) => failedOn(failings, call, await on.host.call(tend, within, call, input)),
-    run: async (tend, by, line) => failedOn(failings, `the command \`${line}\``, await on.host.run(tend, by, line)),
-    fetch: async (tend, by, url) => failedOn(failings, `the fetch of ${url}`, await on.host.fetch(tend, by, url)),
+    call: async (tend, within, call, input) =>
+      failedOn(failings, call, await on.host.call(tend, within, call, input)),
+    run: async (tend, by, line) =>
+      failedOn(
+        failings,
+        `the command \`${line}\``,
+        await on.host.run(tend, by, line),
+      ),
+    fetch: async (tend, by, url) =>
+      failedOn(
+        failings,
+        `the fetch of ${url}`,
+        await on.host.fetch(tend, by, url),
+      ),
   },
-})
+});
 
 export const listeners = (options: ListenersOptions): Listeners => {
-  const { world, root, registry, holding, lookup, hosts, moving, hands, writer, report, tell, touched, held, isolate, automations, shows } = options
-  const clock = world.clock
-  const life = new AbortController()
-  const units = new Map<string, Unit>()
-  const timers = new Map<string, unknown>()
-  const since = new Map<string, number>()
-  const landed = new Map<string, number>()
-  let reads = 0
-  const running = new Set<string>()
-  const throwing = new Map<string, number>()
-  const everyone = new Map<string, Kept>()
-  const kept = new Map<string, Kept>()
-  const unheard = new Set<string>()
-  const recent = new Map<string, Recent>()
-  let stopped = false
+  const {
+    world,
+    root,
+    registry,
+    holding,
+    lookup,
+    hosts,
+    moving,
+    hands,
+    writer,
+    report,
+    tell,
+    touched,
+    held,
+    isolate,
+    automations,
+    shows,
+  } = options;
+  const clock = world.clock;
+  const life = new AbortController();
+  const units = new Map<string, Unit>();
+  const timers = new Map<string, unknown>();
+  const since = new Map<string, number>();
+  const landed = new Map<string, number>();
+  let reads = 0;
+  const running = new Set<string>();
+  const throwing = new Map<string, number>();
+  const everyone = new Map<string, Kept>();
+  const kept = new Map<string, Kept>();
+  const unheard = new Set<string>();
+  const recent = new Map<string, Recent>();
+  let stopped = false;
 
-  const ranOf = (unit: Pick<Listening, "key" | "ran">): Ran => recent.get(unit.key)?.ran ?? ranIn(writer.doc().part(unit.ran))
+  const ranOf = (unit: Pick<Listening, "key" | "ran">): Ran =>
+    recent.get(unit.key)?.ran ?? ranIn(writer.doc().part(unit.ran));
 
   const dueOf = (unit: Pick<Listening, "key" | "part">): number | null => {
-    const kept = recent.get(unit.key)?.due ?? writer.doc().part(unit.part)
-    return typeof kept === "number" ? kept : null
-  }
+    const kept = recent.get(unit.key)?.due ?? writer.doc().part(unit.part);
+    return typeof kept === "number" ? kept : null;
+  };
 
-  const remember = async (unit: Listening, due: number | null, ran: Ran, lands: "now" | "after a quiet while"): Promise<boolean> => {
-    if (!units.has(unit.key)) return false
-    const at = clock.now()
-    const landed = recent.get(unit.key)?.landed ?? null
-    recent.set(unit.key, { due, ran, landed })
-    if (lands === "after a quiet while" && landed !== null && at - landed < QUIET_LOOKS_LAND_EVERY_MS) return false
-    const kept = { now: false }
+  const remember = async (
+    unit: Listening,
+    due: number | null,
+    ran: Ran,
+    lands: "now" | "after a quiet while",
+  ): Promise<boolean> => {
+    if (!units.has(unit.key)) return false;
+    const at = clock.now();
+    const landed = recent.get(unit.key)?.landed ?? null;
+    recent.set(unit.key, { due, ran, landed });
+    if (
+      lands === "after a quiet while" &&
+      landed !== null &&
+      at - landed < QUIET_LOOKS_LAND_EVERY_MS
+    )
+      return false;
+    const kept = { now: false };
     await writer.commit(() => {
-      kept.now = units.has(unit.key)
-      return kept.now ? new Map<PartKey, Json | null>([...(due === null ? [] : [[unit.part, due] as const]), [unit.ran, ranJson(ran)]]) : new Map()
-    })
-    const now = recent.get(unit.key)
-    if (kept.now && now !== undefined) recent.set(unit.key, { ...now, landed: at })
-    return kept.now
-  }
+      kept.now = units.has(unit.key);
+      return kept.now
+        ? new Map<PartKey, Json | null>([
+            ...(due === null ? [] : [[unit.part, due] as const]),
+            [unit.ran, ranJson(ran)],
+          ])
+        : new Map();
+    });
+    const now = recent.get(unit.key);
+    if (kept.now && now !== undefined)
+      recent.set(unit.key, { ...now, landed: at });
+    return kept.now;
+  };
 
   const noted = (unit: Listening, change: (ran: Ran) => Ran): void => {
     void remember(unit, dueOf(unit), change(ranOf(unit)), "now")
       .then((kept) => {
-        if (kept) touched()
+        if (kept) touched();
       })
-      .catch((error: unknown) => report(`the listener ${titleOf(unit)} could not keep what it last did`, error))
-  }
+      .catch((error: unknown) =>
+        report(
+          `the listener ${titleOf(unit)} could not keep what it last did`,
+          error,
+        ),
+      );
+  };
 
   const failed = (unit: Listening, what: string, error: unknown): void => {
-    if (stopped) return
-    report(`the listener ${titleOf(unit)} ${what}`, error)
-    const looker = unit.looker
-    if (!units.has(unit.key)) return
-    const at = clock.now()
-    noted(unit, (ran) => ({ ...ran, failed: { at, what, why: keptWords(wordsOf(error)) } }))
-    const inARow = (throwing.get(unit.key) ?? 0) + 1
-    throwing.set(unit.key, inARow)
-    if (inARow !== toldAfter(looker.from)) return
+    if (stopped) return;
+    report(`the listener ${titleOf(unit)} ${what}`, error);
+    const looker = unit.looker;
+    if (!units.has(unit.key)) return;
+    const at = clock.now();
+    noted(unit, (ran) => ({
+      ...ran,
+      failed: { at, what, why: keptWords(wordsOf(error)) },
+    }));
+    const inARow = (throwing.get(unit.key) ?? 0) + 1;
+    throwing.set(unit.key, inARow);
+    if (inARow !== toldAfter(looker.from)) return;
     void tell(looker.entry.id, toldWords(looker.from, unit.named, what, error))
       .then((answer) => {
-        if (answer.kind === "refused") report(`the listener ${titleOf(unit)} failed and its Tendy was not told`, new Error(answer.refusal.why))
+        if (answer.kind === "refused")
+          report(
+            `the listener ${titleOf(unit)} failed and its Tendy was not told`,
+            new Error(answer.refusal.why),
+          );
       })
-      .catch((error: unknown) => report(`the listener ${titleOf(unit)} failed and its Tendy was not told`, error))
-  }
+      .catch((error: unknown) =>
+        report(
+          `the listener ${titleOf(unit)} failed and its Tendy was not told`,
+          error,
+        ),
+      );
+  };
 
   const worked = (unit: Listening): void => {
-    throwing.delete(unit.key)
-  }
+    throwing.delete(unit.key);
+  };
 
   const openingOf = (unit: Listening): Opening => {
-    const looker = unit.looker
-    const madeBy: MadeBy = looker.from.kind === "written" ? { kind: "written", listener: unit.listener.id } : { kind: "listener", listener: unit.listener.id, toolkit: looker.from.kind === "toolkit" ? looker.from.toolkit : null }
-    return hands.tendy(looker.entry, looker.from, madeBy)
-  }
+    const looker = unit.looker;
+    const madeBy: MadeBy =
+      looker.from.kind === "written"
+        ? { kind: "written", listener: unit.listener.id }
+        : {
+            kind: "listener",
+            listener: unit.listener.id,
+            toolkit:
+              looker.from.kind === "toolkit" ? looker.from.toolkit : null,
+          };
+    return hands.tendy(looker.entry, looker.from, madeBy);
+  };
 
   const firstSeen = (unit: Listening): number => {
-    const now = clock.now()
-    since.set(unit.key, now)
-    void writer.commit(() => new Map<PartKey, Json | null>([[unit.part, now], ...retiring([unit])])).catch((error: unknown) => report(`the listener ${titleOf(unit)} could not keep when it was first seen`, error))
-    return now
-  }
+    const now = clock.now();
+    since.set(unit.key, now);
+    void writer
+      .commit(
+        () =>
+          new Map<PartKey, Json | null>([
+            [unit.part, now],
+            ...retiring([unit]),
+          ]),
+      )
+      .catch((error: unknown) =>
+        report(
+          `the listener ${titleOf(unit)} could not keep when it was first seen`,
+          error,
+        ),
+      );
+    return now;
+  };
 
   const lastLookOf = (unit: Listening): number => {
-    const kept = writer.doc().part(unit.part)
-    return typeof kept === "number" ? kept : (since.get(unit.key) ?? firstSeen(unit))
-  }
+    const kept = writer.doc().part(unit.part);
+    return typeof kept === "number"
+      ? kept
+      : (since.get(unit.key) ?? firstSeen(unit));
+  };
 
-  const heldOf = (unit: Publishing | GardenReading): HeldRead | null => (unit.kind === "publish" ? everyone.get(unit.named) : kept.get(unit.key))?.held ?? null
+  const heldOf = (unit: Publishing | GardenReading): HeldRead | null =>
+    (unit.kind === "publish" ? everyone.get(unit.named) : kept.get(unit.key))
+      ?.held ?? null;
 
   const arm = (key: string, last: number): void => {
-    clock.clearTimeout(timers.get(key))
-    timers.delete(key)
-    const unit = units.get(key)
-    if (stopped || unit === undefined) return
-    const due = unit.kind === "listener" ? last + unit.every : nextReadAt(heldOf(unit), unit.every, last)
+    clock.clearTimeout(timers.get(key));
+    timers.delete(key);
+    const unit = units.get(key);
+    if (stopped || unit === undefined) return;
+    const due =
+      unit.kind === "listener"
+        ? last + unit.every
+        : nextReadAt(heldOf(unit), unit.every, last);
     timers.set(
       key,
       clock.setTimeout(() => fire(key, due), Math.max(0, due - clock.now())),
-    )
-  }
+    );
+  };
 
   const fire = (key: string, due: number): void => {
-    timers.delete(key)
-    const unit = units.get(key)
-    if (unit === undefined) return
-    const last = due + Math.floor((clock.now() - due) / unit.every) * unit.every
+    timers.delete(key);
+    const unit = units.get(key);
+    if (unit === undefined) return;
+    const last =
+      due + Math.floor((clock.now() - due) / unit.every) * unit.every;
     if (unit.kind === "reading") {
       void Promise.resolve()
         .then(() => readFor(unit, last))
-        .catch((error: unknown) => report(`${unit.named} failed to read for ${unit.garden}`, error))
-      return
+        .catch((error: unknown) =>
+          report(`${unit.named} failed to read for ${unit.garden}`, error),
+        );
+      return;
     }
     if (unit.kind === "publish") {
       void Promise.resolve()
         .then(() => read(unit, last))
-        .catch((error: unknown) => report(`${unit.named} failed to read`, error))
-      return
+        .catch((error: unknown) =>
+          report(`${unit.named} failed to read`, error),
+        );
+      return;
     }
     if (moving(unit.looker.entry.id)) {
-      arm(key, last)
-      return
+      arm(key, last);
+      return;
     }
     void Promise.resolve()
       .then(() => look(key, last))
       .catch((error: unknown) => {
-        const now = units.get(key)
-        if (now === undefined || now.kind !== "listener") return
-        failed(now, "did not look", error)
-        arm(key, last)
-      })
-  }
+        const now = units.get(key);
+        if (now === undefined || now.kind !== "listener") return;
+        failed(now, "did not look", error);
+        arm(key, last);
+      });
+  };
 
-  const afterThen = (unit: Listening, ran: Promise<Awaited<ReturnType<typeof runThen>>>, failings: readonly Failing[]): void => {
-    running.add(unit.key)
-    const at = clock.now()
-    noted(unit, (was) => ({ ...was, acted: at }))
+  const afterThen = (
+    unit: Listening,
+    ran: Promise<Awaited<ReturnType<typeof runThen>>>,
+    failings: readonly Failing[],
+  ): void => {
+    running.add(unit.key);
+    const at = clock.now();
+    noted(unit, (was) => ({ ...was, acted: at }));
     void ran
       .then((outcome) => {
-        if (outcome.kind === "crashed") return failed(unit, "crashed", new Error(outcome.words))
-        if (outcome.kind === "failed") return failed(unit, "failed", new Error(outcome.refusal.why))
-        const first = failings[0]
-        if (first !== undefined) return failed(unit, first.what, new Error(first.why))
-        worked(unit)
+        if (outcome.kind === "crashed")
+          return failed(unit, "crashed", new Error(outcome.words));
+        if (outcome.kind === "failed")
+          return failed(unit, "failed", new Error(outcome.refusal.why));
+        const first = failings[0];
+        if (first !== undefined)
+          return failed(unit, first.what, new Error(first.why));
+        worked(unit);
       })
       .finally(() => running.delete(unit.key))
-      .catch((error: unknown) => report(`the listener ${titleOf(unit)} failed after it ran`, error))
-  }
+      .catch((error: unknown) =>
+        report(`the listener ${titleOf(unit)} failed after it ran`, error),
+      );
+  };
 
   const look = async (key: string, last: number): Promise<void> => {
-    const unit = units.get(key)
-    if (unit === undefined || unit.kind !== "listener") return
+    const unit = units.get(key);
+    if (unit === undefined || unit.kind !== "listener") return;
     if (automations(unit.looker.entry.id) === "off") {
-      arm(key, last)
-      return
+      arm(key, last);
+      return;
     }
     if (running.has(key)) {
-      await remember(unit, last, ranOf(unit), "after a quiet while")
-      arm(key, last)
-      return
+      await remember(unit, last, ranOf(unit), "after a quiet while");
+      arm(key, last);
+      return;
     }
-    const was = ranOf(unit)
-    await remember(unit, last, { ...was, looked: clock.now(), looks: was.looks + 1 }, "after a quiet while")
-    if (was.looked === null) touched()
-    const on = openingOf(unit)
-    const looked = await within(clock, TOOL_DEADLINE_MS, held(`the listener ${titleOf(unit)}`, () => runWhen(on, unit.listener.when)).then((look): Looked => ({ kind: "looked", look })), (): Looked => ({ kind: "late" }))
-    if (stopped) return
-    if (looked.kind === "late") failed(unit, "did not answer when it looked, so nothing ran", lateWords(unit.named))
-    if (looked.kind === "looked" && looked.look.kind === "crashed") failed(unit, "crashed while it looked", new Error(looked.look.words))
-    if (looked.kind === "looked" && looked.look.kind === "nothing") worked(unit)
+    const was = ranOf(unit);
+    await remember(
+      unit,
+      last,
+      { ...was, looked: clock.now(), looks: was.looks + 1 },
+      "after a quiet while",
+    );
+    if (was.looked === null) touched();
+    const on = openingOf(unit);
+    const looked = await within(
+      clock,
+      TOOL_DEADLINE_MS,
+      held(`the listener ${titleOf(unit)}`, () =>
+        runWhen(on, unit.listener.when),
+      ).then((look): Looked => ({ kind: "looked", look })),
+      (): Looked => ({ kind: "late" }),
+    );
+    if (stopped) return;
+    if (looked.kind === "late")
+      failed(
+        unit,
+        "did not answer when it looked, so nothing ran",
+        lateWords(unit.named),
+      );
+    if (looked.kind === "looked" && looked.look.kind === "crashed")
+      failed(unit, "crashed while it looked", new Error(looked.look.words));
+    if (looked.kind === "looked" && looked.look.kind === "nothing")
+      worked(unit);
     if (looked.kind === "looked" && looked.look.kind === "seen") {
-      const seen = looked.look.seen
-      const failings: Failing[] = []
-      afterThen(unit, runThen(watched(on, failings), (tend) => unit.listener.then(tend, seen)), failings)
+      const seen = looked.look.seen;
+      const failings: Failing[] = [];
+      afterThen(
+        unit,
+        runThen(watched(on, failings), (tend) =>
+          unit.listener.then(tend, seen),
+        ),
+        failings,
+      );
     }
-    arm(key, last)
-  }
+    arm(key, last);
+  };
 
-  const keepHeld = (into: Map<string, Kept>, key: string, after: HeldRead): void => {
-    const text = JSON.stringify(after.read.kind === "read" ? after.read.value : after.read)
-    const changed = into.get(key)?.text !== text
-    into.set(key, { held: after, text })
-    if (changed) touched()
-  }
+  const keepHeld = (
+    into: Map<string, Kept>,
+    key: string,
+    after: HeldRead,
+  ): void => {
+    const text = JSON.stringify(
+      after.read.kind === "read" ? after.read.value : after.read,
+    );
+    const changed = into.get(key)?.text !== text;
+    into.set(key, { held: after, text });
+    if (changed) touched();
+  };
 
   const begun = (key: string): (() => boolean) => {
-    reads += 1
-    const ticket = reads
+    reads += 1;
+    const ticket = reads;
     return () => {
-      if ((landed.get(key) ?? 0) > ticket) return false
-      landed.set(key, ticket)
-      return true
-    }
-  }
+      if ((landed.get(key) ?? 0) > ticket) return false;
+      landed.set(key, ticket);
+      return true;
+    };
+  };
 
   const read = async (unit: Publishing, last: number): Promise<void> => {
-    const garden = root()
+    const garden = root();
     if (garden === null) {
-      unheard.add(unit.key)
-      return
+      unheard.add(unit.key);
+      return;
     }
-    const newest = begun(unit.key)
-    const outcome = await readSource(clock, hands.toolkit(garden, unit.toolkit), (tend) => unit.published.read(tend, {}))
-    if (units.get(unit.key) === undefined || !newest()) return
-    keepHeld(everyone, unit.named, heldAfter(everyone.get(unit.named)?.held ?? null, outcome, clock.now()))
-    if (outcome.kind === "failed") report(`${unit.named} could not be read, so its last value is kept`, new Error(outcome.why))
-    arm(unit.key, last)
-  }
+    const newest = begun(unit.key);
+    const outcome = await readSource(
+      clock,
+      hands.toolkit(garden, unit.toolkit),
+      (tend) => unit.published.read(tend, {}),
+    );
+    if (units.get(unit.key) === undefined || !newest()) return;
+    keepHeld(
+      everyone,
+      unit.named,
+      heldAfter(everyone.get(unit.named)?.held ?? null, outcome, clock.now()),
+    );
+    if (outcome.kind === "failed")
+      report(
+        `${unit.named} could not be read, so its last value is kept`,
+        new Error(outcome.why),
+      );
+    arm(unit.key, last);
+  };
 
   const readFor = async (unit: GardenReading, last: number): Promise<void> => {
-    const newest = begun(unit.key)
-    const outcome = await readSource(clock, hands.toolkit(unit.garden, unit.toolkit), (tend) => unit.published.read(tend, unit.source.params))
-    if (units.get(unit.key) !== unit || !newest()) return
-    keepHeld(kept, unit.key, heldAfter(kept.get(unit.key)?.held ?? null, outcome, clock.now()))
-    arm(unit.key, last)
-  }
+    const newest = begun(unit.key);
+    const outcome = await readSource(
+      clock,
+      hands.toolkit(unit.garden, unit.toolkit),
+      (tend) => unit.published.read(tend, unit.source.params),
+    );
+    if (units.get(unit.key) !== unit || !newest()) return;
+    keepHeld(
+      kept,
+      unit.key,
+      heldAfter(kept.get(unit.key)?.held ?? null, outcome, clock.now()),
+    );
+    arm(unit.key, last);
+  };
 
   const readEach = (readings: readonly GardenReading[]): void => {
-    const now = clock.now()
+    const now = clock.now();
     readings.forEach((unit) => {
-      void readFor(unit, now).catch((error: unknown) => report(`${unit.named} failed to read for ${unit.garden}`, error))
-    })
-  }
+      void readFor(unit, now).catch((error: unknown) =>
+        report(`${unit.named} failed to read for ${unit.garden}`, error),
+      );
+    });
+  };
 
   const showing = (): void => {
-    if (stopped) return
-    const next = gardenReadings(registry(), shows())
-    const keys = new Set(next.map((unit) => unit.key))
-    const gone = [...units.values()].filter((unit): unit is GardenReading => unit.kind === "reading" && !keys.has(unit.key))
-    gone.forEach((unit) => drop(unit.key))
-    const unshown = [...kept.keys()].filter((key) => !keys.has(key))
-    unshown.forEach((key) => kept.delete(key))
-    const fresh = next.filter((unit) => !units.has(unit.key) && next.find((other) => other.key === unit.key) === unit)
-    fresh.forEach((unit) => units.set(unit.key, unit))
-    if (unshown.length > 0) touched()
-    readEach(fresh)
-  }
+    if (stopped) return;
+    const next = gardenReadings(registry(), shows());
+    const keys = new Set(next.map((unit) => unit.key));
+    const gone = [...units.values()].filter(
+      (unit): unit is GardenReading =>
+        unit.kind === "reading" && !keys.has(unit.key),
+    );
+    gone.forEach((unit) => drop(unit.key));
+    const unshown = [...kept.keys()].filter((key) => !keys.has(key));
+    unshown.forEach((key) => kept.delete(key));
+    const fresh = next.filter(
+      (unit) =>
+        !units.has(unit.key) &&
+        next.find((other) => other.key === unit.key) === unit,
+    );
+    fresh.forEach((unit) => units.set(unit.key, unit));
+    if (unshown.length > 0) touched();
+    readEach(fresh);
+  };
 
-  const readingsOf = (garden: TendyId, sources: readonly SourceBinding[]): readonly Reading[] => {
-    const code = registry()
+  const readingsOf = (
+    garden: TendyId,
+    sources: readonly SourceBinding[],
+  ): readonly Reading[] => {
+    const code = registry();
     return sources.flatMap((source): readonly Reading[] => {
-      const found = publishedOf(code, source.name)
-      if (found === null) return []
-      const one = found.published.readsFor.kind === "garden" ? kept.get(readingKey(garden, source)) : everyone.get(source.name)
-      return one === undefined ? [] : [{ source, every: found.published.every, read: one.held.read }]
-    })
-  }
+      const found = publishedOf(code, source.name);
+      if (found === null) return [];
+      const one =
+        found.published.readsFor.kind === "garden"
+          ? kept.get(readingKey(garden, source))
+          : everyone.get(source.name);
+      return one === undefined
+        ? []
+        : [{ source, every: found.published.every, read: one.held.read }];
+    });
+  };
 
-  const againUnit = (garden: TendyId, source: SourceBinding): Publishing | GardenReading | null => {
-    const shown = shows().some((one) => one.garden === garden && one.sources.some((each) => sourceKey(each) === sourceKey(source)))
-    const unit = [...units.values()].find((one) => (one.kind === "reading" && one.key === readingKey(garden, source)) || (one.kind === "publish" && one.named === source.name))
-    return shown && unit !== undefined && unit.kind !== "listener" ? unit : null
-  }
+  const againUnit = (
+    garden: TendyId,
+    source: SourceBinding,
+  ): Publishing | GardenReading | null => {
+    const shown = shows().some(
+      (one) =>
+        one.garden === garden &&
+        one.sources.some((each) => sourceKey(each) === sourceKey(source)),
+    );
+    const unit = [...units.values()].find(
+      (one) =>
+        (one.kind === "reading" && one.key === readingKey(garden, source)) ||
+        (one.kind === "publish" && one.named === source.name),
+    );
+    return shown && unit !== undefined && unit.kind !== "listener"
+      ? unit
+      : null;
+  };
 
-  const again = async (garden: TendyId, source: SourceBinding): Promise<AgainAnswer> => {
-    const unit = againUnit(garden, source)
-    if (unit === null) return notShownWords(source, lookup.now().entries.find((entry) => entry.id === garden)?.name ?? garden)
-    const may = mayReadAgain(heldOf(unit), clock.now())
-    if (may.kind !== "read") return may
-    if (unit.kind === "reading") await readFor(unit, clock.now())
-    if (unit.kind === "publish") await read(unit, clock.now())
-    touched()
-    return may
-  }
+  const again = async (
+    garden: TendyId,
+    source: SourceBinding,
+  ): Promise<AgainAnswer> => {
+    const unit = againUnit(garden, source);
+    if (unit === null)
+      return notShownWords(
+        source,
+        lookup.now().entries.find((entry) => entry.id === garden)?.name ??
+          garden,
+      );
+    const may = mayReadAgain(heldOf(unit), clock.now());
+    if (may.kind !== "read") return may;
+    if (unit.kind === "reading") await readFor(unit, clock.now());
+    if (unit.kind === "publish") await read(unit, clock.now());
+    touched();
+    return may;
+  };
 
   const drop = (key: string): void => {
-    clock.clearTimeout(timers.get(key))
-    timers.delete(key)
-    units.delete(key)
-    landed.delete(key)
-    since.delete(key)
-    recent.delete(key)
-    throwing.delete(key)
-  }
+    clock.clearTimeout(timers.get(key));
+    timers.delete(key);
+    units.delete(key);
+    landed.delete(key);
+    since.delete(key);
+    recent.delete(key);
+    throwing.delete(key);
+  };
 
   const readHeard = (): void => {
-    if (root() === null) return
-    const keys = [...unheard]
-    unheard.clear()
-    const now = clock.now()
-    keys.flatMap((key) => {
-      const unit = units.get(key)
-      return unit?.kind === "publish" ? [unit] : []
-    }).forEach((unit) => {
-      void read(unit, now).catch((error: unknown) => report(`${unit.named} failed to read`, error))
-    })
-  }
+    if (root() === null) return;
+    const keys = [...unheard];
+    unheard.clear();
+    const now = clock.now();
+    keys
+      .flatMap((key) => {
+        const unit = units.get(key);
+        return unit?.kind === "publish" ? [unit] : [];
+      })
+      .forEach((unit) => {
+        void read(unit, now).catch((error: unknown) =>
+          report(`${unit.named} failed to read`, error),
+        );
+      });
+  };
 
   const follow = (roster: Roster): void => {
-    if (stopped) return
-    readHeard()
-    const code = registry()
-    if (toolkitsInUse(code, holding, roster.entries).join(" ") !== publishedFor) rebuild(roster)
-    const entries = roster.entries.filter((entry) => hosts(entry.id))
-    const next = [...wearingUnits(code, holding, entries), ...writtenUnits(writer.doc(), entries, isolate)]
-    const keys = new Set(next.map((unit) => unit.key))
-    const gone = [...units.values()].filter((unit): unit is Listening => unit.kind === "listener" && !keys.has(unit.key))
-    const fresh = next.filter((unit) => !units.has(unit.key))
-    gone.forEach((unit) => drop(unit.key))
-    next.forEach((unit) => units.set(unit.key, unit))
-    const now = clock.now()
-    const doc = writer.doc()
-    const firsts = fresh.filter((unit) => typeof doc.part(unit.part) !== "number")
-    firsts.forEach((unit) => since.set(unit.key, now))
-    const kept = new Set(next.map((unit) => unit.part))
-    const change = new Map<PartKey, Json | null>([...gone.flatMap((unit) => (kept.has(unit.part) ? [[unit.ran, null] as const] : [[unit.part, null] as const, [unit.ran, null] as const])), ...firsts.map((unit) => [unit.part, now] as const), ...retiring(firsts)])
-    if (change.size > 0) void writer.commit(() => change).catch((error: unknown) => report("the listeners of the Tendies on the list could not keep when they started or stopped looking", error))
-    fresh.forEach((unit) => arm(unit.key, lastLookOf(unit)))
-    showing()
-  }
+    if (stopped) return;
+    readHeard();
+    const code = registry();
+    if (toolkitsInUse(code, holding, roster.entries).join(" ") !== publishedFor)
+      rebuild(roster);
+    const entries = roster.entries.filter((entry) => hosts(entry.id));
+    const next = [
+      ...wearingUnits(code, holding, entries),
+      ...writtenUnits(writer.doc(), entries, isolate),
+    ];
+    const keys = new Set(next.map((unit) => unit.key));
+    const gone = [...units.values()].filter(
+      (unit): unit is Listening =>
+        unit.kind === "listener" && !keys.has(unit.key),
+    );
+    const fresh = next.filter((unit) => !units.has(unit.key));
+    gone.forEach((unit) => drop(unit.key));
+    next.forEach((unit) => units.set(unit.key, unit));
+    const now = clock.now();
+    const doc = writer.doc();
+    const firsts = fresh.filter(
+      (unit) => typeof doc.part(unit.part) !== "number",
+    );
+    firsts.forEach((unit) => since.set(unit.key, now));
+    const kept = new Set(next.map((unit) => unit.part));
+    const change = new Map<PartKey, Json | null>([
+      ...gone.flatMap((unit) =>
+        kept.has(unit.part)
+          ? [[unit.ran, null] as const]
+          : [[unit.part, null] as const, [unit.ran, null] as const],
+      ),
+      ...firsts.map((unit) => [unit.part, now] as const),
+      ...retiring(firsts),
+    ]);
+    if (change.size > 0)
+      void writer
+        .commit(() => change)
+        .catch((error: unknown) =>
+          report(
+            "the listeners of the Tendies on the list could not keep when they started or stopped looking",
+            error,
+          ),
+        );
+    fresh.forEach((unit) => arm(unit.key, lastLookOf(unit)));
+    showing();
+  };
 
-  let publishedFor = ""
+  let publishedFor = "";
 
   const rebuild = (roster: Roster): void => {
-    if (stopped) return
-    const publishing = [...units.values()].filter((unit) => unit.kind === "publish")
-    publishing.forEach((unit) => drop(unit.key))
-    const code = registry()
-    const inUse = toolkitsInUse(code, holding, roster.entries)
-    publishedFor = inUse.join(" ")
-    const built = publishUnits(code, inUse)
-    built.forEach((unit) => units.set(unit.key, unit))
-    const names = new Set(built.map((unit) => unit.named))
-    const dropped = [...everyone.keys()].filter((name) => !names.has(name))
-    dropped.forEach((name) => everyone.delete(name))
-    if (dropped.length > 0) touched()
-    const now = clock.now()
+    if (stopped) return;
+    const publishing = [...units.values()].filter(
+      (unit) => unit.kind === "publish",
+    );
+    publishing.forEach((unit) => drop(unit.key));
+    const code = registry();
+    const inUse = toolkitsInUse(code, holding, roster.entries);
+    publishedFor = inUse.join(" ");
+    const built = publishUnits(code, inUse);
+    built.forEach((unit) => units.set(unit.key, unit));
+    const names = new Set(built.map((unit) => unit.named));
+    const dropped = [...everyone.keys()].filter((name) => !names.has(name));
+    dropped.forEach((name) => everyone.delete(name));
+    if (dropped.length > 0) touched();
+    const now = clock.now();
     built.forEach((unit) => {
-      void read(unit, now).catch((error: unknown) => report(`${unit.named} failed to read`, error))
-    })
-    follow(roster)
-  }
+      void read(unit, now).catch((error: unknown) =>
+        report(`${unit.named} failed to read`, error),
+      );
+    });
+    follow(roster);
+  };
 
   const reload = (): void => {
-    const readings = [...units.values()].filter((unit) => unit.kind === "reading")
-    readings.forEach((unit) => drop(unit.key))
-    rebuild(lookup.now())
-  }
+    const readings = [...units.values()].filter(
+      (unit) => unit.kind === "reading",
+    );
+    readings.forEach((unit) => drop(unit.key));
+    rebuild(lookup.now());
+  };
 
-  rebuild(lookup.now())
-  lookup.watch(follow, life.signal)
+  rebuild(lookup.now());
+  lookup.watch(follow, life.signal);
 
   return {
-    published: () => [...everyone].flatMap(([name, one]): readonly PublishedLine[] => (one.held.read.kind === "failed" ? [] : [{ name, value: one.held.read.value, at: one.held.read.at }])),
+    published: () =>
+      [...everyone].flatMap(([name, one]): readonly PublishedLine[] =>
+        one.held.read.kind === "failed"
+          ? []
+          : [{ name, value: one.held.read.value, at: one.held.read.at }],
+      ),
     readings: readingsOf,
-    ran: (tendy) => [...units.values()].flatMap((unit) => (unit.kind === "listener" && unit.looker.entry.id === tendy ? [ranShown(unit, ranOf(unit))] : [])),
+    ran: (tendy) =>
+      [...units.values()].flatMap((unit) =>
+        unit.kind === "listener" && unit.looker.entry.id === tendy
+          ? [ranShown(unit, ranOf(unit))]
+          : [],
+      ),
     written: (tendy) =>
       writtenBy(writer.doc(), tendy).map((source) => {
-        const unit = { key: writtenKey(tendy, source, writtenForIn(writer.doc(), tendy, source.id)), ran: writtenRanPart(tendy, source.id), part: lookPart(tendy, source.id) }
-        return writtenHeld(source, ranOf(unit), dueOf(unit), automations(tendy) === "on")
+        const unit = {
+          key: writtenKey(
+            tendy,
+            source,
+            writtenForIn(writer.doc(), tendy, source.id),
+          ),
+          ran: writtenRanPart(tendy, source.id),
+          part: lookPart(tendy, source.id),
+        };
+        return writtenHeld(
+          source,
+          ranOf(unit),
+          dueOf(unit),
+          automations(tendy) === "on",
+        );
       }),
     reload,
     changed: () => follow(lookup.now()),
     boardsChanged: showing,
     again,
-    readShown: (source) => readEach([...units.values()].filter((unit): unit is GardenReading => unit.kind === "reading" && unit.named === source)),
+    readShown: (source) =>
+      readEach(
+        [...units.values()].filter(
+          (unit): unit is GardenReading =>
+            unit.kind === "reading" && unit.named === source,
+        ),
+      ),
     stop: () => {
-      stopped = true
-      life.abort()
-      timers.forEach((handle) => clock.clearTimeout(handle))
-      timers.clear()
+      stopped = true;
+      life.abort();
+      timers.forEach((handle) => clock.clearTimeout(handle));
+      timers.clear();
     },
-  }
-}
+  };
+};

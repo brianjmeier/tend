@@ -1,7 +1,7 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { part, words } from "../../part"
-import { SIGNED } from "./readfield.signature"
+import { part, words } from "../../part";
+import { SIGNED } from "./readfield.signature";
 
 export const ReadField = part({
   name: "ReadField",
@@ -9,5 +9,8 @@ export const ReadField = part({
   props: z.object({ name: words, value: words }),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [ReadField("Started from", "The lead template")])', narrow: false },
-})
+  sample: {
+    text: 'root = Stack("stack", [ReadField("Started from", "The lead template")])',
+    narrow: false,
+  },
+});

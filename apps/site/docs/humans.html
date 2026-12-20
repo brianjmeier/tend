@@ -1,271 +1,650 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>For Humans &#183; Tend docs</title>
-<link rel="icon" href="../tendy/icon.png" type="image/png">
-<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
-<link rel="stylesheet" href="docs.css">
-<script src="../theme-toggle.js"></script>
-</head>
-<body data-page="humans">
-<header class="site-head"><div class="wrap">
-  <a class="brand" href="index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span><span class="section">Docs</span></a>
-  <nav class="site-nav" aria-label="Site">
-    <a href="../index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span></a>
-    <a href="https://github.com/brianjmeier/tend">GitHub</a>
-  </nav>
-</div></header>
-<div class="docs">
-<nav class="sidebar" aria-label="Pages"></nav>
-<main class="page wide-page">
-<h1>Tend, one level at a time</h1>
-<div class="tendy-line first">
-  <img src="../tendy/standing.png" alt="" width="72" height="77">
-  <p><span class="sr-only">Tendy says: </span>Hi, I’m Tendy. I’ll walk you through Tend in four levels. Each one builds on the one before, so start at the top and stop when you have what you need. Tend is in alpha, so expect rough edges.</p>
-</div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>For Humans &#183; Tend docs</title>
+    <link rel="icon" href="../tendy/icon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="../tendy/touch-icon.png" />
+    <link rel="stylesheet" href="docs.css" />
+    <script src="../theme-toggle.js"></script>
+  </head>
+  <body data-page="humans">
+    <header class="site-head">
+      <div class="wrap">
+        <a class="brand" href="index.html"
+          ><span class="wordmark"
+            ><span class="sr-only">Tend</span
+            ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
+          ><span class="section">Docs</span></a
+        >
+        <nav class="site-nav" aria-label="Site">
+          <a href="../index.html"
+            ><span class="wordmark"
+              ><span class="sr-only">Tend</span
+              ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
+            ></a
+          >
+          <a href="https://github.com/brianjmeier/tend">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="docs">
+      <nav class="sidebar" aria-label="Pages"></nav>
+      <main class="page wide-page">
+        <h1>Tend, one level at a time</h1>
+        <div class="tendy-line first">
+          <img src="../tendy/standing.png" alt="" width="72" height="77" />
+          <p>
+            <span class="sr-only">Tendy says: </span>Hi, I’m Tendy. I’ll walk
+            you through Tend in four levels. Each one builds on the one before,
+            so start at the top and stop when you have what you need. Tend is in
+            alpha, so expect rough edges.
+          </p>
+        </div>
 
-<section class="level" aria-labelledby="level-1">
-  <h2 id="level-1"><span class="step">Level 1</span> Answer what is waiting</h2>
-  <div class="tendy-line">
-    <img src="../tendy/mini-sage.png" alt="" width="45" height="48">
-    <p><span class="sr-only">Tendy says: </span>Most days, this is all you need. Your Tendies do the work. When one needs you, it asks, and you answer.</p>
-  </div>
-  <div class="map">
-    <div class="chain">
-      <article class="node" id="c-board">
-        <h3><a href="board.html#board">Board</a></h3>
-        <p>A board shows what your Tendies are doing, and what they ask you.</p>
-        <div class="eg"><img src="../tendy/mini-indigo.png" alt="" width="30" height="32"><p><b>Moss</b> shows his Export CSV change beside a working demo of it.</p></div>
-      </article>
-      <span class="link" aria-hidden="true"><b>shows</b><i></i></span>
-      <article class="node" id="c-ask">
-        <h3><a href="board.html#asks">Ask</a></h3>
-        <p>An ask is a question only you can answer. Your answer goes back to the Tendy that asked.</p>
-        <div class="eg"><img src="../tendy/mini-sage.png" alt="" width="30" height="32"><p><b>Fern</b> asks: should Export CSV go in the toolbar or the menu? You pick the toolbar.</p></div>
-      </article>
-    </div>
-    <div class="branches">
-      <div class="branch at-end">
-        <a class="ref" href="#c-ask">Ask</a>
-        <span class="link down" aria-hidden="true"><b>is found with</b><i></i></span>
-        <article class="node" id="c-t-key">
-          <h3><a href="board.html#t">The <i class="sprout-t" role="img" aria-label="T"></i> key</a></h3>
-          <p>The T key takes you to the nearest Tendy that waits on you. Answer it, and press T again until nothing waits.</p>
-          <div class="eg"><img src="../tendy/mini-ochre.png" alt="" width="30" height="32"><p><b>Fern</b> and <b>Clover</b> both wait. T takes you to Fern, then to Clover.</p></div>
-        </article>
-      </div>
-    </div>
-  </div>
-</section>
+        <section class="level" aria-labelledby="level-1">
+          <h2 id="level-1">
+            <span class="step">Level 1</span> Answer what is waiting
+          </h2>
+          <div class="tendy-line">
+            <img src="../tendy/mini-sage.png" alt="" width="45" height="48" />
+            <p>
+              <span class="sr-only">Tendy says: </span>Most days, this is all
+              you need. Your Tendies do the work. When one needs you, it asks,
+              and you answer.
+            </p>
+          </div>
+          <div class="map">
+            <div class="chain">
+              <article class="node" id="c-board">
+                <h3><a href="board.html#board">Board</a></h3>
+                <p>
+                  A board shows what your Tendies are doing, and what they ask
+                  you.
+                </p>
+                <div class="eg">
+                  <img
+                    src="../tendy/mini-indigo.png"
+                    alt=""
+                    width="30"
+                    height="32"
+                  />
+                  <p>
+                    <b>Moss</b> shows his Export CSV change beside a working
+                    demo of it.
+                  </p>
+                </div>
+              </article>
+              <span class="link" aria-hidden="true"><b>shows</b><i></i></span>
+              <article class="node" id="c-ask">
+                <h3><a href="board.html#asks">Ask</a></h3>
+                <p>
+                  An ask is a question only you can answer. Your answer goes
+                  back to the Tendy that asked.
+                </p>
+                <div class="eg">
+                  <img
+                    src="../tendy/mini-sage.png"
+                    alt=""
+                    width="30"
+                    height="32"
+                  />
+                  <p>
+                    <b>Fern</b> asks: should Export CSV go in the toolbar or the
+                    menu? You pick the toolbar.
+                  </p>
+                </div>
+              </article>
+            </div>
+            <div class="branches">
+              <div class="branch at-end">
+                <a class="ref" href="#c-ask">Ask</a>
+                <span class="link down" aria-hidden="true"
+                  ><b>is found with</b><i></i
+                ></span>
+                <article class="node" id="c-t-key">
+                  <h3>
+                    <a href="board.html#t"
+                      >The
+                      <i class="sprout-t" role="img" aria-label="T"></i> key</a
+                    >
+                  </h3>
+                  <p>
+                    The T key takes you to the nearest Tendy that waits on you.
+                    Answer it, and press T again until nothing waits.
+                  </p>
+                  <div class="eg">
+                    <img
+                      src="../tendy/mini-ochre.png"
+                      alt=""
+                      width="30"
+                      height="32"
+                    />
+                    <p>
+                      <b>Fern</b> and <b>Clover</b> both wait. T takes you to
+                      Fern, then to Clover.
+                    </p>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </section>
 
-<section class="level" aria-labelledby="level-2">
-  <h2 id="level-2"><span class="step">Level 2</span> Gardens and Tendies</h2>
-  <div class="tendy-line">
-    <img src="../tendy/mini-teal.png" alt="" width="45" height="48">
-    <p><span class="sr-only">Tendy says: </span>You answered Fern. Now, who is Fern, and where does she work? Every Tendy has a garden of its own, and every garden grows inside Home.</p>
-  </div>
-  <div class="map">
-    <div class="chain">
-      <article class="node" id="c-home">
-        <h3><a href="gardens.html">Home</a></h3>
-        <p>Home is your first garden. Every other garden grows inside it.</p>
-        <div class="eg"><img src="../tendy/mini-sage.png" alt="" width="30" height="32"><p>Home grows <b>Fern</b>’s garden, Website refresh.</p></div>
-      </article>
-      <span class="link" aria-hidden="true"><b>grows</b><i></i></span>
-      <article class="node" id="c-garden">
-        <h3><a href="gardens.html#repository">Garden</a></h3>
-        <p>A garden holds a Tendy and the Tendies it starts. It can have a repository of its own.</p>
-        <div class="eg"><img src="../tendy/mini-teal.png" alt="" width="30" height="32"><p><b>Website refresh</b> holds Fern, and Moss, Clover and Sprig, who she started.</p></div>
-      </article>
-      <span class="link" aria-hidden="true"><b>holds</b><i></i></span>
-      <article class="node" id="c-tendy">
-        <h3><a href="gardens.html#starting">Tendy</a></h3>
-        <p>A Tendy is one agent at work. It has a role, a garden of its own and a board.</p>
-        <div class="eg"><img src="../tendy/mini-indigo.png" alt="" width="30" height="32"><p><b>Moss</b> builds Export CSV. <b>Clover</b> reviews it.</p></div>
-      </article>
-    </div>
-    <div class="branches">
-      <div class="branch">
-        <a class="ref" href="#c-garden">Garden</a>
-        <span class="link down" aria-hidden="true"><b>is headed by</b><i></i></span>
-        <article class="node" id="c-gardener">
-          <h3><a href="gardens.html#gardener">Gardener</a></h3>
-          <p>The Tendy that heads a garden is its Gardener. It starts a Tendy for each piece of work and does none itself.</p>
-          <div class="eg"><img src="../tendy/mini-sage.png" alt="" width="30" height="32"><p><b>Fern</b> is the Gardener of Website refresh. She starts Moss to build Export CSV.</p></div>
-        </article>
-      </div>
-      <div class="branch">
-        <a class="ref" href="#c-tendy">Tendy</a>
-        <span class="link down" aria-hidden="true"><b>keeps up</b><i></i></span>
-        <article class="node" id="c-standing">
-          <h3><a href="board.html#standing">Standing and result</a></h3>
-          <p>A Tendy’s standing is one line on where its work stands. When the work is done, it leaves a result.</p>
-          <div class="eg"><img src="../tendy/mini-indigo.png" alt="" width="30" height="32"><p><b>Moss</b>’s standing reads “Export works, adding tests.” His result: done, with a demo.</p></div>
-        </article>
-      </div>
-      <div class="branch">
-        <a class="ref" href="#c-tendy">Tendy</a>
-        <span class="link down" aria-hidden="true"><b>keeps</b><i></i></span>
-        <article class="node" id="c-memory">
-          <h3><a href="memory.html">Memory</a></h3>
-          <p>A Tendy keeps what it learns in its garden. Every Tendy reads it, nearest garden first.</p>
-          <div class="eg"><img src="../tendy/mini-rose.png" alt="" width="30" height="32"><p><b>Clover</b> keeps: the export stops at page one when a filter is on.</p></div>
-        </article>
-      </div>
-    </div>
-  </div>
-</section>
+        <section class="level" aria-labelledby="level-2">
+          <h2 id="level-2">
+            <span class="step">Level 2</span> Gardens and Tendies
+          </h2>
+          <div class="tendy-line">
+            <img src="../tendy/mini-teal.png" alt="" width="45" height="48" />
+            <p>
+              <span class="sr-only">Tendy says: </span>You answered Fern. Now,
+              who is Fern, and where does she work? Every Tendy has a garden of
+              its own, and every garden grows inside Home.
+            </p>
+          </div>
+          <div class="map">
+            <div class="chain">
+              <article class="node" id="c-home">
+                <h3><a href="gardens.html">Home</a></h3>
+                <p>
+                  Home is your first garden. Every other garden grows inside it.
+                </p>
+                <div class="eg">
+                  <img
+                    src="../tendy/mini-sage.png"
+                    alt=""
+                    width="30"
+                    height="32"
+                  />
+                  <p>Home grows <b>Fern</b>’s garden, Website refresh.</p>
+                </div>
+              </article>
+              <span class="link" aria-hidden="true"><b>grows</b><i></i></span>
+              <article class="node" id="c-garden">
+                <h3><a href="gardens.html#repository">Garden</a></h3>
+                <p>
+                  A garden holds a Tendy and the Tendies it starts. It can have
+                  a repository of its own.
+                </p>
+                <div class="eg">
+                  <img
+                    src="../tendy/mini-teal.png"
+                    alt=""
+                    width="30"
+                    height="32"
+                  />
+                  <p>
+                    <b>Website refresh</b> holds Fern, and Moss, Clover and
+                    Sprig, who she started.
+                  </p>
+                </div>
+              </article>
+              <span class="link" aria-hidden="true"><b>holds</b><i></i></span>
+              <article class="node" id="c-tendy">
+                <h3><a href="gardens.html#starting">Tendy</a></h3>
+                <p>
+                  A Tendy is one agent at work. It has a role, a garden of its
+                  own and a board.
+                </p>
+                <div class="eg">
+                  <img
+                    src="../tendy/mini-indigo.png"
+                    alt=""
+                    width="30"
+                    height="32"
+                  />
+                  <p>
+                    <b>Moss</b> builds Export CSV. <b>Clover</b> reviews it.
+                  </p>
+                </div>
+              </article>
+            </div>
+            <div class="branches">
+              <div class="branch">
+                <a class="ref" href="#c-garden">Garden</a>
+                <span class="link down" aria-hidden="true"
+                  ><b>is headed by</b><i></i
+                ></span>
+                <article class="node" id="c-gardener">
+                  <h3><a href="gardens.html#gardener">Gardener</a></h3>
+                  <p>
+                    The Tendy that heads a garden is its Gardener. It starts a
+                    Tendy for each piece of work and does none itself.
+                  </p>
+                  <div class="eg">
+                    <img
+                      src="../tendy/mini-sage.png"
+                      alt=""
+                      width="30"
+                      height="32"
+                    />
+                    <p>
+                      <b>Fern</b> is the Gardener of Website refresh. She starts
+                      Moss to build Export CSV.
+                    </p>
+                  </div>
+                </article>
+              </div>
+              <div class="branch">
+                <a class="ref" href="#c-tendy">Tendy</a>
+                <span class="link down" aria-hidden="true"
+                  ><b>keeps up</b><i></i
+                ></span>
+                <article class="node" id="c-standing">
+                  <h3><a href="board.html#standing">Standing and result</a></h3>
+                  <p>
+                    A Tendy’s standing is one line on where its work stands.
+                    When the work is done, it leaves a result.
+                  </p>
+                  <div class="eg">
+                    <img
+                      src="../tendy/mini-indigo.png"
+                      alt=""
+                      width="30"
+                      height="32"
+                    />
+                    <p>
+                      <b>Moss</b>’s standing reads “Export works, adding tests.”
+                      His result: done, with a demo.
+                    </p>
+                  </div>
+                </article>
+              </div>
+              <div class="branch">
+                <a class="ref" href="#c-tendy">Tendy</a>
+                <span class="link down" aria-hidden="true"
+                  ><b>keeps</b><i></i
+                ></span>
+                <article class="node" id="c-memory">
+                  <h3><a href="memory.html">Memory</a></h3>
+                  <p>
+                    A Tendy keeps what it learns in its garden. Every Tendy
+                    reads it, nearest garden first.
+                  </p>
+                  <div class="eg">
+                    <img
+                      src="../tendy/mini-rose.png"
+                      alt=""
+                      width="30"
+                      height="32"
+                    />
+                    <p>
+                      <b>Clover</b> keeps: the export stops at page one when a
+                      filter is on.
+                    </p>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </section>
 
-<section class="level" aria-labelledby="level-3">
-  <h2 id="level-3"><span class="step">Level 3</span> Roles, toolkits and flows</h2>
-  <div class="tendy-line">
-    <img src="../tendy/mini-indigo.png" alt="" width="45" height="48">
-    <p><span class="sr-only">Tendy says: </span>Moss builds and Clover reviews. What makes each one good at its job? Its role. Then come the limits you set around your Tendies, and where they run.</p>
-  </div>
-  <div class="map">
-    <div class="chain">
-      <a class="ref" href="#c-tendy">Tendy</a>
-      <span class="link short" aria-hidden="true"><b>has</b><i></i></span>
-      <article class="node" id="c-role">
-        <h3><a href="roles.html">Role</a></h3>
-        <p>A role picks tools from toolkits. It gives a Tendy those tools, its skills and a place to work.</p>
-        <div class="eg"><img src="../tendy/mini-rose.png" alt="" width="30" height="32"><p><b>Clover</b> is a Reviewer. She reads Moss’s change and posts a verdict.</p></div>
-      </article>
-      <span class="link" aria-hidden="true"><b>picks tools from</b><i></i></span>
-      <article class="node" id="c-toolkit">
-        <h3><a href="toolkits.html">Toolkit</a></h3>
-        <p>A toolkit holds tools, and listeners: code that watches something and wakes a Tendy.</p>
-        <div class="eg"><img src="../tendy/mini-rose.png" alt="" width="30" height="32"><p>The Review toolkit holds <code>review.post</code>. <b>Clover</b>’s role picks it, to approve or ask for changes.</p></div>
-      </article>
-      <span class="link" aria-hidden="true"><b>decides</b><i></i></span>
-      <article class="node" id="c-flow">
-        <h3><a href="flows.html">Flow</a></h3>
-        <p>A flow is how work moves between Tendies. The toolkit’s code decides each next step.</p>
-        <div class="eg"><img src="../tendy/mini-indigo.png" alt="" width="30" height="32"><p><b>Clover</b> asks for changes, so the review loop hands her findings to Moss.</p></div>
-      </article>
-    </div>
-    <div class="branches">
-      <div class="branch">
-        <a class="ref" href="#c-tendy">Tendy</a>
-        <span class="link down" aria-hidden="true"><b>is checked by</b><i></i></span>
-        <article class="node" id="c-safety">
-          <h3><a href="safety.html">Safety</a></h3>
-          <p>Safety checks each call a Tendy makes, with a reviewer you set up. A refused call says why.</p>
-          <div class="eg"><img src="../tendy/mini-lavender.png" alt="" width="30" height="32"><p>Safety refuses <b>Sprig</b>’s push to main. Sprig says why it needed to.</p></div>
-        </article>
-      </div>
-      <div class="branch">
-        <a class="ref" href="#c-tendy">Tendy</a>
-        <span class="link down" aria-hidden="true"><b>moves to</b><i></i></span>
-        <article class="node" id="c-fallbacks">
-          <h3><a href="fallbacks.html">Fallback</a></h3>
-          <p>When an account or model is spent, the Tendy moves to the next one on the list you chose.</p>
-          <div class="eg"><img src="../tendy/mini-indigo.png" alt="" width="30" height="32"><p><b>Moss</b> hits a usage limit. He goes on with the next account and is told why.</p></div>
-        </article>
-      </div>
-      <div class="branch">
-        <a class="ref" href="#c-gardener">Gardener</a>
-        <span class="link down" aria-hidden="true"><b>proposes</b><i></i></span>
-        <article class="node" id="c-settings">
-          <h3><a href="settings.html">Setting</a></h3>
-          <p>Ask the Gardener to change a setting. Every change it proposes waits for your Save.</p>
-          <div class="eg"><img src="../tendy/mini-sage.png" alt="" width="30" height="32"><p>You ask <b>Fern</b> to let listeners run in Website refresh. Her proposal waits, and you press Save.</p></div>
-        </article>
-      </div>
-      <div class="branch">
-        <a class="ref" href="#c-tendy">Tendy</a>
-        <span class="link down" aria-hidden="true"><b>runs on</b><i></i></span>
-        <article class="node" id="c-machine">
-          <h3><a href="machines.html">Machine</a></h3>
-          <p>A Tendy runs on a machine: your computer, or a Linux computer that Tend links over ssh.</p>
-          <div class="eg"><img src="../tendy/mini-lavender.png" alt="" width="30" height="32"><p><b>Sprig</b> runs on a Linux server. Moss runs on your Mac.</p></div>
-        </article>
-      </div>
-      <div class="branch">
-        <a class="ref" href="#c-machine">Machine</a>
-        <span class="link down" aria-hidden="true"><b>is reached by</b><i></i></span>
-        <article class="node" id="c-phone">
-          <h3><a href="phone.html">Phone</a></h3>
-          <p>Your phone reaches Tend on your computer through a sealed relay you run.</p>
-          <div class="eg"><img src="../tendy/mini-sage.png" alt="" width="30" height="32"><p>On the train, you answer <b>Fern</b> from the phone app you built.</p></div>
-        </article>
-      </div>
-    </div>
-  </div>
-</section>
+        <section class="level" aria-labelledby="level-3">
+          <h2 id="level-3">
+            <span class="step">Level 3</span> Roles, toolkits and flows
+          </h2>
+          <div class="tendy-line">
+            <img src="../tendy/mini-indigo.png" alt="" width="45" height="48" />
+            <p>
+              <span class="sr-only">Tendy says: </span>Moss builds and Clover
+              reviews. What makes each one good at its job? Its role. Then come
+              the limits you set around your Tendies, and where they run.
+            </p>
+          </div>
+          <div class="map">
+            <div class="chain">
+              <a class="ref" href="#c-tendy">Tendy</a>
+              <span class="link short" aria-hidden="true"
+                ><b>has</b><i></i
+              ></span>
+              <article class="node" id="c-role">
+                <h3><a href="roles.html">Role</a></h3>
+                <p>
+                  A role picks tools from toolkits. It gives a Tendy those
+                  tools, its skills and a place to work.
+                </p>
+                <div class="eg">
+                  <img
+                    src="../tendy/mini-rose.png"
+                    alt=""
+                    width="30"
+                    height="32"
+                  />
+                  <p>
+                    <b>Clover</b> is a Reviewer. She reads Moss’s change and
+                    posts a verdict.
+                  </p>
+                </div>
+              </article>
+              <span class="link" aria-hidden="true"
+                ><b>picks tools from</b><i></i
+              ></span>
+              <article class="node" id="c-toolkit">
+                <h3><a href="toolkits.html">Toolkit</a></h3>
+                <p>
+                  A toolkit holds tools, and listeners: code that watches
+                  something and wakes a Tendy.
+                </p>
+                <div class="eg">
+                  <img
+                    src="../tendy/mini-rose.png"
+                    alt=""
+                    width="30"
+                    height="32"
+                  />
+                  <p>
+                    The Review toolkit holds <code>review.post</code>.
+                    <b>Clover</b>’s role picks it, to approve or ask for
+                    changes.
+                  </p>
+                </div>
+              </article>
+              <span class="link" aria-hidden="true"><b>decides</b><i></i></span>
+              <article class="node" id="c-flow">
+                <h3><a href="flows.html">Flow</a></h3>
+                <p>
+                  A flow is how work moves between Tendies. The toolkit’s code
+                  decides each next step.
+                </p>
+                <div class="eg">
+                  <img
+                    src="../tendy/mini-indigo.png"
+                    alt=""
+                    width="30"
+                    height="32"
+                  />
+                  <p>
+                    <b>Clover</b> asks for changes, so the review loop hands her
+                    findings to Moss.
+                  </p>
+                </div>
+              </article>
+            </div>
+            <div class="branches">
+              <div class="branch">
+                <a class="ref" href="#c-tendy">Tendy</a>
+                <span class="link down" aria-hidden="true"
+                  ><b>is checked by</b><i></i
+                ></span>
+                <article class="node" id="c-safety">
+                  <h3><a href="safety.html">Safety</a></h3>
+                  <p>
+                    Safety checks each call a Tendy makes, with a reviewer you
+                    set up. A refused call says why.
+                  </p>
+                  <div class="eg">
+                    <img
+                      src="../tendy/mini-lavender.png"
+                      alt=""
+                      width="30"
+                      height="32"
+                    />
+                    <p>
+                      Safety refuses <b>Sprig</b>’s push to main. Sprig says why
+                      it needed to.
+                    </p>
+                  </div>
+                </article>
+              </div>
+              <div class="branch">
+                <a class="ref" href="#c-tendy">Tendy</a>
+                <span class="link down" aria-hidden="true"
+                  ><b>moves to</b><i></i
+                ></span>
+                <article class="node" id="c-fallbacks">
+                  <h3><a href="fallbacks.html">Fallback</a></h3>
+                  <p>
+                    When an account or model is spent, the Tendy moves to the
+                    next one on the list you chose.
+                  </p>
+                  <div class="eg">
+                    <img
+                      src="../tendy/mini-indigo.png"
+                      alt=""
+                      width="30"
+                      height="32"
+                    />
+                    <p>
+                      <b>Moss</b> hits a usage limit. He goes on with the next
+                      account and is told why.
+                    </p>
+                  </div>
+                </article>
+              </div>
+              <div class="branch">
+                <a class="ref" href="#c-gardener">Gardener</a>
+                <span class="link down" aria-hidden="true"
+                  ><b>proposes</b><i></i
+                ></span>
+                <article class="node" id="c-settings">
+                  <h3><a href="settings.html">Setting</a></h3>
+                  <p>
+                    Ask the Gardener to change a setting. Every change it
+                    proposes waits for your Save.
+                  </p>
+                  <div class="eg">
+                    <img
+                      src="../tendy/mini-sage.png"
+                      alt=""
+                      width="30"
+                      height="32"
+                    />
+                    <p>
+                      You ask <b>Fern</b> to let listeners run in Website
+                      refresh. Her proposal waits, and you press Save.
+                    </p>
+                  </div>
+                </article>
+              </div>
+              <div class="branch">
+                <a class="ref" href="#c-tendy">Tendy</a>
+                <span class="link down" aria-hidden="true"
+                  ><b>runs on</b><i></i
+                ></span>
+                <article class="node" id="c-machine">
+                  <h3><a href="machines.html">Machine</a></h3>
+                  <p>
+                    A Tendy runs on a machine: your computer, or a Linux
+                    computer that Tend links over ssh.
+                  </p>
+                  <div class="eg">
+                    <img
+                      src="../tendy/mini-lavender.png"
+                      alt=""
+                      width="30"
+                      height="32"
+                    />
+                    <p>
+                      <b>Sprig</b> runs on a Linux server. Moss runs on your
+                      Mac.
+                    </p>
+                  </div>
+                </article>
+              </div>
+              <div class="branch">
+                <a class="ref" href="#c-machine">Machine</a>
+                <span class="link down" aria-hidden="true"
+                  ><b>is reached by</b><i></i
+                ></span>
+                <article class="node" id="c-phone">
+                  <h3><a href="phone.html">Phone</a></h3>
+                  <p>
+                    Your phone reaches Tend on your computer through a sealed
+                    relay you run.
+                  </p>
+                  <div class="eg">
+                    <img
+                      src="../tendy/mini-sage.png"
+                      alt=""
+                      width="30"
+                      height="32"
+                    />
+                    <p>
+                      On the train, you answer <b>Fern</b> from the phone app
+                      you built.
+                    </p>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </section>
 
-<section class="level" aria-labelledby="level-4">
-  <h2 id="level-4"><span class="step">Level 4</span> Make your own</h2>
-  <div class="tendy-line">
-    <img src="../tendy/mini-ochre.png" alt="" width="45" height="48">
-    <p><span class="sr-only">Tendy says: </span>You have met the roles and toolkits Tend ships. When they are not enough, write your own. A tool is code, so it does the same thing every time. Words stay only for judgement.</p>
-  </div>
-  <div class="map">
-    <div class="chain">
-      <article class="node" id="c-own-role">
-        <h3><a href="own-role.html">Your role</a></h3>
-        <p>Your own role picks tools from toolkits, yours and Tend’s, and adds skills that say when to use them.</p>
-        <div class="eg"><img src="../tendy/mini-ochre.png" alt="" width="30" height="32"><p>A <b>greeter</b> role picks <code>greeting.greet</code> and <code>messages.mail</code>.</p></div>
-      </article>
-      <span class="link" aria-hidden="true"><b>picks tools from</b><i></i></span>
-      <article class="node" id="c-own-toolkit">
-        <h3><a href="own-toolkit.html">Your toolkit</a></h3>
-        <p>Your own toolkit is code: tools, listeners and board parts that work the same way each time.</p>
-        <div class="eg"><img src="../tendy/mini-ochre.png" alt="" width="30" height="32"><p>The <b>Greeting</b> toolkit greets Petunia with the same words every time.</p></div>
-      </article>
-      <span class="link" aria-hidden="true"><b>is built with</b><i></i></span>
-      <article class="node" id="c-sdk">
-        <h3><a href="sdk.html">SDK</a></h3>
-        <p>Roles and toolkits import <code>defineRole</code> and <code>defineToolkit</code> from <code>tend</code>.</p>
-        <div class="eg"><p><code>defineToolkit({ id: "greeting", … })</code></p></div>
-      </article>
-    </div>
-    <div class="branches">
-      <div class="branch">
-        <a class="ref" href="#c-own-toolkit">Your toolkit</a>
-        <span class="link down" aria-hidden="true"><b>is packaged as</b><i></i></span>
-        <article class="node" id="c-plugin">
-          <h3><a href="plugins.html">Plugin</a></h3>
-          <p>A plugin packages toolkits or roles with a <code>plugin.json</code>. You decide when it updates.</p>
-          <div class="eg"><p>Your friend <b>Petunia</b> shares her notes toolkit. You choose Look at it, then Install.</p></div>
-        </article>
-      </div>
-      <div class="branch">
-        <a class="ref" href="#c-board">Board</a>
-        <span class="link down" aria-hidden="true"><b>is drawn from</b><i></i></span>
-        <article class="node" id="c-board-parts">
-          <h3><a href="board-parts.html">Board parts</a></h3>
-          <p>A board is drawn from parts of Tend’s kit, each named in one short line. Your toolkit can add screens.</p>
-          <div class="eg"><p><code>Press("Open", "plus", @Do("Open a new garden."))</code></p></div>
-        </article>
-      </div>
-      <div class="branch">
-        <a class="ref" href="#c-sdk">SDK</a>
-        <span class="link down" aria-hidden="true"><b>is open to changes</b><i></i></span>
-        <article class="node" id="c-contributing">
-          <h3><a href="contributing.html">Contributing</a></h3>
-          <p>Tend’s code, the SDK included, is open source under MIT. Run its checks before you send a change.</p>
-          <div class="eg"><p><code>bun run test</code></p></div>
-        </article>
-      </div>
-    </div>
-  </div>
-</section>
+        <section class="level" aria-labelledby="level-4">
+          <h2 id="level-4"><span class="step">Level 4</span> Make your own</h2>
+          <div class="tendy-line">
+            <img src="../tendy/mini-ochre.png" alt="" width="45" height="48" />
+            <p>
+              <span class="sr-only">Tendy says: </span>You have met the roles
+              and toolkits Tend ships. When they are not enough, write your own.
+              A tool is code, so it does the same thing every time. Words stay
+              only for judgement.
+            </p>
+          </div>
+          <div class="map">
+            <div class="chain">
+              <article class="node" id="c-own-role">
+                <h3><a href="own-role.html">Your role</a></h3>
+                <p>
+                  Your own role picks tools from toolkits, yours and Tend’s, and
+                  adds skills that say when to use them.
+                </p>
+                <div class="eg">
+                  <img
+                    src="../tendy/mini-ochre.png"
+                    alt=""
+                    width="30"
+                    height="32"
+                  />
+                  <p>
+                    A <b>greeter</b> role picks <code>greeting.greet</code> and
+                    <code>messages.mail</code>.
+                  </p>
+                </div>
+              </article>
+              <span class="link" aria-hidden="true"
+                ><b>picks tools from</b><i></i
+              ></span>
+              <article class="node" id="c-own-toolkit">
+                <h3><a href="own-toolkit.html">Your toolkit</a></h3>
+                <p>
+                  Your own toolkit is code: tools, listeners and board parts
+                  that work the same way each time.
+                </p>
+                <div class="eg">
+                  <img
+                    src="../tendy/mini-ochre.png"
+                    alt=""
+                    width="30"
+                    height="32"
+                  />
+                  <p>
+                    The <b>Greeting</b> toolkit greets Petunia with the same
+                    words every time.
+                  </p>
+                </div>
+              </article>
+              <span class="link" aria-hidden="true"
+                ><b>is built with</b><i></i
+              ></span>
+              <article class="node" id="c-sdk">
+                <h3><a href="sdk.html">SDK</a></h3>
+                <p>
+                  Roles and toolkits import <code>defineRole</code> and
+                  <code>defineToolkit</code> from <code>tend</code>.
+                </p>
+                <div class="eg">
+                  <p><code>defineToolkit({ id: "greeting", … })</code></p>
+                </div>
+              </article>
+            </div>
+            <div class="branches">
+              <div class="branch">
+                <a class="ref" href="#c-own-toolkit">Your toolkit</a>
+                <span class="link down" aria-hidden="true"
+                  ><b>is packaged as</b><i></i
+                ></span>
+                <article class="node" id="c-plugin">
+                  <h3><a href="plugins.html">Plugin</a></h3>
+                  <p>
+                    A plugin packages toolkits or roles with a
+                    <code>plugin.json</code>. You decide when it updates.
+                  </p>
+                  <div class="eg">
+                    <p>
+                      Your friend <b>Petunia</b> shares her notes toolkit. You
+                      choose Look at it, then Install.
+                    </p>
+                  </div>
+                </article>
+              </div>
+              <div class="branch">
+                <a class="ref" href="#c-board">Board</a>
+                <span class="link down" aria-hidden="true"
+                  ><b>is drawn from</b><i></i
+                ></span>
+                <article class="node" id="c-board-parts">
+                  <h3><a href="board-parts.html">Board parts</a></h3>
+                  <p>
+                    A board is drawn from parts of Tend’s kit, each named in one
+                    short line. Your toolkit can add screens.
+                  </p>
+                  <div class="eg">
+                    <p>
+                      <code
+                        >Press("Open", "plus", @Do("Open a new garden."))</code
+                      >
+                    </p>
+                  </div>
+                </article>
+              </div>
+              <div class="branch">
+                <a class="ref" href="#c-sdk">SDK</a>
+                <span class="link down" aria-hidden="true"
+                  ><b>is open to changes</b><i></i
+                ></span>
+                <article class="node" id="c-contributing">
+                  <h3><a href="contributing.html">Contributing</a></h3>
+                  <p>
+                    Tend’s code, the SDK included, is open source under MIT. Run
+                    its checks before you send a change.
+                  </p>
+                  <div class="eg">
+                    <p><code>bun run test</code></p>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </section>
 
-<div class="tendy-line last">
-  <img src="../tendy/standing.png" alt="" width="72" height="77">
-  <p><span class="sr-only">Tendy says: </span>That’s the whole map. To try it, <a href="install.html">download Tend and start Home</a>. If a word is new, <a href="words.html">the glossary</a> has it exactly as every Tendy reads it.</p>
-</div>
-</main>
-</div>
-<footer><div class="wrap">
-  <span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span>
-  <span>MIT licence &#183; <a href="https://github.com/brianjmeier/tend">GitHub</a></span>
-  <span>&#169; 2026</span>
-</div></footer>
-<script src="../landed.js"></script>
-<script src="docs.js"></script>
-</body>
+        <div class="tendy-line last">
+          <img src="../tendy/standing.png" alt="" width="72" height="77" />
+          <p>
+            <span class="sr-only">Tendy says: </span>That’s the whole map. To
+            try it, <a href="install.html">download Tend and start Home</a>. If
+            a word is new, <a href="words.html">the glossary</a> has it exactly
+            as every Tendy reads it.
+          </p>
+        </div>
+      </main>
+    </div>
+    <footer>
+      <div class="wrap">
+        <span class="wordmark"
+          ><span class="sr-only">Tend</span
+          ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
+        >
+        <span
+          >MIT licence &#183;
+          <a href="https://github.com/brianjmeier/tend">GitHub</a></span
+        >
+        <span>&#169; 2026</span>
+      </div>
+    </footer>
+    <script src="../landed.js"></script>
+    <script src="docs.js"></script>
+  </body>
 </html>

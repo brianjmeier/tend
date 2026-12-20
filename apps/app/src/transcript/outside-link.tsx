@@ -1,9 +1,17 @@
-import type { ReactNode } from "react"
+import type { ReactNode } from "react";
 
-import { useWords } from "./words-context"
+import { useWords } from "./words-context";
 
-export function OutsideLink({ href, className, children }: { readonly href: string; readonly className: string; readonly children: ReactNode }) {
-  const { open } = useWords()
+export function OutsideLink({
+  href,
+  className,
+  children,
+}: {
+  readonly href: string;
+  readonly className: string;
+  readonly children: ReactNode;
+}) {
+  const { open } = useWords();
   return (
     <a
       href={href}
@@ -11,11 +19,11 @@ export function OutsideLink({ href, className, children }: { readonly href: stri
       rel="noreferrer"
       className={className}
       onClick={(event) => {
-        event.preventDefault()
-        open(href)
+        event.preventDefault();
+        open(href);
       }}
     >
       {children}
     </a>
-  )
+  );
 }

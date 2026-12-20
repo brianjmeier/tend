@@ -11,12 +11,12 @@ check fails, keep the working build and say what needs attention.
 
 ## Which version matters?
 
-| Boundary | What must agree | Proof |
-| --- | --- | --- |
-| Download | Version pins, tested commit, artifact identity and release signature | Verify the actual app archive, then compare its daemon's build ID with the offer |
-| State | Reader, writer and rollback copy | Open the copy with the candidate daemon and exercise recovery from an interrupted switch |
-| Personal code | The person's actual sources against the SDK the candidate carries | Check on the machine that owns the folder, including roles, dependencies and local edits |
-| Phone | A representation the client decodes, over a supported encrypted connection | Run recorded older clients against the candidate, including pairing, reconnect and live changes |
+| Boundary      | What must agree                                                            | Proof                                                                                           |
+| ------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Download      | Version pins, tested commit, artifact identity and release signature       | Verify the actual app archive, then compare its daemon's build ID with the offer                |
+| State         | Reader, writer and rollback copy                                           | Open the copy with the candidate daemon and exercise recovery from an interrupted switch        |
+| Personal code | The person's actual sources against the SDK the candidate carries          | Check on the machine that owns the folder, including roles, dependencies and local edits        |
+| Phone         | A representation the client decodes, over a supported encrypted connection | Run recorded older clients against the candidate, including pairing, reconnect and live changes |
 
 A single change can affect more than one row. An SDK number alone cannot
 tell us whether a particular toolkit works. An app version alone cannot
@@ -69,12 +69,12 @@ and [lock format](../packages/protocol/src/plugins.ts). The lock names
 the upstream revision and the hash of the files placed locally. Those
 are different facts.
 
-| Copy | What the person sees | What a press may do |
-| --- | --- | --- |
-| Works and is unchanged | A quiet line when a newer copy exists | Show the diff, then apply exactly the reviewed revision |
-| Locally changed or adopted with edits | Ask Home, with the changed files | Prepare a reconciliation in a scratch copy, retaining local edits |
-| No known upstream | The specific compatibility error, if any | Work with the existing sources. Never infer ownership from a matching name |
-| Source, lock or local copy changed after review | A request to look again | Discard the stale proposal and leave the new state intact |
+| Copy                                            | What the person sees                     | What a press may do                                                        |
+| ----------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------- |
+| Works and is unchanged                          | A quiet line when a newer copy exists    | Show the diff, then apply exactly the reviewed revision                    |
+| Locally changed or adopted with edits           | Ask Home, with the changed files         | Prepare a reconciliation in a scratch copy, retaining local edits          |
+| No known upstream                               | The specific compatibility error, if any | Work with the existing sources. Never infer ownership from a matching name |
+| Source, lock or local copy changed after review | A request to look again                  | Discard the stale proposal and leave the new state intact                  |
 
 For an edited copy, compare upstream at the locked revision, local files
 and the requested revision. Preserve changes unique to either side.

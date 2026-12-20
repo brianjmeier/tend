@@ -80,7 +80,7 @@ Put the toolkit in the folder Settings names, and give Home's role the call
 (or carry the toolkit in Home's garden):
 
 ```ts
-import { defineToolkit, done, refused } from "tend"
+import { defineToolkit, done, refused } from "tend";
 
 export default defineToolkit({
   id: "links",
@@ -95,10 +95,15 @@ export default defineToolkit({
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
-        if (!/^https?:\/\/\S+$/.test(input.text.trim())) return done("pass", true)
-        const kept = await tend.store.put(`reading/${input.id}`, input.text.trim())
-        if (kept.kind === "closed") return refused("unreachable", "The reading list is closed.")
-        return done("kept", input.text.trim())
+        if (!/^https?:\/\/\S+$/.test(input.text.trim()))
+          return done("pass", true);
+        const kept = await tend.store.put(
+          `reading/${input.id}`,
+          input.text.trim(),
+        );
+        if (kept.kind === "closed")
+          return refused("unreachable", "The reading list is closed.");
+        return done("kept", input.text.trim());
       },
     },
   },
@@ -111,7 +116,7 @@ export default defineToolkit({
   components: {},
   results: [],
   ended: async () => {},
-})
+});
 ```
 
 The tests that pin this are in `apps/daemon/src/phone/shares.test.ts`.

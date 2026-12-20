@@ -1,16 +1,40 @@
-import { defineRole, defineToolkit, done, doneAll, isRecord, refused, type Answer, type GatedCall, type Json, type Ruling, type Tend, type Toolkit } from "tend"
-import { garden, type contract, type Garden } from "tend/testing"
+import {
+  defineRole,
+  defineToolkit,
+  done,
+  doneAll,
+  isRecord,
+  refused,
+  type Answer,
+  type GatedCall,
+  type Json,
+  type Ruling,
+  type Tend,
+  type Toolkit,
+} from "tend";
+import { garden, type contract, type Garden } from "tend/testing";
 
-import github from "../github/index"
-import { answer, detailOf, GRAPHQL, ok, pull, signedIn, status, TEND, type Answered, type Http } from "../github/fixtures"
-import { PIPELINE } from "./pipeline"
-import pr from "./index"
-import { FIXERS_IN_A_ROW, LEFT_TITLE } from "./left"
-import { ORPHAN_LOOK_MS } from "./orphans"
+import github from "../github/index";
+import {
+  answer,
+  detailOf,
+  GRAPHQL,
+  ok,
+  pull,
+  signedIn,
+  status,
+  TEND,
+  type Answered,
+  type Http,
+} from "../github/fixtures";
+import { PIPELINE } from "./pipeline";
+import pr from "./index";
+import { FIXERS_IN_A_ROW, LEFT_TITLE } from "./left";
+import { ORPHAN_LOOK_MS } from "./orphans";
 
-export const REST = "https://api.github.com/repos/o/r"
+export const REST = "https://api.github.com/repos/o/r";
 
-export const ONE = { owner: "o", repo: "r", number: 1 }
+export const ONE = { owner: "o", repo: "r", number: 1 };
 
 export const keeping = {
   ...pr,
@@ -21,128 +45,308 @@ export const keeping = {
       input: { key: "string", value: "string" },
       onlyReads: false,
       calledBy: "anyone",
-      call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => {
-        const kept = await tend.store.put(input.key, JSON.parse(input.value) as Json)
-        return kept.kind === "written" ? doneAll({ kept: input.key }) : refused("unreachable", "not kept")
+      call: async (
+        tend: Tend,
+        input: { readonly key: string; readonly value: string },
+      ) => {
+        const kept = await tend.store.put(
+          input.key,
+          JSON.parse(input.value) as Json,
+        );
+        return kept.kind === "written"
+          ? doneAll({ kept: input.key })
+          : refused("unreachable", "not kept");
       },
     },
-    peek: { says: "Reads a value pr keeps.", input: { key: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend: Tend, input: { readonly key: string }) => doneAll({ value: await tend.store.get(input.key) }) },
+    peek: {
+      says: "Reads a value pr keeps.",
+      input: { key: "string" },
+      onlyReads: true,
+      calledBy: "anyone",
+      call: async (tend: Tend, input: { readonly key: string }) =>
+        doneAll({ value: await tend.store.get(input.key) }),
+    },
   },
-} as typeof pr
+} as typeof pr;
 
-const CALLS = [...Object.keys(pr.tools).map((name) => `pr.${name}`), "github.pulls"]
+const CALLS = [
+  ...Object.keys(pr.tools).map((name) => `pr.${name}`),
+  "github.pulls",
+];
 
-const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+const role = (id: string) =>
+  defineRole({
+    id,
+    tools: CALLS,
+    listens: [],
+    skills: [],
+    settings: [],
+    secrets: [],
+    board: "board.garden",
+    helpers: [],
+    carries: [],
+    worksIn: { kind: "folder" },
+    programTools: "all",
+    palette: "role-1",
+    offeredFirst: false,
+  });
 
-const allowing = (id: string, on: string, rule: (call: GatedCall) => Ruling): Toolkit =>
+const allowing = (
+  id: string,
+  on: string,
+  rule: (call: GatedCall) => Ruling,
+): Toolkit =>
   defineToolkit({
     id,
     name: `Toolkit ${id}`,
     needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
-    tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("rules", "reviewer requests") } },
+    tools: {
+      rules: {
+        says: "What it rules on.",
+        input: {},
+        onlyReads: true,
+        calledBy: "anyone",
+        call: async () => done("rules", "reviewer requests"),
+      },
+    },
     listens: [],
-    words: {}, publishes: {},
+    words: {},
+    publishes: {},
     base: false,
-    supervises: { covers: "owner", supervisors: [{ id: "reviewer-requests", when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === on ? call : null), then: async (_tend: Tend, call: GatedCall) => rule(call) }], helpers: [] },
+    supervises: {
+      covers: "owner",
+      supervisors: [
+        {
+          id: "reviewer-requests",
+          when: async (_tend: Tend, call: GatedCall) =>
+            call.gated.kind === "tool" && call.gated.call === on ? call : null,
+          then: async (_tend: Tend, call: GatedCall) => rule(call),
+        },
+      ],
+      helpers: [],
+    },
     skills: [],
     components: {},
     results: [],
     ended: async () => {},
-  })
+  });
 
-export const QUOTE = "remember that every kettle change is reviewed by kim"
+export const QUOTE = "remember that every kettle change is reviewed by kim";
 
 const saidBy = (call: GatedCall, quote: string): Ruling => ({
   kind: "allow",
   reason: "the person said so",
-  words: call.caller.who.kind === "tendy" ? { kind: "typed", tendy: call.caller.who.tendy, quote } : null,
-})
+  words:
+    call.caller.who.kind === "tendy"
+      ? { kind: "typed", tendy: call.caller.who.tendy, quote }
+      : null,
+});
 
-export const wordsSafety = allowing("words-safety", "pr.requestReview", (call) => saidBy(call, QUOTE))
+export const wordsSafety = allowing(
+  "words-safety",
+  "pr.requestReview",
+  (call) => saidBy(call, QUOTE),
+);
 
-export const REVIEW_QUOTE = "review the kettle change on GitHub"
+export const REVIEW_QUOTE = "review the kettle change on GitHub";
 
-export const reviewWords = allowing("review-words", "pr.review", (call) => saidBy(call, REVIEW_QUOTE))
+export const reviewWords = allowing("review-words", "pr.review", (call) =>
+  saidBy(call, REVIEW_QUOTE),
+);
 
-const plant = (token: string | null, supervising: readonly Toolkit[]): Garden => {
-  const g = garden({ toolkits: [github, pr, ...supervising], roles: [role("fixer"), role("reviewer")] })
-  if (token !== null) signedIn(g.world.processes, token)
-  return g
-}
+const plant = (
+  token: string | null,
+  supervising: readonly Toolkit[],
+): Garden => {
+  const g = garden({
+    toolkits: [github, pr, ...supervising],
+    roles: [role("fixer"), role("reviewer")],
+  });
+  if (token !== null) signedIn(g.world.processes, token);
+  return g;
+};
 
-export const planted = (token: string | null): Garden => plant(token, [])
+export const planted = (token: string | null): Garden => plant(token, []);
 
-export const supervisedBy = (token: string | null, supervisor: Toolkit): Garden => plant(token, [supervisor])
+export const supervisedBy = (
+  token: string | null,
+  supervisor: Toolkit,
+): Garden => plant(token, [supervisor]);
 
-export const call = (tend: Tend, name: string, input: Json): Promise<Answer> => tend.call(name, input)
+export const call = (tend: Tend, name: string, input: Json): Promise<Answer> =>
+  tend.call(name, input);
 
-export const doneOf = (answered: Answer): { readonly [field: string]: Json } => {
-  if (answered.kind !== "done") throw new Error(`the call was not done: ${JSON.stringify(answered)}`)
-  return answered.done as { readonly [field: string]: Json }
-}
+export const doneOf = (
+  answered: Answer,
+): { readonly [field: string]: Json } => {
+  if (answered.kind !== "done")
+    throw new Error(`the call was not done: ${JSON.stringify(answered)}`);
+  return answered.done as { readonly [field: string]: Json };
+};
 
 export const missingPull: Answered = ok({
-  data: { rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, viewer: { login: TEND }, repository: { defaultBranchRef: { name: "main" }, pullRequest: null } },
-  errors: [{ type: "NOT_FOUND", path: ["repository", "pullRequest"], locations: [{ line: 4, column: 3 }], message: "Could not resolve to a PullRequest with the number of 1." }],
-})
+  data: {
+    rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" },
+    viewer: { login: TEND },
+    repository: { defaultBranchRef: { name: "main" }, pullRequest: null },
+  },
+  errors: [
+    {
+      type: "NOT_FOUND",
+      path: ["repository", "pullRequest"],
+      locations: [{ line: 4, column: 3 }],
+      message: "Could not resolve to a PullRequest with the number of 1.",
+    },
+  ],
+});
 
 export const missingRepository: Answered = ok({
-  data: { rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, viewer: { login: TEND }, repository: null },
-  errors: [{ type: "NOT_FOUND", path: ["repository"], locations: [{ line: 4, column: 3 }], message: "Could not resolve to a Repository with the name 'o/r'." }],
-})
+  data: {
+    rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" },
+    viewer: { login: TEND },
+    repository: null,
+  },
+  errors: [
+    {
+      type: "NOT_FOUND",
+      path: ["repository"],
+      locations: [{ line: 4, column: 3 }],
+      message: "Could not resolve to a Repository with the name 'o/r'.",
+    },
+  ],
+});
 
-export const graphqlOk = (data: Json): Answered => ok({ data })
+export const graphqlOk = (data: Json): Answered => ok({ data });
 
-export const lostAnswer: Answered = status(502, [], "")
+export const lostAnswer: Answered = status(502, [], "");
 
-export type Sent = { readonly method: string; readonly url: string; readonly body: Json }
+export type Sent = {
+  readonly method: string;
+  readonly url: string;
+  readonly body: Json;
+};
 
-const decoder = new TextDecoder()
+const decoder = new TextDecoder();
 
-const bodyOf = (bytes: Uint8Array): Json => (bytes.length === 0 ? null : (JSON.parse(decoder.decode(bytes)) as Json))
+const bodyOf = (bytes: Uint8Array): Json =>
+  bytes.length === 0 ? null : (JSON.parse(decoder.decode(bytes)) as Json);
 
-const isRead = (sent: Sent): boolean => sent.url === GRAPHQL && typeof sent.body === "object" && sent.body !== null && !Array.isArray(sent.body) && String((sent.body as { readonly query: Json }).query).trimStart().startsWith("query")
+const isRead = (sent: Sent): boolean =>
+  sent.url === GRAPHQL &&
+  typeof sent.body === "object" &&
+  sent.body !== null &&
+  !Array.isArray(sent.body) &&
+  String((sent.body as { readonly query: Json }).query)
+    .trimStart()
+    .startsWith("query");
 
-export const allSent = (g: Garden): readonly Sent[] => g.world.http.sent().map((request) => ({ method: request.method, url: request.url, body: bodyOf(request.body) }))
+export const allSent = (g: Garden): readonly Sent[] =>
+  g.world.http.sent().map((request) => ({
+    method: request.method,
+    url: request.url,
+    body: bodyOf(request.body),
+  }));
 
 export const writesSent = (g: Garden): readonly Sent[] =>
   allSent(g)
     .filter((sent) => !isRead(sent))
-    .map((sent) => (sent.url === GRAPHQL ? { ...sent, body: (sent.body as { readonly variables: Json }).variables } : sent))
+    .map((sent) =>
+      sent.url === GRAPHQL
+        ? {
+            ...sent,
+            body: (sent.body as { readonly variables: Json }).variables,
+          }
+        : sent,
+    );
 
-export const bodies = (g: Garden): readonly string[] => writesSent(g).map((sent) => String((sent.body as { readonly body: Json }).body))
+export const bodies = (g: Garden): readonly string[] =>
+  writesSent(g).map((sent) =>
+    String((sent.body as { readonly body: Json }).body),
+  );
 
-export const openedHead = (n: number): string => String(n).padStart(40, "d")
+export const openedHead = (n: number): string => String(n).padStart(40, "d");
 
 const scriptOpenOn = (http: Http, n: number): void => {
-  answer(http, ok({ data: { rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, repository: { head: { name: `robin/pr-${n}` }, base: { name: "main" }, pullRequests: { nodes: [] } } } }))
-  http.respond("POST", `${REST}/pulls`, ok({ number: n, html_url: `https://github.com/o/r/pull/${n}`, head: { sha: openedHead(n) } }))
-}
+  answer(
+    http,
+    ok({
+      data: {
+        rateLimit: {
+          cost: 1,
+          remaining: 3999,
+          resetAt: "2026-01-05T10:00:00Z",
+        },
+        repository: {
+          head: { name: `robin/pr-${n}` },
+          base: { name: "main" },
+          pullRequests: { nodes: [] },
+        },
+      },
+    }),
+  );
+  http.respond(
+    "POST",
+    `${REST}/pulls`,
+    ok({
+      number: n,
+      html_url: `https://github.com/o/r/pull/${n}`,
+      head: { sha: openedHead(n) },
+    }),
+  );
+};
 
-export const scriptOpen = (g: Garden, n: number): void => scriptOpenOn(g.world.http, n)
+export const scriptOpen = (g: Garden, n: number): void =>
+  scriptOpenOn(g.world.http, n);
 
-export const opening = (n: number): Json => ({ owner: "o", repo: "r", head: `robin/pr-${n}`, base: "main", title: `PR ${n}`, body: "" })
+export const opening = (n: number): Json => ({
+  owner: "o",
+  repo: "r",
+  head: `robin/pr-${n}`,
+  base: "main",
+  title: `PR ${n}`,
+  body: "",
+});
 
-const ONE_LINK = "https://github.com/o/r/pull/1"
+const ONE_LINK = "https://github.com/o/r/pull/1";
 
-
-const FAILING = { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] }
+const FAILING = {
+  nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }],
+};
 
 const SAYS: Readonly<Record<contract.GitHubSays, Answered>> = {
   owes: detailOf({ ...pull(1, 1), commits: FAILING }, { login: TEND }),
   "owes nothing": detailOf(pull(1, 1), { login: TEND }),
   merged: detailOf({ ...pull(1, 1), state: "MERGED" }, { login: TEND }),
   fault: status(502, [], ""),
-}
+};
 
 const listsItLeft = (listed: Json | null): boolean => {
-  const items = isRecord(listed) ? listed.items : null
-  return Array.isArray(items) && items.some((one) => typeof one === "object" && one !== null && !Array.isArray(one) && one.title === LEFT_TITLE && one.id === "o/r#1")
-}
+  const items = isRecord(listed) ? listed.items : null;
+  return (
+    Array.isArray(items) &&
+    items.some(
+      (one) =>
+        typeof one === "object" &&
+        one !== null &&
+        !Array.isArray(one) &&
+        one.title === LEFT_TITLE &&
+        one.id === "o/r#1",
+    )
+  );
+};
 
-const listsTheOneThatOwes = (tended: Answer): boolean => tended.kind === "done" && Array.isArray(tended.done.tended) && tended.done.tended.some((one) => typeof one === "object" && one !== null && !Array.isArray(one) && one.link === ONE_LINK)
+const listsTheOneThatOwes = (tended: Answer): boolean =>
+  tended.kind === "done" &&
+  Array.isArray(tended.done.tended) &&
+  tended.done.tended.some(
+    (one) =>
+      typeof one === "object" &&
+      one !== null &&
+      !Array.isArray(one) &&
+      one.link === ONE_LINK,
+  );
 
 export const HOLDING: contract.HoldingGiven = {
   toolkits: [github, pr],
@@ -153,12 +357,20 @@ export const HOLDING: contract.HoldingGiven = {
   opener: "builder",
   taker: "reviewer",
   fixer: "fixer",
-  open: { call: "pr.open", input: opening(1), script: (http) => scriptOpenOn(http, 1) },
-  take: { call: "pr.take", input: ONE, another: { owner: "o", repo: "r", number: 2 } },
+  open: {
+    call: "pr.open",
+    input: opening(1),
+    script: (http) => scriptOpenOn(http, 1),
+  },
+  take: {
+    call: "pr.take",
+    input: ONE,
+    another: { owner: "o", repo: "r", number: 2 },
+  },
   held: "pr.tended",
   holds: listsTheOneThatOwes,
   github: (http, says) => answer(http, SAYS[says]),
   unstarted: `No Fixer was started for ${ONE_LINK}`,
   listed: { source: `pr.${PIPELINE}`, every: 60_000, left: listsItLeft },
   inARow: FIXERS_IN_A_ROW,
-}
+};

@@ -1,6 +1,12 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "bun:test";
 
-const run = (fault: string) => Bun.spawnSync(["python3", "-B", "-c", `
+const run = (fault: string) =>
+  Bun.spawnSync(
+    [
+      "python3",
+      "-B",
+      "-c",
+      `
 from pathlib import Path
 import runpy, sys
 service = runpy.run_path("desktop-upgrade.py")["user_service"]
@@ -63,30 +69,44 @@ finally:
     stopped = [command for command in calls if command[:3] == ["systemctl", "--user", "stop"]]
     assert len(stopped) == (0 if fault in ("collision", "foreign", "reserved") else 1)
     if fault == "reserved": assert not calls
-`, fault], { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" })
+`,
+      fault,
+    ],
+    { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" },
+  );
 
 test("the remote Linux rehearsal follows exactly one clean automatic restart in its own transient user unit", () => {
-  const result = run("success")
-  expect(result.stderr.toString()).toBe("")
-  expect(result.exitCode).toBe(0)
-})
+  const result = run("success");
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+});
 
 for (const [fault, reason] of [
-  ["collision", "unit already exists"], ["foreign", "unrelated"], ["aborted", "update aborted"],
-  ["crash", "cleanly"], ["repeated", "restart"], ["same pid", "restart"], ["wrong binary", "executable"],
-  ["reserved", "disposable"], ["missed exit", "restart"], ["no restart", "restart"],
+  ["collision", "unit already exists"],
+  ["foreign", "unrelated"],
+  ["aborted", "update aborted"],
+  ["crash", "cleanly"],
+  ["repeated", "restart"],
+  ["same pid", "restart"],
+  ["wrong binary", "executable"],
+  ["reserved", "disposable"],
+  ["missed exit", "restart"],
+  ["no restart", "restart"],
 ] as const) {
-  test("the Linux rehearsal refuses " + fault + " and cleans up only its own unit", () => {
-    const result = run(fault)
-    expect(result.exitCode).not.toBe(0)
-    expect(result.stderr.toString()).toContain(reason)
-    expect(result.stderr.toString()).not.toContain("AssertionError")
-  })
+  test(
+    "the Linux rehearsal refuses " + fault + " and cleans up only its own unit",
+    () => {
+      const result = run(fault);
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr.toString()).toContain(reason);
+      expect(result.stderr.toString()).not.toContain("AssertionError");
+    },
+  );
 }
 
 test("only the Linux remote requires the user manager and keeps the signed rehearsal on its bus", async () => {
-  const remote = await Bun.file(import.meta.dir + "/remote-upgrade.sh").text()
-  expect(remote).toContain('xvfb-run -a "${runner[@]}" --systemd')
-  expect(remote).not.toContain("dbus-run-session")
-  expect(remote).toContain("tooling/release/desktop-upgrade.py")
-})
+  const remote = await Bun.file(import.meta.dir + "/remote-upgrade.sh").text();
+  expect(remote).toContain('xvfb-run -a "${runner[@]}" --systemd');
+  expect(remote).not.toContain("dbus-run-session");
+  expect(remote).toContain("tooling/release/desktop-upgrade.py");
+});

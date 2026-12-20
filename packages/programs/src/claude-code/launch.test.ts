@@ -1,39 +1,88 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test";
 
-import { ModelId, ProgramName } from "../../../protocol/src/index"
-import { CredentialName, Effort, NONE, resumeToken, type LaunchPlan } from "../index"
-import { serverName } from "../server"
-import { gateSettings, launchArgs, launchEnv, mcpConfig, refusal, toolsAt, versionRefusal } from "./launch"
-import { installUnder } from "../../../world/src/install"
-import { realWorld } from "../../../world/src/real"
+import { ModelId, ProgramName } from "../../../protocol/src/index";
+import {
+  CredentialName,
+  Effort,
+  NONE,
+  resumeToken,
+  type LaunchPlan,
+} from "../index";
+import { serverName } from "../server";
+import {
+  gateSettings,
+  launchArgs,
+  launchEnv,
+  mcpConfig,
+  refusal,
+  toolsAt,
+  versionRefusal,
+} from "./launch";
+import { installUnder } from "../../../world/src/install";
+import { realWorld } from "../../../world/src/real";
 
-const SECRET = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-const SERVER = "tend_00112233445566ff"
-const HOOK = { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "hook", "--socket", installUnder("/under").socket, "--kind", "claude-code"], env: { TEND_TENDY_TOKEN: SECRET } }
+const SECRET = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const SERVER = "tend_00112233445566ff";
+const HOOK = {
+  command: "/usr/local/bin/bun",
+  args: [
+    "/tend/helper/main.ts",
+    "hook",
+    "--socket",
+    installUnder("/under").socket,
+    "--kind",
+    "claude-code",
+  ],
+  env: { TEND_TENDY_TOKEN: SECRET },
+};
 
 const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   cwd: "/work/tendy",
   folder: "/runs/run-1",
   guidance: { items: [] },
   skills: [],
-  route: { program: ProgramName.spelled("claude-code"), credential: { kind: "own" }, model: null, effort: null },
-  mcp: { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
+  route: {
+    program: ProgramName.spelled("claude-code"),
+    credential: { kind: "own" },
+    model: null,
+    effort: null,
+  },
+  mcp: {
+    command: "/usr/local/bin/bun",
+    args: [
+      "/tend/helper/main.ts",
+      "mcp",
+      "--socket",
+      installUnder("/under").socket,
+    ],
+    env: { TEND_TENDY_TOKEN: SECRET },
+  },
   hook: HOOK,
   resume: null,
   server: "tend_0123456789abcdef",
   withoutMcp: [],
   programTools: "all",
   ...change,
-})
+});
 
-const flag = (args: readonly string[], name: string): readonly string[] => args.flatMap((arg, at) => (arg === name ? [args[at + 1] ?? ""] : []))
+const flag = (args: readonly string[], name: string): readonly string[] =>
+  args.flatMap((arg, at) => (arg === name ? [args[at + 1] ?? ""] : []));
 
 describe("a launch's argument list", () => {
   test("is the tracer's launch line, asking for each part as it is written, with Tend's server named for the launch", () => {
-    const args = launchArgs(plan({}), SERVER, [])
-    expect(args.slice(0, 8)).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages"])
-    expect(args[8]).toBe("--append-system-prompt")
-    expect(args[9]).toContain(toolsAt(SERVER))
+    const args = launchArgs(plan({}), SERVER, []);
+    expect(args.slice(0, 8)).toEqual([
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--include-partial-messages",
+      "--replay-user-messages",
+    ]);
+    expect(args[8]).toBe("--append-system-prompt");
+    expect(args[9]).toContain(toolsAt(SERVER));
     expect(args.slice(10)).toEqual([
       "--mcp-config",
       mcpConfig(SERVER, plan({}).mcp),
@@ -44,97 +93,217 @@ describe("a launch's argument list", () => {
       "--settings",
       gateSettings(SERVER, HOOK, "/runs/run-1", [], []),
       "--dangerously-skip-permissions",
-    ])
-  })
+    ]);
+  });
 
   test("adds Tend's server to the MCP servers of the person's own setup, never as the only one: no --strict-mcp-config, which drops the rest", () => {
-    for (const programTools of ["all", "none"] as const) expect(launchArgs(plan({ programTools }), SERVER, [])).not.toContain("--strict-mcp-config")
-  })
+    for (const programTools of ["all", "none"] as const)
+      expect(launchArgs(plan({ programTools }), SERVER, [])).not.toContain(
+        "--strict-mcp-config",
+      );
+  });
 
   test("names the route's model and effort, and a resume or a fork of the plan", () => {
-    const route = { ...plan({}).route, model: ModelId.spelled("claude-haiku-5-5"), effort: Effort.spelled("low") }
-    const resumed = launchArgs(plan({ route, resume: { kind: "continue", token: resumeToken("conversation-1") } }), SERVER, [])
-    expect(resumed.slice(-6)).toEqual(["--model", "claude-haiku-5-5", "--effort", "low", "--resume", "conversation-1"])
-    const forked = launchArgs(plan({ resume: { kind: "fork", token: resumeToken("conversation-1") } }), SERVER, [])
-    expect(forked.slice(-3)).toEqual(["--resume", "conversation-1", "--fork-session"])
-  })
+    const route = {
+      ...plan({}).route,
+      model: ModelId.spelled("claude-haiku-5-5"),
+      effort: Effort.spelled("low"),
+    };
+    const resumed = launchArgs(
+      plan({
+        route,
+        resume: { kind: "continue", token: resumeToken("conversation-1") },
+      }),
+      SERVER,
+      [],
+    );
+    expect(resumed.slice(-6)).toEqual([
+      "--model",
+      "claude-haiku-5-5",
+      "--effort",
+      "low",
+      "--resume",
+      "conversation-1",
+    ]);
+    const forked = launchArgs(
+      plan({ resume: { kind: "fork", token: resumeToken("conversation-1") } }),
+      SERVER,
+      [],
+    );
+    expect(forked.slice(-3)).toEqual([
+      "--resume",
+      "conversation-1",
+      "--fork-session",
+    ]);
+  });
 
   test("for a role that holds none of its program's own tools, offers none of Claude Code's built-in tools, as its --help documents --tools \"\", and keeps Tend's server and the hook that refuses whatever else is called", () => {
-    const none = launchArgs(plan({ programTools: "none" }), SERVER, [])
-    const all = launchArgs(plan({}), SERVER, [])
-    expect([flag(none, "--tools"), flag(all, "--tools"), flag(none, "--allowedTools"), none.includes("--settings")]).toEqual([[""], [], [`mcp__${SERVER}`], true])
-  })
+    const none = launchArgs(plan({ programTools: "none" }), SERVER, []);
+    const all = launchArgs(plan({}), SERVER, []);
+    expect([
+      flag(none, "--tools"),
+      flag(all, "--tools"),
+      flag(none, "--allowedTools"),
+      none.includes("--settings"),
+    ]).toEqual([[""], [], [`mcp__${SERVER}`], true]);
+  });
 
   test("never carries a credential or a secret", () => {
-    expect(launchArgs(plan({}), SERVER, []).join("\n")).not.toContain(SECRET)
-  })
+    expect(launchArgs(plan({}), SERVER, []).join("\n")).not.toContain(SECRET);
+  });
 
   test("turns off the .mcp.json servers the person has not approved in the settings that carry the hook, and no other server", () => {
-    const args = launchArgs(plan({}), SERVER, ["probe", "shared-db"])
-    expect(flag(args, "--settings").map((settings) => JSON.parse(settings).disabledMcpjsonServers)).toEqual([["probe", "shared-db"]])
-    expect(args.filter((arg) => arg.includes("probe"))).toEqual([gateSettings(SERVER, HOOK, "/runs/run-1", ["probe", "shared-db"], [])])
-  })
+    const args = launchArgs(plan({}), SERVER, ["probe", "shared-db"]);
+    expect(
+      flag(args, "--settings").map(
+        (settings) => JSON.parse(settings).disabledMcpjsonServers,
+      ),
+    ).toEqual([["probe", "shared-db"]]);
+    expect(args.filter((arg) => arg.includes("probe"))).toEqual([
+      gateSettings(SERVER, HOOK, "/runs/run-1", ["probe", "shared-db"], []),
+    ]);
+  });
 
   test("skips Claude Code's own permission prompts only with the hook in place", () => {
-    expect(launchArgs(plan({}), SERVER, [])).toContain("--dangerously-skip-permissions")
-    const ungated = launchArgs(plan({ hook: null }), SERVER, [])
-    expect([ungated.includes("--dangerously-skip-permissions"), ungated.includes("--settings")]).toEqual([false, false])
-  })
-})
+    expect(launchArgs(plan({}), SERVER, [])).toContain(
+      "--dangerously-skip-permissions",
+    );
+    const ungated = launchArgs(plan({ hook: null }), SERVER, []);
+    expect([
+      ungated.includes("--dangerously-skip-permissions"),
+      ungated.includes("--settings"),
+    ]).toEqual([false, false]);
+  });
+});
 
 describe("the hook a launch names", () => {
-  const settings = JSON.parse(gateSettings(SERVER, HOOK, "/runs/run-1", [], [])) as { hooks: { PreToolUse: { matcher: string; hooks: unknown[] }[] } }
+  const settings = JSON.parse(
+    gateSettings(SERVER, HOOK, "/runs/run-1", [], []),
+  ) as { hooks: { PreToolUse: { matcher: string; hooks: unknown[] }[] } };
 
   test("says hooks stay on, so a repository's own settings cannot switch the gate off", () => {
-    expect((settings as { disableAllHooks?: unknown }).disableAllHooks).toBe(false)
-  })
+    expect((settings as { disableAllHooks?: unknown }).disableAllHooks).toBe(
+      false,
+    );
+  });
 
   test("is one PreToolUse command in exec form, command and args, that starts the helper in the run's own folder and blocks the call when it fails or times out", () => {
-    const [entry] = settings.hooks.PreToolUse
-    expect(settings.hooks.PreToolUse).toHaveLength(1)
-    expect(entry?.hooks).toEqual([{ type: "command", command: "/bin/sh", args: ["-c", 'cd -- "$1" && shift && exec "$@"', "sh", "/runs/run-1", HOOK.command, ...HOOK.args], timeout: 150, onFailure: "block" }])
-    expect(JSON.stringify(settings)).not.toContain(SECRET)
-  })
+    const [entry] = settings.hooks.PreToolUse;
+    expect(settings.hooks.PreToolUse).toHaveLength(1);
+    expect(entry?.hooks).toEqual([
+      {
+        type: "command",
+        command: "/bin/sh",
+        args: [
+          "-c",
+          'cd -- "$1" && shift && exec "$@"',
+          "sh",
+          "/runs/run-1",
+          HOOK.command,
+          ...HOOK.args,
+        ],
+        timeout: 150,
+        onFailure: "block",
+      },
+    ]);
+    expect(JSON.stringify(settings)).not.toContain(SECRET);
+  });
 
   test("runs the helper in the run's own folder whatever folder Claude Code stands in, passing its input through, and fails when that folder is gone", async () => {
-    const world = realWorld()
-    const run = `${(world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, "")}/tend-claude-hook-${world.ids.mint()}`
-    await world.files.createDirAll(run)
+    const world = realWorld();
+    const run = `${(world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, "")}/tend-claude-hook-${world.ids.mint()}`;
+    await world.files.createDirAll(run);
     try {
-      const ran = async (folder: string): Promise<readonly [string, string]> => {
-        const [entry] = (JSON.parse(gateSettings(SERVER, { command: "/bin/sh", args: ["-c", 'printf "%s|" "$(pwd -P)"; cat'], env: {} }, folder, [], [])) as { hooks: { PreToolUse: { hooks: { command: string; args: string[] }[] }[] } }).hooks.PreToolUse[0]!.hooks
-        const out = await world.processes.run({ program: entry!.command, args: entry!.args, cwd: "/", env: [["PATH", "/usr/bin:/bin"]], stdin: new TextEncoder().encode("the call") }, null)
-        return [out.exit.kind === "code" ? String(out.exit.code) : out.exit.kind, new TextDecoder().decode(out.stdout)]
-      }
-      const [code, said] = await ran(run)
-      expect([code, said.split("|")[1]]).toEqual(["0", "the call"])
-      const real = await world.processes.run({ program: "/bin/sh", args: ["-c", "pwd -P"], cwd: run, env: [], stdin: new Uint8Array() }, null)
-      expect(said.split("|")[0]).toBe(new TextDecoder().decode(real.stdout).trim())
-      const [goneCode] = await ran(`${run}/gone`)
-      expect(goneCode).not.toBe("0")
+      const ran = async (
+        folder: string,
+      ): Promise<readonly [string, string]> => {
+        const [entry] = (
+          JSON.parse(
+            gateSettings(
+              SERVER,
+              {
+                command: "/bin/sh",
+                args: ["-c", 'printf "%s|" "$(pwd -P)"; cat'],
+                env: {},
+              },
+              folder,
+              [],
+              [],
+            ),
+          ) as {
+            hooks: {
+              PreToolUse: { hooks: { command: string; args: string[] }[] }[];
+            };
+          }
+        ).hooks.PreToolUse[0]!.hooks;
+        const out = await world.processes.run(
+          {
+            program: entry!.command,
+            args: entry!.args,
+            cwd: "/",
+            env: [["PATH", "/usr/bin:/bin"]],
+            stdin: new TextEncoder().encode("the call"),
+          },
+          null,
+        );
+        return [
+          out.exit.kind === "code" ? String(out.exit.code) : out.exit.kind,
+          new TextDecoder().decode(out.stdout),
+        ];
+      };
+      const [code, said] = await ran(run);
+      expect([code, said.split("|")[1]]).toEqual(["0", "the call"]);
+      const real = await world.processes.run(
+        {
+          program: "/bin/sh",
+          args: ["-c", "pwd -P"],
+          cwd: run,
+          env: [],
+          stdin: new Uint8Array(),
+        },
+        null,
+      );
+      expect(said.split("|")[0]).toBe(
+        new TextDecoder().decode(real.stdout).trim(),
+      );
+      const [goneCode] = await ran(`${run}/gone`);
+      expect(goneCode).not.toBe("0");
     } finally {
-      await world.files.remove(run)
+      await world.files.remove(run);
     }
-  })
+  });
 
   test("skips exactly the tools of Tend's own server for this launch, and no other tend-named server", () => {
-    const matcher = new RegExp(settings.hooks.PreToolUse[0]!.matcher)
-    const judged = ["Bash", "Edit", "mcp__github__get_issue", "mcp__tend__shelf_put", "mcp__tend_ffeeddccbbaa9988__shelf_put", `mcp__${SERVER}0__shelf_put`, `xmcp__${SERVER}__shelf_put`]
-    expect(judged.filter((tool) => !matcher.test(tool))).toEqual([])
-    expect(matcher.test(`mcp__${SERVER}__shelf_put`)).toBe(false)
-  })
-})
+    const matcher = new RegExp(settings.hooks.PreToolUse[0]!.matcher);
+    const judged = [
+      "Bash",
+      "Edit",
+      "mcp__github__get_issue",
+      "mcp__tend__shelf_put",
+      "mcp__tend_ffeeddccbbaa9988__shelf_put",
+      `mcp__${SERVER}0__shelf_put`,
+      `xmcp__${SERVER}__shelf_put`,
+    ];
+    expect(judged.filter((tool) => !matcher.test(tool))).toEqual([]);
+    expect(matcher.test(`mcp__${SERVER}__shelf_put`)).toBe(false);
+  });
+});
 
 describe("the version a gated launch needs", () => {
   test("is 2.1.295 or newer: an older one, or one that does not say, is refused naming the version it needs", () => {
-    expect([versionRefusal("2.1.295 (Claude Code)\n"), versionRefusal("2.1.300 (Claude Code)"), versionRefusal("3.0.0"), versionRefusal("2.2.0")]).toEqual([null, null, null, null])
-    const older = versionRefusal("2.1.294 (Claude Code)")
-    expect(older?.kind).toBe("missing")
-    expect(older?.why).toContain("2.1.294 is older than 2.1.295")
-    expect(versionRefusal("1.99.999")?.why).toContain("2.1.295")
-    expect(versionRefusal("Claude Code")?.why).toContain("2.1.295")
-  })
-})
+    expect([
+      versionRefusal("2.1.295 (Claude Code)\n"),
+      versionRefusal("2.1.300 (Claude Code)"),
+      versionRefusal("3.0.0"),
+      versionRefusal("2.2.0"),
+    ]).toEqual([null, null, null, null]);
+    const older = versionRefusal("2.1.294 (Claude Code)");
+    expect(older?.kind).toBe("missing");
+    expect(older?.why).toContain("2.1.294 is older than 2.1.295");
+    expect(versionRefusal("1.99.999")?.why).toContain("2.1.295");
+    expect(versionRefusal("Claude Code")?.why).toContain("2.1.295");
+  });
+});
 
 describe("the MCP config", () => {
   test("names the helper as one stdio server that is always loaded, its variables by reference", () => {
@@ -143,24 +312,33 @@ describe("the MCP config", () => {
         [SERVER]: {
           type: "stdio",
           command: "/usr/local/bin/bun",
-          args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket],
+          args: [
+            "/tend/helper/main.ts",
+            "mcp",
+            "--socket",
+            installUnder("/under").socket,
+          ],
           env: { TEND_TENDY_TOKEN: "${TEND_TENDY_TOKEN}" },
           alwaysLoad: true,
         },
       },
-    })
-  })
-})
+    });
+  });
+});
 
 describe("the server's name", () => {
   test("is tend_ and sixteen hex digits, drawn anew each time", () => {
-    let drawn = 0
-    const random = { fill: (bytes: Uint8Array) => { bytes.fill((drawn += 17)) } }
-    const first = serverName(random)
-    expect(first).toMatch(/^tend_[0-9a-f]{16}$/)
-    expect(serverName(random)).not.toBe(first)
-  })
-})
+    let drawn = 0;
+    const random = {
+      fill: (bytes: Uint8Array) => {
+        bytes.fill((drawn += 17));
+      },
+    };
+    const first = serverName(random);
+    expect(first).toMatch(/^tend_[0-9a-f]{16}$/);
+    expect(serverName(random)).not.toBe(first);
+  });
+});
 
 describe("the environment of a launch", () => {
   const daemon: Readonly<Record<string, string>> = {
@@ -171,42 +349,83 @@ describe("the environment of a launch", () => {
     ANTHROPIC_API_KEY: "sk-ant-the-person's",
     NAMED_BY_NO_CODE: "kept",
     TEND_TENDY_TOKEN: "the-daemon's-own",
-  }
+  };
 
   test("holds every variable of the daemon's environment, then the plan's own for its server and hook over the daemon's", () => {
-    expect(Object.fromEntries(launchEnv(plan({}), daemon, null))).toEqual({ ...daemon, TEND_TENDY_TOKEN: SECRET })
-  })
+    expect(Object.fromEntries(launchEnv(plan({}), daemon, null))).toEqual({
+      ...daemon,
+      TEND_TENDY_TOKEN: SECRET,
+    });
+  });
 
   test("an account's home wins over the daemon's own, and Tend's own wins over both", () => {
-    const home = { variable: "CLAUDE_CONFIG_DIR", path: "/tend/homes/claude-code/work", primary: "/Users/person/.claude", named: true }
-    const clashing = plan({ hook: { ...HOOK, env: { TEND_TENDY_TOKEN: SECRET, CLAUDE_CONFIG_DIR: "/tend's/own" } } })
-    expect(Object.fromEntries(launchEnv(plan({}), daemon, home)).CLAUDE_CONFIG_DIR).toBe("/tend/homes/claude-code/work")
-    expect(Object.fromEntries(launchEnv(clashing, daemon, home)).CLAUDE_CONFIG_DIR).toBe("/tend's/own")
-  })
-})
+    const home = {
+      variable: "CLAUDE_CONFIG_DIR",
+      path: "/tend/homes/claude-code/work",
+      primary: "/Users/person/.claude",
+      named: true,
+    };
+    const clashing = plan({
+      hook: {
+        ...HOOK,
+        env: { TEND_TENDY_TOKEN: SECRET, CLAUDE_CONFIG_DIR: "/tend's/own" },
+      },
+    });
+    expect(
+      Object.fromEntries(launchEnv(plan({}), daemon, home)).CLAUDE_CONFIG_DIR,
+    ).toBe("/tend/homes/claude-code/work");
+    expect(
+      Object.fromEntries(launchEnv(clashing, daemon, home)).CLAUDE_CONFIG_DIR,
+    ).toBe("/tend's/own");
+  });
+});
 
 describe("a plan the adapter refuses", () => {
-  const can = { ...NONE, fork: true, blockingHook: true }
+  const can = { ...NONE, fork: true, blockingHook: true };
 
   test("carries no hook, a hook or a server not named by absolute path, a key tag, or folders that overlap; an account home it takes", () => {
-    expect(refusal(can, plan({ hook: null }))?.kind).toBe("invalid")
-    expect(refusal(can, plan({ hook: { ...HOOK, command: "bun" } }))?.kind).toBe("invalid")
-    const tagged = { ...plan({}).route, credential: { kind: "tag" as const, name: CredentialName.spelled("spare") } }
-    expect(refusal(can, plan({ route: tagged }))?.kind).toBe("invalid")
-    const homed = { ...plan({}).route, credential: { kind: "home" as const, name: CredentialName.spelled("work") } }
-    expect(refusal(can, plan({ route: homed }))).toBeNull()
-    expect(refusal(can, plan({ folder: "/work/tendy/run" }))?.kind).toBe("invalid")
-    expect(refusal(can, plan({ folder: "runs/run-1" }))?.kind).toBe("invalid")
-    expect(refusal(can, plan({ mcp: { ...plan({}).mcp, command: "bun" } }))?.kind).toBe("invalid")
-    expect(refusal(can, plan({}))).toBeNull()
-  })
-})
+    expect(refusal(can, plan({ hook: null }))?.kind).toBe("invalid");
+    expect(
+      refusal(can, plan({ hook: { ...HOOK, command: "bun" } }))?.kind,
+    ).toBe("invalid");
+    const tagged = {
+      ...plan({}).route,
+      credential: {
+        kind: "tag" as const,
+        name: CredentialName.spelled("spare"),
+      },
+    };
+    expect(refusal(can, plan({ route: tagged }))?.kind).toBe("invalid");
+    const homed = {
+      ...plan({}).route,
+      credential: {
+        kind: "home" as const,
+        name: CredentialName.spelled("work"),
+      },
+    };
+    expect(refusal(can, plan({ route: homed }))).toBeNull();
+    expect(refusal(can, plan({ folder: "/work/tendy/run" }))?.kind).toBe(
+      "invalid",
+    );
+    expect(refusal(can, plan({ folder: "runs/run-1" }))?.kind).toBe("invalid");
+    expect(
+      refusal(can, plan({ mcp: { ...plan({}).mcp, command: "bun" } }))?.kind,
+    ).toBe("invalid");
+    expect(refusal(can, plan({}))).toBeNull();
+  });
+});
 
 test("Claude Code blocks the approved host for this launch, including plugin servers, while keeping the hook and project approvals", () => {
-  const args = launchArgs(plan({ withoutMcp: [{ name: "plugin:kit:alias", host: "notes.example" }] }), SERVER, ["other"])
-  const settings = JSON.parse(flag(args, "--settings")[0]!)
-  expect(settings.disabledMcpjsonServers).toEqual(["other"])
-  expect(settings.hooks.PreToolUse).toHaveLength(1)
-  expect(settings.deniedMcpServers).toEqual([{ serverName: "plugin:kit:alias" }])
-  expect(args).not.toContain("--strict-mcp-config")
-})
+  const args = launchArgs(
+    plan({ withoutMcp: [{ name: "plugin:kit:alias", host: "notes.example" }] }),
+    SERVER,
+    ["other"],
+  );
+  const settings = JSON.parse(flag(args, "--settings")[0]!);
+  expect(settings.disabledMcpjsonServers).toEqual(["other"]);
+  expect(settings.hooks.PreToolUse).toHaveLength(1);
+  expect(settings.deniedMcpServers).toEqual([
+    { serverName: "plugin:kit:alias" },
+  ]);
+  expect(args).not.toContain("--strict-mcp-config");
+});

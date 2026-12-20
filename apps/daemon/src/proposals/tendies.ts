@@ -1,7 +1,7 @@
-import { PERSON } from "../../../../packages/protocol/src/index"
-import { staysWords } from "../../../../packages/view/src/fill"
-import type { Tendies } from "../tendies/index"
-import { decidedBy, type Source } from "./index"
+import { PERSON } from "../../../../packages/protocol/src/index";
+import { staysWords } from "../../../../packages/view/src/fill";
+import type { Tendies } from "../tendies/index";
+import { decidedBy, type Source } from "./index";
 
 export const deletionsProposed =
   (roster: Pick<Tendies, "archived" | "forget" | "dropDeletion">): Source =>
@@ -13,14 +13,22 @@ export const deletionsProposed =
             {
               question: `Delete ${line.name} for good?\n${line.deletion.why}`,
               yes: { label: "Delete", consequence: staysWords(line.leaves) },
-              no: { label: "Keep", consequence: `${line.name} stays in the archive.` },
+              no: {
+                label: "Keep",
+                consequence: `${line.name} stays in the archive.`,
+              },
               generation: null,
               tells: true,
               settings: null,
-              decide: async (yes: boolean) => decidedBy(yes ? await roster.forget(line.id, PERSON) : await roster.dropDeletion(line.id, PERSON)),
+              decide: async (yes: boolean) =>
+                decidedBy(
+                  yes
+                    ? await roster.forget(line.id, PERSON)
+                    : await roster.dropDeletion(line.id, PERSON),
+                ),
             },
           ],
-    )
+    );
 
 export const namesProposed =
   (roster: Pick<Tendies, "namesProposed" | "keepName" | "dropName">): Source =>
@@ -35,5 +43,10 @@ export const namesProposed =
         generation: null,
         tells: true,
         settings: null,
-        decide: async (yes: boolean) => decidedBy(yes ? await roster.keepName(one.tendy, PERSON) : await roster.dropName(one.tendy, PERSON)),
-      }))
+        decide: async (yes: boolean) =>
+          decidedBy(
+            yes
+              ? await roster.keepName(one.tendy, PERSON)
+              : await roster.dropName(one.tendy, PERSON),
+          ),
+      }));

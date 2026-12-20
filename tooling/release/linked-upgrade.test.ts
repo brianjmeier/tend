@@ -1,213 +1,463 @@
-import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises"
+import { describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 
-import { packedHere } from "../../apps/daemon/src/machines/placer"
-import { BuildId } from "../../packages/protocol/src/index"
-import { FAKE_START, fakeWorld } from "../../packages/world/src/fake"
-import { askedOf, checkPersonal, clientConfig, editPersonal, farShell, laidOut, pairOf, sshdConfig, standInPipe, USAGE, type Laid, type Loopback } from "./linked-upgrade"
-import { HOME_REQUESTS } from "./requests"
+import { packedHere } from "../../apps/daemon/src/machines/placer";
+import { BuildId } from "../../packages/protocol/src/index";
+import { FAKE_START, fakeWorld } from "../../packages/world/src/fake";
+import {
+  askedOf,
+  checkPersonal,
+  clientConfig,
+  editPersonal,
+  farShell,
+  laidOut,
+  pairOf,
+  sshdConfig,
+  standInPipe,
+  USAGE,
+  type Laid,
+  type Loopback,
+} from "./linked-upgrade";
+import { HOME_REQUESTS } from "./requests";
 
-const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
+const encoded = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
+const sha256 = (bytes: Uint8Array): string =>
+  new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 
-const ARCHIVE = encoded("the mac archive")
-const LINUX = encoded("the linux archive")
+const ARCHIVE = encoded("the mac archive");
+const LINUX = encoded("the linux archive");
 
-const manifestOf = (build: string, archives: readonly (readonly [string, Uint8Array])[]): Uint8Array =>
-  encoded(JSON.stringify({ build, files: [], archives: archives.map(([system, bytes]) => ({ system, path: `${system}.tar.gz`, bytes: bytes.length, sha256: sha256(bytes) })) }))
+const manifestOf = (
+  build: string,
+  archives: readonly (readonly [string, Uint8Array])[],
+): Uint8Array =>
+  encoded(
+    JSON.stringify({
+      build,
+      files: [],
+      archives: archives.map(([system, bytes]) => ({
+        system,
+        path: `${system}.tar.gz`,
+        bytes: bytes.length,
+        sha256: sha256(bytes),
+      })),
+    }),
+  );
 
 const benched = async (build: string) => {
-  const bench = fakeWorld(FAKE_START)
-  const at = `/builds/${build}`
+  const bench = fakeWorld(FAKE_START);
+  const at = `/builds/${build}`;
   const files = {
     folder: async () => {
-      await bench.files.writeProgram(`${at}/macos-arm64/tend-daemon`, encoded("daemon"))
-      await bench.files.writeAtomic(`${at}/code/roles/builder/index.ts`, encoded("export default 1\n"))
-      await bench.files.writeAtomic(`${at}/manifest.json`, manifestOf(build, [["macos-arm64", ARCHIVE], ["linux-x64", LINUX]]))
-      await bench.files.writeAtomic(`${at}/macos-arm64.tar.gz`, ARCHIVE)
-      await bench.files.writeAtomic(`${at}/linux-x64.tar.gz`, LINUX)
+      await bench.files.writeProgram(
+        `${at}/macos-arm64/tend-daemon`,
+        encoded("daemon"),
+      );
+      await bench.files.writeAtomic(
+        `${at}/code/roles/builder/index.ts`,
+        encoded("export default 1\n"),
+      );
+      await bench.files.writeAtomic(
+        `${at}/manifest.json`,
+        manifestOf(build, [
+          ["macos-arm64", ARCHIVE],
+          ["linux-x64", LINUX],
+        ]),
+      );
+      await bench.files.writeAtomic(`${at}/macos-arm64.tar.gz`, ARCHIVE);
+      await bench.files.writeAtomic(`${at}/linux-x64.tar.gz`, LINUX);
     },
     app: async (archives: readonly (readonly [string, Uint8Array])[]) => {
-      const contents = `${at}/Tend.app/Contents`
-      await bench.files.writeProgram(`${contents}/MacOS/tend-daemon`, encoded("daemon"))
-      await bench.files.writeAtomic(`${contents}/Resources/code/roles/builder/index.ts`, encoded("export default 1\n"))
-      await bench.files.writeAtomic(`${contents}/Resources/ships/manifest.json`, manifestOf(build, archives))
-      for (const [system, bytes] of archives) await bench.files.writeAtomic(`${contents}/Resources/ships/${system}.tar.gz`, bytes)
+      const contents = `${at}/Tend.app/Contents`;
+      await bench.files.writeProgram(
+        `${contents}/MacOS/tend-daemon`,
+        encoded("daemon"),
+      );
+      await bench.files.writeAtomic(
+        `${contents}/Resources/code/roles/builder/index.ts`,
+        encoded("export default 1\n"),
+      );
+      await bench.files.writeAtomic(
+        `${contents}/Resources/ships/manifest.json`,
+        manifestOf(build, archives),
+      );
+      for (const [system, bytes] of archives)
+        await bench.files.writeAtomic(
+          `${contents}/Resources/ships/${system}.tar.gz`,
+          bytes,
+        );
     },
-  }
-  return { bench, at, files }
-}
+  };
+  return { bench, at, files };
+};
 
 describe("what the linked upgrade gate is asked", () => {
   test("two absolute build folders, old then new, reach the far machine over loopback ssh unless the pipe is named", () => {
-    expect(askedOf(["/b/old", "/b/new"])).toEqual({ kind: "asked", old: "/b/old", next: "/b/new", transport: "ssh" })
-    expect(askedOf(["--transport", "pipe", "/b/old/", "/b/new"])).toEqual({ kind: "asked", old: "/b/old", next: "/b/new", transport: "pipe" })
-  })
+    expect(askedOf(["/b/old", "/b/new"])).toEqual({
+      kind: "asked",
+      old: "/b/old",
+      next: "/b/new",
+      transport: "ssh",
+    });
+    expect(askedOf(["--transport", "pipe", "/b/old/", "/b/new"])).toEqual({
+      kind: "asked",
+      old: "/b/old",
+      next: "/b/new",
+      transport: "pipe",
+    });
+  });
 
   test("a relative folder, one folder, the same folder twice or an unknown transport is refused before anything runs", () => {
-    expect(askedOf(["b/old", "/b/new"])).toEqual({ kind: "refused", why: `b/old is not an absolute path; ${USAGE}` })
-    expect(askedOf(["/b/old"])).toEqual({ kind: "refused", why: USAGE })
-    expect(askedOf(["/b/old", "/b/old/"])).toEqual({ kind: "refused", why: "the old and the new build folder are both /b/old" })
-    expect(askedOf(["/b/old", "/b/new", "--transport", "carrier-pigeon"])).toEqual({ kind: "refused", why: `--transport is ssh or pipe, and it was "carrier-pigeon"; ${USAGE}` })
-  })
-})
+    expect(askedOf(["b/old", "/b/new"])).toEqual({
+      kind: "refused",
+      why: `b/old is not an absolute path; ${USAGE}`,
+    });
+    expect(askedOf(["/b/old"])).toEqual({ kind: "refused", why: USAGE });
+    expect(askedOf(["/b/old", "/b/old/"])).toEqual({
+      kind: "refused",
+      why: "the old and the new build folder are both /b/old",
+    });
+    expect(
+      askedOf(["/b/old", "/b/new", "--transport", "carrier-pigeon"]),
+    ).toEqual({
+      kind: "refused",
+      why: `--transport is ssh or pipe, and it was "carrier-pigeon"; ${USAGE}`,
+    });
+  });
+});
 
 describe("where a build folder keeps its daemon, code and ships", () => {
   test("a full build folder is read as one: its own daemon, code and manifest, with this machine's archive checked by sha256", async () => {
-    const { bench, at, files } = await benched("0.1.77+abc")
-    await files.folder()
-    const laid = await laidOut(bench.files, at, "macos-arm64")
+    const { bench, at, files } = await benched("0.1.77+abc");
+    await files.folder();
+    const laid = await laidOut(bench.files, at, "macos-arm64");
     expect(laid).toEqual({
       kind: "laid",
-      layout: { from: "build folder", folder: at, daemon: `${at}/macos-arm64/tend-daemon`, code: `${at}/code`, ships: at, build: BuildId.spelled("0.1.77+abc"), archive: { system: "macos-arm64", path: "macos-arm64.tar.gz", bytes: ARCHIVE.length, sha256: sha256(ARCHIVE) } },
-    })
-  })
+      layout: {
+        from: "build folder",
+        folder: at,
+        daemon: `${at}/macos-arm64/tend-daemon`,
+        code: `${at}/code`,
+        ships: at,
+        build: BuildId.spelled("0.1.77+abc"),
+        archive: {
+          system: "macos-arm64",
+          path: "macos-arm64.tar.gz",
+          bytes: ARCHIVE.length,
+          sha256: sha256(ARCHIVE),
+        },
+      },
+    });
+  });
 
   test("a folder holding only the released Tend.app is read from inside the app", async () => {
-    const { bench, at, files } = await benched("0.1.78+def")
-    await files.app([["macos-arm64", ARCHIVE], ["linux-x64", LINUX]])
-    const laid = await laidOut(bench.files, at, "macos-arm64")
-    const contents = `${at}/Tend.app/Contents`
-    expect(laid.kind === "laid" ? [laid.layout.from, laid.layout.daemon, laid.layout.code, laid.layout.ships] : laid).toEqual(["Tend.app", `${contents}/MacOS/tend-daemon`, `${contents}/Resources/code`, `${contents}/Resources/ships`])
-  })
+    const { bench, at, files } = await benched("0.1.78+def");
+    await files.app([
+      ["macos-arm64", ARCHIVE],
+      ["linux-x64", LINUX],
+    ]);
+    const laid = await laidOut(bench.files, at, "macos-arm64");
+    const contents = `${at}/Tend.app/Contents`;
+    expect(
+      laid.kind === "laid"
+        ? [
+            laid.layout.from,
+            laid.layout.daemon,
+            laid.layout.code,
+            laid.layout.ships,
+          ]
+        : laid,
+    ).toEqual([
+      "Tend.app",
+      `${contents}/MacOS/tend-daemon`,
+      `${contents}/Resources/code`,
+      `${contents}/Resources/ships`,
+    ]);
+  });
 
   test("a released Tend.app that lists this machine's archive without carrying it expects the far to hold its own daemon packed here, not the listed archive", async () => {
-    const { bench, at, files } = await benched("0.1.78+def")
-    await files.app([["linux-x64", LINUX]])
-    const contents = `${at}/Tend.app/Contents`
-    await bench.files.writeAtomic(`${contents}/Resources/ships/manifest.json`, manifestOf("0.1.78+def", [["macos-arm64", ARCHIVE], ["linux-x64", LINUX]]))
-    const laid = await laidOut(bench.files, at, "macos-arm64")
-    const packed = await packedHere(bench.files, `${contents}/MacOS/tend-daemon`, `${contents}/Resources/code`)
-    expect(laid.kind === "laid" ? laid.layout.archive.sha256 : laid).toBe(packed.sha256)
-    expect(packed.sha256 === sha256(ARCHIVE)).toBe(false)
-  })
+    const { bench, at, files } = await benched("0.1.78+def");
+    await files.app([["linux-x64", LINUX]]);
+    const contents = `${at}/Tend.app/Contents`;
+    await bench.files.writeAtomic(
+      `${contents}/Resources/ships/manifest.json`,
+      manifestOf("0.1.78+def", [
+        ["macos-arm64", ARCHIVE],
+        ["linux-x64", LINUX],
+      ]),
+    );
+    const laid = await laidOut(bench.files, at, "macos-arm64");
+    const packed = await packedHere(
+      bench.files,
+      `${contents}/MacOS/tend-daemon`,
+      `${contents}/Resources/code`,
+    );
+    expect(laid.kind === "laid" ? laid.layout.archive.sha256 : laid).toBe(
+      packed.sha256,
+    );
+    expect(packed.sha256 === sha256(ARCHIVE)).toBe(false);
+  });
 
   test("a Tend.app that ships Linux archives only cannot link a Mac, and is refused asking for the full build folder", async () => {
-    const { bench, at, files } = await benched("0.1.77+abc")
-    await files.app([["linux-x64", LINUX]])
-    const laid = await laidOut(bench.files, at, "macos-arm64")
-    expect(laid.kind === "refused" ? laid.why : laid).toContain("ships Tend 0.1.77+abc for linux-x64 only, and this machine is macos-arm64: give the full build folder of that tag")
-  })
+    const { bench, at, files } = await benched("0.1.77+abc");
+    await files.app([["linux-x64", LINUX]]);
+    const laid = await laidOut(bench.files, at, "macos-arm64");
+    expect(laid.kind === "refused" ? laid.why : laid).toContain(
+      "ships Tend 0.1.77+abc for linux-x64 only, and this machine is macos-arm64: give the full build folder of that tag",
+    );
+  });
 
   test("an archive whose bytes are not the ones its manifest lists is refused", async () => {
-    const { bench, at, files } = await benched("0.1.77+abc")
-    await files.folder()
-    await bench.files.writeAtomic(`${at}/macos-arm64.tar.gz`, encoded("tampered"))
-    const laid = await laidOut(bench.files, at, "macos-arm64")
-    expect(laid.kind === "refused" ? laid.why : laid).toContain(`${at}/macos-arm64.tar.gz has sha256 ${sha256(encoded("tampered"))}, where ${at}/manifest.json lists ${sha256(ARCHIVE)}`)
-  })
+    const { bench, at, files } = await benched("0.1.77+abc");
+    await files.folder();
+    await bench.files.writeAtomic(
+      `${at}/macos-arm64.tar.gz`,
+      encoded("tampered"),
+    );
+    const laid = await laidOut(bench.files, at, "macos-arm64");
+    expect(laid.kind === "refused" ? laid.why : laid).toContain(
+      `${at}/macos-arm64.tar.gz has sha256 ${sha256(encoded("tampered"))}, where ${at}/manifest.json lists ${sha256(ARCHIVE)}`,
+    );
+  });
 
   test("the old and the new folder must hold two different builds", async () => {
-    const { bench, at, files } = await benched("0.1.77+abc")
-    await files.folder()
-    const laid = await laidOut(bench.files, at, "macos-arm64")
-    expect(pairOf(laid, laid)).toEqual({ kind: "refused", why: "the old and the new folder are both Tend 0.1.77+abc: an upgrade needs two builds" })
-    const missing: Laid = { kind: "refused", why: "nothing there" }
-    expect([pairOf(missing, laid), pairOf(laid, missing)]).toEqual([{ kind: "refused", why: "the old build: nothing there" }, { kind: "refused", why: "the new build: nothing there" }])
-  })
-})
+    const { bench, at, files } = await benched("0.1.77+abc");
+    await files.folder();
+    const laid = await laidOut(bench.files, at, "macos-arm64");
+    expect(pairOf(laid, laid)).toEqual({
+      kind: "refused",
+      why: "the old and the new folder are both Tend 0.1.77+abc: an upgrade needs two builds",
+    });
+    const missing: Laid = { kind: "refused", why: "nothing there" };
+    expect([pairOf(missing, laid), pairOf(laid, missing)]).toEqual([
+      { kind: "refused", why: "the old build: nothing there" },
+      { kind: "refused", why: "the new build: nothing there" },
+    ]);
+  });
+});
 
-const LOOP: Loopback = { root: "/tmp/tl-x", alias: "tend-gate-1", port: 40022, user: "someone", farHome: "/tmp/tl-x/far", path: "/usr/bin:/bin" }
+const LOOP: Loopback = {
+  root: "/tmp/tl-x",
+  alias: "tend-gate-1",
+  port: 40022,
+  user: "someone",
+  farHome: "/tmp/tl-x/far",
+  path: "/usr/bin:/bin",
+};
 
 describe("the edited toolkit on the linked Tendy", () => {
-  type Fault = "none" | "home changed" | "peer changed" | "stale source" | "refused" | "wrong folder" | "local" | "missing" | "missing here" | "old transcript" | "prior request" | "stale reply" | "prior build" | "wrong Tendy" | "wrong machine" | "wrong edit"
+  type Fault =
+    | "none"
+    | "home changed"
+    | "peer changed"
+    | "stale source"
+    | "refused"
+    | "wrong folder"
+    | "local"
+    | "missing"
+    | "missing here"
+    | "old transcript"
+    | "prior request"
+    | "stale reply"
+    | "prior build"
+    | "wrong Tendy"
+    | "wrong machine"
+    | "wrong edit";
 
   const exercise = async (fault: Fault) => {
-    const { files } = fakeWorld(FAKE_START)
-    const folder = "/near/personal"
-    const build = BuildId.spelled("0.1.78+deaddeaddead")
-    const place = "/far/" + build
-    const handed = place + "/own/ABCDEFG123"
-    const personal = await editPersonal(files, folder, "my edit")
-    const label = await files.read(folder + "/label.ts")
-    expect(new TextDecoder().decode(label)).toContain("my edit")
-    await files.writeAtomic(place + "/own/handed", encoded(`ABCDEFG123\n${"a".repeat(64)}\n${fault === "stale source" ? "/other" : folder}\n`))
-    await files.writeAtomic(handed + "/toolkits/lantern.ts", await files.read(folder + "/toolkits/lantern.ts"))
-    await files.writeAtomic(handed + "/label.ts", label)
-    if (fault === "home changed") await files.writeAtomic(folder + "/label.ts", encoded("overwritten"))
-    if (fault === "peer changed") await files.writeAtomic(handed + "/toolkits/lantern.ts", encoded("wrong source"))
-    let message = ""
-    let id = ""
+    const { files } = fakeWorld(FAKE_START);
+    const folder = "/near/personal";
+    const build = BuildId.spelled("0.1.78+deaddeaddead");
+    const place = "/far/" + build;
+    const handed = place + "/own/ABCDEFG123";
+    const personal = await editPersonal(files, folder, "my edit");
+    const label = await files.read(folder + "/label.ts");
+    expect(new TextDecoder().decode(label)).toContain("my edit");
+    await files.writeAtomic(
+      place + "/own/handed",
+      encoded(
+        `ABCDEFG123\n${"a".repeat(64)}\n${fault === "stale source" ? "/other" : folder}\n`,
+      ),
+    );
+    await files.writeAtomic(
+      handed + "/toolkits/lantern.ts",
+      await files.read(folder + "/toolkits/lantern.ts"),
+    );
+    await files.writeAtomic(handed + "/label.ts", label);
+    if (fault === "home changed")
+      await files.writeAtomic(folder + "/label.ts", encoded("overwritten"));
+    if (fault === "peer changed")
+      await files.writeAtomic(
+        handed + "/toolkits/lantern.ts",
+        encoded("wrong source"),
+      );
+    let message = "";
+    let id = "";
     const home: Parameters<typeof checkPersonal>[0] = {
       requests: HOME_REQUESTS,
-      waits: { until: async (what, look, holds) => {
-        const result = await look()
-        if (!holds(result)) throw new Error(what)
-        return result
-      } },
+      waits: {
+        until: async (what, look, holds) => {
+          const result = await look();
+          if (!holds(result)) throw new Error(what);
+          return result;
+        },
+      },
       send: async ({ procedure, input }) => {
         if (procedure === "code.yours") {
-          const { machine } = input as { machine: string }
+          const { machine } = input as { machine: string };
           return {
-            kind: "current", from: machine === "local" || fault === "local" ? "here" : "handed",
-            folder: fault === "wrong folder" ? "/elsewhere" : folder, notes: [], roles: [], plugins: [],
-            refused: fault === "refused" ? [{ name: "lantern", why: "failed to load" }] : [],
-            toolkits: fault === "missing" || (fault === "missing here" && machine === "local") ? [] : [personal.label],
-          }
+            kind: "current",
+            from: machine === "local" || fault === "local" ? "here" : "handed",
+            folder: fault === "wrong folder" ? "/elsewhere" : folder,
+            notes: [],
+            roles: [],
+            plugins: [],
+            refused:
+              fault === "refused"
+                ? [{ name: "lantern", why: "failed to load" }]
+                : [],
+            toolkits:
+              fault === "missing" ||
+              (fault === "missing here" && machine === "local")
+                ? []
+                : [personal.label],
+          };
         }
         if (procedure === "tendies.say") {
-          message = (input as { words: string }).words
-          id = (input as { id: string }).id
-          expect(message).toBe('call the Tend tool lantern.read with {"stamp":"fresh"}')
-          return { kind: "done", done: {} }
+          message = (input as { words: string }).words;
+          id = (input as { id: string }).id;
+          expect(message).toBe(
+            'call the Tend tool lantern.read with {"stamp":"fresh"}',
+          );
+          return { kind: "done", done: {} };
         }
-        expect(procedure).toBe("tendies.transcript")
+        expect(procedure).toBe("tendies.transcript");
         const receipt = {
           label: fault === "wrong edit" ? "original" : personal.label,
           machine: fault === "wrong machine" ? "local" : "devbox",
           tendy: fault === "wrong Tendy" ? "somebody" : "fern",
           build: fault === "prior build" ? "0.1.77+aaaa" : build,
           stamp: fault === "stale reply" ? "earlier" : "fresh",
-        }
-        const answer = { kind: "agent", words: "Tend answered: " + JSON.stringify({ kind: "done", done: { receipt } }), ended: { kind: "whole" } }
-        const person = { kind: "person", words: message, id: fault === "prior request" ? "say-earlier" : id }
-        const rows = fault === "old transcript" ? [answer, person] : [person, answer]
-        return { rows: rows.map((row) => ({ row })) }
+        };
+        const answer = {
+          kind: "agent",
+          words:
+            "Tend answered: " +
+            JSON.stringify({ kind: "done", done: { receipt } }),
+          ended: { kind: "whole" },
+        };
+        const person = {
+          kind: "person",
+          words: message,
+          id: fault === "prior request" ? "say-earlier" : id,
+        };
+        const rows =
+          fault === "old transcript" ? [answer, person] : [person, answer];
+        return { rows: rows.map((row) => ({ row })) };
       },
-    }
-    await checkPersonal(home, files, personal, place, build, "fern", "fresh")
-  }
+    };
+    await checkPersonal(home, files, personal, place, build, "fern", "fresh");
+  };
 
   test("the original Home folder is handed to the peer and its tool answers a fresh call on the expected build", async () => {
-    await exercise("none")
-  })
+    await exercise("none");
+  });
 
   test("a source change, stale handoff, partial load or local-only report fails the gate", async () => {
-    for (const fault of ["home changed", "peer changed", "stale source", "refused", "wrong folder", "local", "missing", "missing here"] as const) {
-      await expect(exercise(fault)).rejects.toThrow("personal toolkit")
+    for (const fault of [
+      "home changed",
+      "peer changed",
+      "stale source",
+      "refused",
+      "wrong folder",
+      "local",
+      "missing",
+      "missing here",
+    ] as const) {
+      await expect(exercise(fault)).rejects.toThrow("personal toolkit");
     }
-  })
+  });
 
   test("a stale transcript or a reply from the wrong build, Tendy, machine or edit cannot pass", async () => {
-    for (const fault of ["old transcript", "prior request", "stale reply", "prior build", "wrong Tendy", "wrong machine", "wrong edit"] as const) {
-      await expect(exercise(fault)).rejects.toThrow("personal toolkit")
+    for (const fault of [
+      "old transcript",
+      "prior request",
+      "stale reply",
+      "prior build",
+      "wrong Tendy",
+      "wrong machine",
+      "wrong edit",
+    ] as const) {
+      await expect(exercise(fault)).rejects.toThrow("personal toolkit");
     }
-  })
-})
+  });
+});
 
 describe("the disposable loopback ssh", () => {
   test("sshd listens on loopback alone, takes the one disposable key, forwards nothing, and lands every command in the isolated far home", () => {
-    const config = sshdConfig(LOOP).split("\n")
-    expect(config).toEqual(expect.arrayContaining(["Port 40022", "ListenAddress 127.0.0.1", "AuthenticationMethods publickey", "AuthorizedKeysFile /tmp/tl-x/ssh/authorized_keys", "AllowUsers someone", "AllowTcpForwarding no", "AllowStreamLocalForwarding no", "PermitUserRC no", "ForceCommand /tmp/tl-x/ssh/far-shell"]))
-    expect(farShell(LOOP)).toContain("HOME='/tmp/tl-x/far'\nPATH='/usr/bin:/bin'\nexport HOME PATH")
-  })
+    const config = sshdConfig(LOOP).split("\n");
+    expect(config).toEqual(
+      expect.arrayContaining([
+        "Port 40022",
+        "ListenAddress 127.0.0.1",
+        "AuthenticationMethods publickey",
+        "AuthorizedKeysFile /tmp/tl-x/ssh/authorized_keys",
+        "AllowUsers someone",
+        "AllowTcpForwarding no",
+        "AllowStreamLocalForwarding no",
+        "PermitUserRC no",
+        "ForceCommand /tmp/tl-x/ssh/far-shell",
+      ]),
+    );
+    expect(farShell(LOOP)).toContain(
+      "HOME='/tmp/tl-x/far'\nPATH='/usr/bin:/bin'\nexport HOME PATH",
+    );
+  });
 
   test("the client config names the one alias, its key and known host, and trusts nothing else", () => {
-    const config = clientConfig(LOOP).split("\n")
-    expect(config).toEqual(expect.arrayContaining(["Host tend-gate-1", "  HostName 127.0.0.1", "  Port 40022", "  IdentityFile /tmp/tl-x/ssh/client_ed25519", "  IdentitiesOnly yes", "  IdentityAgent none", "  UserKnownHostsFile /tmp/tl-x/ssh/known_hosts", "  GlobalKnownHostsFile /dev/null", "  StrictHostKeyChecking yes", "  BatchMode yes"]))
-  })
+    const config = clientConfig(LOOP).split("\n");
+    expect(config).toEqual(
+      expect.arrayContaining([
+        "Host tend-gate-1",
+        "  HostName 127.0.0.1",
+        "  Port 40022",
+        "  IdentityFile /tmp/tl-x/ssh/client_ed25519",
+        "  IdentitiesOnly yes",
+        "  IdentityAgent none",
+        "  UserKnownHostsFile /tmp/tl-x/ssh/known_hosts",
+        "  GlobalKnownHostsFile /dev/null",
+        "  StrictHostKeyChecking yes",
+        "  BatchMode yes",
+      ]),
+    );
+  });
 
   test("the stand-in pipe runs the alias's commands in the far home and refuses any other host", async () => {
-    const root = await mkdtemp("/tmp/tl-test-")
+    const root = await mkdtemp("/tmp/tl-test-");
     try {
-      await mkdir(`${root}/far`)
-      const reach = await standInPipe(root, `${root}/far`, "/usr/bin:/bin")
-      const run = Bun.spawnSync([`${reach.bin}/ssh`, "-T", "--", reach.alias, 'printf "%s|%s" "$HOME" "$(pwd -P)"'], { env: { PATH: "/usr/bin:/bin" } })
-      const stranger = Bun.spawnSync([`${reach.bin}/ssh`, "--", "example.invalid", "true"], { env: { PATH: "/usr/bin:/bin" } })
-      expect([run.stdout.toString(), stranger.exitCode]).toEqual([`${root}/far|${await realpath(`${root}/far`)}`, 255])
+      await mkdir(`${root}/far`);
+      const reach = await standInPipe(root, `${root}/far`, "/usr/bin:/bin");
+      const run = Bun.spawnSync(
+        [
+          `${reach.bin}/ssh`,
+          "-T",
+          "--",
+          reach.alias,
+          'printf "%s|%s" "$HOME" "$(pwd -P)"',
+        ],
+        { env: { PATH: "/usr/bin:/bin" } },
+      );
+      const stranger = Bun.spawnSync(
+        [`${reach.bin}/ssh`, "--", "example.invalid", "true"],
+        { env: { PATH: "/usr/bin:/bin" } },
+      );
+      expect([run.stdout.toString(), stranger.exitCode]).toEqual([
+        `${root}/far|${await realpath(`${root}/far`)}`,
+        255,
+      ]);
     } finally {
-      await rm(root, { recursive: true, force: true })
+      await rm(root, { recursive: true, force: true });
     }
-  })
-})
+  });
+});

@@ -1,4 +1,4 @@
-import { defineToolkit } from "tend"
+import { defineToolkit } from "tend";
 
 export default defineToolkit({
   id: "files",
@@ -16,11 +16,12 @@ export default defineToolkit({
     },
   },
   listens: [],
-  words: {}, publishes: {},
+  words: {},
+  publishes: {},
   base: false,
   supervises: null,
   skills: [],
   components: {},
   results: [],
   ended: async () => {},
-})
+});

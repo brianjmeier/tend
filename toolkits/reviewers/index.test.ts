@@ -1,338 +1,663 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test";
 
-import { defineRole, type TendyId } from "tend"
-import { garden, type Garden } from "tend/testing"
+import { defineRole, type TendyId } from "tend";
+import { garden, type Garden } from "tend/testing";
 
-import github from "../github/index"
-import { answer, drive, ends, ok, signedIn, status, TEND } from "../github/fixtures"
-import memory from "../memory/index"
-import pr from "../pr/index"
-import review from "../review/index"
-import { otherReviewWords } from "../review/index"
-import { commented } from "../garden/voice"
-import  { ALREADY_POSTED, AUTO_REVIEW, briefOf, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, LOOK_MS, NOT_OPEN, REVIEWER_ROLE, UNKEPT, WATCH } from "./index"
-import { reviewsIn, REVIEWING, localSettings, plantedWith, settingsFor, asksForChanges, BOT, leadOn, leave, lettersTo, lookerOn, roundLetter, failing, headOf, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, refusal, REPOSITORY, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, ROLES, shownAt, shownWith, SIGNED_IN } from "./fixtures"
-import { uncarriedHereWords } from "./words"
+import github from "../github/index";
+import {
+  answer,
+  drive,
+  ends,
+  ok,
+  signedIn,
+  status,
+  TEND,
+} from "../github/fixtures";
+import memory from "../memory/index";
+import pr from "../pr/index";
+import review from "../review/index";
+import { otherReviewWords } from "../review/index";
+import { commented } from "../garden/voice";
+import {
+  ALREADY_POSTED,
+  AUTO_REVIEW,
+  briefOf,
+  CLOSED_ENDS,
+  conflictLine,
+  failingLine,
+  headMovedWords,
+  LOOK_MS,
+  NOT_OPEN,
+  REVIEWER_ROLE,
+  UNKEPT,
+  WATCH,
+} from "./index";
+import {
+  reviewsIn,
+  REVIEWING,
+  localSettings,
+  plantedWith,
+  settingsFor,
+  asksForChanges,
+  BOT,
+  leadOn,
+  leave,
+  lettersTo,
+  lookerOn,
+  roundLetter,
+  failing,
+  headOf,
+  oursAt,
+  idOf,
+  KIM,
+  LINK,
+  opened,
+  planted,
+  plantedOn,
+  refusal,
+  REPOSITORY,
+  reviewerOn,
+  REVIEWS,
+  reviewOpenings,
+  reviewsSent,
+  ROLES,
+  shownAt,
+  shownWith,
+  SIGNED_IN,
+} from "./fixtures";
+import { uncarriedHereWords } from "./words";
 
-const briefAt = (g: Garden, brief: string, version: number, posted: string | null): boolean => [LINK, headOf(g, 7, version), briefOf(posted, false), "review.post"].every((part) => brief.includes(part))
+const briefAt = (
+  g: Garden,
+  brief: string,
+  version: number,
+  posted: string | null,
+): boolean =>
+  [LINK, headOf(g, 7, version), briefOf(posted, false), "review.post"].every(
+    (part) => brief.includes(part),
+  );
 
 describe("reviewers, carried by the Lookout of a garden, reviews what others open in its repository", () => {
   test("the watcher reads its own garden even when Home has watching and Auto Review off", async () => {
-    let watched = ""
+    let watched = "";
     const settings = settingsFor((garden, id, inherited) => {
-      const here = garden === watched && [WATCH, AUTO_REVIEW].includes(id) ? true : inherited
-      return { here, now: here }
-    })
-    const { g, head, lookStarting, starts } = plantedWith(false, "reviewers.desk", settings)
-    watched = idOf(head)
-    g.choose(WATCH, false)
-    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
-    expect(starts()).toHaveLength(1)
-  })
+      const here =
+        garden === watched && [WATCH, AUTO_REVIEW].includes(id)
+          ? true
+          : inherited;
+      return { here, now: here };
+    });
+    const { g, head, lookStarting, starts } = plantedWith(
+      false,
+      "reviewers.desk",
+      settings,
+    );
+    watched = idOf(head);
+    g.choose(WATCH, false);
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)]);
+    expect(starts()).toHaveLength(1);
+  });
 
   test("inheriting a watch does not start another watcher", async () => {
-    const settings = settingsFor((_garden, id, now) => ({ here: id === WATCH ? null : now, now }))
-    const { starts, lookStarting } = plantedWith(true, "reviewers.desk", settings)
-    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
-    expect(starts()).toHaveLength(0)
-  })
+    const settings = settingsFor((_garden, id, now) => ({
+      here: id === WATCH ? null : now,
+      now,
+    }));
+    const { starts, lookStarting } = plantedWith(
+      true,
+      "reviewers.desk",
+      settings,
+    );
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)]);
+    expect(starts()).toHaveLength(0);
+  });
 
   test("a direct Reviewer cannot post after the Lookout clears its local Watch and inherits true", async () => {
-    let inherited = false
-    const settings = settingsFor((_garden, id, now) => ({ here: inherited && id === WATCH ? null : now, now }))
-    const { g, lookStarting, starts } = plantedWith(true, "reviewers.desk", settings)
-    const pull = opened(7, 1, KIM)
-    await lookStarting([pull], [pull])
-    const as = g.tendOf(starts()[0]!.tendy)
-    inherited = true
-    await g.advance(LOOK_MS)
-    await g.acted()
-    for (let read = 0; read < 3; read++) shownAt(g, 1, "OPEN")
-    g.world.http.respond("POST", REVIEWS, ok({ id: 91, html_url: LINK }))
-    const posted = await leave(g, as, 1, "approve", "Ran the kettle tests.")
-    expect(reviewsSent(g)).toEqual([])
-    expect(refusal(posted)).toStartWith("invalid:")
-  })
+    let inherited = false;
+    const settings = settingsFor((_garden, id, now) => ({
+      here: inherited && id === WATCH ? null : now,
+      now,
+    }));
+    const { g, lookStarting, starts } = plantedWith(
+      true,
+      "reviewers.desk",
+      settings,
+    );
+    const pull = opened(7, 1, KIM);
+    await lookStarting([pull], [pull]);
+    const as = g.tendOf(starts()[0]!.tendy);
+    inherited = true;
+    await g.advance(LOOK_MS);
+    await g.acted();
+    for (let read = 0; read < 3; read++) shownAt(g, 1, "OPEN");
+    g.world.http.respond("POST", REVIEWS, ok({ id: 91, html_url: LINK }));
+    const posted = await leave(g, as, 1, "approve", "Ran the kettle tests.");
+    expect(reviewsSent(g)).toEqual([]);
+    expect(refusal(posted)).toStartWith("invalid:");
+  });
 
   test("a push between listing and assignment cannot give the Reviewer a different head from the one being tracked", async () => {
-    const { g, lookStarting, starts, reviewer } = await reviewerOn()
-    await lookStarting([opened(7, 2, KIM)], [opened(7, 3, KIM)])
-    expect(g.standsAt(reviewer)).toBe(headOf(g, 7, 1))
-    expect(lettersTo(g, reviewer)).toEqual([])
-    await lookStarting([opened(7, 3, KIM)], [opened(7, 3, KIM)])
-    expect(starts()).toHaveLength(1)
-    expect(g.standsAt(reviewer)).toBe(headOf(g, 7, 3))
-    expect(lettersTo(g, reviewer)).toEqual([roundLetter(g, 2, 3)])
-  })
+    const { g, lookStarting, starts, reviewer } = await reviewerOn();
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 3, KIM)]);
+    expect(g.standsAt(reviewer)).toBe(headOf(g, 7, 1));
+    expect(lettersTo(g, reviewer)).toEqual([]);
+    await lookStarting([opened(7, 3, KIM)], [opened(7, 3, KIM)]);
+    expect(starts()).toHaveLength(1);
+    expect(g.standsAt(reviewer)).toBe(headOf(g, 7, 3));
+    expect(lettersTo(g, reviewer)).toEqual([roundLetter(g, 2, 3)]);
+  });
 
   test("a stuck repository lookup keeps the pending review and recovers on the next look", async () => {
-    const { g, lookStarting, starts, living } = planted(true)
-    const first = opened(7, 1, KIM)
-    const second = opened(8, 1, KIM)
-    await lookStarting([first], [first])
-    const before = living()
-    expect(before).toHaveLength(1)
-    g.choose("repository", "/source")
-    const args = ["-C", "/source", "remote", "get-url", "origin"]
-    g.world.processes.scriptOnce("git", args, { kind: "runs" })
-    const { waited } = await drive(g, g.advance(LOOK_MS), 500, 19_500)
-    expect(waited).toBeGreaterThan(0)
-    expect(living()).toEqual(before)
-    g.world.processes.scriptArgs("git", args, ends(0, REPOSITORY))
-    await lookStarting([first], [])
-    expect(living()).toEqual(before)
-    g.choose("repository", REPOSITORY)
-    await lookStarting([first, second], [second])
-    expect(starts()).toHaveLength(2)
-    expect(living()).toContain(before[0]!)
-  })
+    const { g, lookStarting, starts, living } = planted(true);
+    const first = opened(7, 1, KIM);
+    const second = opened(8, 1, KIM);
+    await lookStarting([first], [first]);
+    const before = living();
+    expect(before).toHaveLength(1);
+    g.choose("repository", "/source");
+    const args = ["-C", "/source", "remote", "get-url", "origin"];
+    g.world.processes.scriptOnce("git", args, { kind: "runs" });
+    const { waited } = await drive(g, g.advance(LOOK_MS), 500, 19_500);
+    expect(waited).toBeGreaterThan(0);
+    expect(living()).toEqual(before);
+    g.world.processes.scriptArgs("git", args, ends(0, REPOSITORY));
+    await lookStarting([first], []);
+    expect(living()).toEqual(before);
+    g.choose("repository", REPOSITORY);
+    await lookStarting([first, second], [second]);
+    expect(starts()).toHaveLength(2);
+    expect(living()).toContain(before[0]!);
+  });
 
   test("a Reviewer it starts leaves its review with review.post alone: its own call of pr.review or pr.reply is refused, and its brief names neither", async () => {
-    const { g, as, starts } = await reviewerOn()
-    const ref = { owner: "o", repo: "r", number: 7 }
-    const own = await as.call("pr.review", { ...ref, commit: headOf(g, 7, 1), verdict: "approve", body: "Fine.", comments: [] })
-    const replied = await as.call("pr.reply", { ...ref, replies: [{ outcome: "comment", body: "Fine." }] })
-    const brief = starts()[0]?.brief ?? ""
-    expect([refusal(own), refusal(replied), brief.includes("pr.review"), brief.includes("pr.reply"), brief.includes("review.post")]).toEqual(["denied: reviewer does not pick pr.review", "denied: reviewer does not pick pr.reply", false, false, true] as never)
-  })
+    const { g, as, starts } = await reviewerOn();
+    const ref = { owner: "o", repo: "r", number: 7 };
+    const own = await as.call("pr.review", {
+      ...ref,
+      commit: headOf(g, 7, 1),
+      verdict: "approve",
+      body: "Fine.",
+      comments: [],
+    });
+    const replied = await as.call("pr.reply", {
+      ...ref,
+      replies: [{ outcome: "comment", body: "Fine." }],
+    });
+    const brief = starts()[0]?.brief ?? "";
+    expect([
+      refusal(own),
+      refusal(replied),
+      brief.includes("pr.review"),
+      brief.includes("pr.reply"),
+      brief.includes("review.post"),
+    ]).toEqual([
+      "denied: reviewer does not pick pr.review",
+      "denied: reviewer does not pick pr.reply",
+      false,
+      false,
+      true,
+    ] as never);
+  });
 
   test("with Auto Review on, a pull request nobody asked the owner to review starts none", async () => {
-    const { look, starts } = planted(true)
-    await look([shownWith(opened(7, 1, KIM), { reviewRequests: { nodes: [{ requestedReviewer: { login: "quince" } }] } })])
-    expect(starts()).toEqual([])
-  })
+    const { look, starts } = planted(true);
+    await look([
+      shownWith(opened(7, 1, KIM), {
+        reviewRequests: { nodes: [{ requestedReviewer: { login: "quince" } }] },
+      }),
+    ]);
+    expect(starts()).toEqual([]);
+  });
 
   test("a pull request with conflicts is told so once over three looks and starts none; once they are resolved, one starts", async () => {
-    const { look, lookStarting, lookAnswering, starts, said } = planted(true)
-    const conflicting = shownWith(opened(7, 1, KIM), { mergeable: "CONFLICTING" })
-    await lookAnswering(conflicting)
-    await look([conflicting])
-    await look([conflicting])
-    const before = starts().length
-    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)])
-    expect([said(), before, starts().length]).toEqual([[commented(conflictLine("main"))], 0, 1] as never)
-  })
+    const { look, lookStarting, lookAnswering, starts, said } = planted(true);
+    const conflicting = shownWith(opened(7, 1, KIM), {
+      mergeable: "CONFLICTING",
+    });
+    await lookAnswering(conflicting);
+    await look([conflicting]);
+    await look([conflicting]);
+    const before = starts().length;
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)]);
+    expect([said(), before, starts().length]).toEqual([
+      [commented(conflictLine("main"))],
+      0,
+      1,
+    ] as never);
+  });
 
   test("a pull request GitHub has not yet said merges cleanly is told nothing and starts none", async () => {
-    const { look, starts, said } = planted(true)
-    await look([shownWith(opened(7, 1, KIM), { mergeable: "UNKNOWN" })])
-    await look([shownWith(opened(7, 1, KIM), { mergeable: "UNKNOWN" })])
-    expect([said(), starts()]).toEqual([[], []] as never)
-  })
+    const { look, starts, said } = planted(true);
+    await look([shownWith(opened(7, 1, KIM), { mergeable: "UNKNOWN" })]);
+    await look([shownWith(opened(7, 1, KIM), { mergeable: "UNKNOWN" })]);
+    expect([said(), starts()]).toEqual([[], []] as never);
+  });
 
   test("failing checks are named once per head, again at a new head still failing, and once they pass one starts", async () => {
-    const { g, look, lookStarting, lookAnswering, starts, said } = planted(true)
-    await lookAnswering(shownWith(opened(7, 1, KIM), failing(["unit", "lint"])))
-    await look([shownWith(opened(7, 1, KIM), failing(["unit", "lint"]))])
-    await lookAnswering(shownWith(opened(7, 2, KIM), failing(["unit"])))
-    const before = starts().length
-    await lookStarting([opened(7, 3, KIM)], [opened(7, 3, KIM)])
-    expect([said(), before, starts().length]).toEqual([[commented(failingLine(["lint", "unit"], headOf(g, 7, 1))), commented(failingLine(["unit"], headOf(g, 7, 2)))], 0, 1] as never)
-  })
+    const { g, look, lookStarting, lookAnswering, starts, said } =
+      planted(true);
+    await lookAnswering(
+      shownWith(opened(7, 1, KIM), failing(["unit", "lint"])),
+    );
+    await look([shownWith(opened(7, 1, KIM), failing(["unit", "lint"]))]);
+    await lookAnswering(shownWith(opened(7, 2, KIM), failing(["unit"])));
+    const before = starts().length;
+    await lookStarting([opened(7, 3, KIM)], [opened(7, 3, KIM)]);
+    expect([said(), before, starts().length]).toEqual([
+      [
+        commented(failingLine(["lint", "unit"], headOf(g, 7, 1))),
+        commented(failingLine(["unit"], headOf(g, 7, 2))),
+      ],
+      0,
+      1,
+    ] as never);
+  });
 
   test("with Auto Review off nothing is posted and nothing starts, however many looks", async () => {
-    const { look, starts, said } = planted(false)
-    await look([opened(7, 1, KIM), shownWith(opened(8, 1, KIM), { mergeable: "CONFLICTING" }), shownWith(opened(9, 1, KIM), failing(["unit"]))])
-    await look([opened(7, 1, KIM), shownWith(opened(8, 1, KIM), { mergeable: "CONFLICTING" }), shownWith(opened(9, 1, KIM), failing(["unit"]))])
-    expect([said(), starts()]).toEqual([[], []] as never)
-  })
+    const { look, starts, said } = planted(false);
+    await look([
+      opened(7, 1, KIM),
+      shownWith(opened(8, 1, KIM), { mergeable: "CONFLICTING" }),
+      shownWith(opened(9, 1, KIM), failing(["unit"])),
+    ]);
+    await look([
+      opened(7, 1, KIM),
+      shownWith(opened(8, 1, KIM), { mergeable: "CONFLICTING" }),
+      shownWith(opened(9, 1, KIM), failing(["unit"])),
+    ]);
+    expect([said(), starts()]).toEqual([[], []] as never);
+  });
 
   test("a pull request another login opened starts one Reviewer inside the Lookout's garden through pr.assignReview, its checkout at the head, briefed on that pull request alone, once however often the listener looks", async () => {
-    const { g, head, look, lookStarting, starts } = planted(true)
-    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
-    await look([opened(7, 1, KIM)])
-    await look([opened(7, 1, KIM)])
-    const parents = starts().map((one) => g.roster.roster().entries.find((entry) => entry.id === one.tendy)?.parent ?? null)
-    expect([starts().map((one) => [briefAt(g, one.brief, 1, null), one.tells]), parents, starts().map((one) => g.standsAt(one.tendy))]).toEqual([[[true, "nobody"]], [idOf(head)], [headOf(g, 7, 1)]] as never)
-  })
+    const { g, head, look, lookStarting, starts } = planted(true);
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)]);
+    await look([opened(7, 1, KIM)]);
+    await look([opened(7, 1, KIM)]);
+    const parents = starts().map(
+      (one) =>
+        g.roster.roster().entries.find((entry) => entry.id === one.tendy)
+          ?.parent ?? null,
+    );
+    expect([
+      starts().map((one) => [briefAt(g, one.brief, 1, null), one.tells]),
+      parents,
+      starts().map((one) => g.standsAt(one.tendy)),
+    ]).toEqual([[[true, "nobody"]], [idOf(head)], [headOf(g, 7, 1)]] as never);
+  });
 
   test("one the signed-in login opened, and one a bot opened, start none", async () => {
-    const { look, starts } = planted(true)
-    await look([opened(7, 1, SIGNED_IN)])
-    await look([opened(7, 1, BOT)])
-    await look([opened(7, 1, { __typename: "User", login: TEND.toUpperCase() })])
-    expect(starts()).toEqual([])
-  })
+    const { look, starts } = planted(true);
+    await look([opened(7, 1, SIGNED_IN)]);
+    await look([opened(7, 1, BOT)]);
+    await look([
+      opened(7, 1, { __typename: "User", login: TEND.toUpperCase() }),
+    ]);
+    expect(starts()).toEqual([]);
+  });
 
   test("a moved head tells the living Reviewer the work changed and starts none; once that Reviewer has ended, the next moved head starts a new one, and the same head again starts no third", async () => {
-    const { g, look, lookStarting, starts, living, reviewer } = await reviewerOn()
-    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)])
-    const toldOnce = lettersTo(g, reviewer)
-    await g.leave(reviewer, { kind: "tendy", tendy: g.home })
-    await look([opened(7, 2, KIM)])
-    const afterEnded = starts().length
-    await lookStarting([opened(7, 3, KIM)], [opened(7, 3, KIM)])
-    await look([opened(7, 3, KIM)])
-    expect([toldOnce, afterEnded, starts().length, living().length]).toEqual([[roundLetter(g, 2, 2)], 1, 2, 1] as never)
-  })
+    const { g, look, lookStarting, starts, living, reviewer } =
+      await reviewerOn();
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)]);
+    const toldOnce = lettersTo(g, reviewer);
+    await g.leave(reviewer, { kind: "tendy", tendy: g.home });
+    await look([opened(7, 2, KIM)]);
+    const afterEnded = starts().length;
+    await lookStarting([opened(7, 3, KIM)], [opened(7, 3, KIM)]);
+    await look([opened(7, 3, KIM)]);
+    expect([toldOnce, afterEnded, starts().length, living().length]).toEqual([
+      [roundLetter(g, 2, 2)],
+      1,
+      2,
+      1,
+    ] as never);
+  });
 
   test("a pull request reviewed, closed and opened again at the same head gets a living Reviewer at the next look", async () => {
-    const { g, as, look, lookStarting, starts, living } = await reviewerOn()
-    shownAt(g, 1, "OPEN")
-    shownAt(g, 1, "OPEN")
-    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    expect((await leave(g, as, 1, "approve", "abc1234: ran the kettle tests.")).kind).toBe("done")
-    await look([{ ...opened(7, 1, KIM), state: "CLOSED" }])
-    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM), opened(7, 1, KIM)])
-    expect([starts().length, living().length]).toEqual([2, 1])
-  })
+    const { g, as, look, lookStarting, starts, living } = await reviewerOn();
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+    );
+    expect(
+      (await leave(g, as, 1, "approve", "abc1234: ran the kettle tests.")).kind,
+    ).toBe("done");
+    await look([{ ...opened(7, 1, KIM), state: "CLOSED" }]);
+    await lookStarting(
+      [opened(7, 1, KIM)],
+      [opened(7, 1, KIM), opened(7, 1, KIM)],
+    );
+    expect([starts().length, living().length]).toEqual([2, 1]);
+  });
 
   test("a merged or closed pull request starts none, and its living Reviewer is ended", async () => {
-    const { g, look, starts, living, reviewer } = await reviewerOn()
-    await look([opened(8, 1, KIM), { ...opened(9, 1, KIM), state: "MERGED" }, { ...opened(10, 1, KIM), state: "CLOSED" }].slice(1))
-    const ends = g.record().ends.filter((one) => one.tendy === reviewer).map((one) => one.why)
-    expect([starts().length, living(), ends]).toEqual([1, [], [CLOSED_ENDS]] as never)
-  })
+    const { g, look, starts, living, reviewer } = await reviewerOn();
+    await look(
+      [
+        opened(8, 1, KIM),
+        { ...opened(9, 1, KIM), state: "MERGED" },
+        { ...opened(10, 1, KIM), state: "CLOSED" },
+      ].slice(1),
+    );
+    const ends = g
+      .record()
+      .ends.filter((one) => one.tendy === reviewer)
+      .map((one) => one.why);
+    expect([starts().length, living(), ends]).toEqual([
+      1,
+      [],
+      [CLOSED_ENDS],
+    ] as never);
+  });
 
   test("with automations off the listener does not look: nothing is asked of GitHub and nothing starts; on again, it looks", async () => {
-    const { g, look, detailed, starts } = planted(true)
-    g.choose("automations", "off")
-    await look([opened(7, 1, KIM)])
-    const sentOff = g.world.http.sent().length
-    detailed(opened(7, 1, KIM))
-    g.choose("automations", "on")
-    await g.advance(LOOK_MS)
-    await g.acted()
-    expect([sentOff, starts().length]).toEqual([0, 1])
-  })
+    const { g, look, detailed, starts } = planted(true);
+    g.choose("automations", "off");
+    await look([opened(7, 1, KIM)]);
+    const sentOff = g.world.http.sent().length;
+    detailed(opened(7, 1, KIM));
+    g.choose("automations", "on");
+    await g.advance(LOOK_MS);
+    await g.acted();
+    expect([sentOff, starts().length]).toEqual([0, 1]);
+  });
 
   test("the started Reviewer's approve is an approval on GitHub, pinned to the commit its checkout stands at, opening with Tendy's line for the verdict and the commit, then its words (AFTER-220)", async () => {
-    const { g, as, reviewer } = await reviewerOn()
-    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    shownAt(g, 1, "OPEN")
-    shownAt(g, 1, "OPEN")
-    const approved = await leave(g, as, 1, "approve", "abc1234: ran the kettle tests.")
-    expect([g.standsAt(reviewer as TendyId), approved.kind, reviewsSent(g)]).toEqual([headOf(g, 7, 1), "done", [["APPROVE", headOf(g, 7, 1), "abc1234: ran the kettle tests."]]] as never)
-    expect(reviewOpenings(g)).toEqual([`🌱 Tendy read \`${headOf(g, 7, 1).slice(0, 7)}\` and approves.`])
-  })
+    const { g, as, reviewer } = await reviewerOn();
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+    );
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    const approved = await leave(
+      g,
+      as,
+      1,
+      "approve",
+      "abc1234: ran the kettle tests.",
+    );
+    expect([
+      g.standsAt(reviewer as TendyId),
+      approved.kind,
+      reviewsSent(g),
+    ]).toEqual([
+      headOf(g, 7, 1),
+      "done",
+      [["APPROVE", headOf(g, 7, 1), "abc1234: ran the kettle tests."]],
+    ] as never);
+    expect(reviewOpenings(g)).toEqual([
+      `🌱 Tendy read \`${headOf(g, 7, 1).slice(0, 7)}\` and approves.`,
+    ]);
+  });
 
   test("the started Reviewer's ask for changes is a request for changes on GitHub, pinned to the commit it read", async () => {
-    const { g, as } = await reviewerOn()
-    const asked = await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 boils dry.")
-    expect([asked.kind, reviewsSent(g)]).toEqual(["done", [["REQUEST_CHANGES", headOf(g, 7, 1), "abc1234\nsrc/kettle.ts:1 boils dry."]]] as never)
-    expect(reviewOpenings(g)).toEqual([`🌱 Tendy read \`${headOf(g, 7, 1).slice(0, 7)}\` and asks for changes.`])
-  })
+    const { g, as } = await reviewerOn();
+    const asked = await asksForChanges(
+      g,
+      as,
+      "abc1234\nsrc/kettle.ts:1 boils dry.",
+    );
+    expect([asked.kind, reviewsSent(g)]).toEqual([
+      "done",
+      [
+        [
+          "REQUEST_CHANGES",
+          headOf(g, 7, 1),
+          "abc1234\nsrc/kettle.ts:1 boils dry.",
+        ],
+      ],
+    ] as never);
+    expect(reviewOpenings(g)).toEqual([
+      `🌱 Tendy read \`${headOf(g, 7, 1).slice(0, 7)}\` and asks for changes.`,
+    ]);
+  });
 
   test("a second, different review at the same head and round is refused in words, the same one again answers as before, and GitHub is called once", async () => {
-    const { g, as } = await reviewerOn()
-    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    shownAt(g, 1, "OPEN")
-    shownAt(g, 1, "OPEN")
-    const first = await leave(g, as, 1, "approve", "Fine.")
-    const again = await leave(g, as, 1, "changes", "On second thought.\nsrc/kettle.ts:1 boils dry.")
-    const same = await leave(g, as, 1, "approve", "Fine.")
-    expect([refusal(again), same, reviewsSent(g).map(([event]) => event)]).toEqual([`invalid: ${otherReviewWords(headOf(g, 7, 1), 1)}`, first, ["APPROVE"]] as never)
-  })
+    const { g, as } = await reviewerOn();
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+    );
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    const first = await leave(g, as, 1, "approve", "Fine.");
+    const again = await leave(
+      g,
+      as,
+      1,
+      "changes",
+      "On second thought.\nsrc/kettle.ts:1 boils dry.",
+    );
+    const same = await leave(g, as, 1, "approve", "Fine.");
+    expect([
+      refusal(again),
+      same,
+      reviewsSent(g).map(([event]) => event),
+    ]).toEqual([
+      `invalid: ${otherReviewWords(headOf(g, 7, 1), 1)}`,
+      first,
+      ["APPROVE"],
+    ] as never);
+  });
 
   test("a post GitHub took whose record was not kept is not posted again on a retry: GitHub's own review at that commit refuses it", async () => {
-    const { g, as } = await reviewerOn()
-    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    shownAt(g, 1, "OPEN")
-    shownAt(g, 1, "OPEN")
-    g.breakOnce({ keep: "reviewers" }, 1)
-    const first = await leave(g, as, 1, "approve", "Fine.")
-    oursAt(g, 1)
-    const retried = await leave(g, as, 1, "approve", "Fine.")
-    expect([refusal(first), refusal(retried), reviewsSent(g).length]).toEqual([`unreachable: ${UNKEPT}`, `invalid: ${ALREADY_POSTED}`, 1] as never)
-  })
+    const { g, as } = await reviewerOn();
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+    );
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    g.breakOnce({ keep: "reviewers" }, 1);
+    const first = await leave(g, as, 1, "approve", "Fine.");
+    oursAt(g, 1);
+    const retried = await leave(g, as, 1, "approve", "Fine.");
+    expect([refusal(first), refusal(retried), reviewsSent(g).length]).toEqual([
+      `unreachable: ${UNKEPT}`,
+      `invalid: ${ALREADY_POSTED}`,
+      1,
+    ] as never);
+  });
 
   test("a Lookout whose own garden's Reviewer carries no Review approval starts no Reviewer, and says which carry to add and where", async () => {
-    const g: Garden = garden({ toolkits: [...REVIEWING, github, pr, review, memory, localSettings], roles: [leadOn("board.garden"), ...ROLES] })
-    signedIn(g.world.processes, "t0ken")
-    g.choose("repository", REPOSITORY)
-    g.choose(AUTO_REVIEW, true)
-    g.choose(WATCH, true)
-    const lead = g.wear("lead")
-    expect(g.carry(idOf(lead), "lead", "reviewers").kind).toBe("done")
-    const { lookStarting, starts } = lookerOn(g)
-    const outcomes = await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
-    expect([starts(), JSON.stringify(outcomes).includes(uncarriedHereWords([{ role: "reviewer", name: "Review approval" }]))]).toEqual([[], true] as never)
-  })
+    const g: Garden = garden({
+      toolkits: [...REVIEWING, github, pr, review, memory, localSettings],
+      roles: [leadOn("board.garden"), ...ROLES],
+    });
+    signedIn(g.world.processes, "t0ken");
+    g.choose("repository", REPOSITORY);
+    g.choose(AUTO_REVIEW, true);
+    g.choose(WATCH, true);
+    const lead = g.wear("lead");
+    expect(g.carry(idOf(lead), "lead", "reviewers").kind).toBe("done");
+    const { lookStarting, starts } = lookerOn(g);
+    const outcomes = await lookStarting(
+      [opened(7, 1, KIM)],
+      [opened(7, 1, KIM)],
+    );
+    expect([
+      starts(),
+      JSON.stringify(outcomes).includes(
+        uncarriedHereWords([{ role: "reviewer", name: "Review approval" }]),
+      ),
+    ]).toEqual([[], true] as never);
+  });
 
   test("a Lookout whose Reviewer of a pull request another assigner also holds has ended counts its next round from its own reviews, not the other's", async () => {
-    const g: Garden = garden({ toolkits: [...REVIEWING, github, pr, review, memory, localSettings], roles: [leadOn("board.garden"), defineRole({ id: "other", tools: ["pr.assignReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }), ...ROLES] })
-    signedIn(g.world.processes, "t0ken")
-    g.choose("repository", REPOSITORY)
-    g.choose(AUTO_REVIEW, true)
-    g.choose(WATCH, true)
-    const lead = g.wear("lead")
-    reviewsIn(g, idOf(lead), "lead")
-    const { look, lookStarting, detailed, starts } = lookerOn(g)
-    detailed(opened(7, 1, KIM))
-    expect((await g.wear("other").call("pr.assignReview", { owner: "o", repo: "r", number: 7, role: REVIEWER_ROLE, round: 5, reviewer: null, expectedHead: { kind: "current" }, more: "", then: { kind: "post" } })).kind).toBe("done")
-    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
-    const first = starts().at(-1)!.tendy
-    shownAt(g, 1, "OPEN")
-    shownAt(g, 1, "OPEN")
-    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    expect((await leave(g, g.tendOf(first), 1, "approve", "Fine.")).kind).toBe("done")
-    await look([{ ...opened(7, 1, KIM), state: "CLOSED" }])
-    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM), opened(7, 1, KIM)])
-    const second = starts().at(-1)!.tendy
-    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)])
-    expect([starts().length, second === first, lettersTo(g, second).map((one) => [one.slice(0, one.indexOf(":")), one.endsWith(headOf(g, 7, 2))])]).toEqual([3, false, [["Round 3", true]]] as never)
-  })
+    const g: Garden = garden({
+      toolkits: [...REVIEWING, github, pr, review, memory, localSettings],
+      roles: [
+        leadOn("board.garden"),
+        defineRole({
+          id: "other",
+          tools: ["pr.assignReview"],
+          listens: [],
+          skills: [],
+          settings: [],
+          secrets: [],
+          board: "board.garden",
+          helpers: [],
+          carries: [],
+          worksIn: { kind: "folder" },
+          programTools: "all",
+          palette: "role-1",
+          offeredFirst: false,
+        }),
+        ...ROLES,
+      ],
+    });
+    signedIn(g.world.processes, "t0ken");
+    g.choose("repository", REPOSITORY);
+    g.choose(AUTO_REVIEW, true);
+    g.choose(WATCH, true);
+    const lead = g.wear("lead");
+    reviewsIn(g, idOf(lead), "lead");
+    const { look, lookStarting, detailed, starts } = lookerOn(g);
+    detailed(opened(7, 1, KIM));
+    expect(
+      (
+        await g.wear("other").call("pr.assignReview", {
+          owner: "o",
+          repo: "r",
+          number: 7,
+          role: REVIEWER_ROLE,
+          round: 5,
+          reviewer: null,
+          expectedHead: { kind: "current" },
+          more: "",
+          then: { kind: "post" },
+        })
+      ).kind,
+    ).toBe("done");
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)]);
+    const first = starts().at(-1)!.tendy;
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+    );
+    expect((await leave(g, g.tendOf(first), 1, "approve", "Fine.")).kind).toBe(
+      "done",
+    );
+    await look([{ ...opened(7, 1, KIM), state: "CLOSED" }]);
+    await lookStarting(
+      [opened(7, 1, KIM)],
+      [opened(7, 1, KIM), opened(7, 1, KIM)],
+    );
+    const second = starts().at(-1)!.tendy;
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)]);
+    expect([
+      starts().length,
+      second === first,
+      lettersTo(g, second).map((one) => [
+        one.slice(0, one.indexOf(":")),
+        one.endsWith(headOf(g, 7, 2)),
+      ]),
+    ]).toEqual([3, false, [["Round 3", true]]] as never);
+  });
 
   test("a Reviewer started on a new head after the last one ended is briefed with the head of the last review posted", async () => {
-    const { g, lookStarting, starts, reviewer, as } = await reviewerOn()
-    await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 boils dry.")
-    await g.leave(reviewer, { kind: "tendy", tendy: g.home })
-    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)])
-    expect(starts().map((one, at) => briefAt(g, one.brief, at + 1, at === 0 ? null : headOf(g, 7, 1)))).toEqual([true, true])
-  })
+    const { g, lookStarting, starts, reviewer, as } = await reviewerOn();
+    await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 boils dry.");
+    await g.leave(reviewer, { kind: "tendy", tendy: g.home });
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)]);
+    expect(
+      starts().map((one, at) =>
+        briefAt(g, one.brief, at + 1, at === 0 ? null : headOf(g, 7, 1)),
+      ),
+    ).toEqual([true, true]);
+  });
 
   test("a review is posted only at the head its checkout stands at, and only while the pull request is open: a moved head puts its checkout there and posts nothing, and a merged one posts nothing", async () => {
-    const { g, as, reviewer } = await reviewerOn()
-    shownAt(g, 2, "OPEN")
-    shownAt(g, 2, "OPEN")
-    const moved = await leave(g, as, 1, "approve", "Looks fine.")
-    const stands = g.standsAt(reviewer as TendyId)
-    shownAt(g, 2, "MERGED")
-    const merged = await leave(g, as, 2, "approve", "Looks fine.")
-    expect([refusal(moved), stands, refusal(merged), reviewsSent(g)]).toEqual([`invalid: ${headMovedWords(headOf(g, 7, 2))}`, headOf(g, 7, 2), `gone: ${NOT_OPEN}`, []] as never)
-  })
-})
+    const { g, as, reviewer } = await reviewerOn();
+    shownAt(g, 2, "OPEN");
+    shownAt(g, 2, "OPEN");
+    const moved = await leave(g, as, 1, "approve", "Looks fine.");
+    const stands = g.standsAt(reviewer as TendyId);
+    shownAt(g, 2, "MERGED");
+    const merged = await leave(g, as, 2, "approve", "Looks fine.");
+    expect([refusal(moved), stands, refusal(merged), reviewsSent(g)]).toEqual([
+      `invalid: ${headMovedWords(headOf(g, 7, 2))}`,
+      headOf(g, 7, 2),
+      `gone: ${NOT_OPEN}`,
+      [],
+    ] as never);
+  });
+});
 
 describe("the Lookout's lists when GitHub refuses a look", () => {
-  const LISTS = ["reviewers.pulls", "reviewers.authors"] as const
+  const LISTS = ["reviewers.pulls", "reviewers.authors"] as const;
 
   test("with its GitHub read refused, the pull requests, the closer look and a Reviewer's decision keep the rows they last read and say why, and the next good look reads them again", async () => {
-    const { g, head, queue, lookStarting, starts } = plantedOn(true, "reviewers.desk")
-    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
-    await g.advance(60_000)
-    const garden = idOf(head)
-    const reviewer = starts()[0]?.tendy ?? garden
-    const kinds = () => [...LISTS.map((name) => g.reading(garden, name, {})?.kind ?? null), g.reading(reviewer, "reviewers.held", {})?.kind ?? null]
-    const before = kinds()
-    await g.advance(LOOK_MS)
-    await g.acted()
-    await g.advance(60_000)
-    const whys = [...LISTS.map((name) => g.reading(garden, name, {})), g.reading(reviewer, "reviewers.held", {})].map((read) => (read?.kind === "kept" ? read.why : read?.kind ?? null))
-    const after = kinds()
-    queue([opened(7, 1, KIM)])
-    await g.advance(LOOK_MS)
-    await g.acted()
-    await g.advance(2 * 60_000)
-    expect([before, after, new Set(whys).size, whys[0]?.startsWith("GitHub refused the last look at the pull requests: ")]).toEqual([["read", "read", "read"], ["kept", "kept", "kept"], 1, true])
-    expect(kinds()).toEqual(["read", "read", "read"])
-  })
+    const { g, head, queue, lookStarting, starts } = plantedOn(
+      true,
+      "reviewers.desk",
+    );
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)]);
+    await g.advance(60_000);
+    const garden = idOf(head);
+    const reviewer = starts()[0]?.tendy ?? garden;
+    const kinds = () => [
+      ...LISTS.map((name) => g.reading(garden, name, {})?.kind ?? null),
+      g.reading(reviewer, "reviewers.held", {})?.kind ?? null,
+    ];
+    const before = kinds();
+    await g.advance(LOOK_MS);
+    await g.acted();
+    await g.advance(60_000);
+    const whys = [
+      ...LISTS.map((name) => g.reading(garden, name, {})),
+      g.reading(reviewer, "reviewers.held", {}),
+    ].map((read) => (read?.kind === "kept" ? read.why : (read?.kind ?? null)));
+    const after = kinds();
+    queue([opened(7, 1, KIM)]);
+    await g.advance(LOOK_MS);
+    await g.acted();
+    await g.advance(2 * 60_000);
+    expect([
+      before,
+      after,
+      new Set(whys).size,
+      whys[0]?.startsWith(
+        "GitHub refused the last look at the pull requests: ",
+      ),
+    ]).toEqual([["read", "read", "read"], ["kept", "kept", "kept"], 1, true]);
+    expect(kinds()).toEqual(["read", "read", "read"]);
+  });
 
   test("with GitHub asking to rest, the lists keep their rows and rest until the time GitHub named, and Again under the rest answers until when and reads nothing", async () => {
-    const { g, head, lookStarting } = plantedOn(true, "reviewers.desk")
-    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
-    await g.advance(60_000)
-    const garden = idOf(head)
-    answer(g.world.http, status(403, [["Retry-After", "600"]], ""))
-    const window = g.clock.now()
-    await g.advance(LOOK_MS)
-    await g.acted()
-    await g.advance(60_000)
+    const { g, head, lookStarting } = plantedOn(true, "reviewers.desk");
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)]);
+    await g.advance(60_000);
+    const garden = idOf(head);
+    answer(g.world.http, status(403, [["Retry-After", "600"]], ""));
+    const window = g.clock.now();
+    await g.advance(LOOK_MS);
+    await g.acted();
+    await g.advance(60_000);
     const rests = LISTS.map((name) => {
-      const read = g.reading(garden, name, {})
-      return read?.kind === "kept" ? read.rests : (read?.kind ?? null)
-    })
-    const again = await g.again(garden, "reviewers.pulls", {})
-    const until = again.kind === "resting" ? Date.parse(again.until) : 0
-    expect([rests, again.kind, until > window + 600_000 && until <= window + LOOK_MS + 600_000]).toEqual([[new Date(until).toISOString(), new Date(until).toISOString()], "resting", true])
-  })
-})
+      const read = g.reading(garden, name, {});
+      return read?.kind === "kept" ? read.rests : (read?.kind ?? null);
+    });
+    const again = await g.again(garden, "reviewers.pulls", {});
+    const until = again.kind === "resting" ? Date.parse(again.until) : 0;
+    expect([
+      rests,
+      again.kind,
+      until > window + 600_000 && until <= window + LOOK_MS + 600_000,
+    ]).toEqual([
+      [new Date(until).toISOString(), new Date(until).toISOString()],
+      "resting",
+      true,
+    ]);
+  });
+});

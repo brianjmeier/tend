@@ -1,15 +1,21 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { holdsOnly, lines, part, words } from "../../part"
-import { Press } from "../press/press"
-import { SIGNED } from "./banner.signature"
+import { holdsOnly, lines, part, words } from "../../part";
+import { Press } from "../press/press";
+import { SIGNED } from "./banner.signature";
 
-export const BANNER_KINDS = ["reach", "limit", "update", "refused"] as const
+export const BANNER_KINDS = ["reach", "limit", "update", "refused"] as const;
 
 export const Banner = part({
   name: "Banner",
-  description: "A notice across the top of something: out of reach, a limit with time left, an update, or a refusal with its reason. It holds the presses that answer it, or none.",
-  props: z.object({ words, says: words, kind: z.enum(BANNER_KINDS), children: holdsOnly(Press) }),
+  description:
+    "A notice across the top of something: out of reach, a limit with time left, an update, or a refusal with its reason. It holds the presses that answer it, or none.",
+  props: z.object({
+    words,
+    says: words,
+    kind: z.enum(BANNER_KINDS),
+    children: holdsOnly(Press),
+  }),
   controls: {},
   signed: SIGNED,
   sample: {
@@ -22,4 +28,4 @@ export const Banner = part({
     ),
     narrow: true,
   },
-})
+});

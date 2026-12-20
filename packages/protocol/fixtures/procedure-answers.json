@@ -44,7 +44,9 @@
   },
   "settings.withdraw": {
     "kind": "done",
-    "done": { "withdrawn": "Your set for Home is taken back from your proposals card, and nothing of it was written." }
+    "done": {
+      "withdrawn": "Your set for Home is taken back from your proposals card, and nothing of it was written."
+    }
   },
   "secrets.ask": {
     "kind": "done",
@@ -99,9 +101,7 @@
     "rows": [
       {
         "row": "tendy-t-pairing",
-        "uses": [
-          1763542800000
-        ]
+        "uses": [1763542800000]
       }
     ],
     "picks": [
@@ -134,8 +134,20 @@
     "kind": "done",
     "done": {
       "machines": [
-        { "kind": "answers", "name": "mac", "machine": "mac", "yours": true, "held": ["file:///work/orchard.git"] },
-        { "kind": "silent", "name": "the other machine", "machine": "the other machine", "yours": false, "why": "Tend is still reaching it" }
+        {
+          "kind": "answers",
+          "name": "mac",
+          "machine": "mac",
+          "yours": true,
+          "held": ["file:///work/orchard.git"]
+        },
+        {
+          "kind": "silent",
+          "name": "the other machine",
+          "machine": "the other machine",
+          "yours": false,
+          "why": "Tend is still reaching it"
+        }
       ]
     }
   },
@@ -169,10 +181,7 @@
     }
   },
   "machines.hosts": {
-    "hosts": [
-      "devbox",
-      "studio"
-    ],
+    "hosts": ["devbox", "studio"],
     "notes": [
       "~/.ssh/config.d/work could not be read: it is not a file Tend may read"
     ]
@@ -321,9 +330,7 @@
         "card": "root = Stack(\"stack\", [Title(\"Fern\")])"
       }
     ],
-    "plain": [
-      "#9"
-    ]
+    "plain": ["#9"]
   },
   "boards.tell": {
     "kind": "refused",
@@ -356,15 +363,11 @@
   },
   "boards.drop": {
     "kind": "refused",
-    "reasons": [
-      "There is no proposal \"proposal-9\"."
-    ]
+    "reasons": ["There is no proposal \"proposal-9\"."]
   },
   "boards.keep": {
     "kind": "refused",
-    "reasons": [
-      "That proposal is no longer waiting on this board."
-    ]
+    "reasons": ["That proposal is no longer waiting on this board."]
   },
   "boards.discard": {
     "kind": "changed"
@@ -386,13 +389,8 @@
     }
   ],
   "roles.words": {
-    "tools": [
-      "databases.lease",
-      "databases.release"
-    ],
-    "listens": [
-      "nudge-unused-lease"
-    ]
+    "tools": ["databases.lease", "databases.release"],
+    "listens": ["nudge-unused-lease"]
   },
   "tendies.list": [
     {
@@ -518,10 +516,7 @@
   "tendies.keepDraft": {
     "kept": "t-builder-1"
   },
-  "tendies.sent": [
-    "Start with the slowest query.",
-    "Now the index."
-  ],
+  "tendies.sent": ["Start with the slowest query.", "Now the index."],
   "tendies.transcript": {
     "rows": [
       {
@@ -848,14 +843,44 @@
         "effort": "high"
       }
     },
-    "ladders": [
-      "second"
-    ],
+    "ladders": ["second"],
     "steps": [
-      { "program": "pi", "credential": { "kind": "tag", "name": "team" }, "model": "sonnet", "modelShown": "Sonnet", "effort": "high", "state": "now", "frees": null },
-      { "program": "pi", "credential": { "kind": "home", "name": "work" }, "model": "sonnet", "modelShown": "Sonnet", "effort": "high", "state": "spent", "frees": "2026-10-30T11:20:00.000Z" },
-      { "program": "claude-code", "credential": { "kind": "own" }, "model": null, "modelShown": null, "effort": null, "state": "free", "frees": null },
-      { "program": "codex", "credential": { "kind": "own" }, "model": null, "modelShown": null, "effort": null, "state": "elsewhere", "frees": null }
+      {
+        "program": "pi",
+        "credential": { "kind": "tag", "name": "team" },
+        "model": "sonnet",
+        "modelShown": "Sonnet",
+        "effort": "high",
+        "state": "now",
+        "frees": null
+      },
+      {
+        "program": "pi",
+        "credential": { "kind": "home", "name": "work" },
+        "model": "sonnet",
+        "modelShown": "Sonnet",
+        "effort": "high",
+        "state": "spent",
+        "frees": "2026-10-30T11:20:00.000Z"
+      },
+      {
+        "program": "claude-code",
+        "credential": { "kind": "own" },
+        "model": null,
+        "modelShown": null,
+        "effort": null,
+        "state": "free",
+        "frees": null
+      },
+      {
+        "program": "codex",
+        "credential": { "kind": "own" },
+        "model": null,
+        "modelShown": null,
+        "effort": null,
+        "state": "elsewhere",
+        "frees": null
+      }
     ],
     "worktree": true,
     "runsOn": {
@@ -957,10 +982,7 @@
               {
                 "id": "sonnet",
                 "name": "Sonnet",
-                "efforts": [
-                  "low",
-                  "high"
-                ],
+                "efforts": ["low", "high"],
                 "defaultEffort": "high",
                 "preferred": true,
                 "route": null,
@@ -994,12 +1016,8 @@
         "accounts": []
       }
     ],
-    "ladders": [
-      "second"
-    ],
-    "banned": [
-      "lamp-large"
-    ],
+    "ladders": ["second"],
+    "banned": ["lamp-large"],
     "maps": [
       {
         "name": "second",
@@ -1130,8 +1148,18 @@
       { "id": "fixer", "name": "Fixer" }
     ],
     "kits": [
-      { "id": "board", "name": "Board", "from": "tend", "components": ["board.home", "board.garden", "board.blank"] },
-      { "id": "greeting", "name": "Greeting", "from": "yours", "components": ["greeting.hello"] }
+      {
+        "id": "board",
+        "name": "Board",
+        "from": "tend",
+        "components": ["board.home", "board.garden", "board.blank"]
+      },
+      {
+        "id": "greeting",
+        "name": "Greeting",
+        "from": "yours",
+        "components": ["greeting.hello"]
+      }
     ],
     "started": [
       {
@@ -1139,7 +1167,11 @@
         "component": "board.garden",
         "from": { "kind": "garden", "at": "t-home" },
         "skipped": [
-          { "component": "greeting.wave", "at": "t-quiet-heron", "why": "no loaded toolkit declares greeting.wave: its toolkit is gone, or the folder that holds it was refused" }
+          {
+            "component": "greeting.wave",
+            "at": "t-quiet-heron",
+            "why": "no loaded toolkit declares greeting.wave: its toolkit is gone, or the folder that holds it was refused"
+          }
         ],
         "kept": [
           { "component": "greeting.wave", "at": "t-quiet-heron" },
@@ -1177,9 +1209,7 @@
     "replies": [
       {
         "kind": "picked",
-        "labels": [
-          "Linear"
-        ],
+        "labels": ["Linear"],
         "words": ""
       }
     ],
@@ -1265,9 +1295,7 @@
       "waitsFor": "the person to answer the gate",
       "on": {
         "kind": "asks",
-        "asks": [
-          "ask-7"
-        ]
+        "asks": ["ask-7"]
       }
     }
   },
@@ -1416,9 +1444,7 @@
     {
       "name": "notes",
       "url": "https://notes.example/mcp",
-      "pinned": [
-        "search"
-      ],
+      "pinned": ["search"],
       "signIn": {
         "kind": "registers"
       },
@@ -1471,11 +1497,46 @@
       "kept": "chat"
     }
   },
-  "overlay.glance": { "kind": "seen", "fingerprint": "AAAAAAAAAAAAAAAAAAAAAA==", "app": "Terminal", "bundle": "com.apple.Terminal", "title": "tend — bun test", "text": "error: expected 2, received 3" },
-  "overlay.shot": { "name": "screen.jpg", "mimeType": "image/jpeg", "image": "/9j/4AAQSkZJRgABAQ==" },
-  "overlay.allow": { "screen": true, "accessibility": false, "microphone": true, "speech": false },
+  "overlay.glance": {
+    "kind": "seen",
+    "fingerprint": "AAAAAAAAAAAAAAAAAAAAAA==",
+    "app": "Terminal",
+    "bundle": "com.apple.Terminal",
+    "title": "tend — bun test",
+    "text": "error: expected 2, received 3"
+  },
+  "overlay.shot": {
+    "name": "screen.jpg",
+    "mimeType": "image/jpeg",
+    "image": "/9j/4AAQSkZJRgABAQ=="
+  },
+  "overlay.allow": {
+    "screen": true,
+    "accessibility": false,
+    "microphone": true,
+    "speech": false
+  },
   "overlay.listen": { "kind": "done", "done": { "listening": true } },
-  "overlay.heard": { "kind": "heard", "lines": [{ "kind": "said", "n": 4, "said": "Hey Tendy, what is this error?", "at": "2026-12-18T10:00:00.000Z" }, { "kind": "hearing", "n": 5, "said": "and the other", "at": "2026-12-18T10:00:01.000Z" }], "started": true, "ready": true, "level": 0.4 },
+  "overlay.heard": {
+    "kind": "heard",
+    "lines": [
+      {
+        "kind": "said",
+        "n": 4,
+        "said": "Hey Tendy, what is this error?",
+        "at": "2026-12-18T10:00:00.000Z"
+      },
+      {
+        "kind": "hearing",
+        "n": 5,
+        "said": "and the other",
+        "at": "2026-12-18T10:00:01.000Z"
+      }
+    ],
+    "started": true,
+    "ready": true,
+    "level": 0.4
+  },
   "overlay.screen": { "kind": "done", "done": { "said": "t-home" } },
   "code.yours": {
     "kind": "current",
@@ -1488,18 +1549,46 @@
       }
     ],
     "folder": "/Users/you/tend-code",
-    "roles": [
-      "lighter"
-    ],
-    "toolkits": [
-      "Lamp"
-    ],
+    "roles": ["lighter"],
+    "toolkits": ["Lamp"],
     "plugins": [
-      { "name": "Reviewers", "version": "0.1.0", "from": "https://example.com/someone/garden-tools.git, its folder tests/own, at commit 0123456789", "state": "as-placed" }
+      {
+        "name": "Reviewers",
+        "version": "0.1.0",
+        "from": "https://example.com/someone/garden-tools.git, its folder tests/own, at commit 0123456789",
+        "state": "as-placed"
+      }
     ]
   },
-  "plugins.look": { "kind": "done", "done": { "sheet": { "kind": "install", "name": "Lamps", "version": "1.0.0", "from": "the folder /Users/someone/lamps", "files": ["toolkits/lamp.ts"], "toolkits": ["lamp"], "roles": [], "press": { "kind": "install", "source": { "kind": "folder", "path": "/Users/someone/lamps" }, "sha256": "abababababababababababababababababababababababababababababababab" } } } },
-  "plugins.press": { "kind": "done", "done": { "installed": { "name": "Lamps", "version": "1.0.0", "files": ["toolkits/lamp.ts"] } } },
+  "plugins.look": {
+    "kind": "done",
+    "done": {
+      "sheet": {
+        "kind": "install",
+        "name": "Lamps",
+        "version": "1.0.0",
+        "from": "the folder /Users/someone/lamps",
+        "files": ["toolkits/lamp.ts"],
+        "toolkits": ["lamp"],
+        "roles": [],
+        "press": {
+          "kind": "install",
+          "source": { "kind": "folder", "path": "/Users/someone/lamps" },
+          "sha256": "abababababababababababababababababababababababababababababababab"
+        }
+      }
+    }
+  },
+  "plugins.press": {
+    "kind": "done",
+    "done": {
+      "installed": {
+        "name": "Lamps",
+        "version": "1.0.0",
+        "files": ["toolkits/lamp.ts"]
+      }
+    }
+  },
   "phone.state": {
     "on": true,
     "relay": "https://relay.example",
@@ -1573,7 +1662,15 @@
   "shares.receive": { "kind": "done", "done": { "mailed": "t-home" } },
   "shares.begin": { "kind": "begun", "upload": "u-8" },
   "shares.append": { "kind": "appended", "received": 8 },
-  "shares.complete": { "kind": "kept", "file": { "id": "5b1e7c2a-3d4f-4e6a-8b9c-0d1e2f3a4b5c.jpg", "name": "receipt.jpg", "mimeType": "image/jpeg", "sizeBytes": 8 } },
+  "shares.complete": {
+    "kind": "kept",
+    "file": {
+      "id": "5b1e7c2a-3d4f-4e6a-8b9c-0d1e2f3a4b5c.jpg",
+      "name": "receipt.jpg",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 8
+    }
+  },
   "shares.media": { "kind": "done", "done": { "received": "share-2" } },
   "phone.unpair": {
     "kind": "done",
@@ -1599,14 +1696,8 @@
   },
   "folders.list": {
     "at": "/Users/you",
-    "folders": [
-      ".config",
-      "code",
-      "tend-code"
-    ],
-    "known": [
-      "/Users/you/tend-code"
-    ]
+    "folders": [".config", "code", "tend-code"],
+    "known": ["/Users/you/tend-code"]
   },
   "folders.look": {
     "at": "/Users/you/tend-code",
@@ -1763,9 +1854,7 @@
     "page": {
       "kind": "onItsMachine",
       "url": "http://localhost:54545/callback",
-      "said": [
-        "Opening the browser to sign in."
-      ]
+      "said": ["Opening the browser to sign in."]
     },
     "code": {
       "kind": "asked"
@@ -1799,9 +1888,7 @@
   },
   "terminals.read": {
     "kind": "output",
-    "chunks": [
-      "cmVhZHkNCg=="
-    ]
+    "chunks": ["cmVhZHkNCg=="]
   },
   "terminals.write": {
     "written": "lease-1"

@@ -17,6 +17,7 @@ where both SDKs sit on disk; it can hand that to a local agent and check the
 agent's work with the same comparison that refused the update.
 
 **What**:
+
 - When the staged build's check finds new type errors in the person's
   folder, the running Tend starts a local agent on this machine to port the
   broken files to the candidate SDK. Nobody has to ask Home.
@@ -35,6 +36,7 @@ agent's work with the same comparison that refused the update.
   person gets the same call, with the diagnostics, instead.
 
 **How**:
+
 - The shell (`native/shell/src/update_port.rs`) sees a prepare refusal
   that ends in the SDK-review sentence and calls the running daemon's
   app-only procedure `updates.port` with the candidate build, then waits.

@@ -1,10 +1,39 @@
-import { defineRole } from "tend"
+import { defineRole } from "tend";
 
-import { SKILLS } from "./skills"
+import { SKILLS } from "./skills";
 
 export default defineRole({
   id: "gardener",
-  tools: ["messages.mail", "messages.fyi", "messages.unfyi", "messages.broadcast", "messages.ask", "messages.revise", "messages.show", "messages.withdraw", "files.give", "pr.tended", "pr.leave", "pr.keepBlocks", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.assignReview", "tendy.standing", "settings.read", "settings.change", "settings.withdraw", "secrets.ask", "models.askAgain", "browsers.releaseFor", "browsers.using", "servers.releaseFor", "servers.using"],
+  tools: [
+    "messages.mail",
+    "messages.fyi",
+    "messages.unfyi",
+    "messages.broadcast",
+    "messages.ask",
+    "messages.revise",
+    "messages.show",
+    "messages.withdraw",
+    "files.give",
+    "pr.tended",
+    "pr.leave",
+    "pr.keepBlocks",
+    "pr.train",
+    "pr.trainAdd",
+    "pr.trainEdge",
+    "pr.trainUnedge",
+    "pr.trainOff",
+    "pr.assignReview",
+    "tendy.standing",
+    "settings.read",
+    "settings.change",
+    "settings.withdraw",
+    "secrets.ask",
+    "models.askAgain",
+    "browsers.releaseFor",
+    "browsers.using",
+    "servers.releaseFor",
+    "servers.using",
+  ],
   listens: [],
   skills: SKILLS,
   settings: [],
@@ -16,4 +45,4 @@ export default defineRole({
   programTools: "all",
   palette: "home",
   offeredFirst: false,
-})
+});

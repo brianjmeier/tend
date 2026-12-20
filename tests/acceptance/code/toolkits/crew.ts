@@ -1,4 +1,11 @@
-import { actsFor, defineToolkit, findTendy, parsePlace, placeWords, refused } from "tend"
+import {
+  actsFor,
+  defineToolkit,
+  findTendy,
+  parsePlace,
+  placeWords,
+  refused,
+} from "tend";
 
 export default defineToolkit({
   id: "crew",
@@ -13,10 +20,22 @@ export default defineToolkit({
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
-        const place = parsePlace(input.place)
-        if (place === null) return refused("invalid", placeWords(input.place))
-        const parent = place === "beside" ? tend.caller.garden : actsFor(tend.caller)
-        return tend.start({ role: input.role, parent, name: null, brief: input.brief, machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
+        const place = parsePlace(input.place);
+        if (place === null) return refused("invalid", placeWords(input.place));
+        const parent =
+          place === "beside" ? tend.caller.garden : actsFor(tend.caller);
+        return tend.start({
+          role: input.role,
+          parent,
+          name: null,
+          brief: input.brief,
+          machine: null,
+          route: null,
+          works: { kind: "garden" },
+          once: null,
+          reads: { kind: "tip" },
+          tells: "nobody",
+        });
       },
     },
     takeRole: {
@@ -32,19 +51,27 @@ export default defineToolkit({
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
-        const roster = tend.roster()
-        const to = findTendy(roster, input.to)
-        if (to === null) return refused({ kind: "unknown", closest: roster.entries.map((entry) => entry.name) }, `no Tendy goes by ${input.to}`)
-        return tend.mail(to.id, input.body)
+        const roster = tend.roster();
+        const to = findTendy(roster, input.to);
+        if (to === null)
+          return refused(
+            {
+              kind: "unknown",
+              closest: roster.entries.map((entry) => entry.name),
+            },
+            `no Tendy goes by ${input.to}`,
+          );
+        return tend.mail(to.id, input.body);
       },
     },
   },
   listens: [],
-  words: {}, publishes: {},
+  words: {},
+  publishes: {},
   base: false,
   supervises: null,
   skills: [],
   components: {},
   results: [],
   ended: async () => {},
-})
+});

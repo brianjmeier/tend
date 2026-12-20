@@ -1,16 +1,11 @@
 {
   "identifier": "phone",
   "description": "The phone window receives launch links and shares, chooses its Tendy and manages notifications.",
-  "windows": [
-    "main"
-  ],
+  "windows": ["main"],
   "permissions": [
     "allow-shell-kind",
     "allow-opened-link",
     "allow-phone-surface"
   ],
-  "platforms": [
-    "iOS",
-    "android"
-  ]
+  "platforms": ["iOS", "android"]
 }

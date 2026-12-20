@@ -1,12 +1,18 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { lines, part, words } from "../../part"
-import { SIGNED } from "./reading.signature"
+import { lines, part, words } from "../../part";
+import { SIGNED } from "./reading.signature";
 
 export const Reading = part({
   name: "Reading",
-  description: "One measured thing: its name, its value, a note, and where it has been if that is known.",
-  props: z.object({ name: words, value: words, note: words, trend: z.array(z.number()) }),
+  description:
+    "One measured thing: its name, its value, a note, and where it has been if that is known.",
+  props: z.object({
+    name: words,
+    value: words,
+    note: words,
+    trend: z.array(z.number()),
+  }),
   controls: {},
   signed: SIGNED,
   sample: {
@@ -17,4 +23,4 @@ export const Reading = part({
     ),
     narrow: false,
   },
-})
+});

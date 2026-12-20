@@ -1,6 +1,14 @@
-import { Switch as BaseSwitch } from "@base-ui/react/switch"
+import { Switch as BaseSwitch } from "@base-ui/react/switch";
 
-export function Switch({ label, on, onFlip }: { readonly label: string; readonly on: boolean; readonly onFlip: (on: boolean) => void }) {
+export function Switch({
+  label,
+  on,
+  onFlip,
+}: {
+  readonly label: string;
+  readonly on: boolean;
+  readonly onFlip: (on: boolean) => void;
+}) {
   return (
     <BaseSwitch.Root
       checked={on}
@@ -18,5 +26,5 @@ export function Switch({ label, on, onFlip }: { readonly label: string; readonly
         />
       </span>
     </BaseSwitch.Root>
-  )
+  );
 }

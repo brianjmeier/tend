@@ -1,131 +1,174 @@
-import type { Written } from "../../../../packages/client/src/pairing"
-import { thrownWords, within, type Timers } from "../../../../packages/world/src/index"
-import { startNotes, storageKeeps, type Keeps, type StartNotes } from "./starts"
+import type { Written } from "../../../../packages/client/src/pairing";
+import {
+  thrownWords,
+  within,
+  type Timers,
+} from "../../../../packages/world/src/index";
+import {
+  startNotes,
+  storageKeeps,
+  type Keeps,
+  type StartNotes,
+} from "./starts";
 
 export type NoteBase = {
-  readonly held: ReadonlyMap<string, string>
-  readonly put: (key: string, text: string) => Promise<Written>
-  readonly remove: (key: string) => void
-}
+  readonly held: ReadonlyMap<string, string>;
+  readonly put: (key: string, text: string) => Promise<Written>;
+  readonly remove: (key: string) => void;
+};
 
-export type OpenedNotes = { readonly kind: "opened"; readonly base: NoteBase } | { readonly kind: "refused"; readonly why: string }
+export type OpenedNotes =
+  | { readonly kind: "opened"; readonly base: NoteBase }
+  | { readonly kind: "refused"; readonly why: string };
 
-export const NOTES_DATABASE = "tend.page.starting"
+export const NOTES_DATABASE = "tend.page.starting";
 
-const NOTES = "notes"
+const NOTES = "notes";
 
-export const unopenedWords = (why: string): string => `the window's database for these notes did not open: ${why}`
+export const unopenedWords = (why: string): string =>
+  `the window's database for these notes did not open: ${why}`;
 
-const endedWords = (error: DOMException | null): string => (error === null ? "the window's database ended the write before keeping it" : error.message)
+const endedWords = (error: DOMException | null): string =>
+  error === null
+    ? "the window's database ended the write before keeping it"
+    : error.message;
 
 const heldIn = (database: IDBDatabase): Promise<ReadonlyMap<string, string>> =>
   new Promise((resolve, reject) => {
-    const held = new Map<string, string>()
-    const reading = database.transaction(NOTES, "readonly").objectStore(NOTES).openCursor()
-    reading.onerror = () => reject(reading.error)
+    const held = new Map<string, string>();
+    const reading = database
+      .transaction(NOTES, "readonly")
+      .objectStore(NOTES)
+      .openCursor();
+    reading.onerror = () => reject(reading.error);
     reading.onsuccess = () => {
-      const at = reading.result
-      if (at === null) return resolve(held)
-      if (typeof at.key === "string" && typeof at.value === "string") held.set(at.key, at.value)
-      at.continue()
-    }
-  })
+      const at = reading.result;
+      if (at === null) return resolve(held);
+      if (typeof at.key === "string" && typeof at.value === "string")
+        held.set(at.key, at.value);
+      at.continue();
+    };
+  });
 
 const putIn =
   (database: IDBDatabase) =>
   (key: string, text: string): Promise<Written> =>
     new Promise((resolve) => {
       try {
-        const writing = database.transaction(NOTES, "readwrite", { durability: "strict" })
-        writing.objectStore(NOTES).put(text, key)
-        writing.oncomplete = () => resolve({ kind: "written" })
-        writing.onabort = () => resolve({ kind: "refused", why: endedWords(writing.error) })
+        const writing = database.transaction(NOTES, "readwrite", {
+          durability: "strict",
+        });
+        writing.objectStore(NOTES).put(text, key);
+        writing.oncomplete = () => resolve({ kind: "written" });
+        writing.onabort = () =>
+          resolve({ kind: "refused", why: endedWords(writing.error) });
       } catch (error) {
-        resolve({ kind: "refused", why: thrownWords(error) })
+        resolve({ kind: "refused", why: thrownWords(error) });
       }
-    })
+    });
 
 const removeIn =
   (database: IDBDatabase) =>
   (key: string): void => {
     try {
-      database.transaction(NOTES, "readwrite").objectStore(NOTES).delete(key)
+      database.transaction(NOTES, "readwrite").objectStore(NOTES).delete(key);
     } catch {
-      return
+      return;
     }
-  }
+  };
 
 const openedIn = (factory: IDBFactory): Promise<IDBDatabase> =>
   new Promise((resolve, reject) => {
-    const opening = factory.open(NOTES_DATABASE, 1)
-    let blocked = false
+    const opening = factory.open(NOTES_DATABASE, 1);
+    let blocked = false;
     opening.onblocked = () => {
-      blocked = true
-      reject(new Error("another window still holds the previous version"))
-    }
-    opening.onupgradeneeded = () => opening.result.createObjectStore(NOTES)
-    opening.onerror = () => reject(opening.error)
+      blocked = true;
+      reject(new Error("another window still holds the previous version"));
+    };
+    opening.onupgradeneeded = () => opening.result.createObjectStore(NOTES);
+    opening.onerror = () => reject(opening.error);
     opening.onsuccess = () => {
-      const database = opening.result
-      if (blocked) return database.close()
-      database.onversionchange = () => database.close()
-      resolve(database)
-    }
-  })
+      const database = opening.result;
+      if (blocked) return database.close();
+      database.onversionchange = () => database.close();
+      resolve(database);
+    };
+  });
 
-export const notesAtStartup = async (timers: Timers, open: () => Promise<OpenedNotes>): Promise<OpenedNotes> => {
+export const notesAtStartup = async (
+  timers: Timers,
+  open: () => Promise<OpenedNotes>,
+): Promise<OpenedNotes> => {
   try {
-    return await within<OpenedNotes>(timers, 2_000, open(), () => ({ kind: "refused", why: unopenedWords("it did not answer in time") }))
+    return await within<OpenedNotes>(timers, 2_000, open(), () => ({
+      kind: "refused",
+      why: unopenedWords("it did not answer in time"),
+    }));
   } catch (error) {
-    return { kind: "refused", why: unopenedWords(thrownWords(error)) }
+    return { kind: "refused", why: unopenedWords(thrownWords(error)) };
   }
-}
+};
 
-export const openedNotes = async (factory: IDBFactory): Promise<OpenedNotes> => {
+export const openedNotes = async (
+  factory: IDBFactory,
+): Promise<OpenedNotes> => {
   try {
-    const database = await openedIn(factory)
-    return { kind: "opened", base: { held: await heldIn(database), put: putIn(database), remove: removeIn(database) } }
+    const database = await openedIn(factory);
+    return {
+      kind: "opened",
+      base: {
+        held: await heldIn(database),
+        put: putIn(database),
+        remove: removeIn(database),
+      },
+    };
   } catch (error) {
-    return { kind: "refused", why: unopenedWords(thrownWords(error)) }
+    return { kind: "refused", why: unopenedWords(thrownWords(error)) };
   }
-}
+};
 
 const unopened =
   (why: string, earlier: Keeps): Keeps =>
   (key) => {
-    const was = earlier(key)
+    const was = earlier(key);
     return {
       read: was.read,
       write: async (text) => {
-        await was.write(text)
-        return { kind: "refused", why }
+        await was.write(text);
+        return { kind: "refused", why };
       },
       clear: was.clear,
-    }
-  }
+    };
+  };
 
 const heldOver = (base: NoteBase, earlier: Keeps): Keeps => {
-  const notes = new Map<string, string | null>(base.held)
+  const notes = new Map<string, string | null>(base.held);
   return (key) => {
-    const was = earlier(key)
+    const was = earlier(key);
     return {
       read: () => {
-        const held = notes.get(key)
-        return held === undefined ? was.read() : held
+        const held = notes.get(key);
+        return held === undefined ? was.read() : held;
       },
       write: (text) => {
-        notes.set(key, text)
-        return base.put(key, text)
+        notes.set(key, text);
+        return base.put(key, text);
       },
       clear: () => {
-        notes.set(key, null)
-        was.clear()
-        base.remove(key)
+        notes.set(key, null);
+        was.clear();
+        base.remove(key);
       },
-    }
-  }
-}
+    };
+  };
+};
 
-export const keptNotes = (opened: OpenedNotes, earlier: Keeps): Keeps => (opened.kind === "opened" ? heldOver(opened.base, earlier) : unopened(opened.why, earlier))
+export const keptNotes = (opened: OpenedNotes, earlier: Keeps): Keeps =>
+  opened.kind === "opened"
+    ? heldOver(opened.base, earlier)
+    : unopened(opened.why, earlier);
 
-export const durableStartNotes = (opened: OpenedNotes, storage: Pick<Storage, "getItem" | "setItem" | "removeItem">): StartNotes => startNotes(keptNotes(opened, storageKeeps(storage)))
+export const durableStartNotes = (
+  opened: OpenedNotes,
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem">,
+): StartNotes => startNotes(keptNotes(opened, storageKeeps(storage)));

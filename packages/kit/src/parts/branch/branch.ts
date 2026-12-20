@@ -1,14 +1,15 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { holdsAny, lines, part, words } from "../../part"
-import { diagramStateProp, shortWordsWrong } from "../diagram/shared"
-import { SIGNED } from "./branch.signature"
+import { holdsAny, lines, part, words } from "../../part";
+import { diagramStateProp, shortWordsWrong } from "../diagram/shared";
+import { SIGNED } from "./branch.signature";
 
-export const BRANCH_SUMMARY_WORDS = 20
+export const BRANCH_SUMMARY_WORDS = 20;
 
 export const Branch = part({
   name: "Branch",
-  description: 'One branch inside Branches (an option to discuss or a version step): name, one-line summary (at most 20 words or ""), state ("" or words or ["words", "tone"]), and any child parts.',
+  description:
+    'One branch inside Branches (an option to discuss or a version step): name, one-line summary (at most 20 words or ""), state ("" or words or ["words", "tone"]), and any child parts.',
   props: z
     .object({
       name: words,
@@ -17,8 +18,12 @@ export const Branch = part({
       children: holdsAny,
     })
     .superRefine((props, context) => {
-      if (props.summary === "") return
-      shortWordsWrong(props.summary, BRANCH_SUMMARY_WORDS, "a Branch's summary").forEach((message) => context.addIssue({ code: "custom", message }))
+      if (props.summary === "") return;
+      shortWordsWrong(
+        props.summary,
+        BRANCH_SUMMARY_WORDS,
+        "a Branch's summary",
+      ).forEach((message) => context.addIssue({ code: "custom", message }));
     }),
   controls: {},
   signed: SIGNED,
@@ -30,4 +35,4 @@ export const Branch = part({
     ),
     narrow: false,
   },
-})
+});

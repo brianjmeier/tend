@@ -1,310 +1,600 @@
-import { describe, expect, test } from "bun:test"
-import { readdirSync } from "node:fs"
-import { createElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
-import { Kbd } from "./kit/primitives"
+import { describe, expect, test } from "bun:test";
+import { readdirSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Kbd } from "./kit/primitives";
 
-const stylesheet = await Bun.file(new URL("./design-system.css", import.meta.url)).text()
+const stylesheet = await Bun.file(
+  new URL("./design-system.css", import.meta.url),
+).text();
 
-const fontsFolder = new URL("../public/fonts/", import.meta.url).pathname
+const fontsFolder = new URL("../public/fonts/", import.meta.url).pathname;
 
 const APPEARANCES = [
   ["light", "@theme"],
   ["dark", ':root[data-appearance="dark"]'],
-] as const
+] as const;
 
 const blockOf = (selector: string): string => {
-  const start = stylesheet.indexOf(`${selector} {`)
-  return stylesheet.slice(start, stylesheet.indexOf("\n}", start))
-}
+  const start = stylesheet.indexOf(`${selector} {`);
+  return stylesheet.slice(start, stylesheet.indexOf("\n}", start));
+};
 
 const hexIn = (selector: string, name: string): string => {
-  const hex = blockOf(selector).match(new RegExp(`--color-${name}: (#[0-9a-f]{6});`))?.[1]
-  if (hex === undefined) throw new Error(`${selector} declares no --color-${name}`)
-  return hex
-}
+  const hex = blockOf(selector).match(
+    new RegExp(`--color-${name}: (#[0-9a-f]{6});`),
+  )?.[1];
+  if (hex === undefined)
+    throw new Error(`${selector} declares no --color-${name}`);
+  return hex;
+};
 
 const luminance = (hex: string): number => {
-  const channels = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255)
-  return channels.reduce((sum, channel, index) => sum + (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][index]!, 0)
-}
+  const channels = [1, 3, 5].map(
+    (offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255,
+  );
+  return channels.reduce(
+    (sum, channel, index) =>
+      sum +
+      (channel <= 0.04045
+        ? channel / 12.92
+        : ((channel + 0.055) / 1.055) ** 2.4) *
+        [0.2126, 0.7152, 0.0722][index]!,
+    0,
+  );
+};
 
 const contrastRatio = (first: string, second: string): number => {
-  const [low, high] = [luminance(first), luminance(second)].sort((a, b) => a - b)
-  return (high! + 0.05) / (low! + 0.05)
-}
+  const [low, high] = [luminance(first), luminance(second)].sort(
+    (a, b) => a - b,
+  );
+  return (high! + 0.05) / (low! + 0.05);
+};
 
-type Scrim = { readonly channels: readonly number[]; readonly alpha: number }
+type Scrim = { readonly channels: readonly number[]; readonly alpha: number };
 
 const scrimIn = (selector: string, name: string): Scrim => {
-  const found = blockOf(selector).match(new RegExp(`--color-${name}: rgb\\((\\d+) (\\d+) (\\d+) / (\\d+)%\\);`))
-  if (found === null) throw new Error(`${selector} declares no --color-${name}`)
-  return { channels: [found[1], found[2], found[3]].map(Number), alpha: Number(found[4]) / 100 }
-}
+  const found = blockOf(selector).match(
+    new RegExp(`--color-${name}: rgb\\((\\d+) (\\d+) (\\d+) / (\\d+)%\\);`),
+  );
+  if (found === null)
+    throw new Error(`${selector} declares no --color-${name}`);
+  return {
+    channels: [found[1], found[2], found[3]].map(Number),
+    alpha: Number(found[4]) / 100,
+  };
+};
 
 const dimmedBy = (scrim: Scrim, page: string): string =>
-  `#${[1, 3, 5].map((offset, index) => Math.round(Number.parseInt(page.slice(offset, offset + 2), 16) * (1 - scrim.alpha) + scrim.channels[index]! * scrim.alpha).toString(16).padStart(2, "0")).join("")}`
+  `#${[1, 3, 5]
+    .map((offset, index) =>
+      Math.round(
+        Number.parseInt(page.slice(offset, offset + 2), 16) *
+          (1 - scrim.alpha) +
+          scrim.channels[index]! * scrim.alpha,
+      )
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
 
-const PALETTES = ["role-1", "role-2", "role-3", "role-4", "role-5", "role-6", "role-7", "home"]
+const PALETTES = [
+  "role-1",
+  "role-2",
+  "role-3",
+  "role-4",
+  "role-5",
+  "role-6",
+  "role-7",
+  "home",
+];
 
 describe("the design system sheet", () => {
   test("it reads utilities only from the app's own folder", () => {
-    expect(stylesheet.match(/^@source .*$/gm)).toEqual(['@source "./";'])
-  })
+    expect(stylesheet.match(/^@source .*$/gm)).toEqual(['@source "./";']);
+  });
 
   test("it ships exactly the fonts it names", () => {
-    const named = [...stylesheet.matchAll(/url\("\/fonts\/([^"]+)"\)/g)].map((match) => match[1]!).sort()
-    expect(readdirSync(fontsFolder).sort()).toEqual(named)
-  })
+    const named = [...stylesheet.matchAll(/url\("\/fonts\/([^"]+)"\)/g)]
+      .map((match) => match[1]!)
+      .sort();
+    expect(readdirSync(fontsFolder).sort()).toEqual(named);
+  });
 
   test("the bundled fonts travel with their authors' notices and the Open Font License", async () => {
-    const license = await Bun.file(new URL("../public/font-licenses.txt", import.meta.url)).text()
-    expect(license).toContain("Copyright 2014 The Caveat Project Authors")
-    expect(license).toContain("Copyright 2024 The Geist Project Authors")
-    expect(license).toContain("SIL OPEN FONT LICENSE Version 1.1")
-    expect(license).toContain("TERMINATION")
-    expect(license).toContain("DISCLAIMER")
-  })
+    const license = await Bun.file(
+      new URL("../public/font-licenses.txt", import.meta.url),
+    ).text();
+    expect(license).toContain("Copyright 2014 The Caveat Project Authors");
+    expect(license).toContain("Copyright 2024 The Geist Project Authors");
+    expect(license).toContain("SIL OPEN FONT LICENSE Version 1.1");
+    expect(license).toContain("TERMINATION");
+    expect(license).toContain("DISCLAIMER");
+  });
 
   test("nothing is !important, and the base layer takes the browser's chrome off every button", () => {
-    expect(stylesheet).not.toContain("!important")
-    const button = stylesheet.match(/\n  button \{([^}]*)\}/)?.[1] ?? ""
-    expect(button).toMatch(/border-width:\s*0/)
-    expect(button).toMatch(/background-color:\s*transparent/)
-    expect(button).toMatch(/padding:\s*0/)
-  })
+    expect(stylesheet).not.toContain("!important");
+    const button = stylesheet.match(/\n  button \{([^}]*)\}/)?.[1] ?? "";
+    expect(button).toMatch(/border-width:\s*0/);
+    expect(button).toMatch(/background-color:\s*transparent/);
+    expect(button).toMatch(/padding:\s*0/);
+  });
 
   test("the base layer draws the app's one focus ring round a focused button, field, select and text box, so a text box with no ring of its own, as a comment's reply, draws it too", () => {
-    const ringed = stylesheet.match(/\n  ([^{}]*:focus-visible[^{}]*)\{\s*@apply outline-2 outline-solid outline-accent outline-offset-2;/)?.[1] ?? ""
-    expect(ringed.split(",").map((one) => one.trim()).sort()).toEqual(["button:focus-visible", "input:focus-visible", "select:focus-visible", "textarea:focus-visible"])
-  })
+    const ringed =
+      stylesheet.match(
+        /\n  ([^{}]*:focus-visible[^{}]*)\{\s*@apply outline-2 outline-solid outline-accent outline-offset-2;/,
+      )?.[1] ?? "";
+    expect(
+      ringed
+        .split(",")
+        .map((one) => one.trim())
+        .sort(),
+    ).toEqual([
+      "button:focus-visible",
+      "input:focus-visible",
+      "select:focus-visible",
+      "textarea:focus-visible",
+    ]);
+  });
 
   test("the width variants and the dark variant use :is(), never :where()", () => {
-    const variants = stylesheet.match(/^@custom-variant .*$/gm) ?? []
-    expect(variants).toHaveLength(5)
+    const variants = stylesheet.match(/^@custom-variant .*$/gm) ?? [];
+    expect(variants).toHaveLength(5);
     variants.forEach((variant) => {
-      expect(variant).toContain(":is(")
-      expect(variant).not.toContain(":where(")
-    })
-  })
+      expect(variant).toContain(":is(");
+      expect(variant).not.toContain(":where(");
+    });
+  });
 
   test("the garden shell's colours are the sheet's own, scoped to nothing a page has to set", () => {
-    expect(stylesheet.includes("data-garden-shell")).toBe(false)
-    expect(["paper", "paper-deep", "line", "line-strong", "selected"].map((name) => hexIn("@theme", name))).toEqual(["#f4f7f4", "#e8efea", "#d5dfd8", "#b6c9bd", "#dceee4"])
-    expect(["paper", "ink", "muted", "line", "selected"].map((name) => hexIn(':root[data-appearance="dark"]', name))).toEqual(["#101915", "#edf6ef", "#bcccc2", "#304139", "#244836"])
-  })
+    expect(stylesheet.includes("data-garden-shell")).toBe(false);
+    expect(
+      ["paper", "paper-deep", "line", "line-strong", "selected"].map((name) =>
+        hexIn("@theme", name),
+      ),
+    ).toEqual(["#f4f7f4", "#e8efea", "#d5dfd8", "#b6c9bd", "#dceee4"]);
+    expect(
+      ["paper", "ink", "muted", "line", "selected"].map((name) =>
+        hexIn(':root[data-appearance="dark"]', name),
+      ),
+    ).toEqual(["#101915", "#edf6ef", "#bcccc2", "#304139", "#244836"]);
+  });
 
   test("the working pulse and the wash after a move rest for a person who asks for reduced motion", () => {
-    expect(stylesheet.replaceAll(/\s+/g, " ")).toContain("@media (prefers-reduced-motion: reduce) { :root { --animate-working: none; --animate-route-moved: none; } }")
-  })
+    expect(stylesheet.replaceAll(/\s+/g, " ")).toContain(
+      "@media (prefers-reduced-motion: reduce) { :root { --animate-working: none; --animate-route-moved: none; } }",
+    );
+  });
 
   test("the dark swap redefines tokens only", () => {
-    const body = blockOf(':root[data-appearance="dark"]')
+    const body = blockOf(':root[data-appearance="dark"]');
     const declarations = body
       .slice(body.indexOf("{") + 1)
       .split(";")
       .map((line) => line.trim())
-      .filter((line) => line.length > 0)
-    declarations.forEach((declaration) => expect(declaration).toMatch(/^--[a-z0-9-]+:/))
-  })
+      .filter((line) => line.length > 0);
+    declarations.forEach((declaration) =>
+      expect(declaration).toMatch(/^--[a-z0-9-]+:/),
+    );
+  });
 
   test("secondary text reads on every solid surface in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
       ["muted", "faint"].forEach((foreground) =>
-        ["paper", "paper-deep", "surface", "card", "turn"].forEach((background) =>
-          expect([appearance, foreground, background, contrastRatio(hexIn(selector, foreground), hexIn(selector, background)) >= 4.5]).toEqual([appearance, foreground, background, true]),
+        ["paper", "paper-deep", "surface", "card", "turn"].forEach(
+          (background) =>
+            expect([
+              appearance,
+              foreground,
+              background,
+              contrastRatio(
+                hexIn(selector, foreground),
+                hexIn(selector, background),
+              ) >= 4.5,
+            ]).toEqual([appearance, foreground, background, true]),
         ),
       ),
-    )
-  })
+    );
+  });
 
   test("a role's words read on its own wash in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
       PALETTES.forEach((palette) =>
-        expect([appearance, palette, contrastRatio(hexIn(selector, `${palette}-text`), hexIn(selector, `${palette}-wash`)) >= 4.5]).toEqual([appearance, palette, true]),
+        expect([
+          appearance,
+          palette,
+          contrastRatio(
+            hexIn(selector, `${palette}-text`),
+            hexIn(selector, `${palette}-wash`),
+          ) >= 4.5,
+        ]).toEqual([appearance, palette, true]),
       ),
-    )
-  })
+    );
+  });
 
   test("words that wait on you read on every solid surface and on their own wash in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
-      ["paper", "paper-deep", "surface", "card", "turn", "waits-wash"].forEach((background) =>
-        expect([appearance, background, contrastRatio(hexIn(selector, "waits-text"), hexIn(selector, background)) >= 4.5]).toEqual([appearance, background, true]),
+      ["paper", "paper-deep", "surface", "card", "turn", "waits-wash"].forEach(
+        (background) =>
+          expect([
+            appearance,
+            background,
+            contrastRatio(
+              hexIn(selector, "waits-text"),
+              hexIn(selector, background),
+            ) >= 4.5,
+          ]).toEqual([appearance, background, true]),
       ),
-    )
-  })
+    );
+  });
 
   test("the waits-on-you mark stands out from every solid surface in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
       ["paper", "paper-deep", "surface", "card", "turn"].forEach((background) =>
-        expect([appearance, background, contrastRatio(hexIn(selector, "waits"), hexIn(selector, background)) >= 3]).toEqual([appearance, background, true]),
+        expect([
+          appearance,
+          background,
+          contrastRatio(
+            hexIn(selector, "waits"),
+            hexIn(selector, background),
+          ) >= 3,
+        ]).toEqual([appearance, background, true]),
       ),
-    )
-  })
+    );
+  });
 
   test("the chrome's words read on every chrome shade in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
       ["chrome-ink", "chrome-muted", "chrome-faint"].forEach((foreground) =>
         ["chrome", "chrome-raised", "chrome-high"].forEach((background) =>
-          expect([appearance, foreground, background, contrastRatio(hexIn(selector, foreground), hexIn(selector, background)) >= 4.5]).toEqual([appearance, foreground, background, true]),
+          expect([
+            appearance,
+            foreground,
+            background,
+            contrastRatio(
+              hexIn(selector, foreground),
+              hexIn(selector, background),
+            ) >= 4.5,
+          ]).toEqual([appearance, foreground, background, true]),
         ),
       ),
-    )
-  })
+    );
+  });
 
   test("the chrome's words and quiet words read on its field in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
       ["chrome-ink", "chrome-muted", "chrome-faint"].forEach((foreground) =>
-        expect([appearance, foreground, contrastRatio(hexIn(selector, foreground), hexIn(selector, "chrome-field")) >= 4.5]).toEqual([appearance, foreground, true]),
+        expect([
+          appearance,
+          foreground,
+          contrastRatio(
+            hexIn(selector, foreground),
+            hexIn(selector, "chrome-field"),
+          ) >= 4.5,
+        ]).toEqual([appearance, foreground, true]),
       ),
-    )
-  })
+    );
+  });
 
   test("in the light appearance the chrome is paper one step deeper than the pane, its selected row deeper again, and the pane stays the brightest", () => {
-    const [paper, field, chrome, raised, high, ink] = ["paper", "chrome-field", "chrome", "chrome-raised", "chrome-high", "chrome-ink"].map((name) => luminance(hexIn("@theme", name)))
-    expect([paper! >= field!, field! > chrome!, chrome! > raised!, raised! > high!, high! > ink!]).toEqual([true, true, true, true, true])
-  })
+    const [paper, field, chrome, raised, high, ink] = [
+      "paper",
+      "chrome-field",
+      "chrome",
+      "chrome-raised",
+      "chrome-high",
+      "chrome-ink",
+    ].map((name) => luminance(hexIn("@theme", name)));
+    expect([
+      paper! >= field!,
+      field! > chrome!,
+      chrome! > raised!,
+      raised! > high!,
+      high! > ink!,
+    ]).toEqual([true, true, true, true, true]);
+  });
 
   test("in the light appearance the pane keeps a thin edge against the chrome, and in the dark it has none", () => {
-    expect([hexIn("@theme", "chrome-edge") !== hexIn("@theme", "paper"), blockOf(':root[data-appearance="dark"]').includes("--color-chrome-edge: transparent;")]).toEqual([true, true])
-  })
+    expect([
+      hexIn("@theme", "chrome-edge") !== hexIn("@theme", "paper"),
+      blockOf(':root[data-appearance="dark"]').includes(
+        "--color-chrome-edge: transparent;",
+      ),
+    ]).toEqual([true, true]);
+  });
 
   test("the chrome's focus line, a press drawn in its accent, the waits-on-you mark and a role's mark stand out on the chrome in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) => {
-      const shades = ["chrome", "chrome-raised", "chrome-high", "chrome-field"]
+      const shades = ["chrome", "chrome-raised", "chrome-high", "chrome-field"];
       expect([
         appearance,
-        shades.filter((shade) => contrastRatio(hexIn(selector, "chrome-focus"), hexIn(selector, shade)) < 3),
-        contrastRatio(hexIn(selector, "accent-foreground"), hexIn(selector, "chrome-focus")) >= 4.5,
+        shades.filter(
+          (shade) =>
+            contrastRatio(
+              hexIn(selector, "chrome-focus"),
+              hexIn(selector, shade),
+            ) < 3,
+        ),
+        contrastRatio(
+          hexIn(selector, "accent-foreground"),
+          hexIn(selector, "chrome-focus"),
+        ) >= 4.5,
         contrastRatio(hexIn(selector, "waits"), hexIn(selector, "chrome")) >= 3,
-        PALETTES.map((palette) => (palette === "role-6" ? "role-6-scarf" : `${palette}-mark`)).filter((mark) => contrastRatio(hexIn(selector, mark), hexIn(selector, "chrome")) < 3),
-      ]).toEqual([appearance, [], true, true, []])
-    })
-  })
+        PALETTES.map((palette) =>
+          palette === "role-6" ? "role-6-scarf" : `${palette}-mark`,
+        ).filter(
+          (mark) =>
+            contrastRatio(hexIn(selector, mark), hexIn(selector, "chrome")) < 3,
+        ),
+      ]).toEqual([appearance, [], true, true, []]);
+    });
+  });
 
   test("the chrome's shades are the mint palette's own, a cool tint deeper than the page in both appearances", () => {
-    const shades = ["chrome", "chrome-raised", "chrome-high", "chrome-ink", "chrome-muted", "chrome-focus", "chrome-field"]
-    expect(shades.map((name) => hexIn("@theme", name))).toEqual(["#e5ede7", "#dde7e1", "#d0e4d8", "#12271f", "#40544b", "#14694d", "#eef3f0"])
-    expect(shades.map((name) => hexIn(':root[data-appearance="dark"]', name))).toEqual(["#0a110e", "#16211c", "#213129", "#edf6ef", "#bcccc2", "#87dfb9", "#16211c"])
-  })
+    const shades = [
+      "chrome",
+      "chrome-raised",
+      "chrome-high",
+      "chrome-ink",
+      "chrome-muted",
+      "chrome-focus",
+      "chrome-field",
+    ];
+    expect(shades.map((name) => hexIn("@theme", name))).toEqual([
+      "#e5ede7",
+      "#dde7e1",
+      "#d0e4d8",
+      "#12271f",
+      "#40544b",
+      "#14694d",
+      "#eef3f0",
+    ]);
+    expect(
+      shades.map((name) => hexIn(':root[data-appearance="dark"]', name)),
+    ).toEqual([
+      "#0a110e",
+      "#16211c",
+      "#213129",
+      "#edf6ef",
+      "#bcccc2",
+      "#87dfb9",
+      "#16211c",
+    ]);
+  });
 
   test("the chrome frames the page and raised things sit above it: chrome deepest, then paper, then the card, in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) => {
-      const [chrome, paper, surface] = ["chrome", "paper", "surface"].map((name) => luminance(hexIn(selector, name)))
-      expect([appearance, chrome! < paper!, paper! < surface!, hexIn(selector, "card") === hexIn(selector, "surface")]).toEqual([appearance, true, true, true])
-    })
-    expect([hexIn("@theme", "surface"), hexIn("@theme", "card")]).toEqual(["#ffffff", "#ffffff"])
-  })
+      const [chrome, paper, surface] = ["chrome", "paper", "surface"].map(
+        (name) => luminance(hexIn(selector, name)),
+      );
+      expect([
+        appearance,
+        chrome! < paper!,
+        paper! < surface!,
+        hexIn(selector, "card") === hexIn(selector, "surface"),
+      ]).toEqual([appearance, true, true, true]);
+    });
+    expect([hexIn("@theme", "surface"), hexIn("@theme", "card")]).toEqual([
+      "#ffffff",
+      "#ffffff",
+    ]);
+  });
 
   test("a keyboard chip on the dark chrome draws what it drew before: its own words' colour on a wash of them, a little faded", () => {
-    const dark = blockOf(':root[data-appearance="dark"]')
-    const kbd = renderToStaticMarkup(createElement(Kbd, null, "K"))
-    expect([dark.includes("--color-chrome-chip: color-mix(in srgb, currentColor 12%, transparent);"), dark.includes("--color-chrome-chip-ink: currentColor;"), kbd.includes("bg-chip text-chip-ink"), kbd.includes("dark:opacity-85")]).toEqual([true, true, true, true])
-  })
+    const dark = blockOf(':root[data-appearance="dark"]');
+    const kbd = renderToStaticMarkup(createElement(Kbd, null, "K"));
+    expect([
+      dark.includes(
+        "--color-chrome-chip: color-mix(in srgb, currentColor 12%, transparent);",
+      ),
+      dark.includes("--color-chrome-chip-ink: currentColor;"),
+      kbd.includes("bg-chip text-chip-ink"),
+      kbd.includes("dark:opacity-85"),
+    ]).toEqual([true, true, true, true]);
+  });
 
   test("a terminal's focus line stands out from the terminal in both appearances", () => {
-    APPEARANCES.forEach(([appearance, selector]) => expect([appearance, contrastRatio(hexIn(selector, "terminal-focus"), hexIn(selector, "terminal")) >= 3]).toEqual([appearance, true]))
-  })
+    APPEARANCES.forEach(([appearance, selector]) =>
+      expect([
+        appearance,
+        contrastRatio(
+          hexIn(selector, "terminal-focus"),
+          hexIn(selector, "terminal"),
+        ) >= 3,
+      ]).toEqual([appearance, true]),
+    );
+  });
 
   test("a role's mark stands out from every solid surface in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
       PALETTES.forEach((palette) =>
         ["paper", "paper-deep", "surface", "card"].forEach((background) =>
-          expect([appearance, palette, background, contrastRatio(hexIn(selector, `${palette}-mark`), hexIn(selector, background)) >= 3]).toEqual([appearance, palette, background, true]),
+          expect([
+            appearance,
+            palette,
+            background,
+            contrastRatio(
+              hexIn(selector, `${palette}-mark`),
+              hexIn(selector, background),
+            ) >= 3,
+          ]).toEqual([appearance, palette, background, true]),
         ),
       ),
-    )
-  })
+    );
+  });
 
   test("a press's word reads on the accent it is drawn on in both appearances", () => {
-    APPEARANCES.forEach(([appearance, selector]) => expect([appearance, contrastRatio(hexIn(selector, "accent-foreground"), hexIn(selector, "accent")) >= 4.5]).toEqual([appearance, true]))
-  })
+    APPEARANCES.forEach(([appearance, selector]) =>
+      expect([
+        appearance,
+        contrastRatio(
+          hexIn(selector, "accent-foreground"),
+          hexIn(selector, "accent"),
+        ) >= 4.5,
+      ]).toEqual([appearance, true]),
+    );
+  });
 
   test("a terminal's words read on the terminal surface in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
       ["terminal-ink", "terminal-muted"].forEach((foreground) =>
-        expect([appearance, foreground, contrastRatio(hexIn(selector, foreground), hexIn(selector, "terminal")) >= 4.5]).toEqual([appearance, foreground, true]),
+        expect([
+          appearance,
+          foreground,
+          contrastRatio(
+            hexIn(selector, foreground),
+            hexIn(selector, "terminal"),
+          ) >= 4.5,
+        ]).toEqual([appearance, foreground, true]),
       ),
-    )
-  })
+    );
+  });
 
   test("a toast's words read on it and on its raised press, and the toast stands apart from the page, in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
       expect([
         appearance,
-        contrastRatio(hexIn(selector, "toast-ink"), hexIn(selector, "toast")) >= 4.5,
-        contrastRatio(hexIn(selector, "toast-muted"), hexIn(selector, "toast")) >= 4.5,
-        contrastRatio(hexIn(selector, "toast-ink"), hexIn(selector, "toast-raised")) >= 4.5,
+        contrastRatio(hexIn(selector, "toast-ink"), hexIn(selector, "toast")) >=
+          4.5,
+        contrastRatio(
+          hexIn(selector, "toast-muted"),
+          hexIn(selector, "toast"),
+        ) >= 4.5,
+        contrastRatio(
+          hexIn(selector, "toast-ink"),
+          hexIn(selector, "toast-raised"),
+        ) >= 4.5,
         contrastRatio(hexIn(selector, "toast"), hexIn(selector, "paper")) >= 3,
       ]).toEqual([appearance, true, true, true, true]),
-    )
-  })
+    );
+  });
 
   test("a panel over the garden stands apart from the page the strong scrim dims, by its edge, in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) => {
-      const dimmed = dimmedBy(scrimIn(selector, "scrim-strong"), hexIn(selector, "paper"))
-      expect([appearance, contrastRatio(hexIn(selector, "overlay-edge"), dimmed) >= 3]).toEqual([appearance, true])
-    })
-  })
+      const dimmed = dimmedBy(
+        scrimIn(selector, "scrim-strong"),
+        hexIn(selector, "paper"),
+      );
+      expect([
+        appearance,
+        contrastRatio(hexIn(selector, "overlay-edge"), dimmed) >= 3,
+      ]).toEqual([appearance, true]);
+    });
+  });
 
   test("the strong scrim dims the page more than the scrim does in both appearances", () => {
-    APPEARANCES.forEach(([appearance, selector]) => expect([appearance, scrimIn(selector, "scrim-strong").alpha > scrimIn(selector, "scrim").alpha]).toEqual([appearance, true]))
-  })
+    APPEARANCES.forEach(([appearance, selector]) =>
+      expect([
+        appearance,
+        scrimIn(selector, "scrim-strong").alpha >
+          scrimIn(selector, "scrim").alpha,
+      ]).toEqual([appearance, true]),
+    );
+  });
 
   test("the desktop type steps down from the wordmark and pane title through prose, the UI and meta to a fact", () => {
-    const px = (name: string): number => Number(blockOf("@theme").match(new RegExp(`--text-${name}: (\\d+)px;`))?.[1])
-    expect(["wordmark", "pane-title", "prose", "ui", "meta", "fact"].map(px)).toEqual([27, 16, 15, 14, 13, 11])
-  })
+    const px = (name: string): number =>
+      Number(
+        blockOf("@theme").match(new RegExp(`--text-${name}: (\\d+)px;`))?.[1],
+      );
+    expect(
+      ["wordmark", "pane-title", "prose", "ui", "meta", "fact"].map(px),
+    ).toEqual([27, 16, 15, 14, 13, 11]);
+  });
 
   test("cards, presses and rows are a little rounder on the desktop, and rounder still on a phone or tablet", () => {
-    const px = (selector: string, name: string): number => Number(blockOf(selector).match(new RegExp(`--radius-${name}: (\\d+)px;`))?.[1])
-    expect(["card", "press", "row"].map((name) => px("@theme", name))).toEqual([16, 10, 10])
-    expect(["card", "press", "row"].filter((name) => px(":root:is([data-phone], [data-tablet])", name) <= px("@theme", name))).toEqual([])
-    for (const selector of ["@theme", ":root:is([data-phone], [data-tablet])"]) {
-      expect(px(selector, "menu") - px(selector, "row")).toBe(4)
+    const px = (selector: string, name: string): number =>
+      Number(
+        blockOf(selector).match(new RegExp(`--radius-${name}: (\\d+)px;`))?.[1],
+      );
+    expect(["card", "press", "row"].map((name) => px("@theme", name))).toEqual([
+      16, 10, 10,
+    ]);
+    expect(
+      ["card", "press", "row"].filter(
+        (name) =>
+          px(":root:is([data-phone], [data-tablet])", name) <=
+          px("@theme", name),
+      ),
+    ).toEqual([]);
+    for (const selector of [
+      "@theme",
+      ":root:is([data-phone], [data-tablet])",
+    ]) {
+      expect(px(selector, "menu") - px(selector, "row")).toBe(4);
     }
-  })
+  });
 
   test("a measured figure is set larger than a page heading", () => {
-    const px = (name: string): number => Number(blockOf("@theme").match(new RegExp(`--text-${name}: (\\d+)px;`))?.[1])
-    expect(px("figure") > px("page-heading")).toBe(true)
-  })
+    const px = (name: string): number =>
+      Number(
+        blockOf("@theme").match(new RegExp(`--text-${name}: (\\d+)px;`))?.[1],
+      );
+    expect(px("figure") > px("page-heading")).toBe(true);
+  });
 
   test("a column's least width is a token in rem wide enough for a card's content, and four columns with their gaps fit the 992 pixels a 1024 pixel window gives a board", () => {
-    const pixels = Number(blockOf("@theme").match(/--container-column:\s*(\d+(?:\.\d+)?)rem;/)?.[1]) * 16
-    expect([pixels >= 220, 4 * pixels + 3 * 10 <= 992]).toEqual([true, true])
-  })
+    const pixels =
+      Number(
+        blockOf("@theme").match(
+          /--container-column:\s*(\d+(?:\.\d+)?)rem;/,
+        )?.[1],
+      ) * 16;
+    expect([pixels >= 220, 4 * pixels + 3 * 10 <= 992]).toEqual([true, true]);
+  });
 
   test("a lane's edge stands out from the page and from a note's card in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
-      ["paper", "card"].forEach((ground) => expect([appearance, ground, contrastRatio(hexIn(selector, "line"), hexIn(selector, ground)) > 1.2]).toEqual([appearance, ground, true])),
-    )
-  })
-})
+      ["paper", "card"].forEach((ground) =>
+        expect([
+          appearance,
+          ground,
+          contrastRatio(hexIn(selector, "line"), hexIn(selector, ground)) > 1.2,
+        ]).toEqual([appearance, ground, true]),
+      ),
+    );
+  });
+});
 
 test("the phone and tablet share the one palette and only derive their chrome from it", () => {
-  const touchBlocks = stylesheet.match(/^:root:is\(\[data-phone\], \[data-tablet\]\)[^{]*\{[^}]*\}/gm) ?? []
-  expect(touchBlocks.length).toBeGreaterThan(0)
-  expect(touchBlocks.filter((block) => /--color-[a-z0-9-]+: (#|rgb)/.test(block))).toEqual([])
-  expect(stylesheet).not.toContain(":root:is([data-phone], [data-tablet])[data-appearance=")
-})
+  const touchBlocks =
+    stylesheet.match(
+      /^:root:is\(\[data-phone\], \[data-tablet\]\)[^{]*\{[^}]*\}/gm,
+    ) ?? [];
+  expect(touchBlocks.length).toBeGreaterThan(0);
+  expect(
+    touchBlocks.filter((block) => /--color-[a-z0-9-]+: (#|rgb)/.test(block)),
+  ).toEqual([]);
+  expect(stylesheet).not.toContain(
+    ":root:is([data-phone], [data-tablet])[data-appearance=",
+  );
+});
 
 test("text stays legible across the page, cards, controls and drawer in both appearances", () => {
   for (const [, theme] of APPEARANCES) {
-    const ratio = (text: string, surface: string) => contrastRatio(hexIn(theme, text), hexIn(theme, surface))
+    const ratio = (text: string, surface: string) =>
+      contrastRatio(hexIn(theme, text), hexIn(theme, surface));
     for (const background of ["paper", "surface", "card", "turn", "selected"]) {
-      for (const label of ["ink", "muted", "faint", "accent-text"]) expect(ratio(label, background)).toBeGreaterThanOrEqual(4.5)
+      for (const label of ["ink", "muted", "faint", "accent-text"])
+        expect(ratio(label, background)).toBeGreaterThanOrEqual(4.5);
     }
-    expect(ratio("accent-foreground", "accent")).toBeGreaterThanOrEqual(4.5)
+    expect(ratio("accent-foreground", "accent")).toBeGreaterThanOrEqual(4.5);
   }
-})
+});
 
 test("the viewport reaches both phone bars while controls clear the cutout, using system safe areas or the Android insets once", async () => {
-  const page = await Bun.file(new URL("../index.html", import.meta.url)).text()
-  expect(page).toContain("viewport-fit=cover")
+  const page = await Bun.file(new URL("../index.html", import.meta.url)).text();
+  expect(page).toContain("viewport-fit=cover");
   for (const edge of ["top", "bottom", "left", "right"]) {
-    expect(stylesheet).toContain(`var(--android-${edge},env(safe-area-inset-${edge},0px))`)
+    expect(stylesheet).toContain(
+      `var(--android-${edge},env(safe-area-inset-${edge},0px))`,
+    );
   }
-  expect(stylesheet).toContain("--safe-area-inset-bottom: var(--screen-bottom,")
-  expect(blockOf(":root[data-phone] [data-window]:has([data-phone-talk])")).toContain("var(--color-surface)")
-})
+  expect(stylesheet).toContain(
+    "--safe-area-inset-bottom: var(--screen-bottom,",
+  );
+  expect(
+    blockOf(":root[data-phone] [data-window]:has([data-phone-talk])"),
+  ).toContain("var(--color-surface)");
+});

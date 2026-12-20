@@ -6,9 +6,7 @@
     "replies": [
       {
         "kind": "picked",
-        "labels": [
-          "Linear"
-        ],
+        "labels": ["Linear"],
         "words": ""
       }
     ],
@@ -21,9 +19,7 @@
     "replies": [
       {
         "kind": "picked",
-        "labels": [
-          "Record it"
-        ],
+        "labels": ["Record it"],
         "words": ""
       }
     ],
@@ -36,10 +32,7 @@
     "replies": [
       {
         "kind": "picked",
-        "labels": [
-          "Unit",
-          "Browser"
-        ],
+        "labels": ["Unit", "Browser"],
         "words": ""
       },
       {

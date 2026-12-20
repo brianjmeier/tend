@@ -1,6 +1,6 @@
-import { runInNewContext } from "node:vm"
+import { runInNewContext } from "node:vm";
 
-import { linesOf } from "./lines"
+import { linesOf } from "./lines";
 
 const REALM = String.raw`(() => {
   "use strict";
@@ -68,32 +68,41 @@ const REALM = String.raw`(() => {
     apply(then, ran, [done, threw]);
     return settle;
   };
-})()`
+})()`;
 
-type Settle = (line: string) => void
+type Settle = (line: string) => void;
 
-type Begin = (send: (line: string) => void, start: string) => Settle
+type Begin = (send: (line: string) => void, start: string) => Settle;
 
-export const runIsolateChild = async (input: ReadableStream<Uint8Array>, write: (line: string) => void): Promise<void> => {
+export const runIsolateChild = async (
+  input: ReadableStream<Uint8Array>,
+  write: (line: string) => void,
+): Promise<void> => {
   const send = (line: string): void => {
-    if (typeof line !== "string") return
+    if (typeof line !== "string") return;
     try {
-      write(`${line}\n`)
+      write(`${line}\n`);
     } catch {
-      return
+      return;
     }
-  }
-  let settle: Settle | null = null
+  };
+  let settle: Settle | null = null;
   for await (const line of linesOf(input, Number.POSITIVE_INFINITY)) {
     if (settle === null) {
-      const begin = runInNewContext(REALM, Object.create(null)) as Begin
-      settle = begin(send, line)
+      const begin = runInNewContext(REALM, Object.create(null)) as Begin;
+      settle = begin(send, line);
     } else {
       try {
-        settle(line)
+        settle(line);
       } catch {
-        send(JSON.stringify({ t: "done", ok: false, message: "the source could not take an answer" }))
+        send(
+          JSON.stringify({
+            t: "done",
+            ok: false,
+            message: "the source could not take an answer",
+          }),
+        );
       }
     }
   }
-}
+};

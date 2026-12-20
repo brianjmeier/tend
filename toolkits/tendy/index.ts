@@ -1,4 +1,4 @@
-import { defineToolkit, done } from "tend"
+import { defineToolkit, done } from "tend";
 
 export default defineToolkit({
   id: "tendy",
@@ -36,11 +36,17 @@ export default defineToolkit({
       call: async (tend, input) => tend.compact(input.keep),
     },
     listen: {
-      says: "Adds a listener as you, so something outside your conversation wakes you instead of you waiting in a turn. Every `every` milliseconds (1000 at least) it runs `when`, the source of a function `async (tend) => …`; while that answers anything but null or false it runs `then`, `async (tend, seen) => …`, with what it answered. Inside both, tend holds caller, call(name, input) for every call you hold but forking yourself and choosing your repository, so it does the work itself, and if your role holds its program's own tools, run(line) to run one shell command in your worktree or folder and fetch(url) to read an http or https address; Safety judges each as it would the same one in your turn, so one its rules leave open waits for review, and one undecided after 45 s answers queued and in then fails the run; when and then each end after 60 s, waits for Safety included; run answers done with exit, stdout and stderr, fetch with status, type, body and movesTo, the address a redirect leads to, which is not followed, each kept to 64 KiB with cut saying what was left out; mail(caller.who.tendy, body) to wake yourself only when the work needs you, and store.get, put, remove and keys over a store of your own. call answers { kind: \"done\" | \"refused\" | \"queued\", … }: read a value as `r.kind === \"done\" ? r.done.<field> : null` and a refusal's words as `r.refusal.why`. An error thrown in when or then is kept and shown by tendy.listeners, and three in a row mail you once, so do not catch it. Mail to yourself reaches you when your turn ends. The first look comes one `every` after you add it, at the firstLook the answer gives. It is yours alone, lasts until you remove it, replaces the one with the same id, and you hold 16 at most.",
+      says: 'Adds a listener as you, so something outside your conversation wakes you instead of you waiting in a turn. Every `every` milliseconds (1000 at least) it runs `when`, the source of a function `async (tend) => …`; while that answers anything but null or false it runs `then`, `async (tend, seen) => …`, with what it answered. Inside both, tend holds caller, call(name, input) for every call you hold but forking yourself and choosing your repository, so it does the work itself, and if your role holds its program\'s own tools, run(line) to run one shell command in your worktree or folder and fetch(url) to read an http or https address; Safety judges each as it would the same one in your turn, so one its rules leave open waits for review, and one undecided after 45 s answers queued and in then fails the run; when and then each end after 60 s, waits for Safety included; run answers done with exit, stdout and stderr, fetch with status, type, body and movesTo, the address a redirect leads to, which is not followed, each kept to 64 KiB with cut saying what was left out; mail(caller.who.tendy, body) to wake yourself only when the work needs you, and store.get, put, remove and keys over a store of your own. call answers { kind: "done" | "refused" | "queued", … }: read a value as `r.kind === "done" ? r.done.<field> : null` and a refusal\'s words as `r.refusal.why`. An error thrown in when or then is kept and shown by tendy.listeners, and three in a row mail you once, so do not catch it. Mail to yourself reaches you when your turn ends. The first look comes one `every` after you add it, at the firstLook the answer gives. It is yours alone, lasts until you remove it, replaces the one with the same id, and you hold 16 at most.',
       input: { id: "string", every: "number", when: "string", then: "string" },
       onlyReads: false,
       calledBy: "anyone",
-      call: async (tend, input) => tend.listen({ id: input.id, every: input.every, when: input.when, then: input.then }),
+      call: async (tend, input) =>
+        tend.listen({
+          id: input.id,
+          every: input.every,
+          when: input.when,
+          then: input.then,
+        }),
     },
     unlisten: {
       says: "Removes one of your listeners, by its id.",
@@ -54,15 +60,28 @@ export default defineToolkit({
       input: {},
       onlyReads: true,
       calledBy: "anyone",
-      call: async (tend) => done("listeners", tend.listeners().map((one) => ({ id: one.id, every: one.every, when: one.when, then: one.then, looks: one.looks, last: one.last, next: one.next }))),
+      call: async (tend) =>
+        done(
+          "listeners",
+          tend.listeners().map((one) => ({
+            id: one.id,
+            every: one.every,
+            when: one.when,
+            then: one.then,
+            looks: one.looks,
+            last: one.last,
+            next: one.next,
+          })),
+        ),
     },
   },
   listens: [],
-  words: {}, publishes: {},
+  words: {},
+  publishes: {},
   base: false,
   supervises: null,
   skills: [],
   components: {},
   results: [],
   ended: async () => {},
-})
+});

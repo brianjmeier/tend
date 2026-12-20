@@ -16,7 +16,7 @@ permissions, checkout, signing environment or artifacts. Its successful
 completion starts the [default branch workflow](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).
 That workflow verifies the request came from this repository, the workflow
 path and the event. The workflow and the jobs that decide whether to trust a
-request, *plan* and the phones' *protections*, run main's own commit. Every
+request, _plan_ and the phones' _protections_, run main's own commit. Every
 later job checks out and builds the tagged commit (`SOURCE`), so main keeps
 moving while a release is cut. From main's code, plan requires the tag to
 resolve to that commit, the commit to be on main, and the three delivery
@@ -45,14 +45,14 @@ until they upgrade.
 
 ## What the checks prove
 
-| Target | Upgrade check |
-| --- | --- |
-| Apple silicon Mac, Linux x64 and arm64 | Launch the current desktop window and daemon in a temporary home. Observe the page opening its authenticated stream, load an edited toolkit and write a value through the daemon, download and verify the update, prepare the SDK and data, take the idle hold and install. A supervisor starts the replacement after the old daemon exits. The new window must connect to the exact build and the daemon must return the original value. The toolkit must load with its edited name and both original source files byte for byte. |
-| Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13, Fedora 43, Nix and Arch Linux | Repeat the desktop test on both Linux architectures (x64 only for the official Arch image) under Xvfb and D-Bus. The [Nix filesystem](../tooling/release/nix-runtime.nix) starts from scratch with the locked nixpkgs loader, nix-ld and WebKit. These test user-installed folders with each runtime, without booting the distro or changing a system package. |
-| Linked Mac and Linux | Start the old Home and link an isolated account through a temporary loopback SSH server. Start a Tendy there. Upgrade Home, check that Tend replaced the peer daemon and archive and retired the old process, then read the old conversation and get a new reply. |
-| Android | On a fresh API 35 emulator, install and launch the old APK, verify the pairing page, update in place and launch again. Check both APKs, signer, installed bytes, version codes, first installation time, app user and saved data. |
-| iPhone and iPad | Build simulator apps from the two revisions. Each family runs on its own machine. Pair the original app with a temporary Home and open its board. Upgrade in place, authenticate the saved device without a new pairing code and render the replacement board twice. Check bundle identity, exact build number, version and data container. Both jobs must pass. Only signed Apple delivery uploads to TestFlight. |
-| Release only | Repeat the desktop and linked checks on fresh GitHub-hosted runners, using temporary loopback SSH for linked machines, with the final signed downloads, the real manifest and the old trusted key. Update the Android emulator with the signed APK that will ship. The full source CI suite must pass too. |
+| Target                                                                         | Upgrade check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Apple silicon Mac, Linux x64 and arm64                                         | Launch the current desktop window and daemon in a temporary home. Observe the page opening its authenticated stream, load an edited toolkit and write a value through the daemon, download and verify the update, prepare the SDK and data, take the idle hold and install. A supervisor starts the replacement after the old daemon exits. The new window must connect to the exact build and the daemon must return the original value. The toolkit must load with its edited name and both original source files byte for byte. |
+| Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13, Fedora 43, Nix and Arch Linux | Repeat the desktop test on both Linux architectures (x64 only for the official Arch image) under Xvfb and D-Bus. The [Nix filesystem](../tooling/release/nix-runtime.nix) starts from scratch with the locked nixpkgs loader, nix-ld and WebKit. These test user-installed folders with each runtime, without booting the distro or changing a system package.                                                                                                                                                                     |
+| Linked Mac and Linux                                                           | Start the old Home and link an isolated account through a temporary loopback SSH server. Start a Tendy there. Upgrade Home, check that Tend replaced the peer daemon and archive and retired the old process, then read the old conversation and get a new reply.                                                                                                                                                                                                                                                                  |
+| Android                                                                        | On a fresh API 35 emulator, install and launch the old APK, verify the pairing page, update in place and launch again. Check both APKs, signer, installed bytes, version codes, first installation time, app user and saved data.                                                                                                                                                                                                                                                                                                  |
+| iPhone and iPad                                                                | Build simulator apps from the two revisions. Each family runs on its own machine. Pair the original app with a temporary Home and open its board. Upgrade in place, authenticate the saved device without a new pairing code and render the replacement board twice. Check bundle identity, exact build number, version and data container. Both jobs must pass. Only signed Apple delivery uploads to TestFlight.                                                                                                                 |
+| Release only                                                                   | Repeat the desktop and linked checks on fresh GitHub-hosted runners, using temporary loopback SSH for linked machines, with the final signed downloads, the real manifest and the old trusted key. Update the Android emulator with the signed APK that will ship. The full source CI suite must pass too.                                                                                                                                                                                                                         |
 
 The baseline is the latest stable release in the public downloads repository.
 The manifest must name the same version and source commit as its source tag.
@@ -163,6 +163,7 @@ before moving to signed builds.
    [phone workflow](../.github/workflows/phone-beta.yml) secret by name
    even when the secret only exists in the job's environment. GitHub
    [resolves omitted secrets to empty strings](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows).
+
 3. Provision a separate production updater key pair outside the development
    environment. Set the repository variable `TEND_UPDATER_PUBLIC_KEY` to the
    base64 Tauri public verification key. Only the `release` environment gets
@@ -184,6 +185,7 @@ before moving to signed builds.
    promotion jobs have `contents: write`. They use the job token and require
    the tag to exist. A separate downloads repository requires a
    `TEND_RELEASE_TOKEN` secret with contents write access only there. Back up signing keys securely.
+
 4. Configure [phone signing and TestFlight](phone-betas.md) in
    `phone-android` and, for signed Apple delivery, `phone-ios` and
    `deliver-ios`. The phone build number
@@ -209,8 +211,8 @@ before moving to signed builds.
 7. The Linux install checks run each distro in an image pinned by digest
    in `tooling/release/runtime-images.json`, pulled from GHCR with the run's
    own token, so a release never downloads from a distro registry or
-   mirror. After changing `tooling/release/runtime-image.sh`, run *Runtime
-   images* on main and commit the `runtime-images.json` it uploads. CI
+   mirror. After changing `tooling/release/runtime-image.sh`, run _Runtime
+   images_ on main and commit the `runtime-images.json` it uploads. CI
    fails while the pins were built from a different `runtime-image.sh`.
 
 ## Confirm the artifact handoff
@@ -261,17 +263,17 @@ A retry's summary lists, by name, each one that run overrode.
 
 When the cut stops, its summary says why. Rows marked failed turn the run red:
 
-| Summary | What to do |
-| --- | --- |
-| Nothing new since vX.Y.Z | Nothing. |
-| A release is still running | Nothing. The next run cuts once it ends. |
-| Failed: the release branch was already tried on this main | Read the earlier failed run. Once fixed on main, the next daily run cuts again. To retry the same main, run Cut a release by hand with `retry`, which deletes the branch first. |
-| Failed: CI on the pull request failed, or the merge was refused | Nothing was merged; the pull request stays open for inspection. Fix on main, or rerun by hand with `retry`. |
-| Failed: the rehearsal of the landed commit failed, or the tag push failed | Nothing was tagged, and main now pins the version untagged. Run Cut a release by hand with `retry`: it pins the next patch on top of main and rehearses it. Never tag an unrehearsed commit by hand. |
-| Failed: main pins X.Y.Z without its tag | As above: run by hand with `retry`. |
-| Failed: vX.Y.Z is above the latest published release | That tag is spent: its trusted run failed. Each daily run fails the same way until a person looks at the run, any draft release and any TestFlight build, then runs by hand with `retry` to cut the next patch. |
-| Failed: the trusted release run failed | The tag is spent. Inspect any draft or TestFlight build, then run by hand with `retry`. |
-| Failed: out of time | The summary names what was still pending. A trusted run may still publish; follow its link. |
+| Summary                                                                   | What to do                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Nothing new since vX.Y.Z                                                  | Nothing.                                                                                                                                                                                                        |
+| A release is still running                                                | Nothing. The next run cuts once it ends.                                                                                                                                                                        |
+| Failed: the release branch was already tried on this main                 | Read the earlier failed run. Once fixed on main, the next daily run cuts again. To retry the same main, run Cut a release by hand with `retry`, which deletes the branch first.                                 |
+| Failed: CI on the pull request failed, or the merge was refused           | Nothing was merged; the pull request stays open for inspection. Fix on main, or rerun by hand with `retry`.                                                                                                     |
+| Failed: the rehearsal of the landed commit failed, or the tag push failed | Nothing was tagged, and main now pins the version untagged. Run Cut a release by hand with `retry`: it pins the next patch on top of main and rehearses it. Never tag an unrehearsed commit by hand.            |
+| Failed: main pins X.Y.Z without its tag                                   | As above: run by hand with `retry`.                                                                                                                                                                             |
+| Failed: vX.Y.Z is above the latest published release                      | That tag is spent: its trusted run failed. Each daily run fails the same way until a person looks at the run, any draft release and any TestFlight build, then runs by hand with `retry` to cut the next patch. |
+| Failed: the trusted release run failed                                    | The tag is spent. Inspect any draft or TestFlight build, then run by hand with `retry`.                                                                                                                         |
+| Failed: out of time                                                       | The summary names what was still pending. A trusted run may still publish; follow its link.                                                                                                                     |
 
 ### Tagging by hand
 

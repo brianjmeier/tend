@@ -1,13 +1,27 @@
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test";
 
-import { TEND_HAND, type Hand } from "../../../../packages/protocol/src/answer"
-import type { Json } from "../../../../packages/protocol/src/decode"
-import { TendyId } from "../../../../packages/protocol/src/ids"
-import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
-import { CLOUD_SIGN_IN } from "../../../../packages/pipe/src/ssh"
-import { handMs, type Lane, type Outgoing, type Pipe } from "../../../../packages/pipe/src/index"
-import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
-import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
+import { TEND_HAND, type Hand } from "../../../../packages/protocol/src/answer";
+import type { Json } from "../../../../packages/protocol/src/decode";
+import { TendyId } from "../../../../packages/protocol/src/ids";
+import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake";
+import { CLOUD_SIGN_IN } from "../../../../packages/pipe/src/ssh";
+import {
+  handMs,
+  type Lane,
+  type Outgoing,
+  type Pipe,
+} from "../../../../packages/pipe/src/index";
+import {
+  FAKE_START,
+  manualClock,
+  seededRandom,
+  seqIds,
+  type ManualClock,
+} from "../../../../packages/world/src/fake";
+import {
+  parseMachineId,
+  type MachineId,
+} from "../../../../packages/world/src/index";
 import {
   AWAY_AFTER_MS,
   BULK_AT,
@@ -31,1363 +45,2189 @@ import {
   type LinkState,
   type ListedAt,
   type Served,
-} from "./index"
+} from "./index";
 
-const devbox = parseMachineId("devbox") as MachineId
-const vm = parseMachineId("vm") as MachineId
-const laptop = parseMachineId("laptop") as MachineId
-const person: Hand = { kind: "person" }
-const tendy: Hand = { kind: "tendy", tendy: TendyId.spelled("t-ash") }
-const encoder = new TextEncoder()
-const reported: string[] = []
-const report = (what: string): void => { reported.push(what) }
-const ids = seqIds()
-const nextId = (): string => ids.mint()
-const SAID: ListedAt = { instance: "i-sender", revision: 1 }
+const devbox = parseMachineId("devbox") as MachineId;
+const vm = parseMachineId("vm") as MachineId;
+const laptop = parseMachineId("laptop") as MachineId;
+const person: Hand = { kind: "person" };
+const tendy: Hand = { kind: "tendy", tendy: TendyId.spelled("t-ash") };
+const encoder = new TextEncoder();
+const reported: string[] = [];
+const report = (what: string): void => {
+  reported.push(what);
+};
+const ids = seqIds();
+const nextId = (): string => ids.mint();
+const SAID: ListedAt = { instance: "i-sender", revision: 1 };
 
 afterEach(() => {
-  expect(reported).toEqual([])
-  reported.length = 0
-})
+  expect(reported).toEqual([]);
+  reported.length = 0;
+});
 
 const settle = async (): Promise<void> => {
-  for (let tick = 0; tick < 300; tick += 1) await Promise.resolve()
-}
+  for (let tick = 0; tick < 300; tick += 1) await Promise.resolve();
+};
 
 const pass = async (clock: ManualClock, ms: number): Promise<void> => {
-  let gone = 0
+  let gone = 0;
   while (gone < ms) {
-    const step = Math.min(1_000, ms - gone)
-    clock.advance(step)
-    gone += step
-    await settle()
+    const step = Math.min(1_000, ms - gone);
+    clock.advance(step);
+    gone += step;
+    await settle();
   }
-}
+};
 
-type Counted = Pipe & { opens(lane: Lane): number }
+type Counted = Pipe & { opens(lane: Lane): number };
 
 const counted = (pipe: Pipe): Counted => {
-  const opened: Lane[] = []
+  const opened: Lane[] = [];
   return {
-    hand: (machine, bytes, path, signal) => pipe.hand(machine, bytes, path, signal),
+    hand: (machine, bytes, path, signal) =>
+      pipe.hand(machine, bytes, path, signal),
     open: (machine, lane, signal) => {
-      opened.push(lane)
-      return pipe.open(machine, lane, signal)
+      opened.push(lane);
+      return pipe.open(machine, lane, signal);
     },
     run: (machine, script, signal) => pipe.run(machine, script, signal),
     opens: (lane) => opened.filter((each) => each === lane).length,
-  }
-}
+  };
+};
 
-type Heard = { readonly id: string; readonly by: Hand; readonly procedure: string; readonly input: Json }
+type Heard = {
+  readonly id: string;
+  readonly by: Hand;
+  readonly procedure: string;
+  readonly input: Json;
+};
 
 type Far = {
-  readonly served: Served
-  readonly heard: Heard[]
-  readonly aborted: string[]
-  release(procedure: string, value: Json): void
-  show(frame: Frame): void
-}
+  readonly served: Served;
+  readonly heard: Heard[];
+  readonly aborted: string[];
+  release(procedure: string, value: Json): void;
+  show(frame: Frame): void;
+};
 
 const far = (): Far => {
-  const heard: Heard[] = []
-  const aborted: string[] = []
-  const held = new Map<string, (value: Json) => void>()
-  const log: Frame[] = []
-  const wakers = new Set<() => void>()
+  const heard: Heard[] = [];
+  const aborted: string[] = [];
+  const held = new Map<string, (value: Json) => void>();
+  const log: Frame[] = [];
+  const wakers = new Set<() => void>();
   const served: Served = {
     call: async (id, by, procedure, input, signal) => {
-      heard.push({ id, by, procedure, input })
-      signal.addEventListener("abort", () => aborted.push(procedure), { once: true })
-      if (procedure === "fail") return { kind: "failed", why: "the worktree is held by t-birch" }
-      if (procedure === "roster") return { kind: "snapshot", value: input }
-      if (procedure === "echo") return { kind: "answered", value: input }
-      const value = await new Promise<Json>((resolve) => held.set(procedure, resolve))
-      return { kind: "answered", value }
+      heard.push({ id, by, procedure, input });
+      signal.addEventListener("abort", () => aborted.push(procedure), {
+        once: true,
+      });
+      if (procedure === "fail")
+        return { kind: "failed", why: "the worktree is held by t-birch" };
+      if (procedure === "roster") return { kind: "snapshot", value: input };
+      if (procedure === "echo") return { kind: "answered", value: input };
+      const value = await new Promise<Json>((resolve) =>
+        held.set(procedure, resolve),
+      );
+      return { kind: "answered", value };
     },
     frames: async function* (from, signal) {
-      let at = from
+      let at = from;
       while (!signal.aborted) {
-        const next = log.find((frame) => frame.revision > at)
+        const next = log.find((frame) => frame.revision > at);
         if (next === undefined) {
           await new Promise<void>((resolve) => {
-            wakers.add(resolve)
-            signal.addEventListener("abort", () => resolve(), { once: true })
-          })
+            wakers.add(resolve);
+            signal.addEventListener("abort", () => resolve(), { once: true });
+          });
         }
         if (next !== undefined) {
-          at = next.revision
-          yield next
+          at = next.revision;
+          yield next;
         }
       }
     },
     listedAt: () => LISTS_NOTHING,
-  }
+  };
   return {
     served,
     heard,
     aborted,
     release: (procedure, value) => {
-      held.get(procedure)?.(value)
-      held.delete(procedure)
+      held.get(procedure)?.(value);
+      held.delete(procedure);
     },
     show: (frame) => {
-      log.push(frame)
-      for (const wake of [...wakers]) wake()
-      wakers.clear()
+      log.push(frame);
+      for (const wake of [...wakers]) wake();
+      wakers.clear();
     },
-  }
-}
+  };
+};
 
 type Bench = {
-  readonly clock: ManualClock
-  readonly fake: FakePipe
-  readonly pipe: Counted
-  readonly credential: LinkCredential
-  readonly far: Far
-  readonly near: Link
-  readonly states: LinkState[]
-  readonly life: AbortController
-  readonly served: Promise<void>
-}
+  readonly clock: ManualClock;
+  readonly fake: FakePipe;
+  readonly pipe: Counted;
+  readonly credential: LinkCredential;
+  readonly far: Far;
+  readonly near: Link;
+  readonly states: LinkState[];
+  readonly life: AbortController;
+  readonly served: Promise<void>;
+};
 
 const bench = async (setUp: (fake: FakePipe) => void): Promise<Bench> => {
-  const clock = manualClock(FAKE_START)
-  const fake = fakePipe()
-  const pipe = counted(fake)
-  const credential = mintLinkCredential({ random: seededRandom(7n) })
-  const farEnd = far()
-  const life = new AbortController()
-  const served = serveLink(fake.serve(devbox), laptop, credential, farEnd.served, { clock }, report, life.signal)
-  setUp(fake)
-  const near = link(devbox, pipe, credential, { clock }, report, life.signal)
-  const states: LinkState[] = []
-  near.watch((state) => states.push(state), life.signal)
-  await settle()
-  return { clock, fake, pipe, credential, far: farEnd, near, states, life, served }
-}
+  const clock = manualClock(FAKE_START);
+  const fake = fakePipe();
+  const pipe = counted(fake);
+  const credential = mintLinkCredential({ random: seededRandom(7n) });
+  const farEnd = far();
+  const life = new AbortController();
+  const served = serveLink(
+    fake.serve(devbox),
+    laptop,
+    credential,
+    farEnd.served,
+    { clock },
+    report,
+    life.signal,
+  );
+  setUp(fake);
+  const near = link(devbox, pipe, credential, { clock }, report, life.signal);
+  const states: LinkState[] = [];
+  near.watch((state) => states.push(state), life.signal);
+  await settle();
+  return {
+    clock,
+    fake,
+    pipe,
+    credential,
+    far: farEnd,
+    near,
+    states,
+    life,
+    served,
+  };
+};
 
-const up = (): Promise<Bench> => bench(() => undefined)
+const up = (): Promise<Bench> => bench(() => undefined);
 
-const settled = async <T>(promise: Promise<T>): Promise<{ readonly kind: "settled"; readonly value: T } | { readonly kind: "waiting" } | { readonly kind: "rejected" }> => {
-  let found: { readonly kind: "settled"; readonly value: T } | { readonly kind: "waiting" } | { readonly kind: "rejected" } = { kind: "waiting" }
+const settled = async <T>(
+  promise: Promise<T>,
+): Promise<
+  | { readonly kind: "settled"; readonly value: T }
+  | { readonly kind: "waiting" }
+  | { readonly kind: "rejected" }
+> => {
+  let found:
+    | { readonly kind: "settled"; readonly value: T }
+    | { readonly kind: "waiting" }
+    | { readonly kind: "rejected" } = { kind: "waiting" };
   promise.then(
-    (value) => { found = { kind: "settled", value } },
-    () => { found = { kind: "rejected" } },
-  )
-  await settle()
-  return found
-}
+    (value) => {
+      found = { kind: "settled", value };
+    },
+    () => {
+      found = { kind: "rejected" };
+    },
+  );
+  await settle();
+  return found;
+};
 
-const answered = (value: Json): Forwarded => ({ kind: "answered", value })
+const answered = (value: Json): Forwarded => ({ kind: "answered", value });
 
 const letsGoAtOnce = (fake: FakePipe): void => {
   void (async () => {
-    const reader = fake.serve(devbox).getReader()
-    let next = await reader.read()
+    const reader = fake.serve(devbox).getReader();
+    let next = await reader.read();
     while (!next.done) {
-      await next.value.channel.outgoing.close()
-      next = await reader.read()
+      await next.value.channel.outgoing.close();
+      next = await reader.read();
     }
-  })()
-}
+  })();
+};
 
 const takesAndSaysNothing = (fake: FakePipe): void => {
   void (async () => {
-    const reader = fake.serve(devbox).getReader()
-    let next = await reader.read()
-    while (!next.done) next = await reader.read()
-  })()
-}
+    const reader = fake.serve(devbox).getReader();
+    let next = await reader.read();
+    while (!next.done) next = await reader.read();
+  })();
+};
 
 describe("liveness comes from bytes and pings, never from a slow request", () => {
   test("a request that takes ten minutes on a link that keeps answering pings leaves the link connected", async () => {
-    const { clock, near, far: farEnd, pipe, states } = await up()
-    expect(near.state().kind).toBe("connected")
-    const asked = near.request(nextId(), tendy, "slow", "build it", null)
-    await pass(clock, 10 * 60_000)
-    expect(near.state().kind).toBe("connected")
-    expect(states.map((state) => state.kind)).toEqual(["connected"])
-    expect(pipe.opens("control")).toBe(1)
-    farEnd.release("slow", "built")
-    expect(await asked).toEqual(answered("built"))
-  })
+    const { clock, near, far: farEnd, pipe, states } = await up();
+    expect(near.state().kind).toBe("connected");
+    const asked = near.request(nextId(), tendy, "slow", "build it", null);
+    await pass(clock, 10 * 60_000);
+    expect(near.state().kind).toBe("connected");
+    expect(states.map((state) => state.kind)).toEqual(["connected"]);
+    expect(pipe.opens("control")).toBe(1);
+    farEnd.release("slow", "built");
+    expect(await asked).toEqual(answered("built"));
+  });
 
   test("a link whose far end goes silent is down within the ping limit, every waiting request answered a fault naming the machine and the procedure", async () => {
-    const { clock, fake, near } = await up()
-    const first = near.request(nextId(), tendy, "slow", null, null)
-    const second = near.request(nextId(), person, "other", null, null)
-    await settle()
-    fake.stall(devbox)
-    await pass(clock, PING_LIMIT_MS - 1_000)
-    expect(near.state().kind).toBe("connected")
-    await pass(clock, 1_000)
-    const state = near.state()
-    expect(state.kind).toBe("down")
-    if (state.kind === "down") expect(state.why).toContain("devbox went silent")
-    for (const [asked, procedure] of [[first, "slow"], [second, "other"]] as const) {
-      const answer = await asked
-      expect(answer.kind).toBe("fault")
+    const { clock, fake, near } = await up();
+    const first = near.request(nextId(), tendy, "slow", null, null);
+    const second = near.request(nextId(), person, "other", null, null);
+    await settle();
+    fake.stall(devbox);
+    await pass(clock, PING_LIMIT_MS - 1_000);
+    expect(near.state().kind).toBe("connected");
+    await pass(clock, 1_000);
+    const state = near.state();
+    expect(state.kind).toBe("down");
+    if (state.kind === "down")
+      expect(state.why).toContain("devbox went silent");
+    for (const [asked, procedure] of [
+      [first, "slow"],
+      [second, "other"],
+    ] as const) {
+      const answer = await asked;
+      expect(answer.kind).toBe("fault");
       if (answer.kind === "fault") {
-        expect(answer.fault.machine).toBe(devbox)
-        expect(answer.fault.procedure).toBe(procedure)
+        expect(answer.fault.machine).toBe(devbox);
+        expect(answer.fault.procedure).toBe(procedure);
       }
     }
-  })
+  });
 
   test("eight requests their callers drop leave the link connected and dial nothing more", async () => {
-    const { clock, near, pipe } = await up()
-    const callers = [...Array(8).keys()].map(() => new AbortController())
-    const asked = callers.map((caller) => near.request(nextId(), tendy, "slow", null, caller.signal).catch(() => "dropped"))
-    await settle()
-    for (const caller of callers) caller.abort()
-    expect(await Promise.all(asked)).toEqual(Array(8).fill("dropped"))
-    await pass(clock, 5 * 60_000)
-    expect(near.state().kind).toBe("connected")
-    expect(pipe.opens("control")).toBe(1)
-  })
+    const { clock, near, pipe } = await up();
+    const callers = [...Array(8).keys()].map(() => new AbortController());
+    const asked = callers.map((caller) =>
+      near
+        .request(nextId(), tendy, "slow", null, caller.signal)
+        .catch(() => "dropped"),
+    );
+    await settle();
+    for (const caller of callers) caller.abort();
+    expect(await Promise.all(asked)).toEqual(Array(8).fill("dropped"));
+    await pass(clock, 5 * 60_000);
+    expect(near.state().kind).toBe("connected");
+    expect(pipe.opens("control")).toBe(1);
+  });
 
   test("a link gone silent redials once on its schedule, not before", async () => {
-    const { clock, fake, near, pipe } = await up()
-    fake.stall(devbox)
-    await pass(clock, PING_LIMIT_MS)
-    expect(near.state().kind).toBe("down")
-    expect(pipe.opens("control")).toBe(1)
-    await pass(clock, REDIAL_MS[0] ?? 0)
-    expect(pipe.opens("control")).toBe(2)
-  })
-})
+    const { clock, fake, near, pipe } = await up();
+    fake.stall(devbox);
+    await pass(clock, PING_LIMIT_MS);
+    expect(near.state().kind).toBe("down");
+    expect(pipe.opens("control")).toBe(1);
+    await pass(clock, REDIAL_MS[0] ?? 0);
+    expect(pipe.opens("control")).toBe(2);
+  });
+});
 
 describe("a lane let go of before it says anything is a dial that failed", () => {
   test("the link is down and redials at 1, 2, 4, 8, 16 and then every 30 s", async () => {
-    const { clock, near, pipe, states } = await bench(letsGoAtOnce)
-    const state = near.state()
-    expect(state.kind).toBe("down")
+    const { clock, near, pipe, states } = await bench(letsGoAtOnce);
+    const state = near.state();
+    expect(state.kind).toBe("down");
     if (state.kind === "down") {
-      expect(state.why).toContain("nothing is serving there")
-      expect(Date.parse(state.retryAt) - clock.now()).toBe(1_000)
+      expect(state.why).toContain("nothing is serving there");
+      expect(Date.parse(state.retryAt) - clock.now()).toBe(1_000);
     }
-    const opens = [pipe.opens("control")]
+    const opens = [pipe.opens("control")];
     for (const wait of [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
-      await pass(clock, wait - 1_000)
-      expect(pipe.opens("control")).toBe(opens.length)
-      await pass(clock, 1_000)
-      opens.push(pipe.opens("control"))
+      await pass(clock, wait - 1_000);
+      expect(pipe.opens("control")).toBe(opens.length);
+      await pass(clock, 1_000);
+      opens.push(pipe.opens("control"));
     }
-    expect(opens).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
-    expect(states.some((each) => each.kind === "connected")).toBe(false)
-  })
+    expect(opens).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(states.some((each) => each.kind === "connected")).toBe(false);
+  });
 
   test("a machine that takes the lane and whose daemon never answers is never read as reached", async () => {
-    const { clock, near, states } = await bench(takesAndSaysNothing)
-    expect(near.state().kind).toBe("dialing")
-    await pass(clock, PING_WAIT_MS)
-    const state = near.state()
-    expect(state.kind).toBe("down")
-    if (state.kind === "down") expect(state.why).toContain("did not answer")
-    await pass(clock, 5 * 60_000)
-    expect(states.some((each) => each.kind === "connected")).toBe(false)
-  })
+    const { clock, near, states } = await bench(takesAndSaysNothing);
+    expect(near.state().kind).toBe("dialing");
+    await pass(clock, PING_WAIT_MS);
+    const state = near.state();
+    expect(state.kind).toBe("down");
+    if (state.kind === "down") expect(state.why).toContain("did not answer");
+    await pass(clock, 5 * 60_000);
+    expect(states.some((each) => each.kind === "connected")).toBe(false);
+  });
 
   test("the person's redial dials at once, past the wait the redials have grown to", async () => {
-    const { clock, near, pipe } = await bench(letsGoAtOnce)
-    await pass(clock, 31_000)
-    const before = pipe.opens("control")
-    near.redial()
-    await settle()
-    expect(pipe.opens("control")).toBe(before + 1)
-  })
+    const { clock, near, pipe } = await bench(letsGoAtOnce);
+    await pass(clock, 31_000);
+    const before = pipe.opens("control");
+    near.redial();
+    await settle();
+    expect(pipe.opens("control")).toBe(before + 1);
+  });
 
   test("the person's redial probes a link that is up: a far end gone silent reads down a ping's wait later", async () => {
-    const { clock, fake, near } = await up()
-    fake.stall(devbox)
-    near.redial()
-    await pass(clock, PING_WAIT_MS)
-    expect(near.state().kind).toBe("down")
-  })
-})
+    const { clock, fake, near } = await up();
+    fake.stall(devbox);
+    near.redial();
+    await pass(clock, PING_WAIT_MS);
+    expect(near.state().kind).toBe("down");
+  });
+});
 
 describe("a request carries an id", () => {
   test("a rejected redial releases a waiting comment and its replay after reconnect does not send it twice", async () => {
-    const { clock, fake, near, pipe, far: farEnd, life } = await up()
-    const send = () => near.request("comment-1", person, "comments.send", "one note", null)
-    const first = send()
-    await settle()
-    fake.stall(devbox)
-    farEnd.release("comments.send", "delivered")
-    await settle()
-    const open = fake.open
+    const { clock, fake, near, pipe, far: farEnd, life } = await up();
+    const send = () =>
+      near.request("comment-1", person, "comments.send", "one note", null);
+    const first = send();
+    await settle();
+    fake.stall(devbox);
+    farEnd.release("comments.send", "delivered");
+    await settle();
+    const open = fake.open;
     fake.open = async () => {
-      fake.open = open
-      throw new Error("control transport rejected the open")
-    }
-    fake.cut(devbox)
-    await settle()
-    fake.flow(devbox)
-    expect(near.state().kind).toBe("down")
-    expect(await settled(first)).toMatchObject({ kind: "settled", value: { kind: "fault", fault: { machine: devbox, procedure: "comments.send", waitMs: REDIAL_MS[0] } } })
-    await pass(clock, REDIAL_MS[0]! - 1)
-    expect(pipe.opens("control")).toBe(2)
-    await pass(clock, 1)
-    expect(near.state().kind).toBe("connected")
-    expect(await send()).toEqual(answered("delivered"))
-    expect(farEnd.heard.map(call => call.id)).toEqual(["comment-1"])
-    life.abort()
-  })
+      fake.open = open;
+      throw new Error("control transport rejected the open");
+    };
+    fake.cut(devbox);
+    await settle();
+    fake.flow(devbox);
+    expect(near.state().kind).toBe("down");
+    expect(await settled(first)).toMatchObject({
+      kind: "settled",
+      value: {
+        kind: "fault",
+        fault: {
+          machine: devbox,
+          procedure: "comments.send",
+          waitMs: REDIAL_MS[0],
+        },
+      },
+    });
+    await pass(clock, REDIAL_MS[0]! - 1);
+    expect(pipe.opens("control")).toBe(2);
+    await pass(clock, 1);
+    expect(near.state().kind).toBe("connected");
+    expect(await send()).toEqual(answered("delivered"));
+    expect(farEnd.heard.map((call) => call.id)).toEqual(["comment-1"]);
+    life.abort();
+  });
 
   test("the id is its caller's: the far end hears the call under it, and a request again under an id the far end finished is answered from what it kept, not run again", async () => {
-    const { near, far: farEnd } = await up()
-    const first = await near.request("call-7", tendy, "echo", "once", null)
-    const again = await near.request("call-7", tendy, "echo", "once", null)
-    expect([first, again, farEnd.heard]).toEqual([answered("once"), answered("once"), [{ id: "call-7", by: tendy, procedure: "echo", input: "once" }]])
-  })
+    const { near, far: farEnd } = await up();
+    const first = await near.request("call-7", tendy, "echo", "once", null);
+    const again = await near.request("call-7", tendy, "echo", "once", null);
+    expect([first, again, farEnd.heard]).toEqual([
+      answered("once"),
+      answered("once"),
+      [{ id: "call-7", by: tendy, procedure: "echo", input: "once" }],
+    ]);
+  });
 
   test("a request under an id this link has not answered yet is thrown back, and the first is answered as it would have been", async () => {
-    const { near, far: farEnd } = await up()
-    const first = near.request("call-9", tendy, "slow", "once", null)
-    await settle()
-    await expect(near.request("call-9", tendy, "slow", "once", null)).rejects.toThrow("one id is one call")
-    farEnd.release("slow", "ran")
-    expect(await first).toEqual(answered("ran"))
-    expect(farEnd.heard).toHaveLength(1)
-  })
+    const { near, far: farEnd } = await up();
+    const first = near.request("call-9", tendy, "slow", "once", null);
+    await settle();
+    await expect(
+      near.request("call-9", tendy, "slow", "once", null),
+    ).rejects.toThrow("one id is one call");
+    farEnd.release("slow", "ran");
+    expect(await first).toEqual(answered("ran"));
+    expect(farEnd.heard).toHaveLength(1);
+  });
 
   test("sent again after a reconnect under the same id it is answered once and run once at the far end", async () => {
-    const { fake, near, far: farEnd, pipe } = await up()
-    const asked = near.request(nextId(), tendy, "slow", "once", null)
-    await settle()
-    fake.cut(devbox)
-    await settle()
-    expect(pipe.opens("control")).toBe(2)
-    expect(near.state().kind).toBe("connected")
-    farEnd.release("slow", "ran")
-    expect(await asked).toEqual(answered("ran"))
-    expect(farEnd.heard.map((each) => each.procedure)).toEqual(["slow"])
-  })
+    const { fake, near, far: farEnd, pipe } = await up();
+    const asked = near.request(nextId(), tendy, "slow", "once", null);
+    await settle();
+    fake.cut(devbox);
+    await settle();
+    expect(pipe.opens("control")).toBe(2);
+    expect(near.state().kind).toBe("connected");
+    farEnd.release("slow", "ran");
+    expect(await asked).toEqual(answered("ran"));
+    expect(farEnd.heard.map((each) => each.procedure)).toEqual(["slow"]);
+  });
 
   test("a call the far end finished while its answer was lost is answered from what it kept, not run again", async () => {
-    const { fake, near, far: farEnd } = await up()
-    const asked = near.request(nextId(), tendy, "slow", null, null)
-    await settle()
-    fake.stall(devbox)
-    farEnd.release("slow", "kept")
-    await settle()
-    fake.cut(devbox)
-    await settle()
-    fake.flow(devbox)
-    await settle()
-    expect(await asked).toEqual(answered("kept"))
-    expect(farEnd.heard).toHaveLength(1)
-  })
+    const { fake, near, far: farEnd } = await up();
+    const asked = near.request(nextId(), tendy, "slow", null, null);
+    await settle();
+    fake.stall(devbox);
+    farEnd.release("slow", "kept");
+    await settle();
+    fake.cut(devbox);
+    await settle();
+    fake.flow(devbox);
+    await settle();
+    expect(await asked).toEqual(answered("kept"));
+    expect(farEnd.heard).toHaveLength(1);
+  });
 
   test("ids count per authenticated link: the same id on two links runs on each", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(3n) })
-    const farEnd = far()
-    const life = new AbortController()
-    void serveLink(fake.serve(devbox), laptop, credential, farEnd.served, { clock }, report, life.signal)
-    void serveLink(fake.serve(vm), laptop, credential, farEnd.served, { clock }, report, life.signal)
-    const toDevbox = link(devbox, fake, credential, { clock }, report, life.signal)
-    const toVm = link(vm, fake, credential, { clock }, report, life.signal)
-    await settle()
-    expect(await toDevbox.request(nextId(), tendy, "echo", 1, null)).toEqual(answered(1))
-    expect(await toVm.request(nextId(), tendy, "echo", 2, null)).toEqual(answered(2))
-    expect(farEnd.heard.map((each) => each.input)).toEqual([1, 2])
-    life.abort()
-  })
-})
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(3n) });
+    const farEnd = far();
+    const life = new AbortController();
+    void serveLink(
+      fake.serve(devbox),
+      laptop,
+      credential,
+      farEnd.served,
+      { clock },
+      report,
+      life.signal,
+    );
+    void serveLink(
+      fake.serve(vm),
+      laptop,
+      credential,
+      farEnd.served,
+      { clock },
+      report,
+      life.signal,
+    );
+    const toDevbox = link(
+      devbox,
+      fake,
+      credential,
+      { clock },
+      report,
+      life.signal,
+    );
+    const toVm = link(vm, fake, credential, { clock }, report, life.signal);
+    await settle();
+    expect(await toDevbox.request(nextId(), tendy, "echo", 1, null)).toEqual(
+      answered(1),
+    );
+    expect(await toVm.request(nextId(), tendy, "echo", 2, null)).toEqual(
+      answered(2),
+    );
+    expect(farEnd.heard.map((each) => each.input)).toEqual([1, 2]);
+    life.abort();
+  });
+});
 
 describe("a request its caller drops", () => {
   test("sends a cancel for its id: the far end's call sees its signal abort, and the link stays up", async () => {
-    const { clock, near, far: farEnd } = await up()
-    const caller = new AbortController()
-    const asked = near.request(nextId(), tendy, "slow", null, caller.signal)
-    await settle()
-    caller.abort()
-    expect(await settled(asked)).toEqual({ kind: "rejected" })
-    await settle()
-    expect(farEnd.aborted).toEqual(["slow"])
-    await pass(clock, 2 * PING_LIMIT_MS)
-    expect(near.state().kind).toBe("connected")
-    expect(await near.request(nextId(), tendy, "echo", "still", null)).toEqual(answered("still"))
-  })
-})
+    const { clock, near, far: farEnd } = await up();
+    const caller = new AbortController();
+    const asked = near.request(nextId(), tendy, "slow", null, caller.signal);
+    await settle();
+    caller.abort();
+    expect(await settled(asked)).toEqual({ kind: "rejected" });
+    await settle();
+    expect(farEnd.aborted).toEqual(["slow"]);
+    await pass(clock, 2 * PING_LIMIT_MS);
+    expect(near.state().kind).toBe("connected");
+    expect(await near.request(nextId(), tendy, "echo", "still", null)).toEqual(
+      answered("still"),
+    );
+  });
+});
 
 describe("the credential", () => {
   test("a lane that cannot prove it is dropped before any call is read", async () => {
-    const { fake, far: farEnd } = await up()
-    const opened = await fake.open(devbox, "control", null)
-    if (opened.kind !== "opened") throw new Error("no lane")
-    const call = JSON.stringify({ kind: "call", id: "x-1", procedure: "echo", input: null, by: { kind: "person" }, listed: SAID })
-    await opened.channel.outgoing.send(encoder.encode(`not-the-credential\n${call}\n`))
-    const reader = opened.channel.incoming.getReader()
-    expect((await settled(reader.read())).kind).toBe("settled")
-    expect(farEnd.heard).toHaveLength(0)
-  })
+    const { fake, far: farEnd } = await up();
+    const opened = await fake.open(devbox, "control", null);
+    if (opened.kind !== "opened") throw new Error("no lane");
+    const call = JSON.stringify({
+      kind: "call",
+      id: "x-1",
+      procedure: "echo",
+      input: null,
+      by: { kind: "person" },
+      listed: SAID,
+    });
+    await opened.channel.outgoing.send(
+      encoder.encode(`not-the-credential\n${call}\n`),
+    );
+    const reader = opened.channel.incoming.getReader();
+    expect((await settled(reader.read())).kind).toBe("settled");
+    expect(farEnd.heard).toHaveLength(0);
+  });
 
   test("a lane that sends more than a credential's length with no line end is dropped at once, long before the proving wait is out", async () => {
-    const { fake } = await up()
-    const opened = await fake.open(devbox, "control", null)
-    if (opened.kind !== "opened") throw new Error("no lane")
-    const reader = opened.channel.incoming.getReader()
-    const read = reader.read()
-    await opened.channel.outgoing.send(encoder.encode("x".repeat(PROOF_LINE_MAX)))
-    await settle()
-    expect((await settled(read)).kind).toBe("waiting")
-    await opened.channel.outgoing.send(encoder.encode("x"))
-    await settle()
-    expect(await read).toEqual({ done: true, value: undefined })
-  })
+    const { fake } = await up();
+    const opened = await fake.open(devbox, "control", null);
+    if (opened.kind !== "opened") throw new Error("no lane");
+    const reader = opened.channel.incoming.getReader();
+    const read = reader.read();
+    await opened.channel.outgoing.send(
+      encoder.encode("x".repeat(PROOF_LINE_MAX)),
+    );
+    await settle();
+    expect((await settled(read)).kind).toBe("waiting");
+    await opened.channel.outgoing.send(encoder.encode("x"));
+    await settle();
+    expect(await read).toEqual({ done: true, value: undefined });
+  });
 
   test("a lane that says nothing is dropped once the proving wait is out", async () => {
-    const { clock, fake } = await up()
-    const opened = await fake.open(devbox, "control", null)
-    if (opened.kind !== "opened") throw new Error("no lane")
-    const reader = opened.channel.incoming.getReader()
-    const read = reader.read()
-    await settle()
-    await pass(clock, PROVE_WAIT_MS - 1_000)
-    expect((await settled(read)).kind).toBe("waiting")
-    await pass(clock, 1_000)
-    expect(await read).toEqual({ done: true, value: undefined })
-  })
+    const { clock, fake } = await up();
+    const opened = await fake.open(devbox, "control", null);
+    if (opened.kind !== "opened") throw new Error("no lane");
+    const reader = opened.channel.incoming.getReader();
+    const read = reader.read();
+    await settle();
+    await pass(clock, PROVE_WAIT_MS - 1_000);
+    expect((await settled(read)).kind).toBe("waiting");
+    await pass(clock, 1_000);
+    expect(await read).toEqual({ done: true, value: undefined });
+  });
 
   test("a link holding another credential never reads connected", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const life = new AbortController()
-    void serveLink(fake.serve(devbox), laptop, mintLinkCredential({ random: seededRandom(1n) }), far().served, { clock }, report, life.signal)
-    const near = link(devbox, fake, mintLinkCredential({ random: seededRandom(2n) }), { clock }, report, life.signal)
-    await settle()
-    expect(near.state().kind).toBe("down")
-    life.abort()
-  })
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const life = new AbortController();
+    void serveLink(
+      fake.serve(devbox),
+      laptop,
+      mintLinkCredential({ random: seededRandom(1n) }),
+      far().served,
+      { clock },
+      report,
+      life.signal,
+    );
+    const near = link(
+      devbox,
+      fake,
+      mintLinkCredential({ random: seededRandom(2n) }),
+      { clock },
+      report,
+      life.signal,
+    );
+    await settle();
+    expect(near.state().kind).toBe("down");
+    life.abort();
+  });
 
   test("it proves only its own line, and never shows that line when written out", () => {
-    const credential = mintLinkCredential({ random: seededRandom(9n) })
-    const line = credential.line()
-    expect(line).toMatch(/^[0-9a-f]{64}$/)
-    expect(credential.proves(encoder.encode(line))).toBe(true)
-    expect(credential.proves(encoder.encode(line.slice(0, 63)))).toBe(false)
-    expect(credential.proves(encoder.encode(`${line}0`))).toBe(false)
-    expect(credential.proves(encoder.encode(`${line.slice(0, 63)}${line.endsWith("0") ? "1" : "0"}`))).toBe(false)
-    expect(JSON.stringify(credential)).not.toContain(line)
-    expect(mintLinkCredential({ random: seededRandom(10n) }).line()).not.toBe(line)
-  })
+    const credential = mintLinkCredential({ random: seededRandom(9n) });
+    const line = credential.line();
+    expect(line).toMatch(/^[0-9a-f]{64}$/);
+    expect(credential.proves(encoder.encode(line))).toBe(true);
+    expect(credential.proves(encoder.encode(line.slice(0, 63)))).toBe(false);
+    expect(credential.proves(encoder.encode(`${line}0`))).toBe(false);
+    expect(
+      credential.proves(
+        encoder.encode(`${line.slice(0, 63)}${line.endsWith("0") ? "1" : "0"}`),
+      ),
+    ).toBe(false);
+    expect(JSON.stringify(credential)).not.toContain(line);
+    expect(mintLinkCredential({ random: seededRandom(10n) }).line()).not.toBe(
+      line,
+    );
+  });
 
   test("a credential handed on a line proves what the one minted for it proves, and a line that is not one is refused", () => {
-    const minted = mintLinkCredential({ random: seededRandom(11n) })
-    const handed = handedLinkCredential(minted.line())
-    if (handed === null) throw new Error("the minted line was refused")
-    expect(handed.line()).toBe(minted.line())
-    expect(handed.proves(encoder.encode(minted.line()))).toBe(true)
-    expect(handed.proves(encoder.encode(mintLinkCredential({ random: seededRandom(12n) }).line()))).toBe(false)
-    expect(JSON.stringify(handed)).not.toContain(minted.line())
-    expect([handedLinkCredential(""), handedLinkCredential(minted.line().slice(1)), handedLinkCredential(`${minted.line()}\n`), handedLinkCredential(minted.line().toUpperCase().replace(/[0-9]/g, "A"))]).toEqual([null, null, null, null])
-  })
-})
+    const minted = mintLinkCredential({ random: seededRandom(11n) });
+    const handed = handedLinkCredential(minted.line());
+    if (handed === null) throw new Error("the minted line was refused");
+    expect(handed.line()).toBe(minted.line());
+    expect(handed.proves(encoder.encode(minted.line()))).toBe(true);
+    expect(
+      handed.proves(
+        encoder.encode(
+          mintLinkCredential({ random: seededRandom(12n) }).line(),
+        ),
+      ),
+    ).toBe(false);
+    expect(JSON.stringify(handed)).not.toContain(minted.line());
+    expect([
+      handedLinkCredential(""),
+      handedLinkCredential(minted.line().slice(1)),
+      handedLinkCredential(`${minted.line()}\n`),
+      handedLinkCredential(minted.line().toUpperCase().replace(/[0-9]/g, "A")),
+    ]).toEqual([null, null, null, null]);
+  });
+});
 
 const said = async (b: Bench, call: Json): Promise<readonly Json[]> => {
-  const opened = await b.fake.open(devbox, "control", null)
-  if (opened.kind !== "opened") throw new Error("no lane")
-  const reader = opened.channel.incoming.getReader()
-  await opened.channel.outgoing.send(encoder.encode(`${b.credential.line()}\n${JSON.stringify(call)}\n`))
-  const heard: Json[] = []
-  let read = await settled(reader.read())
+  const opened = await b.fake.open(devbox, "control", null);
+  if (opened.kind !== "opened") throw new Error("no lane");
+  const reader = opened.channel.incoming.getReader();
+  await opened.channel.outgoing.send(
+    encoder.encode(`${b.credential.line()}\n${JSON.stringify(call)}\n`),
+  );
+  const heard: Json[] = [];
+  let read = await settled(reader.read());
   while (read.kind === "settled" && !read.value.done) {
-    heard.push(...new TextDecoder().decode(read.value.value).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as Json))
-    read = await settled(reader.read())
+    heard.push(
+      ...new TextDecoder()
+        .decode(read.value.value)
+        .split("\n")
+        .filter((line) => line !== "")
+        .map((line) => JSON.parse(line) as Json),
+    );
+    read = await settled(reader.read());
   }
-  return heard
-}
+  return heard;
+};
 
 describe("a forwarded call carries the hand it was made in", () => {
   test("the person, a Tendy and Tend arrive as the near end sent them, never a hand the input names", async () => {
-    const { near, far: farEnd } = await up()
-    await near.request(nextId(), person, "echo", null, null)
-    await near.request(nextId(), tendy, "echo", null, null)
-    await near.request(nextId(), { kind: "tend" }, "echo", { hand: { kind: "person" } }, null)
-    expect(farEnd.heard.map((each) => each.by)).toEqual([person, tendy, { kind: "tend" }])
-  })
+    const { near, far: farEnd } = await up();
+    await near.request(nextId(), person, "echo", null, null);
+    await near.request(nextId(), tendy, "echo", null, null);
+    await near.request(
+      nextId(),
+      { kind: "tend" },
+      "echo",
+      { hand: { kind: "person" } },
+      null,
+    );
+    expect(farEnd.heard.map((each) => each.by)).toEqual([
+      person,
+      tendy,
+      { kind: "tend" },
+    ]);
+  });
 
   test("a split multi-byte character and a following call in the same chunk both arrive intact", async () => {
-    const b = await up()
-    const lane = await b.fake.open(devbox, "bulk", null)
-    if (lane.kind !== "opened") throw new Error("no lane")
-    const call = (input: string) => JSON.stringify({ kind: "call", id: nextId(), procedure: "echo", input, by: person, listed: SAID })
-    const first = "oak".repeat(1000) + "🌱"
-    const wire = encoder.encode([b.credential.line(), call(first), call("elm"), ""].join("\n"))
-    const split = wire.indexOf(0xf0) + 1
-    for (const part of [wire.subarray(0, 100), wire.subarray(100, split), wire.subarray(split)]) await lane.channel.outgoing.send(part)
-    await settle()
-    expect(b.far.heard.map(({ input }) => input)).toEqual([first, "elm"])
-    b.life.abort()
-  })
+    const b = await up();
+    const lane = await b.fake.open(devbox, "bulk", null);
+    if (lane.kind !== "opened") throw new Error("no lane");
+    const call = (input: string) =>
+      JSON.stringify({
+        kind: "call",
+        id: nextId(),
+        procedure: "echo",
+        input,
+        by: person,
+        listed: SAID,
+      });
+    const first = "oak".repeat(1000) + "🌱";
+    const wire = encoder.encode(
+      [b.credential.line(), call(first), call("elm"), ""].join("\n"),
+    );
+    const split = wire.indexOf(0xf0) + 1;
+    for (const part of [
+      wire.subarray(0, 100),
+      wire.subarray(100, split),
+      wire.subarray(split),
+    ])
+      await lane.channel.outgoing.send(part);
+    await settle();
+    expect(b.far.heard.map(({ input }) => input)).toEqual([first, "elm"]);
+    b.life.abort();
+  });
 
   test("a frame in no hand, or in a hand that does not read, is refused in words and nothing hears it", async () => {
-    const b = await up()
-    const none = await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: null, listed: SAID })
-    const machine = await said(b, { kind: "call", id: "x-2", procedure: "echo", input: 1, by: { kind: "machine", machine: "vm" }, listed: SAID })
+    const b = await up();
+    const none = await said(b, {
+      kind: "call",
+      id: "x-1",
+      procedure: "echo",
+      input: 1,
+      by: null,
+      listed: SAID,
+    });
+    const machine = await said(b, {
+      kind: "call",
+      id: "x-2",
+      procedure: "echo",
+      input: 1,
+      by: { kind: "machine", machine: "vm" },
+      listed: SAID,
+    });
     expect([none, machine]).toEqual([
-      [{ kind: "failed", id: "x-1", why: "echo came over the link in no hand: a call states the person's hand, a Tendy's or Tend's" }],
-      [{ kind: "failed", id: "x-2", why: expect.stringContaining("echo came over the link in a hand that does not read") }],
-    ])
-    expect(b.far.heard).toEqual([])
-  })
+      [
+        {
+          kind: "failed",
+          id: "x-1",
+          why: "echo came over the link in no hand: a call states the person's hand, a Tendy's or Tend's",
+        },
+      ],
+      [
+        {
+          kind: "failed",
+          id: "x-2",
+          why: expect.stringContaining(
+            "echo came over the link in a hand that does not read",
+          ),
+        },
+      ],
+    ]);
+    expect(b.far.heard).toEqual([]);
+  });
 
   test("Tend's hand stated on the wire arrives as Tend's", async () => {
-    const b = await up()
-    expect(await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: { kind: "tend" }, listed: SAID })).toEqual([{ kind: "answer", id: "x-1", value: 1 }])
-    expect(b.far.heard.map((each) => each.by)).toEqual([{ kind: "tend" }])
-  })
+    const b = await up();
+    expect(
+      await said(b, {
+        kind: "call",
+        id: "x-1",
+        procedure: "echo",
+        input: 1,
+        by: { kind: "tend" },
+        listed: SAID,
+      }),
+    ).toEqual([{ kind: "answer", id: "x-1", value: 1 }]);
+    expect(b.far.heard.map((each) => each.by)).toEqual([{ kind: "tend" }]);
+  });
 
   test("a call with the old person flag and no hand is not read, and nothing hears it", async () => {
-    const b = await up()
-    expect(await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, listed: SAID, person: true })).toEqual([])
-    expect(await said(b, { kind: "call", id: "x-2", procedure: "echo", input: 1, by: null, listed: SAID, person: true })).toEqual([])
-    expect(b.far.heard).toEqual([])
-  })
-})
+    const b = await up();
+    expect(
+      await said(b, {
+        kind: "call",
+        id: "x-1",
+        procedure: "echo",
+        input: 1,
+        listed: SAID,
+        person: true,
+      }),
+    ).toEqual([]);
+    expect(
+      await said(b, {
+        kind: "call",
+        id: "x-2",
+        procedure: "echo",
+        input: 1,
+        by: null,
+        listed: SAID,
+        person: true,
+      }),
+    ).toEqual([]);
+    expect(b.far.heard).toEqual([]);
+  });
+});
 
 describe("a large request", () => {
   test("travels on the bulk lane and never queues in front of the control lane's calls", async () => {
-    const { near, far: farEnd, pipe } = await up()
-    const large = near.request(nextId(), tendy, "slow", "x".repeat(BULK_AT), null)
-    await settle()
-    expect(pipe.opens("bulk")).toBe(1)
-    expect(await near.request(nextId(), tendy, "echo", "small", null)).toEqual(answered("small"))
-    expect((await settled(large)).kind).toBe("waiting")
-    farEnd.release("slow", "large done")
-    expect(await large).toEqual(answered("large done"))
-  })
+    const { near, far: farEnd, pipe } = await up();
+    const large = near.request(
+      nextId(),
+      tendy,
+      "slow",
+      "x".repeat(BULK_AT),
+      null,
+    );
+    await settle();
+    expect(pipe.opens("bulk")).toBe(1);
+    expect(await near.request(nextId(), tendy, "echo", "small", null)).toEqual(
+      answered("small"),
+    );
+    expect((await settled(large)).kind).toBe("waiting");
+    farEnd.release("slow", "large done");
+    expect(await large).toEqual(answered("large done"));
+  });
 
   test("a large request its caller drops is cancelled at the far end", async () => {
-    const { near, far: farEnd } = await up()
-    const caller = new AbortController()
-    const large = near.request(nextId(), tendy, "slow", "x".repeat(BULK_AT), caller.signal)
-    await settle()
-    caller.abort()
-    expect(await settled(large)).toEqual({ kind: "rejected" })
-    expect(farEnd.aborted).toEqual(["slow"])
-  })
-})
+    const { near, far: farEnd } = await up();
+    const caller = new AbortController();
+    const large = near.request(
+      nextId(),
+      tendy,
+      "slow",
+      "x".repeat(BULK_AT),
+      caller.signal,
+    );
+    await settle();
+    caller.abort();
+    expect(await settled(large)).toEqual({ kind: "rejected" });
+    expect(farEnd.aborted).toEqual(["slow"]);
+  });
+});
 
 describe("a fault", () => {
   test("a far end's refusal crosses with machine, procedure and reason, and no wait", async () => {
-    const { near } = await up()
+    const { near } = await up();
     expect(await near.request(nextId(), tendy, "fail", null, null)).toEqual({
       kind: "fault",
-      fault: { machine: devbox, procedure: "fail", reason: "the worktree is held by t-birch", waitMs: null },
-    })
-  })
+      fault: {
+        machine: devbox,
+        procedure: "fail",
+        reason: "the worktree is held by t-birch",
+        waitMs: null,
+      },
+    });
+  });
 
   test("a request to a link that is down is answered at once with why and the wait before the next try", async () => {
-    const { clock, near } = await bench((fake) => fake.refuse(devbox, { kind: "refused", why: "the host key changed" }))
-    await pass(clock, 500)
+    const { clock, near } = await bench((fake) =>
+      fake.refuse(devbox, { kind: "refused", why: "the host key changed" }),
+    );
+    await pass(clock, 500);
     expect(await near.request(nextId(), tendy, "echo", null, null)).toEqual({
       kind: "fault",
-      fault: { machine: devbox, procedure: "echo", reason: "devbox refused the connection: the host key changed", waitMs: 500 },
-    })
-  })
-})
+      fault: {
+        machine: devbox,
+        procedure: "echo",
+        reason: "devbox refused the connection: the host key changed",
+        waitMs: 500,
+      },
+    });
+  });
+});
 
 describe("the stream", () => {
   test("resumes from a revision after a drop: no frame is missed and none is repeated", async () => {
-    const { fake, near, far: farEnd, pipe, life } = await up()
-    const reading = near.frames(0, life.signal)[Symbol.asyncIterator]()
-    const seen: number[] = []
+    const { fake, near, far: farEnd, pipe, life } = await up();
+    const reading = near.frames(0, life.signal)[Symbol.asyncIterator]();
+    const seen: number[] = [];
     const take = async (count: number): Promise<void> => {
       for (let each = 0; each < count; each += 1) {
-        const next = await reading.next()
-        if (!next.done) seen.push(next.value.revision)
+        const next = await reading.next();
+        if (!next.done) seen.push(next.value.revision);
       }
-    }
-    for (const revision of [1, 2, 3]) farEnd.show({ revision, body: { revision } })
-    await take(3)
-    fake.cut(devbox)
-    await settle()
-    for (const revision of [4, 5, 6]) farEnd.show({ revision, body: { revision } })
-    await take(3)
-    expect(seen).toEqual([1, 2, 3, 4, 5, 6])
-    expect(pipe.opens("streams")).toBe(2)
-  })
-})
+    };
+    for (const revision of [1, 2, 3])
+      farEnd.show({ revision, body: { revision } });
+    await take(3);
+    fake.cut(devbox);
+    await settle();
+    for (const revision of [4, 5, 6])
+      farEnd.show({ revision, body: { revision } });
+    await take(3);
+    expect(seen).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(pipe.opens("streams")).toBe(2);
+  });
+});
 
 describe("signed out", () => {
   test("a machine that answers signed out reads signed-out with the reason and the sign-in that ends it, and a press tries again at once", async () => {
-    const { fake, near } = await bench((at) => at.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN }))
-    const state = near.state()
-    expect(state).toMatchObject({ kind: "signed-out", cure: CLOUD_SIGN_IN })
-    if (state.kind === "signed-out") expect(state.why).toContain("sign in to devbox again")
-    fake.admit(devbox)
-    near.redial()
-    await settle()
-    expect(near.state().kind).toBe("connected")
-  })
+    const { fake, near } = await bench((at) =>
+      at.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN }),
+    );
+    const state = near.state();
+    expect(state).toMatchObject({ kind: "signed-out", cure: CLOUD_SIGN_IN });
+    if (state.kind === "signed-out")
+      expect(state.why).toContain("sign in to devbox again");
+    fake.admit(devbox);
+    near.redial();
+    await settle();
+    expect(near.state().kind).toBe("connected");
+  });
 
   test("a signed-out link tries again on its own every 30 s, reading signed out to those who watch it between tries, and connects with no press once a try gets through", async () => {
-    const { clock, fake, near, pipe } = await bench((at) => at.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN }))
-    const seen: string[] = []
-    const watching = new AbortController()
-    near.watch((state) => void seen.push(state.kind), watching.signal)
-    await pass(clock, 30_000 - 1)
-    const before = pipe.opens("control")
-    await pass(clock, 1)
-    const refusedAgain = [pipe.opens("control"), near.state().kind]
-    fake.admit(devbox)
-    await pass(clock, 30_000)
-    watching.abort()
-    expect([before, refusedAgain, near.state().kind]).toEqual([1, [2, "signed-out"], "connected"])
-    expect(seen.slice(0, -1).every((kind) => kind === "signed-out")).toBe(true)
-  })
-})
+    const { clock, fake, near, pipe } = await bench((at) =>
+      at.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN }),
+    );
+    const seen: string[] = [];
+    const watching = new AbortController();
+    near.watch((state) => void seen.push(state.kind), watching.signal);
+    await pass(clock, 30_000 - 1);
+    const before = pipe.opens("control");
+    await pass(clock, 1);
+    const refusedAgain = [pipe.opens("control"), near.state().kind];
+    fake.admit(devbox);
+    await pass(clock, 30_000);
+    watching.abort();
+    expect([before, refusedAgain, near.state().kind]).toEqual([
+      1,
+      [2, "signed-out"],
+      "connected",
+    ]);
+    expect(seen.slice(0, -1).every((kind) => kind === "signed-out")).toBe(true);
+  });
+});
 
 describe("out of reach", () => {
   test("unreachable says why", async () => {
-    const clock = manualClock(FAKE_START)
-    const near = link(devbox, fakePipe(), mintLinkCredential({ random: seededRandom(4n) }), { clock }, report, new AbortController().signal)
-    await settle()
-    const state = near.state()
-    expect(state.kind).toBe("down")
-    if (state.kind === "down") expect(state.why).toBe("no connection to devbox could be opened")
-  })
+    const clock = manualClock(FAKE_START);
+    const near = link(
+      devbox,
+      fakePipe(),
+      mintLinkCredential({ random: seededRandom(4n) }),
+      { clock },
+      report,
+      new AbortController().signal,
+    );
+    await settle();
+    const state = near.state();
+    expect(state.kind).toBe("down");
+    if (state.kind === "down")
+      expect(state.why).toBe("no connection to devbox could be opened");
+  });
 
   test("a machine out of reach for ten minutes is reported once, with the cause", async () => {
-    const { clock, near, life } = await bench(letsGoAtOnce)
-    const reported: Away[] = []
-    near.away((away) => reported.push(away), life.signal)
-    await pass(clock, AWAY_AFTER_MS - 1_000)
-    expect(reported).toHaveLength(0)
-    await pass(clock, 1_000)
-    expect(reported).toEqual([{ machine: devbox, since: new Date(FAKE_START).toISOString(), why: "devbox let the connection go before its daemon answered: nothing is serving there" }])
-    await pass(clock, AWAY_AFTER_MS)
-    expect(reported).toHaveLength(1)
-  })
-})
+    const { clock, near, life } = await bench(letsGoAtOnce);
+    const reported: Away[] = [];
+    near.away((away) => reported.push(away), life.signal);
+    await pass(clock, AWAY_AFTER_MS - 1_000);
+    expect(reported).toHaveLength(0);
+    await pass(clock, 1_000);
+    expect(reported).toEqual([
+      {
+        machine: devbox,
+        since: new Date(FAKE_START).toISOString(),
+        why: "devbox let the connection go before its daemon answered: nothing is serving there",
+      },
+    ]);
+    await pass(clock, AWAY_AFTER_MS);
+    expect(reported).toHaveLength(1);
+  });
+});
 
 describe("stopping", () => {
   test("ends both ends with no timer left armed and every waiting request answered", async () => {
-    const { clock, near, far: farEnd, life, served } = await up()
-    const small = near.request(nextId(), tendy, "slow", null, null)
-    const reading = near.frames(0, new AbortController().signal)[Symbol.asyncIterator]()
-    const frame = reading.next()
-    await settle()
-    life.abort()
-    await settle()
-    const answer = await small
-    expect(answer.kind).toBe("fault")
-    if (answer.kind === "fault") expect(answer.fault.reason).toBe("the link to devbox was stopped")
-    expect((await frame).done).toBe(true)
-    expect(farEnd.aborted).toEqual(["slow"])
-    expect((await settled(served)).kind).toBe("settled")
-    expect(clock.pending()).toEqual([])
-  })
+    const { clock, near, far: farEnd, life, served } = await up();
+    const small = near.request(nextId(), tendy, "slow", null, null);
+    const reading = near
+      .frames(0, new AbortController().signal)
+      [Symbol.asyncIterator]();
+    const frame = reading.next();
+    await settle();
+    life.abort();
+    await settle();
+    const answer = await small;
+    expect(answer.kind).toBe("fault");
+    if (answer.kind === "fault")
+      expect(answer.fault.reason).toBe("the link to devbox was stopped");
+    expect((await frame).done).toBe(true);
+    expect(farEnd.aborted).toEqual(["slow"]);
+    expect((await settled(served)).kind).toBe("settled");
+    expect(clock.pending()).toEqual([]);
+  });
 
   test("a large request waiting when the link stops is answered too", async () => {
-    const { near, life } = await up()
-    const large = near.request(nextId(), tendy, "slow", "x".repeat(BULK_AT), null)
-    await settle()
-    life.abort()
-    const answer = await large
-    expect(answer.kind).toBe("fault")
-  })
-})
+    const { near, life } = await up();
+    const large = near.request(
+      nextId(),
+      tendy,
+      "slow",
+      "x".repeat(BULK_AT),
+      null,
+    );
+    await settle();
+    life.abort();
+    const answer = await large;
+    expect(answer.kind).toBe("fault");
+  });
+});
 
-type HomeHeard = { readonly from: MachineId; readonly procedure: string; readonly input: Json }
+type HomeHeard = {
+  readonly from: MachineId;
+  readonly procedure: string;
+  readonly input: Json;
+};
 
-type HomeProcedure = (from: MachineId, input: Json, signal: AbortSignal) => ReturnType<Served["call"]>
+type HomeProcedure = (
+  from: MachineId,
+  input: Json,
+  signal: AbortSignal,
+) => ReturnType<Served["call"]>;
 
 const servedOf = (serves: Readonly<Record<string, HomeProcedure>>): Served => ({
   call: (_id, _by, procedure, input, signal, from) => {
-    const one = Object.hasOwn(serves, procedure) ? serves[procedure] : undefined
-    return one === undefined ? Promise.resolve({ kind: "failed", why: `the machine you sit at serves no ${procedure} over its link to ${from}: it serves ${Object.keys(serves).join(", ")}` }) : one(from, input, signal)
+    const one = Object.hasOwn(serves, procedure)
+      ? serves[procedure]
+      : undefined;
+    return one === undefined
+      ? Promise.resolve({
+          kind: "failed",
+          why: `the machine you sit at serves no ${procedure} over its link to ${from}: it serves ${Object.keys(serves).join(", ")}`,
+        })
+      : one(from, input, signal);
   },
   frames: async function* () {},
   listedAt: () => LISTS_NOTHING,
-})
+});
 
 type HomeEnd = {
-  readonly serves: Served
-  readonly heard: HomeHeard[]
-  readonly aborted: string[]
-  readonly written: Json[]
-  release(procedure: string, value: Json): void
-}
+  readonly serves: Served;
+  readonly heard: HomeHeard[];
+  readonly aborted: string[];
+  readonly written: Json[];
+  release(procedure: string, value: Json): void;
+};
 
 const homeEnd = (): HomeEnd => {
-  const heard: HomeHeard[] = []
-  const aborted: string[] = []
-  const written: Json[] = []
-  const held = new Map<string, (value: Json) => void>()
-  const hold = (procedure: string): Promise<Json> => new Promise<Json>((resolve) => held.set(procedure, resolve))
-  const heardAs = (procedure: string, answer: (input: Json) => ReturnType<Served["call"]>): HomeProcedure => async (from, input, signal) => {
-    heard.push({ from, procedure, input })
-    signal.addEventListener("abort", () => aborted.push(procedure), { once: true })
-    return answer(input)
-  }
+  const heard: HomeHeard[] = [];
+  const aborted: string[] = [];
+  const written: Json[] = [];
+  const held = new Map<string, (value: Json) => void>();
+  const hold = (procedure: string): Promise<Json> =>
+    new Promise<Json>((resolve) => held.set(procedure, resolve));
+  const heardAs =
+    (
+      procedure: string,
+      answer: (input: Json) => ReturnType<Served["call"]>,
+    ): HomeProcedure =>
+    async (from, input, signal) => {
+      heard.push({ from, procedure, input });
+      signal.addEventListener("abort", () => aborted.push(procedure), {
+        once: true,
+      });
+      return answer(input);
+    };
   return {
     serves: servedOf({
-      roster: heardAs("roster", async (input) => ({ kind: "snapshot", value: input })),
-      echo: heardAs("echo", async (input) => ({ kind: "answered", value: input })),
-      fail: heardAs("fail", async () => ({ kind: "failed", why: "the shelf is full" })),
-      slow: heardAs("slow", async () => ({ kind: "answered", value: await hold("slow") })),
-      big: heardAs("big", async () => ({ kind: "answered", value: "y".repeat(BULK_AT) })),
+      roster: heardAs("roster", async (input) => ({
+        kind: "snapshot",
+        value: input,
+      })),
+      echo: heardAs("echo", async (input) => ({
+        kind: "answered",
+        value: input,
+      })),
+      fail: heardAs("fail", async () => ({
+        kind: "failed",
+        why: "the shelf is full",
+      })),
+      slow: heardAs("slow", async () => ({
+        kind: "answered",
+        value: await hold("slow"),
+      })),
+      big: heardAs("big", async () => ({
+        kind: "answered",
+        value: "y".repeat(BULK_AT),
+      })),
       write: heardAs("write", async (input) => {
-        await hold("write")
-        written.push(input)
-        return { kind: "answered", value: written.length }
+        await hold("write");
+        written.push(input);
+        return { kind: "answered", value: written.length };
       }),
     }),
     heard,
     aborted,
     written,
     release: (procedure, value) => {
-      held.get(procedure)?.(value)
-      held.delete(procedure)
+      held.get(procedure)?.(value);
+      held.delete(procedure);
     },
-  }
-}
+  };
+};
 
 type UpBench = {
-  readonly clock: ManualClock
-  readonly fake: FakePipe
-  readonly pipe: Counted
-  readonly home: HomeEnd
-  readonly near: Link
-  readonly toHome: Link
-  readonly life: AbortController
-}
+  readonly clock: ManualClock;
+  readonly fake: FakePipe;
+  readonly pipe: Counted;
+  readonly home: HomeEnd;
+  readonly near: Link;
+  readonly toHome: Link;
+  readonly life: AbortController;
+};
 
 const upBench = async (over: (fake: FakePipe) => Pipe): Promise<UpBench> => {
-  const clock = manualClock(FAKE_START)
-  const fake = fakePipe()
-  const pipe = counted(over(fake))
-  const credential = mintLinkCredential({ random: seededRandom(13n) })
-  const home = homeEnd()
-  const life = new AbortController()
-  const toHome = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal).link
-  const near = linkServing(devbox, pipe, credential, home.serves, { clock }, report, life.signal)
-  await settle()
-  return { clock, fake, pipe, home, near, toHome, life }
-}
+  const clock = manualClock(FAKE_START);
+  const fake = fakePipe();
+  const pipe = counted(over(fake));
+  const credential = mintLinkCredential({ random: seededRandom(13n) });
+  const home = homeEnd();
+  const life = new AbortController();
+  const toHome = farLink(
+    fake.serve(devbox),
+    laptop,
+    credential,
+    far().served,
+    { clock },
+    report,
+    life.signal,
+  ).link;
+  const near = linkServing(
+    devbox,
+    pipe,
+    credential,
+    home.serves,
+    { clock },
+    report,
+    life.signal,
+  );
+  await settle();
+  return { clock, fake, pipe, home, near, toHome, life };
+};
 
-const upAnd = (): Promise<UpBench> => upBench((fake) => fake)
+const upAnd = (): Promise<UpBench> => upBench((fake) => fake);
 
-const buffered = async (mode: "flush" | "silent" | "unreachable" | "no EOF") => {
-  const events: string[] = []
-  const queued: Uint8Array[] = []
-  let send: Outgoing["send"] | null = null
+const buffered = async (
+  mode: "flush" | "silent" | "unreachable" | "no EOF",
+) => {
+  const events: string[] = [];
+  const queued: Uint8Array[] = [];
+  let send: Outgoing["send"] | null = null;
   const bench = await upBench((fake) => ({
     ...fake,
     open: async (machine, lane, signal) => {
-      const opened = await fake.open(machine, lane, signal)
-      if (lane !== "bulk" || opened.kind !== "opened") return opened
-      const { outgoing, incoming } = opened.channel
-      send = outgoing.send
-      const remote = incoming.getReader()
-      let first = true
+      const opened = await fake.open(machine, lane, signal);
+      if (lane !== "bulk" || opened.kind !== "opened") return opened;
+      const { outgoing, incoming } = opened.channel;
+      send = outgoing.send;
+      const remote = incoming.getReader();
+      let first = true;
       return {
         kind: "opened",
         channel: {
           outgoing: {
             send: async (bytes) => {
               if (first) {
-                first = false
-                return outgoing.send(bytes)
+                first = false;
+                return outgoing.send(bytes);
               }
-              if (mode === "unreachable") return { kind: "unreachable" }
-              queued.push(bytes)
-              return { kind: "sent" }
+              if (mode === "unreachable") return { kind: "unreachable" };
+              queued.push(bytes);
+              return { kind: "sent" };
             },
             close: async () => {
-              events.push("closed")
-              await outgoing.close()
+              events.push("closed");
+              await outgoing.close();
             },
           },
           incoming: new ReadableStream<Uint8Array>({
             pull: async (to) => {
-              const part = await remote.read()
-              if (!part.done) to.enqueue(part.value)
-              else if (mode !== "no EOF") to.close()
+              const part = await remote.read();
+              if (!part.done) to.enqueue(part.value);
+              else if (mode !== "no EOF") to.close();
             },
             cancel: () => {
-              events.push("cancelled")
-              queued.length = 0
-              return remote.cancel()
+              events.push("cancelled");
+              queued.length = 0;
+              return remote.cancel();
             },
           }),
         },
-      }
+      };
     },
-  }))
+  }));
   const flush = async () => {
-    if (send === null) throw new Error("No bulk channel")
-    for (const bytes of queued.splice(0)) await send(bytes)
-    await settle()
-  }
-  return { ...bench, events, flush }
-}
+    if (send === null) throw new Error("No bulk channel");
+    for (const bytes of queued.splice(0)) await send(bytes);
+    await settle();
+  };
+  return { ...bench, events, flush };
+};
 
-const homeFault = (procedure: string, reason: string, waitMs: number | null): Forwarded => ({ kind: "fault", fault: { machine: laptop, procedure, reason, waitMs } })
+const homeFault = (
+  procedure: string,
+  reason: string,
+  waitMs: number | null,
+): Forwarded => ({
+  kind: "fault",
+  fault: { machine: laptop, procedure, reason, waitMs },
+});
 
-const unreachableSince = (at: number): string => `the machine you sit at is unreachable: it has not reached this machine since ${new Date(at).toISOString()}`
+const unreachableSince = (at: number): string =>
+  `the machine you sit at is unreachable: it has not reached this machine since ${new Date(at).toISOString()}`;
 
 describe("a call from the far side to Home", () => {
   test("is answered by the procedure Home serves under that name, which is given the link's machine", async () => {
-    const { home, toHome } = await upAnd()
-    expect(await toHome.request(nextId(), TEND_HAND, "echo", "hello", null)).toEqual(answered("hello"))
-    expect(home.heard).toEqual([{ from: devbox, procedure: "echo", input: "hello" }])
-  })
+    const { home, toHome } = await upAnd();
+    expect(
+      await toHome.request(nextId(), TEND_HAND, "echo", "hello", null),
+    ).toEqual(answered("hello"));
+    expect(home.heard).toEqual([
+      { from: devbox, procedure: "echo", input: "hello" },
+    ]);
+  });
 
   test("a refusal crosses naming Home, the procedure and the reason, with no wait", async () => {
-    const { toHome } = await upAnd()
-    expect(await toHome.request(nextId(), TEND_HAND, "fail", null, null)).toEqual(homeFault("fail", "the shelf is full", null))
-  })
+    const { toHome } = await upAnd();
+    expect(
+      await toHome.request(nextId(), TEND_HAND, "fail", null, null),
+    ).toEqual(homeFault("fail", "the shelf is full", null));
+  });
 
   test("a name Home does not serve is refused in words, naming what it serves", async () => {
-    const { home, toHome } = await upAnd()
-    expect(await toHome.request(nextId(), TEND_HAND, "tools.burn", null, null)).toEqual(homeFault("tools.burn", "the machine you sit at serves no tools.burn over its link to devbox: it serves roster, echo, fail, slow, big, write", null))
-    expect(home.heard).toEqual([])
-  })
+    const { home, toHome } = await upAnd();
+    expect(
+      await toHome.request(nextId(), TEND_HAND, "tools.burn", null, null),
+    ).toEqual(
+      homeFault(
+        "tools.burn",
+        "the machine you sit at serves no tools.burn over its link to devbox: it serves roster, echo, fail, slow, big, write",
+        null,
+      ),
+    );
+    expect(home.heard).toEqual([]);
+  });
 
   test("a link made with nothing to serve refuses every name in words", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(14n) })
-    const life = new AbortController()
-    const toHome = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal).link
-    link(devbox, fake, credential, { clock }, report, life.signal)
-    await settle()
-    expect(await toHome.request(nextId(), TEND_HAND, "tools.call", null, null)).toEqual(homeFault("tools.call", "the machine you sit at serves no tools.call over its link to devbox: it serves nothing", null))
-    life.abort()
-  })
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(14n) });
+    const life = new AbortController();
+    const toHome = farLink(
+      fake.serve(devbox),
+      laptop,
+      credential,
+      far().served,
+      { clock },
+      report,
+      life.signal,
+    ).link;
+    link(devbox, fake, credential, { clock }, report, life.signal);
+    await settle();
+    expect(
+      await toHome.request(nextId(), TEND_HAND, "tools.call", null, null),
+    ).toEqual(
+      homeFault(
+        "tools.call",
+        "the machine you sit at serves no tools.call over its link to devbox: it serves nothing",
+        null,
+      ),
+    );
+    life.abort();
+  });
 
   test("a cancel its caller sends reaches the running procedure, and the link stays up", async () => {
-    const { clock, near, home, toHome } = await upAnd()
-    const caller = new AbortController()
-    const asked = toHome.request(nextId(), TEND_HAND, "slow", null, caller.signal)
-    await settle()
-    caller.abort()
-    expect(await settled(asked)).toEqual({ kind: "rejected" })
-    await settle()
-    expect(home.aborted).toEqual(["slow"])
-    await pass(clock, 2 * PING_LIMIT_MS)
-    expect(near.state().kind).toBe("connected")
-    expect(await toHome.request(nextId(), TEND_HAND, "echo", "still", null)).toEqual(answered("still"))
-  })
+    const { clock, near, home, toHome } = await upAnd();
+    const caller = new AbortController();
+    const asked = toHome.request(
+      nextId(),
+      TEND_HAND,
+      "slow",
+      null,
+      caller.signal,
+    );
+    await settle();
+    caller.abort();
+    expect(await settled(asked)).toEqual({ kind: "rejected" });
+    await settle();
+    expect(home.aborted).toEqual(["slow"]);
+    await pass(clock, 2 * PING_LIMIT_MS);
+    expect(near.state().kind).toBe("connected");
+    expect(
+      await toHome.request(nextId(), TEND_HAND, "echo", "still", null),
+    ).toEqual(answered("still"));
+  });
 
   test("a large input travels on the bulk lane, and a small call is answered meanwhile", async () => {
-    const { pipe, home, toHome } = await upAnd()
-    const large = toHome.request(nextId(), TEND_HAND, "slow", "x".repeat(BULK_AT), null)
-    await settle()
-    expect(pipe.opens("bulk")).toBe(1)
-    expect(home.heard.map((each) => each.input)).toEqual(["x".repeat(BULK_AT)])
-    expect(await toHome.request(nextId(), TEND_HAND, "echo", "small", null)).toEqual(answered("small"))
-    expect((await settled(large)).kind).toBe("waiting")
-    home.release("slow", "large done")
-    expect(await large).toEqual(answered("large done"))
-  })
+    const { pipe, home, toHome } = await upAnd();
+    const large = toHome.request(
+      nextId(),
+      TEND_HAND,
+      "slow",
+      "x".repeat(BULK_AT),
+      null,
+    );
+    await settle();
+    expect(pipe.opens("bulk")).toBe(1);
+    expect(home.heard.map((each) => each.input)).toEqual(["x".repeat(BULK_AT)]);
+    expect(
+      await toHome.request(nextId(), TEND_HAND, "echo", "small", null),
+    ).toEqual(answered("small"));
+    expect((await settled(large)).kind).toBe("waiting");
+    home.release("slow", "large done");
+    expect(await large).toEqual(answered("large done"));
+  });
 
   test("a large answer travels on the bulk lane", async () => {
-    const { pipe, toHome } = await upAnd()
-    expect(await toHome.request(nextId(), TEND_HAND, "big", null, null)).toEqual(answered("y".repeat(BULK_AT)))
-    expect(pipe.opens("bulk")).toBe(1)
-  })
+    const { pipe, toHome } = await upAnd();
+    expect(
+      await toHome.request(nextId(), TEND_HAND, "big", null, null),
+    ).toEqual(answered("y".repeat(BULK_AT)));
+    expect(pipe.opens("bulk")).toBe(1);
+  });
 
   test("a large reply can still be in the local pipe after write returns; the peer receives it before the lane closes", async () => {
-    const { toHome, life, clock, events, flush } = await buffered("flush")
-    const big = toHome.request(nextId(), TEND_HAND, "big", null, null)
-    await settle()
-    expect(events).toEqual([])
-    expect(await toHome.request(nextId(), TEND_HAND, "echo", "small", null)).toEqual(answered("small"))
-    await flush()
-    expect(await settled(big)).toEqual({ kind: "settled", value: answered("y".repeat(BULK_AT)) })
-    expect(events).toEqual(["closed"])
-    life.abort()
-    await settle()
-    expect(clock.pending()).toEqual([])
-  })
+    const { toHome, life, clock, events, flush } = await buffered("flush");
+    const big = toHome.request(nextId(), TEND_HAND, "big", null, null);
+    await settle();
+    expect(events).toEqual([]);
+    expect(
+      await toHome.request(nextId(), TEND_HAND, "echo", "small", null),
+    ).toEqual(answered("small"));
+    await flush();
+    expect(await settled(big)).toEqual({
+      kind: "settled",
+      value: answered("y".repeat(BULK_AT)),
+    });
+    expect(events).toEqual(["closed"]);
+    life.abort();
+    await settle();
+    expect(clock.pending()).toEqual([]);
+  });
 
   test("a failed bulk open answers the caller on the live control lane without running its call again", async () => {
-    const { fake, toHome, home, life } = await upAnd()
-    fake.refuse(devbox, { kind: "unreachable" })
-    const answer = toHome.request(nextId(), TEND_HAND, "big", null, null)
-    await settle()
-    expect(await settled(answer)).toMatchObject({ kind: "settled", value: { kind: "fault", fault: { procedure: "big" } } })
-    expect(home.heard).toHaveLength(1)
-    expect(await toHome.request(nextId(), TEND_HAND, "echo", "still", null)).toEqual(answered("still"))
-    life.abort()
-  })
+    const { fake, toHome, home, life } = await upAnd();
+    fake.refuse(devbox, { kind: "unreachable" });
+    const answer = toHome.request(nextId(), TEND_HAND, "big", null, null);
+    await settle();
+    expect(await settled(answer)).toMatchObject({
+      kind: "settled",
+      value: { kind: "fault", fault: { procedure: "big" } },
+    });
+    expect(home.heard).toHaveLength(1);
+    expect(
+      await toHome.request(nextId(), TEND_HAND, "echo", "still", null),
+    ).toEqual(answered("still"));
+    life.abort();
+  });
 
-  test.each(["silent", "unreachable"] as const)("when the bulk lane is %s, a healthy control lane delivers a failure", async (mode) => {
-    const { clock, toHome, events, home, life } = await buffered(mode)
-    const reply = toHome.request(nextId(), TEND_HAND, "big", null, null)
-    await settle()
-    if (mode === "silent") {
-      await pass(clock, handMs(BULK_AT) - 1)
-      expect((await settled(reply)).kind).toBe("waiting")
-      await pass(clock, 1001)
-    }
-    expect(await settled(reply)).toMatchObject({ kind: "settled", value: { kind: "fault", fault: { procedure: "big" } } })
-    expect(events).toContain("closed")
-    expect(home.heard).toHaveLength(1)
-    expect(toHome.state().kind).toBe("connected")
-    life.abort()
-    await settle()
-    expect(clock.pending()).toEqual([])
-  })
+  test.each(["silent", "unreachable"] as const)(
+    "when the bulk lane is %s, a healthy control lane delivers a failure",
+    async (mode) => {
+      const { clock, toHome, events, home, life } = await buffered(mode);
+      const reply = toHome.request(nextId(), TEND_HAND, "big", null, null);
+      await settle();
+      if (mode === "silent") {
+        await pass(clock, handMs(BULK_AT) - 1);
+        expect((await settled(reply)).kind).toBe("waiting");
+        await pass(clock, 1001);
+      }
+      expect(await settled(reply)).toMatchObject({
+        kind: "settled",
+        value: { kind: "fault", fault: { procedure: "big" } },
+      });
+      expect(events).toContain("closed");
+      expect(home.heard).toHaveLength(1);
+      expect(toHome.state().kind).toBe("connected");
+      life.abort();
+      await settle();
+      expect(clock.pending()).toEqual([]);
+    },
+  );
 
   test("a peer that receives the reply but never closes the lane gets its answer once and is given only a bounded drain", async () => {
-    const { toHome, events, clock, life, flush, home } = await buffered("no EOF")
-    const reply = toHome.request(nextId(), TEND_HAND, "big", null, null)
-    await settle()
-    await flush()
-    expect((await reply).kind).toBe("answered")
-    expect(events).toEqual(["closed"])
-    await pass(clock, PING_WAIT_MS)
-    expect(events).toEqual(["closed", "cancelled"])
-    expect(home.heard).toHaveLength(1)
-    expect(await toHome.request(nextId(), TEND_HAND, "echo", "still", null)).toEqual(answered("still"))
-    life.abort()
-    await settle()
-    expect(clock.pending()).toEqual([])
-  })
+    const { toHome, events, clock, life, flush, home } =
+      await buffered("no EOF");
+    const reply = toHome.request(nextId(), TEND_HAND, "big", null, null);
+    await settle();
+    await flush();
+    expect((await reply).kind).toBe("answered");
+    expect(events).toEqual(["closed"]);
+    await pass(clock, PING_WAIT_MS);
+    expect(events).toEqual(["closed", "cancelled"]);
+    expect(home.heard).toHaveLength(1);
+    expect(
+      await toHome.request(nextId(), TEND_HAND, "echo", "still", null),
+    ).toEqual(answered("still"));
+    life.abort();
+    await settle();
+    expect(clock.pending()).toEqual([]);
+  });
 
   test("a repeat request while the previous bulk lane drains still gets the same reply without rerunning the call", async () => {
-    const { toHome, life, flush, home } = await buffered("no EOF")
-    const id = nextId()
+    const { toHome, life, flush, home } = await buffered("no EOF");
+    const id = nextId();
     for (let attempt = 0; attempt < 2; attempt++) {
-      const reply = toHome.request(id, TEND_HAND, "big", null, null)
-      await settle()
-      await flush()
-      expect(await settled(reply)).toMatchObject({ kind: "settled", value: { kind: "answered" } })
+      const reply = toHome.request(id, TEND_HAND, "big", null, null);
+      await settle();
+      await flush();
+      expect(await settled(reply)).toMatchObject({
+        kind: "settled",
+        value: { kind: "answered" },
+      });
     }
-    expect(home.heard).toHaveLength(1)
-    life.abort()
-  })
+    expect(home.heard).toHaveLength(1);
+    life.abort();
+  });
 
   test("each side replays the latest snapshot, refuses superseded data and still remembers other calls", async () => {
-    const { near, toHome, life } = await upAnd()
+    const { near, toHome, life } = await upAnd();
     for (const side of [near, toHome]) {
-      const read = (id: string, input: string) => side.request(id, TEND_HAND, "roster", input, null)
-      const once = (input: string) => side.request("other", TEND_HAND, "echo", input, null)
-      expect(await once("original")).toEqual(answered("original"))
-      expect(await read("first", "oak")).toEqual(answered("oak"))
-      expect(await read("last", "birch")).toEqual(answered("birch"))
-      expect((await read("first", "ash")).kind).toBe("fault")
-      expect(await read("last", "ash")).toEqual(answered("birch"))
-      expect(await once("duplicate")).toEqual(answered("original"))
+      const read = (id: string, input: string) =>
+        side.request(id, TEND_HAND, "roster", input, null);
+      const once = (input: string) =>
+        side.request("other", TEND_HAND, "echo", input, null);
+      expect(await once("original")).toEqual(answered("original"));
+      expect(await read("first", "oak")).toEqual(answered("oak"));
+      expect(await read("last", "birch")).toEqual(answered("birch"));
+      expect((await read("first", "ash")).kind).toBe("fault");
+      expect(await read("last", "ash")).toEqual(answered("birch"));
+      expect(await once("duplicate")).toEqual(answered("original"));
     }
-    life.abort()
-  })
+    life.abort();
+  });
 
   test("a control reconnect resends the buffered reply on the next lane without running its call again", async () => {
-    const { toHome, events, clock, life, flush, home, fake } = await buffered("flush")
-    const reply = toHome.request(nextId(), TEND_HAND, "big", null, null)
-    await settle()
-    fake.cut(devbox)
-    await settle()
-    await flush()
-    expect((await reply).kind).toBe("answered")
-    expect(home.heard).toHaveLength(1)
-    expect(events).toContain("closed")
-    life.abort()
-    await settle()
-    expect(clock.pending()).toEqual([])
-  })
+    const { toHome, events, clock, life, flush, home, fake } =
+      await buffered("flush");
+    const reply = toHome.request(nextId(), TEND_HAND, "big", null, null);
+    await settle();
+    fake.cut(devbox);
+    await settle();
+    await flush();
+    expect((await reply).kind).toBe("answered");
+    expect(home.heard).toHaveLength(1);
+    expect(events).toContain("closed");
+    life.abort();
+    await settle();
+    expect(clock.pending()).toEqual([]);
+  });
 
   test("cancelling an upward request ends its buffered reply without waiting for a deadline", async () => {
-    const { toHome, events, clock, life } = await buffered("silent")
-    const caller = new AbortController()
-    const reply = toHome.request(nextId(), TEND_HAND, "big", null, caller.signal)
-    await settle()
-    expect(events).toEqual([])
-    caller.abort()
-    expect((await settled(reply)).kind).toBe("rejected")
-    await settle()
-    expect(events).toContain("cancelled")
-    life.abort()
-    await settle()
-    expect(clock.pending()).toEqual([])
-  })
+    const { toHome, events, clock, life } = await buffered("silent");
+    const caller = new AbortController();
+    const reply = toHome.request(
+      nextId(),
+      TEND_HAND,
+      "big",
+      null,
+      caller.signal,
+    );
+    await settle();
+    expect(events).toEqual([]);
+    caller.abort();
+    expect((await settled(reply)).kind).toBe("rejected");
+    await settle();
+    expect(events).toContain("cancelled");
+    life.abort();
+    await settle();
+    expect(clock.pending()).toEqual([]);
+  });
 
   test("a large call its caller drops is cancelled at Home", async () => {
-    const { home, toHome } = await upAnd()
-    const caller = new AbortController()
-    const large = toHome.request(nextId(), TEND_HAND, "slow", "x".repeat(BULK_AT), caller.signal)
-    await settle()
-    caller.abort()
-    expect(await settled(large)).toEqual({ kind: "rejected" })
-    await settle()
-    expect(home.aborted).toEqual(["slow"])
-  })
+    const { home, toHome } = await upAnd();
+    const caller = new AbortController();
+    const large = toHome.request(
+      nextId(),
+      TEND_HAND,
+      "slow",
+      "x".repeat(BULK_AT),
+      caller.signal,
+    );
+    await settle();
+    caller.abort();
+    expect(await settled(large)).toEqual({ kind: "rejected" });
+    await settle();
+    expect(home.aborted).toEqual(["slow"]);
+  });
 
   test("a call made while the link is down is sent once Home dials back, and answered", async () => {
-    const { clock, fake, home, toHome } = await upAnd()
-    fake.refuse(devbox, { kind: "unreachable" })
-    fake.cut(devbox)
-    await settle()
-    const asked = toHome.request(nextId(), TEND_HAND, "echo", "later", null)
-    await settle()
-    expect((await settled(asked)).kind).toBe("waiting")
-    fake.admit(devbox)
-    await pass(clock, REDIAL_MS[0] ?? 0)
-    expect(await asked).toEqual(answered("later"))
-    expect(home.heard).toHaveLength(1)
-  })
+    const { clock, fake, home, toHome } = await upAnd();
+    fake.refuse(devbox, { kind: "unreachable" });
+    fake.cut(devbox);
+    await settle();
+    const asked = toHome.request(nextId(), TEND_HAND, "echo", "later", null);
+    await settle();
+    expect((await settled(asked)).kind).toBe("waiting");
+    fake.admit(devbox);
+    await pass(clock, REDIAL_MS[0] ?? 0);
+    expect(await asked).toEqual(answered("later"));
+    expect(home.heard).toHaveLength(1);
+  });
 
   test("once Home has been gone a ping's wait, a waiting call and every new one is answered naming Home unreachable and when it tries again", async () => {
-    const { clock, fake, home, toHome } = await upAnd()
-    fake.refuse(devbox, { kind: "unreachable" })
-    const lost = clock.now()
-    fake.cut(devbox)
-    await settle()
-    const waiting = toHome.request(nextId(), TEND_HAND, "echo", "waits", null)
-    await pass(clock, PING_WAIT_MS - 1_000)
-    expect((await settled(waiting)).kind).toBe("waiting")
-    await pass(clock, 1_000)
-    expect(await waiting).toEqual(homeFault("echo", unreachableSince(lost), 16_000))
-    expect(await toHome.request(nextId(), TEND_HAND, "fail", null, null)).toEqual(homeFault("fail", unreachableSince(lost), 16_000))
-    await pass(clock, 3_000)
-    expect(await toHome.request(nextId(), TEND_HAND, "echo", null, null)).toEqual(homeFault("echo", unreachableSince(lost), 13_000))
-    expect(home.heard).toEqual([])
-  })
+    const { clock, fake, home, toHome } = await upAnd();
+    fake.refuse(devbox, { kind: "unreachable" });
+    const lost = clock.now();
+    fake.cut(devbox);
+    await settle();
+    const waiting = toHome.request(nextId(), TEND_HAND, "echo", "waits", null);
+    await pass(clock, PING_WAIT_MS - 1_000);
+    expect((await settled(waiting)).kind).toBe("waiting");
+    await pass(clock, 1_000);
+    expect(await waiting).toEqual(
+      homeFault("echo", unreachableSince(lost), 16_000),
+    );
+    expect(
+      await toHome.request(nextId(), TEND_HAND, "fail", null, null),
+    ).toEqual(homeFault("fail", unreachableSince(lost), 16_000));
+    await pass(clock, 3_000);
+    expect(
+      await toHome.request(nextId(), TEND_HAND, "echo", null, null),
+    ).toEqual(homeFault("echo", unreachableSince(lost), 13_000));
+    expect(home.heard).toEqual([]);
+  });
 
   test("a call Home was sent before it was lost for a ping's wait is answered naming Home unreachable, though Home may have run it", async () => {
-    const { clock, fake, home, toHome } = await upAnd()
-    const asked = toHome.request(nextId(), TEND_HAND, "write", "the shelf item", null)
-    await settle()
-    fake.refuse(devbox, { kind: "unreachable" })
-    const lost = clock.now()
-    fake.cut(devbox)
-    await settle()
-    home.release("write", null)
-    await pass(clock, PING_WAIT_MS)
-    expect(await asked).toEqual(homeFault("write", unreachableSince(lost), 16_000))
-    expect(home.written).toEqual(["the shelf item"])
-  })
+    const { clock, fake, home, toHome } = await upAnd();
+    const asked = toHome.request(
+      nextId(),
+      TEND_HAND,
+      "write",
+      "the shelf item",
+      null,
+    );
+    await settle();
+    fake.refuse(devbox, { kind: "unreachable" });
+    const lost = clock.now();
+    fake.cut(devbox);
+    await settle();
+    home.release("write", null);
+    await pass(clock, PING_WAIT_MS);
+    expect(await asked).toEqual(
+      homeFault("write", unreachableSince(lost), 16_000),
+    );
+    expect(home.written).toEqual(["the shelf item"]);
+  });
 
   test("a call resent after a redial runs once at Home", async () => {
-    const { fake, pipe, home, toHome } = await upAnd()
-    const asked = toHome.request(nextId(), TEND_HAND, "slow", "once", null)
-    await settle()
-    fake.cut(devbox)
-    await settle()
-    expect(pipe.opens("control")).toBe(2)
-    home.release("slow", "ran")
-    expect(await asked).toEqual(answered("ran"))
-    expect(home.heard.map((each) => each.procedure)).toEqual(["slow"])
-  })
+    const { fake, pipe, home, toHome } = await upAnd();
+    const asked = toHome.request(nextId(), TEND_HAND, "slow", "once", null);
+    await settle();
+    fake.cut(devbox);
+    await settle();
+    expect(pipe.opens("control")).toBe(2);
+    home.release("slow", "ran");
+    expect(await asked).toEqual(answered("ran"));
+    expect(home.heard.map((each) => each.procedure)).toEqual(["slow"]);
+  });
 
   test("a write Home finished while its answer was lost is answered from what Home kept, and lands once", async () => {
-    const { fake, home, toHome } = await upAnd()
-    const asked = toHome.request(nextId(), TEND_HAND, "write", "the shelf item", null)
-    await settle()
-    fake.stall(devbox)
-    home.release("write", null)
-    await settle()
-    fake.cut(devbox)
-    await settle()
-    fake.flow(devbox)
-    await settle()
-    expect(await asked).toEqual(answered(1))
-    expect(home.written).toEqual(["the shelf item"])
-    expect(home.heard).toHaveLength(1)
-  })
+    const { fake, home, toHome } = await upAnd();
+    const asked = toHome.request(
+      nextId(),
+      TEND_HAND,
+      "write",
+      "the shelf item",
+      null,
+    );
+    await settle();
+    fake.stall(devbox);
+    home.release("write", null);
+    await settle();
+    fake.cut(devbox);
+    await settle();
+    fake.flow(devbox);
+    await settle();
+    expect(await asked).toEqual(answered(1));
+    expect(home.written).toEqual(["the shelf item"]);
+    expect(home.heard).toHaveLength(1);
+  });
 
   test("stopping answers every waiting call and leaves no timer armed", async () => {
-    const { clock, fake, home, toHome, life } = await upAnd()
-    const running = toHome.request(nextId(), TEND_HAND, "slow", null, null)
-    await settle()
-    fake.refuse(devbox, { kind: "unreachable" })
-    fake.cut(devbox)
-    await settle()
-    const waiting = toHome.request(nextId(), TEND_HAND, "echo", null, null)
-    await settle()
-    life.abort()
-    await settle()
-    expect(await running).toEqual(homeFault("slow", "the link from the machine you sit at was stopped", null))
-    expect(await waiting).toEqual(homeFault("echo", "the link from the machine you sit at was stopped", null))
-    expect(await toHome.request(nextId(), TEND_HAND, "echo", null, null)).toEqual(homeFault("echo", "the link from the machine you sit at was stopped", null))
-    expect(home.aborted).toEqual(["slow"])
-    expect(clock.pending()).toEqual([])
-  })
-})
+    const { clock, fake, home, toHome, life } = await upAnd();
+    const running = toHome.request(nextId(), TEND_HAND, "slow", null, null);
+    await settle();
+    fake.refuse(devbox, { kind: "unreachable" });
+    fake.cut(devbox);
+    await settle();
+    const waiting = toHome.request(nextId(), TEND_HAND, "echo", null, null);
+    await settle();
+    life.abort();
+    await settle();
+    expect(await running).toEqual(
+      homeFault(
+        "slow",
+        "the link from the machine you sit at was stopped",
+        null,
+      ),
+    );
+    expect(await waiting).toEqual(
+      homeFault(
+        "echo",
+        "the link from the machine you sit at was stopped",
+        null,
+      ),
+    );
+    expect(
+      await toHome.request(nextId(), TEND_HAND, "echo", null, null),
+    ).toEqual(
+      homeFault(
+        "echo",
+        "the link from the machine you sit at was stopped",
+        null,
+      ),
+    );
+    expect(home.aborted).toEqual(["slow"]);
+    expect(clock.pending()).toEqual([]);
+  });
+});
 
-type RawFar = { send(message: Json): Promise<void>; readonly heard: Json[] }
+type RawFar = { send(message: Json): Promise<void>; readonly heard: Json[] };
 
 const rawFar = (fake: FakePipe): RawFar => {
-  const heard: Json[] = []
-  let control: Outgoing | null = null
-  const ready = Promise.withResolvers<void>()
+  const heard: Json[] = [];
+  let control: Outgoing | null = null;
+  const ready = Promise.withResolvers<void>();
   void (async () => {
-    const lanes = fake.serve(devbox).getReader()
-    const first = await lanes.read()
-    if (first.done) return
-    control = first.value.channel.outgoing
-    ready.resolve()
-    const reader = first.value.channel.incoming.getReader()
-    const decoder = new TextDecoder()
-    let held = ""
-    let proofSkipped = false
-    let bytes = await reader.read()
+    const lanes = fake.serve(devbox).getReader();
+    const first = await lanes.read();
+    if (first.done) return;
+    control = first.value.channel.outgoing;
+    ready.resolve();
+    const reader = first.value.channel.incoming.getReader();
+    const decoder = new TextDecoder();
+    let held = "";
+    let proofSkipped = false;
+    let bytes = await reader.read();
     while (!bytes.done) {
-      held += decoder.decode(bytes.value, { stream: true })
-      const whole = held.split("\n")
-      held = whole.pop() ?? ""
-      for (const line of whole.slice(proofSkipped ? 0 : 1)) heard.push(JSON.parse(line) as Json)
-      proofSkipped ||= whole.length > 0
-      bytes = await reader.read()
+      held += decoder.decode(bytes.value, { stream: true });
+      const whole = held.split("\n");
+      held = whole.pop() ?? "";
+      for (const line of whole.slice(proofSkipped ? 0 : 1))
+        heard.push(JSON.parse(line) as Json);
+      proofSkipped ||= whole.length > 0;
+      bytes = await reader.read();
     }
-  })()
+  })();
   return {
     send: async (message) => {
-      await ready.promise
-      await control?.send(encoder.encode(`${JSON.stringify(message)}\n`))
+      await ready.promise;
+      await control?.send(encoder.encode(`${JSON.stringify(message)}\n`));
     },
     heard,
-  }
-}
+  };
+};
 
 describe("who Home hears a far call from", () => {
   test("a frame cannot name another machine: Home gives the procedure the link's machine, and a frame with a field of its own is not run", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(15n) })
-    const home = homeEnd()
-    const life = new AbortController()
-    const stub = rawFar(fake)
-    linkServing(devbox, fake, credential, home.serves, { clock }, report, life.signal)
-    await stub.send({ kind: "pong" })
-    const claims = { machine: "vm", by: { kind: "machine", machine: "vm" } }
-    await stub.send({ kind: "call", id: "c-1", procedure: "echo", input: claims, by: person, listed: SAID })
-    await stub.send({ kind: "call", id: "c-2", procedure: "echo", input: null, by: person, listed: SAID, machine: "vm" })
-    await settle()
-    expect(home.heard).toEqual([{ from: devbox, procedure: "echo", input: claims }])
-    expect(stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"answer"'))).toEqual([{ kind: "answer", id: "c-1", value: claims }])
-    life.abort()
-  })
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(15n) });
+    const home = homeEnd();
+    const life = new AbortController();
+    const stub = rawFar(fake);
+    linkServing(
+      devbox,
+      fake,
+      credential,
+      home.serves,
+      { clock },
+      report,
+      life.signal,
+    );
+    await stub.send({ kind: "pong" });
+    const claims = { machine: "vm", by: { kind: "machine", machine: "vm" } };
+    await stub.send({
+      kind: "call",
+      id: "c-1",
+      procedure: "echo",
+      input: claims,
+      by: person,
+      listed: SAID,
+    });
+    await stub.send({
+      kind: "call",
+      id: "c-2",
+      procedure: "echo",
+      input: null,
+      by: person,
+      listed: SAID,
+      machine: "vm",
+    });
+    await settle();
+    expect(home.heard).toEqual([
+      { from: devbox, procedure: "echo", input: claims },
+    ]);
+    expect(
+      stub.heard.filter((each) =>
+        JSON.stringify(each).startsWith('{"kind":"answer"'),
+      ),
+    ).toEqual([{ kind: "answer", id: "c-1", value: claims }]);
+    life.abort();
+  });
 
   test("Home answers a call it already ran from what it kept, for the last 4096 far calls and no more", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(16n) })
-    const home = homeEnd()
-    const life = new AbortController()
-    const stub = rawFar(fake)
-    linkServing(devbox, fake, credential, home.serves, { clock }, report, life.signal)
-    await stub.send({ kind: "pong" })
-    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: person, listed: SAID })
-    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: person, listed: SAID })
-    await settle()
-    expect(home.heard).toHaveLength(1)
-    for (let at = 0; at < 4096; at += 1) await stub.send({ kind: "call", id: `c-${at}`, procedure: "echo", input: at, by: person, listed: SAID })
-    await settle()
-    await stub.send({ kind: "call", id: "c-first", procedure: "echo", input: "first", by: person, listed: SAID })
-    await settle()
-    expect(home.heard.filter((each) => each.input === "first")).toHaveLength(2)
-    life.abort()
-  })
-})
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(16n) });
+    const home = homeEnd();
+    const life = new AbortController();
+    const stub = rawFar(fake);
+    linkServing(
+      devbox,
+      fake,
+      credential,
+      home.serves,
+      { clock },
+      report,
+      life.signal,
+    );
+    await stub.send({ kind: "pong" });
+    await stub.send({
+      kind: "call",
+      id: "c-first",
+      procedure: "echo",
+      input: "first",
+      by: person,
+      listed: SAID,
+    });
+    await stub.send({
+      kind: "call",
+      id: "c-first",
+      procedure: "echo",
+      input: "first",
+      by: person,
+      listed: SAID,
+    });
+    await settle();
+    expect(home.heard).toHaveLength(1);
+    for (let at = 0; at < 4096; at += 1)
+      await stub.send({
+        kind: "call",
+        id: `c-${at}`,
+        procedure: "echo",
+        input: at,
+        by: person,
+        listed: SAID,
+      });
+    await settle();
+    await stub.send({
+      kind: "call",
+      id: "c-first",
+      procedure: "echo",
+      input: "first",
+      by: person,
+      listed: SAID,
+    });
+    await settle();
+    expect(home.heard.filter((each) => each.input === "first")).toHaveLength(2);
+    life.abort();
+  });
+});
 
 describe("the hand a call up to Home carries", () => {
   test("the id of a call up to Home is its caller's, and a request again under an id Home finished is answered from what Home kept, not run again", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(20n) })
-    const life = new AbortController()
-    const heard: string[] = []
-    const up = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal)
-    linkServing(devbox, fake, credential, { call: async (id, _by, _procedure, input) => { heard.push(id); return { kind: "answered", value: input } }, frames: async function* () {}, listedAt: () => LISTS_NOTHING }, { clock }, report, life.signal)
-    await settle()
-    const answers = [await up.link.request("up-3", TEND_HAND, "echo", 1, null), await up.link.request("up-3", TEND_HAND, "echo", 1, null)]
-    life.abort()
-    expect([answers, heard]).toEqual([[answered(1), answered(1)], ["up-3"]])
-  })
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(20n) });
+    const life = new AbortController();
+    const heard: string[] = [];
+    const up = farLink(
+      fake.serve(devbox),
+      laptop,
+      credential,
+      far().served,
+      { clock },
+      report,
+      life.signal,
+    );
+    linkServing(
+      devbox,
+      fake,
+      credential,
+      {
+        call: async (id, _by, _procedure, input) => {
+          heard.push(id);
+          return { kind: "answered", value: input };
+        },
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      life.signal,
+    );
+    await settle();
+    const answers = [
+      await up.link.request("up-3", TEND_HAND, "echo", 1, null),
+      await up.link.request("up-3", TEND_HAND, "echo", 1, null),
+    ];
+    life.abort();
+    expect([answers, heard]).toEqual([[answered(1), answered(1)], ["up-3"]]);
+  });
 
   test("a request up to Home under an id Home has not answered yet is thrown back, and the first is answered as it would have been", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(21n) })
-    const life = new AbortController()
-    const heard: string[] = []
-    const released = Promise.withResolvers<void>()
-    const up = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal)
-    linkServing(devbox, fake, credential, { call: async (id, _by, _procedure, input) => { heard.push(id); await released.promise; return { kind: "answered", value: input } }, frames: async function* () {}, listedAt: () => LISTS_NOTHING }, { clock }, report, life.signal)
-    await settle()
-    const first = up.link.request("up-4", TEND_HAND, "echo", 1, null)
-    await settle()
-    await expect(up.link.request("up-4", TEND_HAND, "echo", 1, null)).rejects.toThrow("one id is one call")
-    released.resolve()
-    const answer = await first
-    life.abort()
-    expect([answer, heard]).toEqual([answered(1), ["up-4"]])
-  })
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(21n) });
+    const life = new AbortController();
+    const heard: string[] = [];
+    const released = Promise.withResolvers<void>();
+    const up = farLink(
+      fake.serve(devbox),
+      laptop,
+      credential,
+      far().served,
+      { clock },
+      report,
+      life.signal,
+    );
+    linkServing(
+      devbox,
+      fake,
+      credential,
+      {
+        call: async (id, _by, _procedure, input) => {
+          heard.push(id);
+          await released.promise;
+          return { kind: "answered", value: input };
+        },
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      life.signal,
+    );
+    await settle();
+    const first = up.link.request("up-4", TEND_HAND, "echo", 1, null);
+    await settle();
+    await expect(
+      up.link.request("up-4", TEND_HAND, "echo", 1, null),
+    ).rejects.toThrow("one id is one call");
+    released.resolve();
+    const answer = await first;
+    life.abort();
+    expect([answer, heard]).toEqual([answered(1), ["up-4"]]);
+  });
 
   test("the far side's link to Home sends the person's hand, a Tendy's and Tend's as stated", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(17n) })
-    const life = new AbortController()
-    const hands: Hand[] = []
-    const up = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal)
-    linkServing(devbox, fake, credential, { call: async (_id, by, _procedure, input) => { hands.push(by); return { kind: "answered", value: input } }, frames: async function* () {}, listedAt: () => LISTS_NOTHING }, { clock }, report, life.signal)
-    await settle()
-    const answers = [await up.link.request(nextId(), person, "echo", 1, null), await up.link.request(nextId(), tendy, "echo", 2, null), await up.link.request(nextId(), { kind: "tend" }, "echo", 3, null)]
-    life.abort()
-    expect(answers).toEqual([answered(1), answered(2), answered(3)])
-    expect(hands).toEqual([person, tendy, { kind: "tend" }])
-  })
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(17n) });
+    const life = new AbortController();
+    const hands: Hand[] = [];
+    const up = farLink(
+      fake.serve(devbox),
+      laptop,
+      credential,
+      far().served,
+      { clock },
+      report,
+      life.signal,
+    );
+    linkServing(
+      devbox,
+      fake,
+      credential,
+      {
+        call: async (_id, by, _procedure, input) => {
+          hands.push(by);
+          return { kind: "answered", value: input };
+        },
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      life.signal,
+    );
+    await settle();
+    const answers = [
+      await up.link.request(nextId(), person, "echo", 1, null),
+      await up.link.request(nextId(), tendy, "echo", 2, null),
+      await up.link.request(nextId(), { kind: "tend" }, "echo", 3, null),
+    ];
+    life.abort();
+    expect(answers).toEqual([answered(1), answered(2), answered(3)]);
+    expect(hands).toEqual([person, tendy, { kind: "tend" }]);
+  });
 
   test("a frame up to Home in no hand, or in a hand that does not read, is refused in words and Home hears nothing", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(18n) })
-    const hands: Hand[] = []
-    const life = new AbortController()
-    const stub = rawFar(fake)
-    linkServing(devbox, fake, credential, { call: async (_id, by, _procedure, input) => { hands.push(by); return { kind: "answered", value: input } }, frames: async function* () {}, listedAt: () => LISTS_NOTHING }, { clock }, report, life.signal)
-    await stub.send({ kind: "pong" })
-    await stub.send({ kind: "call", id: "c-none", procedure: "echo", input: null, by: null, listed: SAID })
-    await stub.send({ kind: "call", id: "c-machine", procedure: "echo", input: null, by: { kind: "machine", machine: "vm" }, listed: SAID })
-    await settle()
-    life.abort()
-    expect([hands, stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"failed"'))]).toEqual([[], [
-      { kind: "failed", id: "c-none", why: "echo came over the link in no hand: a call states the person's hand, a Tendy's or Tend's" },
-      { kind: "failed", id: "c-machine", why: expect.stringContaining("echo came over the link in a hand that does not read") },
-    ]])
-  })
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(18n) });
+    const hands: Hand[] = [];
+    const life = new AbortController();
+    const stub = rawFar(fake);
+    linkServing(
+      devbox,
+      fake,
+      credential,
+      {
+        call: async (_id, by, _procedure, input) => {
+          hands.push(by);
+          return { kind: "answered", value: input };
+        },
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      life.signal,
+    );
+    await stub.send({ kind: "pong" });
+    await stub.send({
+      kind: "call",
+      id: "c-none",
+      procedure: "echo",
+      input: null,
+      by: null,
+      listed: SAID,
+    });
+    await stub.send({
+      kind: "call",
+      id: "c-machine",
+      procedure: "echo",
+      input: null,
+      by: { kind: "machine", machine: "vm" },
+      listed: SAID,
+    });
+    await settle();
+    life.abort();
+    expect([
+      hands,
+      stub.heard.filter((each) =>
+        JSON.stringify(each).startsWith('{"kind":"failed"'),
+      ),
+    ]).toEqual([
+      [],
+      [
+        {
+          kind: "failed",
+          id: "c-none",
+          why: "echo came over the link in no hand: a call states the person's hand, a Tendy's or Tend's",
+        },
+        {
+          kind: "failed",
+          id: "c-machine",
+          why: expect.stringContaining(
+            "echo came over the link in a hand that does not read",
+          ),
+        },
+      ],
+    ]);
+  });
 
   test("a frame that says it is in Tend's hand arrives at Home as Tend's", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(18n) })
-    const hands: Hand[] = []
-    const life = new AbortController()
-    const stub = rawFar(fake)
-    linkServing(devbox, fake, credential, { call: async (_id, by, _procedure, input) => { hands.push(by); return { kind: "answered", value: input } }, frames: async function* () {}, listedAt: () => LISTS_NOTHING }, { clock }, report, life.signal)
-    await stub.send({ kind: "pong" })
-    await stub.send({ kind: "call", id: "c-tend", procedure: "echo", input: null, by: { kind: "tend" }, listed: SAID })
-    await settle()
-    life.abort()
-    expect([hands, stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"answer"'))]).toEqual([[{ kind: "tend" }], [{ kind: "answer", id: "c-tend", value: null }]])
-  })
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(18n) });
+    const hands: Hand[] = [];
+    const life = new AbortController();
+    const stub = rawFar(fake);
+    linkServing(
+      devbox,
+      fake,
+      credential,
+      {
+        call: async (_id, by, _procedure, input) => {
+          hands.push(by);
+          return { kind: "answered", value: input };
+        },
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      life.signal,
+    );
+    await stub.send({ kind: "pong" });
+    await stub.send({
+      kind: "call",
+      id: "c-tend",
+      procedure: "echo",
+      input: null,
+      by: { kind: "tend" },
+      listed: SAID,
+    });
+    await settle();
+    life.abort();
+    expect([
+      hands,
+      stub.heard.filter((each) =>
+        JSON.stringify(each).startsWith('{"kind":"answer"'),
+      ),
+    ]).toEqual([
+      [{ kind: "tend" }],
+      [{ kind: "answer", id: "c-tend", value: null }],
+    ]);
+  });
 
   test("the far side's link reads dialing, then connected while Home holds its lane, then down once Home is gone, and tells a watcher each change", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(19n) })
-    const life = new AbortController()
-    const up = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal)
-    const before = up.link.state().kind
-    const heard: string[] = []
-    up.link.watch((state) => heard.push(state.kind), life.signal)
-    linkServing(devbox, fake, credential, servedOf({}), { clock }, report, life.signal)
-    await settle()
-    const reached = up.link.state().kind
-    fake.refuse(devbox, { kind: "unreachable" })
-    fake.cut(devbox)
-    await settle()
-    const lost = up.link.state()
-    life.abort()
-    await settle()
-    expect([before, reached, lost.kind, heard]).toEqual(["dialing", "connected", "down", ["connected", "down"]])
-  })
-})
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(19n) });
+    const life = new AbortController();
+    const up = farLink(
+      fake.serve(devbox),
+      laptop,
+      credential,
+      far().served,
+      { clock },
+      report,
+      life.signal,
+    );
+    const before = up.link.state().kind;
+    const heard: string[] = [];
+    up.link.watch((state) => heard.push(state.kind), life.signal);
+    linkServing(
+      devbox,
+      fake,
+      credential,
+      servedOf({}),
+      { clock },
+      report,
+      life.signal,
+    );
+    await settle();
+    const reached = up.link.state().kind;
+    fake.refuse(devbox, { kind: "unreachable" });
+    fake.cut(devbox);
+    await settle();
+    const lost = up.link.state();
+    life.abort();
+    await settle();
+    expect([before, reached, lost.kind, heard]).toEqual([
+      "dialing",
+      "connected",
+      "down",
+      ["connected", "down"],
+    ]);
+  });
+});
 
-type Stamped = { readonly id: string; readonly listed: ListedAt }
+type Stamped = { readonly id: string; readonly listed: ListedAt };
 
-const stamping = (sequence: () => number, instance: string, heard: Stamped[]): Served => ({
+const stamping = (
+  sequence: () => number,
+  instance: string,
+  heard: Stamped[],
+): Served => ({
   call: async (id, _by, _procedure, input, _signal, _from, listed) => {
-    heard.push({ id, listed })
-    return { kind: "answered", value: input }
+    heard.push({ id, listed });
+    return { kind: "answered", value: input };
   },
   frames: async function* () {},
   listedAt: () => ({ instance, revision: sequence() }),
-})
+});
 
 describe("a call says how much its sender had listed", () => {
   test("a call down to a far machine carries the near daemon's instance and its change sequence as each frame is written, and the far end hands that pair to what it serves", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(31n) })
-    const life = new AbortController()
-    const heardFar: Stamped[] = []
-    let revision = 3
-    void serveLink(fake.serve(devbox), laptop, credential, stamping(() => 0, "i-devbox", heardFar), { clock }, report, life.signal)
-    const near = linkServing(devbox, fake, credential, stamping(() => revision, "i-laptop", []), { clock }, report, life.signal)
-    await settle()
-    await near.request("down-1", person, "echo", 1, null)
-    revision = 8
-    await near.request("down-2", person, "echo", 2, null)
-    life.abort()
-    expect(heardFar).toEqual([{ id: "down-1", listed: { instance: "i-laptop", revision: 3 } }, { id: "down-2", listed: { instance: "i-laptop", revision: 8 } }])
-  })
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(31n) });
+    const life = new AbortController();
+    const heardFar: Stamped[] = [];
+    let revision = 3;
+    void serveLink(
+      fake.serve(devbox),
+      laptop,
+      credential,
+      stamping(() => 0, "i-devbox", heardFar),
+      { clock },
+      report,
+      life.signal,
+    );
+    const near = linkServing(
+      devbox,
+      fake,
+      credential,
+      stamping(() => revision, "i-laptop", []),
+      { clock },
+      report,
+      life.signal,
+    );
+    await settle();
+    await near.request("down-1", person, "echo", 1, null);
+    revision = 8;
+    await near.request("down-2", person, "echo", 2, null);
+    life.abort();
+    expect(heardFar).toEqual([
+      { id: "down-1", listed: { instance: "i-laptop", revision: 3 } },
+      { id: "down-2", listed: { instance: "i-laptop", revision: 8 } },
+    ]);
+  });
 
   test("a call up to the machine you sit at carries the far daemon's own pair", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(32n) })
-    const life = new AbortController()
-    const heardHome: Stamped[] = []
-    let revision = 5
-    const up = farLink(fake.serve(devbox), laptop, credential, stamping(() => revision, "i-devbox", []), { clock }, report, life.signal)
-    linkServing(devbox, fake, credential, stamping(() => 0, "i-laptop", heardHome), { clock }, report, life.signal)
-    await settle()
-    await up.link.request("up-1", TEND_HAND, "echo", 1, null)
-    revision = 6
-    await up.link.request("up-2", TEND_HAND, "echo", 2, null)
-    life.abort()
-    expect(heardHome).toEqual([{ id: "up-1", listed: { instance: "i-devbox", revision: 5 } }, { id: "up-2", listed: { instance: "i-devbox", revision: 6 } }])
-  })
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(32n) });
+    const life = new AbortController();
+    const heardHome: Stamped[] = [];
+    let revision = 5;
+    const up = farLink(
+      fake.serve(devbox),
+      laptop,
+      credential,
+      stamping(() => revision, "i-devbox", []),
+      { clock },
+      report,
+      life.signal,
+    );
+    linkServing(
+      devbox,
+      fake,
+      credential,
+      stamping(() => 0, "i-laptop", heardHome),
+      { clock },
+      report,
+      life.signal,
+    );
+    await settle();
+    await up.link.request("up-1", TEND_HAND, "echo", 1, null);
+    revision = 6;
+    await up.link.request("up-2", TEND_HAND, "echo", 2, null);
+    life.abort();
+    expect(heardHome).toEqual([
+      { id: "up-1", listed: { instance: "i-devbox", revision: 5 } },
+      { id: "up-2", listed: { instance: "i-devbox", revision: 6 } },
+    ]);
+  });
 
   test("a call frame that does not say how much its sender had listed is not read, either way: nothing runs and nothing answers", async () => {
-    const b = await up()
-    const down = await said(b, { kind: "call", id: "x-1", procedure: "echo", input: 1, by: person })
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(33n) })
-    const home = homeEnd()
-    const life = new AbortController()
-    const stub = rawFar(fake)
-    linkServing(devbox, fake, credential, home.serves, { clock }, report, life.signal)
-    await stub.send({ kind: "pong" })
-    await stub.send({ kind: "call", id: "c-unsaid", procedure: "echo", input: null, by: person })
-    await stub.send({ kind: "call", id: "c-half", procedure: "echo", input: null, by: person, listed: { instance: "i-far" } })
-    await settle()
-    life.abort()
-    b.life.abort()
-    expect([down, b.far.heard, home.heard, stub.heard.filter((each) => JSON.stringify(each).includes('"id":"c-'))]).toEqual([[], [], [], []])
-  })
-})
+    const b = await up();
+    const down = await said(b, {
+      kind: "call",
+      id: "x-1",
+      procedure: "echo",
+      input: 1,
+      by: person,
+    });
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(33n) });
+    const home = homeEnd();
+    const life = new AbortController();
+    const stub = rawFar(fake);
+    linkServing(
+      devbox,
+      fake,
+      credential,
+      home.serves,
+      { clock },
+      report,
+      life.signal,
+    );
+    await stub.send({ kind: "pong" });
+    await stub.send({
+      kind: "call",
+      id: "c-unsaid",
+      procedure: "echo",
+      input: null,
+      by: person,
+    });
+    await stub.send({
+      kind: "call",
+      id: "c-half",
+      procedure: "echo",
+      input: null,
+      by: person,
+      listed: { instance: "i-far" },
+    });
+    await settle();
+    life.abort();
+    b.life.abort();
+    expect([
+      down,
+      b.far.heard,
+      home.heard,
+      stub.heard.filter((each) => JSON.stringify(each).includes('"id":"c-')),
+    ]).toEqual([[], [], [], []]);
+  });
+});
 
 describe("a machine on main's wire and one on this branch", () => {
   test("exchange a read, a write and a start both ways: each answer is main's frame, and each settles", async () => {
-    const clock = manualClock(FAKE_START)
-    const fake = fakePipe()
-    const credential = mintLinkCredential({ random: seededRandom(34n) })
-    const life = new AbortController()
-    const stub = rawFar(fake)
-    const answering = (value: Json): HomeProcedure => async () => ({ kind: "answered", value })
-    const home = linkServing(devbox, fake, credential, servedOf({ "tendies.state": answering("idle"), "settings.write": answering("written"), "tendies.start": answering("started") }), { clock }, report, life.signal)
-    await stub.send({ kind: "pong" })
-    const procedures = ["tendies.state", "settings.write", "tendies.start"]
-    for (const [at, procedure] of procedures.entries()) await stub.send({ kind: "call", id: `up-${at}`, procedure, input: null, by: person, listed: SAID })
-    const asked = procedures.map((procedure, at) => home.request(`down-${at}`, person, procedure, null, null))
-    await settle()
-    for (const [at, value] of ["busy", "kept", "begun"].entries()) await stub.send({ kind: "answer", id: `down-${at}`, value })
-    const downs = await Promise.all(asked.map((one) => settled(one)))
-    life.abort()
-    expect(stub.heard.filter((each) => JSON.stringify(each).startsWith('{"kind":"answer"'))).toEqual([
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(34n) });
+    const life = new AbortController();
+    const stub = rawFar(fake);
+    const answering =
+      (value: Json): HomeProcedure =>
+      async () => ({ kind: "answered", value });
+    const home = linkServing(
+      devbox,
+      fake,
+      credential,
+      servedOf({
+        "tendies.state": answering("idle"),
+        "settings.write": answering("written"),
+        "tendies.start": answering("started"),
+      }),
+      { clock },
+      report,
+      life.signal,
+    );
+    await stub.send({ kind: "pong" });
+    const procedures = ["tendies.state", "settings.write", "tendies.start"];
+    for (const [at, procedure] of procedures.entries())
+      await stub.send({
+        kind: "call",
+        id: `up-${at}`,
+        procedure,
+        input: null,
+        by: person,
+        listed: SAID,
+      });
+    const asked = procedures.map((procedure, at) =>
+      home.request(`down-${at}`, person, procedure, null, null),
+    );
+    await settle();
+    for (const [at, value] of ["busy", "kept", "begun"].entries())
+      await stub.send({ kind: "answer", id: `down-${at}`, value });
+    const downs = await Promise.all(asked.map((one) => settled(one)));
+    life.abort();
+    expect(
+      stub.heard.filter((each) =>
+        JSON.stringify(each).startsWith('{"kind":"answer"'),
+      ),
+    ).toEqual([
       { kind: "answer", id: "up-0", value: "idle" },
       { kind: "answer", id: "up-1", value: "written" },
       { kind: "answer", id: "up-2", value: "started" },
-    ])
+    ]);
     expect(downs).toEqual([
       { kind: "settled", value: { kind: "answered", value: "busy" } },
       { kind: "settled", value: { kind: "answered", value: "kept" } },
       { kind: "settled", value: { kind: "answered", value: "begun" } },
-    ])
-  })
-})
+    ]);
+  });
+});

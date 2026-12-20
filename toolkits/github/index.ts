@@ -1,18 +1,19 @@
-import { defineToolkit, doneAll, refused, type Refusing } from "tend"
+import { defineToolkit, doneAll, refused, type Refusing } from "tend";
 
-import { faultWords, isSignInFault, restingOf, type Fault } from "./client"
-import { readPulls } from "./pulls"
+import { faultWords, isSignInFault, restingOf, type Fault } from "./client";
+import { readPulls } from "./pulls";
 
 const refusingOf = (fault: Fault): Refusing => {
-  const until = restingOf(fault)
-  if (until !== null) return { kind: "resting", until }
-  return isSignInFault(fault) ? "invalid" : "unreachable"
-}
+  const until = restingOf(fault);
+  if (until !== null) return { kind: "resting", until };
+  return isSignInFault(fault) ? "invalid" : "unreachable";
+};
 
 export default defineToolkit({
   id: "github",
   name: "GitHub",
-  needs: "Needs a GitHub sign-in that gh or git can use on the machine the garden runs on; carried beside pr.",
+  needs:
+    "Needs a GitHub sign-in that gh or git can use on the machine the garden runs on; carried beside pr.",
   settings: [],
   secrets: [],
   tools: {
@@ -22,18 +23,20 @@ export default defineToolkit({
       onlyReads: true,
       calledBy: "anyone",
       call: async (tend, input) => {
-        const pass = await readPulls(tend, input)
-        if (pass.kind === "fault") return refused(refusingOf(pass.fault), faultWords(pass.fault))
-        return doneAll({ items: pass.value.items, spent: pass.value.spent })
+        const pass = await readPulls(tend, input);
+        if (pass.kind === "fault")
+          return refused(refusingOf(pass.fault), faultWords(pass.fault));
+        return doneAll({ items: pass.value.items, spent: pass.value.spent });
       },
     },
   },
   listens: [],
-  words: {}, publishes: {},
+  words: {},
+  publishes: {},
   base: false,
   supervises: null,
   skills: [],
   components: {},
   results: [],
   ended: async () => {},
-})
+});

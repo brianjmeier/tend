@@ -1,85 +1,196 @@
-import { afterAll, describe, expect, test } from "bun:test"
-import { mkdtemp, realpath, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { TendyId } from "../../../../packages/protocol/src/index"
-import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
-import { GITHUB } from "../../../../packages/world/src/github"
-import { gitRepo } from "../../../../packages/repo/src/real"
-import { parseBranch, parseRefName, type Branch, type Command, type CommitId, type RefName } from "../../../../packages/world/src/index"
-import { realWorld } from "../../../../packages/world/src/real"
-import { worktrees, type CheckedOut, type Worktrees } from "./index"
+import { TendyId } from "../../../../packages/protocol/src/index";
+import { parseRemote, type Remote } from "../../../../packages/repo/src/index";
+import { GITHUB } from "../../../../packages/world/src/github";
+import { gitRepo } from "../../../../packages/repo/src/real";
+import {
+  parseBranch,
+  parseRefName,
+  type Branch,
+  type Command,
+  type CommitId,
+  type RefName,
+} from "../../../../packages/world/src/index";
+import { realWorld } from "../../../../packages/world/src/real";
+import { worktrees, type CheckedOut, type Worktrees } from "./index";
 
-const world = realWorld()
-const decoder = new TextDecoder()
-const encoder = new TextEncoder()
-const ROOT = await realpath(await mkdtemp(join(tmpdir(), "tend-worktrees-")))
-const ash = TendyId.spelled("t-ash")
-const birch = TendyId.spelled("t-birch")
-const cedar = TendyId.spelled("t-cedar")
+const world = realWorld();
+const decoder = new TextDecoder();
+const encoder = new TextEncoder();
+const ROOT = await realpath(await mkdtemp(join(tmpdir(), "tend-worktrees-")));
+const ash = TendyId.spelled("t-ash");
+const birch = TendyId.spelled("t-birch");
+const cedar = TendyId.spelled("t-cedar");
 
 afterAll(async () => {
-  await rm(ROOT, { recursive: true, force: true })
-})
+  await rm(ROOT, { recursive: true, force: true });
+});
 
 const ENV: readonly (readonly [string, string])[] = [
-  ["PATH", process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"],
+  [
+    "PATH",
+    process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+  ],
   ["GIT_CONFIG_NOSYSTEM", "1"],
   ["GIT_CONFIG_GLOBAL", "/dev/null"],
   ["GIT_AUTHOR_NAME", "Bench"],
   ["GIT_AUTHOR_EMAIL", "bench@example.invalid"],
   ["GIT_COMMITTER_NAME", "Bench"],
   ["GIT_COMMITTER_EMAIL", "bench@example.invalid"],
-]
+];
 
-const git = async (args: readonly string[], cwd: string, stdin: string): Promise<string> => {
-  const cmd: Command = { program: "git", args: ["-c", "core.hooksPath=/dev/null", ...args], cwd, env: ENV, stdin: encoder.encode(stdin) }
-  const output = await world.processes.run(cmd, null)
-  if (output.exit.kind !== "code" || output.exit.code !== 0) throw new Error(`git ${args.join(" ")} failed: ${decoder.decode(output.stderr)}`)
-  return decoder.decode(output.stdout).trim()
-}
+const git = async (
+  args: readonly string[],
+  cwd: string,
+  stdin: string,
+): Promise<string> => {
+  const cmd: Command = {
+    program: "git",
+    args: ["-c", "core.hooksPath=/dev/null", ...args],
+    cwd,
+    env: ENV,
+    stdin: encoder.encode(stdin),
+  };
+  const output = await world.processes.run(cmd, null);
+  if (output.exit.kind !== "code" || output.exit.code !== 0)
+    throw new Error(
+      `git ${args.join(" ")} failed: ${decoder.decode(output.stderr)}`,
+    );
+  return decoder.decode(output.stdout).trim();
+};
 
-const branch = (text: string): Branch => parseBranch(text) as Branch
+const branch = (text: string): Branch => parseBranch(text) as Branch;
 
-const served = async (): Promise<{ readonly remote: Remote; readonly bare: string; readonly kept: Worktrees; readonly root: string }> => {
-  const bare = join(ROOT, "remote.git")
-  await git(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], ROOT, "")
-  const blob = await git(["--git-dir", bare, "hash-object", "-w", "--stdin"], ROOT, "hours\n")
-  const tree = await git(["--git-dir", bare, "mktree"], ROOT, `100644 blob ${blob}\tREADME\n`)
-  const first = await git(["--git-dir", bare, "commit-tree", tree, "-m", "first"], ROOT, "")
-  await git(["--git-dir", bare, "update-ref", "refs/heads/main", first], ROOT, "")
-  const root = join(ROOT, "tendies")
-  const made = worktrees(gitRepo(world, join(ROOT, "tend"), () => [["PATH", process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"]], GITHUB, "the bench machine"), world.files, root)
-  if ("kind" in made) throw new Error(made.why)
-  return { remote: parseRemote(`file://${bare}`) as Remote, bare, kept: made, root }
-}
+const served = async (): Promise<{
+  readonly remote: Remote;
+  readonly bare: string;
+  readonly kept: Worktrees;
+  readonly root: string;
+}> => {
+  const bare = join(ROOT, "remote.git");
+  await git(
+    ["init", "--quiet", "--bare", "--initial-branch=main", "--", bare],
+    ROOT,
+    "",
+  );
+  const blob = await git(
+    ["--git-dir", bare, "hash-object", "-w", "--stdin"],
+    ROOT,
+    "hours\n",
+  );
+  const tree = await git(
+    ["--git-dir", bare, "mktree"],
+    ROOT,
+    `100644 blob ${blob}\tREADME\n`,
+  );
+  const first = await git(
+    ["--git-dir", bare, "commit-tree", tree, "-m", "first"],
+    ROOT,
+    "",
+  );
+  await git(
+    ["--git-dir", bare, "update-ref", "refs/heads/main", first],
+    ROOT,
+    "",
+  );
+  const root = join(ROOT, "tendies");
+  const made = worktrees(
+    gitRepo(
+      world,
+      join(ROOT, "tend"),
+      () => [
+        [
+          "PATH",
+          process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+        ],
+      ],
+      GITHUB,
+      "the bench machine",
+    ),
+    world.files,
+    root,
+  );
+  if ("kind" in made) throw new Error(made.why);
+  return {
+    remote: parseRemote(`file://${bare}`) as Remote,
+    bare,
+    kept: made,
+    root,
+  };
+};
 
-const tree = (answer: CheckedOut): { readonly at: string; readonly branch: Branch } => {
-  if (answer.kind !== "checked-out") throw new Error(`answered ${JSON.stringify(answer)}`)
-  return answer.worktree
-}
+const tree = (
+  answer: CheckedOut,
+): { readonly at: string; readonly branch: Branch } => {
+  if (answer.kind !== "checked-out")
+    throw new Error(`answered ${JSON.stringify(answer)}`);
+  return answer.worktree;
+};
 
 describe("worktrees over real git", () => {
   test("two Tendies share one clone, see each other's commits with no fetch, hold a branch one at a time, and a release keeps unpushed work until an archive holds it", async () => {
-    const { remote, bare, kept, root } = await served()
-    const mine = tree(await kept.checkout(ash, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null))
-    const theirs = tree(await kept.checkout(birch, { remote, branch: branch("birch-work"), from: "kept-or-default" }, null))
-    await git(["commit", "--quiet", "--allow-empty", "-m", "ash's"], mine.at, "")
-    const made = (await git(["rev-parse", "HEAD"], mine.at, "")) as CommitId
+    const { remote, bare, kept, root } = await served();
+    const mine = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    const theirs = tree(
+      await kept.checkout(
+        birch,
+        { remote, branch: branch("birch-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    await git(
+      ["commit", "--quiet", "--allow-empty", "-m", "ash's"],
+      mine.at,
+      "",
+    );
+    const made = (await git(["rev-parse", "HEAD"], mine.at, "")) as CommitId;
 
-    expect((await world.files.list(join(ROOT, "tend"))).filter((path) => path.endsWith(".git"))).toHaveLength(1)
-    expect(await git(["rev-parse", "ash-work"], theirs.at, "")).toBe(made)
-    expect(await kept.checkout(cedar, { remote, branch: branch("ash-work"), from: "kept-or-default" }, null)).toEqual({ kind: "branch-held", by: ash })
-    const held = await kept.held()
-    expect(held.kind === "held" ? held.held.map((each) => each.owner) : held).toEqual([ash, birch])
+    expect(
+      (await world.files.list(join(ROOT, "tend"))).filter((path) =>
+        path.endsWith(".git"),
+      ),
+    ).toHaveLength(1);
+    expect(await git(["rev-parse", "ash-work"], theirs.at, "")).toBe(made);
+    expect(
+      await kept.checkout(
+        cedar,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    ).toEqual({ kind: "branch-held", by: ash });
+    const held = await kept.held();
+    expect(
+      held.kind === "held" ? held.held.map((each) => each.owner) : held,
+    ).toEqual([ash, birch]);
 
-    expect(await kept.release(mine, null)).toEqual({ kind: "unpushed", commits: [made] })
-    expect((await world.files.kind(mine.at)).kind).toBe("folder")
-    expect(await kept.archive(mine, null)).toEqual({ kind: "archived", ref: parseRefName("refs/tend/archive/t-ash/ash-work") as RefName })
-    expect(await git(["--git-dir", bare, "rev-parse", "refs/tend/archive/t-ash/ash-work"], ROOT, "")).toBe(made)
-    expect(await kept.release(mine, null)).toEqual({ kind: "removed" })
-    expect((await world.files.kind(mine.at)).kind).toBe("missing")
-    expect(mine.at).toBe(join(root, "t-ash"))
-  })
-})
+    expect(await kept.release(mine, null)).toEqual({
+      kind: "unpushed",
+      commits: [made],
+    });
+    expect((await world.files.kind(mine.at)).kind).toBe("folder");
+    expect(await kept.archive(mine, null)).toEqual({
+      kind: "archived",
+      ref: parseRefName("refs/tend/archive/t-ash/ash-work") as RefName,
+    });
+    expect(
+      await git(
+        ["--git-dir", bare, "rev-parse", "refs/tend/archive/t-ash/ash-work"],
+        ROOT,
+        "",
+      ),
+    ).toBe(made);
+    expect(await kept.release(mine, null)).toEqual({ kind: "removed" });
+    expect((await world.files.kind(mine.at)).kind).toBe("missing");
+    expect(mine.at).toBe(join(root, "t-ash"));
+  });
+});

@@ -1,19 +1,23 @@
-import { useState, useSyncExternalStore } from "react"
+import { useState, useSyncExternalStore } from "react";
 
-import { Segmented, type SegmentedOption } from "../../../kit/segmented"
-import type { Appearance, Appearances } from "../../../settings/appearance"
-import { cx } from "../../../kit/icons"
-import { ROW, WRAPPED_LABEL } from "../../../settings/row"
+import { Segmented, type SegmentedOption } from "../../../kit/segmented";
+import type { Appearance, Appearances } from "../../../settings/appearance";
+import { cx } from "../../../kit/icons";
+import { ROW, WRAPPED_LABEL } from "../../../settings/row";
 
 const APPEARANCE_OPTIONS: readonly SegmentedOption<Appearance>[] = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
   { value: "system", label: "System" },
-]
+];
 
-export function AppearanceSection({ appearance }: { readonly appearance: Appearances }) {
-  const chosen = useSyncExternalStore(appearance.watch, appearance.chosen)
-  const [refusal, setRefusal] = useState<string | null>(null)
+export function AppearanceSection({
+  appearance,
+}: {
+  readonly appearance: Appearances;
+}) {
+  const chosen = useSyncExternalStore(appearance.watch, appearance.chosen);
+  const [refusal, setRefusal] = useState<string | null>(null);
   return (
     <div className={cx(ROW, "flex-wrap")}>
       <span className={WRAPPED_LABEL}>Appearance</span>
@@ -22,8 +26,8 @@ export function AppearanceSection({ appearance }: { readonly appearance: Appeara
         value={chosen}
         options={APPEARANCE_OPTIONS}
         onChange={(next) => {
-          setRefusal(null)
-          void appearance.choose(next).then(setRefusal)
+          setRefusal(null);
+          void appearance.choose(next).then(setRefusal);
         }}
       />
       {refusal === null ? null : (
@@ -32,5 +36,5 @@ export function AppearanceSection({ appearance }: { readonly appearance: Appeara
         </p>
       )}
     </div>
-  )
+  );
 }

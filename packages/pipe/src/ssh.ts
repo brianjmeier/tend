@@ -1,44 +1,111 @@
-import { shellWord, sleep, type Command, type MachineId, type Piped, type SpawnFault, type Timers, type World } from "../../world/src/index"
-import { handMs, handRefusal, joined, prefixed, type Channel, type Handed, type Lane, type LinkFault, type Outgoing, type Pipe, type SignInCure } from "./index"
+import {
+  shellWord,
+  sleep,
+  type Command,
+  type MachineId,
+  type Piped,
+  type SpawnFault,
+  type Timers,
+  type World,
+} from "../../world/src/index";
+import {
+  handMs,
+  handRefusal,
+  joined,
+  prefixed,
+  type Channel,
+  type Handed,
+  type Lane,
+  type LinkFault,
+  type Outgoing,
+  type Pipe,
+  type SignInCure,
+} from "./index";
 
 export type SshConfig = {
-  readonly ssh: string
-  readonly host: (machine: MachineId) => string | null
-  readonly remote: readonly string[]
-}
+  readonly ssh: string;
+  readonly host: (machine: MachineId) => string | null;
+  readonly remote: readonly string[];
+};
 
-export const CONNECT_MS = 60_000
+export const CONNECT_MS = 60_000;
 
-export const READY = "tend-ready\n"
+export const READY = "tend-ready\n";
 
 const OPTIONS: readonly string[] = [
   "-T",
-  "-o", "BatchMode=yes",
-  "-o", "ControlMaster=no",
-  "-o", "ControlPath=none",
-  "-o", "ServerAliveInterval=5",
-  "-o", "ServerAliveCountMax=4",
-  "-o", "ConnectTimeout=30",
-]
+  "-o",
+  "BatchMode=yes",
+  "-o",
+  "ControlMaster=no",
+  "-o",
+  "ControlPath=none",
+  "-o",
+  "ServerAliveInterval=5",
+  "-o",
+  "ServerAliveCountMax=4",
+  "-o",
+  "ConnectTimeout=30",
+];
 
-const SSH_LOST = 255
+const SSH_LOST = 255;
 
-const ALIAS = /^[A-Za-z0-9][A-Za-z0-9._@+-]{0,254}$/
+const ALIAS = /^[A-Za-z0-9][A-Za-z0-9._@+-]{0,254}$/;
 
-export const CLOUD_SIGN_IN: SignInCure = { shown: "Google Cloud", executable: "gcloud", signIn: { login: ["auth", "login", "--no-launch-browser"], device: false }, pages: ["accounts.google.com"] }
+export const CLOUD_SIGN_IN: SignInCure = {
+  shown: "Google Cloud",
+  executable: "gcloud",
+  signIn: { login: ["auth", "login", "--no-launch-browser"], device: false },
+  pages: ["accounts.google.com"],
+};
 
-type SignOut = { readonly said: string; readonly where: "after-error" | "alone"; readonly needs: string | null; readonly cure: SignInCure }
+type SignOut = {
+  readonly said: string;
+  readonly where: "after-error" | "alone";
+  readonly needs: string | null;
+  readonly cure: SignInCure;
+};
 
 const SIGNS_OUT: readonly SignOut[] = [
-  { said: "There was a problem refreshing your current auth tokens: ", where: "after-error", needs: null, cure: CLOUD_SIGN_IN },
-  { said: "There was a problem refreshing auth tokens for account ", where: "after-error", needs: null, cure: CLOUD_SIGN_IN },
-  { said: "There was a problem reauthenticating while refreshing your current auth tokens: ", where: "after-error", needs: null, cure: CLOUD_SIGN_IN },
-  { said: "You do not currently have an active account selected.", where: "after-error", needs: null, cure: CLOUD_SIGN_IN },
-  { said: "Please run:", where: "after-error", needs: "gcloud auth login", cure: CLOUD_SIGN_IN },
-  { said: "There was a problem refreshing your current auth tokens: Reauthentication failed.", where: "alone", needs: null, cure: CLOUD_SIGN_IN },
-]
+  {
+    said: "There was a problem refreshing your current auth tokens: ",
+    where: "after-error",
+    needs: null,
+    cure: CLOUD_SIGN_IN,
+  },
+  {
+    said: "There was a problem refreshing auth tokens for account ",
+    where: "after-error",
+    needs: null,
+    cure: CLOUD_SIGN_IN,
+  },
+  {
+    said: "There was a problem reauthenticating while refreshing your current auth tokens: ",
+    where: "after-error",
+    needs: null,
+    cure: CLOUD_SIGN_IN,
+  },
+  {
+    said: "You do not currently have an active account selected.",
+    where: "after-error",
+    needs: null,
+    cure: CLOUD_SIGN_IN,
+  },
+  {
+    said: "Please run:",
+    where: "after-error",
+    needs: "gcloud auth login",
+    cure: CLOUD_SIGN_IN,
+  },
+  {
+    said: "There was a problem refreshing your current auth tokens: Reauthentication failed.",
+    where: "alone",
+    needs: null,
+    cure: CLOUD_SIGN_IN,
+  },
+];
 
-const GCLOUD_ERROR = "ERROR: (gcloud."
+const GCLOUD_ERROR = "ERROR: (gcloud.";
 
 export const HAND = `set -eu
 umask 077
@@ -49,183 +116,290 @@ trap 'rm -f -- "$t"; exit 1' HUP INT TERM
 mkdir -p -- "\${p%/*}/"
 gzip -dc > "$t"
 mv -f -- "$t" "$p"
-`
+`;
 
-const HAND_LEVEL = 1
+const HAND_LEVEL = 1;
 
-const UNREACHABLE: LinkFault = { kind: "unreachable" }
+const UNREACHABLE: LinkFault = { kind: "unreachable" };
 
-const refused = (why: string): LinkFault => ({ kind: "refused", why })
+const refused = (why: string): LinkFault => ({ kind: "refused", why });
 
 const afterError = (line: string): string | null => {
-  if (!line.startsWith(GCLOUD_ERROR)) return null
-  const named = line.indexOf(") ", GCLOUD_ERROR.length)
-  return named < 0 ? null : line.slice(named + 2)
-}
+  if (!line.startsWith(GCLOUD_ERROR)) return null;
+  const named = line.indexOf(") ", GCLOUD_ERROR.length);
+  return named < 0 ? null : line.slice(named + 2);
+};
 
 const says = (one: SignOut, line: string, said: string): boolean => {
-  const text = one.where === "alone" ? line : afterError(line)
-  return text !== null && text.startsWith(one.said) && (one.needs === null || said.includes(one.needs))
-}
+  const text = one.where === "alone" ? line : afterError(line);
+  return (
+    text !== null &&
+    text.startsWith(one.said) &&
+    (one.needs === null || said.includes(one.needs))
+  );
+};
 
 export const faultOf = (said: string): LinkFault => {
-  const lines = said.split("\n")
-  const known = SIGNS_OUT.find((one) => lines.some((line) => says(one, line, said)))
-  return known === undefined ? UNREACHABLE : { kind: "signed-out", cure: known.cure }
-}
+  const lines = said.split("\n");
+  const known = SIGNS_OUT.find((one) =>
+    lines.some((line) => says(one, line, said)),
+  );
+  return known === undefined
+    ? UNREACHABLE
+    : { kind: "signed-out", cure: known.cure };
+};
 
 const notStarted = (fault: SpawnFault): string => {
-  if (fault.kind === "not-found") return `${fault.program} was not found`
-  if (fault.kind === "denied") return `${fault.program} may not be run`
-  return fault.why
-}
+  if (fault.kind === "not-found") return `${fault.program} was not found`;
+  if (fault.kind === "denied") return `${fault.program} may not be run`;
+  return fault.why;
+};
 
-const encoder = new TextEncoder()
-const decoder = new TextDecoder()
-const READY_BYTES = encoder.encode(READY)
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const READY_BYTES = encoder.encode(READY);
 
-const agrees = (heard: Uint8Array): boolean => heard.subarray(0, READY_BYTES.length).every((byte, at) => byte === READY_BYTES[at])
+const agrees = (heard: Uint8Array): boolean =>
+  heard
+    .subarray(0, READY_BYTES.length)
+    .every((byte, at) => byte === READY_BYTES[at]);
 
 type Waited =
-  | { readonly kind: "read"; readonly read: Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>> }
+  | {
+      readonly kind: "read";
+      readonly read: Awaited<
+        ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>
+      >;
+    }
   | { readonly kind: "late" }
-  | { readonly kind: "gave-up" }
+  | { readonly kind: "gave-up" };
 
-type Readied = { readonly kind: "ready"; readonly rest: Uint8Array } | { readonly kind: "ended" } | { readonly kind: "stranger" } | { readonly kind: "late" } | { readonly kind: "gave-up" }
+type Readied =
+  | { readonly kind: "ready"; readonly rest: Uint8Array }
+  | { readonly kind: "ended" }
+  | { readonly kind: "stranger" }
+  | { readonly kind: "late" }
+  | { readonly kind: "gave-up" };
 
-const readied = async (reader: ReadableStreamDefaultReader<Uint8Array>, timers: Timers, signal: AbortSignal | null): Promise<Readied> => {
-  const done = new AbortController()
-  const late = sleep(timers, CONNECT_MS, done.signal).then((): Waited => ({ kind: "late" }), () => new Promise<Waited>(() => {}))
+const readied = async (
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  timers: Timers,
+  signal: AbortSignal | null,
+): Promise<Readied> => {
+  const done = new AbortController();
+  const late = sleep(timers, CONNECT_MS, done.signal).then(
+    (): Waited => ({ kind: "late" }),
+    () => new Promise<Waited>(() => {}),
+  );
   const gaveUp = new Promise<Waited>((resolve) => {
-    signal?.addEventListener("abort", () => resolve({ kind: "gave-up" }), { once: true, signal: done.signal })
-  })
-  let heard: Uint8Array = new Uint8Array()
+    signal?.addEventListener("abort", () => resolve({ kind: "gave-up" }), {
+      once: true,
+      signal: done.signal,
+    });
+  });
+  let heard: Uint8Array = new Uint8Array();
   try {
     while (heard.length < READY_BYTES.length) {
-      const waited = await Promise.race([reader.read().then((read): Waited => ({ kind: "read", read })), late, gaveUp])
-      if (waited.kind !== "read") return waited
-      if (waited.read.done) return { kind: "ended" }
-      heard = joined([heard, waited.read.value])
-      if (!agrees(heard)) return { kind: "stranger" }
+      const waited = await Promise.race([
+        reader.read().then((read): Waited => ({ kind: "read", read })),
+        late,
+        gaveUp,
+      ]);
+      if (waited.kind !== "read") return waited;
+      if (waited.read.done) return { kind: "ended" };
+      heard = joined([heard, waited.read.value]);
+      if (!agrees(heard)) return { kind: "stranger" };
     }
-    return { kind: "ready", rest: heard.slice(READY_BYTES.length) }
+    return { kind: "ready", rest: heard.slice(READY_BYTES.length) };
   } finally {
-    done.abort()
+    done.abort();
   }
-}
+};
 
-const channelOver = (piped: Piped, reader: ReadableStreamDefaultReader<Uint8Array>, rest: Uint8Array): Channel => {
-  let letGo = false
+const channelOver = (
+  piped: Piped,
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  rest: Uint8Array,
+): Channel => {
+  let letGo = false;
   const outgoing: Outgoing = {
     send: async (bytes) => {
-      if (letGo) return UNREACHABLE
-      return piped.input.write(bytes).then(() => ({ kind: "sent" }) as const, () => UNREACHABLE)
+      if (letGo) return UNREACHABLE;
+      return piped.input.write(bytes).then(
+        () => ({ kind: "sent" }) as const,
+        () => UNREACHABLE,
+      );
     },
     close: async () => {
-      if (letGo) return
-      letGo = true
-      await piped.input.close()
+      if (letGo) return;
+      letGo = true;
+      await piped.input.close();
     },
-  }
+  };
   const incoming = prefixed(rest, reader, async () => {
-    await piped.group.kill()
-    await reader.cancel()
-  })
-  return { incoming, outgoing }
-}
+    await piped.group.kill();
+    await reader.cancel();
+  });
+  return { incoming, outgoing };
+};
 
-export const hostRefusal = (machine: MachineId, alias: string): string | null =>
-  ALIAS.test(alias) ? null : `the ssh host of ${machine} is not a host alias: one of letters, digits and ._@+-, starting with a letter or digit, at most 255 long`
+export const hostRefusal = (
+  machine: MachineId,
+  alias: string,
+): string | null =>
+  ALIAS.test(alias)
+    ? null
+    : `the ssh host of ${machine} is not a host alias: one of letters, digits and ._@+-, starting with a letter or digit, at most 255 long`;
 
-export const sshPipe = (world: Pick<World, "processes" | "clock" | "env">, config: SshConfig): Pipe => {
-  const aliasOf = (machine: MachineId): { readonly kind: "alias"; readonly alias: string } | LinkFault => {
-    const alias = config.host(machine)
-    if (alias === null) return refused(`${machine} has no ssh host`)
-    const why = hostRefusal(machine, alias)
-    return why === null ? { kind: "alias", alias } : refused(why)
-  }
+export const sshPipe = (
+  world: Pick<World, "processes" | "clock" | "env">,
+  config: SshConfig,
+): Pipe => {
+  const aliasOf = (
+    machine: MachineId,
+  ): { readonly kind: "alias"; readonly alias: string } | LinkFault => {
+    const alias = config.host(machine);
+    if (alias === null) return refused(`${machine} has no ssh host`);
+    const why = hostRefusal(machine, alias);
+    return why === null ? { kind: "alias", alias } : refused(why);
+  };
 
-  const sshCommand = (alias: string, remote: string, stdin: Uint8Array): Command => ({
+  const sshCommand = (
+    alias: string,
+    remote: string,
+    stdin: Uint8Array,
+  ): Command => ({
     program: config.ssh,
     args: [...OPTIONS, "--", alias, remote],
     cwd: "/",
     env: Object.entries(world.env.vars()),
     stdin,
-  })
+  });
 
-  const handOver = async (alias: string, machine: MachineId, bytes: Uint8Array, path: string, signal: AbortSignal | null): Promise<Handed> => {
-    const late = new AbortController()
-    const timer = world.clock.setTimeout(() => late.abort(), handMs(bytes.length))
-    const both = signal === null ? late.signal : AbortSignal.any([signal, late.signal])
-    const remote = ["/bin/sh", "-c", HAND, "tend-hand", path].map(shellWord).join(" ")
+  const handOver = async (
+    alias: string,
+    machine: MachineId,
+    bytes: Uint8Array,
+    path: string,
+    signal: AbortSignal | null,
+  ): Promise<Handed> => {
+    const late = new AbortController();
+    const timer = world.clock.setTimeout(
+      () => late.abort(),
+      handMs(bytes.length),
+    );
+    const both =
+      signal === null ? late.signal : AbortSignal.any([signal, late.signal]);
+    const remote = ["/bin/sh", "-c", HAND, "tend-hand", path]
+      .map(shellWord)
+      .join(" ");
     try {
-      const output = await world.processes.run(sshCommand(alias, remote, Bun.gzipSync(bytes as Uint8Array<ArrayBuffer>, { level: HAND_LEVEL })), both)
-      if (output.exit.kind === "not-started") return refused(`ssh could not start: ${output.exit.why}`)
-      if (output.exit.kind === "signal") return UNREACHABLE
-      if (output.exit.code === SSH_LOST) return faultOf(decoder.decode(output.stderr))
-      if (output.exit.code === 0) return { kind: "handed" }
-      return refused(`${path} was not handed to ${machine}: ${decoder.decode(output.stderr).trim()}`)
+      const output = await world.processes.run(
+        sshCommand(
+          alias,
+          remote,
+          Bun.gzipSync(bytes as Uint8Array<ArrayBuffer>, { level: HAND_LEVEL }),
+        ),
+        both,
+      );
+      if (output.exit.kind === "not-started")
+        return refused(`ssh could not start: ${output.exit.why}`);
+      if (output.exit.kind === "signal") return UNREACHABLE;
+      if (output.exit.code === SSH_LOST)
+        return faultOf(decoder.decode(output.stderr));
+      if (output.exit.code === 0) return { kind: "handed" };
+      return refused(
+        `${path} was not handed to ${machine}: ${decoder.decode(output.stderr).trim()}`,
+      );
     } catch (error) {
-      if (late.signal.aborted && !(signal?.aborted ?? false)) return UNREACHABLE
-      throw error
+      if (late.signal.aborted && !(signal?.aborted ?? false))
+        return UNREACHABLE;
+      throw error;
     } finally {
-      world.clock.clearTimeout(timer)
+      world.clock.clearTimeout(timer);
     }
-  }
+  };
 
   const laneCommand = (lane: Lane): string =>
-    ["/bin/sh", "-c", `printf 'tend-ready\\n'; unset BUN_BE_BUN; exec "$@"`, "tend-lane", ...config.remote, lane].map(shellWord).join(" ")
+    [
+      "/bin/sh",
+      "-c",
+      `printf 'tend-ready\\n'; unset BUN_BE_BUN; exec "$@"`,
+      "tend-lane",
+      ...config.remote,
+      lane,
+    ]
+      .map(shellWord)
+      .join(" ");
 
   return {
     open: async (machine, lane, signal) => {
-      signal?.throwIfAborted()
-      const host = aliasOf(machine)
-      if (host.kind !== "alias") return host
-      const started = await world.processes.pipe(sshCommand(host.alias, laneCommand(lane), new Uint8Array()))
-      if (started.kind !== "started") return refused(`ssh could not start: ${notStarted(started)}`)
-      const { piped } = started
+      signal?.throwIfAborted();
+      const host = aliasOf(machine);
+      if (host.kind !== "alias") return host;
+      const started = await world.processes.pipe(
+        sshCommand(host.alias, laneCommand(lane), new Uint8Array()),
+      );
+      if (started.kind !== "started")
+        return refused(`ssh could not start: ${notStarted(started)}`);
+      const { piped } = started;
       if (signal?.aborted) {
-        await piped.group.kill()
-        throw signal.reason
+        await piped.group.kill();
+        throw signal.reason;
       }
-      const kill = (): void => { void piped.group.kill() }
-      signal?.addEventListener("abort", kill, { once: true })
-      void piped.group.wait().then(() => signal?.removeEventListener("abort", kill))
-      const reader = piped.output.getReader()
-      const ready = await readied(reader, world.clock, signal).catch(() => null)
+      const kill = (): void => {
+        void piped.group.kill();
+      };
+      signal?.addEventListener("abort", kill, { once: true });
+      void piped.group
+        .wait()
+        .then(() => signal?.removeEventListener("abort", kill));
+      const reader = piped.output.getReader();
+      const ready = await readied(reader, world.clock, signal).catch(
+        () => null,
+      );
       if (ready === null) {
-        await piped.group.kill()
-        signal?.throwIfAborted()
-        return UNREACHABLE
+        await piped.group.kill();
+        signal?.throwIfAborted();
+        return UNREACHABLE;
       }
-      if (ready.kind === "ready") return { kind: "opened", channel: channelOver(piped, reader, ready.rest) }
+      if (ready.kind === "ready")
+        return {
+          kind: "opened",
+          channel: channelOver(piped, reader, ready.rest),
+        };
       if (ready.kind === "ended") {
-        await piped.group.wait()
-        return faultOf(decoder.decode(piped.errors()))
+        await piped.group.wait();
+        return faultOf(decoder.decode(piped.errors()));
       }
-      void reader.cancel()
-      await piped.group.kill()
-      if (ready.kind === "gave-up") throw signal?.reason
-      if (ready.kind === "late") return UNREACHABLE
-      return refused("the far end did not answer as Tend")
+      void reader.cancel();
+      await piped.group.kill();
+      if (ready.kind === "gave-up") throw signal?.reason;
+      if (ready.kind === "late") return UNREACHABLE;
+      return refused("the far end did not answer as Tend");
     },
     run: async (machine, script, signal) => {
-      signal?.throwIfAborted()
-      const host = aliasOf(machine)
-      if (host.kind !== "alias") return host
-      const output = await world.processes.run(sshCommand(host.alias, "/bin/sh -s", script), signal)
-      if (output.exit.kind === "not-started") return refused(`ssh could not start: ${output.exit.why}`)
-      if (output.exit.kind === "signal") return UNREACHABLE
-      if (output.exit.code === SSH_LOST) return faultOf(decoder.decode(output.stderr))
-      return { kind: "ran", output }
+      signal?.throwIfAborted();
+      const host = aliasOf(machine);
+      if (host.kind !== "alias") return host;
+      const output = await world.processes.run(
+        sshCommand(host.alias, "/bin/sh -s", script),
+        signal,
+      );
+      if (output.exit.kind === "not-started")
+        return refused(`ssh could not start: ${output.exit.why}`);
+      if (output.exit.kind === "signal") return UNREACHABLE;
+      if (output.exit.code === SSH_LOST)
+        return faultOf(decoder.decode(output.stderr));
+      return { kind: "ran", output };
     },
     hand: async (machine, bytes, path, signal) => {
-      signal?.throwIfAborted()
-      const why = handRefusal(path)
-      if (why !== null) return refused(why)
-      const host = aliasOf(machine)
-      if (host.kind !== "alias") return host
-      return handOver(host.alias, machine, bytes, path, signal)
+      signal?.throwIfAborted();
+      const why = handRefusal(path);
+      if (why !== null) return refused(why);
+      const host = aliasOf(machine);
+      if (host.kind !== "alias") return host;
+      return handOver(host.alias, machine, bytes, path, signal);
     },
-  }
-}
+  };
+};

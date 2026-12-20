@@ -1,215 +1,329 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type TransitionEvent } from "react"
-import { namingIn, NO_NAMING } from "../comments/naming"
-import type { Appearances } from "../settings/appearance"
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type TransitionEvent,
+} from "react";
+import { namingIn, NO_NAMING } from "../comments/naming";
+import type { Appearances } from "../settings/appearance";
 
-import type { Client } from "../../../../packages/client/src/index"
-import { homePoseOf } from "../../../../packages/view/src/fill"
-import { homeOf, type Acts, type DrawnPage } from "../../../../packages/view/src/index"
-import type { Thread, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
-import type { Clock, Ids } from "../../../../packages/world/src/index"
-import type { FilePorts } from "../composer/attachments"
-import { NOTHING_HELD, PointingTalk, type Held } from "../conversation/conversation"
-import type { Boxes } from "../conversation/use-box-commands"
-import { Sprite } from "../face/sprite"
-import { WINDOW_REACH } from "../kit/offered"
-import { useDrafting } from "../comments/book"
-import type { StartNotes } from "../descriptions/starts"
-import { windowOf, WindowGiven } from "../descriptions/window"
-import { usePageBook } from "../pages/context"
-import type { Notice } from "../kit/refusal"
-import { everyOf } from "../kit/timers"
-import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING } from "../kit/primitives"
-import { outcomeOf } from "../outcome"
-import { draftsKey, sendsKey, stashKey, type Stashes } from "../composer/stash"
-import type { Outside } from "../transcript/markdown"
-import type { Scroll } from "../transcript/scroll"
-import type { Leaves } from "../transcript/tail-loader"
-import type { ViewerClock } from "../transcript/turn-time"
-import type { Visibility } from "../transcript/visibility"
-import { dataOf, useDaemon } from "../use-daemon"
-import { NOW_EVERY_MS, useNow } from "../use-now"
-import { AT_REST, type TrayPort, type TrayShown } from "./tray"
-import { companionOf, companionPortsOf, type Companion } from "./companion"
-import { EarLevel } from "./ear-level"
-import type { EarState, HeardShown } from "./watch"
-import type { Pose } from "../../../../packages/view/src/index"
-import { dismissed, latestReply, readUpTo, toldOf, UNKNOWN, type Replies, type Reply, type ReadUpTo } from "./bubble"
-import { earPortsOf, shootingOf } from "../composer/talk"
-import { holdLive } from "../conversation/use-live"
-import type { Live } from "../conversation/live"
-import type { Timers } from "../kit/timers"
-import { GlyphPress } from "../kit/glyph-press"
-import type { Platform } from "../shell/keys"
-import { stopsOf } from "../conversation/stop"
-import { showsOf } from "../descriptions/shows"
-import type { Stored } from "../stored/stored"
-import { readingKey } from "../transcript/reading"
+import type { Client } from "../../../../packages/client/src/index";
+import { homePoseOf } from "../../../../packages/view/src/fill";
+import {
+  homeOf,
+  type Acts,
+  type DrawnPage,
+} from "../../../../packages/view/src/index";
+import type {
+  Thread,
+  TendyId,
+  WaitingCall,
+} from "../../../../packages/protocol/src/index";
+import type { Clock, Ids } from "../../../../packages/world/src/index";
+import type { FilePorts } from "../composer/attachments";
+import {
+  NOTHING_HELD,
+  PointingTalk,
+  type Held,
+} from "../conversation/conversation";
+import type { Boxes } from "../conversation/use-box-commands";
+import { Sprite } from "../face/sprite";
+import { WINDOW_REACH } from "../kit/offered";
+import { useDrafting } from "../comments/book";
+import type { StartNotes } from "../descriptions/starts";
+import { windowOf, WindowGiven } from "../descriptions/window";
+import { usePageBook } from "../pages/context";
+import type { Notice } from "../kit/refusal";
+import { everyOf } from "../kit/timers";
+import { cx, Icon } from "../kit/icons";
+import { FOCUS_RING } from "../kit/primitives";
+import { outcomeOf } from "../outcome";
+import { draftsKey, sendsKey, stashKey, type Stashes } from "../composer/stash";
+import type { Outside } from "../transcript/markdown";
+import type { Scroll } from "../transcript/scroll";
+import type { Leaves } from "../transcript/tail-loader";
+import type { ViewerClock } from "../transcript/turn-time";
+import type { Visibility } from "../transcript/visibility";
+import { dataOf, useDaemon } from "../use-daemon";
+import { NOW_EVERY_MS, useNow } from "../use-now";
+import { AT_REST, type TrayPort, type TrayShown } from "./tray";
+import { companionOf, companionPortsOf, type Companion } from "./companion";
+import { EarLevel } from "./ear-level";
+import type { EarState, HeardShown } from "./watch";
+import type { Pose } from "../../../../packages/view/src/index";
+import {
+  dismissed,
+  latestReply,
+  readUpTo,
+  toldOf,
+  UNKNOWN,
+  type Replies,
+  type Reply,
+  type ReadUpTo,
+} from "./bubble";
+import { earPortsOf, shootingOf } from "../composer/talk";
+import { holdLive } from "../conversation/use-live";
+import type { Live } from "../conversation/live";
+import type { Timers } from "../kit/timers";
+import { GlyphPress } from "../kit/glyph-press";
+import type { Platform } from "../shell/keys";
+import { stopsOf } from "../conversation/stop";
+import { showsOf } from "../descriptions/shows";
+import type { Stored } from "../stored/stored";
+import { readingKey } from "../transcript/reading";
 
-const CARRY_SLOP = 4
+const CARRY_SLOP = 4;
 
-const FROM_TEND = "This opens from Tend's own window."
+const FROM_TEND = "This opens from Tend's own window.";
 
-const NO_DAEMON = "Tend's daemon is not answering"
+const NO_DAEMON = "Tend's daemon is not answering";
 
-const NO_HOME = "Home has not started yet"
+const NO_HOME = "Home has not started yet";
 
-const NO_BOXES: Boxes = { hold: () => () => {} }
+const NO_BOXES: Boxes = { hold: () => () => {} };
 
-const NO_WAITING: readonly WaitingCall[] = []
+const NO_WAITING: readonly WaitingCall[] = [];
 
-const NO_THREADS: readonly Thread[] = []
+const NO_THREADS: readonly Thread[] = [];
 
-const NO_PAGES: readonly DrawnPage[] = []
+const NO_PAGES: readonly DrawnPage[] = [];
 
 export type OverlayProps = {
-  readonly client: Client
-  readonly clock: Clock
-  readonly ids: Ids
-  readonly viewer: ViewerClock
-  readonly leaves: Leaves
-  readonly scroll: Scroll
-  readonly visibility: Visibility
-  readonly starts: StartNotes
-  readonly files: FilePorts
-  readonly stashes: Stashes
-  readonly stored: Stored
-  readonly tray: TrayPort
-  readonly appearance: Appearances
-  readonly platform: Platform
-}
+  readonly client: Client;
+  readonly clock: Clock;
+  readonly ids: Ids;
+  readonly viewer: ViewerClock;
+  readonly leaves: Leaves;
+  readonly scroll: Scroll;
+  readonly visibility: Visibility;
+  readonly starts: StartNotes;
+  readonly files: FilePorts;
+  readonly stashes: Stashes;
+  readonly stored: Stored;
+  readonly tray: TrayPort;
+  readonly appearance: Appearances;
+  readonly platform: Platform;
+};
 
 const useTray = (tray: TrayPort): TrayShown => {
-  const [shown, setShown] = useState<TrayShown>({ kind: "away", left: false, up: false })
-  useEffect(() => tray.watch(setShown), [tray])
-  return shown
-}
+  const [shown, setShown] = useState<TrayShown>({
+    kind: "away",
+    left: false,
+    up: false,
+  });
+  useEffect(() => tray.watch(setShown), [tray]);
+  return shown;
+};
 
 const useCarry = (tray: TrayPort) => {
-  const from = useRef<{ readonly x: number; readonly y: number } | null>(null)
-  const carried = useRef(false)
+  const from = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  const carried = useRef(false);
   return {
     down: (event: PointerEvent<HTMLElement>) => {
-      carried.current = false
-      from.current = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
+      carried.current = false;
+      from.current =
+        event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
     },
     move: (event: PointerEvent<HTMLElement>) => {
-      const at = from.current
-      if (at === null || carried.current || Math.hypot(event.clientX - at.x, event.clientY - at.y) < CARRY_SLOP) return
-      carried.current = true
-      from.current = null
-      tray.drag()
+      const at = from.current;
+      if (
+        at === null ||
+        carried.current ||
+        Math.hypot(event.clientX - at.x, event.clientY - at.y) < CARRY_SLOP
+      )
+        return;
+      carried.current = true;
+      from.current = null;
+      tray.drag();
     },
     pressed: () => {
-      from.current = null
+      from.current = null;
       if (carried.current) {
-        carried.current = false
-        return
+        carried.current = false;
+        return;
       }
-      tray.press()
+      tray.press();
     },
-  }
-}
+  };
+};
 
 const useCompanion = (companion: Companion, shown: TrayShown["kind"]) => {
-  useEffect(() => companion.stop, [companion])
-  useEffect(() => void companion.reread(), [companion, shown])
-  return useSyncExternalStore(companion.watch, companion.shown)
-}
+  useEffect(() => companion.stop, [companion]);
+  useEffect(() => void companion.reread(), [companion, shown]);
+  return useSyncExternalStore(companion.watch, companion.shown);
+};
 
-const READING_REPLIES: Replies = { kind: "reading" }
+const READING_REPLIES: Replies = { kind: "reading" };
 
-const nothingHeard = (): (() => void) => () => {}
+const nothingHeard = (): (() => void) => () => {};
 
-const useReplies = (client: Client, home: TendyId | null, timers: Timers): Replies => {
-  const [live, setLive] = useState<Live | null>(null)
+const useReplies = (
+  client: Client,
+  home: TendyId | null,
+  timers: Timers,
+): Replies => {
+  const [live, setLive] = useState<Live | null>(null);
   useEffect(() => {
-    if (home === null) return
-    const held = holdLive(client, home, timers)
-    setLive(held.live)
+    if (home === null) return;
+    const held = holdLive(client, home, timers);
+    setLive(held.live);
     return () => {
-      setLive(null)
-      held.release()
-    }
-  }, [client, home, timers])
-  const transcript = useSyncExternalStore(live === null ? nothingHeard : live.heard, () => live?.view().transcript ?? null)
-  return useMemo(() => (transcript === null || transcript.kind !== "read" ? READING_REPLIES : { kind: "read", latest: latestReply(transcript.rows) }), [transcript])
-}
+      setLive(null);
+      held.release();
+    };
+  }, [client, home, timers]);
+  const transcript = useSyncExternalStore(
+    live === null ? nothingHeard : live.heard,
+    () => live?.view().transcript ?? null,
+  );
+  return useMemo(
+    () =>
+      transcript === null || transcript.kind !== "read"
+        ? READING_REPLIES
+        : { kind: "read", latest: latestReply(transcript.rows) },
+    [transcript],
+  );
+};
 
 const useBubble = (replies: Replies, open: boolean) => {
-  const [upTo, setUpTo] = useState<ReadUpTo>(UNKNOWN)
-  const next = readUpTo(upTo, replies, open)
+  const [upTo, setUpTo] = useState<ReadUpTo>(UNKNOWN);
+  const next = readUpTo(upTo, replies, open);
   useEffect(() => {
-    if (next !== upTo) setUpTo(next)
-  }, [next, upTo])
-  return { told: toldOf(next, replies, open), dismiss: (reply: Reply) => setUpTo((was) => dismissed(was, reply)) }
-}
+    if (next !== upTo) setUpTo(next);
+  }, [next, upTo]);
+  return {
+    told: toldOf(next, replies, open),
+    dismiss: (reply: Reply) => setUpTo((was) => dismissed(was, reply)),
+  };
+};
 
-const DISMISS = "Dismiss Home's reply"
+const DISMISS = "Dismiss Home's reply";
 
-export type Spoken = { readonly look: "heard"; readonly heard: HeardShown } | { readonly look: "reply"; readonly reply: Reply }
+export type Spoken =
+  | { readonly look: "heard"; readonly heard: HeardShown }
+  | { readonly look: "reply"; readonly reply: Reply };
 
-export const PRESENTING_MS = 1_300
+export const PRESENTING_MS = 1_300;
 
-export const SETTLE_AFTER_MS = 220
+export const SETTLE_AFTER_MS = 220;
 
-const TAIL_FROM_EDGE = 18
+const TAIL_FROM_EDGE = 18;
 
-const TAIL_TIP = 10
+const TAIL_TIP = 10;
 
-function HeardWords({ heard, live }: { readonly heard: HeardShown; readonly live: boolean }) {
+function HeardWords({
+  heard,
+  live,
+}: {
+  readonly heard: HeardShown;
+  readonly live: boolean;
+}) {
   return (
-    <p role={live ? "status" : undefined} aria-live={live ? "polite" : undefined} data-overlay-heard={live ? (heard.ended ? "ended" : "hearing") : undefined} className="m-0 flex items-start gap-1.5 px-3.5">
+    <p
+      role={live ? "status" : undefined}
+      aria-live={live ? "polite" : undefined}
+      data-overlay-heard={
+        live ? (heard.ended ? "ended" : "hearing") : undefined
+      }
+      className="m-0 flex items-start gap-1.5 px-3.5"
+    >
       <span className="mt-1 text-muted">
         <Icon name="mic" size={12} />
       </span>
       <span className="min-w-0">
-        {heard.committed === "" ? null : <span className="text-ink">{heard.committed} </span>}
-        {heard.tentative === "" ? null : <span className="text-muted">{heard.tentative}</span>}
-        {heard.ended ? null : <span aria-hidden="true" className="heard-caret" />}
+        {heard.committed === "" ? null : (
+          <span className="text-ink">{heard.committed} </span>
+        )}
+        {heard.tentative === "" ? null : (
+          <span className="text-muted">{heard.tentative}</span>
+        )}
+        {heard.ended ? null : (
+          <span aria-hidden="true" className="heard-caret" />
+        )}
       </span>
     </p>
-  )
+  );
 }
 
-const useEasedWidth = (card: { readonly current: HTMLElement | null }, turn: string): void => {
-  const wide = useRef<number | null>(null)
+const useEasedWidth = (
+  card: { readonly current: HTMLElement | null },
+  turn: string,
+): void => {
+  const wide = useRef<number | null>(null);
   useLayoutEffect(() => {
-    const at = card.current
-    if (at === null) return
-    const from = wide.current
-    at.style.width = ""
-    const to = at.offsetWidth
-    wide.current = to
-    if (from === null || from === to || getComputedStyle(at).transitionDuration === "0s") return
-    at.style.width = `${from}px`
-    void at.offsetWidth
-    at.style.width = `${to}px`
-  }, [card, turn])
-}
+    const at = card.current;
+    if (at === null) return;
+    const from = wide.current;
+    at.style.width = "";
+    const to = at.offsetWidth;
+    wide.current = to;
+    if (
+      from === null ||
+      from === to ||
+      getComputedStyle(at).transitionDuration === "0s"
+    )
+      return;
+    at.style.width = `${from}px`;
+    void at.offsetWidth;
+    at.style.width = `${to}px`;
+  }, [card, turn]);
+};
 
-function Bubble({ spoken, toward, leaving, onOpen, onDismiss, onLeft }: { readonly spoken: Spoken; readonly toward: { readonly left: boolean; readonly up: boolean }; readonly leaving: boolean; readonly onOpen: () => void; readonly onDismiss: () => void; readonly onLeft: (event: TransitionEvent<HTMLElement>) => void }) {
-  const body = useRef<HTMLDivElement>(null)
-  const card = useRef<HTMLDivElement>(null)
-  const was = useRef<Spoken>(spoken)
-  const [fading, setFading] = useState<HeardShown | null>(null)
-  const [overflows, setOverflows] = useState(false)
-  const words = spoken.look === "reply" ? spoken.reply.words : `${spoken.heard.committed} ${spoken.heard.tentative}`
+function Bubble({
+  spoken,
+  toward,
+  leaving,
+  onOpen,
+  onDismiss,
+  onLeft,
+}: {
+  readonly spoken: Spoken;
+  readonly toward: { readonly left: boolean; readonly up: boolean };
+  readonly leaving: boolean;
+  readonly onOpen: () => void;
+  readonly onDismiss: () => void;
+  readonly onLeft: (event: TransitionEvent<HTMLElement>) => void;
+}) {
+  const body = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const was = useRef<Spoken>(spoken);
+  const [fading, setFading] = useState<HeardShown | null>(null);
+  const [overflows, setOverflows] = useState(false);
+  const words =
+    spoken.look === "reply"
+      ? spoken.reply.words
+      : `${spoken.heard.committed} ${spoken.heard.tentative}`;
   useLayoutEffect(() => {
-    const before = was.current
-    was.current = spoken
-    if (before.look === "heard" && spoken.look === "reply") setFading(before.heard)
-    if (spoken.look === "heard") setFading(null)
-  }, [spoken])
-  useEasedWidth(card, `${spoken.look === "reply" ? spoken.reply.n : "heard"} ${fading === null ? "alone" : "fading"}`)
+    const before = was.current;
+    was.current = spoken;
+    if (before.look === "heard" && spoken.look === "reply")
+      setFading(before.heard);
+    if (spoken.look === "heard") setFading(null);
+  }, [spoken]);
+  useEasedWidth(
+    card,
+    `${spoken.look === "reply" ? spoken.reply.n : "heard"} ${fading === null ? "alone" : "fading"}`,
+  );
   useLayoutEffect(() => {
-    const at = body.current
-    if (at !== null) setOverflows(at.scrollHeight > at.clientHeight)
-  }, [words])
-  const tailSide = toward.left ? "right" : "left"
-  const tailEdge = toward.up ? "bottom" : "top"
-  const tail: CSSProperties = { [tailSide]: -TAIL_TIP, [tailEdge]: TAIL_FROM_EDGE, clipPath: toward.left ? "polygon(0 0, 100% 50%, 0 100%)" : "polygon(100% 0, 0 50%, 100% 100%)" }
-  const origin = `${toward.left ? `calc(100% + ${TAIL_TIP}px)` : `-${TAIL_TIP}px`} ${toward.up ? `calc(100% - ${TAIL_FROM_EDGE + 6}px)` : `${TAIL_FROM_EDGE + 6}px`}`
+    const at = body.current;
+    if (at !== null) setOverflows(at.scrollHeight > at.clientHeight);
+  }, [words]);
+  const tailSide = toward.left ? "right" : "left";
+  const tailEdge = toward.up ? "bottom" : "top";
+  const tail: CSSProperties = {
+    [tailSide]: -TAIL_TIP,
+    [tailEdge]: TAIL_FROM_EDGE,
+    clipPath: toward.left
+      ? "polygon(0 0, 100% 50%, 0 100%)"
+      : "polygon(100% 0, 0 50%, 100% 100%)",
+  };
+  const origin = `${toward.left ? `calc(100% + ${TAIL_TIP}px)` : `-${TAIL_TIP}px`} ${toward.up ? `calc(100% - ${TAIL_FROM_EDGE + 6}px)` : `${TAIL_FROM_EDGE + 6}px`}`;
   return (
     <div
       data-overlay-bubble={spoken.look}
@@ -218,21 +332,55 @@ function Bubble({ spoken, toward, leaving, onOpen, onDismiss, onLeft }: { readon
       inert={leaving}
       onTransitionEnd={onLeft}
       style={{ transformOrigin: origin }}
-      className={cx("speaks group relative w-fit min-w-[96px] max-w-[248px] flex-none", toward.left ? "mr-2.5 ml-5" : "mr-5 ml-2.5", toward.up ? "mb-[70px]" : "mt-3.5")}
+      className={cx(
+        "speaks group relative w-fit min-w-[96px] max-w-[248px] flex-none",
+        toward.left ? "mr-2.5 ml-5" : "mr-5 ml-2.5",
+        toward.up ? "mb-[70px]" : "mt-3.5",
+      )}
     >
       <span aria-hidden="true" className="speech-tail" style={tail} />
-      <div ref={card} className="eases-width rounded-palette bg-card py-2.5 text-ui" onTransitionEnd={(event) => (event.target === event.currentTarget ? event.currentTarget.style.setProperty("width", "") : undefined)}>
-        <div ref={body} style={{ maxHeight: `round(down, calc(100dvh - ${toward.up ? 110 : 54}px), 1lh)` }} className={cx("overflow-y-auto", overflows && "fades-at-end")}>
+      <div
+        ref={card}
+        className="eases-width rounded-palette bg-card py-2.5 text-ui"
+        onTransitionEnd={(event) =>
+          event.target === event.currentTarget
+            ? event.currentTarget.style.setProperty("width", "")
+            : undefined
+        }
+      >
+        <div
+          ref={body}
+          style={{
+            maxHeight: `round(down, calc(100dvh - ${toward.up ? 110 : 54}px), 1lh)`,
+          }}
+          className={cx("overflow-y-auto", overflows && "fades-at-end")}
+        >
           <div className="grid">
             {fading === null ? null : (
-              <div aria-hidden="true" data-overlay-heard-fading="" className="fades-out col-start-1 row-start-1" onAnimationEnd={() => setFading(null)}>
+              <div
+                aria-hidden="true"
+                data-overlay-heard-fading=""
+                className="fades-out col-start-1 row-start-1"
+                onAnimationEnd={() => setFading(null)}
+              >
                 <HeardWords heard={fading} live={false} />
               </div>
             )}
             <div className="col-start-1 row-start-1">
               {spoken.look === "reply" ? (
-                <button type="button" aria-label={`Open Home's reply: ${spoken.reply.words}`} className={cx("block w-full cursor-pointer rounded-card border-0 bg-transparent px-3.5 text-left text-ui text-ink", FOCUS_RING)} onClick={onOpen}>
-                  <span key={`reply-${spoken.reply.n}`} className="fades-in block whitespace-pre-line">
+                <button
+                  type="button"
+                  aria-label={`Open Home's reply: ${spoken.reply.words}`}
+                  className={cx(
+                    "block w-full cursor-pointer rounded-card border-0 bg-transparent px-3.5 text-left text-ui text-ink",
+                    FOCUS_RING,
+                  )}
+                  onClick={onOpen}
+                >
+                  <span
+                    key={`reply-${spoken.reply.n}`}
+                    className="fades-in block whitespace-pre-line"
+                  >
                     {spoken.reply.words}
                   </span>
                 </button>
@@ -244,134 +392,240 @@ function Bubble({ spoken, toward, leaving, onOpen, onDismiss, onLeft }: { readon
         </div>
       </div>
       {spoken.look === "reply" ? (
-        <span className={cx("absolute -top-2 rounded-full bg-card opacity-0 shadow-pop transition-opacity duration-(--duration-fade) group-focus-within:opacity-100 group-hover:opacity-100", toward.left ? "-left-2" : "-right-2")}>
-          <GlyphPress glyph="x" words={DISMISS} keys={null} look="row" current={false} disabled={false} onPress={onDismiss} />
+        <span
+          className={cx(
+            "absolute -top-2 rounded-full bg-card opacity-0 shadow-pop transition-opacity duration-(--duration-fade) group-focus-within:opacity-100 group-hover:opacity-100",
+            toward.left ? "-left-2" : "-right-2",
+          )}
+        >
+          <GlyphPress
+            glyph="x"
+            words={DISMISS}
+            keys={null}
+            look="row"
+            current={false}
+            disabled={false}
+            onPress={onDismiss}
+          />
         </span>
       ) : null}
     </div>
-  )
+  );
 }
 
-const EAR_WORDS: Readonly<Record<EarState, string | null>> = { off: null, arming: "starting to listen", listening: "listening", hearing: "hearing you", thinking: "thinking", deaf: "cannot hear the microphone" }
+const EAR_WORDS: Readonly<Record<EarState, string | null>> = {
+  off: null,
+  arming: "starting to listen",
+  listening: "listening",
+  hearing: "hearing you",
+  thinking: "thinking",
+  deaf: "cannot hear the microphone",
+};
 
-const EAR_POSES: Readonly<Record<Exclude<EarState, "off">, Pose>> = { arming: "quiet", listening: "attentive", hearing: "attentive", thinking: "working", deaf: "quiet" }
+const EAR_POSES: Readonly<Record<Exclude<EarState, "off">, Pose>> = {
+  arming: "quiet",
+  listening: "attentive",
+  hearing: "attentive",
+  thinking: "working",
+  deaf: "quiet",
+};
 
-export const poseOf = (resting: Pose, ear: EarState, presenting: boolean): Pose => (resting !== "quiet" ? resting : presenting ? "presenting" : ear === "off" ? resting : EAR_POSES[ear])
+export const poseOf = (
+  resting: Pose,
+  ear: EarState,
+  presenting: boolean,
+): Pose =>
+  resting !== "quiet"
+    ? resting
+    : presenting
+      ? "presenting"
+      : ear === "off"
+        ? resting
+        : EAR_POSES[ear];
 
 const sensesOf = (watching: boolean, ear: EarState): string | null => {
-  const hearing = EAR_WORDS[ear]
-  return watching && hearing !== null ? `watching your screen and ${hearing}` : watching ? "watching your screen" : hearing
-}
+  const hearing = EAR_WORDS[ear];
+  return watching && hearing !== null
+    ? `watching your screen and ${hearing}`
+    : watching
+      ? "watching your screen"
+      : hearing;
+};
 
 const useRepliedTo = (replies: Replies, companion: Companion): void => {
-  const latest = replies.kind === "read" ? (replies.latest?.n ?? null) : undefined
-  const was = useRef<number | null | undefined>(undefined)
+  const latest =
+    replies.kind === "read" ? (replies.latest?.n ?? null) : undefined;
+  const was = useRef<number | null | undefined>(undefined);
   useEffect(() => {
-    if (latest === undefined) return
-    if (latest !== null && was.current !== undefined && latest > (was.current ?? -1)) companion.replied()
-    was.current = latest
-  }, [latest, companion])
-}
+    if (latest === undefined) return;
+    if (
+      latest !== null &&
+      was.current !== undefined &&
+      latest > (was.current ?? -1)
+    )
+      companion.replied();
+    was.current = latest;
+  }, [latest, companion]);
+};
 
 const usePresenting = (reply: Reply | null, clock: Timers): boolean => {
-  const [presenting, setPresenting] = useState<number | null>(null)
-  const n = reply?.n ?? null
+  const [presenting, setPresenting] = useState<number | null>(null);
+  const n = reply?.n ?? null;
   useEffect(() => {
-    if (n === null) return
-    setPresenting(n)
-    const timer = clock.setTimeout(() => setPresenting(null), PRESENTING_MS)
-    return () => clock.clearTimeout(timer)
-  }, [n, clock])
-  return presenting !== null && presenting === n
-}
+    if (n === null) return;
+    setPresenting(n);
+    const timer = clock.setTimeout(() => setPresenting(null), PRESENTING_MS);
+    return () => clock.clearTimeout(timer);
+  }, [n, clock]);
+  return presenting !== null && presenting === n;
+};
 
-type Leave = { readonly from: "open" | "told"; readonly gone: boolean } | null
+type Leave = { readonly from: "open" | "told"; readonly gone: boolean } | null;
 
 const useLeaving = (kind: TrayShown["kind"], tray: TrayPort, clock: Timers) => {
-  const [was, setWas] = useState(kind)
-  const [leave, setLeave] = useState<Leave>(null)
-  let now = leave
+  const [was, setWas] = useState(kind);
+  const [leave, setLeave] = useState<Leave>(null);
+  let now = leave;
   if (kind !== was) {
-    now = kind === "away" && (was === "open" || was === "told") ? { from: was, gone: false } : kind === "away" ? leave : null
-    setWas(kind)
-    setLeave(now)
+    now =
+      kind === "away" && (was === "open" || was === "told")
+        ? { from: was, gone: false }
+        : kind === "away"
+          ? leave
+          : null;
+    setWas(kind);
+    setLeave(now);
   }
-  const left = (): void => setLeave((at) => (at === null || at.gone ? at : { ...at, gone: true }))
-  const leaving = now !== null && !now.gone ? now.from : null
-  const going = leaving !== null
+  const left = (): void =>
+    setLeave((at) => (at === null || at.gone ? at : { ...at, gone: true }));
+  const leaving = now !== null && !now.gone ? now.from : null;
+  const going = leaving !== null;
   useEffect(() => {
-    if (!going) return
-    const timer = clock.setTimeout(left, SETTLE_AFTER_MS)
-    return () => clock.clearTimeout(timer)
-  }, [going, clock])
+    if (!going) return;
+    const timer = clock.setTimeout(left, SETTLE_AFTER_MS);
+    return () => clock.clearTimeout(timer);
+  }, [going, clock]);
   useLayoutEffect(() => {
-    if (leave?.gone === true) tray.settled()
-  }, [leave, tray])
+    if (leave?.gone === true) tray.settled();
+  }, [leave, tray]);
   return {
     leaving,
     ended: (event: TransitionEvent<HTMLElement>): void => {
-      if (event.target === event.currentTarget) left()
+      if (event.target === event.currentTarget) left();
     },
-  }
-}
+  };
+};
 
 const OUTSIDE_FROM_HERE = (notice: (notice: Notice) => void): Outside => ({
   open: () => notice({ words: FROM_TEND, tone: "info" }),
   copy: (text) => navigator.clipboard.writeText(text),
   file: async () => ({ kind: "refused", why: FROM_TEND }),
-})
+});
 
-export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibility, starts, files, stashes, stored, tray, appearance, platform }: OverlayProps) {
-  const face = useSyncExternalStore(appearance.watch, appearance.face)
-  const { daemon } = useDaemon(client, clock)
-  const data = dataOf(daemon)
-  const shown = useTray(tray)
-  const carry = useCarry(tray)
-  const every = useMemo(() => everyOf(clock), [clock])
-  const now = useNow(clock, every, NOW_EVERY_MS)
-  const [held, setHeld] = useState<Held>(NOTHING_HELD)
-  const [stops] = useState(stopsOf)
-  const [shows] = useState(showsOf)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const surface = useRef<HTMLDivElement>(null)
-  const sprite = useRef<HTMLButtonElement>(null)
-  const home = data === null ? null : homeOf(data)
-  const homeId = useRef(home?.id ?? null)
-  homeId.current = home?.id ?? null
-  const companion = useMemo(() => companionOf(companionPortsOf(client.call, ids, () => homeId.current, earPortsOf(client.call), shootingOf(client.call)), clock), [client, ids, clock])
-  const senses = useCompanion(companion, shown.kind)
-  const sensing = sensesOf(senses.watching, senses.ear)
-  const { leaving, ended } = useLeaving(shown.kind, tray, clock)
-  const stage = leaving ?? shown.kind
-  const talkable = data !== null && home !== null ? { data, home } : null
-  const holds = talkable === null ? "line" : "talk"
-  const talking = stage === "open" ? talkable : null
-  const lineShown = stage === "open" && talkable === null
-  const open = shown.kind === "open" && talkable !== null
-  const replies = useReplies(client, home?.id ?? null, clock)
-  useRepliedTo(replies, companion)
-  const bubble = useBubble(replies, shown.kind === "open")
-  const holdScreen = home?.state.kind !== "idle" || bubble.told !== null
-  useLayoutEffect(() => companion.holdScreen(holdScreen), [companion, holdScreen])
-  const telling = bubble.told !== null || senses.heard !== null
-  const spokenNow: Spoken | null = shown.kind !== "told" ? null : senses.heard !== null ? { look: "heard", heard: senses.heard } : bubble.told !== null ? { look: "reply", reply: bubble.told } : null
-  const keptSpoken = useRef<Spoken | null>(null)
-  if (spokenNow !== null) keptSpoken.current = spokenNow
-  const spoken = spokenNow ?? (stage === "told" ? keptSpoken.current : null)
-  const told = spokenNow?.look === "reply" ? spokenNow.reply : null
-  const presenting = usePresenting(told, clock)
-  const pose = poseOf(data === null ? "quiet" : homePoseOf(data), senses.ear, presenting)
-  const outside = useMemo(() => OUTSIDE_FROM_HERE(setNotice), [])
-  const draftsAt = useMemo(() => stashes(draftsKey("overlay")), [stashes])
-  const drafting = useDrafting(client.call, ids, data, draftsAt)
-  const pages = usePageBook(client.call, WINDOW_REACH.pages, data === null ? NO_PAGES : data.pages)
+export function OverlayApp({
+  client,
+  clock,
+  ids,
+  viewer,
+  leaves,
+  scroll,
+  visibility,
+  starts,
+  files,
+  stashes,
+  stored,
+  tray,
+  appearance,
+  platform,
+}: OverlayProps) {
+  const face = useSyncExternalStore(appearance.watch, appearance.face);
+  const { daemon } = useDaemon(client, clock);
+  const data = dataOf(daemon);
+  const shown = useTray(tray);
+  const carry = useCarry(tray);
+  const every = useMemo(() => everyOf(clock), [clock]);
+  const now = useNow(clock, every, NOW_EVERY_MS);
+  const [held, setHeld] = useState<Held>(NOTHING_HELD);
+  const [stops] = useState(stopsOf);
+  const [shows] = useState(showsOf);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const surface = useRef<HTMLDivElement>(null);
+  const sprite = useRef<HTMLButtonElement>(null);
+  const home = data === null ? null : homeOf(data);
+  const homeId = useRef(home?.id ?? null);
+  homeId.current = home?.id ?? null;
+  const companion = useMemo(
+    () =>
+      companionOf(
+        companionPortsOf(
+          client.call,
+          ids,
+          () => homeId.current,
+          earPortsOf(client.call),
+          shootingOf(client.call),
+        ),
+        clock,
+      ),
+    [client, ids, clock],
+  );
+  const senses = useCompanion(companion, shown.kind);
+  const sensing = sensesOf(senses.watching, senses.ear);
+  const { leaving, ended } = useLeaving(shown.kind, tray, clock);
+  const stage = leaving ?? shown.kind;
+  const talkable = data !== null && home !== null ? { data, home } : null;
+  const holds = talkable === null ? "line" : "talk";
+  const talking = stage === "open" ? talkable : null;
+  const lineShown = stage === "open" && talkable === null;
+  const open = shown.kind === "open" && talkable !== null;
+  const replies = useReplies(client, home?.id ?? null, clock);
+  useRepliedTo(replies, companion);
+  const bubble = useBubble(replies, shown.kind === "open");
+  const holdScreen = home?.state.kind !== "idle" || bubble.told !== null;
+  useLayoutEffect(
+    () => companion.holdScreen(holdScreen),
+    [companion, holdScreen],
+  );
+  const telling = bubble.told !== null || senses.heard !== null;
+  const spokenNow: Spoken | null =
+    shown.kind !== "told"
+      ? null
+      : senses.heard !== null
+        ? { look: "heard", heard: senses.heard }
+        : bubble.told !== null
+          ? { look: "reply", reply: bubble.told }
+          : null;
+  const keptSpoken = useRef<Spoken | null>(null);
+  if (spokenNow !== null) keptSpoken.current = spokenNow;
+  const spoken = spokenNow ?? (stage === "told" ? keptSpoken.current : null);
+  const told = spokenNow?.look === "reply" ? spokenNow.reply : null;
+  const presenting = usePresenting(told, clock);
+  const pose = poseOf(
+    data === null ? "quiet" : homePoseOf(data),
+    senses.ear,
+    presenting,
+  );
+  const outside = useMemo(() => OUTSIDE_FROM_HERE(setNotice), []);
+  const draftsAt = useMemo(() => stashes(draftsKey("overlay")), [stashes]);
+  const drafting = useDrafting(client.call, ids, data, draftsAt);
+  const pages = usePageBook(
+    client.call,
+    WINDOW_REACH.pages,
+    data === null ? NO_PAGES : data.pages,
+  );
   const windowPorts = windowOf({
     platform,
     granted: WINDOW_REACH,
     timers: clock,
     outside,
     notice: setNotice,
-    comments: { drafting, threads: data === null ? NO_THREADS : data.threads, waiting: data === null ? NO_WAITING : data.waiting, whoOf: (hand) => hand.kind, naming: data === null ? NO_NAMING : namingIn(data), now },
+    comments: {
+      drafting,
+      threads: data === null ? NO_THREADS : data.threads,
+      waiting: data === null ? NO_WAITING : data.waiting,
+      whoOf: (hand) => hand.kind,
+      naming: data === null ? NO_NAMING : namingIn(data),
+      now,
+    },
     viewer,
     aims: { kind: "none" },
     downloads: null,
@@ -384,125 +638,174 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
     face,
     stops,
     shows,
-  })
+  });
 
-  useEffect(() => tray.holds(holds), [tray, holds])
-
-  useEffect(() => {
-    if (shown.kind === "away" && telling) tray.tell(true)
-    if (shown.kind === "told" && !telling) tray.tell(false)
-  }, [tray, telling, shown.kind])
+  useEffect(() => tray.holds(holds), [tray, holds]);
 
   useEffect(() => {
-    if (senses.said === null) return
-    const message: Notice = { words: senses.said.words, tone: "info" }
-    setNotice(message)
-    return () => setNotice((now) => now === message ? null : now)
-  }, [senses.said])
+    if (shown.kind === "away" && telling) tray.tell(true);
+    if (shown.kind === "told" && !telling) tray.tell(false);
+  }, [tray, telling, shown.kind]);
 
   useEffect(() => {
-    if (open) surface.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')?.focus()
-  }, [open])
+    if (senses.said === null) return;
+    const message: Notice = { words: senses.said.words, tone: "info" };
+    setNotice(message);
+    return () => setNotice((now) => (now === message ? null : now));
+  }, [senses.said]);
 
   useEffect(() => {
-    if (lineShown) sprite.current?.focus()
-  }, [lineShown])
+    if (open)
+      surface.current
+        ?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+        ?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    if (lineShown) sprite.current?.focus();
+  }, [lineShown]);
 
   const onAct: Acts = async (act) => {
     if (act.kind === "answer" || act.kind === "dismiss") {
-      const called = act.kind === "answer" ? await client.call("asks.answer", { ask: act.ask, version: act.version, replies: act.replies }) : await client.call("asks.dismiss", { ask: act.ask })
-      const outcome = outcomeOf(called)
-      if (outcome.kind === "refused") throw new Error(outcome.why)
-      if (act.kind === "answer" && outcome.kind === "answer") drafting.sendOn({ kind: "ask", ask: act.ask })
-      return
+      const called =
+        act.kind === "answer"
+          ? await client.call("asks.answer", {
+              ask: act.ask,
+              version: act.version,
+              replies: act.replies,
+            })
+          : await client.call("asks.dismiss", { ask: act.ask });
+      const outcome = outcomeOf(called);
+      if (outcome.kind === "refused") throw new Error(outcome.why);
+      if (act.kind === "answer" && outcome.kind === "answer")
+        drafting.sendOn({ kind: "ask", ask: act.ask });
+      return;
     }
-    setNotice({ words: FROM_TEND, tone: "info" })
-  }
+    setNotice({ words: FROM_TEND, tone: "info" });
+  };
 
   const putAway = (event: KeyboardEvent<HTMLElement>): void => {
-    if (event.key !== "Escape" || event.defaultPrevented || event.currentTarget.querySelector("[data-menu]") !== null) return
-    event.preventDefault()
-    event.stopPropagation()
-    if (told !== null) bubble.dismiss(told)
-    else tray.putAway()
-  }
+    if (
+      event.key !== "Escape" ||
+      event.defaultPrevented ||
+      event.currentTarget.querySelector("[data-menu]") !== null
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (told !== null) bubble.dismiss(told);
+    else tray.putAway();
+  };
 
-  const laid = stage === "told" ? cx(shown.left ? "flex-row-reverse" : "flex-row", shown.up ? "items-end" : "items-start") : cx(shown.up ? "flex-col-reverse" : "flex-col", shown.left ? "items-end" : "items-start")
-  const corner = `${shown.left ? "right" : "left"} ${shown.up ? "bottom" : "top"}`
+  const laid =
+    stage === "told"
+      ? cx(
+          shown.left ? "flex-row-reverse" : "flex-row",
+          shown.up ? "items-end" : "items-start",
+        )
+      : cx(
+          shown.up ? "flex-col-reverse" : "flex-col",
+          shown.left ? "items-end" : "items-start",
+        );
+  const corner = `${shown.left ? "right" : "left"} ${shown.up ? "bottom" : "top"}`;
 
   return (
     <WindowGiven window={windowPorts}>
-              <div data-overlay={shown.kind} className={cx("flex h-dvh w-dvw gap-2 overflow-hidden bg-transparent", laid)} onKeyDown={putAway}>
-                <button
-                  ref={sprite}
-                  type="button"
-                  aria-label={sensing === null ? "Talk to Home" : `Talk to Home, ${sensing}`}
-                  data-watching={senses.watching ? "" : undefined}
-                  data-ear={senses.ear}
-                  style={{ width: AT_REST.width, height: AT_REST.height }}
-                  className="relative z-10 flex flex-none cursor-pointer touch-none items-start justify-center border-0 bg-transparent p-0 pt-1 focus-visible:outline-none [&:focus-visible_[data-sprite]]:[filter:drop-shadow(0_0_1px_var(--color-accent))_drop-shadow(0_0_1px_var(--color-accent))]"
-                  onPointerDown={carry.down}
-                  onPointerMove={carry.move}
-                  onClick={carry.pressed}
-                >
-                  <Sprite palette="home" size="big" pose={pose} ahead={0} />
-                  <EarLevel ear={senses.ear} level={companion.level} />
-                </button>
-                {talking !== null ? (
-                  <div
-                    ref={surface}
-                    data-overlay-tray=""
-                    data-leaving={leaving === "open" ? "" : undefined}
-                    aria-hidden={leaving === "open" ? true : undefined}
-                    inert={leaving === "open"}
-                    onTransitionEnd={ended}
-                    style={{ transformOrigin: corner }}
-                    className={cx("leaves mx-5 flex min-h-0 flex-1 flex-col gap-2 self-stretch rounded-palette bg-card px-3 py-3 shadow-pop", shown.up ? "mt-5" : "mb-5")}
-                  >
-                    <PointingTalk
-                      platform={platform}
-                      asked="shown"
-                      transcript="shown"
-                      client={client}
-                      ids={ids}
-                      data={talking.data}
-                      tendy={talking.home}
-                      now={now}
-                      viewer={viewer}
-                      outside={outside}
-                      leaves={leaves}
-                      notice={setNotice}
-                      held={held}
-                      onHeld={(change) => setHeld(change)}
-                      onSettings={() => setNotice({ words: FROM_TEND, tone: "info" })}
-                      stashAt={stashes(stashKey(talking.home.id))}
-                      sendsAt={stashes(sendsKey(talking.home.id, "overlay"))}
-                      readingAt={stashes(readingKey(talking.home.id))}
-                      boxes={NO_BOXES}
-                      stops={stops}
-                      onAct={onAct}
-                      files={files}
-                    />
-                    {notice === null ? null : (
-                      <p role="status" className="m-0 text-meta text-muted">
-                        {notice.words}
-                      </p>
-                    )}
-                  </div>
-                ) : null}
-                {spoken === null ? null : <Bubble spoken={spoken} toward={shown} leaving={leaving === "told"} onOpen={tray.press} onDismiss={() => (told === null ? undefined : bubble.dismiss(told))} onLeft={ended} />}
-                {lineShown ? (
-                  <p
-                    role="status"
-                    data-leaving={leaving === "open" ? "" : undefined}
-                    onTransitionEnd={ended}
-                    style={{ transformOrigin: corner }}
-                    className={cx("leaves m-0 mx-5 rounded-palette bg-card px-3 py-2 text-ui text-ink shadow-pop", shown.up ? "mt-5" : "mb-5")}
-                  >
-                    {data === null ? NO_DAEMON : NO_HOME}
-                  </p>
-                ) : null}
-              </div>
+      <div
+        data-overlay={shown.kind}
+        className={cx(
+          "flex h-dvh w-dvw gap-2 overflow-hidden bg-transparent",
+          laid,
+        )}
+        onKeyDown={putAway}
+      >
+        <button
+          ref={sprite}
+          type="button"
+          aria-label={
+            sensing === null ? "Talk to Home" : `Talk to Home, ${sensing}`
+          }
+          data-watching={senses.watching ? "" : undefined}
+          data-ear={senses.ear}
+          style={{ width: AT_REST.width, height: AT_REST.height }}
+          className="relative z-10 flex flex-none cursor-pointer touch-none items-start justify-center border-0 bg-transparent p-0 pt-1 focus-visible:outline-none [&:focus-visible_[data-sprite]]:[filter:drop-shadow(0_0_1px_var(--color-accent))_drop-shadow(0_0_1px_var(--color-accent))]"
+          onPointerDown={carry.down}
+          onPointerMove={carry.move}
+          onClick={carry.pressed}
+        >
+          <Sprite palette="home" size="big" pose={pose} ahead={0} />
+          <EarLevel ear={senses.ear} level={companion.level} />
+        </button>
+        {talking !== null ? (
+          <div
+            ref={surface}
+            data-overlay-tray=""
+            data-leaving={leaving === "open" ? "" : undefined}
+            aria-hidden={leaving === "open" ? true : undefined}
+            inert={leaving === "open"}
+            onTransitionEnd={ended}
+            style={{ transformOrigin: corner }}
+            className={cx(
+              "leaves mx-5 flex min-h-0 flex-1 flex-col gap-2 self-stretch rounded-palette bg-card px-3 py-3 shadow-pop",
+              shown.up ? "mt-5" : "mb-5",
+            )}
+          >
+            <PointingTalk
+              platform={platform}
+              asked="shown"
+              transcript="shown"
+              client={client}
+              ids={ids}
+              data={talking.data}
+              tendy={talking.home}
+              now={now}
+              viewer={viewer}
+              outside={outside}
+              leaves={leaves}
+              notice={setNotice}
+              held={held}
+              onHeld={(change) => setHeld(change)}
+              onSettings={() => setNotice({ words: FROM_TEND, tone: "info" })}
+              stashAt={stashes(stashKey(talking.home.id))}
+              sendsAt={stashes(sendsKey(talking.home.id, "overlay"))}
+              readingAt={stashes(readingKey(talking.home.id))}
+              boxes={NO_BOXES}
+              stops={stops}
+              onAct={onAct}
+              files={files}
+            />
+            {notice === null ? null : (
+              <p role="status" className="m-0 text-meta text-muted">
+                {notice.words}
+              </p>
+            )}
+          </div>
+        ) : null}
+        {spoken === null ? null : (
+          <Bubble
+            spoken={spoken}
+            toward={shown}
+            leaving={leaving === "told"}
+            onOpen={tray.press}
+            onDismiss={() => (told === null ? undefined : bubble.dismiss(told))}
+            onLeft={ended}
+          />
+        )}
+        {lineShown ? (
+          <p
+            role="status"
+            data-leaving={leaving === "open" ? "" : undefined}
+            onTransitionEnd={ended}
+            style={{ transformOrigin: corner }}
+            className={cx(
+              "leaves m-0 mx-5 rounded-palette bg-card px-3 py-2 text-ui text-ink shadow-pop",
+              shown.up ? "mt-5" : "mb-5",
+            )}
+          >
+            {data === null ? NO_DAEMON : NO_HOME}
+          </p>
+        ) : null}
+      </div>
     </WindowGiven>
-  )
+  );
 }

@@ -1,10 +1,19 @@
-export const GRAPH_LIMITS = "Graph allows up to 8 words per title, 8 per detail, 3 per state and 3 per edge label."
+export const GRAPH_LIMITS =
+  "Graph allows up to 8 words per title, 8 per detail, 3 per state and 3 per edge label.";
 
-export const KIT_TOPICS = ["all", "diagram", "code", "diff", "compare", "branches", "work"] as const
+export const KIT_TOPICS = [
+  "all",
+  "diagram",
+  "code",
+  "diff",
+  "compare",
+  "branches",
+  "work",
+] as const;
 
-export type KitTopic = (typeof KIT_TOPICS)[number]
+export type KitTopic = (typeof KIT_TOPICS)[number];
 
-export type KitRecipe = { readonly title: string; readonly statements: string }
+export type KitRecipe = { readonly title: string; readonly statements: string };
 
 export const VISUAL_KIT_RECIPES = {
   flow: {
@@ -42,7 +51,8 @@ export const VISUAL_KIT_RECIPES = {
     ].join("\n"),
   },
   diff: {
-    title: "A change explained as a map of what it touches, a press on each changed box, and its code in the order it runs",
+    title:
+      "A change explained as a map of what it touches, a press on each changed box, and its code in the order it runs",
     statements: [
       'root = Stack("stack", [brief, map, walk])',
       'brief = Explain(["Prices are now built once per catalogue change instead of on every read.", "read in code"], [], [["Every page read rebuilt the whole price list.", "read in code"]], [["Pages open without a pause after a catalogue edit.", "assumed"]], [["Built on every read.", "Built once per change.", "read in code"]], [], [["A reader during an edit", "Sees the old prices until the edit lands.", "unseen", "assumed"]], ["A catalogue of more than ten thousand items."])',
@@ -81,7 +91,8 @@ export const VISUAL_KIT_RECIPES = {
     ].join("\n"),
   },
   work: {
-    title: "What is going on with the work (metrics, PR/work flow, folded tickets)",
+    title:
+      "What is going on with the work (metrics, PR/work flow, folded tickets)",
     statements: [
       'root = Stack("stack", [summary, open, train, tickets])',
       'summary = Stack("cards", [Reading("Open PRs", "2", "1 blocked on CI, 1 queued", []), Meter("5 of 7 tickets done", 5, 7)])',
@@ -100,7 +111,7 @@ export const VISUAL_KIT_RECIPES = {
       'summary = Cited("summary", ["release", "decision"], "Release 41 waits on your decision.")',
     ].join("\n"),
   },
-} as const satisfies Readonly<Record<string, KitRecipe>>
+} as const satisfies Readonly<Record<string, KitRecipe>>;
 
 const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
   diagram: [
@@ -108,7 +119,7 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     '  Group(id, title, change: "same" | "added" | "removed" | "changed", children)  // nests up to 3 deep',
     '  Node(id, title, lines: string[], state: "" | "words" | ["words", tone], change)',
     '  Entity(id, title, fields: [["name", "type", "PK" | "FK" | ""]], state, change)',
-    '  TendyNode(id, line)  // live Tendy card inside any Diagram',
+    "  TendyNode(id, line)  // live Tendy card inside any Diagram",
     '  Edge(from, to, label, style: "solid" | "dashed" | "thick" | "both", cardinality, change)',
     '  Pin(target: id | "from->to", mark, note, tone: "plain" | "good" | "warn" | "waits")',
     '  Look(target: Node or Entity id, @Do("what the Tendy is told when the person presses Look on that box"))  // at most one per box',
@@ -128,10 +139,10 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
   ].join("\n"),
   diff: [
     "Explain a change (a diff, a branch, a pull request) as one note: an Explain brief, a map of the concepts it touches, and its code in the order it runs.",
-    "- Map concepts, not files: a box is a thing the reader can name (a cache, a queue, a check), grouped by module, with change marks on what moved. Two to twelve boxes; the untouched neighbours that explain the change stay, marked \"same\".",
+    '- Map concepts, not files: a box is a thing the reader can name (a cache, a queue, a check), grouped by module, with change marks on what moved. Two to twelve boxes; the untouched neighbours that explain the change stay, marked "same".',
     "- Put a Look on every changed box. Its sentence names the file and lines and asks for an explanation, so pressing it opens the code and the answer, and the person can comment on any box to ask about it.",
     "- One Tab per step of the change, in the order it runs, each a diff Code of only the lines that matter with an annotation on the line that carries the idea. Never paste the whole diff.",
-    "- Mark every claim in the Explain \"read in code\", \"tested\" or \"assumed\". Read the pull request's diff (pr.diff) and the code around it before drawing.",
+    '- Mark every claim in the Explain "read in code", "tested" or "assumed". Read the pull request\'s diff (pr.diff) and the code around it before drawing.',
     "",
     "Example:",
     VISUAL_KIT_RECIPES.diff.statements,
@@ -150,7 +161,7 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     VISUAL_KIT_RECIPES.branches.statements,
   ].join("\n"),
   work: [
-    "Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Chart(name, \"line\" | \"bars\", up, columns, rows), Graph(name, nodes, edges), Explain(8 fields).",
+    'Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Chart(name, "line" | "bars", up, columns, rows), Graph(name, nodes, edges), Explain(8 fields).',
     'Live facts in a note: Fact(id, label, source, params, field) shows a value Tend reads from a source board.sources lists and keeps current with no turn of yours. params is one string of name=value pairs joined by &, giving exactly the parameters the source takes, as "change=41". To cite where one of your asks stands, name it in Fact(id, label, "garden.ask", "ask=<the ask\'s id>", "state"); to ask the person something, draw an Ask. Cited(id, [fact ids], "text") marks your words as written against those facts, and shows when they may be stale; give each Cited in a note its own id.',
     "",
     "Example:",
@@ -159,12 +170,15 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     "Live facts example:",
     VISUAL_KIT_RECIPES.facts.statements,
   ].join("\n"),
-}
+};
 
 export const kitReferenceFor = (topic: KitTopic): string => {
-  if (topic === "all") return Object.entries(SECTION).map(([one, section]) => `## ${one}\n${section}`).join("\n\n")
-  return SECTION[topic]
-}
+  if (topic === "all")
+    return Object.entries(SECTION)
+      .map(([one, section]) => `## ${one}\n${section}`)
+      .join("\n\n");
+  return SECTION[topic];
+};
 
 const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 
@@ -190,11 +204,12 @@ const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 
 ## Recipes
 
-${kitReferenceFor("all")}`
+${kitReferenceFor("all")}`;
 
 export const VISUAL_KIT_SKILL = {
   name: "visual-kit",
-  description: "Read before composing your first board. Show explanations, comparisons and progress on the board before replying in chat. Includes OpenUI layouts and examples.",
+  description:
+    "Read before composing your first board. Show explanations, comparisons and progress on the board before replying in chat. Includes OpenUI layouts and examples.",
   body: SKILL_BODY,
   withTools: ["note", "describe"] as readonly string[],
-}
+};

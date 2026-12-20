@@ -1,18 +1,44 @@
-import { decodeWith, eitherShape, empty, flag, isRecord, list, nullable, refined, shaped, struct, text, union, words, type Decoder } from "../../../../packages/protocol/src/decode"
-import { fileFacts, SHARED_BYTES, type FileFacts } from "../../../../packages/protocol/src/files"
-import { SHARED_FILES_LIMIT, SHARED_TEXT_LIMIT } from "../../../../packages/protocol/src/procedures"
-import { TendyId } from "../../../../packages/protocol/src/ids"
-import { DEVICE_NAME_BOUND, deviceNameRefusal, isPairingPlace } from "../../../../packages/protocol/src/phone"
-import { thrownWords } from "../../../../packages/world/src/index"
-import type { Shell } from "../shell-bridge"
+import {
+  decodeWith,
+  eitherShape,
+  empty,
+  flag,
+  isRecord,
+  list,
+  nullable,
+  refined,
+  shaped,
+  struct,
+  text,
+  union,
+  words,
+  type Decoder,
+} from "../../../../packages/protocol/src/decode";
+import {
+  fileFacts,
+  SHARED_BYTES,
+  type FileFacts,
+} from "../../../../packages/protocol/src/files";
+import {
+  SHARED_FILES_LIMIT,
+  SHARED_TEXT_LIMIT,
+} from "../../../../packages/protocol/src/procedures";
+import { TendyId } from "../../../../packages/protocol/src/ids";
+import {
+  DEVICE_NAME_BOUND,
+  deviceNameRefusal,
+  isPairingPlace,
+} from "../../../../packages/protocol/src/phone";
+import { thrownWords } from "../../../../packages/world/src/index";
+import type { Shell } from "../shell-bridge";
 
-export const PHONE_SURFACE = "phone_surface"
+export const PHONE_SURFACE = "phone_surface";
 
-export const SHARE_MOST = SHARED_TEXT_LIMIT
+export const SHARE_MOST = SHARED_TEXT_LIMIT;
 
-export const TICKET_LETTERS = 208
+export const TICKET_LETTERS = 208;
 
-export type PlatformKind = "android" | "ios"
+export type PlatformKind = "android" | "ios";
 
 export type PushState =
   | { readonly kind: "off" }
@@ -20,27 +46,33 @@ export type PushState =
   | { readonly kind: "unavailable" }
   | { readonly kind: "denied" }
   | { readonly kind: "fcm"; readonly token: string }
-  | { readonly kind: "apns"; readonly token: string }
+  | { readonly kind: "apns"; readonly token: string };
 
-export type Pin = { readonly id: TendyId; readonly name: string }
+export type Pin = { readonly id: TendyId; readonly name: string };
 
-type SharedText = { readonly id: string; readonly text: string }
+type SharedText = { readonly id: string; readonly text: string };
 
-export type Share = SharedText | (SharedText & { readonly files: readonly FileFacts[] })
+export type Share =
+  SharedText | (SharedText & { readonly files: readonly FileFacts[] });
 
-export type Piece = { readonly id: string; readonly index: number; readonly offset: number; readonly length: number }
+export type Piece = {
+  readonly id: string;
+  readonly index: number;
+  readonly offset: number;
+  readonly length: number;
+};
 
-export const PIECE_LIMIT = 256 * 1024
+export const PIECE_LIMIT = 256 * 1024;
 
 export type SurfaceRead = {
-  readonly platform: PlatformKind
-  readonly push: PushState
-  readonly pin: Pin | null
-  readonly bubble: boolean
-  readonly open: string | null
-  readonly share: Share | null
-  readonly update: boolean
-}
+  readonly platform: PlatformKind;
+  readonly push: PushState;
+  readonly pin: Pin | null;
+  readonly bubble: boolean;
+  readonly open: string | null;
+  readonly share: Share | null;
+  readonly update: boolean;
+};
 
 export type SurfaceAsk =
   | { readonly kind: "ack"; readonly id: string }
@@ -49,39 +81,101 @@ export type SurfaceAsk =
   | { readonly kind: "push"; readonly on: boolean }
   | { readonly kind: "stopNearby" }
   | { readonly kind: "clear" }
-  | { readonly kind: "update"; readonly version: string }
+  | { readonly kind: "update"; readonly version: string };
 
-export type Asked = { readonly kind: "done" } | { readonly kind: "refused"; readonly why: string }
+export type Asked =
+  | { readonly kind: "done" }
+  | { readonly kind: "refused"; readonly why: string };
 
-export type NearbyComputer = { readonly name: string; readonly relay: string; readonly route: string; readonly seal: string; readonly code: boolean }
+export type NearbyComputer = {
+  readonly name: string;
+  readonly relay: string;
+  readonly route: string;
+  readonly seal: string;
+  readonly code: boolean;
+};
 
-export type Nearby = { readonly kind: "searching"; readonly computers: readonly NearbyComputer[] } | { readonly kind: "denied" }
+export type Nearby =
+  | {
+      readonly kind: "searching";
+      readonly computers: readonly NearbyComputer[];
+    }
+  | { readonly kind: "denied" };
 
-export type Surface = { readonly piece: (request: Piece) => Promise<string>; readonly read: () => Promise<SurfaceRead | null>; readonly nearby: () => Promise<Nearby | null>; readonly ask: (ask: SurfaceAsk) => Promise<Asked> }
+export type Surface = {
+  readonly piece: (request: Piece) => Promise<string>;
+  readonly read: () => Promise<SurfaceRead | null>;
+  readonly nearby: () => Promise<Nearby | null>;
+  readonly ask: (ask: SurfaceAsk) => Promise<Asked>;
+};
 
-export const NO_SURFACE: Surface = { piece: async () => { throw new Error("The share isn't available.") }, read: async () => null, nearby: async () => null, ask: async () => ({ kind: "refused", why: "this phone's app has no native surfaces" }) }
+export const NO_SURFACE: Surface = {
+  piece: async () => {
+    throw new Error("The share isn't available.");
+  },
+  read: async () => null,
+  nearby: async () => null,
+  ask: async () => ({
+    kind: "refused",
+    why: "this phone's app has no native surfaces",
+  }),
+};
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const shareId = refined(text, (id) => (UUID.test(id) ? null : "a share's id is a UUID"))
+const shareId = refined(text, (id) =>
+  UUID.test(id) ? null : "a share's id is a UUID",
+);
 
-const shareText = refined(text, (said) => (said.trim() !== "" && said.length <= SHARE_MOST ? null : `a share holds 1 to ${SHARE_MOST} characters`))
+const shareText = refined(text, (said) =>
+  said.trim() !== "" && said.length <= SHARE_MOST
+    ? null
+    : `a share holds 1 to ${SHARE_MOST} characters`,
+);
 
-const textOnly = struct({ id: shareId, text: shareText })
+const textOnly = struct({ id: shareId, text: shareText });
 
-const isField = (value: string): boolean => value.trim() !== "" && value.length <= 255 && !/[\0\r\n]/.test(value)
+const isField = (value: string): boolean =>
+  value.trim() !== "" && value.length <= 255 && !/[\0\r\n]/.test(value);
 
-const mediaFile = refined(fileFacts, (file) => file.sizeBytes > 0 && isField(file.name) && isField(file.mimeType) ? null : "an attachment needs a name, type and size")
+const mediaFile = refined(fileFacts, (file) =>
+  file.sizeBytes > 0 && isField(file.name) && isField(file.mimeType)
+    ? null
+    : "an attachment needs a name, type and size",
+);
 
 const withMedia = struct({
   id: shareId,
-  text: refined(text, (caption) => caption.length <= SHARE_MOST ? null : "the caption is too long"),
-  files: refined(list(mediaFile), (files) => files.length >= 1 && files.length <= SHARED_FILES_LIMIT && files.reduce((sum, file) => sum + file.sizeBytes, 0) <= SHARED_BYTES ? null : "share 1 to 8 files up to 64 MiB in all"),
-})
+  text: refined(text, (caption) =>
+    caption.length <= SHARE_MOST ? null : "the caption is too long",
+  ),
+  files: refined(list(mediaFile), (files) =>
+    files.length >= 1 &&
+    files.length <= SHARED_FILES_LIMIT &&
+    files.reduce((sum, file) => sum + file.sizeBytes, 0) <= SHARED_BYTES
+      ? null
+      : "share 1 to 8 files up to 64 MiB in all",
+  ),
+});
 
-const share: Decoder<Share> = shaped(eitherShape([withMedia, textOnly]), (value, at, refuse) => (isRecord(value) && "files" in value ? withMedia : textOnly).decode(value, at, refuse))
+const share: Decoder<Share> = shaped(
+  eitherShape([withMedia, textOnly]),
+  (value, at, refuse) =>
+    (isRecord(value) && "files" in value ? withMedia : textOnly).decode(
+      value,
+      at,
+      refuse,
+    ),
+);
 
-const push: Decoder<PushState> = union<PushState>({ off: {}, pending: {}, unavailable: {}, denied: {}, fcm: { token: text }, apns: { token: text } })
+const push: Decoder<PushState> = union<PushState>({
+  off: {},
+  pending: {},
+  unavailable: {},
+  denied: {},
+  fcm: { token: text },
+  apns: { token: text },
+});
 
 const surfaceRead: Decoder<SurfaceRead> = struct<SurfaceRead>({
   platform: words<PlatformKind>(["android", "ios"]),
@@ -91,62 +185,105 @@ const surfaceRead: Decoder<SurfaceRead> = struct<SurfaceRead>({
   open: nullable(text),
   share: nullable(share),
   update: flag,
-})
+});
 
 const nearbySaid: Decoder<Nearby> = union<Nearby>({
-  searching: { computers: list(struct<NearbyComputer>({ name: text, relay: text, route: text, seal: text, code: flag })) },
+  searching: {
+    computers: list(
+      struct<NearbyComputer>({
+        name: text,
+        relay: text,
+        route: text,
+        seal: text,
+        code: flag,
+      }),
+    ),
+  },
   denied: {},
-})
+});
 
-const isComputerName = (name: string): boolean => name.trim() !== "" && name.length <= DEVICE_NAME_BOUND && deviceNameRefusal(name) === null
+const isComputerName = (name: string): boolean =>
+  name.trim() !== "" &&
+  name.length <= DEVICE_NAME_BOUND &&
+  deviceNameRefusal(name) === null;
 
-const samePlace = (one: NearbyComputer, other: NearbyComputer): boolean => one.seal === other.seal && one.relay === other.relay && one.route === other.route
+const samePlace = (one: NearbyComputer, other: NearbyComputer): boolean =>
+  one.seal === other.seal &&
+  one.relay === other.relay &&
+  one.route === other.route;
 
-const pairable = (computers: readonly NearbyComputer[]): readonly NearbyComputer[] => {
-  const valid = computers.filter((one) => isComputerName(one.name) && isPairingPlace(one))
-  return valid.filter((one, at) => valid.findIndex((other) => samePlace(one, other)) === at)
-}
+const pairable = (
+  computers: readonly NearbyComputer[],
+): readonly NearbyComputer[] => {
+  const valid = computers.filter(
+    (one) => isComputerName(one.name) && isPairingPlace(one),
+  );
+  return valid.filter(
+    (one, at) => valid.findIndex((other) => samePlace(one, other)) === at,
+  );
+};
 
 const asked = (said: unknown): Asked => {
-  const read = decodeWith(empty, said)
-  return read.kind === "decoded" ? { kind: "done" } : { kind: "refused", why: `the phone's app answered ${read.why}` }
-}
+  const read = decodeWith(empty, said);
+  return read.kind === "decoded"
+    ? { kind: "done" }
+    : { kind: "refused", why: `the phone's app answered ${read.why}` };
+};
 
 export const shellSurface = (shell: Shell): Surface => ({
   piece: async (request) => {
-    const said = await shell.invoke(PHONE_SURFACE, { request: { kind: "piece", ...request } })
-    const read = decodeWith(struct({ data: text }), said)
-    if (read.kind !== "decoded" || read.value.data.length !== 4 * Math.ceil(request.length / 3)) throw new Error("The phone could not read the attachment.")
-    return read.value.data
+    const said = await shell.invoke(PHONE_SURFACE, {
+      request: { kind: "piece", ...request },
+    });
+    const read = decodeWith(struct({ data: text }), said);
+    if (
+      read.kind !== "decoded" ||
+      read.value.data.length !== 4 * Math.ceil(request.length / 3)
+    )
+      throw new Error("The phone could not read the attachment.");
+    return read.value.data;
   },
   read: () =>
     shell.invoke(PHONE_SURFACE, { request: { kind: "read" } }).then(
       (said) => {
-        const read = decodeWith(surfaceRead, said)
-        return read.kind === "decoded" ? read.value : null
+        const read = decodeWith(surfaceRead, said);
+        return read.kind === "decoded" ? read.value : null;
       },
       () => null,
     ),
   nearby: () =>
     shell.invoke(PHONE_SURFACE, { request: { kind: "nearby" } }).then(
       (said): Nearby | null => {
-        const read = decodeWith(nearbySaid, said)
-        if (read.kind !== "decoded") return null
-        return read.value.kind === "searching" ? { kind: "searching", computers: pairable(read.value.computers) } : read.value
+        const read = decodeWith(nearbySaid, said);
+        if (read.kind !== "decoded") return null;
+        return read.value.kind === "searching"
+          ? { kind: "searching", computers: pairable(read.value.computers) }
+          : read.value;
       },
       () => null,
     ),
   ask: (ask) =>
-    shell.invoke(PHONE_SURFACE, { request: ask }).then(asked, (error: unknown): Asked => ({ kind: "refused", why: thrownWords(error) })),
-})
+    shell
+      .invoke(PHONE_SURFACE, { request: ask })
+      .then(asked, (error: unknown): Asked => ({
+        kind: "refused",
+        why: thrownWords(error),
+      })),
+});
 
-export type Opened = { readonly kind: "pinned" } | { readonly kind: "ask"; readonly ticket: string } | { readonly kind: "none" }
+export type Opened =
+  | { readonly kind: "pinned" }
+  | { readonly kind: "ask"; readonly ticket: string }
+  | { readonly kind: "none" };
 
-const TICKET = new RegExp(`^[A-Za-z0-9_-]{${TICKET_LETTERS}}$`)
+const TICKET = new RegExp(`^[A-Za-z0-9_-]{${TICKET_LETTERS}}$`);
 
 export const openedOf = (link: string | null): Opened => {
-  if (link === "tend://pinned") return { kind: "pinned" }
-  const asked = link === null ? null : /^tend:\/\/ask\?ticket=([^&#]*)$/.exec(link)
-  const ticket = asked?.[1]
-  return ticket !== undefined && TICKET.test(ticket) ? { kind: "ask", ticket } : { kind: "none" }
-}
+  if (link === "tend://pinned") return { kind: "pinned" };
+  const asked =
+    link === null ? null : /^tend:\/\/ask\?ticket=([^&#]*)$/.exec(link);
+  const ticket = asked?.[1];
+  return ticket !== undefined && TICKET.test(ticket)
+    ? { kind: "ask", ticket }
+    : { kind: "none" };
+};

@@ -10,6 +10,11 @@ export const TOPICS = [
   { word: "snooze", asks: "How do I snooze a garden?" },
   { word: "fallback", asks: "What if a program runs out?" },
   { word: "person's folder", asks: "How do I add my own roles?" },
-] as const
+] as const;
 
-export const TOPICS_REGION = { id: "topics", title: "Ask about Tend", component: "bound-list", source: { name: "garden.topics", params: {} } } as const
+export const TOPICS_REGION = {
+  id: "topics",
+  title: "Ask about Tend",
+  component: "bound-list",
+  source: { name: "garden.topics", params: {} },
+} as const;

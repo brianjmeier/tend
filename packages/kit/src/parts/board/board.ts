@@ -1,8 +1,8 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { holdsOnly, lines, part, words } from "../../part"
-import { Column } from "../column/column"
-import { SIGNED } from "./board.signature"
+import { holdsOnly, lines, part, words } from "../../part";
+import { Column } from "../column/column";
+import { SIGNED } from "./board.signature";
 
 export const Board = part({
   name: "Board",
@@ -29,4 +29,4 @@ export const Board = part({
     ),
     narrow: true,
   },
-})
+});

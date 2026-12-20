@@ -1,7 +1,7 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { part, words } from "../../part"
-import { SIGNED } from "./label.signature"
+import { part, words } from "../../part";
+import { SIGNED } from "./label.signature";
 
 export const Label = part({
   name: "Label",
@@ -10,4 +10,4 @@ export const Label = part({
   controls: {},
   signed: SIGNED,
   sample: { text: 'root = Stack("stack", [Label("Resting")])', narrow: false },
-})
+});

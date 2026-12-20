@@ -1,79 +1,128 @@
-import { useEffect, useState, type ReactElement } from "react"
+import { useEffect, useState, type ReactElement } from "react";
 
-import { thrownWords } from "../../../../packages/world/src/index"
-import { AT_ROOT, Guard, ROOT_FRAME, troublesOf, TroublesIn } from "../descriptions/could-not-draw"
-import { Icon } from "../kit/icons"
-import { Loader } from "../kit/loader"
-import { Press } from "../kit/primitives"
-import { TimersContext, type Timers } from "../kit/timers"
+import { thrownWords } from "../../../../packages/world/src/index";
+import {
+  AT_ROOT,
+  Guard,
+  ROOT_FRAME,
+  troublesOf,
+  TroublesIn,
+} from "../descriptions/could-not-draw";
+import { Icon } from "../kit/icons";
+import { Loader } from "../kit/loader";
+import { Press } from "../kit/primitives";
+import { TimersContext, type Timers } from "../kit/timers";
 
 export type StartPorts = {
-  readonly clock: Timers
-  readonly limitMs: number
-  readonly said: (line: string, error: Error) => void
-  readonly draw: (page: ReactElement) => void
-}
+  readonly clock: Timers;
+  readonly limitMs: number;
+  readonly said: (line: string, error: Error) => void;
+  readonly draw: (page: ReactElement) => void;
+};
 
-export const START_LIMIT_MS = 15_000
+export const START_LIMIT_MS = 15_000;
 
-type Reached<R> = { readonly kind: "reaching" } | { readonly kind: "failed"; readonly words: string } | { readonly kind: "ready"; readonly ready: R }
+type Reached<R> =
+  | { readonly kind: "reaching" }
+  | { readonly kind: "failed"; readonly words: string }
+  | { readonly kind: "ready"; readonly ready: R };
 
-const REACHING: Reached<never> = { kind: "reaching" }
+const REACHING: Reached<never> = { kind: "reaching" };
 
-const lateWords = (limitMs: number): string => `Tend on this machine has not answered in ${Math.round(limitMs / 1000)} seconds`
+const lateWords = (limitMs: number): string =>
+  `Tend on this machine has not answered in ${Math.round(limitMs / 1000)} seconds`;
 
-const refusedWords = (error: unknown): string => `Tend on this machine could not start the window: ${thrownWords(error)}`
+const refusedWords = (error: unknown): string =>
+  `Tend on this machine could not start the window: ${thrownWords(error)}`;
 
-type Attempt<R> = { readonly reading: Promise<R>; readonly stop: AbortController }
+type Attempt<R> = {
+  readonly reading: Promise<R>;
+  readonly stop: AbortController;
+};
 
-type Won<R> = { readonly attempt: Attempt<R>; readonly ready: R }
+type Won<R> = { readonly attempt: Attempt<R>; readonly ready: R };
 
-type Attempts<R> = { readonly reads: (signal: AbortSignal) => Promise<R>; readonly made: Set<Attempt<R>>; won: Won<R> | null }
+type Attempts<R> = {
+  readonly reads: (signal: AbortSignal) => Promise<R>;
+  readonly made: Set<Attempt<R>>;
+  won: Won<R> | null;
+};
 
 const begun = <R,>(attempts: Attempts<R>): Attempt<R> => {
-  const stop = new AbortController()
-  const reading = attempts.reads(stop.signal)
-  reading.catch(() => undefined)
-  const attempt = { reading, stop }
-  attempts.made.add(attempt)
-  return attempt
-}
+  const stop = new AbortController();
+  const reading = attempts.reads(stop.signal);
+  reading.catch(() => undefined);
+  const attempt = { reading, stop };
+  attempts.made.add(attempt);
+  return attempt;
+};
 
-const wins = <R,>(attempts: Attempts<R>, attempt: Attempt<R>, ready: R): boolean => {
+const wins = <R,>(
+  attempts: Attempts<R>,
+  attempt: Attempt<R>,
+  ready: R,
+): boolean => {
   if (attempts.won !== null) {
-    if (attempts.won.attempt !== attempt) attempt.stop.abort()
-    return false
+    if (attempts.won.attempt !== attempt) attempt.stop.abort();
+    return false;
   }
-  attempts.won = { attempt, ready }
+  attempts.won = { attempt, ready };
   attempts.made.forEach((one) => {
-    if (one !== attempt) one.stop.abort()
-  })
-  return true
-}
+    if (one !== attempt) one.stop.abort();
+  });
+  return true;
+};
 
-const reachedFrom = <R,>(attempts: Attempts<R>): Reached<R> => (attempts.won === null ? REACHING : { kind: "ready", ready: attempts.won.ready })
+const reachedFrom = <R,>(attempts: Attempts<R>): Reached<R> =>
+  attempts.won === null
+    ? REACHING
+    : { kind: "ready", ready: attempts.won.ready };
 
-function Starting<R>({ attempts, first, limitMs, clock, app }: { readonly attempts: Attempts<R>; readonly first: Attempt<R>; readonly limitMs: number; readonly clock: Timers; readonly app: (ready: R) => ReactElement }) {
-  const [attempt, setAttempt] = useState(() => first)
-  const [reached, setReached] = useState<Reached<R>>(() => reachedFrom(attempts))
+function Starting<R>({
+  attempts,
+  first,
+  limitMs,
+  clock,
+  app,
+}: {
+  readonly attempts: Attempts<R>;
+  readonly first: Attempt<R>;
+  readonly limitMs: number;
+  readonly clock: Timers;
+  readonly app: (ready: R) => ReactElement;
+}) {
+  const [attempt, setAttempt] = useState(() => first);
+  const [reached, setReached] = useState<Reached<R>>(() =>
+    reachedFrom(attempts),
+  );
   useEffect(() => {
-    let current = true
+    let current = true;
     attempt.reading.then(
       (ready) => {
-        if (wins(attempts, attempt, ready)) setReached({ kind: "ready", ready })
+        if (wins(attempts, attempt, ready))
+          setReached({ kind: "ready", ready });
       },
       (error: unknown) => {
-        attempt.stop.abort()
-        if (current && attempts.won === null) setReached({ kind: "failed", words: refusedWords(error) })
+        attempt.stop.abort();
+        if (current && attempts.won === null)
+          setReached({ kind: "failed", words: refusedWords(error) });
       },
-    )
-    const timer = clock.setTimeout(() => setReached((was) => (was.kind === "reaching" ? { kind: "failed", words: lateWords(limitMs) } : was)), limitMs)
+    );
+    const timer = clock.setTimeout(
+      () =>
+        setReached((was) =>
+          was.kind === "reaching"
+            ? { kind: "failed", words: lateWords(limitMs) }
+            : was,
+        ),
+      limitMs,
+    );
     return () => {
-      current = false
-      clock.clearTimeout(timer)
-    }
-  }, [attempts, attempt, clock, limitMs])
-  if (reached.kind === "ready") return app(reached.ready)
+      current = false;
+      clock.clearTimeout(timer);
+    };
+  }, [attempts, attempt, clock, limitMs]);
+  if (reached.kind === "ready") return app(reached.ready);
   if (reached.kind === "reaching")
     return (
       <div data-first-paint="reaching" className={ROOT_FRAME}>
@@ -82,15 +131,18 @@ function Starting<R>({ attempts, first, limitMs, clock, app }: { readonly attemp
           Reaching Tend on this machine
         </p>
       </div>
-    )
+    );
   const again = (): void => {
-    setReached(REACHING)
-    setAttempt(begun(attempts))
-  }
+    setReached(REACHING);
+    setAttempt(begun(attempts));
+  };
   return (
     <div data-first-paint="failed" className={ROOT_FRAME}>
       <div className="flex max-w-[60ch] flex-col items-start gap-3">
-        <p role="alert" className="m-0 flex items-start gap-2 text-body text-red [overflow-wrap:anywhere]">
+        <p
+          role="alert"
+          className="m-0 flex items-start gap-2 text-body text-red [overflow-wrap:anywhere]"
+        >
           <span className="mt-[3px] flex-none">
             <Icon name="x" size={14} />
           </span>
@@ -103,19 +155,29 @@ function Starting<R>({ attempts, first, limitMs, clock, app }: { readonly attemp
         </span>
       </div>
     </div>
-  )
+  );
 }
 
-export const startDrawn = <R,>(ports: StartPorts, reads: (signal: AbortSignal) => Promise<R>, app: (ready: R) => ReactElement): void => {
-  const attempts: Attempts<R> = { reads, made: new Set(), won: null }
-  const first = begun(attempts)
+export const startDrawn = <R,>(
+  ports: StartPorts,
+  reads: (signal: AbortSignal) => Promise<R>,
+  app: (ready: R) => ReactElement,
+): void => {
+  const attempts: Attempts<R> = { reads, made: new Set(), won: null };
+  const first = begun(attempts);
   ports.draw(
     <TimersContext.Provider value={ports.clock}>
       <TroublesIn value={troublesOf(ports.said)}>
         <Guard name="Tend" given={[]} failing={AT_ROOT}>
-          <Starting attempts={attempts} first={first} limitMs={ports.limitMs} clock={ports.clock} app={app} />
+          <Starting
+            attempts={attempts}
+            first={first}
+            limitMs={ports.limitMs}
+            clock={ports.clock}
+            app={app}
+          />
         </Guard>
       </TroublesIn>
     </TimersContext.Provider>,
-  )
-}
+  );
+};

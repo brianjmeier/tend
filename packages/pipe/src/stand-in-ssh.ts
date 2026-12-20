@@ -1,6 +1,8 @@
-export const RUNS_HERE = 'exec /bin/sh -c "$command"'
+export const RUNS_HERE = 'exec /bin/sh -c "$command"';
 
-export const standInSsh = (hosts: Readonly<Record<string, string>>): string => `#!/bin/sh
+export const standInSsh = (
+  hosts: Readonly<Record<string, string>>,
+): string => `#!/bin/sh
 for word; do
   shift
   [ "$word" = "--" ] && break
@@ -15,4 +17,4 @@ ${Object.entries(hosts)
   .join("\n")}
   *) printf 'ssh: Could not resolve hostname %s\\n' "$host" >&2; exit 255 ;;
 esac
-`
+`;

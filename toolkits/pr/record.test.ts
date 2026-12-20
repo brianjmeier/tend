@@ -1,90 +1,218 @@
-import { describe, expect, test } from "bun:test"
-import type { Json, Store } from "tend"
-import { memoryStore } from "tend/testing"
+import { describe, expect, test } from "bun:test";
+import type { Json, Store } from "tend";
+import { memoryStore } from "tend/testing";
 
-import { change, decodeRecord, EMPTY, keyOf, readRecord } from "./record"
+import { change, decodeRecord, EMPTY, keyOf, readRecord } from "./record";
 
-const ONE = { owner: "Acme", repo: "Kettle", number: 7 }
+const ONE = { owner: "Acme", repo: "Kettle", number: 7 };
 
-const KEY = "pr:acme/kettle#7"
+const KEY = "pr:acme/kettle#7";
 
-const storeHolding = (kept: Json | null): { readonly store: Store; readonly now: () => Json | null } => {
-  const store = memoryStore(kept === null ? {} : { [KEY]: kept }, () => false)
-  return { store, now: () => store.values.get(KEY) ?? null }
-}
+const storeHolding = (
+  kept: Json | null,
+): { readonly store: Store; readonly now: () => Json | null } => {
+  const store = memoryStore(kept === null ? {} : { [KEY]: kept }, () => false);
+  return { store, now: () => store.values.get(KEY) ?? null };
+};
 
 describe("the record pr keeps per pull request", () => {
   test("lives under one key per pull request, owner and repository lower-cased", () => {
-    expect(keyOf(ONE)).toBe(KEY)
-  })
+    expect(keyOf(ONE)).toBe(KEY);
+  });
 
   test("nothing kept reads as the empty record", async () => {
-    expect(await readRecord(storeHolding(null), ONE)).toEqual({ kind: "kept", record: EMPTY })
-  })
+    expect(await readRecord(storeHolding(null), ONE)).toEqual({
+      kind: "kept",
+      record: EMPTY,
+    });
+  });
 
   test("a record with a field this version does not know reads as refused, never with the field dropped", async () => {
-    const newer = { ...EMPTY, lanes: [{ kind: "fast" }] }
-    const read = decodeRecord(KEY, newer)
-    expect(read.kind).toBe("refused")
-    expect(read.kind === "refused" ? read.why : "").toContain("does not read as this version's record")
-  })
+    const newer = { ...EMPTY, lanes: [{ kind: "fast" }] };
+    const read = decodeRecord(KEY, newer);
+    expect(read.kind).toBe("refused");
+    expect(read.kind === "refused" ? read.why : "").toContain(
+      "does not read as this version's record",
+    );
+  });
 
   test("a record missing a field this version keeps reads as refused, never with the field made up", () => {
-    const { nudged: _nudged, ...short } = EMPTY
-    expect(decodeRecord(KEY, short).kind).toBe("refused")
-  })
+    const { nudged: _nudged, ...short } = EMPTY;
+    expect(decodeRecord(KEY, short).kind).toBe("refused");
+  });
 
-  const OLD = { claim: null, progress: [], rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [], waits: [], holding: null }
+  const OLD = {
+    claim: null,
+    progress: [],
+    rules: null,
+    gates: [],
+    held: null,
+    nudged: null,
+    nudgeRefused: null,
+    verdicts: [],
+    waits: [],
+    holding: null,
+  };
 
   test("a record as the build before verdicts wrote it, with no verdicts, refused nudge or bar, reads as one with none of them", () => {
-    const earlier = { claim: { tendy: "t-x", until: 9 }, progress: [], rules: null, gates: [], held: null, nudged: "abc1234" }
-    expect(decodeRecord(KEY, earlier)).toEqual({ kind: "kept", record: { ...EMPTY, claim: { tendy: "t-x", until: 9 }, nudged: "abc1234" } })
-  })
+    const earlier = {
+      claim: { tendy: "t-x", until: 9 },
+      progress: [],
+      rules: null,
+      gates: [],
+      held: null,
+      nudged: "abc1234",
+    };
+    expect(decodeRecord(KEY, earlier)).toEqual({
+      kind: "kept",
+      record: {
+        ...EMPTY,
+        claim: { tendy: "t-x", until: 9 },
+        nudged: "abc1234",
+      },
+    });
+  });
 
   test("a record as main kept it before holders, with the bar it marked, reads as tended by nobody and in no garden, the bar left behind", () => {
-    const { holding: _holding, ...kept } = { ...OLD, nudged: "abc1234" }
-    expect(decodeRecord(KEY, { ...kept, bar: { head: "abc1234", title: "Kettle" } })).toEqual({ kind: "kept", record: { ...EMPTY, nudged: "abc1234" } })
-  })
+    const { holding: _holding, ...kept } = { ...OLD, nudged: "abc1234" };
+    expect(
+      decodeRecord(KEY, { ...kept, bar: { head: "abc1234", title: "Kettle" } }),
+    ).toEqual({ kind: "kept", record: { ...EMPTY, nudged: "abc1234" } });
+  });
 
   test("a tending is kept with the pull request, the garden, who tends it, who tended it last, whether it is left alone and the Fixers started for it in a row and the branch its worktree went onto", () => {
-    const tending = { pull: { owner: "Acme", repo: "Kettle", number: 7 }, garden: "t-home", tendy: null, was: "t-x", left: { why: "you ended sorrel, which tended it", owes: null }, fixers: { owing: "ci:abc", count: 2 }, branch: "robin/kettle" }
-    expect(decodeRecord(KEY, { ...EMPTY, tending })).toEqual({ kind: "kept", record: { ...EMPTY, tending } })
-  })
+    const tending = {
+      pull: { owner: "Acme", repo: "Kettle", number: 7 },
+      garden: "t-home",
+      tendy: null,
+      was: "t-x",
+      left: { why: "you ended sorrel, which tended it", owes: null },
+      fixers: { owing: "ci:abc", count: 2 },
+      branch: "robin/kettle",
+    };
+    expect(decodeRecord(KEY, { ...EMPTY, tending })).toEqual({
+      kind: "kept",
+      record: { ...EMPTY, tending },
+    });
+  });
 
   test("a holding kept before tenders, and before pull requests could be left alone, reads as its tending, not left, with no Fixers counted and no branch", () => {
-    const holding = { pull: { owner: "Acme", repo: "Kettle", number: 7 }, garden: "t-home", tendy: null, was: "t-x" }
-    expect(decodeRecord(KEY, { ...OLD, holding })).toEqual({ kind: "kept", record: { ...EMPTY, tending: { ...holding, left: null, fixers: null, branch: null } } })
-  })
+    const holding = {
+      pull: { owner: "Acme", repo: "Kettle", number: 7 },
+      garden: "t-home",
+      tendy: null,
+      was: "t-x",
+    };
+    expect(decodeRecord(KEY, { ...OLD, holding })).toEqual({
+      kind: "kept",
+      record: {
+        ...EMPTY,
+        tending: { ...holding, left: null, fixers: null, branch: null },
+      },
+    });
+  });
 
   test("a record with a block of a kind this version does not know reads as refused", () => {
-    const blocked = { blocks: [{ block: { kind: "someday" }, by: "person", at: 1, reason: "set" }], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, merged: [], noted: null }
-    expect(decodeRecord(KEY, { ...EMPTY, blocked }).kind).toBe("refused")
-    expect(decodeRecord(KEY, { ...EMPTY, blocked: { ...blocked, blocks: [{ block: { kind: "preview" }, by: "person", at: 1, reason: "set" }] } }).kind).toBe("kept")
-  })
+    const blocked = {
+      blocks: [
+        { block: { kind: "someday" }, by: "person", at: 1, reason: "set" },
+      ],
+      proofs: [],
+      unmet: [],
+      judgedAt: null,
+      drafted: false,
+      requeue: false,
+      merged: [],
+      noted: null,
+    };
+    expect(decodeRecord(KEY, { ...EMPTY, blocked }).kind).toBe("refused");
+    expect(
+      decodeRecord(KEY, {
+        ...EMPTY,
+        blocked: {
+          ...blocked,
+          blocks: [
+            { block: { kind: "preview" }, by: "person", at: 1, reason: "set" },
+          ],
+        },
+      }).kind,
+    ).toBe("kept");
+  });
 
   describe("a record kept before blocks", () => {
-    const rules = (sets: readonly Json[], more: { readonly [key: string]: Json }) => ({ rules: sets, proofs: [], unmet: ["words no longer read"], judgedAt: "abc1234", drafted: true, requeue: false, merged: [4], noted: null, ...more })
+    const rules = (
+      sets: readonly Json[],
+      more: { readonly [key: string]: Json },
+    ) => ({
+      rules: sets,
+      proofs: [],
+      unmet: ["words no longer read"],
+      judgedAt: "abc1234",
+      drafted: true,
+      requeue: false,
+      merged: [4],
+      noted: null,
+      ...more,
+    });
     const blockedOf = (value: Json) => {
-      const read = decodeRecord(KEY, value)
-      return read.kind === "kept" ? read.record.blocked : read.why
-    }
+      const read = decodeRecord(KEY, value);
+      return read.kind === "kept" ? read.record.blocked : read.why;
+    };
 
     test("an after rule reads as a pull request block, a note as an action for the person, and the rest as they were; what is unmet is judged again", () => {
       const sets: readonly Json[] = [
         { rule: { kind: "after", pr: 4 }, by: "tendy:t-1", at: 1 },
         { rule: { kind: "after", pr: 5 }, by: "person", at: 2 },
-        { rule: { kind: "note", text: "wait for the launch" }, by: "person", at: 3 },
+        {
+          rule: { kind: "note", text: "wait for the launch" },
+          by: "person",
+          at: 3,
+        },
         { rule: { kind: "approvals", count: 2 }, by: "person", at: 4 },
-      ]
+      ];
       expect(blockedOf({ ...OLD, rules: rules(sets, {}) })).toEqual({
         blocks: [
-          { block: { kind: "pr", pr: 4 }, by: "tendy:t-1", at: 1, reasons: [{ kind: "earlier", by: "tendy:t-1", at: 1 }] },
-          { block: { kind: "pr", pr: 5 }, by: "person", at: 2, reasons: [{ kind: "earlier", by: "person", at: 2 }] },
-          { block: { kind: "action", doer: "person", what: "wait for the launch", startedBy: null }, by: "person", at: 3, reasons: [{ kind: "earlier", by: "person", at: 3 }] },
-          { block: { kind: "approvals", count: 2 }, by: "person", at: 4, reasons: [{ kind: "earlier", by: "person", at: 4 }] },
+          {
+            block: { kind: "pr", pr: 4 },
+            by: "tendy:t-1",
+            at: 1,
+            reasons: [{ kind: "earlier", by: "tendy:t-1", at: 1 }],
+          },
+          {
+            block: { kind: "pr", pr: 5 },
+            by: "person",
+            at: 2,
+            reasons: [{ kind: "earlier", by: "person", at: 2 }],
+          },
+          {
+            block: {
+              kind: "action",
+              doer: "person",
+              what: "wait for the launch",
+              startedBy: null,
+            },
+            by: "person",
+            at: 3,
+            reasons: [{ kind: "earlier", by: "person", at: 3 }],
+          },
+          {
+            block: { kind: "approvals", count: 2 },
+            by: "person",
+            at: 4,
+            reasons: [{ kind: "earlier", by: "person", at: 4 }],
+          },
         ],
         proofs: [],
-        unmet: [{ kind: "pr", pr: 5 }, { kind: "action", doer: "person", what: "wait for the launch", startedBy: null }, { kind: "approvals", count: 2 }],
+        unmet: [
+          { kind: "pr", pr: 5 },
+          {
+            kind: "action",
+            doer: "person",
+            what: "wait for the launch",
+            startedBy: null,
+          },
+          { kind: "approvals", count: 2 },
+        ],
         judgedAt: null,
         drafted: true,
         requeue: false,
@@ -92,73 +220,148 @@ describe("the record pr keeps per pull request", () => {
         merged: [4],
         noted: null,
         answeredNo: [],
-      })
-    })
+      });
+    });
 
     test("each gate reads as a check block, its name dropped", () => {
-      const read = blockedOf({ ...OLD, gates: [{ name: "preview", check: "deploy", by: "tendy:t-1", at: 3 }] })
-      expect(read).toMatchObject({ blocks: [{ block: { kind: "check", check: "deploy" }, by: "tendy:t-1", at: 3 }], unmet: [{ kind: "check", check: "deploy" }], drafted: false, judgedAt: null })
-    })
+      const read = blockedOf({
+        ...OLD,
+        gates: [{ name: "preview", check: "deploy", by: "tendy:t-1", at: 3 }],
+      });
+      expect(read).toMatchObject({
+        blocks: [
+          { block: { kind: "check", check: "deploy" }, by: "tendy:t-1", at: 3 },
+        ],
+        unmet: [{ kind: "check", check: "deploy" }],
+        drafted: false,
+        judgedAt: null,
+      });
+    });
 
     test("the person's Draft press hold reads as an action for the person, so a held pull request stays blocked", () => {
-      const read = blockedOf({ ...OLD, held: 9 })
-      expect(read).toMatchObject({ blocks: [{ block: { kind: "action", doer: "person", what: "release the Draft press hold", startedBy: null }, by: "person", at: 9 }] })
-    })
+      const read = blockedOf({ ...OLD, held: 9 });
+      expect(read).toMatchObject({
+        blocks: [
+          {
+            block: {
+              kind: "action",
+              doer: "person",
+              what: "release the Draft press hold",
+              startedBy: null,
+            },
+            by: "person",
+            at: 9,
+          },
+        ],
+      });
+    });
 
     test("a record with no rules, gates or hold reads as blocked by nothing", () => {
-      expect(blockedOf(OLD)).toBeNull()
-    })
-  })
+      expect(blockedOf(OLD)).toBeNull();
+    });
+  });
 
   test("a change to a record it cannot read is refused and leaves the record as it was", async () => {
-    const newer = { ...EMPTY, lanes: [{ kind: "fast" }] }
-    const held = storeHolding(newer)
-    const changed = await change(held, ONE, (record) => ({ record: { ...record, claim: { tendy: "t-x", until: 1 } }, value: null }))
-    expect(changed.kind).toBe("refused")
-    expect(held.now()).toEqual(newer)
-  })
+    const newer = { ...EMPTY, lanes: [{ kind: "fast" }] };
+    const held = storeHolding(newer);
+    const changed = await change(held, ONE, (record) => ({
+      record: { ...record, claim: { tendy: "t-x", until: 1 } },
+      value: null,
+    }));
+    expect(changed.kind).toBe("refused");
+    expect(held.now()).toEqual(newer);
+  });
 
   test("a change keeps the fields it does not touch, and an emptied record is removed", async () => {
-    const held = storeHolding({ ...EMPTY, claim: { tendy: "t-x", until: 9 }, progress: [{ by: "tendy:t-x", comment: 4, seed: 1, edits: 2, lines: ["one"] }] })
-    await change(held, ONE, (record) => ({ record: { ...record, claim: null }, value: null }))
-    expect(held.now()).toEqual({ ...EMPTY, progress: [{ by: "tendy:t-x", comment: 4, seed: 1, edits: 2, lines: ["one"] }] })
-    await change(held, ONE, (record) => ({ record: { ...record, progress: [] }, value: null }))
-    expect(held.now()).toBeNull()
-  })
-})
+    const held = storeHolding({
+      ...EMPTY,
+      claim: { tendy: "t-x", until: 9 },
+      progress: [
+        { by: "tendy:t-x", comment: 4, seed: 1, edits: 2, lines: ["one"] },
+      ],
+    });
+    await change(held, ONE, (record) => ({
+      record: { ...record, claim: null },
+      value: null,
+    }));
+    expect(held.now()).toEqual({
+      ...EMPTY,
+      progress: [
+        { by: "tendy:t-x", comment: 4, seed: 1, edits: 2, lines: ["one"] },
+      ],
+    });
+    await change(held, ONE, (record) => ({
+      record: { ...record, progress: [] },
+      value: null,
+    }));
+    expect(held.now()).toBeNull();
+  });
+});
 
 test("a 0.0.7 manual hold remains readable and effective on update", () => {
-  const block = { kind: "pr", pr: 1 } as const
+  const block = { kind: "pr", pr: 1 } as const;
   const prior = {
     ...EMPTY,
     blocked: {
-      blocks: [{ block, by: "person", at: 10 }], proofs: [], unmet: [block], judgedAt: null, drafted: true,
-      requeue: false, requeueMethod: null, merged: [], noted: null, answeredNo: [],
+      blocks: [{ block, by: "person", at: 10 }],
+      proofs: [],
+      unmet: [block],
+      judgedAt: null,
+      drafted: true,
+      requeue: false,
+      requeueMethod: null,
+      merged: [],
+      noted: null,
+      answeredNo: [],
     },
-  }
-  const read = decodeRecord(KEY, prior as unknown as Json)
-  expect(read.kind).toBe("kept")
+  };
+  const read = decodeRecord(KEY, prior as unknown as Json);
+  expect(read.kind).toBe("kept");
   if (read.kind === "kept") {
-    expect(read.record.blocked?.unmet).toEqual([block])
-    expect(read.record.blocked?.blocks[0]?.by).toBe("person")
+    expect(read.record.blocked?.unmet).toEqual([block]);
+    expect(read.record.blocked?.blocks[0]?.by).toBe("person");
   }
-})
+});
 
 describe("a wait kept before Tend recorded why it stands", () => {
-  const block = { kind: "pr", pr: 1 } as const
-  const blockedWith = (sets: readonly Json[]): Json => ({ ...EMPTY, blocked: { blocks: sets, proofs: [], unmet: [block], judgedAt: null, drafted: true, requeue: false, requeueMethod: null, merged: [], noted: null, answeredNo: [] } }) as unknown as Json
+  const block = { kind: "pr", pr: 1 } as const;
+  const blockedWith = (sets: readonly Json[]): Json =>
+    ({
+      ...EMPTY,
+      blocked: {
+        blocks: sets,
+        proofs: [],
+        unmet: [block],
+        judgedAt: null,
+        drafted: true,
+        requeue: false,
+        requeueMethod: null,
+        merged: [],
+        noted: null,
+        answeredNo: [],
+      },
+    }) as unknown as Json;
   const reasonsOf = (value: Json): Json => {
-    const read = decodeRecord(KEY, value)
-    return read.kind === "kept" ? (read.record.blocked?.blocks.map((set) => set.reasons) as unknown as Json) : read.why
-  }
+    const read = decodeRecord(KEY, value);
+    return read.kind === "kept"
+      ? (read.record.blocked?.blocks.map(
+          (set) => set.reasons,
+        ) as unknown as Json)
+      : read.why;
+  };
 
   test("a 0.0.7 wait reads as one earlier reason by its author, and one of the branch before reads as the reasons it named, a train's with no steps", () => {
     const sets: readonly Json[] = [
       { block, by: "tendy:t-1", at: 10 },
       { block: { kind: "pr", pr: 2 }, by: "tendy:t-1", at: 11, reason: "set" },
-      { block: { kind: "pr", pr: 3 }, by: "tendy:t-2", at: 12, reason: "drawn" },
+      {
+        block: { kind: "pr", pr: 3 },
+        by: "tendy:t-2",
+        at: 12,
+        reason: "drawn",
+      },
       { block: { kind: "pr", pr: 4 }, by: "person", at: 13, reason: "both" },
-    ]
+    ];
     expect(reasonsOf(blockedWith(sets))).toEqual([
       [{ kind: "earlier", by: "tendy:t-1", at: 10 }],
       [{ kind: "hand", by: "tendy:t-1", at: 11 }],
@@ -167,16 +370,25 @@ describe("a wait kept before Tend recorded why it stands", () => {
         { kind: "hand", by: "person", at: 13 },
         { kind: "train", by: "person", at: 13, steps: [] },
       ],
-    ])
-  })
+    ]);
+  });
 
   test("converting twice reads the same, so a write cut short and read again changes nothing", () => {
-    const first = decodeRecord(KEY, blockedWith([{ block, by: "person", at: 10 }]))
-    if (first.kind !== "kept") throw new Error(first.why)
-    expect(decodeRecord(KEY, first.record as unknown as Json)).toEqual(first)
-  })
+    const first = decodeRecord(
+      KEY,
+      blockedWith([{ block, by: "person", at: 10 }]),
+    );
+    if (first.kind !== "kept") throw new Error(first.why);
+    expect(decodeRecord(KEY, first.record as unknown as Json)).toEqual(first);
+  });
 
   test("a wait with no reason left, or a reason this version does not know, reads as refused", () => {
-    expect([decodeRecord(KEY, blockedWith([{ block, reasons: [] }])).kind, decodeRecord(KEY, blockedWith([{ block, by: "person", at: 10, reason: "someday" }])).kind]).toEqual(["refused", "refused"])
-  })
-})
+    expect([
+      decodeRecord(KEY, blockedWith([{ block, reasons: [] }])).kind,
+      decodeRecord(
+        KEY,
+        blockedWith([{ block, by: "person", at: 10, reason: "someday" }]),
+      ).kind,
+    ]).toEqual(["refused", "refused"]);
+  });
+});

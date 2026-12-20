@@ -1,202 +1,241 @@
-import type { Piped } from "../../../world/src/index"
-import { answeredWith, book } from "../asking"
-import type { Delivered, Delivery, Interrupt, Launched, ProgramEvent, Running, TakenBack } from "../index"
-import { controlOf, spelled, type Spelling } from "./asks"
-import { compactFrame, interruptFrame, promptFrame } from "./frames"
-import { lines, lineWriter } from "../lines"
-import { eventQueue } from "../queue"
-import type { SpentSigns } from "../spent"
-import { beginsAnswer, commandsAnswer, commandsAsked, following, isInit, messagesReplayed, stopAnswer } from "./translate"
+import type { Piped } from "../../../world/src/index";
+import { answeredWith, book } from "../asking";
+import type {
+  Delivered,
+  Delivery,
+  Interrupt,
+  Launched,
+  ProgramEvent,
+  Running,
+  TakenBack,
+} from "../index";
+import { controlOf, spelled, type Spelling } from "./asks";
+import { compactFrame, interruptFrame, promptFrame } from "./frames";
+import { lines, lineWriter } from "../lines";
+import { eventQueue } from "../queue";
+import type { SpentSigns } from "../spent";
+import {
+  beginsAnswer,
+  commandsAnswer,
+  commandsAsked,
+  following,
+  isInit,
+  messagesReplayed,
+  stopAnswer,
+} from "./translate";
 
-const STOP_PREFIX = "tend-stop-"
+const STOP_PREFIX = "tend-stop-";
 
-const STEERED_IN: ProgramEvent = { kind: "steered-in" }
+const STEERED_IN: ProgramEvent = { kind: "steered-in" };
 
-export const runningOver = (piped: Piped, launched: Launched, spent: SpentSigns, signal: AbortSignal): Running => {
-  const queue = eventQueue([{ kind: "launched", launched }])
-  const stops = new Map<string, (interrupt: Interrupt) => void>()
-  const asks = book<Spelling>()
-  let gone = false
-  let busy = false
-  let open = false
-  let unread = 0
-  let between = false
-  let stopping = false
-  let folding = false
-  let stopAnswered = false
-  let known = false
-  let requests = 0
+export const runningOver = (
+  piped: Piped,
+  launched: Launched,
+  spent: SpentSigns,
+  signal: AbortSignal,
+): Running => {
+  const queue = eventQueue([{ kind: "launched", launched }]);
+  const stops = new Map<string, (interrupt: Interrupt) => void>();
+  const asks = book<Spelling>();
+  let gone = false;
+  let busy = false;
+  let open = false;
+  let unread = 0;
+  let between = false;
+  let stopping = false;
+  let folding = false;
+  let stopAnswered = false;
+  let known = false;
+  let requests = 0;
 
-  const push = (event: ProgramEvent): void => queue.push(event)
+  const push = (event: ProgramEvent): void => queue.push(event);
 
   const settle = (request: string, interrupt: Interrupt): void => {
-    stops.get(request)?.(interrupt)
-    stops.delete(request)
-  }
+    stops.get(request)?.(interrupt);
+    stops.delete(request);
+  };
 
-  const send = lineWriter(piped.input)
+  const send = lineWriter(piped.input);
 
-  const follow = following(spent)
+  const follow = following(spent);
 
   const takenBack = (because: TakenBack): void => {
-    for (const event of asks.backAll(because)) push(event)
-  }
+    for (const event of asks.backAll(because)) push(event);
+  };
 
   const controlled = (line: string): void => {
-    const control = controlOf(line)
-    if (control.kind === "asked") push(asks.raise(control.asked, control.spelling))
-    if (control.kind === "back") for (const event of asks.back(control.id, "program")) push(event)
-    if (control.kind === "refuse") void send(control.frame)
-  }
+    const control = controlOf(line);
+    if (control.kind === "asked")
+      push(asks.raise(control.asked, control.spelling));
+    if (control.kind === "back")
+      for (const event of asks.back(control.id, "program")) push(event);
+    if (control.kind === "refuse") void send(control.frame);
+  };
 
-  const fresh = (line: string, event: ProgramEvent): boolean => event.kind !== "commands" || !known || !isInit(line)
+  const fresh = (line: string, event: ProgramEvent): boolean =>
+    event.kind !== "commands" || !known || !isInit(line);
 
   const runEnded = (): readonly ProgramEvent[] => {
-    open = false
-    busy = false
-    between = false
-    takenBack("turn-ended")
-    return [{ kind: "turn-ended" }]
-  }
+    open = false;
+    busy = false;
+    between = false;
+    takenBack("turn-ended");
+    return [{ kind: "turn-ended" }];
+  };
 
   const readIn = (count: number): readonly ProgramEvent[] => {
-    const read = Math.min(unread, count)
-    unread -= read
-    return Array.from({ length: read }, () => STEERED_IN)
-  }
+    const read = Math.min(unread, count);
+    unread -= read;
+    return Array.from({ length: read }, () => STEERED_IN);
+  };
 
   const started = (line: string): readonly ProgramEvent[] => {
-    between = false
-    if (!open && stopping) folding = true
-    if (open || stopping) return readIn(messagesReplayed(line))
-    open = true
-    busy = true
-    return [{ kind: "turn-started" }, ...readIn(messagesReplayed(line) - 1)]
-  }
+    between = false;
+    if (!open && stopping) folding = true;
+    if (open || stopping) return readIn(messagesReplayed(line));
+    open = true;
+    busy = true;
+    return [{ kind: "turn-started" }, ...readIn(messagesReplayed(line) - 1)];
+  };
 
   const unasked = (line: string): void => {
-    if (open || folding || !beginsAnswer(line)) return
-    open = true
-    busy = true
-    stopping = false
-    unread = 0
-    push({ kind: "turn-started" })
-  }
+    if (open || folding || !beginsAnswer(line)) return;
+    open = true;
+    busy = true;
+    stopping = false;
+    unread = 0;
+    push({ kind: "turn-started" });
+  };
 
   const ended = (): readonly ProgramEvent[] => {
     if (folding) {
-      folding = false
-      stopping = false
-      return []
+      folding = false;
+      stopping = false;
+      return [];
     }
     if (stopping && stopAnswered) {
-      stopping = false
-      unread = 0
+      stopping = false;
+      unread = 0;
     }
-    if (unread === 0) return runEnded()
-    between = true
-    return []
-  }
+    if (unread === 0) return runEnded();
+    between = true;
+    return [];
+  };
 
-  const steered = (event: ProgramEvent, line: string): readonly ProgramEvent[] => {
-    if (event.kind === "turn-started") return started(line)
-    if (event.kind === "turn-ended") return ended()
-    return [event]
-  }
+  const steered = (
+    event: ProgramEvent,
+    line: string,
+  ): readonly ProgramEvent[] => {
+    if (event.kind === "turn-started") return started(line);
+    if (event.kind === "turn-ended") return ended();
+    return [event];
+  };
 
   const answered = (line: string): void => {
-    const answer = stopAnswer(line)
-    if (answer === null || !stops.has(answer.request)) return
-    settle(answer.request, answer.interrupt)
-    stopAnswered = answer.interrupt.kind === "accepted"
-    if (between && answer.interrupt.kind === "accepted") for (const event of runEnded()) push(event)
-  }
+    const answer = stopAnswer(line);
+    if (answer === null || !stops.has(answer.request)) return;
+    settle(answer.request, answer.interrupt);
+    stopAnswered = answer.interrupt.kind === "accepted";
+    if (between && answer.interrupt.kind === "accepted")
+      for (const event of runEnded()) push(event);
+  };
 
   const heard = (line: string): void => {
-    answered(line)
-    controlled(line)
-    unasked(line)
-    for (const event of [...commandsAnswer(line), ...follow(line)].filter((one) => fresh(line, one))) {
-      if (event.kind === "commands" && !isInit(line)) known = true
-      for (const one of steered(event, line)) push(one)
+    answered(line);
+    controlled(line);
+    unasked(line);
+    for (const event of [...commandsAnswer(line), ...follow(line)].filter(
+      (one) => fresh(line, one),
+    )) {
+      if (event.kind === "commands" && !isInit(line)) known = true;
+      for (const one of steered(event, line)) push(one);
     }
-  }
+  };
 
   const readAll = async (): Promise<void> => {
-    for await (const line of lines(piped.output)) heard(line)
-  }
+    for await (const line of lines(piped.output)) heard(line);
+  };
 
   const finish = async (): Promise<void> => {
-    await readAll().catch(() => null)
-    gone = true
-    busy = false
-    for (const request of [...stops.keys()]) settle(request, { kind: "nothing-running" })
-    takenBack("exited")
-    const exit = await piped.group.wait()
-    push({ kind: "exited", code: exit.kind === "code" ? exit.code : null })
-    queue.end()
-  }
+    await readAll().catch(() => null);
+    gone = true;
+    busy = false;
+    for (const request of [...stops.keys()])
+      settle(request, { kind: "nothing-running" });
+    takenBack("exited");
+    const exit = await piped.group.wait();
+    push({ kind: "exited", code: exit.kind === "code" ? exit.code : null });
+    queue.end();
+  };
 
   const end = (): void => {
-    void piped.input.close().catch(() => null)
-    void piped.group.kill()
-  }
+    void piped.input.close().catch(() => null);
+    void piped.group.kill();
+  };
 
-  if (signal.aborted) end()
-  signal.addEventListener("abort", end, { once: true })
-  void finish()
-  void send(commandsAsked())
+  if (signal.aborted) end();
+  signal.addEventListener("abort", end, { once: true });
+  void finish();
+  void send(commandsAsked());
 
   const steer = async (delivery: Delivery): Promise<Delivered> => {
-    if (!busy || stopping) return { kind: "busy" }
-    const framed = promptFrame(delivery)
-    if (framed.kind === "refused") return framed
-    unread += 1
-    if (await send(framed.frame)) return { kind: "taken" }
-    unread -= 1
-    return { kind: "gone" }
-  }
+    if (!busy || stopping) return { kind: "busy" };
+    const framed = promptFrame(delivery);
+    if (framed.kind === "refused") return framed;
+    unread += 1;
+    if (await send(framed.frame)) return { kind: "taken" };
+    unread -= 1;
+    return { kind: "gone" };
+  };
 
   return {
     deliver: async (delivery): Promise<Delivered> => {
-      if (gone) return { kind: "gone" }
-      if (delivery.mode === "steer") return steer(delivery)
-      if (delivery.mode !== "prompt") return { kind: "unsupported", mode: delivery.mode }
-      if (busy) return { kind: "busy" }
-      const framed = promptFrame(delivery)
-      if (framed.kind === "refused") return framed
-      busy = true
-      stopping = false
-      unread = 0
-      if (await send(framed.frame)) return { kind: "taken" }
-      busy = false
-      return { kind: "gone" }
+      if (gone) return { kind: "gone" };
+      if (delivery.mode === "steer") return steer(delivery);
+      if (delivery.mode !== "prompt")
+        return { kind: "unsupported", mode: delivery.mode };
+      if (busy) return { kind: "busy" };
+      const framed = promptFrame(delivery);
+      if (framed.kind === "refused") return framed;
+      busy = true;
+      stopping = false;
+      unread = 0;
+      if (await send(framed.frame)) return { kind: "taken" };
+      busy = false;
+      return { kind: "gone" };
     },
     events: () => queue.events(),
     stop: (): Promise<Interrupt> => {
-      if (gone || !busy) return Promise.resolve({ kind: "nothing-running" })
-      takenBack("stopped")
-      stopping = true
-      stopAnswered = false
-      requests += 1
-      const request = `${STOP_PREFIX}${requests}`
-      const answered = new Promise<Interrupt>((resolve) => { stops.set(request, resolve) })
+      if (gone || !busy) return Promise.resolve({ kind: "nothing-running" });
+      takenBack("stopped");
+      stopping = true;
+      stopAnswered = false;
+      requests += 1;
+      const request = `${STOP_PREFIX}${requests}`;
+      const answered = new Promise<Interrupt>((resolve) => {
+        stops.set(request, resolve);
+      });
       void send(interruptFrame(request)).then((sent) => {
-        if (!sent) settle(request, { kind: "refused", why: "Claude Code's input is closed" })
-      })
-      return answered
+        if (!sent)
+          settle(request, {
+            kind: "refused",
+            why: "Claude Code's input is closed",
+          });
+      });
+      return answered;
     },
     compact: async (keep): Promise<Delivered> => {
-      if (gone) return { kind: "gone" }
-      if (busy) return { kind: "busy" }
-      busy = true
-      if (await send(compactFrame(keep))) return { kind: "taken" }
-      busy = false
-      return { kind: "gone" }
+      if (gone) return { kind: "gone" };
+      if (busy) return { kind: "busy" };
+      busy = true;
+      if (await send(compactFrame(keep))) return { kind: "taken" };
+      busy = false;
+      return { kind: "gone" };
     },
-    answer: (id, answer) => answeredWith("Claude Code", asks, id, answer, spelled, async (frames) => {
-      const sent = await Promise.all(frames.map(send))
-      return !gone && sent.every((one) => one)
-    }),
-  }
-}
+    answer: (id, answer) =>
+      answeredWith("Claude Code", asks, id, answer, spelled, async (frames) => {
+        const sent = await Promise.all(frames.map(send));
+        return !gone && sent.every((one) => one);
+      }),
+  };
+};

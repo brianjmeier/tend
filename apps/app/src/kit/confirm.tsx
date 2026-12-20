@@ -1,16 +1,16 @@
-import type { ReactNode } from "react"
+import type { ReactNode } from "react";
 
-import type { IconName } from "./icons"
-import { Icon } from "./icons"
-import { ModalForm, ModalLayer } from "./modal-layer"
-import { useCover } from "./use-overlay-focus"
-import { Press, labelledPress, type PressKind } from "./primitives"
+import type { IconName } from "./icons";
+import { Icon } from "./icons";
+import { ModalForm, ModalLayer } from "./modal-layer";
+import { useCover } from "./use-overlay-focus";
+import { Press, labelledPress, type PressKind } from "./primitives";
 
-declare const ANSWERED: unique symbol
+declare const ANSWERED: unique symbol;
 
-export type Confirmed = { readonly [ANSWERED]: true }
+export type Confirmed = { readonly [ANSWERED]: true };
 
-const CONFIRMED = {} as Confirmed
+const CONFIRMED = {} as Confirmed;
 
 export function Confirm({
   title,
@@ -21,17 +21,21 @@ export function Confirm({
   onConfirm,
   onCancel,
 }: {
-  readonly title: string
-  readonly children: ReactNode
-  readonly verb: string
-  readonly icon: IconName
-  readonly press: Extract<PressKind, "primary" | "danger">
-  readonly onConfirm: ((confirmed: Confirmed) => void) | null
-  readonly onCancel: () => void
+  readonly title: string;
+  readonly children: ReactNode;
+  readonly verb: string;
+  readonly icon: IconName;
+  readonly press: Extract<PressKind, "primary" | "danger">;
+  readonly onConfirm: ((confirmed: Confirmed) => void) | null;
+  readonly onCancel: () => void;
 }) {
-  const cover = useCover("input, button", onCancel)
+  const cover = useCover("input, button", onCancel);
   return (
-    <ModalLayer dismiss={onCancel} {...cover} className="fixed inset-0 z-[var(--z-dialog)] dims-in grid place-items-center bg-scrim">
+    <ModalLayer
+      dismiss={onCancel}
+      {...cover}
+      className="fixed inset-0 z-[var(--z-dialog)] dims-in grid place-items-center bg-scrim"
+    >
       <ModalForm
         role="alertdialog"
         aria-modal="true"
@@ -39,8 +43,8 @@ export function Confirm({
         className="covers-in w-[360px] max-w-[calc(100vw-32px)] rounded-palette bg-surface p-4 shadow-pop"
         onClick={(event) => event.stopPropagation()}
         onSubmit={(event) => {
-          event.preventDefault()
-          onConfirm?.(CONFIRMED)
+          event.preventDefault();
+          onConfirm?.(CONFIRMED);
         }}
       >
         <div className="text-pane-title font-semibold text-ink">{title}</div>
@@ -49,12 +53,16 @@ export function Confirm({
           <Press kind="quiet" icon="x" onClick={onCancel}>
             Cancel
           </Press>
-          <button type="submit" disabled={onConfirm === null} className={labelledPress(press)}>
+          <button
+            type="submit"
+            disabled={onConfirm === null}
+            className={labelledPress(press)}
+          >
             <Icon name={icon} size={14} />
             {verb}
           </button>
         </div>
       </ModalForm>
     </ModalLayer>
-  )
+  );
 }

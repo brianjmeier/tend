@@ -1,40 +1,79 @@
-import { decodeWith, PAGE_CONTRACT, real, struct, text, union, whole, words, type Decoder, type PageFraming } from "../../../../../packages/protocol/src/index"
-import type { Face } from "../../settings/appearance"
+import {
+  decodeWith,
+  PAGE_CONTRACT,
+  real,
+  struct,
+  text,
+  union,
+  whole,
+  words,
+  type Decoder,
+  type PageFraming,
+} from "../../../../../packages/protocol/src/index";
+import type { Face } from "../../settings/appearance";
 
-export const NONCE_NAME = "tend-page-nonce"
+export const NONCE_NAME = "tend-page-nonce";
 
-const NONCE = /^[0-9]{1,20}$/
+const NONCE = /^[0-9]{1,20}$/;
 
-export type Framing = { readonly sandbox: string; readonly srcdoc: string }
+export type Framing = { readonly sandbox: string; readonly srcdoc: string };
 
-export type Asked = { readonly kind: "press"; readonly label: string } | { readonly kind: "tell"; readonly words: string }
+export type Asked =
+  | { readonly kind: "press"; readonly label: string }
+  | { readonly kind: "tell"; readonly words: string };
 
-export type PageAsks = { readonly kind: "asks"; readonly id: number; readonly asked: Asked }
+export type PageAsks = {
+  readonly kind: "asks";
+  readonly id: number;
+  readonly asked: Asked;
+};
 
-export type PageAnswer = { readonly kind: "answer"; readonly id: number; readonly refused: string | null }
+export type PageAnswer = {
+  readonly kind: "answer";
+  readonly id: number;
+  readonly refused: string | null;
+};
 
-export type PageSize = { readonly kind: "size"; readonly width: number; readonly height: number }
+export type PageSize = {
+  readonly kind: "size";
+  readonly width: number;
+  readonly height: number;
+};
 
-const pageSize: Decoder<PageSize> = struct<PageSize>({ kind: words<"size">(["size"]), width: real, height: real })
+const pageSize: Decoder<PageSize> = struct<PageSize>({
+  kind: words<"size">(["size"]),
+  width: real,
+  height: real,
+});
 
 export const sizeOf = (data: unknown): PageSize | null => {
-  const read = decodeWith(pageSize, data)
-  return read.kind === "decoded" ? read.value : null
-}
+  const read = decodeWith(pageSize, data);
+  return read.kind === "decoded" ? read.value : null;
+};
 
-const asked: Decoder<Asked> = union<Asked>({ press: { label: text }, tell: { words: text } })
+const asked: Decoder<Asked> = union<Asked>({
+  press: { label: text },
+  tell: { words: text },
+});
 
-const pageAsks: Decoder<PageAsks> = struct<PageAsks>({ kind: words<"asks">(["asks"]), id: whole, asked })
+const pageAsks: Decoder<PageAsks> = struct<PageAsks>({
+  kind: words<"asks">(["asks"]),
+  id: whole,
+  asked,
+});
 
 export const asksOf = (data: unknown): PageAsks | null => {
-  const read = decodeWith(pageAsks, data)
-  return read.kind === "decoded" ? read.value : null
-}
+  const read = decodeWith(pageAsks, data);
+  return read.kind === "decoded" ? read.value : null;
+};
 
 export const windowNonce = (document: Document): string | null => {
-  const content = document.querySelector(`meta[name="${NONCE_NAME}"]`)?.getAttribute("content") ?? null
-  return content !== null && NONCE.test(content) ? content : null
-}
+  const content =
+    document
+      .querySelector(`meta[name="${NONCE_NAME}"]`)
+      ?.getAttribute("content") ?? null;
+  return content !== null && NONCE.test(content) ? content : null;
+};
 
 const OBJECT = `(() => {
   const waiting = new Map()
@@ -60,45 +99,77 @@ const OBJECT = `(() => {
   new ResizeObserver(() => {
     up.postMessage({ kind: "size", width: root.scrollWidth > root.clientWidth ? root.scrollWidth : 0, height: root.getBoundingClientRect().height }, "*")
   }).observe(root)
-})()`
+})()`;
 
-const FIT = "html{width:fit-content}"
+const FIT = "html{width:fit-content}";
 
-const viewWidthOf = (box: string): number => Number(box.trim().split(/[\s,]+/)[2])
+const viewWidthOf = (box: string): number =>
+  Number(box.trim().split(/[\s,]+/)[2]);
 
 export const atOwnWidth = (root: ParentNode): void =>
   root.querySelectorAll("svg[viewBox]").forEach((svg) => {
-    const width = svg.getAttribute("width")
-    const own = viewWidthOf(svg.getAttribute("viewBox") ?? "")
-    if (svg.parentElement?.closest("svg") !== null || (width !== null && !width.trim().endsWith("%")) || !(own > 0)) return
-    svg.setAttribute("width", String(own))
-  })
+    const width = svg.getAttribute("width");
+    const own = viewWidthOf(svg.getAttribute("viewBox") ?? "");
+    if (
+      svg.parentElement?.closest("svg") !== null ||
+      (width !== null && !width.trim().endsWith("%")) ||
+      !(own > 0)
+    )
+      return;
+    svg.setAttribute("width", String(own));
+  });
 
-const policyOf = (framing: PageFraming): string => `<meta http-equiv="Content-Security-Policy" content="${framing.policy}">`
+const policyOf = (framing: PageFraming): string =>
+  `<meta http-equiv="Content-Security-Policy" content="${framing.policy}">`;
 
-const scriptedDoc = (html: string, nonce: string, parser: DOMParser, face: Face, look: string): string => {
-  const doc = parser.parseFromString(html, "text/html")
-  doc.querySelectorAll("script").forEach((script) => script.setAttribute("nonce", nonce))
-  atOwnWidth(doc)
-  const policy = doc.createElement("meta")
-  policy.setAttribute("http-equiv", "Content-Security-Policy")
-  policy.setAttribute("content", PAGE_CONTRACT.scripted.policy)
-  const scheme = doc.createElement("meta")
-  scheme.setAttribute("name", "color-scheme")
-  scheme.setAttribute("content", face)
-  const base = doc.createElement("base")
-  base.setAttribute("target", PAGE_CONTRACT.target)
-  const fit = doc.createElement("style")
-  fit.textContent = `${FIT}${look}`
-  const object = doc.createElement("script")
-  object.setAttribute("nonce", nonce)
-  object.textContent = OBJECT
-  doc.head.prepend(policy, scheme, base, fit, object)
-  return `<!doctype html>${doc.documentElement.outerHTML}`
-}
+const scriptedDoc = (
+  html: string,
+  nonce: string,
+  parser: DOMParser,
+  face: Face,
+  look: string,
+): string => {
+  const doc = parser.parseFromString(html, "text/html");
+  doc
+    .querySelectorAll("script")
+    .forEach((script) => script.setAttribute("nonce", nonce));
+  atOwnWidth(doc);
+  const policy = doc.createElement("meta");
+  policy.setAttribute("http-equiv", "Content-Security-Policy");
+  policy.setAttribute("content", PAGE_CONTRACT.scripted.policy);
+  const scheme = doc.createElement("meta");
+  scheme.setAttribute("name", "color-scheme");
+  scheme.setAttribute("content", face);
+  const base = doc.createElement("base");
+  base.setAttribute("target", PAGE_CONTRACT.target);
+  const fit = doc.createElement("style");
+  fit.textContent = `${FIT}${look}`;
+  const object = doc.createElement("script");
+  object.setAttribute("nonce", nonce);
+  object.textContent = OBJECT;
+  doc.head.prepend(policy, scheme, base, fit, object);
+  return `<!doctype html>${doc.documentElement.outerHTML}`;
+};
 
-export const wordsFraming = (html: string, face: Face, look: string): Framing => ({ sandbox: PAGE_CONTRACT.words.sandbox, srcdoc: `${policyOf(PAGE_CONTRACT.words)}<meta name="color-scheme" content="${face}"><base target="${PAGE_CONTRACT.target}"><style>${FIT}${look}</style>${html}` })
+export const wordsFraming = (
+  html: string,
+  face: Face,
+  look: string,
+): Framing => ({
+  sandbox: PAGE_CONTRACT.words.sandbox,
+  srcdoc: `${policyOf(PAGE_CONTRACT.words)}<meta name="color-scheme" content="${face}"><base target="${PAGE_CONTRACT.target}"><style>${FIT}${look}</style>${html}`,
+});
 
-export const scriptedFraming = (html: string, nonce: string, parser: DOMParser, face: Face, look: string): Framing => ({ sandbox: PAGE_CONTRACT.scripted.sandbox, srcdoc: scriptedDoc(html, nonce, parser, face, look) })
+export const scriptedFraming = (
+  html: string,
+  nonce: string,
+  parser: DOMParser,
+  face: Face,
+  look: string,
+): Framing => ({
+  sandbox: PAGE_CONTRACT.scripted.sandbox,
+  srcdoc: scriptedDoc(html, nonce, parser, face, look),
+});
 
-export const htmlTitleOf = (html: string): string => new window.DOMParser().parseFromString(html, "text/html").title.trim()
+export const htmlTitleOf = (html: string): string =>
+  new window.DOMParser().parseFromString(html, "text/html").title.trim();

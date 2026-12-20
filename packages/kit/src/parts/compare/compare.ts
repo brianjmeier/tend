@@ -1,19 +1,28 @@
-import { z } from "zod/v4"
+import { z } from "zod/v4";
 
-import { holdsNamed, lines, part, words } from "../../part"
-import { Side } from "../side/side"
-import { SIGNED } from "./compare.signature"
+import { holdsNamed, lines, part, words } from "../../part";
+import { Side } from "../side/side";
+import { SIGNED } from "./compare.signature";
 
-export const COMPARE_MAX_SIDES = 4
+export const COMPARE_MAX_SIDES = 4;
 
 export const Compare = part({
   name: "Compare",
-  description: "Shows 2 to 4 Sides (such as Before and After, or v1 and v2) side by side on wide containers, with a Flip toggle and automatic tabbing on narrow screens.",
+  description:
+    "Shows 2 to 4 Sides (such as Before and After, or v1 and v2) side by side on wide containers, with a Flip toggle and automatic tabbing on narrow screens.",
   props: z
     .object({ name: words, children: holdsNamed(Side.name) })
     .superRefine((props, context) => {
-      if (props.children.length < 2) context.addIssue({ code: "custom", message: `a Compare holds at least 2 Sides, and this one holds ${props.children.length}` })
-      if (props.children.length > COMPARE_MAX_SIDES) context.addIssue({ code: "custom", message: `a Compare holds at most ${COMPARE_MAX_SIDES} Sides, and this one holds ${props.children.length}` })
+      if (props.children.length < 2)
+        context.addIssue({
+          code: "custom",
+          message: `a Compare holds at least 2 Sides, and this one holds ${props.children.length}`,
+        });
+      if (props.children.length > COMPARE_MAX_SIDES)
+        context.addIssue({
+          code: "custom",
+          message: `a Compare holds at most ${COMPARE_MAX_SIDES} Sides, and this one holds ${props.children.length}`,
+        });
     }),
   controls: {},
   signed: SIGNED,
@@ -26,4 +35,4 @@ export const Compare = part({
     ),
     narrow: true,
   },
-})
+});

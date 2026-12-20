@@ -1,6 +1,12 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "bun:test";
 
-const run = (fault: string) => Bun.spawnSync(["python3", "-B", "-c", `
+const run = (fault: string) =>
+  Bun.spawnSync(
+    [
+      "python3",
+      "-B",
+      "-c",
+      `
 import pathlib, sys, tempfile, json
 from personal_upgrade import edit_toolkit, require_edited_toolkit
 with tempfile.TemporaryDirectory() as tmp:
@@ -23,15 +29,19 @@ with tempfile.TemporaryDirectory() as tmp:
     if fault == "overwrite": kit.write_text("replaced")
     if fault == "missing": saved["missing"] = True
     require_edited_toolkit(edited, profile, ask, wait, None)
-`, fault], { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" })
+`,
+      fault,
+    ],
+    { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" },
+  );
 
 test("the desktop upgrade needs both the original personal source and a successful reload", () => {
-  const kept = run("keep")
-  expect(kept.stderr.toString()).toBe("")
-  expect(kept.exitCode).toBe(0)
+  const kept = run("keep");
+  expect(kept.stderr.toString()).toBe("");
+  expect(kept.exitCode).toBe(0);
   for (const fault of ["overwrite", "missing"]) {
-    const rejected = run(fault)
-    expect(rejected.exitCode).not.toBe(0)
-    expect(rejected.stderr.toString()).toContain("personal toolkit")
+    const rejected = run(fault);
+    expect(rejected.exitCode).not.toBe(0);
+    expect(rejected.stderr.toString()).toContain("personal toolkit");
   }
-})
+});

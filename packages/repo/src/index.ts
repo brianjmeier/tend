@@ -1,77 +1,100 @@
-import type { Branch, CommitId, NameRefusal, Push, ReadingAt, ReadingFrom, RefName } from "../../world/src/index"
+import type {
+  Branch,
+  CommitId,
+  NameRefusal,
+  Push,
+  ReadingAt,
+  ReadingFrom,
+  RefName,
+} from "../../world/src/index";
 
-declare const remoteBrand: unique symbol
+declare const remoteBrand: unique symbol;
 
-export type Remote = string & { readonly [remoteBrand]: "Remote" }
+export type Remote = string & { readonly [remoteBrand]: "Remote" };
 
-const MISREAD = /[\s\p{Cc}]/u
+const MISREAD = /[\s\p{Cc}]/u;
 
 export const parseRemote = (text: string): Remote | NameRefusal =>
-  text !== "" && !text.startsWith("-") && !MISREAD.test(text) ? (text as Remote) : { kind: "refused", name: "remote", text }
+  text !== "" && !text.startsWith("-") && !MISREAD.test(text)
+    ? (text as Remote)
+    : { kind: "refused", name: "remote", text };
 
 export type RepoDir = {
-  readonly path: string
-}
+  readonly path: string;
+};
 
 export const strandedWords = (branch: Branch, count: number): string =>
   count === 1
     ? `${branch} has 1 commit that is on no remote branch, so the worktree stays on ${branch}, and so does the commit`
-    : `${branch} has ${count} commits that are on no remote branch, so the worktree stays on ${branch}, and so do they`
+    : `${branch} has ${count} commits that are on no remote branch, so the worktree stays on ${branch}, and so do they`;
 
-export const strandedOntoWords = (branch: Branch, onto: Branch, count: number): string =>
+export const strandedOntoWords = (
+  branch: Branch,
+  onto: Branch,
+  count: number,
+): string =>
   count === 1
     ? `${branch} has 1 commit that is on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so does the commit: push.stand a branch name no one has, and the commit comes along`
-    : `${branch} has ${count} commits that are on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so do they: push.stand a branch name no one has, and they come along`
+    : `${branch} has ${count} commits that are on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so do they: push.stand a branch name no one has, and they come along`;
 
-export type Leaving = "landed" | "open"
+export type Leaving = "landed" | "open";
 
-export type Absent = "refuse" | "make"
+export type Absent = "refuse" | "make";
 
-export type Underway = "rebase" | "merge" | "cherry-pick"
+export type Underway = "rebase" | "merge" | "cherry-pick";
 
 export const detachedWords = (branch: Branch): string =>
-  `the worktree's HEAD is on no branch, so the worktree stays as it is: put any commits made there on a branch, then switch back to ${branch}`
+  `the worktree's HEAD is on no branch, so the worktree stays as it is: put any commits made there on a branch, then switch back to ${branch}`;
 
 export const underwayWords = (underway: Underway, branch: Branch): string =>
-  `a ${underway} is under way in the worktree on ${branch}, so it stays there: finish it with git ${underway} --continue, or drop it with git ${underway} --abort, first`
+  `a ${underway} is under way in the worktree on ${branch}, so it stays there: finish it with git ${underway} --continue, or drop it with git ${underway} --abort, first`;
 
-export const defaultWords = (branch: Branch, remote: Remote): string => `${branch} is the default branch of ${remote}, and a worktree is never moved onto it`
+export const defaultWords = (branch: Branch, remote: Remote): string =>
+  `${branch} is the default branch of ${remote}, and a worktree is never moved onto it`;
 
-export const unlandedWords = (words: string): string => `${words}; nothing landed`
+export const unlandedWords = (words: string): string =>
+  `${words}; nothing landed`;
 
 export const switchedWords = (branch: Branch, on: string): string =>
-  `the worktree's HEAD is on ${on}, not on ${branch}, the branch it holds, so nothing lands: switch back to ${branch} first`
+  `the worktree's HEAD is on ${on}, not on ${branch}, the branch it holds, so nothing lands: switch back to ${branch} first`;
 
 export const checkoutWords = (remote: Remote): string =>
-  `this garden's repository, ${remote}, is a folder with a checkout of its own: its default branch is whatever is checked out there, so nothing lands on it; push your branch with push.push`
+  `this garden's repository, ${remote}, is a folder with a checkout of its own: its default branch is whatever is checked out there, so nothing lands on it; push your branch with push.push`;
 
-export const noDefaultWords = (remote: Remote, so: string): string => `${remote} names no default branch, ${so}`
+export const noDefaultWords = (remote: Remote, so: string): string =>
+  `${remote} names no default branch, ${so}`;
 
-export const absentWords = (branch: Branch, remote: Remote): string => `${remote} has no branch ${branch}`
+export const absentWords = (branch: Branch, remote: Remote): string =>
+  `${remote} has no branch ${branch}`;
 
-export const unheldWords = (commit: CommitId, remote: Remote, from: ReadingFrom): string =>
-  from.kind === "remote" ? `${commit} is not a commit ${remote} has at ${from.refs.join(" or ")}` : `${commit} is not a commit this machine's clone of ${remote} holds`
+export const unheldWords = (
+  commit: CommitId,
+  remote: Remote,
+  from: ReadingFrom,
+): string =>
+  from.kind === "remote"
+    ? `${commit} is not a commit ${remote} has at ${from.refs.join(" or ")}`
+    : `${commit} is not a commit this machine's clone of ${remote} holds`;
 
 export type Clone = {
-  readonly remote: Remote
-  readonly dir: RepoDir
-}
+  readonly remote: Remote;
+  readonly dir: RepoDir;
+};
 
 export type Worktree = {
-  readonly at: string
-  readonly branch: Branch
-}
+  readonly at: string;
+  readonly branch: Branch;
+};
 
 export type Checkout = {
-  readonly remote: Remote
-  readonly branch: Branch
-  readonly changed: boolean
-  readonly unpushed: number
-  readonly ahead: number
-}
+  readonly remote: Remote;
+  readonly branch: Branch;
+  readonly changed: boolean;
+  readonly unpushed: number;
+  readonly ahead: number;
+};
 
-export type SignedOut = "missing" | "unconfirmed"
-
+export type SignedOut = "missing" | "unconfirmed";
 
 export type RepoFault =
   | { readonly kind: "unreachable"; readonly why: string }
@@ -80,40 +103,124 @@ export type RepoFault =
   | { readonly kind: "rejected"; readonly to: RefName; readonly why: string }
   | { readonly kind: "dirty"; readonly path: string }
   | { readonly kind: "refused"; readonly why: string }
-  | { readonly kind: "signed-out"; readonly remote: Remote; readonly cli: string; readonly state: SignedOut; readonly where: string }
-  | { readonly kind: "no-branch"; readonly branch: Branch }
+  | {
+      readonly kind: "signed-out";
+      readonly remote: Remote;
+      readonly cli: string;
+      readonly state: SignedOut;
+      readonly where: string;
+    }
+  | { readonly kind: "no-branch"; readonly branch: Branch };
 
-export type BranchFrom = "kept" | "kept-or-default"
+export type BranchFrom = "kept" | "kept-or-default";
 
 export type Landing =
-  | { readonly kind: "landed"; readonly branch: Branch; readonly commit: CommitId }
-  | { readonly kind: "already"; readonly branch: Branch; readonly commit: CommitId }
-  | { readonly kind: "moved"; readonly branch: Branch }
+  | {
+      readonly kind: "landed";
+      readonly branch: Branch;
+      readonly commit: CommitId;
+    }
+  | {
+      readonly kind: "already";
+      readonly branch: Branch;
+      readonly commit: CommitId;
+    }
+  | { readonly kind: "moved"; readonly branch: Branch };
 
-export type Read = { readonly kind: "placed"; readonly commit: CommitId } | { readonly kind: "refreshed"; readonly commit: CommitId } | { readonly kind: "emptied"; readonly fault: RepoFault }
+export type Read =
+  | { readonly kind: "placed"; readonly commit: CommitId }
+  | { readonly kind: "refreshed"; readonly commit: CommitId }
+  | { readonly kind: "emptied"; readonly fault: RepoFault };
 
 export type Repo = {
-  ensure(remote: Remote, signal: AbortSignal | null): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault>
-  fetchHeld(remote: Remote, signal: AbortSignal, started: () => void): Promise<{ readonly kind: "fetched" } | { readonly kind: "uncloned" } | RepoFault>
-  clones(): Promise<{ readonly kind: "clones"; readonly clones: readonly Clone[] } | RepoFault>
-  addWorktree(dir: RepoDir, branch: Branch, at: string, from: BranchFrom): Promise<{ readonly kind: "added" } | RepoFault>
-  worktrees(dir: RepoDir): Promise<{ readonly kind: "worktrees"; readonly worktrees: readonly Worktree[] } | RepoFault>
-  checkout(at: string): Promise<{ readonly kind: "checkout"; readonly checkout: Checkout } | RepoFault>
-  removeWorktree(at: string): Promise<{ readonly kind: "removed" } | RepoFault>
-  unpushed(at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unpushed"; readonly commits: readonly CommitId[] } | RepoFault>
-  push(at: string, push: Push, signal: AbortSignal | null): Promise<{ readonly kind: "pushed" } | RepoFault>
-  landHead(at: string, signal: AbortSignal | null): Promise<Landing | RepoFault>
-  squash(at: string, base: Branch, message: string): Promise<{ readonly kind: "squashed"; readonly commit: CommitId } | RepoFault>
-  move(at: string, to: Branch, absent: Absent, leaving: Leaving, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault>
-  read(dir: RepoDir, at: string, pin: ReadingAt, signal: AbortSignal | null): Promise<Read | RepoFault>
-  readings(dir: RepoDir): Promise<{ readonly kind: "readings"; readonly readings: readonly string[] } | RepoFault>
-  unread(at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unread" } | RepoFault>
-}
+  ensure(
+    remote: Remote,
+    signal: AbortSignal | null,
+  ): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault>;
+  fetchHeld(
+    remote: Remote,
+    signal: AbortSignal,
+    started: () => void,
+  ): Promise<
+    { readonly kind: "fetched" } | { readonly kind: "uncloned" } | RepoFault
+  >;
+  clones(): Promise<
+    { readonly kind: "clones"; readonly clones: readonly Clone[] } | RepoFault
+  >;
+  addWorktree(
+    dir: RepoDir,
+    branch: Branch,
+    at: string,
+    from: BranchFrom,
+  ): Promise<{ readonly kind: "added" } | RepoFault>;
+  worktrees(
+    dir: RepoDir,
+  ): Promise<
+    | { readonly kind: "worktrees"; readonly worktrees: readonly Worktree[] }
+    | RepoFault
+  >;
+  checkout(
+    at: string,
+  ): Promise<
+    { readonly kind: "checkout"; readonly checkout: Checkout } | RepoFault
+  >;
+  removeWorktree(at: string): Promise<{ readonly kind: "removed" } | RepoFault>;
+  unpushed(
+    at: string,
+    signal: AbortSignal | null,
+  ): Promise<
+    | { readonly kind: "unpushed"; readonly commits: readonly CommitId[] }
+    | RepoFault
+  >;
+  push(
+    at: string,
+    push: Push,
+    signal: AbortSignal | null,
+  ): Promise<{ readonly kind: "pushed" } | RepoFault>;
+  landHead(
+    at: string,
+    signal: AbortSignal | null,
+  ): Promise<Landing | RepoFault>;
+  squash(
+    at: string,
+    base: Branch,
+    message: string,
+  ): Promise<
+    { readonly kind: "squashed"; readonly commit: CommitId } | RepoFault
+  >;
+  move(
+    at: string,
+    to: Branch,
+    absent: Absent,
+    leaving: Leaving,
+    signal: AbortSignal | null,
+  ): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault>;
+  read(
+    dir: RepoDir,
+    at: string,
+    pin: ReadingAt,
+    signal: AbortSignal | null,
+  ): Promise<Read | RepoFault>;
+  readings(
+    dir: RepoDir,
+  ): Promise<
+    | { readonly kind: "readings"; readonly readings: readonly string[] }
+    | RepoFault
+  >;
+  unread(
+    at: string,
+    signal: AbortSignal | null,
+  ): Promise<{ readonly kind: "unread" } | RepoFault>;
+};
 
-const signedOutReason = (fault: Extract<RepoFault, { readonly kind: "signed-out" }>): string =>
+const signedOutReason = (
+  fault: Extract<RepoFault, { readonly kind: "signed-out" }>,
+): string =>
   fault.state === "missing"
     ? `${fault.cli} is not on the PATH Tend runs git with on ${fault.where}. Install ${fault.cli} there, run this, then try again:`
-    : `${fault.cli} could not confirm that it is signed in to GitHub on ${fault.where} (it is not signed in there, or GitHub cannot be reached from there). To sign in, run this on ${fault.where}, then try again:`
+    : `${fault.cli} could not confirm that it is signed in to GitHub on ${fault.where} (it is not signed in there, or GitHub cannot be reached from there). To sign in, run this on ${fault.where}, then try again:`;
 
-export const signedOutWords = (fault: Extract<RepoFault, { readonly kind: "signed-out" }>): string =>
-  `${fault.remote} could not be reached: Tend signs in to GitHub through GitHub's CLI, ${fault.cli}, and ${signedOutReason(fault)}\n${fault.cli} auth login`
+export const signedOutWords = (
+  fault: Extract<RepoFault, { readonly kind: "signed-out" }>,
+): string =>
+  `${fault.remote} could not be reached: Tend signs in to GitHub through GitHub's CLI, ${fault.cli}, and ${signedOutReason(fault)}\n${fault.cli} auth login`;

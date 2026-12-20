@@ -1,19 +1,30 @@
-import "../../../../test-support/dom"
+import "../../../../test-support/dom";
 
-import { afterEach, expect, test } from "bun:test"
-import { cleanup } from "@testing-library/react"
+import { afterEach, expect, test } from "bun:test";
+import { cleanup } from "@testing-library/react";
 
-import { drawnFrom } from "../../../../test-support/descriptions/seen"
+import { drawnFrom } from "../../../../test-support/descriptions/seen";
 
-afterEach(cleanup)
+afterEach(cleanup);
 
 test("a Badge draws its words", () => {
-  expect(drawnFrom('root = Stack("stack", [Badge("Going", "good")])').getByText("Going")).toBeTruthy()
-})
+  expect(
+    drawnFrom('root = Stack("stack", [Badge("Going", "good")])').getByText(
+      "Going",
+    ),
+  ).toBeTruthy();
+});
 
 test("a Badge in the waits tone is drawn in the waits colour, and a warn Badge stays amber", () => {
-  const view = drawnFrom('root = Stack("row", [Badge("Waiting on you", "waits"), Badge("Disk nearly full", "warn")])')
-  const waits = view.getByText("Waiting on you").className
-  const warn = view.getByText("Disk nearly full").className
-  expect([waits.includes("bg-waits-wash"), waits.includes("text-waits-text"), warn.includes("amber"), warn.includes("waits")]).toEqual([true, true, true, false])
-})
+  const view = drawnFrom(
+    'root = Stack("row", [Badge("Waiting on you", "waits"), Badge("Disk nearly full", "warn")])',
+  );
+  const waits = view.getByText("Waiting on you").className;
+  const warn = view.getByText("Disk nearly full").className;
+  expect([
+    waits.includes("bg-waits-wash"),
+    waits.includes("text-waits-text"),
+    warn.includes("amber"),
+    warn.includes("waits"),
+  ]).toEqual([true, true, true, false]);
+});

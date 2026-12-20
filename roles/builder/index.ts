@@ -1,6 +1,6 @@
-import { defineRole } from "tend"
+import { defineRole } from "tend";
 
-import { SKILLS } from "./skills"
+import { SKILLS } from "./skills";
 
 export default defineRole({
   id: "builder",
@@ -72,4 +72,4 @@ export default defineRole({
   programTools: "all",
   palette: "role-1",
   offeredFirst: true,
-})
+});

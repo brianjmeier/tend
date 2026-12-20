@@ -1,18 +1,24 @@
-import { writeFileSync } from "node:fs"
-import { McpServer } from "@modelcontextprotocol/server"
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio"
-import { z } from "zod/v4"
+import { writeFileSync } from "node:fs";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { z } from "zod/v4";
 
-import { defineRole, type Hand, type TendyId } from "tend"
-import { gardenDescribedBy } from "tend/testing"
-import { KIT_DESCRIBER } from "../../../packages/kit/src/index"
-import board from "../../../toolkits/board/index"
-import databases from "../../../toolkits/databases/index"
-import { KIT_TOPICS, kitReferenceFor, VISUAL_KIT_SKILL, type KitTopic } from "../../../toolkits/board/visual-kit"
-import type { NoteAttempt } from "./grade"
+import { defineRole, type Hand, type TendyId } from "tend";
+import { gardenDescribedBy } from "tend/testing";
+import { KIT_DESCRIBER } from "../../../packages/kit/src/index";
+import board from "../../../toolkits/board/index";
+import databases from "../../../toolkits/databases/index";
+import {
+  KIT_TOPICS,
+  kitReferenceFor,
+  VISUAL_KIT_SKILL,
+  type KitTopic,
+} from "../../../toolkits/board/visual-kit";
+import type { NoteAttempt } from "./grade";
 
-const logPath = process.env.EVAL_LOG_PATH ?? ""
-const mode = (process.env.EVAL_CONFIG ?? "full") as "full" | "tools-only" | "baseline"
+const logPath = process.env.EVAL_LOG_PATH ?? "";
+const mode = (process.env.EVAL_CONFIG ?? "full") as
+  "full" | "tools-only" | "baseline";
 
 const role = defineRole({
   id: "evaler",
@@ -28,27 +34,36 @@ const role = defineRole({
   programTools: "all",
   palette: "role-1",
   offeredFirst: false,
-})
+});
 
-const g = gardenDescribedBy({ toolkits: [board, databases], roles: [role] }, KIT_DESCRIBER)
-const worn = g.wear("evaler")
-const tendyId = (worn.caller.who as Extract<Hand, { readonly kind: "tendy" }>).tendy as TendyId
+const g = gardenDescribedBy(
+  { toolkits: [board, databases], roles: [role] },
+  KIT_DESCRIBER,
+);
+const worn = g.wear("evaler");
+const tendyId = (worn.caller.who as Extract<Hand, { readonly kind: "tendy" }>)
+  .tendy as TendyId;
 
-const state: { openedSkill: boolean; calledKit: boolean; attempts: NoteAttempt[]; finalBoardText: string } = {
+const state: {
+  openedSkill: boolean;
+  calledKit: boolean;
+  attempts: NoteAttempt[];
+  finalBoardText: string;
+} = {
   openedSkill: false,
   calledKit: false,
   attempts: [],
   finalBoardText: "",
-}
+};
 
 const flush = (): void => {
-  if (logPath === "") return
-  const desc = g.described(tendyId)
-  state.finalBoardText = desc.kind === "described" ? desc.text : ""
-  writeFileSync(logPath, JSON.stringify(state, null, 2))
-}
+  if (logPath === "") return;
+  const desc = g.described(tendyId);
+  state.finalBoardText = desc.kind === "described" ? desc.text : "";
+  writeFileSync(logPath, JSON.stringify(state, null, 2));
+};
 
-const server = new McpServer({ name: "tend-eval", version: "1.0.0" })
+const server = new McpServer({ name: "tend-eval", version: "1.0.0" });
 
 server.registerTool(
   "board_note",
@@ -61,17 +76,24 @@ server.registerTool(
     }),
   },
   async ({ name, title, statements }) => {
-    const answer = await worn.call("board.note", { name, title, statements })
-    const accepted = answer.kind === "done"
-    const reasons = answer.kind === "refused" ? [answer.refusal.why] : []
-    state.attempts.push({ name, title, statements, accepted, reasons })
-    flush()
+    const answer = await worn.call("board.note", { name, title, statements });
+    const accepted = answer.kind === "done";
+    const reasons = answer.kind === "refused" ? [answer.refusal.why] : [];
+    state.attempts.push({ name, title, statements, accepted, reasons });
+    flush();
     return {
-      content: [{ type: "text" as const, text: accepted ? JSON.stringify(answer.done) : `Refused: ${reasons.join("; ")}` }],
+      content: [
+        {
+          type: "text" as const,
+          text: accepted
+            ? JSON.stringify(answer.done)
+            : `Refused: ${reasons.join("; ")}`,
+        },
+      ],
       isError: !accepted,
-    }
+    };
   },
-)
+);
 
 if (mode !== "baseline") {
   server.registerTool(
@@ -81,11 +103,15 @@ if (mode !== "baseline") {
       inputSchema: z.object({ topic: z.enum(KIT_TOPICS) }),
     },
     async ({ topic }) => {
-      state.calledKit = true
-      flush()
-      return { content: [{ type: "text" as const, text: kitReferenceFor(topic as KitTopic) }] }
+      state.calledKit = true;
+      flush();
+      return {
+        content: [
+          { type: "text" as const, text: kitReferenceFor(topic as KitTopic) },
+        ],
+      };
     },
-  )
+  );
 }
 
 if (mode === "full") {
@@ -96,13 +122,15 @@ if (mode === "full") {
       inputSchema: z.object({}),
     },
     async () => {
-      state.openedSkill = true
-      flush()
-      return { content: [{ type: "text" as const, text: VISUAL_KIT_SKILL.body }] }
+      state.openedSkill = true;
+      flush();
+      return {
+        content: [{ type: "text" as const, text: VISUAL_KIT_SKILL.body }],
+      };
     },
-  )
+  );
 }
 
-flush()
-const transport = new StdioServerTransport()
-await server.connect(transport)
+flush();
+const transport = new StdioServerTransport();
+await server.connect(transport);

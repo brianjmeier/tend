@@ -1,354 +1,641 @@
-import { describe, expect, test } from "bun:test"
-import { defineRole, type Answer, type Json, type Tend } from "tend"
-import { garden, type Garden } from "tend/testing"
+import { describe, expect, test } from "bun:test";
+import { defineRole, type Answer, type Json, type Tend } from "tend";
+import { garden, type Garden } from "tend/testing";
 
-import github from "../github/index"
-import { answer, bot, detailOf, handFacts, head, HEAD, OLD_HEAD, ok, person, pull, reviewed, signedIn, startOf, status, TEND, type Pull } from "../github/fixtures"
-import { allSent, doneOf, graphqlOk, ONE } from "./fixtures"
-import pr from "./index"
-import { outvotedChangeRequests } from "./outvoted"
-import { DEFAULT_RULINGS } from "./rulings"
+import github from "../github/index";
+import {
+  answer,
+  bot,
+  detailOf,
+  handFacts,
+  head,
+  HEAD,
+  OLD_HEAD,
+  ok,
+  person,
+  pull,
+  reviewed,
+  signedIn,
+  startOf,
+  status,
+  TEND,
+  type Pull,
+} from "../github/fixtures";
+import { allSent, doneOf, graphqlOk, ONE } from "./fixtures";
+import pr from "./index";
+import { outvotedChangeRequests } from "./outvoted";
+import { DEFAULT_RULINGS } from "./rulings";
 
-const GRAPHQL = "https://api.github.com/graphql"
-const REST = "https://api.github.com/repos/o/r"
-const COMMENTS = `${REST}/issues/1/comments`
-const MERGE = `${REST}/pulls/1/merge`
-const NODE = "PR_kettle_1"
-const CALLS = Object.keys(pr.tools).map((name) => `pr.${name}`)
-const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
-const DRAFT: Pull = { isDraft: true }
-const AUTO: Pull = { autoMergeRequest: { enabledAt: "2026-01-04T00:00:00Z", mergeMethod: "SQUASH" } }
-const approvedAt = (at: string, ...by: readonly string[]): Pull => ({ reviews: startOf(by.map((login, n) => ({ id: `R${n}`, author: { __typename: "User", login }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: at } }))) })
-const shows = (g: Garden, ...changes: readonly Pull[]): void => answer(g.world.http, detailOf(Object.assign({ ...pull(1, 1), id: NODE }, ...changes), { login: TEND }))
-const mutates = (g: Garden, times: number): void => Array.from({ length: times }).forEach(() => answer(g.world.http, graphqlOk({ done: { pullRequest: { number: 1 } } })))
-const comments = (g: Garden, times: number): void => Array.from({ length: times }).forEach((_, n) => g.world.http.respond("POST", COMMENTS, ok({ id: n + 1, html_url: `https://github.com/o/r/pull/1#issuecomment-${n + 1}` })))
-const queryOf = (body: Json): string => String((body as { readonly query: Json }).query)
-const WRITES: readonly (readonly [string, string])[] = [["dequeuePullRequest", "dequeue"], ["convertPullRequestToDraft", "draft"], ["markPullRequestReadyForReview", "ready"], ["disablePullRequestAutoMerge", "autoMergeOff"], ["enablePullRequestAutoMerge", "autoMergeOn"]]
+const GRAPHQL = "https://api.github.com/graphql";
+const REST = "https://api.github.com/repos/o/r";
+const COMMENTS = `${REST}/issues/1/comments`;
+const MERGE = `${REST}/pulls/1/merge`;
+const NODE = "PR_kettle_1";
+const CALLS = Object.keys(pr.tools).map((name) => `pr.${name}`);
+const role = (id: string) =>
+  defineRole({
+    id,
+    tools: CALLS,
+    listens: [],
+    skills: [],
+    settings: [],
+    secrets: [],
+    board: "board.garden",
+    helpers: [],
+    carries: [],
+    worksIn: { kind: "folder" },
+    programTools: "all",
+    palette: "role-1",
+    offeredFirst: false,
+  });
+const DRAFT: Pull = { isDraft: true };
+const AUTO: Pull = {
+  autoMergeRequest: {
+    enabledAt: "2026-01-04T00:00:00Z",
+    mergeMethod: "SQUASH",
+  },
+};
+const approvedAt = (at: string, ...by: readonly string[]): Pull => ({
+  reviews: startOf(
+    by.map((login, n) => ({
+      id: `R${n}`,
+      author: { __typename: "User", login },
+      authorAssociation: "MEMBER",
+      state: "APPROVED",
+      body: "",
+      commit: { oid: at },
+    })),
+  ),
+});
+const shows = (g: Garden, ...changes: readonly Pull[]): void =>
+  answer(
+    g.world.http,
+    detailOf(Object.assign({ ...pull(1, 1), id: NODE }, ...changes), {
+      login: TEND,
+    }),
+  );
+const mutates = (g: Garden, times: number): void =>
+  Array.from({ length: times }).forEach(() =>
+    answer(g.world.http, graphqlOk({ done: { pullRequest: { number: 1 } } })),
+  );
+const comments = (g: Garden, times: number): void =>
+  Array.from({ length: times }).forEach((_, n) =>
+    g.world.http.respond(
+      "POST",
+      COMMENTS,
+      ok({
+        id: n + 1,
+        html_url: `https://github.com/o/r/pull/1#issuecomment-${n + 1}`,
+      }),
+    ),
+  );
+const queryOf = (body: Json): string =>
+  String((body as { readonly query: Json }).query);
+const WRITES: readonly (readonly [string, string])[] = [
+  ["dequeuePullRequest", "dequeue"],
+  ["convertPullRequestToDraft", "draft"],
+  ["markPullRequestReadyForReview", "ready"],
+  ["disablePullRequestAutoMerge", "autoMergeOff"],
+  ["enablePullRequestAutoMerge", "autoMergeOn"],
+];
 const did = (g: Garden): readonly string[] =>
   allSent(g).flatMap((sent) => {
-    if (sent.url === GRAPHQL && queryOf(sent.body).trimStart().startsWith("query")) return []
-    if (sent.url === GRAPHQL) return [WRITES.find(([mutation]) => queryOf(sent.body).includes(mutation))?.[1] ?? queryOf(sent.body)]
-    if (sent.method === "GET") return []
-    if (sent.method === "POST" && sent.url === COMMENTS) return ["comment"]
-    if (sent.method === "PUT" && sent.url === MERGE) return ["merge"]
-    return [`${sent.method} ${sent.url}`]
-  })
+    if (
+      sent.url === GRAPHQL &&
+      queryOf(sent.body).trimStart().startsWith("query")
+    )
+      return [];
+    if (sent.url === GRAPHQL)
+      return [
+        WRITES.find(([mutation]) =>
+          queryOf(sent.body).includes(mutation),
+        )?.[1] ?? queryOf(sent.body),
+      ];
+    if (sent.method === "GET") return [];
+    if (sent.method === "POST" && sent.url === COMMENTS) return ["comment"];
+    if (sent.method === "PUT" && sent.url === MERGE) return ["merge"];
+    return [`${sent.method} ${sent.url}`];
+  });
 
-type Resolvers = ReturnType<typeof Promise.withResolvers<void>>
+type Resolvers = ReturnType<typeof Promise.withResolvers<void>>;
 
-type Gate = { readonly arrived: Resolvers; readonly resume: Resolvers }
+type Gate = { readonly arrived: Resolvers; readonly resume: Resolvers };
 
-const newGate = (): Gate => ({ arrived: Promise.withResolvers<void>(), resume: Promise.withResolvers<void>() })
+const newGate = (): Gate => ({
+  arrived: Promise.withResolvers<void>(),
+  resume: Promise.withResolvers<void>(),
+});
 
-type Pause = "afterAnswer" | "beforeSending"
+type Pause = "afterAnswer" | "beforeSending";
 
-const bodyOf = (body: unknown): string => (typeof body === "string" ? body : body instanceof Uint8Array ? new TextDecoder().decode(body) : "")
+const bodyOf = (body: unknown): string =>
+  typeof body === "string"
+    ? body
+    : body instanceof Uint8Array
+      ? new TextDecoder().decode(body)
+      : "";
 
-const gatedTool = (name: keyof typeof pr.tools, gate: Gate, when: (url: string, body: string) => boolean, pause: Pause): typeof pr => {
-  const tool = pr.tools[name] as { call: (tend: Tend, input: Json) => Promise<Answer> }
+const gatedTool = (
+  name: keyof typeof pr.tools,
+  gate: Gate,
+  when: (url: string, body: string) => boolean,
+  pause: Pause,
+): typeof pr => {
+  const tool = pr.tools[name] as {
+    call: (tend: Tend, input: Json) => Promise<Answer>;
+  };
   const call = async (tend: Tend, input: Json): Promise<Answer> => {
     const held = async (): Promise<void> => {
-      gate.arrived.resolve()
-      await gate.resume.promise
-    }
+      gate.arrived.resolve();
+      await gate.resume.promise;
+    };
     const http: typeof tend.world.http = {
       send: async (request, signal) => {
-        const hit = when(request.url, bodyOf(request.body))
-        if (hit && pause === "beforeSending") await held()
-        const response = await tend.world.http.send(request, signal)
-        if (hit && pause === "afterAnswer") await held()
-        return response
+        const hit = when(request.url, bodyOf(request.body));
+        if (hit && pause === "beforeSending") await held();
+        const response = await tend.world.http.send(request, signal);
+        if (hit && pause === "afterAnswer") await held();
+        return response;
       },
-    }
-    return tool.call({ ...tend, world: { ...tend.world, http } }, input)
-  }
-  return { ...pr, tools: { ...pr.tools, [name]: { ...tool, call } } } as typeof pr
-}
+    };
+    return tool.call({ ...tend, world: { ...tend.world, http } }, input);
+  };
+  return {
+    ...pr,
+    tools: { ...pr.tools, [name]: { ...tool, call } },
+  } as typeof pr;
+};
 
-const reached = async (gate: Gate, running: Promise<unknown>): Promise<void> => {
-  await Promise.race([gate.arrived.promise, running.then(() => { throw new Error("never reached the paused read") })])
-}
+const reached = async (
+  gate: Gate,
+  running: Promise<unknown>,
+): Promise<void> => {
+  await Promise.race([
+    gate.arrived.promise,
+    running.then(() => {
+      throw new Error("never reached the paused read");
+    }),
+  ]);
+};
 
 describe("the hold keeper's writes are judged again at the write", () => {
   test("the person's Auto merge off committed while the keep reads GitHub is not undone by the keep", async () => {
-    const gate = newGate()
-    const g = garden({ toolkits: [github, gatedTool("keepBlocks", gate, (url) => url === GRAPHQL, "afterAnswer")], roles: [role("fixer")] })
-    signedIn(g.world.processes, "t0ken")
-    const fixer = g.wear("fixer")
-    shows(g, AUTO)
-    mutates(g, 2)
-    comments(g, 2)
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" })
-    expect(did(g)).toEqual(["autoMergeOff", "draft", "comment", "comment"])
-    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"))
-    const keeping = fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })
-    await reached(gate, keeping)
-    shows(g, DRAFT)
-    expect(doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false }))).toEqual({ autoMerge: false, sent: false })
-    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"))
-    mutates(g, 2)
-    comments(g, 2)
-    gate.resume.resolve()
-    await keeping
-    expect(did(g).slice(4).filter((one) => one !== "comment")).toEqual(["ready"])
-  })
+    const gate = newGate();
+    const g = garden({
+      toolkits: [
+        github,
+        gatedTool("keepBlocks", gate, (url) => url === GRAPHQL, "afterAnswer"),
+      ],
+      roles: [role("fixer")],
+    });
+    signedIn(g.world.processes, "t0ken");
+    const fixer = g.wear("fixer");
+    shows(g, AUTO);
+    mutates(g, 2);
+    comments(g, 2);
+    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    expect(did(g)).toEqual(["autoMergeOff", "draft", "comment", "comment"]);
+    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
+    const keeping = fixer.call("pr.keepBlocks", {
+      ...ONE,
+      from: { kind: "github" },
+    });
+    await reached(gate, keeping);
+    shows(g, DRAFT);
+    expect(
+      doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false })),
+    ).toEqual({ autoMerge: false, sent: false });
+    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
+    mutates(g, 2);
+    comments(g, 2);
+    gate.resume.resolve();
+    await keeping;
+    expect(
+      did(g)
+        .slice(4)
+        .filter((one) => one !== "comment"),
+    ).toEqual(["ready"]);
+  });
 
   test("a pull request on a merge train that waits for the person does not get auto-merge back from a Tendy's keep", async () => {
-    const g = garden({ toolkits: [github, pr], roles: [role("fixer")] })
-    signedIn(g.world.processes, "t0ken")
-    const fixer = g.wear("fixer")
-    doneOf(await fixer.call("pr.take", ONE))
-    shows(g, AUTO)
-    mutates(g, 2)
-    comments(g, 2)
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" })
-    shows(g, DRAFT)
-    doneOf(await fixer.call("pr.trainAdd", ONE))
-    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"))
-    mutates(g, 2)
-    comments(g, 2)
-    await fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })
-    expect(did(g).filter((one) => one !== "comment")).toEqual(["autoMergeOff", "draft", "ready"])
-  })
+    const g = garden({ toolkits: [github, pr], roles: [role("fixer")] });
+    signedIn(g.world.processes, "t0ken");
+    const fixer = g.wear("fixer");
+    doneOf(await fixer.call("pr.take", ONE));
+    shows(g, AUTO);
+    mutates(g, 2);
+    comments(g, 2);
+    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    shows(g, DRAFT);
+    doneOf(await fixer.call("pr.trainAdd", ONE));
+    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
+    mutates(g, 2);
+    comments(g, 2);
+    await fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } });
+    expect(did(g).filter((one) => one !== "comment")).toEqual([
+      "autoMergeOff",
+      "draft",
+      "ready",
+    ]);
+  });
 
   test("the same, with the train membership added while the keep reads GitHub", async () => {
-    const gate = newGate()
-    const g = garden({ toolkits: [github, gatedTool("keepBlocks", gate, (url) => url === GRAPHQL, "afterAnswer")], roles: [role("fixer")] })
-    signedIn(g.world.processes, "t0ken")
-    const fixer = g.wear("fixer")
-    doneOf(await fixer.call("pr.take", ONE))
-    shows(g, AUTO)
-    mutates(g, 2)
-    comments(g, 2)
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" })
-    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"))
-    const keeping = fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })
-    await reached(gate, keeping)
-    shows(g, DRAFT)
-    doneOf(await fixer.call("pr.trainAdd", ONE))
-    mutates(g, 2)
-    comments(g, 2)
-    gate.resume.resolve()
-    await keeping
-    expect(did(g).filter((one) => one !== "comment")).toEqual(["autoMergeOff", "draft", "ready"])
-  })
+    const gate = newGate();
+    const g = garden({
+      toolkits: [
+        github,
+        gatedTool("keepBlocks", gate, (url) => url === GRAPHQL, "afterAnswer"),
+      ],
+      roles: [role("fixer")],
+    });
+    signedIn(g.world.processes, "t0ken");
+    const fixer = g.wear("fixer");
+    doneOf(await fixer.call("pr.take", ONE));
+    shows(g, AUTO);
+    mutates(g, 2);
+    comments(g, 2);
+    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
+    const keeping = fixer.call("pr.keepBlocks", {
+      ...ONE,
+      from: { kind: "github" },
+    });
+    await reached(gate, keeping);
+    shows(g, DRAFT);
+    doneOf(await fixer.call("pr.trainAdd", ONE));
+    mutates(g, 2);
+    comments(g, 2);
+    gate.resume.resolve();
+    await keeping;
+    expect(did(g).filter((one) => one !== "comment")).toEqual([
+      "autoMergeOff",
+      "draft",
+      "ready",
+    ]);
+  });
 
   test("a hold added while the ready write is in flight: the note saying nothing blocks it is not posted", async () => {
-    const gate = newGate()
-    const reads = { graphql: 0 }
-    const g = garden({ toolkits: [github, gatedTool("keepBlocks", gate, (url) => url === GRAPHQL && ++reads.graphql === 2, "afterAnswer")], roles: [role("fixer")] })
-    signedIn(g.world.processes, "t0ken")
-    const fixer = g.wear("fixer")
-    shows(g, AUTO)
-    mutates(g, 2)
-    comments(g, 2)
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" })
-    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"))
-    mutates(g, 1)
-    const keeping = fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })
-    await reached(gate, keeping)
-    shows(g)
-    mutates(g, 1)
-    comments(g, 2)
-    await g.press(g.home).call("pr.block", { ...ONE, by: "person: legal" })
-    comments(g, 2)
-    mutates(g, 2)
-    shows(g, DRAFT)
-    gate.resume.resolve()
-    await keeping
-    const notes = allSent(g).filter((sent) => sent.method === "POST" && sent.url === COMMENTS).map((sent) => String((sent.body as { readonly body: Json }).body))
-    expect(notes.at(-1) ?? "").not.toContain("Nothing blocks this pull request now")
-  })
-})
+    const gate = newGate();
+    const reads = { graphql: 0 };
+    const g = garden({
+      toolkits: [
+        github,
+        gatedTool(
+          "keepBlocks",
+          gate,
+          (url) => url === GRAPHQL && ++reads.graphql === 2,
+          "afterAnswer",
+        ),
+      ],
+      roles: [role("fixer")],
+    });
+    signedIn(g.world.processes, "t0ken");
+    const fixer = g.wear("fixer");
+    shows(g, AUTO);
+    mutates(g, 2);
+    comments(g, 2);
+    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
+    mutates(g, 1);
+    const keeping = fixer.call("pr.keepBlocks", {
+      ...ONE,
+      from: { kind: "github" },
+    });
+    await reached(gate, keeping);
+    shows(g);
+    mutates(g, 1);
+    comments(g, 2);
+    await g.press(g.home).call("pr.block", { ...ONE, by: "person: legal" });
+    comments(g, 2);
+    mutates(g, 2);
+    shows(g, DRAFT);
+    gate.resume.resolve();
+    await keeping;
+    const notes = allSent(g)
+      .filter((sent) => sent.method === "POST" && sent.url === COMMENTS)
+      .map((sent) => String((sent.body as { readonly body: Json }).body));
+    expect(notes.at(-1) ?? "").not.toContain(
+      "Nothing blocks this pull request now",
+    );
+  });
+});
 
 test("a bot under Tend's own login, named as the review bot, grants no outvote", () => {
-  const shown = handFacts({ decision: "CHANGES_REQUESTED", mergeQueue: true, reviews: [reviewed("R0", person("wren"), "CHANGES_REQUESTED", OLD_HEAD), reviewed("R1", person("ana"), "APPROVED", HEAD), reviewed("R2", bot(TEND), "APPROVED", HEAD)] })
-  expect(outvotedChangeRequests(shown, { ...DEFAULT_RULINGS, reviewBot: TEND }).map((one) => one.id)).toEqual([])
-})
+  const shown = handFacts({
+    decision: "CHANGES_REQUESTED",
+    mergeQueue: true,
+    reviews: [
+      reviewed("R0", person("wren"), "CHANGES_REQUESTED", OLD_HEAD),
+      reviewed("R1", person("ana"), "APPROVED", HEAD),
+      reviewed("R2", bot(TEND), "APPROVED", HEAD),
+    ],
+  });
+  expect(
+    outvotedChangeRequests(shown, { ...DEFAULT_RULINGS, reviewBot: TEND }).map(
+      (one) => one.id,
+    ),
+  ).toEqual([]);
+});
 
-const ADR: Pull = { labels: { pageInfo: { hasNextPage: false }, nodes: [{ name: "adr" }] } }
-const LINK = "https://github.com/o/r/pull/1#issuecomment-9"
-const writes = (g: Garden): readonly string[] => did(g).filter((one) => one !== "comment")
+const ADR: Pull = {
+  labels: { pageInfo: { hasNextPage: false }, nodes: [{ name: "adr" }] },
+};
+const LINK = "https://github.com/o/r/pull/1#issuecomment-9";
+const writes = (g: Garden): readonly string[] =>
+  did(g).filter((one) => one !== "comment");
 const firstGraphql = (): ((url: string) => boolean) => {
-  const seen = { n: 0 }
-  return (url) => url === GRAPHQL && ++seen.n === 1
-}
+  const seen = { n: 0 };
+  return (url) => url === GRAPHQL && ++seen.n === 1;
+};
 
 describe("the keeper plans each write again from the rules and the record at the write", () => {
   for (const relabel of [false, true]) {
     test(`the ADR label ruling turned on during the keep's read stops its ready (${relabel ? "race" : "control"})`, async () => {
-      const gate = newGate()
-      const g = garden({ toolkits: [github, gatedTool("keepBlocks", gate, firstGraphql(), "afterAnswer")], roles: [role("fixer")] })
-      signedIn(g.world.processes, "t0ken")
-      g.choose("pr.adrLabel", "decision")
-      const fixer = g.wear("fixer")
-      shows(g, ADR)
-      mutates(g, 1)
-      comments(g, 2)
-      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" })
-      expect(writes(g)).toEqual(["draft"])
-      shows(g, DRAFT, ADR, approvedAt(head(1, 1), "ana", "kim"))
-      mutates(g, 2)
-      comments(g, 2)
-      const keeping = fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })
-      await reached(gate, keeping)
-      if (relabel) g.choose("pr.adrLabel", "adr")
-      gate.resume.resolve()
-      await keeping
-      expect(writes(g)).toEqual(relabel ? ["draft"] : ["draft", "ready"])
-    })
+      const gate = newGate();
+      const g = garden({
+        toolkits: [
+          github,
+          gatedTool("keepBlocks", gate, firstGraphql(), "afterAnswer"),
+        ],
+        roles: [role("fixer")],
+      });
+      signedIn(g.world.processes, "t0ken");
+      g.choose("pr.adrLabel", "decision");
+      const fixer = g.wear("fixer");
+      shows(g, ADR);
+      mutates(g, 1);
+      comments(g, 2);
+      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+      expect(writes(g)).toEqual(["draft"]);
+      shows(g, DRAFT, ADR, approvedAt(head(1, 1), "ana", "kim"));
+      mutates(g, 2);
+      comments(g, 2);
+      const keeping = fixer.call("pr.keepBlocks", {
+        ...ONE,
+        from: { kind: "github" },
+      });
+      await reached(gate, keeping);
+      if (relabel) g.choose("pr.adrLabel", "adr");
+      gate.resume.resolve();
+      await keeping;
+      expect(writes(g)).toEqual(relabel ? ["draft"] : ["draft", "ready"]);
+    });
   }
 
   for (const order of ["proof first", "proof during the read"] as const) {
     test(`a proof that ends the hold stops the keep's auto-merge off (${order})`, async () => {
-      const gate = newGate()
-      const g = garden({ toolkits: [github, gatedTool("keepBlocks", gate, firstGraphql(), "afterAnswer")], roles: [role("fixer")] })
-      signedIn(g.world.processes, "t0ken")
-      const fixer = g.wear("fixer")
-      const person = g.press(g.home)
+      const gate = newGate();
+      const g = garden({
+        toolkits: [
+          github,
+          gatedTool("keepBlocks", gate, firstGraphql(), "afterAnswer"),
+        ],
+        roles: [role("fixer")],
+      });
+      signedIn(g.world.processes, "t0ken");
+      const fixer = g.wear("fixer");
+      const person = g.press(g.home);
       const proves = async (): Promise<void> => {
-        shows(g, DRAFT, AUTO)
-        shows(g, DRAFT, AUTO)
-        comments(g, 2)
-        doneOf(await person.call("pr.proved", { ...ONE, block: "preview", link: LINK }))
-      }
-      shows(g, DRAFT)
-      comments(g, 2)
-      doneOf(await person.call("pr.block", { ...ONE, by: "preview" }))
-      expect(writes(g)).toEqual([])
-      if (order === "proof first") await proves()
-      shows(g, DRAFT, AUTO)
-      comments(g, 2)
-      const keeping = fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })
-      await reached(gate, keeping)
-      if (order === "proof during the read") await proves()
-      mutates(g, 1)
-      gate.resume.resolve()
-      await keeping
-      expect(writes(g)).toEqual([])
-    })
+        shows(g, DRAFT, AUTO);
+        shows(g, DRAFT, AUTO);
+        comments(g, 2);
+        doneOf(
+          await person.call("pr.proved", {
+            ...ONE,
+            block: "preview",
+            link: LINK,
+          }),
+        );
+      };
+      shows(g, DRAFT);
+      comments(g, 2);
+      doneOf(await person.call("pr.block", { ...ONE, by: "preview" }));
+      expect(writes(g)).toEqual([]);
+      if (order === "proof first") await proves();
+      shows(g, DRAFT, AUTO);
+      comments(g, 2);
+      const keeping = fixer.call("pr.keepBlocks", {
+        ...ONE,
+        from: { kind: "github" },
+      });
+      await reached(gate, keeping);
+      if (order === "proof during the read") await proves();
+      mutates(g, 1);
+      gate.resume.resolve();
+      await keeping;
+      expect(writes(g)).toEqual([]);
+    });
   }
 
   for (const at of ["ready", "autoMergeOn"] as const) {
     test(`the person's Auto merge off while the keep's ${at} is about to leave: auto-merge ends off`, async () => {
-      const gate = newGate()
-      const mutation = at === "ready" ? "markPullRequestReadyForReview" : "enablePullRequestAutoMerge"
-      const g = garden({ toolkits: [github, gatedTool("keepBlocks", gate, (url, body) => url === GRAPHQL && body.includes(mutation), "beforeSending")], roles: [role("fixer")] })
-      signedIn(g.world.processes, "t0ken")
-      const fixer = g.wear("fixer")
-      shows(g, AUTO)
-      mutates(g, 2)
-      comments(g, 2)
-      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" })
-      expect(writes(g)).toEqual(["autoMergeOff", "draft"])
-      shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"))
-      if (at === "autoMergeOn") mutates(g, 1)
-      comments(g, 2)
-      const keeping = fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })
-      await reached(gate, keeping)
-      shows(g, at === "ready" ? DRAFT : {}, approvedAt(head(1, 1), "ana", "kim"))
-      expect(doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false }))).toEqual({ autoMerge: false, sent: false })
-      mutates(g, 2)
-      shows(g, approvedAt(head(1, 1), "ana", "kim"))
-      gate.resume.resolve()
-      await keeping
-      expect(writes(g).slice(2)).toEqual(at === "ready" ? ["ready"] : ["ready", "autoMergeOn", "autoMergeOff"])
-    })
+      const gate = newGate();
+      const mutation =
+        at === "ready"
+          ? "markPullRequestReadyForReview"
+          : "enablePullRequestAutoMerge";
+      const g = garden({
+        toolkits: [
+          github,
+          gatedTool(
+            "keepBlocks",
+            gate,
+            (url, body) => url === GRAPHQL && body.includes(mutation),
+            "beforeSending",
+          ),
+        ],
+        roles: [role("fixer")],
+      });
+      signedIn(g.world.processes, "t0ken");
+      const fixer = g.wear("fixer");
+      shows(g, AUTO);
+      mutates(g, 2);
+      comments(g, 2);
+      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+      expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
+      shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
+      if (at === "autoMergeOn") mutates(g, 1);
+      comments(g, 2);
+      const keeping = fixer.call("pr.keepBlocks", {
+        ...ONE,
+        from: { kind: "github" },
+      });
+      await reached(gate, keeping);
+      shows(
+        g,
+        at === "ready" ? DRAFT : {},
+        approvedAt(head(1, 1), "ana", "kim"),
+      );
+      expect(
+        doneOf(
+          await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false }),
+        ),
+      ).toEqual({ autoMerge: false, sent: false });
+      mutates(g, 2);
+      shows(g, approvedAt(head(1, 1), "ana", "kim"));
+      gate.resume.resolve();
+      await keeping;
+      expect(writes(g).slice(2)).toEqual(
+        at === "ready" ? ["ready"] : ["ready", "autoMergeOn", "autoMergeOff"],
+      );
+    });
   }
-})
+});
 
 describe("Tend undoes its auto-merge on only for the person's own Auto merge off", () => {
-  const atEnable = (url: string, body: string): boolean => url === GRAPHQL && body.includes("enablePullRequestAutoMerge")
+  const atEnable = (url: string, body: string): boolean =>
+    url === GRAPHQL && body.includes("enablePullRequestAutoMerge");
   const nthEnable = (n: number): ((url: string, body: string) => boolean) => {
-    const seen = { n: 0 }
-    return (url, body) => atEnable(url, body) && ++seen.n === n
-  }
+    const seen = { n: 0 };
+    return (url, body) => atEnable(url, body) && ++seen.n === n;
+  };
 
   for (const pause of ["afterAnswer", "beforeSending"] as const) {
     test(`the person's Auto merge on, pressed while the keep's retried auto-merge on is in flight (${pause}), stays on`, async () => {
-      const gate = newGate()
-      const g = garden({ toolkits: [github, gatedTool("keepBlocks", gate, nthEnable(2), pause)], roles: [role("fixer")] })
-      signedIn(g.world.processes, "t0ken")
-      const fixer = g.wear("fixer")
-      const person = g.press(g.home)
-      shows(g, AUTO)
-      mutates(g, 2)
-      comments(g, 2)
-      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" })
-      expect(writes(g)).toEqual(["autoMergeOff", "draft"])
-      shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"))
-      mutates(g, 1)
-      answer(g.world.http, status(502, [], ""))
-      comments(g, 2)
-      expect((await fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })).kind).toBe("refused")
-      expect(writes(g)).toEqual(["autoMergeOff", "draft", "ready", "autoMergeOn"])
-      shows(g, approvedAt(head(1, 1), "ana", "kim"))
-      if (pause === "afterAnswer") mutates(g, 1)
-      const keeping = fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })
-      await reached(gate, keeping)
-      shows(g, pause === "afterAnswer" ? AUTO : {}, approvedAt(head(1, 1), "ana", "kim"))
-      if (pause === "beforeSending") mutates(g, 1)
-      expect((await person.call("pr.autoMerge", { ...ONE, on: true })).kind).toBe("done")
-      mutates(g, pause === "afterAnswer" ? 1 : 2)
-      comments(g, 2)
-      shows(g, AUTO, approvedAt(head(1, 1), "ana", "kim"))
-      gate.resume.resolve()
-      await keeping
-      expect(writes(g).at(-1)).toBe("autoMergeOn")
-    })
+      const gate = newGate();
+      const g = garden({
+        toolkits: [github, gatedTool("keepBlocks", gate, nthEnable(2), pause)],
+        roles: [role("fixer")],
+      });
+      signedIn(g.world.processes, "t0ken");
+      const fixer = g.wear("fixer");
+      const person = g.press(g.home);
+      shows(g, AUTO);
+      mutates(g, 2);
+      comments(g, 2);
+      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+      expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
+      shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
+      mutates(g, 1);
+      answer(g.world.http, status(502, [], ""));
+      comments(g, 2);
+      expect(
+        (
+          await fixer.call("pr.keepBlocks", {
+            ...ONE,
+            from: { kind: "github" },
+          })
+        ).kind,
+      ).toBe("refused");
+      expect(writes(g)).toEqual([
+        "autoMergeOff",
+        "draft",
+        "ready",
+        "autoMergeOn",
+      ]);
+      shows(g, approvedAt(head(1, 1), "ana", "kim"));
+      if (pause === "afterAnswer") mutates(g, 1);
+      const keeping = fixer.call("pr.keepBlocks", {
+        ...ONE,
+        from: { kind: "github" },
+      });
+      await reached(gate, keeping);
+      shows(
+        g,
+        pause === "afterAnswer" ? AUTO : {},
+        approvedAt(head(1, 1), "ana", "kim"),
+      );
+      if (pause === "beforeSending") mutates(g, 1);
+      expect(
+        (await person.call("pr.autoMerge", { ...ONE, on: true })).kind,
+      ).toBe("done");
+      mutates(g, pause === "afterAnswer" ? 1 : 2);
+      comments(g, 2);
+      shows(g, AUTO, approvedAt(head(1, 1), "ana", "kim"));
+      gate.resume.resolve();
+      await keeping;
+      expect(writes(g).at(-1)).toBe("autoMergeOn");
+    });
   }
 
   test("a hold added while the keep's auto-merge on is about to leave: once that hold is removed, auto-merge comes back", async () => {
-    const gate = newGate()
-    const g = garden({ toolkits: [github, gatedTool("keepBlocks", gate, atEnable, "beforeSending")], roles: [role("fixer")] })
-    signedIn(g.world.processes, "t0ken")
-    const fixer = g.wear("fixer")
-    const person = g.press(g.home)
-    const free = approvedAt(head(1, 1), "ana", "kim")
-    shows(g, AUTO)
-    mutates(g, 2)
-    comments(g, 2)
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" })
-    expect(writes(g)).toEqual(["autoMergeOff", "draft"])
-    shows(g, DRAFT, free)
-    mutates(g, 1)
-    comments(g, 2)
-    const keeping = fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })
-    await reached(gate, keeping)
-    shows(g, free)
-    Array.from({ length: 4 }).forEach(() => shows(g, AUTO, free))
-    comments(g, 8)
-    expect((await person.call("pr.block", { ...ONE, by: "person: legal" })).kind).toBe("done")
-    gate.resume.resolve()
-    await keeping
-    Array.from({ length: 6 }).forEach(() => shows(g, DRAFT, free))
-    comments(g, 4)
-    expect((await person.call("pr.unblock", { ...ONE, by: "person: legal" })).kind).toBe("done")
-    expect(writes(g)).toEqual(["autoMergeOff", "draft", "ready", "autoMergeOn", "autoMergeOff", "draft", "ready", "autoMergeOn"])
-  })
+    const gate = newGate();
+    const g = garden({
+      toolkits: [
+        github,
+        gatedTool("keepBlocks", gate, atEnable, "beforeSending"),
+      ],
+      roles: [role("fixer")],
+    });
+    signedIn(g.world.processes, "t0ken");
+    const fixer = g.wear("fixer");
+    const person = g.press(g.home);
+    const free = approvedAt(head(1, 1), "ana", "kim");
+    shows(g, AUTO);
+    mutates(g, 2);
+    comments(g, 2);
+    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
+    shows(g, DRAFT, free);
+    mutates(g, 1);
+    comments(g, 2);
+    const keeping = fixer.call("pr.keepBlocks", {
+      ...ONE,
+      from: { kind: "github" },
+    });
+    await reached(gate, keeping);
+    shows(g, free);
+    Array.from({ length: 4 }).forEach(() => shows(g, AUTO, free));
+    comments(g, 8);
+    expect(
+      (await person.call("pr.block", { ...ONE, by: "person: legal" })).kind,
+    ).toBe("done");
+    gate.resume.resolve();
+    await keeping;
+    Array.from({ length: 6 }).forEach(() => shows(g, DRAFT, free));
+    comments(g, 4);
+    expect(
+      (await person.call("pr.unblock", { ...ONE, by: "person: legal" })).kind,
+    ).toBe("done");
+    expect(writes(g)).toEqual([
+      "autoMergeOff",
+      "draft",
+      "ready",
+      "autoMergeOn",
+      "autoMergeOff",
+      "draft",
+      "ready",
+      "autoMergeOn",
+    ]);
+  });
 
   test("the person's Auto merge off while the keep's auto-merge on leaves, and the undo answers 502: the keep says so and does not answer settled", async () => {
-    const gate = newGate()
-    const g = garden({ toolkits: [github, gatedTool("keepBlocks", gate, atEnable, "beforeSending")], roles: [role("fixer")] })
-    signedIn(g.world.processes, "t0ken")
-    const fixer = g.wear("fixer")
-    shows(g, AUTO)
-    mutates(g, 2)
-    comments(g, 2)
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" })
-    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"))
-    mutates(g, 1)
-    comments(g, 2)
-    const keeping = fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })
-    await reached(gate, keeping)
-    shows(g, approvedAt(head(1, 1), "ana", "kim"))
-    expect(doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false }))).toEqual({ autoMerge: false, sent: false })
-    mutates(g, 1)
-    answer(g.world.http, status(502, [], ""))
-    shows(g, AUTO, approvedAt(head(1, 1), "ana", "kim"))
-    gate.resume.resolve()
-    const kept = await keeping
-    expect(kept.kind === "done" ? (kept.done as unknown as { readonly kept: Json }).kept : kept.kind).not.toBe("settled")
-    expect(JSON.stringify(kept)).toContain("turn it off again")
-  })
-})
+    const gate = newGate();
+    const g = garden({
+      toolkits: [
+        github,
+        gatedTool("keepBlocks", gate, atEnable, "beforeSending"),
+      ],
+      roles: [role("fixer")],
+    });
+    signedIn(g.world.processes, "t0ken");
+    const fixer = g.wear("fixer");
+    shows(g, AUTO);
+    mutates(g, 2);
+    comments(g, 2);
+    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
+    mutates(g, 1);
+    comments(g, 2);
+    const keeping = fixer.call("pr.keepBlocks", {
+      ...ONE,
+      from: { kind: "github" },
+    });
+    await reached(gate, keeping);
+    shows(g, approvedAt(head(1, 1), "ana", "kim"));
+    expect(
+      doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false })),
+    ).toEqual({ autoMerge: false, sent: false });
+    mutates(g, 1);
+    answer(g.world.http, status(502, [], ""));
+    shows(g, AUTO, approvedAt(head(1, 1), "ana", "kim"));
+    gate.resume.resolve();
+    const kept = await keeping;
+    expect(
+      kept.kind === "done"
+        ? (kept.done as unknown as { readonly kept: Json }).kept
+        : kept.kind,
+    ).not.toBe("settled");
+    expect(JSON.stringify(kept)).toContain("turn it off again");
+  });
+});

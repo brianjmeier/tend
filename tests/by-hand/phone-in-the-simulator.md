@@ -132,7 +132,7 @@ heard: keep the shelf".
    exactly as typed, and the stand-in's answer.
 
 5. **An ask, answered on the phone.** Send `ask through Tend "Ship the shelf
-   tonight?"` the same way. The stand-in raises an ask through Tend; the phone
+tonight?"` the same way. The stand-in raises an ask through Tend; the phone
    shows it in place under the conversation, with "A · Yes" and "B · No", each
    a finger's height. `read` lists it under asks. Press Yes (the lower of the
    two "A · Yes" in the page is the one in place):
@@ -154,7 +154,7 @@ heard: keep the shelf".
 
    The conversation holds the new words, with no pairing screen in between.
    Then `xcrun simctl terminate $U dev.tend.window` and `xcrun simctl launch
-   $U dev.tend.window`: the app opens on the list, the Builder marked, still
+$U dev.tend.window`: the app opens on the list, the Builder marked, still
    paired. `read` still lists one phone.
 
 7. **The relay stopped, and started again.**
@@ -178,25 +178,25 @@ heard: keep the shelf".
 
 9. **Forget this pairing.**
 
-    ```sh
-    bun tests/by-hand/phone-page.ts 9222 "document.querySelector('button[aria-label=Settings]').click()"
-    bun tests/by-hand/phone-page.ts 9222 "[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Forget this pairing').click()"
-    ```
+   ```sh
+   bun tests/by-hand/phone-page.ts 9222 "document.querySelector('button[aria-label=Settings]').click()"
+   bun tests/by-hand/phone-page.ts 9222 "[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Forget this pairing').click()"
+   ```
 
-    Settings shows "This phone": the name it paired under, the relay, and
-    "Forget this pairing". The press asks the Mac to remove the phone, saying
-    "Asking the Mac to remove this phone from its list." for at most five
-    seconds. Then the app is on the pairing screen, stays there after an end
-    and a start, and `read` lists the phone no more. With the Mac's daemon
-    stopped first, it forgets all the same and says "This phone forgot its
-    pairing. The Mac did not confirm, so it may still list this phone: revoke
-    it there if it does."
+   Settings shows "This phone": the name it paired under, the relay, and
+   "Forget this pairing". The press asks the Mac to remove the phone, saying
+   "Asking the Mac to remove this phone from its list." for at most five
+   seconds. Then the app is on the pairing screen, stays there after an end
+   and a start, and `read` lists the phone no more. With the Mac's daemon
+   stopped first, it forgets all the same and says "This phone forgot its
+   pairing. The Mac did not confirm, so it may still list this phone: revoke
+   it there if it does."
 
-    A phone whose Mac is gone can forget its pairing too. With the Mac's
-    daemon stopped before the app starts, the app opens on what the line
-    says ("The Mac is not on the relay", or "The relay cannot be reached")
-    with "Try now" and, beside it, "Forget this pairing". That press forgets
-    the same way, and ends on the pairing screen with the same words.
+   A phone whose Mac is gone can forget its pairing too. With the Mac's
+   daemon stopped before the app starts, the app opens on what the line
+   says ("The Mac is not on the relay", or "The relay cannot be reached")
+   with "Try now" and, beside it, "Forget this pairing". That press forgets
+   the same way, and ends on the pairing screen with the same words.
 
 10. **The iPad.** Shut the iPhone down (`xcrun simctl shutdown $U`), then
     `bun run start:phone-sim ipad`, start the proxy again on the iPad's socket

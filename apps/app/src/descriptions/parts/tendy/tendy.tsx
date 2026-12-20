@@ -1,235 +1,423 @@
-import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
-import type { TendyId } from "../../../../../../packages/protocol/src/index"
-import { ageOf } from "../../../../../../packages/view/src/age"
-import { stateWordsOf } from "../../../../../../packages/view/src/fill"
-import { shownNameOf, type Tendy } from "../../../../../../packages/view/src/index"
-import { faceIn } from "../../../../../../packages/view/src/calls"
-import { printedFor } from "../../../shell/keys"
-import { Sprite } from "../../../face/sprite"
-import { cx, Icon } from "../../../kit/icons"
-import type { Size } from "../../../kit/measure"
-import { capture } from "../../../kit/pointer"
-import { usePhoneApp } from "../../../kit/offered"
-import { FOCUS_RING } from "../../../kit/primitives"
-import { Tip } from "../../../kit/tip"
-import { readKept, writeKept, type Stashes } from "../../../composer/stash"
-import { escStops } from "../../../conversation/stop"
-import { LiveText } from "../../../transcript/live-words"
-import { useScroll } from "../../../transcript/scroll"
-import { NO_TENDY_REFS } from "../../../transcript/tendy-refs"
-import { standingIn, tendyIn, Unread, useLive, waitsOnYou, whoIn } from "../../live"
-import { useSeats } from "../../seats"
-import { useWindowPorts } from "../../window"
-import { useKeeping } from "../keeping"
-import { bubbleKey, bubbleStyleOf, CLOSED, coversPane, draggedTo, firstBubbleIn, GAP_PX, grippedAt, INSET_PX, keptBubbleOf, modeOf, onPhone, readingOf, shownIn, stepOf, type Grip, type Gripped, type Kept } from "./sizes"
-import { GlyphPress } from "../../../kit/glyph-press"
-import { ArrivingTendy } from "../../arriving"
-import { TendyArrival } from "./rappelling"
+import type { TendyId } from "../../../../../../packages/protocol/src/index";
+import { ageOf } from "../../../../../../packages/view/src/age";
+import { stateWordsOf } from "../../../../../../packages/view/src/fill";
+import {
+  shownNameOf,
+  type Tendy,
+} from "../../../../../../packages/view/src/index";
+import { faceIn } from "../../../../../../packages/view/src/calls";
+import { printedFor } from "../../../shell/keys";
+import { Sprite } from "../../../face/sprite";
+import { cx, Icon } from "../../../kit/icons";
+import type { Size } from "../../../kit/measure";
+import { capture } from "../../../kit/pointer";
+import { usePhoneApp } from "../../../kit/offered";
+import { FOCUS_RING } from "../../../kit/primitives";
+import { Tip } from "../../../kit/tip";
+import { readKept, writeKept, type Stashes } from "../../../composer/stash";
+import { escStops } from "../../../conversation/stop";
+import { LiveText } from "../../../transcript/live-words";
+import { useScroll } from "../../../transcript/scroll";
+import { NO_TENDY_REFS } from "../../../transcript/tendy-refs";
+import {
+  standingIn,
+  tendyIn,
+  Unread,
+  useLive,
+  waitsOnYou,
+  whoIn,
+} from "../../live";
+import { useSeats } from "../../seats";
+import { useWindowPorts } from "../../window";
+import { useKeeping } from "../keeping";
+import {
+  bubbleKey,
+  bubbleStyleOf,
+  CLOSED,
+  coversPane,
+  draggedTo,
+  firstBubbleIn,
+  GAP_PX,
+  grippedAt,
+  INSET_PX,
+  keptBubbleOf,
+  modeOf,
+  onPhone,
+  readingOf,
+  shownIn,
+  stepOf,
+  type Grip,
+  type Gripped,
+  type Kept,
+} from "./sizes";
+import { GlyphPress } from "../../../kit/glyph-press";
+import { ArrivingTendy } from "../../arriving";
+import { TendyArrival } from "./rappelling";
 
-const NOT_HERE = { words: "The garden in view is not here." }
+const NOT_HERE = { words: "The garden in view is not here." };
 
-type Dragging = { readonly grip: Grip; readonly x: number; readonly y: number; readonly was: Kept; readonly gripped: Gripped }
+type Dragging = {
+  readonly grip: Grip;
+  readonly x: number;
+  readonly y: number;
+  readonly was: Kept;
+  readonly gripped: Gripped;
+};
 
 const GRIPS: Readonly<Record<Grip, string>> = {
   corner: "absolute top-0 left-0 z-[1] size-3 cursor-nwse-resize touch-none",
   top: "absolute inset-x-3 top-0 h-2.5 cursor-ns-resize touch-none",
   side: "absolute inset-y-3 left-0 w-1.5 cursor-ew-resize touch-none",
-}
+};
 
-const WIDE_GRIPS: readonly Grip[] = ["corner", "top", "side"]
+const WIDE_GRIPS: readonly Grip[] = ["corner", "top", "side"];
 
-const PHONE_GRIPS: readonly Grip[] = ["top"]
+const PHONE_GRIPS: readonly Grip[] = ["top"];
 
-export type Bubble = { readonly unkept: boolean; readonly keptIn: (pane: Size) => Kept; readonly show: (kept: Kept) => void; readonly keep: (kept: Kept) => void }
+export type Bubble = {
+  readonly unkept: boolean;
+  readonly keptIn: (pane: Size) => Kept;
+  readonly show: (kept: Kept) => void;
+  readonly keep: (kept: Kept) => void;
+};
 
 export const openBubble = (stashes: Stashes, tendy: TendyId): void => {
-  const place = stashes(bubbleKey(tendy))
-  writeKept(place, readingOf(keptBubbleOf(readKept(place)) ?? CLOSED))
-}
+  const place = stashes(bubbleKey(tendy));
+  writeKept(place, readingOf(keptBubbleOf(readKept(place)) ?? CLOSED));
+};
 
 export const useBubble = (tendy: TendyId): Bubble => {
-  const { stashes } = useWindowPorts()
-  const place = useMemo(() => stashes(bubbleKey(tendy)), [stashes, tendy])
-  const [held, setHeld] = useState<Kept | null>(() => keptBubbleOf(readKept(place)))
-  const [shown, setShown] = useState<Kept | null>(null)
-  useKeeping(place, held)
+  const { stashes } = useWindowPorts();
+  const place = useMemo(() => stashes(bubbleKey(tendy)), [stashes, tendy]);
+  const [held, setHeld] = useState<Kept | null>(() =>
+    keptBubbleOf(readKept(place)),
+  );
+  const [shown, setShown] = useState<Kept | null>(null);
+  useKeeping(place, held);
   const keep = useCallback((next: Kept): void => {
-    setShown(null)
-    setHeld(next)
-  }, [])
-  const keptIn = useCallback((pane: Size): Kept => shown ?? held ?? firstBubbleIn(pane), [shown, held])
-  const unkept = held === null
-  return useMemo(() => ({ unkept, keptIn, show: setShown, keep }), [unkept, keptIn, keep])
-}
+    setShown(null);
+    setHeld(next);
+  }, []);
+  const keptIn = useCallback(
+    (pane: Size): Kept => shown ?? held ?? firstBubbleIn(pane),
+    [shown, held],
+  );
+  const unkept = held === null;
+  return useMemo(
+    () => ({ unkept, keptIn, show: setShown, keep }),
+    [unkept, keptIn, keep],
+  );
+};
 
-function BubbleTitle({ tendy, name }: { readonly tendy: Tendy; readonly name: string }) {
-  const live = useLive()
-  const [expanded, setExpanded] = useState(false)
-  const toggle = () => setExpanded(open => !open)
-  const details = standingIn(live, tendy.id)
-  const update = tendy.standing
-  const sameAge = update.kind === "set" && stateWordsOf(live.data, tendy, live.now).age.includes(ageOf(update.at, live.now))
-  const line = sameAge ? update.line : details?.standing ?? ""
+function BubbleTitle({
+  tendy,
+  name,
+}: {
+  readonly tendy: Tendy;
+  readonly name: string;
+}) {
+  const live = useLive();
+  const [expanded, setExpanded] = useState(false);
+  const toggle = () => setExpanded((open) => !open);
+  const details = standingIn(live, tendy.id);
+  const update = tendy.standing;
+  const sameAge =
+    update.kind === "set" &&
+    stateWordsOf(live.data, tendy, live.now).age.includes(
+      ageOf(update.at, live.now),
+    );
+  const line = sameAge ? update.line : (details?.standing ?? "");
   const title = (
     <>
-      <span data-bubble-name="" className="block min-w-0 truncate text-row-title font-semibold text-ink">
+      <span
+        data-bubble-name=""
+        className="block min-w-0 truncate text-row-title font-semibold text-ink"
+      >
         {name}
       </span>
       {details === null ? null : (
-        <span data-standing="" className={cx("flex min-w-0 items-center gap-x-2 text-meta text-muted", expanded ? "flex-wrap" : "has-[[data-live-word]]:flex-wrap")}>
+        <span
+          data-standing=""
+          className={cx(
+            "flex min-w-0 items-center gap-x-2 text-meta text-muted",
+            expanded ? "flex-wrap" : "has-[[data-live-word]]:flex-wrap",
+          )}
+        >
           {line === "" ? null : (
-            <span data-stands="" className={cx("peer min-w-0 wrap-anywhere", expanded ? "max-h-[25vh] basis-full overflow-y-auto" : "not-has-[[data-live-word]]:truncate has-[[data-live-word]]:basis-full has-[[data-live-word]]:max-h-11 has-[[data-live-word]]:overflow-y-auto")}>
-              <LiveText garden={null} text={line} keyPrefix="standing" tendies={NO_TENDY_REFS} />
+            <span
+              data-stands=""
+              className={cx(
+                "peer min-w-0 wrap-anywhere",
+                expanded
+                  ? "max-h-[25vh] basis-full overflow-y-auto"
+                  : "not-has-[[data-live-word]]:truncate has-[[data-live-word]]:basis-full has-[[data-live-word]]:max-h-11 has-[[data-live-word]]:overflow-y-auto",
+              )}
+            >
+              <LiveText
+                garden={null}
+                text={line}
+                keyPrefix="standing"
+                tendies={NO_TENDY_REFS}
+              />
             </span>
           )}
-          <span data-state-words="" className={cx("min-w-0 wrap-anywhere", line !== "" && "shrink-0 text-faint", line !== "" && !expanded && "max-w-1/2 truncate peer-has-[[data-live-word]]:max-w-[calc(100%-20px)]")}>
+          <span
+            data-state-words=""
+            className={cx(
+              "min-w-0 wrap-anywhere",
+              line !== "" && "shrink-0 text-faint",
+              line !== "" &&
+                !expanded &&
+                "max-w-1/2 truncate peer-has-[[data-live-word]]:max-w-[calc(100%-20px)]",
+            )}
+          >
             {details.state}
           </span>
           {line === "" ? null : (
-            <button type="button" aria-label={`${name}'s update`} aria-expanded={expanded} onClick={toggle}
-              className={cx("inline-flex flex-none cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent p-0 text-muted", FOCUS_RING)}>
+            <button
+              type="button"
+              aria-label={`${name}'s update`}
+              aria-expanded={expanded}
+              onClick={toggle}
+              className={cx(
+                "inline-flex flex-none cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent p-0 text-muted",
+                FOCUS_RING,
+              )}
+            >
               <Icon name={expanded ? "chevron_u" : "chevron_d"} size={12} />
             </button>
           )}
         </span>
       )}
     </>
-  )
-  const layout = "flex min-w-0 flex-1 flex-col"
-  if (line === "") return <div className={layout}>{title}</div>
+  );
+  const layout = "flex min-w-0 flex-1 flex-col";
+  if (line === "") return <div className={layout}>{title}</div>;
   return (
     <div
-      className={cx(layout, "min-h-8 cursor-pointer justify-center rounded-press text-left hover:bg-hover touch:min-h-11")}
-      onClick={event => {
-        const at = event.target
-        if (at instanceof Element && event.currentTarget.contains(at) && at.closest("button, a") === null) toggle()
+      className={cx(
+        layout,
+        "min-h-8 cursor-pointer justify-center rounded-press text-left hover:bg-hover touch:min-h-11",
+      )}
+      onClick={(event) => {
+        const at = event.target;
+        if (
+          at instanceof Element &&
+          event.currentTarget.contains(at) &&
+          at.closest("button, a") === null
+        )
+          toggle();
       }}
     >
       {title}
     </div>
-  )
+  );
 }
 
-export const Corner = memo(function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readonly tendy: TendyId; readonly pane: Size; readonly bubble: Bubble }) {
-  const kept = keptIn(pane)
-  const live = useLive()
-  const { beside } = useSeats()
-  const { granted, stops } = useWindowPorts()
-  const scroll = useScroll()
-  const { talk, drawn: drawnBeside } = beside
-  const latest = useRef(kept)
-  latest.current = kept
-  const press = useRef<HTMLButtonElement | null>(null)
-  const drawnBubble = useRef<HTMLDivElement | null>(null)
-  const veil = useRef<HTMLSpanElement | null>(null)
-  const wantsField = useRef(false)
-  const wantsPress = useRef(false)
-  const dragging = useRef<Dragging | null>(null)
-  const open = kept.open
-  const mobile = usePhoneApp()
-  const talks = talk !== null
+export const Corner = memo(function Corner({
+  tendy,
+  pane,
+  bubble: { keptIn, show, keep },
+}: {
+  readonly tendy: TendyId;
+  readonly pane: Size;
+  readonly bubble: Bubble;
+}) {
+  const kept = keptIn(pane);
+  const live = useLive();
+  const { beside } = useSeats();
+  const { granted, stops } = useWindowPorts();
+  const scroll = useScroll();
+  const { talk, drawn: drawnBeside } = beside;
+  const latest = useRef(kept);
+  latest.current = kept;
+  const press = useRef<HTMLButtonElement | null>(null);
+  const drawnBubble = useRef<HTMLDivElement | null>(null);
+  const veil = useRef<HTMLSpanElement | null>(null);
+  const wantsField = useRef(false);
+  const wantsPress = useRef(false);
+  const dragging = useRef<Dragging | null>(null);
+  const open = kept.open;
+  const mobile = usePhoneApp();
+  const talks = talk !== null;
   const fold = useCallback(() => {
-    wantsPress.current = true
-    keep({ ...latest.current, open: false })
-  }, [keep])
+    wantsPress.current = true;
+    keep({ ...latest.current, open: false });
+  }, [keep]);
   useLayoutEffect(() => {
-    if (open || !wantsPress.current) return
-    wantsPress.current = false
-    press.current?.focus({ preventScroll: true })
-  }, [open])
+    if (open || !wantsPress.current) return;
+    wantsPress.current = false;
+    press.current?.focus({ preventScroll: true });
+  }, [open]);
   useLayoutEffect(() => {
-    if (!talks) return
+    if (!talks) return;
     const opening = (): void => {
-      wantsField.current = true
-      keep({ ...latest.current, open: true })
-    }
-    return drawnBeside(tendy, { open: opening, fold: open ? fold : null })
-  }, [drawnBeside, tendy, open, talks, keep, fold])
+      wantsField.current = true;
+      keep({ ...latest.current, open: true });
+    };
+    return drawnBeside(tendy, { open: opening, fold: open ? fold : null });
+  }, [drawnBeside, tendy, open, talks, keep, fold]);
   useEffect(() => {
-    if (!open || !wantsField.current) return
-    wantsField.current = false
-    drawnBubble.current?.querySelector<HTMLElement>("[data-composer] textarea")?.focus()
-  }, [open])
-  const pressing = useSyncExternalStore(stops.watch, () => stops.now(tendy))
-  const escapeStops = escStops(granted.offered.stopTurns, live.data, tendy, pressing)
-  const planted = tendyIn(live.data, tendy)
-  const who = whoIn(live.data, tendy)
-  const shared = useContext(ArrivingTendy)
-  const arriving = shared !== null && shared.tendy === tendy ? shared : null
-  const fullTurn = coversPane(kept, pane) && onPhone(pane)
-  const fullPhone = fullTurn && mobile
-  const [touchedDown, setTouchedDown] = useState(false)
-  const hanging = arriving !== null && !fullPhone && !touchedDown
-  const down = useCallback(() => setTouchedDown(true), [])
+    if (!open || !wantsField.current) return;
+    wantsField.current = false;
+    drawnBubble.current
+      ?.querySelector<HTMLElement>("[data-composer] textarea")
+      ?.focus();
+  }, [open]);
+  const pressing = useSyncExternalStore(stops.watch, () => stops.now(tendy));
+  const escapeStops = escStops(
+    granted.offered.stopTurns,
+    live.data,
+    tendy,
+    pressing,
+  );
+  const planted = tendyIn(live.data, tendy);
+  const who = whoIn(live.data, tendy);
+  const shared = useContext(ArrivingTendy);
+  const arriving = shared !== null && shared.tendy === tendy ? shared : null;
+  const fullTurn = coversPane(kept, pane) && onPhone(pane);
+  const fullPhone = fullTurn && mobile;
+  const [touchedDown, setTouchedDown] = useState(false);
+  const hanging = arriving !== null && !fullPhone && !touchedDown;
+  const down = useCallback(() => setTouchedDown(true), []);
   useEffect(() => {
-    if (arriving !== null && (!kept.open || fullPhone) && pane.width > 0) arriving.landed()
-  }, [arriving, kept.open, fullPhone, pane.width])
-  if (talk === null) return null
+    if (arriving !== null && (!kept.open || fullPhone) && pane.width > 0)
+      arriving.landed();
+  }, [arriving, kept.open, fullPhone, pane.width]);
+  if (talk === null) return null;
   if (planted === null || who === null)
     return (
-      <div data-tendy-corner="" className="pointer-events-none absolute inset-0 z-[2]">
+      <div
+        data-tendy-corner=""
+        className="pointer-events-none absolute inset-0 z-[2]"
+      >
         <div className="absolute" style={{ right: INSET_PX, bottom: INSET_PX }}>
           <Unread missing={NOT_HERE} />
         </div>
       </div>
-    )
+    );
   const toggle = (): void => {
-    if (kept.open) return fold()
-    wantsField.current = true
-    keep({ ...kept, open: true })
-  }
+    if (kept.open) return fold();
+    wantsField.current = true;
+    keep({ ...kept, open: true });
+  };
   const escaped = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return
-    event.preventDefault()
-    fold()
-  }
-  const draggedBy = (held: Dragging, event: ReactPointerEvent<HTMLElement>): Kept => draggedTo(held.gripped, pane, { x: event.clientX - held.x, y: event.clientY - held.y }, held.grip)
+    if (
+      event.key !== "Escape" ||
+      event.defaultPrevented ||
+      !event.currentTarget.contains(event.target as Node)
+    )
+      return;
+    event.preventDefault();
+    fold();
+  };
+  const draggedBy = (
+    held: Dragging,
+    event: ReactPointerEvent<HTMLElement>,
+  ): Kept =>
+    draggedTo(
+      held.gripped,
+      pane,
+      { x: event.clientX - held.x, y: event.clientY - held.y },
+      held.grip,
+    );
   const letGo = (): void => {
-    const held = dragging.current
-    dragging.current = null
-    if (held !== null) keep(held.was)
-  }
+    const held = dragging.current;
+    dragging.current = null;
+    if (held !== null) keep(held.was);
+  };
   const grippedOf = (from: Kept): Gripped => {
-    const shown = drawnBubble.current
-    if (shown === null) return { from, least: 0 }
-    const transcript = shown.querySelector<HTMLElement>("[role=log]")
-    return grippedAt(from, pane, scroll.size(shown).height, transcript === null ? 0 : scroll.size(transcript).height)
-  }
+    const shown = drawnBubble.current;
+    if (shown === null) return { from, least: 0 };
+    const transcript = shown.querySelector<HTMLElement>("[role=log]");
+    return grippedAt(
+      from,
+      pane,
+      scroll.size(shown).height,
+      transcript === null ? 0 : scroll.size(transcript).height,
+    );
+  };
   const gripped = (grip: Grip) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLElement>): void => {
-      if (event.button !== 0) return
-      event.preventDefault()
-      capture(event.currentTarget, event.pointerId)
-      dragging.current = { grip, x: event.clientX, y: event.clientY, was: latest.current, gripped: grippedOf(latest.current) }
+      if (event.button !== 0) return;
+      event.preventDefault();
+      capture(event.currentTarget, event.pointerId);
+      dragging.current = {
+        grip,
+        x: event.clientX,
+        y: event.clientY,
+        was: latest.current,
+        gripped: grippedOf(latest.current),
+      };
     },
     onPointerMove: (event: ReactPointerEvent<HTMLElement>): void => {
-      const held = dragging.current
-      if (held === null) return
-      if (event.buttons === 0) return letGo()
-      show(draggedBy(held, event))
+      const held = dragging.current;
+      if (held === null) return;
+      if (event.buttons === 0) return letGo();
+      show(draggedBy(held, event));
     },
     onPointerUp: (event: ReactPointerEvent<HTMLElement>): void => {
-      const held = dragging.current
-      dragging.current = null
-      if (held !== null) keep(draggedBy(held, event))
+      const held = dragging.current;
+      dragging.current = null;
+      if (held !== null) keep(draggedBy(held, event));
     },
     onPointerCancel: letGo,
     onLostPointerCapture: (event: ReactPointerEvent<HTMLElement>): void => {
-      if (event.target === event.currentTarget) letGo()
+      if (event.target === event.currentTarget) letGo();
     },
-  })
-  const step = stepOf(kept, pane)
-  const mode = modeOf(pane)
-  const grips = mode === "side" ? WIDE_GRIPS : mode === "split" ? PHONE_GRIPS : []
-  const named = shownNameOf(live.data, planted)
-  const foldKeys = escapeStops ? null : printedFor("out", "none")
-  const words = kept.open ? `Fold ${named}'s bubble` : `Say something to ${named}`
-  const keys = kept.open ? foldKeys : printedFor("talk", "none")
+  });
+  const step = stepOf(kept, pane);
+  const mode = modeOf(pane);
+  const grips =
+    mode === "side" ? WIDE_GRIPS : mode === "split" ? PHONE_GRIPS : [];
+  const named = shownNameOf(live.data, planted);
+  const foldKeys = escapeStops ? null : printedFor("out", "none");
+  const words = kept.open
+    ? `Fold ${named}'s bubble`
+    : `Say something to ${named}`;
+  const keys = kept.open ? foldKeys : printedFor("talk", "none");
   return (
-    <div data-tendy-corner="" data-phone-talk={fullPhone ? "" : undefined} className="pointer-events-none absolute inset-0 z-[2]">
-      {hanging && arriving?.from !== null ? <span ref={veil} data-veil="" aria-hidden="true" className="absolute inset-0 bg-paper" /> : null}
-      <div className={cx("absolute flex flex-col items-end justify-end", fullTurn && "keyboard:inset-0! keyboard:gap-0!", fullPhone && "phone:inset-0! phone:gap-0!")} style={{ top: INSET_PX, right: INSET_PX, bottom: INSET_PX, left: INSET_PX, gap: GAP_PX }}>
+    <div
+      data-tendy-corner=""
+      data-phone-talk={fullPhone ? "" : undefined}
+      className="pointer-events-none absolute inset-0 z-[2]"
+    >
+      {hanging && arriving?.from !== null ? (
+        <span
+          ref={veil}
+          data-veil=""
+          aria-hidden="true"
+          className="absolute inset-0 bg-paper"
+        />
+      ) : null}
+      <div
+        className={cx(
+          "absolute flex flex-col items-end justify-end",
+          fullTurn && "keyboard:inset-0! keyboard:gap-0!",
+          fullPhone && "phone:inset-0! phone:gap-0!",
+        )}
+        style={{
+          top: INSET_PX,
+          right: INSET_PX,
+          bottom: INSET_PX,
+          left: INSET_PX,
+          gap: GAP_PX,
+        }}
+      >
         {kept.open ? (
           <div
             ref={drawnBubble}
@@ -240,34 +428,104 @@ export const Corner = memo(function Corner({ tendy, pane, bubble: { keptIn, show
             style={bubbleStyleOf(kept, pane)}
             className={cx(
               "pointer-events-auto relative z-[1] flex max-h-full min-w-0 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-pop select-text",
-              fullPhone && "phone:w-full! phone:h-full! phone:max-h-full! phone:rounded-none phone:border-0 phone:shadow-none",
-              fullTurn && "keyboard:w-full! keyboard:h-full! keyboard:max-h-full! keyboard:rounded-none keyboard:border-0 keyboard:shadow-none",
+              fullPhone &&
+                "phone:w-full! phone:h-full! phone:max-h-full! phone:rounded-none phone:border-0 phone:shadow-none",
+              fullTurn &&
+                "keyboard:w-full! keyboard:h-full! keyboard:max-h-full! keyboard:rounded-none keyboard:border-0 keyboard:shadow-none",
             )}
             onKeyDown={escaped}
           >
             <div className="flex min-w-0 flex-none items-center gap-1 border-b border-line pt-3 pr-2 pb-2 pl-5 touch:pr-1 touch:pl-4">
               <BubbleTitle tendy={planted} name={named} />
-              <GlyphPress glyph={step.grows ? "grow" : "shrink"} words={step.words} keys={null} look="quiet" current={false} disabled={false} onPress={() => keep(step.to)} />
-              <GlyphPress glyph="fold" words={`Fold ${named}'s bubble`} keys={foldKeys} look="quiet" current={false} disabled={false} onPress={fold} />
+              <GlyphPress
+                glyph={step.grows ? "grow" : "shrink"}
+                words={step.words}
+                keys={null}
+                look="quiet"
+                current={false}
+                disabled={false}
+                onPress={() => keep(step.to)}
+              />
+              <GlyphPress
+                glyph="fold"
+                words={`Fold ${named}'s bubble`}
+                keys={foldKeys}
+                look="quiet"
+                current={false}
+                disabled={false}
+                onPress={fold}
+              />
             </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy, shownIn(kept, pane))}</div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              {talk(tendy, shownIn(kept, pane))}
+            </div>
             {grips.map((grip) => (
-              <span key={grip} data-grip={grip} aria-hidden="true" className={GRIPS[grip]} {...gripped(grip)}>
-                {grip === "top" ? <span data-grab-bar="" aria-hidden="true" className="absolute top-1 left-1/2 h-1 w-8 -translate-x-1/2 rounded-full bg-line-strong" /> : null}
+              <span
+                key={grip}
+                data-grip={grip}
+                aria-hidden="true"
+                className={GRIPS[grip]}
+                {...gripped(grip)}
+              >
+                {grip === "top" ? (
+                  <span
+                    data-grab-bar=""
+                    aria-hidden="true"
+                    className="absolute top-1 left-1/2 h-1 w-8 -translate-x-1/2 rounded-full bg-line-strong"
+                  />
+                ) : null}
               </span>
             ))}
           </div>
         ) : null}
-        {fullPhone ? null : <Tip detail={null} text={words} keys={keys}>
-          <button ref={press} type="button" data-tendy-press="" aria-label={words} aria-expanded={kept.open} className={cx("pointer-events-auto relative flex size-14 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent p-0 press-feedback", fullTurn && "keyboard:hidden", FOCUS_RING)} onClick={toggle}>
-            <span className={cx("flex", hanging && arriving.kind === "rappel" && "invisible")}>
-              <Sprite palette={who.palette} size="garden" pose={faceIn(live.data, planted).pose} ahead={null} />
-            </span>
-            {arriving !== null && kept.open ? <TendyArrival palette={who.palette} arriving={arriving} bubble={drawnBubble} veil={veil} onDown={down} /> : null}
-            {waitsOnYou(live, tendy) ? <span data-waits-dot="" aria-hidden="true" className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-waits ring-2 ring-surface" /> : null}
-          </button>
-        </Tip>}
+        {fullPhone ? null : (
+          <Tip detail={null} text={words} keys={keys}>
+            <button
+              ref={press}
+              type="button"
+              data-tendy-press=""
+              aria-label={words}
+              aria-expanded={kept.open}
+              className={cx(
+                "pointer-events-auto relative flex size-14 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent p-0 press-feedback",
+                fullTurn && "keyboard:hidden",
+                FOCUS_RING,
+              )}
+              onClick={toggle}
+            >
+              <span
+                className={cx(
+                  "flex",
+                  hanging && arriving.kind === "rappel" && "invisible",
+                )}
+              >
+                <Sprite
+                  palette={who.palette}
+                  size="garden"
+                  pose={faceIn(live.data, planted).pose}
+                  ahead={null}
+                />
+              </span>
+              {arriving !== null && kept.open ? (
+                <TendyArrival
+                  palette={who.palette}
+                  arriving={arriving}
+                  bubble={drawnBubble}
+                  veil={veil}
+                  onDown={down}
+                />
+              ) : null}
+              {waitsOnYou(live, tendy) ? (
+                <span
+                  data-waits-dot=""
+                  aria-hidden="true"
+                  className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-waits ring-2 ring-surface"
+                />
+              ) : null}
+            </button>
+          </Tip>
+        )}
       </div>
     </div>
-  )
-})
+  );
+});
