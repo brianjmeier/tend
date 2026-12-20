@@ -4,6 +4,7 @@ import {
   whole,
   type Json,
   type RowTone,
+  type Swept,
   type Tend,
 } from "tend";
 
@@ -16,7 +17,7 @@ import {
   roomOf,
   type Held,
 } from "../lease";
-import { sweepsOf, type Swept } from "../sweep";
+import { readSweeps } from "../sweep";
 
 import {
   SWEEPS,
@@ -31,8 +32,8 @@ import {
 } from "./context";
 
 const sweptRow = (one: Swept): Json => ({
-  id: `swept:${one.machine}:${one.project}:${one.at}`,
-  title: one.project,
+  id: `swept:${one.machine}:${one.id}:${one.at}`,
+  title: one.id,
   end: placeWordsOf(one.machine),
   word: `taken down: no lease named it for ${durationWords(one.unnamedFor)}`,
   tone: "plain",
@@ -126,7 +127,7 @@ export const published = async (tend: Tend): Promise<Json> => {
       };
     });
   const swept = isHome(tend)
-    ? sweepsOf(await tend.store.get(SWEEPS)).swept.map(sweptRow)
+    ? readSweeps(await tend.store.get(SWEEPS)).swept.map(sweptRow)
     : [];
   if (
     items.length === 0 &&
