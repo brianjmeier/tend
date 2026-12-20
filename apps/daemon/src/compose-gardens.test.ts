@@ -434,7 +434,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const carried = await call("settings.change", { garden: shed, changes: [{ id: "roles.carry", value: [{ role: "builder", toolkit: "settings" }], was: null }] })
     await daemon.stop()
     const offered = JSON.stringify(read)
-    expect([read.kind, offered.includes('{"id":"github","name":"GitHub","needs":"Needs a GitHub sign-in that gh or git can use on the machine the garden runs on; carried beside pr."}'), offered.includes('"id":"settings"'), offered.includes('{"id":"reviewers","name":"Reviewers","needs":"Carried by the Gardener of a garden that reviews other people\'s pull requests, beside pr and github, with Review approval on its Reviewer and Draft findings on its Reader: reviewers.setUp proposes all of it for a repository."}')]).toEqual(["done", true, false, true])
+    expect([read.kind, offered.includes('{"id":"github","name":"GitHub","needs":"Needs a GitHub sign-in that gh or git can use on the machine the garden runs on; carried beside pr."}'), offered.includes('"id":"settings"'), offered.includes('{"id":"reviewers","name":"Reviewers","needs":"Carried by the Gardener of a garden that reviews other people\'s pull requests, beside pr and github, with Review approval on its Reviewer: reviewers.setUp proposes all of it for a repository."}')]).toEqual(["done", true, false, true])
     expect(carried).toEqual(refused("invalid", "Each role's toolkits here cannot take that value: Settings is carried only by the head of a garden, as its declaration says, so a garden does not add it to builder."))
   })
 

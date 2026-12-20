@@ -11,7 +11,7 @@ import pr from "../pr/index"
 import review from "../review/index"
 import reader from "../../roles/reader/index"
 import reviewer from "../../roles/reviewer/index"
-import draftChecks from "../draft-checks/index"
+import reading from "../reading/index"
 import reviewApproval from "../review-approval/index"
 import type { Verdict } from "./findings"
 import reviewers, { AUTO_REVIEW, CHECKED_MS, CHECKER_ROLE, LOOK_MS, REVIEWER_ROLE, WATCH } from "./index"
@@ -33,13 +33,13 @@ export const REPOSITORY = "https://github.com/o/r"
 
 export const ROLES = [reviewer, reader]
 
-export const REVIEWING = [reviewers, reviewApproval, draftChecks]
+export const REVIEWING = [reviewers, reviewApproval, reading]
 
 export const reviewsIn = (g: Garden, garden: TendyId, role: string): void => {
-  expect([g.carry(garden, role, "reviewers").kind, ...reviewersIn(g, garden)]).toEqual(["done", "done", "done", "done"])
+  expect([g.carry(garden, role, "reviewers").kind, ...reviewersIn(g, garden)]).toEqual(["done", "done", "done"])
 }
 
-export const reviewersIn = (g: Garden, garden: TendyId): readonly string[] => [g.carry(garden, REVIEWER_ROLE, "review-approval").kind, g.carry(garden, CHECKER_ROLE, "draft-checks").kind, g.startFrom(garden, REVIEWER_ROLE, "reviewers.review").kind]
+export const reviewersIn = (g: Garden, garden: TendyId): readonly string[] => [g.carry(garden, REVIEWER_ROLE, "review-approval").kind, g.startFrom(garden, REVIEWER_ROLE, "reviewers.review").kind]
 
 export const settingsFor = (override: (garden: string, id: string, inherited: Json) => { here: Json; now: Json }) => defineToolkit({
   id: "settings",
@@ -261,15 +261,22 @@ export const drafting = async (g: Garden, as: Tend, verdict: Verdict, words: str
   return answer
 }
 
-export const judgeAll = async (g: Garden, verdicts: readonly string[]): Promise<readonly Answer[]> => {
+export const judgeAll = async (g: Garden, verdicts: readonly string[]): Promise<readonly string[]> => {
   const reader = g.tendOf(lastReader(g))
-  const answers: Answer[] = []
-  for (const verdict of verdicts) {
-    const next = await reader.call("draft-checks.unread", {})
-    const id = next.kind === "done" ? ((next.done["finding"] as { readonly id: string } | null)?.id ?? "none") : "none"
-    answers.push(await reader.call("draft-checks.judge", { finding: id, verdict, why: `It is ${verdict}.` }))
+  const outcomes: string[] = []
+  while (outcomes.length < verdicts.length) {
+    const shown = await reader.call("reading.waiting", {})
+    if (shown.kind !== "done") throw new Error(JSON.stringify(shown))
+    const items = shown.done["items"] as readonly { readonly item: string }[]
+    if (items.length === 0) throw new Error("No finding waits for the next verdict")
+    const answers = verdicts.slice(outcomes.length, outcomes.length + items.length).map((verdict, at) => ({ item: items[at]!.item, answer: { verdict, why: `It is ${verdict}.` } }))
+    const result = await reader.call("reading.answer", { answers })
+    if (result.kind !== "done") throw new Error(JSON.stringify(result))
+    const answered = result.done["answered"] as readonly { readonly kind: string }[]
+    expect(answered).toHaveLength(answers.length)
+    outcomes.push(...answered.map((one) => one.kind))
   }
-  return answers
+  return outcomes
 }
 
 // The Reviewer's own listener posts what was kept: the pull request is read twice and the review is posted.

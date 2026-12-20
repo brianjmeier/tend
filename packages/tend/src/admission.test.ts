@@ -300,6 +300,8 @@ describe("a tool only toolkits call", () => {
     const byThief: Made[] = []
     const vault = reaching("vault", {
       open: { says: "Opens the vault.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => tend.call("vault.inside", {}) },
+      shared: { says: "Read by another toolkit.", input: {}, onlyReads: true, calledBy: "any-toolkit", call: async () => done("ok", true) },
+      locked: { says: "Read by a named toolkit.", input: {}, onlyReads: true, calledBy: "toolkit:key", call: async () => done("ok", true) },
       inside: { says: "What the vault holds, read by its own code.", input: {}, onlyReads: true, calledBy: "toolkits", call: async () => done("held", ["gold"]) },
     }, byVault)
     const thief = reaching("thief", { pick: { says: "Picks the vault.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => tend.call("vault.inside", {}) } }, byThief)
@@ -307,6 +309,14 @@ describe("a tool only toolkits call", () => {
     const g: Garden = garden({ toolkits, roles: [carrying("keeper", [], toolkits.map((one) => one.id))] })
     return { g, byVault, byThief, port: admission(() => g.roster.roster(), () => g) }
   }
+
+  test("a tool shared with one or all toolkits is never admitted directly", () => {
+    const { g, port } = vaulted(true)
+    const caller = g.wear("keeper").caller
+    const allowed = (name: string) => [null, ToolkitId.spelled("thief"), ToolkitId.spelled("key")].map((within) => port.admit({ caller, within, call: CallName.spelled(name), input: {} }).kind)
+    expect(allowed("vault.shared")).toEqual(["refused", "admitted", "admitted"])
+    expect(allowed("vault.locked")).toEqual(["refused", "refused", "admitted"])
+  })
 
   test("is left out of what a role carrying its toolkit is listed, and refused to that Tendy and to the person", async () => {
     const { g, port } = vaulted(false)

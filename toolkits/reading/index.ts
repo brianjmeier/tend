@@ -22,6 +22,9 @@ type Kept = {
   readonly shown: readonly string[]
 }
 
+const ADOPTIONS = ["any", "none"] as const
+export const START_ENDED = "the Reader for this start has already ended"
+
 const UNDERS: readonly Under[] = ["caller", "garden"]
 
 export const READER_ROLE = "reader"
@@ -80,7 +83,7 @@ export const receivingWords = (item: string): string => `your answer to ${item} 
 
 export const leftOutWords = (item: string): string => `the tool that receives your answers kept nothing for ${item}: answer it again`
 
-type ReadingState =
+export type ReadingState =
   | { readonly kind: "reading" }
   | { readonly kind: "starting" }
   | { readonly kind: "idle" }
@@ -185,14 +188,13 @@ const claimedOf = (tend: Tend, now: Kept, asked: Asked, by: string, at: number, 
   return { kind: "start", once: starting.once, kept: { ...updated, parent: asked.parent, reader: null, told: [], shown: [], receiving: [], starting } }
 }
 
-const claim = async (tend: Tend, asked: Asked): Promise<Claimed | null> => {
+const claim = async (tend: Tend, asked: Asked, once: string): Promise<Claimed | null> => {
   const by = actsFor(tend.caller)
   const at = tend.world.clock.now()
-  const minted = tend.world.ids.mint()
   const seen: { claimed: Claimed | null } = { claimed: null }
   const written = await tend.store.update(asked.stored, (raw) => {
     const now = keptIn(raw)
-    const claimed = claimedOf(tend, now ?? fresh(asked), asked, by, at, minted)
+    const claimed = claimedOf(tend, now ?? fresh(asked), asked, by, at, once)
     seen.claimed = claimed
     if (claimed.kind === "starting") return raw
     return JSON.stringify(claimed.kept) === JSON.stringify(now) ? raw : (claimed.kept as unknown as Json)
@@ -220,10 +222,23 @@ const orphanOf = async (tend: Tend, parent: string): Promise<TendyId | null> => 
 
 const answerOf = (reader: TendyId | null, waiting: number, state: ReadingState): Answer => doneAll({ reader, waiting, state })
 
-const told = async (tend: Tend, stored: string, reader: TendyId, kept: Kept): Promise<Answer> => {
-  const entry = getTendy(tend.roster(), reader)
+const stateOf = (tend: Tend, kept: Kept): ReadingState => {
+  if (kept.starting !== null) return { kind: "starting" }
+  if (!alive(tend, kept.reader)) return { kind: "idle" }
+  const entry = getTendy(tend.roster(), kept.reader)
   const why = entry === null ? null : failedWhy(entry.state, entry.turns)
-  const state: ReadingState = why !== null && kept.told.length > 0 ? { kind: "failed", why, items: kept.told } : { kind: "reading" }
+  return why !== null && kept.told.length > 0 ? { kind: "failed", why, items: kept.told } : { kind: "reading" }
+}
+
+const readerAt = async (tend: Tend, key: string): Promise<Answer> => {
+  const kept = await keptAt(tend, assignedKey(actsFor(tend.caller), key))
+  if (kept === null) return doneAll({ reader: null, state: { kind: "idle" } })
+  const state = stateOf(tend, kept)
+  return doneAll({ reader: state.kind === "idle" ? null : kept.reader, state })
+}
+
+const told = async (tend: Tend, stored: string, reader: TendyId, kept: Kept): Promise<Answer> => {
+  const state = stateOf(tend, kept)
   const untold = kept.waiting.filter((one) => !kept.told.includes(one.id)).map((one) => one.id)
   if (untold.length === 0) return answerOf(reader, kept.waiting.length, state)
   const mailed = await tend.mail(reader, moreLetter(untold.length))
@@ -239,14 +254,17 @@ const indexed = async (tend: Tend, stored: string, reader: TendyId, once: string
   return put.kind === "written" && (await settled(tend, stored, (now) => (startedBy(now, once) ? { ...now, reader, starting: null, told: [...told] } : now)))
 }
 
-const start = async (tend: Tend, stored: string, kept: Kept, once: string): Promise<Answer> => {
-  const orphan = await orphanOf(tend, kept.parent)
-  if (orphan !== null) return (await indexed(tend, stored, orphan, once, [])) ? told(tend, stored, orphan, { ...kept, told: [] }) : refused("unreachable", UNKEPT_START)
-  const started = await tend.start({ role: READER_ROLE, parent: kept.parent as TendyId, name: null, brief: READER_BRIEF, machine: null, route: null, works: { kind: "garden" }, once: `${stored}@${once}`, reads: { kind: "tip" }, tells: "nobody" })
+const startReader = (tend: Tend, stored: string, parent: string, once: string) =>
+  tend.start({ role: READER_ROLE, parent: parent as TendyId, name: null, brief: READER_BRIEF, machine: null, route: null, works: { kind: "garden" }, once: JSON.stringify([stored, once]), reads: { kind: "tip" }, tells: "nobody" })
+
+const start = async (tend: Tend, stored: string, kept: Kept, once: string, adopt: string): Promise<Answer> => {
+  const orphan = adopt === "any" ? await orphanOf(tend, kept.parent) : null
+  if (orphan !== null) return (await indexed(tend, stored, orphan, once, [])) ? told(tend, stored, orphan, { ...kept, reader: orphan, starting: null, told: [] }) : refused("unreachable", UNKEPT_START)
+  const started = await startReader(tend, stored, kept.parent, once)
   const reader = valueOf(started, "started", text)
-  if (reader.kind !== "value") {
+  if (reader.kind !== "value" || (started.kind === "done" && "ended" in started.done)) {
     await settled(tend, stored, (now) => (startedBy(now, once) ? { ...now, starting: null } : now))
-    return answerOf(null, kept.waiting.length, { kind: "unstarted", why: started.kind === "refused" ? started.refusal.why : "the start answered no Tendy" })
+    return answerOf(null, kept.waiting.length, { kind: "unstarted", why: started.kind === "refused" ? started.refusal.why : started.kind === "done" && "ended" in started.done ? START_ENDED : "the start answered no Tendy" })
   }
   const id = reader.value as TendyId
   return (await indexed(tend, stored, id, once, kept.waiting.map((one) => one.id))) ? answerOf(id, kept.waiting.length, { kind: "reading" }) : refused("unreachable", UNKEPT_START)
@@ -274,8 +292,9 @@ const itemsRefusal = (items: readonly Item[]): string | null => {
   return blank || new Set(items.map((one) => one.id)).size !== items.length ? ITEM_WORDS : null
 }
 
-const assign = async (tend: Tend, input: { readonly key: string; readonly under: string; readonly items: Json; readonly then: string }): Promise<Answer> => {
+const assign = async (tend: Tend, input: { readonly key: string; readonly under: string; readonly adopt: string; readonly once: string; readonly items: Json; readonly then: string }): Promise<Answer> => {
   if (input.key.trim() === "") return refused("invalid", EMPTY_KEY)
+  if (input.once.trim() === "" || !ADOPTIONS.some((one) => one === input.adopt)) return refused("invalid", 'once names the start and adopt is "any" or "none"')
   const under = decodeWith(words<Under>(UNDERS), input.under)
   if (under.kind === "refused") return refused("invalid", `under is "caller" or "garden": ${under.why}`)
   const items = decodeWith(list(itemCodec), input.items)
@@ -285,13 +304,29 @@ const assign = async (tend: Tend, input: { readonly key: string; readonly under:
   if (CallName.parse(input.then).kind === "refused") return refused("invalid", thenWords(input.then))
   const parent = under.value === "caller" ? actsFor(tend.caller) : tend.caller.garden
   const stored = assignedKey(parent, input.key)
-  const claimed = await claim(tend, { stored, parent, items: items.value, then: input.then })
+  const claimed = await claim(tend, { stored, parent, items: items.value, then: input.then }, input.once)
   if (claimed === null) return refused("unreachable", UNKEPT_START)
   if (claimed.kind === "starting") return answerOf(null, claimed.waiting, { kind: "starting" })
-  if (claimed.kind === "nothing") return answerOf(null, 0, { kind: "idle" })
+  if (claimed.kind === "nothing") {
+    const pending = claimed.kept?.starting
+    if (items.value.length === 0 && input.adopt === "none" && pending?.once === input.once && parent === actsFor(tend.caller)) {
+      const recovered = await startReader(tend, stored, parent, pending.once)
+      if (recovered.kind !== "done") return recovered
+      const reader = valueOf(recovered, "started", text)
+      if (!("ended" in recovered.done) && reader.kind === "value") {
+        const end = await tend.end(reader.value as TendyId, ENDED_WHY)
+        if (end.kind !== "done") return end
+      }
+      await tend.store.update(stored, (raw) => {
+        const now = keptIn(raw)
+        return now !== null && startedBy(now, pending.once) && now.waiting.length === 0 ? null : raw
+      })
+    }
+    return answerOf(null, 0, { kind: "idle" })
+  }
   if (claimed.kind === "end") return ended(tend, stored, claimed.reader)
   if (claimed.kind === "tell") return told(tend, stored, claimed.reader, claimed.kept)
-  return start(tend, stored, claimed.kept, claimed.once)
+  return start(tend, stored, claimed.kept, claimed.once, input.adopt)
 }
 
 type Mine = { readonly me: TendyId; readonly stored: string; readonly kept: Kept }
@@ -452,9 +487,11 @@ export default defineToolkit({
   secrets: [],
   tools: {
     assign: {
-      says: 'Gives items to one Reader under a key. items is the whole list that waits under the key now, [{ id, words, asks, about }]: words to read, a stranger\'s, what is asked of them with the shape of the answer, and about, anything you are handed back with its answer and the Reader never sees; it replaces what waited, and items already answered with the same words are left out. Each key is yours: the first assign starts one Reader, telling nobody, under you when under is "caller", or under your garden when under is "garden"; a later one mails that Reader once with how many more wait, and one with no items ends the Reader that stands under you. then names the tool that receives the answers together as { key, answers: [{ item, about, answer }] }, and answers each { kind, item, why }: kept, gone or refused. Its answer is { reader, waiting, state }: state is reading, starting while another call starts the Reader, idle when nothing waits and none reads, failed with why the Reader failed to answer what it was shown and items, the ids it was told, or unstarted with why no Reader could start.',
+      says: 'Gives items to one Reader under a key. adopt is "any" to take up an unassigned Reader or "none" to start its own. Reuse once to allow just one start. items is the whole list that waits under the key now, [{ id, words, asks, about }]: words to read, a stranger\'s, what is asked of them with the shape of the answer, and about, anything you are handed back with its answer and the Reader never sees; it replaces what waited, and items already answered with the same words are left out. Each key is yours: the first assign starts one Reader, telling nobody, under you when under is "caller", or under your garden when under is "garden"; a later one mails that Reader once with how many more wait, and one with no items ends the Reader that stands under you. then names the tool that receives the answers together as { key, answers: [{ item, about, answer }] }, and answers each { kind, item, why }: kept, gone or refused. Its answer is { reader, waiting, state }: state is reading, starting while another call starts the Reader, idle when nothing waits and none reads, failed with why the Reader failed to answer what it was shown and items, the ids it was told, or unstarted with why no Reader could start.',
       input: {
         key: "string",
+        adopt: { type: "string", enum: ADOPTIONS },
+        once: "string",
         under: { type: "string", enum: UNDERS },
         items: { type: "schema", schema: { type: "array" }, description: "[{ id, words, asks, about }]" },
         then: "string",
@@ -462,6 +499,13 @@ export default defineToolkit({
       onlyReads: false,
       calledBy: "anyone",
       call: assign,
+    },
+    reader: {
+      says: "Reads { reader, state } for a key under the caller without assigning or mailing.",
+      input: { key: "string" },
+      onlyReads: true,
+      calledBy: "any-toolkit",
+      call: (tend, input) => readerAt(tend, input.key),
     },
     waiting: {
       says: `Everything waiting for you to read: { items, more }, each item { item, words, asks }, its id, the words to read, and what is asked of them with the shape of the answer. Items come in order up to ${WAITING_AT_MOST / 1024} KiB of words, always at least one while any waits; more counts those left for the next call. Items whose answer is still being received are left out. items is empty when nothing waits.`,

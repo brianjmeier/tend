@@ -58,7 +58,7 @@ const shownFailed = async (tend: Tend, garden: string, why: string): Promise<Out
 
 const assigned = async (tend: Tend, garden: string, waiting: readonly Read[]): Promise<Outcome> => {
   const gardens = peersFor(tend, garden)
-  const assign = (items: readonly Item[]) => tend.call("reading.assign", { key: readingKey(garden), under: "caller", items, then: SORTED })
+  const assign = (items: readonly Item[]) => tend.call("reading.assign", { adopt: "any", once: tend.world.ids.mint(), key: readingKey(garden), under: "caller", items, then: SORTED })
   const state = valueOf(await assign(waiting.map((one) => itemOf(one, gardens))), "state", readingState)
   if (state.kind !== "value") return { kind: "failed", refusal: refusalOf(state) }
   if (state.value.kind === "unstarted") return shownFailed(tend, garden, readerUnstartedWords(state.value.why))

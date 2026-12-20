@@ -108,6 +108,8 @@ const askedRefusal = (asked: Asked): string | null => {
 
 const assign = (tend: Tend, tended: Tended, holder: TendyId, given: readonly Given[]): Promise<Answer> =>
   tend.call("reading.assign", {
+    adopt: "any",
+    once: tend.world.ids.mint(),
     key: readingKey(tended),
     under: "caller",
     items: given.map((one) => ({ id: one.id, words: one.words, asks: FINDING_ASKS, about: { owner: tended.owner, repo: tended.repo, number: tended.number, holder, read: one.read } })),

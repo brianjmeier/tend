@@ -370,7 +370,7 @@ const problemsOf = (checked: Checked, provided: readonly Toolkit[], refused: Mis
     () => [...toolkits.values()].flatMap((toolkit) => at(provider(toolkit.id), componentRefusals(toolkit, catalogue).map(own))),
     () => [...toolkits.values()].flatMap((toolkit) => at(provider(toolkit.id), redefinedBefore(toolkit, [...toolkits.values()]).map(own))),
     () => roles.flatMap((one) => at(one, one.value.tools.filter((call) => tool(call) === null).map((call) => unknownWords(one.value, call)))),
-    () => roles.flatMap((one) => at(one, one.value.tools.filter((call) => tool(call)?.calledBy === "toolkits").map((call) => own(`${one.value.id} picks ${call}, and ${onlyToolkitsWords(call)}`)))),
+    () => roles.flatMap((one) => at(one, one.value.tools.filter((call) => (tool(call)?.calledBy ?? "anyone") !== "anyone").map((call) => own(`${one.value.id} picks ${call}, and ${onlyToolkitsWords(call)}`)))),
     () => roles.flatMap((one) => at(one, basePicks(one.value, toolkits.values()).map(own))),
     () => roles.flatMap((one) => at(one, one.value.carries.flatMap((id) => carryRefusal(toolkits, missing, one.value.id, id)))),
     () => roles.flatMap((one) => at(one, [boardRefusal(one.value, declared)].filter((why) => why !== null).map(own))),

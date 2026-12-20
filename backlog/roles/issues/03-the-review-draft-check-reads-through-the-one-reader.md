@@ -1,5 +1,5 @@
 ID: ROLE-3
-Status: ready-for-agent
+Status: in-review
 Type: refactor
 Created: 2026-12-18
 Project: roles

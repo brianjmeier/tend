@@ -35,7 +35,11 @@ const held = (caller: Caller, entry: RosterEntry, call: CallName, holding: Holdi
 
 export const admit = (call: Call, roster: Roster, holding: Holding): Admission => {
   const claimed = call.caller
-  if (call.within !== toolkitOf(call.call) && holding.calledBy(call.call) === "toolkits") return refusedWith(refusal("denied", onlyToolkitsWords(call.call)))
+  const by = holding.calledBy(call.call)
+  if (by !== null && by !== "anyone") {
+    const allowed = by === "toolkits" ? call.within === toolkitOf(call.call) : call.within !== null && (by === "any-toolkit" || by === `toolkit:${call.within}`)
+    if (!allowed) return refusedWith(refusal("denied", onlyToolkitsWords(call.call)))
+  }
   if (claimed.kind === "toolkit" || claimed.kind === "person") return admitted(claimed)
   if (claimed.kind === "supervisor") return toolkitOf(call.call) === claimed.toolkit || holding.everyRoleReads(call.call) ? admitted(claimed) : refusedWith(refusal("denied", `a supervisor of ${claimed.toolkit} calls only ${claimed.toolkit}'s own tools and the reads every role holds, and ${call.call} is neither`))
   const entry = getTendy(roster, claimed.who.tendy)

@@ -1,5 +1,5 @@
 ID: ROLE-2
-Status: in-review
+Status: landed
 Type: refactor
 Created: 2026-12-18
 Project: roles

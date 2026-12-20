@@ -18,10 +18,16 @@ export const echoed = (words: string): string => JSON.stringify(clipped(words, E
 
 const verdictOf = (word: string): FindingVerdict | null => FINDING_VERDICTS.find((one) => one === word) ?? null
 
-const refusal = (judging: Judging): string | null => {
-  if (blank(judging.why) || BREAK.test(judging.why.trim())) return "a verdict says why in one sentence on one line"
-  const length = [...judging.why.trim()].length
+export const wrongReason = (why: string): string | null => {
+  if (blank(why) || BREAK.test(why.trim())) return "a verdict says why in one sentence on one line"
+  const length = [...why.trim()].length
   if (length > SENTENCE_AT_MOST) return `a verdict says why in at most ${SENTENCE_AT_MOST} characters, and this one has ${length}`
+  return null
+}
+
+const refusal = (judging: Judging): string | null => {
+  const wrong = wrongReason(judging.why)
+  if (wrong !== null) return wrong
   if (!FINDING.test(judging.finding)) return `a verdict judges one finding as pr.owes names it, comment-review:, comment: or thread: and its id, not ${echoed(judging.finding)}`
   if (blank(judging.read)) return "a verdict names the words it read"
   return null
