@@ -258,7 +258,12 @@ ui_says_ready() {
   on_device exec-out cat /data/local/tmp/tend-upgrade-ui.xml >"$scratch/ui.xml" 2>/dev/null || return 1
   local ours
   ours=$(tr '>' '\n' <"$scratch/ui.xml" | grep -F "package=\"$package\"" || true)
-  grep -qE "(text|content-desc)=\"$heading\"" <<<"$ours" && grep -qF 'class="android.widget.EditText"' <<<"$ours"
+  if grep -qE "(text|content-desc)=\"$heading\"" <<<"$ours"; then
+    grep -qF 'class="android.widget.EditText"' <<<"$ours"
+  else
+    grep -qE '(text|content-desc)="Scan( the code)?"' <<<"$ours" &&
+      grep -qE '(text|content-desc)="Type a code"' <<<"$ours"
+  fi
 }
 
 android_board() {
@@ -508,7 +513,12 @@ read_screen() {
   bounded --kill 10 "$scratch/mobile-ios" read "$scratch/screen.png" >"$scratch/screen.txt" 2>/dev/null || return 1
 }
 
-page_reads() { read_screen && grep -qE "$heading" "$scratch/screen.txt"; }
+page_reads() {
+  read_screen || return 1
+  local screen="$scratch/screen.txt"
+  grep -qiE "$heading" "$screen" ||
+    { grep -iwq 'Scan' "$screen" && grep -iFq 'Type a code' "$screen"; }
+}
 
 ios_board() {
   is_running "$pid" && read_screen && grep -iFq "$board_label" "$scratch/screen.txt"
