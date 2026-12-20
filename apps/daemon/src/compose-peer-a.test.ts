@@ -44,6 +44,7 @@ import {
   kindOfBody,
   leapedUntil,
   linesOf,
+  linkKind,
   linkedAs,
   linkedPairOn,
   listedOf,
@@ -1923,12 +1924,16 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     await cycled(pair);
     const whileOlder = sentOf(pair, FAR_HOME_COPY) - before;
     pair.older(false);
-    await pair.cut();
+    await cutOff(pair);
     pair.mend();
-    const again = await leapedUntil(
+    await leapedUntil(
       pair.clock,
+      () => linkKind(pair.home),
+      (kind) => kind === "connected",
+    );
+    const again = await until(
       () => keptCopyOn(pair.far()),
-      (copy) => copy?.revision !== kept?.revision,
+      (copy) => copy !== null && copy.revision !== kept?.revision,
     );
     await pair.stop();
     expect([whileOlder, again !== null]).toEqual([1, true]);
