@@ -1679,7 +1679,7 @@ export const results = (make: MakeBench): void => {
       secrets: [],
       tools: {
         in: { says: "Hands the work in.", input: { words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.leaveResult("handed in", input.words) },
-        give: { says: "Gives a Tendy work.", input: { to: "string", words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.assign(input.to as TendyId, input.words) },
+        give: { says: "Gives a Tendy work.", input: { to: "string", words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.assign(input.to as TendyId, input.words, null) },
       },
       listens: [],
       base: false,
@@ -1722,7 +1722,7 @@ export const results = (make: MakeBench): void => {
       const b = await owingBench()
       const builder = await b.wear("handing")
       const giver = await b.wear("giver")
-      const own = await giver.assign(tendyOf(builder), "Fix the cap.")
+      const own = await giver.assign(tendyOf(builder), "Fix the cap.", null)
       const given = await giver.call("hand.give", { to: tendyOf(builder), words: "Fix the rounding." })
       expect([kindOf(own), ownWords(own), kindOf(given), (await b.letters(tendyOf(builder))).some((one) => one.includes("Fix the rounding.")), (await b.letters(tendyOf(builder))).some((one) => one.includes("Fix the cap."))]).toEqual(["denied", ASSIGNED_BY_A_TOOLKIT, "done", true, false])
     })
@@ -3766,7 +3766,7 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
       const planted = JSON.stringify({ kind: "prose", markdown: "Planted by the Tendy" })
       const sent: readonly Sent[] = [
         { region: CANVAS, at: 0, label: "Draw it", tool: "board.draw", input: { region: "canvas", view: planted } },
-        { region: CANVAS, at: 1, label: "Page it", tool: "board.page", input: { region: "canvas", page: "planted", markdown: "Planted by the Tendy" } },
+        { region: CANVAS, at: 1, label: "Page it", tool: "board.page", input: { region: "canvas", page: "planted", body: { kind: "markdown", markdown: "Planted by the Tendy" } } },
         { region: CANVAS, at: 2, label: "Relay it", tool: "relay.view", input: { view: planted } },
         { region: CANVAS, at: 3, label: "Relay a page", tool: "relay.page", input: { markdown: "Planted by the Tendy" } },
       ]
@@ -4968,7 +4968,7 @@ export const machinesRead = (make: MakeMachinesBench): void => {
   describe("garden.machines, read by a Tendy", () => {
     test("answers every machine the person linked: this one as yours with what it holds, one that answers with what it holds, and one that is silent with why, each by the name the person reads it by", async () => {
       const b = await make([], [plain("reader", ["garden.machines"])])
-      b.link("other", { kind: "answers", held: ["file:///work/orchard.git"] })
+      b.link("other", { kind: "answers", held: ["file:///work/orchard.git"], lacks: [] })
       b.link("resting", { kind: "silent", reach: { kind: "trying" } })
       const answer = await (await b.wear("reader")).call("garden.machines", {})
       const rows = answer.kind === "done" && Array.isArray(answer.done["machines"]) ? answer.done["machines"] : []
@@ -5050,7 +5050,7 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
         return here.kind === "worktree" ? here.branch : here.why
       }
       const stood = await fern.call("push.stand", { branch: LAMP })
-      const pushed = await fern.call("push.push", { branch: LAMP })
+      const pushed = await fern.call("push.push", { branch: LAMP, lease: { kind: "fastForward" } })
       const refusedMain = await fern.call("push.stand", { branch: "main" })
       expect([stood, await on(), pushed, refusedMain, await on()]).toEqual([
         done("on", LAMP),
@@ -5071,13 +5071,13 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
       const own = await on()
       const again = `${LAMP}-again`
       await fern.call("push.stand", { branch: LAMP })
-      await fern.call("push.push", { branch: LAMP })
+      await fern.call("push.push", { branch: LAMP, lease: { kind: "fastForward" } })
       const back = await fern.call("push.stand", { branch: own })
       await b.commit(fern)
       const kept = await fern.call("push.stand", { branch: LAMP })
       const stays = await on()
       const fresh = await fern.call("push.stand", { branch: again })
-      const pushed = await fern.call("push.push", { branch: again })
+      const pushed = await fern.call("push.push", { branch: again, lease: { kind: "fastForward" } })
       expect([back, kept, stays, fresh, pushed]).toEqual([
         done("on", own),
         refused("denied", `${own} has 1 commit that is on no remote branch and ${LAMP} already exists, so the worktree stays on ${own}, and so does the commit: push.stand a branch name no one has, and the commit comes along`),
@@ -5097,9 +5097,9 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
       const own = await on()
       await b.commit(fern)
       await b.commit(fern)
-      const elsewhere = await fern.call("push.push", { branch: LAMP })
+      const elsewhere = await fern.call("push.push", { branch: LAMP, lease: { kind: "fastForward" } })
       const stood = await fern.call("push.stand", { branch: LAMP })
-      const pushed = await fern.call("push.push", { branch: LAMP })
+      const pushed = await fern.call("push.push", { branch: LAMP, lease: { kind: "fastForward" } })
       const back = await fern.call("push.stand", { branch: own })
       const carried = await fern.call("push.stand", { branch: LAMP })
       expect([elsewhere, stood, pushed, back, carried]).toEqual([
@@ -5220,7 +5220,7 @@ export const erasing = (make: MakeErasingBench, board: Toolkit): void => {
       const b = await erasers()
       const eraser = await b.wear("eraser")
       const own = tendyOf(eraser)
-      await eraser.call("board.page", { region: "canvas", page: "plan", markdown: "1. Mossfield" })
+      await eraser.call("board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: "1. Mossfield" } })
       const drawn = await b.filled(own)
       const erased = await eraser.call("board.erase", { kind: "drawn", name: "canvas" })
       expect([drawn, erased.kind, await b.filled(own), b.board(own).template.regions.some((one) => one.id === CANVAS), b.noted(own)]).toEqual([[CANVAS], "done", [], true, [`${nameOf(eraser)} erased what was drawn in canvas.`]])
@@ -5247,7 +5247,7 @@ export const erasing = (make: MakeErasingBench, board: Toolkit): void => {
       const b = await erasers()
       const eraser = await b.wear("eraser")
       const own = tendyOf(eraser)
-      await eraser.call("board.page", { region: "canvas", page: "plan", markdown: "1. Mossfield" })
+      await eraser.call("board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: "1. Mossfield" } })
       const erased = await b.erase(own, { kind: "region", region: CANVAS })
       expect([kindOf(erased), whyOf(erased), await b.filled(own), b.board(own).template.regions.some((one) => one.id === CANVAS), b.noted(own)]).toEqual(["invalid", "canvas holds a drawing, so it stays on the board: erase with kind drawn to erase what is drawn there", [CANVAS], true, []] as never)
     })
@@ -5265,7 +5265,7 @@ export const erasing = (make: MakeErasingBench, board: Toolkit): void => {
       const eraser = await b.wear("eraser")
       const own = tendyOf(eraser)
       const template = b.board(own).template
-      const proposed = await eraser.call("board.add", { region: "sketch", component: "drawn", source: "garden.drawing", params: "drawing=garden%20plan" })
+      const proposed = await eraser.call("board.add", { region: "sketch", title: null, component: "drawn", source: "garden.drawing", params: "drawing=garden%20plan" })
       const waiting = b.board(own).proposals.length
       const erased = await b.erase(own, { kind: "region", region: RegionId.spelled("sketch") })
       expect([proposed.kind, waiting, erased.kind, b.board(own).proposals, b.board(own).template, b.noted(own)]).toEqual(["done", 1, "done", [], template, ["The person took the region sketch off the board."]])
@@ -5290,7 +5290,7 @@ export const paging = (make: MakeErasingBench, board: Toolkit): void => {
       const pager = await b.wear("pager")
       const sized = '<p style="font-size:13px">Mossfield</p>'
       const classed = '<p class="text-sm">Mossfield</p>'
-      const answers = [await pager.call("board.page", { region: "canvas", page: "sized", html: sized }), await pager.call("board.page", { region: "canvas", page: "classed", html: classed })]
+      const answers = [await pager.call("board.page", { region: "canvas", page: "sized", body: { kind: "html", html: sized } }), await pager.call("board.page", { region: "canvas", page: "classed", body: { kind: "html", html: classed } })]
       expect([answers, await b.filled(tendyOf(pager))]).toEqual([[refused("invalid", pageBodyRefusal("sized", { kind: "html", html: sized })!), refused("invalid", pageBodyRefusal("classed", { kind: "html", html: classed })!)], []])
     })
   })

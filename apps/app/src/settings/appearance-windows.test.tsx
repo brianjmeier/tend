@@ -26,6 +26,7 @@ const windowOn = async (client: Client) => {
   const appearance = await keptAppearance({ ...edge, ...appearanceKept(client.call) })
   const view = render(
     <GardenApp
+      practice={null}
       stashes={() => ({ read: () => null, write: () => {} })}
       stored={fakeStored()}
       starts={memoryNotes().notes}

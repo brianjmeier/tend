@@ -39,7 +39,7 @@ const wildcardMatch = (pattern: string, candidate: string): boolean => {
   return regex.test(candidate)
 }
 
-export const modelPatternMatches = (pattern: string, id: string, displayName: string | null = null): boolean => {
+export const modelPatternMatches = (pattern: string, id: string, displayName: string | null): boolean => {
   const trimmed = pattern.trim()
   if (trimmed === "") return false
   if (trimmed.includes("/")) return wildcardMatch(trimmed, id)
@@ -113,7 +113,7 @@ export const isModelBanned = <C extends PickedCredential>(
   return bans.find((ban) => banScopeMatches(ban.on, context) && modelPatternMatches(ban.model, id, name)) ?? null
 }
 
-export const isGloballyBanned = (bans: readonly ModelBan[], id: string, displayName: string | null = null): boolean =>
+export const isGloballyBanned = (bans: readonly ModelBan[], id: string, displayName: string | null): boolean =>
   bans.some((ban) => ban.on.kind === "everywhere" && modelPatternMatches(ban.model, id, displayName))
 
 export const resolveEffort = (requested: Effort | null, offer: ModelOffer | null): Effort | null => {

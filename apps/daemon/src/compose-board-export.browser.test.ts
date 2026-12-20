@@ -13,11 +13,11 @@ browserTest("a Tendy exports just its chosen cards and sees each saved format re
     expect((await call("board.note", { name: "supply-chain", title: "Orchard", statements })).kind).toBe("done")
     expect((await call("board.note", { name: "aside", title: "Private", statements: 'Text("Do not export")' })).kind).toBe("done")
     const token = tendyToken(daemon, daemon.program.launches().length - 1)
-    const exported = async (id: number, input: { format: "html" | "both"; elements?: string[] }) => {
+    const exported = async (id: number, input: { format: "html" | "both"; elements: { kind: "whole" } | { kind: "some"; elements: string[] } }) => {
       const response = await send(daemon, "POST", "/v1/mcp", token, { jsonrpc: "2.0", id, method: "tools/call", params: { name: "board_export", arguments: input } })
       return (response.body as { result: { content: { type: string; mimeType: string; text: string; data: string }[] } }).result
     }
-    const result = await exported(1, { format: "both", elements: ["supply-chain"] })
+    const result = await exported(1, { format: "both", elements: { kind: "some", elements: ["supply-chain"] } })
     expect(result.content.map((one) => one.type)).toEqual(["text", "image", "text", "image"])
     for (const [index, format] of ["html", "mermaid"].entries()) {
       const { path, format: saved } = JSON.parse(result.content[index * 2]!.text)
@@ -36,12 +36,14 @@ browserTest("a Tendy exports just its chosen cards and sees each saved format re
       expect(preview.data.startsWith("/9j/")).toBe(true)
     }
     expect(result.content[1]!.data).not.toEqual(result.content[3]!.data)
-    const { content } = await exported(2, { format: "html" })
+    const { content } = await exported(2, { format: "html", elements: { kind: "whole" } })
     const page = await readFile(JSON.parse(content[0]!.text).path, "utf8")
     expect(page).toContain("Orchard")
     expect(page).toContain("Private")
-    expect((await call("board.export", { format: "html", elements: ["missing"] })).kind).toBe("refused")
-    expect((await call("board.export", { format: "html", elements: [] })).kind).toBe("refused")
+    expect((await call("board.export", { format: "html", elements: { kind: "some", elements: ["missing"] } })).kind).toBe("refused")
+    expect((await call("board.export", { format: "html", elements: { kind: "some", elements: [] } })).kind).toBe("refused")
+    expect((await call("board.export", { format: "html", elements: ["supply-chain"] })).kind).toBe("refused")
+    expect((await call("board.export", { format: "html" })).kind).toBe("refused")
   } finally {
     await daemon.stop()
   }

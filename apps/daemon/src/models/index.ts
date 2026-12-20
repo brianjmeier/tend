@@ -8,7 +8,6 @@ import {
   CardId,
   CREDENTIAL_WORDS,
   decodeWith,
-  EVERYWHERE_BAN,
   flag,
   hand,
   idRefusalWords,
@@ -20,7 +19,6 @@ import {
   modelOfTarget,
   list,
   pinnedOn,
-  poolsOfMaps,
   nullable,
   ProgramName,
   struct,
@@ -74,14 +72,13 @@ export type ModelsOptions = {
   readonly world: Pick<World, "clock" | "random">
   readonly writer: Writer
   readonly ladders: (garden: TendyId) => readonly FallbackItem[]
-  readonly pools?: (garden: TendyId) => readonly Pool[]
+  readonly pools: (garden: TendyId) => readonly Pool[]
   readonly gardensAround: (garden: TendyId) => readonly TendyId[]
   readonly gardenOf: (tendy: TendyId) => TendyId
   readonly usable: (garden: TendyId, program: ProgramName) => Usable
   readonly toolsRefusal: (garden: TendyId, role: RoleId, program: ProgramName) => string | null
   readonly fenceOf: (role: RoleId) => Fence
-  readonly banned: (garden: TendyId) => readonly ModelId[]
-  readonly bans?: (garden: TendyId) => readonly ModelBan[]
+  readonly bans: (garden: TendyId) => readonly ModelBan[]
   readonly credentials: () => readonly CredentialSetup[]
   readonly listings: (garden: TendyId) => readonly Listing[]
   readonly offered: (garden: TendyId, program: ProgramName) => Listing["models"]
@@ -123,7 +120,7 @@ const crossingWords = (crossing: Crossing): string =>
 
 export const BANNED_MODELS_TITLE = "Banned models"
 
-const bannedWords = (model: string, named: boolean, where = ""): string =>
+const bannedWords = (model: string, named: boolean, where: string): string =>
   named ? `Picking ${model} was refused: it is listed under ${BANNED_MODELS_TITLE}${where}. Pick another model.` : `Picking the program's default was refused: its default is ${model}, which is listed under ${BANNED_MODELS_TITLE}${where}. Name another model.`
 
 export const NO_PROGRAM_CHOSEN = "No program is chosen for this garden: pick a program when starting the Tendy, or list one under Programs and put it on an Accounts map under Fallbacks, in the garden's settings."
@@ -278,15 +275,13 @@ const fenceStep = (step: string, ticked: number, fencedOnly: number): string => 
 }
 
 export const models = (options: ModelsOptions): Models => {
-  const { world, writer, ladders: maps, pools: poolsOpt, gardensAround, gardenOf, usable, toolsRefusal, fenceOf, banned, bans: bansOpt, credentials, listings, offered, words } = options
+  const { world, writer, ladders: maps, pools: poolsOf, gardensAround, gardenOf, usable, toolsRefusal, fenceOf, bans: bansOf, credentials, listings, offered, words } = options
   const held = new Map<string, { readonly why: string; readonly settings: string }>()
   const refusals = new Map<TendyId, { readonly account: Account; readonly refusal: ModelRefusal }>()
   const guessed = new Map<string, number>()
 
-  const allPools = (garden: TendyId): readonly Pool[] => poolsOpt !== undefined ? poolsOpt(garden) : poolsOfMaps(maps(garden))
   const allBans = (garden: TendyId): readonly ModelBan<Credential>[] => {
-    const raw: readonly ModelBan[] = bansOpt !== undefined ? bansOpt(garden) : banned(garden).map((model) => ({ model, on: EVERYWHERE_BAN }))
-    return raw.map((ban): ModelBan<Credential> => (
+    return bansOf(garden).map((ban): ModelBan<Credential> => (
       ban.on.kind === "account"
         ? { model: ban.model, on: { kind: "account", program: ban.on.program, credential: pickedCredential(ban.on.credential) } }
         : { model: ban.model, on: ban.on }
@@ -330,7 +325,7 @@ export const models = (options: ModelsOptions): Models => {
     return { kind: "refused", refusal: refusal("invalid", why) }
   }
 
-  const banRefusal = (garden: TendyId, picked: Picked, pool: LadderName | null = null): Refusal | null => {
+  const banRefusal = (garden: TendyId, picked: Picked, pool: LadderName | null): Refusal | null => {
     const bans = allBans(garden)
     if (bans.length === 0) return null
     const offers = offered(garden, picked.program)
@@ -357,7 +352,7 @@ export const models = (options: ModelsOptions): Models => {
     }
     const fenced = fenceRefuses(fenceOf(role), pickedRoute(picked), (program) => words.program(garden, program))
     if (fenced !== null) return refusal("denied", `Picking ${shown} was refused: for ${words.role(role)}, ${fenced}.`)
-    return banRefusal(garden, picked)
+    return banRefusal(garden, picked, null)
   }
 
   const accountsNamed = (items: readonly FallbackItem[], name: LadderName): AccountsMap | null => items.filter(isAccounts).find((one) => one.name === name) ?? null
@@ -436,7 +431,7 @@ export const models = (options: ModelsOptions): Models => {
         fence,
       }
     }
-    const pools = allPools(garden)
+    const pools = poolsOf(garden)
     const serving = servingPoolsOf(pools, role, around, fence)
     const namedPool = on !== null && (on.kind === "ladder" ? on.ladder : on.pool)
     const accountsPool = namedPool ? (pools.find((one) => one.name === namedPool) ?? null) : serving.accounts
@@ -460,13 +455,13 @@ export const models = (options: ModelsOptions): Models => {
     }
   }
 
-  const usesPools = (garden: TendyId): boolean => poolsOpt !== undefined && maps(garden).length === 0 && allPools(garden).length > 0
+  const usesPools = (garden: TendyId): boolean => maps(garden).length === 0 && poolsOf(garden).length > 0
 
   const resolveModelPinSpawn = (garden: TendyId, role: RoleId, pin: Extract<PinnedOn, { readonly kind: "model" }>): Spawn => {
     const walk = poolWalkFor(garden, gardensAround(garden), role, pin)
     if (walk === null) {
       return pin.pool !== null
-        ? { kind: "refused", refusal: refusal({ kind: "unknown", closest: closest(pin.pool, allPools(garden).map((one) => one.name)) }, `There is no fallback pool named ${pin.pool}.`) }
+        ? { kind: "refused", refusal: refusal({ kind: "unknown", closest: closest(pin.pool, poolsOf(garden).map((one) => one.name)) }, `There is no fallback pool named ${pin.pool}.`) }
         : { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
     }
     const routes = orderOnPool(walk, null)
@@ -630,7 +625,7 @@ export const models = (options: ModelsOptions): Models => {
   const ladderRefusal = (tendy: TendyId, role: RoleId, name: LadderName): Answer | null => {
     const garden = gardenOf(tendy)
     if (usesPools(garden)) {
-      const all = allPools(garden).filter((one) => one.accounts.length > 0)
+      const all = poolsOf(garden).filter((one) => one.accounts.length > 0)
       const found = all.find((pool) => pool.name === name) ?? null
       if (found === null) return refused({ kind: "unknown", closest: closest(name, all.map((one) => one.name)) }, `There is no fallback pool named ${name}.`)
       return poolCrossesFence(found, fenceOf(role)) ? refused("denied", `The fallback pool ${name} crosses the fence of ${words.role(role)}.`) : null
@@ -670,7 +665,7 @@ export const models = (options: ModelsOptions): Models => {
     if (was === null) return refused("invalid", `${tendy} is not pinned.`)
     const garden = gardenOf(tendy)
     const hasServing = usesPools(garden)
-      ? servingPoolsOf(allPools(garden), role, aroundOf(tendy), fenceOf(role)).accounts !== null
+      ? servingPoolsOf(poolsOf(garden), role, aroundOf(tendy), fenceOf(role)).accounts !== null
       : servingOf(maps(garden), role, aroundOf(tendy), fenceOf(role)).accounts !== null
     if (!hasServing) {
       return refused("invalid", `${tendy} stays pinned: no fallback pool in this garden serves ${words.role(role)}, so unpinned it would have no route. Apply a fallback pool to the role under Fallbacks first, or pin it on another route.`)
@@ -682,7 +677,7 @@ export const models = (options: ModelsOptions): Models => {
   const pinnable = (garden: TendyId, role: RoleId): readonly LadderName[] => {
     const fence = fenceOf(role)
     if (usesPools(garden)) {
-      return allPools(garden).flatMap((pool) => (pool.accounts.length > 0 && !poolCrossesFence(pool, fence) ? [pool.name] : []))
+      return poolsOf(garden).flatMap((pool) => (pool.accounts.length > 0 && !poolCrossesFence(pool, fence) ? [pool.name] : []))
     }
     return maps(garden).flatMap((map) => (map.kind === "accounts" && !crossesFence(map, fence) ? [map.name] : []))
   }

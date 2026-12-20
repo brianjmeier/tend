@@ -1,5 +1,5 @@
 /// <reference lib="esnext.temporal" />
-import { doneAll, refused, type Answer, type InferToolInput, type Tend } from "tend"
+import { decodeWith, doneAll, flag, nullable, refused, struct, text, union, type Answer, type InferToolInput, type Tend } from "tend"
 import { ask } from "./conversation"
 import { checked, type ReadState } from "./read-state"
 import { pageOf, type Hit } from "./search"
@@ -9,14 +9,24 @@ const SEARCH_CALLS = 5
 const SEARCH_MS = 30_000
 const PAGE_BREAK_CHARS = 24_000
 
+type Since = { readonly kind: "dayBefore" } | { readonly kind: "at"; readonly at: string }
+
+type Until = { readonly kind: "now" } | { readonly kind: "at"; readonly at: string }
+
+const sinceCodec = union<Since>({ dayBefore: {}, at: { at: text } })
+
+const untilCodec = union<Until>({ now: {}, at: { at: text } })
+
 export const activityInput = {
-  since: { type: "string", optional: true },
-  until: { type: "string", optional: true },
-  cursor: { type: "string", optional: true },
-  check_read_state: { type: "boolean", optional: true },
+  since: { type: "schema", schema: sinceCodec.schema, description: 'where the time starts, inclusive: { kind: "dayBefore" } for 24 hours before until, or { kind: "at", at }' },
+  until: { type: "schema", schema: untilCodec.schema, description: 'where the time ends, exclusive: { kind: "now" }, or { kind: "at", at }' },
+  cursor: { type: "schema", schema: nullable(text).schema, description: "the cursor a former answer's next named, or null for the first part" },
+  check_read_state: "boolean",
 } as const
 
-type Request = InferToolInput<typeof activityInput>
+type Request = { readonly since: Since; readonly until: Until; readonly cursor: string | null; readonly check_read_state: boolean }
+
+const requestCodec = struct<Request>({ since: sinceCodec, until: untilCodec, cursor: nullable(text), check_read_state: flag })
 type Window = { readonly since: Temporal.Instant; readonly until: Temporal.Instant }
 type Progress =
   | { readonly coverage: "end_of_search"; readonly next: null }
@@ -32,8 +42,8 @@ const windowOf = (tend: Tend, input: Request): Window | null => {
   const clock = tend.world.clock
   const now = Temporal.Instant.fromEpochMilliseconds(clock.now())
   try {
-    const until = input.until === undefined ? now : moment(input.until, clock.zone())
-    const since = input.since === undefined ? until.subtract({ hours: 24 }) : moment(input.since, clock.zone())
+    const until = input.until.kind === "now" ? now : moment(input.until.at, clock.zone())
+    const since = input.since.kind === "dayBefore" ? until.subtract({ hours: 24 }) : moment(input.since.at, clock.zone())
     if (Temporal.Instant.compare(since, until) >= 0 || Temporal.Instant.compare(until, now) > 0) return null
     return { since, until }
   } catch {
@@ -58,7 +68,7 @@ const atSearchCap = (hits: Map<string, Hit>, window: Window, resume: Request): P
     return { coverage: "incomplete", next: null, problem: "Slack capped the search and a narrower time range could skip messages." }
   }
   for (const [key, hit] of hits) if (hit.ts === oldest) hits.delete(key)
-  return more(window, earlier, { ...resume, until: earlier.toString() })
+  return more(window, earlier, { ...resume, until: { kind: "at", at: earlier.toString() } })
 }
 
 const SLACK_ZONE_SLACK_HOURS = 48
@@ -96,12 +106,15 @@ const conversationsOf = (newest: readonly Hit[], state: ((hit: Hit) => ReadState
   return [...groups.values()]
 }
 
-export const whatsNew = async (tend: Tend, input: Request): Promise<Answer> => {
+export const whatsNew = async (tend: Tend, asked: InferToolInput<typeof activityInput>): Promise<Answer> => {
+  const decoded = decodeWith(requestCodec, asked)
+  if (decoded.kind === "refused") return refused("invalid", `since is { kind: "dayBefore" } or { kind: "at", at }, until is { kind: "now" } or { kind: "at", at }, cursor is text or null, and check_read_state is true or false: ${decoded.why}`)
+  const input = decoded.value
   const window = windowOf(tend, input)
   if (window === null) return refused("invalid", "Use YYYY-MM-DD or a timestamp with its zone. since must precede until, which cannot be in the future.")
   const { since, until } = window
   const bounds = { since: since.toString(), until: until.toString() }
-  const resume = { ...bounds, check_read_state: input.check_read_state === true }
+  const resume: Request = { since: { kind: "at", at: bounds.since }, until: { kind: "at", at: bounds.until }, cursor: null, check_read_state: input.check_read_state }
   const hits = new Map<string, Hit>()
   const stop = tend.world.clock.monotonic() + SEARCH_MS
   const finish = async (progress: Progress) => {
@@ -111,7 +124,7 @@ export const whatsNew = async (tend: Tend, input: Request): Promise<Answer> => {
     return doneAll({ ...bounds, ...progress, conversations: conversationsOf(newest, state) })
   }
   const cursors = new Set<string>()
-  let cursor = input.cursor ?? null
+  let cursor = input.cursor
   let form: SearchForm = "filters"
   let calls = 0
   let chars = 0

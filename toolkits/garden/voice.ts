@@ -75,13 +75,15 @@ const STANCES: { readonly [S in Stance]: string } = { approve: "approves", "requ
 
 export const reviewOpening = (stance: Stance, commit: string): string => `${OPENING} read \`${short(commit)}\` and ${STANCES[stance]}.`
 
-const progressHead = (seed: number, edit: number, ended: string | null): string =>
-  ended === null ? `${OPENING} here, ${pick(LOADING_PHRASES, seed + edit)}` : `${OPENING}'s done here: ${sentence(ownWords(ended))}.`
+export type ProgressState = { readonly kind: "working" } | { readonly kind: "finished"; readonly summary: string }
 
-export const progressOf = (seed: number, edit: number, lines: readonly string[], ended: string | null): string => {
+const progressHead = (seed: number, edit: number, state: ProgressState): string =>
+  state.kind === "working" ? `${OPENING} here, ${pick(LOADING_PHRASES, seed + edit)}` : `${OPENING}'s done here: ${sentence(ownWords(state.summary))}.`
+
+export const progressOf = (seed: number, edit: number, lines: readonly string[], state: ProgressState): string => {
   const shown = lines.length === 0 ? [] : [lines.map(ownWords).join("\n")]
-  const goodbye = ended === null ? [] : [goodbyeOf(seed)]
-  return [progressHead(seed, edit, ended), ...shown, ...goodbye].join("\n\n")
+  const goodbye = state.kind === "working" ? [] : [goodbyeOf(seed)]
+  return [progressHead(seed, edit, state), ...shown, ...goodbye].join("\n\n")
 }
 
 export const movedToDraft = (unmet: readonly string[], release: string): string =>

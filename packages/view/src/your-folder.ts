@@ -5,7 +5,9 @@ export type YourFolderReading = { readonly kind: "reading" } | { readonly kind: 
 
 export type YourFolderTone = "quiet" | "noted" | "working" | "refused"
 
-export type YourFolderLine = { readonly label: string; readonly names: string; readonly toolkits?: readonly string[]; readonly refused?: true }
+export type YourFolderLine =
+  | { readonly kind: "said" | "refused"; readonly label: string; readonly names: string }
+  | { readonly kind: "toolkits"; readonly label: string; readonly names: string; readonly toolkits: readonly string[] }
 
 export type YourFolderView = { readonly tone: YourFolderTone; readonly words: string | null; readonly lines: readonly YourFolderLine[] }
 
@@ -14,17 +16,17 @@ const namesOf = (ids: readonly string[]): string => (ids.length === 0 ? "none" :
 const holdsNothing = (names: FolderNames): boolean => names.roles.length === 0 && names.toolkits.length === 0
 
 const linesOf = (names: FolderNames, roles: string, toolkits: string): readonly YourFolderLine[] => [
-  { label: roles, names: namesOf(names.roles) },
-  { label: toolkits, names: namesOf(names.toolkits), toolkits: names.toolkits },
+  { kind: "said", label: roles, names: namesOf(names.roles) },
+  { kind: "toolkits", label: toolkits, names: namesOf(names.toolkits), toolkits: names.toolkits },
 ]
 
 const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`
 
-const ownStillRunning = (shipped: FolderNames): YourFolderLine => ({ label: "Still running from Tend itself", names: `${counted(shipped.roles.length, "role")} and ${counted(shipped.toolkits.length, "toolkit")}` })
+const ownStillRunning = (shipped: FolderNames): YourFolderLine => ({ kind: "said", label: "Still running from Tend itself", names: `${counted(shipped.roles.length, "role")} and ${counted(shipped.toolkits.length, "toolkit")}` })
 
 const stillRunning = (names: FolderNames): readonly YourFolderLine[] => (holdsNothing(names) ? [] : linesOf(names, "Roles still running from your folder", "Toolkits still running from your folder"))
 
-const refusedLines = (refused: readonly FolderRefusal[]): readonly YourFolderLine[] => refused.map((one) => ({ label: one.name, names: one.why, refused: true }))
+const refusedLines = (refused: readonly FolderRefusal[]): readonly YourFolderLine[] => refused.map((one) => ({ kind: "refused", label: one.name, names: one.why }))
 
 const refusedWords = (refused: readonly FolderRefusal[]): readonly string[] => (refused.length === 0 ? [] : [`Tend refused ${refused.length === 1 ? "one" : refused.length} of its toolkits and roles`])
 
@@ -42,7 +44,7 @@ const namedView = (folder: Exclude<YourFolder, { readonly kind: "unnamed" }>, lo
 const handedView = (folder: YourFolder): YourFolderView => {
   if (folder.kind === "unnamed") return { tone: "quiet", words: "Nothing is handed from the machine you sit at.", lines: [] }
   const view = namedView(folder, "Loading.")
-  return { ...view, lines: [{ label: "Handed from the machine you sit at", names: folder.folder }, ...view.lines] }
+  return { ...view, lines: [{ kind: "said", label: "Handed from the machine you sit at", names: folder.folder }, ...view.lines] }
 }
 
 const folderView = (folder: YourFolder): YourFolderView => {

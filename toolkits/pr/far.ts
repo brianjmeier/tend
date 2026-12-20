@@ -71,7 +71,7 @@ export type Rechecked = { readonly kind: "clear" } | { readonly kind: "undone"; 
 
 type OnUnread = "undo" | "keep"
 
-const settledWith = (key: string, value: Rechecked, edited: Edited<null> = unedited(null)): Edited<Rechecked> => ({ ...edited, others: new Map([[key, null]]), value })
+const settledWith = (key: string, value: Rechecked, edited: Edited<null>): Edited<Rechecked> => ({ ...edited, others: new Map([[key, null]]), value })
 
 export type OwedAt = { readonly key: string; readonly owed: Owed }
 
@@ -83,10 +83,10 @@ export const recheck = async (tend: Tend, { key, owed }: OwedAt, onUnread: OnUnr
     (repo): Edited<Rechecked> | Refused => {
       if (repo.kept(key) === null) return unedited({ kind: "clear" })
       const record = recordOf(repo, owed.waits)
-      if (record.kind === "record" && !reasonsAt(record.record, owed.on).some((one) => exactly(one, owed.reason))) return settledWith(key, { kind: "clear" })
+      if (record.kind === "record" && !reasonsAt(record.record, owed.on).some((one) => exactly(one, owed.reason))) return settledWith(key, { kind: "clear" }, unedited(null))
       if (far.kind === "unread" && onUnread === "keep") return unedited({ kind: "owed", why: far.why })
       const loop = loopRefusal(repo, owed, far)
-      if (loop === null) return settledWith(key, { kind: "clear" })
+      if (loop === null) return settledWith(key, { kind: "clear" }, unedited(null))
       const undone = withoutOwed(repo, owed)
       return undone.kind === "refused" ? undone : settledWith(key, { kind: "undone", why: loop, moved: undone.records[0] ?? null }, undone)
     },
@@ -116,7 +116,7 @@ export const keptChecked = async <T>(tend: Tend, added: WaitsFor<PrRef>, edit: (
   if (committed.kind === "refused") return committed
   for (const owed of addedBy(committed.moved, added)) {
     const checked = await recheck(tend, { key: owedKey(owed), owed }, "undo")
-    if (checked.kind === "undone") return { kind: "refused", refusing: "invalid", why: checked.why }
+    if (checked.kind === "undone") return { kind: "refused", missingPull: false, refusing: "invalid", why: checked.why }
     if (checked.kind === "refused" || checked.kind === "owed") return { kind: "unchecked", moved: committed.moved, value: committed.value, why: uncheckedWords(owed, checked.why) }
   }
   return committed
@@ -133,7 +133,7 @@ export const owedIn = async (tend: Tend): Promise<readonly OwedAt[]> => {
 
 const waitsHere = async (tend: Tend, owner: string, repo: string): Promise<Answer> => {
   const pull = { owner, repo, number: 0 }
-  const read = await commitWaits(tend, pull, (now) => (now.unreadable.length > 0 ? { kind: "refused", refusing: "invalid", why: `what pr keeps for ${now.unreadable.join(", ")} does not read here` } : unedited(waitsIn(now))))
+  const read = await commitWaits(tend, pull, (now) => (now.unreadable.length > 0 ? { kind: "refused", missingPull: false, refusing: "invalid", why: `what pr keeps for ${now.unreadable.join(", ")} does not read here` } : unedited(waitsIn(now))))
   return read.kind === "committed" ? doneAll({ waits: read.value as unknown as Json }) : refused(read.refusing, read.why)
 }
 

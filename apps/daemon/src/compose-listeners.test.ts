@@ -458,7 +458,7 @@ export default defineRole({
 })
 `
 
-  const WATCH = `[{ id: "watch", every: 60000, when: async () => true, then: async (tend) => { await tend.call("mark.here", {}); await tend.call("board.page", { region: "canvas", page: "watch", markdown: "looked" }); return { kind: "settled" } } }]`
+  const WATCH = `[{ id: "watch", every: 60000, when: async () => true, then: async (tend) => { await tend.call("mark.here", {}); await tend.call("board.page", { region: "canvas", page: "watch", body: { kind: "markdown", markdown: "looked" } }); return { kind: "settled" } } }]`
 
   const BREAK = `[{ id: "break", every: 60000, when: async () => true, then: async () => { throw new Error("the shelf is gone") } }]`
 
@@ -1303,7 +1303,7 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    owe: { says: "Assigns a chore under its key.", input: { to: "string", key: "string", generation: "string", words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.assign(input.to as TendyId, input.words, { key: input.key, generation: input.generation }) },
+    owe: { says: "Assigns a chore under its key.", input: { to: "string", key: "string", generation: "string", words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.assign(input.to as TendyId, input.words, { key: input.key, generation: input.generation, quiet: false }) },
     record: { says: "Records a chore the Tendy was told of another way.", input: { to: "string", key: "string", generation: "string", words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.assign(input.to as TendyId, input.words, { key: input.key, generation: input.generation, quiet: true }) },
     clear: { says: "Settles a chore.", input: { to: "string", key: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.settled(input.to as TendyId, input.key) },
     look: { says: "Reads what a Tendy's stall names.", input: { of: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend, input) => done("stall", (getTendy(tend.roster(), input.of as TendyId)?.stall ?? null)) },
@@ -1853,7 +1853,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     const before = checkedCalls(daemon)
     const peers = await act(daemon, AS_REVIEWER, "garden.peers", {})
     const unasked = checkedCalls(daemon)
-    const viewed = await run(daemon, AS_REVIEWER, "pr.view", { owner: "acme", repo: "shelf", number: 7 })
+    const viewed = await run(daemon, AS_REVIEWER, "pr.view", { owner: "acme", repo: "shelf", number: 7, reading: "whole" })
     const checked = checkedCalls(daemon)
     await daemon.stop()
     expect([peers.kind, unasked]).toEqual(["done", before])
@@ -1958,8 +1958,8 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     await launched(daemon, 1)
     const took = await act(daemon, AS_FIXER, "pr.take", TAKEN)
     repo.commit(`${under}/worktrees/${fixer}`)
-    const pushed = await act(daemon, AS_FIXER, "push.push", { branch: HEAD_BRANCH, lease: advanced.commit })
-    const own = await act(daemon, AS_FIXER, "push.push", { branch: fixer })
+    const pushed = await act(daemon, AS_FIXER, "push.push", { branch: HEAD_BRANCH, lease: { kind: "lease", commit: advanced.commit } })
+    const own = await act(daemon, AS_FIXER, "push.push", { branch: fixer, lease: { kind: "fastForward" } })
     await daemon.stop()
     expect([took, pushed, own.kind === "refused" ? own.refusal.kind.kind : own.kind]).toEqual([
       { kind: "done", done: { tends: PR_LINK, branch: HEAD_BRANCH } },
@@ -2200,7 +2200,7 @@ export default defineToolkit({
     const daemon = await openedAt(await commentingCode(), await scratch())
     const tendy = await startBuilder(daemon)
     const token = tendyToken(daemon, 0)
-    expect(kindOfBody(await tool(daemon, token, "board.page", { region: "canvas", page: "plan", markdown: "# Plan\n\nShip on Friday." }))).toBe("done")
+    expect(kindOfBody(await tool(daemon, token, "board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: "# Plan\n\nShip on Friday." } }))).toBe("done")
     const sent = await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, TWO), "draft-1"))
     const again = await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, TWO), "draft-1"))
     const letters = await until(() => commentLetters(daemon, tendy), (seen) => seen.length > 0)
@@ -2236,7 +2236,7 @@ export default defineToolkit({
     daemon.program.play([{ kind: "say", text: "on it" }])
     await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "draw the plan", id: sayOf("draw the plan"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
-    await tool(daemon, token, "board.page", { region: "canvas", page: "plan", markdown: "# Plan\n\nShip on Friday." })
+    await tool(daemon, token, "board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: "# Plan\n\nShip on Friday." } })
     await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, TWO), "draft-1"))
     const [first] = (await firstData(daemon)).data.threads.map((one) => one.id)
     const replied = await rpc(daemon, "comments.reply", daemon.app, { thread: first!, body: "Yes, the 20th." })
@@ -2260,7 +2260,7 @@ export default defineToolkit({
     const daemon = await openedAt(await commentingCode(), await scratch())
     const tendy = await startBuilder(daemon)
     const token = tendyToken(daemon, 0)
-    await tool(daemon, token, "board.page", { region: "canvas", page: "plan", markdown: "# Plan\n\nShip on Friday." })
+    await tool(daemon, token, "board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: "# Plan\n\nShip on Friday." } })
     await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, TWO), "draft-1"))
     const [first, second] = (await firstData(daemon)).data.threads.map((one) => one.id)
     const mailsBefore = (await mailRows(daemon, tendy)).length
@@ -2278,7 +2278,7 @@ export default defineToolkit({
   test("an ended Tendy's threads leave the data, come back with a restore, and go with a forget", async () => {
     const daemon = await openedAt(await commentingCode(), await scratch())
     const tendy = await startBuilder(daemon)
-    await tool(daemon, tendyToken(daemon, 0), "board.page", { region: "canvas", page: "plan", markdown: "# Plan\n\nShip on Friday." })
+    await tool(daemon, tendyToken(daemon, 0), "board.page", { region: "canvas", page: "plan", body: { kind: "markdown", markdown: "# Plan\n\nShip on Friday." } })
     await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, TWO), "draft-1"))
     await rpc(daemon, "tendies.end", daemon.app, { tendy, why: "done" })
     const ended = (await firstData(daemon)).data.threads

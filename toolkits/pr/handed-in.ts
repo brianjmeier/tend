@@ -39,14 +39,14 @@ export const notPushedWords = (repository: string, branch: string): string => `$
 const titleOf = (summary: string): string => summary.trim().split("\n")[0]!.trim()
 
 export const handedIn = async (tend: Tend, asked: HandedIn): Promise<Wrote> => {
-  if (tend.caller.kind !== "tendy") return { kind: "refused", refusing: "denied", why: HANDED_IN_BY_A_BUILDER }
+  if (tend.caller.kind !== "tendy") return { kind: "refused", missingPull: false, refusing: "denied", why: HANDED_IN_BY_A_BUILDER }
   const here = await tend.worktree()
   if (here.kind === "none") return invalid(here.why)
   const repository = repositoryIn(here.remote)
   if (repository === null) return wrote({ number: null, url: null, opened: false })
   const [owner, repo] = repository.split("/") as [string, string]
   const read = await client(tend).graphql(LOOK, { owner, name: repo, head: asked.branch, headRef: `refs/heads/${asked.branch}` })
-  if (read.kind === "fault") return isMissingRepository(read.fault) ? ({ kind: "refused", refusing: "gone", why: unseenRepository({ owner, repo }) } satisfies Refused) : faultRefusal(read.fault)
+  if (read.kind === "fault") return isMissingRepository(read.fault) ? ({ kind: "refused", missingPull: false, refusing: "gone", why: unseenRepository({ owner, repo }) } satisfies Refused) : faultRefusal(read.fault)
   const decoded = decodeWith(lookShape, read.value)
   if (decoded.kind === "refused") return faultRefusal({ kind: "decode", why: decoded.why })
   const looked = decoded.value.repository
@@ -54,7 +54,7 @@ export const handedIn = async (tend: Tend, asked: HandedIn): Promise<Wrote> => {
   if (looked.branch.target.oid !== asked.head) return invalid(notTheTipWords(asked.branch, asked.head, looked.branch.target.oid))
   const standing = looked.pullRequests.nodes.find((one) => !one.isCrossRepository)
   if (standing !== undefined) return wrote({ number: standing.number, url: standing.url, opened: false })
-  if (looked.defaultBranchRef === null) return { kind: "refused", refusing: "gone", why: `${repository} has no default branch to open a pull request into` }
+  if (looked.defaultBranchRef === null) return { kind: "refused", missingPull: false, refusing: "gone", why: `${repository} has no default branch to open a pull request into` }
   const opened = await open(tend, { owner, repo, head: asked.branch, base: looked.defaultBranchRef.name, title: titleOf(asked.summary), body: asked.summary })
   return opened.kind === "done" ? wrote({ number: opened.done["number"]!, url: opened.done["url"]!, opened: true }) : opened
 }

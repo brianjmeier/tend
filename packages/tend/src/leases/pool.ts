@@ -64,7 +64,7 @@ export type LeasePoolOptions<I extends ToolInputSchema, Spec extends Json, Conne
   readonly id: string
   readonly name: string
   readonly needs: string
-  readonly settings?: readonly SettingDeclaration[]
+  readonly settings: readonly SettingDeclaration[]
   readonly leaseInput: I
   readonly leaseSays: string
   readonly specOf: (input: InferToolInput<I>) => Spec
@@ -374,11 +374,11 @@ export const defineLeasePool = <I extends ToolInputSchema, Spec extends Json, Co
         try {
           const up = await driver.bringUp(ctx, target, block)
           if (up.kind === "ready") {
-            outcome = { kind: "ready", connect: up.connect, built: up.built, block, envFile: up.envFile ?? null }
+            outcome = { kind: "ready", connect: up.connect, built: up.built, block, envFile: up.envFile }
             break
           }
           if (up.kind === "port-busy") continue
-          outcome = { kind: "failed", why: up.why, resume: up.resume ?? false }
+          outcome = { kind: "failed", why: up.why, resume: up.resume }
           break
         } catch (error) {
           outcome = { kind: "failed", why: wordsOf(error), resume: false }
@@ -481,7 +481,7 @@ export const defineLeasePool = <I extends ToolInputSchema, Spec extends Json, Co
       const now = tend.world.clock.now()
       const probed = await driver.probe(ctx, latest, latest.state.connect).catch(() => ({ activeCount: null, rssBytes: null }))
 
-      if (maxMemory !== null && probed.rssBytes != null && probed.rssBytes > maxMemory) {
+      if (maxMemory !== null && probed.rssBytes !== null && probed.rssBytes > maxMemory) {
         await driver.remove(ctx, latest).catch(() => undefined)
         const mb = Math.round(probed.rssBytes / (1024 * 1024))
         const capMb = Math.round(maxMemory / (1024 * 1024))
@@ -705,7 +705,7 @@ export const defineLeasePool = <I extends ToolInputSchema, Spec extends Json, Co
     settings: [
       { id: MOST, label: `The most ${label.plural} running or starting at once on this machine`, default: driver.defaultMaxRunning, control: { kind: "count", least: 1, most: driver.blocks }, refuses: refusesNothing, critical: null },
       { id: IDLE, label: `Reclaim a ${label.singular} once it and its Tendy sit unused this long`, default: driver.defaultIdleLimitMs, control: { kind: "duration", least: MINUTE }, refuses: refusesNothing, critical: null },
-      ...(options.settings ?? []),
+      ...options.settings,
     ],
     secrets: [],
     tools: {

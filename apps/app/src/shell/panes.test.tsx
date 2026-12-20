@@ -1,6 +1,7 @@
 import { heard, seen } from "../../test-support/logo"
 import { frame, openMenu, tipSaid } from "../../test-support/dom"
 import { WINDOW_REACH } from "../kit/offered"
+import { EVERY_CALL, offeredBy } from "../../../../packages/view/src/offered"
 import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness"
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -73,6 +74,7 @@ const mountedOn = (data: Data, stored: string | null, windowRefusal: string | nu
   const client = fakeClient({ live: [], reachable: true, script, stream: [data] })
   const view = render(
     <GardenApp
+      practice={null}
       stashes={() => NOWHERE}
       stored={fakeStored()}
       starts={memoryNotes().notes}
@@ -291,7 +293,7 @@ describe("one table, read three times", () => {
     const home = homeOf(data)!
     const ran: string[] = []
     const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true }, moves: null, settings: [] })
-    const drawn = render(<JumpPalette platform="other" view={view("> split")} query="> split" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
+    const drawn = render(<JumpPalette layout="panes" offered={offeredBy(EVERY_CALL)} draftingGarden={false} platform="other" view={view("> split")} query="> split" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
     const shell = drawn.getByRole("group", { name: "Shell" })
     const rows = [...shell.querySelectorAll('[role="option"]')].map((row) => [row.querySelector("span:nth-child(2)")!.textContent, row.querySelector("[data-row-keys]")!.textContent])
     expect(rows).toEqual(SHORTCUTS.filter((each) => each.words === "Split down").map((each) => [each.words, each.keys.printed]))
@@ -309,14 +311,14 @@ describe("one table, read three times", () => {
     const home = homeOf(data)!
     const ran: string[] = []
     const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true }, moves: null, settings: [] })
-    const drawn = render(<JumpPalette platform="other" view={view("> effort")} query="> effort" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
+    const drawn = render(<JumpPalette layout="panes" offered={offeredBy(EVERY_CALL)} draftingGarden={false} platform="other" view={view("> effort")} query="> effort" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
     const shell = drawn.getByRole("group", { name: "Shell" })
     const rows = [...shell.querySelectorAll('[role="option"]')].map((row) => [row.querySelector("span:nth-child(2)")!.textContent, row.querySelector("[data-row-keys]")!.textContent])
     expect(rows).toEqual([["Raise the effort", "⌥↑"], ["Lower the effort", "⌥↓"]])
     fireEvent.click(within(shell).getAllByRole("option")[0]!)
     expect(ran).toEqual([JSON.stringify({ kind: "composer", command: { kind: "effort", delta: 1 } })])
     cleanup()
-    const marks = render(<JumpPalette platform="other" view={view("> selection")} query="> selection" onQuery={() => {}} onRun={() => {}} onCommand={() => {}} onClose={() => {}} />)
+    const marks = render(<JumpPalette layout="panes" offered={offeredBy(EVERY_CALL)} draftingGarden={false} platform="other" view={view("> selection")} query="> selection" onQuery={() => {}} onRun={() => {}} onCommand={() => {}} onClose={() => {}} />)
     expect(marks.queryAllByRole("option").map((row) => row.textContent)).toEqual([])
   })
 

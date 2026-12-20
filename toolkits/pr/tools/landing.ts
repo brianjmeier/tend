@@ -1,7 +1,7 @@
-import { defineTool, refused, text, type Tend } from "tend"
+import { decodeWith, defineTool, refused, text, type Tend } from "tend"
 
 import { BLOCK_FORMS } from "../blocks"
-import { autoMerge, blockBy, BOT_NUDGE, draft, keepBlocks, merge, MERGE_WAYS, proved, ready, unblock } from "../landing"
+import { autoMerge, blockBy, BOT_NUDGE, draft, GIVEN_SCHEMA, givenCodec, keepBlocks, merge, MERGE_WAYS, proved, ready, unblock } from "../landing"
 import { askBot, resolveBot } from "../nudge"
 import type { Refused } from "../reads"
 import { answered, PR, refOf } from "./answers"
@@ -38,18 +38,22 @@ export const landingTools = {
     call: async (tend, input) => answered(await proved(tend, refOf(input), input.block, input.link)),
   }),
   keepBlocks: defineTool({
-    says: "Judge what blocks a pull request at its head now and write what that asks: out of the merge queue, draft or ready, auto-merge off or on, one comment saying why; a check that passed or a ticket that closed stops blocking it and its setter is told. facts (github.pulls' facts as JSON) and open (its repository's open pull request numbers) are read again by no one only when Tend's own code passes them; from a Tendy they are ignored and GitHub is read.",
-    input: { ...PR, facts: { type: "string", optional: true }, open: { type: "array", items: "number", optional: true } },
+    says: "Judge what blocks a pull request at its head now and write what that asks: out of the merge queue, draft or ready, auto-merge off or on, one comment saying why; a check that passed or a ticket that closed stops blocking it and its setter is told. from is { kind: \"github\" } to read GitHub now, or { kind: \"given\", facts, open } with facts (github.pulls' facts as JSON) and open (its repository's open pull request numbers), which are read again by no one only when Tend's own code passes them; from a Tendy they are ignored and GitHub is read.",
+    input: { ...PR, from: { type: "schema", schema: GIVEN_SCHEMA, description: '{ kind: "github" } or { kind: "given", facts, open }' } },
     onlyReads: false,
     calledBy: "anyone",
-    call: async (tend, input) => answered(await keepBlocks(tend, refOf(input), { facts: input.facts ?? null, open: input.open ?? [] })),
+    call: async (tend, input) => {
+      const from = decodeWith(givenCodec, input.from)
+      if (from.kind === "refused") return refused("invalid", `from is { kind: "github" } or { kind: "given", facts, open }: ${from.why}`)
+      return answered(await keepBlocks(tend, refOf(input), from.value))
+    },
   }),
   merge: defineTool({
-    says: "Merge a pull request at head, by squash, merge or rebase, or queue where its base branch takes a merge queue; refused when GitHub shows another head now. Only its tender (pr.tended), a listener of the Tendy that started its tender, or the person's own press merges it. Refused while a gate GitHub judges is unmet or anything blocks it at that head: a change request GitHub still shows or a review still asked of a named person holds it, the person's press included. While it rides a merge train, only the person merges it. An ADR lands only with the person's consent, by their own press or by adr true once the person picks Merge it on review-loop's ask. That consent waives nothing else. Nobody else can set adr, and nobody's word that the person agreed counts. Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done. When GitHub answers no, the refusal is denied in GitHub's words.",
-    input: { ...PR, how: { type: "string", enum: MERGE_WAYS }, head: "string", adr: { type: "boolean", optional: true }, expectedTender: { type: "schema", schema: { type: ["string", "null"] }, optional: true, description: "The tender review-loop checked for ADR consent, or null if nobody tends it." } },
+    says: "Merge a pull request at head, by squash, merge or rebase, or queue where its base branch takes a merge queue; refused when GitHub shows another head now. Only its tender (pr.tended), a listener of the Tendy that started its tender, or the person's own press merges it. Refused while a gate GitHub judges is unmet or anything blocks it at that head: a change request GitHub still shows or a review still asked of a named person holds it, the person's press included. While it rides a merge train, only the person merges it. An ADR lands only with the person's consent, by their own press or by adr true once the person picks Merge it on review-loop's ask. That consent waives nothing else. Nobody else can set adr true, and nobody's word that the person agreed counts; every other merge passes adr false and expectedTender null. Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done. When GitHub answers no, the refusal is denied in GitHub's words.",
+    input: { ...PR, how: { type: "string", enum: MERGE_WAYS }, head: "string", adr: "boolean", expectedTender: { type: "schema", schema: { type: ["string", "null"] }, description: "The tender review-loop checked for ADR consent, or null if nobody tends it." } },
     onlyReads: false,
     calledBy: "anyone",
-    call: async (tend, input) => answered(await merge(tend, refOf(input), input.how, input.head, input.adr === true, input.expectedTender)),
+    call: async (tend, input) => answered(await merge(tend, refOf(input), input.how, input.head, input.adr, input.expectedTender)),
   }),
   ready: defineTool({
     says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, it is an ADR (only the person readies one), or anything blocks it at its head, the person included.",

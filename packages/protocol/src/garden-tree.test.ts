@@ -31,7 +31,7 @@ describe("who may place a Tendy where", () => {
   const builder = { role: "builder" }
   const reviewer = { role: "reviewer" }
   const planted = [
-    { id: "lead", ...builder },
+    { id: "lead", parentId: null, ...builder },
     { id: "child", parentId: "lead", ...builder },
     { id: "reviewer", parentId: "lead", ...reviewer },
     { id: "stray", parentId: "unseen", ...reviewer },
@@ -53,7 +53,7 @@ describe("who may place a Tendy where", () => {
 })
 
 describe("which role holds a Tendy", () => {
-  const tree = treeOf([{ id: "lead", role: "builder" }], () => false)
+  const tree = treeOf([{ id: "lead", parentId: null, role: "builder" }], () => false)
 
   test("a role holds the Tendies it holds, and no other role does", () => {
     expect(holds(tree, "builder", "lead")).toBe(true)
@@ -65,7 +65,7 @@ describe("which role holds a Tendy", () => {
   })
 
   test("of two Tendies sharing an id, the first is the one the tree knows", () => {
-    const twice = treeOf([{ id: "lead", role: "builder" }, { id: "lead", parentId: "other", role: "reviewer" }], () => false)
+    const twice = treeOf([{ id: "lead", parentId: null, role: "builder" }, { id: "lead", parentId: "other", role: "reviewer" }], () => false)
     expect([twice.roleOf("lead"), twice.parentOf("lead")]).toEqual(["builder", undefined])
   })
 })

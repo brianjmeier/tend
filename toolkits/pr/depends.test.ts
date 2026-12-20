@@ -27,7 +27,7 @@ describe("the waits a commit sees", () => {
     const seen: string[] = []
     await commitWaits(tend, R1, (repo) => {
       seen.push(...waitsIn(repo).map((one) => `${one.waits.repo}#${one.waits.number}→${one.on.repo}#${one.on.number}`))
-      return { kind: "refused", refusing: "invalid", why: "only looking" }
+      return { kind: "refused", missingPull: false, refusing: "invalid", why: "only looking" }
     })
     expect(seen).toEqual(["r#2→r#1"])
   })
@@ -123,7 +123,7 @@ describe("a train kept with after arrows, by 0.0.7 or the version before this on
     expect((await unrelated(tend)).kind).toBe("committed")
     const drawn = await commitWaits(tend, R2, (repo) => {
       const read = arrowsIn(repo, "train:g")
-      return { kind: "refused", refusing: "invalid", why: JSON.stringify(read.kind === "arrows" ? read.arrows.map((one) => [one.by, one.steps]) : read.why) }
+      return { kind: "refused", missingPull: false, refusing: "invalid", why: JSON.stringify(read.kind === "arrows" ? read.arrows.map((one) => [one.by, one.steps]) : read.why) }
     })
     expect([reasonsOf(values, R2), drawn.kind === "refused" ? drawn.why : drawn.kind]).toEqual([
       [[{ kind: "hand", by: "person", at: 10 }, { kind: "train", by: "tendy:t-fern", at: 15, steps: [STEP] }]],
@@ -139,7 +139,7 @@ describe("a train kept with after arrows, by 0.0.7 or the version before this on
 
   test("a commit that changes nothing writes nothing, and a second conversion finds nothing left to move", async () => {
     const { tend, values } = kept()
-    const looked = await commitWaits(tend, R2, () => ({ kind: "refused", refusing: "invalid", why: "only looking" }))
+    const looked = await commitWaits(tend, R2, () => ({ kind: "refused", missingPull: false, refusing: "invalid", why: "only looking" }))
     const before = JSON.stringify([...values])
     expect([looked.kind, JSON.stringify([...values]) === before]).toEqual(["refused", true])
     await unrelated(tend)
@@ -210,7 +210,7 @@ describe("what one commit reads at scale", () => {
       const before = store.reads()
       const read = arrowsIn(repo, "train:g0")
       const after = store.reads()
-      return { kind: "refused", refusing: "invalid", why: JSON.stringify([read.kind, after.gets - before.gets, after.scans - before.scans]) }
+      return { kind: "refused", missingPull: false, refusing: "invalid", why: JSON.stringify([read.kind, after.gets - before.gets, after.scans - before.scans]) }
     })
     expect(committed.kind === "refused" ? committed.why : committed.kind).toBe(JSON.stringify(["arrows", 40, 0]))
   })

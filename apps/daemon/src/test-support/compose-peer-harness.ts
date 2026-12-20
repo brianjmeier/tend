@@ -100,7 +100,7 @@ export const atHome = async (pair: Pair): Promise<{ readonly root: TendyId; read
     return { root, near, token: tendyToken(pair.home, 0) }
   }
 
-export const paged = (daemon: Daemon, token: string): Promise<Answer> => tool(daemon, token, "board.page", { region: "canvas", page: PLAN, markdown: PLAN_WORDS })
+export const paged = (daemon: Daemon, token: string): Promise<Answer> => tool(daemon, token, "board.page", { region: "canvas", page: PLAN, body: { kind: "markdown", markdown: PLAN_WORDS } })
 
 export const raised = async (daemon: Daemon, token: string): Promise<string> => {
     const answer = await tool(daemon, token, "messages.ask", shelfAsk())

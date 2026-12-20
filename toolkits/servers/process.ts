@@ -117,7 +117,7 @@ export const serverDriver: ResourceDriver<ServerSpec, ServerConnect, ServerBuilt
 
   bringUp: async (ctx, lease, block) => {
     const template = settingText(ctx, SERVER_COMMAND)
-    if (template === "") return { kind: "failed", why: `${SERVER_COMMAND} is empty` }
+    if (template === "") return { kind: "failed", why: `${SERVER_COMMAND} is empty`, resume: false }
     const entry = ctx.tend.roster().entries.find((one) => one.id === lease.tendy) ?? null
     const cwd = entry?.worktree ?? lease.workdir
     const port = BASE_PORT + block
@@ -144,10 +144,11 @@ export const serverDriver: ResourceDriver<ServerSpec, ServerConnect, ServerBuilt
         kind: "ready",
         connect: { name: lease.spec.name, port, url },
         built: { pgid: launched.pgid, boot: launched.boot, port, pidFile },
+        envFile: null,
       }
     }
     if (launched.kind === "exited") return { kind: "port-busy", why: launched.why }
-    return { kind: "failed", why: launched.why }
+    return { kind: "failed", why: launched.why, resume: false }
   },
 
   verify: async (ctx, _lease, connect) => {

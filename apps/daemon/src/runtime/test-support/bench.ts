@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { TEND_HAND, takesIn, factWords, NO_NOTE_FACTS, type NoteFacts, ABOUT_NOTHING, toldBy, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredCall, type Answer, type MailAbout, type CallId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
+import { TEND_HAND, poolsOfMaps, takesIn, factWords, NO_NOTE_FACTS, type NoteFacts, ABOUT_NOTHING, toldBy, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredCall, type Answer, type MailAbout, type CallId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram, type Step } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal, type Capabilities } from "../../../../../packages/programs/src/index"
@@ -216,7 +216,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const unlit = new Set<TendyId>()
   const unloaded = new Set<RoleId>()
   const links = new Map<string, Linked>()
-  const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(machine, links), async (on) => heldAnswer(on === machine ? [] : linkedHeld(links, on, []))))
+  const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(machine, links, machine), async (on) => heldAnswer(on === machine ? [] : linkedHeld(links, on, []))))
   const orders = derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => up.roster.order(input))
   const registry = registryOf([orders, ...moveToolkits(() => up.agreed)].reduce(derivedIn, derivedIn(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), machinesRead)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)), unloaded)
   const report = (what: string, error: unknown): void => {
@@ -251,7 +251,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const talks = conversations(world, `${UNDER}/conversations`, attached(world, `${UNDER}/conversations`).prepare, async () => null, { forking: () => false, signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, changes.touch, async () => "no move on the bench", (tendy, waiting) => roster.endRun(tendy, waiting), () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
   const programAsks = talks.events.subscribe(life.signal)
   const ran = runs({ withoutMcp: async () => [], world, adapters: fakeAdapters(() => program), here: { machine, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [fakeEntry(program, machine)], spent: () => [], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits, on) => talks.open(tendy, running, able, limits, on), fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder), carry: (tendy) => void talks.of(tendy)?.carry(), answer: (tendy) => programToolsFor(registry, roster.roster(), tendy), noSignIn: async () => null })
-  const choices = models({ world, writer, ladders: () => itemsOf(SOLO), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role) => programToolsRefusal(programToolsOf(registry, role), program), fenceOf: () => ANYTHING, banned: () => [], credentials: () => [], listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
+  const choices = models({ world, writer, ladders: () => itemsOf(SOLO), pools: () => poolsOfMaps(itemsOf(SOLO)), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role) => programToolsRefusal(programToolsOf(registry, role), program), fenceOf: () => ANYTHING, bans: () => [], credentials: () => [], listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
   const trees = worktrees(working, world.files, `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null

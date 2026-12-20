@@ -11,7 +11,7 @@ export const rowTendyOf = (target: EventTarget | null): TendyId | null => {
   return parsed.kind === "id" ? parsed.id : null
 }
 
-export const useShellCommands = (platform: Platform, command: (order: ShellCommand, target: EventTarget | null) => void, enabled = true): void => {
+export const useShellCommands = (platform: Platform, command: (order: ShellCommand, target: EventTarget | null) => void, enabled: boolean): void => {
   const commands = useRef(command)
   commands.current = command
   useEffect(() => {

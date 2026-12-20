@@ -126,6 +126,7 @@ export const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptR
   const stored = fakeStored()
   const view = render(
     <GardenApp
+      practice={null}
       stashes={(key) => ({ read: () => stashed.get(key) ?? bubblesFolded(key).read(), write: (text) => void stashed.set(key, text) })}
       stored={stored}
       starts={memoryNotes().notes}

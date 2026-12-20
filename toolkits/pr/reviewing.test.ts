@@ -23,7 +23,7 @@ const REMOTE = "https://github.com/o/r.git"
 
 const REVIEWS = `${REST}/pulls/1/reviews`
 
-const ASKED = { ...ONE, role: "poster", round: 1, reviewer: null, more: "", then: { kind: "post" } }
+const ASKED = { ...ONE, role: "poster", round: 1, reviewer: null, expectedHead: { kind: "current" }, more: "", then: { kind: "post" } }
 
 const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
@@ -59,6 +59,19 @@ const planted = (): Garden => {
   signedIn(g.world.processes, "t0ken")
   return g
 }
+
+test("assignment requires an explicit head choice before reading GitHub or starting a Reviewer", async () => {
+  const g = planted()
+  g.choose("repository", REMOTE)
+  const lead = g.wear("lead")
+  const request = { ...ONE, role: "poster", round: 1, reviewer: null, more: "", then: { kind: "post" } }
+  expect(why(await lead.call("pr.assignReview", request))).toContain("expectedHead")
+  for (const expectedHead of [null, head(1, 1), { kind: "exact" }]) {
+    expect(kindOf(await lead.call("pr.assignReview", { ...request, expectedHead }))).toBe("invalid")
+  }
+  expect(g.world.http.sent()).toHaveLength(0)
+  expect(g.record().starts).toHaveLength(0)
+})
 
 const onPull = async () => {
   const g = planted()
@@ -198,7 +211,7 @@ describe("a Reviewer pr.assignReview gave a pull request reads it in its own che
   test("Home's Tendy, with no repository chosen for Home, is refused in the words that send it to start a garden inside Home and choose for it, and starts nothing", async () => {
     const g = garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr, review], roles: [gardener, reviewer] })
     signedIn(g.world.processes, "t0ken")
-    const started = await g.tendOf(g.home).call("pr.assignReview", { ...ONE, role: "reviewer", round: 1, reviewer: null, more: "", then: { kind: "post" } })
+    const started = await g.tendOf(g.home).call("pr.assignReview", { ...ONE, role: "reviewer", round: 1, reviewer: null, expectedHead: { kind: "current" }, more: "", then: { kind: "post" } })
     expect([refusal(started), g.record().starts.length]).toEqual([`invalid: ${unchosenWords(true)}`, 0] as never)
   })
 
@@ -246,7 +259,7 @@ const RELAY = defineToolkit({
   ended: async () => {},
 })
 
-const ASSIGNED = { ...ONE, role: "reviewer", round: 1, reviewer: null, more: "", then: { kind: "post" } }
+const ASSIGNED = { ...ONE, role: "reviewer", round: 1, reviewer: null, expectedHead: { kind: "current" }, more: "", then: { kind: "post" } }
 
 const LINK = "https://github.com/o/r/pull/1"
 

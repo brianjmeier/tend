@@ -13,7 +13,7 @@ import { Note } from "./note"
 type Topic = Parameters<typeof toolkitHelp>[0]
 type Request = { readonly id: SayId; readonly words: string; readonly home: string | null }
 
-export function AskHome({ topic, machine, handed = false }: { readonly topic: Topic; readonly machine: string; readonly handed?: boolean }) {
+export function AskHome({ topic, machine, handed }: { readonly topic: Topic; readonly machine: string; readonly handed: boolean }) {
   const { data } = useLive()
   const presses = usePresses()
   const { beside } = useSeats()

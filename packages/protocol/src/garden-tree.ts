@@ -73,7 +73,7 @@ export const orderedAfter = (ids: readonly TendyId[], tendy: TendyId, after: Aft
 
 export const holds = (tree: Tree, role: string, tendy: string): boolean => tree.roleOf(tendy) === role
 
-type Planted = { readonly id: string; readonly parentId?: string; readonly role: string }
+type Planted = { readonly id: string; readonly parentId: string | null; readonly role: string }
 
 export const treeOf = (tendies: readonly Planted[], archived: (id: string) => boolean): Tree => {
   const byId = new Map<string, Planted>()
@@ -81,7 +81,7 @@ export const treeOf = (tendies: readonly Planted[], archived: (id: string) => bo
     if (!byId.has(tendy.id)) byId.set(tendy.id, tendy)
   })
   return {
-    parentOf: (id) => byId.get(id)?.parentId,
+    parentOf: (id) => byId.get(id)?.parentId ?? undefined,
     roleOf: (id) => byId.get(id)?.role,
     archived,
   }

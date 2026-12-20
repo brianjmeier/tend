@@ -141,7 +141,7 @@ const offered = (ref: PrRef, facts: PrFacts, record: PrRecord, rules: Rulings, n
   if (facts.queuePosition === null && !blocked && landBlocks(facts, rules, true, now).length === 0) {
     const label = facts.mergeQueue ? "Join merge queue" : "Squash and merge"
     const confirm = facts.mergeQueue ? `Add ${at} to the merge queue for ${facts.baseRef}?` : `Squash and merge ${at} into ${facts.baseRef}?`
-    actions.push({ label, confirm, prompt: null, call: { tool: "pr.merge", input: { ...ref, head: commit, how: "squash" } } })
+    actions.push({ label, confirm, prompt: null, call: { tool: "pr.merge", input: { ...ref, head: commit, how: "squash", adr: false, expectedTender: null } } })
   }
   return actions
 }

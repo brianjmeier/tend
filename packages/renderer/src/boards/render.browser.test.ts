@@ -10,7 +10,7 @@ browserTest("HTML keeps the readable parts of pages, code and tables offline and
     { kind: "html", text: '<p onclick="run()">Shown</p><script>never()</script><img src="https://example.invalid/beacon"><iframe srcdoc="private"></iframe><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="4"/></svg>' },
     { kind: "code", text: "<script>example()</script>" },
     { kind: "table", columns: ["Task", "State"], rows: [["Print", "Done"]] },
-  ])]
+  ], false)]
   const files = await render(realWorld(), "Fern", blocks, "html", new AbortController().signal)
   expect(files).toHaveLength(1)
   const [file] = files
@@ -58,8 +58,8 @@ test("cancelling a render closes its browser exactly once", async () => {
 })
 
 browserTest("selecting page elements by id cannot include an adjacent sibling or count descendants twice", async () => {
-  const blocks = [group(["page"], "", [{ kind: "html", text: '<article id="chosen"><b id="first">First</b></article><p id="other">Other</p><p id="last">Last</p>' }])]
-  const part = selectBlocks(blocks, ["page#chosen", "page#first", "page#last"])
+  const blocks = [group(["page"], "", [{ kind: "html", text: '<article id="chosen"><b id="first">First</b></article><p id="other">Other</p><p id="last">Last</p>' }], false)]
+  const part = selectBlocks(blocks, { kind: "some", elements: ["page#chosen", "page#first", "page#last"] })
   if (part.kind !== "selected") throw new Error(part.why)
   const files = await render(realWorld(), "Fern", part.blocks, "both", new AbortController().signal)
   for (const file of files) {
@@ -67,7 +67,7 @@ browserTest("selecting page elements by id cannot include an adjacent sibling or
     expect(file.source).toContain("Last")
     expect(file.source).not.toContain("Other")
   }
-  expect(selectBlocks(blocks, ["page#missing"]).kind).toBe("refused")
+  expect(selectBlocks(blocks, { kind: "some", elements: ["page#missing"] }).kind).toBe("refused")
 })
 
 browserTest("long HTML sheets are returned in readable sections, with the full file independent of the preview limit", async () => {

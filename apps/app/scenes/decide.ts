@@ -1,5 +1,5 @@
 import { KIT_DESCRIBER } from "../../../packages/kit/src/describer"
-import { noted } from "./note"
+import { noted, TAKES_NOTHING } from "./note"
 import { answered } from "../../../packages/client/src/fake"
 import { addRegion, CallId, GARDENER, lockedBoard, ProgramName, RegionId, RoleId, SettingId, shippedBoard, TendyId, type Call, type GardenBoard, type Json, type ListedSetting, type LiveLine, type TendyHosting, type TranscriptRow, type WorkState } from "../../../packages/protocol/src/index"
 import { NO_PALETTE_HISTORY } from "../../../packages/protocol/src/palette-history"
@@ -198,7 +198,7 @@ export const merging =
     let held = false
     const showResult = (state: WorkState, title: string, words: string): void => {
       const data = look(state, [])
-      const text = noted(GARDEN_DESCRIPTION, { kind: "note", name: "outcome", title, statements: `Markdown(${JSON.stringify(words)})` })
+      const text = noted(GARDEN_DESCRIPTION, { kind: "note", name: "outcome", title, statements: `Markdown(${JSON.stringify(words)})` }, TAKES_NOTHING)
       stage.show({
         ...data,
         descriptions: [...data.descriptions.filter((one) => one.tendy !== FERN), { tendy: FERN, text, kit: KIT_DESCRIBER.kit }],

@@ -45,7 +45,7 @@ describe("a scene bringing its note into view", () => {
   test("on a phone-wide page it presses the note, which brings it in, then once the note shows as selected lets it go so no ring is left", () => {
     const { page, heard } = pageOf(560)
     const clock = manualClock(FIXTURE_NOW)
-    sceneClient(HERO, clock, page).stage.bring(NOTE, [], "phone")
+    sceneClient(HERO, clock, page, () => page).stage.bring(NOTE, [], "phone")
     clock.advance(1000)
     expect(heard).toEqual(["pressed", "Escape"])
   })
@@ -53,7 +53,7 @@ describe("a scene bringing its note into view", () => {
   test("when the note shows as selected only some tries after the press, Escape still follows once it does", () => {
     const clock = manualClock(FIXTURE_NOW)
     const { page, heard } = pageOf(560, (mark) => void clock.setTimeout(mark, 400))
-    sceneClient(HERO, clock, page).stage.bring(NOTE, [], "phone")
+    sceneClient(HERO, clock, page, () => page).stage.bring(NOTE, [], "phone")
     clock.advance(1000)
     expect(heard).toEqual(["pressed", "Escape"])
   })
@@ -61,7 +61,7 @@ describe("a scene bringing its note into view", () => {
   test("on a desk-wide page the note is already in view and nothing is pressed", () => {
     const { page, heard } = pageOf(1200)
     const clock = manualClock(FIXTURE_NOW)
-    sceneClient(HERO, clock, page).stage.bring(NOTE, [], "phone")
+    sceneClient(HERO, clock, page, () => page).stage.bring(NOTE, [], "phone")
     clock.advance(1000)
     expect(heard).toEqual([])
   })

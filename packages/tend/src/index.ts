@@ -20,7 +20,7 @@ export type { ToolInputSchema, InferToolInput, SchemaNode, ToolJsonSchema } from
 export { expandToJsonSchema } from "./tool-schema"
 export type { Trouble, TroubleIn } from "./trouble"
 export type { Offered, OfferedCall, OfferedOption } from "./offer"
-export type { Assignment } from "./tend"
+export type { Assignment, BoardScope } from "./tend"
 export type { BoardRead, CallsRead, ItsTendyWords, PublishedSource, CodeHere, DrawnWords, Host, ListenerText, Look, Opening, Opened, Place, ReadingHere, RefusedRead, SettingRead, StartAsked, SettingValue, Store, Stored, Tend, TroublesRead, WorktreeHere, WorktreeLeaving, WorktreeMove, Written } from "./tend"
 export { answeredByThePerson, asItsTendy, BESIDE_NEEDS_A_TENDY, GIVEN_BY_A_TENDY, hear, HOME_STANDS_IN_NO_GARDEN, openTend, parsePlace, PLACES, placeWords, OUTCOME_AT_MOST, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, resultRefusal, unseenBoardWords, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, RUN_BY_A_TOOLKIT, runRuling, runThen, runWhen, TOOL_DEADLINE_MS } from "./tend"
 export { runTool } from "./run"

@@ -173,16 +173,18 @@ export const askingSections = (sections: SectionCalls, asks: AsksFirst, named: N
 
 const UPDATE_ASKED = { install: "Refresh Tend to use the new version?", switchNow: "Switch Tend to the new build now?", retry: "Retry the update of Tend?" } as const
 
+const RESTARTS_EVERY_GARDEN = "Tend restarts for every garden on this machine"
+
 export const askingUpdates = (port: UpdatesPort, asks: AsksFirst): UpdatesPort => {
-  const asked = async (title: string, call: () => Promise<UpdateSnapshot>, why = "Tend restarts for every garden on this machine"): Promise<UpdateSnapshot> =>
+  const asked = async (title: string, call: () => Promise<UpdateSnapshot>, why: string): Promise<UpdateSnapshot> =>
     (await asks(async () => ({ title, why }))) ? call() : port.state()
   return {
     state: port.state,
     prepare: (token, step) => asked(step === "download" ? "Download the Tend update?" : "Install the Tend update?", () => port.prepare(token, step), "Your current version stays open until you refresh"),
     cancel: () => asked("Cancel the pending update?", port.cancel, "Tend keeps running the current version"),
-    install: (token) => asked(UPDATE_ASKED.install, () => port.install(token)),
-    switchNow: () => asked(UPDATE_ASKED.switchNow, port.switchNow),
-    retry: () => asked(UPDATE_ASKED.retry, port.retry),
+    install: (token) => asked(UPDATE_ASKED.install, () => port.install(token), RESTARTS_EVERY_GARDEN),
+    switchNow: () => asked(UPDATE_ASKED.switchNow, port.switchNow, RESTARTS_EVERY_GARDEN),
+    retry: () => asked(UPDATE_ASKED.retry, port.retry, RESTARTS_EVERY_GARDEN),
     subscribe: port.subscribe,
     builds: port.builds,
     restart: port.restart,

@@ -41,7 +41,7 @@ describe("push.push", () => {
 
   test("asks the host to fast-forward the caller's branch and answers what the host answered", async () => {
     const { g, builder, branch } = await onEdge()
-    const answer = await builder.call("push.push", { branch })
+    const answer = await builder.call("push.push", { branch, lease: { kind: "fastForward" } })
     expect(answer).toEqual(done("pushed", "refs/heads/feature/edge"))
     expect(g.record().pushes).toEqual([{ by: builder.caller.who, push: { to: "refs/heads/feature/edge", lease: null } } as never])
     expect(g.world.processes.ran()).toEqual([])
@@ -49,7 +49,7 @@ describe("push.push", () => {
 
   test("asks the host to replace the remote branch only under the lease the input names", async () => {
     const { g, builder, branch } = await onEdge()
-    await builder.call("push.push", { branch, lease: LEASE })
+    await builder.call("push.push", { branch, lease: { kind: "lease", commit: LEASE } })
     expect(g.record().pushes).toEqual([{ by: builder.caller.who, push: { to: "refs/heads/feature/edge", lease: LEASE } } as never])
   })
 
@@ -62,20 +62,20 @@ describe("push.push", () => {
     ]
     for (const answer of refusals) {
       const { host } = hostAnswering(answer)
-      expect(await runOn(host, worn, "push", { branch: "feature/edge", lease: LEASE })).toEqual(answer)
+      expect(await runOn(host, worn, "push", { branch: "feature/edge", lease: { kind: "lease", commit: LEASE } })).toEqual(answer)
     }
   })
 
   test("a branch or lease git could read as an option or a range is refused before the host hears it", async () => {
     const { g, builder, branch } = await onEdge()
-    const inputs: readonly Json[] = [{ branch: "--force" }, { branch: "-f" }, { branch: "" }, { branch: "a..b" }, { branch: "HEAD" }, { branch, lease: "--force" }, { branch, lease: "not-a-commit" }]
+    const inputs: readonly Json[] = [{ branch: "--force", lease: { kind: "fastForward" } }, { branch: "-f", lease: { kind: "fastForward" } }, { branch: "", lease: { kind: "fastForward" } }, { branch: "a..b", lease: { kind: "fastForward" } }, { branch: "HEAD", lease: { kind: "fastForward" } }, { branch, lease: { kind: "lease", commit: "--force" } }, { branch, lease: { kind: "lease", commit: "not-a-commit" } }, { branch }, { branch, lease: LEASE }, { branch, lease: null }, { branch, lease: { kind: "lease" } }]
     for (const input of inputs) expect(kindOf(await builder.call("push.push", input))).toBe("invalid")
     expect(g.record().pushes).toEqual([])
   })
 
   test("no input names another Tendy or another worktree: such a field is refused and nothing is pushed", async () => {
     const { g, builder, branch } = await onEdge()
-    const extras: readonly Json[] = [{ branch, worktree: "/elsewhere" }, { branch, tendy: "t-other" }, { branch, by: "t-other" }]
+    const extras: readonly Json[] = [{ branch, lease: { kind: "fastForward" }, worktree: "/elsewhere" }, { branch, lease: { kind: "fastForward" }, tendy: "t-other" }, { branch, lease: { kind: "fastForward" }, by: "t-other" }]
     for (const extra of extras) {
       expect(kindOf(await builder.call("push.push", extra))).toBe("invalid")
     }
@@ -85,7 +85,7 @@ describe("push.push", () => {
   test("a role that does not pick push is denied and nothing is pushed or squashed", async () => {
     const g = planted()
     const reader = g.wear("reader")
-    expect(kindOf(await reader.call("push.push", { branch: "main" }))).toBe("denied")
+    expect(kindOf(await reader.call("push.push", { branch: "main", lease: { kind: "fastForward" } }))).toBe("denied")
     expect(kindOf(await reader.call("push.squash", { base: "main", message: "one" }))).toBe("denied")
     expect(g.record().pushes).toEqual([])
     expect(g.record().squashes).toEqual([])

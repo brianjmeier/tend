@@ -79,6 +79,7 @@ const mountedAs = ({ data, opening, screens, script, scroll, open }: OnPhone) =>
   const client = fakeClient({ live: [], reachable: true, stream: [data], script })
   render(
     <GardenApp
+      practice={null}
       stashes={bubblesFolded}
       stored={fakeStored()}
       starts={memoryNotes().notes}
@@ -632,6 +633,7 @@ describe("the garden's opening", () => {
     const client = fakeClient({ live: [], reachable: true, stream: [fixture()], script: PHONE_SCRIPT })
     const page = (opening: Opening) => (
       <GardenApp
+        practice={null}
         stashes={bubblesFolded}
         stored={fakeStored()}
         starts={memoryNotes().notes}

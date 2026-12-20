@@ -219,8 +219,8 @@ describe("Diagram geometric readability scorecard", () => {
     return [
       ...[...solids, ...notes, ...laid.groups.map((group) => ({ name: `group ${group.id}`, box: group as Box }))].filter(({ box }) => !insideOf(box, whole)).map(({ name }) => `${name} is outside the drawing`),
       ...notes.flatMap(({ name, target, box, leader: [from, to] }, at) => [
-        ...[...solids, ...notes.slice(at + 1)].filter((other) => boxesOverlap(box, other.box)).map((other) => `${name} covers ${other.name}`),
-        ...laid.groups.filter((group) => boxesOverlap(box, group) && !insideOf(box, group)).map((group) => `${name} crosses the border of group ${group.id}`),
+        ...[...solids, ...notes.slice(at + 1)].filter((other) => boxesOverlap(box, other.box, 0)).map((other) => `${name} covers ${other.name}`),
+        ...laid.groups.filter((group) => boxesOverlap(box, group, 0) && !insideOf(box, group)).map((group) => `${name} crosses the border of group ${group.id}`),
         ...laid.edges.filter((edge) => edge.points.some((point, i) => i > 0 && meets(edge.points[i - 1]!, point, box))).map((edge) => `${name} sits on the line ${edge.from}->${edge.to}`),
         ...solids.filter((other) => !isTarget(other.name, target) && meets(from, to, other.box)).map((other) => `the leader of ${name} runs over ${other.name}`),
         ...laid.groups.filter((group) => group.id !== target && !holds(group, from) && meets(from, to, group)).map((group) => `the leader of ${name} runs into group ${group.id}`),

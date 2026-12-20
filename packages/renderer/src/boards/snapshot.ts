@@ -21,8 +21,8 @@ const drawing = (view: View, now: number): Block[] => {
     case "opens": return [{ kind: "badge", text: view.label }]
     case "grid": return view.rows.map((row) => group([], row.header, [
       ...children(row.beside),
-      ...row.cells.map((cell, index) => group([], view.columns[index]!.label, drawing(cell, now))),
-    ]))
+      ...row.cells.map((cell, index) => group([], view.columns[index]!.label, drawing(cell, now), false)),
+    ], false))
     default: return []
   }
 }
@@ -47,7 +47,7 @@ export const snapshot = (data: Data, by: TendyId, pageIn: PageIn, now: number): 
         return [drawn === null ? text(none) : graph(name, drawn, nameOf)]
       }
       case "asks": return shown.view.calls.map((call) => {
-        if (!isTroubleView(call)) return group([call.ask], call.title, [text(call.line), ...call.questions.map((question) => group([], question.words, question.options.map((option) => text(option.label))))])
+        if (!isTroubleView(call)) return group([call.ask], call.title, [text(call.line), ...call.questions.map((question) => group([], question.words, question.options.map((option) => text(option.label)), false))], false)
         const { shown: trouble } = call.wants
         return text(trouble.kind === "state" ? `${trouble.who} · ${trouble.words}` : `${trouble.line.what} · ${trouble.line.refused}`)
       })
@@ -63,7 +63,7 @@ export const snapshot = (data: Data, by: TendyId, pageIn: PageIn, now: number): 
   const regionBlocks = ({ region, view }: BoardRegion): Block[] => {
     if (view === null) return []
     const content = source(view)
-    return content.length === 0 ? [] : [group([region.id], region.title ?? "", content)]
+    return content.length === 0 ? [] : [group([region.id], region.title ?? "", content, false)]
   }
   const draws = data.drawn.flatMap((one): Block[] => {
     if (one.by !== by) return []
@@ -71,12 +71,12 @@ export const snapshot = (data: Data, by: TendyId, pageIn: PageIn, now: number): 
     if (!held && !isToolkitCard(one.region, one.made)) return []
     const names: string[] = [one.region]
     const title = held?.region.title ?? ""
-    if (one.view.kind !== "page") return [group(names, title, drawing(one.view, now))]
+    if (one.view.kind !== "page") return [group(names, title, drawing(one.view, now), false)]
     const body = pageIn(by, one.region)
     if (!body) return []
     names.push(one.view.page)
     const page: Block = body.kind === "markdown" ? { kind: "markdown", text: body.markdown } : { kind: "html", text: body.html }
-    return [group(names, title, [page])]
+    return [group(names, title, [page], false)]
   })
   return [...(description ? descriptionBlocks(description.text, nameOf) : []), ...draws, ...board.regions.flatMap(regionBlocks)]
 }

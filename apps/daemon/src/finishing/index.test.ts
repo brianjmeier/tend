@@ -1032,7 +1032,7 @@ describe("a tended pull request, as pr's watch records it and the judge holds it
   const KEY = keyOf(ONE)
   const AT = head(1, 2)
   const OLDER = head(1, 1)
-  type Called = { readonly kind: "assign"; readonly to: string; readonly words: string; readonly about: Assignment | undefined } | { readonly kind: "settled"; readonly to: string; readonly key: string }
+  type Called = { readonly kind: "assign"; readonly to: string; readonly words: string; readonly about: Assignment | null } | { readonly kind: "settled"; readonly to: string; readonly key: string }
   const fixer = defineRole({ id: "fixer", tools: [...Object.keys(pr.tools).map((name) => `pr.${name}`), "github.pulls"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
   const review = (id: string, login: string, state: string, at: string, submittedAt: string): Json => ({ id, author: { __typename: "User", login }, authorAssociation: "MEMBER", state, submittedAt, body: "", commit: { oid: at } })
   const shown = (changes: Pull): Pull => ({ ...pull(1, 2), author: { __typename: "User", login: TEND }, comments: { nodes: [] }, reviewThreads: { nodes: [] }, ...changes })

@@ -57,9 +57,11 @@ const idOf = (tend: Tend): TendyId => {
   return tend.caller.who.tendy
 }
 
-const inThread = (message: string, needsReply: boolean): Json => ({ channel_id: CHANNEL, thread_ts: ROOT, message, needs_reply: needsReply })
+const inThread = (message: string, needsReply: boolean): Json => ({ channel_id: CHANNEL, where: { kind: "thread", ts: ROOT, reply_broadcast: false }, message, needs_reply: needsReply })
 
-const atTop = (message: string, needsReply: boolean): Json => ({ channel_id: CHANNEL, message, needs_reply: needsReply })
+const atTop = (message: string, needsReply: boolean): Json => ({ channel_id: CHANNEL, where: { kind: "channel" }, message, needs_reply: needsReply })
+
+const FIRST_PAGE = { limit: null, oldest: null, latest: null, cursor: null }
 
 const send = (tend: Tend, input: Json): Promise<Answer> => tend.call("slack.send_message", input)
 
@@ -121,8 +123,8 @@ describe("a Tendy sending to Slack", () => {
 
   test("goes straight out after it read the thread and the channel with this toolkit's reads", async () => {
     const { moss, slack: pretend } = planted()
-    const thread = await moss.call("slack.read_thread", { channel_id: CHANNEL, message_ts: ROOT })
-    const channel = await moss.call("slack.read_channel", { channel_id: CHANNEL })
+    const thread = await moss.call("slack.read_thread", { channel_id: CHANNEL, message_ts: ROOT, ...FIRST_PAGE })
+    const channel = await moss.call("slack.read_channel", { channel_id: CHANNEL, ...FIRST_PAGE })
     const answer = await send(moss, inThread("Yes, Friday.", false))
     expect([thread.kind === "done" && Object.keys(thread.done), channel.kind, answer.kind, pretend.sent()]).toEqual([[MCP_PROXY_RESULT], "done", "done", ["Yes, Friday."]])
   })
@@ -134,6 +136,22 @@ describe("a Tendy sending to Slack", () => {
       { tool: "slack_read_thread", input: { channel_id: CHANNEL, message_ts: ROOT, response_format: "detailed" } },
       { tool: "slack_read_channel", input: { channel_id: CHANNEL, limit: 15, response_format: "detailed" } },
     ])
+  })
+
+  test("hands Slack the thread and reply_broadcast the where names, and a where left out or half said is refused with nothing sent", async () => {
+    const { moss, slack: pretend } = planted()
+    const unsaid: readonly Json[] = [{ channel_id: CHANNEL, message: "Hi.", needs_reply: false }, { channel_id: CHANNEL, where: { kind: "thread", ts: ROOT }, message: "Hi.", needs_reply: false }, { channel_id: CHANNEL, thread_ts: ROOT, message: "Hi.", needs_reply: false }]
+    const refusals = await Promise.all(unsaid.map(async (input) => { const answer = await send(moss, input); return answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind }))
+    await send(moss, inThread("Yes, Friday.", false))
+    await send(moss, { channel_id: CHANNEL, where: { kind: "thread", ts: ROOT, reply_broadcast: true }, message: "Yes, Friday.", needs_reply: false })
+    expect([refusals, pretend.asked.filter((one) => one.tool === "slack_send_message").map((one) => one.input)]).toEqual([["invalid", "invalid", "invalid"], [{ channel_id: CHANNEL, message: "Yes, Friday.", thread_ts: ROOT, reply_broadcast: true }]])
+  })
+
+  test("reads hand Slack only the page bounds that are not null, and a bound left out is refused", async () => {
+    const { moss, slack: pretend } = planted()
+    await moss.call("slack.read_channel", { channel_id: CHANNEL, ...FIRST_PAGE, limit: 5, cursor: "next" })
+    const unsaid = await moss.call("slack.read_channel", { channel_id: CHANNEL, limit: 5 })
+    expect([pretend.asked.map((one) => one.input), unsaid.kind === "refused" ? unsaid.refusal.kind.kind : unsaid.kind]).toEqual([[{ channel_id: CHANNEL, limit: 5, cursor: "next", response_format: "detailed" }], "invalid"])
   })
 
   test("is refused in Slack's own words when Slack cannot be read, and nothing is sent", async () => {
@@ -218,7 +236,7 @@ describe("a Tendy whose message needs a reply", () => {
 })
 
 describe("a Tendy watching a Slack thread or channel it did not write in", () => {
-  const watched = { channel_id: CHANNEL, thread_ts: ROOT }
+  const watched = { channel_id: CHANNEL, where: { kind: "thread", ts: ROOT } }
 
   const watching = async () => {
     const planting = planted()
@@ -269,9 +287,17 @@ describe("a Tendy watching a Slack thread or channel it did not write in", () =>
     expect([stopped.kind, mailTo(g, moss), whyOf(again)]).toEqual(["done", [], "you do not watch the Slack thread 1700000000.000100 of C0GARDEN01"])
   })
 
-  test("watches a whole channel when given no thread", async () => {
+  test("a watch with no where is refused and watches nothing", async () => {
     const { g, moss, slack: pretend } = planted()
-    await moss.call("slack.watch", { channel_id: CHANNEL })
+    const answer = await moss.call("slack.watch", { channel_id: CHANNEL })
+    pretend.say("ben", "Release notes are up.", null)
+    await look(g, REPLY_LOOK_MS)
+    expect([answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, mailTo(g, moss)]).toEqual(["invalid", []])
+  })
+
+  test("watches a whole channel when where is the channel", async () => {
+    const { g, moss, slack: pretend } = planted()
+    await moss.call("slack.watch", { channel_id: CHANNEL, where: { kind: "channel" } })
     pretend.say("ben", "Release notes are up.", null)
     await look(g, REPLY_LOOK_MS)
     expect(mailTo(g, moss)[0]?.includes("> Release notes are up.")).toBe(true)

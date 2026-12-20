@@ -239,7 +239,7 @@ const again = async (tend: Tend, reviewer: TendyId, kept: Kept, was: Kept, earli
   const entry = getTendy(tend.roster(), reviewer)
   const idle = entry !== null && atRest(entry.state)
   const asking = tend.caller.kind === "tendy" && tend.caller.who.tendy === reviewer
-  const mailed = await tend.assign(reviewer, againWords(kept, round.round, earlier, idle || asking))
+  const mailed = await tend.assign(reviewer, againWords(kept, round.round, earlier, idle || asking), null)
   if (mailed.kind === "refused") {
     await settled(tend, kept.key, (now) => {
       const last = now.rounds.at(-1)

@@ -7,7 +7,7 @@ import { CLOSED as BUBBLE_CLOSED } from "../src/descriptions/drawn"
 import { openingOf } from "../src/shell/tabs"
 import { agent, dataOf, FERN, FERN_READS, heardFrom, merging, person, PLOTMATE, PLOTMATE_NAME, SPRIG, type Said } from "./decide"
 import { drawnOn } from "./hero"
-import { noted } from "./note"
+import { noted, TAKES_NOTHING } from "./note"
 import { broughtIn, openedFirst, zoomedOutTo, type Scene } from "./timeline"
 
 const WHAT_BLOCKS = "What blocks the release"
@@ -18,9 +18,9 @@ const GRAPH = [
   '[["retry", "limit", ""], ["t-sprig", "limit", "builds"], ["limit", "release", ""], ["copy", "release", ""]])',
 ].join(", ")
 
-const PLOTMATE_DRAWS = noted(LEAD_DESCRIPTION, { kind: "note", name: "release", title: WHAT_BLOCKS, statements: GRAPH })
+const PLOTMATE_DRAWS = noted(LEAD_DESCRIPTION, { kind: "note", name: "release", title: WHAT_BLOCKS, statements: GRAPH }, TAKES_NOTHING)
 
-const SPRIG_DRAWS = noted(GARDEN_DESCRIPTION, { kind: "note", name: "limit", title: "Limit each key", statements: `Markdown(${JSON.stringify("- One limit per key: done\n- 429 with a retry time: done\n- **Tests for the 429 path**: now")})` })
+const SPRIG_DRAWS = noted(GARDEN_DESCRIPTION, { kind: "note", name: "limit", title: "Limit each key", statements: `Markdown(${JSON.stringify("- One limit per key: done\n- 429 with a retry time: done\n- **Tests for the 429 path**: now")})` }, TAKES_NOTHING)
 
 const SPRIG_AT: WorkState = { kind: "working", verb: "adding the 429 tests", silentFor: null }
 

@@ -47,6 +47,7 @@ describe("the Settings tab", () => {
     })
     render(
       <GardenApp
+        practice={null}
         stashes={bubblesFolded}
         stored={fakeStored()}
         starts={memoryNotes().notes}
@@ -224,6 +225,7 @@ describe("the Archive tab", () => {
     const client = fakeClient({ live: [], reachable: true, stream: [fixture()], script: { ...archived(), "tendies.restore": () => answered({ kind: "done", done: { restored: CLOVER } }) } })
     render(
       <GardenApp
+        practice={null}
         stashes={bubblesFolded}
         stored={fakeStored()}
         starts={memoryNotes().notes}
@@ -2012,6 +2014,7 @@ describe("a question from a Tendy you are not looking at", () => {
     const world: Alerted = { notes: [], focused: true }
     render(
       <GardenApp
+        practice={null}
         stashes={bubblesFolded}
         stored={fakeStored()}
         starts={memoryNotes().notes}
@@ -2243,6 +2246,7 @@ describe("an ended Tendy's conversation", () => {
     const client = fakeClient({ live: [], reachable: true, stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.archived": () => answered(archivedFixture()), ...script } })
     render(
       <GardenApp
+        practice={null}
         stashes={bubblesFolded}
         stored={fakeStored()}
         starts={memoryNotes().notes}

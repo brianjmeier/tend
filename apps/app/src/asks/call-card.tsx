@@ -61,11 +61,11 @@ export function LookCard({ call: ask, onAct, opens }: CardProps<"look">) {
           <span className={cx(FACT, "flex-none")}>{ask.at}</span>
         </div>
         <p className="m-0 mt-1 text-ui font-semibold text-ink [overflow-wrap:anywhere]">
-          <LiveText text={ask.title} keyPrefix="title" tendies={NO_TENDY_REFS} />
+          <LiveText garden={null} text={ask.title} keyPrefix="title" tendies={NO_TENDY_REFS} />
         </p>
         {ask.why === null ? null : (
           <p data-look-why="" className="m-0 mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">
-            <LiveText text={ask.why} keyPrefix="why" tendies={NO_TENDY_REFS} />
+            <LiveText garden={null} text={ask.why} keyPrefix="why" tendies={NO_TENDY_REFS} />
           </p>
         )}
         <FileLine shows={shows} />

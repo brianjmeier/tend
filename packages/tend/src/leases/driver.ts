@@ -23,9 +23,9 @@ export type InspectResult =
   | { readonly kind: "refused"; readonly why: string }
 
 export type BringUpResult<Connect extends Json, Built extends Json> =
-  | { readonly kind: "ready"; readonly connect: Connect; readonly built: Built; readonly envFile?: string | null }
+  | { readonly kind: "ready"; readonly connect: Connect; readonly built: Built; readonly envFile: string | null }
   | { readonly kind: "port-busy"; readonly why: string }
-  | { readonly kind: "failed"; readonly why: string; readonly resume?: boolean }
+  | { readonly kind: "failed"; readonly why: string; readonly resume: boolean }
 
 export type VerifyResult =
   | { readonly kind: "serving" }
@@ -34,7 +34,7 @@ export type VerifyResult =
 
 export type ProbeResult = {
   readonly activeCount: number | null
-  readonly rssBytes?: number | null
+  readonly rssBytes: number | null
 }
 
 export type ResourceDriver<Spec extends Json, Connect extends Json, Built extends Json> = {

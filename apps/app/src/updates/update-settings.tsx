@@ -266,7 +266,7 @@ function SdkHelp() {
   const { data } = useLive()
   const machine = hereMachineOf(data)
   if (machine === null) return null
-  return <AskHome machine={machine} topic={{ kind: "upgrade", name: "", source: "", reason: "" }} />
+  return <AskHome machine={machine} handed={false} topic={{ kind: "upgrade", name: "", source: "", reason: "" }} />
 }
 
 export function UpdateSettings({ port, machines }: { readonly port: UpdatesPort; readonly machines: string | null }) {

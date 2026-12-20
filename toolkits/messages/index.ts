@@ -1,4 +1,4 @@
-import { actsFor, ambiguousTendy, closest, decodeWith, defineToolkit, doneAll, findMailed, FYI_SAYS_SOMETHING, refused, seenBy, seenFrom, stampOf, text, union, type Answer, type AskId, type Json, type LookAt, type Raising, type RegionId, type Tend, type TendyId } from "tend"
+import { actsFor, ambiguousTendy, closest, decodeWith, defineToolkit, doneAll, findMailed, FYI_SAYS_SOMETHING, nullable, refused, seenBy, seenFrom, stampOf, struct, text, union, type Answer, type AskId, type Json, type LookAt, type Raising, type RegionId, type Tend, type TendyId } from "tend"
 
 const FLOOR_MINUTES = 10
 
@@ -6,9 +6,25 @@ const CEILING_MINUTES = 7 * 24 * 60
 
 const MINUTE_MS = 60_000
 
-type OptionInput = { readonly label: string; readonly consequence: string; readonly lean: boolean; readonly whole?: { readonly label: string; readonly consequence: string } }
+type RaisedQuestion = Raising["questions"][number]
 
-type WaitInput = { readonly kind: "blocks" | "assumption"; readonly assumption?: string }
+type CallOption = RaisedQuestion["options"][number]
+
+type Whole = { readonly label: string; readonly consequence: string }
+
+const wholeInput = nullable(struct<Whole>({ label: text, consequence: text }))
+
+type OptionInput = { readonly label: string; readonly consequence: string; readonly lean: boolean; readonly whole: Json }
+
+type WaitInput = { readonly kind: "blocks" } | { readonly kind: "assumption"; readonly assumption: string }
+
+const waitInput = union<WaitInput>({ blocks: {}, assumption: { assumption: text } })
+
+type ArgumentInput = { readonly kind: "none" } | { readonly kind: "page"; readonly region: string }
+
+const argumentInput = union<ArgumentInput>({ none: {}, page: { region: text } })
+
+const answeredElsewhereInput = nullable(text)
 
 const addressed = async (tend: Tend, to: string, reach: (tendy: TendyId) => Promise<Answer>): Promise<Answer> => {
   const roster = seenBy(tend.roster(), tend.caller.who)
@@ -51,18 +67,15 @@ const broadcast = async (tend: Tend, body: string, as: Sent): Promise<Answer> =>
   return doneAll(unreached.length === 0 ? delivered : { ...delivered, unreached })
 }
 
-const waitOf = (wait: WaitInput): Raising["wait"] | null => {
-  if (wait.kind === "blocks") return wait.assumption === undefined ? { kind: "blocks" } : null
-  return wait.assumption === undefined || wait.assumption.trim() === "" ? null : { kind: "assumption", assumption: wait.assumption }
+const waitOf = (written: Json): Raising["wait"] | null => {
+  const read = decodeWith(waitInput, written)
+  if (read.kind === "refused") return null
+  return read.value.kind === "assumption" && read.value.assumption.trim() === "" ? null : read.value
 }
-
-const optionOf = (option: OptionInput) => ({ label: option.label, consequence: option.consequence, lean: option.lean, whole: option.whole === undefined ? null : { ...option.whole } })
 
 type QuestionInput = { readonly question: string; readonly options: readonly OptionInput[] }
 
-type ArgumentInput = { readonly kind: "none" | "page"; readonly region?: string }
-
-type AskInput = { readonly argument: ArgumentInput; readonly key: string; readonly holdsUp: string; readonly answerWithinMinutes: number; readonly context: string; readonly questions: readonly QuestionInput[]; readonly wait: WaitInput }
+type AskInput = { readonly argument: Json; readonly key: string; readonly holdsUp: string; readonly answerWithinMinutes: number; readonly context: string; readonly questions: readonly QuestionInput[]; readonly wait: Json }
 
 const NO_KEY = "key is a short name for this question, unique among your open asks, by which you revise it later: give one and ask again"
 
@@ -75,9 +88,25 @@ const TOO_SOON = `answerWithinMinutes is how many whole minutes the person has b
 const TOO_LATE = `answerWithinMinutes is at most ${CEILING_MINUTES} minutes, seven days: give that or fewer and ask again`
 const NO_ARGUMENT = "argument is kind none with no region, or kind page with the region of your board that holds the page you put up with board.page: give one of the two and ask again"
 
-const argumentOf = (argument: ArgumentInput): Raising["argument"] | null => {
-  if (argument.kind === "none") return argument.region === undefined ? { kind: "none" } : null
-  return argument.region === undefined || argument.region.trim() === "" ? null : { kind: "page", region: argument.region as RegionId }
+const NO_WHOLE = "whole is this option's wider form, { label, consequence }, or null when it has none: give one of the two and ask again"
+
+const argumentOf = (written: Json): Raising["argument"] | null => {
+  const read = decodeWith(argumentInput, written)
+  if (read.kind === "refused") return null
+  if (read.value.kind === "none") return read.value
+  return read.value.region.trim() === "" ? null : { kind: "page", region: read.value.region as RegionId }
+}
+
+type Options = { readonly kind: "options"; readonly options: readonly CallOption[] } | { readonly kind: "refused" }
+
+const optionsOf = (options: readonly OptionInput[]): Options => {
+  const read: CallOption[] = []
+  for (const option of options) {
+    const whole = decodeWith(wholeInput, option.whole)
+    if (whole.kind === "refused") return { kind: "refused" }
+    read.push({ label: option.label, consequence: option.consequence, lean: option.lean, whole: whole.value })
+  }
+  return { kind: "options", options: read }
 }
 
 const NO_CHANGE = "change says what changed in the question and why, in a sentence the person reads on its card: give it and revise again"
@@ -91,12 +120,18 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
   if (waiting === null) return NO_WAIT
   const argument = argumentOf(input.argument)
   if (argument === null) return NO_ARGUMENT
+  const questions: RaisedQuestion[] = []
+  for (const one of input.questions) {
+    const options = optionsOf(one.options)
+    if (options.kind === "refused") return NO_WHOLE
+    questions.push({ question: one.question, options: options.options, several: false })
+  }
   return {
     argument,
     key: input.key,
     holdsUp: input.holdsUp,
     context: input.context,
-    questions: input.questions.map((one) => ({ question: one.question, options: one.options.map(optionOf), several: false })),
+    questions,
     wait: waiting,
     answerBy: stampOf(tend.world.clock.now() + input.answerWithinMinutes * MINUTE_MS),
   }
@@ -162,18 +197,18 @@ const option = {
     label: "string",
     consequence: "string",
     lean: "boolean",
-    whole: { type: "object", optional: true, properties: { label: "string", consequence: "string" } },
+    whole: { type: "schema", schema: wholeInput.schema, description: "this option's wider form, { label, consequence }, or null when it has none" },
   },
 } as const
 
 const asking = {
-  argument: { type: "object", properties: { kind: { type: "string", enum: ["none", "page"] }, region: { type: "string", optional: true } } },
+  argument: { type: "schema", schema: argumentInput.schema, description: '{ kind: "none" } or { kind: "page", region } naming the region of your board that holds the page you put up with board.page' },
   key: "string",
   holdsUp: "string",
   answerWithinMinutes: "number",
   context: "string",
   questions: { type: "array", items: { type: "object", properties: { question: "string", options: { type: "array", items: option } } } },
-  wait: { type: "object", properties: { kind: { type: "string", enum: ["blocks", "assumption"] }, assumption: { type: "string", optional: true } } },
+  wait: { type: "schema", schema: waitInput.schema, description: '{ kind: "blocks" } or { kind: "assumption", assumption } naming what you work on meanwhile' },
 } as const
 
 export default defineToolkit({
@@ -233,11 +268,14 @@ export default defineToolkit({
       call: async (tend, input) => show(tend, input),
     },
     withdraw: {
-      says: "Closes an ask or a look, saying why: your own, or another Tendy's that went stale or was answered elsewhere. Another Tendy's asker then hears answeredElsewhere in your words; a look's Tendy hears nothing. Not for an ask the person answered on its card: that answer has already gone to its asker.",
-      input: { ask: "string", why: "string", answeredElsewhere: { type: "string", optional: true } },
+      says: "Closes an ask or a look, saying why: your own, or another Tendy's that went stale or was answered elsewhere. answeredElsewhere is the answer another Tendy's asker then hears, in your words, or null for your own ask, a stale one, or a look, whose Tendy hears nothing. Not for an ask the person answered on its card: that answer has already gone to its asker.",
+      input: { ask: "string", why: "string", answeredElsewhere: { type: "schema", schema: answeredElsewhereInput.schema, description: "the answer another Tendy's asker hears in your words, or null for your own ask, a look, or one that went stale" } },
       onlyReads: false,
       calledBy: "anyone",
-      call: async (tend, input) => tend.close(input.ask as AskId, input.why, input.answeredElsewhere ?? null),
+      call: async (tend, input) => {
+        const read = decodeWith(answeredElsewhereInput, input.answeredElsewhere)
+        return read.kind === "refused" ? refused("invalid", `answeredElsewhere is the answer the asker hears, or null: ${read.why}`) : tend.close(input.ask as AskId, input.why, read.value)
+      },
     },
   },
   listens: [],

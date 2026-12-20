@@ -12,7 +12,7 @@ import { serially } from "../scope/serial"
 
 export const SHIPS_FLAG = "--ships"
 
-export type Ships = { readonly folder: string; readonly build: BuildId; readonly archives: readonly Archive[]; readonly from?: string }
+export type Ships = { readonly folder: string; readonly build: BuildId; readonly archives: readonly Archive[]; readonly from: string | null }
 
 export type LocalHostArchive = { readonly system: string; readonly daemon: string; readonly code: string }
 
@@ -27,9 +27,9 @@ export type PlacerOptions = {
   readonly lanes: (far: FarFile) => (alias: string) => Pipe
   readonly own: Own
   readonly report: Report
-  readonly local?: LocalHostArchive
-  readonly cache?: string
-  readonly fetchArchive?: FetchArchive
+  readonly local: LocalHostArchive | null
+  readonly cache: string | null
+  readonly fetchArchive: FetchArchive | null
 }
 
 export const PLACED = "placed"
@@ -144,7 +144,7 @@ export const readShips = (folder: string, bytes: Uint8Array, build: BuildId): Re
   const { value } = read
   if (value.build !== build) return { kind: "refused", why: `${SHIPS_FLAG} ${folder} holds Tend ${value.build}, and this daemon is ${build}: the machine you sit at puts its own build on other machines` }
   if (value.archives.length === 0) return { kind: "refused", why: `${SHIPS_FLAG} ${folder} holds no archive for any system: build it with bun run build` }
-  const ships: Ships = value.from === null ? { folder, build, archives: value.archives } : { folder, build, archives: value.archives, from: value.from }
+  const ships: Ships = { folder, build, archives: value.archives, from: value.from }
   return { kind: "read", ships }
 }
 
@@ -228,23 +228,23 @@ export const placer = ({ files, ships, shell, lanes, own, report, local, cache, 
     if ((await files.kind(onDisk)).kind === "file") {
       return { kind: "resolved", bytes: await files.read(onDisk), sha256: archive.sha256 }
     }
-    if (cache !== undefined) {
+    if (cache !== null) {
       const cached = `${cache}/${ships.build}/${archive.path}`
       if ((await files.kind(cached)).kind === "file") {
         const bytes = await files.read(cached)
         if (sha256Of(bytes) === archive.sha256) return { kind: "resolved", bytes, sha256: archive.sha256 }
       }
     }
-    if (local !== undefined && archive.system === local.system) {
+    if (local !== null && archive.system === local.system) {
       return { kind: "resolved", ...(await packedHere(files, local.daemon, local.code)) }
     }
-    if (ships.from !== undefined && fetchArchive !== undefined) {
+    if (ships.from !== null && fetchArchive !== null) {
       const url = `${ships.from}/${archive.path}`
       const fetched = await fetchArchive(url, signal)
       if (fetched.kind === "refused") return fetched
       const got = sha256Of(fetched.bytes)
       if (got !== archive.sha256) return refusal(`${url} has sha256 ${got}, where ${ships.folder}/${MANIFEST} lists ${archive.sha256}`)
-      if (cache !== undefined) await files.writeAtomic(`${cache}/${ships.build}/${archive.path}`, fetched.bytes)
+      if (cache !== null) await files.writeAtomic(`${cache}/${ships.build}/${archive.path}`, fetched.bytes)
       return { kind: "resolved", bytes: fetched.bytes, sha256: archive.sha256 }
     }
     return refusal(`${onDisk} is not on this machine and ${ships.folder}/${MANIFEST} names no release address to download ${archive.path} from`)

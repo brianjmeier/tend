@@ -38,6 +38,7 @@ const MANIFEST: Manifest = {
   build: BuildId.spelled("abc1234"),
   files: [shipped("code/apps/relay/src/main.ts", RELAY), shipped("code/roles/builder/index.ts", ROLE), shipped("linux-x64/tend-daemon", encoded("linux")), shipped("macos-arm64/tend-daemon", MAC_DAEMON)],
   archives: [{ system: "linux-x64", ...shipped("linux-x64.tar.gz", LINUX_ARCHIVE) }, { system: "macos-arm64", ...shipped("macos-arm64.tar.gz", MAC_ARCHIVE) }],
+  from: null,
 }
 
 const BUILT: Built = { at: AT, manifest: MANIFEST, failed: [] }
@@ -116,6 +117,7 @@ describe("the app the build command makes", () => {
       build: "abc1234",
       files: [],
       archives: [{ system: "linux-x64", ...shipped("linux-x64.tar.gz", LINUX_ARCHIVE) }, { system: "macos-arm64", ...shipped("macos-arm64.tar.gz", MAC_ARCHIVE) }],
+      from: null,
     })
     expect(JSON.parse(await read(bench, `${contents}/Resources/place.json`))).toEqual({ data: "Library/Application Support/dev.tend", socket: "daemon.sock", credential: "credentials/app" })
     expect(await read(bench, `${contents}/Resources/icon.icns`)).toBe("an icon")
@@ -218,6 +220,7 @@ describe("the app the build command makes", () => {
       build: "abc1234",
       files: [],
       archives: [{ system: "linux-x64", ...shipped("linux-x64.tar.gz", LINUX_ARCHIVE) }, { system: "macos-arm64", ...shipped("macos-arm64.tar.gz", MAC_ARCHIVE) }],
+      from: null,
     })
     expect(BUILD_FILE).toBe("build.json")
   })

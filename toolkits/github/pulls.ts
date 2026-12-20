@@ -199,7 +199,7 @@ export const pullHead = async (github: Client, query: Query, number: number): Pr
   } }
 }
 
-export const pull = async (github: Client, query: Query, number: number, history: "all" | "open" | "review" = "all"): Promise<Read<PrFacts | null>> => {
+export const pull = async (github: Client, query: Query, number: number, history: "all" | "open" | "review"): Promise<Read<PrFacts | null>> => {
   const variables = { owner: query.owner, name: query.repo, number }
   const discussion = history !== "review"
   const data = await github.graphql(discussion ? DETAIL_QUERY : REVIEW_QUERY, variables)
@@ -229,7 +229,7 @@ const detailWithin = async (tend: Tend, github: Client, query: Query, number: nu
   if (clock.now() >= until) return faulted({ kind: "timeout" })
   const stall = new AbortController()
   const timer = clock.setTimeout(() => stall.abort(), until - clock.now())
-  const read = await pull(github.cancelledBy(stall.signal), query, number)
+  const read = await pull(github.cancelledBy(stall.signal), query, number, "all")
   clock.clearTimeout(timer)
   if (read.kind === "fault" && read.fault.kind === "cancelled" && stall.signal.aborted && !tend.signal.aborted) return faulted({ kind: "timeout" })
   return read

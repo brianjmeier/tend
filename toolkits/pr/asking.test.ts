@@ -215,7 +215,7 @@ describe("Tend asks again, from GitHub's facts alone, whoever reviewed an older 
     const holder = g.tendOf(me)
     const whos = async (tend: typeof bystander, read: string): Promise<readonly string[]> => {
       answer(g.world.http, detailOf(shownOf({ ...shown, ci: "FAILURE", requested: ["fern-dev"] }, 1, TEND), { login: TEND }))
-      return (doneOf(await tend.call(read, ONE)).waits as readonly { readonly who: string; readonly short: string }[]).map((one) => `${one.who}: ${one.short}`)
+      return (doneOf(await tend.call(read, read === "pr.view" ? { ...ONE, reading: "whole" } : ONE)).waits as readonly { readonly who: string; readonly short: string }[]).map((one) => `${one.who}: ${one.short}`)
     }
     const all = ["ci: CI red", "you: nettle-dev: ask yourself", "reviewer: fern-dev requested"]
     const rest = ["ci: CI red", "reviewer: fern-dev requested"]

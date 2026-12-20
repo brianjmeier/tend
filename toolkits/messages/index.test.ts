@@ -22,7 +22,7 @@ const tendyOf = (tend: Tend): TendyId => {
 const QUESTION: Json & { readonly question: string } = {
   question: "Ship the refunds page nightly?",
   options: [
-    { label: "Nightly", consequence: "it runs at midnight", lean: true },
+    { label: "Nightly", consequence: "it runs at midnight", lean: true, whole: null },
     { label: "Hourly", consequence: "it runs every hour", lean: false, whole: { label: "Hourly, everywhere", consequence: "every page runs hourly" } },
   ],
 }
@@ -169,6 +169,19 @@ describe("messages.ask", () => {
   })
 })
 
+describe("an option's wider form", () => {
+  test("an option that leaves out whole, or gives it as anything but { label, consequence } or null, is refused and nothing is asked", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const nightly = { label: "Nightly", consequence: "it runs at midnight", lean: true }
+    const options: readonly Json[] = [nightly, { ...nightly, whole: { label: "Hourly, everywhere" } }, { ...nightly, whole: "everywhere" }]
+    for (const option of options) {
+      expect(kindOf(await talker.call("messages.ask", { ...ASKING, questions: [{ question: QUESTION.question, options: [option] }] }))).toBe("invalid")
+    }
+    expect(g.record().asks).toEqual([])
+  })
+})
+
 describe("messages.ask's key and holds-up line", () => {
   test("an ask with no key or no holds-up line is refused in words naming what to give, and nothing is asked", async () => {
     const g = planted()
@@ -201,8 +214,8 @@ describe("messages.ask's key and holds-up line", () => {
 const NEXT = {
   question: "Ship the refunds page nightly or weekly?",
   options: [
-    { label: "Nightly", consequence: "it runs at midnight", lean: false },
-    { label: "Weekly", consequence: "it runs on Sundays", lean: true },
+    { label: "Nightly", consequence: "it runs at midnight", lean: false, whole: null },
+    { label: "Weekly", consequence: "it runs on Sundays", lean: true, whole: null },
   ],
 }
 
@@ -214,7 +227,7 @@ describe("where an ask's argument is", () => {
   test("an ask names a region of the asker's own board that holds a page it put up, and the ask carries it", async () => {
     const g = planted()
     const talker = g.wear("talker")
-    await talker.call("board.page", { region: "canvas", page: "refunds-measured", markdown: "Hourly took 41 s at scale." })
+    await talker.call("board.page", { region: "canvas", page: "refunds-measured", body: { kind: "markdown", markdown: "Hourly took 41 s at scale." } })
     await talker.call("messages.ask", { ...ASKING, argument: { kind: "page", region: "canvas" } })
     expect(g.record().asks).toEqual([expect.objectContaining({ wants: expect.objectContaining({ argument: { kind: "page", region: "canvas" } }) })])
   })
@@ -222,7 +235,7 @@ describe("where an ask's argument is", () => {
   test("an ask naming a region that holds no page of the asker's is refused naming board.page, and nothing is asked", async () => {
     const g = planted()
     const other = g.wear("talker")
-    await other.call("board.page", { region: "canvas", page: "elsewhere", markdown: "Not the asker's." })
+    await other.call("board.page", { region: "canvas", page: "elsewhere", body: { kind: "markdown", markdown: "Not the asker's." } })
     const talker = g.wear("talker")
     for (const argument of [{ kind: "page", region: "canvas" }, { kind: "page" }, { kind: "none", region: "canvas" }] as readonly Json[]) {
       expect(kindOf(await talker.call("messages.ask", { ...ASKING, argument }))).toBe("invalid")
@@ -236,7 +249,7 @@ describe("where an ask's argument is", () => {
     const g = planted()
     const talker = g.wear("talker")
     await raise(talker)
-    await talker.call("board.page", { region: "canvas", page: "refunds-measured", markdown: "Weekly measured." })
+    await talker.call("board.page", { region: "canvas", page: "refunds-measured", body: { kind: "markdown", markdown: "Weekly measured." } })
     await talker.call("messages.revise", { ...ASKING, argument: { kind: "page", region: "canvas" }, change: "the measurements are on a page now" })
     expect(g.record().asks).toEqual([expect.objectContaining({ wants: expect.objectContaining({ argument: { kind: "page", region: "canvas" } }) })])
   })
@@ -370,7 +383,7 @@ describe("messages.show", () => {
   test("points at a page on the caller's board, a file or nothing, and a region holding no page of the caller's is refused", async () => {
     const g = planted()
     const talker = g.wear("talker")
-    await talker.call("board.page", { region: "canvas", page: "refunds-measured", markdown: "Hourly took 41 s at scale." })
+    await talker.call("board.page", { region: "canvas", page: "refunds-measured", body: { kind: "markdown", markdown: "Hourly took 41 s at scale." } })
     await shown(talker, { key: "page", what: "The measurements", at: { kind: "page", region: "canvas" } })
     await shown(talker, { key: "file", what: "The report", at: { kind: "file", path: "/work/report.pdf" } })
     await shown(talker, { key: "none", what: "The refunds page is live", at: { kind: "none" } })
@@ -411,8 +424,8 @@ describe("messages.show", () => {
     const g = planted()
     const talker = g.wear("talker")
     const id = await shown(talker)
-    expect(await talker.call("messages.withdraw", { ask: id, why: "the demo moved" })).toEqual(done("withdrawn", id))
-    expect(kindOf(await talker.call("messages.withdraw", { ask: id, why: "again" }))).toBe("gone")
+    expect(await talker.call("messages.withdraw", { ask: id, why: "the demo moved", answeredElsewhere: null })).toEqual(done("withdrawn", id))
+    expect(kindOf(await talker.call("messages.withdraw", { ask: id, why: "again", answeredElsewhere: null }))).toBe("gone")
   })
 })
 
@@ -421,8 +434,8 @@ describe("messages.withdraw", () => {
     const g = planted()
     const talker = g.wear("talker")
     const id = await raise(talker)
-    expect(await talker.call("messages.withdraw", { ask: id, why: "found it in the docs" })).toEqual(done("withdrawn", id))
-    expect(kindOf(await talker.call("messages.withdraw", { ask: id, why: "again" }))).toBe("gone")
+    expect(await talker.call("messages.withdraw", { ask: id, why: "found it in the docs", answeredElsewhere: null })).toEqual(done("withdrawn", id))
+    expect(kindOf(await talker.call("messages.withdraw", { ask: id, why: "again", answeredElsewhere: null }))).toBe("gone")
     expect(g.record().closes).toEqual([])
   })
 
@@ -439,13 +452,21 @@ describe("messages.withdraw", () => {
     const g = planted()
     const asker = g.wear("talker")
     const id = await raise(asker)
-    await g.wear("talker").call("messages.withdraw", { ask: id, why: "the PR merged" })
+    await g.wear("talker").call("messages.withdraw", { ask: id, why: "the PR merged", answeredElsewhere: null })
     expect(g.record().closes).toEqual([{ ask: id, why: "the PR merged", answeredElsewhere: null }])
+  })
+
+  test("a withdraw that leaves out answeredElsewhere, or gives it as anything but words or null, is refused and the ask stays open", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const id = await raise(talker)
+    for (const input of [{ ask: id, why: "stale" }, { ask: id, why: "stale", answeredElsewhere: 3 }] as readonly Json[]) expect(kindOf(await talker.call("messages.withdraw", input))).toBe("invalid")
+    expect(g.record().closes).toEqual([])
   })
 
   test("an ask no one raised is refused unknown", async () => {
     const g = planted()
-    expect(kindOf(await g.wear("talker").call("messages.withdraw", { ask: "ask-never", why: "x" }))).toBe("unknown")
+    expect(kindOf(await g.wear("talker").call("messages.withdraw", { ask: "ask-never", why: "x", answeredElsewhere: null }))).toBe("unknown")
   })
 })
 
@@ -460,7 +481,7 @@ describe("admission", () => {
       ["messages.ask", ASKING],
       ["messages.revise", { ...ASKING, change: "Hourly was measured too slow" }],
       ["messages.show", DEMO],
-      ["messages.withdraw", { ask: id, why: "stale" }],
+      ["messages.withdraw", { ask: id, why: "stale", answeredElsewhere: null }],
     ]
     for (const [call, input] of inputs) {
       const answer = await quiet.call(call, input)

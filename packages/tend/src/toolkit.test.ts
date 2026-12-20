@@ -296,14 +296,19 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(loaded.words[0]?.detail).toBe(detail)
   })
 
+  test("a word that leaves detail out is told to write the function or null", () => {
+    const words = { issue: { pattern: "ISS-1", read: async () => null } } as unknown as Parameters<typeof toolkit>[0]["words"]
+    expect(() => defineToolkit(toolkit({ tools: {}, words }))).toThrow("toolkit \"hours\": words.issue.detail must be the function that reads a word's detail, or null when this kind of word has none")
+  })
+
   test("a toolkit says more about the words its pattern matches; a toolkit of words alone loads; a pattern that is no regular expression, is empty or matches nothing is told what to write", () => {
     const read = async () => null
-    const loaded = defineToolkit(toolkit({ tools: {}, words: { pull: { pattern: String.raw`#\d+`, read } } }))
+    const loaded = defineToolkit(toolkit({ tools: {}, words: { pull: { pattern: String.raw`#\d+`, read, detail: null } } }))
     expect(loaded.words.map((one) => [String(one.name), [..."see #12 and #3".matchAll(one.pattern)].map((found) => found[0])])).toEqual([["pull", ["#12", "#3"]]])
     const told = "toolkit \"hours\": words.pull.pattern must be a regular expression, written as a string, that matches the words in a message this toolkit can say more about, and never matches nothing"
-    expect(() => defineToolkit(toolkit({ words: { pull: { pattern: "(", read } } }))).toThrow(told)
-    expect(() => defineToolkit(toolkit({ words: { pull: { pattern: "", read } } }))).toThrow(told)
-    expect(() => defineToolkit(toolkit({ words: { pull: { pattern: "#?", read } } }))).toThrow(told)
+    expect(() => defineToolkit(toolkit({ words: { pull: { pattern: "(", read, detail: null } } }))).toThrow(told)
+    expect(() => defineToolkit(toolkit({ words: { pull: { pattern: "", read, detail: null } } }))).toThrow(told)
+    expect(() => defineToolkit(toolkit({ words: { pull: { pattern: "#?", read, detail: null } } }))).toThrow(told)
   })
 
   test("a toolkit declares components, each a list of regions; a toolkit of one component alone loads; a name that is no word, a component that is no list, or a toolkit written before components is told what to write", () => {

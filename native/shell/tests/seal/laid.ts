@@ -347,6 +347,7 @@ const drawnOn = (scene: Scene, named: Named, face: Face, stashed: Map<string, st
   const root = createRoot(holder, { onUncaughtError: (error) => void thrown.push(String(error)), onCaughtError: (error) => void thrown.push(String(error)) })
   root.render(
     createElement(GardenApp, {
+      practice: null,
       stashes: (key) => ({ read: () => stashed.get(key) ?? foldedIfBubble(key), write: (text) => void stashed.set(key, text) }),
       stored,
       starts: memoryNotes().notes,

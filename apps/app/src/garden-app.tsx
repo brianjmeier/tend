@@ -133,7 +133,7 @@ const changeNoticeOf = (called: BoardChanged | Refused | Waits, what: string): N
 }
 
 export type GardenAppProps = {
-  readonly practice?: ComponentType<{ readonly onReturn: () => void }>
+  readonly practice: ComponentType<{ readonly onReturn: () => void }> | null
   readonly stashes: Stashes
   readonly stored: Stored
   readonly starts: StartNotes
@@ -234,7 +234,7 @@ export const ARRIVED_GONE = "That Tendy is no longer in the garden, so nothing w
 
 const ASKS_REGION = "asks"
 
-const INERT_SEATS: Seats = { beside: NOTHING_BESIDE, outlet: SEATS_NOTHING, theme: SEATS_NOTHING, steps: SEATS_NOTHING, toast: SEATS_NOTHING }
+const INERT_SEATS: Seats = { update: null, beside: NOTHING_BESIDE, outlet: SEATS_NOTHING, theme: SEATS_NOTHING, steps: SEATS_NOTHING, toast: SEATS_NOTHING }
 
 type Screen = { readonly reach: GardenReach; readonly data: Data; readonly now: number; readonly drafting: Drafting; readonly pages: PageBook; readonly face: Face; readonly stops: Stops; readonly shows: Shows }
 
@@ -244,7 +244,7 @@ const windowFactsOf = (
   app: GardenAppProps,
   screen: Screen,
   own: Pick<WindowFacts, "notice" | "aims" | "downloads">,
-  meta?: CommentMeta,
+  meta: CommentMeta | null,
 ): WindowFacts => ({
   platform: app.platform,
   granted: screen.reach,
@@ -255,8 +255,8 @@ const windowFactsOf = (
     drafting: screen.drafting,
     threads: screen.data.threads,
     waiting: screen.data.waiting,
-    whoOf: meta?.whoOf ?? whoIn(screen.data),
-    naming: meta?.naming ?? namingIn(screen.data),
+    whoOf: meta === null ? whoIn(screen.data) : meta.whoOf,
+    naming: meta === null ? namingIn(screen.data) : meta.naming,
     now: screen.now,
   },
   viewer: app.viewer,
@@ -573,7 +573,7 @@ function Shell(props: ShellProps) {
   const fresh = useContext(NewHome)
   const Practice = props.practice
   const [tour, setTour] = useState(false)
-  const practicing = Practice !== undefined && tour
+  const practicing = Practice !== null && tour
   const returnTo = useRef<HTMLElement | null>(null)
   const takeTour = useCallback((button: HTMLButtonElement) => {
     returnTo.current = button.closest("[data-conversation-surface]")?.querySelector<HTMLElement>("[data-composer] textarea") ?? button
@@ -1476,7 +1476,7 @@ function OutSettings({ app, data, now, drafting, pages, onOpen }: { readonly app
   const [notice, setNotice] = useState<Notice | null>(null)
   const listing = useFolds(null)
   const sections = useMemo(() => sectionCallsOf(client.call), [client])
-  const window = windowOf(windowFactsOf(app, { reach: useReach(), data, now, drafting, pages, face, stops, shows }, { notice: setNotice, aims: { kind: "none" }, downloads: null }))
+  const window = windowOf(windowFactsOf(app, { reach: useReach(), data, now, drafting, pages, face, stops, shows }, { notice: setNotice, aims: { kind: "none" }, downloads: null }, null))
   const presses = pressesOf((act) => (act.kind === "open" ? onOpen(act.subject) : undefined), answersOn(client.call), app.ids)
   const settings: SettingsPort = { kind: "open", sections, appearance, updates: app.updates, overlay: app.overlay, opensAt: "machines", lands: null, onShown: () => {}, garden: null, critical: "writes at once" }
   return (
@@ -1627,7 +1627,7 @@ export function GardenApp(props: GardenAppProps) {
     return (
       <NewHome.Provider value={fresh}>
         <SetupTourPlace>
-          <Shell {...props} practice={canPractice ? props.practice : undefined} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holdStore={holdStore} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
+          <Shell {...props} practice={canPractice ? props.practice : null} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holdStore={holdStore} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
         </SetupTourPlace>
       </NewHome.Provider>
     )

@@ -1,13 +1,33 @@
-import { defineTool } from "tend"
+import { decodeWith, defineTool, nullable, refused, text, union, type Json } from "tend"
 
 import { handedIn } from "../handed-in"
 import { open } from "../open"
+import type { ProgressState } from "../../garden/voice"
 import { progress } from "../progress"
 import { VERDICTS } from "../review"
 import { reviewOnGitHub } from "../reviewing"
 import { close } from "../landing"
-import { attach, dismiss, edit, reply, REPLY_OUTCOMES, requestReview, resolve } from "../writes"
+import { attach, attachmentCodec, changeCodec, decodeReply, dismiss, edit, reply, REPLY_SCHEMA, requestReview, resolve, type ReplyItem } from "../writes"
 import { answered, PR, refOf } from "./answers"
+
+const stateCodec = union<ProgressState>({ working: {}, finished: { summary: text } })
+
+const OR_NULL = { type: "schema", schema: nullable(text).schema } as const
+
+const either = (value: Json, what: string): { readonly kind: "text"; readonly value: string | null } | { readonly kind: "refused"; readonly why: string } => {
+  const read = decodeWith(nullable(text), value)
+  return read.kind === "decoded" ? { kind: "text", value: read.value } : { kind: "refused", why: `${what} is text or null: ${read.why}` }
+}
+
+const repliesOf = (values: readonly Json[]): { readonly kind: "replies"; readonly replies: readonly ReplyItem[] } | { readonly kind: "refused"; readonly why: string } => {
+  const replies: ReplyItem[] = []
+  for (const [at, value] of values.entries()) {
+    const read = decodeReply(value)
+    if (read.kind === "refused") return { kind: "refused", why: `replies[${at}]: ${read.why}; nothing was sent` }
+    replies.push(read.value)
+  }
+  return { kind: "replies", replies }
+}
 
 export const writeTools = {
   open: defineTool({
@@ -25,33 +45,29 @@ export const writeTools = {
     call: async (tend, input) => answered(await handedIn(tend, { branch: input.branch, head: input.head, summary: input.summary })),
   }),
   edit: defineTool({
-    says: "Replace a pull request's title, its whole description, or both; the description is written whole, so pass all of it: pr.view answers the one it replaces as facts.body.",
-    input: { ...PR, title: { type: "string", optional: true }, body: { type: "string", optional: true } },
+    says: "Replace a pull request's title, its whole description, or both, as change says: { kind: \"title\", title }, { kind: \"body\", body } or { kind: \"both\", title, body }. The description is written whole, so pass all of it: pr.view answers the one it replaces as facts.body.",
+    input: { ...PR, change: { type: "schema", schema: changeCodec.schema, description: '{ kind: "title", title }, { kind: "body", body } or { kind: "both", title, body }' } },
     onlyReads: false,
     calledBy: "anyone",
-    call: async (tend, input) => answered(await edit(tend, refOf(input), { title: input.title ?? null, body: input.body ?? null })),
+    call: async (tend, input) => {
+      const change = decodeWith(changeCodec, input.change)
+      if (change.kind === "refused") return refused("invalid", `change is { kind: "title", title }, { kind: "body", body } or { kind: "both", title, body }: ${change.why}`)
+      return answered(await edit(tend, refOf(input), change.value))
+    },
   }),
   reply: defineTool({
-    says: "Post replies on a pull request as Tendy, each with its outcome: fixed (commit names the commit that fixed it), left as it is (body says why) or asked (the person decides; body says what you asked) answers a review thread named by its id from pr.view, and may resolve it; comment is a comment of your own on no thread. Tend writes the opening that names Tendy and says the outcome, so body is only what follows it, in plain words. One result per reply, and a thread not on this pull request is refused alone. Replies GitHub is slow to take stop being sent after a while, each answered not sent: send only those again.",
+    says: "Post replies on a pull request as Tendy, each with its outcome: fixed (commit names the commit that fixed it), left as it is (body says why) or asked (the person decides; body says what you asked) answers a review thread named by its id from pr.view, and resolve says whether to resolve it; comment is a comment of your own on no thread, with only its body. Tend writes the opening that names Tendy and says the outcome, so body is only what follows it, in plain words. A reply shaped wrong for its outcome refuses the whole call, before anything is sent. One result per reply, and a thread not on this pull request is refused alone. Replies GitHub is slow to take stop being sent after a while, each answered not sent: send only those again.",
     input: {
       ...PR,
-      replies: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            outcome: { type: "string", enum: REPLY_OUTCOMES, description: "Each reply says how it ends: fixed, with the commit that fixed it; left as it is, with why; asked, when it is the person's call; or comment, for a comment of your own on no thread. Tend writes the opening that names Tendy, and body is what follows it." },
-            thread: { type: "string", optional: true },
-            commit: { type: "string", optional: true },
-            body: "string",
-            resolve: { type: "boolean", optional: true },
-          },
-        },
-      },
+      replies: { type: "array", items: { type: "schema", schema: REPLY_SCHEMA, description: '{ outcome: "fixed", thread, commit, body, resolve }, { outcome: "left as it is" | "asked", thread, body, resolve }, or { outcome: "comment", body }' } },
     },
     onlyReads: false,
     calledBy: "anyone",
-    call: async (tend, input) => answered(await reply(tend, refOf(input), input.replies.map((one) => ({ outcome: one.outcome, thread: one.thread ?? null, commit: one.commit ?? null, body: one.body, resolve: one.resolve ?? false })))),
+    call: async (tend, input) => {
+      const read = repliesOf(input.replies)
+      if (read.kind === "refused") return refused("invalid", read.why)
+      return answered(await reply(tend, refOf(input), read.replies))
+    },
   }),
   resolve: defineTool({
     says: "Resolve review threads of a pull request, named by their ids from pr.view; one result per thread, and a thread not on this pull request is refused alone.",
@@ -74,11 +90,14 @@ export const writeTools = {
     call: async (tend, input) => answered(await reviewOnGitHub(tend, refOf(input), input.verdict, input.body, input.comments, input.commit)),
   }),
   close: defineTool({
-    says: "Close a pull request without merging it, posting a comment as it closes when one is given; Tend opens that comment as Tendy. Only its tender (pr.tended) or the person's own press closes it, never while anything blocks it, the person included; a close forgets what blocked it, and its tender when the tender closes it.",
-    input: { ...PR, comment: { type: "string", optional: true } },
+    says: "Close a pull request without merging it, posting comment as it closes, or no comment when it is null; Tend opens that comment as Tendy. Only its tender (pr.tended) or the person's own press closes it, never while anything blocks it, the person included; a close forgets what blocked it, and its tender when the tender closes it.",
+    input: { ...PR, comment: { ...OR_NULL, description: "The words to post as it closes, or null for none." } },
     onlyReads: false,
     calledBy: "anyone",
-    call: async (tend, input) => answered(await close(tend, refOf(input), input.comment ?? null)),
+    call: async (tend, input) => {
+      const comment = either(input.comment, "comment")
+      return comment.kind === "refused" ? refused("invalid", comment.why) : answered(await close(tend, refOf(input), comment.value))
+    },
   }),
   requestReview: defineTool({
     says: "Ask people, or org/team for a team of the pull request's own organisation, to review a pull request. Safety decides who may be asked. The pull request's author is never asked.",
@@ -95,17 +114,25 @@ export const writeTools = {
     call: async (tend, input) => answered(await dismiss(tend, refOf(input), input.review, input.head, input.message)),
   }),
   attach: defineTool({
-    says: "Upload images and videos (png, jpg, gif, webp, svg, mp4, mov, webm; up to 50) from your checkout onto a pull request through gh's own --attach, so both show inline on GitHub and a video plays in place; it writes no branch. files are paths relative to your checkout. With to body, pass the whole description in body with ![](path) alone on its own paragraph where each file goes, or leave body out to add the files to the end of the description as it stands. With to comment, it posts a comment as Tendy saying body (or caption) with the files. caption is the alt text of a single image; a video takes none. A file name with # is refused, and so is a path outside your checkout and a failed upload, in gh's own words.",
-    input: { ...PR, files: { type: "array", items: "string" }, to: { type: "string", enum: ["comment", "body"] }, caption: { type: "string", optional: true }, body: { type: "string", optional: true } },
+    says: "Upload images and videos (png, jpg, gif, webp, svg, mp4, mov, webm; up to 50) from your checkout onto a pull request through gh's own --attach, so both show inline on GitHub and a video plays in place; it writes no branch. files are paths relative to your checkout. Use to { kind: \"append\" } to add the files to the existing description, { kind: \"replace\", body } for a whole new description with ![](path) alone on its own paragraph where each file goes, or { kind: \"comment\", body } to post those words as Tendy with the files. caption is the alt text of a single image, or null; a video takes none. A file name with # is refused, and so is a path outside your checkout and a failed upload, in gh's own words.",
+    input: { ...PR, files: { type: "array", items: "string" }, to: { type: "schema", schema: attachmentCodec.schema }, caption: { ...OR_NULL, description: "A single image's alt text, or null." } },
     onlyReads: false,
     calledBy: "anyone",
-    call: async (tend, input) => answered(await attach(tend, refOf(input), input.files, input.to, input.caption ?? null, input.body ?? null)),
+    call: async (tend, input) => {
+      const caption = either(input.caption, "caption")
+      if (caption.kind === "refused") return refused("invalid", caption.why)
+      const to = decodeWith(attachmentCodec, input.to)
+      return to.kind === "refused" ? refused("invalid", `Choose append, replace or comment: ${to.why}`) : answered(await attach(tend, refOf(input), input.files, to.value, caption.value))
+    },
   }),
   progress: defineTool({
-    says: "Say where your work on a pull request stands, one plain line at a time: it keeps one comment of yours there, edited in place, and each line that fits in a standing becomes your standing too, as tendy.standing would set it; ended says how the work ended and finishes that comment. Say a line when each step starts.",
-    input: { ...PR, line: "string", ended: { type: "string", optional: true } },
+    says: "Say where your work on a pull request stands, one plain line at a time: it keeps one comment of yours there, edited in place, and each line that fits in a standing becomes your standing too, as tendy.standing would set it; Use state { kind: \"working\" } while it goes on, or { kind: \"finished\", summary } to finish the comment. Say a line when each step starts.",
+    input: { ...PR, line: "string", state: { type: "schema", schema: stateCodec.schema } },
     onlyReads: false,
     calledBy: "anyone",
-    call: async (tend, input) => answered(await progress(tend, refOf(input), input.line, input.ended ?? null)),
+    call: async (tend, input) => {
+      const state = decodeWith(stateCodec, input.state)
+      return state.kind === "refused" ? refused("invalid", `state: ${state.why}`) : answered(await progress(tend, refOf(input), input.line, state.value))
+    },
   }),
 }
