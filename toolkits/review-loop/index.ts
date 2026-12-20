@@ -194,12 +194,12 @@ export const REVIEWER_ROLE = "reviewer";
 export const FIXER_ROLE = "fixer";
 
 const HEAD = [
-  'root = Stack("stack", [head, flow, talk])',
+  'root = Stack("stack", [head, talk])',
   "head = Head([strips])",
   "strips = Strips()",
   'flow = Region("flow")',
   'asks = Asks("inside")',
-  'talk = Conversation("Talk", [asks, page])',
+  'talk = Conversation("Talk", [asks, flow, page])',
   'page = Page("canvas")',
 ].join("\n");
 

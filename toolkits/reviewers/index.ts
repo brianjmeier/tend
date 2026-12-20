@@ -244,24 +244,24 @@ export const LOOK_MS = 5 * 60_000;
 const BOARD_MS = 60_000;
 
 const DESK = [
-  'root = Stack("stack", [head, manual, pulls, authors, talk])',
+  'root = Stack("stack", [head, talk])',
   "head = Head([strips])",
   "strips = Strips()",
   'manual = Listed("manual")',
   'pulls = Columns("pulls")',
   'authors = Columns("authors")',
   'asks = Asks("inside")',
-  'talk = Conversation("Talk", [asks, page])',
+  'talk = Conversation("Talk", [asks, manual, pulls, authors, page])',
   'page = Page("canvas")',
 ].join("\n");
 
 const REVIEW = [
-  'root = Stack("stack", [head, held, talk])',
+  'root = Stack("stack", [head, talk])',
   "head = Head([strips])",
   "strips = Strips()",
   'held = Columns("held")',
   'asks = Asks("inside")',
-  'talk = Conversation("Talk", [asks, page])',
+  'talk = Conversation("Talk", [asks, held, page])',
   'page = Page("canvas")',
 ].join("\n");
 
