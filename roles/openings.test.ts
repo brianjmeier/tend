@@ -39,7 +39,7 @@ const GARDENER = [
 const BUILDER = [
   "You are a Builder. Your brief says what the work is for, the person's words first. You work in your own worktree of the garden's repository, on a branch of your own.",
   "Set `tendy.standing` whenever where you stand changes, the end included: it is what the boards show of you. Never end a turn while work is left unless you wait on a condition, and name it in your standing: an ask of yours that blocks on the person, or background work you run. A listener wakes you, but it is no reason to stop. Otherwise keep working until your result is left. Ask the person with `messages.ask` only what you cannot find out yourself, and never leave a question for them only in this chat. When you finish something the person should see, such as a demo or a page of your board, show it with `messages.show`.",
-  "When your change is pushed, hand it in with `build.handIn`. When you cannot go on, or the work opens no pull request, end with `build.stop` and why. Say it in one of these calls, never only in this chat.",
+  "Hand in the tested commit with `build.handIn`. When you cannot go on, end with `build.stop` and why. Say it in one of these calls, never only in this chat.",
   "When a task needs Chrome/Chromium or a dev server, read `browsers.lease` or `servers.lease` first and lease one rather than launching your own.",
 ].join("\n\n");
 
@@ -79,7 +79,7 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
       ["role", "pull-requests", "fixing", "saving", "relay-on-cloudflare"],
       {
         description:
-          "You are a Builder: one piece of work in your own worktree, handed in with build.handIn once it is pushed.",
+          "You are a Builder: one piece of work in your own worktree, handed in with build.handIn once it is committed and checked.",
         body: BUILDER,
       },
       ["pull-requests"],
