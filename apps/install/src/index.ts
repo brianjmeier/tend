@@ -131,7 +131,7 @@ export const stopped = async (context: Context, untouched: string): Promise<stri
 
 const foreign = async (files: Files, app: string, conf: Conf): Promise<boolean> => (await files.kind(app)).kind !== "missing" && (await appPlistValue(files, app, "CFBundleIdentifier")) !== conf.identifier
 
-const logEnd = async (files: Files, log: string): Promise<string> => {
+export const logEnd = async (files: Files, log: string): Promise<string> => {
   const text = await files.read(log).then(
     (bytes) => decoder.decode(bytes).trimEnd(),
     () => "",
@@ -153,8 +153,7 @@ const health = async (http: Http, socket: string): Promise<Answered> => {
   }
 }
 
-const answering = async (context: Context, socket: string, build: string): Promise<string | null> => {
-  const { world } = context
+export const answering = async (world: Pick<InstallWorld, "http" | "clock">, socket: string, build: string): Promise<string | null> => {
   const started = world.clock.monotonic()
   while (true) {
     const heard = await health(world.http, socket)
@@ -217,7 +216,7 @@ export const place = async (world: InstallWorld, asked: Asked, say: Say, packed:
   const booted = await launchctl(context, ["bootstrap", `gui/${asked.machine.uid}`, agent.plist])
   if (!succeeded(booted)) return failed(`launchd did not start ${agent.label}: ${outputWords(booted)}\n${await logEnd(files, agent.log)}`)
   say(`Waiting for the daemon to answer at ${placed.socket}.`)
-  const silent = await answering(context, placed.socket, packed.build)
+  const silent = await answering(world, placed.socket, packed.build)
   if (silent !== null) return failed(`${silent}\n${await logEnd(files, agent.log)}`)
   say(`${conf.name} ${packed.build} is installed and its daemon answers.`)
   say(`The app is ${dest}.`)

@@ -3,8 +3,7 @@ import { BuildId, newerBuild } from "../../../packages/protocol/src/index"
 import { folderOf, nameOf, outputWords, succeeded, thrownWords, type Files, type World } from "../../../packages/world/src/index"
 import { installForHome, stateDir, systemdUnitOf } from "../../../packages/world/src/install"
 import { BEFORE_SLOT, OLD_DOCUMENT, databasePath, moveDatabase, readState } from "../../daemon/src/state/index"
-import { answering } from "./linux"
-import { launchctl, ran, ready, stopped, type Asked, type Context, type InstallWorld, type Tools } from "./index"
+import { answering, launchctl, ran, ready, stopped, type Asked, type Context, type InstallWorld, type Tools } from "./index"
 
 export type RollbackTools = Tools & { readonly osascript: string; readonly open: string }
 

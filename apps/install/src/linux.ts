@@ -2,10 +2,9 @@ import { appBuildMetadata, confOf, SHIPS, WINDOW, type Conf } from "../../pack/s
 import { PROGRAM } from "../../pack/src/index"
 import { SHIPS_FLAG } from "../../daemon/src/machines/placer"
 import { WORKTREES_FLAG } from "../../daemon/src/worktrees/index"
-import { HEALTH_PATH } from "../../../packages/protocol/src/health"
 import { installForHome, systemdUnitOf, type Install, type SystemdUnit } from "../../../packages/world/src/install"
-import { folderOf, outputWords, sleep, succeeded, type Clock, type Files, type Http, type Output, type Processes } from "../../../packages/world/src/index"
-import { HEALTH_POLL_MS, HEALTH_WITHIN_MS, LOG_LINES, QUIT_FIRST, WINDOW_PROCESS, type Done, type InstallWorld, type Machine, type Packed, type Say } from "./index"
+import { folderOf, outputWords, succeeded, type Files, type Output } from "../../../packages/world/src/index"
+import { answering, logEnd, QUIT_FIRST, WINDOW_PROCESS, type Done, type InstallWorld, type Machine, type Packed, type Say } from "./index"
 
 export type LinuxTools = {
   readonly systemctl: string | null
@@ -20,7 +19,6 @@ export type LinuxAsked = {
   readonly env: readonly (readonly [string, string])[]
 }
 
-const HEALTH_URL = `http://tend.local${HEALTH_PATH}`
 const decoder = new TextDecoder()
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 const failed = (why: string): Done => ({ kind: "failed", why })
@@ -68,39 +66,6 @@ StartupWMClass=${conf.name}
 
 const ran = (world: Pick<InstallWorld, "processes">, env: readonly (readonly [string, string])[], program: string, args: readonly string[]): Promise<Output> =>
   world.processes.run({ program, args, cwd: "/", env, stdin: new Uint8Array() }, null)
-
-const logEnd = async (files: Files, log: string): Promise<string> => {
-  const text = await files.read(log).then(
-    (bytes) => decoder.decode(bytes).trimEnd(),
-    () => "",
-  )
-  if (text === "") return `Its log, ${log}, is empty.`
-  return `The end of its log, ${log}:\n${text.split("\n").slice(-LOG_LINES).join("\n")}`
-}
-
-type Answered = { readonly kind: "answered"; readonly build: string } | { readonly kind: "silent" }
-
-const health = async (http: Http, socket: string): Promise<Answered> => {
-  const answer = await http.send({ method: "GET", url: HEALTH_URL, socket, redirects: "follow", headers: [], body: new Uint8Array() }, null)
-  if (answer.kind !== "response" || answer.status !== 200) return { kind: "silent" }
-  try {
-    const body = JSON.parse(decoder.decode(answer.body)) as { readonly build?: unknown }
-    return typeof body.build === "string" ? { kind: "answered", build: body.build } : { kind: "silent" }
-  } catch {
-    return { kind: "silent" }
-  }
-}
-
-export const answering = async (world: Pick<InstallWorld, "http" | "clock">, socket: string, build: string): Promise<string | null> => {
-  const started = world.clock.monotonic()
-  while (true) {
-    const heard = await health(world.http, socket)
-    if (heard.kind === "answered" && heard.build === build) return null
-    if (heard.kind === "answered") return `The daemon at ${socket} answers as build ${heard.build}, not ${build}.`
-    if (world.clock.monotonic() - started >= HEALTH_WITHIN_MS) return `The daemon did not answer at ${socket} within ${HEALTH_WITHIN_MS / 1000} seconds.`
-    await sleep(world.clock, HEALTH_POLL_MS, null)
-  }
-}
 
 const onLinux = (machine: Machine): string | null =>
   machine.platform === "linux" && (machine.arch === "x64" || machine.arch === "arm64")

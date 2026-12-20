@@ -14,6 +14,7 @@ import {
   type DriverContext,
   type ResourceDriver,
 } from "tend"
+import { MIB, memoryMbFrom, readRssBytes, scopedCommand } from "../servers/process-memory"
 
 export const BROWSER_NEEDS = ["headless", "headed"] as const
 export type BrowserNeeds = (typeof BROWSER_NEEDS)[number]
@@ -43,9 +44,6 @@ const BASE_PORT = 19_222
 const READY_WAIT_MS = 15_000
 const POLL_MS = 250
 const MARKER_PREFIX = "--tend-browser-lease="
-const MIB = 1024 * 1024
-const SYSTEMD_RUN = "/usr/bin/systemd-run"
-const SYSTEMD_SENTINEL = "/run/systemd/system"
 
 const CANDIDATES = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -79,11 +77,6 @@ const builtDecoder = struct<BrowserBuilt>({
 const cliFrom = (ctx: DriverContext): string => {
   const setting = ctx.tend.setting(BROWSER_CLI, text)
   return setting.kind === "value" ? setting.value.trim() : ""
-}
-
-const memoryMbFrom = (ctx: DriverContext): number => {
-  const setting = ctx.tend.setting(BROWSER_MEMORY, whole)
-  return setting.kind === "value" ? setting.value : 2048
 }
 
 const playwrightBinary = async (ctx: DriverContext): Promise<string | null> => {
@@ -124,24 +117,6 @@ export const resolveBinary = async (ctx: DriverContext): Promise<string | null> 
   return playwrightBinary(ctx)
 }
 
-const supportsSystemdScope = async (ctx: DriverContext): Promise<boolean> => {
-  if (ctx.world.env.var("XDG_RUNTIME_DIR") === null) return false
-  if ((await ctx.world.files.kind(SYSTEMD_RUN)).kind !== "file") return false
-  return (await ctx.world.files.kind(SYSTEMD_SENTINEL)).kind === "folder"
-}
-
-const scopedCommand = async (ctx: DriverContext, base: Command, memoryMb: number): Promise<Command> => {
-  if (!(await supportsSystemdScope(ctx))) return base
-  return {
-    ...command(
-      SYSTEMD_RUN,
-      ["--user", "--scope", "-p", `MemoryMax=${memoryMb}M`, "-p", "MemorySwapMax=0", "--", base.program, ...base.args],
-      base.cwd,
-    ),
-    env: base.env,
-  }
-}
-
 const cdpJson = async (ctx: DriverContext, url: string): Promise<unknown | null> => {
   const answer = await ctx.world.http
     .send({ method: "GET", url, socket: null, headers: [], body: new Uint8Array(), redirects: "follow" }, ctx.signal)
@@ -152,20 +127,6 @@ const cdpJson = async (ctx: DriverContext, url: string): Promise<unknown | null>
   } catch {
     return null
   }
-}
-
-const readRssBytes = async (ctx: DriverContext, pgid: number): Promise<number | null> => {
-  const out = await ctx.world.processes.run(command("ps", ["-o", "rss=", "-g", String(pgid)], "/"), ctx.signal).catch(() => null)
-  if (out === null || !succeeded(out)) return null
-  const kb = decoder
-    .decode(out.stdout)
-    .trim()
-    .split(/\s+/)
-    .reduce((sum, token) => {
-      const value = Number.parseInt(token, 10)
-      return Number.isFinite(value) && value > 0 ? sum + value : sum
-    }, 0)
-  return kb > 0 ? kb * 1024 : null
 }
 
 const launchAndWait = async (
@@ -245,7 +206,7 @@ export const browserDriver: ResourceDriver<BrowserSpec, BrowserConnect, BrowserB
       "about:blank",
     ]
     const direct = command(binary, args, lease.workdir)
-    const wrapped = await scopedCommand(ctx, direct, memoryMbFrom(ctx))
+    const wrapped = await scopedCommand(ctx, direct, memoryMbFrom(ctx, BROWSER_MEMORY))
     let launched = await launchAndWait(ctx, wrapped, port)
     // If systemd-run --user failed (e.g. no user D-Bus session), fall back to direct process group.
     if (wrapped !== direct && launched.kind !== "ready") {
@@ -327,7 +288,7 @@ export const browserDriver: ResourceDriver<BrowserSpec, BrowserConnect, BrowserB
 
   addressOf: (connect) => `127.0.0.1:${connect.port}`,
 
-  maxMemoryBytes: (ctx) => memoryMbFrom(ctx) * MIB,
+  maxMemoryBytes: (ctx) => memoryMbFrom(ctx, BROWSER_MEMORY) * MIB,
 
   readyWords: (_lease, connect) =>
     `Your browser (${connect.needs}) is ready at ${connect.cdpUrl} (WebSocket: ${connect.wsEndpoint}). Connect over CDP (e.g. chromium.connectOverCDP("${connect.cdpUrl}")) and create a BrowserContext rather than launching Chrome yourself. Give it back with browsers.release when done.`,
