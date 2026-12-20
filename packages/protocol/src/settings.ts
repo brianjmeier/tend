@@ -630,6 +630,8 @@ export const AUTOMATIONS_CHOICES = ["off", "on"] as const;
 
 export type Automations = (typeof AUTOMATIONS_CHOICES)[number];
 
+export const AUTOMATIONS_DEFAULT: Automations = "on";
+
 const AUTOMATIONS_WORDS: Readonly<Record<Automations, string>> = {
   off: "Off",
   on: "On",

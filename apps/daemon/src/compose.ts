@@ -13,7 +13,6 @@ import {
   ABOUT_NOTHING,
   toldBy,
   placeWordsOf,
-  AUTOMATIONS_OPTIONS,
   closest,
   SayId,
   MCP_PROXY_SERVERS_LIST,
@@ -341,6 +340,7 @@ import {
   type Moved,
   type SecretStore,
 } from "./settings/index";
+import { keepAutomations } from "./settings/kept-automations";
 import { keepDroppedToolkits } from "./settings/kept-toolkits";
 import {
   SNOOZE_AT_ONCE,
@@ -353,6 +353,7 @@ import {
   APPEARANCE,
   appearanceOf,
   AUTOMATIONS,
+  AUTOMATIONS_SETTING,
   OVERLAY_HERE,
   OVERLAY_SETTINGS,
   automationsOf,
@@ -559,17 +560,7 @@ const MCP_PROXY_SERVERS_SETTING: SettingDecl = {
 
 const TEND_SETTINGS: readonly SettingDecl[] = [
   GATE_SAFETY_SETTING,
-  {
-    shownOn: "page",
-    id: AUTOMATIONS,
-    label: "Automations",
-    default: "off",
-    control: { kind: "select", options: AUTOMATIONS_OPTIONS },
-    refuses: refusesNothing,
-    critical: {
-      why: "it starts work on a clock and hands pull requests on to be fixed",
-    },
-  },
+  AUTOMATIONS_SETTING,
   REPOSITORY_SETTING,
   {
     shownOn: "page",
@@ -1523,6 +1514,16 @@ const composeIn = async (
     ...opening.tendies,
     roster: () => diagnostics.held("the roster", opening.tendies.roster),
   };
+  if (roster.homeOn() === machine && roster.root() !== null) {
+    try {
+      await keepAutomations(writer);
+    } catch (error) {
+      return {
+        kind: "refused",
+        why: `Could not preserve Home's Automations setting. ${thrownWords(error)}`,
+      };
+    }
+  }
   await steps.next("the modules");
   ownTask(
     runtime.scope("runs"),
@@ -1581,7 +1582,7 @@ const composeIn = async (
         ],
         moves: movesBook.read().waiting,
         automationsOf: (garden) =>
-          automationsOf(settings.read(garden, AUTOMATIONS)),
+          automationsOf(settings.one(garden, AUTOMATIONS)),
         repositoryOf: (garden) =>
           repositoryOf(garden, settings.one(garden, REPOSITORY)),
       },
@@ -1633,7 +1634,7 @@ const composeIn = async (
   const lookingFor = (tendy: TendyId): Looking => {
     const standing = showing.gardenOf(tendy);
     if (standing.kind === "off") return { kind: "stopped", garden: tendy };
-    return automationsOf(settings.read(standing.garden, AUTOMATIONS)) === "on"
+    return automationsOf(settings.one(standing.garden, AUTOMATIONS)) === "on"
       ? { kind: "looks" }
       : { kind: "stopped", garden: standing.garden };
   };

@@ -1,5 +1,7 @@
 import {
   APPEARANCE_CHOICES,
+  AUTOMATIONS_DEFAULT,
+  AUTOMATIONS_OPTIONS,
   ComponentId,
   decodeWith,
   isRecord,
@@ -252,6 +254,18 @@ export const FIRST_RUN_SETTING: SettingDecl = {
 };
 
 export const AUTOMATIONS = SettingId.spelled("automations");
+
+export const AUTOMATIONS_SETTING: SettingDecl = {
+  shownOn: "page",
+  id: AUTOMATIONS,
+  label: "Automations",
+  default: AUTOMATIONS_DEFAULT,
+  control: { kind: "select", options: AUTOMATIONS_OPTIONS },
+  refuses: refusesNothing,
+  critical: {
+    why: "it starts work on a clock and hands pull requests on to be fixed",
+  },
+};
 
 export const PROGRAMS = SettingId.spelled("programs");
 
@@ -808,8 +822,11 @@ export const gatingOf = (reads: SafetyReads): Gating => {
   };
 };
 
-export const automationsOf = (value: SettingValue | null): Automations =>
-  (value?.chosen ?? value?.default) === "on" ? "on" : "off";
+// A linked machine must hear the parent garden's choice before starting work.
+export const automationsOf = (row: ListedSetting | null): Automations =>
+  row !== null && row.from.kind !== "unheard" && row.setting.value === "on"
+    ? "on"
+    : "off";
 
 export const appearanceOf = (value: SettingValue | null): Appearance => {
   const kept =

@@ -140,6 +140,10 @@ describe("tendy.listen, tendy.listeners and tendy.unlisten", () => {
     expect(await builder.call("tendy.listeners", {})).toEqual(
       done("listeners", [{ ...LISTENER, looks: 0, last: null, next: null }]),
     );
+    g.choose("automations", null);
+    expect(await builder.call("tendy.listen", LISTENER)).toEqual(
+      doneAll({ listening: "pr-green", firstLook: expect.any(String) }),
+    );
   });
 });
 
