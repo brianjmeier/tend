@@ -116,7 +116,8 @@ jobs:
   mac:
     name: Tracer, window and seal on macOS arm64
     needs: gates
-    runs-on: macos-15
+    # The Mac helper imports SpeechAnalyzer, even when targeting older macOS.
+    runs-on: macos-26
     timeout-minutes: 90
     env:
       CARGO_INCREMENTAL: "0"

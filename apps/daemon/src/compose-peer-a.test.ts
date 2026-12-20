@@ -1908,12 +1908,17 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       (copy) => copy !== null,
     );
     pair.older(true);
+    const before = sentOf(pair, FAR_HOME_COPY);
     await rpc(pair.home, "boards.propose", pair.home.app, {
       board: { kind: "home" },
       edit: { kind: "remove", region: "asks" },
     });
-    const before = sentOf(pair, FAR_HOME_COPY);
+    // A heartbeat can finish before the board copy has been sent.
     await cycled(pair);
+    await until(
+      async () => sentOf(pair, FAR_HOME_COPY),
+      (count) => count > before,
+    );
     await cycled(pair);
     await cycled(pair);
     const whileOlder = sentOf(pair, FAR_HOME_COPY) - before;
