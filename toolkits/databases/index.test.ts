@@ -905,6 +905,7 @@ describe("database lease isolation", () => {
 
   test("a health read that cannot verify an active database neither rebuilds nor stops it", async () => {
     const { g, tend, tendy } = await readyOne("db");
+    const letters = mailsTo(g, tendy);
     g.world.processes.scriptArgs("docker", ["exec"], ends(0, "43|2", ""));
     g.world.processes.scriptArgs(
       "docker",
@@ -924,6 +925,7 @@ describe("database lease isolation", () => {
     ).toEqual([]);
     serve(g, tendy, 35022);
     expect(stateOf(await tend.call("databases.held", {}))).toBe("ready");
+    expect(mailsTo(g, tendy)).toEqual(letters);
   });
 });
 
@@ -1089,8 +1091,9 @@ describe("the running stack is the authority on its ports", () => {
     ]);
   });
 
-  test("the watch drops the address and frees capacity when the stack disappears", async () => {
+  test("the watch drops the address and warns its holder once when the stack disappears", async () => {
     const { g, tendy } = await readyOne("auth");
+    const before = mailsTo(g, tendy).length;
     g.world.processes.scriptArgs("docker", published(tendy), ends(0, "", ""));
     g.world.processes.scriptArgs(
       "docker",
@@ -1101,6 +1104,11 @@ describe("the running stack is the authority on its ports", () => {
     expect(
       rowsOn(g, g.home)?.find((one) => rowId(one) === tendy),
     ).toMatchObject({ tone: "warn", address: null });
+    await look(g, IDLE_LOOK_MS);
+    const warnings = mailsTo(g, tendy).slice(before);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("databases.lease");
+    expect(warnings[0]).not.toContain("postgresql://");
   });
 
   test("a stopped leftover volume is removed before a fresh start, and a failed removal stays visible", async () => {

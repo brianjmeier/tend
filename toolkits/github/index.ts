@@ -1,6 +1,12 @@
 import { defineToolkit, doneAll, refused, type Refusing } from "tend";
 
-import { faultWords, isSignInFault, restingOf, type Fault } from "./client";
+import {
+  delayedRead,
+  faultWords,
+  isSignInFault,
+  restingOf,
+  type Fault,
+} from "./client";
 import { readPulls } from "./pulls";
 
 const refusingOf = (fault: Fault): Refusing => {
@@ -24,6 +30,8 @@ export default defineToolkit({
       calledBy: "anyone",
       call: async (tend, input) => {
         const pass = await readPulls(tend, input);
+        if (pass.kind === "fault" && delayedRead(tend, pass.fault))
+          return doneAll({ delayed: true, why: faultWords(pass.fault) });
         if (pass.kind === "fault")
           return refused(refusingOf(pass.fault), faultWords(pass.fault));
         return doneAll({ items: pass.value.items, spent: pass.value.spent });

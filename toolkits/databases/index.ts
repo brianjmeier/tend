@@ -273,6 +273,9 @@ const blockCleared = async (
 const NO_SAVED_LOGIN =
   "This lease has no saved login to verify the existing database. Keep it intact until you have backed up any data you need. Use databases.release only when you are ready to discard it and ask for a fresh lease.";
 
+const missingLease = (why: string): string =>
+  `${why}. Do not use the saved address. Ask again with databases.lease.`;
+
 const heldAnswer = async (
   tend: Tend,
   tendy: string | null,
@@ -304,7 +307,7 @@ const heldAnswer = async (
     return done("lease", {
       kind: "failed",
       needs: held.needs,
-      why: `${live.why}. Ask again with databases.lease.`,
+      why: missingLease(live.why),
     });
   const login = seen.built?.login ?? null;
   if (login === null) return refused("unreachable", NO_SAVED_LOGIN);
@@ -1249,19 +1252,20 @@ const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   if (live.kind === "unknown") return SETTLED;
   if (live.kind === "missing") {
     if (!confirmedDown(read)) return SETTLED;
-    await change(tend, (leases) => {
+    const why = missingLease(live.why);
+    const lost = await change(tend, (leases) => {
       const held = leases[seen.tendy] ?? null;
       if (!sameReady(held, seen) || held.usedAt !== seen.usedAt)
-        return [leases, null];
+        return [leases, false];
       return [
         withLease(leases, seen.tendy, {
           ...held,
-          state: { kind: "failed", why: live.why, resume: true },
+          state: { kind: "failed", why, resume: true },
         }),
-        null,
+        true,
       ];
     });
-    return SETTLED;
+    return lost.kind === "written" && lost.value ? tell(tend, why) : SETTLED;
   }
   const now = tend.world.clock.now();
   const touched =
