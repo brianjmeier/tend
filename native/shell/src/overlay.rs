@@ -4,6 +4,7 @@ use std::{
     path::{Path, PathBuf},
     str::FromStr,
     sync::Mutex,
+    time::Duration,
 };
 
 use serde::{Deserialize, Serialize};
@@ -31,8 +32,9 @@ pub const OVERLAY: &str = "tend-overlay";
 pub const OVERLAY_PAGE: &str = "index.html?overlay";
 pub const SEAT_FILE: &str = "overlay-seat.json";
 pub const AT_REST: Size = Size { width: 112.0, height: 120.0 };
-pub const TRAY: Size = Size { width: 480.0, height: 640.0 };
-pub const LINE: Size = Size { width: 360.0, height: 184.0 };
+pub const TRAY: Size = Size { width: 520.0, height: 660.0 };
+pub const LINE: Size = Size { width: 400.0, height: 232.0 };
+pub const SETTLE_FOR: Duration = Duration::from_millis(400);
 
 const TITLE: &str = "Home's Tendy";
 const MARGIN: f64 = 24.0;
@@ -64,6 +66,7 @@ pub struct Area {
 pub enum Tray {
     Away,
     Open,
+    Told,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -186,8 +189,24 @@ pub fn keyboard_back(tray_has_it: bool, tend_in_front: bool, before: Option<Stri
 
 pub fn pressed(tray: Tray) -> Tray {
     match tray {
-        Tray::Away => Tray::Open,
+        Tray::Away | Tray::Told => Tray::Open,
         Tray::Open => Tray::Away,
+    }
+}
+
+pub fn leaves_first(from: Tray) -> bool {
+    from != Tray::Away
+}
+
+pub fn settles(leaving: Option<Shown>, shown: Shown) -> bool {
+    shown.kind == Tray::Away && leaving == Some(shown)
+}
+
+pub fn told_to(tray: Tray, telling: bool) -> Option<Tray> {
+    match (tray, telling) {
+        (Tray::Away, true) => Some(Tray::Told),
+        (Tray::Told, false) => Some(Tray::Away),
+        _ => None,
     }
 }
 
@@ -221,6 +240,7 @@ struct Held {
     carried: bool,
     before: Option<String>,
     holds: Holds,
+    leaving: Option<Shown>,
     watchers: Vec<Channel<Shown>>,
 }
 
@@ -231,7 +251,7 @@ pub struct Overlay {
 
 impl Overlay {
     pub fn kept_in(data: &Path) -> Overlay {
-        Overlay { seat_file: data.join(SEAT_FILE), held: Mutex::new(Held { keys: None, shown: AT_FIRST, seat: Point { x: 0.0, y: 0.0 }, carried: false, before: None, holds: Holds::Line, watchers: Vec::new() }) }
+        Overlay { seat_file: data.join(SEAT_FILE), held: Mutex::new(Held { keys: None, shown: AT_FIRST, seat: Point { x: 0.0, y: 0.0 }, carried: false, before: None, holds: Holds::Line, leaving: None, watchers: Vec::new() }) }
     }
 
     fn with<T>(&self, change: impl FnOnce(&mut Held) -> T) -> Result<T, String> {
@@ -407,12 +427,13 @@ fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
             keep_seat(&overlay)?;
             let opened = shown_of(seat, &screens, size_of(holds));
             let now = Shown { kind: Tray::Open, toward: opened.toward };
-            let before = if shown.kind == Tray::Away { focused_beside(app) } else { None };
+            let before = if shown.kind == Tray::Open { None } else { focused_beside(app) };
             overlay.with(|held| {
-                if shown.kind == Tray::Away {
+                if shown.kind != Tray::Open {
                     held.before = before;
                 }
                 held.shown = now;
+                held.leaving = None;
             })?;
             placed(panel.as_panel(), opened.frame)?;
             panel.make_key_window();
@@ -421,15 +442,60 @@ fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
             }
             told(&overlay, now)
         }
+        Tray::Told => {
+            let (_, screens) = screens_of(app)?;
+            keep_seat(&overlay)?;
+            let opened = shown_of(seat, &screens, LINE);
+            let now = Shown { kind: Tray::Told, toward: opened.toward };
+            overlay.with(|held| {
+                held.shown = now;
+                held.leaving = None;
+            })?;
+            placed(panel.as_panel(), opened.frame)?;
+            told(&overlay, now)
+        }
         Tray::Away => {
-            placed(panel.as_panel(), rest_of(seat))?;
-            let before = overlay.with(|held| held.before.take())?;
-            let handed = given_back(app, keyboard_back(panel.as_panel().isKeyWindow(), NSRunningApplication::currentApplication().isActive(), before, app_in_front()));
             let now = screens_of(app).map_or(Shown { kind: Tray::Away, toward: shown.toward }, |(_, screens)| away_on(seat, &screens));
-            overlay.with(|held| held.shown = now)?;
-            told(&overlay, now).and(handed)
+            let first = leaves_first(shown.kind);
+            overlay.with(|held| {
+                held.shown = now;
+                held.leaving = Some(now);
+            })?;
+            if first {
+                let told_now = told(&overlay, now);
+                settle_later(app, now);
+                return told_now;
+            }
+            told(&overlay, now).and(settle(app, now))
         }
     }
+}
+
+fn settle(app: &AppHandle, shown: Shown) -> Result<(), String> {
+    let overlay = app.state::<Overlay>();
+    let Ok(panel) = app.get_webview_panel(OVERLAY) else {
+        return Ok(());
+    };
+    let settling = overlay.with(|held| {
+        (settles(held.leaving, shown) && held.shown == shown).then(|| {
+            held.leaving = None;
+            (held.seat, held.before.take())
+        })
+    })?;
+    let Some((seat, before)) = settling else {
+        return Ok(());
+    };
+    placed(panel.as_panel(), rest_of(seat))?;
+    given_back(app, keyboard_back(panel.as_panel().isKeyWindow(), NSRunningApplication::currentApplication().isActive(), before, app_in_front()))
+}
+
+fn settle_later(app: &AppHandle, shown: Shown) {
+    let later = app.clone();
+    drop(tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(SETTLE_FOR).await;
+        let settling = later.clone();
+        drop(later.run_on_main_thread(move || drop(settle(&settling, shown))));
+    }));
 }
 
 fn press(app: &AppHandle) -> Result<(), String> {
@@ -499,8 +565,20 @@ pub fn overlay_holds(app: AppHandle, overlay: State<'_, Overlay>, holds: Holds) 
     })?;
     match shown.kind {
         Tray::Open => turned(&app, Tray::Open),
-        Tray::Away => Ok(()),
+        Tray::Away | Tray::Told => Ok(()),
     }
+}
+
+#[tauri::command]
+pub fn overlay_tell(app: AppHandle, overlay: State<'_, Overlay>, telling: bool) -> Result<(), String> {
+    let shown = overlay.with(|held| held.shown)?;
+    told_to(shown.kind, telling).map_or(Ok(()), |tray| turned(&app, tray))
+}
+
+#[tauri::command]
+pub fn overlay_settled(app: AppHandle, overlay: State<'_, Overlay>) -> Result<(), String> {
+    let shown = overlay.with(|held| held.shown)?;
+    settle(&app, shown)
 }
 
 #[tauri::command]

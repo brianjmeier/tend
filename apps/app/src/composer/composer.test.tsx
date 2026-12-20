@@ -12,7 +12,7 @@ import { fakeScroll } from "../../test-support/scroll"
 import type { Slot } from "./attachments"
 import { TEND_COMMANDS, type CommandRow } from "./commands"
 import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
-import { Composer, continueShows, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Forks, type Route, type RouteShown, type Stop } from "./composer"
+import { Composer, continueShows, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Forks, type Route, type RouteShown, type Stop, type TalkPress, STOP_LISTENING, TALK } from "./composer"
 import { NOT_FALLEN, type Fallen } from "./fallen"
 import type { Mentionable } from "./mentions"
 import { NO_PRINT_LINE, type PrintLine } from "./print-line"
@@ -36,7 +36,7 @@ const NOT_STOPPING: Stop = { kind: "none" }
 
 const NO_FILES: readonly Slot[] = []
 
-const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = NOT_STOPPING, files: readonly Slot[] = NO_FILES, printLine: PrintLine = NO_PRINT_LINE, fallen: Fallen = NOT_FALLEN, routeRefusal: string | null = null) => {
+const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = NOT_STOPPING, files: readonly Slot[] = NO_FILES, printLine: PrintLine = NO_PRINT_LINE, fallen: Fallen = NOT_FALLEN, routeRefusal: string | null = null, talk: TalkPress | null = null) => {
   const sent: string[] = []
   const attaches: string[] = []
   const given: string[] = []
@@ -77,6 +77,7 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
         printLine={printLine}
         forks={FORKS_CLOSED}
         garden={{ name: "Moss", escStops: true }}
+        talk={talk}
       />
     )
   }
@@ -548,6 +549,7 @@ const menuing = (working: boolean, first: string) => {
         printLine={NO_PRINT_LINE}
         forks={FORKS_CLOSED}
         garden={{ name: "Moss", escStops: true }}
+        talk={null}
       />
     )
   }
@@ -730,6 +732,7 @@ describe("the list of earlier messages /fork opens over the box", () => {
           printLine={NO_PRINT_LINE}
           forks={forks}
           garden={{ name: "Moss", escStops: true }}
+          talk={null}
         />
       )
     }
@@ -808,6 +811,7 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
           printLine={NO_PRINT_LINE}
           forks={FORKS_CLOSED}
           garden={{ name: "Moss", escStops: true }}
+          talk={null}
         />
       )
     }
@@ -855,6 +859,7 @@ describe("a shared draft in the box", () => {
         printLine={NO_PRINT_LINE}
         forks={FORKS_CLOSED}
         garden={{ name: "Moss", escStops: true }}
+        talk={null}
       />,
       { wrapper: Timed },
     )
@@ -875,5 +880,25 @@ describe("a shared draft in the box", () => {
     const presses = ["Later", "Discard"].map((name) => view.getByRole("button", { name }))
     presses.forEach((press) => fireEvent.click(press))
     expect([presses.map((press) => press.getAttribute("aria-disabled")), pressed]).toEqual([["true", "true"], []])
+  })
+})
+
+describe("the talk press", () => {
+  test("with no ear to listen through there is no talk press", () => {
+    const { view } = composing(false)
+    expect(view.queryByRole("button", { name: TALK })).toBeNull()
+  })
+
+  test("a glyph beside send that starts listening, and while listening reads stop listening and stands pressed", () => {
+    const pressed: string[] = []
+    const idle = composing(false, NO_ROUTE, NOT_STOPPING, NO_FILES, NO_PRINT_LINE, NOT_FALLEN, null, { listening: false, onPress: () => pressed.push("talk") })
+    const talk = idle.view.getByRole("button", { name: TALK })
+    fireEvent.click(talk)
+    expect([talk.querySelector('[data-glyph="mic"]') !== null, talk.getAttribute("aria-current"), pressed]).toEqual([true, null, ["talk"]])
+    cleanup()
+    const listening = composing(false, NO_ROUTE, NOT_STOPPING, NO_FILES, NO_PRINT_LINE, NOT_FALLEN, null, { listening: true, onPress: () => pressed.push("stop") })
+    const stop = listening.view.getByRole("button", { name: STOP_LISTENING })
+    fireEvent.click(stop)
+    expect([stop.getAttribute("aria-current"), pressed]).toEqual(["page", ["talk", "stop"]])
   })
 })

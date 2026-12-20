@@ -19,6 +19,163 @@ enum Tests {
         }
     }
 
+    static func leaf(_ words: String?, _ children: [Readable]) -> Readable {
+        Readable(secure: false, words: words, children: { children })
+    }
+
+    static func glance() throws {
+        let side = FINGERPRINT_SIDE * 2
+        let split = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        split.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+        split.fill(CGRect(x: 0, y: 0, width: side / 2, height: side))
+        split.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        split.fill(CGRect(x: side / 2, y: 0, width: side / 2, height: side))
+        let grey = try greys(split.makeImage()!)
+        precondition(grey.count == FINGERPRINT_SIDE * FINGERPRINT_SIDE)
+        let half = FINGERPRINT_SIDE / 2
+        for row in 0..<FINGERPRINT_SIDE {
+            for column in 0..<FINGERPRINT_SIDE where column < half - 1 || column > half {
+                let value = grey[row * FINGERPRINT_SIDE + column]
+                precondition(column < half ? value < 16 : value > 239, "column \(column) grey \(value)")
+            }
+        }
+        precondition(grey.filter { $0 < 128 }.count == grey.count / 2)
+
+        let secret = Readable(secure: true, words: "hunter2", children: { [leaf("inside the secret", [])] })
+        precondition(readText(leaf(nil, [leaf(" title ", []), secret, leaf("body", [])])) == "title\nbody")
+        precondition(readText(leaf("same", [leaf("same", []), leaf("same", []), leaf("other", []), leaf("same", [])])) == "same\nother\nsame")
+        precondition(readText(leaf("", [leaf("   ", []), leaf(nil, [])])) == "")
+
+        let line = String(repeating: "x", count: 1000)
+        let long = readText(leaf(nil, (0..<10).map { leaf("\($0)\(line)", []) }))
+        precondition(long.count == TEXT_CAP && long.hasPrefix("0x") && !long.contains("5x"))
+
+        var chain = leaf("depth \(TEXT_DEPTH + 1)", [])
+        for depth in stride(from: TEXT_DEPTH, through: 0, by: -1) { chain = leaf("depth \(depth)", [chain]) }
+        let deep = readText(chain)
+        precondition(deep.hasSuffix("depth \(TEXT_DEPTH)") && !deep.contains("depth \(TEXT_DEPTH + 1)"))
+
+        let wide = readText(leaf(nil, (0..<(TEXT_NODES * 2)).map { leaf("n\($0)", []) }))
+        precondition(wide.contains("n\(TEXT_NODES - 2)") && !wide.contains("n\(TEXT_NODES - 1)"))
+
+        let request = try Request(Data(#"{"action":"glance","exclude":["com.example.one","com.example.two"]}"#.utf8))
+        let excluded = try request.excluded()
+        precondition(request.action == .glance && excluded == ["com.example.one", "com.example.two"])
+        precondition((try? Request(Data(#"{"action":"glance"}"#.utf8)).excluded()) == nil)
+        precondition((try? Request(Data(#"{"action":"glance","exclude":"com.example.one"}"#.utf8)).excluded()) == nil)
+        precondition((try? request.events(on: View(display: 1, bounds: .zero, application: 1, window: 1, windowBounds: nil))) == nil)
+    }
+
+    static func listen() throws {
+        precondition(sentences("Hey Tendy, what's on my screen? It says build failed. Fix it!") == ["Hey Tendy, what's on my screen?", "It says build failed.", "Fix it!"])
+        precondition(sentences("hey tendy what is this") == ["hey tendy what is this"])
+        precondition(sentences("  \n ").isEmpty)
+        let lines = String(decoding: try heardLines("Open the chat. Stop watching/now \"please\""), as: UTF8.self)
+        precondition(lines == #"{"final":true,"kind":"heard","said":"Open the chat."}"# + "\n" + #"{"final":true,"kind":"heard","said":"Stop watching/now \"please\""}"# + "\n", lines)
+        let silent = try heardLines(" ")
+        precondition(silent.isEmpty)
+        try refused("Microphone") { try checkListening(microphone: false, speech: true) }
+        try refused("Speech Recognition") { try checkListening(microphone: true, speech: false) }
+        try checkListening(microphone: true, speech: true)
+        precondition(!Action.listen.holdsLock && !Action.glance.holdsLock && !Action.shot.holdsLock && !Action.allow.holdsLock && Action.screen.holdsLock && Action.click.holdsLock)
+        let listening = try Request(Data(#"{"action":"listen"}"#.utf8))
+        precondition(listening.action == .listen)
+        let allowing = try Request(Data(#"{"action":"allow","senses":["hearing","seeing"]}"#.utf8))
+        let senses = try allowing.senses()
+        precondition(allowing.action == .allow && senses == [.hearing, .seeing])
+        precondition((try? Request(Data(#"{"action":"allow"}"#.utf8)).senses()) == nil)
+        precondition((try? Request(Data(#"{"action":"allow","senses":["smelling"]}"#.utf8)).senses()) == nil)
+        let partial = String(decoding: try hearingLine(" Hey Tendy, what's on "), as: UTF8.self)
+        precondition(partial == #"{"final":false,"kind":"heard","said":"Hey Tendy, what's on"}"# + "\n", partial)
+        precondition(loudness(0) == 0 && loudness(1) == 1 && loudness(2) == 1)
+        precondition(abs(loudness(pow(10, -25.0 / 20)) - 0.5) < 0.0001)
+        var meter = Meter(rate: 1000)
+        precondition(meter.window == 50)
+        let hush = meter.take([Float](repeating: 0, count: 100))
+        precondition(hush.ready && hush.levels == [0, 0], "Silent frames still prove the microphone is delivering audio")
+        let loud = meter.take([Float](repeating: 0.5, count: 100))
+        precondition(!loud.ready && loud.levels.count == 2 && loud.levels[0] > 0 && loud.levels[1] > loud.levels[0], "\(loud)")
+        let held = meter.take([Float](repeating: 0.5, count: 50))
+        precondition(!held.ready && held.levels.count == 1)
+        let fading = meter.take([Float](repeating: 0.0001, count: 50))
+        precondition(fading.levels[0] < held.levels[0] && held.levels[0] - fading.levels[0] < loud.levels[0], "release is slower than attack: \(loud) \(held) \(fading)")
+        let ear = String(decoding: try earLines((ready: true, levels: [0.25])), as: UTF8.self)
+        precondition(ear == #"{"kind":"ready"}"# + "\n" + #"{"kind":"level","level":0.25}"# + "\n", ear)
+        let started = String(decoding: try startedLine(), as: UTF8.self)
+        precondition(started == #"{"kind":"started"}"# + "\n", started)
+        let quiet = try hearingLine("  ")
+        precondition(quiet.isEmpty)
+        precondition(WAKE_HINTS.contains("Tendy") && WAKE_HINTS.contains("hey Tendy"))
+        for action in [Action.glance, .shot, .listen] {
+            try refused("Screen Recording") { try action.checkScreen(granted: false, request: { preconditionFailure() }) }
+            try action.checkScreen(granted: true, request: { preconditionFailure() })
+        }
+        try Action.screen.checkScreen(granted: false, request: { true })
+        try Action.click.checkScreen(granted: false, request: { true })
+        precondition(!usableInput(rate: .infinity, channels: 1))
+        precondition(!usableInput(rate: 0, channels: 1))
+        precondition(!usableInput(rate: 44100, channels: 0))
+        precondition(usableInput(rate: 48000, channels: 2))
+        var mic = Microphone(now: 0)
+        for second in 1...20 {
+            precondition(mic.received(generation: 0, now: Double(second)))
+            precondition(mic.poll(now: Double(second)) == .keep)
+        }
+        precondition(mic.poll(now: 24) == .rebuild)
+        precondition(!mic.received(generation: 0, now: 25))
+        mic.changed(generation: 0)
+        precondition(mic.poll(now: 25) == .keep)
+        mic.changed(generation: 1)
+        precondition(!mic.received(generation: 1, now: 25))
+        precondition(mic.poll(now: 25) == .rebuild)
+        for n in 2..<MIC_RESTARTS { precondition(mic.poll(now: Double(n)*4 + 25) == .rebuild) }
+        precondition(mic.poll(now: 100) == .stop)
+        var switching = Microphone(now: 0)
+        for device in 0...MIC_RESTARTS {
+            let start = Double(device * 12)
+            for second in 1...11 {
+                precondition(switching.received(generation: device, now: start + Double(second)))
+            }
+            switching.changed(generation: device)
+            precondition(switching.poll(now: start + 12) == .rebuild)
+        }
+        var voice = Meter(rate: 1000)
+        _ = voice.take(Array(repeating: 0.0002, count: 1500))
+        _ = voice.take(Array(repeating: 0.001, count: 150))
+        _ = voice.take(Array(repeating: 0, count: 2500))
+        precondition(!voice.overlaps(start: 0, end: 1))
+        precondition(voice.overlaps(start: 1.3, end: 1.53))
+        precondition(voice.overlaps(start: 1.62, end: 1.8))
+        precondition(!voice.overlaps(start: 2.5, end: 4))
+        var fan = Meter(rate: 1000)
+        _ = fan.take(Array(repeating: 0.008, count: 4000))
+        precondition(!fan.overlaps(start: 0, end: 4))
+        _ = fan.take(Array(repeating: 0, count: 50))
+        var soft = Meter(rate: 1000)
+        for rms: Float in [0.0011, 0.0009, 0.0012, 0.0013, 0.001, 0.0012] {
+            _ = soft.take(Array(repeating: rms, count: 50))
+        }
+        let fallingNoise = fan.overlaps(start: 3.8, end: 4.05)
+        let quietStart = soft.overlaps(start: 0, end: 0.3)
+        precondition(!fallingNoise && quietStart, "falling noise: \(fallingNoise), quiet start: \(quietStart)")
+        var immediate = Meter(rate: 1000)
+        _ = immediate.take(Array(repeating: 0.001, count: 200))
+        _ = immediate.take(Array(repeating: 0, count: 500))
+        precondition(immediate.overlaps(start: 0, end: 0.2))
+        _ = fan.take(Array(repeating: 0.8, count: 50))
+        precondition(!fan.overlaps(start: 4, end: 4.1))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let hidden = String(decoding: try encoder.encode(Hidden()), as: UTF8.self)
+        precondition(hidden == #"{"kind":"hidden"}"#, hidden)
+        let seenGlance = String(decoding: try encoder.encode(Glance(fingerprint: "AA", app: "Terminal", bundle: "com.apple.Terminal", title: "zsh", text: "")), as: UTF8.self)
+        precondition(seenGlance == #"{"app":"Terminal","bundle":"com.apple.Terminal","fingerprint":"AA","kind":"seen","text":"","title":"zsh"}"#, seenGlance)
+        let helper = URL(fileURLWithPath: "/opt/tend/tend-computer")
+        try fromDaemon(helper: helper, parent: URL(fileURLWithPath: "/opt/tend/tend-daemon"))
+        try refused("only runs from the Tend daemon") { try fromDaemon(helper: helper, parent: URL(fileURLWithPath: "/bin/sh")) }
+    }
+
     static func main() throws {
         let helper = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
         let daemon = helper.deletingLastPathComponent().appendingPathComponent("tend-daemon")
@@ -177,6 +334,14 @@ enum Tests {
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
         let image = try Snapshot(view, context.makeImage()!)
         precondition(image.image.hasPrefix("/9j/") && image.width == 1280 && image.height == 800)
+        let shot = try jpeg(context.makeImage()!)
+        precondition(shot.prefix(3) == Data([0xFF, 0xD8, 0xFF]) && shot.count <= JPEG_LIMIT)
+        let shooting = try Request(Data(#"{"action":"shot","exclude":["com.example.one"]}"#.utf8))
+        let shotExcluded = try shooting.excluded()
+        precondition(shooting.action == .shot && shotExcluded == ["com.example.one"])
+        precondition((try? shooting.events(on: view)) == nil)
+        try glance()
+        try listen()
         print("Computer use passed with synthetic pixels and unposted events.")
     }
 }

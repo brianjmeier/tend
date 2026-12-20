@@ -637,6 +637,12 @@
     "server": "chat",
     "secret": "test-secret-not-real"
   },
+  "overlay.glance": { "exclude": ["com.1password.1password"] },
+  "overlay.shot": { "exclude": ["com.1password.1password"] },
+  "overlay.allow": { "senses": ["hearing", "seeing"] },
+  "overlay.listen": { "listening": true },
+  "overlay.heard": { "after": 3, "seen": { "started": true, "ready": true, "level": 0.25 } },
+  "overlay.screen": { "app": "Terminal", "title": "tend — bun test", "text": "error: expected 2, received 3", "id": "say-screen-1", "files": [] },
   "code.yours": {
     "machine": "mac"
   },

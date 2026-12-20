@@ -44,6 +44,8 @@ export const trayIn = (scope: object, said: (why: unknown) => void): TrayPort | 
         putAway: () => void invoke("overlay_put_away").catch(said),
         drag: () => void invoke("overlay_drag").catch(said),
         holds: (kind) => void invoke("overlay_holds", { holds: kind }).catch(said),
+        tell: (telling) => void invoke("overlay_tell", { telling }).catch(said),
+        settled: () => void invoke("overlay_settled").catch(said),
       }
     : null
 

@@ -705,6 +705,20 @@ function Asked({ question }: { readonly question: string }) {
 
 export const WENT_BACK = "Went back to an earlier point in the conversation"
 
+export const SCREEN_SHOWED = "The screen showed"
+
+function ScreenSeen({ seen }: { readonly seen: Extract<TranscriptRow, { readonly kind: "screen" }> }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div data-screen-seen="">
+      <FoldedTurn icon="monitor" verb={SCREEN_SHOWED} party={seen.app} gist={seen.title.trim() === seen.app.trim() ? "" : gistOf(seen.title)} action={null} open={open} onToggle={() => setOpen((held) => !held)}>
+        <SentFiles files={seen.files} />
+        {seen.text === "" ? null : <p className="m-0 whitespace-pre-wrap">{seen.text}</p>}
+      </FoldedTurn>
+    </div>
+  )
+}
+
 const askedRightAbove = (above: TranscriptRow | null, question: string): boolean => above !== null && above.kind === "tool" && above.outcome.kind === "done" && askedOf(above.tool, above.input) === question
 
 export const worksIn = (row: TranscriptRow): boolean =>
@@ -750,6 +764,8 @@ export const Entry = memo(
       return <Moved row={row} programOf={programOf} />
     case "compacted":
       return <Compaction n={n} summary={row.summary} />
+    case "screen":
+      return <ScreenSeen seen={row} />
   }
 },
   (prev, next) =>

@@ -128,6 +128,12 @@ describe("a letter in a hand-off", () => {
   })
 })
 
+describe("what the screen showed, in a hand-off", () => {
+  test("is named as the screen's, never as the person's words", () => {
+    expect(rowText({ kind: "screen", app: "Terminal", title: "bun test", text: "error: expected 2", files: [] })).toBe("The screen, not the person:\nApp: Terminal\nWindow: bun test\n\nerror: expected 2")
+  })
+})
+
 describe("a hand-off after going back to an earlier message", () => {
   test("opens with the old headline, carries the rows it is given and says nothing of the marker", () => {
     const rows: readonly TurnRow[] = [person("put jam on the shelf"), agent("done"), { kind: "wentBack", before: 2 }]

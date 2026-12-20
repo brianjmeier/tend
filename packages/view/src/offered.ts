@@ -13,6 +13,8 @@ export const OFFERS = {
   compactTurns: ["tendies.compact"],
   editSent: ["tendies.goBack", "tendies.withdraw"],
   attachFiles: ["files.begin", "files.append", "files.complete", "files.discard"],
+  listen: ["overlay.listen", "overlay.heard", "settings.listHere"],
+  senses: ["overlay.allow", "settings.writeHere"],
   readDownloads: ["downloads.list", "downloads.again", "downloads.retry"],
   rememberJumps: ["palette.history", "palette.record"],
   readArchive: ["tendies.archived", "tendies.restore"],

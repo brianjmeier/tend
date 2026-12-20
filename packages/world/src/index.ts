@@ -385,6 +385,8 @@ export const nameOf = (path: string): string => path.slice(path.lastIndexOf("/")
 
 export const folderOf = (path: string): string => path.slice(0, path.lastIndexOf("/"))
 
+export const macHelperOf = (program: string): string | null => (program.endsWith("/tend-daemon") ? `${folderOf(program)}/tend-computer` : null)
+
 export const pathOf = (url: string): string => {
   const parsed = new URL(url)
   return `${parsed.pathname}${parsed.search}`

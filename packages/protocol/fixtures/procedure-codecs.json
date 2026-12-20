@@ -1185,6 +1185,20 @@
                     "unsaid": {}
                   }
                 }
+              },
+              "screen": {
+                "app": "text",
+                "title": "text",
+                "text": "text",
+                "files": {
+                  "list": {
+                    "struct": {
+                      "name": "text",
+                      "mimeType": "text",
+                      "sizeBytes": "whole"
+                    }
+                  }
+                }
               }
             }
           }
@@ -4785,6 +4799,139 @@
             "why": "text"
           },
           "unserved": {}
+        }
+      }
+    },
+    "overlay.allow": {
+      "input": {
+        "struct": {
+          "senses": {
+            "list": {
+              "words": [
+                "hearing",
+                "seeing"
+              ]
+            }
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "screen": "flag",
+          "accessibility": "flag",
+          "microphone": "flag",
+          "speech": "flag"
+        }
+      }
+    },
+    "overlay.glance": {
+      "input": {
+        "struct": {
+          "exclude": {
+            "list": "text"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "seen": {
+            "fingerprint": "text",
+            "app": "text",
+            "bundle": "text",
+            "title": "text",
+            "text": "text"
+          },
+          "hidden": {}
+        }
+      }
+    },
+    "overlay.heard": {
+      "input": {
+        "struct": {
+          "after": "whole",
+          "seen": {
+            "nullable": {
+              "struct": {
+                "started": "flag",
+                "ready": "flag",
+                "level": "real"
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "heard": {
+            "lines": {
+              "list": {
+                "union": {
+                  "said": {
+                    "n": "whole",
+                    "said": "text",
+                    "at": "at"
+                  },
+                  "hearing": {
+                    "n": "whole",
+                    "said": "text",
+                    "at": "at"
+                  }
+                }
+              }
+            },
+            "started": "flag",
+            "ready": "flag",
+            "level": "real"
+          },
+          "deaf": {
+            "why": "text"
+          }
+        }
+      }
+    },
+    "overlay.listen": {
+      "input": {
+        "struct": {
+          "listening": "flag"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "overlay.screen": {
+      "input": {
+        "struct": {
+          "app": "text",
+          "title": "text",
+          "text": "text",
+          "id": {
+            "id": "SayId"
+          },
+          "files": {
+            "list": {
+              "id": "FileId"
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "overlay.shot": {
+      "input": {
+        "struct": {
+          "exclude": {
+            "list": "text"
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "name": "text",
+          "mimeType": "text",
+          "image": "text"
         }
       }
     },

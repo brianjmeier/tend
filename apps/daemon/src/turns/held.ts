@@ -1,4 +1,4 @@
-import { decodeWith, filledSince, mailAbout, flag, goes, hand, keptFile, list, nullable, pressed, SayId, struct, text, words, type Decoder } from "../../../../packages/protocol/src/index"
+import { decodeWith, filledSince, mailAbout, seenFields, flag, goes, hand, keptFile, list, nullable, pressed, SayId, struct, text, words, type Decoder } from "../../../../packages/protocol/src/index"
 import { FileError, type Files } from "../../../../packages/world/src/index"
 import { NO_NOTICE, notice, type Notice } from "./hand-off"
 import type { Delivery, LetterRow } from "./index"
@@ -11,9 +11,9 @@ export const NOTHING_HELD: Held = { stopped: false, words: [], notice: NO_NOTICE
 
 const letterRow = struct<LetterRow>({ words: text, about: mailAbout })
 
-const fields = struct<Delivery>({ by: hand, words: text, kind: words<Delivery["kind"]>(["words", "mail", "wake", "fyi"]), id: nullable(SayId), goes, files: list(keptFile), pointed: list(text), letter: nullable(letterRow), pressed: nullable(pressed) })
+const fields = struct<Delivery>({ by: hand, words: text, kind: words<Delivery["kind"]>(["words", "mail", "wake", "fyi"]), id: nullable(SayId), goes, files: list(keptFile), pointed: list(text), letter: nullable(letterRow), pressed: nullable(pressed), seen: nullable(struct(seenFields)) })
 
-const delivery: Decoder<Delivery> = filledSince({ pressed: null, pointed: [] }, fields)
+const delivery: Decoder<Delivery> = filledSince({ pressed: null, pointed: [], seen: null }, fields)
 
 const putBack = struct<PutBack>({ words: delivery, fyis: list(delivery), notice })
 

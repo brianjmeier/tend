@@ -419,5 +419,18 @@
         }
       ]
     }
+  },
+  {
+    "kind": "screen",
+    "app": "Terminal",
+    "title": "tend — bun test",
+    "text": "error: expected 2, received 3\n  at overlay.test.ts:14",
+    "files": [
+      {
+        "name": "screen.jpg",
+        "mimeType": "image/jpeg",
+        "sizeBytes": 81920
+      }
+    ]
   }
 ]

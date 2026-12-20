@@ -1,0 +1,337 @@
+import type { Call } from "../../../../packages/client/src/index"
+import { SayId, type TendyId } from "../../../../packages/protocol/src/index"
+import { EAR_UNSEEN, NOT_LISTENING, TEND_BUNDLE, type EarSeen, type Glance, type HeardLine, type Sight } from "../../../../packages/protocol/src/overlay"
+import type { Clock, Ids } from "../../../../packages/world/src/index"
+import { unshotWords, type EarPorts, type Shooting } from "../composer/talk"
+import { noticeOf, outcomeOf } from "../outcome"
+import { awake, AWAKE_NOT, delivered, EAR_OFF, earOf, earWakesIn, heard, heardWhole, looked, NOT_WATCHING, OVERLAY_LISTEN, OVERLAY_WATCH, saidAfter, smoothed, splitHeard, watchFrom, watchingIn, wokeIn, type Command, type Ear, type EarClock, type EarEvent, type EarState, type HeardShown, type Watch, type Watching } from "./watch"
+
+export type Glanced = { readonly kind: "seen"; readonly glance: Glance } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "lost" }
+
+export type CompanionPorts = {
+  readonly read: () => Promise<Watching | null>
+  readonly write: (change: { readonly watch: boolean } | { readonly listen: boolean }) => Promise<string | null>
+  readonly glance: (exclude: readonly string[]) => Promise<Glanced>
+  readonly screen: (sight: Sight) => Promise<string | null>
+  readonly say: (words: string) => Promise<Sent>
+  readonly listen: EarPorts["listen"]
+  readonly heard: EarPorts["heard"]
+}
+
+export type Said = { readonly words: string }
+
+export type Sent = { readonly kind: "sent"; readonly unshot: string | null } | { readonly kind: "refused"; readonly why: string }
+
+export const SENT: Sent = { kind: "sent", unshot: null }
+
+export type CompanionShown = { readonly watching: boolean; readonly ear: EarState; readonly heard: HeardShown | null; readonly said: Said | null }
+
+export type Level = { readonly subscribe: (changed: () => void) => () => void; readonly read: () => number }
+
+export const DEAF_TO_MIC = "Tend hears nothing from the microphone. Check Microphone in System Settings › Privacy."
+
+export type Companion = {
+  readonly shown: () => CompanionShown
+  readonly level: Level
+  readonly holdScreen: (held: boolean) => void
+  readonly replied: () => void
+  readonly watch: (changed: () => void) => () => void
+  readonly reread: () => Promise<void>
+  readonly stop: () => void
+}
+
+export const HEARD_AGAIN_MS = 5_000
+
+const WATCH_OVER = "Home's Tendy stopped watching: its time ran out."
+
+const COMMAND_SAID: Readonly<Record<Command, string>> = { stopWatching: "Stopped watching.", startWatching: "Watching your screen.", stopListening: "Stopped listening." }
+
+export const companionOf = (ports: CompanionPorts, clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">): Companion => {
+  let chosen = NOT_WATCHING
+  let shown: CompanionShown = { watching: false, ear: "off", heard: null, said: null }
+  let held = false
+  let telling = 0
+  let watch: Watch | null = null
+  let looking: unknown = null
+  let watchRun = 0
+  let listenRun = 0
+  let listening = false
+  let ear: Ear = AWAKE_NOT
+  let earClock: EarClock = EAR_OFF
+  let earTick: unknown = null
+  let seen: EarSeen = EAR_UNSEEN
+  let level = 0
+  let partial = ""
+  let after = 0
+  let heardSince = 0
+  let reads = 0
+  const watchers = new Set<() => void>()
+  const levelWatchers = new Set<() => void>()
+  const show = (change: Partial<CompanionShown>): void => {
+    shown = { ...shown, ...change }
+    watchers.forEach((changed) => changed())
+  }
+  const say = (said: string | null): void => {
+    if (said !== null) show({ said: { words: said } })
+  }
+  const trouble = () => {
+    let notice: Said | null = null
+    return (why: string | null): void => {
+      if (why === null) {
+        if (notice !== null && shown.said === notice) show({ said: null })
+        notice = null
+      } else if (notice?.words !== why) {
+        notice = { words: why }
+        show({ said: notice })
+      }
+    }
+  }
+  const microphone = trouble()
+  const seeing = trouble()
+  const screen = trouble()
+  const screenshot = trouble()
+  const leveled = (next: number): void => {
+    if (next === level) return
+    level = next
+    levelWatchers.forEach((changed) => changed())
+  }
+  const felt = (event: EarEvent): void => {
+    const was = earClock.state
+    earClock = earOf(earClock, event, clock.now())
+    clock.clearTimeout(earTick)
+    const wakesIn = earWakesIn(earClock, clock.now())
+    if (wakesIn !== null) earTick = clock.setTimeout(() => felt({ kind: "tick" }), wakesIn)
+    if (earClock.state === was) return
+    if (earClock.state === "deaf" && event.kind === "tick") microphone(DEAF_TO_MIC)
+    if (earClock.state === "listening" || earClock.state === "hearing") microphone(null)
+    if (earClock.state === "off" || earClock.state === "deaf") leveled(0)
+    const faded = was === "hearing" && earClock.state === "listening" && shown.heard?.ended === false
+    if (faded) partial = ""
+    const lost = faded || earClock.state === "off" || earClock.state === "deaf" || (was === "thinking" && earClock.state === "listening")
+    show(lost ? { ear: earClock.state, heard: null } : { ear: earClock.state })
+  }
+  const showHeard = (heard: HeardShown | null): void => show({ heard })
+
+  const look = async (run: number): Promise<void> => {
+    const glanced = await ports.glance([...chosen.excluded, TEND_BUNDLE])
+    if (run !== watchRun || watch === null) return
+    if (glanced.kind === "lost") return void (looking = clock.setTimeout(() => void look(run), HEARD_AGAIN_MS))
+    if (glanced.kind === "refused") return endWatch(glanced.why)
+    seeing(null)
+    const glance = glanced.glance
+    const hidden = glance.kind === "seen" && (glance.bundle === TEND_BUNDLE || chosen.excluded.includes(glance.bundle) || chosen.excluded.includes(glance.app))
+    const next = looked(watch, hidden ? { kind: "hidden" } : glance, clock.now())
+    if (next.kind === "over") return endWatch(WATCH_OVER)
+    watch = next.watch
+    if (next.send !== null && !held && telling === 0 && !awake(ear, clock.now()) && shown.ear !== "hearing" && shown.ear !== "thinking") {
+      const why = await ports.screen(next.send)
+      if (run !== watchRun) return
+      if (why === null) watch = delivered(watch, next.send, clock.now())
+      screen(why)
+    }
+    if (run === watchRun) looking = clock.setTimeout(() => void look(run), next.nextIn)
+  }
+
+  const startWatch = (): void => {
+    if (watch !== null) return
+    watchRun += 1
+    watch = watchFrom(clock.now(), chosen.watchFor)
+    show({ watching: true })
+    const run = watchRun
+    looking = clock.setTimeout(() => void look(run), 0)
+  }
+
+  const quietWatch = (): void => {
+    watchRun += 1
+    watch = null
+    clock.clearTimeout(looking)
+    show({ watching: false })
+  }
+
+  const endWatch = async (why: string): Promise<void> => {
+    quietWatch()
+    chosen = { ...chosen, watch: false }
+    if (why === WATCH_OVER) say(why)
+    else seeing(why)
+    say(await ports.write({ watch: false }))
+  }
+
+  const command = async (asked: Command): Promise<void> => {
+    say(COMMAND_SAID[asked])
+    if (asked === "stopListening") {
+      chosen = { ...chosen, listen: false }
+      stopListen()
+      return say(await ports.write({ listen: false }))
+    }
+    const on = asked === "startWatching"
+    chosen = { ...chosen, watch: on }
+    if (on) startWatch()
+    else quietWatch()
+    say(await ports.write({ watch: on }))
+  }
+
+  const partialHeard = (said: string, at: number): void => {
+    felt({ kind: "partial" })
+    const rest = wokeIn(said, chosen.wakeWords)
+    const meant = rest ?? (awake(ear, at) ? said : null)
+    if (meant === null || meant === "") return
+    showHeard(splitHeard(partial, meant))
+    partial = meant
+  }
+
+  const hear = async (line: HeardLine, run: number): Promise<void> => {
+    if (line.kind === "hearing") return partialHeard(line.said, Date.parse(line.at))
+    partial = ""
+    const caught = heard(ear, line.said, chosen.wakeWords, Date.parse(line.at))
+    ear = caught.ear
+    if (caught.caught.kind === "woke") return
+    if (caught.caught.kind !== "words") {
+      showHeard(null)
+      if (caught.caught.kind === "command") return command(caught.caught.command)
+      return
+    }
+    showHeard(heardWhole(caught.caught.words))
+    telling += 1
+    try {
+      const sent = await ports.say(caught.caught.words)
+      if (run !== listenRun) return
+      if (sent.kind === "sent") {
+        screenshot(sent.unshot)
+        return felt({ kind: "sent" })
+      }
+      showHeard(null)
+      say(sent.why)
+    } finally {
+      telling -= 1
+    }
+  }
+
+  const eared = (next: EarSeen): void => {
+    if (next.started && !seen.started) felt({ kind: "started" })
+    if (next.ready && !seen.ready) felt({ kind: "ready" })
+    if (next.level !== seen.level || next.ready !== seen.ready || next.started !== seen.started) {
+      leveled(smoothed(level, next.level))
+      felt({ kind: "level", level: next.level })
+    }
+    seen = next
+  }
+
+  const listenOn = async (run: number): Promise<void> => {
+    const hearing = await ports.heard(after, seen)
+    if (run !== listenRun) return
+    if (hearing.kind === "lost") return void clock.setTimeout(() => void (run === listenRun ? listenOn(run) : null), HEARD_AGAIN_MS)
+    if (hearing.kind === "deaf") return deafened(run, hearing.why)
+    eared({ started: hearing.started, ready: hearing.ready, level: hearing.level })
+    for (const line of hearing.lines) {
+      if (run !== listenRun) return
+      after = line.n
+      if (saidAfter(line, heardSince)) await hear(line, run)
+    }
+    if (run === listenRun) void listenOn(run)
+  }
+
+  const deafened = (run: number, why: string): void => {
+    ear = AWAKE_NOT
+    after = 0
+    seen = EAR_UNSEEN
+    partial = ""
+    felt({ kind: "deaf" })
+    if (why !== NOT_LISTENING) microphone(why)
+    clock.setTimeout(() => void (run === listenRun ? earAgain(run) : null), HEARD_AGAIN_MS)
+  }
+
+  const earAgain = async (run: number): Promise<void> => {
+    const refused = await ports.listen(true)
+    if (run !== listenRun) return
+    if (refused !== null) return deafened(run, refused)
+    void listenOn(run)
+  }
+
+  const startListen = async (): Promise<void> => {
+    if (listening) return
+    listening = true
+    listenRun += 1
+    const run = listenRun
+    heardSince = clock.now()
+    seen = EAR_UNSEEN
+    partial = ""
+    felt({ kind: "on" })
+    await earAgain(run)
+  }
+
+  const stopListen = (): void => {
+    if (!listening) return
+    listening = false
+    listenRun += 1
+    ear = AWAKE_NOT
+    felt({ kind: "off" })
+    microphone(null)
+    void ports.listen(false)
+  }
+
+  const follow = (next: Watching): void => {
+    chosen = next
+    if (next.watch) startWatch()
+    else quietWatch()
+    if (next.listen) void startListen()
+    else stopListen()
+  }
+
+  return {
+    shown: () => shown,
+    level: {
+      subscribe: (changed) => {
+        levelWatchers.add(changed)
+        return () => {
+          levelWatchers.delete(changed)
+        }
+      },
+      read: () => level,
+    },
+    holdScreen: (next) => { held = next },
+    replied: () => felt({ kind: "replied" }),
+    watch: (changed) => {
+      watchers.add(changed)
+      return () => {
+        watchers.delete(changed)
+      }
+    },
+    reread: async () => {
+      reads += 1
+      const run = reads
+      const read = await ports.read()
+      if (read !== null && run === reads) follow(read)
+    },
+    stop: () => {
+      reads += 1
+      quietWatch()
+      stopListen()
+    },
+  }
+}
+
+const NO_HOME = "Home has not started yet, so it did not hear you."
+
+export const companionPortsOf = (call: Call, ids: Ids, home: () => TendyId | null, ear: EarPorts, shooting: Shooting): CompanionPorts => ({
+  read: async () => {
+    const listed = outcomeOf(await call("settings.listHere", {}))
+    return listed.kind === "answer" ? watchingIn((id) => listed.answer.find((one) => one.setting.id === id)?.setting.value) : null
+  },
+  write: async (change) => ("watch" in change ? noticeOf(await call("settings.writeHere", { id: OVERLAY_WATCH, path: [], value: change.watch })) : noticeOf(await call("settings.writeHere", { id: OVERLAY_LISTEN, path: [], value: change.listen }))),
+  glance: async (exclude) => {
+    const glanced = outcomeOf(await call("overlay.glance", { exclude }))
+    if (glanced.kind === "answer") return { kind: "seen", glance: glanced.answer }
+    return glanced.kind === "refused" && glanced.cause === "unreachable" ? { kind: "lost" } : { kind: "refused", why: glanced.why }
+  },
+  screen: async ({ app, title, text }) => noticeOf(await call("overlay.screen", { app, title, text, id: SayId.spelled(ids.mint()), files: [] })),
+  say: async (words) => {
+    const tendy = home()
+    if (tendy === null) return { kind: "refused", why: NO_HOME }
+    const shot = await shooting(tendy)
+    const files = shot.kind === "kept" ? [shot.file.id] : []
+    const refused = noticeOf(await call("tendies.say", { tendy, words, id: SayId.spelled(ids.mint()), goes: "now", files, pointed: [] }))
+    return refused !== null ? { kind: "refused", why: refused } : { kind: "sent", unshot: shot.kind === "refused" ? unshotWords(shot.why) : null }
+  },
+  listen: ear.listen,
+  heard: ear.heard,
+})
