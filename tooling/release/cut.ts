@@ -66,9 +66,6 @@ export const BUDGET_MINUTES: { readonly [P in Phase]: number } = {
 const UPDATE = "update.yml";
 const CI = "ci.yml";
 const RELEASED = "apps/daemon/src/launched-with/released.json";
-const FLAKY = ["iPhone · in-place upgrade", "iPad · in-place upgrade"];
-const FOLLOWS_FLAKY = ["Upgrade gate"];
-const RERUNS = 2;
 const MINUTE = 60_000;
 const POLL = 15_000;
 const RUN_APPEARS = 30 * MINUTE;
@@ -187,41 +184,29 @@ const failedJobs = (jobs: readonly Job[]): Job[] =>
       one.conclusion !== "" &&
       !["success", "skipped", "neutral"].includes(one.conclusion),
   );
-const stopsEarly = (one: Job): boolean =>
-  !FLAKY.includes(one.name) && !FOLLOWS_FLAKY.includes(one.name);
-const flakyOnly = (failed: readonly Job[]): boolean =>
-  failed.some((one) => FLAKY.includes(one.name)) && !failed.some(stopsEarly);
-
 const gated = async (io: Io, ends: number, id: string): Promise<Gate> => {
-  for (let attempt = 1; ; attempt += 1) {
-    const seen = await until(io.clock, ends, async () => {
-      const one = viewed.parse(
-        JSON.parse(
-          await must(io, [
-            "gh",
-            "run",
-            "view",
-            id,
-            "--json",
-            "attempt,status,conclusion,url,jobs",
-          ]),
-        ),
-      );
-      if (one.attempt < attempt) return null;
-      if (one.status === "completed") return one;
-      return failedJobs(one.jobs).some(stopsEarly) ? one : null;
-    });
-    if (seen === null) return { kind: "late" };
-    if (seen.status === "completed" && seen.conclusion === "success")
-      return { kind: "passed", url: seen.url };
-    const failed = failedJobs(seen.jobs);
-    if (attempt > RERUNS || !flakyOnly(failed)) {
-      if (seen.status !== "completed")
-        await io.run(["gh", "run", "cancel", id]);
-      return { kind: "failed", url: seen.url, jobs: failed };
-    }
-    await must(io, ["gh", "run", "rerun", id, "--failed"]);
-  }
+  const seen = await until(io.clock, ends, async () => {
+    const one = viewed.parse(
+      JSON.parse(
+        await must(io, [
+          "gh",
+          "run",
+          "view",
+          id,
+          "--json",
+          "attempt,status,conclusion,url,jobs",
+        ]),
+      ),
+    );
+    return one.status === "completed" || failedJobs(one.jobs).length > 0
+      ? one
+      : null;
+  });
+  if (seen === null) return { kind: "late" };
+  if (seen.status === "completed" && seen.conclusion === "success")
+    return { kind: "passed", url: seen.url };
+  if (seen.status !== "completed") await io.run(["gh", "run", "cancel", id]);
+  return { kind: "failed", url: seen.url, jobs: failedJobs(seen.jobs) };
 };
 
 const jobLines = (jobs: readonly Job[]): string =>

@@ -116,7 +116,7 @@ for (const [scenario, detail] of [
   );
 }
 
-for (const scenario of ["ordinary", "queued", "flaky"] as const) {
+for (const scenario of ["ordinary", "queued"] as const) {
   cutTest(
     `a ${scenario} release tags the landed commit, not a newer main, and removes the rehearsal branch`,
     async () => {
@@ -155,22 +155,8 @@ cutTest(
   },
 );
 
-cutTest(
-  "phone retries wait for completion even while the jobs list still shows the last failed gate or phone",
-  async () => {
-    using repo = await checkout("flaky in progress");
-    expect(await land(repo.io, setup, repo.cut)).toEqual({
-      kind: "tagged",
-      version: "0.0.12",
-      sha: repo.landed,
-    });
-    expect(repo.cancelled()).toEqual([]);
-  },
-);
-
 for (const [scenario, detail] of [
   ["dispatch refused", "Dispatch not permitted"],
-  ["retry refused", "Retry not permitted"],
 ] as const) {
   cutTest(
     `GitHub ${scenario}: the rehearsal cannot pass and the landed commit stays untagged`,
@@ -186,7 +172,6 @@ for (const [scenario, detail] of [
 
 for (const [scenario, detail] of [
   ["desktop failed", "Desktop · fedora-43 · linux-x64"],
-  ["still flaky", "iPhone · in-place upgrade"],
   ["tag rejected", "Pushing v0.0.12 failed"],
   ["tooling changed", "changed on main after"],
   ["missing merge", "HTTP 502"],
@@ -200,11 +185,7 @@ for (const [scenario, detail] of [
       for (const part of [detail, "main pins 0.0.12 untagged", "retry"])
         expect(repo.summary()).toContain(part);
       expect(repo.remote("tag", "--list", tag)).toBe("");
-      if (
-        scenario === "desktop failed" ||
-        scenario === "still flaky" ||
-        scenario === "tooling changed"
-      ) {
+      if (scenario === "desktop failed" || scenario === "tooling changed") {
         expect(repo.remote("rev-parse", rehearsal)).toBe(repo.landed);
         expect(repo.summary()).toContain(`${rehearsal} stays for inspection`);
       }
