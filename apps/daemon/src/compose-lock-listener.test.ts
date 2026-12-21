@@ -7,11 +7,17 @@ import {
   type Json,
   type TendyId,
 } from "../../../packages/protocol/src/index";
+import {
+  alertsCalling,
+  asksCalling,
+  faceIn,
+} from "../../../packages/view/src/calls";
 import builder from "../../../roles/builder/index";
 import {
   ACCEPTANCE,
   FAKE_REPO,
   ROOT,
+  MESSAGES,
   SDK,
   TENDY_TOOL,
   cleanupScratch,
@@ -44,6 +50,7 @@ const explanation = {
 const open = async (homeOn: "dialing" | "devbox" = "dialing") => {
   const code = await scratch();
   await cp(ACCEPTANCE, code, { recursive: true });
+  await cp(MESSAGES, code + "/toolkits/messages.ts");
   await cp(TENDY_TOOL, code + "/toolkits/tendy.ts");
   await cp(ROOT + "/toolkits/saving", code + "/toolkits/saving", {
     recursive: true,
@@ -53,7 +60,8 @@ const open = async (homeOn: "dialing" | "devbox" = "dialing") => {
     (name) =>
       name.startsWith("saving.") ||
       name.startsWith("tendy.listen") ||
-      name === "tendy.unlisten",
+      name === "tendy.unlisten" ||
+      name === "messages.show",
   );
   await writeFile(
     role,
@@ -87,7 +95,7 @@ const open = async (homeOn: "dialing" | "devbox" = "dialing") => {
     };
     const pending = async () =>
       (await firstData(mac)).data.asks.filter(isApproval);
-    const propose = async () => {
+    const propose = async (source = refined) => {
       const result = await call("saving.lock", { id: refined.id, explanation });
       expect(result).toMatchObject({
         kind: "done",
@@ -101,7 +109,7 @@ const open = async (homeOn: "dialing" | "devbox" = "dialing") => {
         done: {
           review: {
             machine: "devbox",
-            listener: { ...refined, role: "builder" },
+            listener: { ...source, role: "builder" },
             explanation: { title: explanation.title },
           },
         },
@@ -132,7 +140,8 @@ const refined = {
   then: 'async (tend, seen) => tend.mail(tend.caller.who.tendy, "Changed " + seen)',
 };
 
-test("listener lock eval: one board approval promotes a verified devbox trial unchanged to existing and future Builders without a toolkit", async () => {
+// Protocol integration. The separate Builder eval is in tests/evals/listeners.
+test("one board approval promotes a verified devbox trial unchanged to existing and future Builders without a toolkit", async () => {
   const { pair, mac, home, far, call, watch, pending, propose, held } =
     await open();
   try {
@@ -287,6 +296,35 @@ test("the Mac still owns the decision when Home itself runs on the devbox", asyn
       () => held(local),
       (l) => l.some((one) => one.of.kind === "role"),
     );
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+test("a locked listener can bring a change to the person's attention without asking a question", async () => {
+  const { pair, mac, far, watch, propose, pending } = await open();
+  try {
+    const source = {
+      ...refined,
+      when: 'async t => {const prior = await t.store.get("seen"); await t.store.put("seen",true); return prior}',
+      then: 'async t => t.call("messages.show",{key:"attention",what:"Something changed",at:{kind:"none"}})',
+    };
+    await watch(source);
+    const lock = await propose(source);
+    expect((await lock.decide(lock.approval)).kind).toBe("done");
+    await until(pending, (a) => !a.length);
+    pair.clock.leap(source.every);
+    const { data } = await until(
+      () => firstData(mac),
+      ({ data }) => data.asks.some((a) => a.key === "attention"),
+    );
+    const owner = data.tendies.find((t) => t.id === far)!;
+    expect(asksCalling(data).filter((a) => a.from === far)).toMatchObject([
+      { key: "attention", wants: { kind: "look" } },
+    ]);
+    expect(alertsCalling(data).filter((a) => a.from === far)).toHaveLength(1);
+    expect(faceIn(data, owner).state).toBe("needs");
+    expect(owner.state.kind).not.toBe("waitingOnYou");
   } finally {
     await pair.stop();
   }

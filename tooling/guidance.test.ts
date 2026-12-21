@@ -103,7 +103,7 @@ test("search finds guidance without knowing the tool or skill name and every hit
     expect(guidance(code, line.split(" ").slice(3)).toLowerCase()).toContain(
       "assumption",
     );
-  expect(guidance(code, ["find", "including", "refinements"])).toContain(
+  expect(guidance(code, ["find", "saving.lock"])).toContain(
     "bun run guidance builder saving",
   );
   expect(guidance(code, ["find", "Before your first action"])).toContain(
