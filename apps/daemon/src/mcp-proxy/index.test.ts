@@ -303,6 +303,95 @@ test("a sign-in left unfinished keeps the server signed in with the client it si
   expect(remote.counts.refreshes).toBe(1);
 });
 
+const heldRefreshWorld = () => {
+  const remote = fakeOAuthMcpServer({
+    origin: "https://notes.example",
+    tools: [runQuery],
+    paging: { kind: "one page" },
+    clients: { kind: "registered" },
+  });
+  const secrets = keptSecrets();
+  const arrived = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let holding = false;
+  const fetch: FetchLike = async (input, init) => {
+    const request = new Request(input, init);
+    const body = await request.clone().text();
+    if (holding && body.includes("grant_type=refresh_token")) {
+      holding = false;
+      arrived.resolve();
+      await release.promise;
+    }
+    return remote.serve(request);
+  };
+  let keys = 0;
+  const proxying = mcpProxy({
+    machine: MACHINE,
+    servers: () => [
+      { name: "notes", url: remote.mcpUrl, pinned: [], signIn: REGISTERS },
+    ],
+    secrets: secrets.store,
+    fetch,
+    secretCarrier: NO_SECRET_CARRIED,
+    randomKey: () => `key-${String(++keys)}`,
+    redirectUrl: MCP_PROXY_REDIRECT_URL,
+    clientVersion: "test",
+    shown: SHOWN,
+  });
+  const signIn = async () => {
+    const started = answered(await proxying.beginSignIn("notes"));
+    return answered(
+      await proxying.completeSignIn(started.key, remote.approve(started.url)),
+    );
+  };
+  const kept = (): string => secrets.kept.get("mcpProxy:mac:notes")!;
+  const holdNextRefresh = () => {
+    holding = true;
+    return { arrived: arrived.promise, release: () => release.resolve() };
+  };
+  return { remote, proxying, signIn, kept, holdNextRefresh };
+};
+
+test("a refresh under way when the person finishes a new sign-in keeps nothing of the old sign-in when it lands", async () => {
+  const { remote, proxying, signIn, kept, holdNextRefresh } =
+    heldRefreshWorld();
+  await signIn();
+  remote.expireAccessTokens();
+  const held = holdNextRefresh();
+  const calling = proxying.call("notes.run_query", { dataset: "prod" });
+  await held.arrived;
+  await signIn();
+  const signedIn = kept();
+  held.release();
+  await calling;
+  expect(kept()).toBe(signedIn);
+  expect(
+    answered(await proxying.call("notes.run_query", { dataset: "prod" })),
+  ).toEqual({
+    content: [{ type: "text", text: "rows of prod" }],
+    isError: false,
+  });
+});
+
+test("a refresh under way that the server refuses for an unknown client, after the person finished a new sign-in, leaves the new sign-in kept", async () => {
+  const { remote, proxying, signIn, kept, holdNextRefresh } =
+    heldRefreshWorld();
+  await signIn();
+  remote.expireAccessTokens();
+  remote.forgetClients();
+  const held = holdNextRefresh();
+  const calling = proxying.call("notes.run_query", { dataset: "prod" });
+  await held.arrived;
+  await signIn();
+  const signedIn = kept();
+  held.release();
+  await calling;
+  expect([kept(), answered(await proxying.rows())[0]!.signedIn]).toEqual([
+    signedIn,
+    true,
+  ]);
+});
+
 test("a search with more matches than it answers says how many it left out", async () => {
   const many: readonly FakeTool[] = Array.from(
     { length: MCP_PROXY_SEARCH_AT_MOST + 3 },

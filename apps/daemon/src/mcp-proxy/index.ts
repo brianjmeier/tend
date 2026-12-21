@@ -511,12 +511,17 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
         await change((current) => ({ ...current, client }));
       },
       tokens: async () => (await readHeld(server)).tokens ?? undefined,
-      saveTokens: (tokens) =>
-        change((current) => ({
-          ...current,
-          client: flow === null ? current.client : flow.client,
-          tokens,
-        })),
+      saveTokens: async (tokens) => {
+        if (flow === null) return change((current) => ({ ...current, tokens }));
+        if (generation !== generationOf(server.name)) return;
+        generations.set(server.name, generation + 1);
+        const current = await readHeld(server);
+        await writeHeld(
+          server.name,
+          { ...current, client: flow.client, tokens },
+          generation + 1,
+        );
+      },
       redirectToAuthorization: (authorizationUrl) => {
         if (flow !== null) flow.authorizationUrl = authorizationUrl;
       },
