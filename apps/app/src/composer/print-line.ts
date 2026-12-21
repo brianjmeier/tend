@@ -180,7 +180,7 @@ const usageVine = (
     kind: "usage",
     title:
       who.account === null ? who.program : `${who.program} · ${who.account}`,
-    lead: leastLeft(layers),
+    lead: layers.find((layer) => layer.tone === "out") ?? leastLeft(layers),
     layers,
   };
 };
