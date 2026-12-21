@@ -40,9 +40,9 @@ import {
 } from "../../../../packages/world/src/index";
 import { realWorld } from "../../../../packages/world/src/real";
 import { loadRegistry } from "../registry/index";
-import { openWriter, PART_KEY_LONGEST, type Writer } from "../state/index";
+import { openWriter, type Writer } from "../state/index";
 import { CALLS_WRITTEN_EVERY_MS, RECENT_CALLS } from "./calls";
-import { runtime, START_KEY_TOO_LONG } from "./index";
+import { runtime } from "./index";
 import { holding } from "../../../../packages/tend/src/holding";
 import type { Safety } from "../gate/index";
 import { DERIVED_PROVIDED } from "../settings/test-support/provided";
@@ -657,31 +657,37 @@ describe("a start under a key", () => {
     ]);
   });
 
-  test("a key too long to keep is refused in words that say the bound, and nothing starts", async () => {
+  test("a key as long as a findings checker's starts once, and asking again answers the same Tendy", async () => {
     const { runner, starts } = await composed("yolo", [], [], asOpened);
-    const answer = await withTend(
-      runner.tendyHand(
-        entry(BUILDER, "builder", HOME),
-        { kind: "role", role: RoleId.spelled("builder") },
-        { kind: "caller" },
-      ),
-      (tend) =>
-        tend.start({
-          role: "reviewer",
-          parent: actsFor(tend.caller),
-          name: null,
-          brief: "Look it over.",
-          machine: null,
-          route: null,
-          works: { kind: "garden" },
-          once: "k".repeat(PART_KEY_LONGEST),
-          reads: { kind: "tip" },
-          tells: "nobody",
-        }),
-    ).catch((error: unknown) => String(error));
-    expect([answer, starts]).toEqual([
-      refused("invalid", START_KEY_TOO_LONG),
-      [],
+    const checker = `checker of https://github.com/an-org/a-repository/pull/5106 at ${"0".repeat(40)} after 2 reviews there`;
+    const long = (tend: Tend) =>
+      tend.start({
+        role: "reviewer",
+        parent: actsFor(tend.caller),
+        name: null,
+        brief: "Look it over.",
+        machine: null,
+        route: null,
+        works: { kind: "garden" },
+        once: JSON.stringify([`assigned/t-builder/${checker}`, checker]),
+        reads: { kind: "tip" },
+        tells: "nobody",
+      });
+    const asBuilder = () =>
+      withTend(
+        runner.tendyHand(
+          entry(BUILDER, "builder", HOME),
+          { kind: "role", role: RoleId.spelled("builder") },
+          { kind: "caller" },
+        ),
+        long,
+      );
+    const first = await asBuilder();
+    const again = await asBuilder();
+    expect([first, again, starts.length]).toEqual([
+      done("started", "t-new-1"),
+      done("started", "t-new-1"),
+      1,
     ]);
   });
 });

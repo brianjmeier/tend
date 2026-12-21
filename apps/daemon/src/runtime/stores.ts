@@ -1,12 +1,7 @@
 import type { Json } from "../../../../packages/protocol/src/index";
 import type { Store, Written } from "../../../../packages/tend/src/tend";
 import { hexOf } from "../../../../packages/world/src/index";
-import {
-  parsePartKey,
-  type Doc,
-  type PartKey,
-  type Writer,
-} from "../state/index";
+import type { Doc, PartKey, Writer } from "../state/index";
 
 const SEGMENT = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/;
 const ENCODED = "x.0";
@@ -45,19 +40,8 @@ export const unsegment = (text: string): string => {
   return text.startsWith(ENCODED) ? unhex(text.slice(ENCODED.length)) : text;
 };
 
-export const partKeyIn = (path: readonly string[]): PartKey | null => {
-  const found = parsePartKey(path.map(segment).join("/"));
-  return typeof found === "string" ? found : null;
-};
-
-export const partKey = (path: readonly string[]): PartKey => {
-  const found = partKeyIn(path);
-  if (found === null)
-    throw new Error(
-      `${path.join(" / ")} is too long to keep on the state document`,
-    );
-  return found;
-};
+export const partKey = (path: readonly string[]): PartKey =>
+  path.map(segment).join("/") as PartKey;
 
 const WRITTEN: Written = { kind: "written" };
 
