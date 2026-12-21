@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { defineRole, getTendy, type TendyId } from "tend";
+import { defineRole, getTendy, refused, type TendyId } from "tend";
 import { garden, type Garden } from "tend/testing";
 
 import github from "../github/index";
@@ -18,7 +18,7 @@ import pr from "../pr/index";
 import review from "../review/index";
 import { otherReviewWords } from "../review/index";
 import { commented } from "../garden/voice";
-import {
+import reviewers, {
   ALREADY_POSTED,
   AUTO_REVIEW,
   briefOf,
@@ -670,6 +670,90 @@ describe("the Lookout's lists when GitHub refuses a look", () => {
       ),
     ]).toEqual([["read", "read", "read"], ["kept", "kept", "kept"], 1, true]);
     expect(kinds()).toEqual(["read", "read", "read"]);
+  });
+
+  const cancelled = "the call was cancelled: the daemon is stopping";
+  const refusedPulls = async (g: Garden, why: string) => {
+    const pulls = {
+      ...github.tools.pulls,
+      call: async () => refused("unreachable", why),
+    };
+    g.swap({
+      kind: "toolkit",
+      toolkit: { ...github, tools: { ...github.tools, pulls } },
+    });
+    await g.advance(LOOK_MS);
+    await g.acted();
+  };
+
+  const watched = async () => {
+    const { g, head, lookStarting, starts } = plantedOn(true, "reviewers.desk");
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)]);
+    await g.advance(60_000);
+    const garden = idOf(head);
+    const reviewer = starts()[0]!.tendy;
+    const rows = () =>
+      [
+        ...LISTS.map((name) => g.reading(garden, name, {})),
+        g.reading(reviewer, "reviewers.held", {}),
+      ].map((read) => (read?.kind === "read" ? read.value : read?.kind));
+    return { g, garden, rows, before: rows(), starts };
+  };
+
+  test("shutdown leaves the last completed look intact and grants no new review permission", async () => {
+    const { g, garden, rows, before, starts } = await watched();
+    expect(await g.keys("reviewers")).toContain(`${garden}/auto`);
+    await refusedPulls(g, cancelled);
+    g.restart();
+    await g.advance(60_000);
+    expect(rows()).toEqual(before);
+    const keys = await g.keys("reviewers");
+    expect(keys).not.toContain(`${garden}/refused`);
+    expect(keys).not.toContain(`${garden}/auto`);
+    expect(starts()).toHaveLength(1);
+    expect(reviewsSent(g)).toEqual([]);
+  });
+
+  test("shutdown does not replace a real GitHub refusal", async () => {
+    const { g, head } = plantedOn(false, "reviewers.desk");
+    const why = "the server could not be reached";
+    await refusedPulls(g, why);
+    await refusedPulls(g, cancelled);
+    const garden = idOf(head);
+    await g.advance(60_000);
+    await g.again(garden, LISTS[0], {});
+    expect(g.reading(garden, LISTS[0], {})).toMatchObject({
+      why: `GitHub refused the last look at the pull requests: ${why}`,
+    });
+  });
+
+  test("the board can read its saved rows after an earlier release stored a shutdown cancellation", async () => {
+    const { g, garden, rows, before } = await watched();
+    const key = `${garden}/refused`;
+    const look = reviewers.listens.find((one) => one.id === "look")!;
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...reviewers,
+        listens: [
+          {
+            ...look,
+            then: async (tend) => {
+              await tend.store.put(key, { why: cancelled, until: null });
+              return { kind: "settled" };
+            },
+          },
+        ],
+      },
+    });
+    await g.advance(LOOK_MS);
+    await g.acted();
+    expect(await g.keys("reviewers")).toContain(key);
+    g.swap({ kind: "toolkit", toolkit: reviewers });
+    g.choose(WATCH, false);
+    g.restart();
+    await g.advance(60_000);
+    expect(rows()).toEqual(before);
   });
 
   test("with GitHub asking to rest, the lists keep their rows and rest until the time GitHub named, and Again under the rest answers until when and reads nothing", async () => {
