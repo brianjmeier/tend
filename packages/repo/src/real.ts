@@ -552,10 +552,80 @@ export const gitRepo = (
     (await files.kind(kept.at)).kind === "folder" &&
     (await files.kind(`${kept.gitdir}/HEAD`)).kind === "file";
 
-  const headOf = async (found: Found): Promise<string | RepoFault> => {
+  const attachment = async (clone: string, kept: Kept) => {
+    const ran = await git(
+      { kind: "worktree", clone, kept },
+      ["rev-parse", "HEAD^{commit}", "--symbolic-full-name", "HEAD"],
+      null,
+      [],
+      NOTHING,
+    );
+    const [tip = "", ref] = ran.stdout.split("\n");
+    const commit = parseCommitId(tip);
+    if (
+      !ran.ok ||
+      typeof commit !== "string" ||
+      !ref ||
+      (ref !== "HEAD" && !ref.startsWith("refs/heads/"))
+    )
+      return null;
+    return { commit, ref };
+  };
+
+  // The ledger remembers what Tend assigned. Only Git can say whether
+  // that checkout still occupies the branch. A rebase temporarily detaches it.
+  const holder = async (
+    clone: string,
+    trees: readonly Kept[],
+    target: Branch,
+    at: string,
+  ) => {
+    for (const tree of trees) {
+      if (tree.at === at || tree.branch !== target) continue;
+      if (!(await present(tree))) return tree;
+      const on = await attachment(clone, tree);
+      if (
+        !on ||
+        on.ref === branchRef(target) ||
+        (await underwayIn(tree.gitdir)) !== null ||
+        (await files.kind(`${tree.gitdir}/BISECT_START`)).kind !== "missing" ||
+        (await files.kind(`${tree.gitdir}/locked`)).kind !== "missing"
+      )
+        return tree;
+    }
+    return null;
+  };
+
+  const headOf = async (
+    found: Found,
+    use: "observe" | "write" | "land",
+  ): Promise<string | RepoFault> => {
     if (!(await present(found.kept)))
       return { kind: "missing", path: found.kept.at };
-    const head = await resolve(found.clone, `refs/heads/${found.kept.branch}`);
+    const branch = found.kept.branch;
+    if (use !== "observe") {
+      const underway = await underwayIn(found.kept.gitdir);
+      if (underway !== null)
+        return refusedBy(
+          use === "land"
+            ? unlandedWords(underwayWords(underway, branch))
+            : underwayWords(underway, branch),
+        );
+    }
+    const on = await attachment(found.clone, found.kept);
+    if (!on) return refusedBy(`Git could not verify HEAD at ${found.kept.at}`);
+    if (on.ref === "HEAD")
+      return refusedBy(
+        use === "land"
+          ? unlandedWords(detachedWords(branch))
+          : detachedWords(branch),
+      );
+    if (on.ref === branchRef(branch)) return on.commit;
+    if (use !== "observe")
+      return refusedBy(
+        switchedWords(branch, on.ref.slice("refs/heads/".length)),
+      );
+    const head = await resolve(found.clone, branchRef(branch));
     return head ?? { kind: "missing", path: found.kept.at };
   };
 
@@ -723,8 +793,8 @@ export const gitRepo = (
       if (record.readings.some((each) => each.at === at))
         return refusedBy(`${at} is already in use`);
       const others = record.worktrees.filter((each) => each.at !== at);
-      const held = others.find((each) => each.branch === branch);
-      if (held !== undefined) return { kind: "taken", branch, at: held.at };
+      const held = await holder(clone, others, branch, at);
+      if (held !== null) return { kind: "taken", branch, at: held.at };
       if ((await files.kind(at)).kind !== "missing")
         return refusedBy(`${at} is already in use`);
       const where: Where = { kind: "clone", clone };
@@ -793,7 +863,7 @@ export const gitRepo = (
   > => {
     const found = await find(at, "local");
     if ("kind" in found) return found;
-    const head = await headOf(found);
+    const head = await headOf(found, "observe");
     if (typeof head !== "string") return head;
     const dirty = await changed(found, head);
     if (typeof dirty !== "boolean") return dirty;
@@ -836,7 +906,7 @@ export const gitRepo = (
         await forget(found);
         return { kind: "missing", path: at };
       }
-      const head = await headOf(found);
+      const head = await headOf(found, "write");
       if (typeof head !== "string") return head;
       const dirty = await changed(found, head);
       if (typeof dirty !== "boolean") return dirty;
@@ -858,7 +928,7 @@ export const gitRepo = (
     serially(async () => {
       const found = await find(at, "remote");
       if ("kind" in found) return found;
-      const head = await headOf(found);
+      const head = await headOf(found, "write");
       if (typeof head !== "string") return head;
       const unfetched = await fetch(found.clone, found.origin, signal);
       if (unfetched !== null) return unfetched;
@@ -907,7 +977,7 @@ export const gitRepo = (
     serially(async () => {
       const found = await find(at, "remote");
       if ("kind" in found) return found;
-      const head = await headOf(found);
+      const head = await headOf(found, "write");
       if (typeof head !== "string") return head;
       const lease =
         sent.lease === null
@@ -948,7 +1018,7 @@ export const gitRepo = (
     serially(async () => {
       const found = await find(at, "local");
       if ("kind" in found) return found;
-      const head = await headOf(found);
+      const head = await headOf(found, "write");
       if (typeof head !== "string") return head;
       const theirs = await resolve(found.clone, `refs/remotes/origin/${base}`);
       if (theirs === null)
@@ -1294,20 +1364,15 @@ export const gitRepo = (
       const from = found.kept.branch;
       const underway = await underwayIn(found.kept.gitdir);
       if (underway !== null) return refusedBy(underwayWords(underway, from));
-      const on = await git(
-        { kind: "worktree", clone: found.clone, kept: found.kept },
-        ["symbolic-ref", "--quiet", "HEAD"],
-        null,
-        [],
-        NOTHING,
-      );
-      if (!on.ok) return refusedBy(detachedWords(from));
+      const on = await attachment(found.clone, found.kept);
+      if (!on) return refusedBy(`Git could not verify HEAD at ${at}`);
+      if (on.ref === "HEAD") return refusedBy(detachedWords(from));
       const dirty = await changed(found, "HEAD");
       if (typeof dirty !== "boolean") return dirty;
       if (dirty) return { kind: "dirty", path: at };
       const unfetched = await fetch(found.clone, found.origin, signal);
       if (unfetched !== null) return unfetched;
-      const standing = on.stdout === `refs/heads/${to}`;
+      const standing = on.ref === branchRef(to);
       if (from === to && standing) return { kind: "moved", from };
       const main = await defaultOf(
         found.clone,
@@ -1317,10 +1382,8 @@ export const gitRepo = (
       );
       if (typeof main !== "string") return main;
       if (main === to) return refusedBy(defaultWords(to, found.origin));
-      const held = found.record.worktrees.find(
-        (each) => each.at !== at && each.branch === to,
-      );
-      if (held !== undefined) return { kind: "taken", branch: to, at: held.at };
+      const held = await holder(found.clone, found.record.worktrees, to, at);
+      if (held !== null) return { kind: "taken", branch: to, at: held.at };
       const [mine = null, theirs = null] = await resolveAll(found.clone, [
         `refs/heads/${to}`,
         `refs/remotes/origin/${to}`,
@@ -1432,29 +1495,8 @@ export const gitRepo = (
     serially(async () => {
       const found = await find(at, "remote");
       if ("kind" in found) return found;
-      const head = await headOf(found);
+      const head = await headOf(found, "land");
       if (typeof head !== "string") return head;
-      const underway = await underwayIn(found.kept.gitdir);
-      if (underway !== null)
-        return refusedBy(
-          unlandedWords(underwayWords(underway, found.kept.branch)),
-        );
-      const on = await git(
-        { kind: "worktree", clone: found.clone, kept: found.kept },
-        ["symbolic-ref", "--quiet", "HEAD"],
-        null,
-        [],
-        NOTHING,
-      );
-      if (!on.ok)
-        return refusedBy(unlandedWords(detachedWords(found.kept.branch)));
-      if (on.stdout !== `refs/heads/${found.kept.branch}`)
-        return refusedBy(
-          switchedWords(
-            found.kept.branch,
-            on.stdout.replace(/^refs\/heads\//, ""),
-          ),
-        );
       const commit = parseCommitId(head);
       if (typeof commit !== "string")
         return refusedBy(

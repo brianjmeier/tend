@@ -99,6 +99,30 @@ const inRepo = (): Garden => {
   return g;
 };
 
+test("the PR card offers the person a way back from leaving it alone, and the former Fixer cannot reclaim it first", async () => {
+  const g = inRepo();
+  const fixer = g.wear("fixer");
+  await fixer.call("pr.take", ONE);
+  expect(
+    (await fixer.call("pr.leave", { ...ONE, why: "Pause this work" })).kind,
+  ).toBe("done");
+  expect((await fixer.call("pr.take", ONE)).kind).toBe("refused");
+  const show = () =>
+    answer(g.world.http, detailOf(pull(1, 1), { login: TEND }));
+  show();
+  const before = await g.wordDetail(g.home, "#1");
+  expect(before?.actions[0]?.label).toBe("Pick it up again");
+  show();
+  expect((await g.pressWord(g.home, "#1", "Pick it up again", null)).kind).toBe(
+    "done",
+  );
+  show();
+  const after = await g.wordDetail(g.home, "#1");
+  expect(after?.revision).not.toBe(before?.revision);
+  expect(after?.actions.some((one) => one.call.tool === "pr.take")).toBe(false);
+  expect((await fixer.call("pr.take", ONE)).kind).toBe("done");
+});
+
 const chipOf = async (g: Garden, said: string) =>
   (await g.liveWords(g.home, [said])).found[0]?.chip ?? null;
 

@@ -519,7 +519,6 @@ describe("a Tendy's worktree moved onto a branch", () => {
     if (ensured.kind !== "ensured")
       throw new Error("the fake remote did not clone");
     await m.repo.addWorktree(ensured.dir, HEAD, HOLDER_AT, "kept-or-default");
-    m.repo.detach(HOLDER_AT);
     const taken = await m.acts.move(FIXER, onHead, "open", live());
     expect(
       [dirty, stranded, main, absent, taken].map((one) => [
@@ -542,7 +541,7 @@ describe("a Tendy's worktree moved onto a branch", () => {
       ["denied", `${ORIGIN} has no branch fix/nowhere`],
       [
         "denied",
-        "Tend reserves fix/shelf-7 for Sorrel's worktree until it moves off that branch in Tend. Detaching HEAD in Git does not release it.",
+        "Tend reserves fix/shelf-7 for Sorrel's worktree while it is checked out there or a Git operation is in progress.",
       ],
     ]);
     expect(await m.acts.here(FIXER)).toEqual({
@@ -550,6 +549,19 @@ describe("a Tendy's worktree moved onto a branch", () => {
       remote: ORIGIN,
       branch: parseBranch("t-fixer") as Branch,
     });
+    m.repo.detach(HOLDER_AT);
+    expect(await m.acts.move(FIXER, onHead, "open", live())).toEqual(
+      done("on", HEAD),
+    );
+    expect(
+      kindOf(
+        await m.acts.push(
+          HOLDER,
+          { to: ref("refs/heads/fix/shelf-7"), lease: null },
+          live(),
+        ),
+      ),
+    ).toBe("denied");
   });
 });
 
