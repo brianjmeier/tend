@@ -15,26 +15,19 @@ jobs:
     outputs:
       verified: ${{ steps.match.outputs.verified }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
       - id: match
         name: Check for a successful PR run on this tree and previous main
+        run: bun tooling/mac-result.ts main
         env:
-          GH_TOKEN: ${{ github.token }}
+          CHANNEL_TOKEN: ${{ github.token }}
           BASE: ${{ github.event.before }}
           TREE: ${{ github.event.head_commit.tree_id }}
-        run: |
-          set -o pipefail
-          [[ -n "$TREE" && -n "$BASE" ]] || exit 0
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=pull_request&status=success&per_page=100" |
-            jq -r 'first(.workflow_runs[] | select(
-              .head_repository.full_name == env.GITHUB_REPOSITORY and
-              .head_commit.tree_id == env.TREE and
-              (.display_title | endswith(" into main at " + env.BASE))) | .id) // empty')
-          [[ -n "$run" ]] || exit 0
-          # A run that took its macOS result from the maintainer's Mac skipped these jobs.
-          if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" |
-            jq -e '[.jobs[] | select(.name | endswith("on macOS arm64")) | .conclusion] | length > 0 and all(. == "success")' > /dev/null; then
-            echo 'verified=true' >> "$GITHUB_OUTPUT"
-          fi
 
   verify:
     needs: evidence
