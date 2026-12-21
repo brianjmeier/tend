@@ -4013,12 +4013,15 @@ const roster = (
       : [];
   };
 
+  const archivedHolding = new Map<TendyId, string | null>();
+
   const archivedAfter = async (left: readonly Live[]): Promise<void> => {
     const stillArchived = (id: TendyId): boolean =>
       records.get(id)?.kind === "ended";
     for (const entry of left) {
       if (stillArchived(entry.id) && runs.live(entry.id) !== null)
         await runs.end(entry.id, TEND_HAND);
+      archivedHolding.delete(entry.id);
       if (stillArchived(entry.id) && entry.helping === null)
         await releasing(entry);
       if (stillArchived(entry.id)) await forget(entry.id);
@@ -4071,10 +4074,11 @@ const roster = (
             archived.life,
             parent,
             archived.life.routes,
-            null,
+            archivedHolding.get(archived.id) ?? null,
           ),
           name,
         });
+        archivedHolding.delete(archived.id);
         options.stayAsks(archived.id);
         taken.add(archived.id);
         return archived.id;
@@ -4153,6 +4157,9 @@ const roster = (
     order.splice(0, order.length, ...ids);
     [...planted, ...placed, ...archived].forEach((one) =>
       records.set(one.id, one),
+    );
+    leaving.forEach(({ entry }) =>
+      archivedHolding.set(entry.id, entry.worktree),
     );
     if (leaving.length > 0)
       options.background(

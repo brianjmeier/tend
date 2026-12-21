@@ -18640,6 +18640,52 @@ describe("the garden of a job no loaded toolkit declares", () => {
     expect(after).toEqual(["ended", "live", true, false]);
   });
 
+  test("a garden revived while its archive cleanup waits still holds the folder its run works in", async () => {
+    const jobs = declaring();
+    const later: (() => Promise<void>)[] = [];
+    const reader = {
+      ...jobs.registry.role(SETTINGS_ROLE)!,
+      worksIn: { kind: "reading" as const },
+    };
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      registry: {
+        ...jobs.registry,
+        role: (asked) =>
+          asked === SETTINGS_ROLE ? reader : jobs.registry.role(asked),
+      },
+      background: (work) => {
+        later.push(work);
+      },
+    });
+    const pots = potsOf(b);
+    await b.roster.say(
+      {
+        tendy: pots,
+        words: "water the fern",
+        id: sayOf("water the fern"),
+        goes: "now",
+        files: [],
+        pointed: [],
+      },
+      [],
+    );
+    const held = recordOf(b, pots).worktree;
+    jobs.declared(false);
+    await b.roster.reloaded();
+    jobs.declared(true);
+    await b.roster.reloaded();
+    for (const work of later) await work();
+    await settled();
+    const after = [
+      typeof held,
+      recordOf(b, pots).worktree,
+      b.ran.live(pots) !== null,
+    ];
+    await b.stop();
+    expect(after).toEqual(["string", held, true]);
+  });
+
   test("a keeper still starting when its job goes is archived once it has started, with no other pass", async () => {
     const jobs = declaring();
     const b = await bench(fakeWorld(FAKE_START), {
