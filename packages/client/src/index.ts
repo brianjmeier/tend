@@ -44,6 +44,7 @@ import {
   whole,
   workState,
   keptPlace,
+  NOT_KEPT,
   liveLine,
   dataLine,
   terminalRead,
@@ -143,7 +144,7 @@ export const waitsFrame = struct<WaitsFrame>({
 });
 
 export const tendy = filledSince(
-  { notes: NO_NOTE_FACTS },
+  { notes: NO_NOTE_FACTS, kept: NOT_KEPT },
   struct<Tendy>({
     id: TendyId,
     name: text,
