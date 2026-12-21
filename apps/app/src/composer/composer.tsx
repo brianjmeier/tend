@@ -987,6 +987,7 @@ export function Composer(props: ComposerProps) {
   const keyed = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (locked) return;
     if (menu !== null && MENU_KEYS.has(event.key)) {
+      if (event.nativeEvent.isComposing) return;
       menuKeyed(menu, event);
       return;
     }
