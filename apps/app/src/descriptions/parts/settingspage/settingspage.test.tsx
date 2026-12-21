@@ -156,7 +156,7 @@ test("the page's title is read before the list of its sections", async () => {
   ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
-test("a SettingsPage holding the old Secrets and Updates sections and a line of text draws all three in its column, each section under its own heading and down the side as its job", async () => {
+test("a SettingsPage holding the old Secrets and Updates sections and a line of text draws all three in its column, each section under its own heading and named down the side by it", async () => {
   const client = daemonOf({});
   const text =
     'root = Stack("stack", [SettingsPage([secrets, note, updates])])\nsecrets = SecretsSection()\nnote = Text("Ask Home\'s Tendy for the rest.")\nupdates = UpdatesSection()';
@@ -166,9 +166,25 @@ test("a SettingsPage holding the old Secrets and Updates sections and a line of 
     railIn(view.container).map((press) => press.textContent),
     within(view.container).queryByText("Ask Home's Tendy for the rest.") !==
       null,
+  ]).toEqual([["Secrets", "Updates"], ["Secrets", "Updates"], true]);
+});
+
+test("a SettingsPage holding two old sections of one job, Machines and Phone, keeps a rail and a search with a press for each, as it did", async () => {
+  const client = daemonOf({});
+  const { view } = await openPage(
+    'root = Stack("stack", [SettingsPage([MachinesSection(), PhoneSection()])])',
+    client.call,
+  );
+  expect([
+    railIn(view.container).map((press) => [press.textContent, glyphOf(press)]),
+    within(view.container).queryByRole("searchbox", {
+      name: "Search settings",
+    }) !== null,
   ]).toEqual([
-    ["Secrets", "Updates"],
-    ["Gardens and roles", "Look and keys"],
+    [
+      ["Machines", "monitor"],
+      ["Phone", "phone"],
+    ],
     true,
   ]);
 });

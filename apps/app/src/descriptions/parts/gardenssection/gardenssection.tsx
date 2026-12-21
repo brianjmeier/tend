@@ -4,7 +4,6 @@ import { GardensSection } from "../../../../../../packages/kit/src/parts/gardens
 import { GROUPS } from "../../../settings/group";
 import { drawn } from "../drawing";
 import { tendJobOf } from "../../../../../../packages/protocol/src/index";
-import { GARDENS_SECTION } from "../../settings-port";
 import {
   EVERY_ROW,
   GardenIfSet,
@@ -52,7 +51,7 @@ const NOT_SAFETYS: Keeps = (listed) => tendJobOf(listed.job.id) !== "safety";
 function GardensOpened(opened: Opened) {
   return (
     <SettingsSection
-      section={GARDENS_SECTION}
+      section="gardens"
       words="Gardens"
       named="unseen"
       note={null}

@@ -203,7 +203,7 @@ const STILL: UpdatesPort = {
   restart: () => NEVER,
 };
 
-test("a garden's board holding a SettingsPage of the seven old sections draws all seven under their own headings, each down the side as the job it belongs to, and its Gardens section shows the board's own garden first, then Home", async () => {
+test("a garden's board holding a SettingsPage of the seven old sections draws all seven and their rail, and its Gardens section shows the board's own garden first, then Home", async () => {
   const client = daemon();
   const text = [
     'root = Stack("stack", [page])',
@@ -243,16 +243,7 @@ test("a garden's board holding a SettingsPage of the seven old sections draws al
     [
       ...view.container.querySelectorAll<HTMLElement>("[data-garden-settings]"),
     ].map((one) => one.dataset["gardenSettings"]),
-  ]).toEqual([
-    words,
-    [
-      "Models and accounts",
-      "Gardens and roles",
-      "Machines and phone",
-      "Look and keys",
-    ],
-    [MOSS, HOME],
-  ]);
+  ]).toEqual([words, words, [MOSS, HOME]]);
 });
 
 test("a SettingsPage on a board opens at its top and scrolls the board to no section, where the page opened for a garden goes to that garden's own settings", async () => {

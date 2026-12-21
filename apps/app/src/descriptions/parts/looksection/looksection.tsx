@@ -5,7 +5,6 @@ import { SettingsCard } from "../../../settings/group";
 import { KeyboardSection } from "../../../settings/keyboard-section";
 import { cx } from "../../../kit/icons";
 import { ROW, WRAPPED_LABEL } from "../../../settings/row";
-import { tendJobId } from "../../../../../../packages/protocol/src/index";
 import { drawn } from "../drawing";
 import { OpenPress } from "../open/open";
 import { AppearanceSection } from "../settings/appearance-section";
@@ -36,7 +35,7 @@ function LookOpened() {
     <InSettings>
       {({ port }) => (
         <SettingsSection
-          section={tendJobId("look")}
+          section="look"
           words="Look and keys"
           named="seen"
           note={null}

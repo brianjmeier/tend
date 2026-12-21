@@ -64,7 +64,17 @@ import type { Beside } from "./seats";
 
 export const THIS_PHONE = "this phone";
 
-export type SectionKey = JobId | typeof THIS_PHONE;
+export type PartSection =
+  | "signins"
+  | "secrets"
+  | "safety"
+  | "gardens"
+  | "machines"
+  | "phone"
+  | "look"
+  | "updates";
+
+export type SectionKey = JobId | PartSection | typeof THIS_PHONE;
 
 export const GARDENS_SECTION: SectionKey = tendJobId("gardens");
 

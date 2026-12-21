@@ -93,20 +93,53 @@ type Entry = {
   readonly icon: IconName;
 };
 
-type JobEntry = Entry & { readonly key: JobId };
+type JobEntry = Entry & { readonly job: JobId };
 
 const OLD_SECTIONS: readonly {
   readonly part: Part;
+  readonly entry: Entry;
   readonly job: TendJob;
 }[] = [
-  { part: SignInsSection, job: "models" },
-  { part: SecretsSection, job: "gardens" },
-  { part: SafetySection, job: "safety" },
-  { part: GardensSection, job: "gardens" },
-  { part: MachinesSection, job: "machines" },
-  { part: PhoneSection, job: "machines" },
-  { part: LookSection, job: "look" },
-  { part: UpdatesSection, job: "look" },
+  {
+    part: SignInsSection,
+    entry: { key: "signins", words: "Sign-ins", icon: "person" },
+    job: "models",
+  },
+  {
+    part: SecretsSection,
+    entry: { key: "secrets", words: "Secrets", icon: "key" },
+    job: "gardens",
+  },
+  {
+    part: SafetySection,
+    entry: { key: "safety", words: "Safety", icon: "shield" },
+    job: "safety",
+  },
+  {
+    part: GardensSection,
+    entry: { key: "gardens", words: "Gardens", icon: "sprout" },
+    job: "gardens",
+  },
+  {
+    part: MachinesSection,
+    entry: { key: "machines", words: "Machines", icon: "monitor" },
+    job: "machines",
+  },
+  {
+    part: PhoneSection,
+    entry: { key: "phone", words: "Phone", icon: "phone" },
+    job: "machines",
+  },
+  {
+    part: LookSection,
+    entry: { key: "look", words: "Look and keys", icon: "eye" },
+    job: "look",
+  },
+  {
+    part: UpdatesSection,
+    entry: { key: "updates", words: "Updates", icon: "download" },
+    job: "look",
+  },
 ];
 
 const SETTINGS_TITLE = "Settings";
@@ -880,7 +913,7 @@ function PageOf({
   if (port.kind === "none") return <Elsewhere />;
   const known = entriesWith([], port.updates !== null);
   if (reach.kind === "own") {
-    const reached = known.filter((entry) => isPhoneJob(entry.key));
+    const reached = known.filter((entry) => isPhoneJob(entry.job));
     return (
       <PhoneSettings phone={reach.phone} port={port} entries={reached}>
         {only(reached.map((entry) => entry.key))}
@@ -904,6 +937,7 @@ const jobEntry = (job: JobId, listed: readonly ListedJob[]): JobEntry => ({
   key: job,
   words: jobNameOf(job, listed),
   icon: jobIconOf(job),
+  job,
 });
 
 const entriesOf = (
@@ -925,7 +959,7 @@ const entriesOf = (
     (one) =>
       kept([child], one.part).length > 0 &&
       (one.part !== UpdatesSection || updates),
-  ).map((one) => jobEntry(tendJobId(one.job), listed)),
+  ).map((one) => ({ ...one.entry, job: tendJobId(one.job) })),
 ];
 
 const entriesIn =
