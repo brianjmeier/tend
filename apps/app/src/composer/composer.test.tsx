@@ -241,6 +241,16 @@ describe("markdown in the box", () => {
     ]);
   });
 
+  test("the words and caret have the same vertical padding on desktop and touch", () => {
+    const { view, field } = composing(false);
+    const layer =
+      view.container.querySelector<HTMLElement>("[data-highlight]")!;
+    for (const element of [layer, field]) {
+      expect(element.classList.contains("py-[5px]")).toBe(true);
+      expect(element.classList.contains("touch:py-[11px]")).toBe(true);
+    }
+  });
+
   test("the words are drawn by the layer behind the box, which scrolls with it, while the box shows only its caret", () => {
     const { view, field } = composing(false);
     const layer =
