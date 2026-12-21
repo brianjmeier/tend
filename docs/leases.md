@@ -87,8 +87,9 @@ No Leasehold daemon runs in this mode.
 
 - An independent client uses the private `credentials/leasehold` file to open a
   session. Its ticket is scoped to its own resources. The session uses Home's
-  pool settings and its own workspace. It does not run a garden's checkout
-  command or edit a Tendy's env file. Closing the connection requests cleanup.
+  capacity, memory and idle limits with its own workspace. Executables and
+  server commands come from Leasehold's configuration. The session never runs
+  a garden's checkout command or edits a Tendy's env file. Closing the connection requests cleanup.
   If the bridge crashes, its session expires after 45 seconds without a heartbeat.
   After a daemon restart, reconnect the client. Tend reclaims abandoned guest leases.
 - A client launched with its Tendy's credential uses the existing toolkit calls,

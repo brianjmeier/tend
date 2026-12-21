@@ -169,8 +169,11 @@ describe("Tend asks again, from GitHub's facts alone, whoever reviewed an older 
     ],
   };
 
-  test("a human dismissal retires that reviewer's older requests without silencing a later review", async () => {
-    const events = (later: boolean): Pull => ({
+  test("only dismissing a change request retires older requests and a later review counts again", async () => {
+    const events = (
+      later: boolean,
+      was: "CHANGES_REQUESTED" | "APPROVED",
+    ): Pull => ({
       ...shownOf(READY, 1, TEND),
       reviews: {
         pageInfo: WHOLE,
@@ -192,21 +195,25 @@ describe("Tend asks again, from GitHub's facts alone, whoever reviewed an older 
           {
             actor: { __typename: "User", login: "ana" },
             review: { id: "R1" },
-            previousReviewState: "CHANGES_REQUESTED",
+            previousReviewState: was,
           },
         ],
       },
     });
-    for (const later of [false, true]) {
+    for (const [was, later, ask] of [
+      ["CHANGES_REQUESTED", false, false],
+      ["CHANGES_REQUESTED", true, true],
+      ["APPROVED", false, true],
+    ] as const) {
       const { g } = await held();
       answering(g, 1);
-      const shown = detailOf(events(later), { login: TEND });
+      const shown = detailOf(events(later, was), { login: TEND });
       answer(g.world.http, shown);
       answer(g.world.http, shown);
       await g.advance(WATCH_LOOK_MS);
       await g.acted();
       expect(requests(g)).toEqual(
-        later ? [{ reviewers: ["kim"], team_reviewers: [] }] : [],
+        ask ? [{ reviewers: ["kim"], team_reviewers: [] }] : [],
       );
     }
   });

@@ -292,7 +292,11 @@ const offered = (
   }
   const confirmations: Actions[number][] = [];
   const reason = "Dismissed at the person's request.";
-  const choices = dismissalChoices(facts);
+  // Keep confirmations prominent without displacing the regular PR actions.
+  const choices = dismissalChoices(facts).slice(
+    0,
+    Math.max(0, 32 - actions.length),
+  );
   for (const [index, review] of choices.entries()) {
     const action = dismissalAction(ref, commit, review, reason);
     const confirming = review.state === "DISMISSED";
