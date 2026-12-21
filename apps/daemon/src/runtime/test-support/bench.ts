@@ -731,6 +731,7 @@ const daemon = async (
         asking.leaving(tendy, why);
         return true;
       },
+      stayAsks: (tendy) => asking?.stays(tendy),
       background: (_what, work) => {
         void work(new AbortController().signal);
       },

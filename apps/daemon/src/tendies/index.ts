@@ -424,6 +424,7 @@ export type TendiesOptions = {
   readonly turnOwed: (tendy: TendyId) => boolean;
   readonly dismissAsks: (tendy: TendyId) => Promise<void>;
   readonly leaveAsks: (tendy: TendyId, why: string) => boolean;
+  readonly stayAsks: (tendy: TendyId) => void;
   readonly background: (
     what: string,
     work: (signal: AbortSignal) => Promise<void>,
@@ -4045,6 +4046,7 @@ const roster = (
           ),
           name,
         });
+        options.stayAsks(archived.id);
         taken.add(archived.id);
         return archived.id;
       }
@@ -4099,21 +4101,26 @@ const roster = (
           : { kind: "kept", at: entry.worktree, why },
       ),
     );
-    await writer.commit(
-      () =>
-        new Map<PartKey, Json | null>([
-          [INDEX, { ids }],
-          [SETTINGS_GARDENS, settingsGardensPart(kept)],
-          ...[...planted, ...placed, ...archived].map(
-            (one): [PartKey, Json] => [keyOf(one.id), one],
-          ),
-          ...archived.flatMap((one) => [
-            [forkKey(one.id), null] as const,
-            [readsKey(one.id), null] as const,
-            [finishingKey(one.id), null] as const,
+    await writer
+      .commit(
+        () =>
+          new Map<PartKey, Json | null>([
+            [INDEX, { ids }],
+            [SETTINGS_GARDENS, settingsGardensPart(kept)],
+            ...[...planted, ...placed, ...archived].map(
+              (one): [PartKey, Json] => [keyOf(one.id), one],
+            ),
+            ...archived.flatMap((one) => [
+              [forkKey(one.id), null] as const,
+              [readsKey(one.id), null] as const,
+              [finishingKey(one.id), null] as const,
+            ]),
           ]),
-        ]),
-    );
+      )
+      .catch((error: unknown) => {
+        leaving.forEach(({ entry }) => options.stayAsks(entry.id));
+        throw error;
+      });
     order.splice(0, order.length, ...ids);
     [...planted, ...placed, ...archived].forEach((one) =>
       records.set(one.id, one),

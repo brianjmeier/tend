@@ -326,6 +326,7 @@ export type Asks = {
   dismiss(ask: CallId): Promise<Answer>;
   dismissAll(tendy: TendyId, why: string): Promise<void>;
   leaving(tendy: TendyId, why: string): void;
+  stays(tendy: TendyId): void;
   withdraw(by: Hand, ask: CallId, why: string): Promise<Answer>;
   close(
     by: Hand,
@@ -2250,6 +2251,10 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     reasons.set(tendy, why);
   };
 
+  const stays = (tendy: TendyId): void => {
+    reasons.delete(tendy);
+  };
+
   const left = (roster: Roster): void => {
     const gone = openParts.filter(
       (part) => getTendy(roster, part.ask.from) === null,
@@ -2312,6 +2317,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     dismiss,
     dismissAll,
     leaving,
+    stays,
     withdraw,
     close,
     cleared,

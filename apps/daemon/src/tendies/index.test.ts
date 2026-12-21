@@ -819,6 +819,9 @@ const opening = async (
       left.push([tendy, why]);
       return true;
     },
+    stayAsks: (tendy) => {
+      left.splice(0, left.length, ...left.filter(([one]) => one !== tendy));
+    },
     background: (_what, work) => {
       setup.background(() => work(new AbortController().signal));
     },

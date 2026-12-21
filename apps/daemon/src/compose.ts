@@ -1521,6 +1521,7 @@ const composeIn = async (
       asking.leaving(tendy, why);
       return true;
     },
+    stayAsks: (tendy) => asking?.stays(tendy),
     background: (what, work) =>
       ownTask(runtime.scope("runs"), what, report, work),
     holding: held,
