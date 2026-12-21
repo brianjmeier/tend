@@ -500,13 +500,13 @@ test("a role's words that name a tool it does not pick fail the check at that li
     "roles/keeper/index.ts": roleFile(
       "keeper",
       ["jars.count"],
-      "Count with \\`jars.count\\`, look with \\`shelf.look\\`, lend with \\`loans.lend\\`.\n\nThen hand it in with \\`review-loop.handIn\\`.",
+      "Count with \\`jars.count\\`, look with \\`shelf.look\\`, lend with \\`loans.lend\\`.\n\nThen hand it in with \\`build-and-land.handIn\\`.",
       "",
       ["loans"],
     ),
   });
   expect((await check(root)).violations).toEqual([
-    "roles/keeper/index.ts:5: names review-loop.handIn, which the role does not pick, carry or hold from a toolkit every role holds: a role's words name only the tools it is listed",
+    "roles/keeper/index.ts:5: names build-and-land.handIn, which the role does not pick, carry or hold from a toolkit every role holds: a role's words name only the tools it is listed",
   ]);
 });
 

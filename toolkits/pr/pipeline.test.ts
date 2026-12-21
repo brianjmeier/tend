@@ -247,7 +247,7 @@ describe("what the bar is", () => {
       [
         "person",
         "ADR: the person's",
-        "The person merges it, or picks Merge it on its review-loop ask and Tend merges it.",
+        "The person merges it, or picks Merge it on its build-and-land ask and Tend merges it.",
       ],
     ]);
   });

@@ -270,7 +270,7 @@ const notAdr = (facts: PrFacts, rulings: Rulings): Gate => {
   return gate(
     "notAdr",
     false,
-    `it has the ${rulings.adrLabel} label: an ADR lands only with the person's consent, by their own merge or by picking Merge it on its review-loop ask so Tend merges it`,
+    `it has the ${rulings.adrLabel} label: an ADR lands only with the person's consent, by their own merge or by picking Merge it on its build-and-land ask so Tend merges it`,
   );
 };
 

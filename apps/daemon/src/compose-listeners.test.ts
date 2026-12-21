@@ -95,7 +95,7 @@ import {
   idleTwiceWords,
   stillOwedWords,
 } from "./finishing/index";
-import { landedLetter } from "../../../toolkits/review-loop/words";
+import { landedLetter } from "../../../toolkits/build-and-land/words";
 import { skillDescription } from "../../../packages/tend/src/role";
 import type { CallName } from "../../../packages/tend/src/ids";
 import {
@@ -3721,7 +3721,7 @@ export default defineToolkit({
   });
 });
 
-describe("the review loop ships with Tend, and Fixers take pull requests, through the daemon's socket with the real roles", () => {
+describe("Build and land ships with Tend, and Fixers take pull requests, through the daemon's socket with the real roles", () => {
   const STEP_MS = 10_000;
 
   type Loop = Daemon & {
@@ -3877,7 +3877,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
       ["gate.safety", safety],
       ["repository", ON_GITHUB],
       ["safety-rules.rules", []],
-      ["roles.carry", [{ role: "gardener", toolkit: "review-loop" }]],
+      ["roles.carry", [{ role: "gardener", toolkit: "build-and-land" }]],
     ] as const) {
       const written = await rpc(daemon, "settings.write", daemon.app, {
         tendy: home,
@@ -3922,14 +3922,14 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
       .map((one) => one.text)
       .filter((text) => text.includes(words));
 
-  test("a head whose garden makes its role carry the loop Tend ships starts a Builder under itself with review-loop.start, and the same key and brief start none", async () => {
+  test("a head whose garden makes its role carry the loop Tend ships starts a Builder under itself with build-and-land.start, and the same key and brief start none", async () => {
     const daemon = await heading("yolo");
-    const first = await act(daemon, AS_GARDENER, "review-loop.start", {
+    const first = await act(daemon, AS_GARDENER, "build-and-land.start", {
       brief: "Build the shelf.",
       key: "shelf",
       waitsOn: [],
     });
-    const again = await act(daemon, AS_GARDENER, "review-loop.start", {
+    const again = await act(daemon, AS_GARDENER, "build-and-land.start", {
       brief: "Build the shelf.",
       key: "shelf",
       waitsOn: [],
@@ -4068,7 +4068,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     daemon: Heading,
     run: Act,
   ): Promise<{ readonly builder: TendyId; readonly commit: string }> => {
-    const started = await run(daemon, AS_GARDENER, "review-loop.start", {
+    const started = await run(daemon, AS_GARDENER, "build-and-land.start", {
       brief: "Teach the shelf to hold jars.",
       key: "shelf",
       waitsOn: [],
@@ -4089,7 +4089,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     const builderCarries = await act(
       daemon,
       AS_BUILDER,
-      "review-loop.flow",
+      "build-and-land.flow",
       {},
     );
     const handedIn = await run(
@@ -4139,7 +4139,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
       pointed: [],
     });
     await launchedAs(daemon, AS_FIXER);
-    const fixerCarries = await act(daemon, AS_FIXER, "review-loop.flow", {});
+    const fixerCarries = await act(daemon, AS_FIXER, "build-and-land.flow", {});
     const toHead = await mailRows(daemon, daemon.head);
     return {
       builder,
@@ -4190,7 +4190,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     await daemon.stop();
     expect([seen.posted.kind, seen.role]).toEqual(["done", "fixer"]);
     expect(checked).toEqual([
-      "review-loop.start",
+      "build-and-land.start",
       "build.assign",
       "build.handIn",
       "pr.handedIn",
@@ -4342,7 +4342,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
   });
 
   const flowSteps = async (daemon: Heading): Promise<readonly Json[]> => {
-    const read = await act(daemon, AS_GARDENER, "review-loop.flow", {});
+    const read = await act(daemon, AS_GARDENER, "build-and-land.flow", {});
     const flow =
       read.kind === "done"
         ? (read.done.flow as { readonly nodes: readonly (readonly Json[])[] })
