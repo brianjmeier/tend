@@ -6,6 +6,7 @@ import type {
   ReadingAt,
   ReadingFrom,
   RefName,
+  BranchAt,
 } from "../../world/src/index";
 
 declare const remoteBrand: unique symbol;
@@ -210,14 +211,14 @@ export type Repo = {
     at: string,
     base: Branch,
     message: string,
-    head: CommitId,
+    asked: BranchAt,
   ): Promise<
     { readonly kind: "squashed"; readonly commit: CommitId } | RepoFault
   >;
   rebase(
     at: string,
     base: Branch,
-    head: CommitId,
+    asked: BranchAt,
     signal: AbortSignal | null,
   ): Promise<
     { readonly kind: "rebased"; readonly commit: CommitId } | RepoFault

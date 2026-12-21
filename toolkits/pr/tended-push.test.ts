@@ -985,3 +985,24 @@ describe("a card press rewrites only the branch its tender's worktree stands on,
     ]);
   });
 });
+
+describe("a card press guards the branch as well as the commit", () => {
+  test("a pull request stacked at the exact commit its tender's worktree stands at on another branch is still not rewritten", async () => {
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    shows(g, 2, {});
+    await taker.call("pr.take", ONE);
+    await taker.call("pr.take", TWO);
+    const at = g.commitIn(idOf(taker));
+    shows(g, 1, { headRefOid: at });
+    const pressed = await g.pressWord(g.home, "#1", "Squash commits", null);
+    const { squashes, pushes } = g.record();
+    expect([await standsOn(taker), kindOf(pressed), squashes, pushes]).toEqual([
+      "robin/pr-2",
+      "invalid",
+      [],
+      [],
+    ]);
+  });
+});

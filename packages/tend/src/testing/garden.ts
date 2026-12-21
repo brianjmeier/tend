@@ -145,6 +145,7 @@ import {
 import {
   branchRef,
   elsewhereWords,
+  standsAt,
   FROM_UNKNOWN,
   parseBranch,
   parseCommitId,
@@ -158,6 +159,7 @@ import {
   type Push,
   type ReadingAt,
   type RefName,
+  type BranchAt,
 } from "../../../world/src/index";
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema";
 import { admit } from "../admission";
@@ -2240,13 +2242,13 @@ export const gardenDescribedBy = (
     }
   >();
 
-  const standsElsewhere = (by: TendyId, head: CommitId): Answer | null => {
+  const standsElsewhere = (by: TendyId, asked: BranchAt): Answer | null => {
     const own = worktrees.get(by);
     if (own === undefined)
       return refused("invalid", `${worktreeName(by)} has no worktree`);
-    return own.head === head
+    return standsAt(own.branch, own.head, asked)
       ? null
-      : refused("invalid", elsewhereWords(own.branch, own.head, head));
+      : refused("invalid", elsewhereWords(own.branch, own.head, asked));
   };
   const parents = new Map<CommitId, CommitId | null>();
   const mains = new Map<string, CommitId>();
@@ -3035,14 +3037,14 @@ export const gardenDescribedBy = (
       kept.pushes.push({ by: tend.caller.who, push });
       return done("pushed", push.to);
     },
-    squash: async (tend, by, base, message, head) => {
-      const elsewhere = standsElsewhere(by, head);
+    squash: async (tend, by, base, message, standing) => {
+      const elsewhere = standsElsewhere(by, standing);
       if (elsewhere !== null) return elsewhere;
       kept.squashes.push({ by: tend.caller.who, base, message });
       return done("squashed", mint().toString(16).padStart(40, "0"));
     },
-    rebase: async (tend, by, base, head) => {
-      const elsewhere = standsElsewhere(by, head);
+    rebase: async (tend, by, base, standing) => {
+      const elsewhere = standsElsewhere(by, standing);
       if (elsewhere !== null) return elsewhere;
       kept.rebases.push({ by: tend.caller.who, base });
       return done("rebased", mint().toString(16).padStart(40, "0"));

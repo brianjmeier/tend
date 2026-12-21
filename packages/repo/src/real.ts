@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import {
   branchRef,
   elsewhereWords,
+  standsAt,
   parseBranch,
   parseCommitId,
   succeeded,
@@ -12,6 +13,7 @@ import {
   type Push,
   type ReadingAt,
   type RefName,
+  type BranchAt,
   type World,
 } from "../../world/src/index";
 import { githubRepositoryOf, type Origins } from "../../world/src/github";
@@ -1076,7 +1078,7 @@ export const gitRepo = (
   const rebase = (
     at: string,
     base: Branch,
-    asked: CommitId,
+    asked: BranchAt,
     signal: AbortSignal | null,
   ): Promise<
     { readonly kind: "rebased"; readonly commit: CommitId } | RepoFault
@@ -1086,7 +1088,7 @@ export const gitRepo = (
       if ("kind" in found) return found;
       const head = await headOf(found, "write");
       if (typeof head !== "string") return head;
-      if (head !== asked)
+      if (!standsAt(found.kept.branch, head, asked))
         return refusedBy(elsewhereWords(found.kept.branch, head, asked));
       const dirty = await changed(found, "HEAD");
       if (typeof dirty !== "boolean") return dirty;
@@ -1139,7 +1141,7 @@ export const gitRepo = (
     at: string,
     base: Branch,
     message: string,
-    asked: CommitId,
+    asked: BranchAt,
   ): Promise<
     { readonly kind: "squashed"; readonly commit: CommitId } | RepoFault
   > =>
@@ -1148,7 +1150,7 @@ export const gitRepo = (
       if ("kind" in found) return found;
       const head = await headOf(found, "write");
       if (typeof head !== "string") return head;
-      if (head !== asked)
+      if (!standsAt(found.kept.branch, head, asked))
         return refusedBy(elsewhereWords(found.kept.branch, head, asked));
       const theirs = await resolve(found.clone, `refs/remotes/origin/${base}`);
       if (theirs === null)

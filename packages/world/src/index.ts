@@ -693,12 +693,20 @@ export const parseRefName = (text: string): RefName | NameRefusal =>
 export const parseCommitId = (text: string): CommitId | NameRefusal =>
   COMMIT.test(text) ? (text as CommitId) : refused("commit id", text);
 
+export type BranchAt = { readonly branch: Branch; readonly head: CommitId };
+
+export const standsAt = (
+  branch: Branch,
+  head: string,
+  asked: BranchAt,
+): boolean => branch === asked.branch && head === asked.head;
+
 export const elsewhereWords = (
   branch: Branch,
   head: string,
-  asked: string,
+  asked: BranchAt,
 ): string =>
-  `${branch} stands at ${head}, not at ${asked}, so nothing changed: read where it stands again before asking`;
+  `the worktree stands on ${branch} at ${head}, not on ${asked.branch} at ${asked.head}, so nothing changed: read where it stands again before asking`;
 
 export const branchRef = (branch: Branch): RefName =>
   `refs/heads/${branch}` as RefName;

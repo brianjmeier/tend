@@ -102,7 +102,7 @@ const withWorktree = () => {
   const builder = g.wear("builder");
   const tendy = actsFor(builder.caller);
   g.worktree(tendy, "https://example.com/o/shed.git");
-  return { g, builder, head: g.commitIn(tendy) };
+  return { g, builder, branch: tendy as string, head: g.commitIn(tendy) };
 };
 
 describe("branch.push", () => {
@@ -228,10 +228,11 @@ describe("branch.push", () => {
 
 describe("branch.squash", () => {
   test("asks the host to squash onto the base named, with the message given, and answers the commit", async () => {
-    const { g, builder, head } = withWorktree();
+    const { g, builder, branch, head } = withWorktree();
     const answer = await builder.call("branch.squash", {
       base: "main",
       message: "feat: one commit",
+      branch,
       head,
     });
     expect(answer.kind).toBe("done");
@@ -256,6 +257,7 @@ describe("branch.squash", () => {
       await runOn(host, worn, "squash", {
         base: "main",
         message: "feat: one",
+        branch: "feature/edge",
         head: LEASE,
       }),
     ).toEqual(answer);
@@ -266,15 +268,27 @@ describe("branch.squash", () => {
     const g = planted();
     const builder = g.wear("builder");
     const inputs: readonly Json[] = [
-      { base: "--onto=evil", message: "one", head: LEASE },
-      { base: "-", message: "one", head: LEASE },
-      { base: "a..b", message: "one", head: LEASE },
-      { base: "main", message: "", head: LEASE },
-      { base: "main", message: "   \n", head: LEASE },
-      { base: "main", message: "--amend", head: LEASE },
-      { base: "main", message: "one", head: "--force" },
-      { base: "main", message: "one" },
-      { base: "main", message: "one", head: LEASE, worktree: "/elsewhere" },
+      {
+        base: "--onto=evil",
+        message: "one",
+        branch: "feature/edge",
+        head: LEASE,
+      },
+      { base: "-", message: "one", branch: "feature/edge", head: LEASE },
+      { base: "a..b", message: "one", branch: "feature/edge", head: LEASE },
+      { base: "main", message: "", branch: "feature/edge", head: LEASE },
+      { base: "main", message: "   \n", branch: "feature/edge", head: LEASE },
+      { base: "main", message: "--amend", branch: "feature/edge", head: LEASE },
+      { base: "main", message: "one", branch: "feature/edge", head: "--force" },
+      { base: "main", message: "one", branch: "--force", head: LEASE },
+      { base: "main", message: "one", head: LEASE },
+      {
+        base: "main",
+        message: "one",
+        branch: "feature/edge",
+        head: LEASE,
+        worktree: "/elsewhere",
+      },
     ];
     for (const input of inputs)
       expect(kindOf(await builder.call("branch.squash", input))).toBe(
@@ -286,8 +300,12 @@ describe("branch.squash", () => {
 
 describe("branch.rebase", () => {
   test("asks the host to rebase onto the base named and answers the commit the branch then stands at", async () => {
-    const { g, builder, head } = withWorktree();
-    const answer = await builder.call("branch.rebase", { base: "main", head });
+    const { g, builder, branch, head } = withWorktree();
+    const answer = await builder.call("branch.rebase", {
+      base: "main",
+      branch,
+      head,
+    });
     expect(answer.kind === "done" ? answer.done.rebased : answer).toMatch(
       /^[0-9a-f]{40}$/,
     );
@@ -305,7 +323,11 @@ describe("branch.rebase", () => {
     );
     const { host, reached } = hostAnswering(answer);
     expect(
-      await runOn(host, worn, "rebase", { base: "main", head: LEASE }),
+      await runOn(host, worn, "rebase", {
+        base: "main",
+        branch: "feature/edge",
+        head: LEASE,
+      }),
     ).toEqual(answer);
     expect(reached()).toBe(1);
   });
@@ -314,13 +336,19 @@ describe("branch.rebase", () => {
     const g = planted();
     const builder = g.wear("builder");
     const inputs: readonly Json[] = [
-      { base: "--onto=evil", head: LEASE },
-      { base: "-", head: LEASE },
-      { base: "a..b", head: LEASE },
-      { base: "", head: LEASE },
-      { base: "main", head: "not-a-commit" },
-      { base: "main" },
-      { base: "main", head: LEASE, worktree: "/elsewhere" },
+      { base: "--onto=evil", branch: "feature/edge", head: LEASE },
+      { base: "-", branch: "feature/edge", head: LEASE },
+      { base: "a..b", branch: "feature/edge", head: LEASE },
+      { base: "", branch: "feature/edge", head: LEASE },
+      { base: "main", branch: "feature/edge", head: "not-a-commit" },
+      { base: "main", branch: "a..b", head: LEASE },
+      { base: "main", head: LEASE },
+      {
+        base: "main",
+        branch: "feature/edge",
+        head: LEASE,
+        worktree: "/elsewhere",
+      },
       {},
     ];
     for (const input of inputs)
@@ -396,13 +424,23 @@ contract.branches(async (toolkits, roles) => {
 }, branch);
 
 describe("a rebase or squash asked at a head the branch does not stand at", () => {
-  test("is refused and nothing is rewritten", async () => {
-    const { g, builder } = withWorktree();
+  test("is refused and nothing is rewritten, as is one asked on another branch at the head it stands at", async () => {
+    const { g, builder, head } = withWorktree();
     const asked = [
-      await builder.call("branch.rebase", { base: "main", head: LEASE }),
+      await builder.call("branch.rebase", {
+        base: "main",
+        branch: "feature/edge",
+        head,
+      }),
+      await builder.call("branch.rebase", {
+        base: "main",
+        branch: "feature/edge",
+        head: LEASE,
+      }),
       await builder.call("branch.squash", {
         base: "main",
         message: "one",
+        branch: "feature/edge",
         head: LEASE,
       }),
     ];
@@ -410,6 +448,6 @@ describe("a rebase or squash asked at a head the branch does not stand at", () =
       asked.map(kindOf),
       g.record().rebases,
       g.record().squashes,
-    ]).toEqual([["invalid", "invalid"], [], []]);
+    ]).toEqual([["invalid", "invalid", "invalid"], [], []]);
   });
 });
