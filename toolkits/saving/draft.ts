@@ -11,8 +11,10 @@ import {
   savePaths,
   saveExplanation,
   MAX_SAVE_BYTES,
+  SDK_INTERFACE,
   SAVE_REVIEW,
   type Answer,
+  type Json,
   type CodeHere,
   type SaveEdit,
   type Tend,
@@ -139,6 +141,97 @@ const changedFile = async (tend: Tend, folder: string, path: string) => {
   );
 };
 
+const offer = async (
+  tend: Tend,
+  id: TendyId,
+  explanation: {
+    readonly title: string;
+    readonly why: string;
+    readonly statements: string;
+  },
+  change: Readonly<Record<string, Json>>,
+  words: string,
+): Promise<Answer> => {
+  const revision = "Draft " + tend.world.ids.mint().slice(0, 12);
+  const previous = await tend.store.get(saveKey(id));
+  const put = await tend.store.put(saveKey(id), {
+    ...change,
+    explanation,
+    revision,
+  });
+  if (put.kind !== "written")
+    return refused("unreachable", "The draft was not kept.");
+  const shown = await tend.show({
+    key: SAVE_REVIEW,
+    what: explanation.title,
+    context: revision,
+    at: { kind: "none" },
+  });
+  if (shown.kind === "refused") {
+    await tend.store.update(saveKey(id), (current) => {
+      if (
+        current &&
+        typeof current === "object" &&
+        "revision" in current &&
+        current.revision === revision
+      )
+        return previous;
+      return current;
+    });
+  }
+
+  return shown.kind === "done" ? done("proposed", words) : shown;
+};
+
+export const lock = async (
+  tend: Tend,
+  id: string,
+  explanation: unknown,
+): Promise<Answer> => {
+  if (tend.caller.kind !== "tendy" || tend.caller.role !== "builder")
+    return refused(
+      "denied",
+      "Only a Builder can propose its own listener for all Builders.",
+    );
+  const source = tend.listeners().find((one) => one.id === id);
+  if (!source)
+    return refused(
+      "invalid",
+      "Create the listener here with tendy.listen first. Check tendy.listeners for its id.",
+    );
+  if (
+    source.last === null ||
+    source.last.answered === "threw" ||
+    source.next === null ||
+    source.looks === 0
+  )
+    return refused(
+      "invalid",
+      "Wait for a successful scheduled check of this version in tendy.listeners. Check Automations if paused.",
+    );
+  const explained = decodeWith(saveExplanation, explanation);
+  if (explained.kind === "refused") return refused("invalid", explained.why);
+  const { every, when, then } = source;
+  if (utf8.encode(when + then).length > MAX_SAVE_BYTES)
+    return refused("invalid", "The listener exceeds 256 KiB.");
+  return offer(
+    tend,
+    tend.caller.who.tendy,
+    explained.value,
+    {
+      listener: {
+        role: tend.caller.role,
+        id,
+        every,
+        when,
+        then,
+        sdk: SDK_INTERFACE,
+      },
+    },
+    "Waiting for one board approval. Your local copy keeps running until the shared listener takes over. No other setup is needed.",
+  );
+};
+
 export const propose = async (
   tend: Tend,
   paths: readonly string[],
@@ -177,48 +270,21 @@ export const propose = async (
     }
     if (!edits.length)
       return refused("invalid", "None of the named files changed.");
-    const revision = "Draft " + tend.world.ids.mint().slice(0, 12);
-    const previous = await tend.store.get(saveKey(id));
-    const put = await tend.store.put(saveKey(id), {
-      folder: was.source,
-      explanation: explained.value,
-      revision,
-      edits,
-    });
-    if (put.kind !== "written")
-      return refused("unreachable", "The draft was not kept.");
-    const shown = await tend.show({
-      key: SAVE_REVIEW,
-      what: explained.value.title,
-      context: revision,
-      at: { kind: "none" },
-    });
-    if (shown.kind === "refused") {
-      await tend.store.update(saveKey(id), (current) => {
-        if (
-          current &&
-          typeof current === "object" &&
-          "revision" in current &&
-          current.revision === revision
-        )
-          return previous;
-        return current;
-      });
-    }
-    return shown.kind === "done"
-      ? done(
-          "proposed",
-          "Your explanation and the optional diff are on your board. Nothing has been saved yet. Wait for the person to approve or drop this draft. Role assignments require a separate settings change through Home.",
-        )
-      : shown;
+    return await offer(
+      tend,
+      id,
+      explained.value,
+      { folder: was.source, edits },
+      "Your explanation and the optional diff are on your board. Nothing has been saved yet. Wait for the person to approve or drop this draft. Role assignments require a separate settings change through Home.",
+    );
   } catch (error) {
     return refused("invalid", thrownWords(error));
   }
 };
 
 export const endDraft = async (tend: Tend, id: TendyId) => {
-  if (tend.folder.kind !== "folder" || !(await readDraft(tend, id))) return;
-  await tend.world.files.remove(tend.folder.path + "/drafts/" + id);
+  if (tend.folder.kind === "folder" && (await readDraft(tend, id)))
+    await tend.world.files.remove(tend.folder.path + "/drafts/" + id);
   await tend.store.transact(
     () =>
       new Map([

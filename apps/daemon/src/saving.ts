@@ -1,7 +1,8 @@
 import {
-  decodeWith,
   MAX_SAVE_BYTES,
-  saveDraft,
+  readProposal,
+  type LockReview,
+  type LockedListener,
   saveKey,
   savePaths,
   SAVE_REVIEW,
@@ -9,6 +10,7 @@ import {
   type Call,
   type SaveAsked,
   type SaveEdit,
+  type SaveDraft,
   type SaveReview,
   type TendyId,
 } from "../../../packages/protocol/src/index";
@@ -30,6 +32,10 @@ type Ports = {
   readonly asks: () => readonly Call[];
   readonly machine: (tendy: TendyId) => string | null;
   readonly fetch: (origin: Origin, signal: AbortSignal) => Promise<Answer>;
+  readonly lock: (
+    listener: LockedListener,
+    signal: AbortSignal,
+  ) => Promise<Answer>;
   readonly served: (folder: string) => Promise<Serving>;
   readonly close: (origin: Origin, words: string) => Promise<void>;
 };
@@ -52,7 +58,7 @@ export const checkExplanation = async (
   id: TendyId,
   revision: string,
 ): Promise<Answer | null> => {
-  const read = decodeWith(saveDraft, await store.get(saveKey(id)));
+  const read = readProposal(await store.get(saveKey(id)));
   if (read.kind === "refused" || read.value.revision !== revision)
     return refused("gone", GONE);
   const visual = staticNote(read.value.explanation.statements);
@@ -63,12 +69,25 @@ export const readDraft = async (
   store: Store,
   asks: readonly Call[],
   input: Origin,
+  verified: (listener: LockedListener) => number | null,
 ): Promise<Answer> => {
   const ask = pending(asks, input);
   if (!ask || ask.from !== input.tendy) return refused("gone", GONE);
-  const read = decodeWith(saveDraft, await store.get(saveKey(input.tendy)));
+  const read = readProposal(await store.get(saveKey(input.tendy)));
   if (read.kind === "refused" || read.value.revision !== ask.context)
     return refused("gone", GONE);
+  if ("listener" in read.value) {
+    const sdk = verified(read.value.listener);
+    if (sdk === null)
+      return refused(
+        "invalid",
+        "This listener has changed, stopped or failed since it was proposed. Check it and propose it again.",
+      );
+    return done("draft", {
+      ...read.value,
+      listener: { ...read.value.listener, sdk },
+    });
+  }
   return done("draft", read.value);
 };
 
@@ -110,36 +129,9 @@ export const savingOn = (ports: Ports) => {
     );
   };
 
-  const review = async (
-    input: SaveAsked,
-    signal: AbortSignal,
-  ): Promise<SaveReview> => {
-    const ask = pending(ports.asks(), input);
-    if (!ask) throw new Error(GONE);
-    const machine = ports.machine(ask.from);
-    if (machine === null) throw new Error(GONE);
-    const answer = await ports.fetch(
-      { ask: input.ask, version: input.version, tendy: ask.from },
-      signal,
-    );
-    if (answer.kind !== "done")
-      throw new Error(
-        answer.kind === "refused"
-          ? answer.refusal.why
-          : answer.condition.waitsFor,
-      );
-    const read = decodeWith(saveDraft, answer.done.draft);
-    if (read.kind === "refused") throw new Error(read.why);
-    const draft = read.value;
+  const checkedFiles = async (draft: SaveDraft) => {
     if (draft.folder !== ports.folder())
       throw new Error("Your Tend folder changed. Start a fresh draft.");
-    if (
-      draft.revision !== ask.context ||
-      ask.wants.kind !== "look" ||
-      draft.explanation.title !== ask.wants.what ||
-      !pending(ports.asks(), input)
-    )
-      throw new Error(GONE);
     if (!savePaths(draft.edits.map((edit) => edit.path)))
       throw new Error("Choose different files under toolkits/ or roles/.");
     const edits: SaveEdit[] = [];
@@ -162,14 +154,43 @@ export const savingOn = (ports: Ports) => {
         );
       edits.push(seen);
     }
+    return edits;
+  };
+  const review = async (
+    input: SaveAsked,
+    signal: AbortSignal,
+  ): Promise<SaveReview | LockReview> => {
+    const ask = pending(ports.asks(), input);
+    if (!ask) throw new Error(GONE);
+    const machine = ports.machine(ask.from);
+    if (machine === null) throw new Error(GONE);
+    const answer = await ports.fetch(
+      { ask: input.ask, version: input.version, tendy: ask.from },
+      signal,
+    );
+    if (answer.kind !== "done")
+      throw new Error(
+        answer.kind === "refused"
+          ? answer.refusal.why
+          : answer.condition.waitsFor,
+      );
+    const read = readProposal(answer.done.draft);
+    if (read.kind === "refused") throw new Error(read.why);
+    const draft = read.value;
+    if (
+      draft.revision !== ask.context ||
+      ask.wants.kind !== "look" ||
+      draft.explanation.title !== ask.wants.what ||
+      !pending(ports.asks(), input)
+    )
+      throw new Error(GONE);
     const visual = staticNote(draft.explanation.statements);
     if (visual.kind === "refused") throw new Error(visual.why);
-    const shown = {
-      ...draft,
-      edits,
-      machine,
-      explanation: { ...draft.explanation, statements: visual.text },
-    };
+    const explanation = { ...draft.explanation, statements: visual.text };
+    const shown =
+      "listener" in draft
+        ? { ...draft, machine, explanation }
+        : { ...draft, machine, explanation, edits: await checkedFiles(draft) };
     const approval = await hash(
       encoder.encode(JSON.stringify([ask.id, ask.version, ask.from, shown])),
     );
@@ -191,7 +212,7 @@ export const savingOn = (ports: Ports) => {
         const ask = pending(ports.asks(), input);
         if (!ask) return refused("gone", GONE);
         let words =
-          "The person dropped your code proposal. No files were saved.";
+          "The person dropped your proposal. Nothing was saved. Leave any local listener running.";
         try {
           if (input.approval !== null) {
             const seen = await review(input, signal);
@@ -200,19 +221,30 @@ export const savingOn = (ports: Ports) => {
                 "invalid",
                 "The proposal changed. Check the new explanation and files before saving.",
               );
-            await placeDraft(
-              { files: world.files, ids: world.ids, served: ports.served },
-              seen.folder,
-              seen.edits,
-              () =>
-                !signal.aborted &&
-                ports.folder() === seen.folder &&
-                !!pending(ports.asks(), input),
-            );
-            words =
-              "Saved and reloaded in the person's Tend folder: " +
-              seen.edits.map((e) => e.path).join(", ") +
-              ". Role settings are unchanged. Ask Home for any requested assignment. Check saving.where again after sync to verify your active toolkits and listeners. Finish any requested follow-up test.";
+            if (signal.aborted || !pending(ports.asks(), input))
+              return refused("gone", GONE);
+            if ("listener" in seen) {
+              const added = await ports.lock(seen.listener, signal);
+              if (added.kind !== "done") return added;
+              words =
+                "Locked " +
+                seen.listener.id +
+                " for all Builders in every garden. Tend replaces the trial automatically. No further setup is needed.";
+            } else {
+              await placeDraft(
+                { files: world.files, ids: world.ids, served: ports.served },
+                seen.folder,
+                seen.edits,
+                () =>
+                  !signal.aborted &&
+                  ports.folder() === seen.folder &&
+                  !!pending(ports.asks(), input),
+              );
+              words =
+                "Saved and reloaded in the person's Tend folder: " +
+                seen.edits.map((e) => e.path).join(", ") +
+                ". Role settings are unchanged. Ask Home for any requested assignment. Check saving.where again after sync to verify your active toolkits and listeners. Finish any requested follow-up test.";
+            }
           }
         } catch (error) {
           return refused("invalid", thrownWords(error));

@@ -4,6 +4,7 @@ import {
   isRecord,
   placeWordsOf,
   PROCEDURES,
+  ROLE_LISTENERS,
   type Decoder,
   type Hand,
   type Json,
@@ -172,7 +173,11 @@ export const farServed = (
     if (
       procedure === "code.review" ||
       procedure === "code.decide" ||
-      (procedure === "code.draft" && from !== DIALING_MACHINE)
+      (procedure === "code.draft" && from !== DIALING_MACHINE) ||
+      (procedure === "settings.add" &&
+        isRecord(input) &&
+        input.id === ROLE_LISTENERS &&
+        from !== DIALING_MACHINE)
     )
       return failed(
         "Only the computer you sit at can review or approve a code save.",

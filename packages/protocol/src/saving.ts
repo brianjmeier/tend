@@ -1,7 +1,17 @@
 import type { Call, KeptCall } from "./ask";
-import { list, nullable, refined, struct, text, whole } from "./decode";
+import {
+  decodeWith,
+  isRecord,
+  words,
+  list,
+  nullable,
+  refined,
+  struct,
+  text,
+  whole,
+} from "./decode";
 import { message, type MessageOf } from "./message";
-import { CallId, TendyId } from "./ids";
+import { CallId, TendyId, passes, SettingId } from "./ids";
 import { placeable } from "./plugins";
 
 export const SAVE_REVIEW = "saving.review";
@@ -97,3 +107,38 @@ export const savePaths = (paths: readonly string[]): boolean =>
             !["node_modules", "target", "dist"].includes(part.toLowerCase()),
         ),
   );
+
+// Locked sources run through the written-listener isolate. They never become files.
+export const ROLE_LISTENERS = SettingId.spelled("roles.listeners");
+export const lockedListener = message({
+  role: words(["builder"] as const),
+  id: refined(text, (id) => (passes(id) ? null : "Invalid listener id.")),
+  every: refined(whole, (ms) =>
+    ms >= 1000 && ms <= 2147483647 ? null : "Invalid listener interval.",
+  ),
+  when: text,
+  then: text,
+  sdk: whole,
+});
+export type LockedListener = MessageOf<typeof lockedListener>;
+export const lockList = list(lockedListener);
+const lockFields = {
+  revision: text,
+  explanation: saveExplanation,
+  listener: lockedListener,
+};
+export const lockDraft = message(lockFields);
+export const lockReview = message({
+  ...lockFields,
+  machine: text,
+  approval: text,
+});
+export type LockReview = MessageOf<typeof lockReview>;
+export const readProposal = (value: unknown) =>
+  isRecord(value) && "listener" in value
+    ? decodeWith(lockDraft, value)
+    : decodeWith(saveDraft, value);
+export const readReview = (value: unknown) =>
+  isRecord(value) && "listener" in value
+    ? decodeWith(lockReview, value)
+    : decodeWith(saveReview, value);

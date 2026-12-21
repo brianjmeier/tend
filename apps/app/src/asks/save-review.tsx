@@ -9,8 +9,8 @@ import {
 } from "react";
 import type { Call } from "../../../../packages/client/src/index";
 import {
-  decodeWith,
-  saveReview,
+  readReview,
+  type LockReview,
   type SaveAsked,
   type SaveReview,
   type SaveEdit,
@@ -121,11 +121,41 @@ function FileDiff({ edit }: { readonly edit: SaveEdit }) {
   );
 }
 
+type Review = SaveReview | LockReview;
+
+const delay = (ms: number) => (ms % 1000 === 0 ? ms / 1000 + "s" : ms + "ms");
+
+function ListenerSource({
+  listener,
+}: {
+  readonly listener: LockReview["listener"];
+}) {
+  return (
+    <div className="min-w-0 divide-y divide-line rounded-press border border-line">
+      {(["when", "then"] as const).map((field) => (
+        <div className="p-3" key={field}>
+          <p className="m-0 mb-1 text-meta font-semibold text-muted">
+            {field === "when" ? "Check" : "Action"}
+          </p>
+          <pre
+            className="m-0 whitespace-pre-wrap break-all font-mono text-fact text-ink"
+            dir="ltr"
+          >
+            {listener[field].replace(/[\r\u202a-\u202e\u2066-\u2069]/g, (c) =>
+              c === "\r" ? "\\r" : "\\u" + c.charCodeAt(0).toString(16),
+            )}
+          </pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Explanation({
   review,
   draw,
 }: {
-  readonly review: SaveReview;
+  readonly review: Review;
   readonly draw: (text: string) => ReactNode;
 }) {
   const { why, statements } = review.explanation;
@@ -135,18 +165,31 @@ function Explanation({
       <div data-save-explanation="" className="min-w-0">
         {draw(statements)}
       </div>
-      <div className="flex flex-col gap-1 text-meta text-muted">
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-          <Icon name="machine" size={14} />
-          {review.machine}
-          <Icon name="right" size={14} />
-          <span className="font-mono text-ink">{review.folder}</span>
+      {"listener" in review ? (
+        <div className="flex flex-col gap-1 text-meta text-muted">
+          <p className="m-0 font-semibold text-ink">
+            All Builders in every garden · every {delay(review.listener.every)}
+          </p>
+          <p className="m-0">
+            <code>{review.listener.id}</code> from {review.machine} will run on
+            current and future Builders with their own permissions and
+            Automations. Drop keeps the local trial running.
+          </p>
         </div>
-        <p className="m-0">
-          Saving loads the code on your computer and syncs it to linked
-          machines. Role assignments stay the same.
-        </p>
-      </div>
+      ) : (
+        <div className="flex flex-col gap-1 text-meta text-muted">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <Icon name="machine" size={14} />
+            {review.machine}
+            <Icon name="right" size={14} />
+            <span className="font-mono text-ink">{review.folder}</span>
+          </div>
+          <p className="m-0">
+            Saving loads the code on your computer and syncs it to linked
+            machines. Role assignments stay the same.
+          </p>
+        </div>
+      )}
     </div>
   );
 }
@@ -156,7 +199,7 @@ export function SaveCard({ request }: { readonly request: SaveAsked }) {
   const call = port?.call;
   const { notice } = useWords();
   const { ask, version } = request;
-  const [review, setReview] = useState<SaveReview | null>(null);
+  const [review, setReview] = useState<Review | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState<"save" | "drop" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -176,7 +219,7 @@ export function SaveCard({ request }: { readonly request: SaveAsked }) {
         throw new Error(
           noticeOf(result.answer) ?? "Could not read this proposal.",
         );
-      const decoded = decodeWith(saveReview, result.answer.done.review);
+      const decoded = readReview(result.answer.done.review);
       if (decoded.kind === "refused")
         throw new Error(
           "This draft needs an explanation. Ask the Builder to propose it again.",
@@ -198,6 +241,7 @@ export function SaveCard({ request }: { readonly request: SaveAsked }) {
     );
   if (finished) return <p className="text-meta text-muted">Decision sent</p>;
 
+  const locking = review && "listener" in review;
   const decide = async (action: "save" | "drop") => {
     if (busy || (action === "save" && !review)) return;
     setBusy(action);
@@ -214,8 +258,10 @@ export function SaveCard({ request }: { readonly request: SaveAsked }) {
         tone: "info",
         words:
           action === "save"
-            ? "Saved and reloaded your Tend folder."
-            : "Draft dropped. No files changed.",
+            ? locking
+              ? "Listener locked for all Builders."
+              : "Saved and reloaded your Tend folder."
+            : "Proposal dropped. Nothing changed.",
       });
     } catch (problem) {
       setExpanded(false);
@@ -255,11 +301,21 @@ export function SaveCard({ request }: { readonly request: SaveAsked }) {
             onClick={() => setExpanded((value) => !value)}
           >
             <Icon name={expanded ? "chevron_u" : "chevron_d"} size={14} />
-            {expanded ? "Hide diff" : "Show diff"}
-            <span className="text-meta text-muted">
-              {review.edits.length}{" "}
-              {review.edits.length === 1 ? "file" : "files"}
-            </span>
+            {"listener" in review ? (
+              expanded ? (
+                "Hide source"
+              ) : (
+                "Show source"
+              )
+            ) : (
+              <>
+                {expanded ? "Hide diff" : "Show diff"}
+                <span className="text-meta text-muted">
+                  {review.edits.length}{" "}
+                  {review.edits.length === 1 ? "file" : "files"}
+                </span>
+              </>
+            )}
           </button>
         ) : (
           <button
@@ -291,7 +347,11 @@ export function SaveCard({ request }: { readonly request: SaveAsked }) {
               onClick={() => void decide("save")}
             >
               <Icon name="check" size={15} />
-              {busy === "save" ? "Saving…" : "Approve and save"}
+              {busy === "save"
+                ? "Saving…"
+                : locking
+                  ? "Lock for all Builders"
+                  : "Approve and save"}
             </button>
           )}
         </div>
@@ -299,9 +359,13 @@ export function SaveCard({ request }: { readonly request: SaveAsked }) {
       <div id={diffId} hidden={!expanded}>
         {expanded && review && (
           <div className="flex max-h-[41vh] min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain [&>details]:shrink-0">
-            {review.edits.map((edit) => (
-              <FileDiff key={edit.path} edit={edit} />
-            ))}
+            {"listener" in review ? (
+              <ListenerSource listener={review.listener} />
+            ) : (
+              review.edits.map((edit) => (
+                <FileDiff key={edit.path} edit={edit} />
+              ))
+            )}
           </div>
         )}
       </div>

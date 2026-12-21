@@ -20,7 +20,15 @@ const explanation = {
   statements:
     'root = Stack("stack", [Table("Checks", ["Fruit", "Interval"], [["Pear", "Hourly"]], false)])',
 };
-const show = (withExplanation = true) => {
+const listener = {
+  id: "watch-files",
+  role: "builder",
+  every: 5000,
+  when: "async () => true",
+  then: "async () => null",
+  sdk: 65,
+};
+const show = (withExplanation = true, lock = false) => {
   const client = fakeClient({
     reachable: true,
     stream: [],
@@ -32,11 +40,10 @@ const show = (withExplanation = true) => {
           done: {
             review: {
               ...(withExplanation ? { explanation } : {}),
-              folder: "/garden",
+              ...(lock ? { listener } : { folder: "/garden", edits: [edit] }),
               machine: "devbox",
               revision: "draft",
               approval: "reviewed",
-              edits: [edit],
             },
           },
         }),
@@ -113,5 +120,27 @@ test("edits keep separate changes, trailing newlines and directional controls vi
     "- end",
     "+ end\\u202e",
     "No newline at end of file",
+  ]);
+});
+
+test("lock review shows the scope and checks the same proposal once, with source on demand", async () => {
+  const { view, client } = show(true, true);
+  const lock = await view.findByRole("button", {
+    name: "Lock for all Builders",
+  });
+  expect(
+    view.getByText("All Builders in every garden · every 5s"),
+  ).toBeTruthy();
+  expect(view.getByText(explanation.why)).toBeTruthy();
+  expect(view.queryByText("Approve and save")).toBeNull();
+  expect(view.queryByText(listener.when)).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Show source" }));
+  expect(view.getByText(listener.when)).toBeTruthy();
+  expect(view.getByText(listener.then)).toBeTruthy();
+  fireEvent.click(lock);
+  await view.findByText("Decision sent");
+  expect(client.calls).toEqual([
+    { name: "code.review", input: request },
+    { name: "code.decide", input: { ...request, approval: "reviewed" } },
   ]);
 });

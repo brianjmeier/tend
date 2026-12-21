@@ -1,4 +1,4 @@
-import { draftFor, endDraft, propose } from "./draft";
+import { draftFor, endDraft, propose, lock } from "./draft";
 import {
   defineToolkit,
   decodeWith,
@@ -191,6 +191,12 @@ export const whereOf = async (
   const active: Readonly<Record<string, Json>> = code.active
     ? { active: code.active }
     : {};
+  // A native listener works even when no code folder has been set up.
+  if (
+    code.active?.listeners.some((one) => one.of.kind === "role") &&
+    (yours.kind === "unnamed" || (yours.from === "handed" && !code.copy))
+  )
+    return done("active", code.active);
   if (yours.from === "handed") {
     if (!code.copy || yours.kind === "unnamed")
       return refused("denied", HANDED);
@@ -222,6 +228,28 @@ export const whereOf = async (
   });
 };
 
+const explanation = {
+  type: "object",
+  description:
+    "Describe the effect and draw the change for the person deciding whether to save.",
+  properties: {
+    title: {
+      type: "string",
+      description: "Name the change in a short headline, up to 90 characters.",
+    },
+    why: {
+      type: "string",
+      description:
+        "Explain why it matters and any further setup in one line, up to 240 characters.",
+    },
+    statements: {
+      type: "string",
+      description:
+        "A read-only OpenUI visual as in board.note. Use the visual-kit guidance for explaining a diff. Mark the changed path. Leave out actions, live facts, and the raw diff. Tend supplies the buttons and source.",
+    },
+  },
+} as const;
+
 export default defineToolkit({
   id: "saving",
   name: "Saving",
@@ -229,8 +257,15 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
+    lock: {
+      says: "Propose your already working listener by id for all current and future Builders in every garden. First confirm a successful scheduled check in tendy.listeners. Use the visual-kit skill to explain the behavior. One board approval saves and assigns this exact version, including refinements. No files, draft, toolkit, Home request or manual removal. A drop leaves your local listener running.",
+      input: { id: "string", explanation },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: (tend, input) => lock(tend, input.id, input.explanation),
+    },
     draft: {
-      says: "For a listener, only start a draft when asked to keep it and after tendy.listeners shows a successful run of the current version. With zero checks, wait and check again. Start a private draft of the person's toolkits and roles on this machine. Use it for changes they can review on the board, including on a linked machine. Each call starts fresh. Edit only the returned draft folder, check it, then call saving.propose.",
+      says: "To lock in an existing listener for all Builders, use saving.lock instead. Start a private draft of the person's toolkits and roles on this machine. Use it for changes they can review on the board, including on a linked machine. Each call starts fresh. Edit only the returned draft folder, check it, then call saving.propose.",
       input: {},
       onlyReads: false,
       calledBy: "anyone",
@@ -253,28 +288,7 @@ export default defineToolkit({
     propose: {
       says: "Explain your latest saving.draft beside the approval on your board. Read the visual-kit skill and use board.kit for recipes. Draw the actual change using the same parts as board.note. The person can toggle the exact diff. A new proposal replaces the previous one. Nothing is saved without approval.",
       input: {
-        explanation: {
-          type: "object",
-          description:
-            "Describe the effect and draw the change for the person deciding whether to save.",
-          properties: {
-            title: {
-              type: "string",
-              description:
-                "Name the change in a short headline, up to 90 characters.",
-            },
-            why: {
-              type: "string",
-              description:
-                "Explain why it matters and any further setup in one line, up to 240 characters.",
-            },
-            statements: {
-              type: "string",
-              description:
-                "A read-only OpenUI visual as in board.note. Use the visual-kit guidance for explaining a diff. Mark the changed path. Leave out actions, live facts, and the raw diff. Tend supplies the buttons and source.",
-            },
-          },
-        },
+        explanation,
         files: {
           type: "schema",
           schema: { type: "array", items: { type: "string" } },

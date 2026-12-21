@@ -1,5 +1,9 @@
 import {
   APPEARANCE_CHOICES,
+  ROLE_LISTENERS,
+  lockList,
+  sameJson,
+  type LockedListener,
   AUTOMATIONS_DEFAULT,
   AUTOMATIONS_OPTIONS,
   ComponentId,
@@ -494,6 +498,36 @@ export const CODE_OWN_SETTING: SettingDecl = {
 export const ownFoldersOf = (chosen: Json | null): readonly string[] =>
   typeof chosen === "string" && chosen !== "" ? [chosen] : [];
 
+export const lockedIn = (value: Json | null): readonly LockedListener[] => {
+  const decoded = decodeWith(lockList, value);
+  return decoded.kind === "decoded" ? decoded.value : [];
+};
+
+export const ROLE_LISTENERS_SETTING: SettingDecl = {
+  id: ROLE_LISTENERS,
+  label: "Locked Builder listeners",
+  shownOn: "page",
+  default: [],
+  control: { kind: "json" },
+  critical: { why: "these listeners run as each Builder in every garden" },
+  refuses: (value) => {
+    const list = decodeWith(lockList, value);
+    if (list.kind === "refused") return list.why;
+    if (list.value.length > 16)
+      return "Home can hold up to 16 locked listeners.";
+    const seen = new Set<string>();
+    for (const item of list.value) {
+      if (seen.has(item.id))
+        return (
+          item.id +
+          " is already locked. Remove it in Home settings before replacing it."
+        );
+      seen.add(item.id);
+    }
+    return null;
+  },
+};
+
 export const ROLES_CARRY = SettingId.spelled("roles.carry");
 
 const PAIR_WORDS =
@@ -899,6 +933,17 @@ export const gardenRefusal =
     shown,
   }: Omit<GardenWriteOptions, "root">): GardenRefusal =>
   (garden, id, whole) => {
+    if (id === ROLE_LISTENERS && whole !== null) {
+      const kept = lockedIn(valueOf(settings.read(garden, id)));
+      if (
+        !Array.isArray(whole) ||
+        whole.some((one) => !kept.some((old) => sameJson(one, old)))
+      )
+        return refused(
+          "denied",
+          "Lock new or changed listeners from the Builder’s board.",
+        );
+    }
     const refusing = id === REPOSITORY ? repositoryRefusal(whole) : null;
     if (refusing !== null) return refused("invalid", refusing);
     const carried =

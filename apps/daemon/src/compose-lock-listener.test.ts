@@ -2,6 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import {
   isApproval,
+  isRecord,
+  type Answer,
   type Json,
   type TendyId,
 } from "../../../packages/protocol/src/index";
@@ -19,11 +21,18 @@ import {
   realBuild,
   rpcAnswer,
   scratch,
+  stateValuesOf,
   startOn,
   until,
 } from "./test-support/compose-harness";
 
 afterEach(cleanupScratch);
+
+const lastCheck = (answer: Answer) => {
+  const list = answer.kind === "done" ? answer.done.listeners : null;
+  const last = Array.isArray(list) && isRecord(list[0]) ? list[0].last : null;
+  return isRecord(last) ? last.answered : null;
+};
 
 const explanation = {
   title: "Watch each Builder for changes",
@@ -32,7 +41,7 @@ const explanation = {
     'root = Diagram("Watch", "flow", [Node("files","Files",[],"","same"), Node("board","Board",[],"","added"),Edge("files","board","changed","solid","","added")])',
 };
 
-const open = async () => {
+const open = async (homeOn: "dialing" | "devbox" = "dialing") => {
   const code = await scratch();
   await cp(ACCEPTANCE, code, { recursive: true });
   await cp(TENDY_TOOL, code + "/toolkits/tendy.ts");
@@ -58,7 +67,7 @@ const open = async () => {
     (under) => realBuild(under + "/builds", SDK),
     FAKE_REPO,
     "yolo",
-    "dialing",
+    homeOn,
   );
   const mac = pair.home;
   try {
@@ -73,9 +82,7 @@ const open = async () => {
       pair.clock.leap(source.every);
       await until(
         () => call("tendy.listeners"),
-        (a) =>
-          a.kind === "done" &&
-          JSON.stringify(a.done).includes('"answered":"nothing"'),
+        (a) => lastCheck(a) === "nothing",
       );
     };
     const pending = async () =>
@@ -121,7 +128,7 @@ const open = async () => {
 const refined = {
   id: "watch-files",
   every: 10000,
-  when: 'async tend => { await tend.store.put("checked", true); return null }',
+  when: 'async tend => { const n = await tend.store.get("checked"); await tend.store.put("checked", (n ?? 0) + 1); return null }',
   then: 'async (tend, seen) => tend.mail(tend.caller.who.tendy, "Changed " + seen)',
 };
 
@@ -170,6 +177,116 @@ test("listener lock eval: one board approval promotes a verified devbox trial un
       ]);
     }
     expect(await pending()).toEqual([]);
+    for (const id of [local, far, future]) {
+      await until(
+        async () =>
+          (await stateValuesOf(id === local ? mac : pair.far())).get(
+            "listeners/store/" + id + "/checked",
+          ),
+        (checked) => checked === (id === far ? 2 : 1),
+      );
+    }
+    expect((await call("tendy.listen", refined)).kind).toBe("refused");
+    expect(await call("saving.where")).toMatchObject({
+      kind: "done",
+      done: {
+        active: {
+          listeners: expect.arrayContaining([
+            expect.objectContaining({ of: { kind: "role", id: refined.id } }),
+          ]),
+        },
+      },
+    });
+    const locks = (await rpcAnswer(mac, "settings.list", mac.app, {})).find(
+      (x) => x.setting.id === "roles.listeners",
+    );
+    expect(locks?.setting.value).toMatchObject([
+      { ...refined, role: "builder" },
+    ]);
+    expect(
+      (
+        await rpcAnswer(mac, "settings.write", mac.app, {
+          tendy: home,
+          id: "roles.listeners",
+          value: [],
+          path: [],
+        })
+      ).kind,
+    ).toBe("done");
+    for (const id of [local, far, future])
+      await until(
+        () => held(id),
+        (l) => l.length === 0,
+      );
+    expect(await call("tendy.listeners")).toMatchObject({
+      done: { listeners: [] },
+    });
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+test("a lock is refused before the first check, after a failure or edit, and through a raw settings write", async () => {
+  const { pair, mac, home, call, watch, propose, pending } = await open();
+  const lock = () => call("saving.lock", { id: refined.id, explanation });
+  try {
+    expect((await lock()).kind).toBe("refused");
+    await call("tendy.listen", {
+      ...refined,
+      when: "async () => {throw new Error('failed check')}",
+    });
+    expect((await lock()).kind).toBe("refused");
+    pair.clock.leap(refined.every);
+    await until(
+      () => call("tendy.listeners"),
+      (a) => lastCheck(a) === "threw",
+    );
+    expect((await lock()).kind).toBe("refused");
+    await watch(refined);
+    const seen = await propose();
+    await watch({ ...refined, every: 7000 });
+    expect((await seen.decide(seen.approval)).kind).toBe("refused");
+    expect((await seen.decide(null)).kind).toBe("done");
+    await until(pending, (a) => a.length === 0);
+    expect(await call("tendy.listeners")).toMatchObject({
+      done: { listeners: [{ ...refined, every: 7000 }] },
+    });
+    const item = { ...refined, role: "builder", sdk: 65 };
+    expect(
+      (
+        await rpcAnswer(mac, "settings.write", mac.app, {
+          tendy: home,
+          id: "roles.listeners",
+          path: [],
+          value: [item],
+        })
+      ).kind,
+    ).toBe("refused");
+    expect(
+      (
+        await rpcAnswer(mac, "settings.add", mac.app, {
+          tendy: home,
+          id: "roles.listeners",
+          item,
+        })
+      ).kind,
+    ).toBe("refused");
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+test("the Mac still owns the decision when Home itself runs on the devbox", async () => {
+  const { pair, mac, home, watch, propose, held } = await open("devbox");
+  try {
+    await watch(refined);
+    const lock = await propose();
+    expect(await lock.decide(lock.approval)).toMatchObject({ kind: "done" });
+    const local = await startOn(mac, home, "local", "yolo");
+    await until(
+      () => held(local),
+      (l) => l.some((one) => one.of.kind === "role"),
+    );
   } finally {
     await pair.stop();
   }

@@ -60,6 +60,7 @@ export default defineRole({
     "tendy.compact",
     "tickets.rows",
     "saving.where",
+    "saving.lock",
     "saving.draft",
     "saving.propose",
   ],

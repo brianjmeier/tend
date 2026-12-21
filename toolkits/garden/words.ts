@@ -100,7 +100,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "listener",
-    says: "Code that checks something on a schedule. It can show an alert on the board or mail you when you need to act. Roles and toolkits can supply listeners. `tendy.listeners` only lists the ones you added with `tendy.listen`. All of them use Automations in the garden you stand in.",
+    says: "Code that checks something on a schedule. It can show an alert on the board or mail you when you need to act. Roles and toolkits can supply listeners. A Builder can lock its tested listener for all Builders with `saving.lock` and one board approval. `tendy.listeners` only lists the ones you added with `tendy.listen`. All of them use Automations in the garden you stand in.",
   },
   {
     word: "Automations",

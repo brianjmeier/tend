@@ -416,6 +416,7 @@ export type RuntimeOptions = {
   >;
   readonly held: Diagnostics["held"];
   readonly listened: () => void;
+  readonly locked?: (role: string, id: string) => boolean;
   readonly listening: (tendy: TendyId) => readonly ListenerHeld[];
   readonly automations: (tendy: TendyId) => Automations;
   readonly root: () => TendyId | null;
@@ -1185,6 +1186,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   ): Promise<Answer> => {
     if (caller.kind !== "tendy") return refused("denied", ONLY_A_TENDY_LISTENS);
     const tendy = caller.who.tendy;
+    if (options.locked?.(caller.role, source.id))
+      return refused(
+        "invalid",
+        source.id +
+          " is locked in Home settings. Choose a different id for a trial.",
+      );
     if (source.every < LOOKS_AT_LEAST_MS)
       return refused(
         "invalid",

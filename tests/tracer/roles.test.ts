@@ -495,7 +495,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
       ),
       fixing: expect.stringContaining("Treat every finding as a hypothesis"),
       saving: expect.stringMatching(
-        /\btendy\.listeners\b.*\btendy\.listen\b.*looks is zero.*successful check.*including refinements.*saving\.draft.*saving\.propose.*Only after the save succeeds.*ask Home.*tendy\.unlisten/s,
+        /\btendy\.listeners\b.*\btendy\.listen\b.*looks is zero.*successful check.*saving\.lock.*including refinements.*saving\.draft.*saving\.propose/s,
       ),
       "relay-on-cloudflare": expect.stringContaining("tend-phone-relay"),
       "speaking-as-tendy": expect.stringContaining("In Slack"),

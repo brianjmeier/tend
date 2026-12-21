@@ -1,4 +1,9 @@
-import { isApproval, SAVE_REVIEW } from "../../../packages/protocol/src/index";
+import { writtenForIn } from "./runtime/written";
+import {
+  isApproval,
+  SAVE_REVIEW,
+  ROLE_LISTENERS,
+} from "../../../packages/protocol/src/index";
 import { checkExplanation, readDraft, savingOn } from "./saving";
 import { storeOver } from "./runtime/stores";
 import {
@@ -384,7 +389,9 @@ import {
   ROLES_BOARD,
   ROLES_BOARD_SETTING,
   ROLES_CARRY,
+  lockedIn,
   ROLES_CARRY_SETTING,
+  ROLE_LISTENERS_SETTING,
   rolesCarriedOf,
   rolesStartedOf,
   gatingOf,
@@ -586,6 +593,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
     critical: null,
   },
   ROLES_CARRY_SETTING,
+  ROLE_LISTENERS_SETTING,
   ROLES_BOARD_SETTING,
   FIRST_RUN_SETTING,
   LINKED_SETTING,
@@ -1616,7 +1624,7 @@ const composeIn = async (
             ],
           ])
         : new Map(),
-    gardenAlone: [],
+    gardenAlone: [ROLE_LISTENERS],
     inUse: () =>
       new Set(toolkitsInUse(registry(), held, roster.roster().entries)),
     hosts: (garden) => roster.known(garden),
@@ -2282,6 +2290,8 @@ const composeIn = async (
     comments: commenting,
     held: diagnostics.held,
     listened: () => schedule?.changed(),
+    locked: (role, id) =>
+      lockedListeners().some((l) => l.role === role && l.id === id),
     listening: (tendy) => (schedule === null ? [] : schedule.written(tendy)),
     automations: automationsFor,
     root: roster.root,
@@ -2344,7 +2354,14 @@ const composeIn = async (
     hand: (toolkit) => running.toolkitHand(garden, toolkit),
     report,
   });
+  const lockedListeners = () => {
+    const home = roster.root();
+    return home === null
+      ? []
+      : lockedIn(valueOf(settings.read(home, ROLE_LISTENERS)));
+  };
   const looking = listeners({
+    locked: lockedListeners,
     world,
     root: roster.root,
     registry,
@@ -3155,6 +3172,18 @@ const composeIn = async (
     procedure("settings.change", "app", (input) =>
       changing.change({ kind: "page" }, input),
     ),
+    procedure("settings.add", "runtime", async (input, as) => {
+      if (
+        !inTendsHand(as) ||
+        input.id !== ROLE_LISTENERS ||
+        input.tendy !== roster.root()
+      )
+        return refused(
+          "denied",
+          "Only a reviewed listener can be locked at Home.",
+        );
+      return settings.add({ kind: "home" }, ROLE_LISTENERS, input.item);
+    }),
     reading("settings.add", "app", async (input) => {
       if (input.id !== DECISIONS_SETTING)
         return answered(
@@ -3274,6 +3303,18 @@ const composeIn = async (
     asks: () => [...asks.open(), ...farListings.asks()],
     machine: (id) => getTendy(showing.roster(), id)?.machine ?? null,
     served: pluginServed,
+    lock: async (listener, signal) => {
+      const tendy = roster.root();
+      if (tendy === null) return refused("unreachable", HOME_UNREACHED);
+      return readOrThrown(
+        await askedIn(
+          "settings.add",
+          { tendy, id: ROLE_LISTENERS, item: listener },
+          TEND_HAND,
+          signal,
+        ),
+      );
+    },
     fetch: async (input, signal) =>
       readOrThrown(await askedIn("code.draft", input, TEND_HAND, signal)),
     close: async (input, words) => {
@@ -3572,7 +3613,24 @@ const composeIn = async (
     procedure("code.yours", "app", yoursHere),
     procedure("code.draft", "runtime", async (input, as) =>
       inTendsHand(as)
-        ? readDraft(drafts, asks.open(), input)
+        ? readDraft(drafts, asks.open(), input, (listener) => {
+            if (getTendy(roster.roster(), input.tendy)?.role !== listener.role)
+              return null;
+            const live = looking
+              .written(input.tendy)
+              .find((l) => l.id === listener.id);
+            if (
+              !live ||
+              live.when !== listener.when ||
+              live.then !== listener.then ||
+              live.every !== listener.every ||
+              !live.last ||
+              live.last.answered === "threw" ||
+              live.next === null
+            )
+              return null;
+            return writtenForIn(writer.doc(), input.tendy, live.id);
+          })
         : refused("denied", "Only Tend reads a draft from a linked machine."),
     ),
     procedure("code.review", "app", async (input, _as, signal) =>
