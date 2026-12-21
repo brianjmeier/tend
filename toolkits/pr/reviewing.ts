@@ -26,7 +26,6 @@ import {
   type TendyId,
 } from "tend";
 
-import { client } from "../github/client";
 import { handedToChildren } from "../github/sign-in";
 import { sameLogin, type PrFacts } from "../github/facts";
 import { alive, callerOf, refusingOf, sameRef, tendersOf } from "./tender";
@@ -162,7 +161,7 @@ const reviewable = async (
   if (asked.toLowerCase() !== mine.name.toLowerCase())
     return refused("denied", notThisGarden(asked, mine.name));
   const ref = refOf(input);
-  const found = await fresh(client(tend), ref, "review");
+  const found = await fresh(tend, ref, "review");
   if (found.kind !== "found") return refusing(found);
   if (found.facts.state !== "open")
     return refused(
@@ -509,7 +508,7 @@ export const reviewed = defineTool({
     review: { type: "schema", schema: { type: "object" } },
   },
   onlyReads: false,
-  calledBy: "anyone",
+  calledBy: "toolkit:review",
   call: async (tend, input) => {
     const kept = await assignedAt(tend, input.key);
     if (kept === null) return refused("denied", NOT_ASSIGNED_HERE);
@@ -526,7 +525,7 @@ export const reviewed = defineTool({
         `${read.value.verdict} is no verdict pr posts: approve or changes`,
       );
     const ref = refOf(kept);
-    const found = await fresh(client(tend), ref, "review");
+    const found = await fresh(tend, ref, "review");
     if (found.kind !== "found") return refusing(found);
     if (found.facts.head !== change.value.head)
       return moveOn(
@@ -646,7 +645,7 @@ const byThePerson = async (
   comments: readonly LineComment[],
   commit: string,
 ): Promise<Wrote> => {
-  const found = await fresh(client(tend), ref, "review");
+  const found = await fresh(tend, ref, "review");
   if (found.kind !== "found") return found;
   if (found.facts.head !== commit)
     return invalid(personMovedWords(ref, found.facts.head, commit));
@@ -672,7 +671,7 @@ const byItsReviewer = async (
   const stands = tend.readingOf(me);
   if (stands.kind === "refused") return invalid(stands.why);
   const pinned = stands.kind === "commit" && stands.commit === commit;
-  const found = await fresh(client(tend), ref, "review");
+  const found = await fresh(tend, ref, "review");
   if (found.kind !== "found") return found;
   const live = found.facts.head;
   if (!pinned && live !== commit)

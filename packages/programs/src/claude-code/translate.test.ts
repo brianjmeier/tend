@@ -659,6 +659,11 @@ const whole = (block: object): string =>
     uuid: "f0f1f2f3-0000-4000-8000-000000000002",
   });
 
+const reportedModel = (value: string): ProgramEvent => ({
+  kind: "facts",
+  facts: [{ id: "model", label: "model", value, gauge: null }],
+});
+
 describe("Claude Code's stream, read along one run", () => {
   test("thinking and words open as they start, grow with each delta, and close when their block stops, and the whole blocks after them say nothing again", () => {
     const follow = following(NO_SIGNS);
@@ -706,6 +711,7 @@ describe("Claude Code's stream, read along one run", () => {
       whole({ type: "text", text: "Jam is on the floor." }),
     ].flatMap(follow);
     expect(heard).toEqual([
+      reportedModel("claude-haiku-5-5"),
       { kind: "item-opened", item: thinking, what: { kind: "thinking" } },
       { kind: "text-delta", item: thinking, text: "The shelf " },
       { kind: "text-delta", item: thinking, text: "is full." },
@@ -738,6 +744,7 @@ describe("Claude Code's stream, read along one run", () => {
       whole({ ...block, input: { command: "ls" } }),
     ].flatMap(follow);
     expect(heard).toEqual([
+      reportedModel("claude-haiku-5-5"),
       {
         kind: "item-opened",
         item,
@@ -765,6 +772,7 @@ describe("Claude Code's stream, read along one run", () => {
       content_block: { type: "text", text: "Hi" },
     });
     expect([MESSAGE_START, opening].flatMap(follow)).toEqual([
+      reportedModel("claude-haiku-5-5"),
       {
         kind: "item-opened",
         item: itemRef("msg_live.0"),
@@ -995,7 +1003,9 @@ const refusalsIn = (lines: readonly string[]): readonly ProgramEvent[] =>
 describe("Claude Code's facts under the box", () => {
   test("the context counts the cached tokens of the last message against its model's window, and the cost follows it, both at the turn's end", () => {
     const follow = following(NO_SIGNS);
-    expect(follow(usageStart("claude-sonnet-5", RECORDED_USAGE))).toEqual([]);
+    expect(follow(usageStart("claude-sonnet-5", RECORDED_USAGE))).toEqual([
+      reportedModel("claude-sonnet-5"),
+    ]);
     expect(
       follow(ended({ total_cost_usd: 0.0416628, modelUsage: MODEL_USAGE })),
     ).toEqual([
@@ -1051,6 +1061,44 @@ describe("Claude Code's facts under the box", () => {
         ],
       },
     ]);
+  });
+
+  test("the first reply names its model without waiting for usage, and only a new top-level model changes it", () => {
+    const follow = following(NO_SIGNS);
+    expect(follow(THINKING)).toEqual([reportedModel("claude-haiku-5-5")]);
+    expect(follow(MESSAGE_START)).toEqual([]);
+    expect(
+      follow(
+        line({
+          type: "assistant",
+          parent_tool_use_id: "tool_1",
+          message: { model: "child" },
+        }),
+      ),
+    ).toEqual([]);
+    expect(
+      follow(line({ type: "assistant", message: { model: "<synthetic>" } })),
+    ).toEqual([]);
+    expect(follow(usageStart("claude-opus-9-20261101", {}))).toEqual([
+      reportedModel("claude-opus-9"),
+    ]);
+  });
+
+  test("a completed message can supply a missing model without replaying words or replacing a newer model", () => {
+    const follow = following(NO_SIGNS);
+    follow(streamed({ type: "message_start", message: { id: "first" } }));
+    const completed = line({
+      type: "assistant",
+      uuid: "reply",
+      message: {
+        id: "first",
+        model: "claude-sonnet-5",
+        content: [{ type: "text", text: "Hello" }],
+      },
+    });
+    expect(follow(completed)).toEqual([reportedModel("claude-sonnet-5")]);
+    follow(MESSAGE_START);
+    expect(follow(completed)).toEqual([]);
   });
 
   test("the model the last message ran on is a fact of its own, by the one short-name rule", () => {
@@ -1560,6 +1608,7 @@ describe("a codemode program", () => {
       streamed({ type: "content_block_stop", index: 0 }),
     ].flatMap(follow);
     expect(heard).toEqual([
+      reportedModel("claude-haiku-5-5"),
       {
         kind: "item-opened",
         item,

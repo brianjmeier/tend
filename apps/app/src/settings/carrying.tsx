@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 
 import {
   type ListedSetting,
+  type Json,
+  isRecord,
   type RoleId,
   type RolesCarried,
 } from "../../../../packages/protocol/src/index";
 import {
   carryAdded,
   carryOf,
+  proposedCarry,
   carryRemoved,
   type CarriedReading,
   type CarryAdds,
@@ -162,6 +165,119 @@ const focusAfter = (box: HTMLElement, pending: Pending): void => {
   if (target instanceof HTMLElement) target.focus();
 };
 
+const assignment = (item: Json): item is { role: string; toolkit: string } =>
+  isRecord(item) &&
+  typeof item.role === "string" &&
+  typeof item.toolkit === "string";
+const includesPair = (
+  items: readonly Json[],
+  pair: { role: string; toolkit: string },
+) =>
+  items.some(
+    (one) =>
+      assignment(one) && one.role === pair.role && one.toolkit === pair.toolkit,
+  );
+type ScopeProps = {
+  readonly before: readonly Json[];
+  readonly own: readonly Json[];
+  readonly info: RolesCarried;
+  readonly everywhere: boolean;
+  readonly change: (items: Json[]) => void;
+};
+
+export function CarrySummary({
+  before,
+  own,
+  info,
+  everywhere,
+  change,
+}: ScopeProps) {
+  const added = own
+    .filter(assignment)
+    .filter((pair) => !includesPair(before, pair));
+  const removed = before
+    .filter(assignment)
+    .filter((pair) => !includesPair(own, pair));
+  const name = (kit: string) =>
+    info.carriable.find((one) => one.id === kit)?.name ?? kit;
+  const scope = (id: string) =>
+    id === "*"
+      ? "Every role"
+      : id === "builder"
+        ? "All Builders"
+        : (info.roles.find((one) => one.id === id)?.name ?? id);
+  const place = everywhere ? "all gardens" : "this garden and its subgardens";
+  return (
+    <div className="flex flex-col gap-2 py-2">
+      {added.length + removed.length === 0 ? (
+        <p className="m-0 text-meta text-muted">
+          No change to toolkit assignments.
+        </p>
+      ) : null}
+      {added.map((pair) => (
+        <div
+          key={pair.role + " " + pair.toolkit}
+          className="flex min-w-0 flex-col gap-2"
+        >
+          <div className="font-semibold text-ink [overflow-wrap:anywhere]">
+            Add {name(pair.toolkit)} to{" "}
+            {pair.role === "*"
+              ? "every role"
+              : pair.role === "builder"
+                ? "all Builders"
+                : scope(pair.role)}{" "}
+            in {place}?
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <PressMenu
+              kind="quiet"
+              label={"Choose roles for " + name(pair.toolkit)}
+              menuLabel="Apply to"
+              word={scope(pair.role)}
+              glyph={<Icon name="chevron_d" size={14} />}
+              width={220}
+              items={[...info.roles.map((one) => one.id), "*"]
+                .filter(
+                  (id) =>
+                    !own.some(
+                      (other) =>
+                        other !== pair &&
+                        assignment(other) &&
+                        other.toolkit === pair.toolkit &&
+                        other.role === id,
+                    ),
+                )
+                .map((id) => ({
+                  kind: "item",
+                  label: scope(id),
+                  onSelect: () =>
+                    change(
+                      own.map((other) =>
+                        other === pair ? { ...pair, role: id } : other,
+                      ),
+                    ),
+                }))}
+            />
+          </div>
+          <p className="m-0 text-meta text-muted">
+            {pair.role === "*"
+              ? "Includes current and future roles, including helpers."
+              : "Applies to running and newly started agents with this role."}
+          </p>
+        </div>
+      ))}
+      {removed.map((pair) => (
+        <p
+          key={pair.role + " " + pair.toolkit}
+          className="m-0 font-semibold text-ink"
+        >
+          Remove {name(pair.toolkit)} from {scope(pair.role)} in {place}?
+        </p>
+      ))}
+    </div>
+  );
+}
+
 export function CarryRows({
   listed,
   state,
@@ -173,6 +289,7 @@ export function CarryRows({
 }) {
   const garden = at.here.at;
   const { setting } = listed;
+  const [expanded, setExpanded] = useState(false);
   const [adding, setAdding] = useState<RoleId | null>(null);
   const note = state.notes.get(setting.id) ?? null;
   const reading = carriedOf(
@@ -182,7 +299,38 @@ export function CarryRows({
       readingKey(setting.value, at.facts.roles),
     ),
   );
-  const view = carryOf(reading, garden, at.nameOf, adding);
+  const items = shownItems(listed, state.edits.get(setting.id), at.here);
+  const own = items
+    .filter((item) => isHere(item.from, at.here))
+    .map((item) => item.value);
+  const before = shownItems(listed, undefined, at.here)
+    .filter((item) => isHere(item.from, at.here))
+    .map((item) => item.value);
+  const all = items.flatMap((item) =>
+    assignment(item.value) && item.value.role === "*"
+      ? [{ toolkit: item.value.toolkit, from: item.from }]
+      : [],
+  );
+  const held = at.drawn.kind === "held";
+  const assignments =
+    reading.kind === "read" && all.length
+      ? {
+          ...reading,
+          carried: {
+            ...reading.carried,
+            carried: reading.carried.carried.filter(
+              (one) =>
+                one.from.kind === "role" ||
+                !all.some((entry) => entry.toolkit === one.toolkit),
+            ),
+            carriable: reading.carried.carriable.filter(
+              (kit) => !all.some((entry) => entry.toolkit === kit.id),
+            ),
+          },
+        }
+      : reading;
+  const preview = held ? proposedCarry(assignments, garden, own) : assignments;
+  const view = carryOf(preview, garden, at.nameOf, adding);
   const { box, mark } = usePendingFocus<Pending>(
     note,
     (pending) =>
@@ -190,9 +338,6 @@ export function CarryRows({
       holds(view, pending.pair) === (pending.kind === "added"),
     focusAfter,
   );
-  const own = shownItems(listed, state.edits.get(setting.id), at.here)
-    .filter((item) => isHere(item.from, at.here))
-    .map((item) => item.value);
   useEffect(() => {
     if (
       adding !== null &&
@@ -222,38 +367,123 @@ export function CarryRows({
       : [];
   return (
     <div ref={box} data-setting={setting.id} data-carrying="">
-      <div className={cx(ROW, "flex-wrap")}>
-        <span className="min-w-[180px] flex-1 break-words font-semibold">
-          {setting.label}
-        </span>
-        {roleItems.length === 0 ? null : (
-          <PressMenu
-            kind="quiet"
-            label={ADD_TO_A_ROLE}
-            menuLabel={ADD_TO_A_ROLE}
-            word={ADD_TO_A_ROLE}
-            glyph={<Icon name="plus" size={14} />}
-            width={240}
-            items={roleItems}
+      {held && reading.kind === "read" ? (
+        <>
+          <CarrySummary
+            before={before}
+            own={own}
+            info={reading.carried}
+            everywhere={at.marks === "home"}
+            change={(value) => state.write(setting, { kind: "value", value })}
           />
-        )}
-      </div>
-      {view.kind === "reading" ? (
-        <p className="m-0 py-2 text-meta text-muted">{view.words}</p>
+          <button
+            type="button"
+            className={pressClass("ghost")}
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? "Hide assignments" : "Edit assignments"}
+          </button>
+        </>
       ) : null}
-      {view.kind === "refused" ? (
-        <p role="alert" className="m-0 break-words py-2 text-meta text-red">
-          {view.words}
-        </p>
+      {!held || expanded || reading.kind !== "read" ? (
+        <>
+          <div className={cx(ROW, "flex-wrap")}>
+            <span className="min-w-[180px] flex-1 break-words font-semibold">
+              {setting.label}
+            </span>
+            {roleItems.length === 0 ? null : (
+              <PressMenu
+                kind="quiet"
+                label={ADD_TO_A_ROLE}
+                menuLabel={ADD_TO_A_ROLE}
+                word={ADD_TO_A_ROLE}
+                glyph={<Icon name="plus" size={14} />}
+                width={240}
+                items={roleItems}
+              />
+            )}
+          </div>
+          {reading.kind === "read" ? (
+            <>
+              {all.map(({ toolkit, from }, i) => (
+                <div key={i} className={cx(UNDER_ROW, "flex-wrap")}>
+                  <span className="min-w-0 flex-1 font-semibold">
+                    {reading.carried.carriable.find((k) => k.id === toolkit)
+                      ?.name ?? toolkit}{" "}
+                    · Every role
+                  </span>
+                  {isHere(from, at.here) ? (
+                    <button
+                      type="button"
+                      className={pressClass("ghost")}
+                      aria-label={"Remove " + toolkit + " from every role"}
+                      onClick={() =>
+                        state.write(setting, {
+                          kind: "value",
+                          value: own.filter(
+                            (one) =>
+                              !assignment(one) ||
+                              one.role !== "*" ||
+                              one.toolkit !== toolkit,
+                          ),
+                        })
+                      }
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <span className="text-meta text-muted">Inherited</span>
+                  )}
+                </div>
+              ))}
+              {reading.carried.carriable.some(
+                (one) => !all.some((entry) => entry.toolkit === one.id),
+              ) ? (
+                <div className={cx(UNDER_ROW, "flex-wrap")}>
+                  <PressMenu
+                    kind="quiet"
+                    label="Add a toolkit to every role"
+                    menuLabel="Every role"
+                    word="Add a toolkit to every role"
+                    glyph={<Icon name="plus" size={14} />}
+                    width={240}
+                    items={reading.carried.carriable
+                      .filter(
+                        (kit) => !all.some((entry) => entry.toolkit === kit.id),
+                      )
+                      .map((kit) => ({
+                        kind: "item",
+                        label: kit.name,
+                        onSelect: () =>
+                          state.write(setting, {
+                            kind: "value",
+                            value: [...own, { role: "*", toolkit: kit.id }],
+                          }),
+                      }))}
+                  />
+                </div>
+              ) : null}
+            </>
+          ) : null}
+          {view.kind === "reading" ? (
+            <p className="m-0 py-2 text-meta text-muted">{view.words}</p>
+          ) : null}
+          {view.kind === "refused" ? (
+            <p role="alert" className="m-0 break-words py-2 text-meta text-red">
+              {view.words}
+            </p>
+          ) : null}
+          {view.kind === "read" && view.none !== null ? (
+            <p className="m-0 py-2 text-meta text-muted">{view.none}</p>
+          ) : null}
+          {view.kind === "read"
+            ? view.rows.map((row) => (
+                <Row key={row.role} row={row} onAdd={add} onRemove={remove} />
+              ))
+            : null}
+        </>
       ) : null}
-      {view.kind === "read" && view.none !== null ? (
-        <p className="m-0 py-2 text-meta text-muted">{view.none}</p>
-      ) : null}
-      {view.kind === "read"
-        ? view.rows.map((row) => (
-            <Row key={row.role} row={row} onAdd={add} onRemove={remove} />
-          ))
-        : null}
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
   );

@@ -2,6 +2,7 @@ import {
   MCP_PROXY_RESULT,
   mcpProxyHost,
   mcpProxyServersIn,
+  type RoleId,
   type Answer,
   type Json,
   type McpProxyServer,
@@ -9,6 +10,7 @@ import {
 import { refused } from "../../../../packages/tend/src/answers";
 import {
   holding,
+  roleHeld,
   type Code,
   type Held,
   type Holding,
@@ -60,11 +62,13 @@ type Over = { readonly toolkit: Toolkit; readonly redefines: Redefining };
 
 type Carried = (entry: RosterEntry) => readonly KeptCarry[];
 
+type ConfiguredHolding = Holding & { beginRoster(): void };
+
 const configuredHolding = (
   code: Registry,
   carried: Carried,
   servers: readonly McpProxyServer[],
-): Holding => {
+): ConfiguredHolding => {
   const absent = new Set<ToolkitId>();
   const internal = new Set<string>();
   const available = new Map<ToolkitId, Toolkit>();
@@ -117,15 +121,50 @@ const configuredHolding = (
     toolkit: (id) => available.get(id) ?? null,
   };
   const held = holding(() => active, carried);
-  if (internal.size === 0) return held;
-  // The toolkit still owns its listeners even when all its tools run behind server names.
-  const exposed = (all: Held): Held => ({
-    ...all,
-    tools: all.tools.filter(({ call }) => !internal.has(call)),
-  });
+  // The active registry and MCP settings own these caches. Carry order and
+  // origin affect provenance. An assignment to another role has no effect.
+  // Keep both the current and previous pass. Interleaved gardens with
+  // different assignments can reuse their own selections without retaining
+  // historical settings after those gardens leave the roster.
+  let last = new Map<string, Held>();
+  let activeHolds = new Map<string, Held>();
+  const resolve = (role: RoleId, extra: readonly KeptCarry[]): Held => {
+    const pairs =
+      extra.length === 0 ? extra : extra.filter((one) => one.role === role);
+    const key =
+      pairs.length === 0
+        ? role
+        : JSON.stringify([
+            role,
+            ...pairs.map(({ toolkit, at }) => [toolkit, at]),
+          ]);
+    const current = activeHolds.get(key);
+    if (current) return current;
+    const prior = last.get(key);
+    if (prior) {
+      activeHolds.set(key, prior);
+      return prior;
+    }
+    const all = roleHeld(active, role, pairs);
+    // Hidden proxy tools still contribute their toolkit's listeners.
+    const result =
+      internal.size === 0
+        ? all
+        : {
+            ...all,
+            tools: all.tools.filter(({ call }) => !internal.has(call)),
+          };
+    if (roles.has(role)) activeHolds.set(key, result);
+    return result;
+  };
   return {
-    holds: (entry) => exposed(held.holds(entry)),
-    starting: (role, under) => exposed(held.starting(role, under)),
+    beginRoster: () => {
+      last = activeHolds;
+      activeHolds = new Map();
+    },
+    holds: (entry) => resolve(entry.role, carried(entry)),
+    starting: (role, under) =>
+      resolve(role, under === null ? [] : carried({ ...under, role })),
     everyRoleReads: (call) => !internal.has(call) && held.everyRoleReads(call),
     calledBy: held.calledBy,
   };
@@ -135,9 +174,13 @@ export const holdingWithServers = (
   registry: () => Registry,
   carried: Carried,
   configured: () => Json,
-): Holding => {
-  let previous: { code: Registry; setting: Json; held: Holding } | null = null;
-  const current = (): Holding => {
+): ConfiguredHolding => {
+  let previous: {
+    code: Registry;
+    setting: Json;
+    held: ConfiguredHolding;
+  } | null = null;
+  const current = (): ConfiguredHolding => {
     const code = registry();
     const setting = configured();
     if (
@@ -154,6 +197,7 @@ export const holdingWithServers = (
     return previous.held;
   };
   return {
+    beginRoster: () => current().beginRoster(),
     holds: (entry) => current().holds(entry),
     starting: (role, under) => current().starting(role, under),
     everyRoleReads: (call) => current().everyRoleReads(call),

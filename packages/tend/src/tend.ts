@@ -32,6 +32,8 @@ import {
   type Shape,
   type ReportedGroup,
   type TendyId,
+  type TendyHolds,
+  type Automations,
   type TendyStart,
   type Thread,
   type ThreadId,
@@ -240,7 +242,19 @@ export const unseenCallsWords = (tendy: TendyId): string =>
 export const awayCallsWords = (entry: RosterEntry, here: MachineId): string =>
   `${entry.name} runs on ${placeWordsOf(entry.machine)}, not ${placeWordsOf(here)}, so its calls are not read here`;
 
-export type CodeHere = { readonly sdk: string; readonly yours: YourFolder };
+export type CodeHere = {
+  readonly active?: {
+    readonly garden: TendyId;
+    readonly role: RoleId;
+    readonly safety: "yolo" | "reviewing";
+    readonly automations: Automations;
+    readonly toolkits: TendyHolds["toolkits"];
+    readonly listeners: TendyHolds["listeners"];
+  };
+  readonly copy?: string;
+  readonly sdk: string;
+  readonly yours: YourFolder;
+};
 
 export type WorktreeHere =
   | {
@@ -256,7 +270,7 @@ export const TOOLKIT_MOVES_OFF =
   "a toolkit's own code moves a worktree only off a branch, back onto its Tendy's own: a Tendy moves its worktree onto a branch, or the worktree of a Tendy one level below it";
 
 export const reservedBranchWords = (branch: Branch, holder: string): string =>
-  `Tend reserves ${branch} for ${holder} until it moves off that branch in Tend. Detaching HEAD in Git does not release it.`;
+  `Tend reserves ${branch} for ${holder} while it is checked out there or a Git operation is in progress.`;
 
 export const notHeldWords = (own: RefName, to: RefName): string =>
   `this worktree may push only ${own}, the branch it holds, not ${to}: put the worktree on that branch with push.stand first, then push again`;
@@ -327,6 +341,20 @@ export type Assignment = {
   readonly quiet: boolean;
 };
 
+// Authenticated resource access is bound to the calling toolkit by the daemon.
+// Tool inputs cannot select the supervisor, pool or caller identity.
+export type ResourceClient = (
+  name: "lease" | "held" | "lease_wait" | "using" | "keep" | "release",
+  args: Record<string, Json>,
+  context: {
+    owner: string;
+    launch?: Record<string, Json>;
+    temporary?: boolean;
+    limit?: number;
+    summary?: boolean;
+  },
+) => Promise<Json>;
+
 export type Tend = {
   readonly caller: Caller;
   readonly madeBy: MadeBy;
@@ -336,6 +364,7 @@ export type Tend = {
   readonly world: World;
   readonly folder: OwnFolder;
   readonly store: Store;
+  readonly resources?: ResourceClient;
   readonly signal: AbortSignal;
   call(call: string, input: Json): Promise<Answer>;
   onMachine(machine: string, call: string, input: Json): Promise<Answer>;
@@ -634,6 +663,7 @@ export type Opening = {
   readonly world: World;
   readonly folders: string;
   readonly store: Store;
+  readonly resources?: ResourceClient;
   readonly toolkit: ToolkitId | null;
 };
 
@@ -1038,6 +1068,12 @@ export const openTend = (opening: Opening): Opened => {
         ? { kind: "refused", why: FOLDER_KEPT_BY_A_TOOLKIT }
         : { kind: "folder", path: `${opening.folders}/${toolkit}` },
     store,
+    resources:
+      opening.resources &&
+      ((name, args, context) => {
+        if (ending.signal.aborted) throw new Error(CALL_ENDED);
+        return opening.resources!(name, args, context);
+      }),
     signal: ending.signal,
     call: (call, input) =>
       spelled(CallName, call, (name) => host.call(tend, toolkit, name, input)),

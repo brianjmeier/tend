@@ -483,7 +483,7 @@ export const Corner = memo(function Corner({
                 />
               </TipGroup>
             </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden touch:[container-type:size]">
               {talk(tendy, shownIn(kept, pane))}
             </div>
             {grips.map((grip) => (

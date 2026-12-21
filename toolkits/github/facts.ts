@@ -13,6 +13,8 @@ import {
   type Json,
 } from "tend";
 
+import { HERE } from "../garden/voice";
+
 export const LIST_QUERY = `
 query($owner: String!, $name: String!, $after: String) {
   rateLimit { cost remaining resetAt }
@@ -67,6 +69,20 @@ query($owner: String!, $name: String!, $number: Int!, $before: String!) {
   }
 }`;
 
+const COMMENT_NODES =
+  "pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation body createdAt lastEditedAt }";
+
+export const COMMENT_WINDOW = 100;
+export const OLDER_COMMENTS = `
+query($owner: String!, $name: String!, $number: Int!, $before: String!) {
+  rateLimit { cost remaining resetAt }
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      comments(last: ${COMMENT_WINDOW}, before: $before) { ${COMMENT_NODES} }
+    }
+  }
+}`;
+
 const detailQuery = (discussion: boolean) => `
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
@@ -79,10 +95,10 @@ query($owner: String!, $name: String!, $number: Int!) {
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
       reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug organization { login } } } } }
       reviews(last: 100) { ${REVIEW_NODES} }
-      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
+      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { dismissalMessage actor { __typename login } previousReviewState review { id } } } }
       ${
         discussion
-          ? `comments(last: 100) { nodes { id author { __typename login } authorAssociation body createdAt lastEditedAt } }
+          ? `comments(last: ${COMMENT_WINDOW}) { ${COMMENT_NODES} }
       reviewThreads(last: 100) { ${THREAD_NODES} }`
           : ""
       }
@@ -98,6 +114,7 @@ query($owner: String!, $name: String!, $number: Int!, $login: String!, $app: Str
   rateLimit { cost remaining resetAt }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
+      comments(last: 1) { nodes { id } }
       byBot: reviews(author: $login, last: 100) { ${REVIEW_NODES} }
       byBotApp: reviews(author: $app, last: 100) { ${REVIEW_NODES} }
     }
@@ -119,7 +136,7 @@ query($owner: String!, $name: String!, $number: Int!, $before: String!) {
   rateLimit { cost remaining resetAt }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
+      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { dismissalMessage actor { __typename login } previousReviewState review { id } } } }
     }
   }
 }`;
@@ -172,6 +189,9 @@ export type Review = {
 };
 
 export type Dismissal = {
+  // Set by pr from its own record, never from the GitHub response.
+  readonly confirmedByPerson?: boolean | null;
+  readonly viaTend?: boolean;
   readonly review: string;
   readonly by: Author | null;
   readonly was: ReviewState;
@@ -301,9 +321,17 @@ export const dismissalOf = (facts: PrFacts, review: string): Dismissal | null =>
     .reverse()
     .find((dismissal) => dismissal.review === review) ?? null;
 
-export const dismissedByPerson = (facts: PrFacts, review: string): boolean => {
+export const dismissedByTend = (facts: PrFacts, review: string): boolean => {
   const by = dismissalOf(facts, review)?.by ?? null;
-  return by !== null && !by.bot && !tends(facts, by);
+  return by !== null && isTend(facts, by);
+};
+
+export const dismissedByPerson = (facts: PrFacts, review: string): boolean => {
+  const event = dismissalOf(facts, review);
+  if (!event?.by || event.by.bot || facts.tend === null) return false;
+  return (
+    event.confirmedByPerson ?? (!event.viaTend && !isTend(facts, event.by))
+  );
 };
 
 type Fields<T> = { readonly [K in keyof T]-?: Decoder<T[K]> };
@@ -459,16 +487,24 @@ export const dismissal: Decoder<Dismissal | null> = {
   decode: (value, where, refuse) => {
     const raw = shape<{
       readonly actor: Author | null;
+      readonly dismissalMessage: string | null;
       readonly previousReviewState: ReviewState;
       readonly review: { readonly id: string } | null;
     }>({
       actor: knownAuthor,
+      dismissalMessage: absentOr(text, null),
       previousReviewState: reviewState,
       review: absentOr(shape<{ readonly id: string }>({ id: text }), null),
     }).decode(value, where, refuse);
     return raw.review === null
       ? null
-      : { review: raw.review.id, by: raw.actor, was: raw.previousReviewState };
+      : {
+          review: raw.review.id,
+          by: raw.actor,
+          was: raw.previousReviewState,
+          // This marker can require confirmation, never confer it.
+          ...(raw.dismissalMessage?.startsWith(HERE) ? { viaTend: true } : {}),
+        };
   },
 };
 
@@ -691,11 +727,11 @@ export type RawPull = {
   readonly reviewRequests: Requests;
   readonly reviews: Paged<Review>;
   readonly timelineItems: Paged<Dismissal | null> | null;
-  readonly comments: readonly Comment[];
+  readonly comments: Paged<Comment>;
   readonly reviewThreads: Paged<RawThread>;
 };
 
-const comment: Decoder<Comment> = {
+export const comment: Decoder<Comment> = {
   decode: (value, where, refuse) => {
     const raw = shape<{
       readonly id: string;
@@ -963,7 +999,9 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> =>
     reviewRequests: requests,
     reviews: paged(review),
     timelineItems: absentOr(paged(dismissal), null),
-    comments: discussion ? nodes(comment) : { decode: () => [] },
+    comments: discussion
+      ? paged(comment)
+      : { decode: () => ({ nodes: [], pageInfo: null }) },
     reviewThreads: discussion
       ? paged(thread)
       : { decode: () => ({ nodes: [], pageInfo: null }) },
@@ -1310,7 +1348,7 @@ export const factsOf = (
       isWhole(raw.timelineItems) &&
       raw.reviewRequests.pageInfo?.hasNextPage !== true &&
       !requested.includes(null),
-    comments: raw.comments,
+    comments: raw.comments.nodes,
     threads: raw.reviewThreads.nodes.map(({ said, ...one }) => ({
       ...one,
       tendSaid:
@@ -1454,11 +1492,16 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   requestedReviewers: list(text),
   reviews: list(keptReview),
   dismissals: list(
-    struct<Dismissal>({
-      review: text,
-      by: nullable(keptAuthor),
-      was: reviewState,
-    }),
+    filledSince(
+      { confirmedByPerson: null, viaTend: false },
+      struct<Dismissal>({
+        review: text,
+        by: nullable(keptAuthor),
+        was: reviewState,
+        confirmedByPerson: nullable(flag),
+        viaTend: flag,
+      }),
+    ),
   ),
   tend: nullable(text),
   whole: flag,
@@ -1491,13 +1534,30 @@ const ADDED_SINCE_FIRST: Pick<
   mergeQueue: false,
 };
 
-export const keptFacts: Decoder<PrFacts> = {
+// Only for the direct response from the trusted pr.view call.
+export const viewFacts: Decoder<PrFacts> = {
   decode: (value, where, refuse) =>
     keptWhole.decode(
       isRecord(value) ? { ...ADDED_SINCE_FIRST, ...value } : value,
       where,
       refuse,
     ),
+};
+
+// Stored JSON, including older annotated views, is never an authority.
+export const keptFacts: Decoder<PrFacts> = {
+  decode: (value, where, refuse) => {
+    const facts = viewFacts.decode(value, where, refuse);
+    return {
+      ...facts,
+      dismissals: facts.dismissals.map(({ review, was, by, viaTend }) => ({
+        review,
+        was,
+        by,
+        ...(viaTend ? { viaTend } : {}),
+      })),
+    };
+  },
 };
 
 export const mention = (who: Author | null): string =>

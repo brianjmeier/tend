@@ -48,7 +48,7 @@ type Bench = {
 const keyOf = (binding: SourceBinding): string =>
   `${binding.name}?${new URLSearchParams(binding.params).toString()}`;
 
-const bench = async (): Promise<Bench> => {
+const bench = async (describer = KIT_DESCRIBER): Promise<Bench> => {
   const opened = await openWriter(
     fakeWorld(FAKE_START).world,
     DIR,
@@ -66,7 +66,7 @@ const bench = async (): Promise<Bench> => {
   const gone = new Set<string>();
   let reads = 0;
   const made = notes({
-    describer: KIT_DESCRIBER,
+    describer,
     writer,
     described: (tendy) => shown.get(tendy) ?? { kind: "none" },
     readings: (_garden, sources): readonly Reading[] => {
@@ -125,6 +125,63 @@ const plan = (statements: string = PLAN): Describing => ({
 });
 
 describe("a note's live facts", () => {
+  test("identical board text is parsed once while source availability and edits stay live", async () => {
+    let parses = 0;
+    const on = await bench({
+      ...KIT_DESCRIBER,
+      factsIn: (text) => {
+        parses++;
+        return KIT_DESCRIBER.factsIn(text);
+      },
+    });
+    on.shown.set(FERN, { kind: "described", text: PLAN, kit: 8 });
+    on.shown.set(REED, { kind: "described", text: PLAN, kit: 8 });
+    for (let i = 0; i < 100; i++) on.notes.sources(i % 2 === 0 ? FERN : REED);
+    expect(parses).toBe(1);
+    on.gone.add("shop.jobs");
+    expect(on.notes.sources(FERN).map((s) => s.name)).toEqual(["shop.change"]);
+    on.shown.set(FERN, { kind: "described", text: GARDEN, kit: 8 });
+    expect(on.notes.sources(FERN)).toEqual([]);
+    expect(parses).toBe(2);
+    on.gone.clear();
+    expect(on.notes.sources(REED)).toHaveLength(2);
+  });
+
+  test.each([128, 129, 256])(
+    "%i different boards stay parsed while active and retire on removal",
+    async (count) => {
+      let parses = 0;
+      const on = await bench({
+        ...KIT_DESCRIBER,
+        factsIn: (text) => {
+          parses++;
+          return KIT_DESCRIBER.factsIn(text);
+        },
+      });
+      const boards = Array.from({ length: count }, (_, i) => {
+        const garden = TendyId.spelled(`t-member-${i}`);
+        on.shown.set(garden, {
+          kind: "described",
+          text: `root = Stack("stack", [Title("Board ${i}")])`,
+          kit: 8,
+        });
+        return { garden, sources: [] };
+      });
+      for (let i = 0; i < 11; i++) on.notes.withSources(boards);
+      expect(parses).toBe(count);
+      on.notes.withSources(boards.slice(1));
+      on.notes.withSources(boards);
+      expect(parses).toBe(count + 1);
+      on.shown.set(boards[0]!.garden, {
+        kind: "described",
+        text: PLAN,
+        kit: 8,
+      });
+      expect(on.notes.withSources(boards)[0]!.sources).toHaveLength(2);
+      expect(parses).toBe(count + 2);
+    },
+  );
+
   test("the sources a garden's notes read, each once however many Facts name it", async () => {
     const on = await bench();
     const many = Array.from(

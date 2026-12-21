@@ -55,7 +55,7 @@ import { frame, openMenu } from "../test-support/dom";
 import { RESTING_APPEARANCE } from "../test-support/appearance";
 import { markBeside, markOf, THREE_KINDS } from "../test-support/program-marks";
 import { DESK_SCREENS } from "../test-support/screens";
-import { fakeScroll } from "../test-support/scroll";
+import { fakeScroll, reachEarlier } from "../test-support/scroll";
 import { revealedSections as revealed } from "../test-support/scrolled-sections";
 import { pickingNothing } from "../test-support/files";
 import { revealInBrowser } from "./files/downloads";
@@ -5492,6 +5492,7 @@ describe("an ended Tendy's conversation", () => {
   };
 
   const archiveOpen = async (script: Script) => {
+    const scroll = fakeScroll();
     const client = fakeClient({
       live: [],
       reachable: true,
@@ -5522,7 +5523,7 @@ describe("an ended Tendy's conversation", () => {
         turn={TURNS_AT_ONCE}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
-        scroll={fakeScroll()}
+        scroll={scroll}
         visibility={fakeVisibility()}
         files={pickingNothing}
         reveal={revealInBrowser}
@@ -5539,7 +5540,7 @@ describe("an ended Tendy's conversation", () => {
         document.querySelector('[data-archive-row="t-yarrow"]'),
       ).not.toBeNull(),
     );
-    return client;
+    return { client, scroll };
   };
 
   const read = async (tendy: TendyId) => {
@@ -5559,7 +5560,7 @@ describe("an ended Tendy's conversation", () => {
   };
 
   test("Read opens its tab: its rows, read only, with earlier pages as a live one pages, and in place of the box who ended it, when and why, with Restore", async () => {
-    const client = await archiveOpen({
+    const { client, scroll } = await archiveOpen({
       "tendies.transcript": (input) => {
         const asked = (
           input as {
@@ -5599,11 +5600,7 @@ describe("an ended Tendy's conversation", () => {
         within(surface).getByRole("button", { name: "Download again" }),
       ).toBeDefined(),
     );
-    await act(async () =>
-      fireEvent.click(
-        within(surface).getByRole("button", { name: /earlier/i }),
-      ),
-    );
+    await act(async () => reachEarlier(scroll));
     await waitFor(() => expect(surface.textContent).toContain("line 40"));
     expect(callsTo(client, "tendies.transcript")).toEqual([
       { tendy: YARROW, at: null },
@@ -5654,7 +5651,7 @@ describe("an ended Tendy's conversation", () => {
       models: null,
       accounts: [],
     });
-    const client = await archiveOpen({
+    const { client } = await archiveOpen({
       "tendies.transcript": () =>
         answered({ rows: [switched], older: null, newer: null }),
       "tendies.picks": () =>

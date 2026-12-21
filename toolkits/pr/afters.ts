@@ -238,7 +238,7 @@ const owes = async (
   one: Looked,
   merged: readonly number[],
 ): Promise<Owing> => {
-  const found = await fresh(github, one.pull, "all");
+  const found = await fresh(tend, one.pull, "all", github);
   if (found.kind === "refused")
     return {
       kind: "stops",

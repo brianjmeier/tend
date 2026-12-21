@@ -5,7 +5,6 @@ import {
   type Tend,
 } from "tend";
 
-import { client } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import { blockedShort, byWords, openAt, type Names } from "./blocks";
 import { namesOf } from "./landing";
@@ -193,7 +192,7 @@ const seenOf = async (
   reads: boolean,
   rulings: Rulings,
 ): Promise<Seen> => {
-  const found = await fresh(client(tend), pull, "all");
+  const found = await fresh(tend, pull, "all");
   const tender = tenderOf(tend, record.tending);
   const facts = found.kind === "found" ? found.facts : null;
   return {

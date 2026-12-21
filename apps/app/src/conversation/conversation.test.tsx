@@ -75,7 +75,7 @@ import {
 import { LOST_AFTER_MS } from "./live";
 import { stopsOf } from "./stop";
 import { ScrollContext } from "../transcript/scroll";
-import { fakeScroll } from "../../test-support/scroll";
+import { fakeScroll, reachEarlier } from "../../test-support/scroll";
 import { pickingNothing } from "../../test-support/files";
 import { UNSAID } from "../../test-support/picker";
 import { VisibilityContext } from "../transcript/visibility";
@@ -2481,7 +2481,7 @@ describe("the conversation region", () => {
     show(fixture());
     expect(
       await body().findByRole("button", {
-        name: "Choose the program and model. Runs on Claude Code · the program's own choice.",
+        name: "Choose the program and model. Runs on Claude Code · Auto.",
       }),
     ).toBeDefined();
     hosted.current = {
@@ -2495,7 +2495,7 @@ describe("the conversation region", () => {
     expect(
       (
         await body().findByRole("button", {
-          name: "Choose the program and model. Runs on Claude Code · claude-opus-9 (the program's own choice).",
+          name: "Choose the program and model. Runs on Claude Code · claude-opus-9 (auto).",
         })
       ).querySelector("[data-route-model]")?.textContent,
     ).toBe("claude-opus-9");
@@ -2625,7 +2625,7 @@ describe("the conversation region", () => {
       [],
     );
     const press = await body().findByRole("button", {
-      name: "Choose the program and model. Runs on pi-stand-in · the program's own choice.",
+      name: "Choose the program and model. Runs on pi-stand-in · Auto.",
     });
     expect(press.getAttribute("title")).toBeNull();
     reading.current = "unreachable";
@@ -2639,7 +2639,7 @@ describe("the conversation region", () => {
       press.getAttribute("aria-label"),
       press.getAttribute("title"),
     ]).toEqual([
-      "Choose the program and model. Runs on pi-stand-in · the program's own choice.",
+      "Choose the program and model. Runs on pi-stand-in · Auto.",
       null,
     ]);
   });
@@ -2760,6 +2760,52 @@ describe("the conversation region", () => {
     fireEvent.click(open.getByRole("option", { name: press }));
   };
 
+  test("the running fallback and its program list show the model reported to the composer", async () => {
+    const route = {
+      program: ProgramName.spelled("claude-code"),
+      credential: { kind: "own" } as const,
+      model: null,
+      modelShown: null,
+      effort: null,
+    };
+    talking(
+      picking({
+        ...HOSTING,
+        runsOn: route,
+        facts: [
+          { id: "model", label: "model", value: "claude-opus-9", gauge: null },
+        ],
+        steps: [
+          { ...route, state: "now", frees: null },
+          {
+            ...route,
+            credential: { kind: "home", name: "second" },
+            state: "free",
+            frees: null,
+          },
+        ],
+      }),
+      REED,
+      fixture(),
+      [],
+    );
+    const open = await picker();
+    const active = await open.findByRole("option", {
+      name: /claude-opus-9 .*Runs now/,
+    });
+    expect(active.textContent).toContain("claude-opus-9");
+    expect(active.querySelector(".truncate")).toBeNull();
+    expect(
+      open.getByRole("option", { name: /Switch to .*second/ }).textContent,
+    ).not.toContain("claude-opus-9");
+    fireEvent.click(open.getByRole("option", { name: "Claude Code" }));
+    expect(
+      open
+        .getByRole("option", { name: "claude-opus-9 (auto)" })
+        .hasAttribute("data-chosen"),
+    ).toBe(true);
+  });
+
   test("the route press opens the picker on what the Tendy may pick; a level picked pins that route through tendies.pin and the press names it", async () => {
     const app = await connected();
     await app.open(offeredModels);
@@ -2792,60 +2838,59 @@ describe("the conversation region", () => {
     });
   });
 
-  test("opened again, the picker draws the list it read last while it reads the list again", async () => {
-    const refresh = Promise.withResolvers<void>();
-    const updated = withReplies({
-      "tendies.picks": () => answered({ ...PICKS, entries: [] }),
+  for (const reopen of ["the picker", "the conversation"] as const) {
+    test(`reopening ${reopen} draws the last list immediately and replaces it when the refresh lands`, async () => {
+      const refresh = Promise.withResolvers<void>();
+      const updated = withReplies({
+        "tendies.picks": () => answered({ ...PICKS, entries: [] }),
+      });
+      let refreshing = false;
+      const { remount } = talkingThrough(
+        picking(HOSTING),
+        (call) => async (name, input) => {
+          if (name !== "tendies.picks" || !refreshing) return call(name, input);
+          await refresh.promise;
+          return updated(call)(name, input);
+        },
+        REED,
+        fixture(),
+        [],
+        [],
+        NOWHERE,
+      );
+      const first = await picker();
+      await first.findByRole("option", { name: "Claude Code" });
+      fireEvent.keyDown(
+        body().getByRole("dialog", { name: "What Thistle runs on" }),
+        { key: "Escape" },
+      );
+      await waitFor(() =>
+        expect(
+          body().queryByRole("dialog", { name: "What Thistle runs on" }),
+        ).toBeNull(),
+      );
+      refreshing = true;
+      if (reopen === "the conversation") remount();
+      const again = await picker();
+      expect(again.getByRole("option", { name: "Claude Code" })).toBeDefined();
+      refresh.resolve();
+      await again.findByRole("button", { name: "Open the garden's settings" });
+      expect(again.queryByRole("option", { name: "Claude Code" })).toBeNull();
     });
-    const { clock } = talkingThrough(
-      picking(HOSTING),
-      (call) => async (name, input) => {
-        if (name !== "tendies.picks" || clock.now() === 0)
-          return call(name, input);
-        await refresh.promise;
-        return updated(call)(name, input);
-      },
-      REED,
-      fixture(),
-      [],
-      [],
-      NOWHERE,
-    );
-    const first = await picker();
-    await first.findByRole("option", { name: "Claude Code" });
-    fireEvent.keyDown(
-      body().getByRole("dialog", { name: "What Thistle runs on" }),
-      { key: "Escape" },
-    );
-    await waitFor(() =>
-      expect(
-        body().queryByRole("dialog", { name: "What Thistle runs on" }),
-      ).toBeNull(),
-    );
-    act(() => clock.advance(1));
-    const again = await picker();
-    expect(again.getByRole("option", { name: "Claude Code" })).toBeDefined();
-    refresh.resolve();
-    await again.findByRole("button", { name: "Open the garden's settings" });
-    expect(again.queryByRole("option", { name: "Claude Code" })).toBeNull();
-  });
+  }
 
-  test("of two reads of what may be picked, the later one is drawn, whichever answers first", async () => {
-    const answers: ((pickable: Pickable) => void)[] = [];
-    const ON_NOTHING: Pickable = {
-      entries: [],
-      ladders: [],
-      maps: [],
-      banned: [],
-    };
+  test("the picker joins the conversation's pending read even when opened twice", async () => {
+    const ready = Promise.withResolvers<void>();
+    let reads = 0;
     talkingThrough(
       picking(HOSTING),
-      (call) => (name, input) =>
-        name === "tendies.picks"
-          ? (new Promise((resolve) => answers.push(resolve)) as ReturnType<
-              typeof call
-            >)
-          : call(name, input),
+      (call) => async (name, input) => {
+        if (name === "tendies.picks") {
+          reads++;
+          await ready.promise;
+        }
+        return call(name, input);
+      },
       REED,
       fixture(),
       [],
@@ -2855,17 +2900,16 @@ describe("the conversation region", () => {
     const press = await body().findByRole("button", {
       name: /^Choose the program and model\./,
     });
+    expect(reads).toBe(1);
     fireEvent.click(press);
-    await waitFor(() => expect(answers.length).toBe(1));
     fireEvent.click(press);
     fireEvent.click(press);
-    await waitFor(() => expect(answers.length).toBe(2));
-    await act(async () => answers[1]!(PICKS));
-    await act(async () => answers[0]!(ON_NOTHING));
     const open = within(
       body().getByRole("dialog", { name: "What Thistle runs on" }),
     );
-    expect(open.getByRole("option", { name: "Claude Code" })).toBeDefined();
+    ready.resolve();
+    await open.findByRole("option", { name: "Claude Code" });
+    expect(reads).toBe(1);
   });
 
   test("a model picked is recorded as recent through models.recent, beside the pin; the recents are read when the picker opens", async () => {
@@ -3311,6 +3355,20 @@ describe("the conversation region", () => {
       expect((await box()).value).toBe("and also this"),
     );
     expect(document.querySelector("[data-taken-back]")).toBeNull();
+  });
+
+  test("Escape cancelling IME composition does not stop the turn", async () => {
+    const { client } = talking(hostingScript(HOSTING), MOSS, fixture(), []);
+    const field = await box();
+    fireEvent.change(field, { target: { value: "@" } });
+    const untouched = fireEvent.keyDown(field, {
+      key: "Escape",
+      isComposing: true,
+    });
+    expect([untouched, callsOf(client.calls, "tendies.stop")]).toEqual([
+      true,
+      0,
+    ]);
   });
 
   test("Escape while a stop is under way is left to what Esc does when nothing runs, so the bubble around the conversation can fold, and asks for no second stop", async () => {
@@ -4939,13 +4997,25 @@ describe("the conversation draws each program's mark from the kinds its hosting 
     ].map(markBeside);
   };
 
-  test("the route press draws the mark of the kind the hosting lists for its program, before the program's name, and is still read by it; opening the conversation asks for no picks", async () => {
-    const { client } = talking(hostingScript(ON_PI), REED, fixture(), []);
+  test("the route press draws its mark and name from hosting even while the model list is pending", async () => {
+    const ready = Promise.withResolvers<void>();
+    talkingThrough(
+      hostingScript(ON_PI),
+      (call) => async (name, input) => {
+        if (name === "tendies.picks") await ready.promise;
+        return call(name, input);
+      },
+      REED,
+      fixture(),
+      [],
+      [],
+      NOWHERE,
+    );
     const press = await body().findByRole("button", {
       name: /^Choose the program and model\. Runs on Pi/,
     });
     await waitFor(() => expect(markBeside(press)).toBe(markOf("pi")));
-    expect(callsOf(client.calls, "tendies.picks")).toBe(0);
+    ready.resolve();
   });
 
   test("both sides of a switch between two kept programs carry their own marks, the same before and after the Tendy moves back", async () => {
@@ -5249,7 +5319,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
     ]);
   });
 
-  test("a long conversation above comes a page on open; Load earlier messages asks the next page by the older the daemon gave", async () => {
+  test("a long conversation above comes a page on open; scrolling up asks for the next page with its cursor", async () => {
     const script: Script = {
       "tendies.above": ({ at }) => {
         if (at === null)
@@ -5271,7 +5341,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
         );
       },
     };
-    talking(script, MOSS, fixture(), MOSSES);
+    const { scroll } = talking(script, MOSS, fixture(), MOSSES);
     const part = await body().findByRole("region", {
       name: "Fern's conversation",
     });
@@ -5279,14 +5349,9 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
       "10:30 AMplan the shelves",
       "10:30 AMThe plan has three shelves.",
     ]);
-    fireEvent.click(
-      await body().findByRole("button", { name: "Load earlier messages" }),
-    );
+    await act(async () => reachEarlier(scroll));
     await waitFor(() => expect(entries(part).length).toBe(3));
-    expect([
-      entries(part),
-      body().queryByRole("button", { name: "Load earlier messages" }),
-    ]).toEqual([
+    expect([entries(part), document.querySelector("[data-earlier]")]).toEqual([
       [
         "10:30 AMShelves come first.",
         "10:30 AMplan the shelves",
@@ -5303,7 +5368,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
           ? pageOf(MOSS, "Moss", MOSSES, 0, { fork: MOSS, row: 2 })
           : pageOf(FERN, "Fern", FERNS, 0, null),
     };
-    talking(
+    const { scroll } = talking(
       script,
       POPPY,
       {
@@ -5326,9 +5391,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
       ],
     );
     await body().findByRole("region", { name: "Moss's conversation" });
-    fireEvent.click(
-      await body().findByRole("button", { name: "Load earlier messages" }),
-    );
+    await act(async () => reachEarlier(scroll));
     await body().findByRole("region", { name: "Fern's conversation" });
     const parts = [...document.querySelectorAll("[data-above]")].map((one) =>
       one.getAttribute("aria-label"),
