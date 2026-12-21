@@ -27,14 +27,15 @@ import {
   LiveData,
   tendyIn,
   useLive,
-  waitersIn,
   whoIn,
   type Live,
 } from "../../live";
 import type { Shown } from "../../seats";
+import { useSettingsPort } from "../../settings-port";
 import { WaitingHere } from "../asks/asks";
 
 export type Beside = {
+  readonly waits: boolean;
   readonly tendy: TendyId;
   readonly talk: (tendy: TendyId, shown: Shown) => ReactNode;
 };
@@ -181,7 +182,7 @@ export function TalksBeside({
 }
 
 function Seated({
-  beside: { tendy, talk },
+  beside: { tendy, talk, waits },
   width,
   sheet,
 }: {
@@ -191,6 +192,13 @@ function Seated({
 }) {
   const live = useLive();
   const [open, setOpen] = useState(false);
+  const port = useSettingsPort();
+  const notice = port.kind === "open" ? port.notice : null;
+  useLayoutEffect(() => {
+    if (notice?.tendy !== tendy || width === 0) return;
+    if (width < FITS_PX) setOpen(true);
+    notice.opened();
+  }, [notice, tendy, width]);
   const press = useRef<HTMLButtonElement | null>(null);
   const opened = useRef<HTMLDivElement | null>(null);
   const moves = useRef<"field" | "press" | null>(null);
@@ -237,12 +245,7 @@ function Seated({
     );
   if (!open)
     return (
-      <FoldedPress
-        kept={kept}
-        waits={waitersIn(live).includes(tendy)}
-        press={press}
-        onOpen={unfold}
-      />
+      <FoldedPress kept={kept} waits={waits} press={press} onOpen={unfold} />
     );
   if (sheet)
     return (

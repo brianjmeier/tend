@@ -308,7 +308,10 @@ test("a job garden for a job whose settings sit with others under Gardens keeps 
 test("a Settings notice and its single waiting mark share a destination", () => {
   const data = keptGardensIn(fixture());
   expect([
-    sectionKeptBy(data, SETTINGS_KEEPER),
-    sectionKeptBy(data, SAFETY_KEEPER),
-  ]).toEqual(["gardens", "safety"]);
+    sectionKeptBy(data, SETTINGS_KEEPER, false),
+    sectionKeptBy(data, SAFETY_KEEPER, false),
+  ]).toEqual([
+    { section: "gardens", keeper: SETTINGS_KEEPER },
+    { section: "safety", keeper: SAFETY_KEEPER },
+  ]);
 });

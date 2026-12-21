@@ -1009,6 +1009,7 @@ function Shell(props: ShellProps) {
   const [settingsAt, setSettingsAt] = useState<{
     readonly first: FirstSection;
     readonly times: number;
+    readonly notice?: TendyId | null;
     readonly lands: SettingId | null;
   }>({ first: "signins", times: 0, lands: null });
   const [aim, setAim] = useState<Aim | null>(null);
@@ -1166,10 +1167,26 @@ function Shell(props: ShellProps) {
     setTalkWanted(null);
     wantedTalk.open();
   }, [wantedTalk]);
-  const openFromNotice = (tendy: TendyId): void => {
+  const openFromNotice = (
+    tendy: TendyId,
+    purpose: "question" | "talk" | "tendy" = "tendy",
+  ): void => {
+    const kept = sectionKeptBy(data, tendy, phoneApp);
+    if (kept === "computer") {
+      setNotice({
+        words: "Open Settings on your computer to see this message.",
+        tone: "info",
+      });
+      return;
+    }
     hideDraft();
-    const kept = sectionKeptBy(data, tendy);
-    if (kept !== null) return settingsOn(kept);
+    if (kept !== null) return settingsOn(kept.section, kept.keeper);
+    if (purpose === "question") {
+      const questions = data.asks.filter((one) => one.from === tendy);
+      const ask = questions.length === 1 ? questions[0] : null;
+      if (ask) shows.want({ tendy, view: { kind: "ask", ask: ask.id } });
+    }
+    if (purpose === "talk") setTalkWanted(tendy);
     tabs.open(tendy === home.id ? HOME : { kind: "tendy", tendy });
   };
   const arrived = useSyncExternalStore(arrivals.watch, arrivals.next);
@@ -1185,16 +1202,7 @@ function Shell(props: ShellProps) {
       return setNotice({ words: ARRIVED_ELSEWHERE, tone: "info" });
     if (!data.tendies.some((one) => one.id === arrived.tendy))
       return setNotice({ words: ARRIVED_GONE, tone: "info" });
-    if (arrived.kind === "question") {
-      const questions = data.asks.filter((one) => one.from === arrived.tendy);
-      const ask = questions.length === 1 ? questions[0] : null;
-      if (ask)
-        shows.want({
-          tendy: arrived.tendy,
-          view: { kind: "ask", ask: ask.id },
-        });
-    }
-    openFromNotice(arrived.tendy);
+    openFromNotice(arrived.tendy, arrived.kind);
   }, [arrived]);
   const startingIn =
     starting === null
@@ -1256,8 +1264,7 @@ function Shell(props: ShellProps) {
   const openFromNoticeRef = useRef(openFromNotice);
   openFromNoticeRef.current = openFromNotice;
   const openBesideHome = useCallback((tendy: TendyId): void => {
-    openFromNoticeRef.current(tendy);
-    setTalkWanted(tendy);
+    openFromNoticeRef.current(tendy, "talk");
   }, []);
 
   const insideFrame = useMemo<FrameHeld>(
@@ -1403,8 +1410,16 @@ function Shell(props: ShellProps) {
 
   const onAct: Send = presses.send;
 
-  const settingsOn = (first: FirstSection): void => {
-    setSettingsAt((was) => ({ first, times: was.times + 1, lands: null }));
+  const settingsOn = (
+    first: FirstSection,
+    notice: TendyId | null = null,
+  ): void => {
+    setSettingsAt((was) => ({
+      first,
+      times: was.times + 1,
+      lands: null,
+      notice,
+    }));
     tabs.open({ kind: "settings" });
   };
 
@@ -2101,6 +2116,15 @@ function Shell(props: ShellProps) {
       garden: openedFor(settingsAt.first),
       critical: phoneApp ? "asks first" : "writes at once",
       talk: beside.talk,
+      notice: settingsAt.notice
+        ? {
+            tendy: settingsAt.notice,
+            opened: () =>
+              setSettingsAt((was) =>
+                was.times === settingsAt.times ? { ...was, notice: null } : was,
+              ),
+          }
+        : null,
     }),
     [
       phoneApp,
@@ -2112,6 +2136,7 @@ function Shell(props: ShellProps) {
       settingsAt.first,
       settingsAt.lands,
       settingsAt.times,
+      settingsAt.notice,
     ],
   );
   const liveBoardIds = useMemo(() => {
