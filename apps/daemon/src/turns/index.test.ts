@@ -260,6 +260,7 @@ type Bench = {
   readonly reported: string[];
   readonly helds: readonly string[];
   readonly endings: (readonly Delivery[])[];
+  shutdown(): Promise<void>;
   touches(): number;
   open(
     program: FakeProgram,
@@ -342,6 +343,10 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
     reported,
     helds,
     endings,
+    shutdown: () => {
+      life.abort();
+      return kept.drain();
+    },
     touches: () => touches,
     open: async (program) => {
       const counted = await launched(program);
@@ -1664,6 +1669,138 @@ describe("turn events", () => {
   });
 });
 
+describe("stopping conversations", () => {
+  test("a failed reply append and its recovery note finish before shutdown, alongside an outstanding draft", async () => {
+    const { files } = fakeWorld(FAKE_START).world;
+    const reply = Promise.withResolvers<void>();
+    const fail = Promise.withResolvers<void>();
+    const note = Promise.withResolvers<void>();
+    const saveNote = Promise.withResolvers<void>();
+    const saveDraft = Promise.withResolvers<void>();
+    const b = bench(NONE, {
+      ...files,
+      appendPrivate: async (path, bytes) => {
+        const text = new TextDecoder().decode(bytes);
+        if (text.includes('"kind":"agent"')) {
+          reply.resolve();
+          await fail.promise;
+          throw new Error("the disk refused the reply");
+        }
+        if (text.includes("Tend could not keep part")) {
+          note.resolve();
+          await saveNote.promise;
+        }
+        await files.appendPrivate(path, bytes);
+      },
+      writePrivate: async (path, bytes) => {
+        if (path.endsWith(DRAFT_FILE)) await saveDraft.promise;
+        await files.writePrivate(path, bytes);
+      },
+    });
+    const { conversation, end } = await b.open(b.program);
+    b.program.play([{ kind: "say", text: "on it" }]);
+    await conversation.deliver(person("build it"));
+    await reply.promise;
+    const draft = b.kept.keepDraft(BUILDER, "still typing");
+    let done = false;
+    const closing = b.shutdown().then(() => {
+      done = true;
+    });
+    await settle();
+    expect(done).toBe(false);
+    fail.resolve();
+    await note.promise;
+    await settle();
+    expect(done).toBe(false);
+    saveNote.resolve();
+    await settle();
+    expect(done).toBe(false);
+    saveDraft.resolve();
+    await Promise.all([draft, closing]);
+    end.abort();
+    const again = b.again();
+    expect(await again.draft(BUILDER)).toBe("still typing");
+    expect(
+      (await again.pages(BUILDER).page(null)).rows.at(-1)?.row,
+    ).toMatchObject({
+      kind: "note",
+      detail: "Error: the disk refused the reply",
+    });
+  });
+
+  test("a reply being saved keeps shutdown waiting, while a late end of the stream writes nothing", async () => {
+    const { files } = fakeWorld(FAKE_START).world;
+    const writing = Promise.withResolvers<void>();
+    const save = Promise.withResolvers<void>();
+    const b = bench(NONE, {
+      ...files,
+      appendPrivate: async (path, bytes) => {
+        if (new TextDecoder().decode(bytes).includes('"kind":"agent"')) {
+          writing.resolve();
+          await save.promise;
+        }
+        await files.appendPrivate(path, bytes);
+      },
+    });
+    const { conversation, end } = await b.open(b.program);
+    b.program.play([{ kind: "say", text: "ready" }]);
+    await conversation.deliver(person("go"));
+    await writing.promise;
+    const order: string[] = [];
+    const stopping = b.shutdown().then(() => order.push("closed"));
+    await settle();
+    order.push("writing");
+    save.resolve();
+    await stopping;
+    end.abort();
+    await settle();
+    expect(order).toEqual(["writing", "closed"]);
+    expect(
+      (await b.again().pages(BUILDER).page(null)).rows.at(-1)?.row,
+    ).toMatchObject({ kind: "agent", words: "ready" });
+  });
+
+  test("an unresponsive program can neither block shutdown nor append after it", async () => {
+    const b = bench(NONE, null);
+    const { running, end } = await launched(b.program);
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const conversation = b.kept.open(
+      BUILDER,
+      {
+        ...running,
+        deliver: async () => {
+          started.resolve();
+          await finish.promise;
+          return { kind: "taken" };
+        },
+        answer: async () => {
+          await finish.promise;
+          return { kind: "taken" };
+        },
+        events: async function* () {
+          await finish.promise;
+          throw new Error("late program exit");
+        },
+      },
+      NONE,
+      FOUR_IMAGES,
+      ON_FAKE,
+    );
+    const delivery = conversation.deliver(person("go"));
+    await started.promise;
+    const id = askedId("ask-frozen");
+    const answer = conversation.answer(id, { kind: "dismissed" });
+    await b.shutdown();
+    expect(await answer).toEqual(noLongerAsked(BUILDER, id));
+    expect((await delivery).kind).toBe("refused");
+    finish.resolve();
+    await settle();
+    end.abort();
+    expect(await b.rows()).toEqual([]);
+  });
+});
+
 describe("a switch moves the conversation to another route between turns", () => {
   const ELSEWHERE: Route = {
     program: ProgramName.spelled("fake"),
@@ -1671,6 +1808,36 @@ describe("a switch moves the conversation to another route between turns", () =>
     model: null,
     effort: null,
   };
+
+  test("a switch still launching is answered when the daemon stops, even if the program never reports back", async () => {
+    const b = bench(NONE, null);
+    const { end } = await b.open(b.program);
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<string>();
+    b.launching(() => {
+      started.resolve();
+      return finish.promise;
+    });
+    const move = () =>
+      b.kept.events.switch(
+        BUILDER,
+        ELSEWHERE,
+        CONVERSATION_HANDED,
+        "afterTurn",
+      );
+    const moving = move();
+    await started.promise;
+    await b.shutdown();
+    const [before, after] = await Promise.all([moving, move()]);
+    finish.resolve("the new program never started");
+    await settle();
+    end.abort();
+    expect([before?.kind.kind, after?.kind.kind, await b.rows()]).toEqual([
+      "gone",
+      "gone",
+      [],
+    ]);
+  });
 
   const switchable = async () => {
     const b = bench(NONE, null);
@@ -4674,6 +4841,32 @@ describe("a conversation left idle compacts before its prompt cache expires (fro
         gauge: { used, size: 1_000_000, percent: 25 },
       },
     ],
+  });
+
+  test("finishing an idle turn's last write after shutdown cannot rearm its idle timer", async () => {
+    const { files } = fakeWorld(FAKE_START).world;
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const b = bench(COMPACTS, {
+      ...files,
+      appendPrivate: async (path, bytes) => {
+        if (new TextDecoder().decode(bytes).includes('"edge":"ended"')) {
+          started.resolve();
+          await finish.promise;
+        }
+        await files.appendPrivate(path, bytes);
+      },
+    });
+    const fed = fedRunning();
+    b.kept.open(BUILDER, fed.running, COMPACTS, FOUR_IMAGES, ON_FAKE);
+    fed.feed({ kind: "turn-started" });
+    for (const event of LARGE_HOUR()) fed.feed(event);
+    fed.feed({ kind: "turn-ended" });
+    await started.promise;
+    const closing = b.shutdown();
+    finish.resolve();
+    await closing;
+    expect(b.w.clock.pending()).toEqual([]);
   });
 
   const afterIdleTurn = async (events: readonly ProgramEvent[]) => {

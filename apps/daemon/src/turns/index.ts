@@ -1019,10 +1019,13 @@ const owned = ({
   const programError = (error: unknown) =>
     life.aborted ? undefined : noted(error);
 
-  const whileRunning = async (ask: () => Promise<Taken>): Promise<Taken> => {
-    if (life.aborted) return { kind: "gone" };
-    const cut = Promise.withResolvers<Taken>();
-    const stopped = () => cut.resolve({ kind: "gone" });
+  const whileRunning = async <T>(
+    ask: () => Promise<T>,
+    refusal: NoInfer<T>,
+  ): Promise<T> => {
+    if (life.aborted) return refusal;
+    const cut = Promise.withResolvers<T>();
+    const stopped = () => cut.resolve(refusal);
     life.addEventListener("abort", stopped, { once: true });
     try {
       return await Promise.race([ask(), cut.promise]);
@@ -1059,6 +1062,7 @@ const owned = ({
 
   const idleAfter = (live: Live): void => {
     unidle();
+    if (life.aborted) return;
     const until = cacheUntil;
     const at =
       live.of !== "work" ||
@@ -1214,7 +1218,7 @@ const owned = ({
 
   const drain = (): void => {
     if (draining !== null) return;
-    if (items.programIdle()) return settleStop();
+    if (life.aborted || items.programIdle()) return settleStop();
     const grace = clock.setTimeout(() => {
       void job(async () => outlasted(was)).catch(noted);
     }, STOP_GRACE_MS);
@@ -1246,7 +1250,7 @@ const owned = ({
   };
 
   const graced = (live: Live): void => {
-    if (live.grace !== null) return;
+    if (life.aborted || live.grace !== null) return;
     live.grace = clock.setTimeout(() => {
       live.grace = null;
       void job(async () => {
@@ -1299,6 +1303,7 @@ const owned = ({
 
   const listenFrom = (since: number): void => {
     quiet();
+    if (life.aborted) return;
     silence = clock.setTimeout(
       onSilence,
       Math.max(0, since + STALL_SILENCE_MS - clock.now()),
@@ -1320,10 +1325,10 @@ const owned = ({
     pointed: readonly string[],
     mode: Mode,
   ): Promise<Taken> => {
+    const deliver = (input: ProgramDelivery) =>
+      whileRunning(() => running.deliver(input), { kind: "gone" });
     if (files.length === 0)
-      return whileRunning(() =>
-        running.deliver({ text, mode, attachments: [], pointed }),
-      );
+      return deliver({ text, mode, attachments: [], pointed });
     const ready = await prepare(tendy, files);
     if (ready.kind === "refused") return ready;
     const delivery: ProgramDelivery = {
@@ -1332,7 +1337,7 @@ const owned = ({
       attachments: ready.attachments,
       pointed,
     };
-    return whileRunning(() => running.deliver(delivery));
+    return deliver(delivery);
   };
 
   const sendInto = async (delivery: Delivery, mode: Mode): Promise<Taken> => {
@@ -1926,7 +1931,9 @@ const owned = ({
 
   const compactArmed = async (keep: string): Promise<void> => {
     armed = null;
-    const answer = await whileRunning(() => running.compact(keep));
+    const answer = await whileRunning(() => running.compact(keep), {
+      kind: "gone",
+    });
     if (answer.kind === "taken") {
       compacting = true;
       compactionAsked = true;
@@ -1987,7 +1994,9 @@ const owned = ({
   const compactNow = async (): Promise<Refusal | null> => {
     const why = compactRefusal();
     if (why !== null) return why;
-    const answer = await whileRunning(() => running.compact(null));
+    const answer = await whileRunning(() => running.compact(null), {
+      kind: "gone",
+    });
     if (answer.kind === "taken") {
       compacting = true;
       compactionAsked = true;
@@ -2112,6 +2121,14 @@ const owned = ({
     () => {
       quiet();
       unidle();
+      if (switching !== null) {
+        switching.answer({
+          kind: { kind: "gone" },
+          why: `${tendy}'s conversation stopped before it moved`,
+        });
+        switching = null;
+        owner.moving = false;
+      }
       if (turn !== null) ungrace(turn);
       if (draining?.kind === "waiting") clock.clearTimeout(draining.grace);
     },
@@ -2122,7 +2139,10 @@ const owned = ({
     answer: (id, answer) =>
       rested || gone
         ? Promise.resolve(noLongerAsked(tendy, id))
-        : running.answer(id, answer),
+        : whileRunning(
+            () => running.answer(id, answer),
+            noLongerAsked(tendy, id),
+          ),
     deliver: (delivery) => {
       const id = delivery.id;
       const known = id === null ? undefined : owner.says.get(id);
@@ -2372,7 +2392,7 @@ const owned = ({
     switchTo: (to, handover, at) => {
       const asked = Promise.withResolvers<Refusal | null>();
       void job(async () => {
-        if (rested)
+        if (life.aborted || rested)
           return asked.resolve({
             kind: { kind: "gone" },
             why: `${tendy}'s conversation is resting`,
