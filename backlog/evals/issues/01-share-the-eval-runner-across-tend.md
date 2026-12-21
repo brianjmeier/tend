@@ -29,6 +29,23 @@ what to share. Keep each suite's examples, evidence and grading rules local.
 - Give contributors one short example of adding a scenario, a nearby case
   where the behavior would be wrong, and a check of the observable outcome.
 
+## Separate discovery from execution
+
+In one visual-kit run, all 14 explanations where the agent opened the skill
+passed. All six where it skipped the skill failed. The agent chose when to
+open it, so the split alone cannot tell us why.
+
+Use the prompt variations in OpenAI’s [Testing Agent Skills Systematically
+with Evals](https://developers.openai.com/blog/eval-skills). Pair a natural
+request with the same request naming the skill. Add a version with distracting
+context and a nearby request where the skill should stay closed. Keep the
+natural request's score separate from the named diagnostic.
+
+Record skill reads, tool calls and the resulting work. Report selection,
+correctness and unintended actions separately. Use deterministic checks for
+observable behavior and a structured rubric for judgments that need a reader.
+Save real misses as regression cases after removing private details.
+
 ## Verification
 
 Run both suites independently and together. Demonstrate a regression that
