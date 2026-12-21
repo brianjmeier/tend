@@ -1,8 +1,5 @@
-import { useContext, useEffect } from "react";
-
 import { SafetySection } from "../../../../../../packages/kit/src/parts/safetysection/safetysection";
 import type { TendyId } from "../../../../../../packages/protocol/src/index";
-import { HomeSafety } from "../../../frame/home-safety";
 import { useFinding } from "../../../settings/finding";
 import { Group } from "../../../settings/group";
 import {
@@ -39,10 +36,6 @@ function SafetyOpened({ port, at }: Opened) {
     ),
     home,
   );
-  const { report } = useContext(HomeSafety);
-  useEffect(() => {
-    if (chosen.known) report(chosen.none);
-  }, [report, chosen.known, chosen.none]);
   const led = searching ? null : chosen;
   const onOpen = (tendy: TendyId): void => {
     openBubble(stashes, tendy);

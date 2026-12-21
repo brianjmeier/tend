@@ -44,7 +44,6 @@ export function GlyphPress({
   keys,
   look,
   current,
-  warning,
   disabled,
   onPress,
 }: {
@@ -53,16 +52,14 @@ export function GlyphPress({
   readonly keys: string | null;
   readonly look: GlyphLook;
   readonly current: boolean;
-  readonly warning?: string;
   readonly disabled: boolean;
   readonly onPress: () => void;
 }) {
   return (
-    <Tip detail={warning ?? null} text={words} keys={keys}>
+    <Tip detail={null} text={words} keys={keys}>
       <button
         type="button"
         aria-label={words}
-        aria-description={warning}
         aria-current={current ? "page" : undefined}
         aria-disabled={disabled}
         className={cx(
@@ -73,18 +70,7 @@ export function GlyphPress({
           if (!disabled) onPress();
         }}
       >
-        {warning === undefined ? (
-          <Icon name={glyph} size={NAV_GLYPH} />
-        ) : (
-          <span className="relative inline-flex">
-            <Icon name={glyph} size={NAV_GLYPH} />
-            <span
-              aria-hidden="true"
-              data-warning=""
-              className="absolute -right-1 -top-1 size-2 rounded-full bg-amber ring-2 ring-chrome"
-            />
-          </span>
-        )}
+        <Icon name={glyph} size={NAV_GLYPH} />
       </button>
     </Tip>
   );

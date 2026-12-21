@@ -49,8 +49,6 @@ import { onCanvas } from "../../../packages/kit/src/presses";
 import { movableRow } from "../../../packages/view/src/fill";
 import { asksCalling } from "../../../packages/view/src/calls";
 import {
-  hereMachineOf,
-  homeSettingsWords,
   machineChoices,
   machineWords,
 } from "../../../packages/view/src/machines";
@@ -213,8 +211,7 @@ import {
   useFirstHome,
 } from "./first-home";
 import { SetupTourPlace } from "./setup-tour";
-import { useHomeOpening } from "./use-set-up";
-import { HomeSafety } from "./frame/home-safety";
+import { homeNeedsSetUp } from "./use-set-up";
 import type { ShellCommand } from "./shell/keys";
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands";
 import { alongFrom, moveFrom, nextNeedFrom, openStop } from "./frame/reach";
@@ -3051,25 +3048,25 @@ export function GardenApp(props: GardenAppProps) {
         homeId !== completedSetup &&
         attempt.kind !== "starting" &&
         (attempt.kind !== "kept" || attempt.home !== homeId);
-  const safety = useHomeOpening(
-    props.client,
+  useEffect(() => {
+    if (!recoverSetup || homeId === null || props.reach.homeElsewhere !== null)
+      return;
+    let live = true;
+    void homeNeedsSetUp(props.client).then((needs) => {
+      if (!live) return;
+      if (firstWindow === "main") setUnfinished(needs ? homeId : null);
+      else if (needs) setUpBy("needed");
+    });
+    return () => {
+      live = false;
+    };
+  }, [
     homeId,
-    daemon.kind === "ready" &&
-      known?.kind === "home" &&
-      homeSettingsWords(daemon.data, now) === null &&
-      (props.reach.offered.readSettings || props.reach.settings.kind === "own")
-      ? hereMachineOf(daemon.data)
-      : null,
-    daemon.kind === "ready" &&
-      recoverSetup &&
-      props.reach.homeElsewhere === null
-      ? (id, needs) => {
-          if (firstWindow === "main") setUnfinished(needs ? id : null);
-          else if (needs) setUpBy("needed");
-        }
-      : null,
-    listed?.answered,
-  );
+    recoverSetup,
+    props.client,
+    props.reach.homeElsewhere,
+    firstWindow,
+  ]);
   const holding: Holding = useCallback(
     (tendy: TendyId) => (change: (held: Held) => Held) =>
       holdStore.update(tendy, change),
@@ -3211,24 +3208,22 @@ export function GardenApp(props: GardenAppProps) {
     return (
       <NewHome.Provider value={fresh}>
         <SetupTourPlace>
-          <HomeSafety.Provider value={safety}>
-            <Shell
-              {...props}
-              practice={canPractice ? props.practice : null}
-              pages={pages}
-              drafting={drafting}
-              data={data}
-              home={shown.home}
-              tabs={tabs}
-              holdStore={holdStore}
-              holding={holding}
-              lost={lost}
-              archiving={archiving}
-              ordering={ordering}
-              layout={screen.layout}
-              {...WALKING_ON[screen.kind]}
-            />
-          </HomeSafety.Provider>
+          <Shell
+            {...props}
+            practice={canPractice ? props.practice : null}
+            pages={pages}
+            drafting={drafting}
+            data={data}
+            home={shown.home}
+            tabs={tabs}
+            holdStore={holdStore}
+            holding={holding}
+            lost={lost}
+            archiving={archiving}
+            ordering={ordering}
+            layout={screen.layout}
+            {...WALKING_ON[screen.kind]}
+          />
         </SetupTourPlace>
       </NewHome.Provider>
     );
