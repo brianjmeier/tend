@@ -127,7 +127,7 @@ const openPull = async (
   head: string,
 ): Promise<Pull | null> => {
   const open =
-    (await $`gh api repos/${repository}/pulls?state=open&per_page=100`
+    (await $`gh api ${`repos/${repository}/pulls?state=open&per_page=100`}`
       .quiet()
       .json()) as readonly {
       readonly number: number;
