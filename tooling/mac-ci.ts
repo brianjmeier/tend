@@ -11,9 +11,11 @@ import {
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { $ } from "bun";
+
+import { CONTEXT, describes, type State } from "./mac-result";
 import { ensurePinnedBun, withBunOnPath } from "./toolchain";
 
-export const CONTEXT = "local-mac";
 const JOBS = ["mac-shell", "mac"] as const;
 const REPO_ROOT = resolve(import.meta.dir, "..");
 
@@ -111,40 +113,37 @@ export const holdCache = (
   return () => rmSync(lock, { force: true });
 };
 
-const text = async (
-  cmd: readonly string[],
-  cwd: string = REPO_ROOT,
-): Promise<string> => {
-  const proc = Bun.spawn([...cmd], { cwd, stdout: "pipe", stderr: "pipe" });
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  if (code !== 0)
-    throw new Error(`${cmd.join(" ")} exited ${code}: ${err.trim()}`);
-  return out.trim();
-};
+const said = async (command: $.ShellPromise): Promise<string> =>
+  (await command.cwd(REPO_ROOT).quiet().text()).trim();
 
 type Pull = {
   readonly number: number;
-  readonly baseRefName: string;
-  readonly from: string | null;
+  readonly base: string;
+  readonly from: string;
 };
 
 const openPull = async (
   repository: string,
   head: string,
 ): Promise<Pull | null> => {
-  const pulls = JSON.parse(
-    await text([
-      "gh",
-      "api",
-      `repos/${repository}/pulls?state=open&per_page=100`,
-      "--jq",
-      `[.[] | select(.head.sha == "${head}") | {number, baseRefName: .base.ref, from: .head.repo.full_name}]`,
-    ]),
-  ) as readonly Pull[];
+  const open =
+    (await $`gh api repos/${repository}/pulls?state=open&per_page=100`
+      .quiet()
+      .json()) as readonly {
+      readonly number: number;
+      readonly head: {
+        readonly sha: string;
+        readonly repo: { readonly full_name: string } | null;
+      };
+      readonly base: { readonly ref: string };
+    }[];
+  const pulls = open
+    .filter((pull) => pull.head.sha === head)
+    .map((pull) => ({
+      number: pull.number,
+      base: pull.base.ref,
+      from: pull.head.repo?.full_name ?? "a deleted fork",
+    }));
   const foreign = pulls.find((pull) => pull.from !== repository);
   if (foreign !== undefined)
     throw new Error(
@@ -153,27 +152,13 @@ const openPull = async (
   return pulls[0] ?? null;
 };
 
-export type State = "pending" | "success" | "failure";
-
 const report = async (
   repository: string,
   head: string,
   state: State,
   tree: string,
 ): Promise<void> => {
-  await text([
-    "gh",
-    "api",
-    "--method",
-    "POST",
-    `repos/${repository}/statuses/${head}`,
-    "-f",
-    `state=${state}`,
-    "-f",
-    `context=${CONTEXT}`,
-    "-f",
-    `description=tree ${tree}`,
-  ]);
+  await $`gh api --method POST repos/${repository}/statuses/${head} -f state=${state} -f context=${CONTEXT} -f description=${describes(tree)}`.quiet();
 };
 
 const running = new Set<number>();
@@ -195,17 +180,10 @@ const runJob = async (
   const checkout = join(scratch, job.id);
   const temp = join(scratch, `${job.id}-temp`);
   mkdirSync(join(temp, "home"), { recursive: true });
-  await text([
-    "git",
-    "clone",
-    "--quiet",
-    "--local",
-    "--no-checkout",
-    REPO_ROOT,
-    checkout,
-  ]);
-  await text(["git", "fetch", "--quiet", REPO_ROOT, commit], checkout);
-  await text(["git", "checkout", "--quiet", "--detach", commit], checkout);
+  await $`git clone --quiet --local --no-checkout ${REPO_ROOT} ${checkout}`.quiet();
+  await $`git fetch --quiet ${REPO_ROOT} ${commit} && git checkout --quiet --detach ${commit}`
+    .cwd(checkout)
+    .quiet();
   const kept = join(cache, `cargo-${job.id}`);
   const cargo = join(checkout, ".cache", "cargo");
   mkdirSync(join(checkout, ".cache"), { recursive: true });
@@ -251,94 +229,60 @@ if (import.meta.main) {
   if (process.platform !== "darwin" || process.arch !== "arm64")
     throw new Error("the macOS checks need an Apple silicon Mac");
   const started = performance.now();
-  const repository = await text([
-    "gh",
-    "repo",
-    "view",
-    "--json",
-    "nameWithOwner",
-    "--jq",
-    ".nameWithOwner",
-  ]);
-  const head = await text(["git", "rev-parse", "HEAD"]);
-  const pull = await openPull(repository, head);
-  const base = pull?.baseRefName ?? "main";
-  await text(["git", "fetch", "--quiet", "origin", `refs/heads/${base}`]);
-  const onto = await text(["git", "rev-parse", "FETCH_HEAD"]);
-  const tree = await text(["git", "merge-tree", "--write-tree", onto, head]);
-  const commit = await text([
-    "git",
-    "-c",
-    "user.name=Tend CI",
-    "-c",
-    "user.email=ci@tend.invalid",
-    "commit-tree",
-    tree,
-    "-p",
-    onto,
-    "-p",
-    head,
-    "-m",
-    `${head} into ${onto}`,
-  ]);
-  const cache = join(homedir(), ".cache", "tend-ci");
-  const receipts = join(cache, "passed");
-  const bunCache = await text([process.execPath, "pm", "cache"]);
-  mkdirSync(receipts, { recursive: true });
-  const tools = await Promise.all([
-    text(["sw_vers", "-buildVersion"]),
-    text(["xcodebuild", "-version"]),
-    text(["rustc", "--version"]),
-  ]);
-  const receipt = join(
-    receipts,
-    `${tree}-${Bun.hash([Bun.version, ...tools].join("\n")).toString(16)}`,
+  const repository = await said(
+    $`gh repo view --json nameWithOwner --jq .nameWithOwner`,
   );
+  const head = await said($`git rev-parse HEAD`);
+  const pull = await openPull(repository, head);
+  const base = pull?.base ?? "main";
+  await said($`git fetch --quiet origin refs/heads/${base}`);
+  const onto = await said($`git rev-parse FETCH_HEAD`);
+  const tree = await said($`git merge-tree --write-tree ${onto} ${head}`);
+  const commit = await said(
+    $`git -c user.name=${"Tend CI"} -c user.email=ci@tend.invalid commit-tree ${tree} -p ${onto} -p ${head} -m ${`${head} into ${onto}`}`,
+  );
+  const cache = join(homedir(), ".cache", "tend-ci");
+  mkdirSync(cache, { recursive: true });
+  const bunCache = await said($`${process.execPath} pm cache`);
   console.log(
     `macOS checks · ${head.slice(0, 12)} merged into ${base} · tree ${tree.slice(0, 12)}${pull === null ? "" : ` · pull request ${pull.number}`}`,
   );
-  let passed = existsSync(receipt) && !process.argv.includes("--again");
-  if (passed) {
-    console.log("  already passed here on this tree and these tools");
-    if (pull !== null) await report(repository, head, "success", tree);
-  } else {
-    const jobs = macJobs(
-      await text(["git", "show", `${commit}:.github/workflows/ci.yml`]),
+  let passed = false;
+  const jobs = macJobs(
+    await said($`git show ${`${commit}:.github/workflows/ci.yml`}`),
+  );
+  const release = holdCache(cache, process.pid, isAlive);
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  for (const left of readdirSync(cache))
+    if (left.startsWith("run-"))
+      rmSync(join(cache, left), { recursive: true, force: true });
+  const scratch = mkdtempSync(join(cache, "run-"));
+  const logs = join(REPO_ROOT, ".cache", "tend", "mac-ci", tree.slice(0, 12));
+  rmSync(logs, { recursive: true, force: true });
+  mkdirSync(logs, { recursive: true });
+  try {
+    if (pull !== null) await report(repository, head, "pending", tree);
+    const ended = await Promise.allSettled(
+      jobs.map((job) => runJob(job, commit, scratch, cache, bunCache, logs)),
     );
-    const release = holdCache(cache, process.pid, isAlive);
-    process.on("SIGINT", stop);
-    process.on("SIGTERM", stop);
-    for (const left of readdirSync(cache))
-      if (left.startsWith("run-"))
-        rmSync(join(cache, left), { recursive: true, force: true });
-    const scratch = mkdtempSync(join(cache, "run-"));
-    const logs = join(REPO_ROOT, ".cache", "tend", "mac-ci", tree.slice(0, 12));
-    rmSync(logs, { recursive: true, force: true });
-    mkdirSync(logs, { recursive: true });
-    try {
-      if (pull !== null) await report(repository, head, "pending", tree);
-      const ended = await Promise.allSettled(
-        jobs.map((job) => runJob(job, commit, scratch, cache, bunCache, logs)),
-      );
-      passed =
-        !stopped &&
-        ended.every((one) => one.status === "fulfilled" && one.value === null);
-      for (const one of ended) {
-        if (one.status === "rejected") console.log(`\n${one.reason}`);
-        else if (one.value !== null && one.value !== "stopped") {
-          const said = `${readFileSync(one.value, "utf8")}\n${readFileSync(`${one.value}.err`, "utf8")}`;
-          console.log(
-            `\n--- ${one.value}\n${said.trimEnd().split("\n").slice(-30).join("\n")}`,
-          );
-        }
+    passed =
+      !stopped &&
+      ended.every((one) => one.status === "fulfilled" && one.value === null);
+    for (const one of ended) {
+      if (one.status === "rejected") console.log(`\n${one.reason}`);
+      else if (one.value !== null && one.value !== "stopped") {
+        const log = `${readFileSync(one.value, "utf8")}\n${readFileSync(`${one.value}.err`, "utf8")}`;
+        console.log(
+          `\n--- ${one.value}\n${log.trimEnd().split("\n").slice(-30).join("\n")}`,
+        );
       }
-      if (passed) writeFileSync(receipt, `${head} ${onto}\n`);
-    } finally {
-      if (pull !== null)
-        await report(repository, head, passed ? "success" : "failure", tree);
-      rmSync(scratch, { recursive: true, force: true });
-      release();
     }
+  } finally {
+    if (pull !== null)
+      await report(repository, head, passed ? "success" : "failure", tree);
+    rmSync(scratch, { recursive: true, force: true });
+    release();
   }
   console.log(
     `${passed ? "PASSED" : stopped ? "STOPPED" : "FAILED"} in ${((performance.now() - started) / 1000).toFixed(0)}s${pull === null ? " · not reported: push this commit to an open pull request, then run it again" : ""}`,

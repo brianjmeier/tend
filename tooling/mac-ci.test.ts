@@ -1,21 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { checkEnv, holdCache, macJobs } from "./mac-ci";
+import { passedOnMac, testedByGitHub } from "./mac-result";
 
 const CI = await Bun.file(
   resolve(import.meta.dir, "../.github/workflows/ci.yml"),
 ).text();
-const TREE = "a".repeat(40);
 let root = "";
 
 beforeAll(async () => {
@@ -95,143 +88,110 @@ test("one run holds the cache at a time, and a run that died does not hold it fo
   expect(() => holdCache(cache, 4, () => true)).not.toThrow();
 });
 
-describe("main trusts a pull request's run only if GitHub's own Macs ran in it", () => {
-  const evidence = async (conclusions: readonly string[]) => {
-    at += 1;
-    const dir = join(root, String(at));
-    await mkdir(join(dir, "bin"), { recursive: true });
-    const main = Bun.YAML.parse(
-      await Bun.file(
-        resolve(import.meta.dir, "../.github/workflows/main.yml"),
-      ).text(),
-    ) as { jobs: { evidence: { steps: readonly { run: string }[] } } };
-    const runs = {
-      workflow_runs: [
-        {
-          id: 7,
-          head_repository: { full_name: "owner/tend" },
-          head_commit: { tree_id: TREE },
-          display_title: "PR 1 into main at base",
-        },
-      ],
-    };
-    const jobs = {
-      jobs: [
-        { name: "Suite shard 1/3 on Linux", conclusion: "success" },
-        ...conclusions.map((conclusion, index) => ({
-          name: `Check ${index} on macOS arm64`,
-          conclusion,
-        })),
-      ],
-    };
-    await writeFile(
-      join(dir, "bin", "gh"),
-      `#!/bin/bash\n[[ "$2" == */runs/7/jobs* ]] && { echo '${JSON.stringify(jobs)}'; exit; }\necho '${JSON.stringify(runs)}'\n`,
-    );
-    await chmod(join(dir, "bin", "gh"), 0o755);
-    const ran = Bun.spawnSync(
-      ["bash", "-e", "-c", main.jobs.evidence.steps[0]!.run],
-      {
-        env: {
-          PATH: `${dir}/bin:${process.env.PATH}`,
-          GITHUB_REPOSITORY: "owner/tend",
-          GITHUB_OUTPUT: join(dir, "output"),
-          BASE: "base",
-          TREE,
-        },
-      },
-    );
-    const said = await readFile(join(dir, "output"), "utf8").catch(() => "");
-    return [ran.exitCode, said.trim()];
-  };
+const TREE = "a".repeat(40);
+const OTHER = "d".repeat(40);
+const mine = {
+  state: "success",
+  context: "local-mac",
+  description: `tree ${TREE}`,
+  creator: { login: "owner" },
+};
 
-  test("all green is reused; a skipped or missing macOS job is checked again", async () => {
-    expect(await evidence(["success", "success"])).toEqual([
-      0,
-      "verified=true",
+/** What a pull request's run decides when GitHub lists each of `reads` in turn, newest status first. */
+const decided = async (reads: readonly (readonly unknown[])[]) => {
+  let looks = 0;
+  let slept = 0;
+  const verdict = await passedOnMac(
+    async (path) =>
+      path.startsWith("git/commits/")
+        ? { tree: { sha: TREE } }
+        : reads[Math.min(looks++, reads.length - 1)],
+    async (ms) => {
+      slept += ms;
+    },
+    { owner: "owner", tested: "merge", head: "head" },
+  );
+  return [verdict, slept];
+};
+
+describe("GitHub accepts a result only from the owner and only for the tree it tests", () => {
+  test("a matching success is accepted, also after waiting for one that is running", async () => {
+    const running = { ...mine, state: "pending" };
+    expect(await decided([[mine]])).toEqual([true, 0]);
+    expect(await decided([[running], [running], [mine]])).toEqual([
+      true,
+      20_000,
     ]);
-    expect(await evidence(["success", "skipped"])).toEqual([0, ""]);
-    expect(await evidence([])).toEqual([0, ""]);
+    expect(await decided([[running]])).toEqual([false, 900_000]);
+  });
+
+  test("anything else leaves the checks to GitHub", async () => {
+    for (const statuses of [
+      [],
+      [{ ...mine, state: "failure" }],
+      [{ ...mine, description: `tree ${OTHER}` }],
+      [{ ...mine, description: null }],
+      [{ ...mine, creator: { login: "someone-else" } }],
+      [{ ...mine, creator: null }],
+      [{ ...mine, context: "another-check" }],
+      [{ ...mine, state: "failure" }, mine],
+      [{ ...mine, state: "pending", description: `tree ${OTHER}` }],
+    ])
+      expect(await decided([statuses])).toEqual([false, 0]);
   });
 });
 
-let at = 0;
-type Said = {
-  readonly state: string;
-  readonly description: string;
-  readonly by?: string;
-  readonly context?: string;
-};
-
-/** What the evidence script answers when GitHub's statuses, newest first, are each `reads` in turn. */
-const answer = async (reads: readonly (readonly Said[] | "error")[]) => {
-  at += 1;
-  const dir = join(root, String(at));
-  await mkdir(join(dir, "bin"), { recursive: true });
-  for (const [index, read] of reads.entries())
-    await writeFile(
-      join(dir, `read-${index + 1}`),
-      read === "error"
-        ? "error"
-        : JSON.stringify(
-            read.map((one) => ({
-              state: one.state,
-              description: one.description,
-              context: one.context ?? "local-mac",
-              creator: { login: one.by ?? "owner" },
-            })),
-          ),
+test("main reuses a pull request's run only for the same tree and base, and only if GitHub's own Macs passed in it", async () => {
+  const reused = (
+    macs: readonly (string | null)[],
+    run: { readonly tree?: string; readonly base?: string } = {},
+  ) =>
+    testedByGitHub(
+      async (path) =>
+        path.startsWith("actions/runs/7/")
+          ? {
+              jobs: [
+                { name: "Suite shard 1/3 on Linux", conclusion: "success" },
+                ...macs.map((conclusion) => ({
+                  name: "Tracer on macOS arm64",
+                  conclusion,
+                })),
+              ],
+            }
+          : {
+              workflow_runs: [
+                {
+                  id: 7,
+                  head_repository: { full_name: "owner/tend" },
+                  head_commit: { tree_id: run.tree ?? TREE },
+                  display_title: `PR 1 into main at ${run.base ?? "base"}`,
+                },
+              ],
+            },
+      { repository: "owner/tend", tree: TREE, base: "base" },
     );
-  const stubs = {
-    gh: `[[ "$2" == *git/commits/* ]] && { echo ${TREE}; exit 0; }
-echo x >> "${dir}/count"; n=$(wc -l < "${dir}/count" | tr -d ' '); f="${dir}/read-$n"; [[ -e "$f" ]] || f="${dir}/read-${reads.length}"
-[[ "$(cat "$f")" != error ]] || exit 1
-jq -r "$4" "$f"`,
-    sleep: ":",
-  };
-  for (const [name, body] of Object.entries(stubs)) {
-    await writeFile(join(dir, "bin", name), `#!/bin/bash\n${body}\n`);
-    await chmod(join(dir, "bin", name), 0o755);
-  }
+  expect(await reused(["success", "success"])).toBe(true);
+  expect(await reused(["success", "skipped"])).toBe(false);
+  expect(await reused([])).toBe(false);
+  expect(await reused(["success"], { tree: OTHER })).toBe(false);
+  expect(await reused(["success"], { base: "older" })).toBe(false);
+});
+
+test("a failed read is no result, so GitHub's Macs run", () => {
   const ran = Bun.spawnSync(
-    ["bash", resolve(import.meta.dir, "mac-evidence.sh")],
+    [process.execPath, resolve(import.meta.dir, "mac-result.ts"), "main"],
     {
       env: {
-        PATH: `${dir}/bin:${process.env.PATH}`,
+        PATH: process.env.PATH,
         GITHUB_REPOSITORY: "owner/tend",
-        GITHUB_REPOSITORY_OWNER: "owner",
-        GITHUB_SHA: "b".repeat(40),
-        HEAD_SHA: "c".repeat(40),
+        GITHUB_OUTPUT: join(root, "output"),
+        TREE: "",
       },
       stderr: "ignore",
     },
   );
-  return [ran.exitCode, ran.stdout.toString().trim()];
-};
-const matching = { state: "success", description: `tree ${TREE}` };
-
-describe("GitHub accepts a result only from the owner and only for the tree it tests", () => {
-  test("a matching success is accepted, also after waiting for one that is running", async () => {
-    expect(await answer([[matching]])).toEqual([0, "true"]);
-    const running = { ...matching, state: "pending" };
-    expect(await answer([[running], [running], [matching]])).toEqual([
-      0,
-      "true",
-    ]);
-  });
-
-  test("anything else leaves the checks to GitHub", async () => {
-    const other = `tree ${"d".repeat(40)}`;
-    for (const reads of [
-      [[]],
-      ["error"],
-      [[{ ...matching, state: "failure" }]],
-      [[{ ...matching, description: other }]],
-      [[{ ...matching, by: "someone-else" }]],
-      [[{ ...matching, context: "another-check" }]],
-      [[{ ...matching, state: "failure" }, matching]],
-      [[{ ...matching, state: "pending", description: other }]],
-    ] as const)
-      expect(await answer(reads)).toEqual([0, "false"]);
-  });
+  expect([ran.exitCode, ran.stdout.toString()]).toEqual([
+    0,
+    "verified=false\n",
+  ]);
 });

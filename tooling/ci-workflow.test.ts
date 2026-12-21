@@ -236,7 +236,7 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
       .map((step) => step.with?.["bun-version"]);
     const pinned = /^bun = "([^"]+)"/m.exec(MISE)?.[1];
     expect(pinned).toBeDefined();
-    expect(versions).toEqual(testing.map(() => pinned));
+    expect(versions).toEqual(jobs.map(() => pinned));
     expect(
       Bun.semver.order(pinned!, MINIMUM_BUN_VERSION),
     ).toBeGreaterThanOrEqual(0);
