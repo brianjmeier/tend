@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { lines, part, shown, words } from "../../part";
+import { part, shown, wideOnly, words } from "../../part";
 import { SIGNED } from "./look.signature";
 
 export const Look = part({
@@ -11,13 +11,11 @@ export const Look = part({
   props: z.object({ target: words, does: Do.ref }),
   controls: { does: shown("Look") },
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [map])',
-      'map = Diagram("Roster change", "map", [roster, board, Edge("roster", "board", "change pulse", "solid", "", "same"), Look("roster", @Do("Show the person apps/daemon/src/roster.ts where the roster is built once per change, and explain why."))])',
-      'roster = Node("roster", "Roster", ["built once per change"], "", "changed")',
-      'board = Node("board", "Board", ["reads the roster"], "", "same")',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    "map",
+    'map = Diagram("Roster change", "map", [roster, board, Edge("roster", "board", "change pulse", "solid", "", "same"), Look("roster", @Do("Show the person apps/daemon/src/roster.ts where the roster is built once per change, and explain why."))])',
+    'roster = Node("roster", "Roster", ["built once per change"], "", "changed")',
+    'board = Node("board", "Board", ["reads the roster"], "", "same")',
+  ),
 });

@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { lines, part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { GLYPHS } from "../press/press";
 import { SIGNED } from "./wordmark.signature";
 
@@ -15,12 +15,10 @@ export const Wordmark = part({
   }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [beside, initial])',
-      'beside = Wordmark("Garden", "leaf", "beside")',
-      'initial = Wordmark("Tend", "sprout", "initial")',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    "beside, initial",
+    'beside = Wordmark("Garden", "leaf", "beside")',
+    'initial = Wordmark("Tend", "sprout", "initial")',
+  ),
 });

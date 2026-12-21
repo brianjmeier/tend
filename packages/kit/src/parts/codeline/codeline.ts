@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { bothWidths, part, words } from "../../part";
 import { SIGNED } from "./codeline.signature";
 
 export const CodeLine = part({
@@ -10,8 +10,8 @@ export const CodeLine = part({
   props: z.object({ code: words, word: words }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [CodeLine("bun run relay --port 8443 --public https://relay.example", "Copy the line"), CodeLine("bun run rollback:local", "Copy it")])',
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    'CodeLine("bun run relay --port 8443 --public https://relay.example", "Copy the line"), CodeLine("bun run rollback:local", "Copy it")',
+  ),
 });

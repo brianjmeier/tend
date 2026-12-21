@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part } from "../../part";
+import { bothWidths, part } from "../../part";
 import { SIGNED } from "./strips.signature";
 
 export const Strips = part({
@@ -10,5 +10,5 @@ export const Strips = part({
   props: z.object({}),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Head([Strips()])])', narrow: true },
+  sample: bothWidths("stack", "Head([Strips()])"),
 });

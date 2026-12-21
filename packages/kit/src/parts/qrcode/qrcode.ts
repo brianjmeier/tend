@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./qrcode.signature";
 
 export const QrCode = part({
@@ -10,8 +10,8 @@ export const QrCode = part({
   props: z.object({ text: words, label: words }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [QrCode("tend://pair?relay=https%3A%2F%2Frelay.example&code=K7Q2-9XMB", "The pairing code, to scan with the phone")])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    'QrCode("tend://pair?relay=https%3A%2F%2Frelay.example&code=K7Q2-9XMB", "The pairing code, to scan with the phone")',
+  ),
 });

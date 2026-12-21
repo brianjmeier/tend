@@ -20,7 +20,7 @@ import {
   type Read,
   type Tone,
 } from "../../given";
-import { lines, part, words } from "../../part";
+import { bothWidths, part, words } from "../../part";
 import { SIGNED } from "./table.signature";
 
 export const CELL_WORDS = 12;
@@ -189,14 +189,12 @@ export const Table = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [tickets, gardens])',
-      'tickets = Table("Tickets this week", ["Ticket", "What happens"], [kitchen, orchard], true)',
-      'kitchen = ["Kitchen", [["KIT-4", ["lands today", "good"]], ["KIT-7", ["failing check", "warn"]], ["KIT-9", "Moves to next week"]]]',
-      'orchard = ["Orchard", [["ORC-2", ["waits on you", "waits"]], ["ORC-3", "Closed as done"]]]',
-      'gardens = Table("Gardens", ["Garden", "Who heads it", "State"], [["Mossbank", "Fern", ["working", "good"]], ["Fernhill", "Reed, who waits for a repository to be picked first", "Idle"]], false)',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "tickets, gardens",
+    'tickets = Table("Tickets this week", ["Ticket", "What happens"], [kitchen, orchard], true)',
+    'kitchen = ["Kitchen", [["KIT-4", ["lands today", "good"]], ["KIT-7", ["failing check", "warn"]], ["KIT-9", "Moves to next week"]]]',
+    'orchard = ["Orchard", [["ORC-2", ["waits on you", "waits"]], ["ORC-3", "Closed as done"]]]',
+    'gardens = Table("Gardens", ["Garden", "Who heads it", "State"], [["Mossbank", "Fern", ["working", "good"]], ["Fernhill", "Reed, who waits for a repository to be picked first", "Idle"]], false)',
+  ),
 });
