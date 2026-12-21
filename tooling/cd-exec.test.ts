@@ -25,7 +25,7 @@ describe("tend-cd wrapper helpers", () => {
     ).toBe("/tmp/custom-cd");
   });
 
-  test("source stamp changes whenever tooling/cd Rust sources change", async () => {
+  test("source stamp changes whenever what tooling/cd compiles changes", async () => {
     const repo = join(root, "repo");
     await mkdir(join(repo, "tooling", "cd", "src"), { recursive: true });
     await writeFile(
@@ -45,6 +45,14 @@ describe("tend-cd wrapper helpers", () => {
       join(repo, "tooling", "cd", "src", "main.rs"),
       'fn main() { println!("hi"); }\n',
     );
-    expect(cdSourceStamp(repo)).not.toBe(first);
+    const edited = cdSourceStamp(repo);
+    expect(edited).not.toBe(first);
+
+    await mkdir(join(repo, "tooling", "release"));
+    await writeFile(
+      join(repo, "tooling", "release", "personal_upgrade.py"),
+      "TOOLKIT = '''sample'''\n",
+    );
+    expect(cdSourceStamp(repo)).not.toBe(edited);
   });
 });

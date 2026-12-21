@@ -49,17 +49,16 @@ const SHARE_REL: &str = "Contents/Resources";
 #[cfg(not(target_os = "macos"))]
 const SHARE_REL: &str = "share/tend";
 
-const PERSONAL_TOOLKIT: &str = r#"import { defineToolkit, done } from "tend"
-import { label } from "../label"
+/// The release gate's own upgrade check, whose sample personal toolkit this probe installs.
+const PERSONAL_UPGRADE_PY: &str = include_str!("../../release/personal_upgrade.py");
 
-export default defineToolkit({
-  id: "lantern", name: label, needs: "Uses the local label.",
-  settings: [], secrets: [], listens: [], words: {}, publishes: {},
-  tools: { read: { says: "Reads the label.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("label", label) } },
-  base: false, supervises: null, skills: [], components: {},
-  ...{ results: [] }, ended: async () => {},
-})
-"#;
+fn personal_toolkit() -> Result<&'static str> {
+    PERSONAL_UPGRADE_PY
+        .split_once("TOOLKIT = '''")
+        .and_then(|(_, rest)| rest.split_once("'''"))
+        .map(|(toolkit, _)| toolkit)
+        .context("tooling/release/personal_upgrade.py no longer holds TOOLKIT = '''…'''")
+}
 
 const REQUIRED_PARAMS: &[(&str, &[&str])] = &[
     ("tendies", &[]),
@@ -681,7 +680,7 @@ async fn edit_personal_toolkit(
     fs::create_dir_all(folder.join("toolkits"))?;
     let entry = folder.join("toolkits/lantern.ts");
     let label = folder.join("label.ts");
-    fs::write(&entry, PERSONAL_TOOLKIT)?;
+    fs::write(&entry, personal_toolkit()?)?;
     let title = format!("My lantern {}", random_hex(10)?);
     fs::write(&label, format!("export const label = \"{title}\"\n"))?;
 
@@ -1231,6 +1230,13 @@ async fn terminate_child(child: &mut Child) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sample_toolkit_is_the_one_the_release_gate_installs() {
+        let toolkit = personal_toolkit().unwrap_or_else(|e| panic!("{e}"));
+        assert!(toolkit.starts_with("import { defineToolkit"));
+        assert!(toolkit.trim_end().ends_with("})"));
+    }
 
     #[test]
     fn request_catalog_fills_whole_and_inline_placeholders() {

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { copyFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 
 import { ensurePinnedBun, withBunOnPath } from "./toolchain";
 
@@ -30,6 +30,7 @@ export const cdSourceStamp = (repoRoot: string = REPO_ROOT): string => {
   const files = [
     join(crateDir, "Cargo.toml"),
     join(crateDir, "Cargo.lock"),
+    join(repoRoot, "tooling", "release", "personal_upgrade.py"),
   ].filter((file) => existsSync(file));
   const srcDir = join(crateDir, "src");
   if (existsSync(srcDir)) collectRsFiles(srcDir, files);
@@ -38,7 +39,7 @@ export const cdSourceStamp = (repoRoot: string = REPO_ROOT): string => {
   const hasher = new Bun.CryptoHasher("sha256");
   hasher.update(`${process.platform}-${process.arch}\n`);
   for (const file of files) {
-    hasher.update(`${file.slice(crateDir.length + 1)}\0`);
+    hasher.update(`${relative(repoRoot, file)}\0`);
     hasher.update(readFileSync(file));
     hasher.update("\0");
   }
