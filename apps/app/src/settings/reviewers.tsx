@@ -1,14 +1,14 @@
 import { Fragment, useEffect, useState } from "react";
 
 import type { Call, Called } from "../../../../packages/client/src/index";
-import type {
-  TendyHosting,
-  TendyId,
+import {
+  ToolkitId,
+  type TendyHosting,
+  type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { whenWords } from "../../../../packages/view/src/age";
 import {
   HOME_NAME,
-  isListed,
   type Data,
   type Tendy,
 } from "../../../../packages/view/src/index";
@@ -23,6 +23,8 @@ import { outcomeOf } from "../outcome";
 import { LABEL, MARK, ROW } from "./row";
 
 const NONE = "No Tendy is reviewed now.";
+
+const SAFETY_RULES_TOOLKIT = ToolkitId.spelled("safety-rules");
 
 type Program =
   | { readonly kind: "reading" }
@@ -157,7 +159,9 @@ export function Reviewers({
   readonly hosting: ReadHosting;
   readonly onOpen: (tendy: TendyId) => void;
 }) {
-  const reviewers = data.tendies.filter((tendy) => !isListed(tendy));
+  const reviewers = data.tendies.filter(
+    (tendy) => tendy.helping === SAFETY_RULES_TOOLKIT,
+  );
   if (reviewers.length === 0)
     return <p className="m-0 py-3 text-meta text-muted row-inset">{NONE}</p>;
   return (

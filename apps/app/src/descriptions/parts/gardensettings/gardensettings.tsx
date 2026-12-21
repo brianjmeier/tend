@@ -8,6 +8,7 @@ import {
   plainOf,
   type ListedSetting,
   type SettingId,
+  type SettingJob,
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { HOME_NAME } from "../../../../../../packages/view/src/index";
@@ -42,6 +43,7 @@ import {
   useFindingScope,
   useFoundHere,
 } from "../../../settings/finding";
+import { SECTION_OF_JOB } from "../../settings-port";
 import { drawn } from "../drawing";
 import {
   ByKind,
@@ -392,9 +394,12 @@ function GardenIn({
 }) {
   const named = at.places.atOf(garden);
   const rowAt = at.places.rowAtOf(garden);
+  const sectioned = named.home && face.kind === "page";
   const settings = only(
     useGardenSettings(at.readers, named, at.moved, KEPT_UNDER_SECRETS),
-    (listed) => !isSecret(listed),
+    (listed) =>
+      !isSecret(listed) &&
+      (!sectioned || SECTION_OF_JOB[listed.job] === "gardens"),
   );
   const [held, setHeld] = useState<Held>(
     shows === "all" ? { kind: "all" } : { kind: "own", ids: new Set() },
@@ -508,6 +513,28 @@ export function GardenSettingsAt({
       garden={named.garden}
       shows={shows}
       face={face}
+    />
+  );
+}
+
+export function JobRows({
+  at,
+  job,
+}: {
+  readonly at: SettingsAt;
+  readonly job: SettingJob;
+}) {
+  const home = at.places.atOf(at.facts.home);
+  const settings = only(
+    useGardenSettings(at.readers, home, at.moved, KEPT_UNDER_SECRETS),
+    (listed) => !isSecret(listed) && listed.job === job,
+  );
+  return (
+    <GardenGroups
+      settings={settings}
+      at={at.places.rowAtOf(home.id)}
+      divided="by toolkit"
+      frame="card"
     />
   );
 }

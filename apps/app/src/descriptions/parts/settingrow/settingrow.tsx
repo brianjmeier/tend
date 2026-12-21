@@ -206,16 +206,12 @@ export type Held = {
 const REVIEWER_ON_THE_PAGE =
   "A reviewer is chosen on the settings page: this card changes only the settings it proposes.";
 
-const heldAt = (
-  at: GardenRowAt,
-  was: HeldWas,
-  refuse: () => void,
-): GardenRowAt => ({
+const heldAt = (at: GardenRowAt, was: HeldWas): GardenRowAt => ({
   ...at,
   drawn: { kind: "held", was },
   garden: {
     ...at.garden,
-    reviewer: { ...at.garden.reviewer, keep: async () => refuse() },
+    reviewer: { ...at.garden.reviewer, keep: async () => REVIEWER_ON_THE_PAGE },
   },
 });
 
@@ -287,9 +283,7 @@ function RowIn({
   const rowAt =
     held === null
       ? at.places.rowAtOf(garden)
-      : heldAt(at.places.rowAtOf(garden), held.was, () =>
-          note(id as SettingId, { words: REVIEWER_ON_THE_PAGE, tone: "error" }),
-        );
+      : heldAt(at.places.rowAtOf(garden), held.was);
   const listed = listedIn(state, id);
   const picks = useRouted(state, rowAt, listed !== null && routesPicks(listed));
   const body = (): ReactNode => {

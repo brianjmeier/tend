@@ -151,24 +151,24 @@ export const gardenPlaces = (
     name: nameOf(garden),
     home: garden === facts.home,
   });
-  const keep = async (picked: Picked): Promise<void> => {
+  const keep = async (picked: Picked): Promise<string | null> => {
     const listing = readers.store.held(facts.home).listing;
     const ladders =
       listing.kind === "read"
         ? listing.listed.find((one) => one.setting.control.kind === "fallbacks")
         : undefined;
-    if (ladders === undefined) return;
+    if (ladders === undefined) return null;
     const next = reviewerLadders(ladders.setting.value, picked);
     if (
       !(await readers.asks(async () => askedChangeOf(ladders, HOME_NAME, next)))
     )
-      return;
+      return null;
     const told = await readers.store.save(
       readers.sourceOf(atOf(facts.home)),
       ladders.setting,
       next,
     );
-    if (told !== null) readers.store.note(facts.home, ladders.setting.id, told);
+    return told?.words ?? null;
   };
   const choices = [
     { value: facts.home, label: HOME_NAME },

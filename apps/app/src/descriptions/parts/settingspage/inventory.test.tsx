@@ -29,6 +29,7 @@ import {
   type Json,
   type ListControl,
   type ListedSetting,
+  type SettingJob,
 } from "../../../../../../packages/protocol/src/index";
 import { fixture } from "../../../../../../packages/view/src/fake";
 import type { Data } from "../../../../../../packages/view/src/index";
@@ -83,6 +84,7 @@ const LIST = (titledBy: string): ListControl => ({
 type Row = {
   readonly id: string;
   readonly heading: string;
+  readonly job: SettingJob;
   readonly label: string;
   readonly control: Control;
   readonly default: Json;
@@ -92,6 +94,7 @@ const INHERITED: readonly Row[] = [
   {
     id: "gate.safety",
     heading: "Tend",
+    job: "safety",
     label: "Safety",
     control: { kind: "gate", options: SELECT_OPTIONS },
     default: "reviewing",
@@ -99,6 +102,7 @@ const INHERITED: readonly Row[] = [
   {
     id: "automations",
     heading: "Tend",
+    job: "gardens",
     label: "Automations",
     control: ON_OFF,
     default: "on",
@@ -106,6 +110,7 @@ const INHERITED: readonly Row[] = [
   {
     id: "repository",
     heading: "Tend",
+    job: "gardens",
     label: "The repository this garden's Tendies work in",
     control: { kind: "text", trims: true },
     default: "",
@@ -113,6 +118,7 @@ const INHERITED: readonly Row[] = [
   {
     id: "programs",
     heading: "Tend",
+    job: "gardens",
     label: "Programs",
     control: { kind: "programs", list: LIST("name") },
     default: [],
@@ -120,6 +126,7 @@ const INHERITED: readonly Row[] = [
   {
     id: "models.ladders",
     heading: "Tend",
+    job: "gardens",
     label: "Fallbacks",
     control: { kind: "fallbacks", list: LIST("name") },
     default: [],
@@ -127,6 +134,7 @@ const INHERITED: readonly Row[] = [
   {
     id: "models.release",
     heading: "Tend",
+    job: "gardens",
     label: "Stop a rested Tendy's program",
     control: {
       kind: "select",
@@ -140,6 +148,7 @@ const INHERITED: readonly Row[] = [
   {
     id: "roles.carry",
     heading: "Tend",
+    job: "gardens",
     label: "Toolkits each role carries here",
     control: { kind: "carried", list: LIST("role") },
     default: [],
@@ -147,6 +156,7 @@ const INHERITED: readonly Row[] = [
   {
     id: "roles.board",
     heading: "Tend",
+    job: "gardens",
     label: "The board each role starts from here",
     control: { kind: "starts", list: LIST("role") },
     default: [],
@@ -154,6 +164,7 @@ const INHERITED: readonly Row[] = [
   {
     id: "github.token",
     heading: "GitHub",
+    job: "gardens",
     label: "GitHub token",
     control: { kind: "secret" },
     default: null,
@@ -161,6 +172,7 @@ const INHERITED: readonly Row[] = [
   {
     id: "safety-rules.rules",
     heading: "Safety rules",
+    job: "safety",
     label: "The rules Safety judges every call by",
     control: { kind: "json" },
     default: {},
@@ -168,6 +180,7 @@ const INHERITED: readonly Row[] = [
   {
     id: "safety-rules.decisions",
     heading: "Safety rules",
+    job: "safety",
     label: "What Safety allows or refuses",
     control: LIST("says"),
     default: [],
@@ -175,6 +188,7 @@ const INHERITED: readonly Row[] = [
   {
     id: "pr.followUps",
     heading: "Pull requests",
+    job: "gardens",
     label: "Follow-ups once approved",
     control: { kind: "toggle" },
     default: false,
@@ -185,6 +199,7 @@ const MACHINE_OWN: readonly Row[] = [
   {
     id: "machines.linked",
     heading: "Tend",
+    job: "gardens",
     label: "Linked machines",
     control: { kind: "json" },
     default: {},
@@ -192,6 +207,7 @@ const MACHINE_OWN: readonly Row[] = [
   {
     id: "mcpProxy.servers",
     heading: "Tend",
+    job: "gardens",
     label: "MCP servers",
     control: MCP_PROXY_SERVERS_LIST,
     default: [],
@@ -199,6 +215,7 @@ const MACHINE_OWN: readonly Row[] = [
   {
     id: "code.own",
     heading: "Tend",
+    job: "gardens",
     label: "Your folder of toolkits/ and roles/",
     control: { kind: "text", trims: true },
     default: "",
@@ -206,6 +223,7 @@ const MACHINE_OWN: readonly Row[] = [
   {
     id: "appearance",
     heading: "Tend",
+    job: "gardens",
     label: "Appearance",
     control: {
       kind: "select",
@@ -220,6 +238,7 @@ const MACHINE_OWN: readonly Row[] = [
   {
     id: "overlay.on",
     heading: "Tend",
+    job: "gardens",
     label: "Home's Tendy over your other windows",
     control: ON_OFF,
     default: "off",
@@ -227,6 +246,7 @@ const MACHINE_OWN: readonly Row[] = [
   {
     id: "overlay.keys",
     heading: "Tend",
+    job: "gardens",
     label: "The keys that open Home's Tendy",
     control: { kind: "text", trims: true },
     default: "Control+Option+Space",
@@ -234,6 +254,7 @@ const MACHINE_OWN: readonly Row[] = [
   {
     id: "phone.on",
     heading: "Tend",
+    job: "gardens",
     label: "The phone",
     control: ON_OFF,
     default: "off",
@@ -241,6 +262,7 @@ const MACHINE_OWN: readonly Row[] = [
   {
     id: "phone.relay",
     heading: "Tend",
+    job: "gardens",
     label: "The relay's address",
     control: { kind: "text", trims: true },
     default: "",
@@ -261,7 +283,7 @@ const listedOf = (
       value: kept.get(row.id) ?? row.default,
     },
     heading: row.heading,
-    job: "gardens",
+    job: row.job,
     chosen: kept.has(row.id),
     from: kept.has(row.id) ? from : { kind: "default" },
     above: { kind: "default" },
@@ -357,7 +379,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
   test("each section holds its rows of the settings inventory, each setting once, none of the rows kept apart, and no tab to press", async () => {
     const shown = daemon();
     const view = await open(shown.client);
-    await waitFor(() => expect(inSection("gardens")).toContain("gate.safety"));
+    await waitFor(() => expect(inSection("safety")).toContain("gate.safety"));
     await waitFor(() => expect(inSection("machines")).toContain("code.own"));
     await waitFor(() =>
       expect(document.querySelector('[data-phone="local"]')).not.toBeNull(),
@@ -369,6 +391,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
           '[data-settings-section="signins"] [data-accounts="local"]',
         ) !== null,
       secrets: inSection("secrets"),
+      safety: inSection("safety"),
       gardens: inSection("gardens"),
       machines: inSection("machines"),
       health: (
@@ -402,16 +425,14 @@ describe("every row of the inventory can be read and set on the one page", () =>
       tabs: 0,
       signins: true,
       secrets: ["github.token"],
+      safety: ["gate.safety", "safety-rules.rules", "safety-rules.decisions"],
       gardens: [
-        "gate.safety",
         "automations",
         "repository",
         "programs",
         "models.release",
         "roles.carry",
         "roles.board",
-        "safety-rules.rules",
-        "safety-rules.decisions",
         "pr.followUps",
         "models.ladders",
       ],
@@ -510,9 +531,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
           (one) => one.setting.id === id,
         );
       await openAt(client, "signins", data);
-      await waitFor(() =>
-        expect(inSection("gardens")).toContain("gate.safety"),
-      );
+      await waitFor(() => expect(inSection("safety")).toContain("gate.safety"));
       await choose("gate.safety", "Lets every call through");
       await waitFor(async () =>
         expect(await read(home, "gate.safety")).toMatchObject({

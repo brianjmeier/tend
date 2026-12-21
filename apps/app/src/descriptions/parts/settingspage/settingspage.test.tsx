@@ -91,12 +91,13 @@ const railIn = (page: HTMLElement): readonly HTMLElement[] =>
 const glyphOf = (press: HTMLElement | undefined): string | null =>
   press?.querySelector("[data-glyph]")?.getAttribute("data-glyph") ?? null;
 
-test("the shipped settings draw seven sections under their headings and a rail of seven presses on the first draw, Secrets with the key and Sign-ins with the person", async () => {
+test("the shipped settings draw eight sections under their headings and a rail of eight presses on the first draw, Secrets with the key, Sign-ins with the person and Safety with the shield", async () => {
   const client = daemonOf({});
   const { view } = await openPage(SETTINGS, client.call);
   const words = [
     "Sign-ins",
     "Secrets",
+    "Safety",
     "Gardens",
     "Machines",
     "Phone",
@@ -112,7 +113,8 @@ test("the shipped settings draw seven sections under their headings and a rail o
     rail.map((press) => press.textContent),
     glyphOf(named("Secrets")),
     glyphOf(named("Sign-ins")),
-  ]).toEqual(["Settings", words, words, "key", "person"]);
+    glyphOf(named("Safety")),
+  ]).toEqual(["Settings", words, words, "key", "person", "shield"]);
 });
 
 test("the page's title is the page heading with a line under it saying Tendies change these and a person can too", async () => {
@@ -289,7 +291,7 @@ test("a word typed in Search settings narrows the page to the settings it finds,
   const { view, field, rows, shownSections } = await searched();
   const reviewers = (): boolean =>
     within(view.container).queryByRole("heading", {
-      name: "Safety's reviewers",
+      name: "Reviewed now",
     }) !== null;
   const every = [rows(), reviewers()];
   fireEvent.change(field, { target: { value: "spent" } });

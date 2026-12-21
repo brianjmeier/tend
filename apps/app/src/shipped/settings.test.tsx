@@ -18,6 +18,7 @@ import {
   type Control,
   type Json,
   type ListedSetting,
+  type SettingJob,
   type ProgramAccounts,
 } from "../../../../packages/protocol/src/index";
 import { fixture } from "../../../../packages/view/src/fake";
@@ -45,13 +46,14 @@ const WORDS = "made-up-secret-words-7c2";
 const declared = (
   id: string,
   heading: string,
+  job: SettingJob,
   label: string,
   control: Control,
   value: Json,
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, value, control },
   heading,
-  job: "gardens",
+  job,
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
@@ -64,6 +66,7 @@ const declared = (
 const SAFETY = declared(
   "gate.safety",
   "Tend",
+  "safety",
   "Safety",
   {
     kind: "select",
@@ -78,6 +81,7 @@ const DECISIONS: ListedSetting = {
   ...declared(
     "safety-rules.decisions",
     "Safety rules",
+    "safety",
     "What Safety allows or refuses",
     {
       kind: "list",
@@ -103,6 +107,7 @@ const TOKEN: ListedSetting = {
   ...declared(
     "github.token",
     "GitHub",
+    "gardens",
     "GitHub token",
     { kind: "secret" },
     null,
@@ -212,12 +217,13 @@ const sectionWords = (name: string): readonly string[] =>
   );
 
 describe("Settings opened from the frame", () => {
-  test("its foot press opens one page headed Settings: seven sections in order, named again down the side, and no tabs; without an updates port Updates is left out", async () => {
+  test("its foot press opens one page headed Settings: eight sections in order, named again down the side, and no tabs; without an updates port Updates is left out", async () => {
     pageAs(fixture(), SETTINGS, WINDOW_REACH, STILL);
     await settingsFromTheFoot();
     const sections = [
       "Sign-ins",
       "Secrets",
+      "Safety",
       "Gardens",
       "Machines",
       "Phone",
@@ -234,7 +240,7 @@ describe("Settings opened from the frame", () => {
     cleanup();
     pageOn(fixture(), SETTINGS);
     await settingsFromTheFoot();
-    expect(headings()).toEqual(sections.slice(0, 6));
+    expect(headings()).toEqual(sections.slice(0, 7));
   });
 
   test("every section holds its own rows and presses, read once as the page opens: Home's settings once, the links, and accounts and phones per machine", async () => {
@@ -244,7 +250,7 @@ describe("Settings opened from the frame", () => {
     await settingsFromTheFoot();
     await waitFor(() =>
       expect(
-        section("Gardens").querySelector('[data-setting="gate.safety"]'),
+        section("Safety").querySelector('[data-setting="gate.safety"]'),
       ).not.toBeNull(),
     );
     expect({
@@ -253,6 +259,9 @@ describe("Settings opened from the frame", () => {
       ),
       secrets: [...section("Secrets").querySelectorAll("[data-setting]")].map(
         (one) => one.getAttribute("data-setting"),
+      ),
+      safety: [...section("Safety").querySelectorAll("h3")].map(
+        (one) => one.textContent,
       ),
       gardens: [...section("Gardens").querySelectorAll("h3")].map(
         (one) => one.textContent,
@@ -276,7 +285,8 @@ describe("Settings opened from the frame", () => {
     }).toEqual({
       signins: ["local", "devbox"],
       secrets: ["github.token"],
-      gardens: ["Home", "Safety's reviewers"],
+      safety: ["Reviewed now"],
+      gardens: ["Home"],
       machines: ["This machine", "devbox"],
       phone: ["local", "devbox"],
       look: ["Light", "Dark", "System", "Keyboard shortcuts", "The kitK"],
@@ -299,12 +309,12 @@ describe("Settings opened from the frame", () => {
     expect(revealedSections(scroll)).toEqual(["machines", "look"]);
   });
 
-  test("a select of Home's under Gardens writes it to Home's Tendy, and a kept secret replaced under Secrets goes from its field to settings.secret and is nowhere on the page after", async () => {
+  test("a select of Home's under Safety writes it to Home's Tendy, and a kept secret replaced under Secrets goes from its field to settings.secret and is nowhere on the page after", async () => {
     const { callsTo } = pageOn(fixture(), SETTINGS);
     await settingsFromTheFoot();
     await waitFor(() =>
       expect(
-        section("Gardens").querySelector('[data-setting="gate.safety"]'),
+        section("Safety").querySelector('[data-setting="gate.safety"]'),
       ).not.toBeNull(),
     );
     await press(
@@ -557,6 +567,7 @@ describe("covers in Settings hand focus back to the press that opened them", () 
       ...declared(
         "machines.linked",
         "Tend",
+        "gardens",
         "Linked machines",
         { kind: "json" },
         { oakbank: "oakbank" },
