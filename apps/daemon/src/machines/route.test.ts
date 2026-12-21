@@ -277,6 +277,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
     OLDER_THERE,
   ];
   const routing: RouteOptions = {
+    jobOf: () => null,
     machine: home,
     host: (tendy) => {
       const at = HOSTS[tendy];
@@ -994,6 +995,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
         }),
       ],
       {
+        jobOf: () => null,
         machine: home,
         host: () => ({ kind: "here" }),
         keeps: () => null,
@@ -1101,6 +1103,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
         }),
       ],
       {
+        jobOf: () => null,
         machine: home,
         host: () => ({ kind: "here" }),
         keeps: () => null,
@@ -1281,6 +1284,7 @@ describe("on a daemon that is not Home", () => {
         }),
       ),
       {
+        jobOf: () => null,
         machine: devbox,
         host: (tendy) => {
           if (tendy === AT_HOME) return { kind: "away", machine: home };
@@ -1860,6 +1864,7 @@ describe("with the link down, what each entry of the table says", () => {
         }),
       ),
       {
+        jobOf: () => null,
         machine: home,
         host: () => ({ kind: "away", machine: devbox }),
         keeps: () => devbox,
@@ -2016,6 +2021,7 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
       [GONE]: { kind: "ended", machine: devbox, name: "builder 4" },
     };
     const routed = route(verbsHeard(home, heard), {
+      jobOf: () => null,
       machine: home,
       host: (tendy) => hosts[tendy] ?? { kind: "here" },
       keeps: () => null,
@@ -2397,6 +2403,7 @@ describe("a read of this machine's own settings waits on no other machine", () =
         })),
       ],
       {
+        jobOf: () => null,
         machine: home,
         host: (tendy) => HOSTS[tendy]!,
         keeps: () => null,
@@ -2487,6 +2494,7 @@ describe("with the link to Home's machine down, what the copy of Home kept here 
         }),
       ),
       {
+        jobOf: () => null,
         machine: home,
         host: () => ({ kind: "away", machine: devbox }),
         keeps: () => devbox,

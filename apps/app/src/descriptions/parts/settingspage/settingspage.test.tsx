@@ -72,6 +72,7 @@ const portOn = async (call: Call): Promise<SettingsPort> => ({
   garden: null,
   critical: "writes at once",
   talk: null,
+  notice: null,
 });
 
 const openPage = (text: string, call: Call) =>

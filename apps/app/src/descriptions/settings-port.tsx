@@ -470,7 +470,7 @@ export type SettingsPort =
       readonly garden: TendyId | null;
       readonly critical: CriticalPresses;
       readonly talk: Beside["talk"];
-      readonly notice?: {
+      readonly notice: {
         readonly tendy: TendyId;
         readonly opened: () => void;
       } | null;

@@ -1613,7 +1613,7 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
 });
 
 describe("a notification from a Settings keeper on the phone", () => {
-  const notify = (tendy: TendyId) => {
+  const notify = (tendy: TendyId, width: number) => {
     const data = keptGardensIn(fixture());
     const parented = {
       ...data,
@@ -1646,7 +1646,7 @@ describe("a notification from a Settings keeper on the phone", () => {
       },
       null,
     );
-    scroll.wide = 390;
+    scroll.wide = width;
     return {
       callsTo,
       tap: () =>
@@ -1658,11 +1658,12 @@ describe("a notification from a Settings keeper on the phone", () => {
   };
   test("a helper's question opens under its Safety keeper and marks Safety alone", async () => {
     const helper = fixture().tendies.find((one) => one.helping !== null)!;
-    const { tap } = notify(helper.id);
+    const { tap } = notify(helper.id, 820);
     await tap();
     const sheet = await page().findByRole("dialog", {
       name: "Talking to Safety",
     });
+    expect(document.activeElement === (await messageIn(sheet))).toBe(true);
     expect(
       await within(sheet).findByRole("button", { name: "Save" }),
     ).toBeDefined();
@@ -1678,7 +1679,7 @@ describe("a notification from a Settings keeper on the phone", () => {
   });
 
   test("a general Settings notification explains where to open it without exposing the conversation", async () => {
-    const { tap, callsTo } = notify(SETTINGS_KEEPER);
+    const { tap, callsTo } = notify(SETTINGS_KEEPER, 390);
     await tap();
     expect(
       await page().findByText(
@@ -1691,7 +1692,7 @@ describe("a notification from a Settings keeper on the phone", () => {
     });
   });
   test("a Safety notification opens the waiting proposal in its sheet and can open it again after dismissal", async () => {
-    const { tap, callsTo } = notify(SAFETY_KEEPER);
+    const { tap, callsTo } = notify(SAFETY_KEEPER, 390);
     for (let i = 0; i < 2; i++) {
       await tap();
       const sheet = await page().findByRole("dialog", {

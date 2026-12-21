@@ -51,7 +51,7 @@ const TO_THE_ARCHIVE: readonly ProcedureName[] = [
 ];
 
 export type RouteOptions = {
-  readonly jobOf?: JobOf;
+  readonly jobOf: JobOf;
   readonly machine: MachineId;
   readonly host: (tendy: TendyId) => Host;
   readonly keeps: (what: KeptByTendy, id: string) => MachineId | null;

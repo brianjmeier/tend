@@ -253,6 +253,7 @@ const bench = async (start: Start): Promise<Bench> => {
     })),
   ];
   const options = (): RouteOptions => ({
+    jobOf: () => null,
     machine: home,
     host: (tendy) => HOSTS[tendy]!,
     keeps: () => null,

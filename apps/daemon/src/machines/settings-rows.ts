@@ -35,9 +35,9 @@ export const beforeJobs = (answer: Answer): Answer => {
 export const peerRows = (
   name: string,
   rows: Decoder<unknown>,
-  jobOf?: JobOf,
+  jobOf: JobOf,
 ): Decoder<unknown> => {
-  if (!settingsRead(name) || !jobOf) return rows;
+  if (!settingsRead(name)) return rows;
   return {
     decode(value, where, refuse) {
       if (

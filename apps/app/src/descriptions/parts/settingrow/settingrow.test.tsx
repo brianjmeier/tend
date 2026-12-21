@@ -303,6 +303,7 @@ const drawnOpen = async (text: string, call: Call, room: Room) => {
     garden: HOME,
     critical: "asks first",
     talk: null,
+    notice: null,
   };
   const base = portsFor(
     { data: fixture(), now: FIXTURE_NOW, here: HOME, inView: GARDEN_IN_VIEW },
