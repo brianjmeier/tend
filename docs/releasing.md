@@ -320,12 +320,12 @@ be run by hand. When main has commits since the latest published release, it
    opens a pull request for it,
 3. waits for CI's own pull request run to pass and rebase-merges it like any
    other pull request, wherever main has moved,
-4. rehearses [Upgrade and release](../.github/workflows/update.yml) on the
-   commit it landed as, through `codex/public/rehearse-X.Y.Z`, rerunning only
-   the iPhone and iPad in-place upgrades, at most twice,
-5. pushes `vX.Y.Z` on that same commit and watches the trusted release, found
-   by the tag it is named after, again rerunning only the flaky phone upgrades
-   at most twice.
+4. rehearses the desktop checks in [Upgrade and release](../.github/workflows/update.yml)
+   on the commit it landed as, through `codex/public/rehearse-X.Y.Z`,
+5. pushes `vX.Y.Z` on that same commit and watches the trusted desktop release,
+   found by the tag it is named after. The cut neither rehearses nor watches
+   [Mobile upgrade and release](../.github/workflows/mobile-release.yml), which
+   starts from the same tag. Follow that run for the APK and TestFlight.
 
 The cut never holds main: other pull requests land while it runs, and the
 tag still names exactly the commit that was rehearsed.
@@ -408,7 +408,8 @@ all ready versions from the draft check. A missing ready version, a
 malformed number or a duplicate stops submission. It starts with the oldest signed
 GitHub release newer than that baseline. It checks the tag and source
 commit on protected main, the main-only deployment environment, and the
-successful TestFlight and publish jobs for that tag. It requires a single
+successful publish job in Upgrade and release and the successful TestFlight job
+in Mobile upgrade and release for that tag. It requires a single
 valid, unexpired iOS build matching the app, version, build number and
 existing encryption declaration.
 
