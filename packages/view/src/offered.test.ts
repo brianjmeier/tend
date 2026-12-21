@@ -67,6 +67,7 @@ test("each offer names every call it makes, so one dropped from a list is seen",
     ],
     listen: ["overlay.listen", "overlay.heard", "settings.listHere"],
     senses: ["overlay.allow", "settings.writeHere"],
+    saveCode: ["code.review", "code.decide"],
     readDownloads: ["downloads.list", "downloads.again", "downloads.retry"],
     rememberJumps: ["palette.history", "palette.record"],
     readArchive: ["tendies.archived", "tendies.restore"],
@@ -158,11 +159,13 @@ test("a client that may make every call is offered everything", () => {
   expect(offers.filter((offer) => !offeredBy(EVERY_CALL)[offer])).toEqual([]);
 });
 
-test("a paired phone offers the program picker and hosting information without opening settings or administrative actions", () => {
+test("a paired phone may decide a board save but cannot fetch raw drafts or edit settings", () => {
+  expect(PHONE_CALLS.has("code.draft")).toBe(false);
   const offered = offeredBy((name) => PHONE_CALLS.has(name));
   expect(offers.filter((offer) => offered[offer])).toEqual([
     "pickPrograms",
     "readHosting",
+    "saveCode",
     "commentPages",
     "readKit",
   ]);

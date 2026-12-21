@@ -11,15 +11,28 @@ const TENDIES = [
 ];
 
 describe("the @ rows", () => {
-  test("the word at the caret that starts with @ is the query; an @ inside a word or an address is not", () => {
+  test("the query starts with @ at a word boundary and ends at the caret", () => {
     expect(mentionQueryOf("@", 1)).toEqual({ start: 0, query: "" });
     expect(mentionQueryOf("ask @mo", 7)).toEqual({ start: 4, query: "mo" });
     expect(mentionQueryOf("ask @MO and", 7)).toEqual({ start: 4, query: "MO" });
     expect(mentionQueryOf("mail me@example.com", 19)).toBeNull();
     expect(mentionQueryOf("ask@mo", 6)).toBeNull();
     expect(mentionQueryOf("ask @mos then", 6)).toBeNull();
-    expect(mentionQueryOf("ask @mo then", 12)).toBeNull();
     expect(mentionQueryOf("a\n@sa", 5)).toEqual({ start: 2, query: "sa" });
+  });
+
+  test("the query spans single spaces, including one just typed, up to the next mention or line break", () => {
+    expect(mentionQueryOf("ask @Moss ", 10)).toEqual({
+      start: 4,
+      query: "Moss ",
+    });
+    expect(mentionQueryOf("@sage @New Moss Ta", 18)).toEqual({
+      start: 6,
+      query: "New Moss Ta",
+    });
+    expect(mentionQueryOf("@ Moss", 6)).toBeNull();
+    expect(mentionQueryOf("@Moss  Ta", 9)).toBeNull();
+    expect(mentionQueryOf("@Moss\nTa", 8)).toBeNull();
   });
 
   test("names that start with the query come first, then names that hold it, in any case; never the Tendy typing; at most eight", () => {

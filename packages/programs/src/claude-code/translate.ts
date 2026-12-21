@@ -8,6 +8,7 @@ import { contextFact, costFact, modelFact } from "../facts";
 import {
   countOf,
   fieldsOf,
+  filledTextOf,
   isFields,
   listOf,
   numberOf,
@@ -539,6 +540,13 @@ export const following = (spent: SpentSigns): Follow => {
     if (context > 0) tokens = context;
   };
 
+  const reported = (said: Fields): readonly ProgramEvent[] => {
+    const name = filledTextOf(said.model);
+    if (name === null || name === "<synthetic>" || name === model) return [];
+    model = name;
+    return [{ kind: "facts", facts: [modelFact(name)] }];
+  };
+
   const factsOf = (cost: number | null): readonly Fact[] => {
     const window = model === null ? null : (windows.get(model) ?? null);
     const counts = [
@@ -704,12 +712,11 @@ export const following = (spent: SpentSigns): Follow => {
       const started = fieldsOf(event.message);
       const usage = fieldsOf(started.usage);
       counted(usage);
-      model = textOf(started.model) ?? model;
       message = textOf(started.id);
       if (message !== null) streamed.add(message);
       parts.clear();
       writing.clear();
-      return cacheKept(usage);
+      return [...reported(started), ...cacheKept(usage)];
     }
     if (index === null) return [];
     if (event.type === "content_block_start")
@@ -726,22 +733,32 @@ export const following = (spent: SpentSigns): Follow => {
         ? []
         : stream(fieldsOf(frame.event));
     if (frame.type === "rate_limit_event") return limited(frame);
-    const refusing =
+    const failed =
       frame.type === "assistant" &&
-      (frame.is_api_error_message === true ||
-        typeof frame.error === "string") &&
-      erred(frame);
+      (frame.is_api_error_message === true || typeof frame.error === "string");
+    const refusing = failed && erred(frame);
     const read = refusing
       ? translate(line).filter((event) => itemOf(event) === null)
       : translate(line);
     if (frame.type === "result") return ending(frame, read);
-    const id = textOf(fieldsOf(frame.message).id);
-    if (frame.type !== "assistant" || id === null || !streamed.has(id))
-      return read;
+    if (frame.type !== "assistant") return read;
+    const assistant = fieldsOf(frame.message);
+    const id = textOf(assistant.id);
+    const replay = id !== null && streamed.has(id);
+    const report =
+      failed ||
+      typeof frame.parent_tool_use_id === "string" ||
+      (replay && id !== message)
+        ? []
+        : reported(assistant);
+    if (!replay) return [...report, ...read];
     const said = new Set(
       read.filter(isWords).flatMap((event) => itemOf(event) ?? []),
     );
-    return read.filter((event) => !said.has(itemOf(event) ?? itemRef("")));
+    return [
+      ...report,
+      ...read.filter((event) => !said.has(itemOf(event) ?? itemRef(""))),
+    ];
   };
 
   return (line) => {

@@ -25,6 +25,7 @@ import { answered } from "../serve/answers";
 import type { Read } from "../serve/index";
 import { DRAFT_FILE, readDraft } from "../turns/draft";
 import { transcript, WHOLES_BYTES, type Transcript } from "../turns/transcript";
+import { KEPT_AUTOMATIONS } from "../settings/kept-automations";
 import { KEPT_TOOLKITS } from "../settings/kept-toolkits";
 import { HOME_PART, type SecretGiven } from "../settings/index";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
@@ -36,7 +37,8 @@ export const crossesHome = (
   key: string,
   value: Json | null,
 ): boolean => {
-  if (key === HOME_PART || key === KEPT_TOOLKITS) return true;
+  if (key === HOME_PART || key === KEPT_TOOLKITS || key === KEPT_AUTOMATIONS)
+    return true;
   if (key.startsWith("asks/"))
     return isRecord(value) && isRecord(value.ask) && value.ask.from === tendy;
   return (

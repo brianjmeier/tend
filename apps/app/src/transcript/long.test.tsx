@@ -24,7 +24,11 @@ import {
   type WholePart,
 } from "../../../../packages/protocol/src/index";
 import type { HistoryView } from "../conversation/live";
-import { fakeScroll, type FakeScroll } from "../../test-support/scroll";
+import {
+  fakeScroll,
+  reachEarlier,
+  type FakeScroll,
+} from "../../test-support/scroll";
 import { ConversationDetail, type Detailed } from "./detail";
 import { DetailContext } from "./detail-context";
 import { WordsContext, type Words } from "./markdown";
@@ -1029,7 +1033,7 @@ describe("a long conversation's window", () => {
     expect([
       numbersIn(long.shown.container)[0],
       pressWords(long.shown.container),
-    ]).toEqual([250, ["show 200 earlier · 250 above"]]);
+    ]).toEqual([250, []]);
     cleanup();
     const compacted = drawnLog(
       rowsOf(
@@ -1041,7 +1045,7 @@ describe("a long conversation's window", () => {
     expect([
       numbersIn(compacted.shown.container)[0],
       pressWords(compacted.shown.container),
-    ]).toEqual([100, ["show 100 earlier · 100 above"]]);
+    ]).toEqual([100, []]);
   });
 
   test("a start over is a boundary as a compaction is", () => {
@@ -1058,48 +1062,72 @@ describe("a long conversation's window", () => {
     expect(numbersIn(restarted.shown.container)[0]).toBe(80);
   });
 
-  test("shows earlier rows a window at a time, then newer loaded ones back, and jumps to the latest", () => {
-    const long = drawnLog(rowsOf(0, 650));
+  test("scrolling up reveals one window at a time before asking for more history", () => {
+    const long = drawnLog(rowsOf(50, 700), { ...QUIET, earlier: true });
     const first = () => numbersIn(long.shown.container)[0];
-    press(long.shown.container, "show 200 earlier · 450 above");
-    expect([first(), pressWords(long.shown.container)]).toEqual([
-      250,
-      ["show 200 earlier · 250 above"],
-    ]);
-    press(long.shown.container, "show 200 earlier · 250 above");
+    const earlier = () => act(() => reachEarlier(long.scroll));
+    earlier();
+    expect(first()).toBe(300);
+    earlier();
     expect([
       first(),
       numbersIn(long.shown.container).length,
       pressWords(long.shown.container),
-    ]).toEqual([
-      50,
-      400,
-      [
-        "show 50 earlier · 50 above",
-        "Show newer loaded messages",
-        "Jump to latest",
-      ],
-    ]);
+    ]).toEqual([100, 400, ["Show newer loaded messages", "Jump to latest"]]);
+    earlier();
+    expect([first(), long.pressed.earlier]).toEqual([50, []]);
+    earlier();
+    expect(long.pressed.earlier).toEqual([1]);
     press(long.shown.container, "Show newer loaded messages");
     expect(first()).toBe(250);
-    press(long.shown.container, "show 200 earlier · 250 above");
+    earlier();
     const bottoms = long.scroll.bottoms.count;
     press(long.shown.container, "Jump to latest");
-    expect([first(), long.scroll.bottoms.count > bottoms]).toEqual([450, true]);
+    expect([first(), long.scroll.bottoms.count > bottoms]).toEqual([500, true]);
   });
 
-  test("asks for earlier messages when every loaded row is shown, says so while it reads, and shows them once read", async () => {
+  test("the top edge reads once per page, shows progress and stops at the beginning", () => {
     const long = drawnLog(rowsOf(100, 150), { ...QUIET, earlier: true });
-    expect(pressWords(long.shown.container)).toEqual(["Load earlier messages"]);
+    expect([pressWords(long.shown.container), long.pressed.earlier]).toEqual([
+      [],
+      [],
+    ]);
+    act(() => {
+      reachEarlier(long.scroll);
+      reachEarlier(long.scroll);
+    });
     long.rerender(rowsOf(100, 150), { ...QUIET, earlier: true, loading: true });
-    press(long.shown.container, "Loading earlier…");
+    expect(long.shown.getByText("Loading earlier…").getAttribute("role")).toBe(
+      "status",
+    );
+    act(() => reachEarlier(long.scroll));
+    long.rerender(rowsOf(100, 150));
+    act(() => reachEarlier(long.scroll));
     expect(long.pressed.earlier).toEqual([1]);
-    await act(async () => {});
+    long.rerender(rowsOf(50, 150));
+    act(() => reachEarlier(long.scroll));
+    expect(long.pressed.earlier).toEqual([1, 1]);
     long.rerender(rowsOf(0, 150), QUIET);
+    act(() => reachEarlier(long.scroll));
     expect([
       numbersIn(long.shown.container)[0],
-      pressWords(long.shown.container),
-    ]).toEqual([0, []]);
+      long.shown.container.querySelector("[data-earlier]"),
+      long.pressed.earlier,
+    ]).toEqual([0, null, [1, 1]]);
+  });
+
+  test("a full window shows an arriving page without another scroll or observer callback", () => {
+    const long = drawnLog(rowsOf(50, 250), { ...QUIET, earlier: true });
+    long.scroll.close = false;
+    long.scroll.at = { row: 51, offset: -3 };
+    fireEvent.scroll(long.shown.getByRole("log"));
+    act(() => reachEarlier(long.scroll));
+    long.rerender(rowsOf(0, 250), QUIET);
+    expect([
+      long.pressed.earlier,
+      numbersIn(long.shown.container)[0],
+      long.scroll.held.at(-1),
+    ]).toEqual([[1], 0, long.scroll.at]);
   });
 
   test("asks for the messages in a gap after the row it follows", () => {
@@ -1126,6 +1154,10 @@ describe("a long conversation's window", () => {
     expect(
       long.shown.container.querySelector("[data-history-note]")!.textContent,
     ).toBe("Earlier messages could not be read: the link to devbox is down");
+    act(() => reachEarlier(long.scroll));
+    expect(long.pressed.earlier).toEqual([]);
+    press(long.shown.container, "Try again");
+    expect(long.pressed.earlier).toEqual([1]);
   });
 });
 

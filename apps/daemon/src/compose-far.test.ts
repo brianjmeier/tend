@@ -298,13 +298,13 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect([throughHome, onDevbox, atHome]).toEqual([
       [
         ["gate.safety", "yolo", true],
-        ["automations", "off", false],
+        ["automations", "on", false],
         ["repository", "", false],
         ...programmedAs(false),
       ],
       [
         ["gate.safety", "yolo", true],
-        ["automations", "off", false],
+        ["automations", "on", false],
         ["repository", "", false],
         ...programmedAs(false),
       ],
@@ -1154,7 +1154,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
       "done",
       [
         ["gate.safety", "yolo", true],
-        ["automations", "off", false],
+        ["automations", "on", false],
         ["repository", "", false],
         ...programmedAs(false),
       ],
@@ -2309,7 +2309,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
       "done",
       [
         ["gate.safety", "yolo", false],
-        ["automations", "off", false],
+        ["automations", "on", false],
         ["repository", "", false],
         ...programmedAs(false),
       ],

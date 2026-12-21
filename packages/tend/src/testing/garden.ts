@@ -9,6 +9,7 @@ import {
 } from "../drawn-asks";
 import {
   atRest,
+  AUTOMATIONS_DEFAULT,
   AUTOMATIONS_OPTIONS,
   type TendyStart,
   type Tells,
@@ -618,6 +619,7 @@ const NOTHING_PROXIED: Proxied = async (toolkit) =>
   );
 
 export type Planted = {
+  readonly resources?: (toolkit: string) => Opening["resources"];
   readonly toolkits: readonly Toolkit[];
   readonly roles: readonly Role[];
 };
@@ -848,7 +850,7 @@ export const gardenDescribedBy = (
         AUTOMATIONS,
         {
           label: "Automations",
-          default: "off",
+          default: AUTOMATIONS_DEFAULT,
           control: { kind: "select", options: AUTOMATIONS_OPTIONS },
           refuses: refusesNothing,
           older: null,
@@ -925,10 +927,10 @@ export const gardenDescribedBy = (
     else broken.delete(key);
     return left === 0;
   };
-  const chosen = new Map<SettingId, Json>([[AUTOMATIONS, "on"]]);
+  const chosen = new Map<SettingId, Json>();
   const automated = new Map<TendyId, Automations>();
   const automationsIn = (garden: TendyId): Json | null =>
-    automated.get(garden) ?? chosen.get(AUTOMATIONS) ?? null;
+    automated.get(garden) ?? chosen.get(AUTOMATIONS) ?? AUTOMATIONS_DEFAULT;
   const openAsks = new Map<CallId, Hand>();
   const askEnds = new Map<CallId, AskStanding>();
   const authored = new Map<TendyId, AuthoredWords>();
@@ -1396,6 +1398,7 @@ export const gardenDescribedBy = (
     folders: `/machines/${machine}/toolkits`,
     store,
     toolkit,
+    resources: toolkit ? planted.resources?.(toolkit) : undefined,
   });
   const toolkitOpening = (
     garden: TendyId,
