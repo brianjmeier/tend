@@ -622,9 +622,10 @@ export const askBot = async (
     (slot) => !slot.sent,
   );
   const before = await fresh(
-    github,
+    tend,
     ref,
     pendingReceipt ? "bot receipt" : "all",
+    github,
   );
   if (before.kind !== "found") return before;
   const facts = before.facts;
@@ -834,7 +835,7 @@ export const resolveOnClockFrom = async (
 };
 
 const resolveOnClock = async (tend: Tend, tended: Tended): Promise<Outcome> => {
-  const again = await fresh(client(tend), tended, "all");
+  const again = await fresh(tend, tended, "all");
   if (again.kind !== "found") return failedOf(again);
   const kept = await readRecord(tend, tended);
   if (kept.kind === "refused") return failedOf(kept);
@@ -940,7 +941,7 @@ export const resolveBot = async (
       `${BOT_NUDGE} is empty: no comment asks the review bot to resolve its threads; the person sets it in settings`,
     );
   const github = client(tend);
-  const before = await fresh(github, ref, "all");
+  const before = await fresh(tend, ref, "all", github);
   if (before.kind !== "found") return before;
   const facts = before.facts;
   if (facts.head !== head)
@@ -967,7 +968,7 @@ export const resolveBot = async (
       posted: urlOf(sent.value),
       done: `Asked the review bot to resolve its threads on #${ref.number} at ${short(head)}`,
     });
-  const after = await fresh(github, ref, "all");
+  const after = await fresh(tend, ref, "all", github);
   if (
     after.kind === "found" &&
     nudgesOf(after.facts, body) > nudgesOf(facts, body)

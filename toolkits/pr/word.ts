@@ -8,12 +8,12 @@ import {
   type WordDetail,
 } from "tend";
 
-import { client } from "../github/client";
-import { sameLogin, type PrFacts } from "../github/facts";
+import { mention, sameLogin, type PrFacts } from "../github/facts";
+import { dismissalAction } from "./dismissals";
 import { blocksView, openAt } from "./blocks";
 import { namesOf } from "./landing";
 import { pickUpAction } from "./left";
-import { draftBlocks, landBlocks } from "./gates";
+import { dismissalChoices, draftBlocks, landBlocks } from "./gates";
 import { short } from "./send";
 import { fresh, repositoryIn, type PrRef } from "./reads";
 import { readRecord } from "./record";
@@ -202,6 +202,7 @@ const offered = (
   blocks: ReturnType<typeof blocksView>,
   rules: Rulings,
   now: number,
+  left: boolean,
 ): Actions => {
   if (facts.state !== "open") return [];
   const actions: Actions[number][] = [];
@@ -291,7 +292,34 @@ const offered = (
       },
     });
   }
-  return actions;
+  const primary: Actions[number][] = [];
+  if (left) {
+    const { label, ...call } = pickUpAction(ref);
+    primary.push({
+      label,
+      call,
+      confirm: `Pick up ${nameOf(ref)} again? Tend will check it for work and start a Fixer if it needs one.`,
+      prompt: null,
+    });
+  }
+  const reason = "Dismissed at the person's request.";
+  // Keep confirmations prominent without displacing the regular PR actions.
+  const choices = dismissalChoices(facts).slice(
+    0,
+    Math.max(0, 32 - actions.length - primary.length),
+  );
+  for (const [index, review] of choices.entries()) {
+    const action = dismissalAction(ref, commit, review, reason);
+    const confirming = review.state === "DISMISSED";
+    const tag = choices.length === 1 ? "" : ` (${index + 1})`;
+    (confirming ? primary : actions).push({
+      label: `${confirming ? "Confirm dismissal" : "Dismiss review"} · ${mention(review.by)}${tag}`,
+      confirm: `${action.question} ${action.consequence} ${confirming ? "" : `The public reason will be “${reason}” `}Review ${review.id}.`,
+      prompt: null,
+      call: action.call,
+    });
+  }
+  return [...primary, ...actions].slice(0, 32);
 };
 
 const waitDetail = (one: Wait): string => {
@@ -336,7 +364,7 @@ export const pullDetail = async (
   const located = await locate(tend, said);
   if (located === null) return null;
   const { ref, tender } = located;
-  const result = await fresh(client(tend), ref, "open");
+  const result = await fresh(tend, ref, "open");
   if (result.kind !== "found") {
     if (!result.missingPull)
       throw new Error(
@@ -370,14 +398,6 @@ export const pullDetail = async (
   );
   if (tender !== null) await markStand(tend, ref, stand);
   const left = kept.record.tending?.left ?? null;
-  const actions = offered(
-    ref,
-    facts,
-    blocks,
-    ruled.rulings,
-    tend.world.clock.now(),
-  );
-  const { label, ...call } = pickUpAction(ref);
   const status: Chip =
     facts.state === "open"
       ? { words: stand?.short ?? "open", tone: stand?.tone ?? "plain" }
@@ -401,19 +421,16 @@ export const pullDetail = async (
       facts.queuePosition,
       left,
       facts.tend,
+      dismissalChoices(facts).map((one) => [one.id, one.state]),
       blocks,
     ]),
-    actions:
-      left !== null && facts.state === "open"
-        ? [
-            {
-              label,
-              call,
-              confirm: `Pick up ${nameOf(ref)} again? Tend will check it for work and start a Fixer if it needs one.`,
-              prompt: null,
-            },
-            ...actions,
-          ].slice(0, 32)
-        : actions,
+    actions: offered(
+      ref,
+      facts,
+      blocks,
+      ruled.rulings,
+      tend.world.clock.now(),
+      left !== null,
+    ),
   };
 };

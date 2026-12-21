@@ -33,6 +33,7 @@ bun run install:local
 - [The daemon](apps/daemon) holds state and runs the tools.
 - [The page](apps/app) draws the boards in a [Tauri window](native/shell).
 - [The SDK](packages/tend) defines roles and toolkits.
+- [Resource leases](docs/leases.md) cover browser and database use with Leasehold.
 - [Examples](tests/own/README.md) show how a personal toolkit is put together.
 - [The relay](apps/relay/README.md) connects phones and daemons.
 - [Update design](docs/updates.md) and [release process](docs/releasing.md)
@@ -55,6 +56,14 @@ bun run test:shell
 bun run test:computer
 bun run test:seal
 ```
+
+Use `bun run bench:backend` for [backend benchmarks](docs/backend-benchmark.md)
+with local stand-ins. The second argument sets the agent count, so
+`bun run bench:backend 3 100` runs three rounds with 100 agents.
+Use `--mixed` for inherited tools, `--boards` for a distinct board per
+agent or `--cold` to [measure peer linking](docs/backend-review.md).
+On Apple Silicon with Docker, `bun run bench:cross 3 100` measures
+[concurrent macOS to Linux links](docs/backend-cross.md) over OpenSSH.
 
 From a clean checkout, `bun run build` creates a development build under
 `.cache/tend/build/` without installing it. Keep development builds and

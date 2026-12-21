@@ -169,6 +169,55 @@ describe("Tend asks again, from GitHub's facts alone, whoever reviewed an older 
     ],
   };
 
+  test("only dismissing a change request retires older requests and a later review counts again", async () => {
+    const events = (
+      later: boolean,
+      was: "CHANGES_REQUESTED" | "APPROVED",
+    ): Pull => ({
+      ...shownOf(READY, 1, TEND),
+      reviews: {
+        pageInfo: WHOLE,
+        nodes: (later
+          ? ["COMMENTED", "DISMISSED", "CHANGES_REQUESTED"]
+          : ["COMMENTED", "DISMISSED"]
+        ).map((state, i) => ({
+          id: `R${i}`,
+          author: { __typename: "User", login: "kim" },
+          authorAssociation: "MEMBER",
+          state,
+          body: "",
+          commit: { oid: head(1, 1) },
+        })),
+      },
+      timelineItems: {
+        pageInfo: WHOLE,
+        nodes: [
+          {
+            actor: { __typename: "User", login: "ana" },
+            review: { id: "R1" },
+            previousReviewState: was,
+          },
+        ],
+      },
+    });
+    for (const [was, later, ask] of [
+      ["CHANGES_REQUESTED", false, false],
+      ["CHANGES_REQUESTED", true, true],
+      ["APPROVED", false, true],
+    ] as const) {
+      const { g } = await held();
+      answering(g, 1);
+      const shown = detailOf(events(later, was), { login: TEND });
+      answer(g.world.http, shown);
+      answer(g.world.http, shown);
+      await g.advance(WATCH_LOOK_MS);
+      await g.acted();
+      expect(requests(g)).toEqual(
+        ask ? [{ reviewers: ["kim"], team_reviewers: [] }] : [],
+      );
+    }
+  });
+
   test("a person whose review stands on an older head and who is not requested now is asked again on the new head, in one request, through the holder's own call; a second look with nothing changed asks nobody", async () => {
     const { g } = await held();
     answering(g, 2);

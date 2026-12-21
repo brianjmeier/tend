@@ -2,6 +2,7 @@ import { posix } from "node:path";
 
 import type { Files } from "../../../packages/world/src/index";
 
+export const RELAY_MODE = "relay";
 export const RELAY_MAIN = "apps/relay/src/main.ts";
 
 const PLATFORM = /^(node|bun):/;

@@ -26,6 +26,7 @@ export default defineRole({
     "tendy.standing",
     "settings.read",
     "settings.change",
+    "settings.carry",
     "settings.withdraw",
     "secrets.ask",
     "models.askAgain",

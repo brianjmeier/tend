@@ -271,7 +271,7 @@ describe.each(READINGS)(
   "%s, every standing held, as 0.1.7 read every wake",
   (_, read) => {
     test.each(SEEDS)(
-      `seeded with %p, decides as 0.1.7's walk did with the fix that holds a Tendy at its reset's wake when the ladder does not return on reset, on ${CASES} cases; set aside, as changed on purpose: a Tendy on no rung's account that is warned, which 0.1.7 moved to the first free rung on a hand-off ladder and the map keeps where it is, or refused for its request, where 0.1.7 invented a route; and one standing on a route its fence or machine no longer allows`,
+      `seeded with %p, decides as 0.1.7's walk did with corrections for wakes at reset and pins on spent accounts, on ${CASES} cases; set aside, as changed on purpose: a Tendy on no rung's account that is warned, which 0.1.7 moved to the first free rung on a hand-off ladder and the map keeps where it is, or refused for its request, where 0.1.7 invented a route; and one standing on a route its fence or machine no longer allows`,
       (seed) => {
         const draw = drawing(seededRandom(seed));
         const differ: unknown[] = [];
@@ -331,7 +331,7 @@ const WALK_SEEDS: bigint[] = [SEED + 1n, SEED + 5n, SEED + 6n, SEED + 7n];
 
 describe("a ladder walked step by step as a fallback map, every standing held, as 0.1.7 read every wake", () => {
   test.each(WALK_SEEDS)(
-    `seeded with %p, decides as 0.1.7's walk did with the reset-wake fix, on each of ${STEPS} events, over ${WALKS} walks from the first rung`,
+    `seeded with %p, decides as 0.1.7's walk did with corrections for wakes at reset and pins on spent accounts, on each of ${STEPS} events, over ${WALKS} walks from the first rung`,
     (seed) => {
       const draw = drawing(seededRandom(seed));
       const differ: unknown[] = [];

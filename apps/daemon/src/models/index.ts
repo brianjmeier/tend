@@ -798,6 +798,19 @@ export const models = (options: ModelsOptions): Models => {
     (card: { readonly program: ProgramName }): boolean =>
       usable(garden, card.program).kind !== "elsewhere";
 
+  const firstForStart = (
+    routes: readonly Route[],
+    configured: (route: Route) => boolean = () => true,
+  ): Route | undefined => {
+    const first = routes[0];
+    if (first === undefined) return undefined;
+    const current = ledger();
+    const free = (route: Route) => isFree(current, accountOf(route));
+    // A misconfigured first card still needs its usual start error.
+    if (free(first) || !configured(first)) return first;
+    return routes.find((route) => free(route) && configured(route)) ?? first;
+  };
+
   const startOf = (
     garden: TendyId,
     role: RoleId,
@@ -838,8 +851,10 @@ export const models = (options: ModelsOptions): Models => {
         map,
         why: `The Accounts map ${map} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Fallbacks.`,
       };
-    const fits = here.find(
-      (rung) => toolsRefusal(garden, role, rung.program) === null,
+    const fits = firstForStart(
+      here.filter((rung) => toolsRefusal(garden, role, rung.program) === null),
+      (route) =>
+        usable(garden, route.program).kind === "here" && has(accountOf(route)),
     );
     if (fits === undefined)
       return {
@@ -946,9 +961,7 @@ export const models = (options: ModelsOptions): Models => {
           }
         : { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) };
     }
-    const routes = orderOnPool(walk, null);
-    const first =
-      routes.find((route) => isFree(ledger(), accountOf(route))) ?? routes[0];
+    const first = firstForStart(orderOnPool(walk, null));
     if (first !== undefined) return { kind: "route", route: first };
     const poolLabel =
       walk.name !== null
@@ -1017,9 +1030,7 @@ export const models = (options: ModelsOptions): Models => {
           role,
           `The fallback pool ${walk.name} has no accounts yet: add an account to it under Fallbacks.`,
         );
-      const routes = orderOnPool(walk, null);
-      const first =
-        routes.find((route) => isFree(ledger(), accountOf(route))) ?? routes[0];
+      const first = firstForStart(orderOnPool(walk, null));
       if (first !== undefined) return { kind: "route", route: first };
       const why = `No account in the fallback pool ${walk.name} can run ${words.role(role)} on ${words.here()}.`;
       keepHeld(garden, role, why);
@@ -1464,8 +1475,7 @@ export const models = (options: ModelsOptions): Models => {
     if (usesPools(garden)) {
       const walk = poolWalkFor(garden, gardensAround(garden), role, null);
       if (walk === null || walk.name === null) return { kind: "unserved" };
-      const routes = orderOnPool(walk, null);
-      const first = routes[0];
+      const first = firstForStart(orderOnPool(walk, null));
       if (first === undefined) return { kind: "none", map: walk.name };
       return { kind: "runs", map: walk.name, program: first.program };
     }

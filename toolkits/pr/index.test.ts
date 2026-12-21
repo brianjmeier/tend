@@ -175,6 +175,8 @@ describe("the pr toolkit", () => {
       "review",
       "close",
       "requestReview",
+      "requestDismissal",
+      "confirmDismissal",
       "dismiss",
       "attach",
       "progress",

@@ -17,7 +17,8 @@ import {
   type Piped,
   type Processes,
 } from "../../../../packages/world/src/index";
-import { RELAY_MAIN } from "../../../pack/src/relay";
+import { PROGRAM, RUNTIME } from "../../../pack/src/index";
+import { RELAY_MAIN, RELAY_MODE } from "../../../pack/src/relay";
 import type { Report } from "../scope/task";
 import { serially } from "../scope/serial";
 
@@ -54,19 +55,22 @@ export const relayCommand = (
   code: string,
   port: number,
   publicUrl: string | null,
-): Command => ({
-  program,
-  args: [
-    `${code}/${RELAY_MAIN}`,
-    "--port",
-    String(port),
-    ...(publicUrl === null ? [] : ["--public-url", publicUrl]),
-    ENDS_WITH_PARENT,
-  ],
-  cwd: code,
-  env: [["BUN_BE_BUN", "1"]],
-  stdin: new Uint8Array(),
-});
+): Command => {
+  const native = program.endsWith(`/${RUNTIME}`);
+  return {
+    program: native ? program.slice(0, -RUNTIME.length) + PROGRAM : program,
+    args: [
+      native ? RELAY_MODE : `${code}/${RELAY_MAIN}`,
+      "--port",
+      String(port),
+      ...(publicUrl === null ? [] : ["--public-url", publicUrl]),
+      ENDS_WITH_PARENT,
+    ],
+    cwd: code,
+    env: native ? [] : [["BUN_BE_BUN", "1"]],
+    stdin: new Uint8Array(),
+  };
+};
 
 export type RelayWanted =
   | { readonly on: false }

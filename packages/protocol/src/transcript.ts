@@ -1,4 +1,4 @@
-import { message, type MessageOf } from "./message";
+import { message, variants, type MessageOf } from "./message";
 import {
   at,
   filledSince,
@@ -546,11 +546,8 @@ export const transcriptRow: Shaped<TranscriptRow> = shapeNamed(
   ),
 );
 
-export type Cursor =
-  | { readonly kind: "before"; readonly row: number }
-  | { readonly kind: "after"; readonly row: number };
-
-export const cursor = union<Cursor>({
+export type Cursor = MessageOf<typeof cursor>;
+export const cursor = variants({
   before: { row: whole },
   after: { row: whole },
 });
