@@ -97,3 +97,40 @@ test("one private MCP worker for all three toolkits, with lazy startup and recov
     rmSync(under, { recursive: true, force: true });
   }
 }, 20000);
+
+test("an old Node reports the required version only when a worker is needed", async () => {
+  const under = mkdtempSync(join(tmpdir(), "lh-node-"));
+  const runtime = createDaemonRuntime();
+  const world = realWorld();
+  try {
+    writeFileSync(
+      join(under, "node"),
+      '#!/bin/sh\ntouch "$0.used"\nif [ "$1" = "--version" ]; then echo v20.18.0; exit 0; fi\nexit 1\n',
+      { mode: 0o700 },
+    );
+    const worker = superviseLeases(
+      {
+        ...world,
+        env: {
+          ...world.env,
+          var: (key) =>
+            key === "PATH" ? under + ":/usr/bin:/bin" : world.env.var(key),
+        },
+      },
+      runtime.scope("serve"),
+      root,
+      under,
+      () => {},
+    );
+    const server = worker.port("servers")!;
+    const owner = { owner: "guest" };
+    expect(await server("held", {}, owner)).toEqual([]);
+    expect(existsSync(join(under, "node.used"))).toBe(false);
+    await expect(server("lease", { variant: "dev" }, owner)).rejects.toThrow(
+      "Node.js 22.18 or newer",
+    );
+  } finally {
+    await runtime.dispose();
+    rmSync(under, { recursive: true, force: true });
+  }
+});

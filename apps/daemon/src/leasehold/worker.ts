@@ -2,9 +2,16 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { isRecord, type Json } from "../../../../packages/protocol/src/index";
 import type { ResourceClient } from "../../../../packages/tend/src/tend";
-import type { World } from "../../../../packages/world/src/index";
+import {
+  command,
+  succeeded,
+  type World,
+} from "../../../../packages/world/src/index";
 import type { DaemonScope } from "../scope/daemon-runtime";
-import type { Report } from "../scope/task";
+import { ownTask, type Report } from "../scope/task";
+
+const NODE_REQUIRED =
+  "Browser, database and server leases need Node.js 22.18 or newer on Tend's PATH.";
 
 type Connection = {
   client: Client;
@@ -27,10 +34,7 @@ export function superviseLeases(
   async function start(): Promise<Connection> {
     const path = world.env.var("PATH") ?? "";
     const node = Bun.which("node", { PATH: path });
-    if (!node)
-      throw new Error(
-        "Browser and database leases need Node.js 22.18 or newer on Tend's PATH.",
-      );
+    if (!node) throw new Error(NODE_REQUIRED);
     const transport = new StdioClientTransport({
       command: node,
       args: [
@@ -74,6 +78,28 @@ export function superviseLeases(
       await client
         .close()
         .catch((e) => report("closing the Leasehold worker", e));
+      // An old Node can exit before the MCP handshake. Diagnose only failed
+      // starts so healthy workers need no second process.
+      if (!stopped) {
+        const version = await world.processes
+          .run(
+            { ...command(node, ["--version"], under), env: [["PATH", path]] },
+            AbortSignal.timeout(2000),
+          )
+          .catch(() => null);
+        if (version && succeeded(version)) {
+          const text = new TextDecoder().decode(version.stdout).trim();
+          const match = /^v(\d+)\.(\d+)\.\d+$/.exec(text);
+          if (
+            match &&
+            (Number(match[1]) < 22 ||
+              (Number(match[1]) === 22 && Number(match[2]) < 18))
+          )
+            throw new Error(NODE_REQUIRED + " Found " + text + ".", {
+              cause: error,
+            });
+        }
+      }
       throw error;
     }
   }
@@ -135,5 +161,19 @@ export function superviseLeases(
       return reply.result as Json;
     };
   }
-  return { port, pid: () => current?.transport.pid ?? null };
+  // A guest can lease before Home exists. In that case no listener or
+  // board will request inventory and wake the worker after a restart.
+  function recover() {
+    if (!scope.accepting) return;
+    ownTask(
+      scope,
+      "reopening saved Leasehold resources",
+      report,
+      async (signal) => {
+        const state = await world.files.kind(home + "/state.json");
+        if (!signal.aborted && state.kind === "file") await connection();
+      },
+    );
+  }
+  return { port, recover, pid: () => current?.transport.pid ?? null };
 }

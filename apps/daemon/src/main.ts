@@ -377,16 +377,17 @@ export const runDaemon = async (
 
   const held = heldSdkOf(itself, flags.code);
   const composed = await runtime
-    .boot(() =>
-      compose({
+    .boot(async () => {
+      const leases = superviseLeases(
+        launchWorld,
+        runtime.scope("serve"),
+        resolve(flags.code),
+        resolve(flags.under),
+        report,
+      );
+      const result = await compose({
         world: launchWorld,
-        resourcePool: superviseLeases(
-          launchWorld,
-          runtime.scope("serve"),
-          resolve(flags.code),
-          resolve(flags.under),
-          report,
-        ).port,
+        resourcePool: leases.port,
         mcpSecretCarrier: (input, init) =>
           fetch(input, { ...init, redirect: "manual" }),
         runtime,
@@ -423,8 +424,10 @@ export const runDaemon = async (
         buildId: flags.build,
         builtFrom: builtFromOf(itself),
         diagnostics: diagnosing,
-      }),
-    )
+      });
+      if (result.kind !== "refused") leases.recover();
+      return result;
+    })
     .catch(interrupted);
 
   if (composed.kind === "refused") {
