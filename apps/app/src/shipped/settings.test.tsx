@@ -51,6 +51,7 @@ const declared = (
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, value, control },
   heading,
+  job: "gardens",
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
@@ -437,6 +438,7 @@ describe("Settings opened from the frame", () => {
         control: { kind: "repository" },
       },
       heading: "Tend",
+      job: "gardens",
       chosen: true,
       from: { kind: "chosen", at: MOSS },
       above: { kind: "chosen", at: JUNIPER },

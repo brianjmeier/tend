@@ -8,6 +8,7 @@ describe("the machine you sit ats.linked setting", () => {
   test("it is Tend's own json setting, an empty map until the person names a machine", () => {
     expect(LINKED_SETTING).toEqual({
       shownOn: "page",
+      job: "machines",
       id: MACHINES_LINKED,
       label: "Linked machines",
       default: {},

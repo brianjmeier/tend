@@ -13,6 +13,7 @@ import {
   type ListedSetting,
   type ListItem,
   type RoleId,
+  type SettingJob,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
@@ -43,6 +44,7 @@ export type Owner =
 type Declared = {
   readonly owner: Owner;
   readonly heading: string;
+  readonly job: SettingJob;
   readonly label: string;
   readonly default: Json;
   readonly control: Control;
@@ -183,6 +185,7 @@ const declaredOf = (
         {
           owner,
           heading,
+          job: setting.job,
           label: setting.label,
           default: setting.default,
           control: setting.control,
@@ -200,6 +203,7 @@ const declaredOf = (
         {
           owner,
           heading,
+          job: "gardens",
           label: secret.label,
           default: null,
           control: { kind: "secret" },
@@ -557,6 +561,7 @@ export const settingsOn = async (
       return {
         setting: { ...setting, value: null },
         heading: declared.heading,
+        job: declared.job,
         chosen: from.kind === "chosen" && from.at === garden,
         from,
         above: { kind: "default" },
@@ -571,6 +576,7 @@ export const settingsOn = async (
     return {
       setting: { ...setting, value: read.value },
       heading: declared.heading,
+      job: declared.job,
       chosen: read.from.kind === "chosen" && read.from.at === garden,
       from: read.from,
       above: above.from,
@@ -606,6 +612,7 @@ export const settingsOn = async (
         value: read.value,
       },
       heading: declared.heading,
+      job: declared.job,
       chosen: read.from.kind === "machine",
       from: read.from,
       above: { kind: "default" },

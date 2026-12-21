@@ -1063,7 +1063,7 @@ export default defineToolkit({
   id: "post",
   name: "Post",
   needs: "Needs nothing beside it.",
-  settings: [{ shownOn: "page", id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }, { value: "blue", words: "Blue" }] }, refuses: refusesNothing, critical: null }],
+  settings: [{ shownOn: "page", job: "gardens", id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }, { value: "blue", words: "Blue" }] }, refuses: refusesNothing, critical: null }],
   secrets: [],
   tools: {
     send: { says: "Mails a Tendy by its id.", input: { to: "string", body: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.mail(input.to as never, input.body) },

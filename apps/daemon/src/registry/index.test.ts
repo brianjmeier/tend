@@ -1568,6 +1568,63 @@ describe("the registry over several folders", () => {
     ] as never);
   });
 
+  test("a toolkit of yours with a setting that names no job is refused for yours alone, naming the setting", async () => {
+    const { files, load } = await planted({
+      "/code/toolkits/shelf.ts": { default: shelf },
+      "/code/roles/gardener.ts": { default: bare(GARDENER, []) },
+      "/mine/toolkits/lamp/index.ts": {},
+    });
+    const jobless = async (path: string): Promise<unknown> =>
+      path === "/mine/toolkits/lamp/index.ts"
+        ? {
+            default: defineToolkit({
+              id: "lamp",
+              name: "Lamp",
+              needs: "Needs nothing beside it.",
+              settings: [
+                {
+                  id: "lamp.glow",
+                  label: "Glow",
+                  shownOn: "page",
+                  critical: null,
+                  default: "warm",
+                  control: { kind: "text", trims: true },
+                  refuses: () => null,
+                } as never,
+              ],
+              secrets: [],
+              tools: {
+                dim: {
+                  says: "Dims the lamp.",
+                  input: {},
+                  onlyReads: false,
+                  calledBy: "anyone",
+                  call: async () => done("lit", false),
+                },
+              },
+              listens: [],
+              words: {},
+              publishes: {},
+              base: false,
+              supervises: null,
+              skills: [],
+              components: {},
+              results: [],
+              ended: async () => {},
+            }),
+          }
+        : load(path);
+    const loaded = await loadRegistry(files, jobless, ["/code", "/mine"], []);
+    expect(loaded.kind === "loaded" ? loaded.refused : loaded.why).toEqual([
+      {
+        entry: "/mine/toolkits/lamp/index.ts",
+        name: "toolkits/lamp",
+        why: 'toolkit "lamp": settings[0].job lamp.glow names no job: name the one it does, one of models, safety, pullRequests, gardens, machines or look',
+        needs: null,
+      },
+    ] as never);
+  });
+
   test("a toolkit or role of yours holding a file that is a copy of one Tend ships is refused for yours alone, naming the file it copies, under any id", async () => {
     const helper = new TextEncoder().encode(
       "export const shelved = (item: string): string => `${item} is on the shelf`\n",

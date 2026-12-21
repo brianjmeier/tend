@@ -61,6 +61,7 @@ const toggle = (
     value,
   },
   heading,
+  job: "gardens",
   chosen: from.kind === "chosen" && from.at === MOSS.at,
   from,
   above: from === MOSS ? DEFAULT : from,

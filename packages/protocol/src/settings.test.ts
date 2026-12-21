@@ -934,6 +934,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
+        job: "gardens",
         chosen: false,
         from: home,
         above: home,
@@ -947,6 +948,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
+        job: "gardens",
         chosen: false,
         from: { kind: "default" },
         above: { kind: "default" },
@@ -960,6 +962,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
+        job: "gardens",
         chosen: false,
         from: { kind: "chosen" },
         above: home,
@@ -970,6 +973,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
+        job: "gardens",
         chosen: false,
         from: { kind: "above" },
         above: home,
@@ -980,6 +984,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
+        job: "gardens",
         chosen: false,
         above: home,
         default: "utc",
@@ -993,6 +998,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
+        job: "gardens",
         chosen: true,
         from: here,
         above: { kind: "chosen", at: "t-home" },
@@ -1006,6 +1012,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
+        job: "gardens",
         chosen: true,
         from: here,
         default: "utc",
@@ -1018,6 +1025,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
+        job: "gardens",
         chosen: true,
         from: { kind: "chosen", at: "t-home" },
         above: { kind: "default" },
@@ -1031,6 +1039,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
+        job: "gardens",
         chosen: true,
         from: { kind: "chosen", at: "t-home" },
         above: { kind: "default" },
@@ -1071,6 +1080,7 @@ describe("a listed setting", () => {
       kindOf({
         setting: decisions,
         heading: "Safety rules",
+        job: "safety",
         chosen: true,
         from: here,
         above: { kind: "default" },
@@ -1084,6 +1094,7 @@ describe("a listed setting", () => {
       kindOf({
         setting: decisions,
         heading: "Safety rules",
+        job: "safety",
         chosen: true,
         from: here,
         above: { kind: "default" },
@@ -1097,6 +1108,7 @@ describe("a listed setting", () => {
       kindOf({
         setting: decisions,
         heading: "Safety rules",
+        job: "safety",
         chosen: true,
         from: here,
         above: { kind: "default" },
@@ -1113,6 +1125,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
+        job: "gardens",
         chosen: true,
         from: here,
         above: { kind: "chosen", at: "t-home" },
@@ -1126,6 +1139,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
+        job: "gardens",
         chosen: true,
         from: here,
         above: { kind: "default" },
@@ -1139,6 +1153,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
+        job: "gardens",
         chosen: true,
         from: here,
         above: { kind: "chosen", at: "t-home" },
@@ -1153,6 +1168,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
+        job: "gardens",
         chosen: false,
         from: { kind: "default" },
         above: { kind: "default" },

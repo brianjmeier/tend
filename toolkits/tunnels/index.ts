@@ -459,6 +459,7 @@ export default defineToolkit({
   settings: [
     {
       shownOn: "page",
+      job: "machines",
       id: SCRIPT,
       label: "The tunnel script on this Mac",
       default: "tunnel",
@@ -468,6 +469,7 @@ export default defineToolkit({
     },
     {
       shownOn: "page",
+      job: "machines",
       id: HOST,
       label: "The remote machine the tunnels reach",
       default: "",
@@ -477,6 +479,7 @@ export default defineToolkit({
     },
     {
       shownOn: "page",
+      job: "machines",
       id: USER,
       label: "Your user on the remote machine",
       default: "",

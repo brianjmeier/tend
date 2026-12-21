@@ -22,6 +22,7 @@ export const overlaySetting = (
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label: id, control, value },
   heading: "Tend",
+  job: "look",
   chosen: true,
   from: { kind: "machine" },
   above: { kind: "default" },

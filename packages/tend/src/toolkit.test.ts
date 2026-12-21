@@ -33,6 +33,7 @@ const toolkit = (
       id: "hours.week",
       label: "Working hours",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: { zone: "UTC", days: [1, 2, 3, 4, 5], start: 9, end: 18 },
       control: { kind: "json" },
@@ -343,6 +344,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "other.week",
       label: "Working hours",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: 1,
       control: { kind: "json" },
@@ -363,6 +365,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.zone",
       label: "Zone",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: "UTC",
       control: { kind: "text", trims: false },
@@ -404,6 +407,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.zone",
       label: "Zone",
       shownOn: "page",
+      job: "gardens",
       critical: { why: "it moves every clock of the garden" },
       default: "UTC",
       control: { kind: "text", trims: false },
@@ -433,11 +437,37 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     );
   });
 
+  test("a setting names the job it does, and one that names none, or one of no job, is refused by its id in words that list the six", () => {
+    const zone = {
+      id: "hours.zone",
+      label: "Zone",
+      job: "gardens",
+      shownOn: "page",
+      critical: null,
+      default: "UTC",
+      control: { kind: "text", trims: false },
+      refuses: refusesNothing,
+    } as const;
+    const [declared] = defineToolkit(toolkit({ settings: [zone] })).settings;
+    const { job: _left, ...jobless } = zone;
+    const refusal = `toolkit "hours": settings[0].job hours.zone names no job: name the one it does, one of models, safety, pullRequests, gardens, machines or look`;
+    expect([
+      declared!.job,
+      thrownBy(() => defineToolkit(toolkit({ settings: [jobless as never] }))),
+      thrownBy(() =>
+        defineToolkit(
+          toolkit({ settings: [{ ...zone, job: "chores" as never }] }),
+        ),
+      ),
+    ]).toEqual(["gardens", refusal, refusal]);
+  });
+
   test("a list setting may say how a value kept in an older shape reads as its items, and only a list may", () => {
     const shifts = {
       id: "hours.shifts",
       label: "Shifts",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: [],
       control: {
@@ -476,6 +506,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
               id: "hours.zone",
               label: "Zone",
               shownOn: "page",
+              job: "gardens",
               critical: null,
               default: "UTC",
               control: { kind: "text", trims: false },
@@ -495,6 +526,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.zone",
       label: "Zone",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: "Mars",
       control: { kind: "text", trims: false },
@@ -511,6 +543,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.zone",
       label: "Zone",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: 3,
       control: { kind: "text", trims: false },
@@ -526,6 +559,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.most",
       label: "Most",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: 1,
       control: { kind: "count", least: 1 },
@@ -535,6 +569,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.dial",
       label: "Dial",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: "",
       control: { kind: "dial" },
@@ -555,6 +590,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.kit",
       label: "Kit",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: "",
       control: { kind: "toolkit" },
@@ -567,6 +603,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.kits",
       label: "Kits",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: [],
       control: {
@@ -593,6 +630,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.start",
       label: "Start",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: "",
       control: { kind: "component" },
@@ -610,6 +648,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.starts",
       label: "Starts",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: [],
       control: {
@@ -655,6 +694,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.own",
       label: "Own",
       shownOn: "page" as const,
+      job: "gardens" as const,
       critical: null,
       default: control.kind === "gate" ? "on" : [],
       control,
@@ -677,6 +717,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.notes",
       label: "Notes",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: [],
       control: {
@@ -701,6 +742,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.zone",
       label: "Zone",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: "utc",
       control: { kind: "select", options: ["utc", "local"] },
@@ -734,6 +776,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.notes",
       label: "Notes",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: [],
       control: {
@@ -785,6 +828,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.notes",
       label: "Notes",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: [],
       control: {
@@ -810,6 +854,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.zone",
       label: "Zone",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: "",
       control: { kind: "text" },
@@ -822,6 +867,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.notes",
       label: "Notes",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: [],
       control: {
@@ -856,6 +902,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.notes",
       label: "Notes",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: [],
       control: {
@@ -893,6 +940,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "hours.week",
       label: "Week",
       shownOn: "page",
+      job: "gardens",
       critical: null,
       default: 1,
       control: { kind: "json" },

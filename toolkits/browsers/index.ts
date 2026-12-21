@@ -16,6 +16,7 @@ export default defineLeasePool({
   settings: [
     {
       shownOn: "agent",
+      job: "machines",
       id: BROWSER_CLI,
       label: "Chrome or Chromium binary path (leave empty to auto-detect)",
       default: "",
@@ -25,6 +26,7 @@ export default defineLeasePool({
     },
     {
       shownOn: "agent",
+      job: "machines",
       id: BROWSER_MEMORY,
       label:
         "Maximum memory (MB) per leased browser before Tend stops it to protect this machine",

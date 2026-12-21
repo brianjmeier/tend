@@ -175,6 +175,7 @@ const heldAtHome = (
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, control, value },
   heading: "Tend",
+  job: "gardens",
   chosen: true,
   from: CHOSEN_AT_HOME,
   above: { kind: "default" },

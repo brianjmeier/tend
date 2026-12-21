@@ -15,6 +15,7 @@ export default defineLeasePool({
   settings: [
     {
       shownOn: "agent",
+      job: "machines",
       id: SERVER_COMMAND,
       label:
         "Command to start each dev server (PORT env var and {{port}} / {{workdir}} placeholders are available)",
@@ -25,6 +26,7 @@ export default defineLeasePool({
     },
     {
       shownOn: "agent",
+      job: "machines",
       id: SERVER_READY_PATH,
       label: "HTTP path polled on 127.0.0.1:<port> to detect readiness",
       default: "/",
@@ -34,6 +36,7 @@ export default defineLeasePool({
     },
     {
       shownOn: "agent",
+      job: "machines",
       id: SERVER_MEMORY,
       label:
         "Maximum memory (MB) per leased dev server before Tend stops it to protect this machine",

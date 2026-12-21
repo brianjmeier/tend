@@ -92,6 +92,7 @@ const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
     settings: [
       {
         shownOn: "page",
+        job: "gardens",
         id: "hours.zone",
         label: "Time zone",
         default: "utc",
@@ -107,6 +108,7 @@ const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
       },
       {
         shownOn: "page",
+        job: "gardens",
         id: "hours.limits",
         label: "Limits",
         default: { daily: 8, weekly: 40 },
@@ -165,6 +167,7 @@ const builder = (): Role =>
     [
       {
         shownOn: "page",
+        job: "gardens",
         id: "builder.model",
         label: "Model",
         default: "small",
@@ -174,6 +177,7 @@ const builder = (): Role =>
       },
       {
         shownOn: "page",
+        job: "gardens",
         id: "builder.safety",
         label: "Safety",
         default: "reviewing",
@@ -189,6 +193,7 @@ const builder = (): Role =>
       },
       {
         shownOn: "page",
+        job: "gardens",
         id: "builder.defaults",
         label: "New garden defaults",
         default: "blank",
@@ -366,6 +371,7 @@ describe("toolkits in use", () => {
       settings: [
         {
           shownOn: "agent",
+          job: "gardens",
           id: id("hours.recipe"),
           label: "Recipe",
           default: "",
@@ -402,6 +408,7 @@ describe("toolkits in use", () => {
       settings: [
         {
           shownOn: "page",
+          job: "gardens",
           id: id(`${toolkit}.program`),
           label: "Program",
           default: "",
@@ -515,6 +522,7 @@ describe("declarations", () => {
       settings: [
         {
           shownOn: "page",
+          job: "gardens",
           id: "pr.base",
           label: "Base",
           default: "main",
@@ -535,6 +543,7 @@ describe("declarations", () => {
       [
         {
           shownOn: "page",
+          job: "gardens",
           id: "pr.base",
           label: "Base",
           default: "main",
@@ -560,6 +569,7 @@ describe("declarations", () => {
       settings: [
         {
           shownOn: "page",
+          job: "gardens",
           id: id("fence.builder"),
           label: "Fence",
           default: null,
@@ -582,6 +592,7 @@ describe("declarations", () => {
   test("Tend's own setting is declared beside the code's, under no owner's name, and code that declares the same id is refused naming both", async () => {
     const own: SettingDecl = {
       shownOn: "page",
+      job: "gardens",
       id: id("gate.safety"),
       label: "Safety",
       default: "reviewing",
@@ -623,6 +634,7 @@ describe("declarations", () => {
       settings: [
         {
           shownOn: "page",
+          job: "gardens",
           id: "gate.safety",
           label: "Mine",
           default: "yolo",
@@ -650,6 +662,7 @@ describe("declarations", () => {
   test("each setting is listed under the words of who declares it: Tend's own under Tend, a toolkit's under its name, a role's under the role's name, never an id", async () => {
     const own: SettingDecl = {
       shownOn: "page",
+      job: "gardens",
       id: id("gate.safety"),
       label: "Safety",
       default: "reviewing",
@@ -710,6 +723,7 @@ describe("declarations", () => {
           hours([
             {
               shownOn: "page",
+              job: "gardens",
               id: "hours",
               label: "Hours",
               default: true,
@@ -844,6 +858,7 @@ describe("what clearing a garden's own choice gives", () => {
           hours([
             keyed({
               shownOn: "page",
+              job: "gardens",
               id: "hours.lock",
               label: "Lock",
               default: "shut",
@@ -861,6 +876,7 @@ describe("what clearing a garden's own choice gives", () => {
             [
               keyed({
                 shownOn: "page",
+                job: "gardens",
                 id: "builder.defaults",
                 label: "New garden defaults",
                 default: "blank",
@@ -957,6 +973,7 @@ describe("one write path", () => {
     const picked: readonly SettingDeclaration[] = [
       {
         shownOn: "page",
+        job: "gardens",
         id: "hours.folder",
         label: "Folder",
         default: "",
@@ -966,6 +983,7 @@ describe("one write path", () => {
       },
       {
         shownOn: "page",
+        job: "gardens",
         id: "hours.most",
         label: "Most",
         default: 8,
@@ -975,6 +993,7 @@ describe("one write path", () => {
       },
       {
         shownOn: "page",
+        job: "gardens",
         id: "hours.idle",
         label: "Idle",
         default: 7_200_000,
@@ -984,6 +1003,7 @@ describe("one write path", () => {
       },
       {
         shownOn: "page",
+        job: "gardens",
         id: "hours.host",
         label: "Host",
         default: "",
@@ -1066,6 +1086,7 @@ describe("this machine's own and garden alone", () => {
           value: "pr-board",
         },
         heading: "The builder",
+        job: "gardens",
         chosen: true,
         from: { kind: "machine" },
         above: { kind: "default" },
@@ -1798,6 +1819,7 @@ describe("a declaration says what it accepts", () => {
           hours([
             {
               shownOn: "page",
+              job: "gardens",
               id: "hours.limit",
               label: "Limit",
               critical: null,
@@ -1807,6 +1829,7 @@ describe("a declaration says what it accepts", () => {
             },
             {
               shownOn: "page",
+              job: "gardens",
               id: "hours.notes",
               label: "Notes",
               critical: null,
@@ -1861,6 +1884,7 @@ describe("a declaration says what it accepts", () => {
     const found = declarationsOf(registryOf([], [role(GARDENER, [], [])]), [
       {
         shownOn: "page",
+        job: "gardens",
         id: LIMIT,
         label: "",
         default: 8,
@@ -1936,6 +1960,7 @@ describe("a list grows down the gardens", () => {
           hours([
             {
               shownOn: "page",
+              job: "gardens",
               id: "hours.notes",
               label: "Notes",
               default: [{ says: "from the code" }],
@@ -3359,6 +3384,7 @@ describe("the garden's repository", () => {
             [
               {
                 shownOn: "page",
+                job: "gardens",
                 id: "builder.repository",
                 label: "Old",
                 default: "",

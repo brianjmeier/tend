@@ -50,6 +50,7 @@ const listed = {
     value: loaded.folder,
   },
   heading: "Tend",
+  job: "gardens",
   chosen: true,
   from: { kind: "machine" },
   above: { kind: "default" },

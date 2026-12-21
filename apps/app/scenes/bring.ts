@@ -149,6 +149,7 @@ const listedOf = (programs: readonly Json[]): readonly ListedSetting[] => [
       value: programs,
     },
     heading: "Tend",
+    job: "gardens",
     chosen: true,
     from: { kind: "chosen", at: HOME },
     above: { kind: "default" },

@@ -4806,8 +4806,8 @@ describe("the composed daemon reads and serves settings", () => {
   test("code that declares Tend's own gate.safety refuses the daemon's start in the check's words, naming both", async () => {
     const code = await postCode(
       POST_TOOL.replace(
-        'settings: [{ shownOn: "page", id: "post.colour"',
-        'settings: [{ shownOn: "page", id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, refuses: refusesNothing, critical: null }, { shownOn: "page", id: "post.colour"',
+        'settings: [{ shownOn: "page", job: "gardens", id: "post.colour"',
+        'settings: [{ shownOn: "page", job: "safety", id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, refuses: refusesNothing, critical: null }, { shownOn: "page", job: "gardens", id: "post.colour"',
       )
         .replace('id: "post"', 'id: "gate"')
         .replace(/"post\./g, '"gate.'),
@@ -4829,8 +4829,8 @@ describe("the composed daemon reads and serves settings", () => {
     await writeFile(
       `${daemon.code}/toolkits/gate.ts`,
       POST_TOOL.replace(
-        'settings: [{ shownOn: "page", id: "post.colour"',
-        'settings: [{ shownOn: "page", id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, refuses: refusesNothing, critical: null }, { shownOn: "page", id: "post.colour"',
+        'settings: [{ shownOn: "page", job: "gardens", id: "post.colour"',
+        'settings: [{ shownOn: "page", job: "safety", id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, refuses: refusesNothing, critical: null }, { shownOn: "page", job: "gardens", id: "post.colour"',
       )
         .replace('id: "post"', 'id: "gate"')
         .replace(/"post\./g, '"gate.'),

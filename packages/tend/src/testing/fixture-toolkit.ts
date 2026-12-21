@@ -60,6 +60,7 @@ export default defineToolkit({
   settings: [
     {
       shownOn: "page",
+      job: "machines",
       id: "databases.idleLimit",
       label: "Take a database back after it sits unused this many milliseconds",
       default: 86_400_000,

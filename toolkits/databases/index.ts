@@ -1690,6 +1690,7 @@ export default defineToolkit({
   settings: [
     {
       shownOn: "page",
+      job: "machines",
       id: CLI,
       label: "The Supabase program that builds each database",
       default: "supabase",
@@ -1699,6 +1700,7 @@ export default defineToolkit({
     },
     {
       shownOn: "page",
+      job: "machines",
       id: MOST,
       label:
         "The most databases running or being built at once on this machine",
@@ -1709,6 +1711,7 @@ export default defineToolkit({
     },
     {
       shownOn: "page",
+      job: "machines",
       id: IDLE,
       label:
         "Stop a database, keeping its data, once it and its Tendy sit unused this long",
@@ -1719,6 +1722,7 @@ export default defineToolkit({
     },
     {
       shownOn: "agent",
+      job: "machines",
       id: CHECKOUT,
       label:
         "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs",

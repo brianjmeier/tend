@@ -9,11 +9,13 @@ import {
   type From,
   type Json,
   type ListedSetting,
+  type SettingJob,
   type SettingsChange,
 } from "../../../../packages/protocol/src/index";
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import type { Tend } from "../../../../packages/tend/src/tend";
-import { bannedIn } from "./tend";
+import { bannedIn, GATE_SAFETY_SETTING } from "./tend";
+import safetyRules from "../../../../toolkits/safety-rules/index";
 import {
   changePort,
   NO_SET_WAITS,
@@ -212,11 +214,13 @@ describe("a Tendy's set with a setting the question says as code or not in words
     control: Control,
     value: Json,
     heading: string,
+    job: SettingJob,
     chosen: boolean,
     from: From,
   ): ListedSetting => ({
     setting: { id: SettingId.spelled(id), path: [], label, control, value },
     heading,
+    job,
     chosen,
     from,
     above: { kind: "default" },
@@ -244,6 +248,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     },
     SPENT_ERRORS,
     "Models",
+    "models",
     true,
     { kind: "chosen", at: HOME },
   );
@@ -253,9 +258,11 @@ describe("a Tendy's set with a setting the question says as code or not in words
     { kind: "duration", least: 0 },
     0,
     "Tend",
+    "gardens",
     false,
     { kind: "default" },
   );
+  let homeListed: readonly ListedSetting[] = [SPENT, LIMITS];
   const GARDENS = [
     { id: HOME, name: "Home" },
     { id: MOSS, name: "Moss" },
@@ -274,6 +281,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       keys: () => [...parts.keys()],
     });
     writtenHere.length = 0;
+    homeListed = [SPENT, LIMITS];
     sentThere.length = 0;
     const options: ChangeOptions = {
       settings: {
@@ -287,7 +295,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
         listed: (garden: TendyId, find: string | null) => {
           lookups.push(find);
           return garden === HOME
-            ? [SPENT, LIMITS]
+            ? homeListed
             : garden === FERN
               ? [
                   listedOf(
@@ -296,6 +304,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
                     { kind: "toggle" },
                     false,
                     "Agents",
+                    "look",
                     false,
                     farHeard
                       ? { kind: "default" }
@@ -316,6 +325,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
             { kind: "folder" },
             kept.get("code.own") ?? "",
             "Tend",
+            "gardens",
             true,
             { kind: "machine" },
           ),
@@ -445,12 +455,72 @@ describe("a Tendy's set with a setting the question says as code or not in words
         garden: "Home",
         sections: [
           {
-            section: "Models",
+            section: "Models and accounts",
             items: [
               { id: "models.spent", label: "Errors that mean a key is spent" },
             ],
           },
-          { section: "Tend", items: [{ id: "hours.limits", label: "Limits" }] },
+          {
+            section: "Gardens and roles",
+            items: [{ id: "hours.limits", label: "Limits" }],
+          },
+          { section: "Toolkits", items: [{ id: "lamp", label: "Lamp" }] },
+          {
+            section: "This machine (local)",
+            items: [
+              { id: "code.own", label: "Your folder of toolkits/ and roles/" },
+            ],
+          },
+        ],
+      }),
+    );
+  });
+
+  test("a read with no search lists settings under the job they do, so Tend's gate and the rules toolkit's rules are both under Safety", async () => {
+    const rules = safetyRules.settings.find(
+      (one) => one.id === "safety-rules.rules",
+    )!;
+    const changing = changingOf(new Map());
+    homeListed = [
+      listedOf(
+        GATE_SAFETY_SETTING.id,
+        GATE_SAFETY_SETTING.label,
+        GATE_SAFETY_SETTING.control,
+        null,
+        "Tend",
+        GATE_SAFETY_SETTING.job,
+        false,
+        { kind: "default" },
+      ),
+      listedOf(
+        rules.id,
+        rules.label,
+        rules.control,
+        [],
+        "Safety rules",
+        rules.job,
+        false,
+        { kind: "default" },
+      ),
+    ];
+    const read = await changing.read(tendy, {
+      garden: HOME,
+      find: null,
+    });
+    expect(read).toEqual(
+      doneAll({
+        garden: "Home",
+        sections: [
+          {
+            section: "Safety",
+            items: [
+              { id: "gate.safety", label: "Safety" },
+              {
+                id: "safety-rules.rules",
+                label: "The rules Safety judges every call by",
+              },
+            ],
+          },
           { section: "Toolkits", items: [{ id: "lamp", label: "Lamp" }] },
           {
             section: "This machine (local)",
@@ -627,7 +697,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
           {
             id: "code.own",
             label: "Your folder of toolkits/ and roles/",
-            section: "Tend",
+            section: "Gardens and roles",
             now: "",
             here: null,
             takes: "a folder's whole path",

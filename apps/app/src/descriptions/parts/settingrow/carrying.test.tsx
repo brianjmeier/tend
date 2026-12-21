@@ -103,6 +103,7 @@ const gardenWith = (
         value: items().map((item) => item.value),
       },
       heading: "Tend",
+      job: "gardens",
       chosen: kept.get(OUTER)!.length > 0,
       from:
         kept.get(OUTER)!.length > 0

@@ -1978,6 +1978,7 @@ export const BOT_NUDGE = "pr.botNudge";
 
 export const BOT_NUDGE_SETTING: SettingDeclaration = {
   shownOn: "agent",
+  job: "pullRequests",
   id: BOT_NUDGE,
   label: "The comment that asks the review bot to resolve its threads",
   default: "",

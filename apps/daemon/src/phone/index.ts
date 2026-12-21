@@ -51,6 +51,7 @@ export const relayRefusal = (value: Json): string | null =>
 export const PHONE_SETTINGS: readonly SettingDecl[] = [
   {
     shownOn: "page",
+    job: "machines",
     id: PHONE_ON,
     label: "The phone",
     default: "off",
@@ -67,6 +68,7 @@ export const PHONE_SETTINGS: readonly SettingDecl[] = [
   },
   {
     shownOn: "page",
+    job: "machines",
     id: PHONE_RELAY,
     label: "The relay's address",
     default: "",

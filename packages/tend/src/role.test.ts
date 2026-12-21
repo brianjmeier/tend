@@ -57,6 +57,7 @@ describe("defineRole checks the declaration when the file loads", () => {
           settings: [
             {
               shownOn: "page",
+              job: "gardens",
               id: "hours.week",
               label: "Week",
               default: 1,

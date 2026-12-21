@@ -22,6 +22,7 @@ const kept = (
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, value, control },
   heading: "Tend",
+  job: "models",
   chosen: true,
   from: { kind: "default" },
   above: { kind: "default" },
