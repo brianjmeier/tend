@@ -392,8 +392,8 @@ changing App Store Connect. Rehearsals and manual phone betas cannot publish.
 
 Apple can report multiple iOS versions as ready for distribution. The
 workflow uses the highest ready version by mobile build number. It excludes
-all ready versions from the draft check and stops if there are no ready
-versions or a version is duplicated. It starts with the oldest signed
+all ready versions from the draft check. A missing ready version, a
+malformed number or a duplicate stops submission. It starts with the oldest signed
 GitHub release newer than that baseline. It checks the tag and source
 commit on protected main, the main-only deployment environment, and the
 successful TestFlight and publish jobs for that tag. It requires a single
