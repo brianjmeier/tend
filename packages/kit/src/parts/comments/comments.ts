@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part } from "../../part";
+import { bothWidths, part } from "../../part";
 import { SIGNED } from "./comments.signature";
 
 export const Comments = part({
@@ -10,8 +10,8 @@ export const Comments = part({
   props: z.object({ side: z.enum(["left", "right"]) }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Conversation("Talk", [Regions(), Comments("right")])])',
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    'Conversation("Talk", [Regions(), Comments("right")])',
+  ),
 });

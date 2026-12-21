@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsOnly, part, words } from "../../part";
+import { holdsOnly, part, wideOnly, words } from "../../part";
 import { Press } from "../press/press";
 import { SIGNED } from "./item.signature";
 
@@ -15,8 +15,8 @@ export const Item = part({
   }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Records("Servers", [Item("notes", "Set here", [Press("Remove", "x", @Do("Remove the notes server."))])])])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    'Records("Servers", [Item("notes", "Set here", [Press("Remove", "x", @Do("Remove the notes server."))])])',
+  ),
 });

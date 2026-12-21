@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { bothWidths, part, words } from "../../part";
 import { SIGNED } from "./settingrow.signature";
 
 export const SettingRow = part({
@@ -10,8 +10,5 @@ export const SettingRow = part({
   props: z.object({ garden: words, id: words }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [SettingRow("home", "gate.safety")])',
-    narrow: true,
-  },
+  sample: bothWidths("stack", 'SettingRow("home", "gate.safety")'),
 });

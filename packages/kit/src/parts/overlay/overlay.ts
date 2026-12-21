@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { holdsAny, lines, part, shown, words } from "../../part";
+import { bothWidths, holdsAny, part, shown, words } from "../../part";
 import { SIGNED } from "./overlay.signature";
 
 export const Overlay = part({
@@ -11,12 +11,10 @@ export const Overlay = part({
   props: z.object({ name: words, closes: Do.ref, children: holdsAny }),
   controls: { closes: shown("Close") },
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [talk])',
-      'talk = Overlay("Talking to Fern", @Do("Put the talk with Fern away, and keep it as it is."), [Label("Fern"), Text("The totals are in minor units now. Shall I run the migration tonight?"), answers])',
-      'answers = Stack("row", [Press("Tonight", "check", @Do("Run the migration of the charges table tonight.")), Press("Not yet", "clock", @Do("Wait, and ask again before running the migration."))])',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "talk",
+    'talk = Overlay("Talking to Fern", @Do("Put the talk with Fern away, and keep it as it is."), [Label("Fern"), Text("The totals are in minor units now. Shall I run the migration tonight?"), answers])',
+    'answers = Stack("row", [Press("Tonight", "check", @Do("Run the migration of the charges table tonight.")), Press("Not yet", "clock", @Do("Wait, and ask again before running the migration."))])',
+  ),
 });
