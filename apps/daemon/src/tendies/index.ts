@@ -1390,6 +1390,15 @@ const roster = (
   );
   const order: TendyId[] = first.map((record) => record.id);
   const launching = new RevisedMap<TendyId, Live>([], revised);
+  const archiveAfterLaunch = new Set<TendyId>();
+  const launchEnded = (id: TendyId): void => {
+    launching.delete(id);
+    if (archiveAfterLaunch.delete(id))
+      options.background(
+        "archiving the garden of a job no loaded toolkit declares once its helper has launched",
+        plantKept,
+      );
+  };
   const { pending: relaunching, run: launchOnce } = singleFlight<
     TendyId,
     Taken
@@ -2168,7 +2177,7 @@ const roster = (
       start.reads,
     );
     if (checkout.kind === "refused") {
-      launching.delete(entry.id);
+      launchEnded(entry.id);
       uncall(asked.fork === null ? null : asked.fork.starter, entry.id);
       return checkout;
     }
@@ -2191,7 +2200,7 @@ const roster = (
         : null;
     if (launched !== null && launched.kind === "refused") {
       if (place.kind !== "given") await releasing(placed);
-      launching.delete(entry.id);
+      launchEnded(entry.id);
       return {
         kind: "refused",
         refusal: refusal(
@@ -2228,13 +2237,13 @@ const roster = (
       records.set(entry.id, latest);
       order.push(entry.id);
       revised();
-      launching.delete(entry.id);
+      launchEnded(entry.id);
       return { written, latest };
     }).catch((error: unknown) => thrownWords(error));
     if (typeof listed === "string") {
       await runs.end(entry.id, { kind: "tend" });
       if (place.kind !== "given") await releasing(placed);
-      launching.delete(entry.id);
+      launchEnded(entry.id);
       uncall(asked.fork === null ? null : asked.fork.starter, entry.id);
       return refused(
         "unreachable",
@@ -3988,6 +3997,9 @@ const roster = (
     group
       .filter(({ id }) => ending.has(id))
       .forEach(({ id }) => archiveAfterEnd.add(id));
+    group
+      .filter(({ id }) => launching.has(id))
+      .forEach(({ id }) => archiveAfterLaunch.add(id));
     const busy = group.flatMap(({ id }) =>
       [
         relaunching.get(id),
