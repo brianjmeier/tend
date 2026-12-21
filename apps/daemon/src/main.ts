@@ -1,3 +1,4 @@
+import { superviseLeases } from "./leasehold/worker";
 import { resolve } from "node:path";
 
 import { LISTENING } from "../../helper/src/start";
@@ -379,6 +380,13 @@ export const runDaemon = async (
     .boot(() =>
       compose({
         world: launchWorld,
+        resourcePool: superviseLeases(
+          launchWorld,
+          runtime.scope("serve"),
+          resolve(flags.code),
+          resolve(flags.under),
+          report,
+        ).port,
         mcpSecretCarrier: (input, init) =>
           fetch(input, { ...init, redirect: "manual" }),
         runtime,

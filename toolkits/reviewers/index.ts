@@ -1743,11 +1743,21 @@ const lookThen = async (
   if (chosen.kind === "unnamed")
     return outcomeOf(refused("invalid", noRepositoryWords(chosen.chosen)));
   const repository = chosen.repository;
-  const read = valueOf(
-    await tend.call("github.pulls", repository),
-    "items",
-    list(json),
-  );
+  const pass = await tend.call("github.pulls", repository);
+  if (
+    pass.kind === "done" &&
+    pass.done.delayed === true &&
+    typeof pass.done.why === "string"
+  ) {
+    const saved = await tend.store.put(refusedKey(me), {
+      why: pass.done.why,
+      until: null,
+    });
+    return saved.kind === "written"
+      ? SETTLED
+      : outcomeOf(refused("unreachable", UNKEPT));
+  }
+  const read = valueOf(pass, "items", list(json));
   if (read.kind === "refused")
     await tend.store.put(refusedKey(me), {
       why: read.refusal.why,

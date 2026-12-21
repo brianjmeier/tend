@@ -278,6 +278,7 @@ import {
   type Placing,
   type Reader,
 } from "./place";
+import { KEPT_AUTOMATIONS } from "../settings/kept-automations";
 import { KEPT_TOOLKITS } from "../settings/kept-toolkits";
 import { gardenPart, HOME_PART } from "../settings/index";
 import type { FirstHome } from "../settings/first-home";
@@ -2475,6 +2476,7 @@ const roster = (
           [INDEX, { ids: [...order, home.id] }],
           [keyOf(home.id), home],
         ]);
+        parts.set(KEPT_AUTOMATIONS, true);
         parts.set(KEPT_TOOLKITS, true);
         if (initial !== null) {
           if (doc.part(HOME_PART) !== null)

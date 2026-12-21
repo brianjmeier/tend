@@ -147,6 +147,25 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     expect(lettersTo(g, reviewer)).toEqual([roundLetter(g, 2, 3)]);
   });
 
+  test("a stalled list defers the review quietly and the next successful look starts it", async () => {
+    const { g, starts, lookStarting } = planted(true);
+    for (const _ of [1, 2]) {
+      g.world.http.respondNever("POST", "https://api.github.com/graphql");
+      await g.advance(LOOK_MS);
+      const { waited } = await drive(g, g.acted(), 500, 55_000);
+      expect(waited).toBeLessThan(60_000);
+    }
+    expect(starts()).toHaveLength(0);
+    const looks = (await g.acted()).filter((one) => one.listener === "look");
+    expect(looks.map((one) => one.outcome.kind)).toEqual([
+      "settled",
+      "settled",
+    ]);
+    const first = opened(7, 1, KIM);
+    await lookStarting([first], [first]);
+    expect(starts()).toHaveLength(1);
+  });
+
   test("a stuck repository lookup keeps the pending review and recovers on the next look", async () => {
     const { g, lookStarting, starts, living } = planted(true);
     const first = opened(7, 1, KIM);

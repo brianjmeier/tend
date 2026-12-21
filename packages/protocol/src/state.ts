@@ -1,3 +1,4 @@
+import { variants, type MessageOf } from "./message";
 import {
   at,
   isRecord,
@@ -91,15 +92,8 @@ export const atRest = (state: WorkState): boolean =>
 export const beforeStalls = (state: unknown): unknown =>
   isRecord(state) && state.kind === "missed" ? { kind: "idle" } : state;
 
-export type LinkState =
-  | { readonly kind: "connected" }
-  | { readonly kind: "slow" }
-  | { readonly kind: "devboxBusy" }
-  | { readonly kind: "signedOut" }
-  | { readonly kind: "updating" }
-  | { readonly kind: "down"; readonly since: At };
-
-export const linkState = union<LinkState>({
+export type LinkState = MessageOf<typeof linkState>;
+export const linkState = variants({
   connected: {},
   slow: {},
   devboxBusy: {},
@@ -113,11 +107,8 @@ export const linkRuns = (link: LinkState): boolean =>
   link.kind === "slow" ||
   link.kind === "devboxBusy";
 
-export type HoldLine =
-  | { readonly kind: "waiting"; readonly working: number }
-  | { readonly kind: "held" };
-
-export const holdLine = union<HoldLine>({
+export type HoldLine = MessageOf<typeof holdLine>;
+export const holdLine = variants({
   waiting: { working: whole },
   held: {},
 });

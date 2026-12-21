@@ -15,6 +15,7 @@ import {
 
 import {
   client,
+  delayedRead,
   faultWords,
   isGone,
   isSignInFault,
@@ -148,18 +149,36 @@ export const repoPath = (ref: {
 
 export const READ_STALL_MS = 25_000;
 
-export const fresh = async (
-  github: Client,
-  ref: PrRef,
-  history: "all" | "open" | "review",
-): Promise<Found> => {
-  const read = await github.within(READ_STALL_MS, (bounded) =>
+type History = "all" | "open" | "review";
+
+const readPull = (github: Client, ref: PrRef, history: History) =>
+  github.within(READ_STALL_MS, (bounded) =>
     pull(bounded, ref, ref.number, history),
   );
+
+const foundOf = (ref: PrRef, read: Read<PrFacts | null>): Found => {
   if (read.kind === "fault") return readRefusal(ref, read.fault);
   return read.value === null
     ? missing(ref)
     : { kind: "found", facts: read.value };
+};
+
+export const fresh = async (
+  github: Client,
+  ref: PrRef,
+  history: History,
+): Promise<Found> => foundOf(ref, await readPull(github, ref, history));
+
+// A delayed observation never stands in for facts at a write.
+export const forLook = async (
+  tend: Tend,
+  ref: PrRef,
+  history: History,
+): Promise<Found | { kind: "delayed" }> => {
+  const read = await readPull(client(tend), ref, history);
+  return read.kind === "fault" && delayedRead(tend, read.fault)
+    ? { kind: "delayed" }
+    : foundOf(ref, read);
 };
 
 export type Filters = {
@@ -265,11 +284,6 @@ const searchOf = (
     ...(filters.base === null ? [] : [`base:${filters.base}`]),
     ...(filters.label === null ? [] : [`label:"${filters.label}"`]),
   ].join(" ");
-
-export const delayedRead = (tend: Tend, fault: Fault): boolean => {
-  if (fault.kind === "tried") return delayedRead(tend, fault.last);
-  return tend.madeBy.kind === "listener" && fault.kind === "timeout";
-};
 
 export type FindAnswer =
   | {

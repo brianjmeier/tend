@@ -1,3 +1,4 @@
+import { LEASE_WORKER } from "./index";
 import type { Files } from "../../../packages/world/src/index";
 
 export const SDK_FIXTURE: readonly string[] = [
@@ -29,7 +30,7 @@ export const SDK_FIXTURE: readonly string[] = [
 ];
 
 export const wholeSdk = async (files: Files, root: string): Promise<void> => {
-  for (const path of SDK_FIXTURE)
+  for (const path of [...SDK_FIXTURE, ...LEASE_WORKER])
     await files.writeAtomic(
       `${root}/${path}`,
       new TextEncoder().encode(`${path}\n`),

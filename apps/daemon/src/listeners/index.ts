@@ -8,6 +8,7 @@ import {
   type ListenerFailed,
   type ListenerOf,
   type ListenerRan,
+  type LockedListener,
   type Published as PublishedLine,
   type Reading,
   type SourceBinding,
@@ -16,7 +17,11 @@ import {
 import type { Listener } from "../../../../packages/tend/src/declare";
 import type { Holding } from "../../../../packages/tend/src/holding";
 import type { Published } from "../../../../packages/tend/src/toolkit";
-import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids";
+import {
+  sourceName,
+  ListenerId,
+  type ToolkitId,
+} from "../../../../packages/tend/src/ids";
 import type {
   Isolate,
   MadeBy,
@@ -62,6 +67,7 @@ import {
   writtenBy,
   writtenForIn,
   writtenHeld,
+  writtenPart,
   writtenRanPart,
   QUIET_SINCE_SDK,
   stateAsWrittenFor,
@@ -78,6 +84,7 @@ export type Hands = {
 };
 
 export type ListenersOptions = {
+  readonly locked?: () => readonly LockedListener[];
   readonly world: World;
   readonly root: () => TendyId | null;
   readonly registry: () => Registry;
@@ -119,6 +126,7 @@ type Looker = {
 };
 
 type Listening = {
+  readonly locked?: boolean;
   readonly kind: "listener";
   readonly key: string;
   readonly named: string;
@@ -185,6 +193,7 @@ const failedShown = (failed: Failed | null): ListenerFailed | null =>
 
 const ofUnit = (unit: Listening): ListenerOf => {
   const from = unit.looker.from;
+  if (unit.locked) return { kind: "role", id: unit.listener.id };
   if (from.kind === "toolkit")
     return { kind: "toolkit", toolkit: from.toolkit, id: unit.listener.id };
   return { kind: from.kind, id: unit.listener.id };
@@ -316,16 +325,52 @@ const writing = (
   retired: null,
 });
 
+// Promotion keeps the written key, clock, isolate, store and any in-flight
+// action. Only the owner of the schedule changes. A different local edit
+// with the same id is left alone until its author removes it.
 const writtenUnits = (
   doc: Doc,
   entries: readonly RosterEntry[],
   isolate: Isolate,
+  locked: readonly LockedListener[],
+  adopted: Map<PartKey, Json>,
 ): readonly Listening[] =>
-  entries.flatMap((entry) =>
-    writtenBy(doc, entry.id).map((source) =>
-      writing(entry, source, writtenForIn(doc, entry.id, source.id), isolate),
-    ),
-  );
+  entries.flatMap((entry) => {
+    const shared = new Map(
+      locked
+        .filter((one) => one.role === entry.role)
+        .map((one) => [one.id, one]),
+    );
+    const own = writtenBy(doc, entry.id).flatMap((source) => {
+      const active = shared.get(source.id);
+      const sdk = writtenForIn(doc, entry.id, source.id);
+      if (
+        active &&
+        source.every === active.every &&
+        source.when === active.when &&
+        source.then === active.then &&
+        sdk === active.sdk
+      ) {
+        const key = writtenPart(entry.id, source.id);
+        adopted.set(key, doc.part(key));
+        return [];
+      }
+      shared.delete(source.id);
+      return [writing(entry, source, sdk, isolate)];
+    });
+    return [
+      ...own,
+      ...[...shared.values()].map((one) => ({
+        ...writing(
+          entry,
+          { ...one, id: ListenerId.spelled(one.id) },
+          one.sdk,
+          isolate,
+        ),
+        locked: true,
+      })),
+    ];
+  });
 
 const retiring = (
   units: readonly Listening[],
@@ -469,6 +514,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const landed = new Map<string, number>();
   let reads = 0;
   const running = new Set<string>();
+  const checking = new Map<string, Ran>();
   const throwing = new Map<string, number>();
   const everyone = new Map<string, Kept>();
   const kept = new Map<string, Kept>();
@@ -677,7 +723,10 @@ export const listeners = (options: ListenersOptions): Listeners => {
           return failed(unit, first.what, new Error(first.why));
         worked(unit);
       })
-      .finally(() => running.delete(unit.key))
+      .finally(() => {
+        running.delete(unit.key);
+        checking.delete(unit.key);
+      })
       .catch((error: unknown) =>
         report(`the listener ${titleOf(unit)} failed after it ran`, error),
       );
@@ -696,6 +745,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       return;
     }
     const was = ranOf(unit);
+    if (unit.looker.from.kind === "written") checking.set(key, was);
     await remember(
       unit,
       last,
@@ -713,6 +763,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
       (): Looked => ({ kind: "late" }),
     );
     if (stopped) return;
+    if (looked.kind !== "looked" || looked.look.kind !== "seen")
+      checking.delete(key);
     if (looked.kind === "late")
       failed(
         unit,
@@ -895,6 +947,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     landed.delete(key);
     since.delete(key);
     recent.delete(key);
+    checking.delete(key);
     throwing.delete(key);
   };
 
@@ -940,7 +993,14 @@ export const listeners = (options: ListenersOptions): Listeners => {
     }
     const ids = [...inUse];
     if (reload || ids.join(" ") !== publishedFor) rebuild(code, ids);
-    for (const unit of writtenUnits(writer.doc(), entries, isolate))
+    const adopted = new Map<PartKey, Json>();
+    for (const unit of writtenUnits(
+      writer.doc(),
+      entries,
+      isolate,
+      options.locked?.() ?? [],
+      adopted,
+    ))
       next.push(unit);
 
     const keys = new Set<string>();
@@ -957,7 +1017,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
         drop(unit.key);
       }
     }
-    if (fresh.length === 0 && gone.length === 0) return showing();
+    if (fresh.length === 0 && gone.length === 0 && adopted.size === 0)
+      return showing();
     const now = clock.now();
     const doc = writer.doc();
     const firsts = fresh.filter(
@@ -974,9 +1035,13 @@ export const listeners = (options: ListenersOptions): Listeners => {
       ...firsts.map((unit) => [unit.part, now] as const),
       ...retiring(firsts),
     ]);
-    if (change.size > 0)
+    if (change.size > 0 || adopted.size > 0)
       void writer
-        .commit(() => change)
+        .commit((doc) => {
+          for (const [key, was] of adopted)
+            if (doc.part(key) === was) change.set(key, null);
+          return change;
+        })
         .catch((error: unknown) =>
           report(
             "the listeners of the Tendies on the list could not keep when they started or stopped looking",
@@ -1048,7 +1113,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
         };
         return writtenHeld(
           source,
-          ranOf(unit),
+          checking.get(unit.key) ?? ranOf(unit),
           dueOf(unit),
           automations(tendy) === "on",
         );

@@ -15,7 +15,6 @@ import {
 import {
   accountNamed,
   isLongMessage,
-  PROGRAMS_OWN_CHOICE,
   SENT_AS_FILE,
   shortModel,
   standsOnWords,
@@ -24,7 +23,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { FileChip } from "../kit/file-chip";
 import { cx, Icon, type IconName } from "../kit/icons";
-import { ProgramMark } from "../kit/program-mark";
+import { autoModel, ProgramMark } from "../kit/program-mark";
 import { Tip } from "../kit/tip";
 import { PaletteRow } from "../kit/palette";
 import {
@@ -224,7 +223,7 @@ const LOOKS: Readonly<Record<Look, string>> = {
 const HEADING = "[-webkit-text-stroke:0.5px_currentColor]";
 
 const BOX_TEXT =
-  "px-1.5 py-[5px] font-sans text-prose leading-[22px] whitespace-pre-wrap [overflow-wrap:break-word] [scrollbar-gutter:stable]";
+  "px-1.5 py-[5px] touch:py-[11px] font-sans text-prose leading-[22px] whitespace-pre-wrap [overflow-wrap:break-word] [scrollbar-gutter:stable]";
 
 const SLOT = "flex h-8 flex-none items-center touch:h-11";
 
@@ -496,14 +495,11 @@ const sentence = (why: string): string =>
 
 const modelOf = (route: Omit<Route, "kind">): string =>
   route.model === null
-    ? (route.ran ?? PROGRAMS_OWN_CHOICE)
+    ? (route.ran ?? autoModel(null))
     : (route.modelShown ?? shortModel(route.model));
 
 export const routeWords = (route: Omit<Route, "kind">): string => {
-  const model =
-    route.model === null && route.ran !== null
-      ? `${route.ran} (${PROGRAMS_OWN_CHOICE})`
-      : modelOf(route);
+  const model = route.model === null ? autoModel(route.ran) : modelOf(route);
   return [
     route.program,
     ...(route.credential === null ? [] : [standsOnWords(route.credential)]),
@@ -1141,7 +1137,7 @@ export function Composer(props: ComposerProps) {
                   layer.current.scrollTop = event.currentTarget.scrollTop;
               }}
               className={cx(
-                "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11 touch:py-[11px]",
+                "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11",
                 BOX_TEXT,
               )}
             />

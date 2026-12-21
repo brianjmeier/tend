@@ -49,6 +49,7 @@ const TOOLS = new Set([
   ...PROCEDURES["tendies.order"].tool.calls,
   ...PROCEDURES["settings.read"].tool.calls,
   ...PROCEDURES["settings.change"].tool.calls,
+  ...PROCEDURES["settings.carry"].tool.calls,
   ...PROCEDURES["secrets.ask"].tool.calls,
   ...PROCEDURES["tendies.snooze"].tool.calls,
 ]);
