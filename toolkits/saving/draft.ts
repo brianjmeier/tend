@@ -66,8 +66,9 @@ export const draftFor = async (tend: Tend, code: CodeHere): Promise<string> => {
   const source = code.yours.from === "handed" ? code.copy : origin;
   if (!source)
     throw new Error("The linked copy is not ready. Reconnect and try again.");
-  const folder =
-    tend.folder.path + "/drafts/" + id + "/" + tend.world.ids.mint();
+  const previous = await readDraft(tend, id);
+  const root = tend.folder.path + "/drafts/" + id + "/";
+  const folder = root + tend.world.ids.mint();
   const base: { path: string; hash: string }[] = [];
   const copy = async (path: string): Promise<void> => {
     const src = source + "/" + path;
@@ -116,11 +117,19 @@ export const draftFor = async (tend: Tend, code: CodeHere): Promise<string> => {
     });
     if (put.kind !== "written")
       throw new Error("Tend stopped before it could keep this draft.");
-    return folder;
   } catch (error) {
     await files.remove(folder);
     throw error;
   }
+  // Only retire a private copy after the replacement has been recorded.
+  if (
+    previous &&
+    previous.folder.startsWith(root) &&
+    /^[a-zA-Z0-9_-]+$/.test(previous.folder.slice(root.length)) &&
+    previous.folder !== folder
+  )
+    await files.remove(previous.folder);
+  return folder;
 };
 
 const changedFile = async (tend: Tend, folder: string, path: string) => {

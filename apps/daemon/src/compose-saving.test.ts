@@ -177,6 +177,20 @@ test("a linked Builder's board saves only the reviewed snapshot on the Mac, once
   }
 }, 30000);
 
+test("replacing a private draft keeps the source and retires the previous copy", async () => {
+  const { pair, path, folder, call } = await open();
+  try {
+    const next = await call("saving.draft");
+    expect(next.kind).toBe("done");
+    expect(existsSync(path)).toBe(false);
+    expect(await readFile(folder + "/toolkits/presser.ts", "utf8")).toBe(
+      PRESSER,
+    );
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
 test("drafts preserve a concurrent edit, refuse links and traversal and can be dropped", async () => {
   const { pair, folder, path, call, propose } = await open();
   try {
@@ -297,6 +311,20 @@ test("a Builder must explain its draft and a revised explanation invalidates the
         explanation: {
           ...explanation,
           statements: 'root = Press("Save","check",@Do("go"))',
+        },
+      },
+      {
+        files,
+        explanation: {
+          ...explanation,
+          statements: 'Open("Home", "home", "home")',
+        },
+      },
+      {
+        files,
+        explanation: {
+          ...explanation,
+          statements: 'Graph("Live", [["tendy","t-123",""]], [])',
         },
       },
       { files, explanation: { ...explanation, title: "T".repeat(91) } },
