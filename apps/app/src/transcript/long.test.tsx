@@ -1135,6 +1135,15 @@ describe("a long conversation's window", () => {
     expect([first(), long.scroll.bottoms.count > bottoms]).toEqual([500, true]);
   });
 
+  test("scrolling to the top before its observer attaches reads one page and leaves the next edge out of view", () => {
+    const scroll = fakeScroll();
+    reachEarlier(scroll);
+    const log = drawnLog(rowsOf(100, 150), { ...QUIET, earlier: true }, scroll);
+    expect(log.pressed.earlier).toEqual([1]);
+    log.rerender(rowsOf(50, 150));
+    expect(log.pressed.earlier).toEqual([1]);
+  });
+
   test("the top edge reads once per page, shows progress and stops at the beginning", () => {
     const long = drawnLog(rowsOf(100, 150), { ...QUIET, earlier: true });
     expect([pressWords(long.shown.container), long.pressed.earlier]).toEqual([
