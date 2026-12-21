@@ -30,6 +30,7 @@ import {
 } from "../serve/index";
 import { callerOf } from "./far";
 import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded";
+import { peerRows, type JobOf } from "./settings-rows";
 import type { KeptByTendy } from "./listings";
 import type { AskAgain, Asked, Keeping, Tried, Waits } from "./waiting";
 
@@ -50,6 +51,7 @@ const TO_THE_ARCHIVE: readonly ProcedureName[] = [
 ];
 
 export type RouteOptions = {
+  readonly jobOf?: JobOf;
   readonly machine: MachineId;
   readonly host: (tendy: TendyId) => Host;
   readonly keeps: (what: KeptByTendy, id: string) => MachineId | null;
@@ -257,7 +259,13 @@ const tried = async (
     input as Json,
     handOf(as),
     signal,
-    readOf(PROCEDURES[handler.name].answer as Decoder<unknown>),
+    readOf(
+      peerRows(
+        handler.name,
+        PROCEDURES[handler.name].answer as Decoder<unknown>,
+        options.jobOf,
+      ),
+    ),
     options.clock,
   );
   if (

@@ -33,6 +33,8 @@ import {
 import type { Claim } from "../state/index";
 import type { Pulse } from "../serve/pulse";
 import type { Applied } from "./applied";
+import { FAR_LISTED } from "./listings";
+import { settingsRead, beforeJobs } from "./settings-rows";
 
 export type Procedure = (
   by: Hand,
@@ -168,51 +170,68 @@ export const farServed = (
   runsOn: RunsOn,
   applied: Applied,
   listed: ListedHere,
-): Served => ({
-  call: async (id, by, procedure, input, signal, from, sent) => {
-    // The window can review and approve local code. A peer can only
-    // supply the draft the window requested, never act as that window.
-    if (
-      procedure === "code.review" ||
-      procedure === "code.decide" ||
-      (procedure === "code.draft" && from !== DIALING_MACHINE) ||
-      (procedure === "settings.add" &&
-        isRecord(input) &&
-        input.id === ROLE_LISTENERS &&
-        from !== DIALING_MACHINE)
-    )
-      return failed(
-        "Only the computer you sit at can review or approve a code save.",
-      );
-    const own = Object.hasOwn(procedures, procedure)
-      ? procedures[procedure]
-      : undefined;
-    if (own !== undefined) return own(by, input, signal, from);
-    const unserved = (): Answered =>
-      failed(
-        `${unservedWords(procedure)}: it serves ${Object.keys(procedures).join(", ")} and its socket's own procedures`,
-      );
-    const as = callerOf(by, ASKED, null);
-    const door = doorOf(socket, procedure, as);
-    if (door.kind === "none") return unserved();
-    if (door.kind === "closed") return failed(door.why);
-    const relayed = unrelayed(by, procedure, from);
-    if (relayed !== null) return failed(relayed);
-    if (
-      !readsLocalSnapshot(door.handler.name, by, input, from, listed.machine) &&
-      !(await listed.caughtUp(from, sent, signal))
-    )
-      return failed(unreadWords(listed.machine, from));
-    const doubted = unbelieved(by, from, runsOn);
-    if (doubted !== null) return failed(doubted);
-    const { handler } = door;
-    return isKept(handler.name)
-      ? applied.once(from, id, () => answering(handler, as, input, signal))
-      : answering(handler, as, input, signal);
-  },
-  frames,
-  listedAt: listed.at,
-});
+): Served => {
+  const legacy = new Map<MachineId, string>();
+  return {
+    call: async (id, by, procedure, input, signal, from, sent) => {
+      // The window can review and approve local code. A peer can only
+      // supply the draft the window requested, never act as that window.
+      if (
+        procedure === "code.review" ||
+        procedure === "code.decide" ||
+        (procedure === "code.draft" && from !== DIALING_MACHINE) ||
+        (procedure === "settings.add" &&
+          isRecord(input) &&
+          input.id === ROLE_LISTENERS &&
+          from !== DIALING_MACHINE)
+      )
+        return failed(
+          "Only the computer you sit at can review or approve a code save.",
+        );
+      const own = Object.hasOwn(procedures, procedure)
+        ? procedures[procedure]
+        : undefined;
+      if (own !== undefined) {
+        if (procedure === FAR_LISTED && by.kind === "tend") {
+          if (isRecord(input) && input.kept === true) legacy.delete(from);
+          else legacy.set(from, sent.instance);
+        }
+        return own(by, input, signal, from);
+      }
+      const unserved = (): Answered =>
+        failed(
+          `${unservedWords(procedure)}: it serves ${Object.keys(procedures).join(", ")} and its socket's own procedures`,
+        );
+      const as = callerOf(by, ASKED, null);
+      const door = doorOf(socket, procedure, as);
+      if (door.kind === "none") return unserved();
+      if (door.kind === "closed") return failed(door.why);
+      const relayed = unrelayed(by, procedure, from);
+      if (relayed !== null) return failed(relayed);
+      if (
+        !readsLocalSnapshot(
+          door.handler.name,
+          by,
+          input,
+          from,
+          listed.machine,
+        ) &&
+        !(await listed.caughtUp(from, sent, signal))
+      )
+        return failed(unreadWords(listed.machine, from));
+      const doubted = unbelieved(by, from, runsOn);
+      if (doubted !== null) return failed(doubted);
+      const { handler } = door;
+      if (settingsRead(procedure) && legacy.get(from) === sent.instance)
+        return beforeJobs(await answering(handler, as, input, signal));
+      return isKept(handler.name)
+        ? applied.once(from, id, () => answering(handler, as, input, signal))
+        : answering(handler, as, input, signal);
+    },
+    frames,
+    listedAt: listed.at,
+  };
+};
 
 export const onceStarted = (
   served: Served,

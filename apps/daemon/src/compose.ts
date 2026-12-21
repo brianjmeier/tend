@@ -3942,6 +3942,7 @@ const composeIn = async (
       ? HIDDEN_ANSWER
       : null;
   const tableRoute: RouteOptions = {
+    jobOf: (id) => settings.declared(id)?.job ?? null,
     machine,
     host: showing.host,
     keeps,

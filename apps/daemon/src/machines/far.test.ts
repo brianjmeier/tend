@@ -3,7 +3,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { TEND_HAND, type Hand } from "../../../../packages/protocol/src/answer";
 import { BuildId } from "../../../../packages/protocol/src/health";
 import { TendyId } from "../../../../packages/protocol/src/ids";
-import type { Json } from "../../../../packages/protocol/src/decode";
+import {
+  decodeWith,
+  PROCEDURES,
+  SettingId,
+  type Json,
+} from "../../../../packages/protocol/src/index";
+import { FAR_LISTED, READS } from "./listings";
+import { peerRows } from "./settings-rows";
 import {
   FAKE_START,
   fakeWorld,
@@ -1375,5 +1382,97 @@ describe("a call from a peer is judged after this daemon has read what the peer 
       },
       ["once"],
     ]);
+  });
+});
+
+describe("reading a peer's settings across the addition of setting jobs", () => {
+  const row = {
+    setting: {
+      id: SettingId.spelled("agents.sound"),
+      label: "Sound",
+      path: [],
+      value: false,
+      control: { kind: "toggle" },
+    },
+    heading: "Tend",
+    job: "look",
+    chosen: false,
+    from: { kind: "default" },
+    above: { kind: "default" },
+    critical: null,
+    aboveValue: false,
+    default: false,
+    items: null,
+  } as const;
+  const { job: _job, ...prior } = row;
+  test("only the requesting legacy daemon instance receives rows without jobs", async () => {
+    const peer = farServed(
+      { [FAR_LISTED]: async () => ({ kind: "snapshot", value: {} }) },
+      [
+        reading("tendies.settings", "app", async () => ({
+          kind: "read",
+          answer: [row],
+        })),
+        reading("settings.listOn", "app", async () => ({
+          kind: "read",
+          answer: [row],
+        })),
+      ],
+      noFrames,
+      nobodyClaims,
+      freshApplied(),
+      CAUGHT_UP,
+    );
+    const signal = new AbortController().signal;
+    const ask = (name: string, shown = LISTED) =>
+      peer.call(
+        "s",
+        { kind: "person" },
+        name,
+        name === "tendies.settings" ? { tendy: ASH } : { machine: devbox },
+        signal,
+        home,
+        shown,
+      );
+    const advertise = (input: Json) =>
+      peer.call("r", TEND_HAND, FAR_LISTED, input, signal, home, LISTED);
+    const expectRows = (one: Json): Answer => ({
+      kind: "answered",
+      value: { kind: "read", answer: [one] },
+    });
+    await advertise({ reads: "stalls", quiet: "working" });
+    expect(await ask("tendies.settings")).toEqual(expectRows(prior));
+    expect(await ask("settings.listOn")).toEqual(expectRows(prior));
+    expect(
+      await ask("tendies.settings", { ...LISTED, instance: "restarted" }),
+    ).toEqual(expectRows(row));
+    await advertise(READS);
+    expect(await ask("tendies.settings")).toEqual(expectRows(row));
+  });
+  test("an old listing uses known declarations and every other response remains strict", () => {
+    for (const name of ["tendies.settings", "settings.listOn"] as const) {
+      const rows = PROCEDURES[name].answer;
+      const read = peerRows(name, rows, (id) =>
+        id === row.setting.id ? "look" : null,
+      );
+      expect(decodeWith(rows, [prior]).kind).toBe("refused");
+      expect(decodeWith(read, [prior])).toEqual({
+        kind: "decoded",
+        value: [row],
+      });
+      expect(decodeWith(read, [{ ...row, job: "safety" }])).toEqual({
+        kind: "decoded",
+        value: [{ ...row, job: "safety" }],
+      });
+      for (const broken of [
+        [row, prior],
+        [{ ...prior, setting: { ...prior.setting, id: "unknown.flag" } }],
+        [{ ...prior, job: "bad" }],
+        [{ ...prior, chosen: "yes" }],
+        [{ ...prior, unknown: true }],
+      ])
+        expect(decodeWith(read, broken).kind).toBe("refused");
+      expect(peerRows("settings.write", rows, () => "look")).toBe(rows);
+    }
   });
 });
