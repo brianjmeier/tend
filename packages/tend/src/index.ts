@@ -414,3 +414,5 @@ export {
   type Swept,
   type VerifyResult,
 } from "./leases/index";
+
+export * as resourcePools from "./leases/hosted";

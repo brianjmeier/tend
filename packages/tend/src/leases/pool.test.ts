@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, spyOn } from "bun:test";
 
 import {
   struct,
@@ -140,6 +140,26 @@ const look = async (
 };
 
 describe("defineLeasePool generic engine", () => {
+  test("a busy owner lock leaves the request eligible for the next build", async () => {
+    const { toolkit, started } = makeCacheToolkit();
+    const g = garden({ toolkits: [toolkit], roles: [workerRole] });
+    const worker = g.wear("worker");
+    await worker.call("caches.lease", { tier: "small" });
+    const lock = spyOn(g.world.files, "lock").mockResolvedValueOnce({
+      kind: "held",
+      by: "other worker",
+    });
+    try {
+      await look(g, BUILD_LOOK_MS);
+      expect(started).toEqual([]);
+    } finally {
+      lock.mockRestore();
+    }
+    await look(g, BUILD_LOOK_MS);
+    expect(started).toEqual(["cache-1"]);
+    expect(leaseOf(await worker.call("caches.held", {})).kind).toBe("ready");
+  });
+
   test("tears down previous instance when rebuilding after a spec change", async () => {
     const { toolkit, started, removed } = makeCacheToolkit();
     const g = garden({ toolkits: [toolkit], roles: [workerRole] });
