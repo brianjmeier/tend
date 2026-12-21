@@ -734,7 +734,9 @@ build_ui_runner() {
   local spec reused=false
   if [[ -n "${TEND_IOS_UI_CACHE:-}" && -d "$TEND_IOS_UI_CACHE/Products" && ! -L "$TEND_IOS_UI_CACHE/Products" ]]; then
     local found=("$TEND_IOS_UI_CACHE/Products/"*.xctestrun)
-    if [[ ${#found[@]} == 1 && -f "${found[0]}" ]]; then
+    local runner="$TEND_IOS_UI_CACHE/Products/Debug-iphonesimulator/PairingTests-Runner.app"
+    if [[ ${#found[@]} == 1 && -f "${found[0]}" && ! -L "${found[0]}" &&
+          -x "$runner/PairingTests-Runner" && -x "$runner/PlugIns/PairingTests.xctest/PairingTests" ]]; then
       mkdir -p "$scratch/tests/Build"
       cp -a "$TEND_IOS_UI_CACHE/Products" "$scratch/tests/Build/Products"
       reused=true
@@ -742,6 +744,9 @@ build_ui_runner() {
     fi
   fi
   if [[ "$reused" != true ]]; then
+    if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] && ! command -v xcodegen >/dev/null; then
+      HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --formula xcodegen
+    fi
     mkdir "$scratch/ui"
     cp "$here/pairing/"{Pairing.swift,PairingInput.swift,EntryTests.swift,project.yml} "$scratch/ui/"
     (cd "$scratch/ui" && xcodegen generate && xcodebuild -quiet -project PairingGate.xcodeproj -scheme PairingGate \

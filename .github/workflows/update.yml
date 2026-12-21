@@ -558,12 +558,20 @@ jobs:
           artifact-ids: ${{ needs.ios-build.outputs.new }}
           merge-multiple: true
           path: ${{ runner.temp }}/new
+      - id: ui-tools
+        name: Select Xcode and identify the simulator SDK
+        run: |
+          bash tooling/release/xcode.sh
+          xcode=$(xcodebuild -version | awk '/^Build version / {print $3}')
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-build-version)
+          [[ "$xcode" =~ ^[A-Za-z0-9]+$ && "$sdk" =~ ^[A-Za-z0-9]+$ ]]
+          echo "build=$xcode-$sdk" >> "$GITHUB_OUTPUT"
       - id: ui-runner-cache
         name: Cache the compiled iOS UI runner and helper
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/tend/ios-ui-runner
-          key: ios-ui-runner-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tooling/release/xcode.sh', 'tooling/release/mobile-ios.swift', 'tooling/release/pairing/**') }}
+          key: ios-ui-runner-${{ runner.os }}-${{ runner.arch }}-${{ steps.ui-tools.outputs.build }}-${{ hashFiles('tooling/release/xcode.sh', 'tooling/release/mobile-upgrade.sh', 'tooling/release/mobile-ios.swift', 'tooling/release/pairing/**') }}
       - name: Verify the tested inputs and prepare the simulator
         run: |
           for rev in old new; do
@@ -573,10 +581,6 @@ jobs:
               tar -xzf "sim-$rev.tar.gz"
             )
           done
-          bash tooling/release/xcode.sh
-          if [[ "${{ steps.ui-runner-cache.outputs.cache-hit }}" != true ]]; then
-            command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --formula xcodegen
-          fi
           bun install --frozen-lockfile
           bash tooling/release/old-source.sh
       - name: Exercise the installed pairing in a single simulator

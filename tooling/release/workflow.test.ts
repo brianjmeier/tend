@@ -401,6 +401,30 @@ test("each Apple family gets a separate runner and both must pass before any rel
   ).toContain("github.event.repository.private");
 });
 
+test("the UI cache matches the actual Xcode build, simulator SDK and pairing sources", () => {
+  const steps = jobs.ios!.steps!;
+  const xcode = steps.findIndex((step) => step.id === "ui-tools");
+  expect(xcode).toBeGreaterThan(-1);
+  const setup = steps[xcode]!.run!;
+  expect(setup.indexOf("bash tooling/release/xcode.sh")).toBe(0);
+  expect(setup).toContain("xcodebuild -version");
+  expect(setup).toContain(
+    "xcrun --sdk iphonesimulator --show-sdk-build-version",
+  );
+  const cache = steps.findIndex((step) => step.id === "ui-runner-cache");
+  expect(cache).toBeGreaterThan(xcode);
+  const key = steps[cache]!.with!.key;
+  for (const input of [
+    "runner.arch",
+    "steps.ui-tools.outputs.build",
+    "mobile-upgrade.sh",
+    "mobile-ios.swift",
+    "pairing/**",
+  ])
+    expect(key).toContain(input);
+  expect(steps[cache]!.with!["restore-keys"]).toBeUndefined();
+});
+
 test("both simulators consume the same two checked builds by artifact ID without recompiling either app", () => {
   const build = jobs["ios-build"]!;
   expect(build.strategy?.matrix).toEqual({ revision: ["old", "new"] });

@@ -185,16 +185,22 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
   });
 
   test("the tracer reuses a built window and bridge probe instead of compiling them beside the other suites", () => {
-    const window = runs.findIndex((command) =>
+    const job = jobRunning("test:mac")![1];
+    expect(job.strategy?.["fail-fast"]).toBe(false);
+    expect(job.strategy?.matrix?.shard).toEqual(["1/2", "2/2"]);
+    const commands = job.steps.map((step) => step.run ?? "");
+    const page = commands.indexOf("bun run build:page");
+    expect(page).toBeGreaterThan(-1);
+    const window = commands.findIndex((command) =>
       command.startsWith(
         "cargo build --release --locked --manifest-path native/shell/Cargo.toml",
       ),
     );
-    expect(window).toBeGreaterThan(runs.indexOf("bun run test:shell"));
+    expect(window).toBeGreaterThan(page);
     expect(
-      runs.findIndex((run) => suiteStep("test:mac").test(run)),
+      commands.indexOf("bun run test:mac --shard=${{ matrix.shard }}"),
     ).toBeGreaterThan(window);
-    expect(runs[window]).toContain("--example door");
+    expect(commands[window]).toContain("--example door");
   });
 
   test("the shell compiles for the phone after its page is built, so desktop-only modules stay gated", () => {

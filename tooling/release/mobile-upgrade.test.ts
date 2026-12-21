@@ -1223,7 +1223,10 @@ test("an optional iOS UI cache stores the compiled helper and runner once and re
     xcodegen() { echo xcodegen >>"$TMPDIR/events"; }
     xcodebuild() {
       echo xcodebuild >>"$TMPDIR/events"
-      mkdir -p "$scratch/tests/Build/Products/Debug-iphonesimulator"
+      runner="$scratch/tests/Build/Products/Debug-iphonesimulator/PairingTests-Runner.app"
+      mkdir -p "$runner/PlugIns/PairingTests.xctest"
+      cp "${shared}/mobile-ios-ok" "$runner/PairingTests-Runner"
+      cp "${shared}/mobile-ios-ok" "$runner/PlugIns/PairingTests.xctest/PairingTests"
       touch "$scratch/tests/Build/Products/PairingGate.xctestrun"
     }
     prepare_ios
@@ -1256,4 +1259,26 @@ test("an optional iOS UI cache stores the compiled helper and runner once and re
   expect(second.log).toContain("reused cached iOS UI runner");
   const secondEvents = readFileSync(join(secondDir, "events"), "utf8");
   expect(secondEvents).not.toContain("unexpected-");
+});
+
+test("an iOS cache containing the test plan without its runner rebuilds before pairing", () => {
+  const cache = join(root, "ui-cache");
+  mkdirSync(join(cache, "Products"), { recursive: true });
+  writeFileSync(join(cache, "Products/PairingGate.xctestrun"), "");
+  writeStub(join(cache, "mobile-ios"), "exit 0");
+  const result = probe(`
+    TEND_IOS_UI_CACHE="${cache}"
+    bounded() { return 0; }
+    xcodegen() { return 0; }
+    xcodebuild() {
+      echo rebuilt >>"$TMPDIR/events"
+      mkdir -p "$scratch/tests/Build/Products"
+      touch "$scratch/tests/Build/Products/PairingGate.xctestrun"
+    }
+    prepare_ios
+    build_ui_runner
+  `);
+  expect(result.code).toBe(0);
+  expect(result.log).not.toContain("reused cached iOS UI runner");
+  expect(readFileSync(join(root, "events"), "utf8")).toBe("rebuilt\n");
 });
