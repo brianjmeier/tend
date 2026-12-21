@@ -1,4 +1,5 @@
 import {
+  filledSince,
   json,
   list,
   nullable,
@@ -33,11 +34,10 @@ export type WordsFound = {
 
 const chip = struct<Chip>({ words: text, tone: words(ROW_TONES) });
 
-export const liveWord = struct<LiveWord>({
-  chip,
-  card: text,
-  url: nullable(text),
-});
+export const liveWord = filledSince(
+  { url: null },
+  struct<LiveWord>({ chip, card: text, url: nullable(text) }),
+);
 
 export const wordsAsked = struct<WordsAsked>({
   garden: TendyId,
