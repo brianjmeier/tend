@@ -1,12 +1,15 @@
 import { useState } from "react";
 
 import { Home } from "../../../../../../packages/kit/src/parts/home/home";
+import { faceIn } from "../../../../../../packages/view/src/calls";
 import {
   gardenTreeOf,
-  homePoseOf,
   waitsOnYouWords,
 } from "../../../../../../packages/view/src/fill";
-import type { MoveAsked } from "../../../../../../packages/view/src/index";
+import {
+  homeOf,
+  type MoveAsked,
+} from "../../../../../../packages/view/src/index";
 import { Sprite } from "../../../face/sprite";
 import { cx } from "../../../kit/icons";
 import { usePhoneApp } from "../../../kit/offered";
@@ -14,7 +17,7 @@ import {
   DROP_GROUND,
   navGround,
   navRowClass,
-  sideRowRoom,
+  sideLineRoom,
 } from "../../../kit/primitives";
 import { useGardenChosen } from "../../garden-chosen";
 import { useHomeDrop } from "../../home-drop";
@@ -36,6 +39,7 @@ function HomePress({ word }: { readonly word: string }) {
   const home = gardenTreeOf(live.data, live.now)?.home ?? null;
   const waiting = waitersIn(live).length;
   const here = home !== null && chosen === home.id;
+  const tendy = homeOf(live.data);
   return (
     <>
       <button
@@ -47,7 +51,7 @@ function HomePress({ word }: { readonly word: string }) {
         className={cx(
           navRowClass("window"),
           "pr-2 pl-3 font-semibold",
-          sideRowRoom(mobile),
+          sideLineRoom(mobile),
           drop?.aimed ? DROP_GROUND : navGround("window", here),
         )}
         onClick={() => void live.act(HOME_OPENED)}
@@ -55,7 +59,7 @@ function HomePress({ word }: { readonly word: string }) {
         <Sprite
           palette="home"
           size="small"
-          pose={homePoseOf(live.data)}
+          pose={tendy === null ? "quiet" : faceIn(live.data, tendy).pose}
           ahead={null}
         />
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{word}</span>

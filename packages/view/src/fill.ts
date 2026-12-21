@@ -192,7 +192,7 @@ const isWords = (said: string): boolean => said !== "";
 export const tendiesWords = (count: number): string =>
   count === 1 ? "1 Tendy" : `${count} Tendies`;
 
-export const homePoseOf = (data: Data): Pose =>
+export const waitingPoseOf = (data: Data): Pose =>
   restingPose(
     waitsOnYouWords(
       data.tendies.filter((tendy) => callsOnYou(data, tendy)).length,

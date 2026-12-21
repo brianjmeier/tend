@@ -14,7 +14,7 @@ import { namingIn, NO_NAMING } from "../comments/naming";
 import type { Appearances } from "../settings/appearance";
 
 import type { Client } from "../../../../packages/client/src/index";
-import { homePoseOf } from "../../../../packages/view/src/fill";
+import { waitingPoseOf } from "../../../../packages/view/src/fill";
 import {
   homeOf,
   type Acts,
@@ -600,7 +600,7 @@ export function OverlayApp({
   const told = spokenNow?.look === "reply" ? spokenNow.reply : null;
   const presenting = usePresenting(told, clock);
   const pose = poseOf(
-    data === null ? "quiet" : homePoseOf(data),
+    data === null ? "quiet" : waitingPoseOf(data),
     senses.ear,
     presenting,
   );
