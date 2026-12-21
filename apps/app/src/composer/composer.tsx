@@ -1158,7 +1158,14 @@ export function Composer(props: ComposerProps) {
                   layer.current.scrollTop = event.currentTarget.scrollTop;
               }}
               className={cx(
-                "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11 touch:max-h-[40cqh]",
+                "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11",
+                // In a short bubble the limits wrap below the route. Keep room
+                // for that row and, when spent, the notice and recovery press.
+                printLine.vines.length < 2
+                  ? "touch:max-h-[40cqh]"
+                  : fallen.stuck === null
+                    ? "touch:max-h-[min(40cqh,100cqh_-_16.5rem)]"
+                    : "touch:max-h-[min(40cqh,100cqh_-_22rem)]",
                 BOX_TEXT,
               )}
             />
