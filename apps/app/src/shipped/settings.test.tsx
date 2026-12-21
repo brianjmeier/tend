@@ -878,6 +878,25 @@ describe("Settings on the phone through the relay", () => {
     ]);
   });
 
+  test("a section press leaves a search that hid the destination on the phone", async () => {
+    const { scroll } = pageAs(fixture(), AT_THE_DOOR, NATIVE_IPHONE, null);
+    await settingsFromTheFoot();
+    await waitFor(() => expect(row("gate.safety")).toBeDefined());
+    await searched("Alerts");
+    expect(phoneShown("safety")).toBe(false);
+    expect(panel().querySelector("nav [aria-current]")).toBeNull();
+    await rail("Safety");
+    expect([
+      phoneShown("safety"),
+      scroll.revealed.at(-1)?.element.getAttribute("data-settings-section"),
+      panel().querySelector("nav [aria-current]")?.textContent,
+    ]).toEqual([true, "safety", "Safety"]);
+    await searched("safety");
+    expect(phoneShown("phone")).toBe(false);
+    await rail("This phone");
+    expect(phoneShown("phone")).toBe(true);
+  });
+
   test("⌘K on the phone finds Home's Safety and lands on its row, lit, with Safety said where you are down the side", async () => {
     const { scroll } = pageAs(fixture(), AT_THE_DOOR, IPHONE, null);
     await jumpedTo("lets every call through");
