@@ -246,8 +246,4 @@ jobs:
         run: |
           cargo build --release --locked --manifest-path native/shell/Cargo.toml --target-dir .cache/cargo
           cargo build --locked --example door --manifest-path native/shell/Cargo.toml --target-dir .cache/cargo
-      - name: Balance the shards by how long each file last took on a Mac
-        run: |
-          mkdir -p .cache/tend
-          cp tooling/mac-test-timings.json .cache/tend/test-timings.json
       - run: bun run test:mac --shard=${{ matrix.shard }}

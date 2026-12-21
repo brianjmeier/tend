@@ -208,24 +208,6 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     expect(commands[window]).toContain("--example door");
   });
 
-  test("the tracer shards are split by measured times, which the suite reads from the copied file", () => {
-    const commands = jobRunning("test:mac")![1].steps.map(
-      (step) => step.run ?? "",
-    );
-    const copied = commands.findIndex((command) =>
-      command.includes(
-        "cp tooling/mac-test-timings.json .cache/tend/test-timings.json",
-      ),
-    );
-    expect(copied).toBeGreaterThan(-1);
-    expect(copied).toBeLessThan(
-      commands.findIndex((run) => suiteStep("test:mac").test(run)),
-    );
-    expect(SCRIPTS["test:mac"]).toContain(
-      "--timings=.cache/tend/test-timings.json",
-    );
-  });
-
   test("the shell compiles for the phone after its page is built, so desktop-only modules stay gated", () => {
     const phone = runs.findIndex((command) =>
       command.includes(

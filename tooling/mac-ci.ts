@@ -1,5 +1,4 @@
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -244,9 +243,6 @@ const runJob = async (
       rmSync(kept, { recursive: true, force: true });
       renameSync(cargo, kept);
     }
-    const timings = join(checkout, ".cache", "tend", "test-timings.json");
-    if (existsSync(timings))
-      copyFileSync(timings, join(logs, `${job.id}-timings.json`));
   }
 };
 
