@@ -752,6 +752,7 @@ export default defineRole({
     "pr.close",
     "pr.requestReview",
     "pr.requestDismissal",
+    "pr.waitFor",
     "pr.unblock",
     "pr.keepBlocks",
     "pr.train",

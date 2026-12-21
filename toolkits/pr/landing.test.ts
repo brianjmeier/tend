@@ -41,7 +41,14 @@ import {
   writesSent,
 } from "./fixtures";
 import pr from "./index";
-import { headMovedWords } from "./landing";
+import { DONE, holdKey, LIFTED_ELSEWHERE } from "./holds";
+import {
+  headMovedWords,
+  notTendedWords,
+  namesTicket,
+  notWorkWords,
+  ownTicketWords,
+} from "./landing";
 import github from "../github/index";
 
 const GRAPHQL = "https://api.github.com/graphql";
@@ -666,6 +673,81 @@ describe("who removes a block (eeb329f39)", () => {
     expect([kindOf(none), why(none)]).toEqual([
       "invalid",
       "o/r#1 does not wait for preview: add it with pr.block first",
+    ]);
+  });
+});
+
+describe("pr.waitFor: a pull request waits for work that ends by itself", () => {
+  const waitAs = (tend: Tend, on: string): Promise<Answer> =>
+    call(tend, "pr.waitFor", { ...ONE, on });
+
+  test("it waits only for a ticket or a pull request; a hold on the person or a check is refused toward an ask, and nothing is sent", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    const person = await waitAs(fixer, "person: try the new page");
+    const check = await waitAs(fixer, "check: e2e");
+    expect([
+      [kindOf(person), why(person)],
+      [kindOf(check), why(check)],
+    ]).toEqual([
+      ["invalid", notWorkWords("person: try the new page")],
+      ["invalid", notWorkWords("check: e2e")],
+    ]);
+    expect(g.world.http.sent()).toEqual([]);
+  });
+
+  test("only the Tendy that tends the pull request says what it waits for", async () => {
+    const { g } = planted();
+    const other = g.wear("fixer");
+    const refusedWait = await waitAs(other, "GAR-12");
+    expect([kindOf(refusedWait), why(refusedWait)]).toEqual([
+      "denied",
+      notTendedWords(ONE),
+    ]);
+  });
+
+  test("the ticket its own branch names is refused, as it closes only when this pull request merges; a title that names it does not count, and nothing is written", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g, { headRefName: "robin/gar-12-export" });
+    const byBranch = await waitAs(fixer, "GAR-12");
+    expect([kindOf(byBranch), why(byBranch)]).toEqual([
+      "invalid",
+      ownTicketWords(ONE, "GAR-12"),
+    ]);
+    expect(writesSent(g)).toEqual([]);
+  });
+
+  test("a branch names its own ticket alone: not one whose key it only starts, nor one inside a longer word", () => {
+    expect([
+      namesTicket("robin/gar-12-export", "GAR-12"),
+      namesTicket("gar-12", "GAR-12"),
+      namesTicket("robin/gar-123-export", "GAR-12"),
+      namesTicket("robin/ab-12-x", "AB-1"),
+      namesTicket("robin/xgar-12", "GAR-12"),
+    ]).toEqual([true, true, false, false, false]);
+  });
+
+  test("waiting for a ticket is the ticket's wait: when it closes a keep lifts it and mails the Tendy that waited", async () => {
+    const { g, linear } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g, AUTO);
+    shows(g, AUTO);
+    mutates(g, 2);
+    comments(g, 2);
+    const waited = await waitAs(fixer, "GAR-12");
+    linear.answer = closedAs("GAR-12", "done");
+    shows(g, DRAFT);
+    mutates(g, 2);
+    const lifted = doneOf(await keepAs(fixer));
+    expect([kindOf(waited), lifted.lifted]).toEqual([
+      "done",
+      [`GAR-12: ${nameOf(fixer)} was told`],
+    ]);
+    expect(g.record().mails.map((mail) => mail.body)).toEqual([
+      "#1 no longer waits for GAR-12: GAR-12 closed (done).",
     ]);
   });
 });
@@ -1888,30 +1970,55 @@ describe("pr.unblock takes any block as pr.view shows it (fix round)", () => {
     expect(doneOf(await unblocked(g, person, shown!)).blocks).toEqual([]);
   });
 
-  test("the pull request card lets the person finish their action and withdraws the press", async () => {
+  test("a hold a Tendy sets on the person is a card in their garden, whose Done lifts it; the pull request's panel keeps its press for a hold with no card", async () => {
     const { g } = planted();
     g.choose("repository", "git@github.com:o/r.git");
-    const person = g.press(g.home);
+    const fixer = g.wear("fixer");
     shows(g, DRAFT);
     comments(g, 1);
-    doneOf(await blockAs(person, "person: decide the naming"));
+    doneOf(await blockAs(fixer, "person: try the new page"));
+    const card = g.record().asks.at(-1)!;
     shows(g, DRAFT);
-    const before = await g.wordDetail(g.home, "#1");
-    const press = before?.actions.find((one) => one.call.tool === "pr.unblock");
-    expect(press?.call.input).toEqual({
-      ...ONE,
-      by: "the person: decide the naming",
-    });
-    shows(g, DRAFT);
+    const panel = await g.wordDetail(g.home, "#1");
     shows(g, DRAFT);
     comments(g, 1);
-    doneOf(await g.pressWord(g.home, "#1", press!.label, null));
+    const answered = await g.answer(card.id, DONE);
+    const again = await unblockAs(g.press(g.home), "person: try the new page");
+    expect([
+      card.key,
+      panel?.actions.some((one) => one.call.tool === "pr.unblock"),
+      answered.kind,
+      kindOf(again),
+    ]).toEqual([
+      holdKey(ONE, {
+        kind: "action",
+        doer: "person",
+        what: "try the new page",
+        startedBy: null,
+      }),
+      true,
+      "done",
+      "invalid",
+    ]);
+  });
+
+  test("a hold set twice raises one card, and its setter lifting it once the person says so closes it, so the person is never asked about a hold that is gone", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
     shows(g, DRAFT);
-    const after = await g.wordDetail(g.home, "#1");
-    expect(after?.revision).not.toBe(before?.revision);
-    expect(after?.actions.some((one) => one.call.tool === "pr.unblock")).toBe(
-      false,
-    );
+    comments(g, 1);
+    doneOf(await blockAs(fixer, "person: try the new page"));
+    shows(g, DRAFT);
+    comments(g, 1);
+    doneOf(await blockAs(fixer, "person: try the new page"));
+    const cards = g.record().asks.map((one) => one.id);
+    shows(g, DRAFT);
+    comments(g, 1);
+    doneOf(await unblockAs(fixer, "person: try the new page"));
+    expect(cards.length).toBe(1);
+    expect(g.record().closes.map((one) => [one.ask, one.why])).toEqual([
+      [cards[0]!, LIFTED_ELSEWHERE],
+    ]);
   });
 
   test("a press a Tendy drew acts as that Tendy: its pr.unblock of the person's action is refused, while the person's own call removes it", async () => {

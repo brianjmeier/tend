@@ -658,7 +658,28 @@ describe("the board filled for a Tendy", () => {
       viewOf(filled(missed, HOME), "asks", "asks")
         .calls.filter(isTroubleView)
         .map((call) => call.wants.shown),
-    ]).toEqual([said, "needs", [{ kind: "state", who: "Moss", words: said }]]);
+    ]).toEqual([
+      said,
+      "needs",
+      [
+        {
+          kind: "state",
+          who: "Moss",
+          words:
+            "Stopped with this owed: review.post. Why: it went idle again with no result after its reminder.",
+          acts: [
+            {
+              word: "Remind it",
+              act: { kind: "unstall", tendy: MOSS, how: "remind" },
+            },
+            {
+              word: "Let it rest",
+              act: { kind: "unstall", tendy: MOSS, how: "rest" },
+            },
+          ],
+        },
+      ],
+    ]);
   });
 
   test("lists the asks of the Tendy and every Tendy inside its garden, and no other", () => {

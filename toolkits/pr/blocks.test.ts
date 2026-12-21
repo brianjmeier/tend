@@ -264,6 +264,22 @@ describe("who removes a block", () => {
     expect(left(lifted(blocked, action, setting("person", true)))).toEqual([]);
   });
 
+  test("an action for the person is lifted by the person, its setter or the Tendy that started its setter, and by no other Tendy", () => {
+    const blocked = book([set("person: try the new page", "tendy:t-1")], {});
+    const action = blockOf("person: try the new page");
+    expect([
+      left(lifted(blocked, action, setting("tendy:t-1", false))),
+      left(lifted(blocked, action, setting("tendy:t-2", false, ["tendy:t-1"]))),
+      left(lifted(blocked, action, setting("person", true))),
+      left(lifted(blocked, action, setting("tendy:t-3", false))),
+    ]).toEqual([
+      [],
+      [],
+      [],
+      'only the person marks "the person: try the new page" done',
+    ]);
+  });
+
   test("an action whose doer has ended is marked done by the person or the Tendy that started its doer, never by its setter", () => {
     const blocked = book([set("Moss: rebase it", "tendy:t-3")], {});
     const action = blockOf("Moss: rebase it");
@@ -286,6 +302,24 @@ describe("who removes a block", () => {
     expect(
       left(lifted(blocked, blockOf("check: e2e"), setting("person", true))),
     ).toEqual([]);
+  });
+
+  test("the same hand setting its wait again renews it from then, keeping one reason; an older setting changes nothing", () => {
+    const blocked = withReason(book([], {}), blockOf("GAR-12"), {
+      kind: "hand",
+      by: "tendy:t-1",
+      at: 5,
+    });
+    const again = (at: number) =>
+      withReason(blocked, blockOf("GAR-12"), {
+        kind: "hand",
+        by: "tendy:t-1",
+        at,
+      }).blocks[0]!.reasons;
+    expect([again(9), again(3)]).toEqual([
+      [{ kind: "hand", by: "tendy:t-1", at: 9 }],
+      [{ kind: "hand", by: "tendy:t-1", at: 5 }],
+    ]);
   });
 
   test("a block kept keeps its setter, one added counts open until a keep judges it, and a change unjudges the head", () => {

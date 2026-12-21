@@ -171,7 +171,7 @@ const PANTRY: TroubleView = {
   key: "trouble-pantry-stalled",
   wants: {
     kind: "trouble",
-    shown: { kind: "state", who: "Pantry", words: "disk 94%" },
+    shown: { kind: "state", who: "Pantry", words: "disk 94%", acts: [] },
   },
 };
 
@@ -660,5 +660,53 @@ describe("Needs you, an ask whose answer waits", () => {
       fireEvent.click(per);
     });
     expect(acts.map(labelOf)).toEqual(["Per endpoint", "Per plan"]);
+  });
+});
+
+describe("a stall the person ends", () => {
+  test("a stalled Tendy's card says what it owes and offers Remind it and Let it rest; a press sends that, and the card is a stop T lands on", async () => {
+    const stalled: TroubleView = {
+      key: "trouble-tidal-wren-stalled",
+      wants: {
+        kind: "trouble",
+        shown: {
+          kind: "state",
+          who: "Linden",
+          words:
+            "Stopped with this owed: the rebase o/r#1 still needs. It went idle again after its reminder.",
+          acts: [
+            {
+              word: "Remind it",
+              act: { kind: "unstall", tendy: TIDAL_WREN, how: "remind" },
+            },
+            {
+              word: "Let it rest",
+              act: { kind: "unstall", tendy: TIDAL_WREN, how: "rest" },
+            },
+          ],
+        },
+      },
+    };
+    const { acts } = drawn({
+      calls: [stalled],
+      waiting: [],
+      none: "Nothing waits on you.",
+    });
+    const line = region().querySelector(
+      '[data-trouble="Linden"]',
+    ) as HTMLElement;
+    expect([
+      line.hasAttribute("data-need"),
+      line.hasAttribute("data-stop"),
+      within(line)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ]).toEqual([true, true, ["Remind it", "Let it rest"]]);
+    await act(async () => {
+      fireEvent.click(
+        within(line).getByRole("button", { name: "Let it rest" }),
+      );
+    });
+    expect(acts).toEqual([{ kind: "unstall", tendy: TIDAL_WREN, how: "rest" }]);
   });
 });
