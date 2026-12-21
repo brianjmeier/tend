@@ -144,8 +144,11 @@ export const tarOf = (entries: readonly ArchiveEntry[]): Uint8Array => {
         headerBlock(split.prefix, split.name, entry.mode, size, typeflag),
       );
     }
-    if (entry.kind === "file" && entry.bytes.length > 0)
-      chunks.push(padded(entry.bytes));
+    if (entry.kind === "file" && entry.bytes.length > 0) {
+      chunks.push(entry.bytes);
+      const remainder = entry.bytes.length % BLOCK;
+      if (remainder) chunks.push(new Uint8Array(BLOCK - remainder));
+    }
   });
   chunks.push(new Uint8Array(BLOCK * 2));
   const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
@@ -159,7 +162,7 @@ export const tarOf = (entries: readonly ArchiveEntry[]): Uint8Array => {
 };
 
 export const gzipDeterministic = (bytes: Uint8Array): Uint8Array => {
-  const gz = new Uint8Array(Bun.gzipSync(new Uint8Array(bytes), { level: 9 }));
+  const gz = Bun.gzipSync(bytes as Uint8Array<ArrayBuffer>, { level: 9 });
   if (gz.length >= 10) {
     gz[4] = 0;
     gz[5] = 0;
@@ -193,10 +196,14 @@ const codeEntries = async (
   files: Pick<Files, "read">,
   root: string,
   code: readonly string[],
+  prefix = "",
 ): Promise<readonly ArchiveEntry[]> => {
   const items = [
-    ...foldersOf(code).map((path) => ({ path, folder: true as const })),
-    ...code.map((path) => ({ path, folder: false as const })),
+    ...foldersOf(code.map((path) => prefix + path)).map((path) => ({
+      path,
+      folder: true as const,
+    })),
+    ...code.map((path) => ({ path: prefix + path, folder: false as const })),
   ].sort(comparePath);
   const entries: ArchiveEntry[] = [];
   for (const item of items) {
@@ -207,7 +214,7 @@ const codeEntries = async (
         kind: "file",
         path: `./${item.path}`,
         mode: 0o644,
-        bytes: await files.read(`${root}/${item.path}`),
+        bytes: await files.read(`${root}/${item.path.slice(prefix.length)}`),
       });
   }
   return entries;
@@ -232,13 +239,24 @@ export const localDaemonArchive = async (
   files: Pick<Files, "read">,
   daemonPath: string,
   program: string,
-  codeParent: string,
+  codeRoot: string,
   code: readonly string[],
+  runtime?: { readonly path: string; readonly name: string },
 ): Promise<Uint8Array> => {
   const binary = await files.read(daemonPath);
   const entries: ArchiveEntry[] = [
     { kind: "file", path: `./${program}`, mode: 0o755, bytes: binary },
-    ...(await codeEntries(files, codeParent, code)),
+    ...(runtime
+      ? [
+          {
+            kind: "file" as const,
+            path: `./${runtime.name}`,
+            mode: 0o755,
+            bytes: await files.read(runtime.path),
+          },
+        ]
+      : []),
+    ...(await codeEntries(files, codeRoot, code, "code/")),
   ];
   return gzipDeterministic(tarOf(entries));
 };

@@ -85,9 +85,14 @@ type Built =
   | {
       readonly kind: "built";
       readonly entries: ReadonlyMap<string, BuiltEntry>;
+      readonly dependencies?: readonly string[];
       readonly notes: readonly string[];
     }
-  | { readonly kind: "refused"; readonly why: string };
+  | {
+      readonly kind: "refused";
+      readonly why: string;
+      readonly dependencies?: readonly string[];
+    };
 
 export type Build = (
   folder: Folder,
@@ -107,6 +112,7 @@ type Fingerprint = ReadonlyMap<
 >;
 
 type Joined = {
+  readonly dependencies: readonly string[];
   readonly served: Served;
   readonly alone: Served;
   readonly folders: readonly FolderState[];
@@ -114,7 +120,11 @@ type Joined = {
 
 type Attempt =
   | { readonly kind: "joined"; readonly joined: Joined }
-  | { readonly kind: "refused"; readonly why: string }
+  | {
+      readonly kind: "refused";
+      readonly why: string;
+      readonly dependencies?: readonly string[];
+    }
   | { readonly kind: "cancelled" };
 
 const SKIPPED = /^(\.|node_modules$|target$|dist$)/;
@@ -124,6 +134,7 @@ const READ_BATCH = 64;
 export const codeFilesIn = async (
   files: World["files"],
   folder: string,
+  links?: Set<string>,
 ): Promise<readonly string[]> => {
   const walk = async (at: string): Promise<readonly string[]> => {
     const listed = await files.list(at).catch(() => [] as readonly string[]);
@@ -135,6 +146,7 @@ export const codeFilesIn = async (
           () => "missing" as const,
         );
         if (kind === "folder") return walk(path);
+        if (kind === "symlink") links?.add(path);
         return kind === "file" || kind === "symlink" ? [path] : [];
       }),
     );
@@ -147,21 +159,33 @@ const fingerprintOf = async (
   files: World["files"],
   folder: string,
   before: Fingerprint,
+  dependencies: readonly string[],
 ): Promise<Fingerprint> => {
   const found = new Map<
     string,
     { readonly stamp: string; readonly hash: bigint | number }
   >();
-  const paths = await codeFilesIn(files, folder);
+  const links = new Set(dependencies);
+  const paths = [...(await codeFilesIn(files, folder, links)), ...dependencies];
   const read = async (path: string): Promise<void> => {
-    const stamp = await files.stamp(path);
-    if (stamp === null) return;
+    const modified = await files.stamp(path);
+    if (modified === null) return;
+    // Retargeting a link can change relative imports even for identical bytes.
+    const target = links.has(path) ? await files.canonicalize(path) : null;
+    const stamp =
+      target === null ? modified : JSON.stringify([modified, target]);
     const was = before.get(path);
     found.set(
       path,
       was !== undefined && was.stamp === stamp
         ? was
-        : { stamp, hash: Bun.hash(await files.read(path)) },
+        : {
+            stamp,
+            hash: Bun.hash(
+              await files.read(path),
+              target === null ? 0 : Bun.hash(target),
+            ),
+          },
     );
   };
   for (let start = 0; start < paths.length; start += READ_BATCH) {
@@ -193,12 +217,18 @@ const watched = async (
   files: World["files"],
   folder: Folder,
   before: Fingerprint,
+  dependencies: readonly string[],
 ): Promise<Fingerprint> => {
   const walked =
     folder.kind === "shipped" ||
     (await holdsCode(files, folder.path).catch(() => false));
   return walked
-    ? fingerprintOf(files, folder.path, before)
+    ? fingerprintOf(
+        files,
+        folder.path,
+        before,
+        folder.kind === "shipped" ? dependencies : [],
+      )
     : unwalked(files, folder.path);
 };
 
@@ -206,13 +236,16 @@ const fingerprintIn = async (
   files: World["files"],
   folders: readonly string[],
   before: Fingerprint,
+  dependencies: readonly string[],
 ): Promise<Fingerprint> => {
   const found = new Map<
     string,
     { readonly stamp: string; readonly hash: bigint | number }
   >();
   const parts = await Promise.all(
-    foldersOf(folders).map((folder) => watched(files, folder, before)),
+    foldersOf(folders).map((folder) =>
+      watched(files, folder, before, dependencies),
+    ),
   );
   for (const part of parts)
     for (const [path, one] of part) found.set(path, one);
@@ -419,7 +452,8 @@ const attempt = async (
     provided,
     kept,
   );
-  if (joined.kind === "refused") return joined;
+  if (joined.kind === "refused")
+    return { ...joined, dependencies: shipped.built.dependencies };
   const alone = joined.served;
   const joinedPaths = [shipped.folder.path];
   const folders: FolderState[] = [
@@ -453,7 +487,15 @@ const attempt = async (
       });
     }
   }
-  return { kind: "joined", joined: { served: joined.served, alone, folders } };
+  return {
+    kind: "joined",
+    joined: {
+      served: joined.served,
+      alone,
+      folders,
+      dependencies: shipped.built.dependencies ?? [],
+    },
+  };
 };
 
 const kindOf = (folders: readonly FolderState[]): "current" | "refused" =>
@@ -514,7 +556,8 @@ export const loadCode = async (
     };
   if (first.kind === "refused") return first;
   let asked = settling.paths;
-  let seen = await fingerprintIn(world.files, asked, new Map());
+  let dependencies = first.joined.dependencies;
+  let seen = await fingerprintIn(world.files, asked, new Map(), dependencies);
   let current = first.joined.served;
   let alone = first.joined.alone;
   let running = asked;
@@ -565,6 +608,9 @@ export const loadCode = async (
       return;
     }
     if (next.kind === "refused") {
+      // A failed build may have discovered a previously missing import.
+      // Watch it while the last successful registry keeps serving.
+      dependencies = next.dependencies ?? dependencies;
       folders = shippedRefused(folders, paths, next.why);
       state = { kind: "refused", since: nowAt(world.clock), folders };
       announce(files);
@@ -572,9 +618,13 @@ export const loadCode = async (
         serve(alone, running.slice(0, 1));
       return;
     }
+    if (!sameList(dependencies, next.joined.dependencies)) {
+      dependencies = next.joined.dependencies;
+      seen = await fingerprintIn(world.files, paths, files, dependencies);
+    }
     folders = next.joined.folders;
     state = { kind: kindOf(folders), since: nowAt(world.clock), folders };
-    announce(files);
+    announce(seen);
     if (state.kind === "refused" && sameList(paths, running)) return;
     alone = next.joined.alone;
     serve(next.joined.served, paths);
@@ -590,7 +640,7 @@ export const loadCode = async (
 
   const fresh = async (): Promise<void> => {
     const paths = await asking();
-    const now = await fingerprintIn(world.files, paths, seen);
+    const now = await fingerprintIn(world.files, paths, seen, dependencies);
     const changed = stale || !sameList(paths, asked) || !same(now, seen);
     stale = false;
     seen = now;

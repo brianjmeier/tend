@@ -234,6 +234,41 @@ describe("where a build folder keeps its daemon, code and ships", () => {
     ).toEqual([`${contents}/MacOS/tend-daemon`, packed.sha256]);
   });
 
+  test("a native peer requires the CLI and packs both executables", async () => {
+    const { bench, at, files } = await benched("0.0.20+abc");
+    await files.app([]);
+    const contents = `${at}/Tend.app/Contents`;
+    const previous = manifestOf("0.0.20+abc", [["macos-arm64", ARCHIVE]]);
+    const manifest = {
+      ...JSON.parse(new TextDecoder().decode(previous)),
+      nativePeers: true,
+    };
+    await bench.files.writeAtomic(
+      `${contents}/Resources/ships/manifest.json`,
+      encoded(JSON.stringify(manifest)),
+    );
+    const missing = await laidOut(bench.files, at, "macos-arm64");
+    expect(missing.kind === "refused" && missing.why).toContain("tend-runtime");
+    const runtime = `${contents}/MacOS/tend-runtime`;
+    await bench.files.writeProgram(runtime, encoded("portable"));
+    const laid = await laidOut(
+      bench.files,
+      at,
+      "macos-arm64",
+      async (daemon, code, companion) =>
+        (await packedHere(bench.files, daemon, code, companion)).sha256,
+    );
+    const expected = await packedHere(
+      bench.files,
+      `${contents}/MacOS/tend-daemon`,
+      `${contents}/Resources/code`,
+      runtime,
+    );
+    expect(laid.kind === "laid" && laid.layout.archive.sha256).toBe(
+      expected.sha256,
+    );
+  });
+
   test("a Tend.app that ships Linux archives only cannot link a Mac, and is refused asking for the full build folder", async () => {
     const { bench, at, files } = await benched("0.1.77+abc");
     await files.app([["linux-x64", LINUX]]);

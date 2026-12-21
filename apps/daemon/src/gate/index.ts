@@ -170,6 +170,7 @@ export const refusedSeen = (
 };
 
 export type Refusing = {
+  readonly remember?: false;
   readonly check: CheckId;
   readonly tendy: TendyId;
   readonly call: GatedCall;
@@ -477,14 +478,17 @@ export const gate = (
     return `${reason}\n\n${count} refusals since the person last spoke (limit ${STOP_AFTER}). Refused calls:\n${calls}\n\n${after}`;
   };
 
-  const told = (call: GatedCall, tendy: TendyId, decided: Decided): Asking =>
-    decided.kind === "refused"
+  const told = (call: GatedCall, tendy: TendyId, outcome: Outcome): Asking =>
+    outcome.kind !== "allowed"
       ? refusing({
           check: call.check,
           tendy,
           call,
           key: keyOf(call.gated),
-          reason: decided.reason,
+          reason: outcome.reason,
+          ...(outcome.kind === "refused" && outcome.remember === false
+            ? { remember: false as const }
+            : {}),
         })
       : "unasked";
 
@@ -496,7 +500,7 @@ export const gate = (
   ): Promise<Judgment> => {
     const decided = decidedOf(outcome);
     put(call, decided);
-    const asking = told(call, tendy, decided);
+    const asking = told(call, tendy, outcome);
     const h = held.get(tendy);
     if (
       decided.kind === "allowed" &&
@@ -534,7 +538,7 @@ export const gate = (
     }
     const h = held.get(d.tendy);
     const current = h !== undefined && h.stretch === d.stretch;
-    const asking = told(d.call, d.tendy, decided);
+    const asking = told(d.call, d.tendy, outcome);
     if (outcome.kind === "allowed") {
       if (waiter === null && h !== undefined && current)
         h.passes.push({

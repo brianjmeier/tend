@@ -281,6 +281,11 @@ describe("the look for an open pull request nobody tends", () => {
             JSON.parse(new TextDecoder().decode(one.body)).variables.number,
         );
     expect(numbers()).toEqual([1]);
+    expect(
+      (await g.acted()).filter(
+        (one) => one.listener === "orphans" && one.outcome.kind === "failed",
+      ),
+    ).toEqual([]);
     for (const number of [2, 3, 1])
       answer(g.world.http, detailOf(pull(number, 1), { login: TEND }));
     await g.advance(ORPHAN_LOOK_MS);

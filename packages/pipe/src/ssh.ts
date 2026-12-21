@@ -15,6 +15,7 @@ import {
   prefixed,
   type Channel,
   type Handed,
+  type HandFile,
   type Lane,
   type LinkFault,
   type Outgoing,
@@ -107,17 +108,19 @@ const SIGNS_OUT: readonly SignOut[] = [
 
 const GCLOUD_ERROR = "ERROR: (gcloud.";
 
-export const HAND = `set -eu
+const handScript = (unpack: boolean) => `set -eu
 umask 077
 p=$1
 t="$p.tend-handing"
 trap 'rm -f -- "$t"' EXIT
 trap 'rm -f -- "$t"; exit 1' HUP INT TERM
 mkdir -p -- "\${p%/*}/"
-gzip -dc > "$t"
+${unpack ? "gzip -dc" : "cat"} > "$t"
 mv -f -- "$t" "$p"
 `;
 
+export const HAND = handScript(true);
+const RAW_HAND = handScript(false);
 const HAND_LEVEL = 1;
 
 const UNREACHABLE: LinkFault = { kind: "unreachable" };
@@ -279,27 +282,53 @@ export const sshPipe = (
   const handOver = async (
     alias: string,
     machine: MachineId,
-    bytes: Uint8Array,
+    source: Uint8Array | HandFile,
     path: string,
     signal: AbortSignal | null,
   ): Promise<Handed> => {
+    const bytes = source instanceof Uint8Array ? source : null;
     const late = new AbortController();
     const timer = world.clock.setTimeout(
       () => late.abort(),
-      handMs(bytes.length),
+      handMs(source instanceof Uint8Array ? source.length : source.bytes),
     );
     const both =
       signal === null ? late.signal : AbortSignal.any([signal, late.signal]);
-    const remote = ["/bin/sh", "-c", HAND, "tend-hand", path]
+    // Peer and personal-code archives are already gzip streams. Do not
+    // compress them a second time on the daemon's main thread.
+    const raw = !bytes || (bytes[0] === 0x1f && bytes[1] === 0x8b);
+    const remote = ["/bin/sh", "-c", raw ? RAW_HAND : HAND, "tend-hand", path]
       .map(shellWord)
       .join(" ");
     try {
+      const cmd = sshCommand(
+        alias,
+        remote,
+        bytes === null
+          ? new Uint8Array()
+          : raw
+            ? bytes
+            : Bun.gzipSync(bytes as Uint8Array<ArrayBuffer>, {
+                level: HAND_LEVEL,
+              }),
+      );
+      // Feed a cached file directly into SSH. Pass the file and command as
+      // separate arguments so the local shell never interprets either.
       const output = await world.processes.run(
-        sshCommand(
-          alias,
-          remote,
-          Bun.gzipSync(bytes as Uint8Array<ArrayBuffer>, { level: HAND_LEVEL }),
-        ),
+        source instanceof Uint8Array
+          ? cmd
+          : {
+              ...cmd,
+              program: "/bin/sh",
+              args: [
+                "-c",
+                'file=$1; shift; exec "$@" < "$file"',
+                "tend-hand",
+                source.path,
+                cmd.program,
+                ...cmd.args,
+              ],
+            },
         both,
       );
       if (output.exit.kind === "not-started")
@@ -318,6 +347,20 @@ export const sshPipe = (
     } finally {
       world.clock.clearTimeout(timer);
     }
+  };
+
+  const hand = async (
+    machine: MachineId,
+    source: Uint8Array | HandFile,
+    path: string,
+    signal: AbortSignal | null,
+  ): Promise<Handed> => {
+    signal?.throwIfAborted();
+    const why = handRefusal(path);
+    if (why !== null) return refused(why);
+    const host = aliasOf(machine);
+    if (host.kind !== "alias") return host;
+    return handOver(host.alias, machine, source, path, signal);
   };
 
   const laneCommand = (lane: Lane): string =>
@@ -393,13 +436,7 @@ export const sshPipe = (
         return faultOf(decoder.decode(output.stderr));
       return { kind: "ran", output };
     },
-    hand: async (machine, bytes, path, signal) => {
-      signal?.throwIfAborted();
-      const why = handRefusal(path);
-      if (why !== null) return refused(why);
-      const host = aliasOf(machine);
-      if (host.kind !== "alias") return host;
-      return handOver(host.alias, machine, bytes, path, signal);
-    },
+    handFile: hand,
+    hand,
   };
 };

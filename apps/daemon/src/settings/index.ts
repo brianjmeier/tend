@@ -5,6 +5,7 @@ import {
   replacedWords,
   sameJson,
   SettingId,
+  ROLE_LISTENERS,
   writeAt,
   type Answer,
   type Control,
@@ -591,6 +592,16 @@ export const settingsOn = async (
   ): boolean => {
     const reach = reachOf(id, declared);
     if (reach === "thisMachine") return false;
+    if (id === ROLE_LISTENERS) {
+      if (garden !== root()) return false;
+      const value = seen(
+        (key) => writer.doc().part(key),
+        garden,
+        id,
+        declared,
+      ).value;
+      return Array.isArray(value) && value.length > 0;
+    }
     return reach !== "homeAlone" || garden === root();
   };
 

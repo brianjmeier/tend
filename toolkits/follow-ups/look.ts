@@ -145,15 +145,17 @@ const recorded = async (
   held: Pull,
   facts: PrFacts,
 ): Promise<Outcome> => {
-  const owed = valueOf(
-    await tend.call("pr.owes", {
-      owner: held.owner,
-      repo: held.repo,
-      number: held.number,
-    }),
-    "owed",
-    json,
-  );
+  const asked = await tend.call("pr.owes", {
+    owner: held.owner,
+    repo: held.repo,
+    number: held.number,
+  });
+  if (
+    asked.kind === "done" &&
+    (asked.done.delayed === true || asked.done.absent === true)
+  )
+    return SETTLED;
+  const owed = valueOf(asked, "owed", json);
   if (owed.kind !== "value")
     return owed.kind === "refused"
       ? { kind: "failed", refusal: owed.refusal }
