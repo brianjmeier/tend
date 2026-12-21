@@ -12,7 +12,7 @@ import {
   PAGE,
   type Keeps,
 } from "../gardensettings/gardensettings";
-import { HomeHeard, InSettings, type Opened } from "../settings/opened";
+import { InSettings, SectionHeard, type Opened } from "../settings/opened";
 import { SettingsSection } from "../settingspage/settings-section";
 
 export function GardensOwn({
@@ -58,7 +58,7 @@ function GardensOpened(opened: Opened) {
       note={null}
     >
       <div className={GROUPS}>
-        <HomeHeard />
+        <SectionHeard />
         <GardensOwn
           {...opened}
           between={

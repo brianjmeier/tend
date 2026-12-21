@@ -381,7 +381,7 @@ describe("Settings opened from the frame", () => {
         models: ["Sign-ins"],
         safety: ["Reviewed now"],
         pullRequests: [],
-        gardens: ["Home", "Secrets"],
+        gardens: ["Secrets"],
         machines: ["Machines", "Phone"],
         look: [],
       },
@@ -397,6 +397,71 @@ describe("Settings opened from the frame", () => {
       press: ["The kitK", true],
       kit: "Every part Tend draws withThe kitK",
     });
+  });
+
+  test("a job with anything else to show draws no empty rows, and a job with nothing at all says so in one line about that job", async () => {
+    pageOn(fixture(), SETTINGS);
+    await settingsFromTheFoot();
+    await waitFor(() => expect(row("gate.safety")).toBeDefined());
+    expect([
+      panel().textContent?.includes("Nothing declares a setting"),
+      job("look").querySelector("[role=status]"),
+      job("pullRequests").textContent,
+    ]).toEqual([
+      false,
+      null,
+      `${TEND_JOBS.pullRequests.name}${TEND_JOBS.pullRequests.name} has no settings yet.`,
+    ]);
+  });
+
+  test("while Home's settings are read the page says so once, above the first job, and a refusal is said once", async () => {
+    const { client } = pageOn(fixture(), SETTINGS);
+    await frameShown();
+    const release = client.holds();
+    await settingsFromTheFoot();
+    const reading = within(panel()).getAllByText("Reading Home's settings.");
+    const readingFirst =
+      reading.length === 1 &&
+      (reading[0]!.compareDocumentPosition(job("models")) &
+        Node.DOCUMENT_POSITION_FOLLOWING) !==
+        0;
+    await act(async () => release());
+    cleanup();
+    pageOn(fixture(), {
+      ...SETTINGS,
+      "settings.list": () =>
+        failed(
+          401,
+          "unauthorized",
+          "the app's credential is not this daemon's",
+        ),
+    });
+    await settingsFromTheFoot();
+    const refused = await waitFor(() => {
+      const found = within(panel()).getAllByText(
+        "the app's credential is not this daemon's",
+      );
+      expect(found.length).toBeGreaterThan(0);
+      return found;
+    });
+    expect([readingFirst, refused.length]).toEqual([true, 1]);
+  });
+
+  test("with Home's machine not heard, the page says when it was last heard once, above the first job", async () => {
+    pageOn(fromDevboxFixture(), SETTINGS);
+    await settingsFromTheFoot();
+    const heard = await waitFor(() => {
+      const found = panel().querySelectorAll("[data-heard]");
+      expect(found.length).toBeGreaterThan(0);
+      return [...found];
+    });
+    expect([
+      heard.length,
+      heard[0]!.closest("[data-settings-section]"),
+      (heard[0]!.compareDocumentPosition(job("models")) &
+        Node.DOCUMENT_POSITION_FOLLOWING) !==
+        0,
+    ]).toEqual([1, null, true]);
   });
 
   test("⌘K finds a setting and lands on its row, lit, inside its job, with that job said where you are down the side", async () => {
@@ -1178,11 +1243,11 @@ describe("Settings on the phone through the relay", () => {
     );
   });
 
-  test("with Home's machine not heard, the phone shows This phone and Safety saying its settings are as last heard, and no error", async () => {
+  test("with Home's machine not heard, the phone shows This phone and Safety, says once that Home's settings are as last heard, and no error", async () => {
     pageAs(fromDevboxFixture(), AT_THE_DOOR, IPHONE, null);
     await settingsFromTheFoot();
     const heard = await waitFor(() => {
-      const found = section("Safety").querySelector("[data-heard]");
+      const found = panel().querySelector("[data-heard]");
       expect(found).not.toBeNull();
       return found!;
     });

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 
 import type { Choice } from "../../../../../../packages/view/src/index";
 import {
@@ -42,6 +42,12 @@ export function Elsewhere() {
   );
 }
 
+export type HomeShown = "by the page" | "by each section";
+
+export const HomeShownBy = createContext<HomeShown>("by each section");
+
+export const useHomeShown = (): HomeShown => useContext(HomeShownBy);
+
 export function HomeHeard() {
   const { data, now } = useLive();
   const heard = homeSettingsWords(data, now);
@@ -50,6 +56,10 @@ export function HomeHeard() {
       <LastHeard words={heard} className="" />
     </p>
   );
+}
+
+export function SectionHeard() {
+  return useHomeShown() === "by the page" ? null : <HomeHeard />;
 }
 
 export function InSettings({

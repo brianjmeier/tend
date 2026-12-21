@@ -63,15 +63,27 @@ import {
   type SectionKey,
 } from "../../settings-port";
 import {
+  HOME_NAME,
   homeOf,
   type Palette,
 } from "../../../../../../packages/view/src/index";
 import { Leaf, LEAF_INK } from "../../../kit/leaf";
 import { helpersOf, useLive, waitersIn, whoIn } from "../../live";
 import { drawn, type Given } from "../drawing";
-import { jobIconOf, jobNameOf, useJobsListed } from "../jobsection/jobsection";
-import { FromLive, type SettingsAt } from "../settingrow/settingrow";
-import { Elsewhere, type OpenPort } from "../settings/opened";
+import {
+  jobIconOf,
+  jobNameOf,
+  useHomeListing,
+  useJobsListed,
+} from "../jobsection/jobsection";
+import { FromLive, Refused, type SettingsAt } from "../settingrow/settingrow";
+import { ReadingHome } from "../gardensettings/gardensettings";
+import {
+  Elsewhere,
+  HomeHeard,
+  HomeShownBy,
+  type OpenPort,
+} from "../settings/opened";
 import { LANDS } from "./settings-section";
 import { TalksBeside, WAITS_WORDS, type Beside } from "./talk-beside";
 
@@ -100,7 +112,7 @@ const OLD_SECTIONS: readonly {
 const SETTINGS_TITLE = "Settings";
 
 const SETTINGS_SUB =
-  "Tendies change these for you. Anything here you can also change by hand.";
+  "These are Home's settings, and every garden starts from them. Tendies change them for you, and you can change any of them by hand.";
 
 const sectionOf = (first: OpensAt, keys: readonly SectionKey[]): SectionKey => {
   switch (first.kind) {
@@ -754,22 +766,50 @@ function PhoneSettings({
   ];
   const keys = shown.map((entry) => entry.key);
   return (
-    <SectionedPage
-      title={SETTINGS_TITLE}
-      entries={shown}
-      first={
-        keys.includes(sectionOf(port.opensAt, keys)) ? port.opensAt : AT_THE_TOP
-      }
-      lands={port.lands}
-      asked={port.asked}
-      home={home.id}
-      onShown={port.onShown}
-      talk={port.talk}
-      notice={noticeOf(port)}
-    >
-      <ThisPhoneGroup phone={phone} lands={port.lands} />
-      {children}
-    </SectionedPage>
+    <FromLive>
+      {(at) => (
+        <SectionedPage
+          title={SETTINGS_TITLE}
+          entries={shown}
+          first={
+            keys.includes(sectionOf(port.opensAt, keys))
+              ? port.opensAt
+              : AT_THE_TOP
+          }
+          lands={port.lands}
+          asked={port.asked}
+          home={home.id}
+          onShown={port.onShown}
+          talk={port.talk}
+          notice={noticeOf(port)}
+        >
+          <HomeShownOnce at={at}>
+            <ThisPhoneGroup phone={phone} lands={port.lands} />
+            {children}
+          </HomeShownOnce>
+        </SectionedPage>
+      )}
+    </FromLive>
+  );
+}
+
+function HomeShownOnce({
+  at,
+  children,
+}: {
+  readonly at: SettingsAt;
+  readonly children: ReactNode;
+}) {
+  const { listing } = useHomeListing(at);
+  return (
+    <>
+      <HomeHeard />
+      {listing.kind === "reading" ? <ReadingHome name={HOME_NAME} /> : null}
+      {listing.kind === "refused" ? <Refused why={listing.why} /> : null}
+      <HomeShownBy.Provider value="by the page">
+        {children}
+      </HomeShownBy.Provider>
+    </>
   );
 }
 
@@ -821,7 +861,7 @@ function ListedPage({
       talk={port.talk}
       notice={noticeOf(port)}
     >
-      {only("every")}
+      <HomeShownOnce at={at}>{only("every")}</HomeShownOnce>
     </SectionedPage>
   );
 }

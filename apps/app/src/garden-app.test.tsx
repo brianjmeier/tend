@@ -218,11 +218,7 @@ describe("the Settings tab", () => {
       sections,
       gardensShown(panel),
       within(panel).queryByRole("button", { name: "Garden" }),
-    ]).toEqual([
-      TEND_JOB_IDS.map((job) => TEND_JOBS[job].name),
-      [JUNIPER],
-      null,
-    ]);
+    ]).toEqual([TEND_JOB_IDS.map((job) => TEND_JOBS[job].name), [], null]);
     fireEvent.click(
       await within(panel).findByRole("switch", { name: "Sound" }),
     );
@@ -314,7 +310,7 @@ describe("settings reopened in the same run", () => {
     );
     expect(
       gardensShown(await body().findByRole("tabpanel", { name: "Settings" })),
-    ).toEqual([DUSK_OTTER, JUNIPER]);
+    ).toEqual([DUSK_OTTER]);
   });
 });
 
@@ -324,7 +320,7 @@ describe("the gear in a garden's header", () => {
     return body().findByRole("tabpanel", { name: "Settings" });
   };
 
-  test("opens the Settings tab at Gardens with that garden shown first, which reads that garden's settings", async () => {
+  test("opens the Settings tab with that garden's own settings shown, which reads that garden's settings", async () => {
     const { client } = mountedOn(
       { stream: [fixture()] },
       openingOf([{ kind: "tendy", tendy: MOSS }], {
@@ -334,10 +330,7 @@ describe("the gear in a garden's header", () => {
       { runs: [] },
     );
     const panel = await openSettingsFromGear("Moss");
-    expect([selected(), gardensShown(panel)]).toEqual([
-      "Settings",
-      [MOSS, JUNIPER],
-    ]);
+    expect([selected(), gardensShown(panel)]).toEqual(["Settings", [MOSS]]);
     await waitFor(() =>
       expect(callsTo(client, "tendies.settings")).toContainEqual({
         tendy: MOSS,
@@ -366,10 +359,10 @@ describe("the gear in a garden's header", () => {
     );
     expect(
       gardensShown(body().getByRole("tabpanel", { name: "Settings" })),
-    ).toEqual([MOSS, JUNIPER]);
+    ).toEqual([MOSS]);
   });
 
-  test("on Home's board it opens the page at its top with Home alone shown, and a second press after going to another job opens the top again", async () => {
+  test("on Home's board it opens the page at its top with no garden's own settings shown, and a second press after going to another job opens the top again", async () => {
     mounted({});
     const panel = await openSettingsFromGear("Home");
     const first = [gardensShown(panel), railAt(panel)];
@@ -383,8 +376,8 @@ describe("the gear in a garden's header", () => {
     );
     const reopened = await openSettingsFromGear("Home");
     expect([first, [gardensShown(reopened), railAt(reopened)]]).toEqual([
-      [[JUNIPER], ["Models and accounts"]],
-      [[JUNIPER], ["Models and accounts"]],
+      [[], ["Models and accounts"]],
+      [[], ["Models and accounts"]],
     ]);
   });
 });

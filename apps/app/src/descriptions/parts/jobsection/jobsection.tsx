@@ -14,22 +14,17 @@ import {
   KEPT_UNDER_SECRETS,
   useGardenSettings,
 } from "../../../settings/readers";
+import type { DeclaredState } from "../../../settings/use-declared";
 import { drawn } from "../drawing";
 import { GardensOwn } from "../gardenssection/gardenssection";
-import {
-  GardenSettingsAt,
-  JobRows,
-  PAGE,
-  type Keeps,
-} from "../gardensettings/gardensettings";
-import { GARDENS_SECTION } from "../../settings-port";
+import { JobRows } from "../gardensettings/gardensettings";
 import { Look } from "../looksection/looksection";
 import { MachineLinks } from "../machinessection/machinessection";
 import { Phones } from "../phonesection/phonesection";
 import { SafetyAround } from "../safetysection/safety";
 import { ONLY_KEPT, Secrets } from "../secretssection/secretssection";
 import { Refused, type SettingsAt } from "../settingrow/settingrow";
-import { HomeHeard, InSettings, type Opened } from "../settings/opened";
+import { InSettings, SectionHeard, type Opened } from "../settings/opened";
 import {
   SectionGroup,
   SettingsSection,
@@ -38,8 +33,6 @@ import { SignIns } from "../signinssection/signinssection";
 import { UpdatesOf } from "../updatessection/updatessection";
 
 type Placed = (opened: Opened, rows: ReactNode) => ReactNode;
-
-const GARDENS_ROWS: Keeps = (listed) => listed.job.id === GARDENS_SECTION;
 
 const rowsThen =
   (things: (opened: Opened) => ReactNode): Placed =>
@@ -50,11 +43,18 @@ const rowsThen =
     </>
   );
 
-type TendJobPlace = { readonly icon: IconName; readonly placed: Placed };
+type Holds = "rows only" | "rows and more";
+
+type TendJobPlace = {
+  readonly icon: IconName;
+  readonly holds: Holds;
+  readonly placed: Placed;
+};
 
 export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
   models: {
     icon: "users",
+    holds: "rows and more",
     placed: rowsThen((opened) => (
       <SectionGroup name="Sign-ins" note={null}>
         <SignIns {...opened} />
@@ -63,33 +63,29 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
   },
   safety: {
     icon: "shield",
+    holds: "rows and more",
     placed: (opened, rows) => <SafetyAround {...opened} rows={rows} />,
   },
-  pullRequests: { icon: "comment", placed: (_, rows) => rows },
+  pullRequests: {
+    icon: "comment",
+    holds: "rows only",
+    placed: (_, rows) => rows,
+  },
   gardens: {
     icon: "sprout",
-    placed: (opened) => (
+    holds: "rows and more",
+    placed: rowsThen((opened) => (
       <>
-        <GardensOwn
-          {...opened}
-          between={
-            <GardenSettingsAt
-              at={opened.at}
-              garden={opened.at.facts.home}
-              shows="all"
-              face={PAGE}
-              keeps={GARDENS_ROWS}
-            />
-          }
-        />
+        <GardensOwn {...opened} between={null} />
         <SectionGroup name="Secrets" note={ONLY_KEPT}>
           <Secrets secrets={opened.port.sections.secrets} at={opened.at} />
         </SectionGroup>
       </>
-    ),
+    )),
   },
   machines: {
     icon: "monitor",
+    holds: "rows and more",
     placed: rowsThen((opened) => (
       <>
         <SectionGroup name="Machines" note={null}>
@@ -103,6 +99,7 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
   },
   look: {
     icon: "eye",
+    holds: "rows and more",
     placed: rowsThen((opened) => (
       <>
         <SectionGroup name={null} note={null}>
@@ -134,13 +131,16 @@ export const jobNameOf = (job: JobId, listed: readonly ListedJob[]): string => {
   return listed.find((one) => one.id === job)?.name ?? job;
 };
 
-export const useJobsListed = (at: SettingsAt): readonly ListedJob[] => {
-  const settings = useGardenSettings(
+export const useHomeListing = (at: SettingsAt): DeclaredState =>
+  useGardenSettings(
     at.readers,
     at.places.atOf(at.facts.home),
     at.moved,
     KEPT_UNDER_SECRETS,
   );
+
+export const useJobsListed = (at: SettingsAt): readonly ListedJob[] => {
+  const settings = useHomeListing(at);
   const listed =
     settings.listing.kind === "read" ? settings.listing.listed : [];
   return listed
@@ -149,6 +149,14 @@ export const useJobsListed = (at: SettingsAt): readonly ListedJob[] => {
       (job, at, every) => every.findIndex((one) => one.id === job.id) === at,
     );
 };
+
+function NoSettings({ name }: { readonly name: string }) {
+  return (
+    <p role="status" className="m-0 break-words text-meta text-muted">
+      {`${name} has no settings yet.`}
+    </p>
+  );
+}
 
 export function JobSectionOf({
   opened,
@@ -160,10 +168,17 @@ export function JobSectionOf({
   readonly name: string;
 }) {
   const own = tendJobOf(job);
-  const rows = <JobRows at={opened.at} job={job} />;
+  const holds = own === null ? "rows only" : TEND_JOB_PLACES[own].holds;
+  const rows = (
+    <JobRows
+      at={opened.at}
+      job={job}
+      empty={holds === "rows only" ? <NoSettings name={name} /> : null}
+    />
+  );
   return (
     <SettingsSection section={job} words={name} named="seen" note={null}>
-      <HomeHeard />
+      <SectionHeard />
       {own === null ? rows : TEND_JOB_PLACES[own].placed(opened, rows)}
     </SettingsSection>
   );

@@ -44,6 +44,7 @@ import {
   useFoundHere,
 } from "../../../settings/finding";
 import { drawn } from "../drawing";
+import { useHomeShown, type HomeShown } from "../settings/opened";
 import {
   ByKind,
   PlainRow,
@@ -62,13 +63,31 @@ export type Shows = (typeof GARDEN_SHOWS)[number];
 
 export type RowOf = (listed: ListedSetting) => ReactNode;
 
+export type Unlisted =
+  | { readonly kind: "said here" }
+  | {
+      readonly kind: "home's";
+      readonly shown: HomeShown;
+      readonly empty: ReactNode;
+    };
+
+export const SAID_HERE: Unlisted = { kind: "said here" };
+
+export function ReadingHome({ name }: { readonly name: string }) {
+  return (
+    <EmptyState icon="settings">{`Reading ${name}'s settings.`}</EmptyState>
+  );
+}
+
 function Listed({
   settings,
   name,
+  unlisted,
   children,
 }: {
   readonly settings: DeclaredState;
   readonly name: string;
+  readonly unlisted: Unlisted;
   readonly children: (listed: readonly ListedSetting[]) => ReactNode;
 }) {
   const { listing } = settings;
@@ -79,13 +98,16 @@ function Listed({
       : foundIn(finding, listing.listed);
   useFoundHere(listing.kind === "reading" ? "reading" : found.length);
   if (finding !== "") return found.length === 0 ? null : children(found);
+  const onThePage =
+    unlisted.kind === "home's" && unlisted.shown === "by the page";
   if (listing.kind === "reading")
-    return (
-      <EmptyState icon="settings">{`Reading ${name}'s settings.`}</EmptyState>
-    );
-  if (listing.kind === "refused") return <Refused why={listing.why} />;
+    return onThePage ? null : <ReadingHome name={name} />;
+  if (listing.kind === "refused")
+    return onThePage ? null : <Refused why={listing.why} />;
   if (listing.listed.length === 0)
-    return (
+    return unlisted.kind === "home's" ? (
+      unlisted.empty
+    ) : (
       <EmptyState icon="settings">{`Nothing declares a setting for ${name}.`}</EmptyState>
     );
   return children(listing.listed);
@@ -156,13 +178,15 @@ export function SettingRows({
   settings,
   name,
   row,
+  unlisted,
 }: {
   readonly settings: DeclaredState;
   readonly name: string;
   readonly row: RowOf;
+  readonly unlisted: Unlisted;
 }) {
   return (
-    <Listed settings={settings} name={name}>
+    <Listed settings={settings} name={name} unlisted={unlisted}>
       {(listed) =>
         tendFirst(groupsOf(listed))
           .flatMap((group) => group.listed)
@@ -178,15 +202,17 @@ function SettingGroups({
   row,
   divided,
   frame,
+  unlisted,
 }: {
   readonly settings: DeclaredState;
   readonly name: string;
   readonly row: RowOf;
   readonly divided: Divided;
   readonly frame: Frame;
+  readonly unlisted: Unlisted;
 }) {
   return (
-    <Listed settings={settings} name={name}>
+    <Listed settings={settings} name={name} unlisted={unlisted}>
       {(listed) => (
         <div className={GROUPS}>
           {listed.some((one) => !standsApart(one)) ? (
@@ -229,11 +255,13 @@ function GardenGroups({
   at,
   divided,
   frame,
+  unlisted,
 }: {
   readonly settings: DeclaredState;
   readonly at: GardenRowAt;
   readonly divided: Divided;
   readonly frame: Frame;
+  readonly unlisted: Unlisted;
 }) {
   const picks = useRouted(
     settings,
@@ -250,6 +278,7 @@ function GardenGroups({
       )}
       divided={divided}
       frame={frame}
+      unlisted={unlisted}
     />
   );
 }
@@ -456,6 +485,7 @@ function GardenIn({
           at={rowAt}
           divided={held.kind === "all" ? "by toolkit" : "plain"}
           frame={face.kind === "page" ? "card" : "bare"}
+          unlisted={SAID_HERE}
         />
       ),
   };
@@ -531,11 +561,14 @@ export function GardenSettingsAt({
 export function JobRows({
   at,
   job,
+  empty,
 }: {
   readonly at: SettingsAt;
   readonly job: JobId;
+  readonly empty: ReactNode;
 }) {
   const home = at.places.atOf(at.facts.home);
+  const shown = useHomeShown();
   const settings = only(
     useGardenSettings(at.readers, home, at.moved, KEPT_UNDER_SECRETS),
     (listed) => !isSecret(listed) && listed.job.id === job,
@@ -546,6 +579,7 @@ export function JobRows({
       at={at.places.rowAtOf(home.id)}
       divided="by toolkit"
       frame="card"
+      unlisted={{ kind: "home's", shown, empty }}
     />
   );
 }

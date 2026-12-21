@@ -5,7 +5,10 @@ import {
   start,
 } from "../../../../../../tests/acceptance/steps";
 import type { Client } from "../../../../../../packages/client/src/index";
-import { everyRowOf } from "../../../../test-support/garden-settings";
+import {
+  everyRowOf,
+  gardenShown,
+} from "../../../../test-support/garden-settings";
 import { inGarden } from "../../../../test-support/settings-page";
 import { offeredIn } from "../../../../test-support/menus";
 import { afterEach, describe, expect, test } from "bun:test";
@@ -560,7 +563,13 @@ describe("every row of the inventory can be read and set on the one page", () =>
         chosen: false,
         setting: { value: "on" },
       });
-      await choose("automations", "Off");
+      await press(
+        within(
+          gardenShown(garden)!.querySelector<HTMLElement>(
+            '[data-setting="automations"]',
+          )!,
+        ).getByRole("radio", { name: "Off" }),
+      );
       await waitFor(async () =>
         expect(await read(garden, "automations")).toMatchObject({
           chosen: true,

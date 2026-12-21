@@ -116,7 +116,7 @@ test("the shipped settings draw Tend's six jobs under their names and a rail of 
   ]);
 });
 
-test("the page's title is the page heading with a line under it saying Tendies change these and a person can too", async () => {
+test("the page's title is the page heading with one line under it saying these are Home's settings, every garden starts from them, and Tendies and a person change them", async () => {
   const client = daemonOf({});
   const { view } = await openPage(SETTINGS, client.call);
   const title =
@@ -126,7 +126,7 @@ test("the page's title is the page heading with a line under it saying Tendies c
     title.nextElementSibling?.textContent,
   ]).toEqual([
     ["text-page-heading", "text-ink"],
-    "Tendies change these for you. Anything here you can also change by hand.",
+    "These are Home's settings, and every garden starts from them. Tendies change them for you, and you can change any of them by hand.",
   ]);
 });
 

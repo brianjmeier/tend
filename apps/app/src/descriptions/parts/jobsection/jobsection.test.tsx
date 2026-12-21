@@ -16,7 +16,10 @@ import {
   type ListedJob,
   type ListedSetting,
 } from "../../../../../../packages/protocol/src/index";
-import { fixture } from "../../../../../../packages/view/src/fake";
+import {
+  fixture,
+  fromDevboxFixture,
+} from "../../../../../../packages/view/src/fake";
 import { lines } from "../../../../../../packages/kit/src/part";
 import {
   DAEMON_HOLDS_NOTHING,
@@ -24,7 +27,11 @@ import {
 } from "../../../../test-support/appearance";
 import { drawnShippedCalling } from "../../../../test-support/descriptions/seen-live";
 import { keptAppearance } from "../../../settings/appearance";
-import { AT_THE_TOP, sectionCallsOf } from "../../settings-port";
+import {
+  AT_THE_TOP,
+  sectionCallsOf,
+  type SettingsPort,
+} from "../../settings-port";
 
 afterEach(cleanup);
 
@@ -61,25 +68,27 @@ const HOME_LISTED: readonly ListedSetting[] = [
 const daemonOf = (script: Script) =>
   fakeClient({ live: [], reachable: true, stream: [], script });
 
+const portOf = async (call: Call): Promise<SettingsPort> => ({
+  kind: "open",
+  sections: sectionCallsOf(call),
+  appearance: await keptAppearance(
+    fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false),
+  ),
+  updates: null,
+  overlay: null,
+  opensAt: AT_THE_TOP,
+  lands: null,
+  asked: 0,
+  onShown: () => {},
+  garden: null,
+  critical: "writes at once",
+  talk: null,
+  notice: null,
+});
+
 const drawnOn = async (text: string, call: Call) =>
   act(async () =>
-    drawnShippedCalling(text, fixture(), call, {
-      kind: "open",
-      sections: sectionCallsOf(call),
-      appearance: await keptAppearance(
-        fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false),
-      ),
-      updates: null,
-      overlay: null,
-      opensAt: AT_THE_TOP,
-      lands: null,
-      asked: 0,
-      onShown: () => {},
-      garden: null,
-      critical: "writes at once",
-      talk: null,
-      notice: null,
-    }),
+    drawnShippedCalling(text, fixture(), call, await portOf(call)),
   );
 
 const SCRIPT: Script = { "settings.list": () => answered(HOME_LISTED) };
@@ -140,6 +149,23 @@ test("SafetySection draws what JobSection(safety) draws", async () => {
   const job = await drawnText('root = Stack("stack", [JobSection("safety")])');
   const section = await drawnText('root = Stack("stack", [SafetySection()])');
   expect([job.startsWith("Safety"), job]).toEqual([true, section]);
+});
+
+test("SafetySection drawn alone on a board says itself when Home's settings were last heard", async () => {
+  const client = daemonOf(SCRIPT);
+  const { view } = await act(async () =>
+    drawnShippedCalling(
+      'root = Stack("stack", [SafetySection()])',
+      fromDevboxFixture(),
+      client.call,
+      await portOf(client.call),
+    ),
+  );
+  await waitFor(() =>
+    expect(
+      view.container.querySelector("[data-settings-section] [data-heard]"),
+    ).not.toBeNull(),
+  );
 });
 
 test("a JobSection naming no job says so and asks the daemon nothing", async () => {

@@ -71,7 +71,12 @@ import {
 } from "../../../../test-support/garden-settings";
 import { keptAppearance } from "../../../settings/appearance";
 import { LINKS_EVERY_MS } from "../../../use-machine-links";
-import { AT_THE_TOP, gardenOpening, type OpensAt } from "../../settings-port";
+import {
+  AT_THE_TOP,
+  gardenOpening,
+  openedFor,
+  type OpensAt,
+} from "../../settings-port";
 import {
   atJob,
   drawnSettings,
@@ -357,7 +362,7 @@ const connected = async (declared: readonly Declared[], depth = 0) => {
       null,
       () => {},
     );
-    await everyRowOf(at);
+    await rowsShownOf(at, home);
   };
   const read = async (id: string, tendy = home) => {
     const rows = await local.call("tendies.settings", { tendy }, PERSON);
@@ -552,6 +557,13 @@ const dataOn = (here: string | null, machines: readonly Machine[]): Data =>
 
 const LOCAL = [{ value: "local", label: "the machine you sit at" }];
 
+const rowsShownOf = (garden: TendyId, home: TendyId): Promise<void> =>
+  garden === home
+    ? waitFor(() =>
+        expect(document.querySelector("[data-setting]")).not.toBeNull(),
+      )
+    : everyRowOf(garden);
+
 const drawnIn = async (
   data: Data,
   client: Client,
@@ -562,6 +574,7 @@ const drawnIn = async (
   const appearance = await keptAppearance(
     fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false),
   );
+  opened.garden = openedFor(first);
   return act(async () =>
     drawnSettings(data, {
       call: client.call,
@@ -574,6 +587,7 @@ const drawnIn = async (
 };
 
 const pageIn = async (client: Client, data: Data) => {
+  opened.garden = null;
   const edge = fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false);
   const appearance = await keptAppearance(edge);
   const drawn = await act(async () =>
@@ -631,14 +645,18 @@ const openGardenOn = async (
     null,
     () => {},
   );
-  await everyRowOf(gardenId(name));
+  await rowsShownOf(gardenId(name), HOME);
 };
 
 const openGarden = (client: Client, name: string): Promise<void> =>
   openGardenOn(client, name, LOCAL);
 
+const opened: { garden: TendyId | null } = { garden: null };
+
 const row = (id: string): HTMLElement =>
-  document.querySelector<HTMLElement>(`[data-setting="${id}"]`)!;
+  (
+    (opened.garden === null ? null : gardenShown(opened.garden)) ?? document
+  ).querySelector<HTMLElement>(`[data-setting="${id}"]`)!;
 
 const rowAt = (garden: TendyId, id: string): HTMLElement =>
   gardenShown(garden)!.querySelector<HTMLElement>(`[data-setting="${id}"]`)!;
@@ -783,7 +801,7 @@ describe("the one page", () => {
     ]);
   });
 
-  test("the page opens scrolled to the job it is sent to, and a garden sent to opens on that garden's own settings, shown first under Gardens and roles", async () => {
+  test("the page opens scrolled to the job it is sent to, and a garden sent to opens on that garden's own settings under Gardens and roles", async () => {
     const opened: (readonly string[])[] = [];
     for (const first of [
       atJob("look"),
@@ -796,10 +814,10 @@ describe("the one page", () => {
       cleanup();
     }
     expect(opened).toEqual([
-      ["look", HOME],
-      ["machines", HOME],
-      ["gardens", HOME],
-      [BUILDER, BUILDER, HOME],
+      ["look"],
+      ["machines"],
+      ["gardens"],
+      [BUILDER, BUILDER],
     ]);
   });
 
@@ -1094,15 +1112,22 @@ describe("the one page", () => {
     expect(said.map(placed)).toEqual(["gardens", "machines", "models", "look"]);
   });
 
-  test("Gardens holds Home's settings, its programs, models and when a rested Tendy's program stops among them, with the garden it opened for first, with its own", async () => {
+  test("Gardens and roles holds Home's settings of its job, its programs, models and when a rested Tendy's program stops among them, and below them the garden it opened for, with its own", async () => {
     const home = atHome([SOUND, RELEASE, PROGRAMS_DECLARED], ALWAYS);
     await openGarden(home.client, "builder 1");
     const ids = (garden: TendyId): readonly string[] =>
       [
-        ...document.querySelectorAll(
-          `[data-settings-section="gardens"] [data-garden-settings="${garden}"] [data-setting]`,
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-settings-section="gardens"] [data-setting]',
         ),
-      ].map((one) => one.getAttribute("data-setting") ?? "");
+      ]
+        .filter(
+          (one) =>
+            (one.closest<HTMLElement>("[data-garden-settings]")?.dataset[
+              "gardenSettings"
+            ] ?? HOME) === garden,
+        )
+        .map((one) => one.getAttribute("data-setting") ?? "");
     await waitFor(() => expect(ids(HOME)).toContain("agents.sound"));
     await waitFor(() => expect(ids(BUILDER)).toContain("programs"));
     expect(home.gardenLists()).toEqual([BUILDER, INNER]);
@@ -1112,7 +1137,7 @@ describe("the one page", () => {
     ]);
   });
 
-  test("Gardens and roles shows the garden it opened for first, then Home, each garden read once, and draws no menu of gardens", async () => {
+  test("Gardens and roles shows the garden it opened for, each garden read once, and draws no menu of gardens", async () => {
     const home = atHome([SOUND], ALWAYS);
     await openGarden(home.client, "fixer 2");
     const gardens = section("Gardens and roles");
@@ -1122,14 +1147,14 @@ describe("the one page", () => {
       within(gardens).queryByRole("button", { name: "Garden" }),
       gardens.querySelector('[aria-haspopup="menu"]'),
       within(gardens).getByRole("heading", { name: "fixer 2" }).tagName,
-    ]).toEqual([[INNER, HOME], [INNER, BUILDER], null, null, "H3"]);
+    ]).toEqual([[INNER], [INNER, BUILDER], null, null, "H3"]);
   });
 
-  test("Gardens lists Home, then every garden that sets something itself with only what it sets, in garden order, and a garden that sets nothing has no block", async () => {
+  test("Gardens and roles lists, below Home's rows, every garden that sets something itself with only what it sets, in garden order, and a garden that sets nothing has no block", async () => {
     const client = plantedIn(new Map([[INNER, true]]));
     await shownOn(AT_THE_TOP, client, null);
     await waitFor(() => expect(gardensRead(client)).toEqual([BUILDER, INNER]));
-    await waitFor(() => expect(shownGardens()).toEqual([HOME, INNER]));
+    await waitFor(() => expect(shownGardens()).toEqual([INNER]));
     const inner = gardenShown(INNER)!;
     expect([
       [...inner.querySelectorAll("[data-setting]")].map((one) =>
@@ -1159,10 +1184,10 @@ describe("the one page", () => {
       [...gardenShown(shown.inner)!.querySelectorAll("[data-setting]")].map(
         (one) => one.getAttribute("data-setting"),
       ),
-    ]).toEqual([[shown.home, shown.inner], ["agents.sound"]]);
+    ]).toEqual([[shown.inner], ["agents.sound"]]);
   });
 
-  test("opened for a garden, Gardens and roles shows that garden first, even when it sets nothing itself, then Home, every other garden that sets something and the secrets", async () => {
+  test("opened for a garden, Gardens and roles shows that garden below Home's rows, even when it sets nothing itself, then every other garden that sets something and the secrets", async () => {
     const client = plantedIn(new Map([[INNER, true]]));
     await drawnIn(
       dataOn("local", LOCAL),
@@ -1171,12 +1196,12 @@ describe("the one page", () => {
       null,
       () => {},
     );
-    await waitFor(() => expect(shownGardens()).toEqual([BUILDER, HOME, INNER]));
+    await waitFor(() => expect(shownGardens()).toEqual([BUILDER, INNER]));
     expect(
       within(section("Gardens and roles"))
         .getAllByRole("heading", { level: 3 })
         .map((one) => one.textContent),
-    ).toEqual(["builder 1", "Home", "fixer 2", "Secrets"]);
+    ).toEqual(["builder 1", "fixer 2", "Secrets"]);
   });
 
   test("a word only a garden other than Home sets says nothing matches only once that garden's settings have answered", async () => {
@@ -1235,7 +1260,7 @@ describe("the one page", () => {
       },
     };
     await shownOn(AT_THE_TOP, held, null);
-    await waitFor(() => expect(shownGardens()).toEqual([HOME]));
+    await waitFor(() => expect(row(SOUND.id)).not.toBeNull());
     const status = (): string | null =>
       document.querySelector("[data-nothing-found]")?.textContent ?? null;
     await act(
@@ -1368,16 +1393,11 @@ describe("Home's settings, as they are declared", () => {
     ]);
     expect(
       [
-        ...document.querySelectorAll(
-          `[data-garden-settings="${HOME}"] h3, [data-garden-settings="${HOME}"] [data-card-divider]`,
+        ...section("Gardens and roles").querySelectorAll(
+          "h3, [data-card-divider]",
         ),
       ].map((one) => one.textContent),
-    ).toEqual(["Home", "Builder", "Agents"]);
-    expect(
-      [...section("Gardens and roles").querySelectorAll("h3")].map(
-        (one) => one.textContent,
-      ),
-    ).toEqual(["Home", "Secrets"]);
+    ).toEqual(["Builder", "Agents", "Secrets"]);
     expect(within(row("gate.safety")).getByText("Safety")).toBeDefined();
     expect(mark("gate.safety")).toBe("");
   });
@@ -1427,9 +1447,11 @@ describe("Home's settings, as they are declared", () => {
     });
     await page(client);
     await waitFor(() =>
-      expect(within(gardenShown(HOME)!).getByRole("alert").textContent).toBe(
-        "the app's credential is not this daemon's",
-      ),
+      expect(
+        within(document.body).getAllByText(
+          "the app's credential is not this daemon's",
+        ).length,
+      ).toBe(1),
     );
   });
 });
@@ -1570,7 +1592,7 @@ describe("the Safety section", () => {
       within(section("Gardens and roles"))
         .queryAllByRole("heading", { level: 3 })
         .map((one) => one.textContent),
-    ]).toEqual([true, true, 1, [], ["Reviewed now"], ["Home", "Secrets"]]);
+    ]).toEqual([true, true, 1, [], ["Reviewed now"], ["Secrets"]]);
   });
 
   test("searching safety finds Home's Safety, its rules and its decisions in the Safety section, and hides Gardens and roles", async () => {

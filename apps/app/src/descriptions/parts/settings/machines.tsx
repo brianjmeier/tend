@@ -57,6 +57,7 @@ import { useMachineLinks, type MachineLinks } from "../../../use-machine-links";
 import { useSettingsReaders, type SectionCalls } from "../../settings-port";
 import {
   plainIn,
+  SAID_HERE,
   SettingRows,
   type RowOf,
 } from "../gardensettings/gardensettings";
@@ -247,6 +248,7 @@ function MachineSettings({
     <>
       {none ? null : (
         <SettingRows
+          unlisted={SAID_HERE}
           settings={declared}
           name={owned.at.name}
           row={machineRow(declared, owned)}
@@ -339,6 +341,7 @@ function LinkedMachine({
       ) : (
         <>
           <SettingRows
+            unlisted={SAID_HERE}
             settings={settings}
             name={owned.at.name}
             row={machineRow(settings, owned)}

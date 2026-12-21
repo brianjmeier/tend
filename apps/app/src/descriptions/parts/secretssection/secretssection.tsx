@@ -7,7 +7,7 @@ import { drawn } from "../drawing";
 import { SettingsCard } from "../../../settings/group";
 import { plainIn, SettingRows } from "../gardensettings/gardensettings";
 import type { SettingsAt } from "../settingrow/settingrow";
-import { InSettings } from "../settings/opened";
+import { InSettings, useHomeShown } from "../settings/opened";
 import { SettingsSection } from "../settingspage/settings-section";
 
 export const ONLY_KEPT = "only ones already kept";
@@ -25,6 +25,7 @@ export function Secrets({
   readonly at: SettingsAt;
 }) {
   const { home } = at.facts;
+  const shown = useHomeShown();
   const rowAt = at.places.rowAtOf(home);
   const { readers } = at;
   const settings = only(
@@ -51,6 +52,7 @@ export function Secrets({
         settings={settings}
         name={rowAt.name}
         row={plainIn(settings, rowAt)}
+        unlisted={{ kind: "home's", shown, empty: null }}
       />
     </SettingsCard>
   );
