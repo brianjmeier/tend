@@ -762,7 +762,7 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
           bash tooling/release/restore-package.sh
       - if: runner.os == 'Linux'
-        run: bash tooling/release/hosted-linux.sh --runtime
+        run: bash tooling/release/hosted-linux.sh
       - run: bash tooling/release/remote-upgrade.sh
 
   signed-android:
