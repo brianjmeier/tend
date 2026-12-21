@@ -141,6 +141,7 @@ test("each offer names every call it makes, so one dropped from a list is seen",
     readHealth: ["daemon.report", "machines.links"],
     dropWaiting: ["waiting.drop"],
     arrangeBoards: ["boards.discard", "boards.lock"],
+    boardLayout: ["boards.layout"],
     pressBoards: ["boards.fields", "boards.press"],
     readAgain: ["boards.again"],
     commentPages: [

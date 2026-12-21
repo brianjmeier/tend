@@ -1,13 +1,14 @@
-import { defineLeasePool, refusesNothing } from "tend";
-
-import {
-  SERVER_COMMAND,
-  SERVER_MEMORY,
-  SERVER_READY_PATH,
-  serverDriver,
-} from "./process";
-
-export default defineLeasePool({
+import { resourcePools, refusesNothing, text, whole } from "tend";
+const SERVER_COMMAND = "servers.command";
+const SERVER_READY_PATH = "servers.readyPath";
+const SERVER_MEMORY = "servers.maxMemoryMb";
+const pool = resourcePools.clientPool({
+  singular: "server",
+  variants: ["dev"],
+  limit: 4,
+  slots: 32,
+  idleMs: 1800000,
+  requiresWorkspace: true,
   id: "servers",
   name: "Servers",
   needs:
@@ -43,11 +44,27 @@ export default defineLeasePool({
       critical: null,
     },
   ],
-  leaseInput: {
+  input: {
     name: { type: "string" },
   },
-  leaseSays:
-    "Asks Tend for a managed dev server running in your worktree on an isolated port. It answers at once with the lease as it stands, starts the server in the background, and mails you its URL when ready. Never start long-running dev servers on fixed ports directly in bash: lease one here and give it back with servers.release when done.",
-  specOf: (input) => ({ name: input.name || "dev" }),
-  driver: serverDriver,
+  says: "Asks Tend for a managed dev server running in your worktree on an isolated port. It answers at once with the lease as it stands, starts the server in the background, and mails you its URL when ready. Never start long-running dev servers on fixed ports directly in bash: lease one here and give it back with servers.release when done.",
+
+  variant: () => "dev",
+  label: (input) => input.name || "dev",
+  settingsFor: (tend) => ({
+    command: resourcePools.settingOf(tend, SERVER_COMMAND, text),
+    readyPath: resourcePools.settingOf(tend, SERVER_READY_PATH, text),
+    memoryMb: resourcePools.settingOf(tend, SERVER_MEMORY, whole),
+  }),
+  ready: (one) => ({
+    kind: "ready",
+    spec: { name: one.label ?? "dev" },
+    connect: {
+      name: one.label ?? "dev",
+      port: one.port,
+      url: one.outputs!.URL!,
+    },
+  }),
 });
+export const guests = pool.guests;
+export default pool.toolkit;

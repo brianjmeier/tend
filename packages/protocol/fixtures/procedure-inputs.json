@@ -223,6 +223,7 @@
     "tendy": "t-quiet-heron",
     "card": { "kind": "region", "region": "plan" }
   },
+  "boards.layout": { "tendy": "t-quiet-heron", "choice": null },
   "boards.place": {
     "tendy": "t-quiet-heron",
     "place": { "card": { "kind": "note", "name": "plan" }, "x": 240, "y": 96 }

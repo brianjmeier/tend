@@ -395,6 +395,7 @@ const headAnswer = shape<HeadAnswer>({
 type PullHead = Pick<
   PrFacts,
   | "state"
+  | "decision"
   | "head"
   | "headRef"
   | "baseHead"
@@ -434,6 +435,7 @@ export const pullHead = async (
   return {
     kind: "read",
     value: {
+      decision: raw.reviewDecision,
       state: PULL_STATES[raw.state],
       head: raw.headRefOid,
       headRef: raw.headRefName,

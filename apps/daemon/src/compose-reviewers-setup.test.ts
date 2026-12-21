@@ -164,7 +164,22 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     const card = await settingsCard(home.daemon, home.daemon.home);
     await pressCard(home.daemon, home.daemon.home, card.presses[0]!);
     const after = await settingsOf(home, garden);
+    const layout = await rpc(home.daemon, "boards.layout", home.daemon.app, {
+      tendy: garden,
+      choice: null,
+    });
+    const asAgent = await rpc(
+      home.daemon,
+      "boards.layout",
+      tendyToken(home.daemon, 0),
+      { tendy: garden, choice: null },
+    );
     await home.daemon.stop();
+    expect(layout.body).toEqual({
+      kind: "current",
+      component: "reviewers.desk",
+    });
+    expect(asAgent.status).not.toBe(200);
     expect(set.kind).toBe("done");
     expect(card.words[0]).toBe(`Change 4 settings in ${GARDEN}`);
     expect(after).toEqual([

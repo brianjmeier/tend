@@ -356,7 +356,13 @@ describe("a tunnel opens on the machine the person sits at, whichever machine as
         kind: "done",
         done: {
           tunnels: [
-            { port: 3000, pid: 7, url: "http://localhost:3000", by: far },
+            {
+              port: 3000,
+              pid: 7,
+              url: "http://localhost:3000",
+              by: far,
+              answering: true,
+            },
           ],
         },
       })),

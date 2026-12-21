@@ -28,7 +28,10 @@ const CALLS = ["tunnels.tunnel", "tunnels.closeTunnel", "tunnels.list"];
 const planted = (
   remote: { readonly host: string; readonly user: string } | null,
 ) => {
-  const g = garden({ toolkits: [tunnels], roles: [role("builder", CALLS)] });
+  const g = garden({
+    toolkits: [tunnels],
+    roles: [role("builder", CALLS), role("gardener", [])],
+  });
   if (remote !== null) {
     g.choose("tunnels.host", remote.host);
     g.choose("tunnels.user", remote.user);
@@ -75,6 +78,13 @@ const comesUp = (
       "",
     ),
   );
+  responds(g, port);
+};
+
+const responds = (
+  g: ReturnType<typeof withRemote>["g"],
+  port: number,
+): void => {
   g.world.http.respond("GET", `http://localhost:${port}/`, {
     kind: "response",
     status: 200,
@@ -82,6 +92,13 @@ const comesUp = (
     body: new Uint8Array(),
   });
 };
+
+const alreadyUp = (processes: ReturnType<typeof withRemote>["processes"]) =>
+  processes.scriptArgs(
+    "tunnel",
+    ["3000"],
+    ends(0, "  :3000  already up (PID 4242)\n  :3000  up (PID 4242)\n", ""),
+  );
 
 const waitedOut = async (
   g: ReturnType<typeof withRemote>["g"],
@@ -165,6 +182,39 @@ describe("tunnels.tunnel", () => {
     ]);
   });
 
+  test("an HTTP failure does not stop a different process that took over during the check", async () => {
+    const { g, builder, processes } = withRemote();
+    processes.scriptArgs(
+      "tunnel",
+      ["3000"],
+      ends(0, "Tunnel :3000 up (PID 4242)\n", ""),
+    );
+    processes.scriptOnce("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""));
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 77\n", ""));
+    const answer = await waitedOut(
+      g,
+      builder.call("tunnels.tunnel", { port: 3000 }),
+    );
+    expect(kindOf(answer)).toBe("unreachable");
+    expect(processes.ran().some((one) => one.args[0] === "stop")).toBe(false);
+    expect(tunnelsOf(await builder.call("tunnels.list", {}))).toEqual([
+      { port: 3000, pid: 77, url: "http://localhost:3000", by: null },
+    ]);
+  });
+
+  test("rechecking a silent tunnel that was already up cannot stop it", async () => {
+    const { g, builder, processes } = withRemote();
+    alreadyUp(processes);
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""));
+    const answer = await waitedOut(
+      g,
+      builder.call("tunnels.tunnel", { port: 3000 }),
+    );
+    expect(kindOf(answer)).toBe("unreachable");
+    expect(g.world.http.sent().length).toBeGreaterThan(0);
+    expect(processes.ran().some((one) => one.args[0] === "stop")).toBe(false);
+  });
+
   test("a tunnel whose process is up but whose local address never answers is refused, stopped, and not kept as opened", async () => {
     const { g, builder, processes } = withRemote();
     processes.scriptArgs(
@@ -182,6 +232,7 @@ describe("tunnels.tunnel", () => {
     expect(why(answer)).toContain("http://localhost:3000");
     expect(processes.ran().map((one) => one.args)).toEqual([
       ["3000"],
+      ["ls"],
       ["ls"],
       ["stop", "3000"],
     ]);
@@ -214,6 +265,7 @@ describe("tunnels.tunnel", () => {
     expect(why(answer)).toContain("ECONNRESET");
     expect(processes.ran().map((one) => one.args)).toEqual([
       ["3000"],
+      ["ls"],
       ["ls"],
       ["stop", "3000"],
     ]);
@@ -353,7 +405,7 @@ describe("tunnels.list", () => {
     expect(processes.ran().map((one) => one.args)).toEqual([["ls"]]);
   });
 
-  test("names the Tendy that opened each tunnel until it is closed", async () => {
+  test("names the original opener even after another Tendy rechecks a tunnel that was already up", async () => {
     const { g, builder, processes } = withRemote();
     comesUp(g, processes, 3000, 4242);
     processes.scriptArgs("tunnel", ["stop"], ends(0, "", ""));
@@ -365,8 +417,20 @@ describe("tunnels.list", () => {
     const opener =
       builder.caller.who.kind === "tendy" ? builder.caller.who.tendy : null;
     await builder.call("tunnels.tunnel", { port: 3000 });
+    alreadyUp(processes);
+    responds(g, 3000);
+    expect(
+      await g.wear("builder").call("tunnels.tunnel", { port: 3000 }),
+    ).toEqual(done("url", "http://localhost:3000"));
+    responds(g, 3000);
     expect(tunnelsOf(await builder.call("tunnels.list", {}))).toEqual([
-      { port: 3000, pid: 4242, url: "http://localhost:3000", by: opener },
+      {
+        port: 3000,
+        pid: 4242,
+        url: "http://localhost:3000",
+        by: opener,
+        answering: true,
+      },
       { port: 4000, pid: 4343, url: "http://localhost:4000", by: null },
     ]);
     await builder.call("tunnels.closeTunnel", { port: 3000 });
@@ -374,6 +438,91 @@ describe("tunnels.list", () => {
       await builder.call("tunnels.list", {}),
     ) as readonly { readonly by: Json }[];
     expect(after[0]?.by).toBeNull();
+  });
+
+  test("a Builder promoted to Gardener can recheck its own tunnel through the garden's carry", async () => {
+    const { g, builder, processes } = withRemote();
+    const who = builder.caller.who;
+    if (who.kind !== "tendy") throw new Error("no builder");
+    expect(g.carry(g.home, "gardener", "tunnels").kind).toBe("done");
+    comesUp(g, processes, 3000, 4242);
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""));
+    expect((await builder.call("tunnels.tunnel", { port: 3000 })).kind).toBe(
+      "done",
+    );
+    expect((await builder.takeRole("gardener")).kind).toBe("done");
+    responds(g, 3000);
+    const listed = await g.tendOf(who.tendy).call("tunnels.list", {});
+    expect(tunnelsOf(listed)).toEqual([
+      {
+        port: 3000,
+        pid: 4242,
+        url: "http://localhost:3000",
+        by: who.tendy,
+        answering: true,
+      },
+    ]);
+  });
+
+  test("a managed tunnel whose process still runs is reported as unreachable once the HTTP endpoint stops answering", async () => {
+    const { g, builder, processes } = withRemote();
+    comesUp(g, processes, 3000, 4242);
+    processes.scriptArgs(
+      "tunnel",
+      ["ls"],
+      ends(0, ":3000 PID 4242\n:4000 PID 4343\n", ""),
+    );
+    expect((await builder.call("tunnels.tunnel", { port: 3000 })).kind).toBe(
+      "done",
+    );
+    g.world.http.respond("GET", "http://localhost:3000/", {
+      kind: "broken",
+      why: "ECONNREFUSED",
+    });
+    const rows = tunnelsOf(await builder.call("tunnels.list", {})) as {
+      port: number;
+      answering?: boolean;
+    }[];
+    expect(rows.find((row) => row.port === 3000)?.answering).toBe(false);
+    expect(g.world.http.sent().some((one) => one.url.includes(":4000/"))).toBe(
+      false,
+    );
+    expect(processes.ran().some((one) => one.args[0] === "stop")).toBe(false);
+  });
+
+  test("Home warns the opener once when the tunnel no longer answers, without stopping a replacement on that port", async () => {
+    const { g, builder, processes } = withRemote();
+    const root = g.roster.roster().entries.find((one) => one.id === g.home)!;
+    const owner = builder.caller.who;
+    if (owner.kind !== "tendy" || builder.caller.kind !== "tendy")
+      throw new Error("no opener");
+    g.roster.put({ ...root, role: builder.caller.role });
+    g.automate(g.home, "on");
+    comesUp(g, processes, 3000, 4242);
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""));
+    expect((await builder.call("tunnels.tunnel", { port: 3000 })).kind).toBe(
+      "done",
+    );
+    for (const _ of [1, 2]) {
+      g.world.http.respond("GET", "http://localhost:3000/", {
+        kind: "broken",
+        why: "ECONNREFUSED",
+      });
+      await g.advance(60_000);
+      await g.acted();
+    }
+    const messages = () =>
+      g.record().mails.filter((one) => one.to === owner.tendy);
+    expect(messages()).toHaveLength(1);
+    expect(messages()[0]?.body).toContain("localhost:3000");
+    responds(g, 3000);
+    await g.advance(60_000);
+    await g.acted();
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 77\n", ""));
+    await g.advance(60_000);
+    await g.acted();
+    expect(messages()).toHaveLength(2);
+    expect(processes.ran().some((one) => one.args[0] === "stop")).toBe(false);
   });
 
   test("without the remote host set no tunnel can be up, so it answers none and runs nothing", async () => {
@@ -419,8 +568,15 @@ describe("where a tunnel opens", () => {
     expect(await builder.call("tunnels.tunnel", { port: 3000 })).toEqual(
       done("url", "http://localhost:3000"),
     );
+    responds(g, 3000);
     expect(tunnelsOf(await builder.call("tunnels.list", {}))).toEqual([
-      { port: 3000, pid: 4242, url: "http://localhost:3000", by: opener },
+      {
+        port: 3000,
+        pid: 4242,
+        url: "http://localhost:3000",
+        by: opener,
+        answering: true,
+      },
     ]);
     expect(await builder.call("tunnels.closeTunnel", { port: 3000 })).toEqual(
       done("closed", 3000),
@@ -431,7 +587,7 @@ describe("where a tunnel opens", () => {
         call: "tunnels.openHere",
         input: { port: 3000, by: opener },
       },
-      { machine: "local", call: "tunnels.listHere", input: {} },
+      { machine: "local", call: "tunnels.listHere", input: { mode: "list" } },
       { machine: "local", call: "tunnels.closeHere", input: { port: 3000 } },
     ] as never);
   });
@@ -465,9 +621,11 @@ describe("where a tunnel opens", () => {
     const person = g.press(g.home);
     await builder.call("tunnels.tunnel", { port: 3000 });
     await person.call("tunnels.tunnel", { port: 4000 });
+    responds(g, 3000);
     expect(tunnelsOf(await person.call("tunnels.list", {}))).toEqual([
       {
         port: 3000,
+        answering: true,
         pid: 4242,
         url: "http://localhost:3000",
         by:
@@ -490,7 +648,9 @@ describe("where a tunnel opens", () => {
         inner.map((call) =>
           caller.call(
             call,
-            call === "tunnels.listHere" ? {} : { port: 3000, by: "" },
+            call === "tunnels.listHere"
+              ? { mode: "list" }
+              : { port: 3000, by: "" },
           ),
         ),
       ),
@@ -534,7 +694,7 @@ describe("when the Tendy that opened a tunnel ends", () => {
         .ranOn.slice(3)
         .map((one) => [one.machine, one.call, one.input]),
     ).toEqual([
-      ["local", "tunnels.listHere", {}],
+      ["local", "tunnels.listHere", { mode: "cleanup" }],
       ["local", "tunnels.closeOwnedHere", { port: 3000, pid: 1, by: opener }],
       ["local", "tunnels.closeOwnedHere", { port: 5000, pid: 3, by: opener }],
     ]);

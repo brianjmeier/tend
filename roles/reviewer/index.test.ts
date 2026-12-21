@@ -11,6 +11,7 @@ import { toolkitOf } from "../../packages/tend/src/ids";
 import { realWorld } from "../../packages/world/src/real";
 import { garden } from "../../packages/tend/src/testing/index";
 import { actsFor } from "../../packages/tend/src/ports";
+import board from "../../toolkits/board/index";
 import gardenToolkit from "../../toolkits/garden/index";
 import builder from "../builder/index";
 import reviewer from "./index";
@@ -60,6 +61,60 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
         "messages.fyi",
       ].filter((call) => picked.includes(call)),
     ]).toEqual([true, ["board"], []] as never);
+  });
+
+  test("the Reviewer can read, reply to and resolve a comment on its own question", async () => {
+    const g = garden({ toolkits: [board], roles: [reviewer] });
+    const as = g.wear("reviewer");
+    const to = actsFor(as.caller);
+    const raised = await as.ask({
+      argument: { kind: "none" },
+      key: "day",
+      holdsUp: "the review",
+      context: "The release date",
+      questions: [
+        {
+          question: "Ship this week?",
+          options: [
+            {
+              label: "Yes",
+              consequence: "Ship on Friday",
+              lean: false,
+              whole: null,
+            },
+          ],
+          several: false,
+        },
+      ],
+      wait: { kind: "blocks" },
+      answerBy: "2026-01-05T10:00:00.000Z",
+    });
+    if (raised.kind !== "queued" || raised.condition.on.kind !== "asks")
+      throw new Error("the ask was not raised");
+    const ask = raised.condition.on.asks[0]!;
+    const sent = await g.comment(
+      {
+        kind: "comments",
+        to,
+        comments: [
+          {
+            about: { kind: "ask", ask, on: { kind: "page" } },
+            body: "Which day?",
+          },
+        ],
+      },
+      "draft-1",
+    );
+    expect(sent.kind).toBe("done");
+    const thread = g.record().threads[0]!.id;
+    expect((await as.call("board.threads", {})).kind).toBe("done");
+    expect(
+      (await as.call("board.reply", { thread, body: "Friday." })).kind,
+    ).toBe("done");
+    expect((await as.call("board.resolve", { thread })).kind).toBe("done");
+    const [seen] = g.record().threads;
+    expect(seen?.replies[0]?.body).toBe("Friday.");
+    expect(seen?.resolved?.by).toEqual(as.caller.who);
   });
 
   test("it writes nothing to GitHub: no review, reply, comment or push, as its review leaves with review.post", async () => {

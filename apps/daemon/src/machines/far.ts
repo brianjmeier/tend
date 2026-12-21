@@ -66,6 +66,8 @@ const RELAYED_ONLY: Readonly<Record<string, (from: MachineId) => string>> = {
     `${from} sent a move of Home in the person's hand, and a move is the person's only when the machine they sit at relays it from their window: nothing was moved`,
   "tendies.claimHome": (from) =>
     `${from} sent Move Home here in the person's hand, which is the person's only from the window of the machine they sit at: nothing was moved`,
+  "boards.layout": (from) =>
+    `${from} asked to change a board layout outside the person’s window.`,
   "boards.again": (from) =>
     `${from} sent Again in the person's hand, and Again is the person's only when the machine they sit at relays it from their window: nothing was read`,
   "boards.tell": (from) =>

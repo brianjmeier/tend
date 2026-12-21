@@ -93,7 +93,7 @@ describe("the list of authors who get the closer look", () => {
     await g.advance(LOOKED);
     const row = rowsOf(g, lead)[0];
     expect([row?.id, row?.title, row?.end]).toEqual([
-      "",
+      "basil",
       "basil",
       "1 pull request open now",
     ]);

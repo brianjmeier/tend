@@ -422,3 +422,5 @@ export {
   saveExplanation,
   type SaveEdit,
 } from "../../protocol/src/saving";
+
+export * as resourcePools from "./leases/hosted";

@@ -202,6 +202,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["saveKey", 63],
   ["savePaths", 63],
   ["saveExplanation", 63],
+  ["resourcePools", 66],
 ];
 
 export const GONE: readonly (readonly [
@@ -301,7 +302,7 @@ export const SHAPES: readonly (readonly [
   ["OpenAsk", 55, "eae92c5d869be048"],
   ["OpenAsksRead", 23, "6fd1269f04ba2b55"],
   ["Opened", 23, "15397ac3e1755a99"],
-  ["Opening", 23, "a895b0d4c85061cc"],
+  ["Opening", 66, "356c1c145f2fb607"],
   ["Outcome", 23, "acb7155e248adb5a"],
   ["Output", 23, "c43b023638948d04"],
   ["Over", 23, "8462e24607cd5516"],
@@ -378,7 +379,7 @@ export const SHAPES: readonly (readonly [
   ["Supervisor", 23, "6f197280d3f13545"],
   ["SupervisorDeclaration", 23, "85837fda118b0068"],
   ["Telling", 23, "7586306185cd6b12"],
-  ["Tend", 59, "9bb97a074a7fdaf3"],
+  ["Tend", 66, "63ce82be94dd230b"],
   ["TendyId", 23, "b728f8b80046be53"],
   ["TendyLookup", 23, "2661dd7df1617815"],
   ["TendyRef", 23, "81d19a99046dd8cf"],

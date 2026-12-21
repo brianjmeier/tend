@@ -243,26 +243,31 @@ export const LOOK_MS = 5 * 60_000;
 
 const BOARD_MS = 60_000;
 
-const DESK = [
-  'root = Stack("stack", [head, manual, pulls, authors, talk])',
+const GARDEN = [
+  'root = Stack("stack", [head, talk])',
   "head = Head([strips])",
   "strips = Strips()",
-  'manual = Listed("manual")',
-  'pulls = Columns("pulls")',
-  'authors = Columns("authors")',
   'asks = Asks("inside")',
-  'talk = Conversation("Talk", [asks, page])',
+  'waiting = Proposals("asks")',
   'page = Page("canvas")',
+  "regions = Regions()",
+  'comments = Comments("right")',
+];
+
+const DESK = [
+  ...GARDEN,
+  'talk = Conversation("Talk", [asks, waiting, actions, pulls, page, regions, comments])',
+  'actions = Stack("row", [manual, rules])',
+  'manual = Listed("manual")',
+  'rules = More("Approval rules", "users", [authors])',
+  'authors = Columns("authors")',
+  'pulls = Columns("pulls")',
 ].join("\n");
 
 const REVIEW = [
-  'root = Stack("stack", [head, held, talk])',
-  "head = Head([strips])",
-  "strips = Strips()",
+  ...GARDEN,
+  'talk = Conversation("Talk", [asks, waiting, held, page, regions, comments])',
   'held = Columns("held")',
-  'asks = Asks("inside")',
-  'talk = Conversation("Talk", [asks, page])',
-  'page = Page("canvas")',
 ].join("\n");
 
 export const AUTO_REVIEW = "reviewers.autoReview";
@@ -1738,11 +1743,21 @@ const lookThen = async (
   if (chosen.kind === "unnamed")
     return outcomeOf(refused("invalid", noRepositoryWords(chosen.chosen)));
   const repository = chosen.repository;
-  const read = valueOf(
-    await tend.call("github.pulls", repository),
-    "items",
-    list(json),
-  );
+  const pass = await tend.call("github.pulls", repository);
+  if (
+    pass.kind === "done" &&
+    pass.done.delayed === true &&
+    typeof pass.done.why === "string"
+  ) {
+    const saved = await tend.store.put(refusedKey(me), {
+      why: pass.done.why,
+      until: null,
+    });
+    return saved.kind === "written"
+      ? SETTLED
+      : outcomeOf(refused("unreachable", UNKEPT));
+  }
+  const read = valueOf(pass, "items", list(json));
   if (read.kind === "refused")
     await tend.store.put(refusedKey(me), {
       why: read.refusal.why,

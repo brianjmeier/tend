@@ -457,7 +457,11 @@ const tellOwed = async (
     repo: pull.repo,
     number: pull.number,
   });
-  if (asked.kind === "done" && asked.done.absent === true) return SETTLED;
+  if (
+    asked.kind === "done" &&
+    (asked.done.absent === true || asked.done.delayed === true)
+  )
+    return SETTLED;
   const owed = valueOf(asked, "owed", json);
   if (owed.kind !== "value") return outcomeOf(owed);
   const head = valueOf(asked, "head", text);
