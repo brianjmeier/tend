@@ -38,9 +38,11 @@ const CLOSES = new Set(["}", "]", ")"]);
 
 const WORD = /[\w$]/;
 
+const TYPED_WHY = /^["']?why["']?\s*\??\s*:\s*([A-Za-z_$][\w$]*)?/;
+
 const KEY = /^(["']?)([A-Za-z_$][\w$]*)\1\s*[:(,]?/;
 
-const kindsOf = (text: string): readonly Kind[] => {
+const kindsOf = (text: string): readonly Kind[] | null => {
   const kinds: Kind[] = Array.from({ length: text.length }, () => "code");
   const templates: number[] = [];
   let depth = 0;
@@ -60,6 +62,7 @@ const kindsOf = (text: string): readonly Kind[] => {
         at += 2;
         continue;
       }
+      if (one === "/") return null;
       if (one === '"' || one === "'" || one === "`") {
         mode = one;
         mark(at, at + 1, "text");
@@ -228,10 +231,11 @@ const jobsInserts = (text: string, kinds: readonly Kind[]): readonly Insert[] =>
     const first = nextAt(text, kinds, open + 1);
     const between = text.slice(open + 1, first);
     const broken = between.lastIndexOf("\n");
+    const eol = between[broken - 1] === "\r" ? "\r\n" : "\n";
     const added =
       broken === -1
         ? ` ${JOBS}`
-        : `\n${between.slice(broken + 1).replace(/\S/g, " ")}${JOBS}`;
+        : `${eol}${between.slice(broken + 1).replace(/\S/g, " ")}${JOBS}`;
     return [{ at: open + 1, added, shown: JOBS, about: "jobs" }];
   });
 
@@ -245,6 +249,8 @@ const runsInserts = (text: string, kinds: readonly Kind[]): readonly Insert[] =>
     if (text[open] !== "{" || kinds[open] !== "code") return [];
     const keys = keysOf(text, kinds, open);
     if (keys === null || keys.keys.join() !== "why") return [];
+    const typed = TYPED_WHY.exec(text.slice(nextAt(text, kinds, open + 1)));
+    if (typed?.[1] === "string") return [];
     const close = closeOf(text, kinds, open)!;
     const last = previousAt(text, kinds, close - 1);
     return [
@@ -261,6 +267,7 @@ export const movedSource = (
   text: string,
 ): { readonly text: string; readonly moves: readonly Move[] } => {
   const kinds = kindsOf(text);
+  if (kinds === null) return { text, moves: [] };
   const inserts = [
     ...jobsInserts(text, kinds),
     ...runsInserts(text, kinds),
@@ -282,7 +289,7 @@ export const movedSource = (
   return { text: moved + text.slice(from), moves };
 };
 
-const decoder = new TextDecoder();
+export const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 export const movesIn = async (
   files: Files,
@@ -300,7 +307,9 @@ export const movesIn = async (
 
 const moveWords = (move: Move): string => `${move.added} at line ${move.line}`;
 
-export const movesWords = (moved: readonly Moved[]): string =>
+export const movesWords = (
+  moved: readonly Pick<Moved, "file" | "moves">[],
+): string =>
   moved
     .map((one) => `${one.file}: ${one.moves.map(moveWords).join(", ")}`)
     .join("; ");

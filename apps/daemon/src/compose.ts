@@ -426,7 +426,7 @@ import {
 import { holdingWithServers, redefining } from "./mcp-proxy/redefined";
 import { providedToolkits } from "./registry/provided";
 import { gitReach } from "./git-reach";
-import { bringUp } from "./porting/bring-up";
+import { bringUp, settle } from "./porting/bring-up";
 import { carriersIn } from "./plugins/carriers";
 import { gitFetch, GIT_TRANSPORTS } from "./plugins/git";
 import type { HeldRepositories } from "./tendies/place";
@@ -2024,7 +2024,21 @@ const composeIn = async (
       runtime.scope("runs"),
       "telling what Tend added to your toolkit folder",
       report,
-      () => porter.told(brought),
+      async () => {
+        await settle(
+          world,
+          brought,
+          () => gitReach(world.env),
+          (words) =>
+            diagnostics.log({
+              kind: "start",
+              reason: "brought your toolkit folder up to the SDK",
+              subject: brought.folder,
+              words,
+            }),
+          (told) => porter.told(told),
+        );
+      },
     );
   homeGate = homeWritesGate(roster, machine);
   const copy = homeCopy({

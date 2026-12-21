@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  access,
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -10,8 +12,17 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import { realWorld } from "../../../../packages/world/src/real";
-import { bringUp, broughtSubject, broughtWords } from "./bring-up";
+import {
+  BROUGHT_RECORD,
+  bringUp,
+  broughtSubject,
+  broughtWords,
+  settle,
+  type Brought,
+  type Told,
+} from "./bring-up";
 import { INTERFACE_MARK } from "./sdk-moves";
 
 const made: string[] = [];
@@ -84,44 +95,141 @@ afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
 });
 
+const CRITICAL = OLD.replace(
+  "settings: [],",
+  'settings: [{ shownOn: "page", job: "machines", id: "lantern.wick", label: "Wick", default: "wick", control: { kind: "text", trims: true }, refuses: () => null, critical: { why: "it names the program run" } }],',
+);
+
+type Settled = {
+  readonly heard: "told" | "waiting";
+  readonly logged: readonly string[];
+  readonly told: readonly Told[];
+};
+
+const settled = async (
+  brought: Brought,
+  home: "here" | "away",
+  world = realWorld(),
+): Promise<Settled> => {
+  const logged: string[] = [];
+  const told: Told[] = [];
+  const heard = await settle(
+    world,
+    brought,
+    reach,
+    (words) => logged.push(words),
+    async (one) => {
+      told.push(one);
+      return home === "here" ? "told" : "waiting";
+    },
+  );
+  return { heard, logged, told };
+};
+
+const there = (path: string): Promise<boolean> =>
+  access(path).then(
+    () => true,
+    () => false,
+  );
+
 describe("the first start of a build with SDK 71 brings a folder written before it up to date", () => {
-  test("in git, the added jobs are the person's own commit, which git revert undoes, and the words say so", async () => {
+  test("in git, the start edits the files and commits nothing; the background step commits them as the person's own commit, which git revert undoes", async () => {
     const folder = await folderWith(OLD, true);
     inGit(folder);
     const brought = await bringUp(realWorld(), folder, reach);
-    const head = git(["rev-parse", "HEAD"], folder);
     expect(brought).toEqual({
       folder,
       moved: [
         {
           file: ENTRY,
           moves: [{ line: 4, added: "jobs: [],", about: "jobs" }],
-          text: PORTED,
         },
       ],
-      kept: { kind: "committed", commit: head },
+      kept: { kind: "uncommitted" },
     });
     expect(await entry(folder)).toBe(PORTED);
+    expect(git(["log", "--format=%s"], folder)).toBe("Start");
+    const { heard, logged, told } = await settled(brought!, "here");
+    const head = git(["rev-parse", "HEAD"], folder);
+    expect(heard).toBe("told");
+    expect(told[0]!.kept).toEqual({ kind: "committed", commit: head });
     expect(git(["log", "-1", "--format=%s"], folder)).toBe(broughtSubject);
     expect(git(["status", "--porcelain"], folder)).toBe("");
-    const words = broughtWords(brought!);
-    expect(words).toContain(
+    expect(logged).toEqual([broughtWords(told[0]!)]);
+    expect(logged[0]).toContain(
       `Tend added ${ENTRY}: jobs: [], at line 4 in ${folder}`,
     );
-    expect(words).toContain(`git revert ${head.slice(0, 12)} undoes it`);
+    expect(logged[0]).toContain(`git revert ${head.slice(0, 12)} undoes it`);
+    expect(await there(join(folder, BROUGHT_RECORD))).toBe(false);
     git(["revert", "--no-edit", head], folder);
     expect(await entry(folder)).toBe(OLD);
   });
 
-  test("outside git, the folder is still brought up, and the words name each line added and how to undo it", async () => {
+  test("a commit that hangs on a hook is stopped at its bound, and the change stays uncommitted and is said to be", async () => {
     const folder = await folderWith(OLD, true);
+    inGit(folder);
+    const started = join(folder, ".git", "hook-started");
+    const hook = join(folder, ".git", "hooks", "pre-commit");
+    await writeFile(hook, `#!/bin/sh\ntouch "${started}"\nexec sleep 30\n`);
+    await chmod(hook, 0o755);
+    const brought = await bringUp(realWorld(), folder, reach);
+    const fake = fakeWorld(FAKE_START);
+    const running = settled(brought!, "here", {
+      ...realWorld(),
+      clock: fake.clock,
+    });
+    while (!(await there(started))) await Bun.sleep(10);
+    fake.clock.advance(60_000);
+    const { told, logged } = await running;
+    expect(told[0]!.kept.kind).toBe("beside");
+    expect(logged[0]).toContain(
+      "git commit did not finish within 1 minute, perhaps waiting on a commit hook or a signing prompt",
+    );
+    expect(logged[0]).toContain("Tend did not commit it");
+    expect(git(["log", "--format=%s"], folder)).toBe("Start");
+    expect(await entry(folder)).toBe(PORTED);
+  });
+
+  test("outside git, the folder is still brought up, and the words name each line added, how to undo it, and what an older build refuses", async () => {
+    const folder = await folderWith(CRITICAL, true);
     const brought = await bringUp(realWorld(), folder, reach);
     expect(brought?.kept.kind).toBe("outside");
+    const { logged } = await settled(brought!, "here");
+    expect(logged[0]).toContain(
+      `${ENTRY}: jobs: [], at line 4, runs: "later" at line 6`,
+    );
+    expect(logged[0]).toContain("is not in a git repository");
+    expect(logged[0]).toContain("deleting the added text undoes it");
+    expect(logged[0]).toContain(
+      'Tend 0.0.20 and earlier refuse a critical setting that says runs, so before going back to such a build, or handing this folder to a machine still on one, delete each runs: "later" Tend added.',
+    );
+  });
+
+  test("while Home cannot take the words, they are logged and kept, and told on a later start", async () => {
+    const folder = await folderWith(OLD, true);
+    const brought = await bringUp(realWorld(), folder, reach);
+    const away = await settled(brought!, "away");
+    expect(away.heard).toBe("waiting");
+    expect(away.logged).toHaveLength(1);
+    expect(await there(join(folder, BROUGHT_RECORD))).toBe(true);
+    const again = await bringUp(realWorld(), folder, reach);
+    expect(again?.moved).toEqual(brought!.moved);
     expect(await entry(folder)).toBe(PORTED);
-    const words = broughtWords(brought!);
-    expect(words).toContain(`${ENTRY}: jobs: [], at line 4`);
-    expect(words).toContain("is not in a git repository");
-    expect(words).toContain("deleting the added text undoes it");
+    const back = await settled(again!, "here");
+    expect(back.heard).toBe("told");
+    expect(back.told[0]!.moved).toEqual(brought!.moved);
+    expect(await there(join(folder, BROUGHT_RECORD))).toBe(false);
+    expect(await bringUp(realWorld(), folder, reach)).toBeNull();
+  });
+
+  test("a start stopped between the record and the edit finishes the edit next time, named once", async () => {
+    const folder = await folderWith(OLD, true);
+    const brought = await bringUp(realWorld(), folder, reach);
+    await writeFile(join(folder, ENTRY), OLD);
+    await rm(join(folder, INTERFACE_MARK));
+    const again = await bringUp(realWorld(), folder, reach);
+    expect(again?.moved).toEqual(brought!.moved);
+    expect(await entry(folder)).toBe(PORTED);
   });
 
   test("in git beside the person's own uncommitted edits, the addition is left uncommitted and said to be", async () => {
@@ -130,13 +238,14 @@ describe("the first start of a build with SDK 71 brings a folder written before 
     await writeFile(join(folder, "notes.md"), "mine\n");
     const brought = await bringUp(realWorld(), folder, reach);
     expect(brought?.kept.kind).toBe("beside");
+    const { logged } = await settled(brought!, "here");
     expect(git(["log", "--format=%s"], folder)).toBe("Start");
-    expect(broughtWords(brought!)).toContain("notes.md");
+    expect(logged[0]).toContain("notes.md");
   });
 
-  test("once brought up, a folder is left alone: a later start changes nothing, even where jobs is missing again", async () => {
+  test("once brought up and told, a folder is left alone: a later start changes nothing, even where jobs is missing again", async () => {
     const folder = await folderWith(OLD, true);
-    await bringUp(realWorld(), folder, reach);
+    await settled((await bringUp(realWorld(), folder, reach))!, "here");
     await writeFile(join(folder, ENTRY), OLD);
     expect(await bringUp(realWorld(), folder, reach)).toBeNull();
     expect(await entry(folder)).toBe(OLD);
@@ -156,5 +265,16 @@ describe("the first start of a build with SDK 71 brings a folder written before 
     expect(await bringUp(realWorld(), folder, reach)).toBeNull();
     expect(await entry(folder)).toBe(OLD);
     expect(await bringUp(realWorld(), folder, reach)).toBeNull();
+  });
+
+  test("a byte order mark and Windows line ends survive the edit", async () => {
+    const folder = await folderWith(
+      `\uFEFF${OLD.replaceAll("\n", "\r\n")}`,
+      true,
+    );
+    await bringUp(realWorld(), folder, reach);
+    expect(await readFile(join(folder, ENTRY))).toEqual(
+      Buffer.from(`\uFEFF${PORTED.replaceAll("\n", "\r\n")}`),
+    );
   });
 });

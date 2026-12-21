@@ -19,7 +19,7 @@ import {
   treeAbove,
   type HeldSdk,
 } from "../loader/sdk";
-import { movedSource } from "../porting/sdk-moves";
+import { decoder, movedSource } from "../porting/sdk-moves";
 import { entries, holdsCode } from "../registry/index";
 
 export type Compiler = {
@@ -758,9 +758,7 @@ export const checkedCode = async (
     );
   if (checking.moves === "apply")
     for (const entry of snap.entries) {
-      const moved = movedSource(
-        new TextDecoder().decode(await world.files.read(entry)),
-      );
+      const moved = movedSource(decoder.decode(await world.files.read(entry)));
       if (moved.moves.length > 0)
         await world.files.writePrivate(
           entry,
