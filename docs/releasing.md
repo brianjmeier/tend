@@ -3,8 +3,11 @@
 [CI](../.github/workflows/ci.yml) checks pull requests except components targeting `codex/public/pre-main`.
 On a push to main, [the main workflow](../.github/workflows/main.yml) reuses a successful PR check
 only for the same tree and base commit. Otherwise it runs CI again.
-[Upgrade and release](../.github/workflows/update.yml) runs the platform upgrade
-checks as part of delivery. A maintainer can also start a manual rehearsal
+[Upgrade and release](../.github/workflows/update.yml) runs the desktop platform upgrade
+checks and delivers desktop releases independently of mobile. [Mobile upgrade and release](../.github/workflows/mobile-release.yml)
+runs the Android and iOS upgrade checks and delivers signed phone builds on separate,
+non-blocking tracks triggered by the same version tag, so a mobile failure never blocks a
+desktop release and Android and iOS never block each other. A maintainer can also start a manual rehearsal
 without signing or publishing. Only a new stable version tag starts delivery. The maintainer’s push is the approval.
 No separate GitHub App or second approver is needed for a tagged release.
 Upgrade and release never creates a source tag. [Cut a release](../.github/workflows/cut-release.yml)
@@ -173,8 +176,10 @@ build and any newer database stay on disk.
 
 ## Apple distribution modes
 
-Two runners build the previous and candidate simulator apps in parallel.
-The iPhone and iPad tests use the same pair of archives by artifact ID and
+Two runners build the previous and candidate simulator apps in parallel. The candidate
+build also compiles and caches the iOS UI test runner and helper once, packaging them into
+its verified artifact so neither simulator family installs `xcodegen` or compiles the UI
+runner on cold branches. The iPhone and iPad tests use the same pair of archives by artifact ID and
 check their SHA-256 sums before extraction. Pairing can take longer than
 opening the link. After the tap, the test allows up to 75 seconds for the
 original board and fails early if the manual pairing form becomes active
@@ -195,7 +200,12 @@ still require verified production updater signatures, and the Android APK
 requires its normal release key. The five protected environments for
 release, Android and the three signed upgrade jobs remain mandatory.
 
-With `signed`, signing, notarization and TestFlight must all pass.
+With `signed`, desktop signing and notarization gate the desktop GitHub Release, while
+iOS signing and TestFlight gate mobile iOS delivery independently in
+[Mobile upgrade and release](../.github/workflows/mobile-release.yml). Android signing,
+emulator verification, and APK attachment to the published release run on their own
+independent track, resolving the latest release with a published APK as the Android
+baseline when an earlier release shipped desktop-only.
 Apple Developer enrollment alone does not select this mode or populate the
 protected environments. Check for any separate release freeze that still
 blocks tag creation before scheduling a release.
@@ -225,7 +235,7 @@ before moving to signed builds.
 
    Keep signing secrets in the corresponding environments only. Remove
    any old repository or organization copies after verifying backups.
-   The [release caller](../.github/workflows/update.yml) must pass each
+   The [mobile release caller](../.github/workflows/mobile-release.yml) must pass each
    [phone workflow](../.github/workflows/phone-beta.yml) secret by name
    even when the secret only exists in the job's environment. GitHub
    [resolves omitted secrets to empty strings](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows).
@@ -367,15 +377,15 @@ The cut does both in its release commit.
 
 ### Delivery
 
-After the checks, CD notarizes the Mac app in signed Apple mode.
-Both modes sign each desktop archive
-and the APK. The signed remote and Android checks must succeed before a
-GitHub draft is created. The workflow compares the downloaded draft to
-the tested bytes. Signed Apple delivery then validates and uploads the IPA
-and waits for TestFlight processing. Both paths check the baseline and
-draft bytes again and publish the
-draft as latest. The release contains three desktop archives with detached
-signatures, `latest.json`, `SHA256SUMS`, the APK and its checksum.
+After the desktop checks, CD notarizes the Mac app in signed Apple mode, signs
+each desktop archive, runs the fresh-runner signed desktop and linked upgrades,
+stages a GitHub draft, compares the downloaded draft to the tested bytes, and
+promotes the desktop release as latest (`*.tar.gz`, `*.sig`, `latest.json`,
+`SHA256SUMS`) without waiting for mobile. In parallel,
+[Mobile upgrade and release](../.github/workflows/mobile-release.yml) runs Android
+and iOS on separate tracks: Android signs, verifies in-place on the emulator, and
+attaches `Tend-$BUILD_NUMBER.apk` and its checksum to the published release; iOS
+signs, validates, and uploads the IPA to TestFlight without blocking desktop or Android.
 
 A failure blocks subsequent steps. A late failure may leave a draft or
 an already uploaded TestFlight build. Inspect those before retrying.
@@ -385,7 +395,7 @@ or move a release tag. Use a higher version for a corrected build.
 ### App Store updates
 
 [Publish iOS updates](../.github/workflows/app-store.yml) runs on main
-after **Upgrade and release** succeeds for a signed release. It also checks
+after **Mobile upgrade and release** succeeds for a signed release. It also checks
 every three hours so a second update can wait for Apple to finish reviewing
 the first. Running the workflow manually on main checks eligibility without
 changing App Store Connect. Rehearsals and manual phone betas cannot publish.

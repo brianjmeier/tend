@@ -5,6 +5,7 @@ import {
   mobileCode,
   nextVersion,
   plan,
+  previousAndroidRelease,
   previousRelease,
   publicManifest,
   tagOnMain,
@@ -136,6 +137,38 @@ test("a missing published baseline is allowed only at the explicit bootstrap, ne
       "v0.1.77",
     ),
   ).toBe("v0.2.1");
+  expect(
+    previousAndroidRelease(
+      [
+        {
+          tag_name: "v0.2.2",
+          draft: false,
+          prerelease: false,
+          assets: [{ name: "Tend-0.2.2-macos-arm64.app.tar.gz" }],
+        },
+        {
+          tag_name: "v0.2.1",
+          draft: false,
+          prerelease: false,
+          assets: [{ name: "Tend-4001.apk" }],
+        },
+      ],
+      "v0.0.0",
+    ),
+  ).toEqual({ current: "v0.2.1", published: true });
+  expect(
+    previousAndroidRelease(
+      [
+        {
+          tag_name: "v0.2.2",
+          draft: false,
+          prerelease: false,
+          assets: [{ name: "latest.json" }],
+        },
+      ],
+      "v0.0.0",
+    ),
+  ).toEqual({ current: "v0.0.0", published: false });
   expect(() =>
     previousRelease([{ ...stable, tag_name: "broken" }], "v0.1.77"),
   ).toThrow();
@@ -212,7 +245,7 @@ test("a release tag must name its commit, which may sit below main's tip so land
       one === TAGGED &&
       other === TIP &&
       paths.join() ===
-        ".github/workflows/update.yml,.github/workflows/ci.yml,.github/workflows/phone-beta.yml,tooling/release",
+        ".github/workflows/update.yml,.github/workflows/mobile-release.yml,.github/workflows/ci.yml,.github/workflows/phone-beta.yml,tooling/release",
   });
   expect(() =>
     tagOnMain(refs(TAGGED, true, false), "v0.2.1", TAGGED, TIP),
@@ -226,7 +259,7 @@ test("a release tag must name its commit, which may sit below main's tip so land
   expect(() =>
     tagOnMain(refs(TAGGED, true, true), "v0.2.1", TAGGED, TIP),
   ).toThrow(
-    ".github/workflows/update.yml, .github/workflows/ci.yml, .github/workflows/phone-beta.yml, tooling/release changed on main after v0.2.1",
+    ".github/workflows/update.yml, .github/workflows/mobile-release.yml, .github/workflows/ci.yml, .github/workflows/phone-beta.yml, tooling/release changed on main after v0.2.1",
   );
   expect(nextVersion("0.0.11")).toBe("0.0.12");
   expect(nextVersion("0.0.999")).toBe("0.1.0");

@@ -108,6 +108,7 @@ export type Refs = {
 
 export const RELEASE_TOOLING = [
   ".github/workflows/update.yml",
+  ".github/workflows/mobile-release.yml",
   ".github/workflows/ci.yml",
   ".github/workflows/phone-beta.yml",
   "tooling/release",
@@ -136,6 +137,7 @@ type Release = {
   readonly prerelease: boolean;
   readonly draft: boolean;
   readonly tag_name: string;
+  readonly assets?: readonly { readonly name: string }[];
 };
 export const previousRelease = (
   releases: readonly Release[],
@@ -151,6 +153,20 @@ export const previousRelease = (
     (prior, one) => (code(one.tag_name) > code(prior) ? one.tag_name : prior),
     initial,
   );
+};
+
+export const previousAndroidRelease = (
+  releases: readonly Release[],
+  initial: string,
+): { readonly current: string; readonly published: boolean } => {
+  const withApk = releases.filter(
+    (one) =>
+      !one.draft &&
+      !one.prerelease &&
+      (one.assets ?? []).some((asset) => /^Tend-\d+\.apk$/.test(asset.name)),
+  );
+  if (withApk.length === 0) return { current: initial, published: false };
+  return { current: previousRelease(withApk, initial), published: true };
 };
 
 export const LINUX = ["linux-x64", "linux-arm64"] as const;
@@ -220,7 +236,13 @@ const needed = (name: string) => {
 };
 
 const fromChannel = async (repo: string) => {
-  if (!repo) return { current: BOOTSTRAP, published: false };
+  if (!repo)
+    return {
+      current: BOOTSTRAP,
+      published: false,
+      androidCurrent: BOOTSTRAP,
+      androidPublished: false,
+    };
   if (
     !/^[a-z0-9-]+\/[a-z0-9][a-z0-9_.-]*$/i.test(repo) ||
     repo.split("/")[0] !== needed("GITHUB_REPOSITORY_OWNER")
@@ -243,6 +265,7 @@ const fromChannel = async (repo: string) => {
   const releases: Release[] = await response.json();
   const published = releases.some((one) => !one.draft && !one.prerelease);
   const current = previousRelease(releases, BOOTSTRAP);
+  const android = previousAndroidRelease(releases, BOOTSTRAP);
   if (published) {
     const latest = await fetch(
       `https://github.com/${repo}/releases/latest/download/latest.json`,
@@ -263,7 +286,12 @@ const fromChannel = async (repo: string) => {
       );
   } else if (releases.length === 100)
     throw new Error("Cannot prove that this is the first public release");
-  return { current, published };
+  return {
+    current,
+    published,
+    androidCurrent: android.current,
+    androidPublished: android.published,
+  };
 };
 
 const workflowPlan = async () => {
@@ -313,12 +341,23 @@ const workflowPlan = async () => {
   const distribution = tag
     ? needed("DISTRIBUTION")
     : (process.env.DISTRIBUTION ?? "");
-  const { current, published } = await fromChannel(distribution);
+  const { current, published, androidCurrent, androidPublished } =
+    await fromChannel(distribution);
   const ref = baselineRef(current, published);
   const baseline = git("rev-parse", "--verify", `${ref}^{commit}`);
   if (!published && baseline !== ref)
     throw new Error("The bootstrap must be a commit");
   if (published) git("merge-base", "--is-ancestor", baseline, sha);
+  const androidRef = baselineRef(androidCurrent, androidPublished);
+  const androidBaseline = git(
+    "rev-parse",
+    "--verify",
+    `${androidRef}^{commit}`,
+  );
+  if (!androidPublished && androidBaseline !== androidRef)
+    throw new Error("The Android bootstrap must be a commit");
+  if (androidPublished)
+    git("merge-base", "--is-ancestor", androidBaseline, sha);
   const request = plan({
     tag,
     current: current.slice(1),
@@ -333,7 +372,15 @@ const workflowPlan = async () => {
     process.env.EXPECT_CURRENT !== current
   )
     throw new Error("Release channel advanced during checks");
-  const fields = { ...request, published, tag: tag ?? "" };
+  const fields = {
+    ...request,
+    published,
+    android_current: androidCurrent.slice(1),
+    android_baseline: androidBaseline,
+    android_previous: String(mobileCode(androidCurrent.slice(1))),
+    android_published: androidPublished,
+    tag: tag ?? "",
+  };
   console.log(fields);
   for (const [key, value] of Object.entries(fields))
     appendFileSync(needed("GITHUB_OUTPUT"), `${key}=${value}\n`);

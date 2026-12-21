@@ -1282,3 +1282,61 @@ test("an iOS cache containing the test plan without its runner rebuilds before p
   expect(result.log).not.toContain("reused cached iOS UI runner");
   expect(readFileSync(join(root, "events"), "utf8")).toBe("rebuilt\n");
 });
+
+test("ios-upgrade.sh ui-runner packages a verified UI runner archive and reuses a warm cache", () => {
+  const iosScript = resolve(import.meta.dir, "ios-upgrade.sh");
+  const cache = join(root, "ui-bundle-cache");
+  const out = join(root, "runner-temp");
+  const stubs = join(root, "ui-stubs");
+  mkdirSync(out, { recursive: true });
+  mkdirSync(stubs, { recursive: true });
+  const events = join(root, "ui-events");
+  writeFileSync(events, "");
+  writeStub(
+    join(stubs, "xcrun"),
+    `echo "xcrun $*" >> "${events}"
+cp "${shared}/mobile-ios-ok" "$4"`,
+  );
+  writeStub(join(stubs, "xcodegen"), `echo xcodegen >> "${events}"`);
+  writeStub(
+    join(stubs, "xcodebuild"),
+    `echo xcodebuild >> "${events}"
+derived=""
+while (( $# )); do
+  if [[ "$1" == "-derivedDataPath" ]]; then derived="$2"; shift 2; else shift; fi
+done
+runner="$derived/Build/Products/Debug-iphonesimulator/PairingTests-Runner.app"
+mkdir -p "$runner/PlugIns/PairingTests.xctest"
+cp "${shared}/mobile-ios-ok" "$runner/PairingTests-Runner"
+cp "${shared}/mobile-ios-ok" "$runner/PlugIns/PairingTests.xctest/PairingTests"
+touch "$derived/Build/Products/PairingGate.xctestrun"`,
+  );
+  const env = {
+    PATH: `${stubs}:/usr/bin:/bin:/usr/sbin:/sbin`,
+    RUNNER_TEMP: out,
+    TEND_IOS_UI_CACHE: cache,
+  };
+  const first = Bun.spawnSync(["bash", iosScript, "ui-runner"], {
+    env,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  expect(first.exitCode).toBe(0);
+  const verify = Bun.spawnSync(
+    ["shasum", "-a", "256", "-c", "ios-ui-runner.tar.gz.sha256"],
+    { cwd: out, stdout: "pipe", stderr: "pipe" },
+  );
+  expect(verify.exitCode).toBe(0);
+  expect(readFileSync(events, "utf8")).toContain("xcodebuild");
+
+  writeFileSync(events, "");
+  const second = Bun.spawnSync(["bash", iosScript, "ui-runner"], {
+    env,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  expect(second.exitCode).toBe(0);
+  expect(second.stdout.toString()).toContain("reused cached simulator helper");
+  expect(second.stdout.toString()).toContain("reused cached iOS UI runner");
+  expect(readFileSync(events, "utf8")).toBe("");
+});
