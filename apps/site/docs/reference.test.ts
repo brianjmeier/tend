@@ -148,10 +148,18 @@ test("the built front page carries a code that opens the phone page", () => {
   expect(COPIED).toContain("phone");
 });
 
-test("the toolkits guide links to a playable listener demo in the public build", async () => {
+test("the listener guides link to a playable listener demo in the public build", async () => {
   expect(COPIED).toContain("demos");
-  const link = page("toolkits").querySelector('a[href="../demos/listeners/"]');
-  expect(link).not.toBeNull();
+  for (const guide of ["toolkits", "own-toolkit"]) {
+    const source = await Bun.file(
+      new URL(guide + ".html", import.meta.url),
+    ).text();
+    expect(
+      new browser.DOMParser()
+        .parseFromString(source, "text/html")
+        .querySelector('a[href="../demos/listeners/"]'),
+    ).not.toBeNull();
+  }
   const demo = new URL("../demos/listeners/index.html", import.meta.url);
   const doc = new browser.DOMParser().parseFromString(
     await Bun.file(demo).text(),
