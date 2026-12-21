@@ -17,7 +17,6 @@ import {
   type Archive,
   type Manifest,
   type PackWorld,
-  type Shipped,
   type TargetFolder,
 } from "./index";
 
@@ -390,19 +389,31 @@ const shipArchives = async (
   );
 };
 
+const FILES_AT_ONCE = 16;
+
+const inBatches = async <T, R>(
+  items: readonly T[],
+  run: (item: T) => Promise<R>,
+): Promise<R[]> => {
+  const results: R[] = [];
+  for (let start = 0; start < items.length; start += FILES_AT_ONCE) {
+    const batch = items.slice(start, start + FILES_AT_ONCE);
+    results.push(...(await Promise.all(batch.map(run))));
+  }
+  return results;
+};
+
 const copyCode = async (
   files: Files,
   at: string,
   dest: string,
   manifest: Manifest,
 ): Promise<void> => {
-  for (const shipped of manifest.files.filter((file) =>
-    file.path.startsWith("code/"),
-  ))
-    await files.writeAtomic(
-      `${dest}/${shipped.path}`,
-      await files.read(`${at}/${shipped.path}`),
-    );
+  await inBatches(
+    manifest.files.filter((file) => file.path.startsWith("code/")),
+    async ({ path }) =>
+      files.writeAtomic(`${dest}/${path}`, await files.read(`${at}/${path}`)),
+  );
 };
 
 export const installDaemon = async (
@@ -440,44 +451,38 @@ const macBundle: AppBundle = {
     env,
   ) => {
     const contents = `${app}/Contents`;
-    await files.writeAtomic(
-      `${contents}/Info.plist`,
-      encoded(infoPlist(conf, manifest.build)),
-    );
     await files.writeProgram(
       `${contents}/MacOS/${WINDOW}`,
       await files.read(builtWindow(asked)),
     );
-    await installDaemon(
-      files,
-      at,
-      `${contents}/MacOS`,
-      MAC,
-      asked.updates.kind,
-    );
-    const computer = await processes.run(
-      computerBuild(asked.repo, contents, env),
-      null,
-    );
+    const [computer] = await Promise.all([
+      processes.run(computerBuild(asked.repo, contents, env), null),
+      files.writeAtomic(
+        `${contents}/Info.plist`,
+        encoded(infoPlist(conf, manifest.build)),
+      ),
+      installDaemon(files, at, `${contents}/MacOS`, MAC, asked.updates.kind),
+      files
+        .read(`${asked.repo}/${MAC_ICON}`)
+        .then((bytes) =>
+          files.writeAtomic(`${contents}/Resources/icon.icns`, bytes),
+        ),
+      files.writeAtomic(
+        `${contents}/Resources/${PLACE}`,
+        encoded(`${JSON.stringify(daemonPlace("macos"), null, 2)}\n`),
+      ),
+      copyCode(files, at, `${contents}/Resources`, manifest),
+      shipArchives(
+        files,
+        at,
+        `${contents}/Resources/${SHIPS}`,
+        manifest.build,
+        manifest.archives,
+        shipsFrom(asked.updates),
+      ),
+    ]);
     if (!succeeded(computer))
       return `The Mac computer use helper did not build: ${wordsOf(computer)}`;
-    await files.writeAtomic(
-      `${contents}/Resources/icon.icns`,
-      await files.read(`${asked.repo}/${MAC_ICON}`),
-    );
-    await files.writeAtomic(
-      `${contents}/Resources/${PLACE}`,
-      encoded(`${JSON.stringify(daemonPlace("macos"), null, 2)}\n`),
-    );
-    await copyCode(files, at, `${contents}/Resources`, manifest);
-    await shipArchives(
-      files,
-      at,
-      `${contents}/Resources/${SHIPS}`,
-      manifest.build,
-      manifest.archives,
-      shipsFrom(asked.updates),
-    );
     const signed = await processes.run(
       signing(asked.codesign, app, SIGN, env),
       null,
@@ -589,9 +594,10 @@ export const packAppWith = async (
   await world.files.remove(app);
   const populated = await bundle.populate(world, built, asked, conf, app, env);
   if (populated !== null) return refused(populated);
-  const held: Shipped[] = [];
-  for (const path of await filesUnder(world.files, app, () => true))
-    held.push(await shippedOf(world.files, at, path));
+  const held = await inBatches(
+    await filesUnder(world.files, app, () => true),
+    (path) => shippedOf(world.files, at, path),
+  );
   const listed: Manifest = {
     ...manifest,
     files: [...manifest.files, ...held].sort((one, other) =>

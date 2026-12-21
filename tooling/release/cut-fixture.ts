@@ -42,6 +42,8 @@ export type Scenario =
   | "not mergeable"
   | "missing merge"
   | "desktop failed"
+  | "desktop failed early"
+  | "flaky in progress"
   | "flaky"
   | "still flaky"
   | "tooling changed"
@@ -60,6 +62,9 @@ const github = (
   if (resource === "release" && action === "view")
     return ok(id === "v0.0.12" ? release : "v0.0.11");
   if (resource === "pr" && action === "create") return ok(pr);
+  if (resource === "run" && action === "cancel") {
+    return id ? ok("") : refused("Missing run ID");
+  }
   if (resource === "run" && action === "rerun") {
     if (
       id !== (scenario === "publish failed" ? "222" : "111") ||
@@ -127,12 +132,50 @@ const github = (
         phone,
         "Upgrade gate",
       );
+    if (scenario === "desktop failed early")
+      return json({
+        attempt: 1,
+        status: "in_progress",
+        conclusion: "",
+        url,
+        jobs: [
+          {
+            name: "Desktop and linked upgrade · macos-arm64",
+            conclusion: "failure",
+            url: `${url}/job/mac`,
+          },
+          {
+            name: "iPad · in-place upgrade",
+            conclusion: "",
+            url: `${url}/job/ipad`,
+          },
+        ],
+      });
+    if (scenario === "flaky in progress") {
+      const running = (attempt: number, ...failures: string[]) =>
+        json({
+          attempt,
+          status: "in_progress",
+          conclusion: "",
+          url,
+          jobs: failures.map((name) => ({
+            name,
+            conclusion: "failure",
+            url: `${url}/job/${name.length}`,
+          })),
+        });
+      if (minutes === 0) return running(1, phone);
+      if (minutes < 1) return failed(1, phone, "Upgrade gate");
+      if (minutes === 1) return running(2, "Upgrade gate");
+      if (minutes < 2) return failed(2, phone, "Upgrade gate");
+      if (minutes === 2) return running(3, phone, "Upgrade gate");
+    }
     if (
       scenario === "retry refused" ||
       scenario === "still flaky" ||
       (scenario === "flaky" && minutes < 2)
     )
-      return failed(minutes + 1, phone, "Upgrade gate");
+      return failed(Math.floor(minutes) + 1, phone, "Upgrade gate");
   }
   if (id === "222") {
     if (scenario === "publish pending") return pending;
@@ -140,7 +183,10 @@ const github = (
       return minutes === 0 ? failed(1, phone) : failed(2, "Sign desktop");
   }
   return json({
-    attempt: id === "111" && scenario === "flaky" ? 3 : 1,
+    attempt:
+      id === "111" && (scenario === "flaky" || scenario === "flaky in progress")
+        ? 3
+        : 1,
     status: "completed",
     conclusion: "success",
     jobs: [],
@@ -228,8 +274,11 @@ export const checkout = (scenario: Scenario) => {
     const tip = later();
     git("checkout", "--detach", main);
     const rehearsal = "codex/public/rehearse-0.0.12";
+    const cancelled: string[] = [];
     const onGitHub = (args: string[]): Ran => {
       const [resource, action, target] = args;
+      if (resource === "run" && action === "cancel" && target)
+        cancelled.push(target);
       const field = (name: string) =>
         args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
       const candidate = () =>
@@ -314,6 +363,7 @@ export const checkout = (scenario: Scenario) => {
       landed,
       outputs,
       remote,
+      cancelled: () => [...cancelled],
       elapsed: () => now,
       summary: () => summaries.join("\n"),
       [Symbol.dispose]: clean,

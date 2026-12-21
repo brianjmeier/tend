@@ -197,6 +197,7 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
       expect(cache).toBeDefined();
       expect(String(cache?.with?.key)).toStartWith(prefix);
       expect(String(cache?.with?.path)).toContain(".cache/cargo");
+      expect(String(cache?.with?.key)).toContain("native/shell/Cargo.toml");
     }
   });
 
