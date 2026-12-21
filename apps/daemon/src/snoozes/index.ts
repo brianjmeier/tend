@@ -43,7 +43,7 @@ import { decidedBy, type Source } from "../proposals/index";
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
 import type { PartKey, Writer } from "../state/index";
-import { backyardStaysWords, type Tendies } from "../tendies/index";
+import type { Tendies } from "../tendies/index";
 import type { Awoke, Snoozed, WakeTold, WakeWhy } from "../tendies/snoozes";
 import { serially } from "../scope/serial";
 
@@ -58,7 +58,7 @@ export type SnoozesOptions = {
     | "woken"
     | "wokenTold"
     | "snoozes"
-    | "backyard"
+    | "keptRefusal"
     | "backyardTakes"
   >;
   readonly joined: () => Roster;
@@ -490,8 +490,8 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
       );
     if (entry.parent === null)
       return refused("denied", "Home is never snoozed: it is the root garden");
-    if (entry.id === roster.backyard())
-      return refused("denied", backyardStaysWords("snoozed"));
+    const kept = roster.keptRefusal(entry.id, { kind: "snoozed" });
+    if (kept !== null) return { kind: "refused", refusal: kept };
     if (entry.helping !== null)
       return refused(
         "denied",

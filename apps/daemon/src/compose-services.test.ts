@@ -13,6 +13,7 @@ import {
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
+  isListed,
   ProgramName,
   startedBy,
   TendyId,
@@ -4195,7 +4196,7 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
       await mcpCalled(daemon, own, "garden_startOnce", keyedByTendy),
     );
     const started = (await linesOf(daemon)).filter(
-      (one) => one.parent === daemon.home,
+      (one) => one.parent === daemon.home && isListed(one),
     ).length;
     await daemon.stop();
     expect([
@@ -4236,7 +4237,7 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
     );
     const renamed = await asked([NAMED.second, NAMED.fourth], null);
     const started = (await linesOf(daemon)).filter(
-      (one) => one.parent === daemon.home,
+      (one) => one.parent === daemon.home && isListed(one),
     ).length;
     await daemon.stop();
     expect([first.every((one) => one !== null), named]).toEqual([true, first]);

@@ -20,6 +20,7 @@ import {
   TendyId,
   ToolkitId,
 } from "./ids";
+import { settingJob, type SettingJob } from "./settings";
 import { workState } from "./state";
 
 export const GARDENER = RoleId.spelled("gardener");
@@ -129,6 +130,25 @@ export const markOf = (result: TendyResult | null): ResultMark | null =>
     ? null
     : { id: result.id, outcome: result.outcome, at: result.at };
 
+export type KeptGarden =
+  | { readonly kind: "settings" }
+  | { readonly kind: "job"; readonly job: SettingJob };
+
+export type KeptPlace = { readonly kind: "none" } | KeptGarden;
+
+export const NOT_KEPT: KeptPlace = { kind: "none" };
+
+export const isListed = (one: {
+  readonly helping: ToolkitId | null;
+  readonly kept: KeptPlace;
+}): boolean => one.helping === null && one.kept.kind === "none";
+
+export const keptPlace = union<KeptPlace>({
+  none: {},
+  settings: {},
+  job: { job: settingJob },
+});
+
 export type TendyLine = MessageOf<typeof tendyLine>;
 export const tendyLine = message({
   id: TendyId,
@@ -137,6 +157,7 @@ export const tendyLine = message({
   parent: nullable(TendyId),
   machine: text,
   helping: nullable(ToolkitId),
+  kept: keptPlace,
   state: workState,
   turns: whole,
   result: nullable(resultMark),
@@ -152,7 +173,7 @@ export const tidiedName = (name: string): string =>
 
 const KIND_WORD = "Tendy";
 
-const TENDS_WORDS = ["tend", "safety", "home"];
+const TENDS_WORDS = ["tend", "safety", "settings", "home"];
 
 export type NameHolder = { readonly name: string; readonly ended: boolean };
 

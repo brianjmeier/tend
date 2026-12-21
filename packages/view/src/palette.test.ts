@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   GARDENER,
   NO_NOTE_FACTS,
+  NOT_KEPT,
   HOLDS_NOTHING,
   RoleId,
   SettingId,
@@ -53,6 +54,7 @@ const tendy = (
   parent,
   machine: "local",
   helping: null,
+  kept: NOT_KEPT,
   state: { kind: "idle" },
   line: "",
   standing: { kind: "none" },
@@ -229,6 +231,41 @@ describe("the palette's rows", () => {
       ],
       [],
     ]);
+  });
+
+  test("the gardens Tend keeps for Settings are no rows of their own, and Home's count leaves them out", () => {
+    const held = world();
+    const settings = {
+      ...tendy(
+        "t-settings",
+        "Settings",
+        HOME,
+        RoleId.spelled("settings-keeper"),
+      ),
+      kept: { kind: "settings" } as const,
+    };
+    const kept = {
+      ...held,
+      data: {
+        ...held.data,
+        tendies: [
+          ...held.data.tendies,
+          settings,
+          {
+            ...tendy(
+              "t-safety",
+              "Safety",
+              settings.id,
+              RoleId.spelled("settings-keeper"),
+            ),
+            kept: { kind: "job", job: "safety" } as const,
+          },
+        ],
+      },
+    };
+    expect(
+      sectionsOf("", kept)[1]!.rows.map((row) => [row.label, row.sub]),
+    ).toEqual(sectionsOf("")[1]!.rows.map((row) => [row.label, row.sub]));
   });
 
   test("a Tendy whose role is not listed is named by its role in words that say it is not loaded, never by the role's id", () => {

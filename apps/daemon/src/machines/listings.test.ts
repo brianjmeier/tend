@@ -31,6 +31,7 @@ import {
   text,
   whole,
   workState,
+  keptPlace,
   type Call,
   type GardenBoard,
   type GardenDescription,
@@ -118,6 +119,7 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   parent: TendyId.spelled("t-garden"),
   machine,
   helping: null,
+  kept: { kind: "none" },
   state: { kind: "idle" },
   turns: 0,
   result: {
@@ -778,6 +780,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       parent: nullable(TendyId),
       machine: text,
       helping: nullable(ToolkitId),
+      kept: keptPlace,
       state: workState,
       turns: whole,
       result: nullable(tendyResult),
@@ -803,6 +806,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       worktree: null,
       state: shown.state,
       helping: null,
+      kept: { kind: "none" },
       turns: 3,
       result: null,
       runsOn: {

@@ -31,15 +31,17 @@ describe("the rules a Tendy's name keeps, wherever it comes from", () => {
     ]).toEqual(["Mossfield", "Mossfield", "Frost table"]);
   });
 
-  test("Tend, Safety and Home, in any case, are refused as names: they are Tend's own words; a name holding one among others passes", () => {
+  test("Tend, Safety, Settings and Home, in any case, are refused as names: they are Tend's own words; a name holding one among others passes", () => {
     expect([
       nameRefusal("Tend", "willow", null),
       nameRefusal("safety", "willow", null),
+      nameRefusal("Settings", "willow", null),
       nameRefusal("HOME", "willow", null),
       nameRefusal("Home shelf", "willow", null),
     ]).toEqual([
       "Tend is a word Tend keeps for its own, not a name: type the name willow should go by.",
       "safety is a word Tend keeps for its own, not a name: type the name willow should go by.",
+      "Settings is a word Tend keeps for its own, not a name: type the name willow should go by.",
       "HOME is a word Tend keeps for its own, not a name: type the name willow should go by.",
       null,
     ]);

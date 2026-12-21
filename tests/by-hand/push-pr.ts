@@ -320,6 +320,7 @@ const check = async (given: Given): Promise<number> => {
     worktree: at,
     state: { kind: "idle" },
     helping: null,
+    kept: { kind: "none" },
     turns: 0,
     result: null,
     runsOn: null,

@@ -13,7 +13,7 @@ import {
   faceOf,
   homeOf,
   IDLE,
-  isListed,
+  isHelper,
   WAITS_FOR_THE_WAKE,
   type Data,
   type Face,
@@ -75,7 +75,7 @@ const indexOf = (data: Data): CallsIndex => {
   const helpersByParent = new Map<TendyId, Tendy[]>();
   for (const one of data.tendies) {
     known.add(one.id);
-    if (one.parent !== null && !isListed(one)) {
+    if (one.parent !== null && isHelper(one)) {
       let list = helpersByParent.get(one.parent);
       if (list === undefined) {
         list = [];

@@ -520,6 +520,7 @@ describe("the tracer: the native package runs the daemon, helper, isolated child
       "reader",
       "reviewer",
       "safety-reviewer",
+      "settings-keeper",
     ]);
   });
 

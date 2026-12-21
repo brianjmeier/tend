@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { cp, readFile, rm, writeFile } from "node:fs/promises";
 import {
+  isListed,
   questionsOf,
   BuildId,
   isRecord,
@@ -6920,7 +6921,7 @@ describe("a Tendy's name, through the daemon's socket, with the real Builder rol
         tells: "nobody",
       })
     ).body;
-    const lines = await linesOf(daemon);
+    const lines = (await linesOf(daemon)).filter(isListed);
     await daemon.stop();
     expect([answer, lines.length]).toEqual([
       {

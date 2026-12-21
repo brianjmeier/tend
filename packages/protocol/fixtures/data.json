@@ -65,6 +65,9 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
+        "kept": {
+          "kind": "none"
+        },
         "board": {
           "places": [],
           "template": {
@@ -166,6 +169,9 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
+        "kept": {
+          "kind": "none"
+        },
         "board": {
           "places": [],
           "template": {
@@ -247,6 +253,9 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
+        "kept": {
+          "kind": "none"
+        },
         "board": {
           "places": [],
           "template": {
@@ -329,6 +338,9 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
+        "kept": {
+          "kind": "none"
+        },
         "board": {
           "places": [],
           "template": {
@@ -399,6 +411,9 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
+        "kept": {
+          "kind": "none"
+        },
         "board": {
           "places": [],
           "template": {
@@ -467,6 +482,9 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
+        "kept": {
+          "kind": "none"
+        },
         "board": {
           "places": [],
           "template": {
@@ -537,6 +555,9 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
+        "kept": {
+          "kind": "none"
+        },
         "board": {
           "places": [],
           "template": {
@@ -621,6 +642,9 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
+        "kept": {
+          "kind": "none"
+        },
         "board": {
           "places": [],
           "template": {
@@ -769,6 +793,9 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": null,
+        "kept": {
+          "kind": "none"
+        },
         "board": {
           "places": [],
           "template": {
@@ -861,6 +888,9 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": "safety-rules",
+        "kept": {
+          "kind": "none"
+        },
         "board": {
           "places": [],
           "template": {
@@ -929,6 +959,9 @@
         },
         "activeAt": "2026-11-11T11:20:00.000Z",
         "helping": "safety-rules",
+        "kept": {
+          "kind": "none"
+        },
         "board": {
           "places": [],
           "template": {

@@ -99,6 +99,7 @@ export const sprout: Tendy = {
   parent: MOSS,
   machine: "local",
   helping: null,
+  kept: { kind: "none" },
   state: { kind: "idle" },
   line: "",
   standing: { kind: "none" },

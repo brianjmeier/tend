@@ -23,7 +23,7 @@ import {
 } from "../../../../packages/view/src/fill";
 import {
   homeOf,
-  isListed,
+  isHelper,
   listedAt,
   tallyOf,
   type Act,
@@ -197,7 +197,7 @@ export const askIn = ({ data, now }: Live, id: string): AskView | null => {
 
 export const helpersOf = (data: Data, tendy: TendyId): readonly TendyId[] =>
   (liveCacheOf(data).children.get(tendy) ?? EMPTY_TENDY_LIST)
-    .filter((one) => !isListed(one))
+    .filter(isHelper)
     .map((one) => one.id);
 
 export const ownAskIn = (live: Live, id: string): AskView | null => {

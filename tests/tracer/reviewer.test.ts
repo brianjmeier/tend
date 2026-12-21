@@ -12,6 +12,7 @@ import { resolve } from "node:path";
 
 import { lines } from "../../packages/programs/src/lines";
 import {
+  isListed,
   startedBy,
   type Answer,
   type TendyId,
@@ -295,7 +296,9 @@ const ran = async (root: string): Promise<Seen> => {
         (listed) =>
           !listed.some((one) => one.id === reviewer.id || one.id === builder),
       )
-    ).map((one) => one.id);
+    )
+      .filter(isListed)
+      .map((one) => one.id);
     const seen: Seen = {
       home,
       builder,

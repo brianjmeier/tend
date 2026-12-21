@@ -203,6 +203,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["savePaths", 63],
   ["saveExplanation", 63],
   ["resourcePools", 66],
+  ["isListed", 68],
 ];
 
 export const GONE: readonly (readonly [
@@ -276,6 +277,7 @@ export const SHAPES: readonly (readonly [
   ["ItemField", 23, "3e203c826fb7fcab"],
   ["ItsTendyWords", 23, "26ad2333f5fd1585"],
   ["Json", 23, "c772ec2022a0b192"],
+  ["KeptPlace", 68, "e652c6618919693e"],
   ["KnownBy", 26, "33cad1996740f8cd"],
   ["LastLook", 23, "201574f9f922b074"],
   ["ListControl", 23, "196787ac84f0d46e"],
@@ -348,7 +350,7 @@ export const SHAPES: readonly (readonly [
   ["RoleDeclaration", 23, "9af1ca5a183f799c"],
   ["RoleId", 23, "3d79fb8ac45bbacc"],
   ["Roster", 23, "f118442693fcfd3d"],
-  ["RosterEntry", 47, "b95fd7f6aebd32c9"],
+  ["RosterEntry", 68, "e1ab2ba7efc77eb8"],
   ["RowTone", 23, "156f4ecb99370525"],
   ["Ruled", 23, "454e13daae836aff"],
   ["Ruling", 64, "abccbce9ca221efd"],

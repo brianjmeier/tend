@@ -432,7 +432,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     await rm(root, { recursive: true, force: true });
   });
 
-  test("every toolkit in toolkits/ and the seven roles load together", () => {
+  test("every toolkit in toolkits/ and the eight roles load together", () => {
     expect([
       seen.roles,
       seen.settings.includes("safety-rules.rules") &&
@@ -446,6 +446,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
         "reader",
         "reviewer",
         "safety-reviewer",
+        "settings-keeper",
       ],
       true,
     ]);
