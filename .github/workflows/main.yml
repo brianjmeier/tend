@@ -23,12 +23,16 @@ jobs:
           TREE: ${{ github.event.head_commit.tree_id }}
         run: |
           set -o pipefail
-          if [[ -n "$TREE" && -n "$BASE" ]] &&
-            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=pull_request&status=success&per_page=100" |
-            jq -e 'any(.workflow_runs[];
+          [[ -n "$TREE" && -n "$BASE" ]] || exit 0
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=pull_request&status=success&per_page=100" |
+            jq -r 'first(.workflow_runs[] | select(
               .head_repository.full_name == env.GITHUB_REPOSITORY and
               .head_commit.tree_id == env.TREE and
-              (.display_title | endswith(" into main at " + env.BASE)))' > /dev/null; then
+              (.display_title | endswith(" into main at " + env.BASE))) | .id) // empty')
+          [[ -n "$run" ]] || exit 0
+          # A run that took its macOS result from the maintainer's Mac skipped these jobs.
+          if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" |
+            jq -e '[.jobs[] | select(.name | endswith("on macOS arm64")) | .conclusion] | length > 0 and all(. == "success")' > /dev/null; then
             echo 'verified=true' >> "$GITHUB_OUTPUT"
           fi
 
