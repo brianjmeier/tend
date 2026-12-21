@@ -163,10 +163,19 @@ export function TalksBeside({
   const scroll = useScroll();
   const [held, setHeld] = useState<HTMLDivElement | null>(null);
   const width = useSizeOf(held, scroll.size).width;
+  const phone = usePhoneApp();
+  // The sidebar narrows the pane. A sheet covers the entire shell.
+  const shell = phone
+    ? (held?.closest<HTMLElement>("[data-shell]") ?? null)
+    : null;
+  const shellWidth = useSizeOf(shell, scroll.size).width;
+  const sheet = phone && (shellWidth || width) < SHEET_BELOW_PX;
   return (
     <div ref={setHeld} className={HELD}>
       {children}
-      {beside === null ? null : <Seated beside={beside} width={width} />}
+      {beside === null ? null : (
+        <Seated beside={beside} width={width} sheet={sheet} />
+      )}
     </div>
   );
 }
@@ -174,12 +183,13 @@ export function TalksBeside({
 function Seated({
   beside: { tendy, talk },
   width,
+  sheet,
 }: {
   readonly beside: Beside;
   readonly width: number;
+  readonly sheet: boolean;
 }) {
   const live = useLive();
-  const phone = usePhoneApp();
   const [open, setOpen] = useState(false);
   const press = useRef<HTMLButtonElement | null>(null);
   const opened = useRef<HTMLDivElement | null>(null);
@@ -234,7 +244,7 @@ function Seated({
         onOpen={unfold}
       />
     );
-  if (phone && width < SHEET_BELOW_PX)
+  if (sheet)
     return (
       <ModalLayer
         dismiss={fold}
@@ -243,6 +253,9 @@ function Seated({
       >
         <ModalPanel
           ref={opened}
+          initialFocus={() =>
+            opened.current?.querySelector<HTMLElement>(COMPOSER) ?? null
+          }
           role="dialog"
           aria-modal="true"
           aria-label={talking}

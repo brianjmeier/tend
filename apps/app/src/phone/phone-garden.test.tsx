@@ -63,6 +63,7 @@ import { boxHeightPx, PHONE_LIGHT } from "../../test-support/drawn-style";
 import { frame, openMenu } from "../../test-support/dom";
 import { UNSAID } from "../../test-support/picker";
 import { pickingNothing } from "../../test-support/files";
+import { keptGardensIn } from "../../test-support/settings-page";
 import { heldScreens } from "../../test-support/screens";
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll";
 import { relayReach } from "../kit/offered";
@@ -701,6 +702,33 @@ describe("the garden through the phone's door", () => {
     ).toBe(1);
     expect([...new Set(outsideOf(client))]).toEqual([]);
     expect(document.body.textContent?.includes(REFUSED_WORDS)).toBe(false);
+  });
+
+  test("opening the Safety chat sheet gives the composer focus and Escape restores its opener", async () => {
+    mountedOnPhone(keptGardensIn(fixture()));
+    const side = await waitFor(() =>
+      within(
+        document.querySelector<HTMLElement>("[data-shell-side]")!,
+      ).getByRole("button", { name: "Settings" }),
+    );
+    fireEvent.click(side);
+    const sections = await body().findByRole("navigation", {
+      name: "Settings sections",
+    });
+    fireEvent.click(within(sections).getByRole("button", { name: "Safety" }));
+    const talk = () =>
+      body().getByRole("button", { name: "Say something to Safety" });
+    fireEvent.click(await waitFor(talk));
+    const sheet = await body().findByRole("dialog", {
+      name: "Talking to Safety",
+    });
+    const field = await within(sheet).findByRole("textbox", {
+      name: "Message",
+    });
+    await settled();
+    expect(document.activeElement === field).toBe(true);
+    fireEvent.keyDown(field, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement === talk()).toBe(true));
   });
 
   test("on the phone Settings is the design's page: its title, then This phone as a card holding Paired as, Through and Forget this pairing", async () => {

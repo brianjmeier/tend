@@ -3,6 +3,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -25,7 +26,7 @@ import type {
   TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { cx, Icon, type IconName } from "../../../kit/icons";
-import { useReach, type ThisPhone } from "../../../kit/offered";
+import { usePhoneApp, useReach, type ThisPhone } from "../../../kit/offered";
 import { navRowClass } from "../../../kit/primitives";
 import { useShowsMore } from "../../../kit/shows-more";
 import { SearchBox } from "../../../kit/search-box";
@@ -46,7 +47,7 @@ import {
 import { PHONE_JOBS } from "../../../../../../packages/protocol/src/phone";
 import {
   isNamed,
-  keeperOf,
+  keepersOf,
   openedFor,
   SECTION_OF_JOB,
   useSettingsPort,
@@ -229,28 +230,29 @@ function Rail({
     <div className={RAIL_COLUMN}>
       <nav aria-label="Settings sections" className={RAIL}>
         <ul ref={row.ref} className={RAIL_ROWS}>
-          {sections.map((kind) => (
-            <li key={kind} className="flex-none">
-              <button
-                type="button"
-                aria-current={kind === current ? "location" : undefined}
-                {...(waiting(kind) === null
-                  ? {}
-                  : { "aria-description": WAITS_WORDS })}
-                className={cx(
-                  navRowClass("page"),
-                  "min-h-9 gap-2.5 px-3",
-                  kind === current
-                    ? "bg-selected font-semibold [&_svg]:text-accent-text"
-                    : "hover:bg-hover hover:text-ink",
-                )}
-                onClick={() => onGo(kind)}
-              >
-                <RailGlyph kind={kind} waits={waiting(kind)} />
-                {named(kind)}
-              </button>
-            </li>
-          ))}
+          {sections.map((kind) => {
+            const waits = waiting(kind);
+            return (
+              <li key={kind} className="flex-none">
+                <button
+                  type="button"
+                  aria-current={kind === current ? "location" : undefined}
+                  aria-description={waits === null ? undefined : WAITS_WORDS}
+                  className={cx(
+                    navRowClass("page"),
+                    "min-h-9 gap-2.5 px-3",
+                    kind === current
+                      ? "bg-selected font-semibold [&_svg]:text-accent-text"
+                      : "hover:bg-hover hover:text-ink",
+                  )}
+                  onClick={() => onGo(kind)}
+                >
+                  <RailGlyph kind={kind} waits={waits} />
+                  {named(kind)}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </nav>
     </div>
@@ -549,15 +551,18 @@ function SectionedPage({
   const [current, setCurrent] = useState<NamedSection>(() => sectionOf(first));
   const [seated, setSeated] = useState<NamedSection>(() => sectionOf(first));
   const settling = useRef<unknown>(null);
-  const seat = (kind: NamedSection, when: "now" | "settled"): void => {
-    if (settling.current !== null) timers.clearTimeout(settling.current);
-    settling.current = null;
-    if (when === "now") return setSeated(kind);
-    settling.current = timers.setTimeout(() => {
+  const seat = useCallback(
+    (kind: NamedSection, when: "now" | "settled"): void => {
+      if (settling.current !== null) timers.clearTimeout(settling.current);
       settling.current = null;
-      setSeated(kind);
-    }, SETTLED_MS);
-  };
+      if (when === "now") return setSeated(kind);
+      settling.current = timers.setTimeout(() => {
+        settling.current = null;
+        setSeated(kind);
+      }, SETTLED_MS);
+    },
+    [timers],
+  );
   useEffect(
     () => () => {
       if (settling.current !== null) timers.clearTimeout(settling.current);
@@ -588,7 +593,7 @@ function SectionedPage({
         );
         if (section !== null) {
           setCurrent(section);
-          setSeated(section);
+          seat(section, "now");
         }
         return light(row);
       }
@@ -598,7 +603,7 @@ function SectionedPage({
           : sectionAt(page, at.section);
       if (section !== null) scroll.reveal(section, way);
     },
-    [scroll, top],
+    [scroll, top, seat],
   );
   const kept = useRef<Kept | null>(null);
   const answered = useRef(asked);
@@ -614,9 +619,9 @@ function SectionedPage({
     lighted.current = false;
     setFinding("");
     setCurrent(sectionOf(first));
-    setSeated(sectionOf(first));
+    seat(sectionOf(first), "now");
     reveal("glide");
-  }, [asked, first, lands, home, reveal]);
+  }, [asked, first, lands, home, reveal, seat]);
   useLayoutEffect(() => {
     const measure =
       pageRef.current?.querySelector<HTMLElement>("[data-settings-measure]") ??
@@ -659,10 +664,15 @@ function SectionedPage({
   };
   const tally = useFindingTally(found);
   const live = useLive();
-  const keeper = keeperOf(live.data, seated);
+  const phone = usePhoneApp();
+  const keepers = useMemo(
+    () => keepersOf(live.data, phone),
+    [live.data, phone],
+  );
+  const keeper = keepers.at(seated);
   const waiters = waitersIn(live);
   const waiting = (kind: NamedSection): Palette | null => {
-    const keeps = keeperOf(live.data, kind);
+    const keeps = keepers.marked(kind);
     return keeps === null || !waiters.includes(keeps)
       ? null
       : (whoIn(live.data, keeps)?.palette ?? null);

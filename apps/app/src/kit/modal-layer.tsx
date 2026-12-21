@@ -44,16 +44,20 @@ export function SheetHandle() {
   );
 }
 
+type SheetFocus = { readonly initialFocus?: () => HTMLElement | null };
+
 function SheetSurface({
   panel,
+  initialFocus,
   children,
 }: {
   readonly panel: ReactElement;
   readonly children: ReactNode;
-}) {
+} & SheetFocus) {
   return (
     <Drawer.Popup
       render={panel}
+      initialFocus={initialFocus}
       finalFocus={false}
       className="touch:bottom-sheet tablet:max-w-[640px]!"
     >
@@ -64,10 +68,11 @@ function SheetSurface({
 }
 
 export function ModalPanel({
+  initialFocus,
   className,
   children,
   ...props
-}: ComponentPropsWithRef<"div">) {
+}: ComponentPropsWithRef<"div"> & SheetFocus) {
   const dismiss = useSheetDismiss();
   if (dismiss === null)
     return (
@@ -76,7 +81,10 @@ export function ModalPanel({
       </div>
     );
   return (
-    <SheetSurface panel={<div {...props} className={className} />}>
+    <SheetSurface
+      initialFocus={initialFocus}
+      panel={<div {...props} className={className} />}
+    >
       {children}
     </SheetSurface>
   );

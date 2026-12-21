@@ -20,7 +20,8 @@ import type { UpdateSnapshot, UpdatesPort } from "../updates/updates";
 import {
   askingSections,
   askingUpdates,
-  keeperOf,
+  keepersOf,
+  sectionKeptBy,
   sectionCallsOf,
 } from "./settings-port";
 
@@ -253,7 +254,7 @@ const SECTIONS = [
 ] as const;
 
 const keepers = (data: Data): readonly (TendyId | null)[] =>
-  SECTIONS.map((section) => keeperOf(data, section));
+  SECTIONS.map(keepersOf(data, false).at);
 
 const EVERY_BUT_SAFETY = (settings: TendyId, safety: TendyId) =>
   SECTIONS.map((section) => (section === "safety" ? safety : settings));
@@ -302,4 +303,12 @@ test("a job garden for a job whose settings sit with others under Gardens keeps 
   expect(keepers({ ...kept, tendies: [...kept.tendies, models] })).toEqual(
     EVERY_BUT_SAFETY(SETTINGS_KEEPER, SAFETY_KEEPER),
   );
+});
+
+test("a Settings notice and its single waiting mark share a destination", () => {
+  const data = keptGardensIn(fixture());
+  expect([
+    sectionKeptBy(data, SETTINGS_KEEPER),
+    sectionKeptBy(data, SAFETY_KEEPER),
+  ]).toEqual(["gardens", "safety"]);
 });
