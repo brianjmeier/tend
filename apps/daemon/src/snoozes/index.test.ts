@@ -47,7 +47,7 @@ describe("a garden whose wake is refused", () => {
       writer: opened.writer,
       roster: {
         snoozes: () => new Map([[G, DUE]]),
-        backyard: () => null,
+        keptRefusal: () => null,
         snoozeInto: async () => ({
           kind: "refused",
           refusal: { kind: { kind: "invalid" }, why: "not in this test" },
@@ -119,6 +119,7 @@ const entry = (
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  kept: { kind: "none" },
   turns: 0,
   result: null,
   runsOn: null,
@@ -154,7 +155,7 @@ const proposing = async (
     writer: opened.writer,
     roster: {
       snoozes: () => snoozes,
-      backyard: () => null,
+      keptRefusal: () => null,
       snoozeInto: async (asked) => {
         const one: Snoozed = {
           ...DUE,
@@ -333,7 +334,7 @@ describe("a garden the person wakes past its time", () => {
       writer: opened.writer,
       roster: {
         snoozes: () => snoozes,
-        backyard: () => null,
+        keptRefusal: () => null,
         snoozeInto: async () => ({
           kind: "refused",
           refusal: { kind: { kind: "invalid" }, why: "not in this test" },

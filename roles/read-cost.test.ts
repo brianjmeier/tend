@@ -17,6 +17,7 @@ const SHIPPED = [
   "reader",
   "reviewer",
   "safety-reviewer",
+  "settings-keeper",
 ];
 
 test("prints, for each shipped role, the tools it holds and the characters a Tendy wearing it always reads: its tools' descriptions and its first words", async () => {

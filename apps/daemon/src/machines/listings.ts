@@ -48,6 +48,8 @@ import {
   view,
   whole,
   workState,
+  keptPlace,
+  NOT_KEPT,
   type AnsweredCall,
   type ArchivedLine,
   type Call,
@@ -188,6 +190,7 @@ const lineFields = {
   parent: nullable(TendyId),
   machine: text,
   helping: nullable(ToolkitId),
+  kept: keptPlace,
   state: workState,
   turns: whole,
   result: nullable(tendyResult),
@@ -209,6 +212,7 @@ const farTendyLine = struct<FarTendy>({
 });
 
 const LISTED_SINCE = {
+  kept: NOT_KEPT,
   troubles: [],
   components: [],
   holds: null,

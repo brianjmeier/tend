@@ -4,7 +4,7 @@ import { placedIn } from "../../../../../../packages/kit/src/index";
 import { More } from "../../../../../../packages/kit/src/parts/more/more";
 import type { Glyph } from "../../../../../../packages/kit/src/parts/press/press";
 import {
-  isListed,
+  isHelper,
   type Tendy as Planted,
   type TendyRowHead,
 } from "../../../../../../packages/view/src/index";
@@ -350,7 +350,7 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
               </h1>
               <span className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted phone:gap-y-0 [overflow-wrap:anywhere]">
                 {isName ? null : named(tendy.name)}
-                {who === null || !isListed(tendy) ? null : (
+                {who === null || isHelper(tendy) ? null : (
                   <RoleChip role={who.role} palette={who.palette} />
                 )}
                 <span>{wordsIn(live.data)(tendy.machine)}</span>

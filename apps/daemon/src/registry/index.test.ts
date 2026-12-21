@@ -372,6 +372,25 @@ describe("the registry", () => {
     ]);
   });
 
+  test("a role Tend gives only the gardens it keeps itself is one a started Tendy cannot wear", async () => {
+    const { files, load } = await planted({
+      "/code/toolkits/shelf.ts": { default: shelf },
+      "/code/roles/gardener.ts": { default: bare(GARDENER, []) },
+      "/code/roles/settings-keeper.ts": {
+        default: bare("settings-keeper", []),
+      },
+    });
+    const registry = registryOf(await loadRegistry(files, load, ["/code"], []));
+    expect(
+      registry
+        .roles()
+        .map((role): readonly (string | boolean)[] => [role.id, role.pickable]),
+    ).toEqual([
+      ["gardener", true],
+      ["settings-keeper", false],
+    ]);
+  });
+
   test("a role is named by its id's words, the first one capitalized", async () => {
     const { files, load } = await planted({
       "/code/toolkits/shelf.ts": { default: shelf },
@@ -862,6 +881,7 @@ describe("the registry", () => {
       reader: garden,
       reviewer: garden,
       "safety-reviewer": garden,
+      "settings-keeper": garden,
     };
     const after = Object.fromEntries(
       shipped

@@ -6,6 +6,7 @@
     "parent": null,
     "machine": "mac",
     "helping": null,
+    "kept": { "kind": "none" },
     "state": {
       "kind": "idle"
     },
@@ -19,6 +20,7 @@
     "parent": "t-juniper",
     "machine": "devbox",
     "helping": null,
+    "kept": { "kind": "none" },
     "state": {
       "kind": "idle"
     },
@@ -28,5 +30,29 @@
       "outcome": "approved",
       "at": "2026-10-28T10:02:00Z"
     }
+  },
+  {
+    "id": "t-settings",
+    "name": "Settings",
+    "role": "settings-keeper",
+    "parent": "t-juniper",
+    "machine": "mac",
+    "helping": null,
+    "kept": { "kind": "settings" },
+    "state": { "kind": "idle" },
+    "turns": 0,
+    "result": null
+  },
+  {
+    "id": "t-safety",
+    "name": "Safety",
+    "role": "settings-keeper",
+    "parent": "t-settings",
+    "machine": "mac",
+    "helping": null,
+    "kept": { "kind": "job", "job": "safety" },
+    "state": { "kind": "idle" },
+    "turns": 0,
+    "result": null
   }
 ]

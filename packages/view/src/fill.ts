@@ -63,6 +63,7 @@ import {
   type Pose,
   HOME_NAME,
   homeOf,
+  isHelper,
   isListed,
   shownNameOf,
   roleWordsIn,
@@ -545,7 +546,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const helpersOf = (id: TendyId): readonly Tendy[] => {
     const kept = index.helpersCache.get(id);
     if (kept !== undefined) return kept;
-    const result = childrenOf(id).filter((tendy) => !isListed(tendy));
+    const result = childrenOf(id).filter(isHelper);
     index.helpersCache.set(id, result);
     return result;
   };
@@ -1044,7 +1045,7 @@ export const gardenFactsOf = (
     tendy: owner.id,
     name: isHome ? HOME_NAME : shownNameOf(data, owner),
     palette: isHome ? "home" : role.palette,
-    role: isHome || !isListed(owner) ? null : role.name,
+    role: isHome || isHelper(owner) ? null : role.name,
     facts,
     heard,
   };

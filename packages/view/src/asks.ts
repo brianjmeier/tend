@@ -30,7 +30,7 @@ import {
   HOME_NAME,
   homeOf,
   roleWordsIn,
-  isListed,
+  isHelper,
   shownNameOf,
   type Act,
   type AskOptionView,
@@ -69,7 +69,7 @@ export const askWhoOf = (data: Data, tendy: Tendy): AskWho => {
   return {
     id: tendy.id,
     name: shownNameOf(data, tendy),
-    role: isListed(tendy) ? role.name : null,
+    role: isHelper(tendy) ? null : role.name,
     palette: role.palette,
     garden: placeOf(data, tendy),
   };

@@ -23,6 +23,10 @@ import {
   moveRefusal,
   replantRefusal,
   SNOOZED_BOARD,
+  NOT_KEPT,
+  SETTING_JOB_WORDS,
+  type KeptGarden,
+  type KeptPlace,
   type After,
   orderedAfter,
   orderRefusal,
@@ -219,6 +223,7 @@ import {
 import { forkWaitingWords } from "../../../../packages/tend/src/starting";
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
+import type { Entry } from "../diagnostics/index";
 import {
   parsePartKey,
   type Claim,
@@ -268,6 +273,23 @@ import {
   type Awoke,
   type WakeTold,
 } from "./snoozes";
+import {
+  intoKeptWords,
+  JOB_GARDENS,
+  keeperHoldsWords,
+  keptGardenIn,
+  keptStaysWords,
+  SETTINGS_GARDENS,
+  SETTINGS_NAME,
+  SETTINGS_ROLE,
+  settingsGardensIn,
+  settingsGardensPart,
+  TEND_GIVES_WORDS,
+  TEND_PLANTS,
+  UNPLANTED_WORDS,
+  unreadKeptWords,
+  type SettingsGardens,
+} from "./kept";
 import { givenFolderIn, folderPart } from "./folder";
 import {
   folderPlace,
@@ -415,6 +437,7 @@ export type TendiesOptions = {
   ) => readonly string[];
   readonly pacedWords: () => string;
   readonly report: Report;
+  readonly log: (entry: Entry) => void;
 };
 
 export type NameProposed = {
@@ -532,6 +555,8 @@ export type Tendies = {
   above(tendy: TendyId, at: AboveAt | null): Promise<Above>;
   waitsFor(tendy: TendyId, why: HeldWhy): string;
   backyard(): TendyId | null;
+  keptRefusal(id: TendyId, act: KeptAct): Refusal | null;
+  plantKept(): Promise<void>;
   sleepers(): readonly Pick<Live, "id" | "helping">[];
   snoozes(): Snoozes;
   grewIn(tendy: TendyId): TendyId | null;
@@ -553,6 +578,18 @@ export type SnoozingInto = {
   readonly above: readonly TendyId[];
   readonly role: RoleId;
 };
+
+export type KeptAct =
+  | {
+      readonly kind:
+        "ended" | "snoozed" | "moved" | "ordered" | "role" | "renamed";
+    }
+  | {
+      readonly kind: "startedIn";
+      readonly by: Hand;
+      readonly helping: ToolkitId | null;
+    }
+  | { readonly kind: "movedInto"; readonly tendy: TendyId };
 
 export type SnoozedInto =
   { readonly kind: "snoozed" | "newEnd"; readonly snoozed: Snoozed } | Refused;
@@ -1253,11 +1290,15 @@ export const openTendies = async (
       why: `${read.why}; Tend does not open a roster whose index and records disagree`,
     };
   if (read.kind === "found") await turnsRead(options, read.records);
-  if (read.kind === "found")
-    return {
-      kind: "opened",
-      tendies: roster(options, await keptAnew(writer, read.records), report),
-    };
+  if (read.kind === "found") {
+    const tendies = roster(
+      options,
+      await keptAnew(writer, read.records),
+      report,
+    );
+    await tendies.plantKept();
+    return { kind: "opened", tendies };
+  }
   await writer.commit(
     () => new Map<PartKey, Json | null>([[INDEX, { ids: [] }]]),
   );
@@ -1336,6 +1377,13 @@ const roster = (
   const snoozed = new RevisedMap(snoozesIn(writer.doc()), revised);
   let woke = wokenIn(writer.doc());
   let backyardId = backyardIn(writer.doc());
+  const firstKept = settingsGardensIn(writer.doc());
+  let settingsKept = firstKept.kind === "read" ? firstKept.gardens : null;
+  let keptUnread = firstKept.kind === "unread" ? firstKept.why : null;
+  const keptHere = (id: TendyId): KeptPlace =>
+    keptGardenIn(settingsKept, id) ?? NOT_KEPT;
+  const keptElsewhere = (id: TendyId): KeptPlace =>
+    options.elsewhere().find((one) => one.id === id)?.kept ?? NOT_KEPT;
   let hostedRoot =
     first.find((record) => record.kind === "live" && record.parent === null)
       ?.id ?? null;
@@ -1645,6 +1693,7 @@ const roster = (
     parent: entry.parent,
     machine: entry.machine,
     helping: entry.helping,
+    kept: keptHere(entry.id),
     state: state(entry.id),
     turns: entry.turns,
     result: markOf(entry.result),
@@ -1680,6 +1729,11 @@ const roster = (
         : startersOf(registry().supervising(), start.role);
     if (starters.length > 0)
       return refusal("denied", helperStartWords(start.role, starters));
+    if (TEND_PLANTS.includes(start.role))
+      return refusal(
+        "denied",
+        `${start.role} ${TEND_GIVES_WORDS}: a Tendy or the person never starts it`,
+      );
     return parentRefusal(start.parent, by, asked);
   };
 
@@ -1702,7 +1756,7 @@ const roster = (
     return far.helping === null ? null : helperParent(far.name, far.helping);
   };
 
-  const outOfBackyardWords = (by: Hand): string => {
+  const startElsewhereWords = (by: Hand): string => {
     if (by.kind !== "tendy") return "start it in a garden";
     const own = find(by.tendy);
     const far = elsewhere().find((one) => one.id === by.tendy);
@@ -1718,20 +1772,78 @@ const roster = (
     return `start it beside you in the garden you stand in, ${find(stands)?.name ?? elsewhere().find((one) => one.id === stands)?.name ?? stands} (${stands})`;
   };
 
+  const keptGardenRefusal = (
+    name: string,
+    garden: KeptGarden,
+    act: KeptAct,
+  ): Refusal | null => {
+    if (act.kind === "startedIn" && act.helping !== null) return null;
+    if (act.kind === "startedIn")
+      return refusal(
+        "invalid",
+        `${intoKeptWords(name, garden)}: ${startElsewhereWords(act.by)}`,
+      );
+    if (act.kind === "movedInto")
+      return refusal(
+        "invalid",
+        `${intoKeptWords(name, garden)}: give ${parentName(act.tendy)} another garden`,
+      );
+    return refusal(
+      "denied",
+      keptStaysWords(
+        name,
+        garden,
+        act.kind === "role" ? "given another role" : act.kind,
+      ),
+    );
+  };
+
+  const keptRefusal = (id: TendyId, act: KeptAct): Refusal | null => {
+    const place = find(id) === null ? keptElsewhere(id) : keptHere(id);
+    if (place.kind !== "none")
+      return keptGardenRefusal(parentName(id), place, act);
+    const far =
+      act.kind === "startedIn" && options.backyardsElsewhere().includes(id);
+    if ((id !== backyardId && !far) || act.kind === "renamed") return null;
+    if (act.kind === "startedIn")
+      return refusal(
+        "invalid",
+        `${intoBackyardWords(BACKYARD_NAME)}: ${startElsewhereWords(act.by)}`,
+      );
+    if (act.kind === "movedInto")
+      return refusal("invalid", intoBackyardWords(BACKYARD_NAME));
+    if (act.kind === "role")
+      return refusal(
+        "denied",
+        `${parentName(id)} is this machine's Backyard: ${BACKYARD_ROLE_WORDS}`,
+      );
+    return refusal("denied", backyardStaysWords(act.kind));
+  };
+
   const parentRefusal = (
     id: TendyId,
     by: Hand,
     asked: Asked,
   ): Refusal | null => {
-    if (id === backyardId || options.backyardsElsewhere().includes(id))
-      return refusal(
-        "invalid",
-        `${intoBackyardWords(BACKYARD_NAME)}: ${outOfBackyardWords(by)}`,
-      );
+    const kept = keptRefusal(id, {
+      kind: "startedIn",
+      by,
+      helping: asked.helping,
+    });
+    if (kept !== null) return kept;
     const own = find(id);
     const stands = asked.helping !== null || asked.beside;
     const far =
       own === null ? elsewhere().find((one) => one.id === id) : undefined;
+    if (
+      far !== undefined &&
+      far.role === SETTINGS_ROLE &&
+      asked.helping === null
+    )
+      return refusal(
+        "invalid",
+        `${keeperHoldsWords(far.name)}: ${startElsewhereWords(by)}`,
+      );
     if (far !== undefined) return farParentRefusal(far, by, stands);
     const underPeer = own === null && alive().some((one) => one.parent === id);
     if (underPeer && stands) return null;
@@ -2498,6 +2610,9 @@ const roster = (
     hostedRoot = home.id;
     revised();
     touched();
+    await settingsPlanted().catch((error: unknown) =>
+      report("planting the gardens Tend keeps for Settings under Home", error),
+    );
     return done("started", home.id);
   };
 
@@ -2682,6 +2797,9 @@ const roster = (
     order.splice(0, order.length, ...ids);
     hostedRoot = home.id;
     revised();
+    await settingsPlanted().catch((error: unknown) =>
+      report("planting the gardens Tend keeps for Settings under Home", error),
+    );
     return home.id;
   };
 
@@ -2691,8 +2809,10 @@ const roster = (
     after: Homes,
     was: readonly KeptOne[],
     keys: () => readonly PartKey[],
-  ): Promise<void> => {
+  ): Promise<readonly Live[]> => {
     const mark = was.find((one) => one.home === entry.id)?.mark ?? KEPT_RESTING;
+    const settings = settingsHere();
+    const gone = new Set([entry.id, ...settings.map((one) => one.id)]);
     const parts =
       mark.kind === "moving" || mark.kind === "chooses"
         ? mark.keys.flatMap((key) => keyIn(key))
@@ -2705,19 +2825,23 @@ const roster = (
           : one,
       ),
     };
+    const ids = order.filter((id) => !gone.has(id));
     await own.commit(
       () =>
         new Map<PartKey, Json | null>([
-          [INDEX, { ids: order.filter((id) => id !== entry.id) }],
-          [keyOf(entry.id), null],
+          [INDEX, { ids }],
+          ...[...gone].map((id) => [keyOf(id), null] as const),
           ...parts.map((part) => [part, null] as const),
+          [SETTINGS_GARDENS, null],
           [HOME, gave],
         ]),
     );
-    records.delete(entry.id);
-    order.splice(order.indexOf(entry.id), 1);
+    gone.forEach((id) => records.delete(id));
+    order.splice(0, order.length, ...ids);
     hostedRoot = null;
+    settingsKept = null;
     revised();
+    return settings;
   };
 
   const keptAfter = async (
@@ -2814,6 +2938,7 @@ const roster = (
             readonly kind: "left";
             readonly stepped: Stepped;
             readonly left: Live;
+            readonly settings: readonly Live[];
             readonly aside: Stamp | null;
           }
         | {
@@ -2858,8 +2983,14 @@ const roster = (
           if (aside !== null) await options.setAside(home.id, aside);
           if (holder !== null)
             await options.homeGoes(home.id, holder as MachineId);
-          await droppedHome(home, holder, stepped.homes, was, keys);
-          return { kind: "left", stepped, left: home, aside };
+          const settings = await droppedHome(
+            home,
+            holder,
+            stepped.homes,
+            was,
+            keys,
+          );
+          return { kind: "left", stepped, left: home, settings, aside };
         }
         const changed = await keptAfter(stepped.homes, was, keys);
         return { kind: "kept", stepped, tendy: hostedRoot, changed };
@@ -2887,6 +3018,10 @@ const roster = (
     if (decided.aside !== null)
       await options.setAside(decided.left.id, decided.aside);
     await homeLeft(decided.left);
+    for (const garden of decided.settings) {
+      if (runs.live(garden.id) !== null) await runs.end(garden.id, TEND_HAND);
+      await homeLeft(garden);
+    }
     return {
       kind: "stepped",
       stepped: decided.stepped,
@@ -3303,7 +3438,8 @@ const roster = (
 
   const mayEnd = (entry: Live, by: Hand): string | null => {
     if (entry.parent === null) return "Home's Tendy is never ended";
-    if (entry.id === backyardId) return backyardStaysWords("ended");
+    const kept = keptRefusal(entry.id, { kind: "ended" });
+    if (kept !== null) return kept.why;
     if (
       by.kind === "tend" &&
       (entry.helping !== null || forkIn(writer.doc(), entry.id) !== null)
@@ -3315,6 +3451,8 @@ const roster = (
   };
 
   const mayRename = (entry: Live, by: Hand): string | null => {
+    const kept = keptRefusal(entry.id, { kind: "renamed" });
+    if (kept !== null) return kept.why;
     if (by.kind === "person") return null;
     if (entry.parent === null)
       return `${entry.name} is Home's Tendy, and is renamed by the person alone`;
@@ -3555,14 +3693,14 @@ const roster = (
     await commitRoster(rest, null, ids, [ended], null);
   };
 
-  const backyardOf = (home: TendyId, role: RoleId): Live => {
+  const plantedOf = (name: string, parent: TendyId, role: RoleId): Live => {
     const id = TendyId.spelled(`t-${world.ids.mint()}`);
     return {
       kind: "live",
       id,
-      name: BACKYARD_NAME,
+      name,
       role,
-      parent: home,
+      parent,
       machine,
       startedAt: at(),
       startedBy: TEND_HAND,
@@ -3578,6 +3716,114 @@ const roster = (
       generation: 0,
     };
   };
+
+  const settingsPlanted = async (): Promise<void> => {
+    const home = hostedHome();
+    if (home === null) return;
+    if (registry().role(SETTINGS_ROLE) === null)
+      return options.log({
+        kind: "error",
+        reason: "not planted",
+        subject: SETTINGS_NAME,
+        words: UNPLANTED_WORDS,
+      });
+    const planted: Live[] = [];
+    const placed: Live[] = [];
+    const keepers = order.flatMap((id) => {
+      const record = records.get(id);
+      return record?.kind === "live" && record.role === SETTINGS_ROLE
+        ? [record]
+        : [];
+    });
+    const taken = new Set<TendyId>();
+    const standing = (
+      id: TendyId | null,
+      name: string,
+      parent: TendyId,
+    ): TendyId => {
+      const free = keepers.filter((one) => !taken.has(one.id));
+      const found =
+        free.find((one) => one.id === id) ??
+        free.find((one) => one.name === name);
+      if (found === undefined) {
+        const made = plantedOf(name, parent, SETTINGS_ROLE);
+        planted.push(made);
+        return made.id;
+      }
+      taken.add(found.id);
+      if (found.parent !== parent) placed.push({ ...found, parent });
+      return found.id;
+    };
+    const settings = standing(
+      settingsKept?.settings ?? null,
+      SETTINGS_NAME,
+      home.id,
+    );
+    const jobs = JOB_GARDENS.map((job) => ({
+      job,
+      garden: standing(
+        settingsKept?.jobs.find((one) => one.job === job)?.garden ?? null,
+        SETTING_JOB_WORDS[job],
+        settings,
+      ),
+    }));
+    const kept: SettingsGardens = { settings, jobs };
+    if (
+      planted.length === 0 &&
+      placed.length === 0 &&
+      keptUnread === null &&
+      JSON.stringify(kept) === JSON.stringify(settingsKept)
+    )
+      return;
+    const ids = [...order, ...planted.map((one) => one.id)];
+    await writer.commit(
+      () =>
+        new Map<PartKey, Json | null>([
+          [INDEX, { ids }],
+          [SETTINGS_GARDENS, settingsGardensPart(kept)],
+          ...[...planted, ...placed].map((one): [PartKey, Json] => [
+            keyOf(one.id),
+            one,
+          ]),
+        ]),
+    );
+    order.splice(0, order.length, ...ids);
+    [...planted, ...placed].forEach((one) => records.set(one.id, one));
+    settingsKept = kept;
+    if (keptUnread !== null)
+      options.log({
+        kind: "error",
+        reason: "planted again",
+        subject: SETTINGS_NAME,
+        words: unreadKeptWords(keptUnread),
+      });
+    keptUnread = null;
+    revised();
+    touched();
+  };
+
+  const plantKept = (): Promise<void> =>
+    inTurn(async () => {
+      try {
+        await settingsPlanted();
+      } catch (error) {
+        report(
+          "planting the gardens Tend keeps for Settings under Home",
+          error,
+        );
+      }
+    });
+
+  const settingsHere = (): readonly Live[] =>
+    settingsKept === null
+      ? []
+      : [
+          settingsKept.settings,
+          ...settingsKept.jobs.map((one) => one.garden),
+        ].flatMap((id) => {
+          const record = records.get(id);
+          return record?.kind === "live" ? [record] : [];
+        });
 
   const newEnd = async (
     garden: TendyId,
@@ -3608,8 +3854,8 @@ const roster = (
           "denied",
           "Home is never snoozed: it is the root garden",
         );
-      if (entry.id === backyardId)
-        return refusedWith("denied", backyardStaysWords("snoozed"));
+      const kept = keptRefusal(entry.id, { kind: "snoozed" });
+      if (kept !== null) return { kind: "refused", refusal: kept };
       if (entry.helping !== null)
         return refusedWith(
           "denied",
@@ -3620,7 +3866,8 @@ const roster = (
           "invalid",
           `${entry.name} is still starting: snooze it once it has started`,
         );
-      const made = backyardId === null ? backyardOf(home, asked.role) : null;
+      const made =
+        backyardId === null ? plantedOf(BACKYARD_NAME, home, asked.role) : null;
       const yard = made?.id ?? backyardId!;
       const one: Snoozed = {
         id: `s-${world.ids.mint()}`,
@@ -4118,6 +4365,8 @@ const roster = (
         "denied",
         "Home's Tendy is named by the person alone, and proposes no name",
       );
+    const kept = keptRefusal(entry.id, { kind: "renamed" });
+    if (kept !== null) return { kind: "refused", refusal: kept };
     const name = tidiedName(asked);
     const refusing = refusedName(name, entry.name, entry.id);
     if (refusing !== null) return refused("invalid", refusing);
@@ -4344,9 +4593,10 @@ const roster = (
       return role === null ? [] : [startableOf(role)];
     });
 
-  const unworn = (role: Role): string => {
-    return `is a helper ${orJoined(startersOf(registry().supervising(), role.id))} starts`;
-  };
+  const unworn = (role: Role): string =>
+    TEND_PLANTS.includes(role.id)
+      ? TEND_GIVES_WORDS
+      : `is a helper ${orJoined(startersOf(registry().supervising(), role.id))} starts`;
 
   const roleRefusal = (entry: Live, wanted: RoleId): Refused | null => {
     const can = takeable();
@@ -4469,6 +4719,7 @@ const roster = (
 
   const reloaded = async (): Promise<void> => {
     await Promise.all(alive().map((entry) => toAnswer(entry.id, TEND_HAND)));
+    await plantKept();
   };
 
   const release = async (tendy: TendyId): Promise<void> => {
@@ -4535,11 +4786,8 @@ const roster = (
       );
     if (entry.parent === null)
       return refused("denied", "Home's Tendy is the Gardener and stays it");
-    if (entry.id === backyardId)
-      return refused(
-        "denied",
-        `${entry.name} is this machine's Backyard: ${BACKYARD_ROLE_WORDS}`,
-      );
+    const kept = keptRefusal(entry.id, { kind: "role" });
+    if (kept !== null) return { kind: "refused", refusal: kept };
     if (entry.helping !== null)
       return refused(
         "denied",
@@ -4663,8 +4911,8 @@ const roster = (
         "invalid",
         `${entry.name} is still starting: give it a new parent once it has started`,
       );
-    if (entry.id === backyardId)
-      return refused("denied", backyardStaysWords("moved"));
+    const kept = keptRefusal(entry.id, { kind: "moved" });
+    if (kept !== null) return { kind: "refused", refusal: kept };
     const holder = asleepAbove(entry.id);
     if (holder !== null)
       return refused(
@@ -4673,8 +4921,8 @@ const roster = (
           ? snoozedMovesWords(entry.name)
           : snoozedWithMovesWords(entry.name, holder.name),
       );
-    if (parent === backyardId)
-      return refused("invalid", intoBackyardWords(BACKYARD_NAME));
+    const into = keptRefusal(parent, { kind: "movedInto", tendy: entry.id });
+    if (into !== null) return { kind: "refused", refusal: into };
     const asleep = asleepAbove(parent);
     if (asleep !== null)
       return refused(
@@ -4737,8 +4985,8 @@ const roster = (
     inTurn(async () => {
       const tendy = placedHere(ordering.tendy);
       if (!isPlaced(tendy)) return tendy;
-      if (tendy.id === backyardId)
-        return refused("denied", backyardStaysWords("ordered"));
+      const kept = keptRefusal(tendy.id, { kind: "ordered" });
+      if (kept !== null) return { kind: "refused", refusal: kept };
       const after =
         ordering.after === "first" ? "first" : placedHere(ordering.after);
       if (after !== "first" && !isPlaced(after)) return after;
@@ -5110,6 +5358,7 @@ const roster = (
     worktree: entry.worktree,
     state: currentState,
     helping: entry.helping,
+    kept: keptHere(entry.id),
     turns: entry.turns,
     result: entry.result,
     runsOn: runsOnOf(entry.routes?.on ?? null, names(gardenOf(entry))),
@@ -5272,6 +5521,7 @@ const roster = (
         parent: entry.parent,
         machine: entry.machine,
         helping: entry.helping,
+        kept: keptHere(entry.id),
         state: currentState,
       };
       return {
@@ -5627,6 +5877,8 @@ const roster = (
 
   return {
     backyard: () => backyardId,
+    keptRefusal,
+    plantKept,
     sleepers: () => alive().filter((entry) => asleepAbove(entry.id) !== null),
     snoozes: () => snoozed,
     grewIn: grewInto,

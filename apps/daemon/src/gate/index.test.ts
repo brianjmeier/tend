@@ -75,6 +75,7 @@ const entry = (
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  kept: { kind: "none" },
   turns: 0,
   result: null,
   runsOn: null,

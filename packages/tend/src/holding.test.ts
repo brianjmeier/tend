@@ -86,6 +86,7 @@ const wearing = (wears: string): RosterEntry => ({
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  kept: { kind: "none" },
   turns: 0,
   result: null,
   runsOn: null,

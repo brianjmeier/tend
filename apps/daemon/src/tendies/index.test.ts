@@ -1,3 +1,11 @@
+import {
+  intoKeptWords,
+  keeperHoldsWords,
+  keptStaysWords,
+  SETTINGS_GARDENS,
+  SETTINGS_ROLE,
+  TEND_GIVES_WORDS,
+} from "./kept";
 import { describe, expect, test } from "bun:test";
 import type { Finishing } from "./finishing";
 import { ADAPTERS } from "../../../../packages/programs/src/adapters";
@@ -827,6 +835,7 @@ const opening = async (
     pointedLines: (_to, pointed) =>
       pointed.map((one) => `${one.tendy} ${one.about.kind}`),
     pacedWords: () => "a free turn",
+    log: () => undefined,
     report: (what, error) => {
       if (setup.reported === null) throw new Error(`${what}: ${String(error)}`);
       setup.reported.push(
@@ -1338,6 +1347,7 @@ describe("the roster", () => {
         worktree: null,
         state: { kind: "idle" },
         helping: null,
+        kept: { kind: "none" },
         turns: 0,
         result: null,
         runsOn: null,
@@ -1477,6 +1487,7 @@ describe("the roster", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -1520,6 +1531,7 @@ describe("the roster", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -1561,6 +1573,7 @@ describe("the roster", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -2689,6 +2702,7 @@ describe("the roster", () => {
       worktree: null,
       state: { kind: "idle" },
       helping,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -3871,6 +3885,7 @@ describe("what a Tendy holds is kept with it", () => {
         worktree: null,
         state: { kind: "idle" },
         helping: null,
+        kept: { kind: "none" },
         turns: 0,
         result: null,
         runsOn: null,
@@ -4884,6 +4899,7 @@ describe("ending a Tendy", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -7690,6 +7706,7 @@ describe("a role whose Tendies work in a worktree", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -7766,6 +7783,7 @@ describe("a role whose Tendies work in a worktree", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -10415,6 +10433,7 @@ describe("the person gives a Tendy a new parent", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -10574,6 +10593,7 @@ describe("any Tendy places a Tendy among those beside it", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -10728,6 +10748,7 @@ describe("a new Tendy's name", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -10788,6 +10809,7 @@ describe("a new Tendy's name", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -12059,6 +12081,7 @@ describe("a restore and a forget of a Tendy that grew under a Tendy on the other
     worktree: null,
     state: { kind: "idle" },
     helping: null,
+    kept: { kind: "none" },
     turns: 0,
     result: null,
     runsOn: null,
@@ -12469,6 +12492,7 @@ describe("a sweep at start", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -12667,6 +12691,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -12893,6 +12918,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
@@ -14773,6 +14799,7 @@ describe("a Tendy under one on another machine", () => {
     worktree: null,
     state: { kind: "idle" },
     helping: null,
+    kept: { kind: "none" },
     turns: 0,
     result: null,
     runsOn: null,
@@ -14791,6 +14818,7 @@ describe("a Tendy under one on another machine", () => {
     worktree: null,
     state: { kind: "idle" },
     helping: null,
+    kept: { kind: "none" },
     turns: 0,
     result: null,
     runsOn: null,
@@ -15202,6 +15230,7 @@ describe("a garden that runs through the other machine", () => {
     worktree: null,
     state: { kind: "idle" },
     helping: null,
+    kept: { kind: "none" },
     turns: 0,
     result: null,
     runsOn: null,
@@ -18004,5 +18033,246 @@ describe("a garden snoozed in this machine's Backyard", () => {
     expect((await b.roster.restore(g, PERSON)).kind).toBe("done");
     expect(recordOf(b, g).parent).toBe(m);
     await b.stop();
+  });
+});
+
+const keepingSettings = (registry: Registry): Registry => {
+  const keeper = { ...registry.role(BUILDER)!, id: SETTINGS_ROLE };
+  return {
+    ...registry,
+    role: (asked) => (asked === SETTINGS_ROLE ? keeper : registry.role(asked)),
+  };
+};
+
+const startUnder = (
+  b: Bench,
+  parent: TendyId,
+  role: RoleId,
+  by: Hand,
+  helping: ToolkitId | null,
+): Promise<Answer> =>
+  b.roster.start(
+    {
+      name: null,
+      role,
+      parent,
+      brief: "",
+      machine: "local",
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+    },
+    by,
+    helping,
+  );
+
+describe("starts under the gardens Tend keeps for Settings", () => {
+  test("a supervisor's helper starts under one, as Safety starts each Tendy's reviewer under the Tendy, and an ordinary start there is refused", async () => {
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      registry: keepingSettings(helpedBySafety(REGISTRY)),
+    });
+    const safety = b.roster.lines().find((one) => one.kept.kind === "job")!;
+    const helper = await startUnder(
+      b,
+      safety.id,
+      REVIEWER,
+      { kind: "tend" },
+      SAFETY,
+    );
+    const ordinary = await startUnder(b, safety.id, BUILDER, PERSON, null);
+    await b.stop();
+    expect([
+      helper.kind,
+      ordinary.kind === "refused" ? ordinary.refusal.why : ordinary.kind,
+    ]).toEqual([
+      "done",
+      `${intoKeptWords(safety.name, { kind: "job", job: "safety" })}: start it in a garden`,
+    ]);
+  });
+});
+
+describe("the gardens Tend keeps for Settings take back what strayed", () => {
+  const KEEPING: Setup = {
+    ...OPEN,
+    registry: keepingSettings(REGISTRY),
+  };
+  const recordKey = (tendy: TendyId) => partKey(["roster", "tendies", tendy]);
+  const keptShape = (b: Bench) => {
+    const lines = b.roster.lines();
+    const named = new Map(lines.map((one) => [one.id, one]));
+    return lines
+      .filter((one) => one.role === SETTINGS_ROLE)
+      .map((one) => [
+        one.id,
+        one.name,
+        one.parent === b.roster.root()
+          ? "Home"
+          : (named.get(one.parent!)?.name ?? one.parent),
+        one.kept,
+      ]);
+  };
+
+  test("a Safety garden moved out of Settings is put back under it, with its id", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, KEEPING);
+    const before = keptShape(b);
+    const safety = b.roster.lines().find((one) => one.kept.kind === "job")!;
+    const record = b.writer.doc().part(recordKey(safety.id)) as Record<
+      string,
+      Json
+    >;
+    await b.writer.commit(
+      () =>
+        new Map([
+          [recordKey(safety.id), { ...record, parent: b.roster.root()! }],
+        ]),
+    );
+    await b.stop();
+    const again = await bench(fake, KEEPING);
+    const after = keptShape(again);
+    await again.stop();
+    expect(after).toEqual(before);
+  });
+
+  test("a part that names them and no longer reads is written again around the same two gardens, and none is planted twice", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, KEEPING);
+    const before = keptShape(b);
+    await b.writer.commit(() => new Map([[SETTINGS_GARDENS, { settings: 7 }]]));
+    await b.stop();
+    const again = await bench(fake, KEEPING);
+    const after = keptShape(again);
+    await again.stop();
+    expect(after).toEqual(before);
+  });
+
+  test("a Safety garden whose Settings garden is gone grows under the Settings garden planted in its place, with its id", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, KEEPING);
+    const settings = b.roster
+      .lines()
+      .find((one) => one.kept.kind === "settings")!;
+    const safety = b.roster.lines().find((one) => one.kept.kind === "job")!;
+    const index = b.writer.doc().part(partKey(["roster", "index"])) as {
+      readonly ids: readonly TendyId[];
+    };
+    await b.writer.commit(
+      () =>
+        new Map<PartKey, Json | null>([
+          [recordKey(settings.id), null],
+          [
+            partKey(["roster", "index"]),
+            { ids: index.ids.filter((id) => id !== settings.id) },
+          ],
+        ]),
+    );
+    await b.stop();
+    const again = await bench(fake, KEEPING);
+    const after = keptShape(again);
+    await again.stop();
+    expect([after.length, after.find((one) => one[0] === safety.id)]).toEqual([
+      2,
+      [safety.id, "Safety", "Settings", { kind: "job", job: "safety" }],
+    ]);
+  });
+});
+
+describe("a garden of the person's already called Settings", () => {
+  test("stays the person's, listed and wearing its role, beside the Settings garden Tend plants", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, OPEN);
+    const mine = await builderUnder(b, b.roster.root()!);
+    await conversed(b, mine);
+    const key = partKey(["roster", "tendies", mine]);
+    const record = b.writer.doc().part(key) as Record<string, Json>;
+    await b.writer.commit(
+      () => new Map([[key, { ...record, name: "Settings" }]]),
+    );
+    await b.stop();
+    const again = await bench(fake, {
+      ...OPEN,
+      registry: keepingSettings(REGISTRY),
+    });
+    const named = again.roster
+      .lines()
+      .filter((one) => one.name === "Settings")
+      .map((one) => [one.id === mine, one.role, one.kept]);
+    await again.stop();
+    expect(named).toEqual([
+      [true, BUILDER, { kind: "none" }],
+      [false, SETTINGS_ROLE, { kind: "settings" }],
+    ]);
+  });
+});
+
+describe("what the role of the gardens Tend keeps for Settings refuses", () => {
+  const KEEPING: Setup = { ...OPEN, registry: keepingSettings(REGISTRY) };
+
+  test("the person giving a Tendy that role is refused, in words that say Tend alone gives it", async () => {
+    const b = await bench(fakeWorld(FAKE_START), KEEPING);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const taken = await b.roster.takeRole(
+      { tendy, role: SETTINGS_ROLE },
+      PERSON,
+      CALLER,
+    );
+    await b.stop();
+    expect(
+      taken.kind === "refused"
+        ? taken.refusal.why.startsWith(`${SETTINGS_ROLE} ${TEND_GIVES_WORDS}: `)
+        : taken,
+    ).toBe(true);
+  });
+
+  test("the Tendy of a garden Tend keeps proposing a name of its own is refused, in words that say what the garden is", async () => {
+    const b = await bench(fakeWorld(FAKE_START), KEEPING);
+    const safety = b.roster.lines().find((one) => one.kept.kind === "job")!;
+    const proposed = await b.roster.proposeName(safety.id, "Fern");
+    await b.stop();
+    expect(proposed).toEqual({
+      kind: "refused",
+      refusal: {
+        kind: { kind: "denied" },
+        why: keptStaysWords(
+          safety.name,
+          { kind: "job", job: "safety" },
+          "renamed",
+        ),
+      },
+    });
+  });
+
+  test("a start under a garden on another machine that wears it is refused, even when this machine's listing of it does not yet say Tend keeps it", async () => {
+    const far: RosterEntry = {
+      id: TendyId.spelled("t-far-settings"),
+      name: "Settings",
+      role: SETTINGS_ROLE,
+      parent: TendyId.spelled("t-home"),
+      machine: "devbox" as MachineId,
+      worktree: null,
+      state: { kind: "idle" },
+      helping: null,
+      kept: { kind: "none" },
+      turns: 0,
+      result: null,
+      runsOn: null,
+      snooze: { kind: "awake" },
+      owing: "nothing",
+      generation: 0,
+      stall: null,
+    };
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, elsewhere: [far] });
+    const started = await startUnder(b, far.id, BUILDER, PERSON, null);
+    await b.stop();
+    expect(started).toEqual({
+      kind: "refused",
+      refusal: {
+        kind: { kind: "invalid" },
+        why: `${keeperHoldsWords(far.name)}: start it in a garden`,
+      },
+    });
   });
 });
