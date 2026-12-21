@@ -510,6 +510,9 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const clock = world.clock;
   const life = new AbortController();
   const units = new Map<string, Unit>();
+  // A roster snapshot asks for each Tendy's status. Group once on schedule
+  // changes so each read only walks the listeners belonging to that Tendy.
+  const byTendy = new Map<TendyId, Listening[]>();
   const timers = new Map<string, unknown>();
   const since = new Map<string, number>();
   const landed = new Map<string, number>();
@@ -1012,11 +1015,18 @@ export const listeners = (options: ListenersOptions): Listeners => {
       units.set(unit.key, unit);
     }
     const gone: Listening[] = [];
+    byTendy.clear();
     for (const unit of units.values()) {
-      if (unit.kind === "listener" && !keys.has(unit.key)) {
+      if (unit.kind !== "listener") continue;
+      if (!keys.has(unit.key)) {
         gone.push(unit);
         drop(unit.key);
+        continue;
       }
+      const id = unit.looker.entry.id;
+      const group = byTendy.get(id);
+      if (group) group.push(unit);
+      else byTendy.set(id, [unit]);
     }
     if (fresh.length === 0 && gone.length === 0 && adopted.size === 0)
       return showing();
@@ -1096,11 +1106,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       ),
     readings: readingsOf,
     ran: (tendy) =>
-      [...units.values()].flatMap((unit) =>
-        unit.kind === "listener" && unit.looker.entry.id === tendy
-          ? [ranShown(unit, ranOf(unit))]
-          : [],
-      ),
+      (byTendy.get(tendy) ?? []).map((unit) => ranShown(unit, ranOf(unit))),
     written: (tendy) =>
       writtenBy(writer.doc(), tendy).map((source) => {
         const unit = {
