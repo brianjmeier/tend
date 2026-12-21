@@ -3008,6 +3008,7 @@ export function GardenApp(props: GardenAppProps) {
           else if (needs) setUpBy("needed");
         }
       : null,
+    listed?.answered,
   );
   const holding: Holding = useCallback(
     (tendy: TendyId) => (change: (held: Held) => Held) =>

@@ -129,6 +129,7 @@ const laddersOf = (state: DeclaredState): string =>
   );
 
 export type ReviewerChosen = {
+  readonly known: boolean;
   readonly reviewing: boolean;
   readonly none: boolean;
   readonly after: string;
@@ -147,7 +148,10 @@ export const useReviewerChosen = (
   const read = at.garden.reviewer.served;
   const kept = at.garden.reviewer.keep;
   useEffect(() => {
-    if (!reviewing) return;
+    if (!reviewing) {
+      setServed(READING);
+      return;
+    }
     let live = true;
     void read(garden).then((read) => {
       if (live) setServed(read);
@@ -157,6 +161,8 @@ export const useReviewerChosen = (
     };
   }, [garden, reviewing, read, ladders, asked]);
   return {
+    known:
+      state.listing.kind === "read" && (!reviewing || served.kind === "read"),
     reviewing,
     none: reviewing && reviewerMissing(served),
     after: `${ladders} ${asked}`,

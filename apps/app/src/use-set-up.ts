@@ -9,6 +9,7 @@ import {
 
 import type { Call, Client } from "../../../packages/client/src/index";
 import {
+  questionsOf,
   SettingId,
   type Json,
   type ListedSetting,
@@ -64,6 +65,32 @@ const homeNeedsSetUp = (listed: readonly ListedSetting[]): boolean =>
   !homeRuns(valueIn(listed, PROGRAMS)) &&
   valueIn(listed, FIRST_RUN) !== "answered";
 
+// The daemon publishes answers from every window. Only a saved proposal
+// for Home's gate or reviewer pool can change this warning.
+const safetySaves = (
+  answered: Data["answered"] | undefined,
+  home: TendyId | null,
+) =>
+  answered
+    ?.filter(
+      ({ ask, closed, replies }) =>
+        closed === "answered" &&
+        ask.askedBy === "proposal" &&
+        questionsOf(ask).some(({ settings }, i) => {
+          const reply = replies[i];
+          return (
+            settings?.garden === home &&
+            (reply?.kind === "picked" || reply?.kind === "edited") &&
+            reply.labels[0] === "Save" &&
+            settings.rows.some(
+              (row) => row.id === GATE_SAFETY || row.id === LADDERS,
+            )
+          );
+        }),
+    )
+    .map(({ ask }) => ask.id)
+    .join(",");
+
 // The sidebar and setup share the launch read. An answer from Settings
 // supersedes a reviewer check that was still in flight when the page opened.
 export const useHomeOpening = (
@@ -71,7 +98,9 @@ export const useHomeOpening = (
   home: TendyId | null,
   here: string | null,
   setup: ((home: TendyId, needs: boolean) => void) | null,
+  answered: Data["answered"] | undefined,
 ) => {
+  const saved = useMemo(() => safetySaves(answered, home), [answered, home]);
   const [missing, setMissing] = useState(false);
   const revision = useRef(0);
   const report = useCallback((none: boolean) => {
@@ -82,23 +111,32 @@ export const useHomeOpening = (
   const tell = useEffectEvent((id: TendyId, needs: boolean) =>
     setup?.(id, needs),
   );
+  const needsSetupRead = useRef(recover);
   useEffect(() => {
+    needsSetupRead.current = recover;
     setMissing(false);
+  }, [home, recover, client, here]);
+  useEffect(() => {
     if (home === null || (!recover && here === null)) return;
     let live = true;
     const opening = revision.current;
     void client.call("settings.list", {}).then(async (called) => {
       if (!live) return;
       const read = outcomeOf(called);
-      if (recover)
+      if (needsSetupRead.current) {
+        needsSetupRead.current = false;
         tell(home, read.kind === "answer" && homeNeedsSetUp(read.answer));
+      }
       if (
         here === null ||
-        read.kind !== "answer" ||
-        safetyGateOf(read.answer)?.setting.value !== "reviewing" ||
-        opening !== revision.current
+        opening !== revision.current ||
+        read.kind !== "answer"
       )
         return;
+      if (safetyGateOf(read.answer)?.setting.value !== "reviewing") {
+        setMissing(false);
+        return;
+      }
       const served = await readPicks(client.call, {
         kind: "start",
         parent: home,
@@ -111,7 +149,7 @@ export const useHomeOpening = (
     return () => {
       live = false;
     };
-  }, [home, recover, client, here]);
+  }, [home, recover, client, here, saved]);
   const shown = here !== null && missing;
   return useMemo(() => ({ missing: shown, report }), [shown, report]);
 };

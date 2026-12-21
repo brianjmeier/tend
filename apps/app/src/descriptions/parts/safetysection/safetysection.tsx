@@ -40,7 +40,9 @@ function SafetyOpened({ port, at }: Opened) {
     home,
   );
   const { report } = useContext(HomeSafety);
-  useEffect(() => report(chosen.none), [report, chosen.none]);
+  useEffect(() => {
+    if (chosen.known) report(chosen.none);
+  }, [report, chosen.known, chosen.none]);
   const led = searching ? null : chosen;
   const onOpen = (tendy: TendyId): void => {
     openBubble(stashes, tendy);
