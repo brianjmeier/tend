@@ -1,3 +1,4 @@
+import { intoKeptWords, SETTINGS_ROLE } from "./kept";
 import { describe, expect, test } from "bun:test";
 import type { Finishing } from "./finishing";
 import { ADAPTERS } from "../../../../packages/programs/src/adapters";
@@ -18024,5 +18025,63 @@ describe("a garden snoozed in this machine's Backyard", () => {
     expect((await b.roster.restore(g, PERSON)).kind).toBe("done");
     expect(recordOf(b, g).parent).toBe(m);
     await b.stop();
+  });
+});
+
+const keepingSettings = (registry: Registry): Registry => {
+  const keeper = { ...registry.role(BUILDER)!, id: SETTINGS_ROLE };
+  return {
+    ...registry,
+    role: (asked) => (asked === SETTINGS_ROLE ? keeper : registry.role(asked)),
+  };
+};
+
+const startUnder = (
+  b: Bench,
+  parent: TendyId,
+  role: RoleId,
+  by: Hand,
+  helping: ToolkitId | null,
+): Promise<Answer> =>
+  b.roster.start(
+    {
+      name: null,
+      role,
+      parent,
+      brief: "",
+      machine: "local",
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+    },
+    by,
+    helping,
+  );
+
+describe("starts under the gardens Tend keeps for Settings", () => {
+  test("a supervisor's helper starts under one, as Safety starts each Tendy's reviewer under the Tendy, and an ordinary start there is refused", async () => {
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      registry: keepingSettings(helpedBySafety(REGISTRY)),
+    });
+    const safety = b.roster.lines().find((one) => one.kept.kind === "job")!;
+    const helper = await startUnder(
+      b,
+      safety.id,
+      REVIEWER,
+      { kind: "tend" },
+      SAFETY,
+    );
+    const ordinary = await startUnder(b, safety.id, BUILDER, PERSON, null);
+    await b.stop();
+    expect([
+      helper.kind,
+      ordinary.kind === "refused" ? ordinary.refusal.why : ordinary.kind,
+    ]).toEqual([
+      "done",
+      `${intoKeptWords(safety.name, { kind: "job", job: "safety" })}: start it in a garden`,
+    ]);
   });
 });

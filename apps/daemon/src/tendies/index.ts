@@ -576,7 +576,11 @@ export type KeptAct =
       readonly kind:
         "ended" | "snoozed" | "moved" | "ordered" | "role" | "renamed";
     }
-  | { readonly kind: "startedIn"; readonly by: Hand }
+  | {
+      readonly kind: "startedIn";
+      readonly by: Hand;
+      readonly helping: ToolkitId | null;
+    }
   | { readonly kind: "movedInto"; readonly tendy: TendyId };
 
 export type SnoozedInto =
@@ -1762,7 +1766,8 @@ const roster = (
     name: string,
     garden: KeptGarden,
     act: KeptAct,
-  ): Refusal => {
+  ): Refusal | null => {
+    if (act.kind === "startedIn" && act.helping !== null) return null;
     if (act.kind === "startedIn")
       return refusal(
         "invalid",
@@ -1810,7 +1815,11 @@ const roster = (
     by: Hand,
     asked: Asked,
   ): Refusal | null => {
-    const kept = keptRefusal(id, { kind: "startedIn", by });
+    const kept = keptRefusal(id, {
+      kind: "startedIn",
+      by,
+      helping: asked.helping,
+    });
     if (kept !== null) return kept;
     const own = find(id);
     const stands = asked.helping !== null || asked.beside;
