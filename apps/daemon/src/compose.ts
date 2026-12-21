@@ -295,6 +295,7 @@ import {
 } from "../../../packages/tend/src/holding";
 import type { DaemonRuntime } from "./scope/daemon-runtime";
 import { leaseDoor } from "./leasehold";
+import { warnLegacyLeases } from "./leasehold/legacy";
 import { ownTask, type Report } from "./scope/task";
 import { finishing } from "./finishing/index";
 import {
@@ -4055,6 +4056,22 @@ const composeIn = async (
       );
     }
   }
+
+  ownTask(
+    runtime.scope("serve"),
+    "notifying Home about older leases",
+    report,
+    (signal) =>
+      warnLegacyLeases(
+        writer,
+        machine,
+        () =>
+          roster.homeOn() === machine || homeReached() ? roster.root() : null,
+        inform,
+        changes,
+        signal,
+      ),
+  );
 
   const readOrThrown = <A>(read: Answered<A>): A => {
     if (read.kind === "read") return read.answer;
