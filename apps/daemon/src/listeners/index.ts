@@ -513,7 +513,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
   // A roster snapshot asks for each Tendy's status. Group once on schedule
   // changes so each read only walks the listeners belonging to that Tendy.
   const byTendy = new Map<TendyId, Listening[]>();
-  const timers = new Map<string, unknown>();
+  const timers = new Map<string, () => void>();
+  const deadlines = new Map<number, { keys: Set<string>; handle: unknown }>();
   const since = new Map<string, number>();
   const landed = new Map<string, number>();
   let reads = 0;
@@ -658,7 +659,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       ?.held ?? null;
 
   const arm = (key: string, last: number): void => {
-    clock.clearTimeout(timers.get(key));
+    timers.get(key)?.();
     timers.delete(key);
     const unit = units.get(key);
     if (stopped || unit === undefined) return;
@@ -666,13 +667,41 @@ export const listeners = (options: ListenersOptions): Listeners => {
       unit.kind === "listener"
         ? last + unit.every
         : nextReadAt(heldOf(unit), unit.every, last);
-    timers.set(
-      key,
-      clock.setTimeout(() => fire(key, due), Math.max(0, due - clock.now())),
-    );
+    const delay = Math.max(0, due - clock.now());
+    if (unit.kind !== "listener") {
+      const handle = clock.setTimeout(() => fire(key, due, touched), delay);
+      timers.set(key, () => clock.clearTimeout(handle));
+      return;
+    }
+    // Bun drains microtasks between timer callbacks. Fire a shared deadline
+    // together so the state writer can land these looks in one transaction.
+    let group = deadlines.get(due);
+    if (!group) {
+      const keys = new Set<string>();
+      const handle = clock.setTimeout(() => {
+        deadlines.delete(due);
+        let announced = false;
+        const firstLook = () => {
+          if (announced) return;
+          announced = true;
+          touched();
+        };
+        for (const id of keys) fire(id, due, firstLook);
+      }, delay);
+      group = { keys, handle };
+      deadlines.set(due, group);
+    }
+    group.keys.add(key);
+    timers.set(key, () => {
+      group.keys.delete(key);
+      if (!group.keys.size) {
+        deadlines.delete(due);
+        clock.clearTimeout(group.handle);
+      }
+    });
   };
 
-  const fire = (key: string, due: number): void => {
+  const fire = (key: string, due: number, firstLook: () => void): void => {
     timers.delete(key);
     const unit = units.get(key);
     if (unit === undefined) return;
@@ -699,7 +728,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       return;
     }
     void Promise.resolve()
-      .then(() => look(key, last))
+      .then(() => look(key, last, firstLook))
       .catch((error: unknown) => {
         const now = units.get(key);
         if (now === undefined || now.kind !== "listener") return;
@@ -736,7 +765,11 @@ export const listeners = (options: ListenersOptions): Listeners => {
       );
   };
 
-  const look = async (key: string, last: number): Promise<void> => {
+  const look = async (
+    key: string,
+    last: number,
+    firstLook: () => void,
+  ): Promise<void> => {
     const unit = units.get(key);
     if (unit === undefined || unit.kind !== "listener") return;
     if (automations(unit.looker.entry.id) === "off") {
@@ -756,7 +789,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
       { ...was, looked: clock.now(), looks: was.looks + 1 },
       "after a quiet while",
     );
-    if (was.looked === null) touched();
+    if (stopped || !units.has(key)) return;
+    if (was.looked === null) firstLook();
     const on = openingOf(unit);
     const looked = await within(
       clock,
@@ -766,7 +800,9 @@ export const listeners = (options: ListenersOptions): Listeners => {
       ).then((look): Looked => ({ kind: "looked", look })),
       (): Looked => ({ kind: "late" }),
     );
-    if (stopped) return;
+    // A different local edit or a locked replacement has a different key.
+    // A promotion of the same source keeps its in-flight check.
+    if (stopped || !units.has(key)) return;
     if (looked.kind !== "looked" || looked.look.kind !== "seen")
       checking.delete(key);
     if (looked.kind === "late")
@@ -945,7 +981,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   };
 
   const drop = (key: string): void => {
-    clock.clearTimeout(timers.get(key));
+    timers.get(key)?.();
     timers.delete(key);
     units.delete(key);
     landed.delete(key);
@@ -1036,6 +1072,14 @@ export const listeners = (options: ListenersOptions): Listeners => {
       (unit) => typeof doc.part(unit.part) !== "number",
     );
     firsts.forEach((unit) => since.set(unit.key, now));
+    if (gone.length) {
+      // A shadow and its replacement share a storage path. Until the
+      // writer flushes, the old status still belongs to the removed code.
+      const removed = new Set(gone.map((unit) => unit.ran));
+      for (const unit of fresh)
+        if (removed.has(unit.ran))
+          recent.set(unit.key, { due: null, ran: ranIn(null), landed: null });
+    }
     const kept = new Set(next.map((unit) => unit.part));
     const change = new Map<PartKey, Json | null>([
       ...gone.flatMap((unit) =>
@@ -1138,7 +1182,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     stop: () => {
       stopped = true;
       life.abort();
-      timers.forEach((handle) => clock.clearTimeout(handle));
+      timers.forEach((cancel) => cancel());
       timers.clear();
     },
   };

@@ -11,12 +11,14 @@ import {
   type Automations,
   type Hand,
   type Json,
+  type LockedListener,
   type RoleInfo,
   type SourceBinding,
 } from "../../../../packages/protocol/src/index";
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake";
 import { fakeRepo } from "../../../../packages/repo/src/fake";
 import { worktreeActs } from "../worktrees/acts";
+import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import { admission } from "../../../../packages/tend/src/admission";
 import {
   done,
@@ -272,6 +274,7 @@ const tallied = (): Tally => ({
 type Told = { readonly tendy: TendyId; readonly words: string };
 
 type Setup = {
+  readonly locked?: () => readonly LockedListener[];
   readonly safety: (garden: TendyId) => Safety;
   readonly root: () => TendyId | null;
   readonly automations: (tendy: TendyId) => Automations;
@@ -479,6 +482,7 @@ const startOn = async (
     troubleOpen: () => [],
   });
   const schedule = listeners({
+    locked: setup.locked,
     world: fake.world,
     root: setup.root,
     registry: () => code,
@@ -2914,6 +2918,13 @@ describe("a listener a Tendy writes for itself", () => {
   const WHEN = "async (tend) => tend.store.get('ci')";
   const THEN = "async (tend, seen) => tend.store.put('seen', seen)";
   const LISTENER = { id: "ci", every: MINUTE, when: WHEN, then: THEN };
+  const lock = { ...LISTENER, role: "builder", sdk: SDK_INTERFACE } as const;
+  const builder = entry(FERN, "builder", HOME);
+  const builds = registryOf(
+    [],
+    [picking(GARDENER, []), picking("builder", [])],
+  );
+
   const ONLY =
     "only a Tendy adds a listener, for itself: a toolkit and a role declare their own in listens";
 
@@ -2967,6 +2978,127 @@ describe("a listener a Tendy writes for itself", () => {
       (tend) => tend.store.get("ci"),
       async (tend, seen) => (await tend.store.put("seen", seen)).kind,
     );
+
+  test("shared listeners with the same deadline use one timer and one initial status update", async () => {
+    const d = await wearing(builds, [builder, { ...builder, id: MOSS }], {
+      ...YOLO,
+      locked: () => [lock, { ...lock, id: "build" }],
+    });
+    try {
+      d.isolate.teach(WHEN, async () => null);
+      const before = d.touches();
+      const revision = d.writer.doc().revision;
+      const timers = d.fake.clock.pending().length;
+      await jumped(d, MINUTE);
+      expect([timers, d.isolate.ran().length, d.touches() - before]).toEqual([
+        1, 4, 1,
+      ]);
+      expect(d.writer.doc().revision - revision).toBe(1);
+      d.roster.remove(MOSS);
+      await jumped(d, MINUTE);
+      expect(d.isolate.ran().length).toBe(6);
+    } finally {
+      await d.stop();
+    }
+  });
+
+  test("a locked replacement omits the shadow's last check before the cleanup write lands", async () => {
+    let shared = false;
+    const d = await wearing(builds, [builder], {
+      ...YOLO,
+      locked: () => (shared ? [lock] : []),
+    });
+    try {
+      const local = "async () => null";
+      d.isolate.teach(local, async () => null);
+      await own(d, builder).listen({ ...LISTENER, when: local });
+      await jumped(d, MINUTE);
+      expect(d.schedule.ran(FERN)[0]?.looked).not.toBeNull();
+      shared = true;
+      const id = ListenerId.spelled("ci");
+      await d.writer.commit(
+        () =>
+          new Map([
+            [writtenPart(FERN, id), null],
+            [lookPart(FERN, id), null],
+          ]),
+      );
+      d.schedule.changed();
+      expect(d.schedule.ran(FERN)).toMatchObject([
+        { of: { kind: "role", id: "ci" }, looked: null },
+      ]);
+    } finally {
+      await d.stop();
+    }
+  });
+
+  test("promoting the same source preserves its in-flight action", async () => {
+    let shared = false;
+    const d = await wearing(builds, [builder], {
+      ...YOLO,
+      locked: () => (shared ? [lock] : []),
+    });
+    const hold = gate();
+    try {
+      d.isolate.teach(WHEN, async () => {
+        await hold.wait;
+        return true;
+      });
+      d.isolate.teach(THEN, async () => null);
+      await own(d, builder).listen(LISTENER);
+      await jumped(d, MINUTE);
+      shared = true;
+      d.schedule.changed();
+      hold.open();
+      await settle();
+      expect(d.isolate.ran().map((r) => r.source)).toEqual([WHEN, THEN]);
+      expect(d.schedule.ran(FERN)).toMatchObject([
+        { of: { kind: "role", id: "ci" }, acted: expect.any(String) },
+      ]);
+    } finally {
+      hold.open();
+      await d.stop();
+    }
+  });
+
+  test("dropping a local shadow while its check runs cannot trigger its old action", async () => {
+    let shared = false;
+    const d = await wearing(builds, [builder], {
+      ...YOLO,
+      locked: () => (shared ? [lock] : []),
+    });
+    const hold = gate();
+    try {
+      const local = "async () => 'local'";
+      let actions = 0;
+      d.isolate.teach(local, async () => {
+        await hold.wait;
+        return true;
+      });
+      d.isolate.teach(THEN, async () => {
+        actions++;
+        return null;
+      });
+      d.isolate.teach(WHEN, async () => null);
+      await own(d, builder).listen({ ...LISTENER, when: local });
+      shared = true;
+      d.schedule.changed();
+      await jumped(d, MINUTE);
+      expect(d.isolate.ran().length).toBe(1);
+      await own(d, builder).unlisten("ci");
+      hold.open();
+      await settle();
+      expect(actions).toBe(0);
+      expect(d.schedule.ran(FERN)).toMatchObject([
+        { of: { kind: "role", id: "ci" }, looked: null },
+      ]);
+      await jumped(d, MINUTE);
+      expect(d.isolate.ran().map((r) => r.source)).toEqual([local, WHEN]);
+    } finally {
+      hold.open();
+      await d.stop();
+    }
+  });
 
   test("it looks one period after it was written, as its Tendy and made by a listener it wrote, and while when answers, then runs with that answer over the Tendy's own store", async () => {
     const d = await wearing(quietCode(), [fern, moss], YOLO);
