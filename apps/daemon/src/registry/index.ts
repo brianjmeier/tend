@@ -61,6 +61,7 @@ import {
   type Files,
 } from "../../../../packages/world/src/index";
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
+import { TEND_PLANTS } from "../tendies/kept";
 
 export type Load = (path: string) => Promise<unknown>;
 
@@ -596,7 +597,8 @@ const roleInfos = (
     ...all.filter((role) => yours.has(role.id)).sort(byId),
   ];
   const wearable = (role: RoleId): boolean =>
-    startersOf(toolkits.values(), role).length === 0;
+    startersOf(toolkits.values(), role).length === 0 &&
+    !TEND_PLANTS.includes(role);
   return ordered.map((role): RoleInfo => ({
     id: role.id,
     name: roleNameOf(role.id),

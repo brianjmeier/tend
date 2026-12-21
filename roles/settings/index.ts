@@ -1,0 +1,31 @@
+import { defineRole } from "tend";
+
+export default defineRole({
+  id: "settings",
+  tools: [
+    "messages.mail",
+    "messages.fyi",
+    "messages.unfyi",
+    "messages.broadcast",
+    "messages.ask",
+    "messages.revise",
+    "messages.show",
+    "messages.withdraw",
+    "settings.read",
+    "settings.change",
+    "settings.withdraw",
+    "secrets.ask",
+    "models.askAgain",
+  ],
+  listens: [],
+  skills: [],
+  settings: [],
+  secrets: [],
+  board: "board.garden",
+  helpers: [],
+  carries: ["board"],
+  worksIn: { kind: "reading" },
+  programTools: "all",
+  palette: "home",
+  offeredFirst: false,
+});

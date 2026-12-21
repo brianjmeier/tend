@@ -266,6 +266,7 @@ import {
   type Awoke,
   type WakeTold,
 } from "./snoozes";
+import { TEND_GIVES_WORDS, TEND_PLANTS } from "./kept";
 import { givenFolderIn, folderPart } from "./folder";
 import {
   folderPlace,
@@ -1685,6 +1686,11 @@ const roster = (
         : startersOf(registry().supervising(), start.role);
     if (starters.length > 0)
       return refusal("denied", helperStartWords(start.role, starters));
+    if (TEND_PLANTS.includes(start.role))
+      return refusal(
+        "denied",
+        `${start.role} ${TEND_GIVES_WORDS}: a Tendy or the person never starts it`,
+      );
     return parentRefusal(start.parent, by, asked);
   };
 
@@ -4365,9 +4371,10 @@ const roster = (
       return role === null ? [] : [startableOf(role)];
     });
 
-  const unworn = (role: Role): string => {
-    return `is a helper ${orJoined(startersOf(registry().supervising(), role.id))} starts`;
-  };
+  const unworn = (role: Role): string =>
+    TEND_PLANTS.includes(role.id)
+      ? TEND_GIVES_WORDS
+      : `is a helper ${orJoined(startersOf(registry().supervising(), role.id))} starts`;
 
   const roleRefusal = (entry: Live, wanted: RoleId): Refused | null => {
     const can = takeable();
