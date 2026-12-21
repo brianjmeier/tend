@@ -416,7 +416,7 @@ describe("the edited toolkit on the linked Tendy", () => {
       requests: HOME_REQUESTS,
       waits: {
         until: async (what, look, holds) => {
-          for (let step = 0; step < 2; step++) {
+          for (let step = 0; step < 3; step++) {
             const result = await look();
             if (holds(result)) return result;
           }
@@ -493,19 +493,31 @@ describe("the edited toolkit on the linked Tendy", () => {
         if (fault === "old transcript") rows.unshift(answer);
         else rows.push(answer);
         reads++;
-        if (mode === "delivery" && reads === 2) {
-          rows.push(
+        if (mode === "delivery") {
+          const opened = { kind: "turn", edge: "opened" };
+          const prior = [
+            opened,
             { kind: "mail" },
             { ...answer, words: "I heard: FYI from Tend" },
-          );
+          ];
+          if (reads === 1) return { rows: prior.map((row) => ({ row })) };
+          rows.unshift(...prior, end, opened);
+          if (reads === 3)
+            rows.push(
+              { kind: "mail" },
+              { ...answer, words: "I heard: one more note" },
+            );
         }
-        if (fault !== "turn not finished" && (mode !== "delivery" || reads > 1))
+        if (
+          fault !== "turn not finished" &&
+          (mode !== "delivery" || reads === 3)
+        )
           rows.push(end);
         return { rows: rows.map((row) => ({ row })) };
       },
     };
     await checkPersonal(home, files, personal, place, build, "fern", "fresh");
-    expect(reads).toBe(mode === "delivery" ? 2 : 1);
+    expect(reads).toBe(mode === "delivery" ? 3 : 1);
   };
 
   test("the original Home folder is handed to the peer and its tool answers a fresh call on the expected build", async () => {
