@@ -1,4 +1,8 @@
-export type EvalBucket = "system" | "work" | "iterate" | "control";
+import { VISUAL_DIFF_SCENARIOS, type VisualDiff } from "./visual-diffs";
+import { WALKTHROUGH_SCENARIOS, type Probe } from "./walkthroughs";
+
+export type EvalBucket =
+  "system" | "work" | "iterate" | "control" | "walkthrough" | "visual-diff";
 
 export type EvalScenario = {
   readonly id: string;
@@ -7,6 +11,10 @@ export type EvalScenario = {
   readonly prompts: readonly string[];
   readonly expectNote: boolean;
   readonly preferredParts: readonly string[];
+  readonly diff?: VisualDiff;
+  readonly probe?: Probe;
+  readonly source?: readonly string[];
+  readonly expectedReply?: string;
 };
 
 export const EVAL_SCENARIOS: readonly EvalScenario[] = [
@@ -129,4 +137,6 @@ export const EVAL_SCENARIOS: readonly EvalScenario[] = [
     expectNote: false,
     preferredParts: [],
   },
+  ...WALKTHROUGH_SCENARIOS,
+  ...VISUAL_DIFF_SCENARIOS,
 ];
