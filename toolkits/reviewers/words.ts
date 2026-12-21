@@ -337,7 +337,7 @@ export const setUpWords = (garden: string): string =>
   `${garden} is set up: nothing was started or proposed. Auto Review is the person's to turn on, on its board.`;
 
 export const waitsOnCardWords = (garden: string): string =>
-  `${garden} is started and works in its repository. Its settings wait as one card for the person's Change. Auto Review stays off: it is the person's to turn on, on the garden's board.`;
+  `${garden} is started and works in its repository. Its settings wait as one card for the person's Save. Auto Review stays off: it is the person's to turn on, on the garden's board.`;
 
 export const alreadyWorksWords = (
   garden: string,

@@ -3046,7 +3046,7 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
   ],
 });
 export const SETTINGS_PROPOSED =
-  "Nothing is written yet: the set waits as one question on your proposals card, drawn as the settings' own rows, where the person may change any of them and then picks Change to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set, and nothing is written when a value moved since.";
+  "Nothing is written yet: the set waits as one question on your proposals card, drawn as the settings' own rows, where the person may change any of them and then picks Save to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set, and nothing is written when a value moved since.";
 export const IDLE = "databases.idleLimit";
 export const IDLE_LABEL =
   "Stop a database, keeping its data, once it and its Tendy sit unused this long";

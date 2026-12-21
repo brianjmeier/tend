@@ -3003,7 +3003,7 @@ export const tendies = (make: MakeBench): void => {
         doneAll({ held: [], works: null, from: "none" }),
         refused(
           "invalid",
-          "this machine holds no repository yet, so \"/work/orchard\" cannot be chosen with garden.chooseRepository: the Tendy heading the garden proposes it as the garden's repository with settings.change, and the person's Change writes it",
+          "this machine holds no repository yet, so \"/work/orchard\" cannot be chosen with garden.chooseRepository: the Tendy heading the garden proposes it as the garden's repository with settings.change, and the person's Save writes it",
         ),
       ]);
     });

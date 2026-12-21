@@ -1449,7 +1449,7 @@ const failingKeep = (): SecretStore => ({
 });
 
 describe("a Tendy asks for the secrets it needs up front, the person types them on the board, and the Tendy holds only a handle", () => {
-  test("Home's Tendy asks for the Linear API key, the person types it, and the letter gives a handle; a set holding it waits on the proposals card, nothing is kept until Change, and Change keeps it beside the setting; the typed key is in no state file, stream, tool answer or letter", async () => {
+  test("Home's Tendy asks for the Linear API key, the person types it, and the letter gives a handle; a set holding it waits on the proposals card, nothing is kept until Change, and Save keeps it beside the setting; the typed key is in no state file, stream, tool answer or letter", async () => {
     const secrets = fakeSecretStore();
     const shed = await homeTendyWith(secrets);
     const { daemon, call } = shed;
@@ -1724,7 +1724,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     const kept = await secrets.read(LINEAR as never);
     await restarted.stop();
     const why =
-      "it is no secret the person typed since Tend last started: leave it out and pick Change, and the Tendy asks for it again";
+      "it is no secret the person typed since Tend last started: leave it out and pick Save, and the Tendy asks for it again";
     expect([saved.kind, waiting, automations, kept]).toEqual([
       "done",
       {
@@ -3208,7 +3208,7 @@ describe("a garden asked for from Home stands on the machine that holds its repo
     expect([chose, seen]).toEqual([
       refused(
         "invalid",
-        `devbox holds no repository yet, so ${JSON.stringify(WORK)} cannot be chosen with garden.chooseRepository: the Tendy heading the garden proposes it as the garden's repository with settings.change, and the person's Change writes it; garden.machines answers what each machine holds`,
+        `devbox holds no repository yet, so ${JSON.stringify(WORK)} cannot be chosen with garden.chooseRepository: the Tendy heading the garden proposes it as the garden's repository with settings.change, and the person's Save writes it; garden.machines answers what each machine holds`,
       ),
       "",
     ]);

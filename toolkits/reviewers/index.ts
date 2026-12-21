@@ -3711,7 +3711,7 @@ export default defineToolkit({
         ),
     },
     setUp: {
-      says: "Sets up a garden in yours that reviews the pull requests other people open in one repository, from the person's choices in reviewers.setUpChoices: it starts the garden once, chooses its repository, and proposes its settings as one card for the person's Change. Asked again it does only what is still missing. Auto Review stays off: only the person turns it on.",
+      says: "Sets up a garden in yours that reviews the pull requests other people open in one repository, from the person's choices in reviewers.setUpChoices: it starts the garden once, chooses its repository, and proposes its settings as one card for the person's Save. Asked again it does only what is still missing. Auto Review stays off: only the person turns it on.",
       input: {
         machine: {
           type: "string",

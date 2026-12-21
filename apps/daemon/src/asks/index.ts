@@ -714,7 +714,7 @@ const secretsBody = (
       (one, at) =>
         `${at + 1}. ${one.question} was typed by the person: pass ${JSON.stringify({ id: secrets.ids[at], secret: handles[at] })} in settings.change`,
     ),
-    "You never see what they typed. Each handle is held for an hour, and until Tend starts again; nothing is kept until the person picks Change on your proposals card.",
+    "You never see what they typed. Each handle is held for an hour, and until Tend starts again; nothing is kept until the person picks Save on your proposals card.",
   ].join("\n");
 
 const countRefusal = (

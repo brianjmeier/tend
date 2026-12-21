@@ -91,7 +91,7 @@ import { parsePartKey, type PartKey, type Writer } from "../state/index";
 import { serially } from "../scope/serial";
 
 export const SETTINGS_PROPOSED =
-  "Nothing is written yet: the set waits as one question on your proposals card, drawn as the settings' own rows, where the person may change any of them and then picks Change to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set, and nothing is written when a value moved since.";
+  "Nothing is written yet: the set waits as one question on your proposals card, drawn as the settings' own rows, where the person may change any of them and then picks Save to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set, and nothing is written when a value moved since.";
 
 export type Changer =
   | { readonly kind: "page" }
@@ -437,7 +437,7 @@ const HANDLE_WORDS: Readonly<Record<HandleRefusal, string>> = {
   garden: "was typed for another garden's settings",
   id: "was typed for another secret",
   bound: "is already in a change of yours that waits for the person",
-  used: "was kept already, by the person's Change",
+  used: "was kept already, by the person's Save",
   dropped: "was in a change the person dropped",
   replaced: "was in a change of yours that a newer one took down",
   withdrawn: "was in a change of yours that you withdrew",
@@ -1423,7 +1423,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const keptOne = async (change: SecretChange): Promise<string | null> => {
     const held = options.handles.words(change.secret);
     if (held.kind === "gone")
-      return `it ${HANDLE_WORDS[held.why]}: leave it out and pick Change, and the Tendy asks for it again`;
+      return `it ${HANDLE_WORDS[held.why]}: leave it out and pick Save, and the Tendy asks for it again`;
     const kept = await settings.keepSecret(change.id, held.words);
     if (kept.kind !== "done")
       return kept.kind === "refused" ? kept.refusal.why : "it was not kept";
