@@ -169,6 +169,48 @@ describe("Tend asks again, from GitHub's facts alone, whoever reviewed an older 
     ],
   };
 
+  test("a human dismissal retires that reviewer's older requests without silencing a later review", async () => {
+    const events = (later: boolean): Pull => ({
+      ...shownOf(READY, 1, TEND),
+      reviews: {
+        pageInfo: WHOLE,
+        nodes: (later
+          ? ["COMMENTED", "DISMISSED", "CHANGES_REQUESTED"]
+          : ["COMMENTED", "DISMISSED"]
+        ).map((state, i) => ({
+          id: `R${i}`,
+          author: { __typename: "User", login: "kim" },
+          authorAssociation: "MEMBER",
+          state,
+          body: "",
+          commit: { oid: head(1, 1) },
+        })),
+      },
+      timelineItems: {
+        pageInfo: WHOLE,
+        nodes: [
+          {
+            actor: { __typename: "User", login: "ana" },
+            review: { id: "R1" },
+            previousReviewState: "CHANGES_REQUESTED",
+          },
+        ],
+      },
+    });
+    for (const later of [false, true]) {
+      const { g } = await held();
+      answering(g, 1);
+      const shown = detailOf(events(later), { login: TEND });
+      answer(g.world.http, shown);
+      answer(g.world.http, shown);
+      await g.advance(WATCH_LOOK_MS);
+      await g.acted();
+      expect(requests(g)).toEqual(
+        later ? [{ reviewers: ["kim"], team_reviewers: [] }] : [],
+      );
+    }
+  });
+
   test("a person whose review stands on an older head and who is not requested now is asked again on the new head, in one request, through the holder's own call; a second look with nothing changed asks nobody", async () => {
     const { g } = await held();
     answering(g, 2);

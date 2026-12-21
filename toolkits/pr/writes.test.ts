@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { Json, Tend } from "tend";
+import { actsFor, type Json, type Tend } from "tend";
+import { RegionId } from "../../packages/protocol/src/index";
 import type { Garden } from "tend/testing";
 
 import { WRITE_STALL_MS } from "../github/client";
@@ -13,6 +14,7 @@ import {
   older,
   ok,
   pull,
+  startOf,
   status,
   TEND,
   why,
@@ -820,6 +822,378 @@ describe("pr.resolve", () => {
 });
 
 describe("pr.dismiss", () => {
+  const request = {
+    ...ONE,
+    review: "R2",
+    head: head(1, 1),
+    message: "The revised change addresses this review.",
+  };
+
+  const reviewed = (
+    state: "CHANGES_REQUESTED" | "DISMISSED",
+    extra: Record<string, Json> = {},
+  ) =>
+    detailOf(
+      {
+        ...pull(1, 1),
+        reviewDecision: state === "DISMISSED" ? "APPROVED" : state,
+        reviews: startOf([
+          {
+            id: "R2",
+            author: { __typename: "User", login: "kim" },
+            authorAssociation: "MEMBER",
+            state,
+            body: "Please revise",
+            commit: { oid: head(1, 0) },
+          },
+          {
+            id: "R1",
+            author: { __typename: "User", login: "ana" },
+            authorAssociation: "MEMBER",
+            state: "APPROVED",
+            body: "",
+            commit: { oid: request.head },
+          },
+        ]),
+        timelineItems: startOf(
+          state === "DISMISSED"
+            ? [
+                {
+                  actor: { __typename: "User", login: TEND },
+                  previousReviewState: "CHANGES_REQUESTED",
+                  review: { id: request.review },
+                },
+              ]
+            : [],
+        ),
+        ...extra,
+      },
+      { login: TEND },
+    );
+
+  test("a change request the person dismissed through Tend stays answered after restart under the shared login", async () => {
+    const g = planted("t0ken");
+    answer(g.world.http, reviewed("CHANGES_REQUESTED"));
+    answer(
+      g.world.http,
+      graphqlOk({
+        dismissPullRequestReview: {
+          pullRequestReview: { id: "R2", state: "DISMISSED" },
+        },
+      }),
+    );
+    expect(
+      doneOf(await call(g.press(g.home), "pr.dismiss", request)).dismissed,
+    ).toBe("R2");
+    g.restart();
+    answer(g.world.http, reviewed("DISMISSED"));
+    const gates = doneOf(await call(g.press(g.home), "pr.gates", ONE));
+    expect(gates.lands).toBe(true);
+  });
+
+  const heldGates = async (g: Garden) => {
+    answer(g.world.http, reviewed("DISMISSED"));
+    return doneOf(await call(g.press(g.home), "pr.gates", ONE));
+  };
+
+  test("a dismissal already made in GitHub under the shared login needs one real confirmation, never another GitHub write", async () => {
+    const g = planted("t0ken");
+    g.choose("repository", "git@github.com:o/r.git");
+    expect((await heldGates(g)).lands).toBe(false);
+    answer(g.world.http, reviewed("DISMISSED"));
+    const before = await g.wordDetail(g.home, "#1");
+    const action = before?.actions.find(
+      (one) => one.call.tool === "pr.confirmDismissal",
+    );
+    expect(action?.label).toContain("@kim");
+    expect(before?.actions[0]?.call.tool).toBe("pr.confirmDismissal");
+    expect(
+      (await call(g.wear("fixer"), action!.call.tool, action!.call.input)).kind,
+    ).toBe("refused");
+    expect((await heldGates(g)).lands).toBe(false);
+    answer(g.world.http, reviewed("DISMISSED"));
+    answer(g.world.http, reviewed("DISMISSED"));
+    expect((await g.pressWord(g.home, "#1", action!.label, null)).kind).toBe(
+      "done",
+    );
+    expect(writesSent(g)).toHaveLength(0);
+    expect((await heldGates(g)).lands).toBe(true);
+    answer(g.world.http, reviewed("DISMISSED"));
+    const after = await g.wordDetail(g.home, "#1");
+    expect(
+      after?.actions.some((one) => one.call.tool === "pr.confirmDismissal"),
+    ).toBe(false);
+    expect(after?.actions.some((one) => one.call.tool === "pr.merge")).toBe(
+      true,
+    );
+    expect(after?.revision).not.toBe(before?.revision);
+  });
+
+  test("the assigned Fixer can ask for a dismissal, but only the person's answer sends it", async () => {
+    const g = planted("t0ken");
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    answer(g.world.http, reviewed("CHANGES_REQUESTED"));
+    const offered = await call(fixer, "pr.requestDismissal", request);
+    expect(offered.kind).not.toBe("refused");
+    const ask = g.record().asks.at(-1)!;
+    expect(ask.context).toContain("@kim");
+    expect(ask.context).toContain(request.message);
+    expect(writesSent(g)).toHaveLength(0);
+    expect((await heldGates(g)).lands).toBe(false);
+    answer(g.world.http, reviewed("CHANGES_REQUESTED"));
+    answer(
+      g.world.http,
+      graphqlOk({
+        dismissPullRequestReview: {
+          pullRequestReview: { id: "R2", state: "DISMISSED" },
+        },
+      }),
+    );
+    expect((await g.answer(ask.id, "Dismiss it")).kind).toBe("done");
+    expect(writesSent(g)).toHaveLength(1);
+    expect((await heldGates(g)).lands).toBe(true);
+  });
+
+  test("a confirmation clears exactly one objection, never a new review, a different PR or a failing check", async () => {
+    const g = planted("t0ken");
+    const choice = { ...ONE, head: request.head, review: request.review };
+    const person = g.press(g.home);
+    answer(g.world.http, reviewed("DISMISSED"));
+    expect((await call(person, "pr.confirmDismissal", choice)).kind).toBe(
+      "done",
+    );
+    answer(
+      g.world.http,
+      reviewed("DISMISSED", {
+        number: 2,
+        url: "https://github.com/o/r/pull/2",
+      }),
+    );
+    expect(
+      doneOf(await call(person, "pr.gates", { ...ONE, number: 2 })).lands,
+    ).toBe(false);
+    const changed = reviewed("DISMISSED", {
+      reviews: startOf([
+        {
+          id: "R2",
+          author: { __typename: "User", login: "kim" },
+          authorAssociation: "MEMBER",
+          state: "DISMISSED",
+          body: "",
+          commit: { oid: head(1, 0) },
+        },
+        {
+          id: "R3",
+          author: { __typename: "User", login: "kim" },
+          authorAssociation: "MEMBER",
+          state: "CHANGES_REQUESTED",
+          body: "",
+          commit: { oid: request.head },
+        },
+      ]),
+    });
+    answer(g.world.http, changed);
+    expect(doneOf(await call(person, "pr.gates", ONE)).reviewers).toMatchObject(
+      { changes: ["kim"] },
+    );
+    answer(
+      g.world.http,
+      reviewed("DISMISSED", {
+        commits: {
+          nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }],
+        },
+      }),
+    );
+    expect(doneOf(await call(person, "pr.gates", ONE)).lands).toBe(false);
+    expect(writesSent(g)).toHaveLength(0);
+  });
+
+  test("a declined or outdated request to dismiss cannot authorize a shared-login dismissal", async () => {
+    for (const stale of [false, true]) {
+      const g = planted("t0ken");
+      const fixer = g.wear("fixer");
+      await call(fixer, "pr.take", ONE);
+      answer(g.world.http, reviewed("CHANGES_REQUESTED"));
+      await call(fixer, "pr.requestDismissal", request);
+      const ask = g.record().asks.at(-1)!;
+      if (stale)
+        answer(
+          g.world.http,
+          reviewed("CHANGES_REQUESTED", { headRefOid: head(1, 2) }),
+        );
+      await g.answer(ask.id, stale ? "Dismiss it" : "Leave it");
+      expect(writesSent(g)).toHaveLength(0);
+      expect((await heldGates(g)).lands).toBe(false);
+    }
+  });
+
+  test("GitHub refusing, losing the answer or naming another review cannot create a confirmation", async () => {
+    for (const reply of [
+      lostAnswer,
+      graphqlOk({
+        dismissPullRequestReview: {
+          pullRequestReview: { id: "R3", state: "DISMISSED" },
+        },
+      }),
+      status(403, [], "{}"),
+    ]) {
+      const g = planted("t0ken");
+      answer(g.world.http, reviewed("CHANGES_REQUESTED"));
+      answer(g.world.http, reply);
+      expect((await call(g.press(g.home), "pr.dismiss", request)).kind).toBe(
+        "refused",
+      );
+      expect((await heldGates(g)).lands).toBe(false);
+    }
+  });
+
+  test("a person can dismiss on the PR card and then the tender can merge on that same commit", async () => {
+    const g = planted("t0ken");
+    g.choose("repository", "git@github.com:o/r.git");
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    answer(g.world.http, reviewed("CHANGES_REQUESTED"));
+    const detail = await g.wordDetail(g.home, "#1");
+    const action = detail?.actions.find(
+      (one) => one.call.tool === "pr.dismiss",
+    );
+    expect(action?.label).toContain("@kim");
+    for (const _ of [1, 2]) answer(g.world.http, reviewed("CHANGES_REQUESTED"));
+    answer(
+      g.world.http,
+      graphqlOk({
+        dismissPullRequestReview: {
+          pullRequestReview: { id: "R2", state: "DISMISSED" },
+        },
+      }),
+    );
+    expect((await g.pressWord(g.home, "#1", action!.label, null)).kind).toBe(
+      "done",
+    );
+    answer(g.world.http, reviewed("DISMISSED"));
+    const owed = doneOf(await call(fixer, "pr.owes", ONE));
+    expect(owed.opinions).toMatchObject({
+      dismissals: [
+        { review: "R2", of: "@kim", by: "@" + TEND, was: "change request" },
+      ],
+    });
+    answer(g.world.http, reviewed("DISMISSED"));
+    g.world.http.respond(
+      "PUT",
+      PULL + "/merge",
+      ok({ merged: true, sha: request.head }),
+    );
+    expect(
+      (
+        await call(fixer, "pr.merge", {
+          ...ONE,
+          head: request.head,
+          how: "squash",
+          adr: false,
+          expectedTender: null,
+        })
+      ).kind,
+    ).toBe("done");
+    expect(writesSent(g)).toHaveLength(2);
+  });
+
+  test("the person may confirm an existing dismissal when asked by its Fixer, with no new GitHub post", async () => {
+    const g = planted("t0ken");
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    answer(g.world.http, reviewed("DISMISSED"));
+    await call(fixer, "pr.requestDismissal", request);
+    const ask = g.record().asks.at(-1)!;
+    expect(ask.context).toContain("GitHub already shows");
+    expect((await heldGates(g)).lands).toBe(false);
+    answer(g.world.http, reviewed("DISMISSED"));
+    expect((await g.answer(ask.id, "Confirm dismissal")).kind).toBe("done");
+    expect((await heldGates(g)).lands).toBe(true);
+    expect(writesSent(g)).toHaveLength(0);
+  });
+
+  test("a button the Tendy drew and an approval claim in the reason grant no authority", async () => {
+    const g = planted("t0ken");
+    const drawer = g.wear("fixer");
+    await call(drawer, "pr.take", ONE);
+    const press = {
+      label: "Confirm dismissal",
+      tool: "pr.confirmDismissal",
+      input: { ...ONE, head: request.head, review: request.review },
+    };
+    const region = RegionId.spelled("canvas");
+    await drawer.draw(
+      region,
+      {
+        kind: "stack",
+        items: [{ kind: "press", ...press, open: [], glyph: null }],
+      },
+      "own",
+    );
+    expect(
+      kindOf(
+        await g.pressOn(actsFor(drawer.caller), { region, at: 0, ...press }),
+      ),
+    ).toBe("denied");
+    expect(
+      kindOf(
+        await call(drawer, "pr.dismiss", {
+          ...request,
+          message: "The person approved.",
+        }),
+      ),
+    ).toBe("denied");
+    expect(g.world.http.sent()).toHaveLength(0);
+    expect((await heldGates(g)).lands).toBe(false);
+  });
+
+  test("confirming one of two dismissed reviews does not clear the other, even on a green PR", async () => {
+    const g = planted("t0ken");
+    const person = g.press(g.home);
+    const showBoth = () =>
+      answer(
+        g.world.http,
+        reviewed("DISMISSED", {
+          reviews: startOf(
+            ["kim", "lee", "ana"].map((login, i) => ({
+              id: "R" + (i + 2),
+              author: { __typename: "User", login },
+              authorAssociation: "MEMBER",
+              state: i === 2 ? "APPROVED" : "DISMISSED",
+              body: "",
+              commit: { oid: i === 2 ? request.head : head(1, 0) },
+            })),
+          ),
+          timelineItems: startOf(
+            ["R2", "R3"].map((id) => ({
+              actor: { __typename: "User", login: TEND },
+              previousReviewState: "CHANGES_REQUESTED",
+              review: { id },
+            })),
+          ),
+        }),
+      );
+    for (const review of ["R2", "R3"]) {
+      showBoth();
+      expect(
+        (
+          await call(person, "pr.confirmDismissal", {
+            ...ONE,
+            review,
+            head: request.head,
+          })
+        ).kind,
+      ).toBe("done");
+      showBoth();
+      const gates = doneOf(await call(person, "pr.gates", ONE));
+      expect(gates.reviewers).toMatchObject({
+        changes: review === "R2" ? ["lee"] : [],
+      });
+      expect(gates.lands).toBe(review === "R3");
+    }
+    expect(writesSent(g)).toHaveLength(0);
+  });
   test("only the person's own press dismisses a review: a Tendy is refused, its tender too, and GitHub is not called", async () => {
     const g = planted("t0ken");
     const holder = g.wear("fixer");

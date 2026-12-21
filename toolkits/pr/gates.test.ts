@@ -165,7 +165,7 @@ describe("whether a pull request may land", () => {
     ]);
   });
 
-  test("a dismissal it cannot count says what the facts prove and the one way left, never that a person could still dismiss it", () => {
+  test("a shared-login dismissal offers confirmation while unknown and bot actors cannot be confirmed", () => {
     const reviews = [
       reviewed("R1", ana, "APPROVED", HEAD),
       reviewed("R2", kim, "DISMISSED", OLD_HEAD),
@@ -176,7 +176,7 @@ describe("whether a pull request may land", () => {
         "changesAnswered",
       );
     expect([why(person(TEND)), why(bot("merge-bot")), why(null)]).toEqual([
-      `@kim's change request was dismissed as @${TEND}, the login Tend works as here, so Tend cannot tell that dismissal from its own and never counts it: Tend may not clear a change request for itself. A dismissed review cannot be dismissed again, so it stands until @kim approves`,
+      `@kim's change request was dismissed as @${TEND}, the login Tend also uses. If you dismissed it or authorized it, confirm the dismissal on the PR card. Otherwise it stands until @kim approves`,
       "@kim's change request was dismissed by the bot @merge-bot, not a person, so it stands until @kim approves",
       "GitHub does not say who dismissed @kim's change request, so it stands until @kim approves",
     ]);
@@ -203,7 +203,7 @@ describe("whether a pull request may land", () => {
         "changesAnswered",
       ),
     ).toBe(
-      `@lee requested changes: it stands until they approve or a person dismisses it; @kim's change request was dismissed as @${TEND}, the login Tend works as here, so Tend cannot tell that dismissal from its own and never counts it: Tend may not clear a change request for itself. A dismissed review cannot be dismissed again, so it stands until @kim approves`,
+      `@lee requested changes: it stands until they approve or a person dismisses it; @kim's change request was dismissed as @${TEND}, the login Tend also uses. If you dismissed it or authorized it, confirm the dismissal on the PR card. Otherwise it stands until @kim approves`,
     );
   });
 
@@ -435,7 +435,7 @@ describe("a change request on an older head that two approvals of the head outvo
     gates(facts, rulings, NOW).gates.find(
       (one) => one.gate === "changesAnswered",
     )?.why ?? "no such gate";
-  const TEND_WORDS = `@kim's change request was dismissed as @${TEND}, the login Tend works as here, so Tend cannot tell that dismissal from its own and never counts it: Tend may not clear a change request for itself. A dismissed review cannot be dismissed again, so it stands until @kim approves`;
+  const TEND_WORDS = `@kim's change request was dismissed as @${TEND}, the login Tend also uses. If you dismissed it or authorized it, confirm the dismissal on the PR card. Otherwise it stands until @kim approves`;
 
   test("a reviewer who requested changes again at the head is never offered for dismissal", () => {
     const shown = handFacts({

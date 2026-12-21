@@ -172,6 +172,8 @@ export type Review = {
 };
 
 export type Dismissal = {
+  // Set by pr from its own record, never from the GitHub response.
+  readonly confirmedByPerson?: boolean;
   readonly review: string;
   readonly by: Author | null;
   readonly was: ReviewState;
@@ -302,8 +304,9 @@ export const dismissalOf = (facts: PrFacts, review: string): Dismissal | null =>
     .find((dismissal) => dismissal.review === review) ?? null;
 
 export const dismissedByPerson = (facts: PrFacts, review: string): boolean => {
-  const by = dismissalOf(facts, review)?.by ?? null;
-  return by !== null && !by.bot && !tends(facts, by);
+  const event = dismissalOf(facts, review);
+  if (!event?.by || event.by.bot || facts.tend === null) return false;
+  return !isTend(facts, event.by) || event.confirmedByPerson === true;
 };
 
 type Fields<T> = { readonly [K in keyof T]-?: Decoder<T[K]> };
@@ -1454,11 +1457,15 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   requestedReviewers: list(text),
   reviews: list(keptReview),
   dismissals: list(
-    struct<Dismissal>({
-      review: text,
-      by: nullable(keptAuthor),
-      was: reviewState,
-    }),
+    filledSince(
+      { confirmedByPerson: false },
+      struct<Dismissal>({
+        review: text,
+        by: nullable(keptAuthor),
+        was: reviewState,
+        confirmedByPerson: flag,
+      }),
+    ),
   ),
   tend: nullable(text),
   whole: flag,

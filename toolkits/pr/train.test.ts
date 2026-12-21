@@ -496,6 +496,7 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
       "pr.trainUnedge",
       "pr.trainOff",
       "pr.dismiss",
+      "pr.confirmDismissal",
       "pr.resolve",
       "pr.Merge",
       "PR.keepblocks",
@@ -510,7 +511,7 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     expect(refused.map(refusal)).toEqual(
       calls.map(() => [
         "refused",
-        "a step merges or releases a merge: pr.merge, pr.autoMerge, pr.ready, pr.unblock, pr.keepBlocks, pr.proved, pr.trainUnedge, pr.trainOff, pr.dismiss and pr.resolve are not steps",
+        "a step merges or releases a merge: pr.merge, pr.autoMerge, pr.ready, pr.unblock, pr.keepBlocks, pr.proved, pr.trainUnedge, pr.trainOff, pr.dismiss, pr.confirmDismissal and pr.resolve are not steps",
       ]),
     );
   });

@@ -35,6 +35,7 @@ import {
   type PullState,
 } from "../github/facts";
 import { allChecks, pull } from "../github/pulls";
+import { withDismissals } from "./dismissals";
 
 export type PrRef = {
   readonly owner: string;
@@ -156,18 +157,23 @@ const readPull = (github: Client, ref: PrRef, history: History) =>
     pull(bounded, ref, ref.number, history),
   );
 
-const foundOf = (ref: PrRef, read: Read<PrFacts | null>): Found => {
+const foundOf = async (
+  tend: Tend,
+  ref: PrRef,
+  read: Read<PrFacts | null>,
+): Promise<Found> => {
   if (read.kind === "fault") return readRefusal(ref, read.fault);
   return read.value === null
     ? missing(ref)
-    : { kind: "found", facts: read.value };
+    : { kind: "found", facts: await withDismissals(tend, ref, read.value) };
 };
 
 export const fresh = async (
-  github: Client,
+  tend: Tend,
   ref: PrRef,
   history: History,
-): Promise<Found> => foundOf(ref, await readPull(github, ref, history));
+  github: Client = client(tend),
+): Promise<Found> => foundOf(tend, ref, await readPull(github, ref, history));
 
 // A delayed observation never stands in for facts at a write.
 export const forLook = async (
@@ -178,7 +184,7 @@ export const forLook = async (
   const read = await readPull(client(tend), ref, history);
   return read.kind === "fault" && delayedRead(tend, read.fault)
     ? { kind: "delayed" }
-    : foundOf(ref, read);
+    : foundOf(tend, ref, read);
 };
 
 export type Filters = {

@@ -8,11 +8,11 @@ import {
   type WordDetail,
 } from "tend";
 
-import { client } from "../github/client";
-import { sameLogin, type PrFacts } from "../github/facts";
+import { mention, sameLogin, type PrFacts } from "../github/facts";
+import { dismissalAction } from "./dismissals";
 import { blocksView, openAt } from "./blocks";
 import { namesOf } from "./landing";
-import { draftBlocks, landBlocks } from "./gates";
+import { dismissalChoices, draftBlocks, landBlocks } from "./gates";
 import { short } from "./send";
 import { fresh, repositoryIn, type PrRef } from "./reads";
 import { readRecord } from "./record";
@@ -290,7 +290,21 @@ const offered = (
       },
     });
   }
-  return actions;
+  const confirmations: Actions[number][] = [];
+  const reason = "Dismissed at the person's request.";
+  const choices = dismissalChoices(facts);
+  for (const [index, review] of choices.entries()) {
+    const action = dismissalAction(ref, commit, review, reason);
+    const confirming = review.state === "DISMISSED";
+    const tag = choices.length === 1 ? "" : ` (${index + 1})`;
+    (confirming ? confirmations : actions).push({
+      label: `${confirming ? "Confirm dismissal" : "Dismiss review"} · ${mention(review.by)}${tag}`,
+      confirm: `${action.question} ${action.consequence} ${confirming ? "" : `The public reason will be “${reason}” `}Review ${review.id}.`,
+      prompt: null,
+      call: action.call,
+    });
+  }
+  return [...confirmations, ...actions].slice(0, 32);
 };
 
 const waitDetail = (one: Wait): string => {
@@ -335,7 +349,7 @@ export const pullDetail = async (
   const located = await locate(tend, said);
   if (located === null) return null;
   const { ref, tender } = located;
-  const result = await fresh(client(tend), ref, "open");
+  const result = await fresh(tend, ref, "open");
   if (result.kind !== "found") {
     if (!result.missingPull)
       throw new Error(
@@ -390,6 +404,7 @@ export const pullDetail = async (
       facts.draft,
       facts.queuePosition,
       facts.tend,
+      dismissalChoices(facts).map((one) => [one.id, one.state]),
       blocks,
     ]),
     actions: offered(ref, facts, blocks, ruled.rulings, tend.world.clock.now()),

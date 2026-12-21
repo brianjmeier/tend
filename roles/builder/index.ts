@@ -24,6 +24,7 @@ export default defineRole({
     "pr.unblock",
     "pr.proved",
     "pr.requestReview",
+    "pr.requestDismissal",
     "pr.keepBlocks",
     "pr.train",
     "pr.trainAdd",
