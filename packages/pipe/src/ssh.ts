@@ -123,6 +123,43 @@ export const HAND = handScript(true);
 const RAW_HAND = handScript(false);
 const HAND_LEVEL = 1;
 
+// Preserve interrupted peer uploads for the next try. A fresh private file
+// keeps any earlier writer on its old inode. PLACE still checks the full digest.
+const PEER_ARCHIVE = `set -eu
+umask 077
+p=$1
+t="$p.tend-handing"
+mkdir -p -- "\${p%/*}/"
+if [ -d "$t" ] || [ -d "$p" ]; then
+  echo "the peer archive path is a directory" >&2
+  exit 1
+fi
+next=$(mktemp "$t.XXXXXXXX")
+trap 'rm -f -- "$next"' EXIT
+trap 'exit 1' HUP INT TERM
+if [ "$2" -gt 0 ]; then
+  if [ -L "$t" ] || [ ! -f "$t" ] || [ "$(wc -c < "$t")" -ne "$2" ]; then
+    echo "the partial archive changed before the transfer could resume" >&2
+    exit 1
+  fi
+  cat "$t" > "$next"
+  if [ "$(wc -c < "$next")" -ne "$2" ]; then
+    echo "the partial archive changed during the copy" >&2
+    exit 1
+  fi
+fi
+exec 3>>"$next"
+mv -f -- "$next" "$t"
+cat >&3
+exec 3>&-
+n=$(wc -c < "$t")
+if [ "$n" -ne "$3" ]; then
+  printf 'received %d of %d bytes of the peer archive\\n' "$n" "$3" >&2
+  exit 1
+fi
+mv -f -- "$t" "$p"
+`;
+
 const UNREACHABLE: LinkFault = { kind: "unreachable" };
 
 const refused = (why: string): LinkFault => ({ kind: "refused", why });
@@ -286,51 +323,72 @@ export const sshPipe = (
     path: string,
     signal: AbortSignal | null,
   ): Promise<Handed> => {
-    const bytes = source instanceof Uint8Array ? source : null;
+    const file = !(source instanceof Uint8Array);
+    const size = file ? source.bytes : source.length;
+    const offset = file ? source.resumeAt : 0;
+    if (
+      file &&
+      (!Number.isSafeInteger(size) ||
+        size <= 0 ||
+        !Number.isSafeInteger(offset) ||
+        offset < 0 ||
+        offset > size)
+    )
+      return refused("Invalid peer archive length or offset");
     const late = new AbortController();
-    const timer = world.clock.setTimeout(
-      () => late.abort(),
-      handMs(source instanceof Uint8Array ? source.length : source.bytes),
-    );
+    const deadline = handMs(size);
+    const timer = world.clock.setTimeout(() => late.abort(), deadline);
     const both =
       signal === null ? late.signal : AbortSignal.any([signal, late.signal]);
     // Peer and personal-code archives are already gzip streams. Do not
     // compress them a second time on the daemon's main thread.
-    const raw = !bytes || (bytes[0] === 0x1f && bytes[1] === 0x8b);
-    const remote = ["/bin/sh", "-c", raw ? RAW_HAND : HAND, "tend-hand", path]
+    const raw = !file && source[0] === 0x1f && source[1] === 0x8b;
+    const script = file ? PEER_ARCHIVE : raw ? RAW_HAND : HAND;
+    const remote = [
+      "/bin/sh",
+      "-c",
+      script,
+      "tend-hand",
+      path,
+      ...(file ? [String(offset), String(size)] : []),
+    ]
       .map(shellWord)
       .join(" ");
     try {
       const cmd = sshCommand(
         alias,
         remote,
-        bytes === null
+        file
           ? new Uint8Array()
           : raw
-            ? bytes
-            : Bun.gzipSync(bytes as Uint8Array<ArrayBuffer>, {
+            ? source
+            : Bun.gzipSync(source as Uint8Array<ArrayBuffer>, {
                 level: HAND_LEVEL,
               }),
       );
       // Feed a cached file directly into SSH. Pass the file and command as
       // separate arguments so the local shell never interprets either.
       const output = await world.processes.run(
-        source instanceof Uint8Array
+        !file
           ? cmd
           : {
               ...cmd,
               program: "/bin/sh",
               args: [
                 "-c",
-                'file=$1; shift; exec "$@" < "$file"',
+                offset
+                  ? 'file=$1; start=$2; shift 2; tail -c "+$start" < "$file" | "$@"'
+                  : 'file=$1; shift; exec "$@" < "$file"',
                 "tend-hand",
                 source.path,
+                ...(offset ? [String(offset + 1)] : []),
                 cmd.program,
                 ...cmd.args,
               ],
             },
         both,
       );
+      both.throwIfAborted();
       if (output.exit.kind === "not-started")
         return refused(`ssh could not start: ${output.exit.why}`);
       if (output.exit.kind === "signal") return UNREACHABLE;
@@ -341,8 +399,10 @@ export const sshPipe = (
         `${path} was not handed to ${machine}: ${decoder.decode(output.stderr).trim()}`,
       );
     } catch (error) {
-      if (late.signal.aborted && !(signal?.aborted ?? false))
-        return UNREACHABLE;
+      if (late.signal.aborted && !signal?.aborted)
+        return refused(
+          `Sending ${size - offset} bytes to ${machine} timed out after ${Math.ceil(deadline / 1000)} s. ${file ? "Retry to resume the archive transfer." : "Retry the transfer."}`,
+        );
       throw error;
     } finally {
       world.clock.clearTimeout(timer);

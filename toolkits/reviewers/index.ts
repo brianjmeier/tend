@@ -569,6 +569,8 @@ const boardKey = (lookout: string): string => `${lookout}/board`.toLowerCase();
 const refusedKey = (lookout: string): string =>
   `${lookout}/refused`.toLowerCase();
 
+const STOPPED_LOOK = "the call was cancelled: the daemon is stopping";
+
 const lookRefusedWords = (why: string): string =>
   `GitHub refused the last look at the pull requests: ${why}`;
 
@@ -582,6 +584,7 @@ const refusedLook = async (tend: Tend, lookout: string): Promise<void> => {
     await tend.store.get(refusedKey(lookout)),
   );
   if (read.kind !== "decoded") return;
+  if (read.value.until === null && read.value.why === STOPPED_LOOK) return;
   const words = lookRefusedWords(read.value.why);
   if (read.value.until !== null)
     throw resting(Date.parse(read.value.until), words);
@@ -1744,6 +1747,12 @@ const lookThen = async (
     return outcomeOf(refused("invalid", noRepositoryWords(chosen.chosen)));
   const repository = chosen.repository;
   const pass = await tend.call("github.pulls", repository);
+  if (
+    pass.kind === "refused" &&
+    pass.refusal.kind.kind === "unreachable" &&
+    pass.refusal.why === STOPPED_LOOK
+  )
+    return outcomeOf(pass);
   if (
     pass.kind === "done" &&
     pass.done.delayed === true &&

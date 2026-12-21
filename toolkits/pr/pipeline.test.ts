@@ -14,14 +14,15 @@ import {
   person,
   pull,
   reviewed,
+  status,
   startOf,
   TEND,
   type Pull,
 } from "../github/fixtures";
 import type { Names } from "./blocks";
-import { PIPELINE, pipelineOf } from "./pipeline";
+import { PIPELINE, PIPELINE_EVERY_MS, pipelineOf } from "./pipeline";
 import { standOf } from "./stand";
-import { planted } from "./fixtures";
+import { ONE, planted, REST } from "./fixtures";
 import pr from "./index";
 import { EMPTY, NOT_BLOCKED, setOf, type Block, type PrRecord } from "./record";
 import { DEFAULT_RULINGS } from "./rulings";
@@ -85,9 +86,10 @@ const pushed = (version: number, approved: boolean): Pull => ({
 });
 
 describe("the held pull requests stand in a pipeline, by code", () => {
-  test("pr publishes the pipeline as a list, the train as a graph, and what each holder is known by", () => {
+  test("pr publishes the pipeline and ready lists, the train graph and what each holder is known by", () => {
     expect(pr.publishes.map((one) => [String(one.name), one.shape])).toEqual([
       [PIPELINE, "list"],
+      ["landable", "list"],
       ["train", "graph"],
       ["knownBy", "known-by"],
     ]);
@@ -357,5 +359,138 @@ describe("where a pull request stands", () => {
     );
     const stand = standOf("t-fern", 0, facts, DEFAULT_RULINGS, waits);
     expect([waits[0]?.short, stand?.yours]).toEqual(["marco requested", true]);
+  });
+});
+
+describe("the saved ready-to-land column", () => {
+  const source = "pr.landable";
+  const name = "Ready at last check";
+  const shown = (g: Garden) => {
+    const read = g.reading(g.home, source, {});
+    if (read?.kind !== "read") throw Error(JSON.stringify(read));
+    return read.value;
+  };
+  const column = async (g: Garden) => {
+    const proposal = await g.tendOf(g.home).propose({
+      kind: "add",
+      region: {
+        id: "landable",
+        title: "Pull requests ready to land",
+        component: "bound-columns",
+        source: { name: source, params: {} },
+      },
+    });
+    if (proposal.kind !== "done") throw new Error(JSON.stringify(proposal));
+    expect(g.lock(g.home).kind).toBe("done");
+    await g.advance(0);
+  };
+  const ready = (items: Json[]) => ({
+    from: "Pull requests",
+    groups: [{ name, waits: true }],
+    items,
+  });
+
+  test("the existing watch supplies a ready head on a board that asks for it, without polling again or offering actions", async () => {
+    const g = await holding();
+    expect(await look(g, pull(1, 1))).toEqual(line(1));
+    expect(g.reading(g.home, source, {})).toBeNull();
+    const before = [g.world.http.sent().length, g.world.processes.ran().length];
+    await column(g);
+    await g.advance(60_000);
+    expect(shown(g)).toEqual(ready([row(1, READY.short, READY.tone, name)]));
+    expect([
+      g.world.http.sent().length,
+      g.world.processes.ran().length,
+    ]).toEqual(before);
+    expect(g.published("pr.pipeline")).toEqual(line(1));
+    await look(g, pushed(2, false));
+    expect(shown(g)).toEqual(ready([]));
+    await look(g, pushed(2, true));
+    expect(shown(g)).toEqual(ready([row(2, READY.short, READY.tone, name)]));
+    await look(g, { ...pull(1, 2), state: "MERGED" });
+    expect(shown(g)).toEqual(ready([]));
+  });
+
+  test("a draft, checks, a conflict, open reviews, an ADR, a stack or a queue position never count as ready", async () => {
+    const g = await holding();
+    await column(g);
+    expect(shown(g)).toEqual(ready([]));
+    const blocked: Pull[] = [
+      { isDraft: true },
+      {
+        commits: {
+          nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }],
+        },
+      },
+      { mergeable: "CONFLICTING" },
+      { mergeable: "UNKNOWN" },
+      { reviews: startOf([]) },
+      { labels: { nodes: [{ name: "adr" }] } },
+      { baseRefName: "stack" },
+      { mergeQueueEntry: { position: 2 } },
+    ];
+    for (const changes of blocked) {
+      await look(g, { ...pull(1, 1), ...changes });
+      expect(shown(g)).toEqual(ready([]));
+    }
+  });
+
+  test("a new local block takes precedence over a ready snapshot before the next watch", async () => {
+    const g = await holding();
+    await column(g);
+    await look(g, pull(1, 1));
+    answer(
+      g.world.http,
+      detailOf({ ...pull(1, 1), isDraft: true, id: "PR1" }, { login: TEND }),
+    );
+    g.world.http.respond(
+      "POST",
+      REST + "/issues/1/comments",
+      ok({ id: 1, html_url: "https://github.com/o/r/pull/1#issuecomment-1" }),
+    );
+    const blocked = await g
+      .press(g.home)
+      .call("pr.block", { ...ONE, by: "preview" });
+    if (blocked.kind !== "done") throw Error(JSON.stringify(blocked));
+    await g.advance(60_000);
+    expect(g.published("pr.pipeline")).toEqual(line(1));
+    expect(shown(g)).toEqual(ready([]));
+  });
+
+  test("both lists drop a departed holder and ignore its ready result when someone else takes over", async () => {
+    const g = planted("t0ken");
+    const fixer = g.wear("fixer");
+    await fixer.call("pr.take", ONE);
+    if (fixer.caller.who.kind !== "tendy") throw new Error("missing Fixer");
+    await column(g);
+    await look(g, pull(1, 1));
+    expect(shown(g)).toEqual(ready([row(1, READY.short, READY.tone, name)]));
+    await g.leave(fixer.caller.who.tendy, { kind: "tendy", tendy: g.home });
+    await g.advance(60_000);
+    expect([g.published("pr.pipeline"), shown(g)]).toEqual([NONE, ready([])]);
+    expect((await g.wear("reviewer").call("pr.take", ONE)).kind).toBe("done");
+    await g.advance(60_000);
+    expect([g.published("pr.pipeline"), shown(g)]).toEqual([NONE, ready([])]);
+  });
+
+  test("a ready row lasts through the scheduled watch and expires at the next board refresh if the watch missed it", async () => {
+    const g = await holding();
+    await column(g);
+    answer(g.world.http, detailOf(pull(1, 1), { login: TEND }));
+    await g.advance(WATCH_LOOK_MS);
+    await g.acted();
+    const listed = ready([row(1, READY.short, READY.tone, name)]);
+    answer(g.world.http, status(502, [], ""));
+    await g.advance(WATCH_LOOK_MS);
+    await g.acted();
+    expect(shown(g)).toEqual(listed);
+    await g.advance(PIPELINE_EVERY_MS - 1);
+    expect(shown(g)).toEqual(listed);
+    await g.advance(1);
+    expect(shown(g)).toEqual(ready([]));
+    answer(g.world.http, status(502, [], ""));
+    await g.advance(WATCH_LOOK_MS);
+    await g.acted();
+    expect(shown(g)).toEqual(ready([]));
   });
 });

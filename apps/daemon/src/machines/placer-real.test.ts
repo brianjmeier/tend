@@ -9,6 +9,7 @@ import {
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 
@@ -138,12 +139,25 @@ beforeAll(async () => {
   await writeFile(`${root}/mac/uname`, "#!/bin/sh\nprintf 'Darwin arm64\\n'\n");
   await chmod(`${root}/mac/uname`, 0o755);
   const linux = (path: string): string => as(`${root}/linux:${path}`);
+  const transfer = (send: string) => `case "$command" in
+  *tend-hand*) cat > "${root}/received"; ${send} ;;
+  *) ${linux(SYS_PATH)} ;;
+esac`;
+  const receive = `${linux(SYS_PATH)} < "${root}/received"`;
   await writeFile(
     `${root}/ssh`,
     standInSsh({
       "tend-sha256sum": linux(`/sbin:${SYS_PATH}`),
       "tend-shasum": linux(SYS_PATH),
       "tend-mac": as(`${root}/mac:${SYS_PATH}`),
+      "tend-measure": transfer(receive),
+      "tend-lost": transfer("exit 255"),
+      "tend-cut": transfer(
+        `head -c 31 "${root}/received" | ( ${linux(SYS_PATH)} )`,
+      ),
+      "tend-grow": transfer(
+        `printf x >> "${home}/.local/lib/dev.tend/home-3.tar.gz.tend-handing"; ${receive}`,
+      ),
     }),
   );
   await chmod(`${root}/ssh`, 0o755);
@@ -228,6 +242,8 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     await mkdir(`${ROOT()}/old-1/code`, { recursive: true });
     await mkdir(`${ROOT()}/it's old/code`, { recursive: true });
     await writeFile(`${ROOT()}/daemon.log`, "kept\n");
+    await writeFile(`${ROOT()}/home-1.tar.gz.tend-handing`, "orphan");
+    await writeFile(`${ROOT()}/other.tar.gz.tend-handing`, "other transfer");
     const reached = placed(ships, "tend-sha256sum");
     await ready(reached);
     expect(await reached.linked(new AbortController().signal)).toEqual({
@@ -236,7 +252,119 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     expect([
       (await readdir(ROOT())).sort(),
       await exists(`${ROOT()}/home-1/tend-daemon`),
-    ]).toEqual([["daemon.log", "home-1"], true]);
+    ]).toEqual([["daemon.log", "home-1", "other.tar.gz.tend-handing"], true]);
+  });
+
+  test("a confirmed link sweeps stale Tend transfers and temporary copies, leaving live and unrelated paths alone", async () => {
+    const base = "0.0.19+012345abcdef.tar.gz.tend-handing";
+    const fresh = "0.0.21+123456abcdef.tar.gz.tend-handing";
+    const untouched = [
+      "other.tar.gz.tend-handing",
+      "0.0.19+012345abcdef.tar.gz",
+      "0.0.19+012345abcdeg.tar.gz.tend-handing",
+      "0.0.19+012345abcdef0.tar.gz.tend-handing",
+      base + ".backup",
+      base + ".a12b3456789",
+      base + ".xx.zz123",
+      "home-1.tar.gz.tend-handing.xx.zz123",
+      "01.2.3+012345abcdef.tar.gz.tend-handing",
+      "0.0.19+012345abcdef.tar.gz.tend-handing.X!123456",
+      "unrelated\n" + base,
+    ];
+    const removed = [
+      base,
+      base + ".aB12eX34",
+      "home-1.tar.gz.tend-handing.xL12yX45",
+    ];
+    const recent = [fresh, fresh + ".AbcDef09"];
+    for (const file of [...removed, ...untouched, ...recent]) {
+      const path = `${ROOT()}/${file}`;
+      await writeFile(path, "waiting");
+      if (!recent.includes(file)) await utimes(path, 0, 0);
+    }
+    const directory = `${ROOT()}/${base}.Dir00001`;
+    await mkdir(directory);
+    await writeFile(directory + "/mine", "mine");
+    const link = `${ROOT()}/${base}.Symlink9`;
+    await symlink(`${ROOT()}/daemon.log`, link);
+    const folderLink = `${ROOT()}/${base}.Link0000`;
+    await symlink(`${ROOT()}/home-1`, folderLink);
+    const reached = placed(ships, "tend-sha256sum");
+    expect((await ready(reached)).kind).toBe("ready");
+    expect((await reached.linked(new AbortController().signal)).kind).toBe(
+      "done",
+    );
+    const names = await readdir(ROOT());
+    for (const file of removed) expect(names).not.toContain(file);
+    for (const file of [...untouched, ...recent])
+      expect(await readFile(`${ROOT()}/${file}`, "utf8")).toBe("waiting");
+    expect(await readFile(directory + "/mine", "utf8")).toBe("mine");
+    expect(await exists(link)).toBe(true);
+    expect(await exists(folderLink)).toBe(true);
+  });
+
+  test("a short archive transfer stays private and a retry sends only the tail, even after restarting Home", async () => {
+    const held = { ...ships, build: BuildId.spelled("home-3") };
+    const send = () => ready(placed(held, "tend-measure"));
+    const path = `${ROOT()}/home-3.tar.gz`;
+    const partial = path + ".tend-handing";
+    const size = ships.archives[0]!.bytes;
+    const first = await ready(placed(held, "tend-cut"));
+    expect(first.kind === "refused" && first.why).toContain(
+      `31 of ${size} bytes`,
+    );
+    expect(await exists(path)).toBe(false);
+    expect((await stat(partial)).size).toBe(31);
+    expect(await modeOf(partial)).toBe(0o600);
+    const changed = await ready(placed(held, "tend-grow"));
+    expect(changed.kind === "refused" && changed.why).toContain("changed");
+    expect(await exists(`${ROOT()}/home-3`)).toBe(false);
+    const archive = await readFile(`${ships.folder}/linux-x64.tar.gz`);
+    await writeFile(partial, archive.subarray(0, 31));
+    expect((await send()).kind).toBe("ready");
+    expect(await readFile(`${root}/received`)).toEqual(archive.subarray(31));
+    expect(await exists(partial)).toBe(false);
+  });
+
+  test("an untrusted prefix cannot install a damaged peer, and retrying a rejected archive starts fresh", async () => {
+    const held = { ...ships, build: BuildId.spelled("home-4") };
+    const send = () => ready(placed(held, "tend-measure"));
+    const lost = await ready(placed(held, "tend-lost"));
+    expect(lost.kind === "refused" && lost.why).toContain(
+      "SSH transfer of the Tend archive to devbox",
+    );
+    const partial = `${ROOT()}/home-4.tar.gz.tend-handing`;
+    await writeFile(partial, "wrong");
+    const answer = await send();
+    expect(answer.kind === "refused" && answer.why).toContain("sha256");
+    expect(await exists(partial)).toBe(false);
+    expect(await exists(`${ROOT()}/home-4`)).toBe(false);
+    expect((await send()).kind).toBe("ready");
+    expect((await stat(`${root}/received`)).size).toBe(
+      ships.archives[0]!.bytes,
+    );
+  });
+
+  test("a complete partial uses no more payload while an oversized partial and a link start fresh", async () => {
+    const bytes = await readFile(`${ships.folder}/linux-x64.tar.gz`);
+    const other = `${root}/must-not-change`;
+    await writeFile(other, "existing");
+    for (const mode of ["complete", "oversize", "link"] as const) {
+      const partial = `${ROOT()}/${mode}.tar.gz.tend-handing`;
+      if (mode === "link") await symlink(other, partial);
+      else
+        await writeFile(
+          partial,
+          mode === "complete" ? bytes : Buffer.concat([bytes, bytes]),
+        );
+      const held = { ...ships, build: BuildId.spelled(mode) };
+      expect((await ready(placed(held, "tend-measure"))).kind).toBe("ready");
+      expect((await stat(`${root}/received`)).size).toBe(
+        mode === "complete" ? 0 : bytes.length,
+      );
+      expect(await exists(partial)).toBe(false);
+    }
+    expect(await readFile(other, "utf8")).toBe("existing");
   });
 
   test("your folder is packed by the real tar, handed and unpacked owner-only beside the build with all but the skipped files, named by a pointer that says where it came from, and is handed again into a folder of its own only once it changes, the one before kept until the next", async () => {

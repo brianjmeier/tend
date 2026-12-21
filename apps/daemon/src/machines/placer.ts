@@ -99,6 +99,11 @@ uname -sm
 `;
 
 export const HELD = `set -eu
+if [ "$#" -eq 3 ]; then
+  bytes=0
+  if [ ! -L "$3.tend-handing" ] && [ -f "$3.tend-handing" ]; then bytes=$(wc -c < "$3.tend-handing"); fi
+  printf 'partial %d\\n' "$bytes"
+fi
 if [ -f "$1" ] && [ -f "$2" ]; then cat -- "$2"; fi
 `;
 
@@ -159,8 +164,29 @@ rm -rf -- "$1"
 
 export const SWEEP = `set -eu
 cd -- "$1"
+for t in *.tar.gz.tend-handing *.tar.gz.tend-handing.????????; do
+  [ -f "$t" ] && [ ! -L "$t" ] || continue
+  if [ "$t" = "$2.tar.gz.tend-handing" ]; then
+    rm -f -- "$t"
+    continue
+  fi
+  stage=$t
+  case "$t" in
+    *.tend-handing.????????)
+      case "\${t#*.tend-handing.}" in *[!A-Za-z0-9]*) continue ;; esac
+      stage=\${t%.*} ;;
+  esac
+  if [ "$stage" != "$2.tar.gz.tend-handing" ]; then
+    case "$stage" in *[!A-Za-z0-9.+-]*) continue ;; esac
+    printf '%s\\n' "$stage" | LC_ALL=C grep -Eq '^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}[+][0-9a-f]{12}[.]tar[.]gz[.]tend-handing$' || continue
+  fi
+  # Another Home may still be sending a different build.
+  find "./$t" -maxdepth 0 -type f -mmin +30 -delete || [ ! -e "$t" ]
+done
 for d in */; do
   d=\${d%/}
+  [ ! -L "$d" ] || continue
+  case "$d" in *.tar.gz.tend-handing*) continue ;; esac
   if [ "$d" != "$2" ] && [ "$d" != '*' ]; then rm -rf -- "$d"; fi
 done
 `;
@@ -385,21 +411,33 @@ export const placer = ({
       signal: AbortSignal,
     ): Promise<string | null> => {
       const held = await ran(
-        scriptOf(HELD, [program, `${handing.folder}/${PLACED}`]),
+        scriptOf(HELD, [
+          program,
+          `${handing.folder}/${PLACED}`,
+          handing.handedTo,
+        ]),
         signal,
       );
       if (held.kind === "refused") return held.why;
-      const current = ranOk(held.output)
-        ? decoder.decode(held.output.stdout).trim()
+      const status = ranOk(held.output)
+        ? decoder.decode(held.output.stdout)
         : "";
+      const partial = /^partial (\d+)\n/.exec(status);
+      const current = status.slice(partial?.[0].length ?? 0).trim();
       if (current !== "" && current === handing.sha256) return null;
       const resolved = await handing.resolve();
       if (resolved.kind === "refused") return resolved.why;
       if (current !== "" && current === resolved.sha256) return null;
       signal.throwIfAborted();
+      const bytes = Number(partial?.[1] ?? 0);
       const handed =
         resolved.kind === "file" && sh.handFile
-          ? await sh.handFile(machine, resolved, handing.handedTo, signal)
+          ? await sh.handFile(
+              machine,
+              { ...resolved, resumeAt: bytes <= resolved.bytes ? bytes : 0 },
+              handing.handedTo,
+              signal,
+            )
           : await sh.hand(
               machine,
               resolved.kind === "file"
@@ -408,6 +446,8 @@ export const placer = ({
               handing.handedTo,
               signal,
             );
+      if (handed.kind === "unreachable")
+        return `The SSH transfer of the Tend archive to ${machine} stopped. Retry the transfer.`;
       if (handed.kind !== "handed") return faultWords(machine, handed);
       const unpacked = await ran(
         scriptOf(PLACE, [handing.handedTo, resolved.sha256, handing.folder]),
