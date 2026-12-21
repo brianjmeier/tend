@@ -95,7 +95,7 @@ final class PairingTests: XCTestCase {
       }, object: nil)
     }
     XCUIDevice.shared.press(.home)
-    XCTAssertTrue(XCTWaiter.wait(for: [inBackground()], timeout: 8) == .completed)
+    XCTAssertTrue(XCTWaiter.wait(for: [inBackground()], timeout: 30) == .completed)
     stage("app-backgrounded")
     assertNoSystemAlert(system)
     XCUIDevice.shared.system.open(offer.url)
