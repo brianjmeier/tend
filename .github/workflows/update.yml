@@ -26,6 +26,7 @@ env:
   TEND_UPDATER_PUBLIC_KEY: ${{ vars.TEND_UPDATER_PUBLIC_KEY }}
   CARGO_BUILD_JOBS: "4"
   CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_RELEASE_DEBUG: "0"
 
 jobs:
@@ -109,9 +110,9 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-desktop-macos-arm64-1.99.1-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
-            cargo-${{ runner.os }}-${{ runner.arch }}-1.99.1-
+            cargo-desktop-macos-arm64-1.99.1-
       - run: |
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
@@ -178,7 +179,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-desktop-${{ matrix.target }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-desktop-${{ matrix.target }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
             cargo-desktop-${{ matrix.target }}-1.99.1-
       - run: |
@@ -310,10 +311,21 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-android-${{ matrix.revision == 'new' && 'release' || 'old' }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-android-${{ matrix.revision == 'new' && 'release' || 'old' }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
             cargo-android-release-${{ runner.os }}-${{ runner.arch }}-1.99.1-
             cargo-android-old-${{ runner.os }}-${{ runner.arch }}-1.99.1-
+      - name: Cache Gradle wrapper and Maven dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/android-gradle/caches/modules-2
+            !${{ runner.temp }}/android-gradle/caches/modules-2/*.lock
+            !${{ runner.temp }}/android-gradle/caches/modules-2/gc.properties
+            ${{ runner.temp }}/android-gradle/wrapper/dists
+          key: gradle-android-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/shell/android/*.gradle', 'tooling/release/maven-mirror.gradle', 'bun.lock') }}
+          restore-keys: |
+            gradle-android-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-
       - run: |
           df -h "$RUNNER_TEMP"
           bash tooling/release/transient.sh sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
@@ -321,7 +333,7 @@ jobs:
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
           rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
-          bash tooling/release/prepare-source.sh
+          SKIP_OLD_SOURCE="${{ matrix.revision == 'new' && 'true' || 'false' }}" bash tooling/release/prepare-source.sh
           BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/android-upgrade.sh build "${{ matrix.revision }}"
       - name: Validate the candidate Google Play bundle without signing or uploading it
         if: matrix.revision == 'new'
@@ -434,16 +446,16 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-ios-sim-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-ios-sim-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
             cargo-ios-sim-new-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
             cargo-ios-sim-old-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
       - run: |
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
-          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          rustup target add aarch64-apple-ios-sim
           bash tooling/release/ios-tools.sh
-          bash tooling/release/prepare-source.sh
+          SKIP_OLD_SOURCE="${{ matrix.revision == 'new' && 'true' || 'false' }}" bash tooling/release/prepare-source.sh
       - run: BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/ios-upgrade.sh "${{ matrix.revision }}"
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -484,7 +496,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
             cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
       - run: |
@@ -492,7 +504,7 @@ jobs:
           rustup default 1.99.1
           rustup target add aarch64-apple-ios
           bash tooling/release/ios-tools.sh
-          bash tooling/release/prepare-source.sh
+          SKIP_OLD_SOURCE=true bash tooling/release/prepare-source.sh
       - name: Verify the unsigned universal device build once
         run: bash tooling/release/ios-unsigned.sh
       - name: Show what Xcode refused
@@ -546,6 +558,20 @@ jobs:
           artifact-ids: ${{ needs.ios-build.outputs.new }}
           merge-multiple: true
           path: ${{ runner.temp }}/new
+      - id: ui-tools
+        name: Select Xcode and identify the simulator SDK
+        run: |
+          bash tooling/release/xcode.sh
+          xcode=$(xcodebuild -version | awk '/^Build version / {print $3}')
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-build-version)
+          [[ "$xcode" =~ ^[A-Za-z0-9]+$ && "$sdk" =~ ^[A-Za-z0-9]+$ ]]
+          echo "build=$xcode-$sdk" >> "$GITHUB_OUTPUT"
+      - id: ui-runner-cache
+        name: Cache the compiled iOS UI runner and helper
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/tend/ios-ui-runner
+          key: ios-ui-runner-${{ runner.os }}-${{ runner.arch }}-${{ steps.ui-tools.outputs.build }}-${{ hashFiles('tooling/release/xcode.sh', 'tooling/release/mobile-upgrade.sh', 'tooling/release/mobile-ios.swift', 'tooling/release/pairing/**') }}
       - name: Verify the tested inputs and prepare the simulator
         run: |
           for rev in old new; do
@@ -555,13 +581,12 @@ jobs:
               tar -xzf "sim-$rev.tar.gz"
             )
           done
-          bash tooling/release/xcode.sh
-          command -v xcodegen || brew install --formula xcodegen
           bun install --frozen-lockfile
           bash tooling/release/old-source.sh
       - name: Exercise the installed pairing in a single simulator
         env:
           TEND_IOS_FAMILY: ${{ matrix.family }}
+          TEND_IOS_UI_CACHE: ${{ github.workspace }}/.cache/tend/ios-ui-runner
         run: |
           BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/mobile-upgrade.sh ios "$RUNNER_TEMP/old/Tend.app" "$RUNNER_TEMP/new/Tend.app" "$CURRENT" "$VERSION"
 
@@ -598,7 +623,7 @@ jobs:
       verified: true
 
   sign:
-    needs: [plan, ready, mobile, package-mac, package-linux]
+    needs: [plan, ready, ci, package-mac, package-linux]
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: macos-26
     outputs:

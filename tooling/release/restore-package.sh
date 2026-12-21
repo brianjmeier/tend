@@ -6,5 +6,5 @@ cd "$RUNNER_TEMP"
 [[ -s "$TARGET.tar" && ! -L "$TARGET.tar" ]] || exit 1
 shasum -a 256 -c "$TARGET.tar.sha256"
 mkdir "$TARGET"
-tar -xf "$TARGET.tar" -C "$TARGET"
+tar -xzf "$TARGET.tar" -C "$TARGET"
 rm "$TARGET.tar"

@@ -401,6 +401,30 @@ test("each Apple family gets a separate runner and both must pass before any rel
   ).toContain("github.event.repository.private");
 });
 
+test("the UI cache matches the actual Xcode build, simulator SDK and pairing sources", () => {
+  const steps = jobs.ios!.steps!;
+  const xcode = steps.findIndex((step) => step.id === "ui-tools");
+  expect(xcode).toBeGreaterThan(-1);
+  const setup = steps[xcode]!.run!;
+  expect(setup.indexOf("bash tooling/release/xcode.sh")).toBe(0);
+  expect(setup).toContain("xcodebuild -version");
+  expect(setup).toContain(
+    "xcrun --sdk iphonesimulator --show-sdk-build-version",
+  );
+  const cache = steps.findIndex((step) => step.id === "ui-runner-cache");
+  expect(cache).toBeGreaterThan(xcode);
+  const key = steps[cache]!.with!.key;
+  for (const input of [
+    "runner.arch",
+    "steps.ui-tools.outputs.build",
+    "mobile-upgrade.sh",
+    "mobile-ios.swift",
+    "pairing/**",
+  ])
+    expect(key).toContain(input);
+  expect(steps[cache]!.with!["restore-keys"]).toBeUndefined();
+});
+
 test("both simulators consume the same two checked builds by artifact ID without recompiling either app", () => {
   const build = jobs["ios-build"]!;
   expect(build.strategy?.matrix).toEqual({ revision: ["old", "new"] });
@@ -430,6 +454,10 @@ test("Android builds old and new in parallel, caches Cargo dependencies, and tes
   const build = jobs["android-build"]!;
   expect(build.strategy?.matrix).toEqual({ revision: ["old", "new"] });
   expect(build.needs).toEqual(["plan"]);
+  const gradle = build.steps!.find((step) =>
+    String(step.with?.key).startsWith("gradle-android-"),
+  );
+  expect(String(gradle?.with?.key)).toContain("matrix.revision");
   expect(runs("android-build")).toContain("prepare-source.sh");
   expect(runs("android-build")).toContain("android-upgrade.sh build");
   expect(jobs.android!.needs).toEqual(["plan", "android-build"]);
@@ -482,6 +510,7 @@ test("Linux distro checks depend only on Linux desktop builds and every Rust bui
     );
     expect(cache).toBeDefined();
     expect(String(cache?.with?.path)).toContain(".cache/cargo");
+    expect(String(cache?.with?.key)).toContain("native/shell/Cargo.toml");
   }
 });
 

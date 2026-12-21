@@ -17,6 +17,7 @@ type Strategy = {
   readonly matrix?: Readonly<Record<string, readonly string[]>>;
 };
 type Job = {
+  readonly env?: Readonly<Record<string, string>>;
   readonly "runs-on": string;
   readonly needs?: string | readonly string[];
   readonly permissions?: unknown;
@@ -175,7 +176,9 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     expect(warm).toBeGreaterThan(
       commands.indexOf("bun install --frozen-lockfile"),
     );
-    expect(warm).toBeLessThan(commands.indexOf("bun run test:mac"));
+    expect(warm).toBeLessThan(
+      commands.findIndex((run) => suiteStep("test:mac").test(run)),
+    );
     expect(commands[warm]).toContain(
       "bun build --compile --target=bun-linux-arm64",
     );
@@ -183,14 +186,24 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
   });
 
   test("the tracer reuses a built window and bridge probe instead of compiling them beside the other suites", () => {
-    const window = runs.findIndex((command) =>
+    const job = jobRunning("test:mac")![1];
+    expect(job.env?.CARGO_PROFILE_RELEASE_LTO).toBe("thin");
+    expect(job.env?.CARGO_PROFILE_RELEASE_CODEGEN_UNITS).toBe("16");
+    expect(job.strategy?.["fail-fast"]).toBe(false);
+    expect(job.strategy?.matrix?.shard).toEqual(["1/2", "2/2"]);
+    const commands = job.steps.map((step) => step.run ?? "");
+    const page = commands.indexOf("bun run build:page");
+    expect(page).toBeGreaterThan(-1);
+    const window = commands.findIndex((command) =>
       command.startsWith(
         "cargo build --release --locked --manifest-path native/shell/Cargo.toml",
       ),
     );
-    expect(window).toBeGreaterThan(runs.indexOf("bun run test:shell"));
-    expect(runs.indexOf("bun run test:mac")).toBeGreaterThan(window);
-    expect(runs[window]).toContain("--example door");
+    expect(window).toBeGreaterThan(page);
+    expect(
+      commands.indexOf("bun run test:mac --shard=${{ matrix.shard }}"),
+    ).toBeGreaterThan(window);
+    expect(commands[window]).toContain("--example door");
   });
 
   test("the shell compiles for the phone after its page is built, so desktop-only modules stay gated", () => {
@@ -203,14 +216,14 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     expect(runs[phone]).toContain("rustup target add aarch64-apple-ios-sim");
   });
 
-  test("Cargo dependencies are cached per OS, architecture, Rust version and Cargo.lock", () => {
+  test("Cargo caches include the Rust version, platform, lockfile and build profile", () => {
     const named = /^rust = \{ version = "([^"]+)"/m.exec(MISE)?.[1];
     expect(named).toBeDefined();
     const cache = jobRunning("test:shell")![1].steps.find((step) =>
       uses(step, CACHE),
     );
     expect(cache?.with?.key).toBe(
-      `cargo-\${{ runner.os }}-\${{ runner.arch }}-${named}-\${{ hashFiles('native/shell/Cargo.lock') }}`,
+      `cargo-\${{ runner.os }}-\${{ runner.arch }}-${named}-\${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}`,
     );
     expect(String(cache?.with?.path)).toContain(".cache/cargo");
   });
