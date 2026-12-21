@@ -28,7 +28,9 @@ import { lines } from "../../packages/programs/src/lines";
 import {
   BuildId,
   decodeWith,
+  newerVersion,
   startedBy,
+  versionOfBuild,
   yourFolder,
   type Answer,
   type MachineLink,
@@ -233,34 +235,39 @@ const laidFrom = async (
       return refused(
         `${path} has sha256 ${sha256}, where ${manifest} lists ${archive.sha256}`,
       );
+    // Since 0.0.20 Home repacks the host peer after signing, even if an
+    // earlier archive is embedded. Older builds sent that archive as-is.
+    if (
+      candidate.from === "build folder" ||
+      !newerVersion(versionOfBuild(build), "0.0.19")
+    )
+      return { kind: "laid", layout: { ...candidate, build, archive } };
   } else if (candidate.from === "build folder") {
     return refused(
       `${manifest} lists ${archive.path}, and ${path} is not there`,
     );
-  } else {
-    const sibling = runtimeBeside(candidate.daemon);
-    const paired = ships.ships.nativePeers;
-    const hasRuntime = (await files.kind(sibling)).kind === "file";
-    if (paired && !hasRuntime) return refused(`${where} holds no ${sibling}`);
-    // The first split release sent only the portable executable to peers.
-    const daemon = hasRuntime && !paired ? sibling : candidate.daemon;
-    return {
-      kind: "laid",
-      layout: {
-        ...candidate,
-        build,
-        archive: {
-          ...archive,
-          sha256: await digest(
-            daemon,
-            candidate.code,
-            paired ? sibling : undefined,
-          ),
-        },
-      },
-    };
   }
-  return { kind: "laid", layout: { ...candidate, build, archive } };
+  const sibling = runtimeBeside(candidate.daemon);
+  const paired = ships.ships.nativePeers;
+  const hasRuntime = (await files.kind(sibling)).kind === "file";
+  if (paired && !hasRuntime) return refused(`${where} holds no ${sibling}`);
+  // The first split release sent only the portable executable to peers.
+  const daemon = hasRuntime && !paired ? sibling : candidate.daemon;
+  return {
+    kind: "laid",
+    layout: {
+      ...candidate,
+      build,
+      archive: {
+        ...archive,
+        sha256: await digest(
+          daemon,
+          candidate.code,
+          paired ? sibling : undefined,
+        ),
+      },
+    },
+  };
 };
 
 export const laidOut = async (
