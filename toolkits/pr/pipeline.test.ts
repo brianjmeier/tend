@@ -20,7 +20,7 @@ import {
   type Pull,
 } from "../github/fixtures";
 import type { Names } from "./blocks";
-import { PIPELINE, pipelineOf } from "./pipeline";
+import { PIPELINE, PIPELINE_EVERY_MS, pipelineOf } from "./pipeline";
 import { standOf } from "./stand";
 import { ONE, planted, REST } from "./fixtures";
 import pr from "./index";
@@ -473,11 +473,21 @@ describe("the saved ready-to-land column", () => {
     expect([g.published("pr.pipeline"), shown(g)]).toEqual([NONE, ready([])]);
   });
 
-  test("a missed watch cannot leave the past head in the ready column", async () => {
+  test("a ready row lasts through the scheduled watch and expires at the next board refresh if the watch missed it", async () => {
     const g = await holding();
     await column(g);
-    await look(g, pull(1, 1));
-    expect(shown(g)).toEqual(ready([row(1, READY.short, READY.tone, name)]));
+    answer(g.world.http, detailOf(pull(1, 1), { login: TEND }));
+    await g.advance(WATCH_LOOK_MS);
+    await g.acted();
+    const listed = ready([row(1, READY.short, READY.tone, name)]);
+    answer(g.world.http, status(502, [], ""));
+    await g.advance(WATCH_LOOK_MS);
+    await g.acted();
+    expect(shown(g)).toEqual(listed);
+    await g.advance(PIPELINE_EVERY_MS - 1);
+    expect(shown(g)).toEqual(listed);
+    await g.advance(1);
+    expect(shown(g)).toEqual(ready([]));
     answer(g.world.http, status(502, [], ""));
     await g.advance(WATCH_LOOK_MS);
     await g.acted();

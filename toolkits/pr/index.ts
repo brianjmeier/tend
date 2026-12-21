@@ -12,7 +12,7 @@ import { PULL_REQUESTS } from "./left";
 import { BOT_ASK_SETTING, NUDGE_AFTER_SETTING } from "./nudge";
 import { orphans } from "./orphans";
 import { PULL_WORD, pullDetail, pullWord } from "./word";
-import { landable, PIPELINE, pipeline } from "./pipeline";
+import { landable, PIPELINE, PIPELINE_EVERY_MS, pipeline } from "./pipeline";
 import { endReading, readingTools } from "./reading";
 import { assignReview, endReviewing, reviewed } from "./reviewing";
 import { SETTINGS } from "./rulings";
@@ -30,8 +30,6 @@ import {
 } from "./train-graph";
 import { writeTools } from "./tools/writes";
 import { watching } from "./watch";
-
-const PIPELINE_EVERY_MS = 60_000;
 
 export default defineToolkit({
   id: "pr",

@@ -13,6 +13,8 @@ import { WATCH_LOOK_MS } from "./watch";
 
 export const PIPELINE = "pipeline";
 
+export const PIPELINE_EVERY_MS = 60_000;
+
 export const READ_AS_NOTHING = "Read as needing nothing";
 
 export const STAGE_NAMES: { readonly [S in Stage]: string } = {
@@ -94,7 +96,7 @@ const readyRow = async (
   const age = tend.world.clock.now() - stand.at;
   if (
     age < 0 ||
-    age >= WATCH_LOOK_MS ||
+    age >= WATCH_LOOK_MS + PIPELINE_EVERY_MS ||
     !/^[a-f0-9]{40}$/.test(stand.head) ||
     !stand.branch ||
     (tending.branch !== null && stand.branch !== tending.branch) ||
