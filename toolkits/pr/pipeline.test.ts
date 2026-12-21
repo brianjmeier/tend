@@ -347,7 +347,11 @@ describe("where a pull request stands", () => {
   });
 
   test("an ADR waits on the person even when a reviewer or the bot comes first in what it waits on", () => {
-    const facts = handFacts({ labels: ["adr"], requestedReviewers: ["marco"] });
+    const facts = handFacts({
+      labels: ["adr"],
+      requestedReviewers: ["marco"],
+      reviews: [],
+    });
     const waits = waitsOf(
       facts,
       EMPTY,

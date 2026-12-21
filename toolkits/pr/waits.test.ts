@@ -197,6 +197,27 @@ describe("what a pull request waits on, at its head", () => {
     expect(shorts(facts, looking(facts, null))).toEqual(["marco requested"]);
   });
 
+  test("once approved, a review still asked of someone holds nothing, so the pull request is ready to merge", () => {
+    const facts = handFacts({
+      requestedReviewers: ["marco"],
+      reviews: [
+        reviewed("R1", person("ana"), "APPROVED", HEAD),
+        reviewed("R2", bot(RABBIT), "APPROVED", HEAD),
+      ],
+    });
+    expect(
+      waitsOf(
+        facts,
+        EMPTY,
+        DEFAULT_RULINGS,
+        looking(facts, null),
+        NOW,
+        AFTER,
+        NAMES,
+      ),
+    ).toEqual([READY]);
+  });
+
   test("the gates follow: red CI, a conflict, a draft", () => {
     const red = handFacts({
       ci: "red",
