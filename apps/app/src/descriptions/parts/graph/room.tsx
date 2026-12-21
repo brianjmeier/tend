@@ -33,7 +33,7 @@ type Room = ReturnType<typeof useDrawingRoom>;
 
 const WIDTH = {
   wide: "w-max",
-  compact: "w-full min-w-0",
+  compact: "w-full min-w-0 [contain:inline-size]",
   page: "w-full min-w-0 overflow-x-auto",
 } as const;
 
