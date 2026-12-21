@@ -355,6 +355,7 @@ export {
 } from "../../world/src/index";
 export type {
   Branch,
+  BranchAt,
   BuiltFrom,
   Command,
   CommitId,

@@ -173,7 +173,10 @@ const kept = <T extends string>(found: T | NameRefusal): T => {
   return found;
 };
 
-const AT_HEAD = kept(parseCommitId("00000000000000000000000000000000000000a1"));
+const AT_HEAD = {
+  branch: kept(parseBranch("builder-1")),
+  head: kept(parseCommitId("00000000000000000000000000000000000000a1")),
+};
 
 const ref = (text: string): RefName => kept(parseRefName(text));
 

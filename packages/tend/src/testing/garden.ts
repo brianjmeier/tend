@@ -145,6 +145,7 @@ import {
 import {
   branchRef,
   elsewhereWords,
+  standsAt,
   FROM_UNKNOWN,
   parseBranch,
   parseCommitId,
@@ -158,6 +159,7 @@ import {
   type Push,
   type ReadingAt,
   type RefName,
+  type BranchAt,
 } from "../../../world/src/index";
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema";
 import { admit } from "../admission";
@@ -794,6 +796,8 @@ const NO_KIT: Describer = {
 
 export const garden = (planted: Planted): Garden =>
   gardenDescribedBy(planted, NO_KIT);
+
+const OFF_ITS_BRANCH = "The worktree is no longer on its assigned branch.";
 
 export const gardenDescribedBy = (
   planted: Planted,
@@ -2240,13 +2244,14 @@ export const gardenDescribedBy = (
     }
   >();
 
-  const standsElsewhere = (by: TendyId, head: CommitId): Answer | null => {
+  const standsElsewhere = (by: TendyId, asked: BranchAt): Answer | null => {
     const own = worktrees.get(by);
     if (own === undefined)
       return refused("invalid", `${worktreeName(by)} has no worktree`);
-    return own.head === head
+    if (own.on !== own.branch) return refused("invalid", OFF_ITS_BRANCH);
+    return standsAt(own.branch, own.head, asked)
       ? null
-      : refused("invalid", elsewhereWords(own.branch, own.head, head));
+      : refused("invalid", elsewhereWords(own.branch, own.head, asked));
   };
   const parents = new Map<CommitId, CommitId | null>();
   const mains = new Map<string, CommitId>();
@@ -3016,11 +3021,7 @@ export const gardenDescribedBy = (
       const own = worktrees.get(by);
       if (own === undefined)
         return refused("invalid", `${worktreeName(by)} has no worktree`);
-      if (own.on !== own.branch)
-        return refused(
-          "denied",
-          "The worktree is no longer on its assigned branch.",
-        );
+      if (own.on !== own.branch) return refused("denied", OFF_ITS_BRANCH);
       const branch = branchRef(own.branch);
       if (push.to !== branch)
         return refused("denied", notHeldWords(branch, push.to));
@@ -3035,14 +3036,14 @@ export const gardenDescribedBy = (
       kept.pushes.push({ by: tend.caller.who, push });
       return done("pushed", push.to);
     },
-    squash: async (tend, by, base, message, head) => {
-      const elsewhere = standsElsewhere(by, head);
+    squash: async (tend, by, base, message, standing) => {
+      const elsewhere = standsElsewhere(by, standing);
       if (elsewhere !== null) return elsewhere;
       kept.squashes.push({ by: tend.caller.who, base, message });
       return done("squashed", mint().toString(16).padStart(40, "0"));
     },
-    rebase: async (tend, by, base, head) => {
-      const elsewhere = standsElsewhere(by, head);
+    rebase: async (tend, by, base, standing) => {
+      const elsewhere = standsElsewhere(by, standing);
       if (elsewhere !== null) return elsewhere;
       kept.rebases.push({ by: tend.caller.who, base });
       return done("rebased", mint().toString(16).padStart(40, "0"));
@@ -3075,7 +3076,7 @@ export const gardenDescribedBy = (
       if (own && own.on !== own.branch)
         return {
           kind: "none",
-          why: "The worktree is no longer on its assigned branch.",
+          why: OFF_ITS_BRANCH,
         };
       return own === undefined
         ? {

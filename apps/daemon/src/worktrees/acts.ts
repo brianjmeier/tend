@@ -23,8 +23,8 @@ import {
   branchRef,
   parseBranch,
   type Branch,
-  type CommitId,
   type Push,
+  type BranchAt,
 } from "../../../../packages/world/src/index";
 
 export type Here =
@@ -48,13 +48,13 @@ export type WorktreeActs = {
     tendy: TendyId,
     base: Branch,
     message: string,
-    head: CommitId,
+    standing: BranchAt,
     signal: AbortSignal,
   ): Promise<Answer>;
   rebase(
     tendy: TendyId,
     base: Branch,
-    head: CommitId,
+    standing: BranchAt,
     signal: AbortSignal,
   ): Promise<Answer>;
   land(tendy: TendyId, signal: AbortSignal): Promise<Answer>;
@@ -241,20 +241,20 @@ export const worktreeActs = (
         ? done("pushed", push.to)
         : faulted(pushed);
     },
-    squash: async (tendy, base, message, head, signal) => {
+    squash: async (tendy, base, message, standing, signal) => {
       const from = await worktreeOf(tendy, signal);
       if (from.kind === "refused") return from.answer;
       if (signal.aborted) return cancelled(signal);
-      const squashed = await repo.squash(from.at, base, message, head);
+      const squashed = await repo.squash(from.at, base, message, standing);
       return squashed.kind === "squashed"
         ? done("squashed", squashed.commit)
         : faulted(squashed);
     },
-    rebase: async (tendy, base, head, signal) => {
+    rebase: async (tendy, base, standing, signal) => {
       const from = await worktreeOf(tendy, signal);
       if (from.kind === "refused") return from.answer;
       if (signal.aborted) return cancelled(signal);
-      const rebased = await repo.rebase(from.at, base, head, signal);
+      const rebased = await repo.rebase(from.at, base, standing, signal);
       return rebased.kind === "rebased"
         ? done("rebased", rebased.commit)
         : faulted(rebased);

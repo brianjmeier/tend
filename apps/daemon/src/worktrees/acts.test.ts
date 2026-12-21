@@ -19,6 +19,7 @@ import {
   parseBranch,
   parseRefName,
   type Branch,
+  type BranchAt,
   type CommitId,
   type RefName,
 } from "../../../../packages/world/src/index";
@@ -190,12 +191,15 @@ describe("a push from a Tendy's worktree", () => {
   });
 });
 
-const SOME_HEAD = "00000000000000000000000000000000000000a1" as CommitId;
+const SOME_HEAD: BranchAt = {
+  branch: OWN,
+  head: "00000000000000000000000000000000000000a1" as CommitId,
+};
 
-const tipOf = async (b: { readonly repo: FakeRepo }): Promise<CommitId> => {
+const tipOf = async (b: { readonly repo: FakeRepo }): Promise<BranchAt> => {
   const left = await b.repo.unpushed(AT, null);
   if (left.kind !== "unpushed") throw new Error(`no head at ${AT}`);
-  return left.commits[0]!;
+  return { branch: OWN, head: left.commits[0]! };
 };
 
 describe("a squash in a Tendy's worktree", () => {
@@ -349,7 +353,9 @@ describe("a rebase in a Tendy's worktree", () => {
     );
     expect([kindOf(answer), await tipOf(b)]).toEqual([
       "done",
-      answer.kind === "done" ? String(answer.done.rebased) : before,
+      answer.kind === "done"
+        ? { branch: OWN, head: answer.done.rebased as CommitId }
+        : before,
     ]);
   });
 

@@ -119,7 +119,10 @@ import type { Linked } from "./machines";
 import { NO_REPOSITORY_TO_FETCH, NOT_CLONED_WORDS } from "../fetched";
 import { pageBodyRefusal } from "../../../protocol/src/page-check";
 
-const AT_HEAD = "00000000000000000000000000000000000000a1" as CommitId;
+const AT_HEAD = {
+  branch: "main" as Branch,
+  head: "00000000000000000000000000000000000000a1" as CommitId,
+};
 
 export type Seen = "nothing" | "skipped" | "acting" | "crashed";
 
