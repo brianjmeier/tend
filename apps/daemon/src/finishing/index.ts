@@ -40,6 +40,7 @@ export type FinishingOptions = {
   readonly turns: Pick<TurnEvents, "subscribe">;
   readonly roster: () => Roster;
   readonly runs: (tendy: TendyId) => boolean;
+  readonly awaitingApproval: (tendy: TendyId) => boolean;
   readonly kept: (tendy: TendyId) => Finishing | "none";
   readonly keep: (tendy: TendyId, finishing: Finishing) => Promise<void>;
   readonly send: (to: TendyId, words: string, key: string) => Promise<Answer>;
@@ -153,6 +154,7 @@ export const finishing = ({
   turns,
   roster,
   runs,
+  awaitingApproval,
   kept,
   keep,
   send,
@@ -278,7 +280,11 @@ export const finishing = ({
   ): boolean => {
     if (occasion.kind === "ended" && occasion.ended.after !== "nothing")
       return true;
-    return runs(tendy) || waitsOnChildren(tendy, part, entries);
+    return (
+      runs(tendy) ||
+      awaitingApproval(tendy) ||
+      waitsOnChildren(tendy, part, entries)
+    );
   };
 
   const missedOne = (one: Obligation, failure: string): Obligation => ({

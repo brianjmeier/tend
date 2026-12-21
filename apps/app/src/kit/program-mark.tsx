@@ -68,6 +68,9 @@ export const shownIn = (
   program: string,
 ): string => entries.find((entry) => entry.name === program)?.shown ?? program;
 
+export const autoModel = (ran: string | null): string =>
+  ran === null ? "Auto" : `${ran} (auto)`;
+
 export const READING_NAME = "Reading its name…";
 
 export const listedShown = (

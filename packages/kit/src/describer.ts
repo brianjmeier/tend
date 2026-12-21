@@ -152,6 +152,38 @@ const prepareNote = (
   );
 };
 
+// A visual embedded in a decision is part of what the person approves.
+// Use the note language, but keep actions and live data outside that snapshot.
+export const staticNote = (
+  statements: string,
+): { kind: "drawn"; text: string } | { kind: "refused"; why: string } => {
+  const source = statements.trim();
+  const scoped = namespaceStatements(source, "visual__");
+  if (scoped === null && (statementsIn(source).length || /[\r\n]/.test(source)))
+    return { kind: "refused", why: NOTE_SYNTAX };
+  const text =
+    scoped === null
+      ? `root = Stack("stack", [${source}])`
+      : `root = Stack("stack", [${scoped.entry}])\n${scoped.statements}`;
+  const parts = partsIn(text);
+  const active = parts.find((part) =>
+    ["Look", "Press", "Ask", "Decision", "Fact", "Cited", "TendyNode"].includes(
+      part.part,
+    ),
+  );
+  if (active)
+    return {
+      kind: "refused",
+      why: `${active.part} cannot appear in a read-only explanation. Tend provides the approval controls.`,
+    };
+  if (!parts.some((part) => part.part !== "Stack"))
+    return { kind: "refused", why: NOTE_SYNTAX };
+  const reasons = refusalsIn(text, KIT_LANGUAGE.parse(text).root);
+  return reasons.length
+    ? { kind: "refused", why: reasons.join(" ") }
+    : { kind: "drawn", text };
+};
+
 export const KIT_DESCRIBER: Describer = {
   merged,
   factsIn,

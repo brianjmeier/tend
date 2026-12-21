@@ -13,7 +13,7 @@ import {
   type Tend,
 } from "tend";
 
-import { client } from "../../github/client";
+import { client, delayedRead } from "../../github/client";
 import { pullHead } from "../../github/pulls";
 import type { PrFacts } from "../../github/facts";
 import { gates, landingOf, type Landing } from "../gates";
@@ -21,7 +21,7 @@ import { opinions } from "../hands";
 import { blockedNow } from "../landing";
 import { findings, lapsedOf } from "../owes";
 import {
-  delayedRead,
+  forLook,
   diff,
   find,
   fresh,
@@ -56,9 +56,12 @@ const judged = async (
     return { kind: "refused", refusal: read.refusal };
   const [kept, found] = await Promise.all([
     readRecord(tend, ref),
-    fresh(client(tend), ref, history),
+    history === "open"
+      ? forLook(tend, ref, history)
+      : fresh(client(tend), ref, history),
   ]);
   if (kept.kind === "refused") return refusing(kept);
+  if (found.kind === "delayed") return doneAll({ delayed: true });
   if (found.kind !== "found")
     return history === "open" && found.missingPull
       ? doneAll({ absent: true })

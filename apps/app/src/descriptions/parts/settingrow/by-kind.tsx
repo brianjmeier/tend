@@ -1,3 +1,9 @@
+import {
+  ROLE_LISTENERS,
+  lockList,
+  decodeWith,
+} from "../../../../../../packages/protocol/src/index";
+import { pressClass } from "../../../kit/primitives";
 import type { ReactNode } from "react";
 
 import type {
@@ -76,6 +82,43 @@ export function ByKind({
   readonly at: GardenRowAt;
   readonly picks: MachinePicks;
 }): ReactNode {
+  if (listed.setting.id === ROLE_LISTENERS) {
+    const locked = decodeWith(lockList, listed.setting.value);
+    if (
+      locked.kind === "refused" ||
+      !locked.value.length ||
+      at.marks !== "home"
+    )
+      return null;
+    return (
+      <div className="flex min-w-0 flex-col gap-2">
+        <span className="font-semibold">{listed.setting.label}</span>
+        {locked.value.map((one, i) => (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2"
+            key={one.id}
+          >
+            <span className="min-w-0 break-all">
+              {one.id} · every {one.every / 1000}s · all gardens
+            </span>
+            <button
+              type="button"
+              className={pressClass("quiet")}
+              aria-label={"Remove " + one.id + " from all Builders"}
+              onClick={() =>
+                void state.save(
+                  listed.setting,
+                  locked.value.filter((_, j) => j !== i),
+                )
+              }
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+      </div>
+    );
+  }
   if (String(listed.setting.id) === "models.banned")
     return (
       <BannedModelsSetting

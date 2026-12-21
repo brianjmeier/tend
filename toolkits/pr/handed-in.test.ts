@@ -13,7 +13,7 @@ import { garden, type Garden } from "tend/testing";
 import build from "../build/index";
 import github from "../github/index";
 import { answer, kindOf, ok, signedIn, status, why } from "../github/fixtures";
-import { HANDED_IN_BY_A_BUILDER, notTheTipWords } from "./handed-in";
+import { notTheTipWords } from "./handed-in";
 import pr from "./index";
 
 const REMOTE = "https://github.com/o/r.git";
@@ -200,7 +200,7 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
     ]).toEqual([{ number: null, url: null, opened: false }, [], "Sing."]);
   });
 
-  test("no role picks it, so a Tendy's own call is refused and nothing is sent; the person's press is refused in words", async () => {
+  test("only build can hand in a branch, so a direct call from either the Builder or the person is refused", async () => {
     const g = planted();
     const { builder, branch, head } = builderIn(g);
     const own = await builder.call("pr.handedIn", {
@@ -211,11 +211,14 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
     const pressed = await g
       .press(g.home)
       .call("pr.handedIn", { branch, head, summary: "Sing." });
-    expect([
-      kindOf(own) === "done",
-      kindOf(pressed),
-      why(pressed),
-      g.world.http.sent(),
-    ]).toEqual([false, "denied", HANDED_IN_BY_A_BUILDER, []]);
+    const denied =
+      "pr.handedIn is called only from toolkits' own code, never directly";
+    expect([kindOf(own), why(own), kindOf(pressed), why(pressed)]).toEqual([
+      "denied",
+      denied,
+      "denied",
+      denied,
+    ]);
+    expect(g.world.http.sent()).toEqual([]);
   });
 });

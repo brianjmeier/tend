@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { defineRole, type TendyId } from "tend";
+import { defineRole, getTendy, type TendyId } from "tend";
 import { garden, type Garden } from "tend/testing";
 
 import github from "../github/index";
@@ -78,6 +78,25 @@ const briefAt = (
   );
 
 describe("reviewers, carried by the Lookout of a garden, reviews what others open in its repository", () => {
+  test("carrying both PR toolkits offers the garden's actions and keeps the internal receivers off its tool list", () => {
+    const { g, head } = planted(true);
+    expect(g.carry(idOf(head), "lead", "pr").kind).toBe("done");
+    const lead = getTendy(head.roster(), idOf(head))!;
+    const calls = g.holds(lead).tools.map((one) => String(one.call));
+    expect(calls).toContain("pr.assignReview");
+    expect(calls).toContain("reviewers.request");
+    const receivers = [
+      "pr.handedIn",
+      "pr.reviewed",
+      "pr.judged",
+      "reviewers.progress",
+      "reviewers.reviewed",
+      "reviewers.finishCheck",
+      "reviewers.hold",
+    ];
+    expect(calls.filter((call) => receivers.includes(call))).toEqual([]);
+  });
+
   test("the watcher reads its own garden even when Home has watching and Auto Review off", async () => {
     let watched = "";
     const settings = settingsFor((garden, id, inherited) => {
@@ -145,6 +164,25 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     expect(starts()).toHaveLength(1);
     expect(g.standsAt(reviewer)).toBe(headOf(g, 7, 3));
     expect(lettersTo(g, reviewer)).toEqual([roundLetter(g, 2, 3)]);
+  });
+
+  test("a stalled list defers the review quietly and the next successful look starts it", async () => {
+    const { g, starts, lookStarting } = planted(true);
+    for (const _ of [1, 2]) {
+      g.world.http.respondNever("POST", "https://api.github.com/graphql");
+      await g.advance(LOOK_MS);
+      const { waited } = await drive(g, g.acted(), 500, 55_000);
+      expect(waited).toBeLessThan(60_000);
+    }
+    expect(starts()).toHaveLength(0);
+    const looks = (await g.acted()).filter((one) => one.listener === "look");
+    expect(looks.map((one) => one.outcome.kind)).toEqual([
+      "settled",
+      "settled",
+    ]);
+    const first = opened(7, 1, KIM);
+    await lookStarting([first], [first]);
+    expect(starts()).toHaveLength(1);
   });
 
   test("a stuck repository lookup keeps the pending review and recovers on the next look", async () => {

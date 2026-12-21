@@ -651,6 +651,11 @@ jobs:
           mkdir -p ".cache/tend/build/$build"
           tar -xzf "$RUNNER_TEMP/macos-arm64/new/update.tar.gz" -C ".cache/tend/build/$build/"
           diff -qr "$RUNNER_TEMP/macos-arm64/new/Tend.app" ".cache/tend/build/$build/Tend.app"
+          if [[ "$APPLE_MODE" == unsigned ]]; then
+            app=".cache/tend/build/$build/Tend.app"
+            bash tooling/release/mac-peer.sh "$app"
+            codesign --force --sign - "$app"
+          fi
       - id: notarize
         if: needs.plan.outputs.apple == 'signed'
         env:

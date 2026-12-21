@@ -41,6 +41,7 @@ export const ALWAYS_ALLOW = "Always allow";
 export const REFUSE = "Refuse";
 
 const ANSWERS = [ALLOW_ONCE, ALWAYS_ALLOW, REFUSE];
+const ONCE_ONLY = [ALLOW_ONCE, REFUSE];
 
 const RESTARTED =
   "Tend restarted since this call was refused, so it cannot be allowed from here: Refuse this ask, and the Tendy's next try will ask again.";
@@ -255,6 +256,7 @@ export const refusedTrouble = (
   told: ToolWords,
   reason: string,
   now: number,
+  remember = true,
 ): CodeRaising => ({
   key: keyOf(call.gated),
   holdsUp: `${name}'s work that needs this call`,
@@ -269,13 +271,17 @@ export const refusedTrouble = (
           lean: false,
           whole: null,
         },
-        {
-          label: ALWAYS_ALLOW,
-          consequence:
-            "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.",
-          lean: false,
-          whole: null,
-        },
+        ...(remember
+          ? [
+              {
+                label: ALWAYS_ALLOW,
+                consequence:
+                  "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.",
+                lean: false,
+                whole: null,
+              },
+            ]
+          : []),
         {
           label: REFUSE,
           consequence: "The refusal stands.",
@@ -302,8 +308,12 @@ const raisedAsk = (answer: Answer): CallId | null => {
 
 const safetyRaised = (ask: Call): boolean =>
   questionsOf(ask).length === 1 &&
-  JSON.stringify(questionsOf(ask)[0]?.options.map((option) => option.label)) ===
-    JSON.stringify(ANSWERS);
+  [ANSWERS, ONCE_ONLY].some(
+    (options) =>
+      JSON.stringify(
+        questionsOf(ask)[0]?.options.map((option) => option.label),
+      ) === JSON.stringify(options),
+  );
 
 const refusalOf = (answer: Answer): Refusal | null =>
   answer.kind === "refused" ? answer.refusal : null;
@@ -352,6 +362,7 @@ export const refusalAsks = ({
             : { kind: "untold" },
           refused.reason,
           world.clock.now(),
+          refused.remember !== false,
         ),
       );
       const ask = raisedAsk(answer);
@@ -443,6 +454,16 @@ export const refusalAsks = ({
         return refusal(
           "invalid",
           `${value} is none of ${ALLOW_ONCE}, ${ALWAYS_ALLOW} or ${REFUSE}`,
+        );
+      if (
+        value === ALWAYS_ALLOW &&
+        !questionsOf(ask)[0]?.options.some(
+          (option) => option.label === ALWAYS_ALLOW,
+        )
+      )
+        return refusal(
+          "invalid",
+          "This call cannot be saved as an ongoing permission.",
         );
       return allowing(one, value);
     },

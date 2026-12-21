@@ -1,4 +1,4 @@
-import { message, type MessageOf } from "./message";
+import { message, variants, type MessageOf } from "./message";
 import {
   at,
   decodeWith,
@@ -67,14 +67,8 @@ export const press: Shaped<Press> = keptSince(
   (value, where, refuse) => pressNow.decode(keptAsAction(value), where, refuse),
 );
 
-export type FieldTakes =
-  | { readonly kind: "text" }
-  | { readonly kind: "number" }
-  | { readonly kind: "toggle" }
-  | { readonly kind: "choice"; readonly of: readonly Json[] }
-  | { readonly kind: "json" };
-
-export const fieldTakes = union<FieldTakes>({
+export type FieldTakes = MessageOf<typeof fieldTakes>;
+export const fieldTakes = variants({
   text: {},
   number: {},
   toggle: {},
@@ -471,11 +465,8 @@ export type PageFormat = PageBody["kind"];
 
 export const pageFormat = words<PageFormat>(["html", "markdown", "scripted"]);
 
-export type Fill =
-  | { readonly kind: "view"; readonly view: View }
-  | { readonly kind: "page"; readonly page: PageId; readonly body: PageBody };
-
-export const fill = union<Fill>({
+export type Fill = MessageOf<typeof fill>;
+export const fill = variants({
   view: { view },
   page: { page: PageId, body: pageBody },
 });

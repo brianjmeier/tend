@@ -432,6 +432,14 @@ describe("the app the build command makes", () => {
     expect(await read(bench, `${bin}/tend-daemon`)).toBe("native");
     expect(await read(bench, `${bin}/tend-runtime`)).toBe("linux");
     expect(await bench.files.isProgram(`${bin}/tend-runtime`)).toBe(true);
+    const manifest = await read(
+      bench,
+      `${AT}/Tend/share/tend/ships/manifest.json`,
+    );
+    expect(JSON.parse(manifest)).toMatchObject({
+      nativePeers: true,
+      build: MANIFEST.build,
+    });
   });
 
   test("on Linux, Tend holds bin/tend-window, bin/tend-daemon, share/tend/place.json, share/tend/build.json, code and ships without codesign", async () => {

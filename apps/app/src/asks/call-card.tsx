@@ -1,3 +1,4 @@
+import { SaveCard } from "./save-review";
 import type { ReactNode } from "react";
 
 import { askerWords } from "../../../../packages/view/src/asks";
@@ -82,7 +83,10 @@ export function LookCard({ call: ask, onAct, opens }: CardProps<"look">) {
       tabIndex={0}
       aria-label={`${askerWords(who.name, "look")}: ${ask.title}`}
       className={cx(
-        "grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1 touch:grid-cols-[minmax(0,1fr)] touch:[&>[data-sprite]]:hidden",
+        "grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 touch:grid-cols-[minmax(0,1fr)] touch:[&>[data-sprite]]:hidden",
+        shows.kind === "save"
+          ? "rounded-card border border-line bg-card p-3.5"
+          : "rounded-press py-3 first:pt-1 last:pb-1",
         FOCUS_RING,
       )}
     >
@@ -98,15 +102,24 @@ export function LookCard({ call: ask, onAct, opens }: CardProps<"look">) {
           </span>
           <span className={cx(FACT, "flex-none")}>{ask.at}</span>
         </div>
-        <p className="m-0 mt-1 text-ui font-semibold text-ink [overflow-wrap:anywhere]">
-          <LiveText
-            garden={null}
-            text={ask.title}
-            keyPrefix="title"
-            tendies={NO_TENDY_REFS}
-          />
+        <p
+          className={cx(
+            "m-0 mt-1 font-semibold text-ink [overflow-wrap:anywhere]",
+            shows.kind === "save" ? "text-row-title" : "text-ui",
+          )}
+        >
+          {shows.kind === "save" ? (
+            ask.title
+          ) : (
+            <LiveText
+              garden={null}
+              text={ask.title}
+              keyPrefix="title"
+              tendies={NO_TENDY_REFS}
+            />
+          )}
         </p>
-        {ask.why === null ? null : (
+        {ask.why === null || shows.kind === "save" ? null : (
           <p
             data-look-why=""
             className="m-0 mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]"
@@ -120,13 +133,27 @@ export function LookCard({ call: ask, onAct, opens }: CardProps<"look">) {
           </p>
         )}
         <FileLine shows={shows} />
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-line pt-2">
-          <Shows shows={shows} asker={who.name} onAct={onAct} />
-          <ClearPress
-            clear={ask.clear}
-            run={() => void onAct(ask.clear.act)}
-            disabled={false}
-          />
+        <div
+          className={cx(
+            "mt-2 flex flex-wrap items-center gap-1.5",
+            shows.kind !== "save" && "border-t border-line pt-2",
+          )}
+        >
+          {shows.kind === "save" ? (
+            <SaveCard
+              key={ask.ask + "-" + ask.version}
+              request={{ ask: ask.ask, version: ask.version }}
+            />
+          ) : (
+            <>
+              <Shows shows={shows} asker={who.name} onAct={onAct} />
+              <ClearPress
+                clear={ask.clear}
+                run={() => void onAct(ask.clear.act)}
+                disabled={false}
+              />
+            </>
+          )}
           {opens ? (
             <button
               type="button"

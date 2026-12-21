@@ -128,6 +128,7 @@ import {
   UNTOLD,
   askingOn,
   automationsOn,
+  setHomeAutomations,
   boardBeside,
   buildersAtHome,
   buildersIn,
@@ -399,12 +400,39 @@ export default defineRole({
       ).body,
     );
 
-  test("with nothing chosen a watcher due three times never looks and the data says its garden's automations are off; turned on at Home, it looks on its next minute with no restart", async () => {
+  test("a new Home runs a child’s role listener on the first interval without a settings write", async () => {
+    const clock = restingManual(FAKE_START);
+    const daemon = await untouchedOn(await watchCode(), await scratch(), clock);
+    const home = await homeOf(daemon);
+    const first = clock.now();
+    const watcher = await startUnder(daemon, "watcher", home);
+    const shown = (await firstData(daemon)).data.automations;
+    const marks = await stepped(
+      daemon,
+      clock,
+      (seen) => seen.length > 0,
+      120_000,
+    );
+    await daemon.stop();
+    expect(shown.find((one) => one.garden === home)?.automations).toBe("on");
+    expect(
+      marks.map((one) => [
+        one.who,
+        onItsMinute(one.at, first),
+        one.at < first + 2 * MINUTE_MS,
+      ]),
+    ).toEqual([[watcher, true, true]]);
+  });
+
+  test("an explicit Off at Home survives restart and pauses the watcher until switched back on", async () => {
     const code = await watchCode();
     const under = await scratch();
     const clock = restingManual(FAKE_START);
+    const original = await untouchedOn(code, under, clock);
+    const home = await homeOf(original);
+    expect(await automationsAt(original, home, "off")).toBe("done");
+    await original.stop();
     const daemon = await untouchedOn(code, under, clock);
-    const home = await homeOf(daemon);
     const first = clock.now();
     const watcher = await startUnder(daemon, "watcher", home);
     const whileOff = await restingThrough(clock, 200_000, () =>
@@ -439,6 +467,7 @@ export default defineRole({
     const clock = restingManual(FAKE_START);
     const daemon = await untouchedOn(code, under, clock);
     const home = await homeOf(daemon);
+    expect(await automationsAt(daemon, home, "off")).toBe("done");
     const lit = await startUnder(daemon, "watcher", home);
     const dark = await startUnder(daemon, "quiet", home);
     expect(await automationsAt(daemon, lit, "on")).toBe("done");
@@ -1551,16 +1580,12 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const code = await listeningCode();
     const daemon = await untouchedOn(code, await scratch(), clock);
     const home = await homeOf(daemon);
+    await setHomeAutomations(daemon, "off");
     await startUnder(daemon, "builder", home);
     const token = tendyToken(daemon, 0);
     const whileOff = await tool(daemon, token, "tendy.listen", LISTENER);
     const listed = await tool(daemon, token, "tendy.listeners", {});
-    await rpc(daemon, "settings.write", daemon.app, {
-      tendy: home,
-      id: "automations",
-      path: [],
-      value: "on",
-    });
+    await setHomeAutomations(daemon, "on");
     const whileOn = await tool(daemon, token, "tendy.listen", LISTENER);
     await daemon.stop();
     expect([whileOff, listed, whileOn]).toEqual([
@@ -5751,10 +5776,13 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     expect(later).toEqual([[], 1, "idle", []]);
   });
 
-  test("with nothing chosen the cut Tendy is not launched again: it stays stopped by the restart, and when the person writes to it, it is launched and hears the person, with no word to continue", async () => {
+  test("with Automations off the cut Tendy is not launched again: it stays stopped by the restart, and when the person writes to it, it is launched and hears the person, with no word to continue", async () => {
     const under = await scratch();
     const home = await scratch();
-    const first = await untouchedAt(under, home);
+    const first = await setHomeAutomations(
+      await untouchedAt(under, home),
+      "off",
+    );
     const { cut } = await midTurn(first);
     await first.stop();
     const second = await untouchedAt(under, home);
@@ -5854,13 +5882,11 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     ]).toEqual([[cut], 1, "idle", []]);
   });
 
-  test("the state document put back from before the turn started, with nothing chosen: the Tendy is not launched, shows it was stopped by the restart, and the Continue press tells it once to continue", async () => {
+  test("the state document put back from before the turn started, with Automations off: the Tendy is not launched, shows it was stopped by the restart, and the Continue press tells it once to continue", async () => {
     const under = await scratch();
     const home = await scratch();
-    const { cut } = await putBackFromBefore(
-      under,
-      home,
-      async (daemon) => daemon,
+    const { cut } = await putBackFromBefore(under, home, (daemon) =>
+      setHomeAutomations(daemon, "off"),
     );
     const second = await untouchedAt(under, home);
     await until(
@@ -5974,10 +6000,13 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     ]);
   });
 
-  test("with nothing chosen, a turn whose program ended first says at the next start that Tend stopped it, and is not launched", async () => {
+  test("with Automations off, a turn whose program ended first says at the next start that Tend stopped it, and is not launched", async () => {
     const under = await scratch();
     const home = await scratch();
-    const first = await untouchedAt(under, home);
+    const first = await setHomeAutomations(
+      await untouchedAt(under, home),
+      "off",
+    );
     const cut = await endsFirst(first);
     await first.asked("SIGTERM");
     const second = await untouchedAt(under, home);
@@ -5993,10 +6022,13 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     ]);
   });
 
-  test("with nothing chosen, a turn cut by the asked stop says at the next start that Tend stopped it, and is not launched", async () => {
+  test("with Automations off, a turn cut by the asked stop says at the next start that Tend stopped it, and is not launched", async () => {
     const under = await scratch();
     const home = await scratch();
-    const first = await untouchedAt(under, home);
+    const first = await setHomeAutomations(
+      await untouchedAt(under, home),
+      "off",
+    );
     const { cut } = await midTurn(first);
     await first.asked("asked");
     const second = await untouchedAt(under, home);

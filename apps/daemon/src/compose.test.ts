@@ -4485,7 +4485,7 @@ describe("the composed daemon reads and serves settings", () => {
     ]);
     expect(listedOf(listed.body)).toEqual([
       ["gate.safety", "yolo", true],
-      ["automations", "off", false],
+      ["automations", "on", false],
       ["repository", "", false],
       ...programmedAs(true),
       ["post.colour", "blue", true],
@@ -4532,14 +4532,14 @@ describe("the composed daemon reads and serves settings", () => {
     expect([listedOf(there.body), listedOf(atHome.body)]).toEqual([
       [
         ["gate.safety", "yolo", false],
-        ["automations", "off", false],
+        ["automations", "on", false],
         ["repository", "", false],
         ...programmedAs(false),
         ["post.colour", "blue", true],
       ],
       [
         ["gate.safety", "yolo", true],
-        ["automations", "off", false],
+        ["automations", "on", false],
         ["repository", "", false],
         ...programmedAs(true),
         ["post.colour", "grey", false],

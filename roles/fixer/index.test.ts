@@ -2048,6 +2048,11 @@ describe("a Fixer is told when a pull request it tends is merged or closed", () 
     const firstLook = asked().map(
       (sent) => (sent as { readonly number: number }).number,
     );
+    expect(
+      (await g.acted())
+        .filter((one) => one.listener === "owed")
+        .map((one) => one.outcome.kind),
+    ).toEqual(["settled"]);
     for (const number of [2, 2, 3, 3, 1, 1]) answer(g.world.http, red(number));
     for (const number of [2, 3, 1])
       g.world.http.respond(
