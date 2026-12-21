@@ -695,16 +695,16 @@ export const gitRepo = (
       [],
       NOTHING,
     );
-    if (!edited.ok && edited.code !== 1) return refusedBy(edited.stderr);
-    const added = await git(
-      where,
-      ["ls-files", "--others", "--exclude-standard", "-z"],
-      null,
-      [],
-      NOTHING,
-    );
-    if (!added.ok) return refusedBy(added.stderr);
-    return edited.code === 1 || added.stdout !== "";
+    if (!edited.ok) return edited.code === 1 ? true : refusedBy(edited.stderr);
+    // The files can match the recorded commit while the index still holds
+    // someone's staged changes. Also check untracked files before removing.
+    const status = await done(where, [
+      "status",
+      "--porcelain",
+      "--ignore-submodules=dirty",
+      "-z",
+    ]);
+    return typeof status === "string" ? status !== "" : status;
   };
 
   const counted = async (

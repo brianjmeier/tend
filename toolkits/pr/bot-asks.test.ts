@@ -795,6 +795,31 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     expect(await reads(true)).toBe(await reads(false));
   });
 
+  test("a lost bot ask follows the original sender when the GitHub sign-in changes", async () => {
+    const next = "new-login";
+    for (const login of [TEND, next]) {
+      const { g, call } = unheld(ASK, RESOLVE);
+      g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+      posting(g, 1);
+      await byHand(g, call, RIPE);
+      const after = shownOf({
+        ...RIPE,
+        comments: [
+          {
+            id: "new",
+            author: { __typename: "User", login },
+            body: ASK,
+            createdAt: at(0),
+          },
+        ],
+      });
+      for (let i = 0; i < 2; i++)
+        answer(g.world.http, detailOf(after, { login: next }));
+      doneOf(await call("pr.askBot"));
+      expect(postsSeen(g)).toEqual(login === TEND ? [ASK] : [ASK, ASK]);
+    }
+  });
+
   test("a new receipt still counts when GitHub’s clock trails the sender", async () => {
     for (const before of [[], [tendAsked("old", at(-10))]]) {
       const { g, call } = unheld(ASK, RESOLVE);
