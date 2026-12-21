@@ -21,6 +21,7 @@ import {
   mayNotCall,
   NOT_THE_CODE,
   pairMessage,
+  PHONE_JOBS,
   PHONE_NOT_PAIRED,
   PHONE_REVOKED,
   PHONE_UNPAIRED,
@@ -33,7 +34,17 @@ import {
   type LineAsk,
   type LineTold,
 } from "../../../../packages/protocol/src/phone";
+import { PROCEDURES } from "../../../../packages/protocol/src/procedures";
 import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay";
+import {
+  SETTING_JOB_WORDS,
+  type SettingJob,
+} from "../../../../packages/protocol/src/settings";
+import type { SettingsChange } from "../../../../packages/protocol/src/settings-change";
+import type {
+  SettingId,
+  TendyId,
+} from "../../../../packages/protocol/src/index";
 import {
   daemonSeal,
   readSealed,
@@ -114,6 +125,40 @@ export type DoorDevices = Pick<
   unpair(id: string): Promise<boolean>;
 };
 
+export type PhoneReach = {
+  readonly home: () => TendyId | null;
+  readonly declared: (
+    id: SettingId,
+  ) => { readonly label: string; readonly job: SettingJob } | null;
+};
+
+const REACHED_WORDS = PHONE_JOBS.map((job) => SETTING_JOB_WORDS[job]).join(
+  ", ",
+);
+
+export const NOT_HOME_FROM_A_PHONE =
+  "A phone changes only Home's settings, so nothing was changed.";
+
+export const undeclaredFromAPhone = (id: string): string =>
+  `Tend declares no setting ${id}, so nothing was changed.`;
+
+export const onTheComputer = (label: string): string =>
+  `${label} is changed on the computer: a phone changes only Home's ${REACHED_WORDS} settings, so nothing was changed.`;
+
+export const phoneChangeRefusal = (
+  reach: PhoneReach,
+  change: SettingsChange,
+): string | null => {
+  if (change.garden !== reach.home()) return NOT_HOME_FROM_A_PHONE;
+  for (const one of change.changes) {
+    const declared = reach.declared(one.id);
+    if (declared === null) return undeclaredFromAPhone(one.id);
+    if (!PHONE_JOBS.includes(declared.job))
+      return onTheComputer(declared.label);
+  }
+  return null;
+};
+
 export type DoorOptions = {
   readonly crypto: Cryptography;
   readonly random: Random;
@@ -123,6 +168,7 @@ export type DoorOptions = {
   readonly serve: Serve;
   readonly app: string;
   readonly devices: DoorDevices;
+  readonly reach: PhoneReach;
   readonly carrier: PipeCarrier;
   readonly report: Report;
 };
@@ -150,6 +196,7 @@ export const NOT_REMOVED =
 const RPC = "/v1/rpc/";
 const CALLS: ReadonlySet<string> = PHONE_CALLS;
 const UNPAIR = `${RPC}phone.unpair`;
+const CHANGE = `${RPC}settings.change`;
 
 type Way =
   | { readonly kind: "open"; readonly path: string; readonly asApp: boolean }
@@ -371,6 +418,19 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     });
   };
 
+  const changeRefusal = (body: Uint8Array): Served | null => {
+    let input: unknown;
+    try {
+      input = JSON.parse(new TextDecoder().decode(body));
+    } catch {
+      return refusalServed(400, "invalid", "The change is not JSON.");
+    }
+    const read = decodeWith(PROCEDURES["settings.change"].input, input);
+    if (read.kind === "refused") return refusalServed(400, "invalid", read.why);
+    const why = phoneChangeRefusal(options.reach, read.value);
+    return why === null ? null : refusalServed(403, "denied", why);
+  };
+
   const servedFor = (
     asked: Request,
     body: Uint8Array,
@@ -390,6 +450,10 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
       asked.path === UNPAIR
     )
       return unpaired(who.device);
+    if (asked.method === "POST" && asked.path === CHANGE) {
+      const refused = changeRefusal(body);
+      if (refused !== null) return Promise.resolve(staying(refused));
+    }
     if (who.kind === "device") {
       devices
         .seen(who.device.id)

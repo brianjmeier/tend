@@ -122,6 +122,7 @@ if (import.meta.main) {
     world,
     folder: join(folder, "peer"),
     app,
+    reach: { home: () => null, declared: () => null },
     relayHere: relayHereIn(world.processes),
     changed: () => {},
     report: (doing, error) =>

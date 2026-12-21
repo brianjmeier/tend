@@ -81,6 +81,7 @@ import { sealedClient, type SealedClient } from "./test-support/phone";
 import { eventually, settle, turn } from "./test-support/waits";
 import { TOLD } from "./told";
 import { relayHereIn } from "./test-support/relay-here";
+import { NOTHING_REACHED } from "./test-support/reach";
 
 const RELAY = "https://relay.test";
 const APP = "the-app-credential";
@@ -214,6 +215,7 @@ const answering = async (health: DaemonHealth): Promise<Answering> => {
     folder: FOLDER,
     serve: frontDoor(health, calls),
     app: APP,
+    reach: NOTHING_REACHED,
     relayHere: relayHereIn(fake.world.processes),
     changed: () => {},
     report: () => {},
