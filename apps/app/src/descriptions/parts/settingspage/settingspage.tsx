@@ -28,7 +28,7 @@ import { useReach, type ThisPhone } from "../../../kit/offered";
 import { navRowClass } from "../../../kit/primitives";
 import { useShowsMore } from "../../../kit/shows-more";
 import { SearchBox } from "../../../kit/search-box";
-import { useTimers } from "../../../kit/timers";
+import { useTimers, type Timers } from "../../../kit/timers";
 import { FallbackView } from "../../../settings/fallbacks";
 import {
   FindingContext,
@@ -42,16 +42,20 @@ import {
   type RevealWay,
   type Scroll,
 } from "../../../transcript/scroll";
+import { PHONE_JOBS } from "../../../../../../packages/protocol/src/phone";
 import {
   isNamed,
   openedFor,
+  SECTION_OF_JOB,
   useSettingsPort,
   type FirstSection,
   type NamedSection,
 } from "../../settings-port";
+import { homeOf } from "../../../../../../packages/view/src/index";
+import { useLive } from "../../live";
 import { drawn, type Given } from "../drawing";
 import { FromLive } from "../settingrow/settingrow";
-import { Elsewhere } from "../settings/opened";
+import { Elsewhere, type OpenPort } from "../settings/opened";
 
 type Section = {
   readonly part: Part;
@@ -82,6 +86,12 @@ const SECTION_KINDS: readonly NamedSection[] = SECTIONS.map(
 
 const sectionNamed = (kind: NamedSection): Section =>
   SECTIONS.find((section) => section.kind === kind)!;
+
+const wordsOf = (kind: NamedSection): string => sectionNamed(kind).words;
+
+const ON_A_PHONE: readonly NamedSection[] = PHONE_JOBS.map(
+  (job) => SECTION_OF_JOB[job],
+);
 
 const SETTINGS_TITLE = "Settings";
 
@@ -190,10 +200,12 @@ export function SettingsSection({
 
 function Rail({
   sections,
+  named,
   current,
   onGo,
 }: {
   readonly sections: readonly NamedSection[];
+  readonly named: (kind: NamedSection) => string;
   readonly current: NamedSection;
   readonly onGo: (kind: NamedSection) => void;
 }) {
@@ -223,7 +235,7 @@ function Rail({
                 onClick={() => onGo(kind)}
               >
                 <Icon name={sectionNamed(kind).icon} size={16} />
-                {sectionNamed(kind).words}
+                {named(kind)}
               </button>
             </li>
           ))}
@@ -342,6 +354,66 @@ function SettingsFrame({
   );
 }
 
+const LIT_MS = 1600;
+
+const lit = (row: HTMLElement, timers: Timers): (() => void) => {
+  row.setAttribute("data-landed", "");
+  const timer = timers.setTimeout(
+    () => row.removeAttribute("data-landed"),
+    LIT_MS,
+  );
+  return () => timers.clearTimeout(timer);
+};
+
+const rowIn = (
+  place: HTMLElement | null,
+  lands: SettingId,
+): HTMLElement | null =>
+  place?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(lands)}"]`) ??
+  null;
+
+function ThisPhoneGroup({
+  phone,
+  lands,
+}: {
+  readonly phone: ThisPhone;
+  readonly lands: SettingId | null;
+}) {
+  const heading = useId();
+  const scope = useFindingScope();
+  const group = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (lands === null) return;
+    const row = rowIn(group.current, lands);
+    if (row === null) return;
+    const target =
+      row.querySelector<HTMLElement>("button, select, [role=switch]") ?? row;
+    if (target === row) row.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  }, [lands]);
+  return (
+    <div
+      ref={group}
+      data-settings-section="phone"
+      hidden={scope.hidden}
+      className={cx(GROUP, LANDS)}
+    >
+      <Eyebrow
+        level="h2"
+        id={heading}
+        name={phone.words.title}
+        note={null}
+        press={null}
+      />
+      <FindingContext.Provider value={scope.within}>
+        <SettingsCard>
+          <ThisPhoneSection phone={phone} />
+        </SettingsCard>
+      </FindingContext.Provider>
+    </div>
+  );
+}
+
 function OwnSettings({
   title,
   phone,
@@ -351,26 +423,14 @@ function OwnSettings({
   readonly phone: ThisPhone;
   readonly lands: SettingId | null;
 }) {
-  const heading = useId();
   const card = useRef<HTMLDivElement>(null);
   const timers = useTimers();
   useLayoutEffect(() => {
     if (lands === null) return;
-    const row = card.current?.querySelector<HTMLElement>(
-      `[data-setting="${CSS.escape(lands)}"]`,
-    );
-    if (!row) return;
-    const target =
-      row.querySelector<HTMLElement>("button, select, [role=switch]") ?? row;
-    if (target === row) row.tabIndex = -1;
-    target.focus({ preventScroll: true });
+    const row = rowIn(card.current, lands);
+    if (row === null) return;
     row.scrollIntoView?.({ block: "nearest" });
-    row.setAttribute("data-landed", "");
-    const timer = timers.setTimeout(
-      () => row.removeAttribute("data-landed"),
-      LIT_MS,
-    );
-    return () => timers.clearTimeout(timer);
+    return lit(row, timers);
   }, [lands, timers]);
   return (
     <SettingsFrame
@@ -380,17 +440,8 @@ function OwnSettings({
       watch={null}
       find={null}
     >
-      <div ref={card} data-settings-section="phone" className={GROUP}>
-        <Eyebrow
-          level="h3"
-          id={heading}
-          name={phone.words.title}
-          note={null}
-          press={null}
-        />
-        <SettingsCard>
-          <ThisPhoneSection phone={phone} />
-        </SettingsCard>
+      <div ref={card} className="contents">
+        <ThisPhoneGroup phone={phone} lands={lands} />
       </div>
     </SettingsFrame>
   );
@@ -416,14 +467,13 @@ type Held =
   | { readonly kind: "section"; readonly section: NamedSection }
   | { readonly kind: "row"; readonly id: SettingId };
 
-const LIT_MS = 1600;
-
 const NOTHING_FOUND = (finding: string): string =>
   `No setting matches “${finding}”.`;
 
 function SectionedPage({
   title,
   kinds,
+  named,
   first,
   lands,
   asked,
@@ -433,6 +483,7 @@ function SectionedPage({
 }: {
   readonly title: string;
   readonly kinds: readonly NamedSection[];
+  readonly named: (kind: NamedSection) => string;
   readonly first: FirstSection;
   readonly lands: SettingId | null;
   readonly asked: number;
@@ -453,15 +504,14 @@ function SectionedPage({
   const held = useRef<Held | null>(
     lands === null ? heldAtOpen(first) : { kind: "row", id: lands },
   );
-  const lit = useRef(false);
+  const lighted = useRef(false);
   const top = kinds[0];
   const [current, setCurrent] = useState<NamedSection>(() => sectionOf(first));
   const [finding, setFinding] = useState("");
   const light = (row: HTMLElement): void => {
-    if (lit.current) return;
-    lit.current = true;
-    row.setAttribute("data-landed", "");
-    timers.setTimeout(() => row.removeAttribute("data-landed"), LIT_MS);
+    if (lighted.current) return;
+    lighted.current = true;
+    lit(row, timers);
   };
   const reveal = useCallback(
     (way: RevealWay): void => {
@@ -499,7 +549,7 @@ function SectionedPage({
       lands === null
         ? { kind: "section", section: sectionOf(first) }
         : { kind: "row", id: lands };
-    lit.current = false;
+    lighted.current = false;
     setFinding("");
     setCurrent(sectionOf(first));
     reveal("glide");
@@ -544,7 +594,9 @@ function SectionedPage({
     <SettingsFrame
       title={title}
       sub={SETTINGS_SUB}
-      rail={<Rail sections={kinds} current={current} onGo={goTo} />}
+      rail={
+        <Rail sections={kinds} named={named} current={current} onGo={goTo} />
+      }
       watch={watch}
       find={{ finding, onFind: setFinding }}
     >
@@ -564,24 +616,58 @@ function SectionedPage({
   );
 }
 
-function PageOf({
+function PhoneSettings({
+  phone,
+  port,
   kinds,
   children,
 }: {
+  readonly phone: ThisPhone;
+  readonly port: OpenPort;
   readonly kinds: readonly NamedSection[];
   readonly children: ReactNode;
+}) {
+  const home = homeOf(useLive().data);
+  if (home === null || children === null)
+    return (
+      <OwnSettings title={SETTINGS_TITLE} phone={phone} lands={port.lands} />
+    );
+  const shown: readonly NamedSection[] = ["phone", ...kinds];
+  return (
+    <SectionedPage
+      title={SETTINGS_TITLE}
+      kinds={shown}
+      named={(kind) => (kind === "phone" ? phone.words.title : wordsOf(kind))}
+      first={shown.includes(sectionOf(port.opensAt)) ? port.opensAt : "phone"}
+      lands={port.lands}
+      asked={port.asked}
+      home={home.id}
+      onShown={port.onShown}
+    >
+      <ThisPhoneGroup phone={phone} lands={port.lands} />
+      {children}
+    </SectionedPage>
+  );
+}
+
+function PageOf({
+  kinds,
+  only,
+}: {
+  readonly kinds: readonly NamedSection[];
+  readonly only: (kinds: readonly NamedSection[] | "every") => ReactNode;
 }) {
   const port = useSettingsPort();
   const reach = useReach().settings;
   if (port.kind === "none") return <Elsewhere />;
-  if (reach.kind === "own")
+  if (reach.kind === "own") {
+    const reached = kinds.filter((kind) => ON_A_PHONE.includes(kind));
     return (
-      <OwnSettings
-        title={SETTINGS_TITLE}
-        phone={reach.phone}
-        lands={port.lands}
-      />
+      <PhoneSettings phone={reach.phone} port={port} kinds={reached}>
+        {only(reached)}
+      </PhoneSettings>
     );
+  }
   const shown = kinds.filter(
     (kind) => kind !== "updates" || port.updates !== null,
   );
@@ -594,7 +680,7 @@ function PageOf({
         watch={null}
         find={null}
       >
-        {children}
+        {only("every")}
       </SettingsFrame>
     );
   return (
@@ -603,37 +689,48 @@ function PageOf({
         <SectionedPage
           title={SETTINGS_TITLE}
           kinds={shown}
+          named={wordsOf}
           first={port.opensAt}
           lands={port.lands}
           asked={port.asked}
           home={at.facts.home}
           onShown={port.onShown}
         >
-          {children}
+          {only("every")}
         </SectionedPage>
       )}
     </FromLive>
   );
 }
 
+type KeptOf = Given<typeof SettingsPage.props>["kept"];
+
+const kindsOf = (child: unknown, kept: KeptOf): readonly NamedSection[] =>
+  SECTIONS.filter((section) => kept([child], section.part).length > 0).map(
+    (section) => section.kind,
+  );
+
 const kindsIn = (
   children: readonly unknown[],
-  kept: Given<typeof SettingsPage.props>["kept"],
+  kept: KeptOf,
 ): readonly NamedSection[] => [
-  ...new Set(
-    children.flatMap((child) =>
-      SECTIONS.filter((section) => kept([child], section.part).length > 0).map(
-        (section) => section.kind,
-      ),
-    ),
-  ),
+  ...new Set(children.flatMap((child) => kindsOf(child, kept))),
 ];
 
 export const DrawnSettingsPage = drawn(
   SettingsPage,
   ({ props, held, kept }) => (
-    <PageOf kinds={kindsIn(props.children, kept)}>
-      {held(props.children)}
-    </PageOf>
+    <PageOf
+      kinds={kindsIn(props.children, kept)}
+      only={(kinds) =>
+        held(
+          kinds === "every"
+            ? props.children
+            : props.children.filter((child) =>
+                kindsOf(child, kept).some((kind) => kinds.includes(kind)),
+              ),
+        )
+      }
+    />
   ),
 );

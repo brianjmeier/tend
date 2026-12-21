@@ -60,6 +60,7 @@ import { NOWHERE } from "../shell/tabs";
 import { fakeStored } from "../stored/fake";
 import { RESTING_APPEARANCE } from "../../test-support/appearance";
 import { pickingNothing } from "../../test-support/files";
+import { safetyGate } from "../../test-support/safety-gate";
 import { answersBodies } from "../../test-support/pages";
 import { heldScreens } from "../../test-support/screens";
 import { fakeScroll } from "../../test-support/scroll";
@@ -736,8 +737,11 @@ describe("alerts on this phone", () => {
     });
   });
 
-  test("Jump finds alerts, the widget, the bubble and the pairing on this phone, reads nothing from the computer for them, and opens this phone's settings", async () => {
-    const { daemon } = await mounted({});
+  test("Jump finds alerts, the widget, the bubble and the pairing on this phone and opens this phone's settings; of the computer's settings, it and the page read only Home's, for Safety", async () => {
+    const { daemon } = await mounted(
+      {},
+      { "settings.list": () => answered([safetyGate("yolo", null)]) },
+    );
     await act(
       async () =>
         void fireEvent.keyDown(document.body, { key: "k", metaKey: true }),
@@ -771,6 +775,10 @@ describe("alerts on this phone", () => {
       ["VersionThis phone · Settings"],
     ]);
     found("alerts");
+    const settingsAsked = () =>
+      daemon.asked
+        .filter((one) => one.path.includes("settings."))
+        .map((one) => one.path);
     fireEvent.click(palette.getByRole("option", { name: /^Alerts/ }));
     const region = await waitFor(() =>
       body().getByRole("region", { name: "This phone" }),
@@ -780,12 +788,19 @@ describe("alerts on this phone", () => {
         "Turn on alerts",
       ),
     );
+    await waitFor(() =>
+      expect(
+        body()
+          .getByRole("region", { name: "Safety" })
+          .querySelector('[data-setting="gate.safety"]'),
+      ).not.toBeNull(),
+    );
     expect([
       region
         .querySelector('[data-setting="device.alerts"]')
         ?.textContent?.startsWith("Alerts"),
-      daemon.asked.filter((one) => one.path.includes("settings.")),
-    ]).toEqual([true, []]);
+      [...new Set(settingsAsked())],
+    ]).toEqual([true, ["/v1/rpc/settings.list"]]);
   });
 });
 

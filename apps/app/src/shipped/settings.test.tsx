@@ -9,7 +9,19 @@ import {
   within,
 } from "@testing-library/react";
 
-import { answered, type Script } from "../../../../packages/client/src/fake";
+import {
+  answered,
+  failed,
+  type Script,
+} from "../../../../packages/client/src/fake";
+import {
+  mayNotCall,
+  PHONE_CALLS,
+} from "../../../../packages/protocol/src/phone";
+import {
+  PROCEDURES,
+  type ProcedureName,
+} from "../../../../packages/protocol/src/procedures";
 import {
   ProgramName,
   REPOSITORY,
@@ -21,7 +33,7 @@ import {
   type SettingJob,
   type ProgramAccounts,
 } from "../../../../packages/protocol/src/index";
-import { fixture } from "../../../../packages/view/src/fake";
+import { fixture, fromDevboxFixture } from "../../../../packages/view/src/fake";
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line";
 import { chooseForAccount, chooseIn } from "../../test-support/menus";
 import { HOME_RUNS } from "../../test-support/home-runs";
@@ -33,7 +45,13 @@ import {
   pageOn,
 } from "../../test-support/page";
 import { revealedSections } from "../../test-support/scrolled-sections";
-import { relayReach, WINDOW_REACH } from "../kit/offered";
+import {
+  NO_ARRIVALS,
+  nativeReach,
+  relayReach,
+  WINDOW_REACH,
+} from "../kit/offered";
+import { CHOSEN_ON_THE_COMPUTER } from "../settings/safety-row";
 import type { UpdatesPort } from "../updates/updates";
 
 afterEach(cleanup);
@@ -602,35 +620,331 @@ describe("covers in Settings hand focus back to the press that opened them", () 
   });
 });
 
+const IPHONE = relayReach({
+  name: "iPhone",
+  relay: "https://relay.test",
+  words: phoneWordsFor("phone"),
+  versions: { here: "0.0.1", computer: null },
+  forget: async () => {},
+});
+
+const RULES: ListedSetting = {
+  ...DECISIONS,
+  setting: {
+    ...DECISIONS.setting,
+    id: SettingId.spelled("safety-rules.rules"),
+    label: "Rules Safety follows",
+  },
+};
+
+const GATE_WHY = "every Tendy's tool calls pass through it";
+
+const GATE: ListedSetting = {
+  ...SAFETY,
+  setting: {
+    ...SAFETY.setting,
+    control: {
+      kind: "gate",
+      options: [
+        { value: "reviewing", words: "Reviews each call" },
+        { value: "yolo", words: "Lets every call through" },
+      ],
+    },
+  },
+};
+
+const AT_THE_DOOR: Script = {
+  ...SETTINGS,
+  "settings.list": () =>
+    answered([
+      { ...GATE, critical: GATE_WHY },
+      RULES,
+      DECISIONS,
+      TOKEN,
+      ...HOME_RUNS,
+    ]),
+  "models.startsOn": () =>
+    answered({ kind: "runs", map: "reviewers", program: "work-pi" }),
+  ...Object.fromEntries(
+    (Object.keys(PROCEDURES) as ProcedureName[])
+      .filter((name) => !PHONE_CALLS.has(name))
+      .map((name) => [
+        name,
+        () => failed(403, "unauthorized", mayNotCall(name)),
+      ]),
+  ),
+};
+
+const OPENING_CALLS = [
+  "models.startsOn",
+  "settings.list",
+  "tendies.hosting",
+  "tendies.picks",
+];
+
+const IPHONE_WORDS = phoneWordsFor("phone");
+
+const NATIVE_IPHONE = nativeReach(
+  {
+    name: "iPhone",
+    relay: "https://relay.test",
+    words: IPHONE_WORDS,
+    versions: { here: "0.0.1", computer: null },
+    forget: async () => {},
+  },
+  {
+    kind: "native",
+    pushFailure: null,
+    read: {
+      platform: "ios",
+      push: { kind: "off" },
+      pin: null,
+      bubble: false,
+      open: null,
+      share: null,
+      update: false,
+    },
+    ask: async () => ({ kind: "done" }),
+  },
+  NO_ARRIVALS,
+);
+
+const phoneShown = (kind: string): boolean =>
+  panel().querySelector<HTMLElement>(`[data-settings-section="${kind}"]`)!
+    .hidden === false;
+
+const shownRows = (): readonly string[] =>
+  [...panel().querySelectorAll<HTMLElement>("[data-setting]")]
+    .filter((one) => one.closest("[hidden]") === null)
+    .map((one) => one.getAttribute("data-setting")!);
+
+const searched = (words: string): Promise<void> =>
+  act(
+    async () =>
+      void fireEvent.change(
+        within(panel()).getByRole("searchbox", { name: "Search settings" }),
+        { target: { value: words } },
+      ),
+  );
+
 describe("Settings on the phone through the relay", () => {
-  test("it shows This phone alone, with no sections down the side, and reads none of the Mac's settings", async () => {
-    const { client } = pageAs(
+  test("it shows This phone first and then Safety holding Home's rows, named again in that order down the side with a search box, and opening it makes only the calls Safety reads with", async () => {
+    const { client } = pageAs(fixture(), AT_THE_DOOR, IPHONE, null);
+    await frameShown();
+    const before = client.calls.length;
+    await settingsFromTheFoot();
+    await waitFor(() =>
+      expect(
+        ["gate.safety", "safety-rules.rules", "safety-rules.decisions"].map(
+          (id) =>
+            section("Safety").querySelector(`[data-setting="${id}"]`) !== null,
+        ),
+      ).toEqual([true, true, true]),
+    );
+    expect([
+      headings(),
+      railWords(),
+      within(section("This phone")).getByText("iPhone") !== null,
+      section("Safety").textContent?.includes(
+        "On this machine the reviewer runs on work-pi.",
+      ),
+      within(panel()).getByRole("searchbox", { name: "Search settings" })
+        .tagName,
+      within(panel()).queryByRole("region", { name: "Sign-ins" }),
+      within(panel()).queryByRole("region", { name: "Gardens" }),
+      page().queryByRole("tablist", { name: "Settings" }),
+      [...new Set(client.calls.slice(before).map((call) => call.name))].sort(),
+    ]).toEqual([
+      ["This phone", "Safety"],
+      ["This phone", "Safety"],
+      true,
+      true,
+      "INPUT",
+      null,
+      null,
+      null,
+      OPENING_CALLS,
+    ]);
+  });
+
+  test("⌘K on the phone lands on a row of This phone, lit, with This phone said where you are down the side", async () => {
+    pageAs(fixture(), AT_THE_DOOR, IPHONE, null);
+    await jumpedTo("pairing");
+    const landed = await waitFor(() => {
+      const found = panel().querySelector<HTMLElement>(
+        '[data-setting="device.pairing"][data-landed]',
+      );
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect([
+      landed
+        .closest("[data-settings-section]")
+        ?.getAttribute("data-settings-section"),
+      panel().querySelector(
+        'nav[aria-label="Settings sections"] [aria-current]',
+      )?.textContent,
+    ]).toEqual(["phone", "This phone"]);
+  });
+
+  test("a change to Home's Safety from the phone asks first in words, writes nothing on Cancel, and reaches the daemon after Change", async () => {
+    const { callsTo } = pageAs(fixture(), AT_THE_DOOR, IPHONE, null);
+    await settingsFromTheFoot();
+    const choose = async (): Promise<HTMLElement> => {
+      await press(
+        await waitFor(() =>
+          within(row("gate.safety")).getByRole("radio", {
+            name: "Lets every call through",
+          }),
+        ),
+      );
+      return page().findByRole("alertdialog", {
+        name: "Change Safety in Home to Lets every call through?",
+      });
+    };
+    const asked = await choose();
+    const says = asked.textContent;
+    await press(within(asked).getByRole("button", { name: "Cancel" }));
+    const cancelled = callsTo("settings.change");
+    const stillReviewing =
+      within(row("gate.safety")).queryByRole("radio", {
+        name: "Reviews each call",
+        checked: true,
+      }) !== null;
+    await press(within(await choose()).getByRole("button", { name: "Change" }));
+    expect([
+      says?.includes("Every Tendy's tool calls pass through it."),
+      cancelled,
+      stillReviewing,
+    ]).toEqual([true, [], true]);
+    await waitFor(() =>
+      expect(callsTo("settings.change")).toEqual([
+        {
+          garden: JUNIPER,
+          changes: [{ id: "gate.safety", value: "yolo", was: null }],
+        },
+      ]),
+    );
+  });
+
+  test("a setting of Home's that is not critical writes at once from the phone, with nothing asked", async () => {
+    const { callsTo } = pageAs(
       fixture(),
-      SETTINGS,
-      relayReach({
-        name: "iPhone",
-        relay: "https://relay.test",
-        words: phoneWordsFor("phone"),
-        versions: { here: "0.0.1", computer: null },
-        forget: async () => {},
-      }),
+      { ...AT_THE_DOOR, "settings.list": () => answered([GATE, ...HOME_RUNS]) },
+      IPHONE,
       null,
     );
     await settingsFromTheFoot();
-    await waitFor(() =>
-      expect(page().getByRole("region", { name: "This phone" })).toBeDefined(),
+    await press(
+      await waitFor(() =>
+        within(row("gate.safety")).getByRole("radio", {
+          name: "Lets every call through",
+        }),
+      ),
     );
+    await waitFor(() =>
+      expect(callsTo("settings.change")).toEqual([
+        {
+          garden: JUNIPER,
+          changes: [{ id: "gate.safety", value: "yolo", was: null }],
+        },
+      ]),
+    );
+    expect(page().queryByRole("alertdialog")).toBeNull();
+  });
+
+  test("searching on the phone: Alerts keeps this phone's Alerts row and hides Safety, safety keeps Safety's rows and hides This phone, and a word nothing matches says so", async () => {
+    pageAs(fixture(), AT_THE_DOOR, NATIVE_IPHONE, null);
+    await settingsFromTheFoot();
+    await waitFor(() => expect(row("gate.safety")).toBeDefined());
+    await searched("Alerts");
+    const alerts = [shownRows(), phoneShown("phone"), phoneShown("safety")];
+    await searched("safety");
+    await waitFor(() => expect(phoneShown("phone")).toBe(false));
+    const safety = [shownRows(), phoneShown("phone"), phoneShown("safety")];
+    await searched("zzqx");
     expect([
-      page().queryByRole("navigation", { name: "Settings sections" }),
-      page().queryByRole("tablist", { name: "Settings" }),
-      client.calls
-        .filter(
-          (call) =>
-            call.name.startsWith("settings.") ||
-            call.name.startsWith("accounts.") ||
-            call.name.startsWith("phone."),
-        )
-        .map((call) => call.name),
-    ]).toEqual([null, null, []]);
+      alerts,
+      safety,
+      panel().querySelector("[data-nothing-found]")?.textContent,
+    ]).toEqual([
+      [["device.alerts"], true, false],
+      [
+        ["gate.safety", "safety-rules.rules", "safety-rules.decisions"],
+        false,
+        true,
+      ],
+      "No setting matches “zzqx”.",
+    ]);
+  });
+
+  test("⌘K on the phone finds Home's Safety and lands on its row, lit, with Safety said where you are down the side", async () => {
+    const { scroll } = pageAs(fixture(), AT_THE_DOOR, IPHONE, null);
+    await jumpedTo("lets every call through");
+    await waitFor(() => expect(row("gate.safety")).toBeDefined());
+    act(() => scroll.resize());
+    const landed = await waitFor(() => {
+      const found = panel().querySelector<HTMLElement>(
+        '[data-setting="gate.safety"][data-landed]',
+      );
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect([
+      landed
+        .closest("[data-settings-section]")
+        ?.getAttribute("data-settings-section"),
+      panel().querySelector(
+        'nav[aria-label="Settings sections"] [aria-current]',
+      )?.textContent,
+    ]).toEqual(["safety", "Safety"]);
+  });
+
+  test("with no reviewer chosen, Safety on the phone says it is off and that the reviewer is chosen on the computer, offering no pick and writing nothing", async () => {
+    const { callsTo } = pageAs(
+      fixture(),
+      {
+        ...AT_THE_DOOR,
+        "tendies.picks": () => answered({ entries: [], ladders: [] }),
+      },
+      IPHONE,
+      null,
+    );
+    await settingsFromTheFoot();
+    const banner = await waitFor(() => {
+      const found = section("Safety").querySelector<HTMLElement>(
+        "[data-reviewer-missing]",
+      );
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect([
+      banner.textContent,
+      within(banner).queryAllByRole("button").length,
+      callsTo("settings.change"),
+    ]).toEqual([
+      `Safety is off for Home because no reviewer is chosen, so every call runs unchecked.${CHOSEN_ON_THE_COMPUTER}`,
+      0,
+      [],
+    ]);
+  });
+
+  test("with Home's machine not heard, the phone shows This phone and Safety saying its settings are as last heard, and no error", async () => {
+    pageAs(fromDevboxFixture(), AT_THE_DOOR, IPHONE, null);
+    await settingsFromTheFoot();
+    const heard = await waitFor(() => {
+      const found = section("Safety").querySelector("[data-heard]");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect([
+      railWords(),
+      heard.textContent,
+      within(panel()).queryAllByRole("alert").length,
+    ]).toEqual([
+      ["This phone", "Safety"],
+      "Home's settings as last heard 5m ago.",
+      0,
+    ]);
   });
 });

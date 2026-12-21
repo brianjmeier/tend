@@ -65,6 +65,7 @@ export type SettingShown = {
   readonly control: Control;
   readonly critical: Critical;
   readonly here: boolean;
+  readonly job: SettingJob;
 };
 
 export type Chosen = {
@@ -1004,6 +1005,7 @@ export const settingsOn = async (
             control: declared.control,
             critical: declared.critical,
             here: reachOf(id, declared) === "thisMachine",
+            job: declared.job,
           };
     },
     own: (garden, id) => ownOf(writer.doc(), garden, id),

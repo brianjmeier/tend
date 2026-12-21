@@ -591,17 +591,33 @@ const DEVICE_ROWS: readonly DeviceRow[] = [
   },
 ];
 
-const deviceSection = (
+type OwnDevice = Extract<DeviceSettings, { readonly kind: "own" }>;
+
+const deviceSub = (device: OwnDevice): string => `${device.title} · Settings`;
+
+const deviceRowsFound = (
   query: string,
-  device: Extract<DeviceSettings, { readonly kind: "own" }>,
-): Section => {
+  device: OwnDevice,
+): readonly { readonly row: DeviceRow; readonly match: SearchMatch }[] => {
   const score = searchScorer(query);
-  const sub = `${device.title} · Settings`;
-  const found = DEVICE_ROWS.filter(
-    (row) => device.native || !row.native,
-  ).flatMap((row) => {
-    const match = score(row.label, sub, row.keywords);
-    if (match === null) return [];
+  return DEVICE_ROWS.filter((row) => device.native || !row.native).flatMap(
+    (row) => {
+      const match = score(row.label, deviceSub(device), row.keywords);
+      return match === null ? [] : [{ row, match }];
+    },
+  );
+};
+
+export const deviceSettingsFound = (
+  query: string,
+  device: OwnDevice,
+): ReadonlySet<SettingId> =>
+  new Set(
+    deviceRowsFound(query, device).map(({ row }) => DEVICE_SETTING[row.key]),
+  );
+
+const deviceSection = (query: string, device: OwnDevice): Section => {
+  const found = deviceRowsFound(query, device).map(({ row, match }) => {
     const parts =
       match.ranges.length === 0
         ? [{ text: row.label, matched: false }]
@@ -611,10 +627,10 @@ const deviceSection = (
       icon: "settings",
       label: row.label,
       parts,
-      sub,
+      sub: deviceSub(device),
       run: { kind: "setting", id: DEVICE_SETTING[row.key] },
     };
-    return [{ match, shown }];
+    return { match, shown };
   });
   return {
     label: "Settings",

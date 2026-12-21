@@ -169,6 +169,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     control,
     critical: critical === null ? null : { why: critical },
     here,
+    job: "gardens",
   });
   const DECLARED = [
     shownOf("garden.kit", "Kit", { kind: "toolkit" }, null),
@@ -193,6 +194,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       "it names the command run to seed each database",
     ),
     shownOf("agents.sound", "Sound", { kind: "toggle" }, null),
+    shownOf("github.token", "GitHub token", { kind: "secret" }, null),
   ];
   const writtenHere: (readonly [string, Json])[] = [];
   const sentThere: SettingsChange[] = [];
@@ -673,6 +675,26 @@ describe("a Tendy's set with a setting the question says as code or not in words
       unoffered("lamp"),
       unoffered("fern-kit"),
     ]);
+  });
+
+  test("a secret changed by the person through a set of settings is refused in words, as a handle or as a value, and nothing is written", async () => {
+    const changing = changingOf(new Map());
+    const token = SettingId.spelled("github.token");
+    const answers = await Promise.all([
+      changing.change(
+        { kind: "page" },
+        { garden: HOME, changes: [{ id: token, secret: "h-made-up" }] },
+      ),
+      changing.change(
+        { kind: "page" },
+        { garden: HOME, changes: [{ id: token, value: "ghp-x", was: null }] },
+      ),
+    ]);
+    const words = refused(
+      "invalid",
+      "GitHub token is a secret: it is kept with Replace under Secrets, never in a set of settings",
+    );
+    expect([answers, writtenHere]).toEqual([[words, words], []]);
   });
 
   test("a garden is named by its id or by its name, Home as home", async () => {

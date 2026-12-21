@@ -28,6 +28,7 @@ import {
 } from "../../../../relay/test-support/recording";
 import { eventually } from "./waits";
 import { relayHereIn } from "./relay-here";
+import { NOTHING_REACHED } from "./reach";
 
 export const RELAY = "https://relay.test";
 export const FOLDER = "/daemon/phone";
@@ -128,6 +129,7 @@ export const answering = async (
     folder: FOLDER,
     serve: frontDoor(door, served),
     app: door.app,
+    reach: NOTHING_REACHED,
     relayHere: relayHereIn(fake.world.processes),
     changed: () => {},
     report: () => {},

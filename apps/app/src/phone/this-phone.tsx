@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 
 import {
   newerVersion,
+  type SettingId,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import {
@@ -11,7 +12,10 @@ import {
   shownNameOf,
   type Data,
 } from "../../../../packages/view/src/index";
-import { DEVICE_SETTING } from "../../../../packages/view/src/palette";
+import {
+  DEVICE_SETTING,
+  deviceSettingsFound,
+} from "../../../../packages/view/src/palette";
 import type { PhoneWords } from "../../../../packages/view/src/phone-line";
 import { Reading } from "../descriptions/live";
 import { Sprite } from "../face/sprite";
@@ -19,6 +23,7 @@ import { Confirm } from "../kit/confirm";
 import { cx, Icon } from "../kit/icons";
 import { pressClass } from "../kit/primitives";
 import { Switch } from "../kit/switch";
+import { useFinding, useFoundHere } from "../settings/finding";
 import { FIELD, ROW } from "../settings/row";
 import { releaseName } from "../updates/updates";
 import {
@@ -38,6 +43,8 @@ import type {
 } from "./surface";
 
 type Choice = { readonly id: TendyId; readonly name: string };
+
+type Shown = (id: SettingId) => boolean;
 
 const choicesIn = (data: Data, pinned: Pin | null): readonly Choice[] => {
   const home = homeOf(data);
@@ -79,9 +86,11 @@ const BUBBLE_LABEL: Readonly<Record<PlatformKind, string>> = {
 
 function TendyPick({
   read,
+  shown,
   onAsk,
 }: {
   readonly read: SurfaceRead;
+  readonly shown: Shown;
   readonly onAsk: (ask: SurfaceAsk) => void;
 }) {
   const field = useId();
@@ -100,6 +109,7 @@ function TendyPick({
         return (
           <div
             data-setting={DEVICE_SETTING.opens}
+            hidden={!shown(DEVICE_SETTING.opens)}
             className={cx(ROW, "flex-wrap")}
           >
             <label
@@ -174,13 +184,23 @@ function Refused({ why }: { readonly why: string | null }) {
   );
 }
 
-function NativeRows({ native }: { readonly native: Native }) {
+function NativeRows({
+  native,
+  shown,
+}: {
+  readonly native: Native;
+  readonly shown: Shown;
+}) {
   const { read } = native;
   const { ask, refused } = useSurfaceAsk(native);
   const { words, press } = PUSH_SHOWN[read.push.kind];
   return (
     <>
-      <div data-setting={DEVICE_SETTING.alerts} className={ROW}>
+      <div
+        data-setting={DEVICE_SETTING.alerts}
+        hidden={!shown(DEVICE_SETTING.alerts)}
+        className={ROW}
+      >
         <div className="min-w-0 flex-1">
           <span className="font-semibold">Alerts</span>
           {native.pushFailure === null ? (
@@ -202,8 +222,12 @@ function NativeRows({ native }: { readonly native: Native }) {
           </button>
         )}
       </div>
-      <TendyPick read={read} onAsk={ask} />
-      <div data-setting={DEVICE_SETTING.bubble} className={ROW}>
+      <TendyPick read={read} shown={shown} onAsk={ask} />
+      <div
+        data-setting={DEVICE_SETTING.bubble}
+        hidden={!shown(DEVICE_SETTING.bubble)}
+        className={ROW}
+      >
         <div className="min-w-0 flex-1">
           <span className="font-semibold">{BUBBLE_LABEL[read.platform]}</span>
           {read.platform === "android" && read.bubble ? (
@@ -273,10 +297,20 @@ const versionWords = (versions: Versions, download: boolean): string => {
   return `${here}. ${there}: ${download ? "download" : "install"} it here to match.`;
 };
 
-function VersionRow({ versions }: { readonly versions: Versions }) {
+function VersionRow({
+  versions,
+  shown,
+}: {
+  readonly versions: Versions;
+  readonly shown: Shown;
+}) {
   const native = useNative();
   return (
-    <div data-setting={DEVICE_SETTING.version} className={cx(ROW, "flex-wrap")}>
+    <div
+      data-setting={DEVICE_SETTING.version}
+      hidden={!shown(DEVICE_SETTING.version)}
+      className={cx(ROW, "flex-wrap")}
+    >
       <div className="min-w-0 flex-1">
         <span className="font-semibold">Version</span>
         <p className="m-0 text-meta text-muted">
@@ -342,12 +376,26 @@ export function ForgetPairing({
   );
 }
 
+const useShown = (title: string, native: NativePhone): Shown => {
+  const find = useFinding();
+  const found = deviceSettingsFound(find, {
+    kind: "own",
+    title,
+    native: native.kind === "native",
+  });
+  useFoundHere(found.size);
+  return (id) => find === "" || found.has(id);
+};
+
 export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
   const native = useNative();
+  const shown = useShown(phone.words.title, native);
+  const paired = shown(DEVICE_SETTING.pairing);
   return (
     <section aria-label={phone.words.title} data-this-phone="">
       <dl
         data-setting={DEVICE_SETTING.pairing}
+        hidden={!paired}
         className="m-0 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 border-b border-line py-4 text-row-title row-inset"
       >
         <dt className="text-muted">Paired as</dt>
@@ -357,9 +405,11 @@ export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
           {phone.relay}
         </dd>
       </dl>
-      {native.kind === "native" ? <NativeRows native={native} /> : null}
-      <VersionRow versions={phone.versions} />
-      <div className="flex flex-col gap-2 py-4 row-inset">
+      {native.kind === "native" ? (
+        <NativeRows native={native} shown={shown} />
+      ) : null}
+      <VersionRow versions={phone.versions} shown={shown} />
+      <div hidden={!paired} className="flex flex-col gap-2 py-4 row-inset">
         <ForgetPairing
           name={phone.name}
           words={phone.words}

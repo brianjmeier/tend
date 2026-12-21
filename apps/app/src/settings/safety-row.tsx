@@ -15,6 +15,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import type { Choice } from "../../../../packages/view/src/index";
 import { Icon } from "../kit/icons";
+import { usePhoneApp } from "../kit/offered";
 import { ReviewerPick } from "../kit/reviewer-pick";
 import { READING, type Picks } from "../kit/route-picker";
 import type { GardenRowAt } from "./row-at";
@@ -103,6 +104,8 @@ const useMachineLines = (
     return line === null ? [] : [line];
   });
 };
+
+export const CHOSEN_ON_THE_COMPUTER = "Choose the reviewer on the computer.";
 
 const offWords = (name: string): string =>
   `Safety is off for ${name} because no reviewer is chosen, so every call runs unchecked.`;
@@ -193,7 +196,9 @@ export function SafetyOff({
     setRefused(null);
     setRefused(await chosen.keep(picked));
   };
-  const picker = (
+  const picker = usePhoneApp() ? (
+    <p className="m-0 text-meta">{CHOSEN_ON_THE_COMPUTER}</p>
+  ) : (
     <ReviewerPick
       picks={picks}
       host={at.calls.picker}

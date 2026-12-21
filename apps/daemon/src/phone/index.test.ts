@@ -47,6 +47,7 @@ import { localRelayOf, RELAY_HERE_PORT } from "./relay-here";
 import { DNS_SD, SCUTIL, SH } from "./announce";
 import { PAIRING_MS, PAIRING_TRIES } from "./devices";
 import { routeIdOf } from "../../../../packages/protocol/src/relay";
+import { NOTHING_REACHED } from "./test-support/reach";
 
 const RELAY = "https://relay.test";
 const FOLDER = "/daemon/state/phone";
@@ -72,6 +73,7 @@ const phoneOn = (fake: FakeWorld): Phone =>
     folder: FOLDER,
     serve: healthOnly,
     app: "the-app-credential",
+    reach: NOTHING_REACHED,
     relayHere: relayHereIn(fake.world.processes),
     changed: () => {},
     report: () => {},
@@ -142,6 +144,7 @@ test("what the phone shows keeps the setting as written, and a change of words a
     folder: FOLDER,
     serve: healthOnly,
     app: "the-app-credential",
+    reach: NOTHING_REACHED,
     relayHere: relayHereIn(fake.world.processes),
     changed: () => (told += 1),
     report: () => {},
@@ -184,6 +187,7 @@ test("with the relay here on and no address written, the phone dials the relay h
     folder: FOLDER,
     serve: healthOnly,
     app: "the-app-credential",
+    reach: NOTHING_REACHED,
     relayHere: relayHereIn(fake.world.processes),
     changed: () => {},
     report: () => {},
@@ -323,6 +327,7 @@ test("a write of the phone's keys that fails leaves the phone saying so, and a l
     folder: FOLDER,
     serve: healthOnly,
     app: "the-app-credential",
+    reach: NOTHING_REACHED,
     relayHere: relayHereIn(fake.world.processes),
     changed: () => {},
     report: () => {},
@@ -352,6 +357,7 @@ test("the window is told when a phone's ask shows and when it goes, and Pair or 
     folder: FOLDER,
     serve: healthOnly,
     app: "the-app-credential",
+    reach: NOTHING_REACHED,
     relayHere: relayHereIn(fake.world.processes),
     changed: () => (told += 1),
     report: () => {},

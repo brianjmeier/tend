@@ -35,7 +35,7 @@ import type { Read } from "../serve/index";
 import { serially } from "../scope/serial";
 import { announcer, type AnnounceState } from "./announce";
 import { devices as openDevices, NOT_ASKING, type Devices } from "./devices";
-import { sealedDoor, type DoorDevices } from "./door";
+import { sealedDoor, type DoorDevices, type PhoneReach } from "./door";
 import { relayLink, type LinkState, type RelayLink } from "./link";
 import { RELAY_HERE_SETTING, type RelayRunner } from "./relay-here";
 
@@ -139,6 +139,7 @@ export type PhoneOptions = {
   readonly serve: Serve;
   readonly app: string;
   readonly relayHere: RelayRunner;
+  readonly reach: PhoneReach;
   readonly changed: () => void;
   readonly report: Report;
 };
@@ -399,6 +400,7 @@ export const phone = (options: PhoneOptions): Phone => {
           serve: options.serve,
           app: options.app,
           devices: doorDevices,
+          reach: options.reach,
           carrier,
           report: options.report,
         }),
