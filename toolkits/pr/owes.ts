@@ -345,7 +345,7 @@ const nothingWhy = (
       ? `it is approved, so the ${left.length} things people left on it are follow-ups`
       : `it is approved and someone else wrote it, so the ${left.length} things people left on it are for its author`;
   if (facts.draft)
-    return "it is a draft, which owes only a conflict with its base, and it has none";
+    return "it is a draft, which owes only a conflict with its base and red CI, and it has neither";
   if (unread.length > 0)
     return `its ${unread.length} comments and threads wait to be read before they are owed`;
   return "the Tendy that tends it owes nothing; what it waits on is in waits";
@@ -422,7 +422,7 @@ const sorted = (
       )
     : [];
   const debts = facts.draft
-    ? owing.filter((debt) => debt.owes === "rebase")
+    ? owing.filter((debt) => debt.owes === "rebase" || debt.to === "CI")
     : [...owing, ...(approved ? [] : owedAsked)];
   const left = approved && !facts.draft ? leftAtAnyHead(facts) : [];
   const followUps = writtenByTend(facts) ? left : [];
