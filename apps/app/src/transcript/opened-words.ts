@@ -19,6 +19,7 @@ type Opening = {
 export type OpenedWord = {
   readonly kept: () => WordOpened | null;
   readonly open: () => Promise<WordOpened>;
+  readonly reread: () => Promise<WordOpened>;
   readonly warm: () => void;
 };
 
@@ -48,12 +49,12 @@ export const openedWord = (
     openings.set(key, made);
     return made;
   };
-  const open = (): Promise<WordOpened> => {
+  const reread = (): Promise<WordOpened> => {
     const one = opening();
-    if (one.pending) return one.pending;
-    const pending = ask({ kind: "openWord", garden, said })
+    const pending: Promise<WordOpened> = ask({ kind: "openWord", garden, said })
       .catch(() => UNREAD)
       .then((read) => {
+        if (one.pending !== pending) return read;
         if (read.kind !== "failed") one.kept = read;
         one.pending = null;
         return read;
@@ -61,9 +62,11 @@ export const openedWord = (
     one.pending = pending;
     return pending;
   };
+  const open = (): Promise<WordOpened> => opening().pending ?? reread();
   return {
     kept: () => openings.get(key)?.kept ?? null,
     open,
+    reread,
     warm: () => {
       const one = openings.get(key);
       if (!one?.kept && !one?.pending) void open();
