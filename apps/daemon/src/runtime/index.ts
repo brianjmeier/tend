@@ -57,6 +57,7 @@ import {
   type View,
   type ReportedGroup,
 } from "../../../../packages/protocol/src/index";
+import { growsFrom } from "../../../../packages/protocol/src/garden-tree";
 import {
   cancelled,
   settleTool,
@@ -492,12 +493,7 @@ export type Runtime = {
     garden: TendyId,
     toolkit: ToolkitId,
     call: OfferedCall,
-  ): Promise<Answer>;
-  pickOfferedAs(
-    garden: TendyId,
-    toolkit: ToolkitId,
-    call: OfferedCall,
-    tendy: TendyId,
+    by: TendyId | null,
   ): Promise<Answer>;
   pressOn(
     board: Subject,
@@ -1964,32 +1960,19 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         signal,
       );
     },
-    pickOffered: (garden, toolkit, call) => {
-      if (getTendy(lookup.now(), garden) === null)
+    pickOffered: (garden, toolkit, call, by) => {
+      const roster = lookup.now();
+      if (getTendy(roster, garden) === null)
         return Promise.resolve(
           refused("gone", `no garden ${garden} is on the roster`),
         );
+      const entry = by === null ? null : getTendy(roster, by);
+      const parentOf = (id: string): string | undefined =>
+        getTendy(roster, id as TendyId)?.parent ?? undefined;
+      if (by !== null && (entry === null || !growsFrom(parentOf, by, garden)))
+        return Promise.resolve(refused("gone", notInGardenWords(by, garden)));
       return called(
-        personCaller(garden),
-        null,
-        call.tool,
-        call.input,
-        { kind: "offered", toolkit, by: garden },
-        null,
-      );
-    },
-    pickOfferedAs: (garden, toolkit, call, tendy) => {
-      const roster = lookup.now();
-      const entry = getTendy(roster, tendy);
-      let at = entry;
-      while (at !== null && at.id !== garden)
-        at = at.parent === null ? null : getTendy(roster, at.parent);
-      if (entry === null || at === null)
-        return Promise.resolve(
-          refused("gone", notInGardenWords(tendy, garden)),
-        );
-      return called(
-        tendyCaller(entry),
+        entry === null ? personCaller(garden) : tendyCaller(entry),
         null,
         call.tool,
         call.input,

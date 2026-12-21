@@ -1867,7 +1867,8 @@ const composeIn = async (
     report,
   });
   const offers = toolkitOffers({
-    pick: (garden, toolkit, call) => running.pickOffered(garden, toolkit, call),
+    pick: (garden, toolkit, call) =>
+      running.pickOffered(garden, toolkit, call, null),
     alive: (tendy) => getTendy(roster.roster(), tendy) !== null,
     changed: (tendy) => proposals.changed(tendy),
   });
@@ -1969,7 +1970,8 @@ const composeIn = async (
     programAsks,
     wakes: (tendy) => snoozing.wakes(tendy),
     touched: changes.touch,
-    pick: (tendy, toolkit, call) => running.pickOffered(tendy, toolkit, call),
+    pick: (tendy, toolkit, call) =>
+      running.pickOffered(tendy, toolkit, call, null),
     inName: {
       proposal: proposals,
       safety: refusedHeld,
@@ -3744,9 +3746,7 @@ const composeIn = async (
     procedure("words.press", "app", (input, _as, signal) =>
       pressWord(wordsFor(input.garden), input, (toolkit, call, by) => {
         signal.throwIfAborted();
-        return by === null
-          ? running.pickOffered(input.garden, toolkit, call)
-          : running.pickOfferedAs(input.garden, toolkit, call, by);
+        return running.pickOffered(input.garden, toolkit, call, by);
       }),
     ),
     procedure("gardens.press", "app", (input) => describing.press(input)),

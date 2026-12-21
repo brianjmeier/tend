@@ -2198,10 +2198,10 @@ describe("push, squash and rebase", () => {
     const b = await bench(asIs);
     const git = ToolkitId.spelled("git");
     const rebase = { tool: "git.rebase", input: { base: "main" } };
-    const inGarden = await b.calls.pickOfferedAs(HOME, git, rebase, BUILDER);
-    const above = await b.calls.pickOfferedAs(BUILDER, git, rebase, HOME);
+    const inGarden = await b.calls.pickOffered(HOME, git, rebase, BUILDER);
+    const above = await b.calls.pickOffered(BUILDER, git, rebase, HOME);
     const nobody = TendyId.spelled("t-nobody");
-    const missing = await b.calls.pickOfferedAs(HOME, git, rebase, nobody);
+    const missing = await b.calls.pickOffered(HOME, git, rebase, nobody);
     expect([inGarden, above, missing]).toEqual([
       done("rebased", "00000000000000000000000000000000000000b4"),
       refused("gone", notInGardenWords(HOME, BUILDER)),
