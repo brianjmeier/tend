@@ -17,6 +17,7 @@ type Strategy = {
   readonly matrix?: Readonly<Record<string, readonly string[]>>;
 };
 type Job = {
+  readonly env?: Readonly<Record<string, string>>;
   readonly "runs-on": string;
   readonly needs?: string | readonly string[];
   readonly permissions?: unknown;
@@ -186,6 +187,8 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
 
   test("the tracer reuses a built window and bridge probe instead of compiling them beside the other suites", () => {
     const job = jobRunning("test:mac")![1];
+    expect(job.env?.CARGO_PROFILE_RELEASE_LTO).toBe("thin");
+    expect(job.env?.CARGO_PROFILE_RELEASE_CODEGEN_UNITS).toBe("16");
     expect(job.strategy?.["fail-fast"]).toBe(false);
     expect(job.strategy?.matrix?.shard).toEqual(["1/2", "2/2"]);
     const commands = job.steps.map((step) => step.run ?? "");

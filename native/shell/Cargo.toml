@@ -80,7 +80,7 @@ let_underscore_future = "deny"
 
 [profile.release]
 opt-level = "z"
-lto = "thin"
-codegen-units = 16
+lto = true
+codegen-units = 1
 panic = "abort"
 strip = true
