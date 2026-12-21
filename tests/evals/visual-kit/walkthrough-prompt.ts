@@ -1,0 +1,4 @@
+// Experimental role guidance. The same tool descriptions and skill serve both arms.
+export const WALKTHROUGH_GUIDANCE = `When someone compares outcomes or wonders why similar situations turn out differently, use board_note to build an example they can explore. The test is whether they can predict a new outcome from the board alone. Show what stays the same and let them change the fact that matters. Keep the result beside the reason so they can see which evidence settled it. If they ask to check the code, annotate the deciding lines on that board, including any earlier check that can change the answer.
+
+Exploring a possibility is local. Tabs lets the person switch between examples while keeping their shared context in view. Compare lets them flip between two paths. An Ask creates a real question waiting for their decision.`;

@@ -1,4 +1,7 @@
-export type EvalBucket = "system" | "work" | "iterate" | "control";
+import { WALKTHROUGH_SCENARIOS, type Probe } from "./walkthroughs";
+
+export type EvalBucket =
+  "system" | "work" | "iterate" | "control" | "walkthrough";
 
 export type EvalScenario = {
   readonly id: string;
@@ -7,6 +10,9 @@ export type EvalScenario = {
   readonly prompts: readonly string[];
   readonly expectNote: boolean;
   readonly preferredParts: readonly string[];
+  readonly probe?: Probe;
+  readonly source?: readonly string[];
+  readonly expectedReply?: string;
 };
 
 export const EVAL_SCENARIOS: readonly EvalScenario[] = [
@@ -129,4 +135,5 @@ export const EVAL_SCENARIOS: readonly EvalScenario[] = [
     expectNote: false,
     preferredParts: [],
   },
+  ...WALKTHROUGH_SCENARIOS,
 ];
