@@ -1363,7 +1363,7 @@ describe("what a Tendy drew on its board", () => {
       kind: "card",
       items: [
         { kind: "prose", markdown: "Change in Shed:" },
-        press("Change 1 setting", "settings.change", { garden: "t-shed" }, []),
+        press("Save", "settings.change", { garden: "t-shed" }, []),
         press("Drop", "settings.change", { garden: "t-shed", changes: [] }, []),
       ],
     };
@@ -1400,7 +1400,7 @@ describe("what a Tendy drew on its board", () => {
     ]).toEqual([
       ["prose", "presses"],
       [
-        [0, "Change 1 setting"],
+        [0, "Save"],
         [1, "Drop"],
       ],
     ]);

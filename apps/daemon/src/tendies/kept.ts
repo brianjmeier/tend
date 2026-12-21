@@ -10,6 +10,7 @@ import {
   type KeptGarden,
   type SettingJob,
 } from "../../../../packages/protocol/src/index";
+import { REVIEWER_ROLE } from "../../../../packages/view/src/safety-setup";
 import { partKey } from "../runtime/stores";
 import type { Doc } from "../state/index";
 
@@ -22,7 +23,17 @@ export const TEND_GIVES_WORDS =
 
 export const SETTINGS_NAME = "Settings";
 
-export const JOB_GARDENS: readonly SettingJob[] = ["safety"];
+export type JobHeld = {
+  readonly job: SettingJob;
+  readonly runs: readonly RoleId[];
+};
+
+export const JOB_GARDENS: readonly JobHeld[] = [
+  { job: "safety", runs: [REVIEWER_ROLE] },
+];
+
+export const runsHeldBy = (job: SettingJob): readonly RoleId[] =>
+  JOB_GARDENS.flatMap((one) => (one.job === job ? one.runs : []));
 
 export type JobGarden = { readonly job: SettingJob; readonly garden: TendyId };
 

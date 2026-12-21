@@ -459,7 +459,7 @@ test("a card a toolkit drew in the region named for it stands with the asks on a
         },
         {
           kind: "press",
-          label: "Change 1 setting",
+          label: "Save",
           tool: "settings.change",
           input: { garden: WREN, changes: [] },
           open: [],
@@ -491,7 +491,7 @@ test("a card a toolkit drew in the region named for it stands with the asks on a
   expect([
     within(asks).getByText("Automations").closest("[data-drawing-card]") !==
       null,
-    presses.includes("Change 1 setting"),
+    presses.includes("Save"),
     presses.includes("Drop"),
     presses.filter((one) => one === "Show what these run").length,
     asks.querySelector("[data-runs]"),

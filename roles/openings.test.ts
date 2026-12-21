@@ -11,6 +11,7 @@ import gardener from "./gardener/index";
 import reader from "./reader/index";
 import reviewer from "./reviewer/index";
 import safetyReviewer from "./safety-reviewer/index";
+import settingsKeeper from "./settings-keeper/index";
 
 type Shipped = typeof gardener;
 
@@ -150,9 +151,14 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
   });
 
   test("role descriptions leave the instruction to read the role to the launcher", () => {
-    const descriptions = [builder, fixer, gardener, reader, reviewer].map(
-      (role) => opening(role)!.description,
-    );
+    const descriptions = [
+      builder,
+      fixer,
+      gardener,
+      reader,
+      reviewer,
+      settingsKeeper,
+    ].map((role) => opening(role)!.description);
     expect(
       descriptions.filter((description) =>
         /\bopen\b|before your first action/i.test(description),
@@ -171,6 +177,29 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
       ["role"],
       "You are a Reader: you read the words that wait for you and answer what each asks, with reading.waiting and reading.answer.",
       true,
+    ]);
+  });
+
+  test("the settings keeper's is its one skill: it keeps the Home settings settings.read lists for it, which holds for a job's garden and for Settings alike, proposes them with settings.change, the person picks Save or Drop, it shows them in the Settings page's parts, and names the Settings page for a setting not listed for it", () => {
+    const body = opening(settingsKeeper)!.body;
+    expect([
+      settingsKeeper.skills.map((skill) => String(skill.name)),
+      opening(settingsKeeper)!.description,
+      [
+        "You keep the Home settings that `settings.read` lists for you",
+        "or every job in the garden named Settings",
+        "`settings.change`",
+        "Save",
+        "Drop",
+        "SafetySection()",
+        "SettingRow(garden, id)",
+        "A setting `settings.read` does not list for you is not yours to change",
+        "they change it on the Settings page",
+      ].filter((words) => !body.includes(words)),
+    ]).toEqual([
+      ["role"],
+      "You keep the Home settings settings.read lists for you: propose changes with settings.change, and the person picks Save or Drop.",
+      [],
     ]);
   });
 
