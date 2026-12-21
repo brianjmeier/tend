@@ -12,6 +12,7 @@ import type { Ask, PressAnswer } from "../descriptions/acts";
 import { TimersContext } from "../kit/timers";
 import { WordsContext } from "./markdown";
 import { NO_TENDY_REFS } from "./tendy-refs";
+import { openedWord } from "./opened-words";
 import { WordPanel } from "./word-card";
 
 afterEach(cleanup);
@@ -21,6 +22,7 @@ const found: FoundWord = {
   said: "GAR-42",
   chip: { words: "", tone: "plain" },
   card: "earlier",
+  url: null,
 };
 const detail: WordCard = {
   provider: "Linear",
@@ -46,17 +48,21 @@ const detail: WordCard = {
   ],
 };
 
-const mountCard = (
-  read: () => WordOpened,
-  press: () => PressAnswer = () => ({ kind: "ran" }),
+const askOf = (
+  read: () => WordOpened | Promise<WordOpened>,
+  press: () => PressAnswer,
 ) => {
   const calls: unknown[] = [];
-  const opened: string[] = [];
-  const copied: string[] = [];
   const ask = (async (input: { kind: string }) => {
     calls.push(input);
     return input.kind === "openWord" ? read() : press();
   }) as Ask;
+  return { ask, calls };
+};
+
+const mountWith = (ask: Ask, shown: FoundWord) => {
+  const opened: string[] = [];
+  const copied: string[] = [];
   const view = render(
     <TimersContext.Provider value={manualClock(0)}>
       <WordsContext.Provider
@@ -72,7 +78,7 @@ const mountCard = (
         }}
       >
         <WordPanel
-          found={found}
+          found={shown}
           access={{ garden, ask }}
           draw={(card) => <div>{card}</div>}
           onRefresh={() => {}}
@@ -82,13 +88,22 @@ const mountCard = (
   );
   return {
     view,
-    calls,
     opened,
     copied,
     click: (name: string) =>
       fireEvent.click(view.getByRole("button", { name })),
   };
 };
+
+const mountCard = (
+  read: () => WordOpened,
+  press: () => PressAnswer = () => ({ kind: "ran" }),
+) => {
+  const { ask, calls } = askOf(read, press);
+  return { ...mountWith(ask, found), calls };
+};
+
+const never = () => new Promise<WordOpened>(() => {});
 
 test("a read-only card still links its reference, with the status heading the explanation and no action bar", async () => {
   const { view } = mountCard(() => ({
@@ -178,4 +193,63 @@ test("existing personal toolkits keep their original card if there is no detail 
   const { view } = mountCard(() => ({ kind: "original" }));
   await view.findByText("earlier");
   expect(view.queryByText("No matching item was found.")).toBeNull();
+});
+
+test("before the card is read, the chip's own link already opens the item", () => {
+  const { ask } = askOf(never, () => ({ kind: "ran" }));
+  const { view, opened } = mountWith(ask, { ...found, url: detail.url });
+  const link = view.getByRole("link", {
+    name: /GAR-42.*Open in the browser/,
+  });
+  expect(link.getAttribute("href")).toBe(detail.url);
+  fireEvent.click(link);
+  expect(opened).toEqual([detail.url]);
+  expect(view.getByRole("status").textContent).toBe("Loading…");
+});
+
+test("a card read before opens at once, its actions ready, while it is read again behind it", async () => {
+  let reads = 0;
+  const { ask, calls } = askOf(
+    () => (++reads === 1 ? { kind: "card", detail } : never()),
+    () => ({ kind: "ran" }),
+  );
+  const first = mountWith(ask, found);
+  await first.view.findByText(detail.title);
+  first.view.unmount();
+  const again = mountWith(ask, found);
+  expect(again.view.getByText(detail.title)).toBeTruthy();
+  expect(again.view.queryByText("Loading…")).toBeNull();
+  again.click("Move to Done");
+  expect(again.view.getByText("Mark GAR-42 done?")).toBeTruthy();
+  expect(calls).toHaveLength(2);
+});
+
+test("a read that fails keeps the card it had and says why", async () => {
+  let reads = 0;
+  const { ask } = askOf(
+    () =>
+      ++reads === 1
+        ? { kind: "card", detail }
+        : { kind: "failed", why: "Offline" },
+    () => ({ kind: "ran" }),
+  );
+  const first = mountWith(ask, found);
+  await first.view.findByText(detail.title);
+  first.view.unmount();
+  const again = mountWith(ask, found);
+  await again.view.findByText("Offline");
+  expect(again.view.getByText(detail.title)).toBeTruthy();
+});
+
+test("pointing at a chip twice reads its card once", async () => {
+  const { ask, calls } = askOf(
+    () => ({ kind: "card", detail }),
+    () => ({ kind: "ran" }),
+  );
+  const opening = openedWord(ask, garden, found.said);
+  opening.warm();
+  opening.warm();
+  await waitFor(() => expect(opening.kept()).not.toBeNull());
+  opening.warm();
+  expect(calls).toHaveLength(1);
 });

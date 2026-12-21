@@ -13,13 +13,13 @@ import { ROW_TONES, type RowTone } from "./readings";
 
 export type Chip = { readonly words: string; readonly tone: RowTone };
 
-export type LiveWord = { readonly chip: Chip; readonly card: string };
-
-export type FoundWord = {
-  readonly said: string;
+export type LiveWord = {
   readonly chip: Chip;
   readonly card: string;
+  readonly url: string | null;
 };
+
+export type FoundWord = LiveWord & { readonly said: string };
 
 export type WordsAsked = {
   readonly garden: TendyId;
@@ -33,7 +33,11 @@ export type WordsFound = {
 
 const chip = struct<Chip>({ words: text, tone: words(ROW_TONES) });
 
-export const liveWord = struct<LiveWord>({ chip, card: text });
+export const liveWord = struct<LiveWord>({
+  chip,
+  card: text,
+  url: nullable(text),
+});
 
 export const wordsAsked = struct<WordsAsked>({
   garden: TendyId,
@@ -41,7 +45,9 @@ export const wordsAsked = struct<WordsAsked>({
 });
 
 export const wordsFound = struct<WordsFound>({
-  found: list(struct<FoundWord>({ said: text, chip, card: text })),
+  found: list(
+    struct<FoundWord>({ said: text, chip, card: text, url: nullable(text) }),
+  ),
   plain: list(text),
 });
 

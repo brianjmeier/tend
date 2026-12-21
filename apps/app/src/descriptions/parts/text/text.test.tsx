@@ -36,6 +36,7 @@ test("board prose and table cells use the same reference lookup as a conversatio
               said,
               chip: { words: "done", tone: "ok" },
               card: 'root = Stack("stack", [Text("Done")])',
+              url: null,
             })),
           plain: [],
         }),

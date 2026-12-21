@@ -80,6 +80,7 @@ export default defineToolkit({
           ? {
               chip: { words: "on the shelf", tone: "ok" },
               card: `root = Stack("stack", [Title(${JSON.stringify(said)})])`,
+              url: null,
             }
           : null,
     },

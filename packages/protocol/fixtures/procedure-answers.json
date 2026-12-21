@@ -333,7 +333,8 @@
           "words": "waits on CI",
           "tone": "warn"
         },
-        "card": "root = Stack(\"stack\", [Title(\"Fern\")])"
+        "card": "root = Stack(\"stack\", [Title(\"Fern\")])",
+        "url": "https://github.com/o/r/pull/12"
       }
     ],
     "plain": ["#9"]

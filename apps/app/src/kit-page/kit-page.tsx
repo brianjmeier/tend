@@ -608,6 +608,7 @@ const KIT_PULLS: Readonly<Record<string, Omit<FoundWord, "said">>> = {
       'Badge("checks pass", "good"), Badge("reviewed", "good"), Badge("queue: ready to merge", "waits")',
       "your merge",
     ),
+    url: null,
   },
 };
 
@@ -627,6 +628,7 @@ const kitWords = (texts: readonly string[]): WordsFound => ({
         'Badge("checks: CI red", "warn"), Badge("reviews next", "plain"), Badge("queue next", "plain")',
         "CI red",
       ),
+      url: null,
     }),
   })),
   plain: [],

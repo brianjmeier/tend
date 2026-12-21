@@ -17,6 +17,7 @@ import { Breakable, FOCUS_RING, labelledPress } from "../kit/primitives";
 import { NO_TENDY_REFS } from "./tendy-refs";
 import { useWords, WordsContext } from "./words-context";
 import { OutsideLink } from "./outside-link";
+import { openedWord } from "./opened-words";
 
 export type WordAccess = { readonly garden: TendyId | null; readonly ask: Ask };
 type Props = {
@@ -76,12 +77,19 @@ function Actions({
   );
 }
 
-function Reference({ detail }: { readonly detail: WordCard }) {
+type Linked = {
+  readonly url: string;
+  readonly reference: string;
+  readonly provider: string | null;
+};
+
+function Reference({ url, reference, provider }: Linked) {
   const { copy, notice } = useWords();
+  const where = provider ? `Open in ${provider}` : "Open in the browser";
   return (
     <>
       <OutsideLink
-        href={detail.url}
+        href={url}
         className={cx(
           "mr-auto inline-flex min-h-8 min-w-0 items-center rounded-press font-mono text-meta font-medium text-accent-text hover:underline touch:min-h-11",
           FOCUS_RING,
@@ -89,12 +97,12 @@ function Reference({ detail }: { readonly detail: WordCard }) {
       >
         <span
           className="min-w-0 text-balance wrap-anywhere [&>svg]:ml-1 [&>svg]:inline-block [&>svg]:align-[-2px]"
-          title={`Open in ${detail.provider}`}
+          title={where}
         >
-          {detail.reference}
+          {reference}
           <Icon name="external" size={13} />
         </span>
-        <span className="sr-only">Open in {detail.provider}</span>
+        <span className="sr-only">{where}</span>
       </OutsideLink>
       <GlyphPress
         glyph="copy"
@@ -104,7 +112,7 @@ function Reference({ detail }: { readonly detail: WordCard }) {
         keys={null}
         disabled={false}
         onPress={() => {
-          void copy(detail.url).then(
+          void copy(url).then(
             () => notice({ words: "Link copied", tone: "info" }),
             () => notice({ words: "Could not copy the link", tone: "error" }),
           );
@@ -153,7 +161,10 @@ function ConnectedPanel({
   onRefresh,
 }: Props & { readonly ask: Ask; readonly garden: TendyId }) {
   const words = useWords();
-  const [read, setRead] = useState<WordOpened | null>(null);
+  const said = found.said;
+  const [opened] = useState(() => openedWord(ask, garden, said));
+  const [read, setRead] = useState<WordOpened | null>(opened.kept);
+  const [checking, check] = useState(true);
   const [version, reread] = useState(0);
   const [selected, select] = useState<WordButton | null>(null);
   const [body, write] = useState("");
@@ -164,24 +175,23 @@ function ConnectedPanel({
   const busy = useRef(false);
   const refreshed = useRef(onRefresh);
   refreshed.current = onRefresh;
-  const said = found.said;
   useEffect(() => {
     let active = true;
-    const receive = (next: WordOpened) => {
+    void opened.open().then((next) => {
       if (!active) return;
+      check(false);
+      if (next.kind === "failed" && opened.kept() !== null)
+        return show({ error: true, words: next.why });
       setRead(next);
       if (next.kind === "card" || next.kind === "plain") refreshed.current();
-    };
-    ask({ kind: "openWord", garden, said }).then(receive, () =>
-      receive({ kind: "failed", why: "The card could not be loaded." }),
-    );
+    });
     return () => {
       active = false;
     };
-  }, [ask, garden, said, version]);
+  }, [opened, version]);
 
   const refresh = () => {
-    setRead(null);
+    check(true);
     reread((n) => n + 1);
   };
   const choose = (action: WordButton | null) => {
@@ -228,6 +238,11 @@ function ConnectedPanel({
     }
   };
   const detail = read?.kind === "card" ? read.detail : null;
+  const link: Linked | null = detail
+    ? detail
+    : found.url === null
+      ? null
+      : { url: found.url, reference: said, provider: null };
   return (
     <div
       data-word-card=""
@@ -235,8 +250,8 @@ function ConnectedPanel({
     >
       <div className="min-h-0 overflow-y-auto overscroll-contain">
         <div className="flex min-w-0 items-center gap-1 pb-1.5 pl-4 pr-2.5 pt-2.5 touch:py-1">
-          {detail ? (
-            <Reference detail={detail} />
+          {link ? (
+            <Reference {...link} />
           ) : (
             <span className="min-w-0 flex-1 font-mono text-meta text-muted wrap-anywhere">
               {said}
@@ -246,7 +261,7 @@ function ConnectedPanel({
             glyph="retry"
             words="Refresh"
             look="square"
-            disabled={!read || !!selected}
+            disabled={checking || !!selected}
             current={false}
             keys={null}
             onPress={() => {

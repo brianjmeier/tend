@@ -71,6 +71,7 @@ describe("a pull request's number says where it stands, wherever it is written",
       [],
     ]);
     expect(problemsIn(unread.found[0]!.card)).toEqual([]);
+    expect(unread.found[0]!.url).toBe("https://github.com/o/r/pull/1");
   });
 
   test("a pull request says where it stands only in the garden that holds it: a sibling's garden shows its number as written", async () => {

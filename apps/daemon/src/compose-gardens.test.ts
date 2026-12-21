@@ -6871,6 +6871,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
             said: "jar-1",
             chip: { words: "on the shelf", tone: "ok" },
             card: 'root = Stack("stack", [Title("jar-1")])',
+            url: null,
           },
         ],
         plain: ["jar-9"],

@@ -138,6 +138,11 @@ describe("a Linear ticket in a message", () => {
       `See (${KEY}), ${KEY} and GAR2-7. ${ADDRESS}#comment-9`,
     ]);
     expect(found.map((one) => one.said)).toEqual([KEY, "GAR2-7", ADDRESS]);
+    expect(found.map((one) => one.url)).toEqual([
+      null,
+      null,
+      "https://linear.app/garden/issue/GAR-42",
+    ]);
     for (const match of found) {
       expect(match.chip).toEqual({ words: "", tone: "plain" });
       expect(problemsIn(match.card)).toEqual([]);
@@ -555,4 +560,13 @@ describe("a confirmed ticket card action", () => {
     expect(why(result)).not.toContain(SECRET);
     expect(asked(b)).toHaveLength(4);
   });
+});
+
+test("once a ticket's card is read, its bare key links to the ticket before the next card loads", async () => {
+  const b = bench(SECRET);
+  response(b);
+  await opened(b);
+  expect((await b.g.liveWords(b.g.home, [KEY])).found[0]?.url).toBe(
+    "https://linear.app/garden/issue/GAR-42",
+  );
 });

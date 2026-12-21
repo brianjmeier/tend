@@ -185,12 +185,14 @@ export const pullWord = async (
     return {
       chip: { words: stand.short, tone: stand.tone },
       card: cardOf(ref, stand, now),
+      url: linkOf(ref),
     };
   const chip: Chip = memory?.chip ?? { words: "", tone: "plain" };
   const words = chip.words || "Open to check on GitHub";
   return {
     chip,
     card: `root = Stack("stack", [Text(${quoted(nameOf(ref) + " · " + words)})])`,
+    url: linkOf(ref),
   };
 };
 

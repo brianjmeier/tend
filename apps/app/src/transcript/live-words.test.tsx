@@ -42,6 +42,7 @@ const twelve = (words: string): FoundWord => ({
   said: "#12",
   chip: { words, tone: "warn" },
   card: `card of #12: ${words}`,
+  url: null,
 });
 
 const found = (...words: readonly FoundWord[]): WordsFound => ({

@@ -289,7 +289,7 @@ export const SHAPES: readonly (readonly [
   ["ListenerId", 23, "d22a02c2e719d2ae"],
   ["ListenerSource", 23, "5de980337231f344"],
   ["ListenerText", 23, "92433cbc8cc9f554"],
-  ["LiveWord", 27, "6b8ecc75634cff4c"],
+  ["LiveWord", 69, "0542ad58841e00fb"],
   ["LiveWords", 59, "66b3216586d007dc"],
   ["LookAt", 55, "ba9231ded5560d2b"],
   ["Look", 23, "5179a9ebb4467eba"],

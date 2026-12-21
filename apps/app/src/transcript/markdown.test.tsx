@@ -108,6 +108,7 @@ describe("markdown links", () => {
             said,
             chip: { words: "done", tone: "ok" as const },
             card: `Details for ${said}`,
+            url: null,
           })),
         plain: [],
       };

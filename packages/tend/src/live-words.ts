@@ -71,8 +71,17 @@ const readOne = async (words: Words, one: Said): Promise<Read> => {
   }
   if (outcome.value === null) return { kind: "plain", said: one.said };
   const read = decodeWith(liveWord, outcome.value);
-  if (read.kind === "decoded")
-    return { kind: "found", found: { said: one.said, ...read.value } };
+  if (read.kind === "decoded") {
+    const { url } = read.value;
+    return {
+      kind: "found",
+      found: {
+        said: one.said,
+        ...read.value,
+        url: url !== null && validUrl(url) ? url : null,
+      },
+    };
+  }
   words.report(
     `${one.toolkit} said more about ${one.said} in a shape a chip cannot draw, so it is shown as it was`,
     new Error(read.why),
