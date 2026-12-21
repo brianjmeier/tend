@@ -138,22 +138,15 @@ jobs:
           [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
           echo "$TARGET=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
 
-  package-linux:
-    name: Desktop and linked upgrade · ${{ matrix.target }}
+  package-linux-x64:
+    name: Desktop and linked upgrade · linux-x64
     outputs:
-      linux-arm64: ${{ steps.bind.outputs.linux-arm64 }}
       linux-x64: ${{ steps.bind.outputs.linux-x64 }}
     needs: [plan]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { target: linux-x64, runner: ubuntu-22.04 }
-          - { target: linux-arm64, runner: ubuntu-22.04-arm }
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-22.04
     timeout-minutes: 120
     env:
-      TARGET: ${{ matrix.target }}
+      TARGET: linux-x64
       BASELINE: ${{ needs.plan.outputs.baseline }}
       CURRENT: ${{ needs.plan.outputs.current }}
       VERSION: ${{ needs.plan.outputs.version }}
@@ -179,9 +172,9 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-desktop-${{ matrix.target }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
+          key: cargo-desktop-linux-x64-1.99.1-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
-            cargo-desktop-${{ matrix.target }}-1.99.1-
+            cargo-desktop-linux-x64-1.99.1-
       - run: |
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
@@ -193,10 +186,10 @@ jobs:
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: desktop-${{ matrix.target }}
+          name: desktop-linux-x64
           path: |
-            ${{ runner.temp }}/${{ matrix.target }}.tar
-            ${{ runner.temp }}/${{ matrix.target }}.tar.sha256
+            ${{ runner.temp }}/linux-x64.tar
+            ${{ runner.temp }}/linux-x64.tar.sha256
           compression-level: 0
           retention-days: 3
           if-no-files-found: error
@@ -207,9 +200,71 @@ jobs:
           [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
           echo "$TARGET=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
 
-  linux:
-    name: Desktop · ${{ matrix.distro }} · ${{ matrix.target }}
-    needs: [plan, package-linux]
+  package-linux-arm64:
+    name: Desktop and linked upgrade · linux-arm64
+    outputs:
+      linux-arm64: ${{ steps.bind.outputs.linux-arm64 }}
+    needs: [plan]
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 120
+    env:
+      TARGET: linux-arm64
+      BASELINE: ${{ needs.plan.outputs.baseline }}
+      CURRENT: ${{ needs.plan.outputs.current }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      REPIN: ${{ needs.plan.outputs.repin }}
+      RELEASE: ${{ needs.plan.outputs.release }}
+      PUBLISHED: ${{ needs.plan.outputs.published }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          {
+            ref: "${{ github.event.workflow_run.head_sha }}",
+            fetch-depth: 0,
+            persist-credentials: false,
+          }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.5.0 }
+      - run: bash tooling/release/hosted-linux.sh
+      - name: Cache Cargo registry and compiled dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            .cache/cargo
+          key: cargo-desktop-linux-arm64-1.99.1-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
+          restore-keys: |
+            cargo-desktop-linux-arm64-1.99.1-
+      - run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+          bash tooling/release/prepare-source.sh
+          bash tooling/release/desktop-package.sh
+      - run: bash tooling/release/probe-desktop.sh
+      - name: Exercise the candidate updater on a second transition
+        run: bash tooling/release/probe-forward.sh
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-linux-arm64
+          path: |
+            ${{ runner.temp }}/linux-arm64.tar
+            ${{ runner.temp }}/linux-arm64.tar.sha256
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+      - id: bind
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
+          echo "$TARGET=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+
+  linux-x64:
+    name: Desktop · ${{ matrix.distro }} · linux-x64
+    needs: [plan, package-linux-x64]
     strategy:
       fail-fast: false
       matrix:
@@ -224,14 +279,11 @@ jobs:
             nix,
             arch,
           ]
-        target: [linux-x64, linux-arm64]
-        exclude:
-          - { distro: arch, target: linux-arm64 }
-    runs-on: ${{ matrix.target == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04
     permissions: { contents: read, actions: read, packages: read }
     timeout-minutes: 60
     env:
-      TARGET: ${{ matrix.target }}
+      TARGET: linux-x64
       CURRENT: ${{ needs.plan.outputs.current }}
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
@@ -243,12 +295,12 @@ jobs:
           }
       - id: require-package
         env:
-          PACKAGE_ID: ${{ needs.package-linux.outputs[matrix.target] }}
+          PACKAGE_ID: ${{ needs.package-linux-x64.outputs.linux-x64 }}
         run: |
           [[ "$PACKAGE_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.package-linux.outputs[matrix.target] }}
+          artifact-ids: ${{ needs.package-linux-x64.outputs.linux-x64 }}
           merge-multiple: true
           path: ${{ runner.temp }}
       - if: matrix.distro == 'nix'
@@ -261,369 +313,77 @@ jobs:
           bash tooling/release/restore-package.sh
           bash tooling/release/linux-runtime.sh "${{ matrix.distro }}"
 
-  android-build:
-    name: Android APK · ${{ matrix.revision }} app
-    needs: [plan]
+  linux-arm64:
+    name: Desktop · ${{ matrix.distro }} · linux-arm64
+    needs: [plan, package-linux-arm64]
     strategy:
       fail-fast: false
       matrix:
-        revision: [old, new]
-    outputs:
-      old: ${{ steps.bind.outputs.old }}
-      new: ${{ steps.bind.outputs.new }}
-      bootstrap: ${{ steps.bootstrap.outputs.artifact-id }}
-      digest: ${{ steps.fingerprint.outputs.digest }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    env: &phone
-      PUBLISHED: ${{ needs.plan.outputs.published }}
-      BASELINE: ${{ needs.plan.outputs.baseline }}
+        distro:
+          [
+            ubuntu-22.04,
+            ubuntu-24.04,
+            ubuntu-26.04,
+            debian-12,
+            debian-13,
+            fedora-43,
+            nix,
+          ]
+    runs-on: ubuntu-24.04-arm
+    permissions: { contents: read, actions: read, packages: read }
+    timeout-minutes: 60
+    env:
+      TARGET: linux-arm64
       CURRENT: ${{ needs.plan.outputs.current }}
       VERSION: ${{ needs.plan.outputs.version }}
-      OLD_NUMBER: ${{ needs.plan.outputs.previous }}
-      BUILD_NUMBER: ${{ needs.plan.outputs.number }}
-      REPIN: ${{ needs.plan.outputs.repin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           {
             ref: "${{ github.event.workflow_run.head_sha }}",
-            fetch-depth: 0,
             persist-credentials: false,
           }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: "17" }
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - name: Resolve Maven Central dependencies using the hosted runner's temporary Gradle home
+      - id: require-package
         env:
-          GRADLE_USER_HOME: ${{ runner.temp }}/android-gradle
+          PACKAGE_ID: ${{ needs.package-linux-arm64.outputs.linux-arm64 }}
         run: |
-          mkdir -p "$GRADLE_USER_HOME/init.d"
-          cp tooling/release/maven-mirror.gradle "$GRADLE_USER_HOME/init.d/"
-          echo "GRADLE_USER_HOME=$GRADLE_USER_HOME" >> "$GITHUB_ENV"
-      - name: Cache Cargo registry and compiled dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          [[ "$PACKAGE_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            .cache/cargo
-          key: cargo-android-${{ matrix.revision == 'new' && 'release' || 'old' }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
-          restore-keys: |
-            cargo-android-release-${{ runner.os }}-${{ runner.arch }}-1.99.1-
-            cargo-android-old-${{ runner.os }}-${{ runner.arch }}-1.99.1-
-      - name: Cache Gradle wrapper and Maven dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ${{ runner.temp }}/android-gradle/caches/modules-2
-            !${{ runner.temp }}/android-gradle/caches/modules-2/*.lock
-            !${{ runner.temp }}/android-gradle/caches/modules-2/gc.properties
-            ${{ runner.temp }}/android-gradle/wrapper/dists
-          key: gradle-android-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/shell/android/*.gradle', 'tooling/release/maven-mirror.gradle', 'bun.lock') }}
-          restore-keys: |
-            gradle-android-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-
+          artifact-ids: ${{ needs.package-linux-arm64.outputs.linux-arm64 }}
+          merge-multiple: true
+          path: ${{ runner.temp }}
+      - if: matrix.distro == 'nix'
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - if: matrix.distro != 'nix'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
       - run: |
-          df -h "$RUNNER_TEMP"
-          bash tooling/release/transient.sh sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
-          export NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
-          rustup toolchain install 1.99.1 --profile minimal
-          rustup default 1.99.1
-          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
-          SKIP_OLD_SOURCE="${{ matrix.revision == 'new' && 'true' || 'false' }}" bash tooling/release/prepare-source.sh
-          BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/android-upgrade.sh build "${{ matrix.revision }}"
-      - name: Validate the candidate Google Play bundle without signing or uploading it
-        if: matrix.revision == 'new'
-        run: bash tooling/release/verify-aab.sh
-      - id: upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android-${{ matrix.revision }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/android-${{ matrix.revision }}.apk*
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-      - id: bind
-        env:
-          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
-        run: |
-          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-          echo "${{ matrix.revision }}=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
-      - id: fingerprint
-        if: matrix.revision == 'old' && needs.plan.outputs.release == 'true' && needs.plan.outputs.published == 'false'
-        run: |
-          apk="$RUNNER_TEMP/current/.cache/tend/phone/android/unsigned.apk"
-          [[ -s "$apk" && ! -L "$apk" ]] || exit 1
-          shasum -a 256 "$apk" | awk '{print "digest="$1}' >> "$GITHUB_OUTPUT"
-      - id: bootstrap
-        name: Retain the unsigned bootstrap APK for the first release rehearsal
-        if: matrix.revision == 'old' && needs.plan.outputs.release == 'true' && needs.plan.outputs.published == 'false'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: bootstrap-android
-          path: ${{ runner.temp }}/current/.cache/tend/phone/android/unsigned.apk
-          retention-days: 3
-          if-no-files-found: error
-
-  android:
-    name: Android · in-place APK upgrade
-    needs: [plan, android-build]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env: *phone
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          {
-            ref: "${{ github.event.workflow_run.head_sha }}",
-            fetch-depth: 0,
-            persist-credentials: false,
-          }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: "17" }
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - id: require-builds
-        name: Require both Android APK builds from this run
-        env:
-          OLD_ID: ${{ needs.android-build.outputs.old }}
-          NEW_ID: ${{ needs.android-build.outputs.new }}
-        run: |
-          [[ "$OLD_ID" =~ ^[1-9][0-9]*$ && "$NEW_ID" =~ ^[1-9][0-9]*$ && "$OLD_ID" != "$NEW_ID" ]] || exit 1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.android-build.outputs.old }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/old
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.android-build.outputs.new }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/new
-      - name: Verify both unsigned APKs and exercise the in-place upgrade
-        run: |
-          for rev in old new; do
-            (cd "$RUNNER_TEMP/$rev" && shasum -a 256 -c "android-$rev.apk.sha256")
-          done
-          bun install --frozen-lockfile --ignore-scripts
-          bash tooling/release/old-source.sh
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          bash tooling/release/transient.sh sdkmanager "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
-          BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/android-upgrade.sh rehearse-apks "$RUNNER_TEMP/old/android-old.apk" "$RUNNER_TEMP/new/android-new.apk"
-
-  ios-build:
-    name: iOS simulator · ${{ matrix.revision }} app
-    needs: [plan]
-    strategy:
-      fail-fast: false
-      matrix:
-        revision: [old, new]
-    outputs:
-      old: ${{ steps.bind.outputs.old }}
-      new: ${{ steps.bind.outputs.new }}
-    runs-on: xcode-27
-    timeout-minutes: 120
-    env: *phone
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          {
-            ref: "${{ github.event.workflow_run.head_sha }}",
-            fetch-depth: 0,
-            persist-credentials: false,
-          }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - name: Cache Cargo registry and compiled dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            .cache/cargo
-          key: cargo-ios-sim-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
-          restore-keys: |
-            cargo-ios-sim-new-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
-            cargo-ios-sim-old-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
-      - run: |
-          rustup toolchain install 1.99.1 --profile minimal
-          rustup default 1.99.1
-          rustup target add aarch64-apple-ios-sim
-          bash tooling/release/ios-tools.sh
-          SKIP_OLD_SOURCE="${{ matrix.revision == 'new' && 'true' || 'false' }}" bash tooling/release/prepare-source.sh
-      - run: BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/ios-upgrade.sh "${{ matrix.revision }}"
-      - id: upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: simulator-${{ matrix.revision }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/sim-${{ matrix.revision }}.tar.gz*
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-      - id: bind
-        env:
-          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
-        run: |
-          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-          echo "${{ matrix.revision }}=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
-
-  ios-device:
-    name: iOS · universal device archive
-    needs: [plan]
-    runs-on: xcode-27
-    timeout-minutes: 120
-    env: *phone
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          {
-            ref: "${{ github.event.workflow_run.head_sha }}",
-            fetch-depth: 0,
-            persist-credentials: false,
-          }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - name: Cache Cargo registry and compiled dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            .cache/cargo
-          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
-          restore-keys: |
-            cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
-      - run: |
-          rustup toolchain install 1.99.1 --profile minimal
-          rustup default 1.99.1
-          rustup target add aarch64-apple-ios
-          bash tooling/release/ios-tools.sh
-          SKIP_OLD_SOURCE=true bash tooling/release/prepare-source.sh
-      - name: Verify the unsigned universal device build once
-        run: bash tooling/release/ios-unsigned.sh
-      - name: Show what Xcode refused
-        if: failure()
-        run: |
-          for log in ~/Library/Developer/Xcode/DerivedData/*/Logs/Build/*.xcactivitylog; do
-            gunzip -c "$log" | tr '\r' '\n' | grep -a -E -B3 -A12 'error(\[E[0-9]+\])?:|requires a newer version|could not compile' | cut -c1-600 | head -200 || true
-          done
-      - name: Save the unsigned device archive for offline checks only
-        if: github.event_name != 'pull_request' && github.event.repository.private
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ios-unsigned-${{ needs.plan.outputs.number }}
-          path: .cache/tend/phone/ios-unsigned/Tend-${{ needs.plan.outputs.number }}-unsigned.ipa*
-          retention-days: 3
-          if-no-files-found: error
-
-  ios:
-    name: ${{ matrix.family }} · in-place upgrade
-    needs: [plan, ios-build]
-    strategy:
-      fail-fast: false
-      matrix:
-        family: [iPhone, iPad]
-    runs-on: xcode-27
-    timeout-minutes: 120
-    env: *phone
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          {
-            ref: "${{ github.event.workflow_run.head_sha }}",
-            fetch-depth: 0,
-            persist-credentials: false,
-          }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - name: Require both simulator builds from this run
-        env:
-          OLD_ID: ${{ needs.ios-build.outputs.old }}
-          NEW_ID: ${{ needs.ios-build.outputs.new }}
-        run: |
-          [[ "$OLD_ID" =~ ^[1-9][0-9]*$ && "$NEW_ID" =~ ^[1-9][0-9]*$ && "$OLD_ID" != "$NEW_ID" ]] || exit 1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.ios-build.outputs.old }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/old
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.ios-build.outputs.new }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/new
-      - id: ui-tools
-        name: Select Xcode and identify the simulator SDK
-        run: |
-          bash tooling/release/xcode.sh
-          xcode=$(xcodebuild -version | awk '/^Build version / {print $3}')
-          sdk=$(xcrun --sdk iphonesimulator --show-sdk-build-version)
-          [[ "$xcode" =~ ^[A-Za-z0-9]+$ && "$sdk" =~ ^[A-Za-z0-9]+$ ]]
-          echo "build=$xcode-$sdk" >> "$GITHUB_OUTPUT"
-      - id: ui-runner-cache
-        name: Cache the compiled iOS UI runner and helper
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/tend/ios-ui-runner
-          key: ios-ui-runner-${{ runner.os }}-${{ runner.arch }}-${{ steps.ui-tools.outputs.build }}-${{ hashFiles('tooling/release/xcode.sh', 'tooling/release/mobile-upgrade.sh', 'tooling/release/mobile-ios.swift', 'tooling/release/pairing/**') }}
-      - name: Verify the tested inputs and prepare the simulator
-        run: |
-          for rev in old new; do
-            (
-              cd "$RUNNER_TEMP/$rev"
-              shasum -a 256 -c "sim-$rev.tar.gz.sha256"
-              tar -xzf "sim-$rev.tar.gz"
-            )
-          done
-          bun install --frozen-lockfile
-          bash tooling/release/old-source.sh
-      - name: Exercise the installed pairing in a single simulator
-        env:
-          TEND_IOS_FAMILY: ${{ matrix.family }}
-          TEND_IOS_UI_CACHE: ${{ github.workspace }}/.cache/tend/ios-ui-runner
-        run: |
-          BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/mobile-upgrade.sh ios "$RUNNER_TEMP/old/Tend.app" "$RUNNER_TEMP/new/Tend.app" "$CURRENT" "$VERSION"
+          bash tooling/release/restore-package.sh
+          bash tooling/release/linux-runtime.sh "${{ matrix.distro }}"
 
   ready:
     name: Upgrade gate
-    needs: [package-mac, package-linux, linux, android, ios, ios-device]
+    needs:
+      [
+        package-mac,
+        package-linux-x64,
+        package-linux-arm64,
+        linux-x64,
+        linux-arm64,
+      ]
     if: always()
     runs-on: ubuntu-24.04
     steps:
-      - name: Require every upgrade job to have passed
+      - name: Require every desktop upgrade job to have passed
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'length == 6 and all(.[]; .result == "success")' <<<"$RESULTS"
-
-  mobile:
-    name: Verify source and sign eligible phones
-    needs: [plan, ready, ci]
-    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
-    uses: ./.github/workflows/phone-beta.yml
-    # Environment-only secrets still need a named binding across workflow_call.
-    secrets:
-      ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-      IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
-      IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
-      IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
-      IOS_WIDGET_PROVISION: ${{ secrets.IOS_WIDGET_PROVISION }}
-      IOS_SHARE_PROVISION: ${{ secrets.IOS_SHARE_PROVISION }}
-    with:
-      platform: ${{ needs.plan.outputs.apple == 'unsigned' && 'android' || 'both' }}
-      build_number: ${{ needs.plan.outputs.number }}
-      verified: true
+        run: jq -e 'length == 5 and all(.[]; .result == "success")' <<<"$RESULTS"
 
   sign:
-    needs: [plan, ready, ci, package-mac, package-linux]
+    needs:
+      [plan, ready, ci, package-mac, package-linux-x64, package-linux-arm64]
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: macos-26
     outputs:
@@ -649,8 +409,8 @@ jobs:
       - id: require-packages
         env:
           MAC_ID: ${{ needs.package-mac.outputs.macos-arm64 }}
-          X64_ID: ${{ needs.package-linux.outputs.linux-x64 }}
-          ARM_ID: ${{ needs.package-linux.outputs.linux-arm64 }}
+          X64_ID: ${{ needs.package-linux-x64.outputs.linux-x64 }}
+          ARM_ID: ${{ needs.package-linux-arm64.outputs.linux-arm64 }}
         run: |
           for id in "$MAC_ID" "$X64_ID" "$ARM_ID"; do
             [[ "$id" =~ ^[1-9][0-9]*$ ]] || exit 1
@@ -658,7 +418,7 @@ jobs:
           [[ "$MAC_ID" != "$X64_ID" && "$MAC_ID" != "$ARM_ID" && "$X64_ID" != "$ARM_ID" ]] || exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.package-mac.outputs.macos-arm64 }},${{ needs.package-linux.outputs.linux-x64 }},${{ needs.package-linux.outputs.linux-arm64 }}
+          artifact-ids: ${{ needs.package-mac.outputs.macos-arm64 }},${{ needs.package-linux-x64.outputs.linux-x64 }},${{ needs.package-linux-arm64.outputs.linux-arm64 }}
           merge-multiple: true
           path: ${{ runner.temp }}
       - name: Verify and unpack the tested packages
@@ -712,7 +472,8 @@ jobs:
 
   remote:
     name: Signed desktop and linked upgrade on a fresh runner · ${{ matrix.target }}
-    needs: [plan, ready, sign, package-mac, package-linux]
+    needs:
+      [plan, ready, sign, package-mac, package-linux-x64, package-linux-arm64]
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     strategy:
       fail-fast: false
@@ -745,12 +506,12 @@ jobs:
         with: { bun-version: 1.5.0 }
       - id: require-package
         env:
-          PACKAGE_ID: ${{ matrix.target == 'macos-arm64' && needs.package-mac.outputs.macos-arm64 || needs.package-linux.outputs[matrix.target] }}
+          PACKAGE_ID: ${{ matrix.target == 'macos-arm64' && needs.package-mac.outputs.macos-arm64 || (matrix.target == 'linux-x64' && needs.package-linux-x64.outputs.linux-x64 || needs.package-linux-arm64.outputs.linux-arm64) }}
         run: |
           [[ "$PACKAGE_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ matrix.target == 'macos-arm64' && needs.package-mac.outputs.macos-arm64 || needs.package-linux.outputs[matrix.target] }}
+          artifact-ids: ${{ matrix.target == 'macos-arm64' && needs.package-mac.outputs.macos-arm64 || (matrix.target == 'linux-x64' && needs.package-linux-x64.outputs.linux-x64 || needs.package-linux-arm64.outputs.linux-arm64) }}
           merge-multiple: true
           path: ${{ runner.temp }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -765,83 +526,9 @@ jobs:
         run: bash tooling/release/hosted-linux.sh
       - run: bash tooling/release/remote-upgrade.sh
 
-  signed-android:
-    needs: [plan, ready, mobile, android-build]
-    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
-    runs-on: ubuntu-24.04
-    environment: phone-android
-    timeout-minutes: 40
-    env: *phone
-    steps:
-      - id: require-artifacts
-        name: Require the signing jobs’ artifact IDs
-        env:
-          APK_ID: ${{ needs.mobile.outputs.apk }}
-        run: |
-          [[ "$APK_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          {
-            ref: "${{ github.event.workflow_run.head_sha }}",
-            fetch-depth: 0,
-            persist-credentials: false,
-          }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.mobile.outputs.apk }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/phone-android
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: "17" }
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - id: require-bootstrap
-        if: needs.plan.outputs.published == 'false'
-        env:
-          BOOTSTRAP_ID: ${{ needs.android-build.outputs.bootstrap }}
-        run: |
-          [[ "$BOOTSTRAP_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-      - name: Recover the original pinned Android build when no signed APK exists
-        if: needs.plan.outputs.published == 'false'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.android-build.outputs.bootstrap }}
-          merge-multiple: true
-          path: .cache/tend/phone/android/
-      - id: verify-bootstrap
-        if: needs.plan.outputs.published == 'false'
-        env:
-          DIGEST: ${{ needs.android-build.outputs.digest }}
-        run: |
-          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
-          echo "$DIGEST  .cache/tend/phone/android/unsigned.apk" | shasum -a 256 -c -
-      - run: bash tooling/release/transient.sh sdkmanager "build-tools;35.0.0"
-      - name: Sign the bootstrap APK for the emulator only
-        if: needs.plan.outputs.published == 'false'
-        env:
-          BUILD_NUMBER: ${{ needs.plan.outputs.previous }}
-          VERSION: ${{ needs.plan.outputs.current }}
-          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
-          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-        run: bash tooling/release/android-sign.sh
-      - env:
-          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
-          PUBLISHED: ${{ needs.plan.outputs.published }}
-        run: |
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          bash tooling/release/transient.sh sdkmanager "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
-          (cd "$RUNNER_TEMP/phone-android" && shasum -a 256 -c "Tend-$BUILD_NUMBER.apk.sha256")
-          bash tooling/release/old-source.sh
-          BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/android-upgrade.sh signed
-
   draft:
     permissions: { contents: write, actions: read }
-    needs: [plan, ready, mobile, sign, remote, signed-android]
+    needs: [plan, ready, sign, remote]
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: ubuntu-24.04
     environment: release
@@ -851,25 +538,16 @@ jobs:
       release_id: ${{ steps.stage.outputs.id }}
       digest: ${{ steps.stage.outputs.digest }}
       assets: ${{ steps.stage.outputs.assets }}
-    env:
-      BUILD_NUMBER: ${{ needs.plan.outputs.number }}
     steps:
       - id: require-artifacts
         name: Require the signing jobs’ artifact IDs
         env:
           DESKTOP_ID: ${{ needs.sign.outputs.artifact }}
-          APK_ID: ${{ needs.mobile.outputs.apk }}
         run: |
           [[ "$DESKTOP_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-          [[ "$APK_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.sign.outputs.artifact }}
-          merge-multiple: true
-          path: out
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.mobile.outputs.apk }}
           merge-multiple: true
           path: out
       - id: stage
@@ -880,7 +558,6 @@ jobs:
         run: |
           cd out
           shasum -a 256 -c SHA256SUMS
-          shasum -a 256 -c "Tend-$BUILD_NUMBER.apk.sha256"
           jq -e --arg sha "$SOURCE" --arg tag "$RELEASE_TAG" '.commit == $sha and ("v" + .version) == $tag and (.platforms | length == 3)' latest.json
           [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
           notes="Source commit $SOURCE"
@@ -891,7 +568,7 @@ jobs:
           verify=()
           if [[ "${{ env.DISTRIBUTION == github.repository }}" == true ]]; then verify=(--verify-tag); fi
           gh release create "$RELEASE_TAG" --draft "${verify[@]}" --repo "$DISTRIBUTION" --title "Tend ${RELEASE_TAG#v}" \
-            --notes "$notes" ./*.tar.gz ./*.sig latest.json SHA256SUMS "Tend-$BUILD_NUMBER.apk" "Tend-$BUILD_NUMBER.apk.sha256"
+            --notes "$notes" ./*.tar.gz ./*.sig latest.json SHA256SUMS
           compare=$(mktemp -d)
           gh release download "$RELEASE_TAG" --repo "$DISTRIBUTION" --dir "$compare"
           for name in *; do cmp "$name" "$compare/$name"; done
@@ -901,69 +578,13 @@ jobs:
           [[ "$id" =~ ^[0-9]+$ ]] || exit 1
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
-  testflight:
-    needs: [plan, ready, mobile, draft]
-    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' && needs.plan.outputs.apple == 'signed'
-    environment: deliver-ios
-    runs-on: macos-26
-    timeout-minutes: 90
-    env:
-      BUILD_NUMBER: ${{ needs.plan.outputs.number }}
-      VERSION: ${{ needs.plan.outputs.version }}
-    steps:
-      - id: require-artifacts
-        name: Require the signing jobs’ artifact IDs
-        env:
-          IPA_ID: ${{ needs.mobile.outputs.ipa }}
-        run: |
-          [[ "$IPA_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          {
-            ref: "${{ github.event.workflow_run.head_sha }}",
-            persist-credentials: false,
-          }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.mobile.outputs.ipa }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/verified
-      - run: |
-          cd "$RUNNER_TEMP/verified"
-          shasum -a 256 -c "Tend-$BUILD_NUMBER.ipa.sha256"
-      - name: Validate and upload the approved IPA
-        env:
-          ASC_KEY_ID: ${{ vars.TESTFLIGHT_API_KEY_ID }}
-          ASC_ISSUER: ${{ vars.TESTFLIGHT_API_ISSUER }}
-          ASC_PRIVATE_KEY: ${{ secrets.TESTFLIGHT_API_PRIVATE_KEY }}
-        run: |
-          umask 077
-          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]+$ ]] || exit 1
-          : "${ASC_ISSUER:?}" "${ASC_PRIVATE_KEY:?}"
-          export API_PRIVATE_KEYS_DIR
-          API_PRIVATE_KEYS_DIR=$(mktemp -d "$RUNNER_TEMP/tend-api.XXXXXXXX")
-          key="$API_PRIVATE_KEYS_DIR/AuthKey_$ASC_KEY_ID.p8"
-          trap 'rm -f "$key"' EXIT
-          printf '%s\n' "$ASC_PRIVATE_KEY" > "$key"
-          unset ASC_PRIVATE_KEY
-          ipa="$RUNNER_TEMP/verified/Tend-$BUILD_NUMBER.ipa"
-          auth=(--api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER")
-          ASC_KEY_PATH="$key" bun tooling/release/testflight.ts check
-          xcrun altool --validate-app "$ipa" "${auth[@]}"
-          xcrun altool --upload-app -f "$ipa" --wait "${auth[@]}"
-          ASC_KEY_PATH="$key" bun tooling/release/testflight.ts wait
-
   publish:
     permissions: { contents: write, actions: read }
-    needs: [plan, ready, draft, testflight]
+    needs: [plan, ready, draft]
     if: >-
       !cancelled() &&
       github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' &&
-      needs.plan.result == 'success' && needs.ready.result == 'success' && needs.draft.result == 'success' &&
-      ((needs.plan.outputs.apple == 'signed' && needs.testflight.result == 'success') ||
-       (needs.plan.outputs.apple == 'unsigned' && needs.testflight.result == 'skipped'))
+      needs.plan.result == 'success' && needs.ready.result == 'success' && needs.draft.result == 'success'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 15

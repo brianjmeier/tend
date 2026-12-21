@@ -1,4 +1,5 @@
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -11,6 +12,59 @@ import { guidance, shipped } from "../guidance";
 import type { Io, Ran } from "./cut";
 
 const registry = await shipped();
+const releasedCache = new Map<string, string>();
+const releasedFor = (version: string): string => {
+  let cached = releasedCache.get(version);
+  if (cached === undefined) {
+    cached = guidance(registry, ["released", version]) + "\n";
+    releasedCache.set(version, cached);
+  }
+  return cached;
+};
+let baseTemplate: { readonly dir: string; readonly published: string } | null =
+  null;
+const ensureBaseTemplate = (): {
+  readonly dir: string;
+  readonly published: string;
+} => {
+  if (baseTemplate !== null) return baseTemplate;
+  const dir = mkdtempSync(join(tmpdir(), "tend-cut-base-"));
+  process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+  const cwd = join(dir, "work");
+  const origin = join(dir, "origin.git");
+  const git = (...args: string[]) => {
+    const result = Bun.spawnSync(["git", ...args], {
+      cwd,
+      env: {
+        PATH: process.env.PATH,
+        HOME: dir,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_ALLOW_PROTOCOL: "file",
+      },
+    });
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+    return result.stdout.toString().trim();
+  };
+  mkdirSync(cwd);
+  git("init", "-q", "-b", "main");
+  git("init", "-q", "--bare", "-b", "main", origin);
+  git("remote", "add", "origin", "../origin.git");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.invalid");
+  for (const [path, text] of Object.entries(pins)) {
+    mkdirSync(dirname(join(cwd, path)), { recursive: true });
+    writeFileSync(join(cwd, path), text("0.0.11"));
+  }
+  mkdirSync(dirname(join(cwd, released)), { recursive: true });
+  writeFileSync(join(cwd, released), releasedFor("0.0.11"));
+  git("add", ".");
+  git("commit", "--allow-empty", "-qm", "Published");
+  const published = git("rev-parse", "HEAD");
+  git("tag", "v0.0.11");
+  git("tag", "local/v0.0.40");
+  baseTemplate = { dir, published };
+  return baseTemplate;
+};
 const ok = (stdout: string): Ran => ({ code: 0, stdout, stderr: "" });
 const refused = (stderr: string): Ran => ({ code: 1, stdout: "", stderr });
 const json = (body: unknown) => ok(JSON.stringify(body));
@@ -194,21 +248,51 @@ const github = (
   });
 };
 
-export const checkout = (scenario: Scenario) => {
+const MAX_CONCURRENT_GIT = 6;
+let activeGit = 0;
+const gitWaiters: (() => void)[] = [];
+const withGitSlot = async <T>(run: () => Promise<T>): Promise<T> => {
+  if (activeGit >= MAX_CONCURRENT_GIT) {
+    await new Promise<void>((resolve) => gitWaiters.push(resolve));
+  }
+  activeGit += 1;
+  try {
+    return await run();
+  } finally {
+    activeGit -= 1;
+    gitWaiters.shift()?.();
+  }
+};
+
+export const checkout = async (scenario: Scenario) => {
   const root = mkdtempSync(join(tmpdir(), "tend-cut-"));
-  const clean = () => rmSync(root, { recursive: true });
+  const clean = () => rmSync(root, { recursive: true, force: true });
   const cwd = join(root, "work");
   const origin = join(root, "origin.git");
-  const run = (args: readonly string[]): Ran => {
-    const result = Bun.spawnSync(["git", ...args], {
-      cwd,
-      env: {
-        PATH: process.env.PATH,
-        HOME: root,
-        GIT_CONFIG_NOSYSTEM: "1",
-        GIT_ALLOW_PROTOCOL: "file",
-      },
+  const gitEnv = {
+    PATH: process.env.PATH,
+    HOME: root,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_ALLOW_PROTOCOL: "file",
+  };
+  const runAsync = async (args: readonly string[]): Promise<Ran> =>
+    withGitSlot(async () => {
+      const child = Bun.spawn(["git", ...args], {
+        cwd,
+        env: gitEnv,
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const [stdout, stderr, code] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+      ]);
+      return { code, stdout, stderr };
     });
+  const runSync = (args: readonly string[]): Ran => {
+    const result = Bun.spawnSync(["git", ...args], { cwd, env: gitEnv });
     if (result.exitCode === null)
       throw new Error(`git ended without an exit code: ${result.signalCode}`);
     return {
@@ -217,12 +301,17 @@ export const checkout = (scenario: Scenario) => {
       stderr: result.stderr.toString(),
     };
   };
-  const git = (...args: string[]) => {
-    const result = run(args);
+  const git = async (...args: string[]) => {
+    const result = await runAsync(args);
     if (result.code !== 0) throw new Error(result.stderr);
     return result.stdout.trim();
   };
-  const remote = (...args: string[]) => git("--git-dir", origin, ...args);
+  const remote = (...args: string[]) => {
+    const result = runSync(["--git-dir", origin, ...args]);
+    if (result.code !== 0) throw new Error(result.stderr);
+    return result.stdout.trim();
+  };
+  const remoteAsync = (...args: string[]) => git("--git-dir", origin, ...args);
   const files = {
     read: (path: string) => readFileSync(join(cwd, path), "utf8"),
     write: (path: string, text: string) => {
@@ -231,71 +320,67 @@ export const checkout = (scenario: Scenario) => {
     },
   };
   try {
-    mkdirSync(cwd);
-    git("init", "-q", "-b", "main");
-    git("init", "-q", "--bare", "-b", "main", origin);
-    git("remote", "add", "origin", origin);
-    git("config", "user.name", "Test");
-    git("config", "user.email", "test@example.invalid");
-    const commit = (title: string) => {
-      git("add", ".");
-      git("commit", "--allow-empty", "-qm", title);
+    const base = ensureBaseTemplate();
+    cpSync(base.dir, root, { recursive: true });
+    const commit = async (title: string) => {
+      await git("add", ".");
+      await git("commit", "--allow-empty", "-qm", title);
       return git("rev-parse", "HEAD");
     };
     const pin = (version: string) => {
       for (const [path, text] of Object.entries(pins))
         files.write(path, text(version));
-      files.write(released, guidance(registry, ["released", version]) + "\n");
+      files.write(released, releasedFor(version));
     };
-    pin("0.0.11");
-    const published = commit("Published");
-    git("tag", "v0.0.11");
-    git("tag", "local/v0.0.40");
+    const published = base.published;
     if (scenario === "spent" || scenario === "untagged") pin("0.0.12");
-    const main = scenario === "unchanged" ? published : commit("New work");
-    if (scenario === "spent") git("tag", "v0.0.12");
-    git("push", "--tags", "origin", "main");
+    const main =
+      scenario === "unchanged" ? published : await commit("New work");
+    if (scenario === "spent") await git("tag", "v0.0.12");
+    await git("push", "--tags", "origin", "main");
     const branch = "codex/public/release-0.0.12";
-    if (scenario === "stale") git("checkout", "--detach", published);
+    if (scenario === "stale") await git("checkout", "--detach", published);
     pin("0.0.12");
-    const landed = commit("Release");
+    const landed = await commit("Release");
     if (scenario === "tried" || scenario === "stale")
-      git("push", "origin", `HEAD:refs/heads/${branch}`);
-    const head = commit("Candidate");
-    const later = () => {
-      git("checkout", "--detach", landed);
+      await git("push", "origin", `HEAD:refs/heads/${branch}`);
+    const head = await commit("Candidate");
+    const later = async () => {
+      await git("checkout", "--detach", landed);
       if (scenario === "tooling changed")
         files.write(".github/workflows/update.yml", "name: Changed\n");
-      const tip = commit("Later work");
+      const tip = await commit("Later work");
       if (scenario === "tag rejected")
-        remote("config", "receive.hideRefs", "refs/tags/v0.0.12");
+        await remoteAsync("config", "receive.hideRefs", "refs/tags/v0.0.12");
       return tip;
     };
-    const tip = later();
-    git("checkout", "--detach", main);
+    const tip = await later();
+    await git("checkout", "--detach", main);
     const rehearsal = "codex/public/rehearse-0.0.12";
     const cancelled: string[] = [];
-    const onGitHub = (args: string[]): Ran => {
+    const onGitHub = async (args: string[]): Promise<Ran> => {
       const [resource, action, target] = args;
       if (resource === "run" && action === "cancel" && target)
         cancelled.push(target);
       const field = (name: string) =>
         args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
-      const candidate = () =>
-        remote("branch", "--list", branch) ? remote("rev-parse", branch) : head;
+      const candidate = async () =>
+        (await remoteAsync("branch", "--list", branch))
+          ? remoteAsync("rev-parse", branch)
+          : head;
       if (resource === "pr" && action === "merge") {
         if (
           target !== pr ||
-          field("--match-head-commit") !== candidate() ||
+          field("--match-head-commit") !== (await candidate()) ||
           !args.includes("--rebase")
         )
           return refused("Wrong pull request, head or merge mode");
         if (scenario === "not mergeable")
           return refused("GraphQL: not mergeable");
-        return run(["push", "origin", `${tip}:refs/heads/main`]);
+        return runAsync(["push", "origin", `${tip}:refs/heads/main`]);
       }
       if (resource === "pr" && action === "view") {
-        if (target !== pr || remote("rev-parse", "main") !== tip)
+        if (target !== pr || (await remoteAsync("rev-parse", "main")) !== tip)
           return refused("Not merged");
         return scenario === "missing merge" ? refused("HTTP 502") : ok(landed);
       }
@@ -303,7 +388,7 @@ export const checkout = (scenario: Scenario) => {
         if (
           target !== "update.yml" ||
           field("--ref") !== rehearsal ||
-          remote("rev-parse", rehearsal) !== landed
+          (await remoteAsync("rev-parse", rehearsal)) !== landed
         )
           return refused("Wrong rehearsal target");
         return scenario === "dispatch refused"
@@ -318,7 +403,7 @@ export const checkout = (scenario: Scenario) => {
         const ci = field("--event") === "pull_request";
         if (
           field("--workflow") !== (ci ? "ci.yml" : "update.yml") ||
-          field("--commit") !== (ci ? candidate() : landed)
+          field("--commit") !== (ci ? await candidate() : landed)
         )
           return refused("Wrong workflow or commit");
         if (
@@ -336,10 +421,13 @@ export const checkout = (scenario: Scenario) => {
     const io: Io = {
       files,
       run: async ([program, ...args]) => {
-        if (program === "git") return run(args);
+        if (program === "git") return runAsync(args);
         if (program === "gh") return onGitHub(args);
-        if (program === "bun" && args[0] === "tooling/guidance.ts")
+        if (program === "bun" && args[0] === "tooling/guidance.ts") {
+          if (args[1] === "released" && args[2] !== undefined)
+            return ok(releasedFor(args[2]));
           return ok(guidance(registry, args.slice(1)) + "\n");
+        }
         throw new Error(`Unexpected program ${program}`);
       },
       clock: {

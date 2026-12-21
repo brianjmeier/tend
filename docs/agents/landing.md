@@ -10,10 +10,16 @@ that repository before enabling any automatic landing.
    configuration are left alone.
 3. Rebase on current main. Review how the change interacts with new work
    even when Git can combine it automatically.
-4. Run the checks on that exact commit. In Tend these are
-   `bun run check-types`, `bun run check-deps` and `bun run test`. A window
-   change also needs `bun run test:shell`. Run `bun run test:seal` when
-   window policy, navigation or framing changes. If a check fails,
+4. Run the checks on that exact commit. In Tend, run `bun run verify`
+   (or `bun run verify --auto` to also include `test:shell`, `test:seal` or
+   `test:computer` when those paths changed; pass `--seal` or `--shell`
+   explicitly when needed). `bun run verify` automatically resolves the pinned
+   Bun and Rust toolchains, runs `check-types`, `check-deps` (which already
+   covers `check-tree` and `check-runtime`), `check-lint` and `check-format`
+   in parallel, runs the test suite with concise failure output, saves per-step
+   logs under `.cache/tend/verify/`, and reports `HEAD`/`END` and tree status.
+   For fast iteration while editing, use `bun run check`,
+   `bun run verify --changed`, or `bun run verify --fast`. If a check fails,
    reproduce and fix the cause, then repeat the checks.
 5. Push the branch and hand the tested commit to the reviewer. Resolve
    findings on the same branch. Record the accepted commit in the ticket

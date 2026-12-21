@@ -9,15 +9,16 @@ import {
 
 const workflows = resolve(import.meta.dir, "../../.github/workflows");
 
-test("only the tag-gated workflow can distribute APKs or upload to TestFlight", async () => {
+test("only the tag-gated release workflows can distribute releases, attach APKs or upload to TestFlight", async () => {
   const delivery = [];
   for (const file of readdirSync(workflows).filter((name) =>
     /\.ya?ml$/.test(name),
   )) {
     const text = await Bun.file(resolve(workflows, file)).text();
-    if (/gh release create|--upload-app/.test(text)) delivery.push(file);
+    if (/gh release (create|upload)|--upload-app/.test(text))
+      delivery.push(file);
   }
-  expect(delivery).toEqual(["update.yml"]);
+  expect(delivery.sort()).toEqual(["mobile-release.yml", "update.yml"]);
 });
 
 test("TestFlight must finish processing exactly one non-expired build", async () => {
@@ -81,7 +82,9 @@ test("a duplicate build blocks a TestFlight transfer even if the previous upload
 });
 
 test("the exact app and build are checked before upload and their processing is checked after", async () => {
-  const source = await Bun.file(resolve(workflows, "update.yml")).text();
+  const source = await Bun.file(
+    resolve(workflows, "mobile-release.yml"),
+  ).text();
   const before = source.indexOf("testflight.ts check");
   const upload = source.indexOf("altool --upload-app");
   expect(before).toBeGreaterThan(-1);

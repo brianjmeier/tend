@@ -78,10 +78,7 @@ elif [[ ! -e "$previous/native/shell/examples/upgrade.rs" ]]; then
   mkdir -p "$previous/native/shell/examples"
   cp native/shell/examples/upgrade.rs "$previous/native/shell/examples/"
 fi
-(
-  export CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
-  (cd "$source_dir" && cargo build --release --locked --manifest-path native/shell/Cargo.toml --example upgrade --target-dir .cache/cargo)
-)
+(cd "$source_dir" && cargo build --release --locked --manifest-path native/shell/Cargo.toml --example upgrade --target-dir .cache/cargo)
 cp "$source_dir/.cache/cargo/release/examples/upgrade" "$out/driver"
 # Transport both versions, executable mode bits and test runner together.
 tar -cf - -C "$out" . | gzip -1 > "$RUNNER_TEMP/$TARGET.tar"

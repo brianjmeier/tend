@@ -6,7 +6,11 @@ import {
 } from "../../apps/channel/src/minisign";
 import { feedOf, releaseAskedOf } from "../../apps/channel/src/release";
 import { planOf, builtRelease, hostTarget } from "../../apps/pack/src/index";
-import { packAppFor, appBuildMetadata } from "../../apps/pack/src/app";
+import {
+  packAppFor,
+  appBuildMetadata,
+  startWindowBuild,
+} from "../../apps/pack/src/app";
 import { realWorld } from "../../packages/world/src/real";
 import { PINS, pinnedIn } from "../../apps/channel/src/pins";
 import { productionKey } from "../../apps/channel/src/index";
@@ -57,15 +61,21 @@ const linux = async (publicKey: string) => {
   });
   if (ready.kind === "refused") throw new Error(ready.why);
   if (ready.plan.commit !== commit) fail("Mismatched Linux checkout");
-  const packed = await builtRelease(world, ready.plan);
+  const cargo = Bun.which("cargo");
+  const updates = { kind: "release" as const, feed, publicKey };
+  const [packed, windowBuilt] = await Promise.all([
+    builtRelease(world, ready.plan),
+    startWindowBuild(world, root, cargo, updates),
+  ]);
   if (packed.kind === "refused") throw new Error(packed.why);
   if (packed.failed.length) fail("Incomplete linked-machine packages");
   const result = await packAppFor(world, packed, {
     repo: root,
     target: platform.folder,
-    cargo: Bun.which("cargo"),
+    cargo,
     codesign: "",
-    updates: { kind: "release", feed, publicKey },
+    updates,
+    windowBuilt,
   });
   if (result.kind === "refused") throw new Error(result.why);
   const metadata = await appBuildMetadata(world.files, result.app);

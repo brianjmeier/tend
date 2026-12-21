@@ -1,10 +1,16 @@
-/* global FRAMES, KEY, LAID_OUT, LAYOUT_SIZE, MEASURES_KIT, tendFraming, wordsDragged, wordsSealed */
+/* global FRAMES, KEY, KIT_PART, LAID_OUT, LAYOUT_PART, LAYOUT_SIZE, MEASURES_KIT, tendFraming, wordsDragged, wordsSealed */
 const WAIT_MS = 25_000;
 const WATCHDOG_MS = LAID_OUT ? 220_000 : 45_000;
-const SETTLE_MS = 2_500;
+const SETTLE_MS = 1_000;
 const SECRET = "seal-parent-secret";
 
 const clock = tendFraming.clock;
+const waitMs = (ms) =>
+  window.__TAURI_INTERNALS__
+    ? window.__TAURI_INTERNALS__
+        .invoke("daemon_call", { name: "seal.wait", body: String(ms) })
+        .then(() => undefined)
+    : new Promise((resolve) => clock.setTimeout(resolve, ms));
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 
 const steps = [{ name: "loading the bed's scripts", ms: clock.monotonic() }];
@@ -217,7 +223,7 @@ const ownPage = async () => {
       act(what);
     } catch {}
   }
-  await new Promise((resolve) => setTimeout(resolve, 600));
+  await waitMs(250);
   for (const [what] of ways)
     row(
       0,
@@ -537,11 +543,7 @@ const run = async () => {
   );
   const [wordsRows] = await stepped(
     "the words pages, while the frames settle",
-    () =>
-      Promise.all([
-        wordsSealed(),
-        new Promise((resolve) => clock.setTimeout(resolve, SETTLE_MS)),
-      ]),
+    () => Promise.all([wordsSealed(), waitMs(SETTLE_MS)]),
   );
   for (const name of missing)
     row(
@@ -633,12 +635,42 @@ const sized = (width, height) =>
     body: JSON.stringify({ width, height }),
   });
 
+const runKit = async () => {
+  await stepped("loading the app's fonts", fontsFirst);
+  if (KIT_PART === "samples" || KIT_PART === "all")
+    await stepped("the kit's samples", kitWhole);
+  if (KIT_PART === "rest" || KIT_PART === "all") {
+    await stepped("two panes", panesWhole);
+    await stepped("a still canvas", canvasStill);
+    await stepped("the samples' words", wordsWhole);
+    await stepped("a board with no ceiling", boardSettles);
+    await stepped("cards in line with the Tendies", cardsInLine);
+    await stepped("a narrow head", headNarrow);
+    await stepped("Home's Tendy", homeTendy);
+    await stepped("a garden's edges", gardenEdges);
+    await stepped("two cards' edges", cardsAligned);
+    await stepped("a words page's colours", wordsScheme);
+    rows.push(
+      await stepped(
+        "a drag across a region card's words",
+        wordsDragged("region"),
+      ),
+    );
+    rows.push(
+      await stepped("a drag across a page card's words", wordsDragged("page")),
+    );
+  }
+  rows.push(stepsRow());
+  await reported({ rows, nonce: NONCE });
+};
+
 const laidOut = async () => {
   const checks = await stepped("the layout bed", () =>
     tendFraming.measureLaidOut(
       sized,
       (line) => row(0, "the layout bed drew the page", "tried", line),
       LAYOUT_SIZE,
+      LAYOUT_PART,
     ),
   );
   checks.forEach((check, at) => {
@@ -658,7 +690,7 @@ const laidOut = async () => {
   await reported({ rows, nonce: NONCE });
 };
 
-(LAID_OUT ? laidOut() : run()).catch((error) =>
+(LAID_OUT ? laidOut() : KIT_PART !== null ? runKit() : run()).catch((error) =>
   reported({
     rows: [
       ...rows,

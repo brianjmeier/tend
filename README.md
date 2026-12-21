@@ -41,21 +41,26 @@ bun run install:local
 
 ### Development
 
-Use the Bun and Rust versions in [mise.toml](mise.toml). The Mac suite
-requires the Xcode command line tools and a graphical login. These
-commands are for Apple silicon Macs. The Computer Use tests require macOS.
+Use the Bun and Rust versions in [mise.toml](mise.toml) (`rust-toolchain.toml`
+pins Rust automatically for `rustup`, and the check/test scripts re-exec onto
+the pinned Bun when installed via `mise`). The Mac suite requires the Xcode
+command line tools and a graphical login. These commands are for Apple silicon
+Macs. The Computer Use tests require macOS.
 
 ```sh
 bun install --frozen-lockfile
-bun check -i
-bun lint
-bun fmt --check
-bun run check-deps
-bun run test
-bun run test:shell
-bun run test:computer
-bun run test:seal
+bun run check             # types, lint, format and architecture deps in parallel
+bun run verify --changed  # gates + tests affected by your changes
+bun run verify --fast     # gates + non-tracer test suite
+bun run verify            # gates + full Bun test suite (suite + lane)
+bun run verify --auto     # gates + full suite + shell/seal/computer when touched
+bun run verify --all      # everything including shell, seal and computer tests
 ```
+
+Individual suites are also available directly (`bun run test`,
+`bun run test:fast`, `bun run test:shell`, `bun run test:computer`,
+`bun run test:seal`). Note that `bun run check-deps` already runs `check-tree`,
+`check-boundaries` and `check-runtime`.
 
 Use `bun run bench:backend` for [backend benchmarks](docs/backend-benchmark.md)
 with local stand-ins. The second argument sets the agent count, so

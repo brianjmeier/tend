@@ -6,7 +6,7 @@ const workflows = resolve(import.meta.dir, "../../.github/workflows");
 const source = await Bun.file(`${workflows}/phone-beta.yml`).text();
 const siblings = (
   await Promise.all(
-    ["ci.yml", "update.yml"].map((name) =>
+    ["ci.yml", "update.yml", "mobile-release.yml"].map((name) =>
       Bun.file(`${workflows}/${name}`).text(),
     ),
   )
@@ -162,29 +162,33 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
         );
     }
     expect(workflow.on.workflow_dispatch.inputs).not.toHaveProperty("verified");
-    const update = z
-      .looseObject({
-        jobs: z.record(
-          z.string(),
-          z.looseObject({
-            needs: z.array(z.string()).optional(),
-            uses: z.string().optional(),
-            with: z.record(z.string(), z.unknown()).optional(),
-          }),
-        ),
-      })
-      .parse(Bun.YAML.parse(await Bun.file(`${workflows}/update.yml`).text()));
-    for (const [, caller] of Object.entries(update.jobs)) {
-      if (
-        caller.uses === "./.github/workflows/phone-beta.yml" &&
-        caller.with?.verified === true
-      ) {
-        const needed = caller.needs ?? [];
-        expect(
-          needed.some(
-            (name) => update.jobs[name]?.uses === "./.github/workflows/ci.yml",
+    for (const file of ["update.yml", "mobile-release.yml"]) {
+      const callerWorkflow = z
+        .looseObject({
+          jobs: z.record(
+            z.string(),
+            z.looseObject({
+              needs: z.array(z.string()).optional(),
+              uses: z.string().optional(),
+              with: z.record(z.string(), z.unknown()).optional(),
+            }),
           ),
-        ).toBe(true);
+        })
+        .parse(Bun.YAML.parse(await Bun.file(`${workflows}/${file}`).text()));
+      for (const [, caller] of Object.entries(callerWorkflow.jobs)) {
+        if (
+          caller.uses === "./.github/workflows/phone-beta.yml" &&
+          caller.with?.verified === true
+        ) {
+          const needed = caller.needs ?? [];
+          expect(
+            needed.some(
+              (name) =>
+                callerWorkflow.jobs[name]?.uses ===
+                "./.github/workflows/ci.yml",
+            ),
+          ).toBe(true);
+        }
       }
     }
     for (const [name, prefix] of [

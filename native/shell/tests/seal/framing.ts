@@ -344,10 +344,9 @@ const cutShort = (box: HTMLElement, where: string): readonly string[] =>
       (style.overflowX === "hidden" || style.overflowX === "clip") &&
       element.scrollWidth > element.clientWidth + 1 &&
       (element.textContent ?? "").trim() !== "";
+    if (!(ellipsis || clamp || clipped)) return [];
     const unseen = element.getBoundingClientRect().width <= 1;
-    return !unseen && (ellipsis || clamp || clipped)
-      ? [`${where}: ${saidBy(element)} is cut short`]
-      : [];
+    return !unseen ? [`${where}: ${saidBy(element)} is cut short`] : [];
   });
 
 const settled = async (left: number, done: () => boolean): Promise<boolean> => {

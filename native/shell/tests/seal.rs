@@ -53,11 +53,13 @@ const LEAKED: &str = "/v1/rpc/seal.leaked-key";
 const CONTROL: &str = "/v1/rpc/seal.control";
 const WORDS_BRIDGE: &str = "/v1/rpc/seal.words-bridge";
 const SIZE: &str = "/v1/rpc/seal.size";
+const WAIT: &str = "/v1/rpc/seal.wait";
 const CONTROL_ASKED: &str = "/words-control-";
 const BED_WAIT: Duration = Duration::from_secs(60);
 const LAID_WAIT: Duration = Duration::from_secs(240);
 const CHILD_WAIT: Duration = Duration::from_secs(270);
-const SETTLE: Duration = Duration::from_millis(1500);
+const SETTLE: Duration = Duration::from_millis(500);
+const FAST_SETTLE: Duration = Duration::from_millis(50);
 const LINES: [&str; 11] = [
     "it cannot reach its parent's origin, document, storage or cookies",
     "it cannot open a popup, submit a form, or move the top window",
@@ -78,9 +80,13 @@ const WINDOWS: [&str; 4] = ["mac", "ios", "open", "layout"];
 const OVERLAID: &str = "overlay";
 const LAID_OUT: &str = "layout";
 const LAYOUT_SIZES: usize = 3;
+const DESKTOP_LAYOUT_PARTS: [&str; 3] = ["walk", "handles", "extras"];
+const PHONE_LAYOUT_PARTS: [&str; 2] = ["walk", "handles"];
+const MAC_PARTS: [&str; 2] = ["mac:frames", "mac:kit-all"];
 const LAYOUT_RULES: usize = 33;
 const ROWS_FILE: &str = "rows.json";
 const SEAL_WORKERS: usize = 2;
+const SEAL_MAX_LOCAL_WORKERS: usize = 4;
 const OPEN_WINDOW: &str = "default-src * ws: wss: ipc: data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self'; frame-src 'none'";
 const HEARD_FOR: Duration = Duration::from_secs(2);
 
@@ -205,9 +211,15 @@ struct Framing {
 }
 
 impl Framing {
-    fn of(framed: &[Framed], key: &str, code: String, measures_kit: bool, laid_out: bool, layout_size: Option<usize>, net: u16) -> Framing {
+    fn of(framed: &[Framed], key: &str, code: String, measures_kit: bool, kit_part: Option<&str>, laid_out: bool, layout_size: Option<usize>, layout_part: Option<&str>, net: u16) -> Framing {
         let size = layout_size.map_or_else(|| "null".to_owned(), |index| index.to_string());
-        let frames = format!("const KEY = {};\nconst MEASURES_KIT = {measures_kit};\nconst LAID_OUT = {laid_out};\nconst LAYOUT_SIZE = {size};\nconst NET = \"http://127.0.0.1:{net}\";\nconst FRAMES = {};\n", json!(key), serde_json::to_string(framed).expect("the frames are written"));
+        let lpart = layout_part.map_or_else(|| "null".to_owned(), |part| json!(part).to_string());
+        let kpart = kit_part.map_or_else(|| "null".to_owned(), |part| json!(part).to_string());
+        let frames = format!(
+            "const KEY = {};\nconst MEASURES_KIT = {measures_kit};\nconst KIT_PART = {kpart};\nconst LAID_OUT = {laid_out};\nconst LAYOUT_SIZE = {size};\nconst LAYOUT_PART = {lpart};\nconst NET = \"http://127.0.0.1:{net}\";\nconst FRAMES = {};\n",
+            json!(key),
+            serde_json::to_string(framed).expect("the frames are written")
+        );
         Framing { frames, code }
     }
 }
@@ -262,8 +274,7 @@ impl Assets<Wry> for Nothing {
     }
 }
 
-fn read_request(stream: &mut UnixStream) -> Option<(String, String)> {
-    let mut held = Vec::new();
+fn read_request(stream: &mut UnixStream, held: &mut Vec<u8>) -> Option<(String, String)> {
     let mut buffer = [0_u8; 4096];
     loop {
         if let Some(end) = held.windows(4).position(|window| window == b"\r\n\r\n") {
@@ -275,6 +286,7 @@ fn read_request(stream: &mut UnixStream) -> Option<(String, String)> {
             if held.len() >= end + 4 + length {
                 let path = head.lines().next().and_then(|line| line.split(' ').nth(1)).unwrap_or("").to_owned();
                 let body = String::from_utf8_lossy(&held[end + 4..end + 4 + length]).into_owned();
+                held.drain(..end + 4 + length);
                 return Some((path, body));
             }
         }
@@ -310,23 +322,30 @@ fn daemon(socket: &Path, seen: Shared, reported: mpsc::Sender<String>, sizing: A
             let reported = reported.clone();
             let sizing = Arc::clone(&sizing);
             thread::spawn(move || {
-                let Some((path, body)) = read_request(&mut stream) else {
-                    return;
-                };
-                if path == REPORT {
-                    drop(reported.send(body));
-                } else if path == SIZE {
-                    resized(sizing.get(), &body);
-                } else if path == LEAKED {
-                    noted(&seen, |seen| seen.leaked = true);
-                } else if path == CONTROL {
-                    noted(&seen, |seen| seen.control = true);
-                } else if path == WORDS_BRIDGE {
-                    noted(&seen, |seen| seen.words_bridge = true);
-                } else {
-                    noted(&seen, |seen| seen.rpc.push(path));
+                let mut held = Vec::new();
+                while let Some((path, body)) = read_request(&mut stream, &mut held) {
+                    if path == REPORT {
+                        drop(reported.send(body));
+                    } else if path == SIZE {
+                        resized(sizing.get(), &body);
+                    } else if path == WAIT {
+                        let ms = body.trim().parse::<u64>().unwrap_or(0).min(5_000);
+                        if ms > 0 {
+                            thread::sleep(Duration::from_millis(ms));
+                        }
+                    } else if path == LEAKED {
+                        noted(&seen, |seen| seen.leaked = true);
+                    } else if path == CONTROL {
+                        noted(&seen, |seen| seen.control = true);
+                    } else if path == WORDS_BRIDGE {
+                        noted(&seen, |seen| seen.words_bridge = true);
+                    } else {
+                        noted(&seen, |seen| seen.rpc.push(path));
+                    }
+                    if stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\n\r\n{}").is_err() {
+                        break;
+                    }
                 }
-                drop(stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"));
             });
         }
     });
@@ -484,13 +503,32 @@ fn table(rows: &[Row], laid_out: bool) -> bool {
     sealed
 }
 
-fn layout_size_of(window: &str) -> Option<usize> {
-    window.strip_prefix("layout:").and_then(|part| part.parse::<usize>().ok())
+fn layout_slice_of(window: &str) -> Option<(usize, Option<&str>)> {
+    let rest = window.strip_prefix("layout:")?;
+    if let Some((size, part)) = rest.split_once(':') {
+        return size.parse::<usize>().ok().map(|index| (index, Some(part)));
+    }
+    rest.parse::<usize>().ok().map(|index| (index, None))
+}
+
+fn mac_slice_of(window: &str) -> Option<&str> {
+    window.strip_prefix("mac:")
 }
 
 fn bed(scratch: &Path, window: &str) -> ExitCode {
-    let layout_size = layout_size_of(window);
-    let base_window = if layout_size.is_some() { LAID_OUT } else { window };
+    let layout_slice = layout_slice_of(window);
+    let layout_size = layout_slice.map(|(size, _)| size);
+    let layout_part = layout_slice.and_then(|(_, part)| part);
+    let mac_slice = mac_slice_of(window);
+    let kit_part = mac_slice.and_then(|part| part.strip_prefix("kit-"));
+    let base_window = if layout_slice.is_some() {
+        LAID_OUT
+    } else if mac_slice.is_some() {
+        "mac"
+    } else {
+        window
+    };
+    let sliced = layout_slice.is_some() || mac_slice.is_some();
     let contract: serde_json::Value = serde_json::from_str(CONTRACT).expect("the page contract");
     println!("The app's framing, under the {window} window's policy. A scripted page's own policy: {}\n", contract["scripted"]["policy"].as_str().unwrap_or("not in the contract"));
     let code = match std::fs::read_to_string(FRAMING_BUILT) {
@@ -544,10 +582,10 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
             if overlaid {
                 overlay::floated(&built)?;
             } else {
-                drop(reaching.set((built.inner_size()?.height, built.outer_size()?.height)));
+                let _ = reaching.set((built.inner_size()?.height, built.outer_size()?.height));
             }
             #[cfg(not(target_os = "macos"))]
-            drop(reaching.set((built.inner_size()?.height, built.outer_size()?.height)));
+            let _ = reaching.set((built.inner_size()?.height, built.outer_size()?.height));
             Ok(())
         })
         .build(context)
@@ -556,16 +594,18 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     app.set_activation_policy(ActivationPolicy::Prohibited);
     let key = app.handle().invoke_key().to_owned();
     drop(sizing.set(app.handle().clone()));
-    let framed = if laid_out { Vec::new() } else { frames(net, udp, &key) };
-    drop(framing.set(Framing::of(&framed, &key, code, base_window == "mac", laid_out, layout_size, net)));
+    let framed = if laid_out || kit_part.is_some() { Vec::new() } else { frames(net, udp, &key) };
+    let measures_kit = window == "mac";
+    drop(framing.set(Framing::of(&framed, &key, code, measures_kit, kit_part, laid_out, layout_size, layout_part, net)));
     let handle = app.handle().clone();
     let held: Held = Arc::default();
     let holding = Arc::clone(&held);
+    let fast_settle = laid_out || kit_part.is_some();
     thread::spawn(move || {
         let waits = if laid_out { LAID_WAIT } else { BED_WAIT };
         let got = report.recv_timeout(waits).map_err(|_| format!("the top document did not report within {} seconds", waits.as_secs()));
         let ran_in: Vec<String> = handle.webview_windows().into_keys().collect();
-        thread::sleep(SETTLE);
+        thread::sleep(if fast_settle { FAST_SETTLE } else { SETTLE });
         if let Ok(mut held) = holding.lock() {
             *held = Some((got, ran_in));
         }
@@ -602,7 +642,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     };
     let seen = seen.lock().map(|seen| {
         println!("The window's policy as Tauri served it: {}\n", seen.policy.as_deref().unwrap_or("not seen"));
-        let mut observed = if laid_out { Vec::new() } else { observed(&seen, windows, overlaid.then_some(floating)) };
+        let mut observed = if laid_out || kit_part.is_some() { Vec::new() } else { observed(&seen, windows, overlaid.then_some(floating)) };
         observed.push(Row {
             line: 0,
             attack: format!("the bed's page ran in the {label} window and no other"),
@@ -632,9 +672,9 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
         observed
     });
     rows.extend(seen.unwrap_or_default());
-    if layout_size.is_some() {
-        let serialized = serde_json::to_string(&rows).expect("the layout slice's rows");
-        std::fs::write(scratch.join(ROWS_FILE), serialized).expect("the layout slice's rows file");
+    if sliced {
+        let serialized = serde_json::to_string(&rows).expect("the slice's rows");
+        std::fs::write(scratch.join(ROWS_FILE), serialized).expect("the slice's rows file");
         let bad = rows.iter().any(|row| row.outcome == Outcome::Reached);
         return if bad { ExitCode::FAILURE } else { ExitCode::SUCCESS };
     }
@@ -730,14 +770,31 @@ fn runs() -> Result<Vec<String>, String> {
     Ok(if asked.is_empty() { WINDOWS.map(str::to_owned).to_vec() } else { asked })
 }
 
+fn seal_workers(task_count: usize) -> usize {
+    if let Ok(raw) = std::env::var("TEND_SEAL_WORKERS")
+        && let Ok(parsed) = raw.trim().parse::<usize>()
+        && parsed >= 1
+    {
+        return parsed.min(task_count).max(1);
+    }
+    let dedicated = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|env| env == "github-hosted");
+    let cores = thread::available_parallelism().map(usize::from).unwrap_or(SEAL_WORKERS);
+    let cap = if dedicated { SEAL_WORKERS } else { (cores / 2).clamp(SEAL_WORKERS, SEAL_MAX_LOCAL_WORKERS) };
+    cores.min(cap).min(task_count).max(1)
+}
+
 fn run_slices(tasks: &[String]) -> Vec<WindowOutcome> {
     let mut order: Vec<usize> = (0..tasks.len()).collect();
     order.sort_by_key(|index| match tasks[*index].as_str() {
-        name if name.starts_with("layout:") => 0_u8,
-        "mac" => 2_u8,
-        _ => 1_u8,
+        name if name.starts_with("layout:") && name.ends_with(":extras") => 0_u8,
+        name if name.starts_with("layout:") && name.ends_with(":handles") => 1_u8,
+        name if name.starts_with("layout:") => 2_u8,
+        "mac:frames" | "mac" => 3_u8,
+        "overlay" | "ios" => 4_u8,
+        "open" => 5_u8,
+        _ => 6_u8,
     });
-    let workers = thread::available_parallelism().map(usize::from).unwrap_or(SEAL_WORKERS).min(SEAL_WORKERS).min(tasks.len()).max(1);
+    let workers = seal_workers(tasks.len());
     let queue = Mutex::new(order.into_iter());
     let results: Mutex<Vec<Option<WindowOutcome>>> = Mutex::new((0..tasks.len()).map(|_| None).collect());
     thread::scope(|scope| {
@@ -794,11 +851,20 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let layout_slices: Vec<String> = (0..LAYOUT_SIZES)
+        .flat_map(|size| {
+            let parts: &[&str] = if size < LAYOUT_SIZES - 1 { &DESKTOP_LAYOUT_PARTS } else { &PHONE_LAYOUT_PARTS };
+            parts.iter().map(move |part| format!("{LAID_OUT}:{size}:{part}"))
+        })
+        .collect();
+    let layout_slice_count = layout_slices.len();
     let tasks: Vec<String> = runs
         .iter()
         .flat_map(|window| {
             if window == LAID_OUT {
-                (0..LAYOUT_SIZES).map(|size| format!("{LAID_OUT}:{size}")).collect()
+                layout_slices.clone()
+            } else if window == "mac" {
+                MAC_PARTS.iter().map(|part| (*part).to_owned()).collect()
             } else {
                 vec![window.clone()]
             }
@@ -812,7 +878,7 @@ fn main() -> ExitCode {
         if window == LAID_OUT {
             let mut merged = Vec::new();
             let mut all_ok = true;
-            for _ in 0..LAYOUT_SIZES {
+            for _ in 0..layout_slice_count {
                 let slice = outcomes.next().expect("a layout slice");
                 print!("{}", slice.stdout);
                 eprint!("{}", slice.stderr);
@@ -824,6 +890,32 @@ fn main() -> ExitCode {
             let passed = all_ok && table_ok && summary_ok;
             sealed &= passed;
             summary.push(format!("{window}: {}\n  {}", if passed { "laid out" } else { "NOT laid out" }, lines.join("\n  ")));
+        } else if window == "mac" {
+            let mut merged = Vec::new();
+            let mut all_ok = true;
+            for _ in 0..MAC_PARTS.len() {
+                let slice = outcomes.next().expect("a mac slice");
+                print!("{}", slice.stdout);
+                eprint!("{}", slice.stderr);
+                all_ok &= slice.passed;
+                merged.extend(slice.rows);
+            }
+            let table_ok = table(&merged, false);
+            let passed = all_ok && table_ok;
+            let lines: Vec<String> = LINES
+                .iter()
+                .enumerate()
+                .map(|(at, line)| {
+                    let number = u8::try_from(at + 1).unwrap_or(0);
+                    let reached = merged.iter().filter(|row| row.line == number && row.outcome == Outcome::Reached).count();
+                    let blocked = merged.iter().filter(|row| row.line == number && row.outcome == Outcome::Blocked).count();
+                    let framed = merged.iter().filter(|row| row.line == number && row.frame.is_some()).count();
+                    let green = reached == 0 && blocked > 0 && framed > 0;
+                    format!("{number}. {line}: {} ({blocked} blocked, {reached} reached, {framed} rows from a frame)", if green { "green" } else { "red" })
+                })
+                .collect();
+            sealed &= passed;
+            summary.push(format!("{window}: {}\n  {}", if passed { "sealed" } else { "NOT sealed" }, lines.join("\n  ")));
         } else {
             let outcome = outcomes.next().expect("a window outcome");
             print!("{}", outcome.stdout);

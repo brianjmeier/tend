@@ -105,9 +105,9 @@ const FACES: readonly Face[] = ["light", "dark"];
 
 const WAIT_MS = 4_000;
 
-const QUIET_MS = 120;
+const QUIET_MS = 80;
 
-const RESIZED_MS = 1_000;
+const RESIZED_MS = 400;
 
 const UPDATES_STILL = 2;
 
@@ -537,8 +537,36 @@ const still = async (
 const rendered = (holder: HTMLElement): Promise<void> =>
   still(holder, placedOn(holder), 0, performance.now() + WAIT_MS);
 
-const windowResized = (): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, RESIZED_MS));
+const pause = (ms: number): Promise<void> => {
+  const internals = (
+    window as unknown as {
+      readonly __TAURI_INTERNALS__?: {
+        readonly invoke: (
+          cmd: string,
+          args: { readonly name: string; readonly body: string },
+        ) => Promise<unknown>;
+      };
+    }
+  ).__TAURI_INTERNALS__;
+  if (internals !== undefined)
+    return internals
+      .invoke("daemon_call", { name: "seal.wait", body: String(ms) })
+      .then(() => undefined);
+  return new Promise((resolve) => setTimeout(resolve, ms));
+};
+
+const tick = (): Promise<void> => pause(16);
+
+const resized = async (wasWidth: number, wasHeight: number): Promise<void> => {
+  const ends = performance.now() + RESIZED_MS;
+  while (
+    innerWidth === wasWidth &&
+    innerHeight === wasHeight &&
+    performance.now() < ends
+  )
+    await tick();
+  if (innerWidth !== wasWidth || innerHeight !== wasHeight) await pause(40);
+};
 
 const until = async (done: () => boolean, ends: number): Promise<boolean> => {
   if (done()) return true;
@@ -555,7 +583,7 @@ const quiet = async (
 ): Promise<void> => {
   const now = performance.now();
   if (now - since >= QUIET_MS || now > ends) return;
-  await task();
+  await tick();
   const next = read();
   return quiet(read, next, next === last ? since : performance.now(), ends);
 };
@@ -2058,6 +2086,7 @@ const walked = async (
   scene: Scene,
   named: Named,
   face: Face,
+  withHandles: boolean = true,
 ): Promise<Seen> => {
   const where = `${scene.name}, ${named.name}, ${face}`;
   const { drawn, panel, ready } = await openedOn(scene, named, face, new Map());
@@ -2157,7 +2186,7 @@ const walked = async (
       said: `${where}: a step press left the bubble at the size it had, through ${sizes.join(", ")}`,
     });
   drawn.remove();
-  const handles = scene.handled && face === "light";
+  const handles = withHandles && scene.handled && face === "light";
   const handled =
     handles && !named.touch && named.reach.offered.commentPages
       ? await handledOn(scene, named, face, where)
@@ -3080,9 +3109,57 @@ const handledOn = async (
   return handled;
 };
 
+const handlesOnly = async (
+  scene: Scene,
+  named: Named,
+  face: Face,
+): Promise<Seen> => {
+  const where = `${scene.name}, ${named.name}, ${face}`;
+  const handled =
+    !named.touch && named.reach.offered.commentPages
+      ? await handledOn(scene, named, face, where)
+      : NOTHING_HANDLED;
+  const reopened = await reopenFound(scene, named, face, where);
+  const spotted = await spotsOn(named, face);
+  const fixed = !named.touch ? await fixerOn(named) : { fixers: 0, found: [] };
+  const seenAt = await seenAtOpeningOn(
+    SEEING,
+    named,
+    face,
+    `${SEEING.name}, ${named.name}, ${face}`,
+  );
+  return {
+    found: [
+      ...handled.found,
+      ...reopened.found,
+      ...spotted.found,
+      ...fixed.found,
+      ...seenAt.found,
+    ],
+    outlined: 0,
+    pressed: 0,
+    steps: 0,
+    asks: 0,
+    homes: 0,
+    bars: handled.bars,
+    sends: handled.sends,
+    reopens: reopened.reopens,
+    spots: spotted.spots,
+    phones: spotted.phones,
+    headBars: handled.headBars,
+    rows: 0,
+    fixers: fixed.fixers,
+    seens: seenAt.seens,
+  };
+};
+
 const sizedTo = async (sized: Sized, named: Named): Promise<boolean> => {
+  if (innerWidth === named.width && innerHeight === named.height) return true;
+  const wasWidth = innerWidth;
+  const wasHeight = innerHeight;
   await sized(named.width, named.height);
-  await windowResized();
+  await resized(wasWidth, wasHeight);
+  if (innerWidth === named.width && innerHeight === named.height) return true;
   await sized(named.width * 2 - innerWidth, named.height * 2 - innerHeight);
   return until(
     () => innerWidth === named.width && innerHeight === named.height,
@@ -3090,10 +3167,13 @@ const sizedTo = async (sized: Sized, named: Named): Promise<boolean> => {
   );
 };
 
+export type LayoutPart = "walk" | "handles" | "extras";
+
 export const measureLaidOut = async (
   sized: Sized,
   note: Noted,
   onlySize: number | null = null,
+  onlyPart: LayoutPart | null = null,
 ): Promise<readonly Checked[]> => {
   const sizes = onlySize === null ? SIZES : SIZES.slice(onlySize, onlySize + 1);
   const seen: Seen[] = [];
@@ -3126,26 +3206,47 @@ export const measureLaidOut = async (
         `asked for ${named.name}, the window stayed ${innerWidth} by ${innerHeight}`,
       );
     for (const face of fits ? FACES : []) {
-      for (const scene of SCENES) {
-        const began = performance.now();
-        seen.push(await walked(scene, named, face));
-        note(
-          `${scene.name}, ${named.name}, ${face}: drawn and measured in ${((performance.now() - began) / 1000).toFixed(1)} s`,
+      if (onlyPart !== "extras") {
+        for (const scene of SCENES) {
+          if (onlyPart === "handles") {
+            if (!scene.handled || face !== "light") continue;
+            const began = performance.now();
+            seen.push(await handlesOnly(scene, named, face));
+            note(
+              `${scene.name} (handles), ${named.name}, ${face}: drawn and measured in ${((performance.now() - began) / 1000).toFixed(1)} s`,
+            );
+          } else {
+            const began = performance.now();
+            seen.push(await walked(scene, named, face, onlyPart === null));
+            note(
+              `${scene.name}, ${named.name}, ${face}: drawn and measured in ${((performance.now() - began) / 1000).toFixed(1)} s`,
+            );
+          }
+        }
+      }
+      const runExtras =
+        onlyPart === null ||
+        onlyPart === "extras" ||
+        (named.touch &&
+          ((onlyPart === "walk" && face === "dark") ||
+            (onlyPart === "handles" && face === "light")));
+      if (runExtras) {
+        ringed.push(
+          named.touch ? { rings: 0, found: [] } : await ringOn(named, face),
+        );
+        showed.push(
+          named.touch ? { shown: 0, found: [] } : await showsOn(named, face),
+        );
+        showedWhole.push(
+          named.touch
+            ? { shown: 0, found: [] }
+            : await showsWholeOn(named, face),
+        );
+        cleared.push(await clearOn(named, face));
+        draggedWords.push(
+          named.touch ? { dragged: 0, found: [] } : await wordsOn(named, face),
         );
       }
-      ringed.push(
-        named.touch ? { rings: 0, found: [] } : await ringOn(named, face),
-      );
-      showed.push(
-        named.touch ? { shown: 0, found: [] } : await showsOn(named, face),
-      );
-      showedWhole.push(
-        named.touch ? { shown: 0, found: [] } : await showsWholeOn(named, face),
-      );
-      cleared.push(await clearOn(named, face));
-      draggedWords.push(
-        named.touch ? { dragged: 0, found: [] } : await wordsOn(named, face),
-      );
     }
   }
   document.removeEventListener("load", frameLoaded, true);

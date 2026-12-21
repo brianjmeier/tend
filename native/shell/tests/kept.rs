@@ -287,10 +287,17 @@ fn stopped(child: &mut Child) {
     drop(child.wait());
 }
 
-fn case(name: &str, probe: bool) -> bool {
+struct CaseOutcome {
+    passed: bool,
+    stdout: String,
+    stderr: String,
+}
+
+fn case(name: &str, probe: bool) -> CaseOutcome {
     let scratch = tempfile::Builder::new().prefix("tg-kept").tempdir_in("/tmp").expect("a scratch folder");
     std::fs::create_dir_all(scratch.path().join("home")).expect("a home inside the scratch folder");
-    println!("\n## {name}\n");
+    let mut stdout = format!("\n## {name}\n\n");
+    let mut stderr = String::new();
     let mut freezing = started(scratch.path(), "freeze", probe);
     let frozen = waited_for(&scratch.path().join(FROZEN));
     let marked = Instant::now();
@@ -303,7 +310,7 @@ fn case(name: &str, probe: bool) -> bool {
     for log in ["freeze.stderr.log", "read.stderr.log"] {
         let written = std::fs::read_to_string(scratch.path().join(log)).unwrap_or_default();
         for line in written.lines().take(10) {
-            eprintln!("{log}: {line}");
+            stderr.push_str(&format!("{log}: {line}\n"));
         }
     }
     let report = read.as_deref().map(serde_json::from_str::<Report>);
@@ -313,13 +320,13 @@ fn case(name: &str, probe: bool) -> bool {
         (false, Some(_)) => ("the window was killed as soon as the page said it had written the note", true),
         (_, None) => ("the page never said it had written the note", false),
     };
-    println!("1. {}: {}", froze_row.0, if froze_row.1 { "green" } else { "red" });
-    println!("   the window was killed {} ms after the marker was seen", killed.as_millis());
+    stdout.push_str(&format!("1. {}: {}\n", froze_row.0, if froze_row.1 { "green" } else { "red" }));
+    stdout.push_str(&format!("   the window was killed {} ms after the marker was seen\n", killed.as_millis()));
     let landed_row = match on_disk {
         Some(after) => (format!("WebKit's storage under the home holds the note {} ms after the kill, before a new window reads it", after.as_millis()), true),
         None => (format!("WebKit's storage under the home never held the note in the {} seconds after the kill, so the force quit lost it", STEP_WAIT.as_secs()), false),
     };
-    println!("2. {}: {}", landed_row.0, if landed_row.1 { "green" } else { "red" });
+    stdout.push_str(&format!("2. {}: {}\n", landed_row.0, if landed_row.1 { "green" } else { "red" }));
     let kept_row = match report {
         Some(Ok(Report { phase, stopped: Some(true), keys, .. })) if phase == "read" => (format!("a new window on the same home reads the note back, so the page is shown without running (kept: {:?})", keys.unwrap_or_default()), true),
         Some(Ok(Report { phase, stopped: Some(false), keys, .. })) if phase == "read" => (format!("a new window on the same home does not find the note, so the page would run again (kept: {:?})", keys.unwrap_or_default()), false),
@@ -327,8 +334,8 @@ fn case(name: &str, probe: bool) -> bool {
         Some(Err(error)) => (format!("the reading window's report does not read: {error}"), false),
         None => ("the reading window never reported".to_owned(), false),
     };
-    println!("3. {}: {}", kept_row.0, if kept_row.1 { "green" } else { "red" });
-    froze_row.1 && landed_row.1 && kept_row.1
+    stdout.push_str(&format!("3. {}: {}\n", kept_row.0, if kept_row.1 { "green" } else { "red" }));
+    CaseOutcome { passed: froze_row.1 && landed_row.1 && kept_row.1, stdout, stderr }
 }
 
 fn main() -> ExitCode {
@@ -337,8 +344,13 @@ fn main() -> ExitCode {
         let probe = std::env::var(PROBE).is_ok_and(|probe| probe == "yes");
         return step(&PathBuf::from(folder), &asked, probe);
     }
-    let probed = case("A note written just before a busy loop, the window force quit while frozen", true);
-    let at_once = case("A note written just before a busy loop, the window force quit at once", false);
-    println!("\n## Summary\n\nforce quit while frozen: {}\nforce quit at once: {}", if probed { "kept" } else { "NOT kept" }, if at_once { "kept" } else { "NOT kept" });
-    if probed && at_once { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+    let (probed, at_once) = thread::scope(|scope| {
+        let first = scope.spawn(|| case("A note written just before a busy loop, the window force quit while frozen", true));
+        let second = scope.spawn(|| case("A note written just before a busy loop, the window force quit at once", false));
+        (first.join().expect("the frozen case completed"), second.join().expect("the immediate case completed"))
+    });
+    print!("{}{}", probed.stdout, at_once.stdout);
+    eprint!("{}{}", probed.stderr, at_once.stderr);
+    println!("\n## Summary\n\nforce quit while frozen: {}\nforce quit at once: {}", if probed.passed { "kept" } else { "NOT kept" }, if at_once.passed { "kept" } else { "NOT kept" });
+    if probed.passed && at_once.passed { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
