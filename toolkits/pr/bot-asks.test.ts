@@ -681,6 +681,21 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     expect(postsSeen(g)).toEqual([ASK, ASK]);
   });
 
+  test("a new receipt still counts when GitHub’s clock trails the sender", async () => {
+    for (const before of [[], [tendAsked("old", at(-10))]]) {
+      const { g, call } = unheld(ASK, RESOLVE);
+      g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+      posting(g, 1);
+      await byHand(g, call, { ...RIPE, comments: before });
+      await g.advance(MINUTE);
+      await byHand(g, call, {
+        ...RIPE,
+        comments: [...before, tendAsked("new", at(-1))],
+      });
+      expect(postsSeen(g)).toEqual([ASK]);
+    }
+  });
+
   test("only the second lost ask appeared and the wait starts at its comment", async () => {
     const { g, call } = unheld(ASK, RESOLVE);
     g.world.http.respond("POST", COMMENTS, status(502, [], ""));
@@ -776,7 +791,8 @@ describe("the review bot is asked up to three times a head by Tend's own record,
       const { g, call, read } = unheld(ASK, RESOLVE);
       g.world.http.respond("POST", COMMENTS, status(502, [], ""));
       posting(g, 1);
-      await byHand(g, call, RIPE);
+      const anchor = botSaid("anchor", at(-1), "Ready");
+      await byHand(g, call, { ...RIPE, comments: [anchor] });
       await g.advance(MINUTE);
       const recent = Array.from({ length: 100 }, (_, i) =>
         botSaid("c" + i, at(1), "Checking"),
@@ -795,8 +811,8 @@ describe("the review bot is asked up to three times a head by Tend's own record,
         more: {
           comments: {
             nodes: landed
-              ? [tendAsked("hidden", at(0))]
-              : [botSaid("prior", at(-1), "Ready")],
+              ? [anchor, tendAsked("hidden", at(0))]
+              : [tendAsked("older-than-anchor", at(-2)), anchor],
             pageInfo: WHOLE,
           },
         },
