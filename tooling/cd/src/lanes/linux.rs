@@ -9,14 +9,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use tokio::sync::Semaphore;
 
 use crate::apfs::ScratchDir;
 use crate::archive::{extract_tar_gz, verify_minisign_file};
 use crate::cas::{Cas, hash_inputs};
 use crate::exec::CmdSpec;
-use crate::lanes::{LaneResult, LaneStatus, StepTiming, download_https};
+use crate::lanes::{LaneResult, LaneStatus, StepTiming, join_all_steps, download_https};
 use crate::plan::{RehearsalPlan, load_runtime_images, resolve_updater_pubkey};
 use crate::toolchain::Environment;
 
@@ -204,11 +204,9 @@ async fn run_inner(
             }));
         }
 
-        for handle in handles {
-            let step = handle.await.context("join distro container task")??;
-            total_verified += 1;
-            steps.push(step);
-        }
+        let verified = join_all_steps(handles).await?;
+        total_verified += verified.len();
+        steps.extend(verified);
     }
 
     Ok((

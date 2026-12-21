@@ -3,7 +3,7 @@ name = "tend-cd"
 version = "0.1.0"
 description = "Fast local CD rehearsal orchestrator and native upgrade probe runner for Tend"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 publish = false
 
 [[bin]]

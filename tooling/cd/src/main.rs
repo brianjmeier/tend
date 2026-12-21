@@ -17,7 +17,7 @@ use std::process::ExitCode;
 use anyhow::{Result, bail};
 use clap::{Args, Parser, Subcommand};
 
-use crate::cas::{Cas, fmt_bytes};
+use crate::cas::{CacheLock, Cas, fmt_bytes, prune_all};
 use crate::cut::{CutOptions, run_cut};
 use crate::plan::{SemVer, load_runtime_images, resolve_plan};
 use crate::probe_desktop::{DesktopProbeArgs, run_desktop_probe};
@@ -165,7 +165,7 @@ enum CacheCommands {
         /// Remove entries older than this many days
         #[arg(long)]
         keep_days: Option<u64>,
-        /// Remove all cached CAS entries
+        /// Remove everything rebuildable: cached stages, saved Cargo output, Linux caches and kept scratch
         #[arg(long)]
         all: bool,
     },
@@ -353,13 +353,14 @@ async fn run(cli: Cli) -> Result<bool> {
                     if !all && keep_days.is_none() {
                         bail!("specify --keep-days <N> or --all");
                     }
-                    let (removed, freed) = cas.prune(keep_days, all)?;
                     if all {
-                        for extra in ["cargo-seed", "linux-cargo", "linux-bun", "work"] {
-                            drop(apfs::remove_any(&env.cache_dir.join(extra)));
-                        }
+                        let held = prune_all(&env.cache_dir)?;
+                        println!("Removed {} of rehearsal caches.", fmt_bytes(held));
+                    } else {
+                        let _lock = CacheLock::for_prune(&env.cache_dir)?;
+                        let (removed, freed) = cas.prune(keep_days, false)?;
+                        println!("Pruned {removed} CAS entries ({} freed).", fmt_bytes(freed));
                     }
-                    println!("Pruned {removed} CAS entries ({} freed).", fmt_bytes(freed));
                     Ok(true)
                 }
             }

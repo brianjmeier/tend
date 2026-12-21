@@ -1,13 +1,13 @@
 //! Content-addressed stage cache (`~/.cache/tend-cd/cas`) with parallel `blake3` input hashing
 //! and zero-copy APFS `clonefile(2)` materialization.
 
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -220,6 +220,59 @@ impl Cas {
     }
 }
 
+/// Held while the cache is in use: shared by any number of rehearsals, or by one prune alone.
+#[derive(Debug)]
+pub struct CacheLock {
+    _file: File,
+}
+
+impl CacheLock {
+    /// Wait out a prune, then keep further prunes away until this is dropped.
+    pub fn for_rehearsal(cache_dir: &Path) -> Result<Self> {
+        let file = lock_file(cache_dir)?;
+        file.lock_shared().context("lock the rehearsal cache")?;
+        Ok(Self { _file: file })
+    }
+
+    pub fn for_prune(cache_dir: &Path) -> Result<Self> {
+        let file = lock_file(cache_dir)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Self { _file: file }),
+            Err(TryLockError::WouldBlock) => bail!(
+                "a rehearsal is using {}: prune once it has finished",
+                cache_dir.display()
+            ),
+            Err(TryLockError::Error(err)) => Err(err).context("lock the rehearsal cache"),
+        }
+    }
+}
+
+fn lock_file(cache_dir: &Path) -> Result<File> {
+    let path = cache_dir.join("in-use.lock");
+    File::options()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .with_context(|| format!("open {}", path.display()))
+}
+
+/// Folders beside the stage cache that `cache prune --all` clears too: saved Cargo
+/// output, the Linux builder's caches, and scratch left by `--keep-scratch`.
+const REBUILDABLE: &[&str] = &["cargo-seed", "linux-cargo", "linux-bun", "work"];
+
+/// Remove every cached stage and rebuildable folder, returning the bytes they held.
+pub fn prune_all(cache_dir: &Path) -> Result<u64> {
+    let _lock = CacheLock::for_prune(cache_dir)?;
+    let (_, mut held) = Cas::open(cache_dir, true)?.prune(None, true)?;
+    for name in REBUILDABLE {
+        let path = cache_dir.join(name);
+        let bytes = dir_size(&path).unwrap_or(0);
+        remove_any(&path).with_context(|| format!("remove {}", path.display()))?;
+        held += bytes;
+    }
+    Ok(held)
+}
+
 /// Compute a deterministic parallel `blake3` hash across a set of repo-relative paths
 /// (files or directories) plus explicit extra tags (like toolchain versions or target names).
 pub fn hash_inputs(repo: &Path, rel_paths: &[&str], tags: &[(&str, &str)]) -> Result<String> {
@@ -415,5 +468,25 @@ mod tests {
         let (removed, _) = cas.prune(None, true).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(removed, 1);
         assert!(!cas.has("page", "abc123"));
+    }
+
+    #[test]
+    fn prune_all_refuses_while_a_rehearsal_runs_and_clears_everything_after() {
+        let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let scratch = tmp.path().join("work/ios-1/Tend.app");
+        fs::create_dir_all(&scratch).unwrap_or_else(|e| panic!("{e}"));
+        fs::write(scratch.join("bin"), vec![0u8; 2048]).unwrap_or_else(|e| panic!("{e}"));
+
+        let rehearsal = CacheLock::for_rehearsal(tmp.path()).unwrap_or_else(|e| panic!("{e}"));
+        let beside = CacheLock::for_rehearsal(tmp.path()).unwrap_or_else(|e| panic!("{e}"));
+        assert!(prune_all(tmp.path()).is_err());
+        assert!(scratch.join("bin").exists());
+
+        drop(rehearsal);
+        assert!(prune_all(tmp.path()).is_err());
+        drop(beside);
+        let held = prune_all(tmp.path()).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(held, 2048);
+        assert!(!tmp.path().join("work").exists());
     }
 }

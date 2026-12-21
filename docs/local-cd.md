@@ -41,7 +41,7 @@ bun run cd -- cut --push
 ## How `tend-cd` makes local rehearsals fast
 
 1. **Content-addressed stage cache (`~/.cache/tend-cd/cas`)**: computes parallel `blake3` hashes of exact stage inputs (`desktop`, `linux-fixture`, `ios-ui-runner`, `ios-sim-app`, `android-apk`) and materializes cache hits in milliseconds via macOS `clonefile(2)`.
-2. **Zero-copy APFS scratch workspaces**: isolates `baseline`, `candidate`, and forward-probe `next` checkouts without mutating your working tree, APFS-cloning `.cache/cargo` so incremental `tend-window` and `upgrade` driver links complete in seconds.
+2. **Zero-copy APFS scratch workspaces**: isolates `baseline`, `candidate`, and forward-probe `next` checkouts without mutating your working tree, APFS-cloning only the Cargo output each build needs so incremental `tend-window` and `upgrade` driver links complete in seconds. That output is saved for the next rehearsal when at least 12 GiB is free.
 3. **Single-pass streaming packaging**: creates deterministic `.tar.gz` update archives and computes `SHA-256` digests in a single write pass with zero `tar` / `shasum` subprocesses.
 4. **Native Rust desktop upgrade probe (`tend-cd probe desktop`)**: drop-in Tokio + Hyper replacement for `desktop-upgrade.py` featuring APFS fixture cloning, an event-driven Unix-socket stream proxy, and an in-process `127.0.0.1:0` update feed server.
 5. **Parallel mobile and Linux fan-out**: runs iPhone and iPad simulator upgrades concurrently with cached `ios-ui-runner` products, and fans out pinned GHCR Linux distro containers from `tooling/release/runtime-images.json` in parallel under the same hardened sandbox (`--read-only`, `--cap-drop ALL`, `--network none`).
@@ -53,3 +53,5 @@ bun run cd -- cache status
 bun run cd -- cache prune --keep-days 14
 bun run cd -- cache prune --all
 ```
+
+`--all` also removes the saved Cargo output, the Linux builder's caches and any scratch kept with `--keep-scratch`. Pruning refuses while a rehearsal is running.

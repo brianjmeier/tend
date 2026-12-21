@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Result, bail};
 use serde::Serialize;
 
-use crate::cas::Cas;
+use crate::cas::{CacheLock, Cas};
 use crate::exec::{CmdSpec, fmt_duration};
 use crate::lanes::android::AndroidLaneOptions;
 use crate::lanes::desktop::DesktopLaneOptions;
@@ -65,6 +65,7 @@ pub async fn run_rehearsal(env: &Environment, opts: RehearseOptions) -> Result<R
         );
     }
 
+    let _in_use = CacheLock::for_rehearsal(&env.cache_dir)?;
     let cas = Cas::open(&env.cache_dir, !opts.no_cache)?;
     let run_id = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -97,7 +98,7 @@ pub async fn run_rehearsal(env: &Environment, opts: RehearseOptions) -> Result<R
             && free < 4 * 1024 * 1024 * 1024
         {
             eprintln!(
-                "warning: only {} free on cache volume; Rust/mobile builds may fail (run `bun run cd -- cache prune --all` to reclaim space)",
+                "warning: only {} free on cache volume; Rust/mobile builds may fail (to reclaim space, stop this rehearsal and run `bun run cd -- cache prune --all`)",
                 crate::cas::fmt_bytes(free)
             );
         }

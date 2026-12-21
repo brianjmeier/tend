@@ -13,7 +13,10 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
+use tokio::task::JoinHandle;
+
 use crate::apfs::{clone_path, clone_replace, remove_any};
+use crate::cas::fmt_bytes;
 use crate::exec::CmdSpec;
 use crate::plan::{PIN_PATHS, SemVer, write_pins};
 use crate::toolchain::Environment;
@@ -86,6 +89,15 @@ pub async fn prepare_isolated_checkout(
         .run_checked("git clone --local")
         .await?;
 
+    // Seed `.cache/cargo` before the sources are written, so a seed another rehearsal
+    // saves meanwhile is never newer than the sources Cargo compares it with.
+    seed_cargo_profile(
+        &env.repo_root,
+        cargo_seed_dir,
+        &dest_dir.join(".cache/cargo"),
+        seed_profile,
+    )?;
+
     CmdSpec::new("git", dest_dir)
         .args(["checkout", "--quiet", "--detach", commit_sha])
         .log_file(log_path.with_extension("checkout.log"))
@@ -114,12 +126,6 @@ pub async fn prepare_isolated_checkout(
             .await?;
     }
 
-    // Seed `.cache/cargo` via zero-copy APFS clonefile scoped to the lane's profile
-    // so Cargo compiles incrementally without copying unrelated 10+ GiB `debug/` test trees.
-    let dest_cargo = dest_dir.join(".cache/cargo");
-    fs::create_dir_all(&dest_cargo)?;
-    seed_cargo_profile(env, cargo_seed_dir, &dest_cargo, seed_profile);
-
     if let Some(ver) = repin_to {
         write_pins(dest_dir, ver)?;
         let mut commit_args = vec![
@@ -146,65 +152,89 @@ pub async fn prepare_isolated_checkout(
     Ok(())
 }
 
+/// Clone the saved Cargo output a profile builds on into `dest_cargo`. A seed that
+/// cannot be cloned whole is dropped, so Cargo starts cold instead of on part of one.
 fn seed_cargo_profile(
-    env: &Environment,
+    repo_root: &Path,
     cargo_seed_dir: &Path,
     dest_cargo: &Path,
     profile: CargoSeedProfile,
-) {
-    match profile {
-        CargoSeedProfile::MacosRelease => {
-            let candidates = [
-                cargo_seed_dir.join("release"),
-                env.repo_root.join(".cache/cargo/release"),
-            ];
-            if let Some(src) = candidates.into_iter().find(|p| p.is_dir()) {
-                drop(clone_path(&src, &dest_cargo.join("release")));
-            }
-        }
-        CargoSeedProfile::IosSim | CargoSeedProfile::Android => {
-            if cargo_seed_dir.is_dir() {
-                drop(remove_any(dest_cargo));
-                drop(clone_path(cargo_seed_dir, dest_cargo));
-            }
-        }
+) -> Result<()> {
+    let seed = match profile {
+        CargoSeedProfile::MacosRelease => [
+            cargo_seed_dir.join("release"),
+            repo_root.join(".cache/cargo/release"),
+        ]
+        .into_iter()
+        .find(|dir| dir.is_dir())
+        .map(|dir| (dir, dest_cargo.join("release"))),
+        CargoSeedProfile::IosSim | CargoSeedProfile::Android => cargo_seed_dir
+            .is_dir()
+            .then(|| (cargo_seed_dir.to_path_buf(), dest_cargo.to_path_buf())),
+    };
+    if let Some((from, to)) = seed
+        && let Err(err) = clone_path(&from, &to)
+    {
+        eprintln!("warning: building without the saved Cargo output: {err:#}");
+        remove_any(&to).with_context(|| format!("remove partial {}", to.display()))?;
     }
+    fs::create_dir_all(dest_cargo).with_context(|| format!("create {}", dest_cargo.display()))
 }
 
-/// Minimum free bytes required on the cache volume before persisting multi-GiB Cargo seeds.
+/// Free space needed before saving a multi-GiB Cargo seed.
 const MIN_FREE_FOR_CARGO_SEED: u64 = 12 * 1024 * 1024 * 1024;
 
-/// Persist a target-scoped Cargo cache back into `~/.cache/tend-cd/cargo-seed/...`
-/// using zero-copy APFS clonefile so future rehearsals stay incremental without
-/// storing unrelated `debug/` desktop test artifacts or filling tight disks.
+/// Save a build's Cargo output into `~/.cache/tend-cd/cargo-seed/...` so the next
+/// rehearsal builds incrementally. The build already succeeded, so a seed that is
+/// not saved is reported and nothing fails.
 pub fn refresh_cargo_seed(
     built_cargo_dir: &Path,
     cargo_seed_dir: &Path,
     profile: CargoSeedProfile,
 ) {
-    let probe_dir = cargo_seed_dir
-        .parent()
-        .filter(|p| p.exists())
-        .unwrap_or(built_cargo_dir);
-    if crate::apfs::available_bytes(probe_dir).is_some_and(|free| free < MIN_FREE_FOR_CARGO_SEED) {
-        return;
+    let free = crate::apfs::available_bytes(built_cargo_dir);
+    if let Err(err) = save_cargo_seed(built_cargo_dir, cargo_seed_dir, profile, free) {
+        eprintln!("warning: did not save Cargo output for the next rehearsal: {err:#}");
+    }
+}
+
+fn save_cargo_seed(
+    built_cargo_dir: &Path,
+    cargo_seed_dir: &Path,
+    profile: CargoSeedProfile,
+    free: Option<u64>,
+) -> Result<()> {
+    if let Some(free) = free.filter(|free| *free < MIN_FREE_FOR_CARGO_SEED) {
+        bail!(
+            "{} free, and it needs {}",
+            fmt_bytes(free),
+            fmt_bytes(MIN_FREE_FOR_CARGO_SEED)
+        );
     }
     match profile {
         CargoSeedProfile::MacosRelease => {
-            let rel = built_cargo_dir.join("release");
-            if rel.is_dir() {
-                drop(fs::create_dir_all(cargo_seed_dir));
-                drop(clone_replace(&rel, &cargo_seed_dir.join("release")));
-                // Clean up any legacy `debug/` tree if present from earlier runs.
-                drop(remove_any(&cargo_seed_dir.join("debug")));
-            }
+            clone_replace(
+                &built_cargo_dir.join("release"),
+                &cargo_seed_dir.join("release"),
+            )?;
+            // Earlier versions saved the unrelated `debug/` tree here as well.
+            remove_any(&cargo_seed_dir.join("debug"))?;
         }
         CargoSeedProfile::IosSim | CargoSeedProfile::Android => {
-            if built_cargo_dir.is_dir() {
-                drop(clone_replace(built_cargo_dir, cargo_seed_dir));
-            }
+            clone_replace(built_cargo_dir, cargo_seed_dir)?;
         }
     }
+    Ok(())
+}
+
+/// Wait for every parallel run before returning the first error, so each one
+/// finishes its own cleanup and none loses files it still uses.
+pub async fn join_all_steps(handles: Vec<JoinHandle<Result<StepTiming>>>) -> Result<Vec<StepTiming>> {
+    let mut results = Vec::with_capacity(handles.len());
+    for handle in handles {
+        results.push(handle.await.context("join parallel run").flatten());
+    }
+    results.into_iter().collect()
 }
 
 /// Find the single `<version>+<digest>` folder inside `<checkout>/.cache/tend/build/`.
@@ -266,5 +296,73 @@ pub async fn download_https(url: &str, dest: &Path, log_path: &Path) -> Result<(
             drop(remove_any(&tmp));
             Err(err)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(path: std::path::PathBuf, text: &str) {
+        let parent = path.parent().unwrap_or_else(|| panic!("no parent"));
+        fs::create_dir_all(parent).unwrap_or_else(|e| panic!("{e}"));
+        fs::write(path, text).unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    #[test]
+    fn a_desktop_seed_carries_release_output_and_drops_debug() {
+        let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let (built, seed, next) = (
+            tmp.path().join("built"),
+            tmp.path().join("seed"),
+            tmp.path().join("next/.cache/cargo"),
+        );
+        write(built.join("release/app"), "new");
+        write(built.join("debug/tests"), "huge");
+        write(seed.join("release/app"), "old");
+        write(seed.join("debug/tests"), "huge");
+
+        save_cargo_seed(&built, &seed, CargoSeedProfile::MacosRelease, None)
+            .unwrap_or_else(|e| panic!("{e}"));
+        seed_cargo_profile(tmp.path(), &seed, &next, CargoSeedProfile::MacosRelease)
+            .unwrap_or_else(|e| panic!("{e}"));
+
+        assert_eq!(fs::read_to_string(next.join("release/app")).ok().as_deref(), Some("new"));
+        assert!(!next.join("debug").exists());
+        assert!(!seed.join("debug").exists());
+    }
+
+    #[test]
+    fn a_seed_is_kept_as_it_was_when_space_is_short() {
+        let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let (built, seed) = (tmp.path().join("built"), tmp.path().join("seed"));
+        write(built.join("aarch64-apple-ios-sim/app"), "new");
+        write(seed.join("aarch64-apple-ios-sim/app"), "old");
+        let save = |free| save_cargo_seed(&built, &seed, CargoSeedProfile::IosSim, Some(free));
+        let saved = || fs::read_to_string(seed.join("aarch64-apple-ios-sim/app")).ok();
+
+        assert!(save(MIN_FREE_FOR_CARGO_SEED - 1).is_err());
+        assert_eq!(saved().as_deref(), Some("old"));
+        assert!(save(MIN_FREE_FOR_CARGO_SEED).is_ok());
+        assert_eq!(saved().as_deref(), Some("new"));
+    }
+
+    #[tokio::test]
+    async fn a_failed_run_is_returned_only_after_the_others_finish() {
+        let (finish, mut finished) = tokio::sync::oneshot::channel();
+        let failing = tokio::spawn(async { anyhow::bail!("iPhone failed") });
+        let cleaning = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            assert!(finish.send("cleaned").is_ok());
+            anyhow::bail!("iPad failed")
+        });
+
+        let err = match join_all_steps(vec![failing, cleaning]).await {
+            Ok(_) => panic!("both runs failed"),
+            Err(err) => err.to_string(),
+        };
+
+        assert_eq!(err, "iPhone failed");
+        assert_eq!(finished.try_recv(), Ok("cleaned"));
     }
 }

@@ -186,8 +186,10 @@ async fn run_inner(
     )
     .await?;
     // Reclaim baseline build intermediates before launching the Android emulator (keep tooling/release for mobile-peer.ts).
-    drop(crate::apfs::remove_any(&base_src.join(".cache/cargo")));
-    drop(crate::apfs::remove_any(&base_src.join("native/shell/gen")));
+    if !opts.keep_scratch {
+        drop(crate::apfs::remove_any(&base_src.join(".cache/cargo")));
+        drop(crate::apfs::remove_any(&base_src.join("native/shell/gen")));
+    }
 
     let mut steps = vec![old_step, new_step];
 
