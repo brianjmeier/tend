@@ -56,16 +56,31 @@ export const executablesFromCargoJson = (
   return found;
 };
 
-if (import.meta.main) {
-  await ensurePinnedBun();
-  const env = withBunOnPath();
-  const sealArgs = process.argv.slice(2);
+export type PreparedSeal =
+  | {
+      readonly ok: true;
+      readonly sealBin: string | null;
+      readonly keptBin: string | null;
+      readonly output: string;
+    }
+  | {
+      readonly ok: false;
+      readonly code: number;
+      readonly output: string;
+    };
 
-  const seeded = await seedCargoCache(REPO_ROOT);
-  if (seeded.seeded) {
-    console.log(
-      `Seeded .cache/cargo from worktree cache via APFS clone (${(seeded.ms / 1000).toFixed(1)}s)`,
-    );
+export const prepareSeal = async (
+  env: Record<string, string | undefined>,
+  options: { readonly skipSeed?: boolean } = {},
+): Promise<PreparedSeal> => {
+  const chunks: string[] = [];
+  if (!options.skipSeed) {
+    const seeded = await seedCargoCache(REPO_ROOT);
+    if (seeded.seeded) {
+      chunks.push(
+        `Seeded .cache/cargo from worktree cache via APFS clone (${(seeded.ms / 1000).toFixed(1)}s)\n`,
+      );
+    }
   }
 
   // Build page and seal bundles in parallel; neither depends on the other.
@@ -74,14 +89,18 @@ if (import.meta.main) {
     runBuffered([process.execPath, "run", "build:seal"], env),
   ]);
   if (page.code !== 0) {
-    process.stdout.write(page.stdout);
-    process.stderr.write(page.stderr);
-    process.exit(page.code);
+    return {
+      ok: false,
+      code: page.code,
+      output: `${chunks.join("")}${page.stdout}${page.stderr}`,
+    };
   }
   if (sealBuild.code !== 0) {
-    process.stdout.write(sealBuild.stdout);
-    process.stderr.write(sealBuild.stderr);
-    process.exit(sealBuild.code);
+    return {
+      ok: false,
+      code: sealBuild.code,
+      output: `${chunks.join("")}${sealBuild.stdout}${sealBuild.stderr}`,
+    };
   }
 
   // Check framing.js while compiling both Rust integration test binaries.
@@ -112,21 +131,41 @@ if (import.meta.main) {
     ),
   ]);
   if (checked.code !== 0) {
-    process.stdout.write(checked.stdout);
-    process.stderr.write(checked.stderr);
-    process.exit(checked.code);
+    return {
+      ok: false,
+      code: checked.code,
+      output: `${chunks.join("")}${checked.stdout}${checked.stderr}`,
+    };
   }
-  if (compiled.stderr.trim() !== "") process.stderr.write(compiled.stderr);
-  if (compiled.code !== 0) process.exit(compiled.code);
+  if (compiled.stderr.trim() !== "") chunks.push(compiled.stderr);
+  if (compiled.code !== 0) {
+    return {
+      ok: false,
+      code: compiled.code,
+      output: chunks.join(""),
+    };
+  }
 
   const bins = executablesFromCargoJson(compiled.stdout);
-  const sealBin = bins.get("seal");
-  const keptBin = bins.get("kept");
-  if (sealBin === undefined || keptBin === undefined) {
-    console.error(
-      "Could not locate compiled seal/kept binaries from cargo output; falling back to cargo test.",
+  return {
+    ok: true,
+    sealBin: bins.get("seal") ?? null,
+    keptBin: bins.get("kept") ?? null,
+    output: chunks.join(""),
+  };
+};
+
+export const runPreparedSeal = async (
+  prepared: Extract<PreparedSeal, { readonly ok: true }>,
+  env: Record<string, string | undefined>,
+  sealArgs: readonly string[] = [],
+): Promise<{ readonly code: number; readonly output: string }> => {
+  const chunks: string[] = [prepared.output];
+  if (prepared.sealBin === null || prepared.keptBin === null) {
+    chunks.push(
+      "Could not locate compiled seal/kept binaries from cargo output; falling back to cargo test.\n",
     );
-    const fallback = Bun.spawn(
+    const fallback = await runBuffered(
       [
         "cargo",
         "test",
@@ -137,29 +176,39 @@ if (import.meta.main) {
         "--test",
         "kept",
       ],
-      { cwd: REPO_ROOT, env, stdio: ["inherit", "inherit", "inherit"] },
+      env,
     );
-    const fallbackCode = await fallback.exited;
-    if (fallbackCode === 0) await publishCargoCache(REPO_ROOT);
-    process.exit(fallbackCode);
+    chunks.push(fallback.stdout, fallback.stderr);
+    return { code: fallback.code, output: chunks.join("") };
   }
 
-  // Run seal first (avoid extra concurrent WebKit contention during mac's 45s
-  // watchdog), then kept (~2.5s) unless specific seal windows were requested.
   const runKept = sealArgs.length === 0;
-  const sealRes = await runBuffered([sealBin, ...sealArgs], env);
-  process.stdout.write(sealRes.stdout);
-  if (sealRes.stderr.trim() !== "") process.stderr.write(sealRes.stderr);
+  const sealRes = await runBuffered([prepared.sealBin, ...sealArgs], env);
+  chunks.push(sealRes.stdout, sealRes.stderr);
 
   const keptRes: Ran = runKept
-    ? await runBuffered([keptBin], env)
+    ? await runBuffered([prepared.keptBin], env)
     : { code: 0, stdout: "", stderr: "" };
   if (runKept) {
-    process.stdout.write(keptRes.stdout);
-    if (keptRes.stderr.trim() !== "") process.stderr.write(keptRes.stderr);
+    chunks.push(keptRes.stdout, keptRes.stderr);
   }
 
-  const exitCode = sealRes.code !== 0 ? sealRes.code : keptRes.code;
-  if (exitCode === 0) await publishCargoCache(REPO_ROOT);
-  if (exitCode !== 0) process.exit(exitCode);
+  const code = sealRes.code !== 0 ? sealRes.code : keptRes.code;
+  return { code, output: chunks.join("") };
+};
+
+if (import.meta.main) {
+  await ensurePinnedBun();
+  const env = withBunOnPath();
+  const sealArgs = process.argv.slice(2);
+
+  const prepared = await prepareSeal(env);
+  if (!prepared.ok) {
+    if (prepared.output !== "") process.stderr.write(prepared.output);
+    process.exit(prepared.code);
+  }
+  const ran = await runPreparedSeal(prepared, env, sealArgs);
+  process.stdout.write(ran.output);
+  if (ran.code === 0) await publishCargoCache(REPO_ROOT);
+  if (ran.code !== 0) process.exit(ran.code);
 }

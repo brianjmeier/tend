@@ -8,6 +8,7 @@ import {
   packApp,
   PLACE,
   SHIPS,
+  startWindowBuild,
   type AppPacked,
 } from "../../apps/pack/src/app";
 import { built, hostTarget, planOf, PROGRAM } from "../../apps/pack/src/index";
@@ -140,14 +141,15 @@ beforeAll(async () => {
   root = await realpath(await mkdtemp("/tmp/tgw-"));
   const world = realWorld();
   const needed = IS_MAC ? ["macos-arm64", "linux-x64"] : [HOST.folder];
-  const [example, packedDaemon] = await Promise.all([
+  const cargo = Bun.which("cargo");
+  const [nativeBuilt, packedDaemon] = await Promise.all([
     spawned([process.execPath, "run", "build:page"], {
       ...DAEMON_ENV,
       NODE_ENV: "production",
-    }).then((page) => {
+    }).then(async (page) => {
       if (page.exitCode !== 0)
         throw new Error(`the page did not build: ${page.stderr}`);
-      return spawned(
+      const example = await spawned(
         [
           "cargo",
           "build",
@@ -161,6 +163,9 @@ beforeAll(async () => {
         ],
         process.env,
       );
+      if (example.exitCode !== 0)
+        throw new Error(`the bridge's probe did not build: ${example.stderr}`);
+      return startWindowBuild(world, REPO, cargo, { kind: "local" });
     }),
     (async () => {
       const planned = await planOf(world, {
@@ -179,13 +184,12 @@ beforeAll(async () => {
     })(),
   ]);
   if (packedDaemon.kind === "refused") throw new Error(packedDaemon.why);
-  if (example.exitCode !== 0)
-    throw new Error(`the bridge's probe did not build: ${example.stderr}`);
   packed = await packApp(world, packedDaemon, {
     repo: REPO,
     target: HOST.folder,
-    cargo: Bun.which("cargo"),
+    cargo,
     codesign: "/usr/bin/codesign",
+    windowBuilt: nativeBuilt,
   });
   if (packed.kind === "refused") throw new Error(packed.why);
   app = packed.app;

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
+import { prepareSeal, runPreparedSeal } from "./test-seal";
 import { ensurePinnedBun, withBunOnPath } from "./toolchain";
 import {
   publishCargoCache,
@@ -321,6 +322,21 @@ const detectChangedFiles = async (
   ];
 };
 
+const recordStep = async (
+  name: string,
+  started: number,
+  code: number,
+  output: string,
+  logDirAbs: string,
+): Promise<StepOutcome> => {
+  const ms = performance.now() - started;
+  const safeName = name.replaceAll(":", "-");
+  const logPath = join(logDirAbs, `${safeName}.log`);
+  await writeFile(logPath, output);
+  const detail = summarizeStepOutput(name, output, code);
+  return { name, code, ms, detail, logPath, output };
+};
+
 const runStep = async (
   name: string,
   cmd: readonly string[],
@@ -329,12 +345,7 @@ const runStep = async (
 ): Promise<StepOutcome> => {
   const started = performance.now();
   const { code, output } = await runText(cmd, env);
-  const ms = performance.now() - started;
-  const safeName = name.replaceAll(":", "-");
-  const logPath = join(logDirAbs, `${safeName}.log`);
-  await writeFile(logPath, output);
-  const detail = summarizeStepOutput(name, output, code);
-  return { name, code, ms, detail, logPath, output };
+  return recordStep(name, started, code, output, logDirAbs);
 };
 
 const printStepLine = (outcome: StepOutcome): void => {
@@ -407,7 +418,9 @@ if (import.meta.main) {
 
   const outcomes: StepOutcome[] = [];
 
-  // 1. Run static gates in parallel. Note: check-deps already runs check-tree,
+  // 1. Run static gates in parallel (and prebuild seal artifacts alongside them
+  //    when --seal is requested so page/seal bundles and test binaries are warm
+  //    with zero extra latency). Note: check-deps already runs check-tree,
   //    check-boundaries, and check-runtime-ownership.
   const gateSpecs: readonly (readonly [string, readonly string[]])[] = [
     ["check-types", [process.execPath, "check", "--no-script"]],
@@ -421,9 +434,13 @@ if (import.meta.main) {
       : []),
   ];
 
-  const gateOutcomes = await Promise.all(
-    gateSpecs.map(([name, cmd]) => runStep(name, cmd, env, logDirAbs)),
-  );
+  const sealPrepStarted = needSeal ? performance.now() : 0;
+  const [gateOutcomes, preparedSeal] = await Promise.all([
+    Promise.all(
+      gateSpecs.map(([name, cmd]) => runStep(name, cmd, env, logDirAbs)),
+    ),
+    needSeal ? prepareSeal(env, { skipSeed: true }) : Promise.resolve(null),
+  ]);
   for (const outcome of gateOutcomes) {
     outcomes.push(outcome);
     printStepLine(outcome);
@@ -431,7 +448,14 @@ if (import.meta.main) {
 
   const quietEnv = options.verbose ? env : { ...env, TEND_TEST_QUIET: "1" };
 
-  // 2. Run selected Bun test scope.
+  // 2. Run the selected Bun test scope at full local parallelism so WebKit-based
+  //    seal checks are never starved by a 10+ worker Bun suite. When --seal is
+  //    enabled on full scope, run the lightweight 2-worker lane tests in parallel
+  //    with test:seal (and test:computer) right after the main suite finishes.
+  const runLaneWithSeal =
+    options.scope === "full" && preparedSeal !== null && preparedSeal.ok;
+
+  let suiteOutcome: StepOutcome | null = null;
   if (options.scope === "changed") {
     const changedFlag =
       options.changedRef !== null
@@ -476,56 +500,112 @@ if (import.meta.main) {
     outcomes.push(outcome);
     printStepLine(outcome);
   } else if (options.scope === "full") {
-    const outcome = await runStep(
-      "test",
-      [
-        process.execPath,
-        "tooling/test-parallel.ts",
-        "suite",
-        "--with-lane",
-        "--isolate=modules",
-        `--timings=${DEFAULT_TIMINGS}`,
-        "--update-timings",
-        "--path-ignore-patterns=**/*.lane.test.ts",
-        "./apps",
-        "./packages",
-        "./roles",
-        "./toolkits",
-        "./tests",
-        "./tooling",
-      ],
-      quietEnv,
-      logDirAbs,
-    );
-    outcomes.push(outcome);
-    printStepLine(outcome);
+    const args = [
+      process.execPath,
+      "tooling/test-parallel.ts",
+      "suite",
+      ...(runLaneWithSeal ? [] : ["--with-lane"]),
+      "--isolate=modules",
+      `--timings=${DEFAULT_TIMINGS}`,
+      "--update-timings",
+      "--path-ignore-patterns=**/*.lane.test.ts",
+      "./apps",
+      "./packages",
+      "./roles",
+      "./toolkits",
+      "./tests",
+      "./tooling",
+    ];
+    if (runLaneWithSeal) {
+      suiteOutcome = await runStep("test", args, quietEnv, logDirAbs);
+    } else {
+      const outcome = await runStep("test", args, quietEnv, logDirAbs);
+      outcomes.push(outcome);
+      printStepLine(outcome);
+    }
   }
 
-  // 3. Run native / platform suites if requested (or inferred by --auto).
+  // 3. Run native/platform suites (overlapping lightweight test:lane, test:computer,
+  //    and prebuilt test:seal cleanly without starving WKWebView).
+  const tailRuns: Promise<StepOutcome>[] = [];
+  if (runLaneWithSeal && suiteOutcome !== null) {
+    const suite = suiteOutcome;
+    const laneStarted = performance.now();
+    tailRuns.push(
+      runText(
+        [
+          process.execPath,
+          "tooling/test-parallel.ts",
+          "lane",
+          "--isolate=modules",
+          ".lane.test.ts",
+        ],
+        quietEnv,
+      ).then(async (lane) => {
+        const combinedOutput = `${suite.output}\n--- test:lane ---\n${lane.output}`;
+        const combinedCode = suite.code !== 0 ? suite.code : lane.code;
+        const merged = await recordStep(
+          "test",
+          laneStarted - suite.ms,
+          combinedCode,
+          combinedOutput,
+          logDirAbs,
+        );
+        printStepLine(merged);
+        return merged;
+      }),
+    );
+  }
+  if (needComputer) {
+    tailRuns.push(
+      runStep(
+        "test:computer",
+        ["bash", "native/computer/test.sh"],
+        env,
+        logDirAbs,
+      ).then((outcome) => {
+        printStepLine(outcome);
+        return outcome;
+      }),
+    );
+  }
+  if (preparedSeal !== null) {
+    if (!preparedSeal.ok) {
+      const outcome = await recordStep(
+        "test:seal",
+        sealPrepStarted,
+        preparedSeal.code,
+        preparedSeal.output,
+        logDirAbs,
+      );
+      outcomes.push(outcome);
+      printStepLine(outcome);
+    } else {
+      const sealRunStarted = performance.now();
+      tailRuns.push(
+        runPreparedSeal(preparedSeal, env).then(async (ran) => {
+          const outcome = await recordStep(
+            "test:seal",
+            sealRunStarted,
+            ran.code,
+            ran.output,
+            logDirAbs,
+          );
+          printStepLine(outcome);
+          return outcome;
+        }),
+      );
+    }
+  }
+
+  if (tailRuns.length > 0) {
+    outcomes.push(...(await Promise.all(tailRuns)));
+  }
+
   if (needShell) {
     const outcome = await runStep(
       "test:shell",
       [process.execPath, "tooling/test-shell.ts"],
-      env,
-      logDirAbs,
-    );
-    outcomes.push(outcome);
-    printStepLine(outcome);
-  }
-  if (needComputer) {
-    const outcome = await runStep(
-      "test:computer",
-      ["bash", "native/computer/test.sh"],
-      env,
-      logDirAbs,
-    );
-    outcomes.push(outcome);
-    printStepLine(outcome);
-  }
-  if (needSeal) {
-    const outcome = await runStep(
-      "test:seal",
-      [process.execPath, "tooling/test-seal.ts"],
       env,
       logDirAbs,
     );

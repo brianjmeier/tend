@@ -84,9 +84,12 @@ export type AppAsked = {
   readonly target: TargetFolder;
   readonly cargo: string | null;
   readonly codesign: string;
+  readonly windowBuilt?: Output;
 };
 
-export type Packing = AppAsked & { readonly updates: Updates };
+export type Packing = AppAsked & {
+  readonly updates: Updates;
+};
 
 export type Built = {
   readonly at: string;
@@ -581,10 +584,12 @@ export const packAppWith = async (
   const missing = bundle.missingReason(built, conf);
   if (missing !== null) return refused(missing);
   const env = handedOn(world.env, HANDED_ON);
-  const window = await world.processes.run(
-    windowBuild(asked.repo, asked.cargo, env, asked.updates),
-    null,
-  );
+  const window =
+    asked.windowBuilt ??
+    (await world.processes.run(
+      windowBuild(asked.repo, asked.cargo, env, asked.updates),
+      null,
+    ));
   if (!succeeded(window))
     return refused(
       `The window of ${conf.name} did not build: ${wordsOf(window)}`,
@@ -609,6 +614,23 @@ export const packAppWith = async (
     encoded(`${JSON.stringify(listed, null, 2)}\n`),
   );
   return { kind: "packed", app, manifest: listed };
+};
+
+export const startWindowBuild = async (
+  world: PackWorld,
+  repo: string,
+  cargo: string | null,
+  updates: Updates,
+): Promise<Output | undefined> => {
+  if (cargo === null) return undefined;
+  if (updates.kind === "release" && !updates.feed.startsWith("https://"))
+    return undefined;
+  if (
+    (await world.files.kind(`${repo}/${BUILT_PAGE}/index.html`)).kind !== "file"
+  )
+    return undefined;
+  const env = handedOn(world.env, HANDED_ON);
+  return world.processes.run(windowBuild(repo, cargo, env, updates), null);
 };
 
 export const packAppFor = (

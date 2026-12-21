@@ -29,6 +29,7 @@ import {
   confOf,
   packAppFor,
   SHELL,
+  startWindowBuild,
   type Updates,
 } from "../../pack/src/app";
 import { sourceDigest } from "../../pack/src/digest";
@@ -140,10 +141,10 @@ export const madeApp = async (
     dirty: false,
   });
   if (planned.kind === "refused") return planned;
-  const packed = await (updates.kind === "release" ? builtRelease : built)(
-    world,
-    planned.plan,
-  );
+  const [packed, windowBuilt] = await Promise.all([
+    (updates.kind === "release" ? builtRelease : built)(world, planned.plan),
+    startWindowBuild(world, making.repo, making.cargo, updates),
+  ]);
   if (packed.kind === "refused") return packed;
   const app = await packAppFor(world, packed, {
     repo: making.repo,
@@ -151,6 +152,7 @@ export const madeApp = async (
     cargo: making.cargo,
     codesign: making.codesign,
     updates,
+    windowBuilt,
   });
   if (app.kind === "refused") return app;
   return {

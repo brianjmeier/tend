@@ -1,8 +1,8 @@
 import { resolve } from "node:path";
 
 import { realWorld } from "../../../packages/world/src/real";
-import { packApp } from "./app";
-import { hostTarget, MANIFEST, pack } from "./index";
+import { packApp, startWindowBuild } from "./app";
+import { built, hostTarget, MANIFEST, planOf } from "./index";
 
 const USAGE = "usage: bun run build [--dirty]";
 
@@ -14,12 +14,30 @@ if (args.length > 1 || (args.length === 1 && args[0] !== "--dirty")) {
 
 const repo = resolve(import.meta.dir, "../../..");
 const world = realWorld();
-const packed = await pack(world, {
+const target = hostTarget(process.platform, process.arch);
+if (target === null) {
+  process.stderr.write(
+    `bun run build supports macOS arm64, Linux x64 and Linux arm64, and this machine is ${process.platform} on ${process.arch}.\n`,
+  );
+  process.exit(2);
+}
+
+const planned = await planOf(world, {
   repo,
   out: `${repo}/.cache/tend/build`,
   bun: process.execPath,
   dirty: args[0] === "--dirty",
 });
+if (planned.kind === "refused") {
+  process.stderr.write(`${planned.why}\n`);
+  process.exit(2);
+}
+
+const cargo = Bun.which("cargo");
+const [packed, windowBuilt] = await Promise.all([
+  built(world, planned.plan),
+  startWindowBuild(world, repo, cargo, { kind: "local" }),
+]);
 
 if (packed.kind === "refused") {
   process.stderr.write(`${packed.why}\n`);
@@ -29,19 +47,12 @@ if (packed.kind === "refused") {
 for (const failed of packed.failed)
   process.stderr.write(`${failed.folder} was not built: ${failed.why}\n`);
 
-const target = hostTarget(process.platform, process.arch);
-if (target === null) {
-  process.stderr.write(
-    `bun run build supports macOS arm64, Linux x64 and Linux arm64, and this machine is ${process.platform} on ${process.arch}.\n`,
-  );
-  process.exit(2);
-}
-
 const app = await packApp(world, packed, {
   repo,
   target: target.folder,
-  cargo: Bun.which("cargo"),
+  cargo,
   codesign: "/usr/bin/codesign",
+  windowBuilt,
 });
 if (app.kind === "refused") {
   process.stderr.write(`${app.why}\n`);
