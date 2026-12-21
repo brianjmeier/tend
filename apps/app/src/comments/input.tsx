@@ -7,23 +7,15 @@ import { pressClass } from "../kit/primitives";
 import { Tip } from "../kit/tip";
 import { KeyHint } from "../shell/key-hint";
 import {
-  COMMENT_COMMIT_KEY,
+  COMMIT_KEY,
+  COMMIT_SHORTCUTS,
+  isCommit,
   isEditable,
   ownerOf,
   writesText,
 } from "../shell/keys";
 
-const SHORTCUTS = "Meta+Enter Control+Enter";
-const TIP_KEYS = `${COMMENT_COMMIT_KEY} / Ctrl+Enter`;
-
-const isCommit = (event: KeyboardEvent): boolean =>
-  event.key === "Enter" &&
-  event.metaKey !== event.ctrlKey &&
-  !event.shiftKey &&
-  !event.altKey &&
-  !event.defaultPrevented &&
-  !event.isComposing &&
-  !event.repeat;
+const TIP_KEYS = `${COMMIT_KEY} / Ctrl+Enter`;
 
 type Action = {
   readonly name: string;
@@ -73,7 +65,7 @@ export function CommentInput({
           <button
             type="button"
             aria-label={name}
-            aria-keyshortcuts={SHORTCUTS}
+            aria-keyshortcuts={COMMIT_SHORTCUTS}
             aria-busy={busy || undefined}
             disabled={disabled || busy}
             className={glyphPressClass("filled")}
@@ -159,7 +151,7 @@ export function SendComments({
       ref={ref}
       type="button"
       aria-label={label}
-      aria-keyshortcuts={SHORTCUTS}
+      aria-keyshortcuts={COMMIT_SHORTCUTS}
       aria-busy={busy || undefined}
       disabled={disabled || busy}
       className={
@@ -171,7 +163,7 @@ export function SendComments({
     >
       {busy ? <Loader /> : <Icon name="send" size={14} />}
       <span className={compact ? "sr-only" : ""}>{label}</span>
-      {compact || busy ? null : <KeyHint keys={COMMENT_COMMIT_KEY} />}
+      {compact || busy ? null : <KeyHint keys={COMMIT_KEY} />}
     </button>
   );
   return tip === null ? (

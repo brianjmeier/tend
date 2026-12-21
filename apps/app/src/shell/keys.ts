@@ -401,7 +401,18 @@ export const COMMENT_KEY = "M";
 
 export const COMMENT_WORDS = "Comment on what is selected";
 
-export const COMMENT_COMMIT_KEY = "⌘↵";
+export const COMMIT_KEY = "⌘↵";
+
+export const COMMIT_SHORTCUTS = "Meta+Enter Control+Enter";
+
+export const isCommit = (event: KeyboardEvent): boolean =>
+  event.key === "Enter" &&
+  event.metaKey !== event.ctrlKey &&
+  !event.shiftKey &&
+  !event.altKey &&
+  !event.defaultPrevented &&
+  !event.isComposing &&
+  !event.repeat;
 
 const LISTED_ONLY: readonly KeyRow[] = [
   {
@@ -454,6 +465,11 @@ const LISTED_ONLY: readonly KeyRow[] = [
     group: "Questions",
     words: "Finish writing or send the completed answer",
   },
+  {
+    keys: chord("⌘", COMMIT_KEY, []),
+    group: "Questions",
+    words: "Send the answer from any field once every question is answered",
+  },
   { keys: chord("none", "⇧↵", []), group: "Questions", words: "New line" },
   {
     keys: chord("none", "Esc", []),
@@ -473,7 +489,7 @@ const LISTED_ONLY: readonly KeyRow[] = [
     words: "Comment mode on or off",
   },
   {
-    keys: chord("⌘", COMMENT_COMMIT_KEY, []),
+    keys: chord("⌘", COMMIT_KEY, []),
     group: "Garden",
     words:
       "Save a draft in the comment field or send checked comments from the board",

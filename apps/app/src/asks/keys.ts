@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 
 import { NOTHING_CHOSEN, replyOf } from "../../../../packages/view/src/asks";
 import type { AskView } from "../../../../packages/view/src/index";
-import { ownerOf } from "../shell/keys";
+import { isCommit, ownerOf } from "../shell/keys";
 import { ARROW_WAYS } from "../kit/primitives";
 import type { Answering } from "./answering";
 
@@ -70,8 +70,7 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const { target, currentTarget, key, shiftKey } = event;
-    const sending =
-      key === "Enter" && (event.metaKey || event.ctrlKey) && !event.altKey;
+    const sending = isCommit(event.nativeEvent);
     if (
       event.defaultPrevented ||
       (!sending && (event.metaKey || event.ctrlKey || event.altKey)) ||
@@ -87,6 +86,7 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
     )
       return;
     const writing = target.matches(FIELD);
+    if (sending && !writing) return;
     if (writing && (shiftKey || (key !== "Enter" && key !== "Escape"))) return;
     const onCard = target === currentTarget || target.matches(QUESTION);
     if (!writing && !onCard && !target.matches(CHOICES)) return;
@@ -152,7 +152,6 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
       event.preventDefault();
       if (event.repeat || shiftKey) return;
       if (answering.replies !== null) return answering.send();
-      if (sending) return;
       if (onCard || target.getAttribute("aria-checked") === "true")
         return advance(target);
     }

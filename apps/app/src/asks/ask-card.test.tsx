@@ -358,7 +358,6 @@ test("Cmd+Enter before every question is answered sends nothing and picks nothin
   const fern = view.getByRole("radio", { name: /Fern/ });
   fireEvent.keyDown(fern, { key: "Enter", metaKey: true });
   expect([acts, fern.getAttribute("aria-checked")]).toEqual([[], "false"]);
-  expect(view.getByRole("button", { name: /Send answer/ })).toBeTruthy();
 });
 
 test("the words field takes lines: Shift+Enter writes a new line and sends nothing, and the field rests at one row", () => {

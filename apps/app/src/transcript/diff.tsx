@@ -2,6 +2,7 @@ import { createContext, useContext, useState, type KeyboardEvent } from "react";
 
 import type { FileEdit } from "../../../../packages/protocol/src/index";
 import { quoted } from "../composer/quotes";
+import { isCommit } from "../shell/keys";
 import { cx, Icon, type IconName } from "../kit/icons";
 import {
   BOX_FOCUS_RING,
@@ -253,7 +254,7 @@ function NoteForm({
             event.stopPropagation();
             onCancel();
           }
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+          if (isCommit(event.nativeEvent)) {
             event.preventDefault();
             collect();
           }

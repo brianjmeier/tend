@@ -31,6 +31,7 @@ import { Loader } from "../kit/loader";
 import { choiceClass, FOCUS_RING, pressClass } from "../kit/primitives";
 import { RoleChip } from "../kit/role-chip";
 import { KeyHint } from "../shell/key-hint";
+import { COMMIT_SHORTCUTS } from "../shell/keys";
 import { Tip } from "../kit/tip";
 import { useShowWords } from "./shown-page";
 import { LiveText } from "../transcript/live-words";
@@ -386,7 +387,7 @@ export function AskCard({
             <button
               type="button"
               aria-busy={(pressed === "send" && !held) || undefined}
-              aria-keyshortcuts="Enter"
+              aria-keyshortcuts={`Enter ${COMMIT_SHORTCUTS}`}
               disabled={held || replies === null || pressed !== null}
               className={pressClass("primary")}
               onClick={send}
