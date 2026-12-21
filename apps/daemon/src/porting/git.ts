@@ -27,10 +27,14 @@ const textOf = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
 const gitIn =
   (world: Place, reach: () => Pairs) =>
-  (args: readonly string[], cwd: string): Promise<Output> =>
+  (
+    args: readonly string[],
+    cwd: string,
+    signal: AbortSignal | null,
+  ): Promise<Output> =>
     world.processes.run(
       { ...command("git", args, cwd), env: [...reach(), ...OWN] },
-      null,
+      signal,
     );
 
 const changedIn = (porcelain: string): readonly string[] =>
@@ -42,7 +46,11 @@ const changedIn = (porcelain: string): readonly string[] =>
 
 export type GitFolder = {
   state(): Promise<FolderState>;
-  commit(subject: string, files: readonly string[]): Promise<Committed>;
+  commit(
+    subject: string,
+    files: readonly string[],
+    signal: AbortSignal | null,
+  ): Promise<Committed>;
 };
 
 export const gitFolder = (
@@ -52,7 +60,7 @@ export const gitFolder = (
 ): GitFolder => {
   const git = gitIn(world, reach);
   const rootOf = async (): Promise<string | { readonly why: string }> => {
-    const top = await git(["rev-parse", "--show-toplevel"], folder);
+    const top = await git(["rev-parse", "--show-toplevel"], folder, null);
     return succeeded(top)
       ? textOf(top.stdout).trim()
       : {
@@ -75,6 +83,7 @@ export const gitFolder = (
           ".",
         ],
         folder,
+        null,
       );
       if (!succeeded(status))
         return {
@@ -88,8 +97,8 @@ export const gitFolder = (
         ),
       };
     },
-    commit: async (subject, files) => {
-      const added = await git(["add", "--all", "--", ...files], folder);
+    commit: async (subject, files, signal) => {
+      const added = await git(["add", "--all", "--", ...files], folder, signal);
       if (!succeeded(added))
         return {
           kind: "failed",
@@ -98,13 +107,14 @@ export const gitFolder = (
       const committed = await git(
         ["commit", "--quiet", "--message", subject, "--", ...files],
         folder,
+        signal,
       );
       if (!succeeded(committed))
         return {
           kind: "failed",
           why: `git could not commit the port in ${folder}: ${outputWords(committed)}`,
         };
-      const head = await git(["rev-parse", "HEAD"], folder);
+      const head = await git(["rev-parse", "HEAD"], folder, signal);
       return succeeded(head)
         ? { kind: "committed", commit: textOf(head.stdout).trim() }
         : {
@@ -131,6 +141,7 @@ export const sdkChange = async (
       `${candidate}/${SDK_SOURCE}`,
     ],
     candidate,
+    null,
   );
   if (
     diff.exit.kind !== "code" ||

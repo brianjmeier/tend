@@ -125,4 +125,33 @@ describe("Tend brings a toolkit written before jobs and critical runs up to the 
     ])
       expect(movedSource(source)).toEqual({ text: source, moves: [] });
   });
+
+  test("a file holding a slash that could start a regular expression is left whole, for the port to ask about", () => {
+    for (const source of [
+      'const pattern = /a\\/*/\nexport default defineToolkit({\n  id: "x",\n})\n',
+      'const quote = /"/\nexport default defineToolkit({\n  id: "x",\n  name: "a",\n})\n',
+      'const half = 1 / 2\nexport default defineToolkit({\n  id: "x",\n})\n',
+    ])
+      expect(movedSource(source)).toEqual({ text: source, moves: [] });
+  });
+
+  test("a type that names critical's why is not a setting, and is left as it is", () => {
+    for (const source of [
+      "type Kept = { critical: { why: string } }",
+      "type Kept = { critical: { why?: string } }",
+    ])
+      expect(movedSource(source)).toEqual({ text: source, moves: [] });
+  });
+
+  test("a file with Windows line ends and a byte order mark keeps both", () => {
+    const source =
+      '\uFEFFexport default defineToolkit({\r\n  id: "x",\r\n  settings: [{ critical: { why: "w" } }],\r\n})\r\n';
+    expect(movedSource(source)).toEqual({
+      text: '\uFEFFexport default defineToolkit({\r\n  jobs: [],\r\n  id: "x",\r\n  settings: [{ critical: { why: "w", runs: "later" } }],\r\n})\r\n',
+      moves: [
+        { line: 2, added: "jobs: [],", about: "jobs" },
+        { line: 4, added: 'runs: "later"', about: "runs" },
+      ],
+    });
+  });
 });

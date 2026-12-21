@@ -10,7 +10,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { done } from "../../../../packages/tend/src/answers";
 import type { Asks, InName, Stated } from "../asks/index";
-import { broughtWords, type Brought } from "./bring-up";
+import { broughtWords, type Told } from "./bring-up";
 import { refused } from "../../../../packages/tend/src/answers";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import {
@@ -109,13 +109,12 @@ describe("the porting service", () => {
 
 describe("what Tend added to bring a folder up to its SDK is told to the person on Home", () => {
   const HOME = TendyId.spelled("t-home");
-  const BROUGHT: Brought = {
+  const BROUGHT: Told = {
     folder: "/home/someone/gardens",
     moved: [
       {
         file: "toolkits/lantern.ts",
         moves: [{ line: 4, added: "jobs: [],", about: "jobs" }],
-        text: "",
       },
     ],
     kept: {
@@ -148,8 +147,8 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
         return done("said", true);
       },
     });
-    await service.told(BROUGHT);
-    await service.told(BROUGHT);
+    expect(await service.told(BROUGHT)).toBe("told");
+    expect(await service.told(BROUGHT)).toBe("told");
     expect(stated.map((one) => one.context)).toEqual([
       broughtWords(BROUGHT),
       broughtWords(BROUGHT),
@@ -181,5 +180,22 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
         .answering(call, [{ labels: ["Ask Home"], edits: [] }]),
     ).toEqual({ kind: "spoken" });
     expect(said).toEqual([broughtAskWords(BROUGHT)]);
+  });
+
+  test("with no Home on this machine the words wait, so they can be told later", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const service = porting({
+      world: fake.world,
+      under: UNDER,
+      sdk: "/Applications/Tend.app/Contents/Resources/code",
+      reach: () => [],
+      folder: () => BROUGHT.folder,
+      home: () => null,
+      start: async () => NOT_HERE,
+      resultOf: () => NOT_HERE,
+      asks: () => null,
+      say: async () => NOT_HERE,
+    });
+    expect(await service.told(BROUGHT)).toBe("waiting");
   });
 });

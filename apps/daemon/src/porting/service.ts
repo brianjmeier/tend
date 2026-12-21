@@ -26,7 +26,7 @@ import {
   type Ported,
 } from "./index";
 import { gitFolder, sdkChange } from "./git";
-import { broughtWords, type Brought } from "./bring-up";
+import { broughtWords, type Told } from "./bring-up";
 
 type Pairs = readonly (readonly [string, string])[];
 
@@ -64,7 +64,7 @@ export type PortingOptions = {
 
 export type Porting = {
   port(build: BuildId): Promise<Answer>;
-  told(brought: Brought): Promise<void>;
+  told(told: Told): Promise<"told" | "waiting">;
   resulted(tendy: TendyId): void;
   reminders(other: InName): InName;
 };
@@ -88,7 +88,7 @@ export const callWords = (call: PortCall): string => {
   return `Tend could not port ${call.folder} to the SDK of build ${call.build}: ${leftWords(call.left)}.${kept} The update waits until the folder type-checks against the new SDK.`;
 };
 
-export const broughtAskWords = (brought: Brought): string =>
+export const broughtAskWords = (brought: Told): string =>
   `${broughtWords(brought)} Look over what Tend added in my toolkit folder with me: where a setting's value is never run as a command or code, its runs should say "never".`;
 
 export const askWords = (call: PortCall): string =>
@@ -159,10 +159,10 @@ export const porting = (options: PortingOptions): Porting => {
     context: string,
     question: string,
     words: string,
-  ): Promise<void> => {
+  ): Promise<"told" | "waiting"> => {
     const home = options.home();
     const asks = options.asks();
-    if (home === null || asks === null) return;
+    if (home === null || asks === null) return "waiting";
     const key =
       PORT_PREFIX +
       hexOf(
@@ -183,15 +183,17 @@ export const porting = (options: PortingOptions): Porting => {
     );
     asked.set(key, words);
     await asks.stateAs(home, key, stated, "reminder", "keep");
+    return "told";
   };
 
-  const ask = (call: PortCall): Promise<void> =>
-    remind(
+  const ask = async (call: PortCall): Promise<void> => {
+    await remind(
       [call.folder, call.build],
       callWords(call),
       "Ask Home to finish the port?",
       askWords(call),
     );
+  };
 
   const ported = async (build: BuildId): Promise<Answer> => {
     const folder = options.folder();
@@ -280,7 +282,7 @@ export const porting = (options: PortingOptions): Porting => {
           sdkChange(world, options.reach, options.sdk, candidate.root),
         state: at.state,
         port,
-        commit: at.commit,
+        commit: (subject, files) => at.commit(subject, files, null),
         ask,
       }),
     );

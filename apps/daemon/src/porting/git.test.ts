@@ -80,6 +80,7 @@ describe("the person's folder, through git", () => {
     const committed = await at.commit(
       "Port this folder to the SDK of Tend build 0.0.14",
       ["toolkits/new.ts", "toolkits/upkeep.ts"],
+      null,
     );
     expect(committed).toEqual({
       kind: "committed",
