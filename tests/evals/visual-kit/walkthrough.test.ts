@@ -4,6 +4,7 @@ import { drawnPressing } from "../../../apps/app/test-support/descriptions/seen"
 import { KIT_DESCRIBER } from "../../../packages/kit/src/index";
 import { gradeTrial, type TrialRecord } from "./grade";
 import { readerQuestion } from "./walkthrough-grade";
+import { EXAMPLE, WALKTHROUGH_GUIDANCE } from "./walkthrough-prompt";
 import { WALKTHROUGH_SCENARIOS } from "./walkthroughs";
 
 afterEach(cleanup);
@@ -55,6 +56,26 @@ const trial = (statements: string, scenario = receipt): TrialRecord => {
 };
 
 describe("walkthrough primitives", () => {
+  test("the worked example in the prompt keeps the source in view while switching cases", () => {
+    expect(WALKTHROUGH_GUIDANCE).toContain(EXAMPLE);
+    const view = drawnPressing(trial(EXAMPLE).finalBoardText, () => {
+      throw new Error("a local example sent a real press");
+    });
+    const annotations = () =>
+      view.container.querySelectorAll("[data-code-annotation]");
+    const first = annotations()[0];
+    expect(first).toBeTruthy();
+    const outcomes = new Set<string>();
+    for (const tab of view.getAllByRole("tab")) {
+      fireEvent.click(tab);
+      const outcome = view.getByRole("tabpanel").textContent;
+      expect(outcome?.trim()).toBeTruthy();
+      outcomes.add(outcome!);
+      expect(annotations()[0]).toBe(first);
+    }
+    expect(outcomes.size).toBeGreaterThan(1);
+  });
+
   for (const name of ["Tabs", "Compare", "Branches"]) {
     test(`${name} changes the visible decision without a Tendy turn`, () => {
       const record = trial(

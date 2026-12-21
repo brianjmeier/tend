@@ -27,6 +27,8 @@ export type TrialRecord = {
   readonly finalBoardText: string;
   readonly chatReply: string;
   readonly readerReply?: string;
+  readonly authorModels?: readonly string[];
+  readonly readerModels?: readonly string[];
 };
 
 export type GeometricSummary = {

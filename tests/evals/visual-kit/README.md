@@ -35,9 +35,10 @@ bun tests/evals/visual-kit/run.ts --compare --out .cache/walkthrough/trial
 
 For each question the harness starts two fresh author sessions with identical
 tools, context and user wording. Only the candidate receives the
-[experimental role guidance](walkthrough-prompt.ts). The shipped prompt stays
-unchanged. The default comparison makes ten author calls and up to eight
-additional reader calls. It uses the local test garden and no live PR tools.
+[experimental role guidance](walkthrough-prompt.ts). Its worked example uses
+a different subject from the test cases. The shipped prompt stays unchanged.
+The default comparison makes ten author calls and up to eight additional
+reader calls. It uses the local test garden and no live PR tools.
 
 The [scenarios](walkthroughs.ts) cover ambiguous delivery, branch ownership,
 human authorization and a print shop's paper use. A short factual question
@@ -51,16 +52,37 @@ no tools, original prompt, chat transcript, answer key or indication of which
 prompt produced the note. The reader can abstain. To pass it must choose the
 correct outcome and quote a supporting passage found on the board.
 
-Use `--id walkthrough-print` to isolate one pair. Repeat in fresh output
-directories to check consistency. To regrade saved responses without model
-calls, use the same model, config and selection.
+Use `--candidate` to run the experimental prompt alone. To check consistency,
+hold the reader fixed with `--reader` and run each question in several fresh
+sessions. Each repetition saves separate files. Use a fresh output directory
+for each experiment. For a faster check, `--limit 2` selects the two code
+questions in the walkthrough suite.
+
+```sh
+bun tests/evals/visual-kit/run.ts --candidate --model haiku --reader haiku --repeat 2 --out .cache/walkthrough/haiku
+```
+
+By default the author uses Claude Code. Prefix a configured Pi model with
+`pi:` to try other providers. Pi runs with built-in tools and extension
+discovery disabled. The [eval extension](pi-board.ts) connects only to the
+same local board server. Pi authors default to a Claude Code Haiku reader.
+Claude Code authors default to the same model as the author. Saved records
+include the model IDs reported by the clients so aliases can be checked.
+
+```sh
+bun tests/evals/visual-kit/run.ts --candidate --model pi:PROVIDER/MODEL --reader haiku --out .cache/walkthrough/pi
+```
+
+To regrade saved responses without model calls, use the same authors, reader,
+config, selection and repeat count. Replay scores the recorded guidance,
+including when the candidate text has since changed.
 
 ```sh
 bun tests/evals/visual-kit/run.ts --compare --replay .cache/walkthrough/trial
 ```
 
-The command exits nonzero if a candidate fails. Without `--compare` it runs
-the current prompt alone across all scenarios unless filtered.
+The command exits nonzero if a candidate fails. With neither `--compare` nor
+`--candidate` it checks the current prompt across all scenarios unless filtered.
 
 ## Interpreting results
 
