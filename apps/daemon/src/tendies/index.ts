@@ -4003,15 +4003,16 @@ const roster = (
         archived.role === SETTINGS_ROLE &&
         archived.life.kind === "kept"
       ) {
-        placed.push(
-          liveAgain(
+        placed.push({
+          ...liveAgain(
             archived,
             archived.life,
             parent,
             archived.life.routes,
             null,
           ),
-        );
+          name,
+        });
         taken.add(archived.id);
         return archived.id;
       }
@@ -4025,7 +4026,8 @@ const roster = (
         return made.id;
       }
       taken.add(found.id);
-      if (found.parent !== parent) placed.push({ ...found, parent });
+      if (found.parent !== parent || found.name !== name)
+        placed.push({ ...found, parent, name });
       return found.id;
     };
     const settings = standing(

@@ -1,6 +1,7 @@
 import {
   intoKeptWords,
   keeperHoldsWords,
+  jobGoneWords,
   keptStaysWords,
   SETTINGS_GARDENS,
   SETTINGS_ROLE,
@@ -18399,53 +18400,58 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
 });
 
 describe("the garden of a job no loaded toolkit declares", () => {
-  const POTS = defineToolkit({
-    id: "pots",
-    name: "Pots",
-    needs: "Needs nothing beside it.",
-    jobs: [
-      {
-        id: "pots",
-        name: "Watering",
-        skill: {
-          name: "watering",
-          description: "Keeps the watering settings.",
-          body: "Read the watering settings and propose changes.",
+  const potsNamed = (job: string) =>
+    defineToolkit({
+      id: "pots",
+      name: "Pots",
+      needs: "Needs nothing beside it.",
+      jobs: [
+        {
+          id: "pots",
+          name: job,
+          skill: {
+            name: "watering",
+            description: "Keeps the watering settings.",
+            body: "Read the watering settings and propose changes.",
+          },
+        },
+      ],
+      settings: [],
+      secrets: [],
+      tools: {
+        look: {
+          says: "Looks at the pots.",
+          input: {},
+          onlyReads: true,
+          calledBy: "anyone",
+          call: async (): Promise<Answer> => done("looked", true),
         },
       },
-    ],
-    settings: [],
-    secrets: [],
-    tools: {
-      look: {
-        says: "Looks at the pots.",
-        input: {},
-        onlyReads: true,
-        calledBy: "anyone",
-        call: async (): Promise<Answer> => done("looked", true),
-      },
-    },
-    listens: [],
-    words: {},
-    publishes: {},
-    base: false,
-    supervises: null,
-    skills: [],
-    components: {},
-    results: [],
-    ended: async () => {},
-  });
+      listens: [],
+      words: {},
+      publishes: {},
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+    });
 
   const declaring = () => {
     const kept = keepingSettings(REGISTRY);
     let on = true;
+    let pots = potsNamed("Watering");
     return {
       registry: {
         ...kept,
-        toolkits: () => (on ? [...kept.toolkits(), POTS] : kept.toolkits()),
+        toolkits: () => (on ? [...kept.toolkits(), pots] : kept.toolkits()),
       } satisfies Registry,
       declared: (now: boolean) => {
         on = now;
+      },
+      named: (job: string) => {
+        pots = potsNamed(job);
       },
     };
   };
@@ -18567,5 +18573,25 @@ describe("the garden of a job no loaded toolkit declares", () => {
       ["live", []],
       ["ended", [pots]],
     ]);
+  });
+
+  test("a job its toolkit renames gives its garden the new name, under the same id, and its archive words say it", async () => {
+    const jobs = declaring();
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      registry: jobs.registry,
+    });
+    const pots = potsOf(b);
+    jobs.named("Plant care");
+    await b.roster.reloaded();
+    const renamed = b.roster.lines().find(isPots);
+    jobs.declared(false);
+    await b.roster.reloaded();
+    await settled();
+    const archived = b.roster.archived().find((one) => one.id === pots);
+    await b.stop();
+    expect([renamed?.id, renamed?.name, archived?.name, archived?.why]).toEqual(
+      [pots, "Plant care", "Plant care", jobGoneWords("Plant care")],
+    );
   });
 });
