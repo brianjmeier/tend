@@ -3969,6 +3969,32 @@ const roster = (
 
   type Leaving = { readonly entry: Live; readonly why: string };
 
+  const settling = new Set<TendyId>();
+
+  const archivedOnceSettled = (
+    garden: TendyId,
+    group: readonly Live[],
+  ): void => {
+    const busy = group.flatMap(({ id }) =>
+      [
+        relaunching.get(id),
+        changing.get(id),
+        startingOver.pending.get(id),
+        goingBack.pending(id),
+      ].filter((one) => one !== undefined),
+    );
+    if (busy.length === 0 || settling.has(garden)) return;
+    settling.add(garden);
+    options.background(
+      "archiving the garden of a job no loaded toolkit declares once it settles",
+      async () => {
+        await Promise.allSettled(busy);
+        settling.delete(garden);
+        await plantKept();
+      },
+    );
+  };
+
   const leavingOf = (garden: TendyId): readonly Leaving[] => {
     const record = records.get(garden);
     if (record?.kind !== "live") return [];
@@ -3976,7 +4002,10 @@ const roster = (
       record,
       ...alive().filter((one) => one.parent === garden && one.helping !== null),
     ];
-    if (group.some(({ id }) => archiveBusy(id))) return [];
+    if (group.some(({ id }) => archiveBusy(id))) {
+      archivedOnceSettled(garden, group);
+      return [];
+    }
     const why = jobGoneWords(record.name);
     const closed = jobGoneClosedWords(record.name);
     return group.every((one) => options.leaveAsks(one.id, closed))

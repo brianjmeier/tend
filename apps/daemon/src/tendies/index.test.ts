@@ -18639,4 +18639,32 @@ describe("the garden of a job no loaded toolkit declares", () => {
     await b.stop();
     expect(after).toEqual(["ended", "live", true, false]);
   });
+
+  test("a keeper still starting when its job goes is archived once it has started, with no other pass", async () => {
+    const jobs = declaring();
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      registry: jobs.registry,
+    });
+    const pots = potsOf(b);
+    const saying = b.roster.say(
+      {
+        tendy: pots,
+        words: "water the fern",
+        id: sayOf("water the fern"),
+        goes: "now",
+        files: [],
+        pointed: [],
+      },
+      [],
+    );
+    jobs.declared(false);
+    await b.roster.plantKept();
+    const starting = recordOf(b, pots).kind;
+    await saying;
+    await settled();
+    const after = recordOf(b, pots).kind;
+    await b.stop();
+    expect([starting, after]).toEqual(["live", "ended"]);
+  });
 });
