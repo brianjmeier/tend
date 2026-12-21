@@ -131,6 +131,40 @@ export const servingPoolsOf = (
   };
 };
 
+const servesIn = (
+  pools: readonly Pool[],
+  pool: Pool,
+  role: RoleId,
+): boolean => {
+  if (appliesToRole(pool.applies, role)) return true;
+  if (pool.applies.kind === "roles") return false;
+  const ownFor = (part: (one: Pool) => boolean): boolean =>
+    pools.some((one) => part(one) && appliesToRole(one.applies, role));
+  return (
+    (pool.accounts.length > 0 && !ownFor((one) => one.accounts.length > 0)) ||
+    (pool.models.length > 0 && !ownFor((one) => one.models.length > 0))
+  );
+};
+
+export const rolesTouched = (
+  was: readonly Pool[],
+  now: readonly Pool[],
+  roles: readonly RoleId[],
+): readonly RoleId[] => {
+  const same = (a: Pool, b: Pool): boolean =>
+    JSON.stringify(a) === JSON.stringify(b);
+  const changedIn = (pools: readonly Pool[], other: readonly Pool[]) =>
+    pools.filter((pool) => !other.some((one) => same(one, pool)));
+  const named = [...was, ...now].flatMap((pool) =>
+    pool.applies.kind === "roles" ? pool.applies.roles : [],
+  );
+  return [...new Set([...roles, ...named])].filter(
+    (role) =>
+      changedIn(was, now).some((pool) => servesIn(was, pool, role)) ||
+      changedIn(now, was).some((pool) => servesIn(now, pool, role)),
+  );
+};
+
 export const poolAccountOf = (step: PoolAccount<Credential>): Account => ({
   program: step.program,
   credential: step.credential,

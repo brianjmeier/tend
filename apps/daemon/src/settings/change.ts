@@ -13,7 +13,10 @@ import {
   sameJson,
   holdsPicks,
   picksHeld,
+  RoleId,
+  TEND_JOB_IDS,
   TEND_JOBS,
+  tendJobId,
   valueAt,
   settingsChange,
   type Answer,
@@ -89,6 +92,7 @@ import {
   type GardenRefusal,
 } from "./tend";
 import { laddersIn, poolsIn } from "../models/ladders";
+import { rolesTouched } from "../models/pools";
 import type { FallbackItem } from "../models/routing";
 import type { SecretsAsking } from "../asks/index";
 import { decidedBy, type Choice, type Decided } from "../proposals/index";
@@ -636,7 +640,30 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (reach.kind !== "job") return true;
     const run = runChangeOf(String(id), reach.roles);
     if (run !== null) return runHeld(reach, run.role);
+    if (id === MODELS_LADDERS) return holdsPicks(reach.job);
     return settings.declared(id)?.job.id === reach.job;
+  };
+
+  const picksReached = (
+    reach: Reach,
+    garden: TendyId,
+    change: SettingChange,
+  ): Answer | null => {
+    if (reach.kind !== "job" || change.id !== MODELS_LADDERS) return null;
+    const role = rolesTouched(
+      poolsIn(settings.own(garden, MODELS_LADDERS)),
+      poolsIn(change.value),
+      reach.roles.map((one) => RoleId.spelled(one.id)),
+    ).find((one) => !picksHeld(reach.job, one));
+    if (role === undefined) return null;
+    const keeper =
+      TEND_JOB_IDS.find((job) => picksHeld(tendJobId(job), role)) ?? "models";
+    const roleName =
+      reach.roles.find((one) => one.id === role)?.name ?? String(role);
+    return refused(
+      "denied",
+      `${MODELS_LADDERS_SETTING.label}: the change reaches what ${roleName} runs on, and ${TEND_JOBS[keeper].name} keeps that role's models and accounts, not this garden. Change only the pools that serve the roles this garden keeps. Nothing was changed.`,
+    );
   };
 
   const outsideRefusal = (
@@ -803,6 +830,10 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       "changed",
     );
     if (outside !== null) return refusing(outside);
+    const reached = valuesOf(input.changes)
+      .map((change) => picksReached(reach, input.garden, change))
+      .find((one) => one !== null);
+    if (reached !== undefined && reached !== null) return refusing(reached);
     const here = onMachine(input);
     if (here && !input.changes.every(isHere))
       return refusing(

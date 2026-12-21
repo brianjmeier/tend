@@ -429,7 +429,7 @@ describe("what a keeper is launched with", () => {
 });
 
 describe("what each job's garden reaches at Home", () => {
-  test("each job's Tendy reads exactly the settings of its job and is refused another job's in words; Safety holds the reviewer's picks and Models and accounts every other role's", async () => {
+  test("each job's Tendy reads exactly the settings of its job and is refused another job's in words; Safety holds the reviewer's picks and reads Fallbacks, and Models and accounts every other role's", async () => {
     const { daemon } = await homeCallerOn(
       await realRolesCode(),
       fakeSecretStore(),
@@ -484,9 +484,13 @@ describe("what each job's garden reaches at Home", () => {
           : job === "models"
             ? every.picks.filter((role) => role !== "safety-reviewer")
             : [];
+      const settingsOf = (job: TendJob): readonly string[] =>
+        job === "safety"
+          ? [...ofJob(job), "models.ladders"].sort()
+          : ofJob(job);
       expect(seen).toEqual(
         TEND_JOB_IDS.map((job, at) => [
-          { settings: ofJob(job), picks: picks(job) },
+          { settings: settingsOf(job), picks: picks(job) },
           refusals[at]!,
         ]),
       );
@@ -700,7 +704,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
     ]);
   });
 
-  test("Safety's Tendy is refused another role's run part, Fallbacks whole and a setting nothing declares, and a search that finds only other jobs' settings, or one of a toolkit no role carries, says nothing here matches", async () => {
+  test("Safety's Tendy is refused another role's run part, emptying Fallbacks other roles run on and a setting nothing declares, and a search that finds only other jobs' settings, or one of a toolkit no role carries, says nothing here matches", async () => {
     const { daemon, safety, safetyCall } = await keptCallers();
     const propose = (id: string, value: Json) =>
       safetyCall("settings.change", {
@@ -736,7 +740,10 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       card.words,
     ]).toEqual([
       refused("denied", notThisGardens("roles.gardener.models")),
-      refused("denied", notThisGardens("Fallbacks")),
+      refused(
+        "denied",
+        "Fallbacks: the change reaches what Agent runs on, and Models and accounts keeps that role's models and accounts, not this garden. Change only the pools that serve the roles this garden keeps. Nothing was changed.",
+      ),
       refused("denied", notThisGardens("no.such")),
       none("pull request"),
       none("databases.checkout"),
@@ -799,6 +806,65 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       [only, ...before.slice(1)],
     ]);
     expect(before[0]).not.toEqual(only);
+  });
+
+  test("a job's Tendy changes in Fallbacks only what serves the roles its job keeps: the rest is refused whole, in words naming the role and the job keeping it", async () => {
+    const { daemon, safety, safetyCall } = await keptCallers();
+    const lines = await linesOf(daemon);
+    const models = lines.find(
+      (one) => one.kept.kind === "job" && one.kept.job === tendJobId("models"),
+    )!.id;
+    const modelsCall = await callerIn(daemon, models);
+    const stored = settingsIn(
+      (await rpc(daemon, "settings.list", daemon.app, {})).body,
+    ).find((one) => String(one.setting.id) === "models.ladders")!.setting
+      .value as readonly Json[];
+    const general = stored.find(
+      (one) => (one as { readonly kind: string }).kind === "models",
+    )! as { readonly [key: string]: Json };
+    const servingOnly = (role: string): Json => ({
+      ...general,
+      name: role,
+      applies: { kind: "roles", roles: [role] },
+    });
+    const propose = (
+      call: typeof safetyCall,
+      value: readonly Json[],
+    ): Promise<Answer> =>
+      call("settings.change", {
+        garden: "home",
+        changes: [{ id: "models.ladders", value, was: stored }],
+      });
+    const answers = [
+      await propose(modelsCall, [...stored, servingOnly("safety-reviewer")]),
+      await propose(
+        modelsCall,
+        stored.filter((one) => one !== general),
+      ),
+      await propose(safetyCall, [...stored, servingOnly("builder")]),
+      await propose(modelsCall, [...stored, servingOnly("builder")]),
+      await propose(safetyCall, [...stored, servingOnly("safety-reviewer")]),
+    ];
+    const cards = [
+      (await settingsCard(daemon, models)).words[0],
+      (await settingsCard(daemon, safety)).words[0],
+    ];
+    await daemon.stop();
+    const reaches = (role: string, job: string): Answer =>
+      refused(
+        "denied",
+        `Fallbacks: the change reaches what ${role} runs on, and ${job} keeps that role's models and accounts, not this garden. Change only the pools that serve the roles this garden keeps. Nothing was changed.`,
+      );
+    expect([answers, cards]).toEqual([
+      [
+        reaches("Safety reviewer", "Safety"),
+        reaches("Safety reviewer", "Safety"),
+        reaches("Builder", "Models and accounts"),
+        done("proposed", SETTINGS_PROPOSED),
+        done("proposed", SETTINGS_PROPOSED),
+      ],
+      ["Change 1 setting in Home", "Change 1 setting in Home"],
+    ]);
   });
 
   test("a project Gardener is still refused at Home, and Home's Tendy still reads and proposes every job there", async () => {
