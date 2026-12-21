@@ -52,8 +52,12 @@ const SCRIPT: Script = {
   "machines.links": () => answered([]),
 };
 
-const mountedOn = (opening: Opening) =>
-  render(
+const mountedOn = (opening: Opening) => {
+  const scroll = fakeScroll();
+  scroll.isNearView = (element) =>
+    !element.hasAttribute("data-kit-part") ||
+    element.getAttribute("data-kit-part") === "Board";
+  return render(
     <GardenApp
       practice={null}
       stashes={() => NOWHERE}
@@ -78,7 +82,7 @@ const mountedOn = (opening: Opening) =>
       turn={TURNS_AT_ONCE}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
-      scroll={fakeScroll()}
+      scroll={scroll}
       visibility={fakeVisibility()}
       files={pickingNothing}
       reveal={revealInBrowser}
@@ -91,6 +95,7 @@ const mountedOn = (opening: Opening) =>
     />,
     { wrapper: Timed },
   );
+};
 
 const body = () => within(document.body);
 const selected = (): string =>

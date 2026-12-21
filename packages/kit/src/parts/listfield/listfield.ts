@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { namedBy, sets, part, words } from "../../part";
+import { bothWidths, namedBy, part, sets, words } from "../../part";
 import { SIGNED } from "./listfield.signature";
 
 export const ListField = part({
@@ -16,8 +16,8 @@ export const ListField = part({
   }),
   controls: { does: sets(namedBy("name"), "list") },
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [ListField("Programs Tendies may run on", ["Claude Code", "Pi"], ["Claude Code", "Pi", "OpenCode"], @Do("Let Tendies run only on the programs the person picked."))])',
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    'ListField("Programs Tendies may run on", ["Claude Code", "Pi"], ["Claude Code", "Pi", "OpenCode"], @Do("Let Tendies run only on the programs the person picked."))',
+  ),
 });

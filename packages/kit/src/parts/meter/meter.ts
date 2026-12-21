@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./meter.signature";
 
 export const Meter = part({
@@ -13,8 +13,8 @@ export const Meter = part({
   }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Meter("11 of 12 checks green", 11, 12), Meter("3 of 8 services moved", 3, 8)])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    'Meter("11 of 12 checks green", 11, 12), Meter("3 of 8 services moved", 3, 8)',
+  ),
 });

@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { bothWidths, part, words } from "../../part";
 import { SIGNED } from "./columns.signature";
 
 export const Columns = part({
@@ -10,8 +10,5 @@ export const Columns = part({
   props: z.object({ region: words }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Columns("databases")])',
-    narrow: true,
-  },
+  sample: bothWidths("stack", 'Columns("databases")'),
 });

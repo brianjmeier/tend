@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part } from "../../part";
+import { bothWidths, part } from "../../part";
 import { SIGNED } from "./machines.signature";
 
 export const SHOWN_AS = ["line", "list"] as const;
@@ -12,8 +12,5 @@ export const Machines = part({
   props: z.object({ as: z.enum(SHOWN_AS) }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Machines("line"), Machines("list")])',
-    narrow: true,
-  },
+  sample: bothWidths("stack", 'Machines("line"), Machines("list")'),
 });

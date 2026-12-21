@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsAny, lines, part } from "../../part";
+import { bothWidths, holdsAny, part } from "../../part";
 import { SIGNED } from "./settingspage.signature";
 
 export const SettingsPage = part({
@@ -10,12 +10,10 @@ export const SettingsPage = part({
   props: z.object({ children: holdsAny }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [SettingsPage([secrets, updates])])',
-      "secrets = SecretsSection()",
-      "updates = UpdatesSection()",
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "SettingsPage([secrets, updates])",
+    "secrets = SecretsSection()",
+    "updates = UpdatesSection()",
+  ),
 });

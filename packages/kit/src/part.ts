@@ -2,6 +2,7 @@ import { z } from "zod/v4";
 
 import type { Act, Sets } from "../../tend/src/describe";
 import { component, Do, type Component } from "./language";
+import type { LAYOUTS } from "./parts/stack/stack";
 import type { Signed } from "./signature";
 
 export type Holds = "none" | "any" | readonly string[];
@@ -192,3 +193,17 @@ export const actOf = (
 export const words = z.string().min(1);
 
 export const lines = (...said: readonly string[]): string => said.join("\n");
+
+const sampleAt =
+  (widths: "wide" | "both") =>
+  (
+    layout: (typeof LAYOUTS)[number],
+    children: string,
+    ...definitions: readonly string[]
+  ): Sample => ({
+    text: lines(`root = Stack("${layout}", [${children}])`, ...definitions),
+    narrow: widths === "both",
+  });
+
+export const wideOnly = sampleAt("wide");
+export const bothWidths = sampleAt("both");

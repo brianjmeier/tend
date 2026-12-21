@@ -13,7 +13,7 @@ import {
   wrong,
   type Read,
 } from "../../given";
-import { lines, part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./chart.signature";
 
 export const CHART_KINDS = ["line", "bars"] as const;
@@ -159,11 +159,9 @@ export const Chart = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [open])',
-      'open = Chart("Open PRs at 9am", "line", "PRs", ["Day", "Open at 9am", "Merged in 24h"], [["18 Nov", 40, 14], ["19 Nov", 37, 5], ["20 Nov", 50, 26], ["21 Nov", 44, 18], ["22 Nov", 39, 3], ["23 Nov", 41, 0], ["24 Nov", 46, 22]])',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    "open",
+    'open = Chart("Open PRs at 9am", "line", "PRs", ["Day", "Open at 9am", "Merged in 24h"], [["18 Nov", 40, 14], ["19 Nov", 37, 5], ["20 Nov", 50, 26], ["21 Nov", 44, 18], ["22 Nov", 39, 3], ["23 Nov", 41, 0], ["24 Nov", 46, 22]])',
+  ),
 });

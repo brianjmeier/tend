@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./busy.signature";
 
 export const BUSY_LINES_MOST = 3;
@@ -15,8 +15,8 @@ export const Busy = part({
   }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Busy("Reading 340 services", 3), Busy("Waiting for old-mini to answer", 0)])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    'Busy("Reading 340 services", 3), Busy("Waiting for old-mini to answer", 0)',
+  ),
 });

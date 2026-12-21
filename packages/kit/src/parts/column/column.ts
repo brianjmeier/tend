@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsAny, part, words } from "../../part";
+import { holdsAny, part, wideOnly, words } from "../../part";
 import { SIGNED } from "./column.signature";
 
 export const Column = part({
@@ -14,8 +14,8 @@ export const Column = part({
   }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Column("Doing", [Card([Text("Draw the kit page.")])], "plain")])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    'Column("Doing", [Card([Text("Draw the kit page.")])], "plain")',
+  ),
 });
