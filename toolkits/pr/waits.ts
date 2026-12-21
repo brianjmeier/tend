@@ -335,7 +335,10 @@ export const waitsOf = (
     ];
   const bot =
     looks.bot === null ? [] : botWait(facts, looks.bot, record.nudged);
-  const people = personWaits(facts, looks.asked, now, afterMs);
+  const approved = gates(facts, rulings, now).gates.some(
+    (one) => one.gate === "approved" && one.passes,
+  );
+  const people = approved ? [] : personWaits(facts, looks.asked, now, afterMs);
   const gated = gateWaits(facts, rulings, people.length > 0, now);
   const broken = (one: Wait): boolean =>
     one.tone === "warn" && one.who !== "reviewer";
