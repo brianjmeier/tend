@@ -1,13 +1,20 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 
 import {
   SettingId,
-  type ListedSetting,
   type Picked,
   type StartsOn,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import type { Choice } from "../../../../packages/view/src/index";
+import { Icon } from "../kit/icons";
 import { ReviewerPick } from "../kit/reviewer-pick";
 import { READING, type Picks } from "../kit/route-picker";
 import type { GardenRowAt } from "./row-at";
@@ -27,7 +34,7 @@ export type StartsRead =
 
 export type ReviewerPlace = {
   readonly served: (garden: TendyId) => Promise<Picks>;
-  readonly keep: (picked: Picked) => Promise<void>;
+  readonly keep: (picked: Picked) => Promise<string | null>;
   readonly startsOn: (garden: TendyId, machine: string) => Promise<StartsRead>;
 };
 
@@ -100,24 +107,44 @@ const useMachineLines = (
 const offWords = (name: string): string =>
   `Safety is off for ${name} because no reviewer is chosen, so every call runs unchecked.`;
 
-export function SafetyRow({
-  listed,
-  state,
-  at,
-  row,
-}: {
-  readonly listed: ListedSetting;
-  readonly state: DeclaredState;
-  readonly at: GardenRowAt;
-  readonly row: (below: ReactNode) => ReactNode;
-}) {
+const isReviewing = (state: DeclaredState, at: GardenRowAt): boolean => {
+  const gate =
+    state.listing.kind === "read"
+      ? state.listing.listed.find((one) => one.setting.control.kind === "gate")
+      : undefined;
+  return (
+    gate !== undefined &&
+    shown(gate, state.edits.get(gate.setting.id), at.here).value === "reviewing"
+  );
+};
+
+const laddersOf = (state: DeclaredState): string =>
+  JSON.stringify(
+    state.listing.kind === "read"
+      ? (state.listing.listed.find(
+          (one) => one.setting.control.kind === "fallbacks",
+        )?.setting.value ?? null)
+      : null,
+  );
+
+export type ReviewerChosen = {
+  readonly reviewing: boolean;
+  readonly none: boolean;
+  readonly after: string;
+  readonly keep: (picked: Picked) => Promise<string | null>;
+};
+
+export const useReviewerChosen = (
+  state: DeclaredState,
+  at: GardenRowAt,
+): ReviewerChosen => {
   const garden = at.here.at;
-  const reviewing =
-    shown(listed, state.edits.get(listed.setting.id), at.here).value ===
-    "reviewing";
-  const [served, setServed] = useState<Picks>(READING);
+  const reviewing = isReviewing(state, at);
+  const ladders = laddersOf(state);
   const [asked, setAsked] = useState(0);
+  const [served, setServed] = useState<Picks>(READING);
   const read = at.garden.reviewer.served;
+  const kept = at.garden.reviewer.keep;
   useEffect(() => {
     if (!reviewing) return;
     let live = true;
@@ -127,55 +154,157 @@ export function SafetyRow({
     return () => {
       live = false;
     };
-  }, [garden, reviewing, read, asked]);
-  const none =
-    reviewing && served.kind === "read" && served.pickable.ladders.length === 0;
+  }, [garden, reviewing, read, ladders, asked]);
+  return {
+    reviewing,
+    none:
+      reviewing &&
+      served.kind === "read" &&
+      served.pickable.ladders.length === 0,
+    after: `${ladders} ${asked}`,
+    keep: async (picked) => {
+      const why = await kept(picked);
+      setAsked((was) => was + 1);
+      return why;
+    },
+  };
+};
+
+export const SafetyOffShown = createContext<ReviewerChosen | null>(null);
+
+export function SafetyOff({
+  at,
+  chosen,
+  as,
+}: {
+  readonly at: GardenRowAt;
+  readonly chosen: ReviewerChosen;
+  readonly as: "banner" | "line";
+}) {
+  const [refused, setRefused] = useState<string | null>(null);
   const picks = allPicks(
     useMachineReads(
       at.garden.readPicks,
-      none ? at.facts.machines.map((one) => one.value) : [],
-      asked,
+      at.facts.machines.map((one) => one.value),
+      chosen.after,
     ),
   );
+  const pick = async (picked: Picked): Promise<void> => {
+    setRefused(null);
+    setRefused(await chosen.keep(picked));
+  };
+  const picker = (
+    <ReviewerPick
+      picks={picks}
+      host={at.calls.picker}
+      chosen={null}
+      onChoose={(picked) => void pick(picked)}
+    />
+  );
+  const why =
+    refused === null ? null : (
+      <p role="alert" className="m-0 basis-full break-words text-meta text-red">
+        {refused}
+      </p>
+    );
+  return as === "banner" ? (
+    <div
+      data-reviewer-missing=""
+      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-amber-wash px-3.5 py-3"
+    >
+      <span className="flex-none text-amber">
+        <Icon name="shield" size={16} />
+      </span>
+      <p className="m-0 min-w-[12rem] flex-1 text-amber">{offWords(at.name)}</p>
+      {picker}
+      {why}
+    </div>
+  ) : (
+    <div data-reviewer-missing="" className="flex flex-col gap-2 pb-2">
+      <p className="m-0 text-meta text-amber">{offWords(at.name)}</p>
+      {picker}
+      {why}
+    </div>
+  );
+}
+
+function MachineLines({
+  at,
+  chosen,
+}: {
+  readonly at: GardenRowAt;
+  readonly chosen: ReviewerChosen;
+}) {
   const lines = useMachineLines(
     at.garden.reviewer.startsOn,
-    reviewing ? garden : null,
+    chosen.reviewing ? at.here.at : null,
     at.facts.machines,
-    asked,
+    chosen.after,
   );
-  const keep = async (picked: Picked): Promise<void> => {
-    await at.garden.reviewer.keep(picked);
-    setAsked((was) => was + 1);
-  };
-  const perMachine =
-    reviewing && lines.length > 0 ? (
-      <div data-reviewer-machines="" className="flex flex-col gap-1 pb-2">
-        {lines.map((line) => (
-          <p
-            key={line.machine}
-            data-reviewer-on={line.machine}
-            className={
-              line.off ? "m-0 text-meta text-amber" : "m-0 text-meta text-muted"
-            }
-          >
-            {line.words}
-          </p>
-        ))}
-      </div>
-    ) : null;
+  if (!chosen.reviewing || lines.length === 0) return null;
+  return (
+    <div data-reviewer-machines="" className="flex flex-col gap-1 pb-2">
+      {lines.map((line) => (
+        <p
+          key={line.machine}
+          data-reviewer-on={line.machine}
+          className={
+            line.off ? "m-0 text-meta text-amber" : "m-0 text-meta text-muted"
+          }
+        >
+          {line.words}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+type Row = (below: ReactNode) => ReactNode;
+
+function LedSafetyRow({
+  chosen,
+  at,
+  row,
+}: {
+  readonly chosen: ReviewerChosen;
+  readonly at: GardenRowAt;
+  readonly row: Row;
+}) {
+  return row(chosen.none ? null : <MachineLines at={at} chosen={chosen} />);
+}
+
+function ReadingSafetyRow({
+  state,
+  at,
+  row,
+}: {
+  readonly state: DeclaredState;
+  readonly at: GardenRowAt;
+  readonly row: Row;
+}) {
+  const chosen = useReviewerChosen(state, at);
   return row(
-    none ? (
-      <div data-reviewer-missing="" className="flex flex-col gap-2 pb-2">
-        <p className="m-0 text-meta text-amber">{offWords(at.name)}</p>
-        <ReviewerPick
-          picks={picks}
-          host={at.calls.picker}
-          chosen={null}
-          onChoose={(picked) => void keep(picked)}
-        />
-      </div>
+    chosen.none ? (
+      <SafetyOff at={at} chosen={chosen} as="line" />
     ) : (
-      perMachine
+      <MachineLines at={at} chosen={chosen} />
     ),
+  );
+}
+
+export function SafetyRow({
+  state,
+  at,
+  row,
+}: {
+  readonly state: DeclaredState;
+  readonly at: GardenRowAt;
+  readonly row: Row;
+}) {
+  const led = useContext(SafetyOffShown);
+  return led === null ? (
+    <ReadingSafetyRow state={state} at={at} row={row} />
+  ) : (
+    <LedSafetyRow chosen={led} at={at} row={row} />
   );
 }

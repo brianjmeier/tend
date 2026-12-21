@@ -114,6 +114,7 @@ import { DrawnGardenSettings } from "./parts/gardensettings/gardensettings";
 import { DrawnSettingsPage } from "./parts/settingspage/settingspage";
 import { DrawnSignInsSection } from "./parts/signinssection/signinssection";
 import { DrawnSecretsSection } from "./parts/secretssection/secretssection";
+import { DrawnSafetySection } from "./parts/safetysection/safetysection";
 import { DrawnGardensSection } from "./parts/gardenssection/gardenssection";
 import { DrawnMachinesSection } from "./parts/machinessection/machinessection";
 import { DrawnPhoneSection } from "./parts/phonesection/phonesection";
@@ -252,6 +253,7 @@ const DRAWINGS = {
   SettingsPage: DrawnSettingsPage,
   SignInsSection: DrawnSignInsSection,
   SecretsSection: DrawnSecretsSection,
+  SafetySection: DrawnSafetySection,
   GardensSection: DrawnGardensSection,
   MachinesSection: DrawnMachinesSection,
   PhoneSection: DrawnPhoneSection,

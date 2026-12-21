@@ -17,6 +17,7 @@ import type {
   MoveChoice,
   ProgramName,
   SettingId,
+  SettingJob,
   TendyId,
 } from "../../../../packages/protocol/src/index";
 import { machineWords } from "../../../../packages/view/src/machines";
@@ -60,6 +61,7 @@ import { usePresses } from "./presses";
 const NAMED_SECTIONS = [
   "signins",
   "secrets",
+  "safety",
   "gardens",
   "machines",
   "phone",
@@ -68,6 +70,15 @@ const NAMED_SECTIONS = [
 ] as const;
 
 export type NamedSection = (typeof NAMED_SECTIONS)[number];
+
+export const SECTION_OF_JOB: Readonly<Record<SettingJob, NamedSection>> = {
+  models: "gardens",
+  safety: "safety",
+  pullRequests: "gardens",
+  gardens: "gardens",
+  machines: "gardens",
+  look: "gardens",
+};
 
 export type FirstSection = NamedSection | TendyId;
 

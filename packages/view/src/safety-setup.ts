@@ -56,4 +56,4 @@ export const SAFETY_QUESTION = "Should Safety check each call?";
 export const SAFETY_SAYS =
   "Safety checks each call a Tendy makes before it runs: first by your rules, then by a reviewer, a second Tendy that reads the call and allows or refuses it.";
 export const SKIPPED_WORDS =
-  "If you skip Safety, Tendies can run calls without review. You can turn it on later in Settings › Gardens.";
+  "If you skip Safety, Tendies can run calls without review. You can turn it on later in Settings › Safety.";

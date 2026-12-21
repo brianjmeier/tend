@@ -14,6 +14,7 @@ import { GardensSection } from "../../../../../../packages/kit/src/parts/gardens
 import { LookSection } from "../../../../../../packages/kit/src/parts/looksection/looksection";
 import { MachinesSection } from "../../../../../../packages/kit/src/parts/machinessection/machinessection";
 import { PhoneSection } from "../../../../../../packages/kit/src/parts/phonesection/phonesection";
+import { SafetySection } from "../../../../../../packages/kit/src/parts/safetysection/safetysection";
 import { SecretsSection } from "../../../../../../packages/kit/src/parts/secretssection/secretssection";
 import { SettingsPage } from "../../../../../../packages/kit/src/parts/settingspage/settingspage";
 import { SignInsSection } from "../../../../../../packages/kit/src/parts/signinssection/signinssection";
@@ -62,6 +63,7 @@ type Section = {
 const SECTIONS: readonly Section[] = [
   { part: SignInsSection, kind: "signins", words: "Sign-ins", icon: "person" },
   { part: SecretsSection, kind: "secrets", words: "Secrets", icon: "key" },
+  { part: SafetySection, kind: "safety", words: "Safety", icon: "shield" },
   { part: GardensSection, kind: "gardens", words: "Gardens", icon: "sprout" },
   {
     part: MachinesSection,
