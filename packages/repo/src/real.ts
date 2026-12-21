@@ -17,6 +17,7 @@ import { githubRepositoryOf, type Origins } from "../../world/src/github";
 import {
   absentWords,
   checkoutWords,
+  conflictedWords,
   defaultWords,
   attachmentOf,
   detachedWords,
@@ -1055,6 +1056,81 @@ export const gitRepo = (
       return typeof kept === "string" ? { kind: "pushed" } : kept;
     });
 
+  const identityOf = async (
+    where: Where,
+    head: string,
+  ): Promise<Pairs | RepoFault> => {
+    const commit = await done(where, ["cat-file", "commit", head]);
+    if (typeof commit !== "string") return commit;
+    const author = /^author (.*) <([^>]*)>/m.exec(commit);
+    const [name, email] = [author?.[1] ?? "", author?.[2] ?? ""];
+    return [
+      ["GIT_AUTHOR_NAME", name],
+      ["GIT_AUTHOR_EMAIL", email],
+      ["GIT_COMMITTER_NAME", name],
+      ["GIT_COMMITTER_EMAIL", email],
+    ];
+  };
+
+  const rebase = (
+    at: string,
+    base: Branch,
+    signal: AbortSignal | null,
+  ): Promise<
+    { readonly kind: "rebased"; readonly commit: CommitId } | RepoFault
+  > =>
+    serially(async () => {
+      const found = await find(at, "remote");
+      if ("kind" in found) return found;
+      const head = await headOf(found, "write");
+      if (typeof head !== "string") return head;
+      const dirty = await changed(found, "HEAD");
+      if (typeof dirty !== "boolean") return dirty;
+      if (dirty) return { kind: "dirty", path: at };
+      const unfetched = await fetch(found.clone, found.origin, signal);
+      if (unfetched !== null) return unfetched;
+      const theirs = await resolve(found.clone, `refs/remotes/origin/${base}`);
+      if (theirs === null) return refusedBy(absentWords(base, found.origin));
+      const where: Where = {
+        kind: "worktree",
+        clone: found.clone,
+        kept: found.kept,
+      };
+      const identity = await identityOf(where, head);
+      if ("kind" in identity) return identity;
+      const ran = await git(
+        where,
+        ["rebase", "--quiet", "--no-autostash", theirs],
+        signal,
+        [...identity, ["GIT_EDITOR", "true"]],
+        NOTHING,
+      );
+      if (!ran.ok) {
+        const unmerged = await git(
+          where,
+          ["diff", "--name-only", "--diff-filter=U"],
+          null,
+          [],
+          NOTHING,
+        );
+        await git(where, ["rebase", "--abort"], null, [], NOTHING);
+        const files = unmerged.ok
+          ? unmerged.stdout.split("\n").filter((file) => file !== "")
+          : [];
+        return refusedBy(
+          files.length > 0
+            ? conflictedWords(found.kept.branch, base, files)
+            : ran.stderr,
+        );
+      }
+      const now = await done(where, ["rev-parse", "--verify", "HEAD"]);
+      if (typeof now !== "string") return now;
+      const rebased = parseCommitId(now);
+      return typeof rebased === "string"
+        ? { kind: "rebased", commit: rebased }
+        : refusedBy(`git left ${now}, which is not a commit id`);
+    });
+
   const squash = (
     at: string,
     base: Branch,
@@ -1088,16 +1164,8 @@ export const gitRepo = (
         return refusedBy(
           `${found.kept.branch} has no commits since it left ${base}`,
         );
-      const commit = await done(where, ["cat-file", "commit", head]);
-      if (typeof commit !== "string") return commit;
-      const author = /^author (.*) <([^>]*)>/m.exec(commit);
-      const [name, email] = [author?.[1] ?? "", author?.[2] ?? ""];
-      const identity: Pairs = [
-        ["GIT_AUTHOR_NAME", name],
-        ["GIT_AUTHOR_EMAIL", email],
-        ["GIT_COMMITTER_NAME", name],
-        ["GIT_COMMITTER_EMAIL", email],
-      ];
+      const identity = await identityOf(where, head);
+      if ("kind" in identity) return identity;
       const made = await git(
         where,
         ["commit-tree", `${head}^{tree}`, "-p", fork.stdout, "-m", message],
@@ -1627,6 +1695,7 @@ export const gitRepo = (
     push,
     landHead,
     squash,
+    rebase,
     move,
     read,
     readings,

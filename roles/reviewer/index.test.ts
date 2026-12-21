@@ -133,6 +133,7 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
           "pr.progress",
           "branch.push",
           "branch.squash",
+          "branch.rebase",
         ].includes(call),
       ),
     ]).toEqual([[], []] as never);

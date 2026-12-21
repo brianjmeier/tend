@@ -1531,6 +1531,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     push: async (tend, by, push) => worktree.push(by, push, tend.signal),
     squash: async (tend, by, base, message) =>
       worktree.squash(by, base, message, tend.signal),
+    rebase: async (tend, by, base) => worktree.rebase(by, base, tend.signal),
     land: async (tend, by) => worktree.land(by, tend.signal),
     worktree: async (tend) =>
       asTendy(

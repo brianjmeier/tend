@@ -289,6 +289,11 @@ describe("a verb only a Tendy may ask", () => {
       (tend) => tend.squash(parseBranch("main") as Branch, "Squashed."),
       worktreeWords(PERSON_HOLDS_NO_WORKTREE),
     ],
+    [
+      "rebase",
+      (tend) => tend.rebase(parseBranch("main") as Branch),
+      worktreeWords(PERSON_HOLDS_NO_WORKTREE),
+    ],
     ["land", (tend) => tend.land(), landWords],
   ];
 

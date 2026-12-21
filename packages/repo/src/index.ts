@@ -49,6 +49,13 @@ export const detachedWords = (branch: Branch): string =>
 export const underwayWords = (underway: Underway, branch: Branch): string =>
   `a ${underway} is under way in the worktree on ${branch}, so it stays there: finish it with git ${underway} --continue, or drop it with git ${underway} --abort, first`;
 
+export const conflictedWords = (
+  branch: Branch,
+  base: Branch,
+  files: readonly string[],
+): string =>
+  `rebasing ${branch} onto ${base} conflicts in ${files.join(", ")}, so the rebase was undone and ${branch} is as it was`;
+
 export const defaultWords = (branch: Branch, remote: Remote): string =>
   `${branch} is the default branch of ${remote}, and a worktree is never moved onto it`;
 
@@ -205,6 +212,13 @@ export type Repo = {
     message: string,
   ): Promise<
     { readonly kind: "squashed"; readonly commit: CommitId } | RepoFault
+  >;
+  rebase(
+    at: string,
+    base: Branch,
+    signal: AbortSignal | null,
+  ): Promise<
+    { readonly kind: "rebased"; readonly commit: CommitId } | RepoFault
   >;
   move(
     at: string,

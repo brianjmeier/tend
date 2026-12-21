@@ -1723,8 +1723,8 @@ describe("the person's press", () => {
       "the person does not ask themselves: what a tool would ask them, their own press has already said",
       "the person keeps no listener: a Tendy adds one, and a toolkit or a role declares its own",
       "the person keeps no listener: a Tendy adds one, and a toolkit or a role declares its own",
-      "the person holds no worktree: a Tendy pushes and squashes, from its own",
-      "the person holds no worktree: a Tendy pushes and squashes, from its own",
+      "the person holds no worktree: a Tendy pushes, squashes and rebases, from its own",
+      "the person holds no worktree: a Tendy pushes, squashes and rebases, from its own",
     ]);
     expect([
       person.listeners(),

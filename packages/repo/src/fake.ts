@@ -552,6 +552,26 @@ export const fakeRepo = (): FakeRepo => {
       found.local.branches.set(found.branch, squashed);
       return { kind: "squashed", commit: squashed };
     },
+    rebase: async (at, base, signal) => {
+      signal?.throwIfAborted();
+      const found = head(at, "write");
+      if ("kind" in found) return found;
+      if (trees.get(at)?.dirty) return { kind: "dirty", path: at };
+      const reached = upstream(found.local.remote);
+      if (reached === null) return unreachable(found.local.remote);
+      found.local.fetched = new Map(reached.refs);
+      const theirs = found.local.fetched.get(branchRef(base));
+      if (theirs === undefined)
+        return {
+          kind: "refused",
+          why: absentWords(base, found.local.remote),
+        };
+      const rebased = newer(found.tip, [theirs])
+        .reverse()
+        .reduce<CommitId>((parent) => mint(parent), theirs);
+      found.local.branches.set(found.branch, rebased);
+      return { kind: "rebased", commit: rebased };
+    },
     move: async (at, to, absent, leaving, signal) => {
       signal?.throwIfAborted();
       const tree = trees.get(at);

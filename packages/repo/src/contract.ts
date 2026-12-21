@@ -788,6 +788,59 @@ export const repoClauses: Readonly<
       done("removeWorktree", await repo.removeWorktree(at));
     },
 
+  "a rebase puts the branch's own commits on its base as the remote has it now, and is refused, changing nothing, with uncommitted changes or a base the remote lacks":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const [main, at] = [branch(MAIN), `${bench.base}/rebase`];
+      await worktree(subject, at, branch(`${WORK}-rebase`));
+      await bench.commit(at);
+      await bench.commit(at);
+      const moved = await bench.advance(main);
+      await bench.touch(at);
+      same(
+        "rebase",
+        await repo.rebase(at, main, null),
+        { kind: "dirty", path: at },
+        "a rebase with uncommitted changes went",
+      );
+      const mine = await bench.commit(at);
+      faulted(
+        await repo.rebase(at, branch(`${WORK}-nowhere`), null),
+        "refused",
+        "a rebase onto a branch the remote does not have went",
+      );
+      same(
+        "unpushed",
+        (await unpushed(subject, at))[0],
+        mine,
+        "a refused rebase changed the branch",
+      );
+      const rebased = done("rebase", await repo.rebase(at, main, null)).commit;
+      const now = await unpushed(subject, at);
+      same(
+        "unpushed",
+        [now.length, now[0]],
+        [3, rebased],
+        "the branch is not its three commits ending at the one the rebase answered",
+      );
+      done(
+        "a fast-forward of main onto the rebase",
+        await repo.push(at, push(branchRef(main), moved), null),
+      );
+      same(
+        "tip",
+        await bench.tip(main),
+        rebased,
+        "the rebase does not sit on main as it was after it moved",
+      );
+      faulted(
+        await repo.rebase(`${bench.base}/nowhere`, main, null),
+        "missing",
+        "a rebase where no worktree is did not answer missing",
+      );
+      done("removeWorktree", await repo.removeWorktree(at));
+    },
+
   "a squash is one commit on where the branch left its base, leaving uncommitted changes, and is refused, changing nothing, with no commits since or a base the clone lacks":
     async (subject) => {
       const { repo, bench } = subject;

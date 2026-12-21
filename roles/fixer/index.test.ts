@@ -393,7 +393,7 @@ describe("the fixing skill's words", () => {
 
   test("a conflict, or a stacked base that moved, is rebased at once on a draft and a ready pull request alike and is never a question for the person; a draft gets the rebase only and stays a draft (AFTER-243)", () => {
     expect(said()).toContain(
-      "A pull request that conflicts with its base, or whose stacked base moved, is rebased at once, draft or ready, whatever reviews or checks are running: rebase it, resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched and push under a lease. Never ask the person when or whether to rebase; ask only when no resolution keeps both sides' behaviour. On a draft fix nothing else and leave it a draft.",
+      "A pull request that conflicts with its base, or whose stacked base moved, is rebased at once, draft or ready, whatever reviews or checks are running: rebase it with `branch.rebase`; when that names conflicting files, rebase with git and resolve each conflict so both sides' behaviour is kept, then run the tests and typechecks the rebase touched and push under a lease. Never ask the person when or whether to rebase; ask only when no resolution keeps both sides' behaviour. On a draft fix nothing else and leave it a draft.",
     );
   });
 
@@ -472,9 +472,9 @@ const stackedBehind = (): Answered =>
     { login: TEND },
   );
 
-const STACKED_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to robin/base: its base robin/base moved 2 commits ahead of it\n  Rebase it onto robin/base now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`branch.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`;
+const STACKED_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to robin/base: its base robin/base moved 2 commits ahead of it\n  Rebase it onto robin/base now with \`branch.rebase\`, whatever reviews or checks are running, and do not ask the person when or whether. When it names conflicting files, rebase with git and resolve each conflict so both sides' behaviour is kept; run the tests and typechecks the rebase touched, and push with \`branch.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`;
 
-const CONFLICT_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to main: it conflicts with main\n  Rebase it onto main now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`branch.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`;
+const CONFLICT_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to main: it conflicts with main\n  Rebase it onto main now with \`branch.rebase\`, whatever reviews or checks are running, and do not ask the person when or whether. When it names conflicting files, rebase with git and resolve each conflict so both sides' behaviour is kept; run the tests and typechecks the rebase touched, and push with \`branch.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`;
 
 const REST = "https://api.github.com/repos/o/r";
 

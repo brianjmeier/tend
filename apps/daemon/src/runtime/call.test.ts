@@ -493,6 +493,13 @@ const planted = (
         call: async (tend, input) =>
           tend.squash(kept(parseBranch(input.base)), "one commit"),
       },
+      rebase: {
+        says: "Rebases.",
+        input: { base: "string" },
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async (tend, input) => tend.rebase(kept(parseBranch(input.base))),
+      },
       land: {
         says: "Lands.",
         input: {},
@@ -630,6 +637,7 @@ const planted = (
     "probe.real",
     "git.push",
     "git.squash",
+    "git.rebase",
     "git.land",
     "git.move",
     "git.where",
@@ -844,6 +852,12 @@ const benchOn = async (
           "invalid",
           "builder-1 has no commits since it left main",
         );
+      },
+      rebase: async (tendy, base, signal) => {
+        acted.push(
+          `rebase ${tendy} onto ${base} ${signal.aborted ? "cancelled" : "live"}`,
+        );
+        return done("rebased", "00000000000000000000000000000000000000b4");
       },
       land: async (tendy, signal) => {
         acted.push(`land ${tendy} ${signal.aborted ? "cancelled" : "live"}`);
@@ -2152,19 +2166,22 @@ describe("land", () => {
   });
 });
 
-describe("push and squash", () => {
-  test("a Tendy's push and squash reach the worktree port as that Tendy with what the tool sent, and the port's answer is the tool's answer", async () => {
+describe("push, squash and rebase", () => {
+  test("a Tendy's push, squash and rebase reach the worktree port as that Tendy with what the tool sent, and the port's answer is the tool's answer", async () => {
     const b = await bench(asIs);
     const pushed = await call(b, "git.push", { to: "refs/heads/builder-1" });
     const squashed = await call(b, "git.squash", { base: "main" });
-    expect([pushed, kindOf(squashed), whyOf(squashed)]).toEqual([
+    const rebased = await call(b, "git.rebase", { base: "main" });
+    expect([pushed, kindOf(squashed), whyOf(squashed), rebased]).toEqual([
       done("pushed", "refs/heads/builder-1"),
       "invalid",
       "builder-1 has no commits since it left main",
+      done("rebased", "00000000000000000000000000000000000000b4"),
     ]);
     expect(b.acted).toEqual([
       `push ${BUILDER} refs/heads/builder-1 lease null live`,
       `squash ${BUILDER} onto main: one commit live`,
+      `rebase ${BUILDER} onto main live`,
     ]);
   });
 
@@ -2190,15 +2207,15 @@ describe("push and squash", () => {
     ).toEqual([
       [
         "invalid",
-        "a toolkit has no worktree of its own; only a Tendy pushes or squashes, from its worktree",
+        "a toolkit has no worktree of its own; only a Tendy pushes, squashes or rebases, from its worktree",
       ],
       [
         "invalid",
-        "a toolkit has no worktree of its own; only a Tendy pushes or squashes, from its worktree",
+        "a toolkit has no worktree of its own; only a Tendy pushes, squashes or rebases, from its worktree",
       ],
       [
         "invalid",
-        "a supervisor has no worktree of its own; only a Tendy pushes or squashes, from its worktree",
+        "a supervisor has no worktree of its own; only a Tendy pushes, squashes or rebases, from its worktree",
       ],
     ]);
     expect(b.acted).toEqual([]);
@@ -2496,7 +2513,7 @@ describe("the person's press", () => {
     ];
     expect(answers.map(kindOf)).toEqual(["invalid", "invalid"]);
     expect(whyOf(answers[0]!)).toBe(
-      "the person holds no worktree: a Tendy pushes and squashes, from its own",
+      "the person holds no worktree: a Tendy pushes, squashes and rebases, from its own",
     );
   });
 });
