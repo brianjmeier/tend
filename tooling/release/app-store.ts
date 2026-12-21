@@ -145,16 +145,26 @@ export async function submitUpdate(
     }
     return status;
   }
-  const live = versions.filter(
-    (v) => v.attributes.appVersionState === "READY_FOR_DISTRIBUTION",
-  );
-  if (live.length !== 1) throw new Error("Expected one live iOS version");
-  const current = live[0]!.attributes.versionString;
+  const ready = new Map<number, Version>();
+  const drafts: Version[] = [];
+  for (const version of versions) {
+    const { appVersionState, versionString } = version.attributes;
+    if (appVersionState !== "READY_FOR_DISTRIBUTION") {
+      drafts.push(version);
+      continue;
+    }
+    const number = mobileCode(versionString);
+    if (ready.has(number))
+      throw new Error("Duplicate ready iOS version " + versionString);
+    ready.set(number, version);
+  }
+  const live = ready.get(Math.max(...ready.keys()));
+  if (!live) throw new Error("No iOS version is ready for distribution");
+  const current = live.attributes.versionString;
   const next = nextUpdate(releases, current);
   if (!next) return `The App Store is up to date at ${current}.`;
   const { version, number, sha } = next;
   await verify(version, sha);
-  const drafts = versions.filter((v) => v.id !== live[0]!.id);
   const draft = drafts[0];
   if (
     drafts.length > 1 ||
@@ -250,7 +260,7 @@ export async function submitUpdate(
   }
 
   if (version === storeVersion)
-    await replaceScreenshots(api, live[0]!.id, locale.id);
+    await replaceScreenshots(api, live.id, locale.id);
 
   const reviewId =
     existing?.id ??
