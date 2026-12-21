@@ -68,16 +68,16 @@ export const dismissalAction = (
   return review.state === "DISMISSED"
     ? {
         label: "Confirm dismissal",
-        question: `Did you dismiss ${what} or authorize it?`,
+        question: `Do you authorize the dismissal of ${what}?`,
         consequence:
-          "Count this dismissal in Tend. Nothing is posted to GitHub.",
+          "Count this dismissal on this garden's machine. Nothing is posted to GitHub.",
         call: { tool: "pr.confirmDismissal", input },
       }
     : {
         label: "Dismiss it",
         question: `Dismiss ${what}?`,
         consequence:
-          "Dismiss this review on GitHub and count your decision in Tend.",
+          "Dismiss this review on GitHub and count your decision on this garden's machine.",
         call: { tool: "pr.dismiss", input: { ...input, message: reason } },
       };
 };
