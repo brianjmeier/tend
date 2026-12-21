@@ -74,7 +74,7 @@ import {
   jobIconOf,
   jobNameOf,
   useHomeListing,
-  useJobsListed,
+  useJobsKnown,
 } from "../jobsection/jobsection";
 import { FromLive, Refused, type SettingsAt } from "../settingrow/settingrow";
 import { ReadingHome } from "../gardensettings/gardensettings";
@@ -879,8 +879,8 @@ function ListedPage({
   readonly entriesWith: EntriesWith;
   readonly only: Only;
 }) {
-  const listed = useJobsListed(at);
-  const entries = entriesWith(listed, port.updates !== null);
+  const known = useJobsKnown(at);
+  const entries = entriesWith(known, port.updates !== null);
   if (entries.length < 2) return <OneColumn>{only("every")}</OneColumn>;
   return (
     <SectionedPage
@@ -933,12 +933,13 @@ function PageOf({
 
 type KeptOf = Given<typeof SettingsPage.props>["kept"];
 
-const jobEntry = (job: JobId, listed: readonly ListedJob[]): JobEntry => ({
-  key: job,
-  words: jobNameOf(job, listed),
-  icon: jobIconOf(job),
-  job,
-});
+const jobEntry = (
+  job: JobId,
+  known: readonly ListedJob[],
+): readonly JobEntry[] => {
+  const words = jobNameOf(job, known);
+  return words === null ? [] : [{ key: job, words, icon: jobIconOf(job), job }];
+};
 
 const entriesOf = (
   child: unknown,
@@ -948,13 +949,13 @@ const entriesOf = (
 ): readonly JobEntry[] => [
   ...kept([child], JobSection).flatMap((one) => {
     const parsed = JobId.parse(one.props.job);
-    return parsed.kind === "id" ? [jobEntry(parsed.id, listed)] : [];
+    return parsed.kind === "id" ? jobEntry(parsed.id, listed) : [];
   }),
   ...(kept([child], ToolkitJobs).length === 0
     ? []
     : listed
         .filter((job) => tendJobOf(job.id) === null)
-        .map((job) => jobEntry(job.id, listed))),
+        .flatMap((job) => jobEntry(job.id, listed))),
   ...OLD_SECTIONS.filter(
     (one) =>
       kept([child], one.part).length > 0 &&

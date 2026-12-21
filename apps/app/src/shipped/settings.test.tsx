@@ -1446,6 +1446,25 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     ]);
   });
 
+  test("a toolkit's job with a garden kept for it but no setting listed yet still has its entry down the side, a section that says it has no settings yet, and its own Tendy beside it", async () => {
+    pageOn(
+      keptJobsOn(fixture(), fixture().tendies[0]!.machine, [
+        { id: POTS_KEEPER, job: POTS.id, name: POTS.name },
+      ]),
+      SETTINGS,
+    );
+    await settingsFromTheFoot();
+    await waitFor(() => expect(railWords()).toContain(POTS.name));
+    await rail(POTS.name);
+    expect([
+      job(POTS.id).textContent,
+      (await besideOf(POTS.name)).getAttribute("aria-label"),
+    ]).toEqual([
+      `${POTS.name}${POTS.name} has no settings yet.`,
+      `Talking to ${POTS.name}`,
+    ]);
+  });
+
   test("a toolkit's job draws a section of its own with its settings and its own Tendy beside them, though no code of the app names that job", async () => {
     const { callsTo } = pageOn(
       keptJobsOn(fixture(), fixture().tendies[0]!.machine, [

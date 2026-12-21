@@ -15,6 +15,8 @@ import {
   useGardenSettings,
 } from "../../../settings/readers";
 import type { DeclaredState } from "../../../settings/use-declared";
+import { homeOf } from "../../../../../../packages/view/src/index";
+import { useLive } from "../../live";
 import { drawn } from "../drawing";
 import { GardensOwn } from "../gardenssection/gardenssection";
 import { JobRows } from "../gardensettings/gardensettings";
@@ -125,10 +127,13 @@ export const jobIconOf = (job: JobId): IconName => {
   return own === null ? TOOLKIT_JOB_ICON : TEND_JOB_PLACES[own].icon;
 };
 
-export const jobNameOf = (job: JobId, listed: readonly ListedJob[]): string => {
+export const jobNameOf = (
+  job: JobId,
+  known: readonly ListedJob[],
+): string | null => {
   const own = tendJobOf(job);
   if (own !== null) return TEND_JOBS[own].name;
-  return listed.find((one) => one.id === job)?.name ?? job;
+  return known.find((one) => one.id === job)?.name ?? null;
 };
 
 export const useHomeListing = (at: SettingsAt): DeclaredState =>
@@ -157,6 +162,18 @@ function NoSettings({ name }: { readonly name: string }) {
     </p>
   );
 }
+
+export const useJobsKnown = (at: SettingsAt): readonly ListedJob[] => {
+  const listed = useJobsListed(at);
+  const { data } = useLive();
+  const home = homeOf(data);
+  const kept = data.tendies.flatMap(({ kept, machine, name }) => {
+    if (kept.kind !== "job" || machine !== home?.machine) return [];
+    const id = kept.job;
+    return listed.some((job) => job.id === id) ? [] : [{ id, name }];
+  });
+  return [...listed, ...kept];
+};
 
 export function JobSectionOf({
   opened,
@@ -191,9 +208,9 @@ function JobNamed({
   readonly opened: Opened;
   readonly job: JobId;
 }) {
-  const listed = useJobsListed(opened.at);
-  return (
-    <JobSectionOf opened={opened} job={job} name={jobNameOf(job, listed)} />
+  const name = jobNameOf(job, useJobsKnown(opened.at));
+  return name === null ? null : (
+    <JobSectionOf opened={opened} job={job} name={name} />
   );
 }
 

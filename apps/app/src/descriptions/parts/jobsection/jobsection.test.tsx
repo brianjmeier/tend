@@ -168,6 +168,23 @@ test("SafetySection drawn alone on a board says itself when Home's settings were
   );
 });
 
+test("a JobSection of a job nothing names yet draws nothing, never a bare id for a heading", async () => {
+  const client = daemonOf(SCRIPT);
+  const { view } = await drawnOn(
+    'root = Stack("stack", [JobSection("weeds"), JobSection("pots")])',
+    client.call,
+  );
+  await waitFor(() =>
+    expect(
+      view.container.querySelector("[data-settings-section]"),
+    ).not.toBeNull(),
+  );
+  expect([
+    sectionsIn(view.container).map(([key]) => key),
+    view.container.textContent?.includes("weeds"),
+  ]).toEqual([["pots"], false]);
+});
+
 test("a JobSection naming no job says so and asks the daemon nothing", async () => {
   const client = daemonOf(SCRIPT);
   const { view } = await drawnOn(
