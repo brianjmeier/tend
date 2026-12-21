@@ -195,7 +195,14 @@ test("one board approval promotes a verified devbox trial unchanged to existing 
         (checked) => checked === (id === far ? 2 : 1),
       );
     }
-    expect((await call("tendy.listen", refined)).kind).toBe("refused");
+    expect(await call("tendy.listen", refined)).toMatchObject({
+      kind: "refused",
+      refusal: {
+        why: expect.stringContaining(
+          "remove it under Locked Builder listeners",
+        ),
+      },
+    });
     expect(await call("saving.where")).toMatchObject({
       kind: "done",
       done: {

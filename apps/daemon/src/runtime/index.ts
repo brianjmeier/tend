@@ -1192,7 +1192,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return refused(
         "invalid",
         source.id +
-          " is locked in Home settings. Choose a different id for a trial.",
+          " is locked for all Builders. Ask the person to remove it under Locked Builder listeners in Home settings before refining it.",
       );
     if (source.every < LOOKS_AT_LEAST_MS)
       return refused(
