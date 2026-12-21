@@ -756,12 +756,26 @@ const rowsOf = async (
     (await home.send(home.requests.transcript({ tendy }))) as TranscriptPage
   ).rows.map((one) => one.row);
 
-const heard =
-  (words: string) =>
-  (rows: readonly TranscriptRow[]): boolean =>
-    rows.some(
-      (row) => row.kind === "agent" && row.words === `I heard: ${words}`,
-    );
+const replyTo = (
+  rows: readonly TranscriptRow[],
+  id: string,
+  words: string,
+): string | null => {
+  const at = rows.findIndex(
+    (row) => row.kind === "person" && row.id === id && row.words === words,
+  );
+  if (at < 0) return null;
+  let reply: string | null = null;
+  for (const row of rows.slice(at + 1)) {
+    if (row.kind === "person") return null;
+    if (row.kind === "turn") return row.edge === "ended" ? reply : null;
+    if (row.kind === "agent" && reply === null) {
+      if (row.ended.kind !== "whole") return null;
+      reply = row.words;
+    }
+  }
+  return null;
+};
 
 const deliver = async (
   home: Calls,
@@ -769,22 +783,27 @@ const deliver = async (
   words: string,
   id: string,
 ): Promise<void> => {
-  const answer = await home.waits.until(
-    `"${words}" taken by the far Tendy`,
-    async () =>
-      (await home.send(home.requests.say({ tendy, words, id }))) as Answer,
-    (seen) => seen.kind === "done",
-  );
+  const answer = (await home.send(
+    home.requests.say({ tendy, words, id }),
+  )) as Answer;
+  if (answer.kind === "queued" && answer.condition.on.kind === "delivery")
+    return;
   done(`tendies.say ${words}`, answer);
 };
 
-const say = async (home: Home, tendy: string, words: string): Promise<void> => {
-  await deliver(home, tendy, words, `say-${crypto.randomUUID()}`);
+const say = async (
+  home: Home,
+  tendy: string,
+  words: string,
+): Promise<string> => {
+  const id = `say-${crypto.randomUUID()}`;
+  await deliver(home, tendy, words, id);
   await home.waits.until(
     `the far Tendy's answer to "${words}"`,
     () => rowsOf(home, tendy),
-    heard(words),
+    (rows) => replyTo(rows, id, words) === `I heard: ${words}`,
   );
+  return id;
 };
 
 const LANTERN = `import { defineToolkit, done } from "tend"
@@ -886,20 +905,15 @@ export const checkPersonal = async (
     `personal toolkit reply from ${tendy} on ${build}`,
     () => rowsOf(home, tendy),
     (rows) => {
-      const at = rows.findIndex(
-        (row) => row.kind === "person" && row.id === id && row.words === words,
-      );
-      if (at < 0) return false;
-      const reply = rows.slice(at + 1).find((row) => row.kind === "agent");
-      if (reply === undefined) return false;
+      const reply = replyTo(rows, id, words);
+      if (reply === null) return false;
       holds(
-        reply.ended.kind === "whole" &&
-          reply.words.startsWith(prefix) &&
-          Bun.deepEquals(
-            parsed(Buffer.from(reply.words.slice(prefix.length))),
-            { kind: "done", done: { receipt } },
-          ),
-        `unexpected personal toolkit reply from ${tendy} on ${build}: ${reply.words}`,
+        reply.startsWith(prefix) &&
+          Bun.deepEquals(parsed(Buffer.from(reply.slice(prefix.length))), {
+            kind: "done",
+            done: { receipt },
+          }),
+        `unexpected personal toolkit reply from ${tendy} on ${build}: ${reply}`,
       );
       return true;
     },
@@ -1092,7 +1106,7 @@ const upgraded = async (
     (kind) => kind === "done",
   );
   const kept = `kept across the upgrade ${stamp}`;
-  await say(first, tendy, kept);
+  const keptId = await say(first, tendy, kept);
   await checkPersonal(
     first,
     bench.files,
@@ -1158,7 +1172,7 @@ const upgraded = async (
   ).some((one) => one.id === tendy);
   holds(listed, `the new Home does not list the far Tendy ${tendy}`);
   holds(
-    heard(kept)(await rowsOf(second, tendy)),
+    replyTo(await rowsOf(second, tendy), keptId, kept) === `I heard: ${kept}`,
     `the far Tendy ${tendy} lost "${kept}" in the upgrade`,
   );
   await say(second, tendy, `answered after the upgrade ${stamp}`);
