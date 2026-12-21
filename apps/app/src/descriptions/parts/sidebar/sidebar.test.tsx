@@ -3,6 +3,7 @@ import { openMenu } from "../../../../test-support/dom";
 import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 
+import { TendyId } from "../../../../../../packages/protocol/src/index";
 import {
   fixture,
   snoozedFixture,
