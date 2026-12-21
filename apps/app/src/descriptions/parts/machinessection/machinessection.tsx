@@ -13,15 +13,39 @@ import { useWindowPorts } from "../../window";
 import { drawn } from "../drawing";
 import { MachinesSection as Machines } from "../settings/machines";
 import { Elsewhere, type OpenPort } from "../settings/opened";
-import { SettingsSection } from "../settingspage/settingspage";
+import { SettingsSection } from "../settingspage/settings-section";
 
 const HEALTH_OPENED = { kind: "open", subject: { kind: "health" } } as const;
 
-function MachinesOpened({ port }: { readonly port: OpenPort }) {
+export function MachineLinks({ port }: { readonly port: OpenPort }) {
   const { data, now } = useLive();
   const presses = usePresses();
   const { viewer } = useWindowPorts();
   const here = hereMachineOf(data);
+  return (
+    <Machines
+      sections={port.sections}
+      here={here}
+      machines={namedMachinesOf(data)}
+      daemons={
+        new Map(
+          data.machines.map((one) => [
+            one.machine,
+            daemonFactsOf(data, one.machine),
+          ]),
+        )
+      }
+      secrets={secretWords(data)}
+      now={now}
+      viewer={viewer}
+      onHealth={
+        homeOf(data) === null ? null : () => void presses.send(HEALTH_OPENED)
+      }
+    />
+  );
+}
+
+function MachinesOpened({ port }: { readonly port: OpenPort }) {
   return (
     <SettingsSection
       section="machines"
@@ -29,25 +53,7 @@ function MachinesOpened({ port }: { readonly port: OpenPort }) {
       named="seen"
       note={null}
     >
-      <Machines
-        sections={port.sections}
-        here={here}
-        machines={namedMachinesOf(data)}
-        daemons={
-          new Map(
-            data.machines.map((one) => [
-              one.machine,
-              daemonFactsOf(data, one.machine),
-            ]),
-          )
-        }
-        secrets={secretWords(data)}
-        now={now}
-        viewer={viewer}
-        onHealth={
-          homeOf(data) === null ? null : () => void presses.send(HEALTH_OPENED)
-        }
-      />
+      <MachineLinks port={port} />
     </SettingsSection>
   );
 }

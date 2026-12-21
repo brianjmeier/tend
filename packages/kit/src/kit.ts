@@ -127,6 +127,8 @@ import { MachinesSection } from "./parts/machinessection/machinessection";
 import { PhoneSection } from "./parts/phonesection/phonesection";
 import { LookSection } from "./parts/looksection/looksection";
 import { UpdatesSection } from "./parts/updatessection/updatessection";
+import { JobSection } from "./parts/jobsection/jobsection";
+import { ToolkitJobs } from "./parts/toolkitjobs/toolkitjobs";
 import { Ask } from "./parts/ask/ask";
 
 const GARDEN_PARTS = [
@@ -255,6 +257,8 @@ const GARDEN_PARTS = [
   PhoneSection,
   LookSection,
   UpdatesSection,
+  JobSection,
+  ToolkitJobs,
 ] as const;
 
 const OWN_PARTS = [Reports, Archived] as const;

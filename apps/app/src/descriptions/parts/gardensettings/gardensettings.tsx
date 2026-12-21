@@ -6,9 +6,9 @@ import {
 } from "../../../../../../packages/kit/src/parts/gardensettings/gardensettings";
 import {
   plainOf,
+  type JobId,
   type ListedSetting,
   type SettingId,
-  type TendJob,
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { HOME_NAME } from "../../../../../../packages/view/src/index";
@@ -522,7 +522,7 @@ export function JobRows({
   job,
 }: {
   readonly at: SettingsAt;
-  readonly job: TendJob;
+  readonly job: JobId;
 }) {
   const home = at.places.atOf(at.facts.home);
   const settings = only(

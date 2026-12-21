@@ -7,16 +7,16 @@ import { SettingsCard } from "../../../settings/group";
 import { plainIn, SettingRows } from "../gardensettings/gardensettings";
 import type { SettingsAt } from "../settingrow/settingrow";
 import { InSettings } from "../settings/opened";
-import { SettingsSection } from "../settingspage/settingspage";
+import { SettingsSection } from "../settingspage/settings-section";
 
-const ONLY_KEPT = "only ones already kept";
+export const ONLY_KEPT = "only ones already kept";
 
 const EVERY_GARDEN_READS = "every garden reads the secrets kept here";
 
 export const NONE_KEPT =
   "No secret is kept yet. A Tendy asks you for one when a garden needs it.";
 
-function Secrets({
+export function Secrets({
   secrets,
   at,
 }: {

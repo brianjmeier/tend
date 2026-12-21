@@ -64,6 +64,7 @@ import { helpersOf, useLive, waitersIn, whoIn } from "../../live";
 import { drawn, type Given } from "../drawing";
 import { FromLive } from "../settingrow/settingrow";
 import { Elsewhere, type OpenPort } from "../settings/opened";
+import { LANDS } from "./settings-section";
 import { TalksBeside, WAITS_WORDS, type Beside } from "./talk-beside";
 
 export type Entry = {
@@ -191,9 +192,6 @@ const inView = (
   );
 };
 
-const LANDS =
-  "scroll-mt-6 @max-[720px]/settings:scroll-mt-16 @max-[720px]/settings:touch:scroll-mt-19";
-
 const RAIL_COLUMN = "contents @min-[720px]/settings:block [grid-area:rail]";
 
 const RAIL = cx(
@@ -208,48 +206,6 @@ const FRAMED = cx(
   "grid max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-y-3 [grid-template-areas:'head'_'rail'_'body']",
   "@min-[720px]/settings:grid-cols-[11rem_minmax(0,1fr)] @min-[720px]/settings:grid-rows-[auto_1fr] @min-[720px]/settings:gap-x-8 @min-[720px]/settings:gap-y-6 @min-[720px]/settings:[grid-template-areas:'rail_head'_'rail_body']",
 );
-
-export function SettingsSection({
-  section,
-  words,
-  named,
-  note,
-  children,
-}: {
-  readonly section: SectionKey;
-  readonly words: string;
-  readonly named: "seen" | "unseen";
-  readonly note: string | null;
-  readonly children: ReactNode;
-}) {
-  const heading = useId();
-  const scope = useFindingScope();
-  return (
-    <section
-      aria-labelledby={heading}
-      data-settings-section={section}
-      hidden={scope.hidden}
-      className={cx(GROUP, LANDS)}
-    >
-      {named === "seen" ? (
-        <Eyebrow
-          level="h2"
-          id={heading}
-          name={words}
-          note={note}
-          press={null}
-        />
-      ) : (
-        <h2 id={heading} className="sr-only">
-          {words}
-        </h2>
-      )}
-      <FindingContext.Provider value={scope.within}>
-        <div className={GROUPS}>{children}</div>
-      </FindingContext.Provider>
-    </section>
-  );
-}
 
 function Rail({
   entries,

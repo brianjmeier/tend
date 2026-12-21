@@ -8,8 +8,8 @@ import { machinesRunningOf, type UpdatesPort } from "../../../updates/updates";
 import { useMachineLinks } from "../../../use-machine-links";
 import type { SectionCalls } from "../../settings-port";
 import { drawn } from "../drawing";
-import { InSettings } from "../settings/opened";
-import { SettingsSection } from "../settingspage/settingspage";
+import { InSettings, type Opened } from "../settings/opened";
+import { SettingsSection } from "../settingspage/settings-section";
 
 const HEARD_ONCE = (): boolean => false;
 
@@ -46,22 +46,33 @@ function Updates({
   );
 }
 
+export function UpdatesOf({
+  port: { sections },
+  at,
+  here,
+  updates,
+}: Opened & { readonly updates: UpdatesPort }) {
+  return (
+    <Updates
+      port={updates}
+      sections={sections}
+      machines={at.facts.machines}
+      here={here}
+    />
+  );
+}
+
 export const DrawnUpdatesSection = drawn(UpdatesSection, () => (
   <InSettings>
-    {({ port, at, here }) =>
-      port.updates === null ? null : (
+    {(opened) =>
+      opened.port.updates === null ? null : (
         <SettingsSection
           section="updates"
           words="Updates"
           named="seen"
           note={null}
         >
-          <Updates
-            port={port.updates}
-            sections={port.sections}
-            machines={at.facts.machines}
-            here={here}
-          />
+          <UpdatesOf {...opened} updates={opened.port.updates} />
         </SettingsSection>
       )
     }
