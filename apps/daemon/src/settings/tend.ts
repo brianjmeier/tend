@@ -118,7 +118,10 @@ export const SNOOZE_ROLE_SETTING: SettingDecl = {
   default: "gardener",
   control: { kind: "role", none: null },
   refuses: refusesNothing,
-  critical: { why: "it chooses the role that keeps every snoozed garden" },
+  critical: {
+    why: "it chooses the role that keeps every snoozed garden",
+    runs: "never",
+  },
 };
 
 export const snoozeRoleOf = (read: SettingValue | null): RoleId => {
@@ -151,7 +154,10 @@ export const SNOOZE_AT_ONCE_SETTING: SettingDecl = {
     ],
   },
   refuses: refusesNothing,
-  critical: { why: "it sets how slowly every snoozed garden works" },
+  critical: {
+    why: "it sets how slowly every snoozed garden works",
+    runs: "never",
+  },
 };
 
 export const atOnceOf = (read: SettingValue | null): AtOnce => {
@@ -173,7 +179,10 @@ export const GATE_SAFETY_SETTING: SettingDecl = {
     ],
   },
   refuses: refusesNothing,
-  critical: { why: "it is the fence every call of a Tendy passes" },
+  critical: {
+    why: "it is the fence every call of a Tendy passes",
+    runs: "never",
+  },
 };
 
 const fromWords = (from: From, garden: (id: TendyId) => string): string => {
@@ -259,7 +268,10 @@ export const FIRST_RUN_SETTING: SettingDecl = {
     ],
   },
   refuses: refusesNothing,
-  critical: { why: "it skips the first questions about programs and Safety" },
+  critical: {
+    why: "it skips the first questions about programs and Safety",
+    runs: "never",
+  },
 };
 
 export const AUTOMATIONS = SettingId.spelled("automations");
@@ -274,6 +286,7 @@ export const AUTOMATIONS_SETTING: SettingDecl = {
   refuses: refusesNothing,
   critical: {
     why: "it starts work on a clock and hands pull requests on to be fixed",
+    runs: "never",
   },
 };
 
@@ -289,7 +302,10 @@ export const MODELS_LADDERS_SETTING: SettingDecl = {
   default: [],
   control: { kind: "fallbacks", list: LADDERS_LIST },
   refuses: laddersRefusal,
-  critical: { why: "it spends your seats and names your accounts" },
+  critical: {
+    why: "it spends your seats and names your accounts",
+    runs: "never",
+  },
 };
 
 export const MODELS_BANNED = SettingId.spelled("models.banned");
@@ -332,7 +348,7 @@ export const MODELS_BANNED_SETTING: SettingDecl = {
   default: [],
   control: BANNED_LIST,
   refuses: bannedRefusal,
-  critical: { why: "it decides which models may be used" },
+  critical: { why: "it decides which models may be used", runs: "never" },
 };
 
 export const bansIn = (value: Json): readonly ModelBan[] =>
@@ -402,6 +418,7 @@ export const MODELS_SPENT_SETTING: SettingDecl = {
   refuses: spentRefusal,
   critical: {
     why: "it decides when a Tendy leaves its model for the next one on its Fallbacks",
+    runs: "never",
   },
 };
 
@@ -509,7 +526,7 @@ export const CODE_OWN_SETTING: SettingDecl = {
   default: "",
   control: { kind: "folder" },
   refuses: refusesNothing,
-  critical: { why: "it decides what code Tend loads and runs" },
+  critical: { why: "it decides what code Tend loads and runs", runs: "never" },
 };
 
 export const ownFoldersOf = (chosen: Json | null): readonly string[] =>
@@ -527,7 +544,10 @@ export const ROLE_LISTENERS_SETTING: SettingDecl = {
   shownOn: "page",
   default: [],
   control: { kind: "json" },
-  critical: { why: "these listeners run as each Builder in every garden" },
+  critical: {
+    why: "these listeners run as each Builder in every garden",
+    runs: "never",
+  },
   refuses: (value) => {
     const list = decodeWith(lockList, value);
     if (list.kind === "refused") return list.why;
@@ -660,6 +680,7 @@ export const ROLES_CARRY_SETTING: SettingDecl = {
   refuses: pairsRefusal(CARRIED),
   critical: {
     why: "it gives a role tools, listeners that run on a clock and sometimes a supervisor over its calls",
+    runs: "never",
   },
 };
 

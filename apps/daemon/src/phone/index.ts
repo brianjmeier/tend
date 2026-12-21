@@ -65,7 +65,7 @@ export const PHONE_SETTINGS: readonly SettingDecl[] = [
     },
     refuses: (value) =>
       value === "on" || value === "off" ? null : "the phone is on or off",
-    critical: { why: "it lets a phone reach your Tendies" },
+    critical: { why: "it lets a phone reach your Tendies", runs: "never" },
   },
   {
     shownOn: "page",
@@ -75,7 +75,10 @@ export const PHONE_SETTINGS: readonly SettingDecl[] = [
     default: "",
     control: { kind: "text", trims: true },
     refuses: relayRefusal,
-    critical: { why: "it decides where the phone's messages pass" },
+    critical: {
+      why: "it decides where the phone's messages pass",
+      runs: "never",
+    },
   },
   RELAY_HERE_SETTING,
 ];

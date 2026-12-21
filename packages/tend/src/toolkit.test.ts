@@ -403,13 +403,40 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     ).toThrow('role "builder": settings[0].refuses must be a function');
   });
 
+  test("a critical setting that does not say whether Tend runs its value later is refused by its id, in words that say what to add", () => {
+    const script = {
+      id: "hours.script",
+      label: "The script that rings the hour",
+      shownOn: "page",
+      job: "gardens",
+      critical: { why: "it names the script run each hour" },
+      default: "",
+      control: { kind: "text", trims: true },
+      refuses: refusesNothing,
+    } as const;
+    expect(() =>
+      defineToolkit(toolkit({ settings: [script as never] })),
+    ).toThrow(
+      'toolkit "hours": settings[0].critical.runs hours.script does not say whether Tend runs its value later as a command or code: add runs: "later" to its critical when it does, or runs: "never" when it does not',
+    );
+    expect(
+      defineToolkit(
+        toolkit({
+          settings: [
+            { ...script, critical: { ...script.critical, runs: "later" } },
+          ],
+        }),
+      ).settings[0]!.critical,
+    ).toEqual({ why: "it names the script run each hour", runs: "later" });
+  });
+
   test("a setting says whether a press on it on a board asks the person first and a move that changes it is told to them, and one that leaves it out is refused in words that say what to write", () => {
     const zone = {
       id: "hours.zone",
       label: "Zone",
       shownOn: "page",
       job: "gardens",
-      critical: { why: "it moves every clock of the garden" },
+      critical: { why: "it moves every clock of the garden", runs: "never" },
       default: "UTC",
       control: { kind: "text", trims: false },
       refuses: refusesNothing,
@@ -418,15 +445,18 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     const { critical: _left, ...unsaid } = zone;
     expect(declared!.critical).toEqual({
       why: "it moves every clock of the garden",
+      runs: "never",
     });
     expect(() =>
       defineToolkit(toolkit({ settings: [unsaid as never] })),
     ).toThrow(
-      `toolkit "hours": settings[0].critical is missing: a setting says why a press on it on a board asks the person before it is written and a move of a garden that changes it is told to them, like critical: { why: "it posts reviews in your name" }, or null when neither is`,
+      `toolkit "hours": settings[0].critical is missing: a setting says why a press on it on a board asks the person before it is written and a move of a garden that changes it is told to them, and whether Tend runs its value later as a command or code, like critical: { why: "it posts reviews in your name", runs: "never" }, or null when neither is`,
     );
     expect(() =>
       defineToolkit(
-        toolkit({ settings: [{ ...zone, critical: { why: "" } }] }),
+        toolkit({
+          settings: [{ ...zone, critical: { why: "", runs: "never" } }],
+        }),
       ),
     ).toThrow('toolkit "hours": settings[0].critical.why must say something');
     expect(() =>
@@ -434,7 +464,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
         toolkit({ settings: [{ ...zone, critical: "yes" as never }] }),
       ),
     ).toThrow(
-      `toolkit "hours": settings[0].critical must be null when a press on it on a board is written at once and a move that changes it is told to no one, or why that press asks the person first and such a move is told to them, like critical: { why: "it posts reviews in your name" }`,
+      `toolkit "hours": settings[0].critical must be null when a press on it on a board is written at once and a move that changes it is told to no one, or why that press asks the person first and such a move is told to them, and whether Tend runs its value later as a command or code, like critical: { why: "it posts reviews in your name", runs: "never" }`,
     );
   });
 

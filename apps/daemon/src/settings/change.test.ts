@@ -170,7 +170,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     label,
     heading: "Tend",
     control,
-    critical: critical === null ? null : { why: critical },
+    critical: critical === null ? null : { why: critical, runs: "never" },
     here,
     job: tendJobListed("gardens"),
   });

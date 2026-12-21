@@ -58,6 +58,7 @@ export const PROGRAM_MCP_SETTING: SettingDecl = {
   default: [],
   critical: {
     why: "it changes which MCP connections a program opens for every garden on this machine",
+    runs: "never",
   },
   control: {
     kind: "list",

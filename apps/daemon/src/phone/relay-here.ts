@@ -43,6 +43,7 @@ export const RELAY_HERE_SETTING: SettingDecl = {
       : "the relay on this computer is on or off",
   critical: {
     why: "it opens a port on this computer that phones' sealed messages pass through",
+    runs: "never",
   },
 };
 

@@ -466,7 +466,7 @@ export default defineToolkit({
       default: "tunnel",
       control: { kind: "text", trims: true },
       refuses: refusesNothing,
-      critical: { why: "it names the script run on this Mac" },
+      critical: { why: "it names the script run on this Mac", runs: "never" },
     },
     {
       shownOn: "page",
@@ -476,7 +476,10 @@ export default defineToolkit({
       default: "",
       control: { kind: "sshHost" },
       refuses: refusesNothing,
-      critical: { why: "it decides which machine the tunnels reach" },
+      critical: {
+        why: "it decides which machine the tunnels reach",
+        runs: "never",
+      },
     },
     {
       shownOn: "page",
@@ -488,6 +491,7 @@ export default defineToolkit({
       refuses: refusesNothing,
       critical: {
         why: "it decides whose account on the remote machine the tunnels use",
+        runs: "never",
       },
     },
   ],

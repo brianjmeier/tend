@@ -855,7 +855,7 @@ describe("what clearing a garden's own choice gives", () => {
     const { settings } = await bench();
     const keyed = (decl: SettingDeclaration): SettingDeclaration => ({
       ...decl,
-      critical: { why: "it unlocks the shelf" },
+      critical: { why: "it unlocks the shelf", runs: "never" },
     });
     const critical = declared(
       registryOf(

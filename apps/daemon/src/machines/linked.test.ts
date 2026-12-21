@@ -14,7 +14,10 @@ describe("the machine you sit ats.linked setting", () => {
       label: "Linked machines",
       default: {},
       control: { kind: "json" },
-      critical: { why: "it lets Tend reach and run on another machine" },
+      critical: {
+        why: "it lets Tend reach and run on another machine",
+        runs: "never",
+      },
       refuses: refusesNothing,
     });
     expect(String(MACHINES_LINKED)).toBe("machines.linked");

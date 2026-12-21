@@ -3656,7 +3656,10 @@ export default defineToolkit({
       default: false,
       control: { kind: "toggle" },
       refuses: refusesNothing,
-      critical: { why: "it posts reviews of pull requests in your name" },
+      critical: {
+        why: "it posts reviews of pull requests in your name",
+        runs: "never",
+      },
     },
     {
       shownOn: "page",
@@ -3668,6 +3671,7 @@ export default defineToolkit({
       refuses: refusesNothing,
       critical: {
         why: "it posts and updates a public checklist under your GitHub account",
+        runs: "never",
       },
     },
     {

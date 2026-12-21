@@ -35,7 +35,10 @@ export const cannotTake = (
 
 export type OlderItems = (kept: Json) => readonly Json[];
 
-export type Critical = { readonly why: string } | null;
+export type Critical = {
+  readonly why: string;
+  readonly runs: "later" | "never";
+} | null;
 
 export type ShownOn = "page" | "agent";
 
@@ -249,21 +252,43 @@ const undrawnIn = (control: unknown, at: string): Undrawn | null => {
 };
 
 const UNCRITICAL =
-  'is missing: a setting says why a press on it on a board asks the person before it is written and a move of a garden that changes it is told to them, like critical: { why: "it posts reviews in your name" }, or null when neither is';
+  'is missing: a setting says why a press on it on a board asks the person before it is written and a move of a garden that changes it is told to them, and whether Tend runs its value later as a command or code, like critical: { why: "it posts reviews in your name", runs: "never" }, or null when neither is';
 
 const MISSHAPEN_CRITICAL =
-  'must be null when a press on it on a board is written at once and a move that changes it is told to no one, or why that press asks the person first and such a move is told to them, like critical: { why: "it posts reviews in your name" }';
+  'must be null when a press on it on a board is written at once and a move that changes it is told to no one, or why that press asks the person first and such a move is told to them, and whether Tend runs its value later as a command or code, like critical: { why: "it posts reviews in your name", runs: "never" }';
+
+const RUNS: readonly ("later" | "never")[] = ["later", "never"];
+
+const unrun = (id: SettingId): string =>
+  `${id} does not say whether Tend runs its value later as a command or code: add runs: "later" to its critical when it does, or runs: "never" when it does not`;
+
+const runsOf = (
+  id: SettingId,
+  runs: unknown,
+  field: string,
+  fault: Fault,
+): "later" | "never" =>
+  (RUNS as readonly unknown[]).includes(runs)
+    ? (runs as "later" | "never")
+    : fault(field, unrun(id));
 
 const criticalOf = (
+  id: SettingId,
   critical: unknown,
   field: string,
   fault: Fault,
 ): Critical => {
   if (critical === undefined) return fault(field, UNCRITICAL);
   if (critical === null) return null;
-  if (!isRecord(critical) || Object.keys(critical).length !== 1)
+  if (
+    !isRecord(critical) ||
+    Object.keys(critical).some((key) => key !== "why" && key !== "runs")
+  )
     return fault(field, MISSHAPEN_CRITICAL);
-  return { why: oneLine(critical.why, `${field}.why`, fault) };
+  return {
+    why: oneLine(critical.why, `${field}.why`, fault),
+    runs: runsOf(id, critical.runs, `${field}.runs`, fault),
+  };
 };
 
 const SHOWN_ON: readonly ShownOn[] = ["page", "agent"];
@@ -345,7 +370,7 @@ const settingsOf = (
         job: jobOf(id, setting.job, `${field}.job`, fault),
         default: structuredClone(setting.default),
         refuses,
-        critical: criticalOf(setting.critical, `${field}.critical`, fault),
+        critical: criticalOf(id, setting.critical, `${field}.critical`, fault),
         shownOn: shownOf(setting.shownOn, `${field}.shownOn`, fault),
       };
       if (!("older" in setting))

@@ -570,6 +570,7 @@ const MCP_PROXY_SERVERS_SETTING: SettingDecl = {
   refuses: (value) => mcpProxyServersRefusal(value, []),
   critical: {
     why: "it runs programs and reaches addresses for every Tendy on this machine",
+    runs: "never",
   },
 };
 
@@ -587,6 +588,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
     refuses: programsRefusal,
     critical: {
       why: "it decides which programs Tendies run on, on which of your seats",
+      runs: "never",
     },
   },
   MODELS_LADDERS_SETTING,

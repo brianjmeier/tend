@@ -23,7 +23,10 @@ const pool = resourcePools.clientPool({
       default: "",
       control: { kind: "text", trims: true },
       refuses: refusesNothing,
-      critical: { why: "it names the command run to start each dev server" },
+      critical: {
+        why: "it names the command run to start each dev server",
+        runs: "never",
+      },
     },
     {
       shownOn: "agent",

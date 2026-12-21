@@ -753,6 +753,40 @@ export default defineRole({id:"gardener",tools:["shelf.count"],listens:[],skills
     ]);
   });
 
+  test("a folder toolkit whose critical setting does not say whether Tend runs its value later is refused at load by name, in words that say what to add, while the rest of the code loads", async () => {
+    const root = await scratch();
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL);
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."));
+    await mkdir(join(root, "code/roles"), { recursive: true });
+    await writeFile(
+      join(root, "code/roles/gardener.ts"),
+      `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`,
+    );
+    await mkdir(join(root, "mine/toolkits"), { recursive: true });
+    await writeFile(
+      join(root, "mine/toolkits/lamp.ts"),
+      `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "lamp", name: "Lamp", needs: "Needs nothing beside it.", jobs: [], settings: [{ shownOn: "page", job: "gardens", id: "lamp.script", label: "The script that lights the lamp", default: "", control: { kind: "text", trims: true }, refuses: () => null, critical: { why: "it names the script run to light the lamp" } }], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })\n`,
+    );
+    const world = {
+      files: realWorld().files,
+      clock: fakeWorld(FAKE_START).clock,
+    };
+    const stop = new AbortController();
+    const loaded = await loadCode(
+      world,
+      realBuild(join(root, "builds"), SDK),
+      async () => [join(root, "code"), join(root, "mine")],
+      [],
+      stop.signal,
+    );
+    stop.abort();
+    if (loaded.kind === "refused")
+      throw new Error("the shipped code did not load");
+    expect(refusedIn(loaded.code.state())).toEqual([
+      `${join(root, "mine/toolkits/lamp.ts")}: toolkit "lamp": settings[0].critical.runs lamp.script does not say whether Tend runs its value later as a command or code: add runs: "later" to its critical when it does, or runs: "never" when it does not`,
+    ]);
+  });
+
   test("your folder with one toolkit that does not build beside one that does: the one that builds serves its tool, and the other is listed refused by name with the build's words", async () => {
     const root = await scratch();
     await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL);
