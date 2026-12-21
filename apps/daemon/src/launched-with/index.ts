@@ -34,7 +34,10 @@ export type Guidance = {
   readonly launch: readonly string[];
 };
 
-export type Reading = { readonly held: Guidance; readonly role: Guidance };
+export type Reading = {
+  readonly held: Guidance;
+  readonly shipped: () => Guidance | null;
+};
 
 export const guidanceHeld = (
   held: Held,
@@ -163,17 +166,33 @@ export type Change = {
 export const changesBetween = (
   was: Fingerprint,
   now: Fingerprint,
-  told: (added: string) => boolean,
 ): readonly Change[] => [
   ...Object.keys(now).flatMap((piece): Change[] => {
-    if (!Object.hasOwn(was, piece))
-      return told(piece) ? [{ piece, kind: "added" }] : [];
+    if (!Object.hasOwn(was, piece)) return [{ piece, kind: "added" }];
     return was[piece] === now[piece] ? [] : [{ piece, kind: "changed" }];
   }),
   ...Object.keys(was)
     .filter((piece) => !Object.hasOwn(now, piece))
     .map((piece): Change => ({ piece, kind: "removed" })),
 ];
+
+// The release record has no personal toolkits, garden additions or local MCP
+// replacements. Compare shipped versions first, then check what is held here.
+const sinceRelease = (
+  was: Fingerprint | null,
+  reading: Reading,
+  now: Fingerprint,
+): readonly Change[] => {
+  if (was === null) return [];
+  const shipped = reading.shipped();
+  if (shipped === null) return [];
+  return changesBetween(was, fingerprintOf(shipped)).filter(
+    ({ piece, kind }) =>
+      kind === "removed"
+        ? !Object.hasOwn(now, piece)
+        : Object.hasOwn(now, piece) && now[piece] !== was[piece],
+  );
+};
 
 export const QUOTED_CHARS = 4_000;
 
@@ -323,28 +342,16 @@ export const launchedWith = ({
     inTurn(tendy, async () => {
       const now = fingerprintOf(reading.held);
       const record = await kept(tendy);
-      const before =
-        record !== null && record.role === role ? record.read : null;
-      if (
-        before !== null &&
-        changesBetween(before, now, () => true).length === 0
-      )
-        return;
-      const ownNow = fingerprintOf(reading.role);
-      const was =
-        how.kind === "fresh" || (record !== null && before === null)
-          ? null
-          : (before ?? releasedFor(released, role));
+      const before = record?.role === role ? record.read : null;
       const changes =
-        was === null
-          ? []
-          : changesBetween(
-              was,
-              now,
-              (piece) => before !== null || Object.hasOwn(ownNow, piece),
-            );
+        before !== null
+          ? changesBetween(before, now)
+          : record === null && how.kind !== "fresh"
+            ? sinceRelease(releasedFor(released, role), reading, now)
+            : [];
+      if (before !== null && changes.length === 0) return;
       await keep(tendy, { role, read: now });
-      if (changes.length === 0) return;
+      if (how.kind === "fresh" || changes.length === 0) return;
       try {
         await tell(tendy, noticeWords(changes, reading.held, how));
       } catch (error) {

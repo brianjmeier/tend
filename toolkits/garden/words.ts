@@ -92,7 +92,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "toolkit",
-    says: "A named set of tools with the listeners and board parts that go with them, such as `pr` or `databases`. A role picks its tools from toolkits, and a whole toolkit is added to a role in a garden's settings. Its head or any Tendy above it proposes this with `settings.change`, and the person chooses Save to apply it. What a toolkit does is in its tools' descriptions. When you do not hold them, read them with `garden.source`: most toolkits are in `toolkits/`, and `defineToolkit` finds the rest. Never tell what a toolkit does from its name. If you cannot read it, say so.",
+    says: "A named set of tools with the listeners and board parts that go with them, such as `pr` or `databases`. A role picks its tools from toolkits, and a whole toolkit is added to a role in a garden's settings. Its head or any Tendy above it proposes this with `settings.change`, and the person chooses Save to apply it. For all gardens, Home can use `settings.carry` with one role id such as builder, or * for every role. One approval covers running and future Tendies. What a toolkit does is in its tools' descriptions. When you do not hold them, read them with `garden.source`: most toolkits are in `toolkits/`, and `defineToolkit` finds the rest. Never tell what a toolkit does from its name. If you cannot read it, say so.",
   },
   {
     word: "tool",
@@ -100,11 +100,11 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "listener",
-    says: "Code that looks at something outside your conversation on an interval and mails you when there is a reason to wake you, so you never wait in a turn. Roles and toolkits carry some; a role that holds `tendy.listen` adds its own. Listeners look only while the garden's Automations are on.",
+    says: "Code that checks something on a schedule. It can show an alert on the board or mail you when you need to act. Roles and toolkits can supply listeners. A Builder can lock its tested listener for all Builders with `saving.lock` and one board approval. `tendy.listeners` only lists the ones you added with `tendy.listen`. All of them use Automations in the garden you stand in.",
   },
   {
     word: "Automations",
-    says: "A switch in each garden's settings. Its head or a Tendy above it proposes it with `settings.change`, and the person chooses Save to apply it. While it is off, no listener in that garden looks, so nothing wakes its Tendies but the person and mail. `tendy.listen` answers when it is off.",
+    says: "A switch that starts on in a new Home. Each garden inherits it unless changed. The garden you stand in controls your listeners. Your own switch controls the Tendies you start in your garden. The garden’s head or a Tendy above it proposes it with `settings.change`, and the person chooses Save to apply it. While it is off, no listener in that garden looks, so nothing wakes its Tendies but the person and mail. `tendy.listen` answers when it is off.",
   },
   {
     word: "settings",

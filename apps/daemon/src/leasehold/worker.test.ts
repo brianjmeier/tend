@@ -1,0 +1,97 @@
+import { expect, test } from "bun:test";
+import {
+  copyFileSync,
+  writeFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { realWorld } from "../../../../packages/world/src/real";
+import { LEASE_WORKER, sdkFilesIn } from "../../../pack/src/index";
+import { createDaemonRuntime } from "../scope/daemon-runtime";
+import { superviseLeases } from "./worker";
+
+const root = resolve(import.meta.dir, "../../../..");
+
+async function until(done: () => boolean) {
+  const end = Date.now() + 5000;
+  while (!done()) {
+    if (Date.now() >= end) throw new Error("Worker did not stop");
+    await Bun.sleep(25);
+  }
+}
+
+// Only the files in a release archive are present. This also checks the
+// TypeScript loader under node_modules and restart after a broken pipe.
+test("one private MCP worker for both toolkits, with lazy startup and recovery", async () => {
+  const under = mkdtempSync(join(tmpdir(), "lh-packed-"));
+  const code = join(under, "code");
+  const world = realWorld();
+  const runtime = createDaemonRuntime();
+  try {
+    const sdk = await sdkFilesIn(world.files, root);
+    expect(
+      sdk.kind === "carried" &&
+        sdk.paths.some((name) => name.startsWith("node_modules/leasehold/")),
+    ).toBe(false);
+    for (const name of LEASE_WORKER) {
+      const path = join(code, name);
+      mkdirSync(dirname(path), { recursive: true });
+      copyFileSync(join(root, name), path);
+    }
+    const worker = superviseLeases(
+      world,
+      runtime.scope("serve"),
+      code,
+      under,
+      () => {},
+    );
+    expect(worker.port("other")).toBeUndefined();
+    const chrome = worker.port("browsers")!;
+    const db = worker.port("databases")!;
+    const server = worker.port("servers")!;
+    const ctx = {
+      owner: "agent",
+      launch: { workspace: under, command: "node dev.mjs" },
+    };
+    expect(await chrome("held", {}, ctx)).toEqual([]);
+    expect(worker.pid()).toBeNull();
+    writeFileSync(
+      join(under, "dev.mjs"),
+      "import {createServer} from 'node:http';createServer((q,r)=>r.end('ok')).listen(+process.env.PORT,'127.0.0.1')",
+    );
+    try {
+      const active = await server(
+        "lease",
+        { variant: "dev", waitMs: 8000 },
+        ctx,
+      );
+      expect(active).toMatchObject({ state: "ready" });
+      const first = worker.pid()!;
+      expect(first).toBeGreaterThan(1);
+      expect(await db("held", {}, ctx)).toEqual([]);
+      expect(await chrome("held", {}, ctx)).toEqual([]);
+      expect(await server("held", {}, { owner: "other" })).toEqual([]);
+      expect(worker.pid()).toBe(first);
+      expect(existsSync(under + "/leasehold/leasehold.sock")).toBe(false);
+      process.kill(first, "SIGKILL");
+      await until(() => worker.pid() === null);
+      const recovered = await server("held", {}, ctx);
+      expect(recovered).toMatchObject([
+        { id: (active as { id: string }).id, state: "ready" },
+      ]);
+      expect(worker.pid()).not.toBe(first);
+    } finally {
+      await server("release", { all: true }, ctx);
+    }
+    await runtime.dispose();
+    expect(worker.pid()).toBeNull();
+    await expect(chrome("held", {}, ctx)).rejects.toThrow("stopping");
+  } finally {
+    await runtime.dispose();
+    rmSync(under, { recursive: true, force: true });
+  }
+}, 20000);

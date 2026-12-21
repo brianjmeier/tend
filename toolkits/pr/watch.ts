@@ -1,4 +1,10 @@
-import type { ListenerDeclaration, Outcome, Tend, TendyId } from "tend";
+import {
+  refusal,
+  type ListenerDeclaration,
+  type Outcome,
+  type Tend,
+  type TendyId,
+} from "tend";
 
 import { client } from "../github/client";
 import type { PrFacts } from "../github/facts";
@@ -10,13 +16,14 @@ import {
   forTender,
   linkOf,
   known,
+  lookInTurn,
   tendedOf,
   type Tended,
 } from "./tender";
 import { BOT_NUDGE } from "./landing";
 import { askOnClock, resolveOnClockFrom, settingOf } from "./nudge";
 import { lapsedOf, owes, type Debt, type Owing } from "./owes";
-import { failedOf, fresh, SETTLED, type PrRef } from "./reads";
+import { failedOf, forLook, fresh, SETTLED, type PrRef } from "./reads";
 import { changeAt, keyOf, readRecord, type PrRecord } from "./record";
 import { endStale, staleReadings } from "./reading";
 import { together } from "./reviewers";
@@ -101,7 +108,8 @@ const afterWrites = async (
 };
 
 const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
-  const found = await fresh(client(tend), tended, "all");
+  const found = await forLook(tend, tended, "all");
+  if (found.kind === "delayed") return SETTLED;
   if (found.kind !== "found")
     return found.missingPull ? SETTLED : failedOf(found);
   const ruled = rulingsOf(tend);
@@ -162,8 +170,22 @@ const watchAll = async (
   tend: Tend,
   tended: readonly Tended[],
 ): Promise<Outcome> => {
-  const outcomes: Outcome[] = [];
-  for (const one of tended) outcomes.push(await watch(tend, one));
+  const me = callerOf(tend);
+  if (me === null) return SETTLED;
+  const outcomes = await lookInTurn<Tended, Outcome>(
+    tend,
+    `watch:next:${me}`,
+    tended,
+    keyOf,
+    (one) => watch(tend, one),
+    {
+      kind: "failed",
+      refusal: refusal(
+        "unreachable",
+        "pr could not keep which pull request to watch next",
+      ),
+    },
+  );
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED;
 };
 

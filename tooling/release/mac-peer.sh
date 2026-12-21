@@ -1,21 +1,19 @@
 #!/bin/bash
 set -euo pipefail
-# The portable runtime doubles as the standalone linked daemon.
+# Run after signing the inner Mac binaries, before sealing the app's resources.
 app=${1:?}
-resources="$app/Contents/Resources"
-ships="$resources/ships"
-[[ -f "$ships/manifest.json" && ! -L "$ships/manifest.json" && -d "$resources/code" ]] || exit 1
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-archive="$tmp/macos-arm64.tar.gz"
-cp "$app/Contents/MacOS/tend-runtime" "$tmp/tend-daemon"
-tar -czf "$archive" --no-mac-metadata -C "$tmp" ./tend-daemon -C "$resources" ./code
-tar -xOzf "$archive" ./tend-daemon | cmp "$app/Contents/MacOS/tend-runtime" -
-digest=$(shasum -a 256 "$archive" | cut -d' ' -f1)
-length=$(stat -f '%z' "$archive")
-jq -e --arg digest "$digest" --argjson length "$length" '
-  def mac: .system == "macos-arm64" and .path == "macos-arm64.tar.gz";
-  select([.archives[] | select(mac)] | length == 1)
-  | (.archives[] | select(mac)) |= (.sha256 = $digest | .bytes = $length)
-' "$ships/manifest.json" >"$ships/signed.json"
-mv "$ships/signed.json" "$ships/manifest.json"
+: "${RUNNER_TEMP:?}"
+build=$(jq -er .build .cache/tend/release/built.json)
+export COPYFILE_DISABLE=1
+for target in linux-x64 linux-arm64; do
+  dir="$RUNNER_TEMP/$target"
+  mkdir "$dir/native"
+  tar -xzf "$dir/new/update.tar.gz" -C "$dir/native"
+  diff -qr "$dir/new/Tend" "$dir/native/Tend"
+done
+bun tooling/release/native-peers.ts "$app" "$RUNNER_TEMP" "$build"
+for target in linux-x64 linux-arm64; do
+  dir="$RUNNER_TEMP/$target"
+  tar -czf "$dir/native/update.tar.gz" -C "$dir/native" Tend
+  [[ -s "$dir/native/update.tar.gz" ]] || exit 1
+done

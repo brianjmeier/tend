@@ -1,13 +1,15 @@
 import {
   CONTEXT_FACT,
+  MODEL_FACT,
   tokensOf,
   type Fact,
   type Json,
 } from "../../../protocol/src/index";
-import { costFact, gaugeOf, saidFact, wholePercent } from "../facts";
+import { costFact, gaugeOf, modelFact, saidFact, wholePercent } from "../facts";
 import {
   countOf,
   fieldsOf,
+  filledTextOf,
   isFields,
   listOf,
   numberOf,
@@ -358,12 +360,14 @@ const contextValue = (stats: Stats): string | null => {
 };
 
 const piFacts = (
+  model: string | null,
   stats: Stats,
   pace: number | null,
   statuses: ReadonlyMap<string, string>,
 ): readonly Fact[] => {
   const context = contextValue(stats);
   return [
+    ...(model === null ? [] : [modelFact(model)]),
     ...(context === null
       ? []
       : [
@@ -391,6 +395,7 @@ export type Follow = (line: string) => readonly ProgramEvent[];
 
 export const following = (spent: SpentSigns): Follow => {
   const translate = translating(spent);
+  let model: string | null = null;
   let stats = NO_STATS;
   let pace: number | null = null;
   const statuses = new Map<string, string>();
@@ -470,7 +475,7 @@ export const following = (spent: SpentSigns): Follow => {
   };
 
   const told = (): readonly ProgramEvent[] => [
-    { kind: "facts", facts: piFacts(stats, pace, statuses) },
+    { kind: "facts", facts: piFacts(model, stats, pace, statuses) },
   ];
 
   const editing = new Map<string, string>();
@@ -517,7 +522,8 @@ export const following = (spent: SpentSigns): Follow => {
   const statused = (frame: Fields): readonly ProgramEvent[] => {
     const key = textOf(frame.statusKey) ?? "";
     const text = textOf(frame.statusText);
-    if (key === HAND_KEY || key === MODEL_LISTING_KEY) return [];
+    if (key === HAND_KEY || key === MODEL_LISTING_KEY || key === MODEL_FACT)
+      return [];
     if (key === LAST_REPLY_KEY) {
       const paced = pacedBy(text ?? "");
       if (paced.kind === "unread") return [];
@@ -544,7 +550,18 @@ export const following = (spent: SpentSigns): Follow => {
       return statused(frame);
     const said = fieldsOf(frame.message);
     const assistant = said.role === "assistant";
-    if (frame.type === "message_start" && assistant) begun(said);
+    if (
+      assistant &&
+      (frame.type === "message_start" || frame.type === "message_end")
+    ) {
+      const start = frame.type === "message_start";
+      if (start) begun(said);
+      const events = start ? [] : ended(said, translate(line));
+      const name = filledTextOf(said.model);
+      if (nested(frame) || name === null || name === model) return events;
+      model = name;
+      return [...told(), ...events];
+    }
     if (frame.type === "message_update")
       return written(fieldsOf(frame.assistantMessageEvent));
     if (frame.type === "tool_execution_start") toolBegun(frame);
@@ -555,7 +572,7 @@ export const following = (spent: SpentSigns): Follow => {
       inner.delete(textOf(frame.toolCallId) ?? "");
     if (frame.type === "tool_execution_end" && !nested(frame))
       return diffed(frame, read);
-    return frame.type === "message_end" && assistant ? ended(said, read) : read;
+    return read;
   };
 };
 
