@@ -70,7 +70,7 @@ const FLAKY = ["iPhone · in-place upgrade", "iPad · in-place upgrade"];
 const FOLLOWS_FLAKY = ["Upgrade gate"];
 const RERUNS = 2;
 const MINUTE = 60_000;
-const POLL = MINUTE;
+const POLL = 15_000;
 const RUN_APPEARS = 30 * MINUTE;
 const STABLE_TAG = /^v\d+\.\d+\.\d+$/;
 const RECUT = "run Cut a release by hand with retry to re-cut on top of main";
@@ -183,7 +183,9 @@ const found = async (
 
 const failedJobs = (jobs: readonly Job[]): Job[] =>
   jobs.filter(
-    (one) => !["success", "skipped", "neutral"].includes(one.conclusion),
+    (one) =>
+      one.conclusion !== "" &&
+      !["success", "skipped", "neutral"].includes(one.conclusion),
   );
 const flakyOnly = (failed: readonly Job[]): boolean =>
   failed.some((one) => FLAKY.includes(one.name)) &&
@@ -206,13 +208,22 @@ const gated = async (io: Io, ends: number, id: string): Promise<Gate> => {
           ]),
         ),
       );
-      return one.attempt >= attempt && one.status === "completed" ? one : null;
+      if (one.attempt < attempt) return null;
+      if (one.status === "completed") return one;
+      const failed = failedJobs(one.jobs);
+      if (failed.length > 0 && (attempt > RERUNS || !flakyOnly(failed)))
+        return one;
+      return null;
     });
     if (seen === null) return { kind: "late" };
-    if (seen.conclusion === "success") return { kind: "passed", url: seen.url };
+    if (seen.status === "completed" && seen.conclusion === "success")
+      return { kind: "passed", url: seen.url };
     const failed = failedJobs(seen.jobs);
-    if (attempt > RERUNS || !flakyOnly(failed))
+    if (attempt > RERUNS || !flakyOnly(failed)) {
+      if (seen.status !== "completed")
+        await io.run(["gh", "run", "cancel", id]);
       return { kind: "failed", url: seen.url, jobs: failed };
+    }
     await must(io, ["gh", "run", "rerun", id, "--failed"]);
   }
 };

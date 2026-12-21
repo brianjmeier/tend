@@ -46,14 +46,25 @@ for program in tend-daemon tend-runtime; do
 done
 diff -qr "$dir/peer/code" "$share/code"
 bun tooling/release/requests-beside.ts "$PWD" "$dir/signed"
+linked_log=$(mktemp "$RUNNER_TEMP/tend-linked-remote.XXXXXXXX")
+trap 'rm -f "$linked_log"' EXIT
+bun tooling/release/linked-upgrade.ts "$dir/old" "$dir/signed" --transport ssh >"$linked_log" 2>&1 &
+linked_pid=$!
 runner=(python3 tooling/release/desktop-upgrade.py "$dir/old" "$dir/signed" "$CURRENT" "$VERSION" "$dir/driver")
+desktop_status=0
 if [[ "$TARGET" == macos-arm64 ]]; then
-  "${runner[@]}"
+  "${runner[@]}" || desktop_status=$?
 else
   XDG_RUNTIME_DIR="/run/user/$(id -u)"
   export XDG_RUNTIME_DIR
   export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-  [[ -S "$XDG_RUNTIME_DIR/bus" ]] || exit 1
-  xvfb-run -a "${runner[@]}" --systemd
+  [[ -S "$XDG_RUNTIME_DIR/bus" ]] || desktop_status=1
+  if (( desktop_status == 0 )); then
+    xvfb-run -a "${runner[@]}" --systemd || desktop_status=$?
+  fi
 fi
-bun tooling/release/linked-upgrade.ts "$dir/old" "$dir/signed" --transport ssh
+linked_status=0
+wait "$linked_pid" || linked_status=$?
+cat "$linked_log"
+if (( desktop_status != 0 )); then exit "$desktop_status"; fi
+if (( linked_status != 0 )); then exit "$linked_status"; fi

@@ -39,7 +39,7 @@ export const waitForTestFlight = async (
   find: Find,
   sleep: () => Promise<void>,
 ) => {
-  for (let attempt = 0; attempt < 60; attempt++) {
+  for (let attempt = 0; attempt < 180; attempt++) {
     const builds = await find();
     if (builds.length > 1)
       throw new Error("Ambiguous TestFlight build identity");
@@ -69,7 +69,7 @@ if (import.meta.main) {
   const find = () => api.list<Build>("builds", filters);
   if (mode === "check") await requireUnusedBuild(number, find);
   else {
-    await waitForTestFlight(number, find, () => Bun.sleep(30000));
+    await waitForTestFlight(number, find, () => Bun.sleep(10000));
     console.log("TestFlight processed build " + number);
   }
 }
