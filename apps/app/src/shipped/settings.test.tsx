@@ -49,6 +49,7 @@ import { phoneWordsFor } from "../../../../packages/view/src/phone-line";
 import { chooseForAccount, chooseIn } from "../../test-support/menus";
 import { HOME_RUNS } from "../../test-support/home-runs";
 import {
+  bubbleOpened,
   frameShown,
   glyphed,
   jumpedTo,
@@ -2201,6 +2202,166 @@ describe("a notification from a Settings keeper on the phone", () => {
       );
     }
     expect(callsTo("asks.answer")).toEqual([]);
+  });
+});
+
+const CRITICAL_GATE: Script = {
+  ...SETTINGS,
+  "settings.list": () =>
+    answered([
+      { ...SAFETY, critical: { why: GATE_WHY, runs: "never" } },
+      DECISIONS,
+      TOKEN,
+      ...HOME_RUNS,
+    ]),
+};
+
+const answeredWith = (answers: Script): Script => ({
+  ...answers,
+  "asks.answer": (input) =>
+    answered({
+      ask: input.ask,
+      by: "person",
+      at: "2026-11-11T11:00:00.000Z",
+      replies: input.replies,
+      undoUntil: "2026-11-11T11:00:00.000Z",
+    }),
+});
+
+const lettered = async (card: HTMLElement): Promise<void> => {
+  await act(async () => void fireEvent.keyDown(card, { key: "a" }));
+  await act(async () => void fireEvent.keyDown(card, { key: "Enter" }));
+};
+
+const optionIn = (card: HTMLElement, label: string): HTMLElement =>
+  within(card).getByRole("radio", { name: label });
+
+describe("Save on a held set of settings asks first wherever it is answered", () => {
+  const homeAsks = (answers: Script) => {
+    const data = fixture();
+    const opened = pageOn(
+      { ...data, asks: [proposedBy(JUNIPER), ...data.asks] },
+      answeredWith(answers),
+    );
+    opened.scroll.wide = 500;
+    act(() => opened.scroll.resize());
+    return opened;
+  };
+
+  const askIn = async (): Promise<HTMLElement> =>
+    waitFor(() => {
+      const card = document.querySelector<HTMLElement>(
+        `[data-bubble] [data-ask="${PROPOSAL}"]`,
+      );
+      expect(card).not.toBeNull();
+      return card!;
+    });
+
+  test("on the phone, Save picked in a keeper's open bubble asks first, sends nothing before the cover's own press, and Cancel sends nothing", async () => {
+    const { scroll, callsTo } = pageAs(
+      keptGardensIn({
+        ...fixture(),
+        asks: [proposedBy(SAFETY_KEEPER), ...fixture().asks],
+      }),
+      answeredWith(AT_THE_DOOR),
+      IPHONE,
+      null,
+    );
+    scroll.wide = 390;
+    await settingsFromTheFoot();
+    await rail("Safety");
+    const sheet = await talkOpened("Safety");
+    await press(optionIn(sheet, "Save"));
+    const cover = await page().findByRole("alertdialog");
+    const asked = [cover.getAttribute("aria-label"), callsTo("asks.answer")];
+    await press(within(cover).getByRole("button", { name: "Cancel" }));
+    expect([
+      asked,
+      page().queryByRole("alertdialog"),
+      callsTo("asks.answer"),
+    ]).toEqual([
+      ["Change Safety in Home to Lets every call through?", []],
+      null,
+      [],
+    ]);
+  });
+
+  test("in a garden on the computer, Save picked on the conversation's ask card asks first by its press and by its letter and Enter, and only the cover's own press sends it", async () => {
+    const { callsTo } = homeAsks(CRITICAL_GATE);
+    await bubbleOpened();
+    const card = await askIn();
+    await press(optionIn(card, "Save"));
+    const pressed = [
+      (await page().findByRole("alertdialog")).getAttribute("aria-label"),
+      callsTo("asks.answer"),
+    ];
+    await press(
+      within(page().getByRole("alertdialog")).getByRole("button", {
+        name: "Cancel",
+      }),
+    );
+    const cancelled = callsTo("asks.answer");
+    await lettered(card);
+    const byLetter = [
+      (await page().findByRole("alertdialog")).getAttribute("aria-label"),
+      callsTo("asks.answer"),
+    ];
+    await press(
+      within(page().getByRole("alertdialog")).getByRole("button", {
+        name: "Change",
+      }),
+    );
+    await waitFor(() => expect(callsTo("asks.answer")).toHaveLength(1));
+    expect([pressed, cancelled, byLetter, callsTo("asks.answer")]).toEqual([
+      ["Change Safety in Home to Lets every call through?", []],
+      [],
+      ["Change Safety in Home to Lets every call through?", []],
+      [
+        {
+          ask: PROPOSAL,
+          version: 1,
+          replies: [{ kind: "picked", labels: ["Save"], words: "" }],
+        },
+      ],
+    ]);
+  });
+
+  test("a held set with nothing critical answers in one press from the conversation's ask card, by its press and by its letter and Enter, and Drop is one press", async () => {
+    const sent = async (key: "press" | "letter" | "drop") => {
+      const { callsTo } = homeAsks(SETTINGS);
+      await bubbleOpened();
+      const card = await askIn();
+      if (key === "press") await press(optionIn(card, "Save"));
+      if (key === "letter") await lettered(card);
+      if (key === "drop") await press(optionIn(card, "Drop"));
+      await waitFor(() => expect(callsTo("asks.answer")).toHaveLength(1));
+      const said = [page().queryByRole("alertdialog"), callsTo("asks.answer")];
+      cleanup();
+      return said;
+    };
+    const one = (label: string) => [
+      null,
+      [
+        {
+          ask: PROPOSAL,
+          version: 1,
+          replies: [{ kind: "picked", labels: [label], words: "" }],
+        },
+      ],
+    ];
+    expect([
+      await sent("press"),
+      await sent("letter"),
+      await sent("drop"),
+    ]).toEqual([one("Save"), one("Save"), one("Drop")]);
+  });
+
+  test("Drop on a held set holding a critical setting is one press, with nothing asked", async () => {
+    const { callsTo } = homeAsks(CRITICAL_GATE);
+    await bubbleOpened();
+    await press(optionIn(await askIn(), "Drop"));
+    await waitFor(() => expect(callsTo("asks.answer")).toHaveLength(1));
+    expect(page().queryByRole("alertdialog")).toBeNull();
   });
 });
 

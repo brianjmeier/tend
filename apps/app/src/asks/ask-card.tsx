@@ -423,6 +423,7 @@ export function AskCard({
           ) : null}
         </div>
       </div>
+      {answering.asking}
     </article>
   );
 }

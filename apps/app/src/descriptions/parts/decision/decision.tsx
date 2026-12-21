@@ -9,15 +9,10 @@ import {
 import {
   answeredBy,
   answeredWords,
-  heldOf,
   heldWords,
   NOTHING_CHOSEN,
   type Chosen,
 } from "../../../../../../packages/view/src/asks";
-import { nameIn } from "../../../../../../packages/view/src/waiting";
-import { savedChangeOf, type AskedChange } from "../../../settings/readers";
-import { useAskedFirst } from "../../asked-first";
-import { useSettingsReaders } from "../../settings-port";
 import type {
   Act,
   AskOptionView,
@@ -308,24 +303,6 @@ function Proposal({
   const { chosen, pressed, held } = answering;
   const busy = held || pressed !== null;
   const answer = (label: string) => answering.answerWith(0, label, words ?? "");
-  const first = useAskedFirst("asks first");
-  const readers = useSettingsReaders();
-  const settings = question.settings;
-  const saved = async (): Promise<AskedChange> => {
-    if (settings === null) return { title: view.title, why: null };
-    const { listing } = readers.store.held(settings.garden);
-    const listed = listing.kind === "read" ? listing.listed : [];
-    const shown = settings.rows.flatMap((row) => {
-      const one = listed.find((each) => each.setting.id === row.id);
-      if (row.kind !== "setting" || one === undefined) return [];
-      const value = heldOf(chosen[0] ?? NOTHING_CHOSEN, row);
-      return [{ listed: one, value: value === null ? one.aboveValue : value }];
-    });
-    return savedChangeOf(shown, nameIn(live.data, settings.garden));
-  };
-  const save = async (label: string): Promise<void> => {
-    if (await first.asks(saved)) answer(label);
-  };
   const clears: readonly MenuItem[] =
     view.clearAll === null
       ? []
@@ -439,7 +416,7 @@ function Proposal({
                 tells={{
                   word: PROPOSAL.save,
                   sentence: change.consequence,
-                  act: () => void save(change.label),
+                  act: () => answer(change.label),
                 }}
                 data-stop=""
                 data-need=""
@@ -451,7 +428,7 @@ function Proposal({
         </div>
         {clearing.confirm}
         {clearingOne.confirm}
-        {first.asking}
+        {answering.asking}
       </section>
     </CardFace>
   );
@@ -615,6 +592,7 @@ function SecretsAsk({
         </div>
         {clearing.confirm}
         {clearingOne.confirm}
+        {answering.asking}
       </section>
     </CardFace>
   );
@@ -801,6 +779,7 @@ function Deciding({
           )}
           {clearing.confirm}
           {clearingOne.confirm}
+          {answering.asking}
           {argument === null ? null : (
             <ShowPress shown={argument} asker={view.who.name} live={live} />
           )}

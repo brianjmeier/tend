@@ -551,11 +551,14 @@ export const useSettingsPort = (): SettingsPort => {
   return settings;
 };
 
+export const useReadersHere = (): SettingsReaders | null =>
+  useContext(ReadersGiven);
+
+export const NO_READERS =
+  "A garden's settings are read through the readers handed in with the settings port.";
+
 export const useSettingsReaders = (): SettingsReaders => {
-  const readers = useContext(ReadersGiven);
-  if (readers === null)
-    throw new Error(
-      "A garden's settings are read through the readers handed in with the settings port.",
-    );
+  const readers = useReadersHere();
+  if (readers === null) throw new Error(NO_READERS);
   return readers;
 };

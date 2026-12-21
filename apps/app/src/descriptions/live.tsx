@@ -115,8 +115,10 @@ export function Unread({ missing }: { readonly missing: Missing }) {
   );
 }
 
+export const useLiveHere = (): Live | null => useContext(LiveContext);
+
 export const useLive = (): Live => {
-  const live = useContext(LiveContext);
+  const live = useLiveHere();
   if (live === null) throw new Error(NO_LIVE_DATA);
   return live;
 };

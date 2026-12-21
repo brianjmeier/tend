@@ -588,6 +588,7 @@ function Answer({ view, live, start, keep, onHeld, onClose }: AnswerProps) {
           />
         )}
         {clearing.confirm}
+        {answering.asking}
       </footer>
     </section>
   );
