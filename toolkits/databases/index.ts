@@ -29,7 +29,7 @@ const pool = resourcePools.clientPool({
       refuses: cliRefuses,
       critical: {
         why: "it names the program run to build each database",
-        runs: "never",
+        runs: "later",
       },
     },
     {
@@ -43,7 +43,7 @@ const pool = resourcePools.clientPool({
       refuses: recipeRefuses,
       critical: {
         why: "it names the command run to seed each database",
-        runs: "never",
+        runs: "later",
       },
     },
   ],

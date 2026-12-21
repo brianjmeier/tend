@@ -588,7 +588,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
     refuses: programsRefusal,
     critical: {
       why: "it decides which programs Tendies run on, on which of your seats",
-      runs: "never",
+      runs: "later",
     },
   },
   MODELS_LADDERS_SETTING,

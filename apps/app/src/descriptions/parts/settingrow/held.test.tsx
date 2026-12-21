@@ -155,7 +155,7 @@ const LADDERS: ListedSetting = {
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
-  critical: "it changes what every Tendy runs on",
+  critical: { why: "it changes what every Tendy runs on", runs: "never" },
   aboveValue: [],
   default: [],
   items: [],
@@ -647,7 +647,10 @@ const CHECKOUT_LISTED: ListedSetting = {
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
-  critical: "it names the command run to seed each database",
+  critical: {
+    why: "it names the command run to seed each database",
+    runs: "never",
+  },
   aboveValue: NO_RECIPE,
   default: NO_RECIPE,
   items: null,
@@ -877,7 +880,10 @@ const HOME_RULES: ListedSetting = {
   chosen: true,
   from: { kind: "chosen", at: JUNIPER },
   above: { kind: "default" },
-  critical: "it is the fence every call of a Tendy passes",
+  critical: {
+    why: "it is the fence every call of a Tendy passes",
+    runs: "never",
+  },
   aboveValue: [],
   default: [],
   items: [{ value: GIT, from: { kind: "chosen", at: JUNIPER } }],
@@ -1004,7 +1010,7 @@ const SCRIPT_LISTED: ListedSetting = {
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
-  critical: SCRIPT_WHY,
+  critical: { why: SCRIPT_WHY, runs: "later" },
   aboveValue: "",
   default: "",
   items: null,
@@ -1026,12 +1032,25 @@ const withScript = () =>
 const coverOf = (view: View): HTMLElement | null =>
   view.queryByRole("alertdialog");
 
-test("a critical row on a card says why it asks first, under the row, for a setting held anywhere", async () => {
-  const { view } = onBoard(withScript(), scriptProposed("/tmp/up.sh"));
-  const row = await heldRow(view, SCRIPT);
-  expect(row.querySelector("[data-critical-why]")?.textContent).toBe(
-    "It names the script run on this Mac.",
+test("a critical row on a card says why it asks first, under the row, for a setting held anywhere, and a setting Tend runs later says so", async () => {
+  const { view } = onBoard(
+    withScript(),
+    proposalsOf(MOSS, [
+      {
+        kind: "setting",
+        id: SCRIPT,
+        value: "/tmp/up.sh",
+        now: "/Users/you/bin/tunnels.sh",
+      },
+      { kind: "setting", id: SAFETY, value: "yolo", now: "Reviews each call" },
+    ]),
   );
+  const said = async (id: SettingId) =>
+    (await heldRow(view, id)).querySelector("[data-critical-why]")?.textContent;
+  expect([await said(SCRIPT), await said(SAFETY)]).toEqual([
+    "It names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs.",
+    "It is the fence every call of a Tendy passes.",
+  ]);
 });
 
 test("Save on a set holding a critical setting asks first, naming the setting, where, the value saved and why; Cancel writes nothing and leaves the card, and the cover's own press sends Save", async () => {
@@ -1041,7 +1060,7 @@ test("Save on a set holding a critical setting asks first, naming the setting, w
   const cover = coverOf(view)!;
   const asked = [
     cover.getAttribute("aria-label"),
-    cover.textContent?.includes("It names the script run on this Mac."),
+    cover.querySelector("p")?.textContent,
     answersOf(seen),
   ];
   await act(
@@ -1063,7 +1082,11 @@ test("Save on a set holding a critical setting asks first, naming the setting, w
       ),
   );
   expect([asked, cancelled, answersOf(seen)]).toEqual([
-    ["Change The tunnel script on this Mac in Moss to /tmp/up.sh?", true, []],
+    [
+      "Change The tunnel script on this Mac in Moss to /tmp/up.sh?",
+      "It names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs.",
+      [],
+    ],
     [null, [], true],
     [
       {
@@ -1074,6 +1097,20 @@ test("Save on a set holding a critical setting asks first, naming the setting, w
       },
     ],
   ]);
+});
+
+test("Save on Safety's gate asks first with its reason alone, never saying Tend runs it later", async () => {
+  const { view } = onBoard(
+    withScript(),
+    proposalsOf(MOSS, [
+      { kind: "setting", id: SAFETY, value: "yolo", now: "Reviews each call" },
+    ]),
+  );
+  await heldRow(view, SAFETY);
+  await pressSave(view);
+  expect(coverOf(view)?.querySelector("p")?.textContent).toBe(
+    "It is the fence every call of a Tendy passes.",
+  );
 });
 
 test("a set with no critical setting saves in one press, with nothing asked", async () => {
@@ -1121,6 +1158,6 @@ test("a set of two critical settings asks once, naming each with its value and w
   ]).toEqual([
     1,
     "Change 2 settings in Moss?",
-    "The tunnel script on this Mac to /tmp/up.sh: it names the script run on this Mac; Safety to Lets every call through: it is the fence every call of a Tendy passes.",
+    "The tunnel script on this Mac to /tmp/up.sh: it names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs. Safety to Lets every call through: it is the fence every call of a Tendy passes.",
   ]);
 });

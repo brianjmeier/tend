@@ -16,6 +16,7 @@ import { GlyphPress } from "../../../kit/glyph-press";
 import { Fold } from "../../../kit/fold";
 import { JsonCode } from "../../../settings/json-code";
 import { Was } from "../../../settings/declared";
+import { criticalWords } from "../../../settings/readers";
 import type { Edit } from "../../../settings/edits";
 import { RowLabel } from "../../../settings/row-label";
 import type { HeldWas } from "../../../settings/row-at";
@@ -162,7 +163,7 @@ function HeldRow({
           data-critical-why=""
           className="row-inset m-0 -mt-1 pb-2 text-meta text-muted [overflow-wrap:anywhere]"
         >
-          {sentenceOf(listed.critical)}
+          {sentenceOf(criticalWords(listed.critical))}
         </p>
       )}
     </div>

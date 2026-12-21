@@ -35,10 +35,10 @@ import type { Pulse } from "../serve/pulse";
 import type { Applied } from "./applied";
 import { FAR_LISTED } from "./listings";
 import {
-  jobsReadOf,
+  rowsReadOf,
   rowsFor,
   settingsRead,
-  type JobsRead,
+  type RowsRead,
 } from "./settings-rows";
 
 export type Procedure = (
@@ -178,7 +178,7 @@ export const farServed = (
 ): Served => {
   const reads = new Map<
     MachineId,
-    { readonly instance: string; readonly jobs: JobsRead }
+    { readonly instance: string; readonly rows: RowsRead }
   >();
   return {
     call: async (id, by, procedure, input, signal, from, sent) => {
@@ -203,7 +203,7 @@ export const farServed = (
         if (procedure === FAR_LISTED && by.kind === "tend") {
           reads.set(from, {
             instance: sent.instance,
-            jobs: jobsReadOf(input as Json),
+            rows: rowsReadOf(input as Json),
           });
         }
         return own(by, input, signal, from);
@@ -234,7 +234,7 @@ export const farServed = (
       const { handler } = door;
       const peer = reads.get(from);
       if (settingsRead(procedure) && peer?.instance === sent.instance)
-        return rowsFor(peer.jobs, await answering(handler, as, input, signal));
+        return rowsFor(peer.rows, await answering(handler, as, input, signal));
       return isKept(handler.name)
         ? applied.once(from, id, () => answering(handler, as, input, signal))
         : answering(handler, as, input, signal);

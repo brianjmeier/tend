@@ -620,7 +620,7 @@ describe("the frame round the gardens", () => {
       chosen: false,
       from: { kind: "default" },
       above: { kind: "default" },
-      critical: "it decides when a pull request lands",
+      critical: { why: "it decides when a pull request lands", runs: "never" },
       aboveValue: true,
       default: true,
       items: null,

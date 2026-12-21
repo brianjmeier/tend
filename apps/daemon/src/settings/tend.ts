@@ -526,7 +526,7 @@ export const CODE_OWN_SETTING: SettingDecl = {
   default: "",
   control: { kind: "folder" },
   refuses: refusesNothing,
-  critical: { why: "it decides what code Tend loads and runs", runs: "never" },
+  critical: { why: "it decides what code Tend loads and runs", runs: "later" },
 };
 
 export const ownFoldersOf = (chosen: Json | null): readonly string[] =>
@@ -546,7 +546,7 @@ export const ROLE_LISTENERS_SETTING: SettingDecl = {
   control: { kind: "json" },
   critical: {
     why: "these listeners run as each Builder in every garden",
-    runs: "never",
+    runs: "later",
   },
   refuses: (value) => {
     const list = decodeWith(lockList, value);

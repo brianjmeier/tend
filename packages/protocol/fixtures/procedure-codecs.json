@@ -369,7 +369,14 @@
           }
         },
         "critical": {
-          "nullable": "text"
+          "nullable": {
+            "struct": {
+              "why": "text",
+              "runs": {
+                "words": ["later", "never"]
+              }
+            }
+          }
         }
       }
     },

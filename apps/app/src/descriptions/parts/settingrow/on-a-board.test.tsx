@@ -451,7 +451,10 @@ const rulesListed = (
   chosen: true,
   from: { kind: "chosen", at: own },
   above: above === null ? { kind: "default" } : { kind: "chosen", at: above },
-  critical: "it is the fence every call of a Tendy passes",
+  critical: {
+    why: "it is the fence every call of a Tendy passes",
+    runs: "never",
+  },
   aboveValue: [],
   default: [],
   items: [...items],

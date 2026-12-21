@@ -466,7 +466,7 @@ export default defineToolkit({
       default: "tunnel",
       control: { kind: "text", trims: true },
       refuses: refusesNothing,
-      critical: { why: "it names the script run on this Mac", runs: "never" },
+      critical: { why: "it names the script run on this Mac", runs: "later" },
     },
     {
       shownOn: "page",

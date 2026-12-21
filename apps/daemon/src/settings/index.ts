@@ -57,9 +57,6 @@ type Declared = {
   readonly shownOn: ShownOn;
 };
 
-const whyOf = (critical: Critical): string | null =>
-  critical === null ? null : critical.why;
-
 export type SettingShown = {
   readonly id: SettingId;
   readonly label: string;
@@ -598,7 +595,7 @@ export const settingsOn = async (
       aboveValue: above.value,
       default: declared.default,
       items: read.items,
-      critical: whyOf(declared.critical),
+      critical: declared.critical,
     };
   };
 
@@ -644,7 +641,7 @@ export const settingsOn = async (
       aboveValue: null,
       default: declared.default,
       items: read.items,
-      critical: whyOf(declared.critical),
+      critical: declared.critical,
     };
   };
 

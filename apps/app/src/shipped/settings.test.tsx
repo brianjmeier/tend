@@ -35,6 +35,7 @@ import {
   type Json,
   type ListedJob,
   type ListedSetting,
+  type ProposedRow,
   type TendJob,
   type ProgramAccounts,
   JobId,
@@ -832,7 +833,7 @@ const AT_THE_DOOR: Script = {
   ...SETTINGS,
   "settings.list": () =>
     answered([
-      { ...GATE, critical: GATE_WHY },
+      { ...GATE, critical: { why: GATE_WHY, runs: "never" } },
       RULES,
       DECISIONS,
       TOKEN,
@@ -1205,6 +1206,77 @@ describe("Settings on the phone through the relay", () => {
     ]).toEqual(["Change Safety in Home to Lets every call through?", true, []]);
   });
 
+  test("on the phone, a proposed tunnel script says under its row and on Save's cover that Tend runs it later without Safety's review, and Safety's gate beside it does not", async () => {
+    const data = keptGardensIn(fixture());
+    const script = declared(
+      "tunnels.script",
+      "Tunnels",
+      "machines",
+      "The tunnel script on this Mac",
+      { kind: "text", trims: true },
+      "/Users/you/bin/tunnels.sh",
+    );
+    const { scroll } = pageAs(
+      {
+        ...data,
+        asks: [
+          proposalOf(SAFETY_KEEPER, [
+            {
+              kind: "setting",
+              id: script.setting.id,
+              value: "/tmp/up.sh",
+              now: "/Users/you/bin/tunnels.sh",
+            },
+            GATE_PROPOSED,
+          ]),
+          ...data.asks,
+        ],
+      },
+      {
+        ...AT_THE_DOOR,
+        "settings.list": () =>
+          answered([
+            { ...GATE, critical: { why: GATE_WHY, runs: "never" } },
+            {
+              ...script,
+              critical: {
+                why: "it names the script run on this Mac",
+                runs: "later",
+              },
+            },
+            RULES,
+            DECISIONS,
+            TOKEN,
+            ...HOME_RUNS,
+          ]),
+      },
+      IPHONE,
+      null,
+    );
+    scroll.wide = 390;
+    await settingsFromTheFoot();
+    await rail("Safety");
+    const sheet = await talkOpened("Safety");
+    const said = async (id: string) =>
+      (
+        await waitFor(() => {
+          const row = sheet.querySelector(`[data-held-row="${id}"]`);
+          expect(row?.querySelector("[data-setting]")).not.toBeNull();
+          return row!;
+        })
+      ).querySelector("[data-critical-why]")?.textContent;
+    const rows = [await said("tunnels.script"), await said("gate.safety")];
+    await press(within(sheet).getByRole("button", { name: "Save" }));
+    const cover = await page().findByRole("alertdialog");
+    expect([rows, cover.querySelector("p")?.textContent]).toEqual([
+      [
+        "It names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs.",
+        "Every Tendy's tool calls pass through it.",
+      ],
+      "The tunnel script on this Mac to /tmp/up.sh: it names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs. Safety to Lets every call through: every Tendy's tool calls pass through it.",
+    ]);
+  });
+
   test("a paired phone never falls back to the general Settings keeper if Safety is missing", async () => {
     const data = keptGardensIn(fixture());
     const { scroll } = pageAs(
@@ -1404,7 +1476,16 @@ const talkOpened = async (name: string): Promise<HTMLElement> => {
 
 const PROPOSAL = CallId.spelled("ask-safety-proposal");
 
-const proposedBy = (from: TendyId): Call => ({
+const GATE_PROPOSED: ProposedRow = {
+  kind: "setting",
+  id: SettingId.spelled("gate.safety"),
+  value: "yolo",
+  now: "Reviews each call",
+};
+
+const proposedBy = (from: TendyId): Call => proposalOf(from, [GATE_PROPOSED]);
+
+const proposalOf = (from: TendyId, rows: readonly ProposedRow[]): Call => ({
   id: PROPOSAL,
   from,
   askedBy: "proposal",
@@ -1436,14 +1517,7 @@ const proposedBy = (from: TendyId): Call => ({
         ownWords: "each option",
         settings: {
           garden: JUNIPER,
-          rows: [
-            {
-              kind: "setting",
-              id: SettingId.spelled("gate.safety"),
-              value: "yolo",
-              now: "Reviews each call",
-            },
-          ],
+          rows,
         },
       },
     ],

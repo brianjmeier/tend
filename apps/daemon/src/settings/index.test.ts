@@ -905,7 +905,12 @@ describe("what clearing a garden's own choice gives", () => {
       locked.listedHere()[0]?.critical,
       listing(settings, INNER, ZONE)?.critical,
       listing(settings, HOME, TOKEN)?.critical,
-    ]).toEqual(["it unlocks the shelf", "it unlocks the shelf", null, null]);
+    ]).toEqual([
+      { why: "it unlocks the shelf", runs: "never" },
+      { why: "it unlocks the shelf", runs: "never" },
+      null,
+      null,
+    ]);
   });
 });
 

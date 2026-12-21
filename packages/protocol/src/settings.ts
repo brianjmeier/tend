@@ -631,6 +631,15 @@ export const tendJobListed = (job: TendJob): ListedJob => ({
   name: TEND_JOBS[job].name,
 });
 
+export type Runs = "later" | "never";
+
+export type ListedCritical = { readonly why: string; readonly runs: Runs };
+
+export const listedCritical = struct<ListedCritical>({
+  why: text,
+  runs: words<Runs>(["later", "never"]),
+});
+
 export type ListedSetting = {
   readonly setting: Setting;
   readonly heading: string;
@@ -641,7 +650,7 @@ export type ListedSetting = {
   readonly aboveValue: Json;
   readonly default: Json;
   readonly items: readonly ListItem[] | null;
-  readonly critical: string | null;
+  readonly critical: ListedCritical | null;
 };
 
 export const listedSetting = shapeNamed(
@@ -656,7 +665,7 @@ export const listedSetting = shapeNamed(
     aboveValue: json,
     default: json,
     items: nullable(list(listItem)),
-    critical: nullable(text),
+    critical: nullable(listedCritical),
   }),
 );
 

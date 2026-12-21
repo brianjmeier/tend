@@ -85,7 +85,7 @@ import {
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
 import { SETTINGS_ROLE } from "../tendies/kept";
-import { jobsReadOf } from "./settings-rows";
+import { rowsReadOf } from "./settings-rows";
 import type { GardenValue, GardenValues } from "../settings/index";
 import type { PartKey, Writer } from "../state/index";
 
@@ -332,6 +332,7 @@ export const READS: Json = {
   quiet: "working",
   kept: true,
   jobs: true,
+  runs: true,
 };
 
 const linesThen = (
@@ -414,12 +415,13 @@ export const listingFor = (asked: Json, listing: FarListing) => {
             ? beforeQuiet
             : (state) => beforeStalls(beforeQuiet(state)),
         );
-  switch (jobsReadOf(asked)) {
+  switch (rowsReadOf(asked)) {
     case "none":
       return beforeKept(shaped);
     case "words":
       return beforeJobRecords(shaped);
     case "records":
+    case "runs":
       return shaped;
   }
 };

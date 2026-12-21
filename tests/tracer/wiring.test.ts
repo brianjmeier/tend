@@ -444,7 +444,10 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
           chosen: true,
           from: { kind: "chosen", at: held.garden },
           above: { kind: "chosen", at: expect.any(String) },
-          critical: "it is the fence every call of a Tendy passes",
+          critical: {
+            why: "it is the fence every call of a Tendy passes",
+            runs: "never",
+          },
           aboveValue: "reviewing",
           default: "reviewing",
           items: null,
@@ -468,8 +471,10 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
           chosen: false,
           from: { kind: "default" },
           above: { kind: "default" },
-          critical:
-            "it starts work on a clock and hands pull requests on to be fixed",
+          critical: {
+            why: "it starts work on a clock and hands pull requests on to be fixed",
+            runs: "never",
+          },
           aboveValue: "on",
           default: "on",
           items: null,

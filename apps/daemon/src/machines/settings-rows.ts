@@ -15,11 +15,12 @@ export type JobOf = (id: SettingId) => ListedJob | null;
 export const settingsRead = (name: string) =>
   name === "tendies.settings" || name === "settings.listOn";
 
-export type JobsRead = "none" | "words" | "records";
+export type RowsRead = "none" | "words" | "records" | "runs";
 
-export const jobsReadOf = (asked: Json): JobsRead => {
+export const rowsReadOf = (asked: Json): RowsRead => {
   if (!isRecord(asked) || asked.kept !== true) return "none";
-  return asked.jobs === true ? "records" : "words";
+  if (asked.jobs !== true) return "words";
+  return asked.runs === true ? "runs" : "records";
 };
 
 const jobWord = (job: Json): Json => {
@@ -28,15 +29,25 @@ const jobWord = (job: Json): Json => {
   return (id.kind === "id" ? tendJobOf(id.id) : null) ?? "gardens";
 };
 
-const rowFor = (read: JobsRead, row: Json): Json => {
-  if (!isRecord(row) || read === "records") return row;
-  const { job, ...rest } = row;
+const criticalWhy = (critical: Json): Json =>
+  isRecord(critical) && typeof critical.why === "string"
+    ? critical.why
+    : critical;
+
+const rowFor = (read: RowsRead, row: Json): Json => {
+  if (!isRecord(row) || read === "runs") return row;
+  const said: { readonly [key: string]: Json } = {
+    ...row,
+    critical: criticalWhy(row.critical ?? null),
+  };
+  if (read === "records") return said;
+  const { job, ...rest } = said;
   return read === "none" ? rest : { ...rest, job: jobWord(job ?? null) };
 };
 
-export const rowsFor = (read: JobsRead, answer: Answer): Answer => {
+export const rowsFor = (read: RowsRead, answer: Answer): Answer => {
   if (
-    read === "records" ||
+    read === "runs" ||
     answer.kind !== "answered" ||
     !isRecord(answer.value) ||
     answer.value.kind !== "read" ||
@@ -58,6 +69,11 @@ const wordListed = (word: string): ListedJob | null => {
   return tendJobListed(tendJobOf(id.id) ?? "gardens");
 };
 
+const criticalRead = (row: Json): Json =>
+  isRecord(row) && typeof row.critical === "string"
+    ? { ...row, critical: { why: row.critical, runs: "never" } }
+    : row;
+
 export const peerRows = (
   name: string,
   rows: Decoder<unknown>,
@@ -65,7 +81,8 @@ export const peerRows = (
 ): Decoder<unknown> => {
   if (!settingsRead(name)) return rows;
   return {
-    decode(value, where, refuse) {
+    decode(sent, where, refuse) {
+      const value = Array.isArray(sent) ? sent.map(criticalRead) : sent;
       if (!Array.isArray(value)) return rows.decode(value, where, refuse);
       if (value.every((row) => isRecord(row) && typeof row.job === "string"))
         return rows.decode(

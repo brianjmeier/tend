@@ -1212,7 +1212,10 @@ export const fallbacksFixture = (value: Json): ListedSetting => ({
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
-  critical: "it spends your seats and names your accounts",
+  critical: {
+    why: "it spends your seats and names your accounts",
+    runs: "never",
+  },
   aboveValue: value,
   default: [],
   items: [],
@@ -1235,7 +1238,10 @@ export const settingsFixture = (garden: "home" | TendyId): ListedSetting[] => {
       chosen: false,
       from: { kind: "default" },
       above: { kind: "default" },
-      critical: "it is the fence every call of a Tendy passes",
+      critical: {
+        why: "it is the fence every call of a Tendy passes",
+        runs: "never",
+      },
       aboveValue: "reviewing",
       default: "reviewing",
       items: null,

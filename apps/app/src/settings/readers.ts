@@ -4,6 +4,7 @@ import {
   plainOf,
   whyAlone,
   type Json,
+  type ListedCritical,
   type ListedSetting,
   type Setting,
   type SettingChange,
@@ -78,13 +79,22 @@ const changeTitle = (
     ? `Change ${label} in ${where}?`
     : `Change ${label} in ${where} to ${to}?`;
 
+const RUNS_LATER =
+  "Tend runs it later, and Safety does not review it when it runs";
+
+export const criticalWords = (critical: ListedCritical): string =>
+  critical.runs === "later" ? `${critical.why}. ${RUNS_LATER}` : critical.why;
+
+const whyOf = (critical: ListedCritical | null): string | null =>
+  critical === null ? null : criticalWords(critical);
+
 export const askedChangeOf = (
   listed: ListedSetting,
   where: string,
   value: Json,
 ): AskedChange => ({
   title: changeTitle(listed.setting.label, where, toWords(listed, value)),
-  why: listed.critical,
+  why: whyOf(listed.critical),
 });
 
 export type Saved = { readonly listed: ListedSetting; readonly value: Json };
@@ -96,22 +106,26 @@ export const savedChangeOf = (
   saved: readonly Saved[],
   where: string,
 ): AskedChange => {
-  const critical = saved.filter((one) => one.listed.critical !== null);
+  const critical = saved.flatMap(({ listed, value }) =>
+    listed.critical === null
+      ? []
+      : [{ listed, value, critical: listed.critical }],
+  );
   const [only] = critical;
   if (only === undefined) return { title: `Save in ${where}?`, why: null };
   if (critical.length === 1)
     return {
       title: changeTitle(only.listed.setting.label, where, savedWords(only)),
-      why: only.listed.critical,
+      why: criticalWords(only.critical),
     };
   return {
     title: `Change ${critical.length} settings in ${where}?`,
     why: critical
       .map(
         (one) =>
-          `${one.listed.setting.label} to ${savedWords(one)}: ${one.listed.critical}`,
+          `${one.listed.setting.label} to ${savedWords(one)}: ${criticalWords(one.critical)}`,
       )
-      .join("; "),
+      .join(". "),
   };
 };
 
@@ -142,7 +156,7 @@ const replacedIn = (
   where: string,
 ): AskedChange => ({
   title: `Replace ${setting.label} in ${where}?`,
-  why: listedIn(listing, setting)?.critical ?? null,
+  why: whyOf(listedIn(listing, setting)?.critical ?? null),
 });
 
 export type SettingsStore = {
