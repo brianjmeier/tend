@@ -101,19 +101,23 @@ export function Dropdown({
       {from.kind === "press" ? (
         <Popover.Trigger ref={pressed} render={from.press} />
       ) : null}
-      <Popover.Portal>
-        <Popover.Positioner
-          anchor={from.kind === "opener" ? opener : undefined}
-          side="bottom"
-          align="start"
-          sideOffset={4}
-          collisionPadding={8}
-          collisionAvoidance={{ side: "flip", align: "shift" }}
-          className="z-[var(--z-menu)]"
-        >
-          {open ? children(settled, false) : null}
-        </Popover.Positioner>
-      </Popover.Portal>
+      {/* A retained positioner measures the empty popup. On reopen WebKit
+          scrolls the page to the selected row before the popup can shift. */}
+      {open ? (
+        <Popover.Portal>
+          <Popover.Positioner
+            anchor={from.kind === "opener" ? opener : undefined}
+            side="bottom"
+            align="start"
+            sideOffset={4}
+            collisionPadding={8}
+            collisionAvoidance={{ side: "flip", align: "shift" }}
+            className="z-[var(--z-menu)]"
+          >
+            {children(settled, false)}
+          </Popover.Positioner>
+        </Popover.Portal>
+      ) : null}
     </Popover.Root>
   );
 }

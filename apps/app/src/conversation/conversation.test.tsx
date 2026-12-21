@@ -2481,7 +2481,7 @@ describe("the conversation region", () => {
     show(fixture());
     expect(
       await body().findByRole("button", {
-        name: "Choose the program and model. Runs on Claude Code · the program's own choice.",
+        name: "Choose the program and model. Runs on Claude Code · Auto.",
       }),
     ).toBeDefined();
     hosted.current = {
@@ -2495,7 +2495,7 @@ describe("the conversation region", () => {
     expect(
       (
         await body().findByRole("button", {
-          name: "Choose the program and model. Runs on Claude Code · claude-opus-9 (the program's own choice).",
+          name: "Choose the program and model. Runs on Claude Code · claude-opus-9 (auto).",
         })
       ).querySelector("[data-route-model]")?.textContent,
     ).toBe("claude-opus-9");
@@ -2625,7 +2625,7 @@ describe("the conversation region", () => {
       [],
     );
     const press = await body().findByRole("button", {
-      name: "Choose the program and model. Runs on pi-stand-in · the program's own choice.",
+      name: "Choose the program and model. Runs on pi-stand-in · Auto.",
     });
     expect(press.getAttribute("title")).toBeNull();
     reading.current = "unreachable";
@@ -2639,7 +2639,7 @@ describe("the conversation region", () => {
       press.getAttribute("aria-label"),
       press.getAttribute("title"),
     ]).toEqual([
-      "Choose the program and model. Runs on pi-stand-in · the program's own choice.",
+      "Choose the program and model. Runs on pi-stand-in · Auto.",
       null,
     ]);
   });
@@ -2759,6 +2759,52 @@ describe("the conversation region", () => {
     fireEvent.click(await open.findByRole("option", { name: "Fallbacks" }));
     fireEvent.click(open.getByRole("option", { name: press }));
   };
+
+  test("the running fallback and its program list show the model reported to the composer", async () => {
+    const route = {
+      program: ProgramName.spelled("claude-code"),
+      credential: { kind: "own" } as const,
+      model: null,
+      modelShown: null,
+      effort: null,
+    };
+    talking(
+      picking({
+        ...HOSTING,
+        runsOn: route,
+        facts: [
+          { id: "model", label: "model", value: "claude-opus-9", gauge: null },
+        ],
+        steps: [
+          { ...route, state: "now", frees: null },
+          {
+            ...route,
+            credential: { kind: "home", name: "second" },
+            state: "free",
+            frees: null,
+          },
+        ],
+      }),
+      REED,
+      fixture(),
+      [],
+    );
+    const open = await picker();
+    const active = await open.findByRole("option", {
+      name: /claude-opus-9 .*Runs now/,
+    });
+    expect(active.textContent).toContain("claude-opus-9");
+    expect(active.querySelector(".truncate")).toBeNull();
+    expect(
+      open.getByRole("option", { name: /Switch to .*second/ }).textContent,
+    ).not.toContain("claude-opus-9");
+    fireEvent.click(open.getByRole("option", { name: "Claude Code" }));
+    expect(
+      open
+        .getByRole("option", { name: "claude-opus-9 (auto)" })
+        .hasAttribute("data-chosen"),
+    ).toBe(true);
+  });
 
   test("the route press opens the picker on what the Tendy may pick; a level picked pins that route through tendies.pin and the press names it", async () => {
     const app = await connected();
