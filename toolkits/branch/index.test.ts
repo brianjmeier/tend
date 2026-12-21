@@ -451,3 +451,26 @@ describe("a rebase or squash asked at a head the branch does not stand at", () =
     ]).toEqual([["invalid", "invalid", "invalid"], [], []]);
   });
 });
+
+describe("a rebase or squash in a worktree switched off its branch", () => {
+  test("is refused at the branch and head it was given, and nothing is rewritten", async () => {
+    const g = planted();
+    const builder = g.wear("builder");
+    const tendy = actsFor(builder.caller);
+    g.worktree(tendy, "https://example.com/o/shed.git", "feature/other");
+    const standing = { branch: tendy as string, head: g.commitIn(tendy) };
+    const asked = [
+      await builder.call("branch.rebase", { base: "main", ...standing }),
+      await builder.call("branch.squash", {
+        base: "main",
+        message: "one",
+        ...standing,
+      }),
+    ];
+    expect([
+      asked.map(kindOf),
+      g.record().rebases,
+      g.record().squashes,
+    ]).toEqual([["invalid", "invalid"], [], []]);
+  });
+});

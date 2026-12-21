@@ -797,6 +797,8 @@ const NO_KIT: Describer = {
 export const garden = (planted: Planted): Garden =>
   gardenDescribedBy(planted, NO_KIT);
 
+const OFF_ITS_BRANCH = "The worktree is no longer on its assigned branch.";
+
 export const gardenDescribedBy = (
   planted: Planted,
   describer: Describer,
@@ -2246,6 +2248,7 @@ export const gardenDescribedBy = (
     const own = worktrees.get(by);
     if (own === undefined)
       return refused("invalid", `${worktreeName(by)} has no worktree`);
+    if (own.on !== own.branch) return refused("invalid", OFF_ITS_BRANCH);
     return standsAt(own.branch, own.head, asked)
       ? null
       : refused("invalid", elsewhereWords(own.branch, own.head, asked));
@@ -3018,11 +3021,7 @@ export const gardenDescribedBy = (
       const own = worktrees.get(by);
       if (own === undefined)
         return refused("invalid", `${worktreeName(by)} has no worktree`);
-      if (own.on !== own.branch)
-        return refused(
-          "denied",
-          "The worktree is no longer on its assigned branch.",
-        );
+      if (own.on !== own.branch) return refused("denied", OFF_ITS_BRANCH);
       const branch = branchRef(own.branch);
       if (push.to !== branch)
         return refused("denied", notHeldWords(branch, push.to));
@@ -3077,7 +3076,7 @@ export const gardenDescribedBy = (
       if (own && own.on !== own.branch)
         return {
           kind: "none",
-          why: "The worktree is no longer on its assigned branch.",
+          why: OFF_ITS_BRANCH,
         };
       return own === undefined
         ? {
