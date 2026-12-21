@@ -136,6 +136,22 @@
           source and review updates later.
         </p>
 
+        <h3 id="setting-jobs">Updating settings from 0.0.19</h3>
+        <p>
+          Each setting declared by a role or toolkit now needs a
+          <code>job</code>. Choose <code>models</code>, <code>safety</code>,
+          <code>pullRequests</code>, <code>gardens</code>,
+          <code>machines</code> or <code>look</code> according to what the
+          setting controls. For example, add <code>job: "machines"</code>
+          beside the ID of a setting that chooses a local executable.
+        </p>
+        <p>
+          If a setting has no job or an unknown job, Tend names it in the
+          loading error and refuses to load that role or toolkit. Update the
+          declaration in your folder or install a compatible plugin version.
+          Empty settings lists need no change.
+        </p>
+
         <h2 id="greeting">Step 1: Greeting, the smallest toolkit</h2>
         <p>
           An agent asked in prose to greet someone words it a little differently
