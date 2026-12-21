@@ -58,6 +58,7 @@ import {
   completeMention,
   mentionQueryOf,
   mentionRowsOf,
+  type Mention,
   type Mentionable,
 } from "./mentions";
 import type { Fallen, Stuck, Waiting } from "./fallen";
@@ -864,12 +865,16 @@ export function Composer(props: ComposerProps) {
   const layer = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(draft.length);
   const [selected, setSelected] = useState(0);
+  const [completed, setCompleted] = useState<Mention | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(() => {
     const query = slashQueryOf(message);
     return query === null ? null : `/${query}`;
   });
   useLayoutEffect(() => {
     setSelected((was) => (was === 0 ? was : 0));
+    setCompleted((was) =>
+      was && draft.startsWith(`@${was.query}`, was.start) ? was : null,
+    );
     const wanted = caret.current;
     const box = field.current;
     caret.current = null;
@@ -926,13 +931,22 @@ export function Composer(props: ComposerProps) {
     }
     const mention = mentionQueryOf(draft, Math.min(at, draft.length));
     if (mention === null) return null;
+    // After a choice, the inserted space ends the name even if a longer one matches.
+    if (
+      completed?.start === mention.start &&
+      mention.query.startsWith(completed.query)
+    )
+      return null;
     const rows = mentionRowsOf(tendies, mention.query, own).map((tendy) => {
       const done = completeMention(draft, mention, tendy.name);
       return {
         key: tendy.name,
         label: `@${tendy.name}`,
         sub: "",
-        choose: () => completeTo(done.draft, done.caret),
+        choose: () => {
+          setCompleted({ start: mention.start, query: `${tendy.name} ` });
+          completeTo(done.draft, done.caret);
+        },
       };
     });
     const key = `@${mention.start}:${mention.query}`;
