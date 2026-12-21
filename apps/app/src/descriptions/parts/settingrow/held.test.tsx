@@ -955,7 +955,7 @@ test("a Builder can edit and approve Home's proposal without opening Home or wri
       replies: [
         {
           kind: "edited",
-          labels: ["Change 2 settings"],
+          labels: ["Save"],
           words: "",
           edits: [{ id: SOUND, value: false }],
         },
