@@ -340,6 +340,20 @@ describe("the limit vine", () => {
     expect([vine?.layers[1], vine?.lead]).toEqual([used, used]);
   });
 
+  test("a held limit leads even when another window rounds to 0% left", () => {
+    const vine = vinesOf(
+      [],
+      [weekly(0.999)],
+      spent({ kind: "held", until: { kind: "checking" } }),
+      SEAT,
+    )[0]!;
+    expect(vine.layers.map((layer) => layer.value)).toEqual([
+      "0% left",
+      "used up",
+    ]);
+    expect(vine.lead).toBe(vine.layers[1]!);
+  });
+
   test("a key-tag account that runs out shows its one spent vine", () => {
     const budget: LimitShown = {
       kind: "spent",
