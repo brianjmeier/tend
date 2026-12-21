@@ -53,3 +53,17 @@ bun run cd -- cache status
 bun run cd -- cache prune --keep-days 14
 bun run cd -- cache prune --all
 ```
+
+## macOS CI checks on this Mac
+
+`bun run ci:mac` runs the macOS jobs of [ci.yml](../.github/workflows/ci.yml) here, in a throwaway clone of your commit merged into its base. After pushing to a pull request, run it straight away:
+
+```sh
+git push && bun run ci:mac
+```
+
+It posts the tree it is testing to the pull request. CI then waits up to 15 minutes for the result and skips GitHub's Macs if the checks pass. GitHub runs them itself if the checks fail here, if this Mac stops responding, or if the base moved so that the tree no longer matches. Only a status posted by the repository's owner counts. Releases, pushes to main and pull requests from forks always use GitHub's Macs.
+
+The checks run as you, on your own Mac, with your installed Xcode. Logs are in `.cache/tend/mac-ci`; Rust output is kept in `~/.cache/tend-ci` (about 6 GB).
+
+`tooling/mac-test-timings.json` balances the two tracer jobs on GitHub. Refresh it from the `mac-timings.json` a run leaves in its logs when the split drifts.
