@@ -337,13 +337,15 @@ async fn prepare_linux_fixture(
 
     let script = format!(
         r#"set -euo pipefail
+git config --global --add safe.directory '*'
 mkdir -p /work/cand /work/base
-git clone --quiet --local --no-checkout /repo /work/cand
+git clone --quiet --no-hardlinks --no-checkout /repo /work/cand
 git -C /work/cand checkout --quiet --detach {head_sha}
-git clone --quiet --local --no-checkout /repo /work/base
+git clone --quiet --no-hardlinks --no-checkout /repo /work/base
 git -C /work/base checkout --quiet --detach {base_sha}
-ln -s /cargo-target /work/cand/.cache/cargo || (mkdir -p /work/cand/.cache && ln -s /cargo-target /work/cand/.cache/cargo)
-mkdir -p /work/base/.cache && ln -s /cargo-target /work/base/.cache/cargo
+mkdir -p /work/cand/.cache /work/base/.cache
+ln -s /cargo-target /work/cand/.cache/cargo
+ln -s /cargo-target /work/base/.cache/cargo
 (cd /work/cand && bun install --frozen-lockfile)
 if cmp -s /work/cand/bun.lock /work/base/bun.lock; then
   ln -s /work/cand/node_modules /work/base/node_modules
@@ -375,6 +377,7 @@ fi
 (cd /work/base && cargo build --release --locked --manifest-path native/shell/Cargo.toml --example upgrade --target-dir .cache/cargo)
 cp /cargo-target/release/examples/upgrade /out/driver
 chmod +x /out/driver
+chmod -R a+rX /out
 "#,
         head_sha = plan.head_sha,
         base_sha = plan.baseline_sha,
@@ -408,14 +411,17 @@ chmod +x /out/driver
     if Path::new(&git_common) != env.repo_root.join(".git") {
         // When repo_root is a linked worktree, mount the parent .git directory at its exact path
         // so git inside the container resolves the worktree's gitdir file cleanly.
-        let git_file = fs::read_to_string(env.repo_root.join(".git")).unwrap_or_default();
-        if let Some(gitdir_line) = git_file.lines().find_map(|l| l.strip_prefix("gitdir:")) {
-            let wt_gitdir = gitdir_line.trim();
-            docker_args.push("-v".to_string());
-            docker_args.push(format!("{wt_gitdir}:{wt_gitdir}:ro"));
-        }
+        let git_common_path = Path::new(&git_common);
         docker_args.push("-v".to_string());
         docker_args.push(format!("{git_common}:{git_common}:ro"));
+        let git_file = fs::read_to_string(env.repo_root.join(".git")).unwrap_or_default();
+        if let Some(gitdir_line) = git_file.lines().find_map(|l| l.strip_prefix("gitdir:")) {
+            let wt_gitdir = Path::new(gitdir_line.trim());
+            if !wt_gitdir.starts_with(git_common_path) {
+                docker_args.push("-v".to_string());
+                docker_args.push(format!("{}:{}:ro", wt_gitdir.display(), wt_gitdir.display()));
+            }
+        }
     }
     docker_args.extend([
         builder_tag,

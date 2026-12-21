@@ -104,6 +104,9 @@ async fn run_inner(
         .unwrap_or("unknown");
     let bun_ver = bun.version.as_deref().unwrap_or("unknown");
 
+    // Ensure all 4 Android Rust targets required for Tauri universal APKs are installed.
+    ensure_android_rust_targets(env, log_dir).await?;
+
     let scratch = ScratchDir::new_in(&env.cache_dir.join("work"), "android-", opts.keep_scratch)?;
     let base_src = scratch.path().join("base-src");
     let old_apk = scratch.path().join("old.apk");
@@ -345,4 +348,38 @@ async fn prepare_apk_from_checkout(
         cache_hit: false,
         detail: Some(format!("universal APK build {build_number}")),
     })
+}
+
+const ANDROID_RUST_TARGETS: &[&str] = &[
+    "aarch64-linux-android",
+    "armv7-linux-androideabi",
+    "i686-linux-android",
+    "x86_64-linux-android",
+];
+
+async fn ensure_android_rust_targets(env: &Environment, log_dir: &Path) -> Result<()> {
+    let listed = CmdSpec::new("rustup", &env.repo_root)
+        .args(["target", "list", "--installed"])
+        .run()
+        .await?;
+    if listed.status_code != 0 {
+        return Ok(());
+    }
+    let missing: Vec<&str> = ANDROID_RUST_TARGETS
+        .iter()
+        .copied()
+        .filter(|target| !listed.stdout.lines().any(|line| line.trim() == *target))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let mut args = vec!["target".to_string(), "add".to_string()];
+    args.extend(missing.iter().map(|t| (*t).to_string()));
+    CmdSpec::new("rustup", &env.repo_root)
+        .args(args)
+        .log_file(log_dir.join("rustup-android-targets.log"))
+        .timeout(Duration::from_secs(300))
+        .run_checked("rustup target add android targets")
+        .await?;
+    Ok(())
 }
