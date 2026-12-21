@@ -119,9 +119,14 @@ export const ticketWord = async (
   const chip: LiveWord["chip"] = current
     ? seen.status
     : { words: "", tone: "plain" };
+  const workspace = ref.workspace ?? seen?.workspace ?? null;
   return {
     chip,
     card: `root = Stack("stack", [Text("Linear · ${ref.identifier}")])`,
+    url:
+      workspace === null
+        ? null
+        : `https://linear.app/${workspace}/issue/${ref.identifier}`,
   };
 };
 

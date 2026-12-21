@@ -59,7 +59,7 @@ const bench = (detail: (() => Promise<WordDetail | null>) | null) => {
       words: {
         jar: {
           pattern: String.raw`jar-\d+`,
-          read: async () => ({ chip, card }),
+          read: async () => ({ chip, card, url: null }),
           detail,
         },
       },

@@ -8072,7 +8072,10 @@
                     }
                   }
                 },
-                "card": "text"
+                "card": "text",
+                "url": {
+                  "nullable": "text"
+                }
               }
             }
           },

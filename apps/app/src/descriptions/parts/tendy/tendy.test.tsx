@@ -223,6 +223,7 @@ test("the update's reference opens independently of the bubble and its disclosur
                   said: "#12",
                   chip: { words: "merged", tone: "ok" },
                   card: 'root = Stack("stack", [Text("Merged change")])',
+                  url: null,
                 },
               ]
             : [],

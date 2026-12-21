@@ -306,6 +306,7 @@ test("a plot resolves a reference inside its own garden and keeps that press sep
                     said: "LEAF-3",
                     chip: { words: "done", tone: "ok" },
                     card: 'root = Stack("stack", [Text("All planted")])',
+                    url: null,
                   },
                 ]
               : [],

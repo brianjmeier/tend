@@ -20,6 +20,7 @@ import { cx, Icon } from "../kit/icons";
 import { FOCUS_RING } from "../kit/primitives";
 import { useTimers, type Timers } from "../kit/timers";
 import { escaped, withTendyChips, type TendyRefs } from "./tendy-refs";
+import { openedWord } from "./opened-words";
 import { WordPanel, type WordAccess } from "./word-card";
 
 export const GATHER_MS = 16;
@@ -189,6 +190,11 @@ function WordChip({
 }) {
   const status = found.chip.words;
   const known = status !== "";
+  const access = source.access;
+  const warm = () => {
+    if (access?.garden)
+      openedWord(access.ask, access.garden, found.said).warm();
+  };
   return (
     <Popover.Root>
       <Popover.Trigger
@@ -200,6 +206,8 @@ function WordChip({
         }
         onClick={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
+        onPointerEnter={warm}
+        onFocus={warm}
         className={cx(
           "relative inline-block max-w-full cursor-pointer rounded-chip border-0 align-baseline text-[max(0.9em,var(--text-meta))] leading-[1.4] font-sans text-ink text-left [overflow-wrap:anywhere] hover:underline",
           linked && "ml-1",
