@@ -495,9 +495,13 @@ const shownRow = (scroll: Scroll, row: HTMLElement): boolean =>
 const keptAt = (scroll: Scroll, page: HTMLElement): Kept | null => {
   const at = scroll.position(page);
   if (at <= 0) return null;
-  const row = [...page.querySelectorAll<HTMLElement>("[data-setting]")].find(
-    (one) => shownRow(scroll, one) && scroll.box(one, page).y >= at,
-  );
+  // Keep the heading when it is in view. A warning between the heading
+  // and the first setting may disappear when that setting changes.
+  const row = [
+    ...page.querySelectorAll<HTMLElement>(
+      "[data-settings-section], [data-setting]",
+    ),
+  ].find((one) => shownRow(scroll, one) && scroll.box(one, page).y >= at);
   return row === undefined
     ? null
     : { row, offset: scroll.box(row, page).y - at };

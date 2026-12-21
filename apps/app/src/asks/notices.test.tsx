@@ -134,6 +134,7 @@ const shown = (world: World, { asks, connected, inView, asleep }: Shown) => (
       connected={connected}
       nameOf={(tendy) => NAMES[tendy] ?? tendy}
       inView={new Set(inView)}
+      inSettings={[]}
       notifier={world.notifier}
       focus={world.focus}
       still={false}

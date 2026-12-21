@@ -16,7 +16,7 @@ import type { Data } from "../../../packages/view/src/index";
 import { PALETTE_TITLE } from "../../../packages/view/src/palette";
 import { FIXTURE_NOW, fixtureBodies } from "../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../packages/world/src/fake";
-import { NO_ALERTS } from "../src/asks/alerts";
+import { NO_ALERTS, type Alerts } from "../src/asks/alerts";
 import { revealInBrowser } from "../src/files/downloads";
 import { GardenApp, HOME_OPENING } from "../src/garden-app";
 import { WINDOW_REACH, type GardenReach } from "../src/kit/offered";
@@ -53,6 +53,7 @@ type Mount = {
   readonly screens: Screens;
   readonly scroll: FakeScroll;
   readonly seen: FakeVisibility;
+  readonly alerts: Alerts;
 };
 
 const mounted = ({
@@ -64,6 +65,7 @@ const mounted = ({
   screens,
   scroll,
   seen,
+  alerts,
 }: Mount) => {
   const ticks = new Set<Tick>();
   const every = (ms: number, act: () => void) => {
@@ -102,7 +104,7 @@ const mounted = ({
       visibility={seen}
       files={pickingNothing}
       reveal={revealInBrowser}
-      alerts={NO_ALERTS}
+      alerts={alerts}
       updates={updates}
       overlay={null}
       screens={screens}
@@ -135,8 +137,10 @@ export const pageAs = (
   script: Script,
   reach: GardenReach,
   updates: UpdatesPort | null,
+  alerts: Alerts = NO_ALERTS,
 ) =>
   mounted({
+    alerts,
     data,
     script,
     reach,
@@ -164,6 +168,7 @@ export const pageAt = (
   const screens = heldScreens(SCREEN_OF[layout], layout);
   return {
     ...mounted({
+      alerts: NO_ALERTS,
       data,
       script,
       reach: WINDOW_REACH,

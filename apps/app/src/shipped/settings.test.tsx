@@ -1362,6 +1362,99 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     ).toBeDefined();
   });
 
+  test("a new proposal shows a notice for a folded Settings chat, never over an open one", async () => {
+    const data = keptGardensIn(fixture());
+    let focused = true;
+    const notes: string[] = [];
+    const { client, scroll } = pageAs(data, SETTINGS, WINDOW_REACH, null, {
+      kind: "main",
+      focus: { focused: () => focused },
+      notifier: { notify: async (note) => void notes.push(note.title) },
+      pairing: { notify: async () => {} },
+    });
+    scroll.wide = 900;
+    await settingsFromTheFoot();
+    await rail("Safety");
+    const ask = proposedBy(SAFETY_KEEPER);
+    const show = (questions: readonly Call[]) =>
+      act(async () =>
+        client.show({ ...data, asks: [...questions, ...data.asks] }),
+      );
+    const notice = () => document.querySelector("[data-ask-notice]") !== null;
+    await show([ask]);
+    expect(notice()).toBe(true);
+    const dialog = await talkOpened("Safety");
+    const afterOpening = notice();
+    await show([]);
+    const field = await messageIn(dialog);
+    fireEvent.change(field, { target: { value: "My draft" } });
+    focused = false;
+    await show([{ ...ask, id: CallId.spelled("ask-second-proposal") }]);
+    await within(dialog).findByRole("button", { name: "Save" });
+    expect([
+      afterOpening,
+      notice(),
+      field.value,
+      document.activeElement === field,
+    ]).toEqual([false, false, "My draft", true]);
+    expect(notes).toEqual(["Safety"]);
+    focused = true;
+    await press(
+      within(dialog).getByRole("button", { name: "Put Safety away" }),
+    );
+    expect(notice()).toBe(false);
+    await show([{ ...ask, id: CallId.spelled("ask-third-proposal") }]);
+    expect(notice()).toBe(true);
+    await talkOpened("Safety");
+    await press(
+      document.querySelector<HTMLElement>('[role="tab"][data-tab-id="home"]')!,
+    );
+    await show([{ ...ask, id: CallId.spelled("ask-fourth-proposal") }]);
+    expect(notice()).toBe(true);
+    expect(notes).toEqual(["Safety"]);
+  });
+
+  test("clearing the Safety warning keeps its heading in view above the rows", async () => {
+    const { scroll } = pageOn(keptGardensIn(fixture()), {
+      ...SETTINGS,
+      "settings.list": () => answered([GATE, ...HOME_RUNS]),
+      "tendies.picks": () => answered({ entries: [], ladders: [] }),
+    });
+    await settingsFromTheFoot();
+    await rail("Safety");
+    await waitFor(() =>
+      expect(
+        section("Safety").querySelector("[data-reviewer-missing]"),
+      ).not.toBeNull(),
+    );
+    const page = panel().querySelector<HTMLElement>("[data-settings]")!;
+    scroll.top = 300;
+    scroll.foot = 1200;
+    scroll.placeOf = () => ({ width: 360, height: 30 });
+    scroll.boxOf = (element) => ({
+      x: 0,
+      y:
+        element.dataset["settingsSection"] === "safety"
+          ? 324
+          : element.dataset["setting"] === "gate.safety"
+            ? 354 + (page.querySelector("[data-reviewer-missing]") ? 105 : 0)
+            : 0,
+      width: 360,
+      height: 30,
+    });
+    fireEvent.scroll(page);
+    const gate = within(row("gate.safety")).getByRole("radio", {
+      name: "Lets every call through",
+    });
+    fireEvent.pointerDown(gate);
+    await press(gate);
+    expect(
+      section("Safety").querySelector("[data-reviewer-missing]"),
+    ).toBeNull();
+    act(() => scroll.resize());
+    expect(scroll.moved.at(-1)).toBe(300);
+  });
+
   test("a set of settings Safety's Tendy proposes waits beside the rows once, with Save and Drop, Safety down the side is marked as waiting on you, Save sends the set, and the mark goes once it is answered", async () => {
     const data = keptGardensIn(fixture());
     const { callsTo, client } = pageOn(

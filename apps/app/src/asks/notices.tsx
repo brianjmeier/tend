@@ -50,6 +50,7 @@ export type AskNoticesProps = {
   readonly connected: boolean;
   readonly nameOf: (tendy: TendyId) => string;
   readonly inView: ReadonlySet<TendyId>;
+  readonly inSettings: readonly TendyId[];
   readonly notifier: AskNotifier;
   readonly focus: WindowFocus;
   readonly still: boolean;
@@ -63,6 +64,7 @@ export function AskNotices({
   connected,
   nameOf,
   inView,
+  inSettings,
   notifier,
   focus,
   still,
@@ -76,10 +78,11 @@ export function AskNotices({
   const pastTime = useRef(new Set<string>());
   const pastTimeTaken = useRef(false);
   const primed = useRef(false);
-  const latest = useRef({ quiet, nameOf, inView, notifier, focus });
-  latest.current = { quiet, nameOf, inView, notifier, focus };
+  const latest = useRef({ quiet, nameOf, inView, inSettings, notifier, focus });
+  latest.current = { quiet, nameOf, inView, inSettings, notifier, focus };
 
   const viewing = [...inView].sort().join(" ");
+  const settings = inSettings.join(" ");
   const hushed = asks
     .filter(quiet)
     .map((ask) => ask.id)
@@ -120,25 +123,30 @@ export function AskNotices({
       ? unknown.filter((row) => !now.inView.has(row.tendy))
       : [];
     primed.current = true;
+    // An open Settings chat already draws its questions. Keep system
+    // notifications independent of the in-window notice.
+    const covered = (row: AskRow) => now.inSettings.includes(row.tendy);
+    const arrivals = fresh.filter((row) => !covered(row));
     // An expired notice can still be visible while it fades out.
     const expired = exiting.current;
     setNotices((current) => {
-      if (!current.length && !fresh.length) return current;
+      if (!current.length && !arrivals.length) return current;
       const standing = new Set(current.map((row) => row.key));
       const kept = rows.filter(
         (row) =>
           standing.has(row.key) &&
           !now.inView.has(row.tendy) &&
+          !covered(row) &&
           !expired.has(row.key),
       );
-      return [...kept, ...fresh];
+      return [...kept, ...arrivals];
     });
     if (fresh.length === 0 || now.focus.focused()) return;
     fresh.forEach(
       (row) =>
         void now.notifier.notify(askNoteOf(row.name, row.ask)).catch(() => {}),
     );
-  }, [asks, connected, viewing, hushed]);
+  }, [asks, connected, viewing, settings, hushed]);
 
   // Keep an individual action pointed at the same agent while it has focus.
   const held = notices.find((row) => row.key === focused);
