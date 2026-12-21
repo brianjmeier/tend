@@ -158,6 +158,9 @@ test("the toolkits guide links to a playable listener demo in the public build",
     "text/html",
   );
   const video = doc.querySelector("video")!;
+  expect(doc.querySelector("noscript a")?.getAttribute("href")).toBe(
+    video.getAttribute("src"),
+  );
   expect(video.hasAttribute("controls")).toBe(true);
   expect(video.hasAttribute("playsinline")).toBe(true);
   for (const attribute of ["src", "poster"]) {

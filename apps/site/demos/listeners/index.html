@@ -17,7 +17,7 @@
     <meta property="og:title" content="Who added that dependency? · Tend" />
     <meta
       property="og:description"
-      content="A 68-second demo of a listener that alerts you and asks the coding agent to explain what changed."
+      content="A 68-second demo of a listener that alerts you and asks the Builder to explain what changed."
     />
     <meta
       property="og:image"
@@ -29,6 +29,7 @@
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/tendy/icon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/tendy/touch-icon.png" />
     <link rel="stylesheet" href="/docs/docs.css" />
     <script src="/theme-toggle.js"></script>
     <style>
@@ -114,6 +115,7 @@
         </a>
         <nav class="site-nav" aria-label="Site">
           <a href="/docs/">Docs</a>
+          <a href="https://github.com/brianjmeier/tend">GitHub</a>
           <a
             class="keep"
             href="https://github.com/brianjmeier/tend/releases/latest"
@@ -141,12 +143,19 @@
       >
         <a href="/demos/listeners/watch.mp4">Watch the demo (MP4)</a>
       </video>
+      <noscript>
+        <p>
+          <a href="/demos/listeners/watch.mp4"
+            >Open the video directly (MP4, 8.9 MB)</a
+          >
+        </p>
+      </noscript>
       <nav class="chapters" aria-label="Jump to a moment in the demo" hidden>
         <button type="button" data-start="0">
           <span>0:00</span> Ask the Builder
         </button>
         <button type="button" data-start="14">
-          <span>0:14</span> Approve for all Builders
+          <span>0:14</span> Lock for all Builders
         </button>
         <button type="button" data-start="42">
           <span>0:42</span> See the lockfile alert
