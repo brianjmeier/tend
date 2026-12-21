@@ -592,8 +592,6 @@ export type TendJob = keyof typeof TEND_JOBS;
 
 export const TEND_JOB_IDS = Object.keys(TEND_JOBS) as readonly TendJob[];
 
-export const tendJob = words<TendJob>(TEND_JOB_IDS);
-
 export const tendJobOf = (job: JobId): TendJob | null =>
   TEND_JOB_IDS.find((one) => one === job) ?? null;
 

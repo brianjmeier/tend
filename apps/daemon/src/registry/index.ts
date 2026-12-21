@@ -75,7 +75,7 @@ import {
   type Files,
 } from "../../../../packages/world/src/index";
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
-import { JOB_SKILLS } from "../../../../roles/settings-keeper/jobs";
+import { JOB_SKILLS } from "../settings/job-skills";
 import { SETTINGS_ROLE, TEND_PLANTS } from "../tendies/kept";
 
 export type Load = (path: string) => Promise<unknown>;

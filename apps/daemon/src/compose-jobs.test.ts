@@ -6,7 +6,7 @@ import {
   type TendyLine,
 } from "../../../packages/protocol/src/index";
 import { refused } from "../../../packages/tend/src/answers";
-import { JOB_SKILLS } from "../../../roles/settings-keeper/jobs";
+import { JOB_SKILLS } from "./settings/job-skills";
 import { BEAT_MS } from "./loader/index";
 import { fakeSecretStore } from "./settings/fake";
 import {

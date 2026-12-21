@@ -23,7 +23,7 @@ import {
   TEND_GIVES_WORDS,
   UNPLANTED_WORDS,
 } from "./tendies/kept";
-import { JOB_SKILLS } from "../../../roles/settings-keeper/jobs";
+import { JOB_SKILLS } from "./settings/job-skills";
 import { fakeSecretStore } from "./settings/fake";
 import { NO_SET_WAITS, SAVE, SETTINGS_WITHDRAWN } from "./settings/change";
 import {

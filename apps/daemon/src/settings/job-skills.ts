@@ -1,6 +1,5 @@
-import type { SkillDeclaration } from "tend";
-
-import type { TendJob } from "../../packages/protocol/src/index";
+import type { TendJob } from "../../../../packages/protocol/src/index";
+import type { SkillDeclaration } from "../../../../packages/tend/src/role";
 
 export const JOB_SKILLS: { readonly [Job in TendJob]: SkillDeclaration } = {
   models: {
