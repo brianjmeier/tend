@@ -8,6 +8,7 @@ import { copiedState, openWriter, writtenByNewer } from "../state/index";
 import { movesDue, movesIn, movesWords, WHY_MOVED } from "../porting/sdk-moves";
 import {
   checkedCode,
+  reachedFrom,
   clipped,
   type Against,
   type Broken,
@@ -181,7 +182,11 @@ export const prepare = async (
     const asIs = await checkedCode(world, { ...checking, work });
     if (asIs.kind !== "breaks") return codeWords(preparing, folder, asIs);
     const moved = (await movesDue(world.files, folder))
-      ? await movesIn(world.files, folder)
+      ? await movesIn(
+          world.files,
+          folder,
+          (await reachedFrom(world.files, folder)) ?? [],
+        )
       : [];
     if (moved.length === 0) return codeWords(preparing, folder, asIs);
     const whenMoved = await checkedCode(world, {

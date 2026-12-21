@@ -1,9 +1,6 @@
-import { relative } from "node:path";
-
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import type { Files } from "../../../../packages/world/src/index";
 import { ignored, MACHINE_PART } from "../loader/sdk";
-import { entries } from "../registry/index";
 
 export type Move = {
   readonly line: number;
@@ -42,6 +39,61 @@ const TYPED_WHY = /^["']?why["']?\s*\??\s*:\s*([A-Za-z_$][\w$]*)?/;
 
 const KEY = /^(["']?)([A-Za-z_$][\w$]*)\1\s*[:(,]?/;
 
+const KEYWORDS = new Set([
+  "return",
+  "typeof",
+  "case",
+  "in",
+  "of",
+  "new",
+  "delete",
+  "void",
+  "throw",
+  "yield",
+  "await",
+  "instanceof",
+  "do",
+  "else",
+]);
+
+const startsRegex = (
+  text: string,
+  kinds: readonly Kind[],
+  at: number,
+): boolean => {
+  const before = previousAt(text, kinds, at - 1);
+  if (before < 0) return true;
+  if (kinds[before] === "text") return false;
+  const one = text[before]!;
+  if (one === ")" || one === "]") return false;
+  if (!WORD.test(one)) return true;
+  let start = before;
+  while (start > 0 && WORD.test(text[start - 1]!)) start -= 1;
+  return KEYWORDS.has(text.slice(start, before + 1));
+};
+
+const regexEnd = (
+  text: string,
+  kinds: readonly Kind[],
+  at: number,
+): number | null => {
+  if (!startsRegex(text, kinds, at)) return at;
+  let inClass = false;
+  for (let one = at + 1; one < text.length; one += 1) {
+    const char = text[one]!;
+    if (char === "\n" || char === "\r") return null;
+    if (char === "\\") one += 1;
+    else if (char === "[") inClass = true;
+    else if (char === "]") inClass = false;
+    else if (char === "/" && !inClass) {
+      let end = one + 1;
+      while (end < text.length && /[a-z]/.test(text[end]!)) end += 1;
+      return end;
+    }
+  }
+  return null;
+};
+
 const kindsOf = (text: string): readonly Kind[] | null => {
   const kinds: Kind[] = Array.from({ length: text.length }, () => "code");
   const templates: number[] = [];
@@ -62,7 +114,15 @@ const kindsOf = (text: string): readonly Kind[] | null => {
         at += 2;
         continue;
       }
-      if (one === "/") return null;
+      if (one === "/") {
+        const end = regexEnd(text, kinds, at);
+        if (end === null) return null;
+        if (end > at) {
+          mark(at, end, "text");
+          at = end;
+          continue;
+        }
+      }
       if (one === '"' || one === "'" || one === "`") {
         mode = one;
         mark(at, at + 1, "text");
@@ -294,13 +354,14 @@ export const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 export const movesIn = async (
   files: Files,
   folder: string,
+  reached: readonly string[],
 ): Promise<readonly Moved[]> => {
   const found: Moved[] = [];
-  for (const path of await entries(files, { kind: "yours", path: folder })) {
+  for (const file of reached) {
+    const path = `${folder}/${file}`;
     if ((await files.kind(path)).kind !== "file") continue;
     const moved = movedSource(decoder.decode(await files.read(path)));
-    if (moved.moves.length > 0)
-      found.push({ file: relative(folder, path), ...moved });
+    if (moved.moves.length > 0) found.push({ file, ...moved });
   }
   return found;
 };

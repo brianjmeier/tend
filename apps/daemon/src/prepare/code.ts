@@ -349,9 +349,9 @@ const aliasesIn = async (folder: Folder): Promise<readonly Alias[]> => {
 const snapshot = async (
   folder: Folder,
   aliases: readonly Alias[],
-  code: string,
+  code: string | null,
   from: readonly string[],
-): Promise<void> => {
+): Promise<readonly string[]> => {
   const over = `${folder.path} reaches more than this check reads (${MOST_FILES} files or ${MOST_BYTES / 1024 / 1024} MB)`;
   const taken = new Set<string>();
   let needsPackages = false;
@@ -409,34 +409,39 @@ const snapshot = async (
     if (taken.has(rel)) return;
     taken.add(rel);
     if (taken.size > MOST_FILES) throw new Unread(over);
-    const copy = `${code}/${rel}`;
-    const copied = await folder.files.copyPrivate(
-      `${folder.path}/${rel}`,
-      copy,
-      MOST_BYTES - bytes,
-    );
-    if (copied.kind === "over") throw new Unread(over);
-    bytes += copied.bytes;
+    const read = code === null ? `${folder.path}/${rel}` : `${code}/${rel}`;
+    if (code !== null) {
+      const copied = await folder.files.copyPrivate(
+        `${folder.path}/${rel}`,
+        read,
+        MOST_BYTES - bytes,
+      );
+      if (copied.kind === "over") throw new Unread(over);
+      bytes += copied.bytes;
+    }
     if (!SCANNED.test(rel)) return;
     for (const specifier of specifiersIn(
-      new TextDecoder().decode(await folder.files.read(copy)),
+      new TextDecoder().decode(await folder.files.read(read)),
     )) {
       const found = await resolved(rel, specifier);
       if (found !== null) await take(found);
     }
   };
   for (const rel of from) if (await isPlain(folder, rel)) await take(rel);
-  if (!needsPackages) return;
+  const reached = [...taken].filter((rel) => SCANNED.test(rel));
+  if (!needsPackages || code === null) return reached;
   const modules = `${folder.root}/node_modules`;
-  if ((await folder.files.kind(modules)).kind !== "folder") return;
+  if ((await folder.files.kind(modules)).kind !== "folder") return reached;
   // Keep package resolution outside the copy destination so a source path can never write through this link.
   await folder.files.symlink(modules, `${dirname(code)}/node_modules`);
+  return reached;
 };
 
 type Snapped =
   | {
       readonly kind: "snapped";
       readonly entries: readonly string[];
+      readonly reached: readonly string[];
       readonly aliases: readonly Alias[];
     }
   | Extract<CodeChecked, { readonly kind: "empty" | "unknown" }>;
@@ -444,7 +449,7 @@ type Snapped =
 const snapped = async (
   files: Files,
   path: string,
-  code: string,
+  code: string | null,
 ): Promise<Snapped> => {
   try {
     if (!(await holdsCode(files, path))) return { kind: "empty" };
@@ -454,10 +459,11 @@ const snapped = async (
     if (found.length === 0) return { kind: "empty" };
     const folder = { path, root: await files.canonicalize(path), files };
     const aliases = await aliasesIn(folder);
-    await snapshot(folder, aliases, code, found);
+    const reached = await snapshot(folder, aliases, code, found);
     return {
       kind: "snapped",
       entries: found.map((entry) => `${code}/${entry}`),
+      reached,
       aliases,
     };
   } catch (error) {
@@ -744,6 +750,14 @@ const unseenWords = (unseen: readonly Diagnostic[]): string => {
   return `${unseen.length} ${one ? "import" : "imports"} this check cannot see the types of, so errors that depend on ${one ? "it" : "them"} would stay hidden: ${named}${more}`;
 };
 
+export const reachedFrom = async (
+  files: Files,
+  folder: string,
+): Promise<readonly string[] | null> => {
+  const snap = await snapped(files, folder, null);
+  return snap.kind === "snapped" ? snap.reached : null;
+};
+
 export const checkedCode = async (
   world: Place,
   checking: Checking,
@@ -757,11 +771,12 @@ export const checkedCode = async (
       `the SDK in ${compiler.sdk.root} is not the one build ${build} was made with`,
     );
   if (checking.moves === "apply")
-    for (const entry of snap.entries) {
-      const moved = movedSource(decoder.decode(await world.files.read(entry)));
+    for (const rel of snap.reached) {
+      const copy = `${code}/${rel}`;
+      const moved = movedSource(decoder.decode(await world.files.read(copy)));
       if (moved.moves.length > 0)
         await world.files.writePrivate(
-          entry,
+          copy,
           new TextEncoder().encode(moved.text),
         );
     }

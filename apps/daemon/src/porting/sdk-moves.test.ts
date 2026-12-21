@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -126,13 +126,56 @@ describe("Tend brings a toolkit written before jobs and critical runs up to the 
       expect(movedSource(source)).toEqual({ text: source, moves: [] });
   });
 
-  test("a file holding a slash that could start a regular expression is left whole, for the port to ask about", () => {
-    for (const source of [
-      'const pattern = /a\\/*/\nexport default defineToolkit({\n  id: "x",\n})\n',
-      'const quote = /"/\nexport default defineToolkit({\n  id: "x",\n  name: "a",\n})\n',
-      'const half = 1 / 2\nexport default defineToolkit({\n  id: "x",\n})\n',
-    ])
-      expect(movedSource(source)).toEqual({ text: source, moves: [] });
+  test("regular expressions and division are read as code, so a file holding them is still brought up", () => {
+    const LINES = [
+      "const NAME = /^[a-z][a-z0-9-]*$/;",
+      "const oneLine = (said: string): boolean => !/[\\r\\n]/.test(said);",
+      'const escaped = (word: string) => word.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");',
+      "const point = /^(-?\\d+)\\s*,\\s*(-?\\d+)$/.exec(input.name.trim());",
+      "const words = `${sdk}/${TYPESCRIPT} ${count / 2}`;",
+      "const half = (a: number, b: number) => (a + 1) / b / 2;",
+      'const back = () => { return /"/.test(x) };',
+      "const slash = /[/]/;",
+    ];
+    for (const line of LINES) {
+      const source = `${line}\nexport default defineToolkit({\n  id: "x",\n})\n`;
+      expect(movedSource(source)).toEqual({
+        text: `${line}\nexport default defineToolkit({\n  jobs: [],\n  id: "x",\n})\n`,
+        moves: [{ line: 3, added: "jobs: [],", about: "jobs" }],
+      });
+    }
+  });
+
+  test("a regular expression that runs past its line is not read, so the file is left whole for the port to ask about", () => {
+    const source =
+      'const broken = (/abc\nexport default defineToolkit({\n  id: "x",\n})\n';
+    expect(movedSource(source)).toEqual({ text: source, moves: [] });
+  });
+
+  test("every shipped toolkit that holds a slash in code is brought up when written without jobs", async () => {
+    const root = resolve(import.meta.dir, "../../../../toolkits");
+    for (const name of [
+      "reading",
+      "tickets",
+      "branch",
+      "memory",
+      "board",
+      "tunnels",
+      "values",
+      "step-back",
+      "slack",
+      "saving",
+    ]) {
+      const shipped = await readFile(join(root, name, "index.ts"), "utf8");
+      const before = shipped.replace("\n  jobs: [],\n", "\n");
+      expect(before).not.toBe(shipped);
+      const moved = movedSource(before);
+      expect([name, moved.moves.map((one) => one.about)]).toEqual([
+        name,
+        ["jobs"],
+      ]);
+      expect(movedSource(moved.text).moves).toEqual([]);
+    }
   });
 
   test("a type that names critical's why is not a setting, and is left as it is", () => {

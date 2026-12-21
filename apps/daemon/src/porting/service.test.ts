@@ -115,6 +115,7 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
       {
         file: "toolkits/lantern.ts",
         moves: [{ line: 4, added: "jobs: [],", about: "jobs" }],
+        digest: "0123",
       },
     ],
     kept: {
