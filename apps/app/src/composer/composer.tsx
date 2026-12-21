@@ -224,7 +224,7 @@ const LOOKS: Readonly<Record<Look, string>> = {
 const HEADING = "[-webkit-text-stroke:0.5px_currentColor]";
 
 const BOX_TEXT =
-  "px-1.5 py-[5px] font-sans text-prose leading-[22px] whitespace-pre-wrap [overflow-wrap:break-word] [scrollbar-gutter:stable]";
+  "px-1.5 py-[5px] touch:py-[11px] font-sans text-prose leading-[22px] whitespace-pre-wrap [overflow-wrap:break-word] [scrollbar-gutter:stable]";
 
 const SLOT = "flex h-8 flex-none items-center touch:h-11";
 
@@ -1141,7 +1141,7 @@ export function Composer(props: ComposerProps) {
                   layer.current.scrollTop = event.currentTarget.scrollTop;
               }}
               className={cx(
-                "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11 touch:py-[11px]",
+                "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11",
                 BOX_TEXT,
               )}
             />
