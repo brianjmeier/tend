@@ -457,6 +457,7 @@ describe("the tracer: the one compiled file, copied away from the checkout, runs
       "reader",
       "reviewer",
       "safety-reviewer",
+      "settings-keeper",
     ]);
   });
 
