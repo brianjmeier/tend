@@ -204,36 +204,24 @@ const shows = (g: Garden, shown: Shown, times: number): void => {
   Array.from({ length: times }).forEach(() => show(g, shown));
 };
 
-const ASK_READS = 4;
-
-const MOST_READS = 6;
+const MOST_READS = 3;
 
 const lookAfter = async (
   g: Garden,
   shown: Shown,
-  reads: number,
   after: number,
 ): Promise<void> => {
-  shows(g, shown, reads);
+  shows(g, shown, MOST_READS);
   await g.advance(after);
   await g.acted();
 };
 
 const look = (g: Garden, shown: Shown): Promise<void> =>
-  lookAfter(g, shown, MOST_READS, WATCH_LOOK_MS);
-
-const askLook = (g: Garden, shown: Shown): Promise<void> =>
-  lookAfter(g, shown, ASK_READS, WATCH_LOOK_MS);
+  lookAfter(g, shown, WATCH_LOOK_MS);
 
 const looks = (g: Garden, times: number, shown: Shown): Promise<void> =>
   Array.from({ length: times }).reduce<Promise<void>>(
     (before) => before.then(() => look(g, shown)),
-    Promise.resolve(),
-  );
-
-const askLooks = (g: Garden, times: number, shown: Shown): Promise<void> =>
-  Array.from({ length: times }).reduce<Promise<void>>(
-    (before) => before.then(() => askLook(g, shown)),
     Promise.resolve(),
   );
 
@@ -273,7 +261,7 @@ const finalPosts = async (
 ): Promise<readonly string[]> => {
   const { g } = await watched(ASK, RESOLVE);
   posting(g, asks + 1);
-  await askLooks(g, asks, RIPE);
+  await looks(g, asks, RIPE);
   const before = postsSeen(g).length;
   await look(g, last);
   return postsSeen(g).slice(before);
@@ -544,7 +532,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     await byHand(g, call, RIPE);
     await take();
     const asked = postsSeen(g).length;
-    await lookAfter(g, RIPE, MOST_READS, (45 - lastAskAt) * MINUTE);
+    await lookAfter(g, RIPE, (45 - lastAskAt) * MINUTE);
     const first = postsSeen(g).slice(asked);
     await look(g, RIPE);
     return [first, postsSeen(g).slice(asked)];
@@ -558,7 +546,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   test("a new head starts at no asks: the old head's three asks never count there", async () => {
     const { g } = await watched(ASK, RESOLVE);
     posting(g, 4);
-    await askLooks(g, 3, RIPE);
+    await looks(g, 3, RIPE);
     await look(g, atHead(2));
     expect(postsSeen(g)).toEqual([ASK, ASK, ASK, ASK]);
   });
@@ -566,8 +554,8 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   test("head A, then B, then A again: each return starts at no asks, and no resolve comes from asks at another head", async () => {
     const { g } = await watched(ASK, RESOLVE);
     posting(g, 5);
-    await askLooks(g, 3, RIPE);
-    await askLook(g, atHead(2));
+    await looks(g, 3, RIPE);
+    await look(g, atHead(2));
     await look(g, RIPE);
     expect(postsSeen(g)).toEqual([ASK, ASK, ASK, ASK, ASK]);
   });
@@ -771,28 +759,65 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     expect(postsSeen(g)).toEqual([ASK]);
   });
 
-  test("a pending receipt does not trigger a retry read while a different check is red", async () => {
-    const reads = async (pending: boolean) => {
-      const { g, plant } = await watched(ASK, RESOLVE);
-      if (pending)
-        await plant("bot-asks:o/r#1", {
-          head: head(1, 1),
-          slots: [
-            {
-              at: START,
-              sent: false,
-              uncertain: { before: [], body: ASK, sending: null },
-            },
-          ],
-        });
+  test("a blocked watch or a retry still waiting needs only the regular PR read", async () => {
+    for (const state of [
+      "red",
+      "draft",
+      "reviewed",
+      "sending",
+      "backoff",
+      "cooldown",
+      "late receipt",
+      "retry",
+    ]) {
+      const { g, plant, read } = await watched(ASK, RESOLVE);
+      const key = "bot-asks:o/r#1";
+      await plant(key, {
+        head: head(1, 1),
+        slots: [
+          {
+            at: START + WATCH_LOOK_MS - (state === "retry" ? 2 * MINUTE : 1),
+            sent: state === "cooldown",
+            uncertain:
+              state === "cooldown"
+                ? null
+                : {
+                    before: [],
+                    body: ASK,
+                    attempts: ["backoff", "late receipt", "retry"].includes(
+                      state,
+                    )
+                      ? 3
+                      : 1,
+                    sending: state === "sending" ? "live" : null,
+                  },
+          },
+        ],
+      });
+      posting(g, 1);
       await look(g, {
         ...RIPE,
-        checks: [run("unit", "COMPLETED", "FAILURE", "ci-runner"), BOT_FAILED],
+        ...(state === "red" ? RED : {}),
+        ...(state === "draft" ? { more: { isDraft: true } } : {}),
+        ...(state === "reviewed" ? { reviews: [BOT_REVIEWED_HEAD] } : {}),
+        ...(state === "late receipt"
+          ? { comments: [tendAsked("late", at(15))] }
+          : {}),
       });
-      expect(postsSeen(g)).toEqual([]);
-      return allSent(g).length;
-    };
-    expect(await reads(true)).toBe(await reads(false));
+      expect([state, allSent(g).length, postsSeen(g)]).toEqual(
+        state === "retry" ? [state, 4, [ASK]] : [state, 1, []],
+      );
+      if (state === "late receipt")
+        expect(await read(key)).toMatchObject({ slots: [{ sent: true }] });
+    }
+  });
+
+  test("the watch reads the PR once per look and verifies the PR and bot immediately before each write", async () => {
+    const { g } = await watched(ASK, RESOLVE);
+    posting(g, 4);
+    await looks(g, 5, RIPE);
+    expect(postsSeen(g)).toEqual([ASK, ASK, ASK, RESOLVE]);
+    expect(allSent(g)).toHaveLength(5 + 4 * 3);
   });
 
   test("a lost bot ask follows the original sender when the GitHub sign-in changes", async () => {
@@ -1266,7 +1291,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   test("the asks are kept under their own key, so the record keeps main's fields and a build of main reads it", async () => {
     const { g, read } = await watched(ASK, RESOLVE);
     posting(g, 1);
-    await askLook(g, RIPE);
+    await look(g, RIPE);
     const record = (await read("pr:o/r#1")) as {
       readonly [field: string]: Json;
     };
@@ -1309,7 +1334,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   test("the clock reads the pull request again just before the resolve, and a review by the bot there holds it back", async () => {
     const { g } = await watched(ASK, RESOLVE);
     posting(g, 4);
-    await askLooks(g, 3, RIPE);
+    await looks(g, 3, RIPE);
     const before = postsSeen(g).length;
     shows(g, RIPE, 2);
     shows(g, { ...RIPE, reviews: [OLD_REVIEW, BOT_REVIEWED_HEAD] }, 3);
@@ -1328,9 +1353,9 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   ): Promise<{ readonly posts: readonly string[]; readonly nudged: Json }> => {
     const { g, read } = await watched(ASK, RESOLVE);
     posting(g, 5);
-    await askLooks(g, 3, RIPE);
+    await looks(g, 3, RIPE);
     const before = postsSeen(g).length;
-    shows(g, RIPE, 4);
+    show(g, RIPE);
     shows(g, last, 3);
     await g.advance(WATCH_LOOK_MS);
     await g.acted();
@@ -1468,9 +1493,9 @@ describe("the review bot named in pr.botAsk is nudged by the clock alone when it
   test("a push on the final resolve read must not mark the new commit as nudged", async () => {
     const { g, read } = await watched(CR_ASK, CR_RESOLVE);
     posting(g, 5);
-    await askLooks(g, 3, RIPE_CR);
+    await looks(g, 3, RIPE_CR);
     expect(postsSeen(g)).toEqual([CR_ASK, CR_ASK, CR_ASK]);
-    shows(g, RIPE_CR, 4);
+    show(g, RIPE_CR);
     const moved = head(1, 2);
     shows(g, { ...RIPE_CR, more: { ...RIPE_CR.more, headRefOid: moved } }, 2);
     await g.advance(WATCH_LOOK_MS);
@@ -1490,7 +1515,7 @@ describe("the review bot named in pr.botAsk is nudged by the clock alone when it
   test("a push on the final ask read posts no ask and keeps none at either commit", async () => {
     const { g, read } = await watched(CR_ASK, CR_RESOLVE);
     posting(g, 1);
-    shows(g, RIPE_CR, 2);
+    show(g, RIPE_CR);
     shows(g, MOVED_CR, 2);
     await g.advance(WATCH_LOOK_MS);
     await g.acted();
@@ -1500,12 +1525,12 @@ describe("the review bot named in pr.botAsk is nudged by the clock alone when it
   test("a push on the final read is no refusal: no letter, nothing kept as refused, and the next look asks at the new commit", async () => {
     const { g, me, read } = await watched(CR_ASK, CR_RESOLVE);
     posting(g, 5);
-    await askLooks(g, 3, RIPE_CR);
-    shows(g, RIPE_CR, 4);
+    await looks(g, 3, RIPE_CR);
+    show(g, RIPE_CR);
     shows(g, MOVED_CR, 2);
     await g.advance(WATCH_LOOK_MS);
     await g.acted();
-    await askLook(g, MOVED_CR);
+    await look(g, MOVED_CR);
     const record = (await read("pr:o/r#1")) as {
       nudged: string | null;
       nudgeRefused: string | null;
@@ -1530,9 +1555,9 @@ describe("the review bot named in pr.botAsk is nudged by the clock alone when it
       posting(g, 3);
       g.world.http.respond("POST", COMMENTS, status(502, [], ""));
       posting(g, 1);
-      await askLooks(g, 3, RIPE_CR);
+      await looks(g, 3, RIPE_CR);
       const landed: Shown = { ...RIPE_CR, comments: [resolved] };
-      shows(g, RIPE_CR, 6);
+      shows(g, RIPE_CR, MOST_READS);
       show(g, seenAtOnce ? landed : RIPE_CR);
       await g.advance(WATCH_LOOK_MS);
       await g.acted();
@@ -1688,9 +1713,9 @@ describe("the review bot named in pr.botAsk is nudged by the clock alone when it
       more: { ...RIPE_CR.more, headRefOid: head(1, 2) },
     };
     posting(g, 8);
-    await askLooks(g, 3, RIPE_CR);
+    await looks(g, 3, RIPE_CR);
     await look(g, RIPE_CR);
-    await askLooks(g, 3, moved);
+    await looks(g, 3, moved);
     await look(g, moved);
     expect(postsSeen(g)).toEqual([
       CR_ASK,
@@ -1748,7 +1773,7 @@ describe("a released PR stays released while the watch runs", () => {
         const tender = g.wear("fixer");
         doneOf(await tender.call("pr.take", ONE));
         posting(g, 5);
-        if (action === "resolveBot") await askLooks(g, 3, RIPE);
+        if (action === "resolveBot") await looks(g, 3, RIPE);
         const before = postsSeen(g).length;
         const running = look(g, RIPE);
         await Promise.race([
