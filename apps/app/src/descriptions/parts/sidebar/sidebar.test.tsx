@@ -1,9 +1,12 @@
-import "../../../../test-support/dom";
+import { openMenu } from "../../../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
-import { cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, within } from "@testing-library/react";
 
-import { fixture } from "../../../../../../packages/view/src/fake";
+import {
+  fixture,
+  snoozedFixture,
+} from "../../../../../../packages/view/src/fake";
 import { drawnLive } from "../../../../test-support/descriptions/seen-live";
 import {
   computedStyleOf,
@@ -207,4 +210,74 @@ test("a sheet put away by its dim gives the focus back to Gardens", () => {
   expect(
     document.activeElement === view.getByRole("button", { name: "Gardens" }),
   ).toBe(true);
+});
+
+const WITH_HOME =
+  'root = Stack("stack", [Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Home("Home"), Jump("Jump"), Gardens("Gardens"), Bar("foot", [Open("Settings", "settings", "settings"), Open("Home", "home", "home")])])])';
+
+const homeIn = (container: HTMLElement) =>
+  within(container.querySelector<HTMLElement>("[data-side-home]")!).getByRole(
+    "button",
+    { name: "Home" },
+  );
+
+const follows = (first: Element, second: Element): boolean =>
+  (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !==
+  0;
+
+test("a Sidebar seats a Home under its wordmark and above Jump, outside the column that scrolls, and leaves an Open where it was put, an Open of Home too", () => {
+  const { view } = drawnLive(WITH_HOME, fixture());
+  const side = view.getByRole("navigation", { name: "Gardens" });
+  const home = homeIn(view.container);
+  expect([
+    follows(side.querySelector("[data-side-head]")!, home),
+    follows(home, side.querySelector("[data-side-jump]")!),
+    home.closest(".overflow-y-auto"),
+    within(side.querySelector<HTMLElement>("[data-side-foot]")!)
+      .getAllByRole("button")
+      .map((press) => [
+        press.getAttribute("aria-label") ?? press.textContent,
+        press.hasAttribute("data-home-press"),
+      ]),
+  ]).toEqual([
+    true,
+    true,
+    null,
+    [
+      ["Settings", false],
+      ["Home", false],
+    ],
+  ]);
+});
+
+test("in an opened sheet folding the Backyard shelf or opening its menu keeps the sheet, and a press on Home or on a garden asleep puts it away", async () => {
+  const { view } = drawnLive(
+    'root = Stack("stack", [Shell([Sidebar("Gardens", [Home("Home"), Gardens("Gardens")]), Text("Body")])])',
+    snoozedFixture(),
+  );
+  const open = () =>
+    fireEvent.click(view.getByRole("button", { name: "Gardens" }));
+  const shelf = () =>
+    within(view.container.querySelector<HTMLElement>("[data-shelf]")!);
+  open();
+  fireEvent.click(shelf().getByRole("button", { name: "Backyard" }));
+  const folded = [
+    sideIs(view.container),
+    shelf().queryByRole("tree", { name: "Backyard" }),
+  ];
+  fireEvent.click(shelf().getByRole("button", { name: "Backyard" }));
+  await act(async () =>
+    openMenu(shelf().getByRole("button", { name: "More: Backyard" })),
+  );
+  const withMenu = sideIs(view.container);
+  fireEvent.click(shelf().getByRole("treeitem", { name: /^Rowan/ }));
+  const afterRow = sideIs(view.container);
+  open();
+  fireEvent.click(homeIn(view.container));
+  expect([folded, withMenu, afterRow, sideIs(view.container)]).toEqual([
+    ["turned", null],
+    "turned",
+    "by width",
+    "by width",
+  ]);
 });

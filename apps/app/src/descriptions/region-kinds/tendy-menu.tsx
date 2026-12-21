@@ -179,7 +179,6 @@ const groupsOf = (
 };
 
 type Asking =
-  | { readonly kind: "none" }
   | { readonly kind: "layout" }
   | { readonly kind: "downloads" }
   | { readonly kind: "garden" }
@@ -191,73 +190,89 @@ export type TendyMenu = {
   readonly held: ReactNode;
 };
 
-export function useTendyMenu(
-  row: TendyRowHead | null,
-  home: boolean,
-  spot: string,
-): TendyMenu {
+export type MenuOf = {
+  readonly row: TendyRowHead;
+  readonly home: boolean;
+  readonly spot: string;
+};
+
+export function useTendyMenus(of: readonly MenuOf[]): readonly TendyMenu[] {
   const act = usePresses().send;
   const offers = useOffered();
   const shelf = useDownloads();
-  const [asking, setAsking] = useState<Asking>({ kind: "none" });
-  if (row === null) return { groups: [], held: null };
-  const close = () => setAsking({ kind: "none" });
-  const groups = groupsOf(row, home, act, offers, spot, {
-    downloads: downloadsOf(shelf, row.id).length,
-    showLayout: () => setAsking({ kind: "layout" }),
-    showDownloads: () => setAsking({ kind: "downloads" }),
-    growsIn: () => setAsking({ kind: "garden" }),
-    pickDate: () => setAsking({ kind: "snooze" }),
+  const [asking, setAsking] = useState<
+    (Asking & { readonly about: TendyId }) | null
+  >(null);
+  const close = () => setAsking(null);
+  return of.map(({ row, home, spot }) => {
+    const ask = (asked: Asking) => setAsking({ ...asked, about: row.id });
+    const asked = asking?.about === row.id ? asking : null;
+    const groups = groupsOf(row, home, act, offers, spot, {
+      downloads: downloadsOf(shelf, row.id).length,
+      showLayout: () => ask({ kind: "layout" }),
+      showDownloads: () => ask({ kind: "downloads" }),
+      growsIn: () => ask({ kind: "garden" }),
+      pickDate: () => ask({ kind: "snooze" }),
+    });
+    const held = (
+      <>
+        {asked?.kind === "layout" ? (
+          <BoardLayoutDialog key={row.id} row={row} close={close} />
+        ) : null}
+        {asked?.kind === "downloads" && shelf !== null ? (
+          <DownloadsDialog
+            tendy={row.id}
+            name={row.name}
+            view={shelf}
+            onClose={close}
+          />
+        ) : null}
+        {asked?.kind === "snooze" ? (
+          <SnoozeDialog
+            tendy={row.id}
+            name={row.name}
+            act={act}
+            onClose={close}
+          />
+        ) : null}
+        {asked?.kind === "garden" ? (
+          <GardenPicker
+            title={`Move ${row.name} into…`}
+            choices={row.moves.parents}
+            current={row.moves.parent}
+            onPick={(into) => ask({ kind: "why", into })}
+            onCancel={close}
+          />
+        ) : null}
+        {asked?.kind === "why" ? (
+          <WordsDialog
+            asked={movingWhy(row.name, asked.into.label)}
+            onCancel={close}
+            onSend={(why) => {
+              close();
+              void act({
+                kind: "move",
+                tendy: row.id,
+                parent: asked.into.value,
+                why,
+              });
+            }}
+          />
+        ) : null}
+      </>
+    );
+    return { groups, held };
   });
-  const held = (
-    <>
-      {asking.kind === "layout" ? (
-        <BoardLayoutDialog key={row.id} row={row} close={close} />
-      ) : null}
-      {asking.kind === "downloads" && shelf !== null ? (
-        <DownloadsDialog
-          tendy={row.id}
-          name={row.name}
-          view={shelf}
-          onClose={close}
-        />
-      ) : null}
-      {asking.kind === "snooze" ? (
-        <SnoozeDialog
-          tendy={row.id}
-          name={row.name}
-          act={act}
-          onClose={close}
-        />
-      ) : null}
-      {asking.kind === "garden" ? (
-        <GardenPicker
-          title={`Move ${row.name} into…`}
-          choices={row.moves.parents}
-          current={row.moves.parent}
-          onPick={(into) => setAsking({ kind: "why", into })}
-          onCancel={close}
-        />
-      ) : null}
-      {asking.kind === "why" ? (
-        <WordsDialog
-          asked={movingWhy(row.name, asking.into.label)}
-          onCancel={close}
-          onSend={(why) => {
-            close();
-            void act({
-              kind: "move",
-              tendy: row.id,
-              parent: asking.into.value,
-              why,
-            });
-          }}
-        />
-      ) : null}
-    </>
-  );
-  return { groups, held };
 }
+
+const NO_MENU: TendyMenu = { groups: [], held: null };
+
+export const useTendyMenu = (
+  row: TendyRowHead | null,
+  home: boolean,
+  spot: string,
+): TendyMenu =>
+  useTendyMenus(row === null ? [] : [{ row, home, spot }])[0] ?? NO_MENU;
 
 export const RowMenu = memo(
   function RowMenu({

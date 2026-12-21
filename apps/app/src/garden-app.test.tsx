@@ -1174,7 +1174,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(await body().findByRole("tabpanel", { name: "Home" })).toBeDefined();
     expect(selected()).toBe("Home");
     expect(
-      [...sideTree().querySelectorAll('[role="treeitem"][aria-level="2"]')].map(
+      [...sideTree().querySelectorAll('[role="treeitem"][aria-level="1"]')].map(
         (line) => line.getAttribute("data-garden"),
       ),
     ).toEqual([MOSS, TendyId.spelled("t-fern")]);
@@ -2670,11 +2670,12 @@ describe("the garden shell on the daemon's data", () => {
     ]);
   });
 
-  describe("a snoozed garden dragged out of its Backyard", () => {
+  describe("a snoozed garden dragged off the Backyard shelf", () => {
     const FERN = TendyId.spelled("t-fern");
     const ROW = 32;
+    const side = () => body().getByRole("navigation", { name: "Gardens" });
     const rows = () => [
-      ...sideTree().querySelectorAll<HTMLElement>('[role="treeitem"]'),
+      ...side().querySelectorAll<HTMLElement>('[role="treeitem"]'),
     ];
     const real = HTMLElement.prototype.getBoundingClientRect;
     beforeEach(() => {
@@ -2698,7 +2699,7 @@ describe("the garden shell on the daemon's data", () => {
       HTMLElement.prototype.getBoundingClientRect = real;
     });
     const rowOf = (name: RegExp | string): HTMLElement =>
-      within(sideTree()).getByRole("treeitem", { name });
+      within(side()).getByRole("treeitem", { name });
     const droppedOnMoss = async (
       woken: TendyId,
       meanwhile: (client: ReturnType<typeof mounted>["client"]) => void,
@@ -2712,8 +2713,7 @@ describe("the garden shell on the daemon's data", () => {
             answered({ kind: "done", done: { moved: FERN } }),
         },
       });
-      await waitFor(() => rowOf("Backyard"));
-      fireEvent.keyDown(rowOf("Backyard"), { key: "ArrowRight" });
+      await waitFor(() => rowOf(/^Fern/));
       const y = (rows().indexOf(rowOf("Moss")) + 0.5) * ROW;
       await act(
         async () =>
