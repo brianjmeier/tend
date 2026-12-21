@@ -389,21 +389,30 @@ const shipArchives = async (
   );
 };
 
+const FILES_AT_ONCE = 16;
+
+const inBatches = async <T, R>(
+  items: readonly T[],
+  run: (item: T) => Promise<R>,
+): Promise<R[]> => {
+  const results: R[] = [];
+  for (let start = 0; start < items.length; start += FILES_AT_ONCE) {
+    const batch = items.slice(start, start + FILES_AT_ONCE);
+    results.push(...(await Promise.all(batch.map(run))));
+  }
+  return results;
+};
+
 const copyCode = async (
   files: Files,
   at: string,
   dest: string,
   manifest: Manifest,
 ): Promise<void> => {
-  await Promise.all(
-    manifest.files
-      .filter((file) => file.path.startsWith("code/"))
-      .map(async (shipped) =>
-        files.writeAtomic(
-          `${dest}/${shipped.path}`,
-          await files.read(`${at}/${shipped.path}`),
-        ),
-      ),
+  await inBatches(
+    manifest.files.filter((file) => file.path.startsWith("code/")),
+    async ({ path }) =>
+      files.writeAtomic(`${dest}/${path}`, await files.read(`${at}/${path}`)),
   );
 };
 
@@ -585,10 +594,9 @@ export const packAppWith = async (
   await world.files.remove(app);
   const populated = await bundle.populate(world, built, asked, conf, app, env);
   if (populated !== null) return refused(populated);
-  const held = await Promise.all(
-    (await filesUnder(world.files, app, () => true)).map((path) =>
-      shippedOf(world.files, at, path),
-    ),
+  const held = await inBatches(
+    await filesUnder(world.files, app, () => true),
+    (path) => shippedOf(world.files, at, path),
   );
   const listed: Manifest = {
     ...manifest,

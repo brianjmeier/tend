@@ -397,6 +397,45 @@ describe("the app the build command makes", () => {
     expect(listed.archives).toEqual(MANIFEST.archives);
   });
 
+  test("a large role folder is copied and hashed in bounded groups, including the final partial group", async () => {
+    const { bench, world } = await benched();
+    const extra = Array.from({ length: 39 }, (_, i) =>
+      shipped(`code/roles/extra/${i}.ts`, ROLE),
+    );
+    for (const file of extra)
+      await bench.files.writeAtomic(`${AT}/${file.path}`, ROLE);
+    const manifest = { ...MANIFEST, files: [...MANIFEST.files, ...extra] };
+    const pending: [number, number] = [0, 0];
+    const peaks: [number, number] = [0, 0];
+    const files = {
+      ...world.files,
+      read: async (path: string) => {
+        if (!path.includes("/code/roles/extra/")) return world.files.read(path);
+        const phase = path.startsWith(APP + "/") ? 1 : 0;
+        pending[phase]++;
+        peaks[phase] = Math.max(peaks[phase], pending[phase]);
+        const bytes = await world.files.read(path);
+        pending[phase]--;
+        return bytes;
+      },
+    };
+    const answer = await packApp(
+      { ...world, files },
+      { ...BUILT, manifest },
+      ASKED,
+    );
+    for (const peak of peaks) {
+      expect(peak).toBeGreaterThan(1);
+      expect(peak).toBeLessThanOrEqual(16);
+    }
+    expect(
+      answer.kind === "packed" &&
+        answer.manifest.files.filter((file) =>
+          file.path.startsWith("Tend.app/Contents/Resources/code/roles/extra/"),
+        ).length,
+    ).toBe(extra.length);
+  });
+
   test("an app built again holds nothing of the last one", async () => {
     const { bench, world } = await benched();
     await bench.files.writeAtomic(
