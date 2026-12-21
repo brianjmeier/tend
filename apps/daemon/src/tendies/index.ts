@@ -529,6 +529,7 @@ export type Tendies = {
   above(tendy: TendyId, at: AboveAt | null): Promise<Above>;
   waitsFor(tendy: TendyId, why: HeldWhy): string;
   backyard(): TendyId | null;
+  keptRefusal(id: TendyId, act: KeptAct): Refusal | null;
   sleepers(): readonly Pick<Live, "id" | "helping">[];
   snoozes(): Snoozes;
   grewIn(tendy: TendyId): TendyId | null;
@@ -550,6 +551,13 @@ export type SnoozingInto = {
   readonly above: readonly TendyId[];
   readonly role: RoleId;
 };
+
+export type KeptAct =
+  | {
+      readonly kind:
+        "ended" | "snoozed" | "moved" | "ordered" | "role" | "movedInto";
+    }
+  | { readonly kind: "startedIn"; readonly by: Hand };
 
 export type SnoozedInto =
   { readonly kind: "snoozed" | "newEnd"; readonly snoozed: Snoozed } | Refused;
@@ -1715,16 +1723,32 @@ const roster = (
     return `start it beside you in the garden you stand in, ${find(stands)?.name ?? elsewhere().find((one) => one.id === stands)?.name ?? stands} (${stands})`;
   };
 
+  const keptRefusal = (id: TendyId, act: KeptAct): Refusal | null => {
+    const far =
+      act.kind === "startedIn" && options.backyardsElsewhere().includes(id);
+    if (id !== backyardId && !far) return null;
+    if (act.kind === "startedIn")
+      return refusal(
+        "invalid",
+        `${intoBackyardWords(BACKYARD_NAME)}: ${outOfBackyardWords(act.by)}`,
+      );
+    if (act.kind === "movedInto")
+      return refusal("invalid", intoBackyardWords(BACKYARD_NAME));
+    if (act.kind === "role")
+      return refusal(
+        "denied",
+        `${parentName(id)} is this machine's Backyard: ${BACKYARD_ROLE_WORDS}`,
+      );
+    return refusal("denied", backyardStaysWords(act.kind));
+  };
+
   const parentRefusal = (
     id: TendyId,
     by: Hand,
     asked: Asked,
   ): Refusal | null => {
-    if (id === backyardId || options.backyardsElsewhere().includes(id))
-      return refusal(
-        "invalid",
-        `${intoBackyardWords(BACKYARD_NAME)}: ${outOfBackyardWords(by)}`,
-      );
+    const kept = keptRefusal(id, { kind: "startedIn", by });
+    if (kept !== null) return kept;
     const own = find(id);
     const stands = asked.helping !== null || asked.beside;
     const far =
@@ -3299,7 +3323,8 @@ const roster = (
 
   const mayEnd = (entry: Live, by: Hand): string | null => {
     if (entry.parent === null) return "Home's Tendy is never ended";
-    if (entry.id === backyardId) return backyardStaysWords("ended");
+    const kept = keptRefusal(entry.id, { kind: "ended" });
+    if (kept !== null) return kept.why;
     if (
       by.kind === "tend" &&
       (entry.helping !== null || forkIn(writer.doc(), entry.id) !== null)
@@ -3604,8 +3629,8 @@ const roster = (
           "denied",
           "Home is never snoozed: it is the root garden",
         );
-      if (entry.id === backyardId)
-        return refusedWith("denied", backyardStaysWords("snoozed"));
+      const kept = keptRefusal(entry.id, { kind: "snoozed" });
+      if (kept !== null) return { kind: "refused", refusal: kept };
       if (entry.helping !== null)
         return refusedWith(
           "denied",
@@ -4531,11 +4556,8 @@ const roster = (
       );
     if (entry.parent === null)
       return refused("denied", "Home's Tendy is the Gardener and stays it");
-    if (entry.id === backyardId)
-      return refused(
-        "denied",
-        `${entry.name} is this machine's Backyard: ${BACKYARD_ROLE_WORDS}`,
-      );
+    const kept = keptRefusal(entry.id, { kind: "role" });
+    if (kept !== null) return { kind: "refused", refusal: kept };
     if (entry.helping !== null)
       return refused(
         "denied",
@@ -4659,8 +4681,8 @@ const roster = (
         "invalid",
         `${entry.name} is still starting: give it a new parent once it has started`,
       );
-    if (entry.id === backyardId)
-      return refused("denied", backyardStaysWords("moved"));
+    const kept = keptRefusal(entry.id, { kind: "moved" });
+    if (kept !== null) return { kind: "refused", refusal: kept };
     const holder = asleepAbove(entry.id);
     if (holder !== null)
       return refused(
@@ -4669,8 +4691,8 @@ const roster = (
           ? snoozedMovesWords(entry.name)
           : snoozedWithMovesWords(entry.name, holder.name),
       );
-    if (parent === backyardId)
-      return refused("invalid", intoBackyardWords(BACKYARD_NAME));
+    const into = keptRefusal(parent, { kind: "movedInto" });
+    if (into !== null) return { kind: "refused", refusal: into };
     const asleep = asleepAbove(parent);
     if (asleep !== null)
       return refused(
@@ -4733,8 +4755,8 @@ const roster = (
     inTurn(async () => {
       const tendy = placedHere(ordering.tendy);
       if (!isPlaced(tendy)) return tendy;
-      if (tendy.id === backyardId)
-        return refused("denied", backyardStaysWords("ordered"));
+      const kept = keptRefusal(tendy.id, { kind: "ordered" });
+      if (kept !== null) return { kind: "refused", refusal: kept };
       const after =
         ordering.after === "first" ? "first" : placedHere(ordering.after);
       if (after !== "first" && !isPlaced(after)) return after;
@@ -5603,6 +5625,7 @@ const roster = (
 
   return {
     backyard: () => backyardId,
+    keptRefusal,
     sleepers: () => alive().filter((entry) => asleepAbove(entry.id) !== null),
     snoozes: () => snoozed,
     grewIn: grewInto,
