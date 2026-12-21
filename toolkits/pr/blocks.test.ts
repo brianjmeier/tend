@@ -264,6 +264,25 @@ describe("who removes a block", () => {
     expect(left(lifted(blocked, action, setting("person", true)))).toEqual([]);
   });
 
+  test("an action for the person is lifted by the person, its setter or the Tendy that started its setter, and by no other Tendy", () => {
+    const blocked = book(
+      [set("person: play with the dashboard", "tendy:t-1")],
+      {},
+    );
+    const action = blockOf("person: play with the dashboard");
+    expect([
+      left(lifted(blocked, action, setting("tendy:t-1", false))),
+      left(lifted(blocked, action, setting("tendy:t-2", false, ["tendy:t-1"]))),
+      left(lifted(blocked, action, setting("person", true))),
+      left(lifted(blocked, action, setting("tendy:t-3", false))),
+    ]).toEqual([
+      [],
+      [],
+      [],
+      'only the person marks "the person: play with the dashboard" done',
+    ]);
+  });
+
   test("an action whose doer has ended is marked done by the person or the Tendy that started its doer, never by its setter", () => {
     const blocked = book([set("Moss: rebase it", "tendy:t-3")], {});
     const action = blockOf("Moss: rebase it");

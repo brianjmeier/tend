@@ -326,7 +326,11 @@ export const lifted = (
   if (setting.person) return { kind: "blocked", blocked: dropped(book, block) };
   const by = byWords(block, setting.names);
   if (block.kind === "action") {
-    const barred = actionRefusal(block, by, setting);
+    // A hold the person is to clear is lifted by whoever set it for them, once they say so: the person rarely finds the press on another board.
+    const forThePerson =
+      block.doer === "person" &&
+      set.reasons.some((one) => ownReason(one, setting));
+    const barred = forThePerson ? null : actionRefusal(block, by, setting);
     return barred === null
       ? { kind: "blocked", blocked: dropped(book, block) }
       : { kind: "refused", why: barred };
