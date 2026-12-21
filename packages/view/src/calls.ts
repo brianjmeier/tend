@@ -1,7 +1,6 @@
 import {
   answersOf,
   placeWordsOf,
-  workWords,
   type At,
   type Call,
   type CallId,
@@ -18,6 +17,7 @@ import {
   type Data,
   type Face,
   type Tendy,
+  type TroubleAct,
 } from "./index";
 import { snoozeOf } from "./snooze";
 import { tendyOfCall } from "./waiting";
@@ -219,15 +219,40 @@ export const faceIn = (data: Data, tendy: Tendy): Face => {
   return result;
 };
 
+type Stalled = Extract<CallTrouble, { readonly kind: "stalled" }>;
+
+const stalledWords = ({ state }: Stalled): string =>
+  `Stopped with this owed: ${state.owes}. Why: ${state.failure}.`;
+
 export const stateCallWords = (
   tendy: Tendy,
   trouble: Exclude<CallTrouble, Refused>,
 ): string => {
   if (trouble.kind === "unrevived")
     return `Not revived after the restart: ${trouble.why}`;
-  if (trouble.kind === "stalled") return workWords(trouble.state);
+  if (trouble.kind === "stalled") return stalledWords(trouble);
   return `Waits for you to leave it on ${placeWordsOf(trouble.to)} or keep it on ${placeWordsOf(tendy.machine)}`;
 };
+
+const NO_ACTS: readonly TroubleAct[] = [];
+
+// A stall is the person's to end: one more reminder, or rest until the work changes.
+export const troubleActs = (
+  tendy: Tendy,
+  trouble: Exclude<CallTrouble, Refused>,
+): readonly TroubleAct[] =>
+  trouble.kind === "stalled"
+    ? [
+        {
+          word: "Remind it",
+          act: { kind: "unstall", tendy: tendy.id, how: "remind" },
+        },
+        {
+          word: "Let it rest",
+          act: { kind: "unstall", tendy: tendy.id, how: "rest" },
+        },
+      ]
+    : NO_ACTS;
 
 export type Alert = { readonly key: string; readonly from: TendyId };
 

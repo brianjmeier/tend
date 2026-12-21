@@ -34,6 +34,7 @@ export type Miss = {
   readonly at: At;
   readonly owes: readonly CallName[];
   readonly failure: string;
+  readonly told: boolean;
 };
 
 export type Round = {
@@ -67,14 +68,27 @@ export type Finishing = {
   readonly told: Told;
   readonly sending: readonly Sending[];
   readonly obligations: readonly Obligation[];
+  readonly settledRounds: readonly SettledRound[];
 };
+
+// The last round of each obligation its toolkit settled: assigned again, it counts on from there, so no reminder or stall reuses a mail key.
+export type SettledRound = Obligated & { readonly n: number };
 
 const causeCodec = struct<Cause>({
   kind: words<Cause["kind"]>(["start", "assign", "mailedAgain"]),
   by: hand,
 });
 
-const missCodec = struct<Miss>({ at, owes: list(CallName), failure: text });
+const missCodec = filledSince(
+  { told: false },
+  struct<Miss>({ at, owes: list(CallName), failure: text, told: flag }),
+);
+
+const settledRoundCodec = struct<SettledRound>({
+  toolkit: ToolkitId,
+  key: text,
+  n: whole,
+});
 
 const sendingCodec = struct<Sending>({
   to: TendyIdCodec,
@@ -103,7 +117,7 @@ const obligationCodec = struct<Obligation>({
 });
 
 const finishingCodec = filledSince(
-  { starterRound: null, sending: [], obligations: [] },
+  { starterRound: null, sending: [], obligations: [], settledRounds: [] },
   struct<Finishing>({
     starter: nullable(TendyIdCodec),
     starterRound: nullable(whole),
@@ -111,6 +125,7 @@ const finishingCodec = filledSince(
     told: union<Told>({ none: {}, result: { id: ResultId } }),
     sending: list(sendingCodec),
     obligations: list(obligationCodec),
+    settledRounds: list(settledRoundCodec),
   }),
 );
 
@@ -150,6 +165,7 @@ export const firstRound = (
   told: { kind: "none" },
   sending: [],
   obligations: [],
+  settledRounds: [],
 });
 
 const NO_RESULT: Round = { n: 0, state: "closed", cause: null, miss: null };
@@ -164,6 +180,7 @@ export const obligationsOnly = (): Finishing => ({
   told: { kind: "none" },
   sending: [],
   obligations: [],
+  settledRounds: [],
 });
 
 export const sameObligation = (one: Obligated, other: Obligated): boolean =>
@@ -212,12 +229,15 @@ const owingOf = (finishing: Finishing | "none"): RosterEntry["owing"] =>
     ? "nothing"
     : finishing.round.state;
 
-const stalled = (round: Round, of: Obligated | null): Stall | null =>
-  round.state !== "missed" || round.miss === null
-    ? null
-    : { ...round.miss, cause: round.cause, of };
+type Missed = { readonly stall: Stall; readonly told: boolean };
 
-const stallOf = (finishing: Finishing | "none"): Stall | null => {
+const stalled = (round: Round, of: Obligated | null): Missed | null => {
+  if (round.state !== "missed" || round.miss === null) return null;
+  const { told, ...miss } = round.miss;
+  return { stall: { ...miss, cause: round.cause, of }, told };
+};
+
+const missedIn = (finishing: Finishing | "none"): Missed | null => {
   if (finishing === "none") return null;
   const stalls = [
     stalled(finishing.round, null),
@@ -227,6 +247,16 @@ const stallOf = (finishing: Finishing | "none"): Stall | null => {
   ];
   return stalls.find((one) => one !== null) ?? null;
 };
+
+const stallOf = (finishing: Finishing | "none"): Stall | null =>
+  missedIn(finishing)?.stall ?? null;
+
+// Whether the stall that shows was told to the Tendy that started its holder: one never told stays the person's.
+export const stallTold = (finishing: Finishing | "none"): boolean =>
+  missedIn(finishing)?.told ?? false;
+
+export const settledRoundOf = (finishing: Finishing, of: Obligated): number =>
+  finishing.settledRounds.find((one) => sameObligation(one, of))?.n ?? 0;
 
 export const resultReminderKey = (tendy: TendyId, round: number): string =>
   `finishing/${tendy}/${round}/reminder`;
@@ -247,7 +277,7 @@ export const LEAVE_RESULT = "garden.leaveResult";
 const OWED_AT_MOST = 60;
 
 // A toolkit's obligation is named by the words it gave assign, up to their first colon: its key is the toolkit's own and never shown.
-const leadOf = (words: string): string => {
+export const obligationLead = (words: string): string => {
   const lead = (words.split("\n")[0] ?? "").split(":")[0]!.trim();
   return lead.length <= OWED_AT_MOST
     ? lead
@@ -257,7 +287,7 @@ const leadOf = (words: string): string => {
 export const owedWords = (finishing: Finishing, stall: Stall): string => {
   const { of } = stall;
   if (of !== null)
-    return leadOf(
+    return obligationLead(
       finishing.obligations.find((one) => sameObligation(one, of))?.words ??
         `work ${of.toolkit} gave it`,
     );

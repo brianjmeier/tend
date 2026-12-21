@@ -467,6 +467,12 @@
       "forgotten": "t-builder-1"
     }
   },
+  "tendies.unstall": {
+    "kind": "done",
+    "done": {
+      "unstalled": "rest"
+    }
+  },
   "tendies.start": {
     "kind": "done",
     "done": {

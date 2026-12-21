@@ -190,6 +190,7 @@ describe("the pr toolkit", () => {
       "leaveFor",
       "offHere",
       "block",
+      "waitFor",
       "unblock",
       "proved",
       "keepBlocks",

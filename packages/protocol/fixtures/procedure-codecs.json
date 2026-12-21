@@ -7841,6 +7841,21 @@
         "#": "answer"
       }
     },
+    "tendies.unstall": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "how": {
+            "words": ["remind", "rest"]
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
     "tendies.whole": {
       "input": {
         "struct": {

@@ -30,6 +30,7 @@ import {
   blockedRefusal,
   blocksView,
   byWords,
+  isHold,
   changedNote,
   drawnOnly,
   judge,
@@ -119,7 +120,14 @@ import {
   wroteRefusal,
   type Wrote,
 } from "./send";
-import { actorRefusal, actRefusal, callerOf, lookerOf } from "./tender";
+import {
+  actorRefusal,
+  actRefusal,
+  callerOf,
+  forTender,
+  lookerOf,
+} from "./tender";
+import { askHold, closeHold } from "./holds";
 import { closedOf, howOf, type Closed } from "./tickets";
 
 const TENDY = "tendy:";
@@ -1362,11 +1370,29 @@ export const moveBlocks = async (
   };
 };
 
+// A ticket its branch names is the one it closes by merging, as a branch is cut from its ticket: waiting for it would never end.
+export const namesTicket = (branch: string, ticket: string): boolean =>
+  new RegExp(`(^|[^a-z0-9])${ticket.toLowerCase()}($|[^0-9])`).test(
+    branch.toLowerCase(),
+  );
+
+export const ownTicketWords = (ref: PrRef, ticket: string): string =>
+  `${ticket} is the ticket ${named(ref)} itself closes, named in its branch, so waiting for it would never end: wait for the work that must land first, or ask the person`;
+
 const ticketRefusal = async (
   tend: Tend,
+  ref: PrRef,
   block: Block,
 ): Promise<Refused | null> => {
   if (block.kind !== "ticket") return null;
+  const kept = await readRecord(tend, ref);
+  const branch = kept.kind === "kept" ? kept.record.tending?.branch : null;
+  if (
+    branch !== null &&
+    branch !== undefined &&
+    namesTicket(branch, block.ticket)
+  )
+    return invalid(ownTicketWords(ref, block.ticket));
   const read = await closedOf(tend, [block.ticket]);
   if (read.kind === "refused")
     return unreachable(
@@ -1404,10 +1430,27 @@ const blockRefusal = async (
   ref: PrRef,
   block: Block,
 ): Promise<Refused | null> =>
-  (await ticketRefusal(tend, block)) ?? (await pullRefusal(tend, ref, block));
+  (await ticketRefusal(tend, ref, block)) ??
+  (await pullRefusal(tend, ref, block));
 
-const added = (tend: Tend, ref: PrRef, block: Block): Promise<Moved> =>
-  moveBlocks(tend, ref, { kind: "add", block });
+// A hold on the person also raises its card; the pull request's panel keeps a Mark done press for a hold whose card could not be raised.
+const added = async (tend: Tend, ref: PrRef, block: Block): Promise<Moved> => {
+  const moved = await moveBlocks(tend, ref, { kind: "add", block });
+  if (moved.kind === "moved" && isHold(block))
+    await askHold(tend, ref, block, namesOf(tend));
+  return moved;
+};
+
+const blockedWith = async (
+  tend: Tend,
+  ref: PrRef,
+  block: Block,
+): Promise<Wrote> => {
+  const refused = await blockRefusal(tend, ref, block);
+  if (refused !== null) return refused;
+  const moved = await added(tend, ref, block);
+  return moved.kind === "moved" ? moved.answer : moved;
+};
 
 export const blockBy = async (
   tend: Tend,
@@ -1415,11 +1458,43 @@ export const blockBy = async (
   written: string,
 ): Promise<Wrote> => {
   const read = parseBlock(written, ref.number, doersOf(tend));
+  return read.kind === "refused"
+    ? invalid(read.why)
+    : blockedWith(tend, ref, read.block);
+};
+
+export const notWorkWords = (on: string): string =>
+  `"${on.trim()}" is no work that ends by itself: wait for a ticket like GAR-12 or a pull request like #41, and ask the person when you need them`;
+
+// A wait on work that must land first: a block of the two kinds that end by themselves, so its end wakes whoever waits.
+export const notTendedWords = (ref: PrRef): string =>
+  `only the Tendy that tends ${named(ref)} says what it waits for`;
+
+export const waitFor = async (
+  tend: Tend,
+  ref: PrRef,
+  on: string,
+): Promise<Wrote> => {
+  const read = parseBlock(on, ref.number, doersOf(tend));
   if (read.kind === "refused") return invalid(read.why);
-  const refused = await blockRefusal(tend, ref, read.block);
-  if (refused !== null) return refused;
-  const moved = await added(tend, ref, read.block);
-  return moved.kind === "moved" ? moved.answer : moved;
+  if (read.block.kind !== "ticket" && read.block.kind !== "pr")
+    return invalid(notWorkWords(on));
+  if (tend.caller.kind === "tendy") {
+    const kept = await readRecord(tend, ref);
+    if (kept.kind === "refused") return kept;
+    if (!forTender(tend, kept.record)) return denied(notTendedWords(ref));
+  }
+  if (read.block.kind === "ticket") {
+    const kept = await readRecord(tend, ref);
+    if (kept.kind === "refused") return kept;
+    if ((kept.record.tending?.branch ?? null) === null) {
+      const found = await fresh(tend, ref, "all");
+      if (found.kind !== "found") return found;
+      if (namesTicket(found.facts.headRef, read.block.ticket))
+        return invalid(ownTicketWords(ref, read.block.ticket));
+    }
+  }
+  return blockedWith(tend, ref, read.block);
 };
 
 const notBlockedWords = (
@@ -1467,7 +1542,9 @@ export const unblock = async (
   if (target === null)
     return invalid(notBlockedWords(ref, written, book, namesOf(tend)));
   const moved = await moveBlocks(tend, ref, { kind: "remove", block: target });
-  return moved.kind === "moved" ? moved.answer : moved;
+  if (moved.kind !== "moved") return moved;
+  if (isHold(target)) await closeHold(tend, ref, target);
+  return moved.answer;
 };
 
 const plainLink = (link: string): boolean => !/[\s()<>]/.test(link);

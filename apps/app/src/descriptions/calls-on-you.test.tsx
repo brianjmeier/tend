@@ -233,6 +233,7 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
           kind: "state",
           who: "Poppy",
           words: `Not revived after the restart: ${GONE_ROLE}`,
+          acts: [],
         },
       ],
       "presenting",
@@ -747,6 +748,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
           kind: "state",
           who: "Rowan",
           words: `Not revived after the restart: ${GONE_ROLE}`,
+          acts: [],
         },
       ],
     ]);

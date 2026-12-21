@@ -271,6 +271,14 @@ export const noInput: Shaped<NoInput> = empty;
 export type TendyOf = { readonly tendy: TendyId };
 export const tendyOf = struct<TendyOf>({ tendy: TendyId });
 
+// The person's two ways out of a stall: one more reminder, or rest until the work changes.
+export type Unstall = "remind" | "rest";
+export type Unstalling = { readonly tendy: TendyId; readonly how: Unstall };
+export const unstalling = struct<Unstalling>({
+  tendy: TendyId,
+  how: words<Unstall>(["remind", "rest"]),
+});
+
 export type Said = {
   readonly line: string;
   readonly answered: string | null;
@@ -1224,6 +1232,7 @@ export const PROCEDURES = {
   "tendies.archived": procedure(noInput, list(archivedLine), daemon, unkept),
   "tendies.restore": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.forget": procedure(tendyOf, answer, itsTendy, unkept),
+  "tendies.unstall": procedure(unstalling, answer, itsTendy, unkept),
   "tendies.start": withTool(tendyStart, answer, startAddress, unkept, {
     calls: ["garden.start", "garden.startOnce"],
     says: START_SAYS,
