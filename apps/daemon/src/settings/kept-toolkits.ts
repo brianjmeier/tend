@@ -66,23 +66,29 @@ const restore = (doc: Doc): Change => {
   ]);
 };
 
-export const keepDroppedToolkits = async ({
-  writer,
-  root,
-  tell,
-}: {
+type Telling = {
   readonly writer: Writer;
   readonly root: () => TendyId | null;
   readonly tell: (home: TendyId, words: string) => Promise<void>;
-}): Promise<void> => {
+};
+
+export const toldOnce = async ({
+  writer,
+  root,
+  tell,
+  key,
+}: Telling & { readonly key: PartKey }): Promise<void> => {
   const home = root();
   if (home === null) return;
-  const doc =
-    writer.doc().part(KEPT_TOOLKITS) === null
-      ? await writer.commit(restore)
-      : writer.doc();
-  const notice = doc.part(KEPT_TOOLKITS);
+  const notice = writer.doc().part(key);
   if (typeof notice !== "string") return;
   await tell(home, notice);
-  await writer.commit(() => new Map([[KEPT_TOOLKITS, true]]));
+  await writer.commit(() => new Map([[key, true]]));
+};
+
+export const keepDroppedToolkits = async (telling: Telling): Promise<void> => {
+  if (telling.root() === null) return;
+  if (telling.writer.doc().part(KEPT_TOOLKITS) === null)
+    await telling.writer.commit(restore);
+  await toldOnce({ ...telling, key: KEPT_TOOLKITS });
 };

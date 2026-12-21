@@ -2400,7 +2400,7 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
   });
 });
 
-describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR through pr.merge, waiving nothing else", () => {
+describe("the person's Merge it pick on build-and-land's ask lets Tend merge an ADR through pr.merge, waiving nothing else", () => {
   const MERGE_ADR = "Merge it";
   const ADR: Pull = { labels: { nodes: [{ name: "adr" }] } };
   const NOT_ADR =
@@ -2501,50 +2501,50 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
     g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }));
   };
 
-  test("picked on review-loop's own option with adr, it merges the ADR its garden's live tender tends, at that head", async () => {
-    const g = plantedBy("review-loop");
+  test("picked on build-and-land's own option with adr, it merges the ADR its garden's live tender tends, at that head", async () => {
+    const g = plantedBy("build-and-land");
     const lead = g.wear("lead");
     await tookUnder(g, lead);
     adrShown(g);
-    expect([await picked(g, lead, "review-loop", true), merges(g)]).toEqual([
+    expect([await picked(g, lead, "build-and-land", true), merges(g)]).toEqual([
       ["done"],
       [{ merge_method: "squash", sha: head(1, 1) }],
     ] as never);
   });
 
   test("picked after its tender ended, on a pull request still kept in that garden, it merges the ADR", async () => {
-    const g = plantedBy("review-loop");
+    const g = plantedBy("build-and-land");
     const lead = g.wear("lead");
     await g.leave(await tookUnder(g, lead), { kind: "person" });
     adrShown(g);
-    expect([await picked(g, lead, "review-loop", true), merges(g)]).toEqual([
+    expect([await picked(g, lead, "build-and-land", true), merges(g)]).toEqual([
       ["done"],
       [{ merge_method: "squash", sha: head(1, 1) }],
     ] as never);
   });
 
-  test("the review-loop offer must explicitly expect no tender when the Fixer ended: one that leaves expectedTender out is refused and merges nothing", async () => {
-    const g = plantedOffering(offering("review-loop", false));
+  test("the build-and-land offer must explicitly expect no tender when the Fixer ended: one that leaves expectedTender out is refused and merges nothing", async () => {
+    const g = plantedOffering(offering("build-and-land", false));
     const lead = g.wear("lead");
     await g.leave(await tookUnder(g, lead), { kind: "person" });
     adrShown(g);
     expect([
-      (await picked(g, lead, "review-loop", true))[0],
+      (await picked(g, lead, "build-and-land", true))[0],
       merges(g),
     ]).toEqual(["invalid", []] as never);
   });
 
-  test("review-loop's ordinary option, without adr, neither merges for its garden's tender nor lands an ADR", async () => {
-    const tended = plantedBy("review-loop");
+  test("build-and-land's ordinary option, without adr, neither merges for its garden's tender nor lands an ADR", async () => {
+    const tended = plantedBy("build-and-land");
     const lead = tended.wear("lead");
     const fixer = await tookUnder(tended, lead);
     adrShown(tended);
-    const kept = plantedBy("review-loop");
+    const kept = plantedBy("build-and-land");
     const keeper = kept.wear("lead");
     await kept.leave(await tookUnder(kept, keeper), { kind: "person" });
     adrShown(kept);
-    const ordinary = await picked(tended, lead, "review-loop", false);
-    const unconsented = await picked(kept, keeper, "review-loop", false);
+    const ordinary = await picked(tended, lead, "build-and-land", false);
+    const unconsented = await picked(kept, keeper, "build-and-land", false);
     expect([
       ordinary,
       merges(tended),
@@ -2587,20 +2587,20 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
   });
 
   test("picked in one garden, it neither merges nor lands an ADR tended or kept in another", async () => {
-    const tended = plantedBy("review-loop");
+    const tended = plantedBy("build-and-land");
     const fixer = await tookUnder(tended, tended.wear("lead"));
     const mine = tended.wear("lead");
     adrShown(tended);
-    const kept = plantedBy("review-loop");
+    const kept = plantedBy("build-and-land");
     await kept.leave(await tookUnder(kept, kept.wear("lead")), {
       kind: "person",
     });
     const theirs = kept.wear("lead");
     adrShown(kept);
     expect([
-      await picked(tended, mine, "review-loop", true),
+      await picked(tended, mine, "build-and-land", true),
       merges(tended),
-      await picked(kept, theirs, "review-loop", true),
+      await picked(kept, theirs, "build-and-land", true),
       merges(kept),
     ]).toEqual([
       ["denied", tenderWords(nameIn(tended, fixer))],
@@ -2619,13 +2619,13 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
       before: (g: Garden, fixer: TendyId) => Promise<unknown> = async () =>
         null,
     ): Promise<readonly Json[]> => {
-      const g = plantedBy("review-loop");
+      const g = plantedBy("build-and-land");
       const lead = g.wear("lead");
       const fixer = await tookUnder(g, lead);
       adrShown(g, ...shown);
       await before(g, fixer);
       adrShown(g, ...shown);
-      const answer = await picked(g, lead, "review-loop", true);
+      const answer = await picked(g, lead, "build-and-land", true);
       return [
         answer[0] ?? null,
         merges(g).length,
@@ -2671,7 +2671,7 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
   });
 
   test("the person's own press still lands an ADR, with or without adr", async () => {
-    const g = plantedBy("review-loop");
+    const g = plantedBy("build-and-land");
     await tookUnder(g, g.wear("lead"));
     adrShown(g);
     expect(

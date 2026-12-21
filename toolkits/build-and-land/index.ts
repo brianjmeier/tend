@@ -443,15 +443,15 @@ const LOOKED: Answer = done("looked", true);
 
 const NOT_A_TENDY = refused(
   "denied",
-  "the review loop is run by the head of a garden, a Tendy",
+  "Build and land is run by the head of a garden, a Tendy",
 );
 
 const KEPT_NOTHING = refused(
   "unreachable",
-  "the review loop could not keep what it did, so nothing changed: call it again",
+  "Build and land could not keep what it did, so nothing changed: call it again",
 );
 
-const FLOW = "review-loop.flow";
+const FLOW = "build-and-land.flow";
 
 const showsFlow = (regions: readonly Region[]): boolean =>
   regions.some(
@@ -2108,7 +2108,7 @@ const unlandedOf = (
 };
 
 const ticketFact = (head: TendyId, on: string): Fact => ({
-  source: "review-loop.ticket",
+  source: "build-and-land.ticket",
   key: `${head}/${on}`,
   generation: "landed",
 });
@@ -2413,7 +2413,7 @@ const drop = async (tend: Tend, key: string): Promise<Answer> => {
 
 const MOVED = refused("invalid", MOVED_SINCE_ASKED);
 
-const LOOP_TOOLKIT = "review-loop";
+const LOOP_TOOLKIT = "build-and-land";
 
 const onThePersonsWord = (tend: Tend): boolean =>
   tend.caller.kind === "person" &&
@@ -3217,8 +3217,8 @@ const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
 };
 
 export default defineToolkit({
-  id: "review-loop",
-  name: "Review loop",
+  id: "build-and-land",
+  name: "Build and land",
   needs:
     "Carried by the head of a garden with build, review, pr and github; the garden needs a repository on GitHub and Automations on.",
   settings: [],
@@ -3328,7 +3328,7 @@ export default defineToolkit({
           id: "flow",
           title: null,
           component: "bound-graph",
-          source: own("review-loop.flow"),
+          source: own("build-and-land.flow"),
         },
         {
           id: "canvas",

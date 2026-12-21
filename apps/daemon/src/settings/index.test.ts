@@ -2792,11 +2792,11 @@ describe("the board each role starts from, as the page picks it", () => {
     ];
     const meetings = ["meetings", "Meetings", "tend", ["meetings.board"]];
     const pr = ["pr", "Pull requests", "tend", ["pr.pull-request", "pr.train"]];
-    const reviewLoop = [
-      "review-loop",
-      "Review loop",
+    const buildAndLand = [
+      "build-and-land",
+      "Build and land",
       "tend",
-      ["review-loop.flow", "review-loop.head"],
+      ["build-and-land.flow", "build-and-land.head"],
     ];
     const reviewers = [
       "reviewers",
@@ -2806,11 +2806,11 @@ describe("the board each role starts from, as the page picks it", () => {
     ];
     expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([
       board,
+      buildAndLand,
       followUps,
       meetings,
       memory,
       pr,
-      reviewLoop,
       reviewers,
     ]);
     const kits = kitsOf(rolesStartedOf(both, yours, []));
@@ -2827,7 +2827,7 @@ describe("the board each role starts from, as the page picks it", () => {
       kits.filter((kit) => kit[2] === "yours").map((kit) => kit[0]),
       kits.find((kit) => kit[0] === GREETING),
     ]).toEqual([
-      [board, followUps, meetings, memory, pr, reviewLoop, reviewers],
+      [board, buildAndLand, followUps, meetings, memory, pr, reviewers],
       [...declaringYours].sort(),
       [
         "greeting",
@@ -2886,11 +2886,11 @@ describe("the board each role starts from, as the page picks it", () => {
     ]).toEqual([
       [
         "board",
+        "build-and-land",
         "follow-ups",
         "meetings",
         "memory",
         "pr",
-        "review-loop",
         "reviewers",
       ],
       false,

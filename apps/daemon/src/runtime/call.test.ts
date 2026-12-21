@@ -1369,6 +1369,21 @@ describe("a toolkit's own tool run on a machine", () => {
     ]).toEqual(["unknown", "no tool is called shelf.dust", "invalid", []]);
   });
 
+  test("a tool called by a renamed toolkit's old name is refused as unknown, naming the call it is now", async () => {
+    const b = await bench(recording);
+    const old = await b.calls.run(
+      ToolkitId.spelled("review-loop"),
+      "review-loop.start",
+      {},
+      null,
+    );
+    expect([kindOf(old), whyOf(old), b.c.events]).toEqual([
+      "unknown",
+      "no tool is called review-loop.start: review-loop is now build-and-land, so call build-and-land.start",
+      [],
+    ]);
+  });
+
   test("a tool named constructor or toString is one no toolkit declares: refused as unknown, in words naming it, and nothing runs", async () => {
     const b = await bench(recording);
     const answers = [

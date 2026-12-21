@@ -11,7 +11,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { LANGUAGE_OF } from "../../../../packages/kit/src/kit";
 import { placedIn } from "../../../../packages/kit/src/language";
-import reviewLoop from "../../../../toolkits/review-loop/index";
+import buildAndLand from "../../../../toolkits/build-and-land/index";
 import type { Data } from "../../../../packages/view/src/index";
 import {
   fixture,
@@ -67,7 +67,7 @@ test("no template Tend ships names Details, a part that draws nothing", () => {
 
 for (const [name, template] of Object.entries({
   ...reviewers.templates,
-  ...reviewLoop.templates,
+  ...buildAndLand.templates,
 })) {
   test(`the ${name} board keeps growing regions on the question canvas so they cannot squeeze it below the pane`, () => {
     const root = placedIn(LANGUAGE_OF.garden.parse(template).root);
