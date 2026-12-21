@@ -866,7 +866,6 @@ export type GardenTree = {
   readonly gardens: readonly TendyRowView[];
   readonly backyards: readonly TendyRowView[];
   readonly snoozed: readonly TendyRowView[];
-  readonly lineOf: (row: TendyRowView) => GardenLine;
 };
 
 export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
@@ -887,7 +886,6 @@ export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
     gardens: startedOf(home.id).map(rowOf),
     backyards: backyardsOf(home.id).map(rowOf),
     snoozed: asleepOf(home.id).map(rowOf),
-    lineOf: (row) => lineIn(home.id, row),
   };
   index.treeCache.set(now, tree);
   return tree;

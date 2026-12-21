@@ -786,22 +786,17 @@ describe("the garden through the phone's door", () => {
         document.querySelector<HTMLElement>("[data-shell-top]")!,
       ).getByRole("button", { name: "Gardens" }),
     );
-    fireEvent.click(
-      within(body().getByRole("navigation", { name: "Gardens" })).getByRole(
-        "treeitem",
-        { name: "Home" },
-      ),
-    );
+    const home = within(
+      body().getByRole("navigation", { name: "Gardens" }),
+    ).getByRole("button", { name: "Home" });
+    fireEvent.click(home);
     await settled();
     expect([
-      document
-        .querySelector('[role="treeitem"][aria-current="page"]')
-        ?.getAttribute("data-garden"),
+      document.querySelector('[role="treeitem"][aria-current="page"]'),
+      home.getAttribute("aria-current"),
+      body().queryByRole("tabpanel", { name: "Home" }) !== null,
       document.querySelector<HTMLElement>("[data-side]")!.dataset.side,
-    ]).toEqual([
-      fixture().tendies.find((one) => one.parent === null)!.id,
-      "by width",
-    ]);
+    ]).toEqual([null, "page", true, "by width"]);
   });
 
   test("the list offers nothing a phone may not do: no row menu, no terminal, no deciding proposals, no dropping a waiting call, no way into the computer's settings", async () => {
@@ -1642,7 +1637,7 @@ test("a persistent tablet sidebar continues its own background under both system
   expect(nav.className).toContain("before:bg-inherit");
 });
 
-test("the phone bar keeps the garden switcher, wordmark, trail and Jump together, and the drawer shows the same house and activity sprouts as the desktop", async () => {
+test("the phone bar keeps the garden switcher, wordmark, trail and Jump together, and the drawer shows the same Home face and activity sprouts as the desktop", async () => {
   mountedOnPhone(templated(fixture()));
   await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
   await settled();
@@ -1656,8 +1651,8 @@ test("the phone bar keeps the garden switcher, wordmark, trail and Jump together
   const drawer = document.querySelector<HTMLElement>("[data-shell-side]")!;
   expect(
     within(drawer)
-      .getByRole("treeitem", { name: "Home" })
-      .querySelector('[data-leaf="home"]'),
+      .getByRole("button", { name: "Home" })
+      .querySelector('[data-sprite="home"]'),
   ).not.toBeNull();
   expect(drawer.querySelector("[data-garden] [data-sprite]")).toBeNull();
   expect(

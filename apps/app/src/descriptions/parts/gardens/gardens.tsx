@@ -102,7 +102,6 @@ type Seen = {
   readonly live: Live;
   readonly chosen: TendyId | null;
   readonly calling: ReadonlySet<TendyId>;
-  readonly tree: GardenTree;
   readonly clock: SnoozeClock;
 };
 
@@ -124,14 +123,7 @@ const toldOf = ({ look, own, inside }: LeafLook): string | null => {
 const CARET = 8;
 
 const opened = (seen: Seen, row: TendyRowView) =>
-  seen.live.act({ kind: "open", subject: seen.tree.lineOf(row).subject });
-
-const homeLine = (tree: GardenTree): ListedLine => ({
-  row: tree.home,
-  depth: 0,
-  fold: "leaf",
-  hides: [],
-});
+  seen.live.act({ kind: "open", subject: { kind: "tendy", tendy: row.id } });
 
 const keep = (event: { readonly stopPropagation: () => void }) =>
   event.stopPropagation();
@@ -280,7 +272,7 @@ const askedWords = (
     ? movingWhy(asking.row.name, asking.parent.label)
     : wakingWhy(asking.row.name, asking.parent.label);
 
-const indentOf = (depth: number): number => 20 + Math.max(0, depth - 1) * STEP;
+const indentOf = (depth: number): number => 20 + depth * STEP;
 
 const BESIDE_MARK = 22;
 
@@ -321,8 +313,7 @@ const sameLineProps = (prev: LineProps, next: LineProps): boolean => {
       (droppedOn(next.drag.target) === b.id) &&
     prevWakes === nextWakes &&
     sameJson(prev.line, next.line) &&
-    sameJson(prev.look, next.look) &&
-    sameJson(prev.seen.tree.lineOf(a), next.seen.tree.lineOf(b))
+    sameJson(prev.look, next.look)
   );
 };
 
@@ -339,13 +330,11 @@ const Line = memo(function Line({
 }: LineProps) {
   const { row, depth, fold } = line;
   const here = row.id === seen.chosen;
-  const said = seen.tree.lineOf(row);
-  const name = said.name;
+  const name = row.name;
   const told = toldOf(look);
   const mobile = usePhoneApp();
   const leaf = (
     <Leaf
-      glyph={said.glyph}
       current={here}
       look={look.look}
       palette={row.palette}
@@ -396,10 +385,7 @@ const Line = memo(function Line({
         onClick={() => {
           if (!drag.swallowsClick()) opened(seen, row);
         }}
-        onPointerDown={(event) => {
-          if (said.subject.kind !== "home")
-            drag.begin(event, row, event.currentTarget);
-        }}
+        onPointerDown={(event) => drag.begin(event, row, event.currentTarget)}
         onFocus={() => onStop(row.id)}
       >
         {fold === "leaf" ? (
@@ -447,18 +433,14 @@ const Line = memo(function Line({
             mobile ? "flex-col" : "flex-wrap items-baseline gap-x-2",
           )}
         >
-          {said.subject.kind === "home" ? (
-            name
-          ) : (
-            <NameInPlace
-              tendy={row.id}
-              name={row.name}
-              spot={sideSpot(row.id)}
-              act={seen.live.act}
-            >
-              {name}
-            </NameInPlace>
-          )}
+          <NameInPlace
+            tendy={row.id}
+            name={name}
+            spot={sideSpot(row.id)}
+            act={seen.live.act}
+          >
+            {name}
+          </NameInPlace>
           <span
             data-garden-role=""
             className="text-fact font-normal text-muted touch:text-meta"
@@ -496,15 +478,13 @@ const Line = memo(function Line({
           )}
         </span>
         {wakes === null ? <HeldCalls row={row} /> : null}
-        {said.subject.kind === "home" ? null : (
-          <span
-            className={cx("flex flex-none", REACHED)}
-            onClick={keep}
-            onKeyDown={keep}
-          >
-            <RowMenu row={row} spot={sideSpot(row.id)} />
-          </span>
-        )}
+        <span
+          className={cx("flex flex-none", REACHED)}
+          onClick={keep}
+          onKeyDown={keep}
+        >
+          <RowMenu row={row} spot={sideSpot(row.id)} />
+        </span>
       </div>
       {row.moves.asked.map((asked) => (
         <AskedMove
@@ -600,7 +580,7 @@ function Tree({
   const [cursor, setCursor] = useState<TendyId | null>(null);
   const chosen = useGardenChosen(live);
   const calling = callingRows(live);
-  const seen: Seen = { live, chosen, calling, tree, clock: useSnoozeClock() };
+  const seen: Seen = { live, chosen, calling, clock: useSnoozeClock() };
   const listed = listedAt(live.data, live.here);
   const { stashes } = useWindowPorts();
   const shelfPlace = useMemo(() => stashes(SHELF_KEY), [stashes]);
@@ -628,10 +608,7 @@ function Tree({
       ...held,
     ]),
   };
-  const gardens = [
-    homeLine(tree),
-    ...treeLines(tree.gardens, 1, folds, calling),
-  ];
+  const gardens = treeLines(tree.gardens, 0, folds, calling);
   const asleep = treeLines(tree.snoozed, 0, folds, calling);
   const fold = useCallback(
     (tendy: TendyId, folded: boolean) =>
@@ -691,7 +668,7 @@ function Tree({
   const rowsOf = (
     label: string,
     lines: readonly ListedLine[],
-    heading: number | null,
+    headed: boolean,
     controlledAs: string | null,
   ) => {
     const stop =
@@ -724,7 +701,7 @@ function Tree({
             key={line.row.id}
             seen={seen}
             line={line}
-            heads={line.depth === heading}
+            heads={headed && line.depth === 0}
             look={lookOf(line, seen.calling, (one) =>
               activityOf(seen.live.data, one.id),
             )}
@@ -743,7 +720,7 @@ function Tree({
     <>
       <NewGarden />
       <div ref={root} className="flex grow flex-col">
-        {rowsOf(name, gardens, 1, null)}
+        {rowsOf(name, gardens, true, null)}
         {tree.backyards.length === 0 ? null : (
           <div
             ref={shelfBox}
@@ -794,7 +771,7 @@ function Tree({
                 <ShelfMenu yards={tree.backyards} act={live.act} />
               </span>
             </div>
-            {open ? rowsOf(SHELF, asleep, null, shelfId) : null}
+            {open ? rowsOf(SHELF, asleep, false, shelfId) : null}
           </div>
         )}
       </div>

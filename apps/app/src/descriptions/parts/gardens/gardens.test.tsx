@@ -47,7 +47,7 @@ const levels = (view: View) =>
     .getAllByRole("treeitem")
     .map((item) => [item.dataset.garden, item.getAttribute("aria-level")]);
 
-test("Gardens is a tree: Home first, each garden directly under Home a heading with what grows inside it beneath, and a press steps in", () => {
+test("Gardens is a tree of what grows under Home, with no row for Home: each garden directly under Home a heading with what grows inside it beneath, and a press steps in", () => {
   const { view, seen } = drawnLive(GARDENS, fixture());
   expect(
     tree(view)
@@ -55,21 +55,20 @@ test("Gardens is a tree: Home first, each garden directly under Home a heading w
       .querySelector("[data-garden-role]")?.textContent,
   ).toBe("Builder");
   expect(levels(view)).toEqual([
-    ["t-juniper", "1"],
-    ["t-moss", "2"],
-    ["t-tidal-wren", "3"],
-    ["t-quiet-heron", "3"],
-    ["t-calm-moth", "4"],
-    ["t-dusk-otter", "3"],
-    ["t-reed", "3"],
-    ["t-fern", "2"],
-    ["t-ember", "3"],
+    ["t-moss", "1"],
+    ["t-tidal-wren", "2"],
+    ["t-quiet-heron", "2"],
+    ["t-calm-moth", "3"],
+    ["t-dusk-otter", "2"],
+    ["t-reed", "2"],
+    ["t-fern", "1"],
+    ["t-ember", "2"],
   ]);
   expect(
     tree(view)
-      .getByRole("treeitem", { name: "Home" })
-      .getAttribute("aria-current"),
-  ).toBe("page");
+      .getAllByRole("treeitem")
+      .filter((one) => one.hasAttribute("aria-current")),
+  ).toEqual([]);
   expect(
     tree(view)
       .getAllByRole("treeitem")
@@ -82,28 +81,23 @@ test("Gardens is a tree: Home first, each garden directly under Home a heading w
   ]);
 });
 
-test("Home's row keeps its house, and a garden row with nothing to fold shows the sprout that stands for a Tendy", () => {
+test("a garden row with nothing to fold shows the sprout that stands for a Tendy", () => {
   const { view } = drawnLive(GARDENS, fixture());
   const glyph = (name: RegExp | string) =>
     tree(view)
       .getByRole("treeitem", { name })
       .querySelector<HTMLElement>("[data-leaf]")!.dataset.leaf;
-  expect([glyph("Home"), glyph(/^Linden/), glyph(/^Maple/)]).toEqual([
-    "home",
-    "sprout",
-    "sprout",
-  ]);
+  expect([glyph(/^Linden/), glyph(/^Maple/)]).toEqual(["sprout", "sprout"]);
 });
 
-test("Home is opened with Home's own act, and the garden in view is marked", () => {
-  const { view, seen } = drawnLiveAt(GARDENS, fixture(), at("t-quiet-heron"));
+test("the garden in view is the one row marked", () => {
+  const { view } = drawnLiveAt(GARDENS, fixture(), at("t-quiet-heron"));
   expect(
     tree(view)
-      .getByRole("treeitem", { name: /^Rowan/ })
-      .getAttribute("aria-current"),
-  ).toBe("page");
-  fireEvent.click(tree(view).getByRole("treeitem", { name: "Home" }));
-  expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "home" } }]);
+      .getAllByRole("treeitem")
+      .filter((one) => one.getAttribute("aria-current") === "page")
+      .map((one) => one.dataset.garden),
+  ).toEqual(["t-quiet-heron"]);
 });
 
 const leafOf = (view: View, id: string) => {
@@ -261,20 +255,25 @@ test("the arrow and sprout toggle the same garden without opening it", () => {
   expect(seen.acts).toEqual([]);
 });
 
-test("the tree's keys: one stop, arrows walk it, left folds a garden and right unfolds it, and Enter steps in", () => {
+test("the tree's keys: one stop, on the first garden while Home is in view; arrows walk it, left folds a garden or steps out to the one it grows in, right unfolds it, and Enter steps in", () => {
   const { view, seen } = drawnLive(GARDENS, fixture());
-  const item = (name: string) => tree(view).getByRole("treeitem", { name });
+  const item = (name: RegExp | string) =>
+    tree(view).getByRole("treeitem", { name });
   expect(
     tree(view)
       .getAllByRole("treeitem")
       .filter((one) => one.tabIndex === 0),
-  ).toEqual([item("Home")]);
-  act(() => item("Home").focus());
-  fireEvent.keyDown(item("Home"), { key: "ArrowDown" });
+  ).toEqual([item("Moss")]);
+  act(() => item("Moss").focus());
+  fireEvent.keyDown(item("Moss"), { key: "ArrowDown" });
+  expect(document.activeElement).toBe(item(/^Linden/));
+  fireEvent.keyDown(item(/^Linden/), { key: "ArrowLeft" });
   expect(document.activeElement).toBe(item("Moss"));
   fireEvent.keyDown(item("Moss"), { key: "ArrowLeft" });
   expect(item("Moss").getAttribute("aria-expanded")).toBe("false");
   expect(tree(view).queryByRole("treeitem", { name: /^Willow/ })).toBeNull();
+  fireEvent.keyDown(item("Moss"), { key: "ArrowLeft" });
+  expect(document.activeElement).toBe(item("Moss"));
   fireEvent.keyDown(item("Moss"), { key: "ArrowRight" });
   expect(tree(view).getByRole("treeitem", { name: /^Willow/ })).toBeTruthy();
   fireEvent.keyDown(item("Moss"), { key: "Enter" });
@@ -367,12 +366,6 @@ test("a garden's ⋯ menu offers what the app's tree offers, and acts through th
   expect(seen.acts).toEqual([
     { kind: "rename", tendy: at("t-moss"), spot: "side:t-moss" },
   ]);
-  expect(
-    within(tree(view).getByRole("treeitem", { name: "Home" })).queryByRole(
-      "button",
-      { name: /^More: / },
-    ),
-  ).toBeNull();
 });
 
 test("Grows in opens a picker of the gardens in the tree's order and depth, the current one checked and not pickable; typing narrows it and Enter asks why before the move", async () => {
@@ -437,7 +430,7 @@ test("a garden with calls held for a link says how many, and never says waiting"
   ).toBe("1 call held");
 });
 
-test("no row of the tree keeps space of its own above it, so Home and each garden under it sit as evenly apart as every other row", () => {
+test("no row of the tree keeps space of its own above it, so each garden under Home sits as evenly apart as every other row", () => {
   const { view } = drawnLive(GARDENS, fixture());
   expect(
     tree(view)
@@ -630,9 +623,9 @@ test("a row dragged onto another garden asks why, and asks the move with the rea
   expect(view.queryByRole("alertdialog")).toBeNull();
 });
 
-test("a row dragged onto Home or into a garden nested deeper asks to grow there, and Escape asks nothing", async () => {
+test("a row dragged into a garden nested deeper asks to grow there, and Escape asks nothing", async () => {
   const { view, seen } = drawnLive(GARDENS, fixture());
-  await dragged(view, /^Maple/, "Home", MIDDLE);
+  await dragged(view, /^Maple/, "Fern", MIDDLE);
   await act(
     async () =>
       void fireEvent.keyDown(view.getByRole("textbox", { name: "Why" }), {
@@ -1001,11 +994,10 @@ const unfolded = (view: View, ...names: readonly (RegExp | string)[]) => {
 test("every machine's Backyard is one shelf after the tree and no row of it: a header that says how many gardens are asleep, open at first, holding them soonest wake first whichever machine they sleep on, with no time on a garden snoozed inside another", () => {
   const { view } = drawnLive(GARDENS, backyardsFixture());
   expect(levels(view)).toEqual([
-    ["t-juniper", "1"],
-    ["t-moss", "2"],
-    ["t-tidal-wren", "3"],
-    ["t-dusk-otter", "3"],
-    ["t-reed", "3"],
+    ["t-moss", "1"],
+    ["t-tidal-wren", "2"],
+    ["t-dusk-otter", "2"],
+    ["t-reed", "2"],
   ]);
   const head = shelfHead(view);
   expect([

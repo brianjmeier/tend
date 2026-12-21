@@ -4474,16 +4474,6 @@ describe("which garden is Home, said once for every line that names a garden", (
     ).toEqual(rows.map((row) => row.palette));
     expect(new Set(rows.map((row) => row.palette)).size > 1).toBe(true);
   });
-
-  test("the tree hands its Home row and every other row the same line the path does", () => {
-    const data = fixture();
-    const tree = gardenTreeOf(data, FIXTURE_NOW)!;
-    const first = tree.gardens[0]!;
-    expect([tree.lineOf(tree.home), tree.lineOf(first)]).toEqual([
-      gardenPathOf(data, tree.home.id)[0]!,
-      gardenPathOf(data, first.id).at(-1)!,
-    ]);
-  });
 });
 
 describe("the gardens asleep in a Backyard", () => {

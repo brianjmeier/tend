@@ -1167,7 +1167,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(await body().findByRole("tabpanel", { name: "Home" })).toBeDefined();
     expect(selected()).toBe("Home");
     expect(
-      [...sideTree().querySelectorAll('[role="treeitem"][aria-level="2"]')].map(
+      [...sideTree().querySelectorAll('[role="treeitem"][aria-level="1"]')].map(
         (line) => line.getAttribute("data-garden"),
       ),
     ).toEqual([MOSS, TendyId.spelled("t-fern")]);
