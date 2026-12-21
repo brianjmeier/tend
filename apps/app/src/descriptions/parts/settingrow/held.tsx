@@ -16,6 +16,7 @@ import { GlyphPress } from "../../../kit/glyph-press";
 import { Fold } from "../../../kit/fold";
 import { JsonCode } from "../../../settings/json-code";
 import { Was } from "../../../settings/declared";
+import { criticalWords } from "../../../settings/readers";
 import type { Edit } from "../../../settings/edits";
 import { RowLabel } from "../../../settings/row-label";
 import type { HeldWas } from "../../../settings/row-at";
@@ -44,8 +45,11 @@ export const SECRET_LEFT_OUT = "Left out: nothing is kept";
 const capitalised = (words: string): string =>
   `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 
+const sentenceOf = (why: string): string =>
+  `${capitalised(why)}${why.endsWith(".") ? "" : "."}`;
+
 export const notKeptWords = (why: string): string =>
-  `Not kept last time. ${capitalised(why)}${why.endsWith(".") ? "" : "."}`;
+  `Not kept last time. ${sentenceOf(why)}`;
 
 const HIDDEN = "••••••••";
 
@@ -154,6 +158,14 @@ function HeldRow({
         }}
       />
       <Under listed={listed} row={row} changed={changed} stays={stays} />
+      {listed === null || listed.critical === null ? null : (
+        <p
+          data-critical-why=""
+          className="row-inset m-0 -mt-1 pb-2 text-meta text-muted [overflow-wrap:anywhere]"
+        >
+          {sentenceOf(criticalWords(listed.critical))}
+        </p>
+      )}
     </div>
   );
 }

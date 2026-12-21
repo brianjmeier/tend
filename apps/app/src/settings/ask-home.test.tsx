@@ -15,7 +15,10 @@ import {
   waiting,
   type Frame,
 } from "../../../../packages/client/src/fake";
-import { TendyId } from "../../../../packages/protocol/src/index";
+import {
+  TendyId,
+  tendJobListed,
+} from "../../../../packages/protocol/src/index";
 import { toolkitHelp } from "../../../../packages/protocol/src/toolkit-help";
 import {
   body,
@@ -50,7 +53,7 @@ const listed = {
     value: loaded.folder,
   },
   heading: "Tend",
-  job: "gardens",
+  job: tendJobListed("gardens"),
   chosen: true,
   from: { kind: "machine" },
   above: { kind: "default" },

@@ -9,7 +9,7 @@ export default defineToolkit({
   settings: [], secrets: [], listens: [], words: {}, publishes: {},
   tools: { read: { says: "Reads the label.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("label", label) } },
   base: false, supervises: null, skills: [], components: {},
-  ...{ results: [] }, ended: async () => {},
+  ...{ results: [], jobs: [] }, ended: async () => {},
 })
 '''
 

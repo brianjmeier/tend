@@ -12,6 +12,8 @@ import {
   type Json,
   type RoleInfo,
   type RolesStarted,
+  tendJobId,
+  tendJobListed,
 } from "../../../../packages/protocol/src/index";
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import {
@@ -89,6 +91,7 @@ const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
     id: "hours",
     name: "Working hours",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [
       {
         shownOn: "page",
@@ -371,7 +374,7 @@ describe("toolkits in use", () => {
       settings: [
         {
           shownOn: "agent",
-          job: "gardens",
+          job: tendJobId("gardens"),
           id: id("hours.recipe"),
           label: "Recipe",
           default: "",
@@ -408,7 +411,7 @@ describe("toolkits in use", () => {
       settings: [
         {
           shownOn: "page",
-          job: "gardens",
+          job: tendJobId("gardens"),
           id: id(`${toolkit}.program`),
           label: "Program",
           default: "",
@@ -518,6 +521,7 @@ describe("declarations", () => {
   test("two owners declaring one id are refused, naming both", () => {
     const pr = defineToolkit({
       ...hours([]),
+      jobs: [],
       id: "pr",
       settings: [
         {
@@ -569,7 +573,7 @@ describe("declarations", () => {
       settings: [
         {
           shownOn: "page",
-          job: "gardens",
+          job: tendJobId("gardens"),
           id: id("fence.builder"),
           label: "Fence",
           default: null,
@@ -592,7 +596,7 @@ describe("declarations", () => {
   test("Tend's own setting is declared beside the code's, under no owner's name, and code that declares the same id is refused naming both", async () => {
     const own: SettingDecl = {
       shownOn: "page",
-      job: "gardens",
+      job: tendJobId("gardens"),
       id: id("gate.safety"),
       label: "Safety",
       default: "reviewing",
@@ -630,6 +634,7 @@ describe("declarations", () => {
     ).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"]);
     const gate = defineToolkit({
       ...hours([]),
+      jobs: [],
       id: "gate",
       settings: [
         {
@@ -662,7 +667,7 @@ describe("declarations", () => {
   test("each setting is listed under the words of who declares it: Tend's own under Tend, a toolkit's under its name, a role's under the role's name, never an id", async () => {
     const own: SettingDecl = {
       shownOn: "page",
-      job: "gardens",
+      job: tendJobId("gardens"),
       id: id("gate.safety"),
       label: "Safety",
       default: "reviewing",
@@ -850,7 +855,7 @@ describe("what clearing a garden's own choice gives", () => {
     const { settings } = await bench();
     const keyed = (decl: SettingDeclaration): SettingDeclaration => ({
       ...decl,
-      critical: { why: "it unlocks the shelf" },
+      critical: { why: "it unlocks the shelf", runs: "never" },
     });
     const critical = declared(
       registryOf(
@@ -900,7 +905,12 @@ describe("what clearing a garden's own choice gives", () => {
       locked.listedHere()[0]?.critical,
       listing(settings, INNER, ZONE)?.critical,
       listing(settings, HOME, TOKEN)?.critical,
-    ]).toEqual(["it unlocks the shelf", "it unlocks the shelf", null, null]);
+    ]).toEqual([
+      { why: "it unlocks the shelf", runs: "never" },
+      { why: "it unlocks the shelf", runs: "never" },
+      null,
+      null,
+    ]);
   });
 });
 
@@ -1086,7 +1096,7 @@ describe("this machine's own and garden alone", () => {
           value: "pr-board",
         },
         heading: "The builder",
-        job: "gardens",
+        job: tendJobListed("gardens"),
         chosen: true,
         from: { kind: "machine" },
         above: { kind: "default" },
@@ -1884,7 +1894,7 @@ describe("a declaration says what it accepts", () => {
     const found = declarationsOf(registryOf([], [role(GARDENER, [], [])]), [
       {
         shownOn: "page",
-        job: "gardens",
+        job: tendJobId("gardens"),
         id: LIMIT,
         label: "",
         default: 8,
@@ -2522,6 +2532,7 @@ describe("which component a garden's boards start from", () => {
       id: "board",
       name: "Board",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {},
@@ -2958,6 +2969,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
       id,
       name,
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {

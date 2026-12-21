@@ -941,6 +941,7 @@ const toolkitWith = (id: string, publishes: Readonly<Record<string, string>>) =>
     id,
     name: `Toolkit ${id}`,
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -972,6 +973,7 @@ const BOARD_KIT = defineToolkit({
   id: "board",
   name: "Board",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {},
@@ -1115,6 +1117,7 @@ describe("a region of a source or a component that takes parameters", () => {
     id: "notes",
     name: "Notes",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -1340,6 +1343,7 @@ describe("what each Tendy holds, as a garden's board reads it", () => {
       id,
       name,
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {

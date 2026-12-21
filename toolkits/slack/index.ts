@@ -286,6 +286,7 @@ const PAGE = {
 export default defineToolkit({
   id: "slack",
   name: "Slack",
+  jobs: [],
   needs:
     "Requires a signed-in Slack MCP server at mcp.slack.com in this machine’s MCP servers. Keep the existing server and its name.",
   settings: [],

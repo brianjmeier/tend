@@ -36,6 +36,7 @@ export const CHECKED_MS = 30_000;
 export default defineToolkit({
   id: "review-approval",
   name: "Review approval",
+  jobs: [],
   needs:
     "For the Reviewer in a garden that reviews other people's pull requests. Reviewers sets this up.",
   settings: [],

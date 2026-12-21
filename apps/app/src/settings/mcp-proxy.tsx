@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
+import type { Place } from "../shell/tabs";
+import {
+  dropKept,
+  keptOpened,
+  useKept,
+  useKeptAt,
+  type OpenedEntry,
+} from "./kept-entry";
+
 import type {
   Call,
   Refused,
@@ -102,12 +111,13 @@ type SignIn =
       readonly retry: boolean;
     };
 
-type Opened =
-  | { readonly kind: "closed" }
-  | { readonly kind: "adding" }
-  | { readonly kind: "editing"; readonly server: string };
+type Opened = OpenedEntry<string>;
 
 const CLOSED: Opened = { kind: "closed" };
+
+const ADDING: Opened = { kind: "adding" };
+
+const isServer = (at: unknown): at is string => typeof at === "string";
 
 const NAMED: readonly Fixed[] = [
   {
@@ -542,7 +552,16 @@ export function McpProxyRows({
   readonly calls: McpProxyCalls;
   readonly at: RowAt;
 }) {
-  const [opened, setOpened] = useState<Opened>(CLOSED);
+  const keptAt = useKeptAt(at, listed.setting.id);
+  const openedKept = useKept<Opened>(
+    keptAt("opened"),
+    CLOSED,
+    keptOpened(isServer),
+  );
+  const opened = openedKept.value;
+  const setOpened = openedKept.set;
+  const entryKept = (one: Opened): Place =>
+    keptAt(one.kind === "editing" ? `server.${one.at}` : "new");
   const { root, backTo } = useFocusBack();
   const [secret, setSecret] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -552,8 +571,9 @@ export function McpProxyRows({
     setOpened(next);
   };
   const close = (): void => {
-    backTo(opened.kind === "editing" ? `server:${opened.server}` : "add");
-    setOpened(CLOSED);
+    backTo(opened.kind === "editing" ? `server:${opened.at}` : "add");
+    dropKept(entryKept(opened));
+    openedKept.drop(CLOSED);
     setSecret("");
   };
   const [busy, setBusy] = useState<string | null>(null);
@@ -660,6 +680,7 @@ export function McpProxyRows({
         offers={offers}
         onSave={save}
         onCancel={close}
+        kept={entryKept(name === null ? ADDING : { kind: "editing", at: name })}
       />
     );
   };
@@ -714,7 +735,7 @@ export function McpProxyRows({
                 onSignOut={() => void signOut(row.name)}
                 onEdit={() => {
                   signIn.cancelFor(row.name);
-                  open({ kind: "editing", server: row.name });
+                  open({ kind: "editing", at: row.name });
                 }}
                 onRemove={() => void remove(row.name)}
               />
@@ -740,7 +761,7 @@ export function McpProxyRows({
                   />
                 )}
                 {signIn.landing(row.name)}
-                {opened.kind === "editing" && opened.server === row.name
+                {opened.kind === "editing" && opened.at === row.name
                   ? entry(row.name)
                   : null}
               </>

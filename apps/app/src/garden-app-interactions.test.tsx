@@ -40,6 +40,7 @@ import {
   type Row,
   type TranscriptRow,
   type ViewAsked,
+  tendJobListed,
 } from "../../../packages/protocol/src/index";
 import type { Data, Tendy } from "../../../packages/view/src/index";
 import {
@@ -542,7 +543,7 @@ describe("the frame round the gardens", () => {
         control: { kind: "toggle" },
       },
       heading: "Pull requests",
-      job: "pullRequests",
+      job: tendJobListed("pullRequests"),
       chosen: false,
       from: { kind: "default" },
       above: { kind: "default" },
@@ -615,11 +616,11 @@ describe("the frame round the gardens", () => {
         control: { kind: "toggle" },
       },
       heading: "Pull requests",
-      job: "pullRequests",
+      job: tendJobListed("pullRequests"),
       chosen: false,
       from: { kind: "default" },
       above: { kind: "default" },
-      critical: "it decides when a pull request lands",
+      critical: { why: "it decides when a pull request lands", runs: "never" },
       aboveValue: true,
       default: true,
       items: null,

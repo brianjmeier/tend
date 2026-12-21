@@ -20,7 +20,7 @@
       }
     },
     "heading": "Tend",
-    "job": "look",
+    "job": { "id": "look", "name": "Look and keys" },
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -45,7 +45,7 @@
       }
     },
     "heading": "Agents",
-    "job": "look",
+    "job": { "id": "look", "name": "Look and keys" },
     "chosen": false,
     "from": {
       "kind": "chosen",
@@ -71,7 +71,7 @@
       }
     },
     "heading": "Calendar",
-    "job": "gardens",
+    "job": { "id": "gardens", "name": "Gardens and roles" },
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -96,7 +96,7 @@
       }
     },
     "heading": "Working hours",
-    "job": "gardens",
+    "job": { "id": "gardens", "name": "Gardens and roles" },
     "chosen": false,
     "from": {
       "kind": "default"
@@ -120,7 +120,7 @@
       }
     },
     "heading": "Builder",
-    "job": "safety",
+    "job": { "id": "safety", "name": "Safety" },
     "chosen": false,
     "from": {
       "kind": "default"
@@ -186,7 +186,7 @@
       }
     },
     "heading": "Safety rules",
-    "job": "safety",
+    "job": { "id": "safety", "name": "Safety" },
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -235,7 +235,7 @@
       }
     },
     "heading": "Tend",
-    "job": "gardens",
+    "job": { "id": "gardens", "name": "Gardens and roles" },
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -260,7 +260,7 @@
       }
     },
     "heading": "Builder",
-    "job": "gardens",
+    "job": { "id": "gardens", "name": "Gardens and roles" },
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -287,7 +287,7 @@
       }
     },
     "heading": "Databases",
-    "job": "machines",
+    "job": { "id": "machines", "name": "Machines and phone" },
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -313,7 +313,7 @@
       }
     },
     "heading": "Databases",
-    "job": "machines",
+    "job": { "id": "machines", "name": "Machines and phone" },
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -338,7 +338,7 @@
       }
     },
     "heading": "Tunnels",
-    "job": "machines",
+    "job": { "id": "machines", "name": "Machines and phone" },
     "chosen": true,
     "from": {
       "kind": "chosen",

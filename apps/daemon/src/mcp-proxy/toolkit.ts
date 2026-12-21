@@ -52,6 +52,7 @@ export const mcpProxyToolkit = (
     id: "mcp_proxy",
     name: "MCP proxy",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {

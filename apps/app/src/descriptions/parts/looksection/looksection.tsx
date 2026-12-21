@@ -9,9 +9,9 @@ import { drawn } from "../drawing";
 import { OpenPress } from "../open/open";
 import { AppearanceSection } from "../settings/appearance-section";
 import { InSettings } from "../settings/opened";
-import { SettingsSection } from "../settingspage/settingspage";
+import { SettingsSection } from "../settingspage/settings-section";
 
-function Look({
+export function Look({
   appearance,
   overlay,
 }: {
@@ -34,7 +34,12 @@ function LookOpened() {
   return (
     <InSettings>
       {({ port }) => (
-        <SettingsSection kind="look" named="seen" note={null}>
+        <SettingsSection
+          section="look"
+          words="Look and keys"
+          named="seen"
+          note={null}
+        >
           <Look appearance={port.appearance} overlay={port.overlay} />
         </SettingsSection>
       )}

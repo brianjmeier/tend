@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  tendJobId,
   GARDENER,
   NO_NOTE_FACTS,
   NOT_KEPT,
@@ -8,10 +9,11 @@ import {
   RoleId,
   SettingId,
   TendyId,
+  tendJobListed,
   ToolkitId,
   type ArchivedLine,
   type ListedSetting,
-  type SettingJob,
+  type TendJob,
 } from "../../protocol/src/index";
 import type { Tendy } from "./index";
 import {
@@ -258,7 +260,7 @@ describe("the palette's rows", () => {
               settings.id,
               RoleId.spelled("settings-keeper"),
             ),
-            kept: { kind: "job", job: "safety" } as const,
+            kept: { kind: "job", job: tendJobId("safety") } as const,
           },
         ],
       },
@@ -809,7 +811,7 @@ describe("settings in the palette", () => {
     id: string,
     label: string,
     heading: string,
-    job: SettingJob,
+    job: TendJob,
     control: ListedSetting["setting"]["control"],
   ): ListedSetting => ({
     setting: {
@@ -820,7 +822,7 @@ describe("settings in the palette", () => {
       control,
     },
     heading,
-    job,
+    job: tendJobListed(job),
     chosen: false,
     from: { kind: "default" },
     above: { kind: "default" },

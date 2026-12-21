@@ -934,7 +934,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
-        job: "gardens",
+        job: { id: "gardens", name: "Gardens and roles" },
         chosen: false,
         from: home,
         above: home,
@@ -948,7 +948,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
-        job: "gardens",
+        job: { id: "gardens", name: "Gardens and roles" },
         chosen: false,
         from: { kind: "default" },
         above: { kind: "default" },
@@ -962,7 +962,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
-        job: "gardens",
+        job: { id: "gardens", name: "Gardens and roles" },
         chosen: false,
         from: { kind: "chosen" },
         above: home,
@@ -973,7 +973,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
-        job: "gardens",
+        job: { id: "gardens", name: "Gardens and roles" },
         chosen: false,
         from: { kind: "above" },
         above: home,
@@ -984,7 +984,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
-        job: "gardens",
+        job: { id: "gardens", name: "Gardens and roles" },
         chosen: false,
         above: home,
         default: "utc",
@@ -998,7 +998,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
-        job: "gardens",
+        job: { id: "gardens", name: "Gardens and roles" },
         chosen: true,
         from: here,
         above: { kind: "chosen", at: "t-home" },
@@ -1012,7 +1012,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
-        job: "gardens",
+        job: { id: "gardens", name: "Gardens and roles" },
         chosen: true,
         from: here,
         default: "utc",
@@ -1025,7 +1025,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
-        job: "gardens",
+        job: { id: "gardens", name: "Gardens and roles" },
         chosen: true,
         from: { kind: "chosen", at: "t-home" },
         above: { kind: "default" },
@@ -1039,7 +1039,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
-        job: "gardens",
+        job: { id: "gardens", name: "Gardens and roles" },
         chosen: true,
         from: { kind: "chosen", at: "t-home" },
         above: { kind: "default" },
@@ -1080,7 +1080,7 @@ describe("a listed setting", () => {
       kindOf({
         setting: decisions,
         heading: "Safety rules",
-        job: "safety",
+        job: { id: "safety", name: "Safety" },
         chosen: true,
         from: here,
         above: { kind: "default" },
@@ -1094,7 +1094,7 @@ describe("a listed setting", () => {
       kindOf({
         setting: decisions,
         heading: "Safety rules",
-        job: "safety",
+        job: { id: "safety", name: "Safety" },
         chosen: true,
         from: here,
         above: { kind: "default" },
@@ -1108,7 +1108,7 @@ describe("a listed setting", () => {
       kindOf({
         setting: decisions,
         heading: "Safety rules",
-        job: "safety",
+        job: { id: "safety", name: "Safety" },
         chosen: true,
         from: here,
         above: { kind: "default" },
@@ -1125,7 +1125,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
-        job: "gardens",
+        job: { id: "gardens", name: "Gardens and roles" },
         chosen: true,
         from: here,
         above: { kind: "chosen", at: "t-home" },
@@ -1139,7 +1139,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
-        job: "gardens",
+        job: { id: "gardens", name: "Gardens and roles" },
         chosen: true,
         from: here,
         above: { kind: "default" },
@@ -1153,7 +1153,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
-        job: "gardens",
+        job: { id: "gardens", name: "Gardens and roles" },
         chosen: true,
         from: here,
         above: { kind: "chosen", at: "t-home" },
@@ -1168,7 +1168,7 @@ describe("a listed setting", () => {
       kindOf({
         setting,
         heading: "Working hours",
-        job: "gardens",
+        job: { id: "gardens", name: "Gardens and roles" },
         chosen: false,
         from: { kind: "default" },
         above: { kind: "default" },

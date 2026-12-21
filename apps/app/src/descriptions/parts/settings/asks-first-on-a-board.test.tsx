@@ -22,6 +22,7 @@ import {
   type Json,
   type ListedSetting,
   type ProgramAccounts,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import { chooseForAccount } from "../../../../test-support/menus";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
@@ -31,6 +32,7 @@ import {
   drawnSettings,
   settingsData,
 } from "../../../../test-support/settings-page";
+import { AT_THE_TOP } from "../../settings-port";
 import type { UpdateSnapshot, UpdatesPort } from "../../../updates/updates";
 
 afterEach(cleanup);
@@ -49,11 +51,11 @@ const listedOf = (
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, control, value },
   heading: "Tend",
-  job: "gardens",
+  job: tendJobListed("gardens"),
   chosen: false,
   from,
   above: { kind: "default" },
-  critical,
+  critical: critical === null ? null : { why: critical, runs: "never" },
   aboveValue: null,
   default: value,
   items: null,
@@ -189,7 +191,7 @@ const onPage = (client: Client, updates: UpdatesPort | null) =>
   act(async () =>
     drawnSettings(settingsData(HOME, [], "mac", []), {
       call: client.call,
-      opensOn: "signins",
+      opensOn: AT_THE_TOP,
       appearance: RESTING_APPEARANCE,
       updates,
       onShown: () => {},

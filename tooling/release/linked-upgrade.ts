@@ -811,6 +811,7 @@ import { label } from "../label"
 
 export default defineToolkit({
   id: "lantern", name: label, needs: "Uses the local label.",
+  jobs: [],
   settings: [], secrets: [], listens: [], words: {}, publishes: {},
   tools: { read: {
     says: "Reads the label.", input: { stamp: "string" }, onlyReads: true, calledBy: "anyone",

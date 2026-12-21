@@ -127,6 +127,8 @@ const OPENS_IN_SETTINGS = [
   "PhoneSection",
   "LookSection",
   "UpdatesSection",
+  "JobSection",
+  "ToolkitJobs",
 ];
 
 const FRAME_ONLY: readonly Exempt[] = OPENS_IN_SETTINGS.map((name) => ({
@@ -484,7 +486,7 @@ describe("the kit page", () => {
       frameOnly,
       between,
       EXEMPT.every((one) => one.reason.length > 0),
-    ]).toEqual([[1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [true, true], true]);
+    ]).toEqual([[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], [true, true], true]);
   });
 
   test("a lone ask that is gone draws only its not-here line, which the guard does not count", () => {

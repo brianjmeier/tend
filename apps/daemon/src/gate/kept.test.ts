@@ -22,6 +22,7 @@ const SHELF = defineToolkit({
   id: "shelf",
   name: "Shelf",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -178,6 +179,7 @@ describe("a call a toolkit's own code makes is judged by Safety's rules as that 
     id: "stocker",
     name: "Stocker",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -282,6 +284,7 @@ describe("a call a pressed tool makes is judged as the person's", () => {
     id: "knocker",
     name: "Knocker",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {

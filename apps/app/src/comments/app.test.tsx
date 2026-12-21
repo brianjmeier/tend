@@ -885,7 +885,7 @@ describe("a comment letter's place opens the page at its thread", () => {
     queued: [],
   });
 
-  test("a press on a place of the page drawn beside opens its thread there; a page it holds that nothing draws names its place in words and opens nothing", async () => {
+  test("a press on a place of the page drawn alongside opens its thread there; a page it holds that nothing draws names its place in words and opens nothing", async () => {
     const shown = sentThread("th-shown", null, []);
     const elsewhere = {
       ...sentThread("th-elsewhere", null, []),

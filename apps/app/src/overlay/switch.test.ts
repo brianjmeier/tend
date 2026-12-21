@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { tendJobListed } from "../../../../packages/protocol/src/index";
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake";
 import {
@@ -201,7 +202,7 @@ describe("the daemon keeps the switch and the keys as two settings of this machi
     ) => ({
       setting: { id, path: [], label, control, value },
       heading: "Tend",
-      job: "look",
+      job: tendJobListed("look"),
       chosen: true,
       from: { kind: "machine" },
       above: { kind: "default" },

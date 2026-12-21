@@ -31,6 +31,7 @@ const shopOf = (shop: Shop) =>
     id: "shop",
     name: "Shop",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {},

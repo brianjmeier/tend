@@ -24,7 +24,6 @@ import {
   replantRefusal,
   SNOOZED_BOARD,
   NOT_KEPT,
-  SETTING_JOB_WORDS,
   type KeptGarden,
   type KeptPlace,
   type After,
@@ -190,7 +189,7 @@ import {
   type Models,
   type Spawn,
 } from "../models/index";
-import { loadedCatalogue, type Registry } from "../registry/index";
+import { jobsHeld, loadedCatalogue, type Registry } from "../registry/index";
 import {
   opensRole,
   type History,
@@ -275,7 +274,8 @@ import {
 } from "./snoozes";
 import {
   intoKeptWords,
-  JOB_GARDENS,
+  jobGoneClosedWords,
+  jobGoneWords,
   keeperHoldsWords,
   keptGardenIn,
   keptStaysWords,
@@ -424,6 +424,12 @@ export type TendiesOptions = {
   readonly held: (tendy: TendyId) => Until | null;
   readonly turnOwed: (tendy: TendyId) => boolean;
   readonly dismissAsks: (tendy: TendyId) => Promise<void>;
+  readonly leaveAsks: (tendy: TendyId, why: string) => boolean;
+  readonly stayAsks: (tendy: TendyId) => void;
+  readonly background: (
+    what: string,
+    work: (signal: AbortSignal) => Promise<void>,
+  ) => void;
   readonly holds: (entry: RosterEntry) => TendyHolds;
   readonly knownBy: () => KnownByOf;
   readonly holding: Pick<Holding, "starting" | "holds">;
@@ -753,6 +759,32 @@ type Ended = {
 type Kept = Live | Ended;
 
 type KeptLife = Extract<Life, { readonly kind: "kept" }>;
+
+const liveAgain = (
+  record: Ended,
+  life: KeptLife,
+  parent: TendyId,
+  routes: Routes | null,
+  worktree: string | null,
+): Live => {
+  const { kind: _kept, why: _why, ...was } = life;
+  return {
+    kind: "live",
+    id: record.id,
+    name: record.name,
+    role: record.role,
+    parent,
+    startedAt: record.startedAt,
+    ...was,
+    routes,
+    worktree,
+    turns: record.turns,
+    result: record.result,
+    proposedName: record.proposedName,
+    standing: record.standing,
+    generation: record.generation,
+  };
+};
 
 type Asked = {
   readonly helping: ToolkitId | null;
@@ -2725,12 +2757,26 @@ const roster = (
     routes: null,
     worktree: null,
   });
-  const companions = (): readonly HomeGarden[] =>
-    settingsHere().map((one) => ({
+  const portableEnded = (one: Ended): Ended => ({
+    ...one,
+    worktree: null,
+    life:
+      one.life.kind === "kept"
+        ? { ...one.life, conversation: null, routes: null }
+        : one.life,
+  });
+  const companions = (): readonly HomeGarden[] => [
+    ...settingsHere().map((one) => ({
       id: one.id,
       record: portable(one),
       kept: keptHere(one.id),
-    }));
+    })),
+    ...settingsArchived().map((one) => ({
+      id: one.id,
+      record: portableEnded(one),
+      kept: keptHere(one.id),
+    })),
+  ];
 
   const homeMoving = (): HomeMoving | null => {
     const home = hostedHome();
@@ -2804,7 +2850,7 @@ const roster = (
 
   type Incoming = {
     home: Live;
-    gardens: readonly Live[];
+    gardens: readonly Kept[];
     mapping: SettingsGardens | null;
   };
 
@@ -2825,35 +2871,40 @@ const roster = (
     const sent = taking.gardens;
     if (!sent.length) return { home, gardens: [], mapping: null };
     const settings = sent.find((one) => one.kept.kind === "settings");
-    if (
-      !settings ||
-      sent.length !== JOB_GARDENS.length + 1 ||
-      registry().role(SETTINGS_ROLE) === null
-    )
-      return "unread";
     const jobs = sent.flatMap((one) =>
       one.kept.kind === "job" ? [{ job: one.kept.job, garden: one.id }] : [],
     );
-    if (!JOB_GARDENS.every(({ job }) => jobs.some((one) => one.job === job)))
+    if (
+      !settings ||
+      jobs.length !== sent.length - 1 ||
+      new Set(jobs.map((one) => one.job)).size !== jobs.length ||
+      registry().role(SETTINGS_ROLE) === null
+    )
       return "unread";
     const ids = new Set([home.id]);
-    const gardens: Live[] = [];
+    const gardens: Kept[] = [];
     for (const member of [
       settings,
       ...sent.filter((one) => one !== settings),
     ]) {
       const read = readPart(member.record, sentHome, "a garden of Home");
-      if (read.kind === "refused" || read.value.kind !== "live")
-        return "unread";
+      if (read.kind === "refused") return "unread";
       const one = read.value;
+      const life =
+        one.kind === "live"
+          ? one
+          : one.life.kind === "kept" && member !== settings
+            ? one.life
+            : null;
       if (
+        life === null ||
         one.id !== member.id ||
         !MINTED.test(one.id) ||
         ids.has(one.id) ||
-        one.helping !== null ||
+        life.helping !== null ||
         one.role !== SETTINGS_ROLE ||
-        one.startedBy.kind !== "tend" ||
-        one.machine !== taking.from ||
+        life.startedBy.kind !== "tend" ||
+        life.machine !== taking.from ||
         one.parent !== (member === settings ? home.id : settings.id)
       )
         return "unread";
@@ -2877,11 +2928,19 @@ const roster = (
   ): Promise<TendyId> => {
     const { home, gardens, mapping } = group;
     const held = after[home.id];
-    const taken = [home, ...gardens].map((one): Live => ({
-      ...portable(one),
-      machine,
-      generation: held?.kind === "holds" ? held.at.generation : one.generation,
-    }));
+    const generationOf = (one: Kept): number =>
+      held?.kind === "holds" ? held.at.generation : one.generation;
+    const taken = [home, ...gardens].map((one): Kept => {
+      if (one.kind === "live")
+        return { ...portable(one), machine, generation: generationOf(one) };
+      const ended = portableEnded(one);
+      return {
+        ...ended,
+        life:
+          ended.life.kind === "kept" ? { ...ended.life, machine } : ended.life,
+        generation: generationOf(one),
+      };
+    });
     const ids = [
       ...order.filter((id) => !taken.some((one) => one.id === id)),
       ...taken.map((one) => one.id),
@@ -2910,13 +2969,9 @@ const roster = (
       keptUnread = null;
     }
     revised();
-    if (!mapping)
-      await settingsPlanted().catch((error: unknown) =>
-        report(
-          "planting the gardens Tend keeps for Settings under Home",
-          error,
-        ),
-      );
+    await settingsPlanted().catch((error: unknown) =>
+      report("planting the gardens Tend keeps for Settings under Home", error),
+    );
     return home.id;
   };
 
@@ -2988,9 +3043,9 @@ const roster = (
     after: Homes,
     was: readonly KeptOne[],
     keys: () => readonly PartKey[],
-  ): Promise<{ settings: readonly Live[]; helpers: readonly Live[] }> => {
+  ): Promise<{ settings: readonly Kept[]; helpers: readonly Live[] }> => {
     const mark = was.find((one) => one.home === entry.id)?.mark ?? KEPT_RESTING;
-    const settings = settingsHere();
+    const settings = [...settingsHere(), ...settingsArchived()];
     const helpers = keeperHelpers();
     const archived = helpers.map((one) =>
       endedRecord(
@@ -3118,7 +3173,7 @@ const roster = (
             readonly kind: "left";
             readonly stepped: Stepped;
             readonly left: Live;
-            readonly settings: readonly Live[];
+            readonly settings: readonly Kept[];
             readonly helpers: readonly Live[];
             readonly aside: Stamp | null;
           }
@@ -3206,6 +3261,7 @@ const roster = (
     if (decided.kind !== "kept" || decided.changed) touched();
     if (decided.kind === "stepped") return decided;
     if (decided.kind === "kept") {
+      if (decided.changed) await plantKept();
       const moving = homeMoving();
       if (event.kind === "press" && moving !== null)
         for (const id of [moving.tendy, ...moving.gardens.map((one) => one.id)])
@@ -3239,9 +3295,9 @@ const roster = (
     };
   };
 
-  const homeLeft = async (entry: Live): Promise<void> => {
+  const homeLeft = async (entry: Kept): Promise<void> => {
     touched();
-    await releasing(entry);
+    if (entry.kind === "live") await releasing(entry);
     await conversations
       .forget(entry.id)
       .catch((error: unknown) =>
@@ -3750,6 +3806,11 @@ const roster = (
       );
     } finally {
       ending.delete(tendy);
+      if (archiveAfterEnd.delete(tendy))
+        options.background(
+          "archiving the garden of a job no loaded toolkit declares once its helper has ended",
+          plantKept,
+        );
     }
     clearEnded(tendy);
     return endedAnswer(tendy, entry.name, gave);
@@ -3880,6 +3941,8 @@ const roster = (
     await commitRoster(rest, null, ids, [ended], null);
   };
 
+  const jobsGardened = () => [...jobsHeld(registry().toolkits()).jobs.values()];
+
   const plantedOf = (name: string, parent: TendyId, role: RoleId): Live => {
     const id = TendyId.spelled(`t-${world.ids.mint()}`);
     return {
@@ -3904,6 +3967,81 @@ const roster = (
     };
   };
 
+  const archiveBusy = (id: TendyId): boolean =>
+    launching.has(id) ||
+    relaunching.has(id) ||
+    changing.has(id) ||
+    ending.has(id) ||
+    startingOver.pending.has(id) ||
+    goingBack.pending(id) !== undefined;
+
+  type Leaving = { readonly entry: Live; readonly why: string };
+
+  const settling = new Set<TendyId>();
+
+  const archiveAfterEnd = new Set<TendyId>();
+
+  const archivedOnceSettled = (
+    garden: TendyId,
+    group: readonly Live[],
+  ): void => {
+    group
+      .filter(({ id }) => ending.has(id))
+      .forEach(({ id }) => archiveAfterEnd.add(id));
+    const busy = group.flatMap(({ id }) =>
+      [
+        relaunching.get(id),
+        changing.get(id),
+        startingOver.pending.get(id),
+        goingBack.pending(id),
+      ].filter((one) => one !== undefined),
+    );
+    if (busy.length === 0 || settling.has(garden)) return;
+    settling.add(garden);
+    options.background(
+      "archiving the garden of a job no loaded toolkit declares once it settles",
+      async () => {
+        await Promise.allSettled(busy);
+        settling.delete(garden);
+        await plantKept();
+      },
+    );
+  };
+
+  const leavingOf = (garden: TendyId): readonly Leaving[] => {
+    const record = records.get(garden);
+    if (record?.kind !== "live") return [];
+    const group = [
+      record,
+      ...alive().filter((one) => one.parent === garden && one.helping !== null),
+    ];
+    if (group.some(({ id }) => archiveBusy(id))) {
+      archivedOnceSettled(garden, group);
+      return [];
+    }
+    const why = jobGoneWords(record.name);
+    const closed = jobGoneClosedWords(record.name);
+    return group.every((one) => options.leaveAsks(one.id, closed))
+      ? group.map((entry) => ({ entry, why }))
+      : [];
+  };
+
+  const archivedHolding = new Map<TendyId, string | null>();
+
+  const archivedAfter = async (left: readonly Live[]): Promise<void> => {
+    const stillArchived = (id: TendyId): boolean =>
+      records.get(id)?.kind === "ended";
+    for (const entry of left) {
+      if (stillArchived(entry.id) && runs.live(entry.id) !== null)
+        await runs.end(entry.id, TEND_HAND);
+      archivedHolding.delete(entry.id);
+      if (stillArchived(entry.id) && entry.helping === null)
+        await releasing(entry);
+      if (stillArchived(entry.id)) await forget(entry.id);
+      if (stillArchived(entry.id)) clearEnded(entry.id);
+    }
+  };
+
   const settingsPlanted = async (): Promise<void> => {
     const home = hostedHome();
     if (home === null || homeMoving() !== null) return;
@@ -3922,23 +4060,59 @@ const roster = (
         ? [record]
         : [];
     });
-    const taken = new Set<TendyId>();
+    const declared = jobsGardened();
+    const gone = (settingsKept?.jobs ?? []).filter(
+      (one) =>
+        !declared.some(({ id }) => id === one.job) && records.has(one.garden),
+    );
+    const taken = new Set<TendyId>(gone.map((one) => one.garden));
+    const held = new Set<TendyId>(
+      (settingsKept?.jobs ?? [])
+        .filter((one) => declared.some(({ id }) => id === one.job))
+        .map((one) => one.garden),
+    );
+    const leaving =
+      homeStill(home.id) === null
+        ? gone.flatMap(({ garden }) => leavingOf(garden))
+        : [];
     const standing = (
       id: TendyId | null,
       name: string,
       parent: TendyId,
     ): TendyId => {
+      const archived = id === null ? undefined : records.get(id);
+      if (
+        archived?.kind === "ended" &&
+        archived.role === SETTINGS_ROLE &&
+        archived.life.kind === "kept"
+      ) {
+        placed.push({
+          ...liveAgain(
+            archived,
+            archived.life,
+            parent,
+            archived.life.routes,
+            archivedHolding.get(archived.id) ?? null,
+          ),
+          name,
+        });
+        archivedHolding.delete(archived.id);
+        options.stayAsks(archived.id);
+        taken.add(archived.id);
+        return archived.id;
+      }
       const free = keepers.filter((one) => !taken.has(one.id));
       const found =
         free.find((one) => one.id === id) ??
-        free.find((one) => one.name === name);
+        free.find((one) => one.name === name && !held.has(one.id));
       if (found === undefined) {
         const made = plantedOf(name, parent, SETTINGS_ROLE);
         planted.push(made);
         return made.id;
       }
       taken.add(found.id);
-      if (found.parent !== parent) placed.push({ ...found, parent });
+      if (found.parent !== parent || found.name !== name)
+        placed.push({ ...found, parent, name });
       return found.id;
     };
     const settings = standing(
@@ -3946,36 +4120,70 @@ const roster = (
       SETTINGS_NAME,
       home.id,
     );
-    const jobs = JOB_GARDENS.map(({ job }) => ({
-      job,
-      garden: standing(
-        settingsKept?.jobs.find((one) => one.job === job)?.garden ?? null,
-        SETTING_JOB_WORDS[job],
-        settings,
-      ),
-    }));
+    const jobs = [
+      ...declared.map(({ id, name }) => ({
+        job: id,
+        garden: standing(
+          settingsKept?.jobs.find((one) => one.job === id)?.garden ?? null,
+          name,
+          settings,
+        ),
+      })),
+      ...gone,
+    ];
     const kept: SettingsGardens = { settings, jobs };
     if (
       planted.length === 0 &&
       placed.length === 0 &&
+      leaving.length === 0 &&
       keptUnread === null &&
       JSON.stringify(kept) === JSON.stringify(settingsKept)
     )
       return;
     const ids = [...order, ...planted.map((one) => one.id)];
-    await writer.commit(
-      () =>
-        new Map<PartKey, Json | null>([
-          [INDEX, { ids }],
-          [SETTINGS_GARDENS, settingsGardensPart(kept)],
-          ...[...planted, ...placed].map((one): [PartKey, Json] => [
-            keyOf(one.id),
-            one,
-          ]),
-        ]),
+    const archived = leaving.map(({ entry, why }) =>
+      endedRecord(
+        entry,
+        entry.parent,
+        TEND_HAND,
+        why,
+        entry.helping === null || entry.worktree === null
+          ? null
+          : { kind: "kept", at: entry.worktree, why },
+      ),
     );
+    await writer
+      .commit(
+        () =>
+          new Map<PartKey, Json | null>([
+            [INDEX, { ids }],
+            [SETTINGS_GARDENS, settingsGardensPart(kept)],
+            ...[...planted, ...placed, ...archived].map(
+              (one): [PartKey, Json] => [keyOf(one.id), one],
+            ),
+            ...archived.flatMap((one) => [
+              [forkKey(one.id), null] as const,
+              [readsKey(one.id), null] as const,
+              [finishingKey(one.id), null] as const,
+            ]),
+          ]),
+      )
+      .catch((error: unknown) => {
+        leaving.forEach(({ entry }) => options.stayAsks(entry.id));
+        throw error;
+      });
     order.splice(0, order.length, ...ids);
-    [...planted, ...placed].forEach((one) => records.set(one.id, one));
+    [...planted, ...placed, ...archived].forEach((one) =>
+      records.set(one.id, one),
+    );
+    leaving.forEach(({ entry }) =>
+      archivedHolding.set(entry.id, entry.worktree),
+    );
+    if (leaving.length > 0)
+      options.background(
+        "stopping the gardens archived because no loaded toolkit declares their job",
+        () => archivedAfter(leaving.map(({ entry }) => entry)),
+      );
     settingsKept = kept;
     if (keptUnread !== null)
       options.log({
@@ -3999,6 +4207,16 @@ const roster = (
           error,
         );
       }
+    });
+
+  const settingsArchived = (): readonly Ended[] =>
+    (settingsKept?.jobs ?? []).flatMap(({ garden }) => {
+      const record = records.get(garden);
+      return record?.kind === "ended" &&
+        record.role === SETTINGS_ROLE &&
+        record.life.kind === "kept"
+        ? [record]
+        : [];
     });
 
   const settingsHere = (): readonly Live[] =>
@@ -4291,23 +4509,13 @@ const roster = (
       TIP,
     );
     if (checkout.kind === "refused") return checkout;
-    const { kind: _kept, why: _why, ...was } = life;
-    const back: Live = {
-      kind: "live",
-      id: record.id,
-      name: record.name,
-      role: record.role,
-      parent: placed.parent,
-      startedAt: record.startedAt,
-      ...was,
-      routes: { home: spawn.route, on: spawn.route },
-      worktree: checkout.at,
-      turns: record.turns,
-      result: record.result,
-      proposedName: record.proposedName,
-      standing: record.standing,
-      generation: record.generation,
-    };
+    const back = liveAgain(
+      record,
+      life,
+      placed.parent,
+      { home: spawn.route, on: spawn.route },
+      checkout.at,
+    );
     try {
       await write(back);
     } catch (error) {

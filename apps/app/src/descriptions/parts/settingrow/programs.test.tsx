@@ -32,6 +32,7 @@ import {
   type Pickable,
   type PicksOf,
   type SettingChoice,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import { PROGRAMS_LIST } from "../../../../../../packages/programs/src/entries";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
@@ -46,6 +47,7 @@ import {
   drawnSettings,
   settingsData,
 } from "../../../../test-support/settings-page";
+import { atJob } from "../../../../test-support/settings-page";
 
 afterEach(cleanup);
 
@@ -181,7 +183,7 @@ const daemon = (
         value: held.programs,
       },
       heading: "Tend",
-      job: "gardens",
+      job: tendJobListed("gardens"),
       chosen: true,
       from: { kind: "chosen", at: HOME },
       above: { kind: "default" },
@@ -215,7 +217,7 @@ const daemon = (
         value: held.ladders,
       },
       heading: "Tend",
-      job: "gardens",
+      job: tendJobListed("gardens"),
       chosen: true,
       from: { kind: "chosen", at: HOME },
       above: { kind: "default" },
@@ -263,7 +265,7 @@ const opened = async (client: FakeClient) => {
   const drawn = await act(async () =>
     drawnSettings(data, {
       call: client.call,
-      opensOn: "gardens",
+      opensOn: atJob("gardens"),
       appearance: RESTING_APPEARANCE,
       updates: null,
       onShown: () => {},

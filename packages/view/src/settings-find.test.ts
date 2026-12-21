@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import {
   SettingId,
+  tendJobListed,
   type ListedSetting,
-  type SettingJob,
+  type TendJob,
 } from "../../protocol/src/index";
 import { findableSetting, findScorer, findsExactly } from "./settings-find";
 
@@ -11,12 +12,12 @@ const listed = (
   id: string,
   label: string,
   heading: string,
-  job: SettingJob,
+  job: TendJob,
   control: ListedSetting["setting"]["control"],
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, value: null, control },
   heading,
-  job,
+  job: tendJobListed(job),
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },

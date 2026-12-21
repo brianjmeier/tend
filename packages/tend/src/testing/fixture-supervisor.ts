@@ -32,6 +32,7 @@ export default defineToolkit({
   id: "safety",
   name: "Safety",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

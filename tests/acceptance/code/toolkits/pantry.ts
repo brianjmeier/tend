@@ -34,6 +34,7 @@ export default defineToolkit({
   id: "pantry",
   name: "Pantry",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

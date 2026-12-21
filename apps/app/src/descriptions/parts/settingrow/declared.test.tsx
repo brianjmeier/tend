@@ -18,6 +18,7 @@ import {
 import {
   SettingId,
   TendyId,
+  tendJobListed,
   type Control,
   type Json,
   type ListedSetting,
@@ -27,6 +28,7 @@ import {
   drawnSettings,
   settingsData,
 } from "../../../../test-support/settings-page";
+import { atJob } from "../../../../test-support/settings-page";
 
 afterEach(cleanup);
 
@@ -79,7 +81,7 @@ const home = (kept: readonly Kept[], hosts: Frame) => {
         value: values.get(one.id) ?? null,
       },
       heading: "Tend",
-      job: "gardens",
+      job: tendJobListed("gardens"),
       chosen: true,
       from: { kind: "chosen", at: HOME },
       above: { kind: "default" },
@@ -112,7 +114,7 @@ const opened = async (client: ReturnType<typeof home>["client"]) =>
     await act(async () =>
       drawnSettings(settingsData(HOME, [], "mac", ["devbox"]), {
         call: client.call,
-        opensOn: "gardens",
+        opensOn: atJob("gardens"),
         appearance: RESTING_APPEARANCE,
         updates: null,
         onShown: () => {},

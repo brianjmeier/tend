@@ -4,6 +4,7 @@ import {
   type Json,
   type ListControl,
   type ListedSetting,
+  tendJobListed,
 } from "../../../packages/protocol/src/index";
 
 const NAMED: ListControl = {
@@ -22,7 +23,7 @@ const kept = (
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, value, control },
   heading: "Tend",
-  job: "models",
+  job: tendJobListed("models"),
   chosen: true,
   from: { kind: "default" },
   above: { kind: "default" },

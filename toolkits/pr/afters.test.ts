@@ -204,6 +204,7 @@ const refusingKeeps: Toolkit = defineToolkit({
   id: "keeps-safety",
   name: "Keeps safety",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

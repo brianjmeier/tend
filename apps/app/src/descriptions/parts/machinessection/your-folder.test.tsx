@@ -18,6 +18,7 @@ import {
   TendyId,
   type Control,
   type ListedSetting,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import { toolkitHelp } from "../../../../../../packages/protocol/src/toolkit-help";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
@@ -25,6 +26,7 @@ import {
   drawnSettings,
   settingsData,
 } from "../../../../test-support/settings-page";
+import { atJob } from "../../../../test-support/settings-page";
 import { YOUR_FOLDER_EVERY_MS } from "../../../settings/your-folder";
 
 afterEach(cleanup);
@@ -62,7 +64,7 @@ const daemonWith = (
               value: own,
             },
             heading: "Tend",
-            job: "gardens",
+            job: tendJobListed("gardens"),
             chosen: own !== "",
             from: own === "" ? { kind: "default" } : { kind: "machine" },
             above: { kind: "default" },
@@ -121,7 +123,7 @@ const openedAt = async (
   const drawn = await act(async () =>
     drawnSettings(data, {
       call: client.call,
-      opensOn: "machines",
+      opensOn: atJob("machines"),
       appearance: RESTING_APPEARANCE,
       updates: null,
       onShown: () => {},

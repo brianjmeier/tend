@@ -87,6 +87,7 @@ const planted = () => {
     id: "shelf",
     name: "Shelf",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -136,6 +137,7 @@ const planted = () => {
     id: "watch",
     name: "Watch",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -349,6 +351,7 @@ describe("admit, beside the fake garden", () => {
         id,
         name: id,
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools,
@@ -575,6 +578,7 @@ describe("a tool only toolkits call", () => {
       id,
       name: id,
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools,

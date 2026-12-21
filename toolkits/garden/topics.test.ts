@@ -35,6 +35,7 @@ const shelf = defineToolkit({
   id: "shelf",
   name: "Shelf",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {},

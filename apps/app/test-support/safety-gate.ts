@@ -2,6 +2,7 @@ import {
   SettingId,
   type Json,
   type ListedSetting,
+  tendJobListed,
 } from "../../../packages/protocol/src/index";
 
 export const safetyGate = (
@@ -22,11 +23,11 @@ export const safetyGate = (
     },
   },
   heading: "Tend",
-  job: "safety",
+  job: tendJobListed("safety"),
   chosen: true,
   from: { kind: "default" },
   above: { kind: "default" },
-  critical,
+  critical: critical === null ? null : { why: critical, runs: "never" },
   aboveValue: "reviewing",
   default: "reviewing",
   items: null,

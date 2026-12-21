@@ -254,6 +254,7 @@ export default defineToolkit({
   id: "saving",
   name: "Saving",
   needs: "Needs the person's folder named in this machine's settings.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

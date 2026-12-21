@@ -1147,6 +1147,7 @@ export const defineLeasePool = <
     id,
     name,
     needs,
+    jobs: [],
     settings: [
       {
         shownOn: "page",

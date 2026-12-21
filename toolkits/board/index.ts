@@ -350,7 +350,7 @@ export const DATA_EXAMPLES: readonly string[] = [
 export const SETTINGS_EXAMPLE =
   'merging = Card([Title("Merging, in every garden"), SettingRow("home", "pr.landNeedsApproval"), SettingRow("home", "pr.botNudgeAfter")])';
 
-const SETTINGS_PARTS = `Settings are drawn with the parts the Settings page draws with, each read live, as ${SETTINGS_EXAMPLE}: SettingRow(garden, id) is one setting, GardenSettings(garden, shows) a garden's, with shows "set here" or "all", and SettingsPage([...]) holds sections, SignInsSection(), SecretsSection(), SafetySection(), GardensSection(), MachinesSection(), PhoneSection(), LookSection() and UpdatesSection(); garden is home or a garden's id. What the person presses there is written as theirs, a critical setting once they confirm it.`;
+const SETTINGS_PARTS = `Settings are drawn with the parts the Settings page draws with, each read live, as ${SETTINGS_EXAMPLE}: SettingRow(garden, id) is one setting, GardenSettings(garden, shows) a garden's, with shows "set here" or "all", JobSection(job) one job's section, job a job's id such as safety or one a toolkit declares, ToolkitJobs() a section for each job toolkits declare, and SettingsPage([...]) holds sections with a press down the side for each job; garden is home or a garden's id. What the person presses there is written as theirs, a critical setting once they confirm it.`;
 
 const POINT =
   "then say in chat, in one line, only what you need from the person, and nothing of what is drawn again";
@@ -495,6 +495,7 @@ export default defineToolkit({
   id: "board",
   name: "Board",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

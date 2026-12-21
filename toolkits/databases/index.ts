@@ -27,7 +27,10 @@ const pool = resourcePools.clientPool({
       default: "supabase",
       control: { kind: "text", trims: true },
       refuses: cliRefuses,
-      critical: { why: "it names the program run to build each database" },
+      critical: {
+        why: "it names the program run to build each database",
+        runs: "later",
+      },
     },
     {
       shownOn: "agent",
@@ -38,7 +41,10 @@ const pool = resourcePools.clientPool({
       default: NO_RECIPE,
       control: { kind: "json" },
       refuses: recipeRefuses,
-      critical: { why: "it names the command run to seed each database" },
+      critical: {
+        why: "it names the command run to seed each database",
+        runs: "later",
+      },
     },
   ],
   says: "Asks Tend for a database of your own, built from the supabase/config.toml of your worktree on the machine you run on: db is the database alone, auth adds the API and sign-in, full adds realtime. It answers at once with the lease as it stands, builds the database in the background and mails you when it is ready. Where your worktree holds a supabase/config.toml, this is the only way you get a database: never start, stop or reconfigure a database stack any other way, and never connect to one you did not lease, the repository's shared one included, since other Tendies and the person work on them. You hold one database: run suites against it one at a time, and for a clean one between them give it back with databases.release and ask again, which builds it fresh and seeds it again. If it fails because the machine lacks something, ask the person with messages.ask, and never install or start that thing yourself. Asking again after your migrations, seeds or functions changed builds it again; asking again for a stopped one starts it with its data kept. Where your worktree holds no supabase/config.toml, Tend builds no database and you never add one: follow the repository's own test instructions, and ask the person with messages.ask before you start, stop or change anything another Tendy on this machine would share, such as a fixed port or a named stack.",

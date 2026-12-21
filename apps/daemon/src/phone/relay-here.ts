@@ -1,4 +1,4 @@
-import { SettingId } from "../../../../packages/protocol/src/index";
+import { SettingId, tendJobId } from "../../../../packages/protocol/src/index";
 import { relayOriginRefusal } from "../../../../packages/protocol/src/phone";
 import {
   ENDS_WITH_PARENT,
@@ -26,7 +26,7 @@ export const PHONE_RELAY_HERE = SettingId.spelled(PHONE_RELAY_HERE_SETTING);
 
 export const RELAY_HERE_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "machines",
+  job: tendJobId("machines"),
   id: PHONE_RELAY_HERE,
   label: "Run a relay on this computer",
   default: "off",
@@ -43,6 +43,7 @@ export const RELAY_HERE_SETTING: SettingDecl = {
       : "the relay on this computer is on or off",
   critical: {
     why: "it opens a port on this computer that phones' sealed messages pass through",
+    runs: "never",
   },
 };
 

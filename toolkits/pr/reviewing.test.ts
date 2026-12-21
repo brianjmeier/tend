@@ -629,6 +629,7 @@ const RELAY = defineToolkit({
   id: "relay",
   name: "Relay",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

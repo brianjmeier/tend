@@ -33,6 +33,7 @@ const tender = TendyId.spelled("t-tender");
 const SHELF = defineToolkit({
   id: "shelf",
   name: "Shelf",
+  jobs: [],
   needs: "Needs nothing beside it.",
   words: {},
   tools: {
@@ -89,6 +90,7 @@ const bench = (
     defineToolkit({
       id: "pantry",
       name: "Pantry",
+      jobs: [],
       needs: "Needs nothing beside it.",
       words: {
         jar: {

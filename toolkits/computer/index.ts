@@ -210,6 +210,7 @@ const onMac = async (
 export default defineToolkit({
   id: "computer",
   name: "Computer use",
+  jobs: [],
   needs:
     "The person's Mac running Tend, with Screen Recording for screenshots and Accessibility for input.",
   base: false,

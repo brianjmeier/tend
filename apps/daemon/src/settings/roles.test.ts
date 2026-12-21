@@ -154,7 +154,10 @@ const SMALL_FOR_BUILDER = {
   role: BUILDER,
   decl: {
     part: "models" as const,
-    critical: { why: "it changes what the role runs on and what it spends" },
+    critical: {
+      why: "it changes what the role runs on and what it spends",
+      runs: "never" as const,
+    },
   },
   value: [{ model: "lamp-small", effort: null }],
   was: [{ model: "lamp-large", effort: null }],

@@ -100,6 +100,7 @@ const SEAM = defineToolkit({
   id: "seam",
   name: "Seam",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -1196,6 +1197,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       id: "build-and-land",
       name: "Build and land",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       listens: [],
@@ -3169,6 +3171,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       id: "build-and-land",
       name: "Build and land",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -4263,6 +4266,7 @@ describe("the plan says what waits on what", () => {
       id: "build-and-land",
       name: "Build and land",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       listens: [],

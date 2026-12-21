@@ -6,6 +6,7 @@ export default defineToolkit({
   id: "notes",
   name: "Notes",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {},

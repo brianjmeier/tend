@@ -228,24 +228,25 @@ const factsOf = (
 const SUPERVISING_IS_A_TOOLKITS =
   "is a toolkit's to declare, never a role's: a toolkit says what it supervises in its own supervises, and every role holds it";
 
+export const skillOf = (
+  skill: SkillDeclaration,
+  field: string,
+  fault: Fault,
+): Skill => {
+  const name = spelledAs(SkillName, skill.name, `${field}.name`, fault);
+  return {
+    name,
+    body: skillFile(
+      name,
+      oneLine(skill.description, `${field}.description`, fault),
+      words(skill.body, `${field}.body`, fault),
+    ),
+  };
+};
+
 export const skillsOf = (declared: unknown, fault: Fault): readonly Skill[] => {
   const skills = listed<SkillDeclaration>(declared, "skills", fault).map(
-    (skill, index) => {
-      const name = spelledAs(
-        SkillName,
-        skill.name,
-        `skills[${index}].name`,
-        fault,
-      );
-      return {
-        name,
-        body: skillFile(
-          name,
-          oneLine(skill.description, `skills[${index}].description`, fault),
-          words(skill.body, `skills[${index}].body`, fault),
-        ),
-      };
-    },
+    (skill, index) => skillOf(skill, `skills[${index}]`, fault),
   );
   once(
     skills.map((skill) => skill.name),

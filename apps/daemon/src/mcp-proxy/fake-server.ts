@@ -195,6 +195,7 @@ export const fakeOAuthMcpServer = (options: {
 
   const knownClient = (request: Request, body: URLSearchParams): boolean => {
     const client = clientOf(request, body);
+    if (!clients.has(client.id)) return false;
     return given === null
       ? client.secret === null
       : client.id === given.clientId && client.secret === given.secret;
@@ -330,6 +331,7 @@ export const fakeOAuthMcpServer = (options: {
       tokensPointTo = to;
     },
     revokeRefreshTokens: () => refreshTokens.clear(),
+    forgetClients: () => clients.clear(),
     seenAuthorizations: (): readonly string[] => [...seenAuthorizations],
     counts,
   };

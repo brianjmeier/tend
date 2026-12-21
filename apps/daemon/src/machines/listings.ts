@@ -38,6 +38,7 @@ import {
   pageFormat,
   RegionId,
   RoleId,
+  tendJobOf,
   SettingId,
   struct,
   TendyId,
@@ -84,6 +85,7 @@ import {
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
 import { SETTINGS_ROLE } from "../tendies/kept";
+import { rowsReadOf } from "./settings-rows";
 import type { GardenValue, GardenValues } from "../settings/index";
 import type { PartKey, Writer } from "../state/index";
 
@@ -325,7 +327,13 @@ export const farLine = (one: Tendy, entry: RosterEntry): FarTendy => ({
 // What a daemon from before a quiet turn read as working asked with, so a machine knows it reads a Tendy stalled on its result. A daemon from before stalls asks with nothing.
 export const READS_STALLS: Json = { reads: "stalls" };
 
-export const READS: Json = { reads: "stalls", quiet: "working", kept: true };
+export const READS: Json = {
+  reads: "stalls",
+  quiet: "working",
+  kept: true,
+  jobs: true,
+  runs: true,
+};
 
 const linesThen = (
   listing: FarListing,
@@ -347,14 +355,14 @@ const linesThen = (
 
 const withoutKept = ({ kept: _kept, ...line }: FarTendy) => line;
 
-const beforeKept = (listing: FarListing) => {
-  const keepers = new Set(
-    listing.live
-      .filter((one) => one.kept.kind !== "none" || one.role === SETTINGS_ROLE)
-      .map((one) => one.id),
-  );
+const withoutGardens = (
+  listing: FarListing,
+  hidden: (one: FarTendy) => boolean,
+  hiddenRole: (role: string) => boolean,
+): FarListing => {
+  const keepers = new Set(listing.live.filter(hidden).map((one) => one.id));
   const visible = (one: FarTendy | FarArchived) =>
-    one.role !== SETTINGS_ROLE &&
+    !hiddenRole(one.role) &&
     !keepers.has(one.id) &&
     (one.parent === null || !keepers.has(one.parent));
   const live = listing.live.filter(visible);
@@ -362,20 +370,39 @@ const beforeKept = (listing: FarListing) => {
   const relayed = listing.relayed;
   return {
     ...listingOf({ ...listing, live }),
-    live: live.map(withoutKept),
-    relayed:
-      relayed && visible(relayed.line)
-        ? { ...relayed, line: withoutKept(relayed.line) }
-        : null,
+    relayed: relayed && visible(relayed.line) ? relayed : null,
     settings: listing.settings.filter((one) => ids.has(one.garden)),
     archived: listing.archived.filter(visible),
-    roles: listing.roles.filter((role) => role.id !== SETTINGS_ROLE),
+    roles: listing.roles.filter((role) => !hiddenRole(role.id)),
     offered: {
       ...listing.offered,
-      roles: listing.offered.roles.filter((role) => role.id !== SETTINGS_ROLE),
+      roles: listing.offered.roles.filter((role) => !hiddenRole(role.id)),
     },
   };
 };
+
+const beforeKept = (listing: FarListing) => {
+  const shown = withoutGardens(
+    listing,
+    (one) => one.kept.kind !== "none" || one.role === SETTINGS_ROLE,
+    (role) => role === SETTINGS_ROLE,
+  );
+  return {
+    ...shown,
+    live: shown.live.map(withoutKept),
+    relayed:
+      shown.relayed === null
+        ? null
+        : { ...shown.relayed, line: withoutKept(shown.relayed.line) },
+  };
+};
+
+const beforeJobRecords = (listing: FarListing): FarListing =>
+  withoutGardens(
+    listing,
+    (one) => one.kept.kind === "job" && tendJobOf(one.kept.job) === null,
+    () => false,
+  );
 
 export const listingFor = (asked: Json, listing: FarListing) => {
   const reads = isRecord(asked) ? asked : {};
@@ -388,7 +415,15 @@ export const listingFor = (asked: Json, listing: FarListing) => {
             ? beforeQuiet
             : (state) => beforeStalls(beforeQuiet(state)),
         );
-  return reads.kept === true ? shaped : beforeKept(shaped);
+  switch (rowsReadOf(asked)) {
+    case "none":
+      return beforeKept(shaped);
+    case "words":
+      return beforeJobRecords(shaped);
+    case "records":
+    case "runs":
+      return shaped;
+  }
 };
 
 export const listingOf = (listing: FarListing): FarListing => {

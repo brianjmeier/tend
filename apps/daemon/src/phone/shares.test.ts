@@ -38,6 +38,7 @@ const receiving = (id: string, answer: Answer, received: Received[]) =>
     id,
     name: id,
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -279,6 +280,7 @@ const takingFiles = (id: string, answer: Answer, received: Received[]) =>
     id,
     name: id,
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {

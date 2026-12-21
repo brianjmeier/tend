@@ -3,6 +3,7 @@ import {
   declaredIn,
   decodeWith,
   isRecord,
+  JobId,
   KNOWN_BY,
   type LiveWord,
   type WordDetail,
@@ -24,6 +25,7 @@ import {
 import {
   declared,
   fn,
+  isUnder,
   listed,
   listensOf,
   often,
@@ -48,7 +50,7 @@ import {
   ToolName,
 } from "./ids";
 import type { GatedCall, Ruling } from "./ports";
-import { skillsOf, type SkillDeclaration } from "./role";
+import { isOpening, skillOf, skillsOf, type SkillDeclaration } from "./role";
 import type { Tend } from "./tend";
 import {
   declaredTool,
@@ -147,6 +149,18 @@ export type ToolkitSkillDeclaration =
   | SkillDeclaration
   | (SkillDeclaration & { readonly withTools: readonly string[] });
 
+export type ToolkitJob = {
+  readonly id: JobId;
+  readonly name: string;
+  readonly skill: Skill;
+};
+
+export type JobDeclaration = {
+  readonly id: string;
+  readonly name: string;
+  readonly skill: SkillDeclaration;
+};
+
 export type ToolSkill = {
   readonly skill: Skill;
   readonly tools: readonly CallName[];
@@ -174,6 +188,7 @@ export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly id: ToolkitId;
   readonly name: string;
   readonly needs: string;
+  readonly jobs: readonly ToolkitJob[];
   readonly settings: readonly SettingDecl[];
   readonly secrets: readonly SecretDecl[];
   readonly tools: { readonly [Name in keyof A]: Tool<A[Name]> };
@@ -230,6 +245,7 @@ type ToolkitHeld<
   readonly id: string;
   readonly name: string;
   readonly needs: string;
+  readonly jobs: readonly JobDeclaration[];
   readonly settings: readonly SettingDeclaration[];
   readonly secrets: readonly SecretDeclaration[];
   readonly tools: { readonly [Name in keyof A]: ToolDeclaration<A[Name]> };
@@ -315,6 +331,7 @@ export const defineToolkit = <
     const name = namedOf(declaration.name, fault);
     const needs = needsOf(declaration.needs, fault);
     const results = resultsOf(declaration.results, id, tools, fault);
+    const jobs = jobsOf(id, declaration.jobs, skills, fault);
     const redefines =
       "redefines" in declaration && declaration.redefines !== null
         ? redefiningOf(declaration.redefines, id, tools, fault)
@@ -326,6 +343,7 @@ export const defineToolkit = <
       words.length === 0 &&
       supervises === null &&
       skills.length === 0 &&
+      jobs.length === 0 &&
       Object.keys(components).length === 0
     )
       fault("tools", HOLDS_NOTHING);
@@ -333,6 +351,7 @@ export const defineToolkit = <
       id,
       name,
       needs,
+      jobs,
       settings,
       secrets,
       tools: tools as Toolkit<A>["tools"],
@@ -350,6 +369,68 @@ export const defineToolkit = <
       ended: fn(declaration.ended, "ended", fault),
     };
   });
+
+const jobsWords = (owner: ToolkitId): string =>
+  `is missing: a toolkit lists the jobs it owns, each { id, name, skill }, its id the toolkit's id or under it, like jobs: [{ id: "${owner}.watering", name: "Watering", skill: { name: "watering", description: "...", body: "..." } }], or jobs: [] when it owns none`;
+
+const JOB_WORDS =
+  "must be a job the toolkit owns, { id, name, skill }, its id the toolkit's id or under it";
+
+const JOB_SKILL_WORDS =
+  "must be the skill the Tendy keeping this job gets, { name, description, body }";
+
+const skillClash = (
+  job: JobId,
+  skill: Skill,
+  own: readonly Skill[],
+  earlier: readonly ToolkitJob[],
+): string | null => {
+  const named = (one: Skill) => one.name === skill.name;
+  if (isOpening(skill))
+    return `the name of every role's opening, which the Tendy keeping ${job} also holds`;
+  if (own.some(named))
+    return `the name of a skill this toolkit gives, which the Tendy keeping ${job} may also hold`;
+  const other = earlier.find((one) => named(one.skill));
+  return other === undefined
+    ? null
+    : `the name of the skill of the job ${other.id}`;
+};
+
+const jobsOf = (
+  owner: ToolkitId,
+  declared: unknown,
+  own: readonly Skill[],
+  fault: Fault,
+): readonly ToolkitJob[] => {
+  if (!Array.isArray(declared)) return fault("jobs", jobsWords(owner));
+  const jobs: ToolkitJob[] = [];
+  declared.forEach((job: unknown, index) => {
+    const field = `jobs[${index}]`;
+    if (!isRecord(job)) return fault(field, JOB_WORDS);
+    const id = spelledAs(JobId, job.id, `${field}.id`, fault);
+    if (!isUnder(owner, id))
+      fault(
+        `${field}.id`,
+        `${id} is not declared under ${owner}: name it ${owner} or ${owner}.<name>`,
+      );
+    const name = oneLine(job.name, `${field}.name`, fault);
+    if (!isRecord(job.skill)) return fault(`${field}.skill`, JOB_SKILL_WORDS);
+    const skill = skillOf(
+      job.skill as unknown as SkillDeclaration,
+      `${field}.skill`,
+      fault,
+    );
+    if (jobs.some((one) => one.id === id)) fault("jobs", `names ${id} twice`);
+    const clash = skillClash(id, skill, own, jobs);
+    if (clash !== null)
+      fault(
+        `${field}.skill.name`,
+        `is ${skill.name}, ${clash}: name the job's skill for the job`,
+      );
+    jobs.push({ id, name, skill });
+  });
+  return jobs;
+};
 
 const RESULTS_WORDS =
   'must list the tools whose call leaves the result its role\'s Tendy owes, as results: ["handIn"], or [] when no tool of it leaves one';
@@ -470,7 +551,7 @@ const needsOf = (declared: unknown, fault: Fault): string =>
     : fault("needs", NEEDS_WORDS);
 
 const HOLDS_NOTHING =
-  "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill or a component";
+  "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill, a job or a component";
 
 const SKILLS_WORDS =
   "must be a list of the skills every Tendy that carries this toolkit, or holds it as a base toolkit, holds, each { name, description, body }: [] when the toolkit gives none";

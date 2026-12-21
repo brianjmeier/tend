@@ -1,4 +1,4 @@
-import { PHONE_JOBS } from "../../../../packages/protocol/src/phone";
+import { isPhoneJob } from "../../../../packages/protocol/src/phone";
 import {
   useContext,
   useEffect,
@@ -269,7 +269,7 @@ const homeSettingsOf = (
     HOME_NAME,
     (one) =>
       drawnOnThePage({ kind: "chosen", at: home })(one) &&
-      (found === "every" || PHONE_JOBS.includes(one.job)),
+      (found === "every" || isPhoneJob(one.job.id)),
   );
 
 export const useSettingsWhileOpen = (

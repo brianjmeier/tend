@@ -120,7 +120,7 @@
         <p>
           Tend loads your own toolkits and roles from one folder you name. It
           holds a <code>toolkits</code> folder and a <code>roles</code> folder.
-          Name it in Settings, under Machines, This machine,
+          Name it in Settings, under Machines and phone, This machine,
           <b>Your folder of toolkits/ and roles/</b>.
         </p>
         <p>
@@ -136,20 +136,90 @@
           source and review updates later.
         </p>
 
+        <h2 id="jobs">Jobs and settings</h2>
+        <p>
+          Settings are grouped by job. A toolkit lists the jobs it owns in
+          <code>jobs</code>, each <code>{ id, name, skill }</code>. The ID is
+          the toolkit’s ID or under it. The name is what you read in Settings.
+          The skill is what the job’s Tendy gets. A toolkit that owns no job
+          writes <code>jobs: []</code>.
+        </p>
+        <pre><code>defineToolkit({
+  id: "plants",
+  name: "Plants",
+  jobs: [
+    { id: "plants.watering", name: "Watering",
+      skill: { name: "watering", description: "...", body: "..." } },
+  ],
+  // ...
+})</code></pre>
+        <p>
+          Tend plants a garden and a Tendy under Settings for each declared job.
+          The job gets its own section on the Settings page, after Tend’s jobs,
+          with its Tendy beside its rows. When the toolkit is no longer loaded,
+          Tend archives that garden. Load the toolkit again and the same garden
+          comes back.
+        </p>
+        <p>
+          A job has one owner. When a second toolkit declares a job that another
+          already declares, that declaration is not taken. A note on its folder
+          says so, and both toolkits load.
+        </p>
+        <p>
+          Each setting names its <code>job</code>: one of Tend’s,
+          <code>models</code>, <code>safety</code>, <code>pullRequests</code>,
+          <code>gardens</code>, <code>machines</code> or <code>look</code>, or
+          any job a toolkit declares, another toolkit’s included. A setting
+          whose job no loaded toolkit declares is still listed, under
+          <b>Gardens and roles</b>, and a note on your folder names the setting
+          and the job. It moves to its job once a toolkit that declares the job
+          loads.
+        </p>
+        <p>
+          A setting also declares <code>critical</code>: <code>null</code>, or
+          <code>{ why, runs }</code>. <code>why</code> says why a
+          <b>Save</b> that changes it
+          <a href="settings.html#critical">asks first</a>. <code>runs</code> is
+          <code>"later"</code> when Tend runs the value later as a command or
+          code, and <code>"never"</code> when it does not. For
+          <code>"later"</code>, the row and the question on <b>Save</b> say that
+          Safety does not review it when it runs.
+        </p>
+        <pre><code>critical: { why: "it decides which command waters the plants", runs: "later" },</code></pre>
+
+        <h3 id="from-0-0-20">Updating a folder from 0.0.20</h3>
+        <p>A folder written for 0.0.20 needs two additions:</p>
+        <ul>
+          <li>
+            <code>jobs</code> in each <code>defineToolkit</code>:
+            <code>jobs: []</code>, or the jobs it owns.
+          </li>
+          <li>
+            <code>runs: "later"</code> or <code>runs: "never"</code> in each
+            critical setting’s <code>critical</code>.
+          </li>
+        </ul>
+        <p>
+          Tend refuses a toolkit missing <code>jobs</code>, or a critical
+          setting missing <code>runs</code>, when it loads. The loading error
+          names it and says what to add.
+        </p>
+
         <h3 id="setting-jobs">Updating settings from 0.0.19</h3>
         <p>
           Each setting declared by a role or toolkit now needs a
           <code>job</code>. Choose <code>models</code>, <code>safety</code>,
           <code>pullRequests</code>, <code>gardens</code>,
           <code>machines</code> or <code>look</code> according to what the
-          setting controls. For example, add <code>job: "machines"</code>
-          beside the ID of a setting that chooses a local executable.
+          setting controls, or a job a toolkit declares. For example, add
+          <code>job: "machines"</code> beside the ID of a setting that chooses a
+          local executable.
         </p>
         <p>
-          If a setting has no job or an unknown job, Tend names it in the
-          loading error and refuses to load that role or toolkit. Update the
-          declaration in your folder or install a compatible plugin version.
-          Empty settings lists need no change.
+          If a setting has no job, Tend names it in the loading error and
+          refuses to load that role or toolkit. Update the declaration in your
+          folder or install a compatible plugin version. Empty settings lists
+          need no change.
         </p>
 
         <h2 id="greeting">Step 1: Greeting, the smallest toolkit</h2>
@@ -165,6 +235,7 @@ export default defineToolkit({
   id: "greeting",
   name: "Greeting",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

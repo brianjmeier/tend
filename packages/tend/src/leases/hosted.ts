@@ -321,6 +321,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     id,
     name,
     needs: options.needs,
+    jobs: [],
     settings: [
       {
         shownOn: "page",
