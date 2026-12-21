@@ -148,8 +148,11 @@ export const NEW_TENDY = "New Tendy";
 export const homeOf = (data: Data): Tendy | null =>
   data.tendies.find((tendy) => tendy.parent === null) ?? null;
 
+export const isHelper = (tendy: Pick<Tendy, "helping">): boolean =>
+  tendy.helping !== null;
+
 export const isListed = (tendy: Pick<Tendy, "helping">): boolean =>
-  tendy.helping === null;
+  !isHelper(tendy);
 
 export const listedAt = (data: Pick<Data, "tendies">, id: TendyId): TendyId => {
   const tendy = data.tendies.find((one) => one.id === id);
@@ -163,7 +166,7 @@ export const shownNameOf = (
   tendy: Tendy,
 ): string => {
   const reviewed = data.tendies.find((one) => one.id === tendy.parent);
-  if (isListed(tendy) || reviewed === undefined) return tendy.name;
+  if (!isHelper(tendy) || reviewed === undefined) return tendy.name;
   return `${roleWordsIn(data, tendy).name} for ${reviewed.parent === null ? HOME_NAME : reviewed.name}`;
 };
 
@@ -264,7 +267,7 @@ export const activityOf = (
   const own = data.tendies.find((tendy) => tendy.id === id);
   if (own === undefined) return "resting";
   const helpers = data.tendies.filter(
-    (tendy) => tendy.parent === id && !isListed(tendy),
+    (tendy) => tendy.parent === id && isHelper(tendy),
   );
   if ([own, ...helpers].some((tendy) => tendy.state.kind === "working"))
     return "working";
