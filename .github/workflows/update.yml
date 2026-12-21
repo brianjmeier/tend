@@ -110,7 +110,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-desktop-macos-arm64-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-desktop-macos-arm64-1.99.1-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
             cargo-desktop-macos-arm64-1.99.1-
       - run: |
@@ -179,7 +179,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-desktop-${{ matrix.target }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-desktop-${{ matrix.target }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
             cargo-desktop-${{ matrix.target }}-1.99.1-
       - run: |
@@ -311,7 +311,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-android-${{ matrix.revision == 'new' && 'release' || 'old' }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-android-${{ matrix.revision == 'new' && 'release' || 'old' }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
             cargo-android-release-${{ runner.os }}-${{ runner.arch }}-1.99.1-
             cargo-android-old-${{ runner.os }}-${{ runner.arch }}-1.99.1-
@@ -320,10 +320,12 @@ jobs:
         with:
           path: |
             ${{ runner.temp }}/android-gradle/caches/modules-2
+            !${{ runner.temp }}/android-gradle/caches/modules-2/*.lock
+            !${{ runner.temp }}/android-gradle/caches/modules-2/gc.properties
             ${{ runner.temp }}/android-gradle/wrapper/dists
-          key: gradle-android-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/shell/android/**', 'package.json') }}
+          key: gradle-android-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/shell/android/*.gradle', 'tooling/release/maven-mirror.gradle', 'bun.lock') }}
           restore-keys: |
-            gradle-android-${{ runner.os }}-${{ runner.arch }}-
+            gradle-android-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-
       - run: |
           df -h "$RUNNER_TEMP"
           bash tooling/release/transient.sh sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
@@ -444,7 +446,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-ios-sim-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-ios-sim-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
             cargo-ios-sim-new-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
             cargo-ios-sim-old-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
@@ -494,7 +496,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
             cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
       - run: |

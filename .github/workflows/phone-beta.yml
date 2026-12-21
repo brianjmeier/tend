@@ -124,7 +124,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-android-release-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-android-release-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
             cargo-android-release-${{ runner.os }}-${{ runner.arch }}-1.99.1-
       - name: Cache Gradle wrapper and Maven dependencies
@@ -132,10 +132,12 @@ jobs:
         with:
           path: |
             ${{ runner.temp }}/android-gradle/caches/modules-2
+            !${{ runner.temp }}/android-gradle/caches/modules-2/*.lock
+            !${{ runner.temp }}/android-gradle/caches/modules-2/gc.properties
             ${{ runner.temp }}/android-gradle/wrapper/dists
-          key: gradle-android-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/shell/android/**', 'package.json') }}
+          key: gradle-android-new-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/shell/android/*.gradle', 'tooling/release/maven-mirror.gradle', 'bun.lock') }}
           restore-keys: |
-            gradle-android-${{ runner.os }}-${{ runner.arch }}-
+            gradle-android-new-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up build tools
         run: |
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]] || exit 1
@@ -275,7 +277,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
             cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
       - name: Set up build tools

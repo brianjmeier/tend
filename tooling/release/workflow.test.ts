@@ -430,6 +430,10 @@ test("Android builds old and new in parallel, caches Cargo dependencies, and tes
   const build = jobs["android-build"]!;
   expect(build.strategy?.matrix).toEqual({ revision: ["old", "new"] });
   expect(build.needs).toEqual(["plan"]);
+  const gradle = build.steps!.find((step) =>
+    String(step.with?.key).startsWith("gradle-android-"),
+  );
+  expect(String(gradle?.with?.key)).toContain("matrix.revision");
   expect(runs("android-build")).toContain("prepare-source.sh");
   expect(runs("android-build")).toContain("android-upgrade.sh build");
   expect(jobs.android!.needs).toEqual(["plan", "android-build"]);
@@ -482,6 +486,7 @@ test("Linux distro checks depend only on Linux desktop builds and every Rust bui
     );
     expect(cache).toBeDefined();
     expect(String(cache?.with?.path)).toContain(".cache/cargo");
+    expect(String(cache?.with?.key)).toContain("native/shell/Cargo.toml");
   }
 });
 

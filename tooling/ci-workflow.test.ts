@@ -207,14 +207,14 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     expect(runs[phone]).toContain("rustup target add aarch64-apple-ios-sim");
   });
 
-  test("Cargo dependencies are cached per OS, architecture, Rust version and Cargo.lock", () => {
+  test("Cargo caches include the Rust version, platform, lockfile and build profile", () => {
     const named = /^rust = \{ version = "([^"]+)"/m.exec(MISE)?.[1];
     expect(named).toBeDefined();
     const cache = jobRunning("test:shell")![1].steps.find((step) =>
       uses(step, CACHE),
     );
     expect(cache?.with?.key).toBe(
-      `cargo-\${{ runner.os }}-\${{ runner.arch }}-${named}-\${{ hashFiles('native/shell/Cargo.lock') }}`,
+      `cargo-\${{ runner.os }}-\${{ runner.arch }}-${named}-\${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}`,
     );
     expect(String(cache?.with?.path)).toContain(".cache/cargo");
   });
