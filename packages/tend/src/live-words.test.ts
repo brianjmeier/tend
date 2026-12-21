@@ -9,7 +9,7 @@ import {
 import { FAKE_START, fakeWorld } from "../../world/src/fake";
 import { FROM_UNKNOWN, localMachine } from "../../world/src/index";
 import { done } from "./answers";
-import { openWord, pressWord, type Words } from "./live-words";
+import { findWords, openWord, pressWord, type Words } from "./live-words";
 import type { OfferedCall } from "./offer";
 import { toolkitCaller } from "./ports";
 import type { Host, Store } from "./tend";
@@ -36,7 +36,10 @@ const offered: WordDetail = {
   actions: [take],
 };
 
-const bench = (detail: (() => Promise<WordDetail | null>) | null) => {
+const bench = (
+  detail: (() => Promise<WordDetail | null>) | null,
+  read: () => Promise<unknown> = async () => ({ chip, card, url: null }),
+) => {
   const fake = fakeWorld(FAKE_START);
   const host = new Proxy({} as Host, {
     get: (_, name) => {
@@ -59,7 +62,7 @@ const bench = (detail: (() => Promise<WordDetail | null>) | null) => {
       words: {
         jar: {
           pattern: String.raw`jar-\d+`,
-          read: async () => ({ chip, card, url: null }),
+          read: read as never,
           detail,
         },
       },
@@ -118,6 +121,7 @@ const bench = (detail: (() => Promise<WordDetail | null>) | null) => {
       return done("taken", true);
     });
   return {
+    find: (texts: readonly string[]) => findWords(words, texts),
     open,
     id,
     submit,
@@ -242,4 +246,16 @@ test("a card can offer only its own declared tools and a credential-free HTTPS l
     expect((await gate.press(id)).kind).toBe("refused");
   }
   expect(gate.picked).toEqual([]);
+});
+
+test("a toolkit written before chips carried a link still shows its chip and card", async () => {
+  const older = bench(
+    async () => offered,
+    async () => ({ chip, card }),
+  );
+  expect(await older.find(["see jar-1"])).toEqual({
+    found: [{ said: "jar-1", chip, card, url: null }],
+    plain: [],
+  });
+  expect((await older.open()).kind).toBe("card");
 });
