@@ -1,4 +1,5 @@
 import {
+  SAVE_REVIEW,
   answersOf,
   isKept,
   questionsOf,
@@ -236,7 +237,13 @@ const lookShows = (data: Data, tendy: Tendy, at: LookAt): LookShows => {
 const wantsOf = (data: Data, tendy: Tendy, ask: KeptCall): CallWants => {
   const { wants } = ask;
   if (wants.kind === "look")
-    return { kind: "look", shows: lookShows(data, tendy, wants.at) };
+    return {
+      kind: "look",
+      shows:
+        ask.key === SAVE_REVIEW && ask.askedBy === "tendy"
+          ? { kind: "save" }
+          : lookShows(data, tendy, wants.at),
+    };
   return { kind: wants.kind };
 };
 

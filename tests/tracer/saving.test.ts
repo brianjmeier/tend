@@ -26,8 +26,10 @@ import {
   startedBy,
   type Answer,
   type TendyLine,
+  type TendyId,
   type TranscriptPage,
 } from "../../packages/protocol/src/index";
+import type { CodeHere } from "../../packages/tend/src/index";
 import { installUnder, VERSION_PIN } from "../../packages/world/src/install";
 import { realWorld } from "../../packages/world/src/real";
 import { testLine } from "../../toolkits/saving/index";
@@ -150,6 +152,7 @@ const loadedRole = (state: State, role: string): boolean =>
   state.kind === "loaded" && state.roles.includes(role);
 
 type Where = {
+  readonly active: NonNullable<CodeHere["active"]>;
   readonly folder: string;
   readonly state: State;
   readonly namesThisGarden: readonly {
@@ -170,6 +173,7 @@ type Where = {
 type Seen = {
   readonly code: string;
   readonly own: string;
+  readonly home: TendyId;
   readonly saverName: string;
   readonly first: Where;
   readonly leaked: Where;
@@ -491,6 +495,7 @@ const told = async (root: string): Promise<Seen> => {
     return {
       code,
       own,
+      home: home.id,
       saverName,
       first: here,
       leaked,
@@ -539,6 +544,17 @@ describe("the tracer: a Tendy saves a toolkit into the person's folder with noth
       true,
       {
         folder: seen.own,
+        active: {
+          garden: seen.home,
+          role: RoleId.spelled("saver"),
+          safety: "yolo",
+          automations: "on",
+          toolkits: expect.arrayContaining([
+            { toolkit: "saving", name: "Saving", from: [{ kind: "role" }] },
+            { toolkit: "board", name: "Board", from: [{ kind: "role" }] },
+          ]),
+          listeners: [],
+        },
         state: {
           kind: "refused",
           why: `${seen.own} holds neither toolkits/ nor roles/ yet, so Tend loads nothing from it: install a plugin into it, or make toolkits/ or roles/ in it`,

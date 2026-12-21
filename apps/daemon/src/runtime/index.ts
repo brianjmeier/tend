@@ -410,13 +410,14 @@ export type RuntimeOptions = {
   readonly noteFacts: (tendy: TendyId) => NoteFacts;
   readonly board: (tendy: TendyId) => BoardRead;
   readonly sources: () => readonly PublishedSource[];
-  readonly code: () => Promise<CodeHere>;
+  readonly code: (caller: Caller) => Promise<CodeHere>;
   readonly comments: Pick<
     Comments,
     "deliver" | "reply" | "resolve" | "threads"
   >;
   readonly held: Diagnostics["held"];
   readonly listened: () => void;
+  readonly locked?: (role: string, id: string) => boolean;
   readonly listening: (tendy: TendyId) => readonly ListenerHeld[];
   readonly automations: (tendy: TendyId) => Automations;
   readonly root: () => TendyId | null;
@@ -1187,6 +1188,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   ): Promise<Answer> => {
     if (caller.kind !== "tendy") return refused("denied", ONLY_A_TENDY_LISTENS);
     const tendy = caller.who.tendy;
+    if (options.locked?.(caller.role, source.id))
+      return refused(
+        "invalid",
+        source.id +
+          " is locked in Home settings. Choose a different id for a trial.",
+      );
     if (source.every < LOOKS_AT_LEAST_MS)
       return refused(
         "invalid",
@@ -1525,7 +1532,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         ? board(tendy)
         : { kind: "refused", why: unseenBoardWords(tendy) },
     sources: () => sources(),
-    code: () => code(),
+    code: (tend) => code(tend.caller),
     listen: (tend, source) => listen(tend.caller, source),
     unlisten: (tend, id) => unlisten(tend.caller, id),
     listeners: (tend) => asTendy(tend.caller, [], listening),
