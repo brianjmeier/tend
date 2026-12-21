@@ -205,10 +205,11 @@ if (import.meta.main) {
   const prepared = await prepareSeal(env);
   if (!prepared.ok) {
     if (prepared.output !== "") process.stderr.write(prepared.output);
-    process.exit(prepared.code);
+    process.exitCode = prepared.code;
+  } else {
+    const ran = await runPreparedSeal(prepared, env, sealArgs);
+    process.stdout.write(ran.output);
+    if (ran.code === 0) await publishCargoCache(REPO_ROOT);
+    process.exitCode = ran.code;
   }
-  const ran = await runPreparedSeal(prepared, env, sealArgs);
-  process.stdout.write(ran.output);
-  if (ran.code === 0) await publishCargoCache(REPO_ROOT);
-  if (ran.code !== 0) process.exit(ran.code);
 }
