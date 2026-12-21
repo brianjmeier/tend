@@ -23,6 +23,7 @@ import {
   cleanupScratch,
   farBuilder,
   firstData,
+  leapedUntil,
   linkedPairOn,
   realBuild,
   rpcAnswer,
@@ -313,8 +314,15 @@ test("a locked listener can bring a change to the person's attention without ask
   try {
     const source = {
       ...refined,
-      when: 'async t => {const prior = await t.store.get("seen"); await t.store.put("seen",true); return prior}',
-      then: 'async t => t.call("messages.show",{key:"attention",what:"Something changed",at:{kind:"none"}})',
+      when: `async t => {
+        const seen = await t.store.get("seen")
+        if (seen === 3) return null
+        await t.store.put("seen", (seen ?? 0) + 1)
+        return seen
+      }`,
+      then: `async (t, n) => {
+        await t.call("messages.show", {key:"attention", what:"Change "+n, at:{kind:"none"}})
+      }`,
     };
     await watch(source);
     const lock = await propose(source);
@@ -329,9 +337,22 @@ test("a locked listener can bring a change to the person's attention without ask
     expect(asksCalling(data).filter((a) => a.from === far)).toMatchObject([
       { key: "attention", wants: { kind: "look" } },
     ]);
-    expect(alertsCalling(data).filter((a) => a.from === far)).toHaveLength(1);
+    const alerts = alertsCalling(data).filter((a) => a.from === far);
+    expect(alerts).toHaveLength(1);
     expect(faceIn(data, owner).state).toBe("needs");
     expect(owner.state.kind).not.toBe("waitingOnYou");
+    const { data: again } = await leapedUntil(
+      pair.clock,
+      () => firstData(mac),
+      ({ data }) =>
+        data.asks.some((a) => a.key === "attention" && a.version === 2),
+    );
+    expect(again.asks.filter((a) => a.key === "attention")).toMatchObject([
+      { wants: { kind: "look", what: "Change 2" } },
+    ]);
+    const updated = alertsCalling(again).filter((a) => a.from === far);
+    expect(updated).toHaveLength(1);
+    expect(updated[0]!.key).not.toBe(alerts[0]!.key);
   } finally {
     await pair.stop();
   }
