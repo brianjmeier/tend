@@ -16,7 +16,7 @@ type Pi = {
   on: (event: "session_shutdown", stop: () => Promise<void>) => void;
 };
 
-export default async function listenerTools(pi: Pi) {
+export default async function evalTools(pi: Pi) {
   const folders: string[] = JSON.parse(process.env.EVAL_SKILLS!);
   const files = new Map(
     folders.map((dir) => [join(dir, "SKILL.md"), basename(dir)]),
@@ -42,14 +42,15 @@ export default async function listenerTools(pi: Pi) {
       };
     },
   });
-  const client = new Client({ name: "listeners", version: "1.0.0" });
+  const client = new Client({ name: "tend-eval", version: "1.0.0" });
   await client.connect(
     new StdioClientTransport({
       command: process.env.EVAL_BUN!,
       args: [process.env.EVAL_SERVER!],
       cwd: process.env.EVAL_ROOT!,
       env: {
-        TEND_EVAL_LOG: process.env.TEND_EVAL_LOG!,
+        EVAL_LOG_PATH: process.env.EVAL_LOG_PATH!,
+        EVAL_CONFIG: process.env.EVAL_CONFIG!,
         TEND_EVAL_ID: process.env.TEND_EVAL_ID!,
       },
     }),

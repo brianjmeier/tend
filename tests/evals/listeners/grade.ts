@@ -8,6 +8,7 @@ export type RecordOfTrial = {
   opened: string[];
   models: string[];
   launch: string;
+  absence?: string;
   transfer: { probes: Probe[]; blocked: string[] } | null;
 };
 

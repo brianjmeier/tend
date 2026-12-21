@@ -1,0 +1,62 @@
+import { digest } from "./files";
+import { writeFileSync, readFileSync, existsSync } from "node:fs";
+import { createInterface } from "node:readline";
+import { mcpMessage, type McpDoor } from "../../../apps/daemon/src/serve/mcp";
+import type { TendyId } from "../../../packages/protocol/src/index";
+import { start, type Trace } from "./trace";
+
+// Log the wire request before lookup so unknown and denied calls survive too.
+export async function serve(
+  door: McpDoor,
+  actor: TendyId,
+  role: string,
+  snapshot: () => object,
+) {
+  const file = process.env.EVAL_LOG_PATH!;
+  const trace: Trace = [];
+  const tools = await door.list(actor);
+  const inventory = digest(tools);
+  const flush = () =>
+    writeFileSync(file, JSON.stringify({ ...snapshot(), trace, inventory }), {
+      mode: 0o600,
+    });
+  flush();
+  const signal = new AbortController().signal;
+  for await (const line of createInterface({ input: process.stdin })) {
+    const request = JSON.parse(line);
+    const turn = existsSync(file + ".turn")
+      ? Number(readFileSync(file + ".turn", "utf8"))
+      : 1;
+    const name = request.params?.name;
+    const finish =
+      request.method === "tools/call"
+        ? start(
+            trace,
+            actor,
+            role,
+            turn,
+            tools.find((t) => t.mcp === name)?.call ?? name,
+            request.params?.arguments ?? {},
+            turn + "/" + request.id,
+          )
+        : null;
+    if (finish) flush();
+    try {
+      const reply = await mcpMessage(door, actor, line, signal);
+      if (reply.kind === "answered") {
+        if (finish) {
+          const message = JSON.parse(JSON.stringify(reply.message));
+          finish(
+            message.result?.structuredContent ?? { kind: "transport-error" },
+          );
+          flush();
+        }
+        console.log(JSON.stringify(reply.message));
+      }
+    } catch (error) {
+      finish?.({ kind: "transport-error" });
+      flush();
+      throw error;
+    }
+  }
+}

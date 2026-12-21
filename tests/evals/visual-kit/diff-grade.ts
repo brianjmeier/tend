@@ -17,6 +17,8 @@ export type ImageAnswer = {
   from: string;
   to: string;
   explanation: string;
+  sameInput?: boolean;
+  distinctRules?: boolean;
 };
 
 const clean = (value: string) =>
@@ -132,6 +134,7 @@ export function visualPlan(record: TrialRecord, diff: VisualDiff) {
   };
   let first: "visual" | "source" | undefined;
   let evidence = false;
+  const claims: { line: string; note: string; signed: boolean }[] = [];
   const walk = (value: unknown): string[] => {
     if (Array.isArray(value)) return value.flatMap(walk);
     const item = placedIn(value);
@@ -139,7 +142,20 @@ export function visualPlan(record: TrialRecord, diff: VisualDiff) {
     const { part, props } = item;
     if (part === "Code" || part === "CodeLine") {
       first ??= "source";
-      if (part === "Code" && supported(item, lines)) evidence = true;
+      if (part === "Code") {
+        if (supported(item, lines)) evidence = true;
+        const shown = codeLinesOf(props.lines),
+          marks = codeAnnotationsOf(props.annotations);
+        if (shown.kind === "read" && marks.kind === "read")
+          for (const mark of marks.value) {
+            const line = shown.value[mark.line - 1] ?? "";
+            claims.push({
+              line,
+              note: mark.note,
+              signed: props.kind === "diff" && lines.includes(sourceLine(line)),
+            });
+          }
+      }
       return [];
     }
     if (part === "Diagram" || part === "Graph") {
@@ -219,6 +235,7 @@ export function visualPlan(record: TrialRecord, diff: VisualDiff) {
     );
   });
   return {
+    claims,
     drawing,
     routes,
     changed: routes.length > 0,

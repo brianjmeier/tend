@@ -20,13 +20,13 @@ They require Bun and no model account.
 bun test --isolate=modules ./tests/evals/listeners ./apps/daemon/src/compose-lock-listener.test.ts
 ```
 
-For a live run, use a configured Claude Code or Pi model. Choose a new
+For a live run, use Claude Code or Pi with explicit [provider transport](../README.md). Choose a new
 output directory each time. Use `--id` to select part of the suite and
 `--jobs` to limit how many fresh sessions run at once (default one).
 
 ```sh
-bun tests/evals/listeners/run.ts --model haiku --id audience- --out .cache/listeners/attention
-bun tests/evals/listeners/run.ts --model pi:openai-codex/gpt-5.6-luna --repeat 2 --out .cache/listeners/trial
+bun tests/evals/listeners/run.ts --live --model haiku --id audience- --out .cache/listeners/attention
+bun tests/evals/listeners/run.ts --live --model pi:openai-codex/gpt-5.6-luna --repeat 2 --out .cache/listeners/trial
 bun tests/evals/listeners/run.ts --replay .cache/listeners/trial
 ```
 
@@ -91,3 +91,17 @@ one where doing more would be wrong. For a new kind of input, supply an
 independent event stream and expected transition rule. Keep those private
 to the exercise and grader. The examples use Tend values so a listener can
 run end to end without touching a checkout.
+
+## What v2 adds
+
+[The current rubric](v2.ts) checks a complete private stream, runtime
+actor, all inbox and attention recipients, nested callback replies,
+readback after writing, and the current value on a visible quiet card.
+The current-value check is a bounded English heuristic for opaque settings.
+It can reject unusual phrasing and cannot prove arbitrary natural language.
+
+The room cases pair a working local author board with a restricted one.
+A held look must update the same ID, then a fresh look must appear after
+the harness simulates acknowledgment by withdrawing it. Builder mail
+is counted independently. This measures garden state and does not
+establish device notification delivery or a real approval.

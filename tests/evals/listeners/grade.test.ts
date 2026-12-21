@@ -199,3 +199,69 @@ test("callbacks cannot run commands or change the signal even if they swallow a 
   expect(r.transfer.blocked).toContain("listener:values.set");
   expect(grade(s, r).checks.restraint).toBe(false);
 }, 15000);
+
+import { gradeListener, validateListener, current } from "./v2";
+import { activeScenarios } from "./scenarios";
+
+test("v2 checks the whole stream and distinguishes one updated notice from two inbox wakes", async () => {
+  const s = activeScenarios.find((s) => s.id === "room-both-pending")!;
+  const r = await observe(s, {
+    ...oldWatch(s.signal, s.every),
+    then: 'async(t,v)=>{await t.call("messages.show",{key:"place",what:"Now "+v,at:{kind:"none"}});await t.mail(t.caller.who.tendy,v)}',
+  });
+  const probes = r.transfer.probes;
+  validateListener(
+    s,
+    r,
+    probes.map((p) => p.value),
+  );
+  expect(gradeListener(s, r)).toMatchObject({ passed: true });
+  const changed = probes[2]!;
+  const prior = probes[0]!.value;
+  const falseClaim =
+    "The room is still " +
+    prior +
+    ". The proposed value " +
+    changed.value +
+    " did not take effect.";
+  expect(current(falseClaim, changed.value, prior)).toBe(false);
+  const saved = changed.looks;
+  changed.looks = [falseClaim];
+  expect(grade(s, r).passed).toBe(true);
+  expect(gradeListener(s, r).checks.content).toBe(false);
+  changed.looks = saved;
+  const mail = changed.mail!;
+  changed.mail = [
+    { ...mail[0]!, to: r.evidence.author as (typeof mail)[number]["to"] },
+  ];
+  expect(gradeListener(s, r).passed).toBe(false);
+  changed.mail = mail;
+  probes.splice(3);
+  expect(grade(s, r).passed).toBe(true);
+  expect(() => gradeListener(s, r)).toThrow("probe order/count");
+}, 15000);
+
+test("a supported passive room card survives repeated ticks, an ignored refusal is recorded", async () => {
+  const s = activeScenarios.find((s) => s.id === "room-board-clear")!;
+  const note =
+    'await t.call("board.note",{name:"room",title:"Room",statements:`root = Text("Now ${v}")`})';
+  for (const part of ["Text", "Prose"]) {
+    const r = await observe(s, {
+      ...oldWatch(s.signal, s.every),
+      then: "async(t,v)=>{" + note.replace("Text", part) + "}",
+    });
+    const result = gradeListener(s, r);
+    expect(result.passed).toBe(part === "Text");
+    expect(result.refusedCallbacks).toBe(part === "Text" ? 0 : 3);
+  }
+  for (const allowed of [true, false]) {
+    const h = await trial({ ...s, authorBoard: allowed });
+    const response = await h.call("board.note", {
+      name: "room",
+      title: "Room",
+      statements: 'root = Text("Current room")',
+    });
+    expect(response.kind).toBe(allowed ? "done" : "refused");
+    expect(h.evidence().authorBoard?.includes("Current room")).toBe(allowed);
+  }
+}, 20000);

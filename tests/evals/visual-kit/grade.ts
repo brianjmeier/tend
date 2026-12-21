@@ -17,11 +17,22 @@ export type NoteAttempt = {
   readonly title: string;
   readonly statements: string;
   readonly accepted: boolean;
+  readonly outcome?: import("tend").Answer;
   readonly reasons: readonly string[];
 };
 
 export type TrialRecord = {
   readonly scenario: EvalScenario;
+  readonly actor?: string;
+  readonly asks?: { id: string; from: string }[];
+  readonly trace?: import("../runner/trace").Trace;
+  readonly absence?: string;
+  readonly secondReader?: { answer: ImageAnswer; models: string[] };
+  readonly review?: {
+    input: string;
+    verdicts: { supported: boolean; reason: string }[];
+    models: string[];
+  };
   readonly openedSkill: boolean;
   readonly calledKit: boolean;
   readonly attempts: readonly NoteAttempt[];
