@@ -326,9 +326,6 @@
   &[data-swaying] > [data-part="sprout"] {
     @apply blowing;
   }
-  &[data-look="waits"] > [data-part="house"] svg {
-    stroke-width: 2.25;
-  }
   @media (prefers-reduced-motion: reduce) {
     &[data-swaying] > [data-part="sprout"] {
       animation-name: none;
@@ -351,9 +348,6 @@
   @media (prefers-contrast: more) {
     &[data-look="stuck"] > [data-part="sprout"] {
       filter: drop-shadow(0 0 1px currentColor);
-    }
-    &[data-look="stuck"] > [data-part="house"] svg {
-      stroke-width: 2.25;
     }
   }
 }

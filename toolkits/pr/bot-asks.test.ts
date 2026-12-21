@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   defineRole,
+  TOOL_DEADLINE_MS,
   type Answer,
   type Json,
   type Tend,
@@ -8,6 +9,7 @@ import {
 } from "tend";
 import { garden, type Garden } from "tend/testing";
 
+import { WRITE_STALL_MS } from "../github/client";
 import github from "../github/index";
 import {
   answer,
@@ -202,36 +204,24 @@ const shows = (g: Garden, shown: Shown, times: number): void => {
   Array.from({ length: times }).forEach(() => show(g, shown));
 };
 
-const ASK_READS = 4;
-
-const MOST_READS = 6;
+const MOST_READS = 3;
 
 const lookAfter = async (
   g: Garden,
   shown: Shown,
-  reads: number,
   after: number,
 ): Promise<void> => {
-  shows(g, shown, reads);
+  shows(g, shown, MOST_READS);
   await g.advance(after);
   await g.acted();
 };
 
 const look = (g: Garden, shown: Shown): Promise<void> =>
-  lookAfter(g, shown, MOST_READS, WATCH_LOOK_MS);
-
-const askLook = (g: Garden, shown: Shown): Promise<void> =>
-  lookAfter(g, shown, ASK_READS, WATCH_LOOK_MS);
+  lookAfter(g, shown, WATCH_LOOK_MS);
 
 const looks = (g: Garden, times: number, shown: Shown): Promise<void> =>
   Array.from({ length: times }).reduce<Promise<void>>(
     (before) => before.then(() => look(g, shown)),
-    Promise.resolve(),
-  );
-
-const askLooks = (g: Garden, times: number, shown: Shown): Promise<void> =>
-  Array.from({ length: times }).reduce<Promise<void>>(
-    (before) => before.then(() => askLook(g, shown)),
     Promise.resolve(),
   );
 
@@ -271,7 +261,7 @@ const finalPosts = async (
 ): Promise<readonly string[]> => {
   const { g } = await watched(ASK, RESOLVE);
   posting(g, asks + 1);
-  await askLooks(g, asks, RIPE);
+  await looks(g, asks, RIPE);
   const before = postsSeen(g).length;
   await look(g, last);
   return postsSeen(g).slice(before);
@@ -542,7 +532,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     await byHand(g, call, RIPE);
     await take();
     const asked = postsSeen(g).length;
-    await lookAfter(g, RIPE, MOST_READS, (45 - lastAskAt) * MINUTE);
+    await lookAfter(g, RIPE, (45 - lastAskAt) * MINUTE);
     const first = postsSeen(g).slice(asked);
     await look(g, RIPE);
     return [first, postsSeen(g).slice(asked)];
@@ -556,7 +546,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   test("a new head starts at no asks: the old head's three asks never count there", async () => {
     const { g } = await watched(ASK, RESOLVE);
     posting(g, 4);
-    await askLooks(g, 3, RIPE);
+    await looks(g, 3, RIPE);
     await look(g, atHead(2));
     expect(postsSeen(g)).toEqual([ASK, ASK, ASK, ASK]);
   });
@@ -564,8 +554,8 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   test("head A, then B, then A again: each return starts at no asks, and no resolve comes from asks at another head", async () => {
     const { g } = await watched(ASK, RESOLVE);
     posting(g, 5);
-    await askLooks(g, 3, RIPE);
-    await askLook(g, atHead(2));
+    await looks(g, 3, RIPE);
+    await look(g, atHead(2));
     await look(g, RIPE);
     expect(postsSeen(g)).toEqual([ASK, ASK, ASK, ASK, ASK]);
   });
@@ -601,7 +591,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
       postsSeen(lost.g).length,
     ]).toEqual(["refused", false, null, false, 2]);
     expect(String(doneOf(timedOut).uncertain)).toBe(
-      "GitHub answered HTTP 502, so the comment asking the review bot for a review may or may not be on #1. It counts toward three asks and starts no wait: the next ask looks for it on the pull request first, and posts again only if GitHub shows no such comment",
+      "GitHub answered HTTP 502, so the comment asking the review bot for a review may or may not be on #1. No ask or wait counts until GitHub confirms the comment. Tend checks before retrying.",
     );
   });
 
@@ -663,7 +653,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
         slots: { sent: boolean }[];
       };
       expect(kept.slots.map((one) => one.sent)).toEqual(
-        code === 201 ? [false, true] : [false],
+        code === 201 ? [true] : [],
       );
     }
   });
@@ -679,6 +669,195 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     await byHand(g, call, earlier);
     await byHand(g, call, earlier);
     expect(postsSeen(g)).toEqual([ASK, ASK]);
+  });
+
+  test("a comment appearing between the history and final bot read stops the retry", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 1);
+    await byHand(g, call, RIPE);
+    show(g, RIPE);
+    const arrived = { ...RIPE, comments: [tendAsked("late", at(0))] };
+    show(g, arrived);
+    await call("pr.askBot");
+    await byHand(g, call, arrived);
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("a surviving boundary proves absence without walking older unrelated history", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 1);
+    const visible = {
+      ...RIPE,
+      more: {
+        comments: {
+          nodes: [botSaid("anchor", at(-1), "ok")],
+          pageInfo: { hasPreviousPage: true, startCursor: "older" },
+        },
+      },
+    };
+    await byHand(g, call, visible);
+    await byHand(g, call, visible);
+    expect(postsSeen(g)).toEqual([ASK, ASK]);
+  });
+
+  test("a complete pre-send snapshot excludes old comments even if every known ID disappears", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 1);
+    await byHand(g, call, {
+      ...RIPE,
+      comments: [botSaid("gone", at(-5), "ready")],
+    });
+    await byHand(g, call, { ...RIPE, comments: [tendAsked("new", at(-1))] });
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("a new receipt after the last known ID still counts when the commit clock is ahead of GitHub", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 1);
+    const anchor = botSaid("anchor", at(-41), "old");
+    await byHand(g, call, { ...RIPE, comments: [anchor] });
+    await byHand(g, call, {
+      ...RIPE,
+      comments: [anchor, tendAsked("new", at(-40))],
+    });
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("repeated lost responses back off immediate writes without spending a confirmed ask", async () => {
+    const { g, call, read } = unheld(ASK, RESOLVE);
+    for (let i = 0; i < 2; i++)
+      g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 2);
+    for (let i = 0; i < 4; i++) await byHand(g, call, RIPE);
+    expect(postsSeen(g)).toHaveLength(2);
+    await g.advance(MINUTE);
+    await byHand(g, call, RIPE);
+    expect(postsSeen(g)).toHaveLength(3);
+    expect(await read("bot-asks:o/r#1")).toMatchObject({
+      slots: [{ sent: true, at: START + MINUTE }],
+    });
+  });
+
+  test("a receipt still follows the surviving comments when the last known one is deleted and GitHub's clock trails", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    const anchor = botSaid("old", at(-10), "Ready");
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 1);
+    await byHand(g, call, {
+      ...RIPE,
+      comments: [anchor, botSaid("deleted", at(-5), "Starting")],
+    });
+    await g.advance(MINUTE);
+    await byHand(g, call, {
+      ...RIPE,
+      comments: [anchor, tendAsked("new", at(-1))],
+    });
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("a blocked watch or a retry still waiting needs only the regular PR read", async () => {
+    for (const state of [
+      "red",
+      "draft",
+      "reviewed",
+      "sending",
+      "backoff",
+      "cooldown",
+      "late receipt",
+      "retry",
+    ]) {
+      const { g, plant, read } = await watched(ASK, RESOLVE);
+      const key = "bot-asks:o/r#1";
+      await plant(key, {
+        head: head(1, 1),
+        slots: [
+          {
+            at: START + WATCH_LOOK_MS - (state === "retry" ? 2 * MINUTE : 1),
+            sent: state === "cooldown",
+            uncertain:
+              state === "cooldown"
+                ? null
+                : {
+                    before: [],
+                    body: ASK,
+                    attempts: ["backoff", "late receipt", "retry"].includes(
+                      state,
+                    )
+                      ? 3
+                      : 1,
+                    sending: state === "sending" ? "live" : null,
+                  },
+          },
+        ],
+      });
+      posting(g, 1);
+      await look(g, {
+        ...RIPE,
+        ...(state === "red" ? RED : {}),
+        ...(state === "draft" ? { more: { isDraft: true } } : {}),
+        ...(state === "reviewed" ? { reviews: [BOT_REVIEWED_HEAD] } : {}),
+        ...(state === "late receipt"
+          ? { comments: [tendAsked("late", at(15))] }
+          : {}),
+      });
+      expect([state, allSent(g).length, postsSeen(g)]).toEqual(
+        state === "retry" ? [state, 4, [ASK]] : [state, 1, []],
+      );
+      if (state === "late receipt")
+        expect(await read(key)).toMatchObject({ slots: [{ sent: true }] });
+    }
+  });
+
+  test("the watch reads the PR once per look and verifies the PR and bot immediately before each write", async () => {
+    const { g } = await watched(ASK, RESOLVE);
+    posting(g, 4);
+    await looks(g, 5, RIPE);
+    expect(postsSeen(g)).toEqual([ASK, ASK, ASK, RESOLVE]);
+    expect(allSent(g)).toHaveLength(5 + 4 * 3);
+  });
+
+  test("a lost bot ask follows the original sender when the GitHub sign-in changes", async () => {
+    const next = "new-login";
+    for (const login of [TEND, next]) {
+      const { g, call } = unheld(ASK, RESOLVE);
+      g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+      posting(g, 1);
+      await byHand(g, call, RIPE);
+      const after = shownOf({
+        ...RIPE,
+        comments: [
+          {
+            id: "new",
+            author: { __typename: "User", login },
+            body: ASK,
+            createdAt: at(0),
+          },
+        ],
+      });
+      for (let i = 0; i < 2; i++)
+        answer(g.world.http, detailOf(after, { login: next }));
+      doneOf(await call("pr.askBot"));
+      expect(postsSeen(g)).toEqual(login === TEND ? [ASK] : [ASK, ASK]);
+    }
+  });
+
+  test("a new receipt still counts when GitHub’s clock trails the sender", async () => {
+    for (const before of [[], [tendAsked("old", at(-10))]]) {
+      const { g, call } = unheld(ASK, RESOLVE);
+      g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+      posting(g, 1);
+      await byHand(g, call, { ...RIPE, comments: before });
+      await g.advance(MINUTE);
+      await byHand(g, call, {
+        ...RIPE,
+        comments: [...before, tendAsked("new", at(-1))],
+      });
+      expect(postsSeen(g)).toEqual([ASK]);
+    }
   });
 
   test("only the second lost ask appeared and the wait starts at its comment", async () => {
@@ -714,14 +893,157 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     ]);
   });
 
-  test("three posts whose answers were lost, with no comment GitHub shows for them, still end the asks at that head, with no resolve", async () => {
+  test("three lost responses with no posted comment leave all three asks available before the resolve", async () => {
     const { g } = await watched(ASK, RESOLVE);
     Array.from({ length: 3 }).forEach(() =>
       g.world.http.respond("POST", COMMENTS, status(502, [], "")),
     );
+    posting(g, 5);
+    await looks(g, 8, RIPE);
+    expect(postsSeen(g)).toEqual([ASK, ASK, ASK, ASK, ASK, ASK, RESOLVE]);
+  });
+
+  test("a timed out post uses no ask when a fresh read shows no comment, even after a restart", async () => {
+    const { g, call, me } = unheld(ASK, RESOLVE);
+    g.world.http.respondNever("POST", COMMENTS);
+    const reply = await drive(g, byHand(g, call, RIPE), 500, 60_000);
+    expect(doneOf(reply.answer).posted).toBeNull();
+    g.restart();
+    const resumed = (name: string) =>
+      g.tendOf(me).call(name, { ...ONE, head: head(1, 1) });
+    posting(g, 4);
+    for (const _ of [1, 2, 3]) {
+      expect(doneOf(await byHand(g, resumed, RIPE)).posted).toBeTruthy();
+      await g.advance(15 * MINUTE);
+    }
+    expect(doneOf(await byHand(g, resumed, RIPE)).posted).toBeNull();
+    expect(postsSeen(g)).toHaveLength(4);
+  });
+
+  test("a write still in flight prevents a concurrent post without starting the review cooldown", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respondNever("POST", COMMENTS);
+    const first = byHand(g, call, RIPE);
+    for (let turn = 0; turn < 1000 && postsSeen(g).length === 0; turn++)
+      await Promise.resolve();
+    expect(postsSeen(g)).toEqual([ASK]);
+    const held = doneOf(await byHand(g, call, RIPE));
+    expect(held.posted).toBeNull();
+    expect(held.done).not.toContain("15 minutes");
+    await drive(g, first, 500, 60_000);
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("a slow claim can outlive the HTTP timeout, but a crashed sender cannot block the next tool call forever", async () => {
+    const { g, call, plant } = unheld(ASK, RESOLVE);
+    await plant("bot-asks:o/r#1", {
+      head: head(1, 1),
+      slots: [
+        {
+          at: START,
+          sent: false,
+          uncertain: { before: [], body: ASK, sending: "first" },
+        },
+      ],
+    });
     posting(g, 2);
-    await looks(g, 5, RIPE);
-    expect(postsSeen(g)).toEqual([ASK, ASK, ASK]);
+    // The commit may have taken a second before the POST timer even began.
+    g.clock.advance(WRITE_STALL_MS);
+    await byHand(g, call, RIPE);
+    expect(postsSeen(g)).toEqual([]);
+    g.clock.advance(TOOL_DEADLINE_MS - WRITE_STALL_MS);
+    await byHand(g, call, RIPE);
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("a full comment page beginning after a lost post cannot prove it is safe to repeat", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 1);
+    await byHand(g, call, RIPE);
+    await g.advance(MINUTE);
+    const crowded = {
+      ...RIPE,
+      comments: Array.from({ length: 100 }, (_, i) =>
+        botSaid("c" + i, at(1), "Checking"),
+      ),
+    };
+    await byHand(g, call, crowded);
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("an older comment page settles a lost ask and only a complete absence permits a retry", async () => {
+    for (const landed of [true, false]) {
+      const { g, call, read } = unheld(ASK, RESOLVE);
+      g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+      posting(g, 1);
+      const anchor = botSaid("anchor", at(-1), "Ready");
+      await byHand(g, call, { ...RIPE, comments: [anchor] });
+      await g.advance(MINUTE);
+      const recent = Array.from({ length: 100 }, (_, i) =>
+        botSaid("c" + i, at(1), "Checking"),
+      );
+      show(g, {
+        ...RIPE,
+        more: {
+          comments: {
+            nodes: recent,
+            pageInfo: { hasPreviousPage: true, startCursor: "older" },
+          },
+        },
+      });
+      show(g, {
+        ...RIPE,
+        more: {
+          comments: {
+            nodes: landed
+              ? [anchor, tendAsked("hidden", at(0))]
+              : [tendAsked("older-than-anchor", at(-2)), anchor],
+            pageInfo: WHOLE,
+          },
+        },
+      });
+      show(g, RIPE);
+      const retry = doneOf(await call("pr.askBot"));
+      expect(retry.posted === null).toBe(landed);
+      expect(postsSeen(g)).toHaveLength(landed ? 1 : 2);
+      expect(await read("bot-asks:o/r#1")).toMatchObject({
+        slots: [{ sent: true, at: START + (landed ? 0 : MINUTE) }],
+      });
+    }
+  });
+
+  test("a success response without a posted comment ID cannot spend an ask", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respond("POST", COMMENTS, ok({}));
+    posting(g, 1);
+    expect(doneOf(await byHand(g, call, RIPE)).posted).toBeNull();
+    expect(doneOf(await byHand(g, call, RIPE)).posted).toBeTruthy();
+  });
+
+  test("the watch remembers a confirmed lost post even when its comment is later deleted", async () => {
+    const { g, plant, read } = await watched(ASK, RESOLVE);
+    const key = "bot-asks:o/r#1";
+    await plant(key, {
+      head: head(1, 1),
+      slots: [
+        { at: START - 40 * MINUTE, sent: true },
+        { at: START - 20 * MINUTE, sent: true },
+        { at: START, sent: false, uncertain: { before: [], body: ASK } },
+      ],
+    });
+    await look(g, { ...RIPE, comments: [tendAsked("recovered", at(14))] });
+    expect(postsSeen(g)).toEqual([]);
+    expect(await read(key)).toMatchObject({
+      slots: [
+        { sent: true },
+        { sent: true },
+        { sent: true, at: START + 14 * MINUTE },
+      ],
+    });
+    posting(g, 1);
+    await look(g, RIPE);
+    expect(postsSeen(g)).toEqual([RESOLVE]);
   });
 
   test("with the resolve comment empty, three asks end with nothing more, and the ask tool says why", async () => {
@@ -858,6 +1180,70 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     ]).toEqual([[], [], [], [RESOLVE]]);
   });
 
+  test("a review hidden from the watch stops repeated writer calls until the head changes", async () => {
+    for (const count of [0, 3]) {
+      const { g } = await watched(ASK, RESOLVE);
+      posting(g, count + 2);
+      await looks(g, count, RIPE);
+      const before = allSent(g).length;
+      const hidden = {
+        ...RIPE,
+        more: {
+          reviews: { pageInfo: CUT, nodes: [] },
+          byBot: { pageInfo: WHOLE, nodes: [BOT_REVIEWED_HEAD] },
+        },
+      };
+      await look(g, hidden);
+      for (let i = 0; i < 4; i++) {
+        show(g, hidden);
+        await g.advance(WATCH_LOOK_MS);
+        await g.acted();
+      }
+      expect(postsSeen(g)).toHaveLength(count);
+      expect(allSent(g).length - before).toBe(7);
+      await look(g, atHead(2));
+      expect(postsSeen(g)).toHaveLength(count + 1);
+    }
+  });
+
+  test("incomplete bot history skips a repeated write check and the watch recovers when it clears", async () => {
+    const { g } = await watched(ASK, RESOLVE);
+    posting(g, 1);
+    const cut = {
+      ...RIPE,
+      more: { byBot: { pageInfo: CUT, nodes: [OLD_REVIEW] } },
+    };
+    await look(g, cut);
+    show(g, cut);
+    await g.advance(WATCH_LOOK_MS);
+    await g.acted();
+    expect([allSent(g).length, postsSeen(g)]).toEqual([4, []]);
+    await look(g, RIPE);
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("the watch hold never authorizes a manual write or postpones a different bot", async () => {
+    for (const mode of ["manual", "different bot"]) {
+      const { g, call } = await watched(ASK, RESOLVE);
+      posting(g, 1);
+      const cut = {
+        ...RIPE,
+        more: { byBot: { pageInfo: CUT, nodes: [OLD_REVIEW] } },
+      };
+      await look(g, cut);
+      if (mode === "manual") {
+        const before = allSent(g).length;
+        await byHand(g, call, { ...RIPE, reviews: [BOT_REVIEWED_HEAD] });
+        expect([allSent(g).length - before, postsSeen(g)]).toEqual([2, []]);
+      } else {
+        const ask = "@other-bot review";
+        g.choose("pr.botAsk", ask);
+        await look(g, { ...RIPE, checks: [UNIT] });
+        expect(postsSeen(g)).toEqual([ask]);
+      }
+    }
+  });
+
   test("the bot's reviews are read on their own list: the pull request's list being cut holds nothing back, the bot's own being cut holds every post", async () => {
     const othersCut: Shown = {
       ...RIPE,
@@ -941,10 +1327,10 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     ]).toEqual([[], []]);
   });
 
-  test("an ask that GitHub never took spaces the asks and counts toward three, and never toward the resolve", async () => {
+  test("only accepted asks count toward both the limit and the resolve", async () => {
     const { g, call, take } = unheld(ASK, RESOLVE);
     g.world.http.respond("POST", COMMENTS, status(502, [], ""));
-    posting(g, 3);
+    posting(g, 4);
     await byHand(g, call, RIPE);
     await g.advance(15 * MINUTE);
     await byHand(g, call, RIPE);
@@ -952,24 +1338,24 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     await byHand(g, call, RIPE);
     await take();
     await looks(g, 3, RIPE);
-    expect(postsSeen(g)).toEqual([ASK, ASK, ASK]);
+    expect(postsSeen(g)).toEqual([ASK, ASK, ASK, ASK, RESOLVE]);
   });
 
-  test("an ask claimed before a crash, never posted, counts toward three and never toward the resolve", async () => {
+  test("a pre-upgrade claim abandoned in a crash consumes no ask if GitHub shows none", async () => {
     const { g, plant } = await watched(ASK, RESOLVE);
     await plant("bot-asks:o/r#1", {
       head: head(1, 1),
       slots: [{ at: START - 60 * MINUTE, sent: false }],
     });
-    posting(g, 3);
+    posting(g, 4);
     await looks(g, 5, RIPE);
-    expect(postsSeen(g)).toEqual([ASK, ASK]);
+    expect(postsSeen(g)).toEqual([ASK, ASK, ASK, RESOLVE]);
   });
 
   test("the asks are kept under their own key, so the record keeps main's fields and a build of main reads it", async () => {
     const { g, read } = await watched(ASK, RESOLVE);
     posting(g, 1);
-    await askLook(g, RIPE);
+    await look(g, RIPE);
     const record = (await read("pr:o/r#1")) as {
       readonly [field: string]: Json;
     };
@@ -1012,7 +1398,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   test("the clock reads the pull request again just before the resolve, and a review by the bot there holds it back", async () => {
     const { g } = await watched(ASK, RESOLVE);
     posting(g, 4);
-    await askLooks(g, 3, RIPE);
+    await looks(g, 3, RIPE);
     const before = postsSeen(g).length;
     shows(g, RIPE, 2);
     shows(g, { ...RIPE, reviews: [OLD_REVIEW, BOT_REVIEWED_HEAD] }, 3);
@@ -1031,9 +1417,9 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   ): Promise<{ readonly posts: readonly string[]; readonly nudged: Json }> => {
     const { g, read } = await watched(ASK, RESOLVE);
     posting(g, 5);
-    await askLooks(g, 3, RIPE);
+    await looks(g, 3, RIPE);
     const before = postsSeen(g).length;
-    shows(g, RIPE, 4);
+    show(g, RIPE);
     shows(g, last, 3);
     await g.advance(WATCH_LOOK_MS);
     await g.acted();
@@ -1115,7 +1501,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
 
   test("pr.askBot says the rule it keeps, and pr.resolveBot keeps its words from main", () => {
     expect(pr.tools.askBot?.says).toBe(
-      "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three asks a head, at least 15 minutes apart, counted from Tend's own record; only while the pull request is open, not a draft, has no conflicts, every check but the bot's own is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why in one line, because each ask spends one of the three. After three asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",
+      "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three confirmed asks per head, at least 15 minutes apart. Tend posts only while the pull request is open, not a draft, has no conflicts, every check but the bot's own is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why. A lost response spends no ask and starts no wait until GitHub shows the comment. Tend checks before retrying. After three confirmed asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",
     );
     expect(pr.tools.resolveBot?.says).toBe(
       "Ask the review bot to resolve its threads: posts exactly the comment the person's pr.botNudge setting names, once per head; asked again at the same head it posts nothing and says so.",
@@ -1171,9 +1557,9 @@ describe("the review bot named in pr.botAsk is nudged by the clock alone when it
   test("a push on the final resolve read must not mark the new commit as nudged", async () => {
     const { g, read } = await watched(CR_ASK, CR_RESOLVE);
     posting(g, 5);
-    await askLooks(g, 3, RIPE_CR);
+    await looks(g, 3, RIPE_CR);
     expect(postsSeen(g)).toEqual([CR_ASK, CR_ASK, CR_ASK]);
-    shows(g, RIPE_CR, 4);
+    show(g, RIPE_CR);
     const moved = head(1, 2);
     shows(g, { ...RIPE_CR, more: { ...RIPE_CR.more, headRefOid: moved } }, 2);
     await g.advance(WATCH_LOOK_MS);
@@ -1193,7 +1579,7 @@ describe("the review bot named in pr.botAsk is nudged by the clock alone when it
   test("a push on the final ask read posts no ask and keeps none at either commit", async () => {
     const { g, read } = await watched(CR_ASK, CR_RESOLVE);
     posting(g, 1);
-    shows(g, RIPE_CR, 2);
+    show(g, RIPE_CR);
     shows(g, MOVED_CR, 2);
     await g.advance(WATCH_LOOK_MS);
     await g.acted();
@@ -1203,12 +1589,12 @@ describe("the review bot named in pr.botAsk is nudged by the clock alone when it
   test("a push on the final read is no refusal: no letter, nothing kept as refused, and the next look asks at the new commit", async () => {
     const { g, me, read } = await watched(CR_ASK, CR_RESOLVE);
     posting(g, 5);
-    await askLooks(g, 3, RIPE_CR);
-    shows(g, RIPE_CR, 4);
+    await looks(g, 3, RIPE_CR);
+    show(g, RIPE_CR);
     shows(g, MOVED_CR, 2);
     await g.advance(WATCH_LOOK_MS);
     await g.acted();
-    await askLook(g, MOVED_CR);
+    await look(g, MOVED_CR);
     const record = (await read("pr:o/r#1")) as {
       nudged: string | null;
       nudgeRefused: string | null;
@@ -1233,9 +1619,9 @@ describe("the review bot named in pr.botAsk is nudged by the clock alone when it
       posting(g, 3);
       g.world.http.respond("POST", COMMENTS, status(502, [], ""));
       posting(g, 1);
-      await askLooks(g, 3, RIPE_CR);
+      await looks(g, 3, RIPE_CR);
       const landed: Shown = { ...RIPE_CR, comments: [resolved] };
-      shows(g, RIPE_CR, 6);
+      shows(g, RIPE_CR, MOST_READS);
       show(g, seenAtOnce ? landed : RIPE_CR);
       await g.advance(WATCH_LOOK_MS);
       await g.acted();
@@ -1391,9 +1777,9 @@ describe("the review bot named in pr.botAsk is nudged by the clock alone when it
       more: { ...RIPE_CR.more, headRefOid: head(1, 2) },
     };
     posting(g, 8);
-    await askLooks(g, 3, RIPE_CR);
+    await looks(g, 3, RIPE_CR);
     await look(g, RIPE_CR);
-    await askLooks(g, 3, moved);
+    await looks(g, 3, moved);
     await look(g, moved);
     expect(postsSeen(g)).toEqual([
       CR_ASK,
@@ -1451,7 +1837,7 @@ describe("a released PR stays released while the watch runs", () => {
         const tender = g.wear("fixer");
         doneOf(await tender.call("pr.take", ONE));
         posting(g, 5);
-        if (action === "resolveBot") await askLooks(g, 3, RIPE);
+        if (action === "resolveBot") await looks(g, 3, RIPE);
         const before = postsSeen(g).length;
         const running = look(g, RIPE);
         await Promise.race([

@@ -6,9 +6,12 @@ import {
   type CommitId,
 } from "../../../packages/world/src/index";
 import { ISOLATE_FLAG } from "./isolate/index";
+import { PACK_PEER } from "./machines/local-archive";
 import { PREPARE_FLAG } from "./prepare/index";
 
 const COMPILED_ROOT = "/$bunfs/";
+
+export const FETCH_PEER = "--fetch-peer";
 
 export const HELPER_MODE = "helper";
 
@@ -47,6 +50,8 @@ export type Mode =
   | { readonly kind: "isolate" }
   | { readonly kind: "helper"; readonly args: readonly string[] }
   | { readonly kind: "version"; readonly args: readonly string[] }
+  | { readonly kind: "fetch-peer"; readonly args: readonly string[] }
+  | { readonly kind: "pack-peer"; readonly args: readonly string[] }
   | { readonly kind: "prepare"; readonly args: readonly string[] }
   | { readonly kind: "daemon"; readonly args: readonly string[] };
 
@@ -90,6 +95,9 @@ export const modeOf = (args: readonly string[]): Mode => {
   if (args.includes(ISOLATE_FLAG)) return { kind: "isolate" };
   if (args[0] === HELPER_MODE) return { kind: "helper", args: args.slice(1) };
   if (args[0] === VERSION_FLAG) return { kind: "version", args: args.slice(1) };
+  if (args[0] === FETCH_PEER)
+    return { kind: "fetch-peer", args: args.slice(1) };
+  if (args[0] === PACK_PEER) return { kind: "pack-peer", args: args.slice(1) };
   if (args[0] === PREPARE_FLAG) return { kind: "prepare", args: args.slice(1) };
   return { kind: "daemon", args };
 };

@@ -387,6 +387,40 @@ repoContract("real git", async () => {
 });
 
 describe("the git repo", () => {
+  test("retiring a worktree preserves untracked files hidden by local status settings", async () => {
+    const { repo, bench, remote } = await ready();
+    const at = join(bench.base, "untracked");
+    const dir = await ensured(repo, remote);
+    answered(
+      await repo.addWorktree(dir, branch("topic"), at, "kept-or-default"),
+      "added",
+    );
+    await bench.detach(at);
+    await benchGit(
+      ["config", "--local", "status.showUntrackedFiles", "no"],
+      at,
+    );
+    await writeFile(join(at, "notes"), "unpublished");
+    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
+    expect(await readFile(join(at, "notes"), "utf8")).toBe("unpublished");
+  });
+
+  test("retiring a detached worktree preserves staged edits even when its files match HEAD", async () => {
+    const { repo, bench, remote } = await ready();
+    const at = join(bench.base, "staged");
+    const dir = await ensured(repo, remote);
+    answered(
+      await repo.addWorktree(dir, branch("topic"), at, "kept-or-default"),
+      "added",
+    );
+    await bench.detach(at);
+    await writeFile(join(at, "README"), "my staged edit");
+    await benchGit(["add", "README"], at);
+    await benchGit(["restore", "--source=HEAD", "--worktree", "README"], at);
+    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
+    expect(await benchGit(["show", ":README"], at)).toBe("my staged edit");
+  });
+
   test("keeps one full clone per remote, never shallow, and fetches what the remote gained on a later ensure", async () => {
     const { repo, remote, bench, under } = await ready();
     const dir = await ensured(repo, remote);

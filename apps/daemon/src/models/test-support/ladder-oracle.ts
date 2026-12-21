@@ -154,7 +154,8 @@ export const decideOnLadder = (
       : STAY;
   if (event.kind === "pinned") {
     if (best === null) return hold;
-    return better ? { kind: "move", to: best, why: { kind: "pinned" } } : STAY;
+    if (free(current) && !better) return STAY;
+    return { kind: "move", to: best, why: { kind: "pinned" } };
   }
   const refusedTo = onRefusalRoute(walk, current);
   if (

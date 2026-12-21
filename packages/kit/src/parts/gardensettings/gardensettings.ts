@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { bothWidths, part, words } from "../../part";
 import { SIGNED } from "./gardensettings.signature";
 
 export const GARDEN_SHOWS = ["set here", "all"] as const;
@@ -12,8 +12,5 @@ export const GardenSettings = part({
   props: z.object({ garden: words, shows: z.enum(GARDEN_SHOWS) }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [GardenSettings("home", "all")])',
-    narrow: true,
-  },
+  sample: bothWidths("stack", 'GardenSettings("home", "all")'),
 });

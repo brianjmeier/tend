@@ -171,3 +171,55 @@ test("a node's box on the board includes the drawing's local scale, while layout
     height: 40,
   });
 });
+
+test("a long transcript measures the anchor and visible rows without reading every entry", () => {
+  const log = document.createElement("div");
+  log.getBoundingClientRect = () => new window.DOMRect(0, 100, 600, 80);
+  let reads = 0;
+  let top = 0;
+  let offset = 0;
+  for (let n = 0; n < 400; n++) {
+    const entry = document.createElement("div");
+    entry.dataset.entryKey = String(n);
+    entry.dataset.entryLast = String(n);
+    const height = n % 2 === 0 ? 20 : 60;
+    const y = top;
+    top += height;
+    entry.getBoundingClientRect = () => {
+      reads += 1;
+      return new window.DOMRect(0, 100 + y - offset, 600, height);
+    };
+    log.append(entry);
+  }
+  offset = 12005;
+  expect(browserScroll.viewport(log)).toEqual({
+    anchor: { row: 300, offset: -5 },
+    seen: [300, 301, 302],
+  });
+  expect(reads).toBeLessThan(40);
+  offset = 12020;
+  expect(browserScroll.viewport(log)).toEqual({
+    anchor: { row: 301, offset: 0 },
+    seen: [301, 302],
+  });
+  offset = top;
+  expect(browserScroll.viewport(log)).toEqual({ anchor: null, seen: [] });
+});
+
+test("a fork with no messages of its own holds its join as older pages arrive", () => {
+  const log = document.createElement("div");
+  log.getBoundingClientRect = () => new window.DOMRect(0, 100, 600, 300);
+  const join = document.createElement("p");
+  join.dataset.aboveLine = "fork";
+  let top = 640;
+  join.getBoundingClientRect = () => new window.DOMRect(0, top, 600, 20);
+  log.append(join);
+  const { anchor, seen } = browserScroll.viewport(log);
+  expect({ anchor, seen }).toEqual({
+    anchor: { row: "fork", offset: 540 },
+    seen: [],
+  });
+  top += 300;
+  expect(browserScroll.hold(log, anchor!)).toBe(true);
+  expect(log.scrollTop).toBe(300);
+});

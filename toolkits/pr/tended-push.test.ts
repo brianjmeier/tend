@@ -23,7 +23,7 @@ import {
   why,
 } from "../github/fixtures";
 import push from "../push/index";
-import { doneOf, keeping } from "./fixtures";
+import { doneOf, keeping, opening, scriptOpen } from "./fixtures";
 import pr from "./index";
 import { EMPTY, keyOf } from "./record";
 
@@ -35,6 +35,7 @@ const TWO = { owner: "o", repo: "r", number: 2 };
 const CALLS = [
   ...Object.keys(keeping.tools).map((name) => `pr.${name}`),
   "push.push",
+  "push.stand",
   "push.squash",
 ];
 
@@ -165,6 +166,59 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     ]);
   });
 
+  test("the garden checks actual attachment for hand switches and detached folders like Git does", async () => {
+    const g = planted();
+    const first = fixer(g, ORIGIN);
+    const second = fixer(g, ORIGIN);
+    const branch = "rescue";
+    g.worktree(idOf(first), ORIGIN, branch);
+    expect(kindOf(await second.call("push.stand", { branch }))).toBe("denied");
+    expect(kindOf(await pushes(first, idOf(first)))).toBe("denied");
+    g.worktree(idOf(first), ORIGIN, null);
+    expect((await first.worktree()).kind).toBe("none");
+    expect(kindOf(await first.call("push.stand", { branch }))).toBe("denied");
+    expect((await second.call("push.stand", { branch })).kind).toBe("done");
+  });
+
+  test("opening a PR reserves the branch until its tender leaves, even after detaching", async () => {
+    const g = planted();
+    const owner = fixer(g, ORIGIN);
+    const other = fixer(g, "https://github.com/O/R.git");
+    const branch = "robin/pr-1";
+    expect((await owner.call("push.stand", { branch })).kind).toBe("done");
+    scriptOpen(g, 1);
+    expect((await owner.call("pr.open", opening(1))).kind).toBe("done");
+    g.worktree(idOf(owner), ORIGIN, null);
+    expect(kindOf(await other.call("push.stand", { branch }))).toBe("denied");
+    shows(g, 1, {});
+    expect((await owner.call("pr.leave", { ...ONE, why: "done" })).kind).toBe(
+      "done",
+    );
+    expect((await other.call("push.stand", { branch })).kind).toBe("done");
+  });
+
+  test("a direct stand respects a live PR owner after its checkout moves away, and a release frees it", async () => {
+    const g = planted();
+    const owner = fixer(g, ORIGIN);
+    const other = fixer(g, ORIGIN);
+    const branch = "robin/pr-1";
+    shows(g, 1, {});
+    expect((await owner.call("pr.take", ONE)).kind).toBe("done");
+    expect((await owner.call("push.stand", { branch: "rescue" })).kind).toBe(
+      "done",
+    );
+    const attempted = await other.call("push.stand", { branch });
+    expect(kindOf(attempted)).toBe("denied");
+    expect(why(attempted)).toContain(nameOf(owner));
+    expect(await standsOn(other)).toBe(idOf(other));
+    shows(g, 1, {});
+    expect(
+      (await owner.call("pr.leave", { ...ONE, why: "finished" })).kind,
+    ).toBe("done");
+    expect((await other.call("push.stand", { branch })).kind).toBe("done");
+    expect((await pushes(other, branch)).kind).toBe("done");
+  });
+
   test("a refusal from moving the worktree reaches the Tendy, and nothing is tended", async () => {
     const g = planted();
     const first = fixer(g, ORIGIN);
@@ -175,7 +229,7 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     const refused = await second.call("pr.take", TWO);
     expect([kindOf(refused), why(refused)]).toEqual([
       "denied",
-      `o/r#2 is not taken: Tend reserves robin/shelf for ${nameOf(first)}'s worktree until it moves off that branch in Tend. Detaching HEAD in Git does not release it.`,
+      `o/r#2 is not taken: Tend reserves robin/shelf for ${nameOf(first)}'s worktree while it is checked out there or a Git operation is in progress.`,
     ]);
     expect([
       await held(second),
@@ -566,6 +620,31 @@ describe("a take records its tending first and moves only onto an open pull requ
     ]);
   });
 
+  test("a local-only remote never leaves the machine to look for a PR owner", async () => {
+    const g = planted();
+    g.link("devbox", { kind: "answers", held: [], lacks: [] });
+    const here = fixer(g, "file:///private/clone");
+    expect((await here.call("push.stand", { branch: "work" })).kind).toBe(
+      "done",
+    );
+    expect(g.record().ranOn).toHaveLength(0);
+  });
+
+  test("a linked devbox cannot stand on the branch still tended on Home even when its checkout moved away", async () => {
+    const g = planted();
+    const home = fixer(g, ORIGIN);
+    const there = await startedBy(home, g, "devbox");
+    g.link("devbox", { kind: "answers", held: [], lacks: [] });
+    shows(g, 1, {});
+    expect((await home.call("pr.take", ONE)).kind).toBe("done");
+    expect((await home.call("push.stand", { branch: "rescue" })).kind).toBe(
+      "done",
+    );
+    const moved = await there.call("push.stand", { branch: "robin/pr-1" });
+    expect(kindOf(moved)).toBe("denied");
+    expect(why(moved)).toContain(nameOf(home));
+  });
+
   test("a head leaving a pull request its child tends on another machine moves the child's worktree there, and the child no longer pushes that branch", async () => {
     const g = planted();
     const head = g.wear("fixer");
@@ -585,8 +664,10 @@ describe("a take records its tending first and moves only onto an open pull requ
     ]).toEqual([
       "done",
       [
+        ["mac", "pr.checkBranch"],
         ["devbox", "pr.leaveFor"],
         ["devbox", "pr.offHere"],
+        ["mac", "pr.checkBranch"],
       ],
       idOf(child),
       "denied",
@@ -703,8 +784,10 @@ describe("a leave is decided by where its tender lives, and a take names its bra
     ]).toEqual([
       "done",
       [
+        ["mac", "pr.checkBranch"],
         ["devbox", "pr.leaveFor"],
         ["devbox", "pr.offHere"],
+        ["mac", "pr.checkBranch"],
       ],
       idOf(child),
       "denied",

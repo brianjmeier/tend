@@ -1,7 +1,7 @@
 import type { Describer, PreparedNote } from "../../tend/src/describe";
 import { problemsIn, refusedAtWrite } from "./check";
 import { askedIn, boundIn, drawnAsksIn } from "./drawn-asks";
-import { KIT_LANGUAGE, NOTE_PARTS } from "./kit";
+import { KIT_LANGUAGE, NOTE_PARTS, STATIC_NOTE_PARTS } from "./kit";
 import {
   namespaceStatements,
   placedDeepIn,
@@ -17,6 +17,7 @@ import { KIT_VERSION } from "./version";
 
 export const NOTE_KIT: readonly string[] = NOTE_PARTS.map((part) => part.name);
 
+const STATIC_PARTS = new Set(STATIC_NOTE_PARTS.map((part) => part.name));
 const NOTE_KIT_SET = new Set<string>(NOTE_KIT);
 
 const ASCII_BOX = /[┌┐└┘├┤┬┴┼─│═║╔╗╚╝╠╣╦╩╬]{3,}|\+[-=]{2,}\+/;
@@ -150,6 +151,39 @@ const prepareNote = (
     card,
     namespaced.statements,
   );
+};
+
+// A visual embedded in a decision is part of what the person approves.
+// Use the note language, but keep actions and live data outside that snapshot.
+export const staticNote = (
+  statements: string,
+): { kind: "drawn"; text: string } | { kind: "refused"; why: string } => {
+  const source = statements.trim();
+  const scoped = namespaceStatements(source, "visual__");
+  if (scoped === null && (statementsIn(source).length || /[\r\n]/.test(source)))
+    return { kind: "refused", why: NOTE_SYNTAX };
+  const text =
+    scoped === null
+      ? `root = Stack("stack", [${source}])`
+      : `root = Stack("stack", [${scoped.entry}])\n${scoped.statements}`;
+  const root = KIT_LANGUAGE.parse(text).root;
+  const parts = placedDeepIn(root);
+  const active = parts.find(
+    ({ part, props }) =>
+      !STATIC_PARTS.has(part) ||
+      (part === "Graph" && tendiesOf(props.nodes).length > 0),
+  );
+  if (active)
+    return {
+      kind: "refused",
+      why: `${active.part} cannot appear in a read-only explanation. Tend provides the approval controls.`,
+    };
+  if (!parts.some((part) => part.part !== "Stack"))
+    return { kind: "refused", why: NOTE_SYNTAX };
+  const reasons = refusalsIn(text, root);
+  return reasons.length
+    ? { kind: "refused", why: reasons.join(" ") }
+    : { kind: "drawn", text };
 };
 
 export const KIT_DESCRIBER: Describer = {

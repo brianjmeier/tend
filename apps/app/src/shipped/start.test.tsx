@@ -70,6 +70,7 @@ test("New Tendy opened with ⌘N reads what the role may run on, says what each 
     ],
     held: true,
     picks: [
+      { kind: "tendy", tendy: "t-juniper" },
       { kind: "start", parent: "t-juniper", role: "builder", machine: "local" },
     ],
   });

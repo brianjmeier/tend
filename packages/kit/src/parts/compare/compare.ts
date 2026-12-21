@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsNamed, lines, part, words } from "../../part";
+import { bothWidths, holdsNamed, part, words } from "../../part";
 import { Side } from "../side/side";
 import { SIGNED } from "./compare.signature";
 
@@ -26,13 +26,11 @@ export const Compare = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [diff])',
-      'diff = Compare("Sync architecture", [before, after])',
-      'before = Side("Before", "plain", [Diagram("Polling", "flow", [Node("a", "Daemon", ["polls every 5 s"], ["slow", "warn"], "same"), Node("b", "Remote", [], "", "same"), Edge("a", "b", "poll", "solid", "", "same")])])',
-      'after = Side("After", "good", [Diagram("Push", "flow", [Node("a", "Daemon", ["fs watcher"], ["live", "good"], "changed"), Node("b", "Remote", ["sealed rpc"], "", "added"), Edge("a", "b", "push batch", "dashed", "", "added")])])',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "diff",
+    'diff = Compare("Sync architecture", [before, after])',
+    'before = Side("Before", "plain", [Diagram("Polling", "flow", [Node("a", "Daemon", ["polls every 5 s"], ["slow", "warn"], "same"), Node("b", "Remote", [], "", "same"), Edge("a", "b", "poll", "solid", "", "same")])])',
+    'after = Side("After", "good", [Diagram("Push", "flow", [Node("a", "Daemon", ["fs watcher"], ["live", "good"], "changed"), Node("b", "Remote", ["sealed rpc"], "", "added"), Edge("a", "b", "push batch", "dashed", "", "added")])])',
+  ),
 });

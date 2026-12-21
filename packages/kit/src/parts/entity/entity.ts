@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { given, longWordIn } from "../../given";
-import { lines, part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import {
   CHANGES,
   DIAGRAM_TITLE_WORDS,
@@ -41,13 +41,11 @@ export const Entity = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [schema])',
-      'schema = Diagram("Garden model", "erd", [gardens, asks, Edge("gardens", "asks", "raises", "solid", "1..*", "same")])',
-      'gardens = Entity("gardens", "gardens", [["id", "uuid", "PK"], ["parent_id", "uuid", "FK"], ["role", "text", ""]], "", "same")',
-      'asks = Entity("asks", "asks", [["id", "uuid", "PK"], ["tendy_id", "uuid", "FK"], ["status", "enum", ""]], ["indexed", "good"], "changed")',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    "schema",
+    'schema = Diagram("Garden model", "erd", [gardens, asks, Edge("gardens", "asks", "raises", "solid", "1..*", "same")])',
+    'gardens = Entity("gardens", "gardens", [["id", "uuid", "PK"], ["parent_id", "uuid", "FK"], ["role", "text", ""]], "", "same")',
+    'asks = Entity("asks", "asks", [["id", "uuid", "PK"], ["tendy_id", "uuid", "FK"], ["status", "enum", ""]], ["indexed", "good"], "changed")',
+  ),
 });

@@ -171,6 +171,14 @@ describe("the modes of the one program", () => {
     ]);
   });
 
+  test("only a leading peer helper flag starts packaging or downloading", () => {
+    for (const kind of ["pack-peer", "fetch-peer"] as const) {
+      const flag = "--" + kind;
+      expect(modeOf([flag, "a", "b"])).toEqual({ kind, args: ["a", "b"] });
+      expect(modeOf(["--code", flag]).kind).toBe("daemon");
+    }
+  });
+
   test("--prepare takes the words after it as the folder it dry-runs, and is never the daemon", () => {
     expect([
       modeOf(["--prepare", "--under", "/u"]),

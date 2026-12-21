@@ -1,4 +1,5 @@
-import { message, type MessageOf } from "./message";
+import { message, variants, type MessageOf } from "./message";
+import { saveAsked, saveDecided, saveFrom } from "./saving";
 import type { ReadingAt } from "../../world/src/index";
 import {
   at,
@@ -180,7 +181,6 @@ import {
   type PageBody,
   type PressKept,
   type Subject,
-  type WordsBody,
 } from "./view";
 import {
   above,
@@ -214,11 +214,9 @@ import {
   shareStart,
   sharePiece,
   shareUpload,
-  type KeptFile,
   uploadOf,
   uploadPiece,
   uploadStart,
-  type Returned,
 } from "./files";
 import { DRAFT_BYTES, isLongMessage } from "./long-message";
 import { paletteHistory, paletteRun } from "./palette-history";
@@ -331,14 +329,8 @@ export const pageAsked = struct<PageAsked>({ tendy: TendyId, page: PageId });
 export type PageRead = { readonly revision: number; readonly body: PageBody };
 export const pageRead = struct<PageRead>({ revision: whole, body: pageBody });
 
-export type PhonePage =
-  | {
-      readonly kind: "crossed";
-      readonly revision: number;
-      readonly body: WordsBody;
-    }
-  | { readonly kind: "notCrossed"; readonly revision: number };
-export const phonePage = union<PhonePage>({
+export type PhonePage = MessageOf<typeof phonePage>;
+export const phonePage = variants({
   crossed: { revision: whole, body: wordsBody },
   notCrossed: { revision: whole },
 });
@@ -454,10 +446,8 @@ export const tendyHosting: Shaped<TendyHosting> = keptSince(
     hostingNow.decode(warningAsReading(value), where, refuse),
 );
 
-export type Stopping =
-  | { readonly kind: "stopped"; readonly withdrawn: readonly Returned[] }
-  | { readonly kind: "refused"; readonly refusal: Refusal };
-export const stopping = union<Stopping>({
+export type Stopping = MessageOf<typeof stopping>;
+export const stopping = variants({
   stopped: { withdrawn: list(returned) },
   refused: { refusal },
 });
@@ -720,14 +710,8 @@ export const draftWriting = struct<DraftWriting>({
 export type SayOf = { readonly tendy: TendyId; readonly id: SayId };
 export const sayOf = struct<SayOf>({ tendy: TendyId, id: SayId });
 
-export type TakenBack =
-  | {
-      readonly kind: "taken";
-      readonly words: string;
-      readonly files: readonly KeptFile[];
-    }
-  | { readonly kind: "refused"; readonly refusal: Refusal };
-export const takenBack = union<TakenBack>({
+export type TakenBack = MessageOf<typeof takenBack>;
+export const takenBack = variants({
   taken: { words: text, files: list(keptFile) },
   refused: { refusal },
 });
@@ -752,10 +736,8 @@ export const toolRun = message({
 export type Proposing = { readonly board: Subject; readonly edit: BoardEdit };
 export const proposing = struct<Proposing>({ board: subject, edit: boardEdit });
 
-export type Proposed =
-  | { readonly kind: "proposed"; readonly proposal: string }
-  | { readonly kind: "refused"; readonly reasons: readonly string[] };
-export const proposed = union<Proposed>({
+export type Proposed = MessageOf<typeof proposed>;
+export const proposed = variants({
   proposed: { proposal: text },
   refused: { reasons: list(text) },
 });
@@ -779,10 +761,8 @@ export const erasing = struct<Erasing>({ tendy: TendyId, card: erased });
 export type Placing = { readonly tendy: TendyId; readonly place: CardPlace };
 export const placing = struct<Placing>({ tendy: TendyId, place: cardPlace });
 
-export type BoardChanged =
-  | { readonly kind: "changed" }
-  | { readonly kind: "refused"; readonly reasons: readonly string[] };
-export const boardChanged = union<BoardChanged>({
+export type BoardChanged = MessageOf<typeof boardChanged>;
+export const boardChanged = variants({
   changed: {},
   refused: { reasons: list(text) },
 });
@@ -806,10 +786,8 @@ export const programCall = message({
   cwd: text,
 });
 
-export type GateAnswer =
-  | { readonly kind: "allow" }
-  | { readonly kind: "refuse"; readonly reason: string };
-export const gateAnswer = union<GateAnswer>({
+export type GateAnswer = MessageOf<typeof gateAnswer>;
+export const gateAnswer = variants({
   allow: {},
   refuse: { reason: text },
 });
@@ -961,6 +939,17 @@ export const PROCEDURES = {
       onlyReads: false,
     },
   ),
+  "settings.carry": withTool(
+    message({ toolkit: ToolkitId, role: text }),
+    answer,
+    caller,
+    unkept,
+    {
+      calls: ["settings.carry"],
+      onlyReads: false,
+      says: "Propose one toolkit assignment across all gardens. Call from Home with the toolkit ID and a role ID such as builder for all Builders. Use * only when the person asks for every role, including future roles. Existing assignments stay. The person sees one question and must Save before anything changes.",
+    },
+  ),
   "settings.withdraw": withTool(heldInput, answer, caller, unkept, {
     calls: ["settings.withdraw"],
     says: SETTINGS_WITHDRAW_SAYS,
@@ -1102,6 +1091,9 @@ export const PROCEDURES = {
   "overlay.listen": procedure(listening, answer, daemon, unkept),
   "overlay.heard": procedure(heardAfter, hearing, daemon, unkept),
   "overlay.screen": procedure(screenSaying, answer, theRoot, unkept),
+  "code.draft": procedure(saveFrom, answer, itsTendy, unkept),
+  "code.review": procedure(saveAsked, answer, daemon, unkept),
+  "code.decide": procedure(saveDecided, answer, daemon, unkept),
   "code.yours": procedure(yourFolderOn, yourFolder, itsMachine, unkept),
   "plugins.look": procedure(pluginAsking, answer, daemon, unkept),
   "plugins.press": procedure(pluginPressing, answer, daemon, unkept),

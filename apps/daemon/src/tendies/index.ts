@@ -13,6 +13,8 @@ import {
   type Reading,
   boardShownOf,
   type BoardShown,
+  type ComponentId,
+  type GardenBoard,
   type SourceBinding,
   lockedBoard,
   decodeWith,
@@ -298,6 +300,7 @@ import {
   type Placing,
   type Reader,
 } from "./place";
+import { KEPT_AUTOMATIONS } from "../settings/kept-automations";
 import { KEPT_TOOLKITS } from "../settings/kept-toolkits";
 import { gardenPart, HOME_PART } from "../settings/index";
 import type { FirstHome } from "../settings/first-home";
@@ -2585,6 +2588,7 @@ const roster = (
           [INDEX, { ids: [...order, home.id] }],
           [keyOf(home.id), home],
         ]);
+        parts.set(KEPT_AUTOMATIONS, true);
         parts.set(KEPT_TOOLKITS, true);
         if (initial !== null) {
           if (doc.part(HOME_PART) !== null)
@@ -5570,6 +5574,26 @@ const roster = (
       : done("result", record.result);
   };
 
+  // The same component starts many boards. Select it afresh for inherited
+  // settings, and discard all templates when the loaded code changes.
+  let starterCode: Registry | null = null;
+  const starterBoards = new Map<ComponentId | null, GardenBoard>();
+  const starterFor = (record: Live): GardenBoard => {
+    const code = registry();
+    if (starterCode !== code) {
+      starterBoards.clear();
+      starterCode = code;
+    }
+    const kept = startsFor(record);
+    const id = startedFrom(code, record.role, kept);
+    let board = starterBoards.get(id);
+    if (!board) {
+      board = startedBoard(code, record.role, kept);
+      starterBoards.set(id, board);
+    }
+    return board;
+  };
+
   const boardPlace = (tendy: TendyId): BoardPlace => {
     const record = find(tendy);
     if (record === null) return { kind: "unknown" };
@@ -5577,7 +5601,7 @@ const roster = (
     return {
       kind: "here",
       name: record.name,
-      starter: startedBoard(registry(), record.role, startsFor(record)),
+      starter: starterFor(record),
     };
   };
 

@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part } from "../../part";
+import { part, wideOnly } from "../../part";
 import { SIGNED } from "./theme.signature";
 
 export const Theme = part({
@@ -10,5 +10,5 @@ export const Theme = part({
   props: z.object({}),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("row", [Theme()])', narrow: false },
+  sample: wideOnly("row", "Theme()"),
 });

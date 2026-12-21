@@ -1,4 +1,4 @@
-import { message, type MessageOf } from "./message";
+import { message, variants, type MessageOf } from "./message";
 import {
   at,
   kindFilledSince,
@@ -102,11 +102,8 @@ export const untilWords = (when: Until, now: At, zone: string): string => {
     : `free again ${then.month} ${then.day} at ${clock}`;
 };
 
-export type LimitThen =
-  | { readonly kind: "moved"; readonly to: string }
-  | { readonly kind: "held"; readonly until: Until };
-
-export const limitThen = union<LimitThen>({
+export type LimitThen = MessageOf<typeof limitThen>;
+export const limitThen = variants({
   moved: { to: text },
   held: { until },
 });

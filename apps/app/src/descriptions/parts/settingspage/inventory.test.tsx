@@ -105,7 +105,7 @@ const INHERITED: readonly Row[] = [
     job: "gardens",
     label: "Automations",
     control: ON_OFF,
-    default: "off",
+    default: "on",
   },
   {
     id: "repository",
@@ -503,7 +503,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
     );
   });
 
-  test("Safety chosen at Home is inherited, while automations enabled in one garden stay there", async () => {
+  test("Safety chosen at Home is inherited, while pausing Automations in one garden leaves Home on", async () => {
     const { client, daemons } = await connectedApp();
     try {
       const local = daemons.daemon(0);
@@ -546,14 +546,18 @@ describe("every row of the inventory can be read and set on the one page", () =>
         chosen: false,
         setting: { value: "yolo" },
       });
-      await choose("automations", "On");
+      expect(await read(garden, "automations")).toMatchObject({
+        chosen: false,
+        setting: { value: "on" },
+      });
+      await choose("automations", "Off");
       await waitFor(async () =>
         expect(await read(garden, "automations")).toMatchObject({
           chosen: true,
-          setting: { value: "on" },
+          setting: { value: "off" },
         }),
       );
-      expect((await read(home, "automations"))?.setting.value).toBe("off");
+      expect((await read(home, "automations"))?.setting.value).toBe("on");
     } finally {
       cleanup();
       await daemons.stop();
