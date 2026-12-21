@@ -2,7 +2,6 @@ import { NewGarden } from "../../../shell/garden-draft";
 import {
   Fragment,
   memo,
-  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -20,7 +19,6 @@ import {
 } from "../../../../../../packages/protocol/src/index";
 import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/gardens";
 import {
-  pathTo,
   gardenTreeOf,
   placedBefore,
   type GardenTree,
@@ -80,6 +78,7 @@ import {
 import { useFrame } from "../../frame-state";
 import { useShellRoom } from "../shell/shell";
 import { useGardenChosen } from "../../garden-chosen";
+import { useFolds } from "../../listing";
 import { useHomeDrop } from "../../home-drop";
 import { callingRows, Reading, type Live } from "../../live";
 import { COUNT_VOICE } from "../../region-kinds/count-voice";
@@ -687,38 +686,20 @@ function Tree({
   readonly tree: GardenTree;
   readonly live: Live;
 }) {
-  const [held, setHeld] = useState<ReadonlyMap<TendyId, boolean>>(new Map());
   const [cursor, setCursor] = useState<TendyId | null>(null);
   const chosen = useGardenChosen(live);
   const calling = callingRows(live);
   const seen: Seen = { live, chosen, calling, clock: useSnoozeClock() };
   const listed = listedAt(live.data, live.here);
-  const [arrived, setArrived] = useState(listed);
-  if (arrived !== listed) {
-    const above = new Set(pathTo(live.data, listed).map((one) => one.id));
-    setArrived(listed);
-    setHeld(
-      (was) =>
-        new Map(
-          [...was].filter(
-            ([id, folded]) => id === listed || !folded || !above.has(id),
-          ),
-        ),
-    );
-  }
+  const { fold, ...held } = useFolds(listed);
   const folds = {
-    current: listed,
+    current: held.current,
     folds: new Map([
       ...tree.gardens.map((row) => [row.id, false] as const),
-      ...held,
+      ...held.folds,
     ]),
   };
   const gardens = treeLines(tree.gardens, 0, folds, calling);
-  const fold = useCallback(
-    (tendy: TendyId, folded: boolean) =>
-      setHeld((was) => new Map([...was, [tendy, folded]])),
-    [],
-  );
   const root = useRef<HTMLDivElement | null>(null);
   const shelfBox = useRef<HTMLDivElement | null>(null);
   const scroll = useScroll();
