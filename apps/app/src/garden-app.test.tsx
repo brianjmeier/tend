@@ -5314,7 +5314,7 @@ describe("a question from a Tendy you are not looking at", () => {
     );
   });
 
-  test("a question from a Tendy Tend keeps for Settings raises a notice whose Open lands on Settings at that Tendy's section, with the question beside the rows", async () => {
+  test("a question from a Tendy Tend keeps for Settings raises a notice whose Open lands on Settings at that Tendy's section, with the question at the head of the section and that Tendy's bubble open in the corner", async () => {
     const { show, scroll } = alerted(HOME_OPENING, mainAlerts, NO_TRANSCRIPT);
     scroll.wide = 1440;
     await waitFor(() =>
@@ -5336,17 +5336,20 @@ describe("a question from a Tendy you are not looking at", () => {
       fireEvent.click(within(notice).getByRole("button", { name: "Open" })),
     );
     await frame();
-    const column = await body().findByRole("complementary", {
+    const bubble = await body().findByRole("dialog", {
       name: "Talking to Safety",
     });
     expect([
       selected(),
-      column.textContent?.includes("Review with Opus from now on?"),
+      bubble.hasAttribute("data-bubble"),
+      document
+        .querySelector('[data-settings-section="safety"] > [data-asks]')
+        ?.textContent?.includes("Review with Opus from now on?"),
       body().queryByRole("tab", { name: "Safety" }),
-    ]).toEqual(["Settings", true, null]);
+    ]).toEqual(["Settings", true, true, null]);
   });
 
-  test("a question from the Settings garden's own Tendy raises a notice whose Open lands on Settings at its top, with that Tendy beside the rows", async () => {
+  test("a question from the Settings garden's own Tendy raises a notice whose Open lands on Settings at its top, with the question at the top of the page and that Tendy's bubble open in the corner", async () => {
     const { show, scroll } = alerted(HOME_OPENING, mainAlerts, NO_TRANSCRIPT);
     scroll.wide = 1440;
     await waitFor(() =>
@@ -5368,14 +5371,17 @@ describe("a question from a Tendy you are not looking at", () => {
       fireEvent.click(within(notice).getByRole("button", { name: "Open" })),
     );
     await frame();
-    const column = await body().findByRole("complementary", {
+    const bubble = await body().findByRole("dialog", {
       name: "Talking to Settings",
     });
     expect([
       selected(),
-      column.textContent?.includes("Tidy the models while you are at it?"),
+      bubble.hasAttribute("data-bubble"),
+      document
+        .querySelector("[data-settings-measure] > [data-asks]")
+        ?.textContent?.includes("Tidy the models while you are at it?"),
       railAt(body().getByRole("tabpanel", { name: "Settings" })),
-    ]).toEqual(["Settings", true, ["Settings"]]);
+    ]).toEqual(["Settings", true, true, ["Settings"]]);
   });
 
   test("a background question and repeated window focus leave the active garden and its tabs alone, even after dismissing the notice", async () => {

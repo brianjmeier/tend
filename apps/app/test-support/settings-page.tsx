@@ -22,6 +22,7 @@ import {
   sectionCallsOf,
   type OpensAt,
   type SettingsPort,
+  NO_KEEPERS,
 } from "../src/descriptions/settings-port";
 import { windowOf } from "../src/descriptions/window";
 import type { GardenReach } from "../src/kit/offered";
@@ -196,8 +197,7 @@ export const openedOn = (opened: Opened): SettingsPort => ({
   onShown: opened.onShown,
   garden: openedFor(opened.opensOn),
   critical: "writes at once",
-  talk: null,
-  notice: null,
+  keepers: NO_KEEPERS,
 });
 
 export const boardOf = (
@@ -217,8 +217,7 @@ export const boardOf = (
   onShown: () => {},
   garden,
   critical: "asks first",
-  talk: null,
-  notice: null,
+  keepers: NO_KEEPERS,
 });
 
 export const drawnSettings = (data: Data, opened: Opened) =>

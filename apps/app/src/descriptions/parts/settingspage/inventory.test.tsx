@@ -50,6 +50,7 @@ import {
   openedFor,
   sectionCallsOf,
   type OpensAt,
+  NO_KEEPERS,
 } from "../../settings-port";
 import { SETTINGS } from "../../../shipped/settings";
 
@@ -352,8 +353,7 @@ const openAt = async (client: Client, first: OpensAt, data = ONE_MACHINE) => {
         onShown: () => {},
         garden: openedFor(first),
         critical: "writes at once",
-        talk: null,
-        notice: null,
+        keepers: NO_KEEPERS,
       }).view,
   );
 };

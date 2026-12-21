@@ -33,6 +33,7 @@ import {
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { cx, Icon, type IconName } from "../../../kit/icons";
+import type { Size } from "../../../kit/measure";
 import { usePhoneApp, useReach, type ThisPhone } from "../../../kit/offered";
 import { navRowClass } from "../../../kit/primitives";
 import { useShowsMore } from "../../../kit/shows-more";
@@ -48,6 +49,7 @@ import { ThisPhoneSection } from "../../../phone/this-phone";
 import { Eyebrow, GROUP, GROUPS, SettingsCard } from "../../../settings/group";
 import {
   useScroll,
+  useSizeOf,
   type RevealWay,
   type Scroll,
 } from "../../../transcript/scroll";
@@ -60,6 +62,7 @@ import {
   SETTINGS_GARDEN,
   THIS_PHONE,
   useSettingsPort,
+  type Keepers,
   type OpensAt,
   type SectionKey,
 } from "../../settings-port";
@@ -69,7 +72,16 @@ import {
   type Palette,
 } from "../../../../../../packages/view/src/index";
 import { Leaf, LEAF_INK } from "../../../kit/leaf";
-import { helpersOf, useLive, waitersIn, whoIn } from "../../live";
+import {
+  GARDEN_IN_VIEW,
+  helpersOf,
+  LiveData,
+  useLive,
+  waitersIn,
+  whoIn,
+} from "../../live";
+import { WAITING_ON_YOU } from "../../../shipped/garden";
+import { Corner, useBubble } from "../tendy/tendy";
 import { drawn, type Given } from "../drawing";
 import {
   jobIconOf,
@@ -88,8 +100,7 @@ import {
   HomeShownBy,
   type OpenPort,
 } from "../settings/opened";
-import { LANDS } from "./settings-section";
-import { TalksBeside, WAITS_WORDS, type Beside } from "./talk-beside";
+import { LANDS, WaitsAt } from "./settings-section";
 
 type Entry = {
   readonly key: SectionKey;
@@ -147,6 +158,8 @@ const OLD_SECTIONS: readonly {
 ];
 
 const SETTINGS_TITLE = "Settings";
+
+const WAITS_WORDS = "waits on you";
 
 const SETTINGS_ENTRY: Entry = {
   key: SETTINGS_GARDEN,
@@ -382,13 +395,48 @@ function FindField({ finding, onFind }: Find) {
   );
 }
 
+type Seat = {
+  readonly keeper: TendyId;
+  readonly shown: (keeper: TendyId) => () => void;
+};
+
+function Seated({ seat, pane }: { readonly seat: Seat; readonly pane: Size }) {
+  const { keeper, shown } = seat;
+  const bubble = useBubble(keeper);
+  useLayoutEffect(() => shown(keeper), [shown, keeper]);
+  return <Corner tendy={keeper} pane={pane} bubble={bubble} />;
+}
+
+function KeptBy({
+  seat,
+  children,
+}: {
+  readonly seat: Seat | null;
+  readonly children: ReactNode;
+}) {
+  const scroll = useScroll();
+  const [held, setHeld] = useState<HTMLDivElement | null>(null);
+  const pane = useSizeOf(held, scroll.size);
+  return (
+    <div
+      ref={setHeld}
+      className="relative flex min-h-0 w-full flex-1 has-[[data-tendy-corner]]:[&>[data-settings]]:pb-24"
+    >
+      {children}
+      {seat === null ? null : (
+        <Seated key={seat.keeper} seat={seat} pane={pane} />
+      )}
+    </div>
+  );
+}
+
 function SettingsFrame({
   title,
   sub,
   rail,
   watch,
   find,
-  beside,
+  seat,
   children,
 }: {
   readonly title: string;
@@ -396,7 +444,7 @@ function SettingsFrame({
   readonly rail: ReactNode;
   readonly watch: Watch | null;
   readonly find: Find | null;
-  readonly beside: Beside | null;
+  readonly seat: Seat | null;
   readonly children: ReactNode;
 }) {
   const touched = watch?.onTouched;
@@ -437,7 +485,7 @@ function SettingsFrame({
       </div>
     </div>
   );
-  return <TalksBeside beside={beside}>{page}</TalksBeside>;
+  return <KeptBy seat={seat}>{page}</KeptBy>;
 }
 
 const LIT_MS = 1600;
@@ -527,7 +575,7 @@ function OwnSettings({
       rail={null}
       watch={null}
       find={null}
-      beside={null}
+      seat={null}
     >
       <div ref={card} className="contents">
         <ThisPhoneGroup phone={phone} lands={lands} />
@@ -572,7 +620,8 @@ function SectionedPage({
   asked,
   home,
   onShown,
-  talk,
+  seats,
+  onYou,
   children,
 }: {
   readonly title: string;
@@ -582,7 +631,8 @@ function SectionedPage({
   readonly asked: number;
   readonly home: TendyId;
   readonly onShown: (shown: OpensAt) => void;
-  readonly talk: Beside["talk"] | null;
+  readonly seats: Keepers;
+  readonly onYou: ReactNode;
   readonly children: ReactNode;
 }) {
   const live = useLive();
@@ -594,8 +644,10 @@ function SectionedPage({
   const shared = keepers.shared;
   const shown = useMemo(
     () =>
-      talk === null || shared === null ? entries : [SETTINGS_ENTRY, ...entries],
-    [talk, shared, entries],
+      seats.kind === "none" || shared === null
+        ? entries
+        : [SETTINGS_ENTRY, ...entries],
+    [seats.kind, shared, entries],
   );
   const keys = useMemo(() => shown.map((entry) => entry.key), [shown]);
   const keysNow = useRef(keys);
@@ -750,6 +802,18 @@ function SectionedPage({
       ? null
       : (whoIn(live.data, keeps)?.palette ?? null);
   };
+  const waitsAt = (section: SectionKey): ReactNode => {
+    const keeps = keepers.marked(section);
+    return keeps === null ? null : (
+      <LiveData
+        key={keeps}
+        live={{ ...live, here: keeps, inView: GARDEN_IN_VIEW }}
+      >
+        {onYou}
+      </LiveData>
+    );
+  };
+  const seating = seats.kind === "none" ? null : seats;
   return (
     <SettingsFrame
       title={title}
@@ -764,12 +828,13 @@ function SectionedPage({
       }
       watch={watch}
       find={{ finding, onFind: setFinding }}
-      beside={
-        talk === null || keeper === null
+      seat={
+        seating === null || keeper === null
           ? null
-          : { tendy: keeper, talk, waits: waits(keeper) }
+          : { keeper, shown: seating.shown }
       }
     >
+      {seating === null ? null : waitsAt(SETTINGS_GARDEN)}
       {searching && tally.found === 0 ? (
         <p
           role="status"
@@ -780,7 +845,9 @@ function SectionedPage({
         </p>
       ) : null}
       <FindingContext.Provider value={tally.within}>
-        <div className={GROUPS}>{children}</div>
+        <WaitsAt.Provider value={seating === null ? null : waitsAt}>
+          <div className={GROUPS}>{children}</div>
+        </WaitsAt.Provider>
       </FindingContext.Provider>
     </SettingsFrame>
   );
@@ -790,11 +857,13 @@ function PhoneSettings({
   phone,
   port,
   entries,
+  onYou,
   children,
 }: {
   readonly phone: ThisPhone;
   readonly port: OpenPort;
   readonly entries: readonly JobEntry[];
+  readonly onYou: ReactNode;
   readonly children: ReactNode;
 }) {
   const home = homeOf(useLive().data);
@@ -822,7 +891,8 @@ function PhoneSettings({
           asked={port.asked}
           home={home.id}
           onShown={port.onShown}
-          talk={port.talk}
+          seats={port.keepers}
+          onYou={onYou}
         >
           <HomeShownOnce at={at}>
             <ThisPhoneGroup phone={phone} lands={port.lands} />
@@ -870,7 +940,7 @@ function OneColumn({ children }: { readonly children: ReactNode }) {
       rail={null}
       watch={null}
       find={null}
-      beside={null}
+      seat={null}
     >
       {children}
     </SettingsFrame>
@@ -882,11 +952,13 @@ function ListedPage({
   port,
   entriesWith,
   only,
+  onYou,
 }: {
   readonly at: SettingsAt;
   readonly port: OpenPort;
   readonly entriesWith: EntriesWith;
   readonly only: Only;
+  readonly onYou: ReactNode;
 }) {
   const known = useJobsKnown(at);
   const entries = entriesWith(known, port.updates !== null);
@@ -900,7 +972,8 @@ function ListedPage({
       asked={port.asked}
       home={at.facts.home}
       onShown={port.onShown}
-      talk={port.talk}
+      seats={port.keepers}
+      onYou={onYou}
     >
       <HomeShownOnce at={at}>{only("every")}</HomeShownOnce>
     </SectionedPage>
@@ -911,10 +984,12 @@ function PageOf({
   entriesWith,
   listsToolkits,
   only,
+  onYou,
 }: {
   readonly entriesWith: EntriesWith;
   readonly listsToolkits: boolean;
   readonly only: Only;
+  readonly onYou: ReactNode;
 }) {
   const port = useSettingsPort();
   const reach = useReach().settings;
@@ -923,7 +998,12 @@ function PageOf({
   if (reach.kind === "own") {
     const reached = known.filter((entry) => isPhoneJob(entry.job));
     return (
-      <PhoneSettings phone={reach.phone} port={port} entries={reached}>
+      <PhoneSettings
+        phone={reach.phone}
+        port={port}
+        entries={reached}
+        onYou={onYou}
+      >
         {only(reached.map((entry) => entry.key))}
       </PhoneSettings>
     );
@@ -933,7 +1013,13 @@ function PageOf({
   return (
     <FromLive>
       {(at) => (
-        <ListedPage at={at} port={port} entriesWith={entriesWith} only={only} />
+        <ListedPage
+          at={at}
+          port={port}
+          entriesWith={entriesWith}
+          only={only}
+          onYou={onYou}
+        />
       )}
     </FromLive>
   );
@@ -988,6 +1074,7 @@ export const DrawnSettingsPage = drawn(
     <PageOf
       entriesWith={entriesIn(props.children, kept)}
       listsToolkits={kept(props.children, ToolkitJobs).length > 0}
+      onYou={held(WAITING_ON_YOU)}
       only={(keys) =>
         held(
           keys === "every"

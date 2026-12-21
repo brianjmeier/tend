@@ -31,6 +31,7 @@ import {
   AT_THE_TOP,
   sectionCallsOf,
   type SettingsPort,
+  NO_KEEPERS,
 } from "../../settings-port";
 
 afterEach(cleanup);
@@ -82,8 +83,7 @@ const portOf = async (call: Call): Promise<SettingsPort> => ({
   onShown: () => {},
   garden: null,
   critical: "writes at once",
-  talk: null,
-  notice: null,
+  keepers: NO_KEEPERS,
 });
 
 const drawnOn = async (text: string, call: Call) =>

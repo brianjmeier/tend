@@ -39,6 +39,7 @@ import {
   NO_SETTINGS,
   sectionCallsOf,
   type SettingsPort,
+  NO_KEEPERS,
 } from "../../settings-port";
 import { SETTINGS_ELSEWHERE } from "../settings/opened";
 
@@ -75,8 +76,7 @@ const portOn = async (call: Call): Promise<SettingsPort> => ({
   onShown: () => {},
   garden: null,
   critical: "writes at once",
-  talk: null,
-  notice: null,
+  keepers: NO_KEEPERS,
 });
 
 const openPage = (text: string, call: Call) =>

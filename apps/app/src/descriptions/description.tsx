@@ -66,6 +66,7 @@ import { AskedAbout } from "./asked-about";
 
 export type { Done, Pressed, Writer } from "../../../../packages/kit/src/index";
 export {
+  NO_KEEPERS,
   NO_SETTINGS,
   AT_THE_TOP,
   gardenOpening,
@@ -73,6 +74,7 @@ export {
   openingAt,
   sectionCallsOf,
   sectionKeptBy,
+  type Keepers,
   type OpensAt,
   type SettingsPort,
 } from "./settings-port";

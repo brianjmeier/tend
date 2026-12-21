@@ -40,6 +40,7 @@ import {
   AT_THE_TOP,
   sectionCallsOf,
   type SettingsPort,
+  NO_KEEPERS,
 } from "../../settings-port";
 import { keptAppearance } from "../../../settings/appearance";
 import {
@@ -307,8 +308,7 @@ const drawnOpen = async (text: string, call: Call, room: Room) => {
     onShown: () => {},
     garden: HOME,
     critical: "asks first",
-    talk: null,
-    notice: null,
+    keepers: NO_KEEPERS,
   };
   const base = portsFor(
     { data: fixture(), now: FIXTURE_NOW, here: HOME, inView: GARDEN_IN_VIEW },

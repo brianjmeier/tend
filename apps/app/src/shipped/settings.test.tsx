@@ -1124,7 +1124,7 @@ describe("Settings on the phone through the relay", () => {
     ]);
   });
 
-  test("the Tendy that keeps a section folds to one press with its face, and opens over the rows to talk to it; what is sent there reaches that Tendy through the phone's own calls", async () => {
+  test("on the phone the Tendy that keeps the job in view sits in the garden's corner, folded to its face, and what is sent from its bubble reaches it through the phone's own calls", async () => {
     const { scroll, callsTo } = pageAs(
       keptGardensIn(fixture()),
       { ...AT_THE_DOOR, "tendies.say": () => answered(DELIVERED) },
@@ -1143,18 +1143,16 @@ describe("Settings on the phone through the relay", () => {
     ]).toEqual([["This phone", "Safety"], null]);
     await rail("Safety");
     expect(search.isConnected).toBe(true);
-    const folded = [
-      within(panel()).queryByRole("complementary"),
+    const folded =
       within(panel())
         .getByRole("button", { name: "Say something to Safety" })
-        .querySelector("[data-sprite]") !== null,
-    ];
+        .querySelector("[data-sprite]") !== null;
     const sheet = await talkOpened("Safety");
     await sent(sheet, "use Opus to review");
     await waitFor(() =>
       expect(callsTo("tendies.say")).toEqual([saidTo(SAFETY_KEEPER)]),
     );
-    expect(folded).toEqual([null, true]);
+    expect(folded).toBe(true);
   });
 
   test("on the phone, Save on a proposed set holding a critical setting asks first, naming it, where, the value and why; Cancel sends nothing and the cover's own press sends Save", async () => {
@@ -1178,7 +1176,8 @@ describe("Settings on the phone through the relay", () => {
     scroll.wide = 390;
     await settingsFromTheFoot();
     await rail("Safety");
-    const sheet = await talkOpened("Safety");
+    expect(await inCorner()).toBe("Safety");
+    const sheet = job("safety");
     const save = await within(sheet).findByRole("button", { name: "Save" });
     await waitFor(() =>
       expect(
@@ -1256,7 +1255,8 @@ describe("Settings on the phone through the relay", () => {
     scroll.wide = 390;
     await settingsFromTheFoot();
     await rail("Safety");
-    const sheet = await talkOpened("Safety");
+    expect(await inCorner()).toBe("Safety");
+    const sheet = job("safety");
     const said = async (id: string) =>
       (
         await waitFor(() => {
@@ -1300,8 +1300,8 @@ describe("Settings on the phone through the relay", () => {
     ).toBeNull();
   });
 
-  test("at a tablet's width the phone app opens the Tendy over the rows beside them, and at a phone's width as a sheet that holds the page", async () => {
-    const opened = async (wide: number): Promise<string | null> => {
+  test("on the phone the Tendy in Settings' corner opens its bubble as a garden's does: beside the rows where the pane has room at its side, and over the whole pane at a phone's width", async () => {
+    const opened = async (wide: number): Promise<boolean> => {
       const { scroll } = pageAs(
         keptGardensIn(fixture()),
         AT_THE_DOOR,
@@ -1309,19 +1309,14 @@ describe("Settings on the phone through the relay", () => {
         null,
       );
       scroll.wide = wide;
-      // At 820px the pinned tablet sidebar leaves 548px for the Settings pane.
-      scroll.sizeOf = (element) =>
-        wide === 820 && element.closest("[data-shell-body]") !== null
-          ? { width: 548, height: 1100 }
-          : null;
       await settingsFromTheFoot();
       await rail("Safety");
-      const talk = await talkOpened("Safety");
-      const modal = talk.getAttribute("aria-modal");
+      await talkOpened("Safety");
+      const whole = panel().querySelector("[data-phone-talk]") !== null;
       cleanup();
-      return modal;
+      return whole;
     };
-    expect([await opened(820), await opened(390)]).toEqual(["false", "true"]);
+    expect([await opened(1024), await opened(390)]).toEqual([false, true]);
   });
 
   test("reading a Safety reply on the phone only uses calls available through the relay", async () => {
@@ -1451,8 +1446,17 @@ const saidTo = (tendy: TendyId) => ({
   pointed: [],
 });
 
-const besideOf = (name: string): Promise<HTMLElement> =>
-  within(panel()).findByRole("complementary", { name: `Talking to ${name}` });
+const inCorner = (): Promise<string> =>
+  waitFor(() => {
+    const seated = panel().querySelector<HTMLElement>("[data-tendy-press]");
+    expect(seated).not.toBeNull();
+    return seated!
+      .getAttribute("aria-label")!
+      .replace(/^Say something to |^Fold |'s bubble$/g, "");
+  });
+
+const noCorner = (): Element | null =>
+  panel().querySelector("[data-tendy-corner]");
 
 const messageIn = (talk: HTMLElement): Promise<HTMLTextAreaElement> =>
   within(talk).findByRole("textbox", {
@@ -1468,6 +1472,9 @@ const sent = async (talk: HTMLElement, words: string): Promise<void> => {
 };
 
 const talkOpened = async (name: string): Promise<HTMLElement> => {
+  expect(await inCorner()).toBe(name);
+  const open = page().queryByRole("dialog", { name: `Talking to ${name}` });
+  if (open !== null) return open;
   await press(
     within(panel()).getByRole("button", { name: `Say something to ${name}` }),
   );
@@ -1540,8 +1547,8 @@ const SENDS_TO_A_TENDY = [
   "tendies.told",
 ];
 
-describe("Settings with the Tendy that keeps each section beside its rows", () => {
-  test("with each job in view the Tendy beside the rows is that job's own, and a send reaches it; while a search is under way it is the Settings garden's own Tendy", async () => {
+describe("Settings with the Tendy that keeps each job in the garden's corner", () => {
+  test("with each job in view the Tendy in the corner is that job's own, and a send from its bubble reaches it; while a search is under way it is the Settings garden's own Tendy", async () => {
     const { callsTo } = pageOn(keptGardensIn(fixture()), {
       ...SETTINGS,
       "tendies.say": () => answered(DELIVERED),
@@ -1550,25 +1557,15 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     const beside: string[] = [];
     for (const name of JOB_NAMES) {
       await rail(name);
-      beside.push(
-        (await within(panel()).findByRole("complementary")).getAttribute(
-          "aria-label",
-        )!,
-      );
+      beside.push(await inCorner());
     }
     await rail("Machines and phone");
-    await sent(await besideOf("Machines and phone"), "use Opus to review");
+    await sent(await talkOpened("Machines and phone"), "use Opus to review");
     await waitFor(() =>
       expect(callsTo("tendies.say")).toEqual([saidTo(JOB_KEEPERS.machines)]),
     );
     await searched("safety");
-    expect([
-      beside,
-      (await besideOf("Settings")).getAttribute("aria-label"),
-    ]).toEqual([
-      JOB_NAMES.map((name) => `Talking to ${name}`),
-      "Talking to Settings",
-    ]);
+    expect([beside, await inCorner()]).toEqual([JOB_NAMES, "Settings"]);
   });
 
   test("a toolkit's job with a garden kept for it but no setting listed yet still has its entry down the side, a section that says it has no settings yet, and its own Tendy beside it", async () => {
@@ -1583,7 +1580,7 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     await rail(POTS.name);
     expect([
       job(POTS.id).textContent,
-      (await besideOf(POTS.name)).getAttribute("aria-label"),
+      (await talkOpened(POTS.name)).getAttribute("aria-label"),
     ]).toEqual([
       `${POTS.name}${POTS.name} has no settings yet.`,
       `Talking to ${POTS.name}`,
@@ -1600,7 +1597,7 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     await settingsFromTheFoot();
     await waitFor(() => expect(railWords()).toContain(POTS.name));
     await rail(POTS.name);
-    await sent(await besideOf(POTS.name), "use Opus to review");
+    await sent(await talkOpened(POTS.name), "use Opus to review");
     await waitFor(() =>
       expect(callsTo("tendies.say")).toEqual([saidTo(POTS_KEEPER)]),
     );
@@ -1627,12 +1624,12 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     const atTop = [
       railWords(),
       current(),
-      (await besideOf("Settings")).getAttribute("aria-label"),
+      (await talkOpened("Settings")).getAttribute("aria-label"),
       railButton("Settings").getAttribute("aria-description"),
       glyphed(railButton("Settings")),
     ];
     await rail("Machines and phone");
-    await besideOf("Machines and phone");
+    await talkOpened("Machines and phone");
     scroll.revealed.splice(0);
     await rail("Settings");
     expect([
@@ -1641,7 +1638,7 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
       scroll.revealed.map((one) =>
         one.element.hasAttribute("data-settings-top"),
       ),
-      (await besideOf("Settings")).getAttribute("aria-label"),
+      (await talkOpened("Settings")).getAttribute("aria-label"),
     ]).toEqual([
       [
         ["Settings", ...JOB_NAMES],
@@ -1673,20 +1670,20 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     pageOn(keptGardensIn(fixture()), SETTINGS);
     await settingsFromTheFoot();
     await rail("Safety");
-    fireEvent.change(await messageIn(await besideOf("Safety")), {
+    fireEvent.change(await messageIn(await talkOpened("Safety")), {
       target: { value: "only reviewed calls at night" },
     });
     await rail("Gardens and roles");
-    const elsewhere = (await messageIn(await besideOf("Gardens and roles")))
+    const elsewhere = (await messageIn(await talkOpened("Gardens and roles")))
       .value;
     await rail("Safety");
     expect([
       elsewhere,
-      (await messageIn(await besideOf("Safety"))).value,
+      (await messageIn(await talkOpened("Safety"))).value,
     ]).toEqual(["", "only reviewed calls at night"]);
   });
 
-  test("a question from a job's Tendy marks that job alone down the side and waits beside its rows; one from the Settings garden's own Tendy marks the Settings entry", async () => {
+  test("a question from a job's Tendy marks that job alone down the side and waits at the head of that job's section; one from the Settings garden's own Tendy marks the Settings entry and waits at the top of the page", async () => {
     const data = keptGardensIn(fixture());
     const marked = (): readonly string[] =>
       within(
@@ -1703,6 +1700,16 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     );
     await settingsFromTheFoot();
     const fromSettings = marked();
+    const atTop = await waitFor(() => {
+      const waiting = panel().querySelector(
+        "[data-settings-measure] > [data-asks]",
+      );
+      expect(waiting).not.toBeNull();
+      return waiting as HTMLElement;
+    });
+    const topSaves = within(atTop).getAllByRole("button", {
+      name: "Save",
+    }).length;
     cleanup();
     pageOn(
       { ...data, asks: [proposedBy(JOB_KEEPERS.machines), ...data.asks] },
@@ -1711,30 +1718,32 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     await settingsFromTheFoot();
     const fromMachines = marked();
     await rail("Machines and phone");
-    expect(
-      await within(await besideOf("Machines and phone")).findByRole("button", {
-        name: "Save",
-      }),
-    ).toBeDefined();
-    expect([fromSettings, fromMachines]).toEqual([
-      ["Settings"],
-      ["Machines and phone"],
-    ]);
+    const atMachines = await within(job("machines")).findAllByRole("button", {
+      name: "Save",
+    });
+    expect([
+      fromSettings,
+      topSaves,
+      fromMachines,
+      atMachines.length,
+      within(panel()).getAllByRole("button", { name: "Save" }).length,
+      job("machines").querySelector(":scope > [data-asks]") !== null,
+    ]).toEqual([["Settings"], 1, ["Machines and phone"], 1, 1, true]);
   });
 
-  test("a new proposal shows a notice for a folded Settings chat, never over an open one", async () => {
+  test("a new proposal from the Tendy in Settings' corner shows no notice in the window while Settings is in front, as a garden in view shows none, and shows one once another tab is", async () => {
     const data = keptGardensIn(fixture());
     let focused = true;
     const notes: string[] = [];
-    const { client, scroll } = pageAs(data, SETTINGS, WINDOW_REACH, null, {
+    const { client } = pageAs(data, SETTINGS, WINDOW_REACH, null, {
       kind: "main",
       focus: { focused: () => focused },
       notifier: { notify: async (note) => void notes.push(note.title) },
       pairing: { notify: async () => {} },
     });
-    scroll.wide = 900;
     await settingsFromTheFoot();
     await rail("Safety");
+    expect(await inCorner()).toBe("Safety");
     const ask = proposedBy(SAFETY_KEEPER);
     const show = (questions: readonly Call[]) =>
       act(async () =>
@@ -1742,36 +1751,52 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
       );
     const notice = () => document.querySelector("[data-ask-notice]") !== null;
     await show([ask]);
-    expect(notice()).toBe(true);
-    const dialog = await talkOpened("Safety");
-    const afterOpening = notice();
-    await show([]);
-    const field = await messageIn(dialog);
-    fireEvent.change(field, { target: { value: "My draft" } });
+    await within(job("safety")).findByRole("button", { name: "Save" });
+    const inFront = notice();
     focused = false;
     await show([{ ...ask, id: CallId.spelled("ask-second-proposal") }]);
-    await within(dialog).findByRole("button", { name: "Save" });
-    expect([
-      afterOpening,
-      notice(),
-      field.value,
-      document.activeElement === field,
-    ]).toEqual([false, false, "My draft", true]);
-    expect(notes).toEqual(["Safety"]);
+    const away = [notice(), [...notes]];
     focused = true;
-    await press(
-      within(dialog).getByRole("button", { name: "Put Safety away" }),
-    );
-    expect(notice()).toBe(false);
-    await show([{ ...ask, id: CallId.spelled("ask-third-proposal") }]);
-    expect(notice()).toBe(true);
-    await talkOpened("Safety");
     await press(
       document.querySelector<HTMLElement>('[role="tab"][data-tab-id="home"]')!,
     );
-    await show([{ ...ask, id: CallId.spelled("ask-fourth-proposal") }]);
-    expect(notice()).toBe(true);
-    expect(notes).toEqual(["Safety"]);
+    await show([{ ...ask, id: CallId.spelled("ask-third-proposal") }]);
+    expect([inFront, away, notice()]).toEqual([
+      false,
+      [false, ["Safety"]],
+      true,
+    ]);
+  });
+
+  test("Save on a critical set Safety's Tendy proposes, drawn at the head of Safety's section, asks first", async () => {
+    const data = keptGardensIn(fixture());
+    pageOn(
+      { ...data, asks: [proposedBy(SAFETY_KEEPER), ...data.asks] },
+      {
+        ...SETTINGS,
+        "settings.list": () =>
+          answered([
+            { ...GATE, critical: { why: GATE_WHY, runs: "never" } },
+            ...HOME_RUNS,
+          ]),
+      },
+    );
+    await settingsFromTheFoot();
+    await rail("Safety");
+    const save = await within(job("safety")).findByRole("button", {
+      name: "Save",
+    });
+    await waitFor(() =>
+      expect(
+        job("safety").querySelector(
+          '[data-held-row="gate.safety"] [data-setting]',
+        ),
+      ).not.toBeNull(),
+    );
+    await press(save);
+    expect(
+      (await page().findByRole("alertdialog")).getAttribute("aria-label"),
+    ).toBe("Change Safety in Home to Lets every call through?");
   });
 
   test("clearing the Safety warning keeps its heading in view above the rows", async () => {
@@ -1815,7 +1840,7 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     expect(scroll.moved.at(-1)).toBe(300);
   });
 
-  test("a set of settings Safety's Tendy proposes waits beside the rows once, with Save and Drop, Safety down the side is marked as waiting on you, Save sends the set, and the mark goes once it is answered", async () => {
+  test("a set of settings Safety's Tendy proposes is drawn once, at the head of Safety's section, with Save and Drop, Safety down the side is marked as waiting on you, Save sends the set, and the mark goes once it is answered", async () => {
     const data = keptGardensIn(fixture());
     const { callsTo, client } = pageOn(
       { ...data, asks: [proposedBy(SAFETY_KEEPER), ...data.asks] },
@@ -1838,10 +1863,11 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
       .getAllByRole("button")
       .map((one) => [one.textContent, one.getAttribute("aria-description")]);
     await rail("Safety");
-    const safety = await besideOf("Safety");
+    expect(await inCorner()).toBe("Safety");
+    const safety = job("safety");
     const save = await within(safety).findByRole("button", { name: "Save" });
     const drop = within(safety).getByRole("button", { name: "Drop" });
-    const named = within(safety).getAllByText(
+    const named = within(panel()).getAllByText(
       "Change 1 setting in Home",
     ).length;
     await press(save);
@@ -1864,20 +1890,18 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     ]).toEqual([[["Safety", "waits on you"]], true, "Drop", 1, null]);
   });
 
-  test("where three columns do not fit the Tendy folds to one press with its face; opening it moves focus to its composer, putting it away or Escape gives focus back to the press", async () => {
-    const { scroll } = pageOn(keptGardensIn(fixture()), {
+  test("the Tendy in the corner opens its bubble with focus in its composer, and folding it or Escape gives focus back to its face", async () => {
+    pageOn(keptGardensIn(fixture()), {
       ...SETTINGS,
       "tendies.hosting": () => answered(NEVER_STARTED),
       "palette.history": () => answered(paletteHistoryOf([])),
     });
-    scroll.wide = 820;
     await settingsFromTheFoot();
     const talkPress = (): HTMLElement =>
       within(panel()).getByRole("button", {
         name: "Say something to Settings",
       });
     const folded = [
-      within(panel()).queryByRole("complementary"),
       talkPress().querySelector("[data-sprite]") !== null,
       railWords()[0],
     ];
@@ -1885,7 +1909,7 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     const intoComposer = document.activeElement === (await messageIn(opened));
     await press(
       within(opened).getByRole("button", {
-        name: "Put Settings away",
+        name: "Fold Settings's bubble",
       }),
     );
     const putAway = [
@@ -1900,10 +1924,10 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
       putAway,
       page().queryByRole("dialog", { name: "Talking to Settings" }),
       document.activeElement === talkPress(),
-    ]).toEqual([[null, true, "Settings"], true, [null, true], null, true]);
+    ]).toEqual([[true, "Settings"], true, [null, true], null, true]);
   });
 
-  test("with no garden Tend keeps for Settings in the data the page draws every job's rows, with no Tendy beside them and no press to one", async () => {
+  test("with no garden Tend keeps for Settings in the data the page draws every job's rows, with no Tendy in the corner and no press to one", async () => {
     pageOn(fixture(), SETTINGS);
     await settingsFromTheFoot();
     await waitFor(() => expect(row("gate.safety")).toBeDefined());
@@ -1912,7 +1936,7 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
       headings(),
       rowsIn(job("models")).length > 0,
       rowsIn(job("safety")),
-      within(panel()).queryByRole("complementary"),
+      noCorner(),
       within(panel()).queryByRole("button", { name: /^Say something to/ }),
       within(panel()).queryByRole("textbox", { name: "Message" }),
     ]).toEqual([
@@ -1925,18 +1949,18 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     ]);
   });
 
-  test("opening Settings and pressing its rows writes them at once and sends nothing to any Tendy, with the Tendy beside the rows drawn", async () => {
+  test("opening Settings and pressing its rows writes them at once and sends nothing to any Tendy, with the Tendy in the corner drawn", async () => {
     const { client, callsTo } = pageOn(keptGardensIn(fixture()), SETTINGS);
     await settingsFromTheFoot();
     await waitFor(() => expect(row("gate.safety")).toBeDefined());
-    const drawn = (await messageIn(await besideOf("Settings"))) !== null;
+    const drawn = (await messageIn(await talkOpened("Settings"))) !== null;
     await press(
       within(row("gate.safety")).getByRole("radio", {
         name: "Lets every call through",
       }),
     );
     await rail("Safety");
-    await besideOf("Safety");
+    await talkOpened("Safety");
     await waitFor(() =>
       expect(callsTo("settings.change")).toEqual([
         {
@@ -1951,7 +1975,7 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     ]).toEqual([true, []]);
   });
 
-  test("a SettingsPage a Tendy draws on its own board draws no Tendy beside its rows and no press to one, though Tend keeps gardens for Settings", async () => {
+  test("a SettingsPage a Tendy draws on its own board seats no Tendy of Settings and no press to one, though Tend keeps gardens for Settings", async () => {
     pageOn(
       describedAs(
         keptGardensIn(fixture()),
@@ -1975,7 +1999,9 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     const board = await page().findByRole("tabpanel", { name: "Moss" });
     await within(board).findByRole("navigation", { name: "Settings sections" });
     expect([
-      within(board).queryByRole("complementary", { name: /^Talking to/ }),
+      within(board).queryByRole("dialog", {
+        name: /^Talking to (Settings|Safety)$/,
+      }),
       within(board).queryByRole("button", {
         name: /^Say something to (Settings|Safety)$/,
       }),
@@ -1994,7 +2020,7 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     search.focus();
     fireEvent.change(search, { target: { value: "safety" } });
     await act(async () => client.show(keptGardensIn(fixture())));
-    await besideOf("Settings");
+    expect(await inCorner()).toBe("Settings");
     const now = within(panel()).getByRole("searchbox", {
       name: "Search settings",
     }) as HTMLInputElement;
@@ -2005,13 +2031,13 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     ]).toEqual([400, "safety", true]);
   });
 
-  test("scrolling back and forth across Safety's edge keeps one Tendy beside the rows until the scroll settles, then shows that job's Tendy, opening each conversation once", async () => {
+  test("scrolling back and forth across Safety's edge keeps one Tendy in the corner until the scroll settles, then seats that job's Tendy with its bubble as that Tendy left it, opening no conversation of a folded bubble", async () => {
     const { scroll, clock, callsTo } = pageOn(
       keptGardensIn(fixture()),
       SETTINGS,
     );
     await settingsFromTheFoot();
-    await besideOf("Settings");
+    expect(await inCorner()).toBe("Settings");
     const TOPS: Readonly<Record<string, number>> = {
       models: 0,
       safety: 600,
@@ -2034,20 +2060,16 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
         scroll.top = top;
         fireEvent.scroll(scrolled);
       });
-    const before = within(panel()).queryByRole("complementary", {
-      name: "Talking to Safety",
-    });
+    const before = await inCorner();
     await act(async () => clock.advance(1000));
-    await besideOf("Safety");
+    const after = await inCorner();
     const read = (tendy: TendyId): number =>
       callsTo("tendies.draft").filter(
         (input) => (input as { readonly tendy: TendyId }).tendy === tendy,
       ).length;
-    expect([before, read(SETTINGS_KEEPER), read(SAFETY_KEEPER)]).toEqual([
-      null,
-      1,
-      1,
-    ]);
+    expect([before, after, read(SETTINGS_KEEPER), read(SAFETY_KEEPER)]).toEqual(
+      ["Settings", "Safety", 0, 0],
+    );
   });
 
   test("a message sent to Safety's Tendy reaches it although the job in view changed before the daemon answered", async () => {
@@ -2058,21 +2080,21 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     await settingsFromTheFoot();
     await rail("Safety");
     const release = client.holds();
-    await sent(await besideOf("Safety"), "use Opus to review");
+    await sent(await talkOpened("Safety"), "use Opus to review");
     await rail("Gardens and roles");
-    await besideOf("Gardens and roles");
+    await talkOpened("Gardens and roles");
     await act(async () => release());
     await waitFor(() =>
       expect(callsTo("tendies.say")).toEqual([saidTo(SAFETY_KEEPER)]),
     );
   });
 
-  test("gardens kept for Settings only on a machine that does not hold Home draw no Tendy beside the rows", async () => {
+  test("gardens kept for Settings only on a machine that does not hold Home seat no Tendy in the corner", async () => {
     pageOn(keptGardensOn(fixture(), "devbox"), SETTINGS);
     await settingsFromTheFoot();
     await waitFor(() => expect(row("gate.safety")).toBeDefined());
     expect([
-      within(panel()).queryByRole("complementary"),
+      noCorner(),
       within(panel()).queryByRole("button", { name: /^Say something to/ }),
     ]).toEqual([null, null]);
   });
@@ -2122,7 +2144,7 @@ describe("a notification from a Settings keeper on the phone", () => {
         }),
     };
   };
-  test("a helper's question opens under its Safety keeper and marks Safety alone", async () => {
+  test("a helper's question opens Settings at Safety with its keeper's bubble open, the proposal on the page at Safety's head, and marks Safety alone", async () => {
     const helper = fixture().tendies.find((one) => one.helping !== null)!;
     const { tap } = notify(helper.id, 820);
     await tap();
@@ -2131,9 +2153,11 @@ describe("a notification from a Settings keeper on the phone", () => {
     });
     expect(document.activeElement === (await messageIn(sheet))).toBe(true);
     expect(
-      await within(sheet).findByRole("button", { name: "Save" }),
+      await within(job("safety")).findByRole("button", { name: "Save" }),
     ).toBeDefined();
-    await press(within(sheet).getByRole("button", { name: "Put Safety away" }));
+    await press(
+      within(sheet).getByRole("button", { name: "Fold Safety's bubble" }),
+    );
     const nav = within(panel()).getByRole("navigation", {
       name: "Settings sections",
     });
@@ -2157,7 +2181,7 @@ describe("a notification from a Settings keeper on the phone", () => {
       tendy: SETTINGS_KEEPER,
     });
   });
-  test("a Safety notification opens the waiting proposal in its sheet and can open it again after dismissal", async () => {
+  test("a Safety notification opens its keeper's bubble over the page holding the waiting proposal, as a garden's does, and opens it again after it is folded", async () => {
     const { tap, callsTo } = notify(SAFETY_KEEPER, 390);
     for (let i = 0; i < 2; i++) {
       await tap();
@@ -2165,10 +2189,10 @@ describe("a notification from a Settings keeper on the phone", () => {
         name: "Talking to Safety",
       });
       expect(
-        await within(sheet).findByRole("button", { name: "Save" }),
+        await within(sheet).findByText("Change 1 setting in Home"),
       ).toBeDefined();
       await press(
-        within(sheet).getByRole("button", { name: "Put Safety away" }),
+        within(sheet).getByRole("button", { name: "Fold Safety's bubble" }),
       );
       await waitFor(() =>
         expect(

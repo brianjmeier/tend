@@ -62,7 +62,6 @@ import { useLive } from "./live";
 import { accountCalls, type AccountCalls } from "./parts/settings/accounts";
 import { placeCallsOn, type PlaceCalls } from "./parts/settings/places";
 import { usePresses } from "./presses";
-import type { Beside } from "./seats";
 
 export const THIS_PHONE = "this phone";
 
@@ -461,6 +460,15 @@ export const askingUpdates = (
   };
 };
 
+export type Keepers =
+  | {
+      readonly kind: "seated";
+      readonly shown: (keeper: TendyId) => () => void;
+    }
+  | { readonly kind: "none" };
+
+export const NO_KEEPERS: Keepers = { kind: "none" };
+
 export type SettingsPort =
   | { readonly kind: "none" }
   | {
@@ -475,11 +483,7 @@ export type SettingsPort =
       readonly onShown: (shown: OpensAt) => void;
       readonly garden: TendyId | null;
       readonly critical: CriticalPresses;
-      readonly talk: Beside["talk"];
-      readonly notice: {
-        readonly tendy: TendyId;
-        readonly opened: () => void;
-      } | null;
+      readonly keepers: Keepers;
     };
 
 export const NO_SETTINGS: SettingsPort = { kind: "none" };

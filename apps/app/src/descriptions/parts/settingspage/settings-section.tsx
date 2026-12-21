@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
 
 import { cx } from "../../../kit/icons";
 import { FindingContext, useFindingScope } from "../../../settings/finding";
@@ -7,6 +7,10 @@ import type { SectionKey } from "../../settings-port";
 
 export const LANDS =
   "scroll-mt-6 @max-[720px]/settings:scroll-mt-16 @max-[720px]/settings:touch:scroll-mt-19";
+
+export const WaitsAt = createContext<
+  ((section: SectionKey) => ReactNode) | null
+>(null);
 
 export function SettingsSection({
   section,
@@ -23,6 +27,7 @@ export function SettingsSection({
 }) {
   const heading = useId();
   const scope = useFindingScope();
+  const waitsAt = useContext(WaitsAt);
   return (
     <section
       aria-labelledby={heading}
@@ -43,6 +48,7 @@ export function SettingsSection({
           {words}
         </h2>
       )}
+      {waitsAt === null ? null : waitsAt(section)}
       <FindingContext.Provider value={scope.within}>
         <div className={GROUPS}>{children}</div>
       </FindingContext.Provider>
