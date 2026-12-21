@@ -957,6 +957,24 @@ describe("Settings on the phone through the relay", () => {
     expect(folded).toEqual([null, "false"]);
   });
 
+  test("at a tablet's width the phone app opens the Tendy over the rows beside them, and at a phone's width as a sheet that holds the page", async () => {
+    const opened = async (wide: number): Promise<string | null> => {
+      const { scroll } = pageAs(
+        keptGardensIn(fixture()),
+        AT_THE_DOOR,
+        IPHONE,
+        null,
+      );
+      scroll.wide = wide;
+      await settingsFromTheFoot();
+      const talk = await talkOpened("Settings");
+      const modal = talk.getAttribute("aria-modal");
+      cleanup();
+      return modal;
+    };
+    expect([await opened(820), await opened(390)]).toEqual(["false", "true"]);
+  });
+
   test("with Home's machine not heard, the phone shows This phone and Safety saying its settings are as last heard, and no error", async () => {
     pageAs(fromDevboxFixture(), AT_THE_DOOR, IPHONE, null);
     await settingsFromTheFoot();

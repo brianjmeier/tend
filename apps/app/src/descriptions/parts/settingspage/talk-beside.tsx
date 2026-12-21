@@ -42,6 +42,8 @@ export type Beside = {
 
 const FITS_PX = 1080;
 
+const SHEET_BELOW_PX = 720;
+
 const BESIDE_ROWS: Shown = { asks: "left to the garden", transcript: "shown" };
 
 export const WAITS_WORDS = "waits on you";
@@ -167,7 +169,8 @@ export function TalksBeside({
   const scroll = useScroll();
   const phone = usePhoneApp();
   const [held, setHeld] = useState<HTMLDivElement | null>(null);
-  const fits = useSizeOf(held, scroll.size).width >= FITS_PX;
+  const width = useSizeOf(held, scroll.size).width;
+  const fits = width >= FITS_PX;
   const [open, setOpen] = useState(false);
   const press = useRef<HTMLButtonElement | null>(null);
   const opened = useRef<HTMLDivElement | null>(null);
@@ -203,34 +206,35 @@ export function TalksBeside({
     fold();
   };
   const talking = `Talking to ${kept.name}`;
-  const drawnOpen = phone ? (
-    <ModalLayer
-      dismiss={fold}
-      className="fixed inset-0 z-[var(--z-dialog)] flex items-end bg-scrim"
-      onKeyDown={escaped}
-    >
-      <ModalPanel
+  const drawnOpen =
+    phone && width < SHEET_BELOW_PX ? (
+      <ModalLayer
+        dismiss={fold}
+        className="fixed inset-0 z-[var(--z-dialog)] flex items-end bg-scrim"
+        onKeyDown={escaped}
+      >
+        <ModalPanel
+          ref={opened}
+          role="dialog"
+          aria-modal="true"
+          aria-label={talking}
+          className="flex h-[78dvh] w-full flex-col overflow-hidden rounded-t-palette bg-surface"
+        >
+          <Column kept={kept} talk={talk} fold={fold} />
+        </ModalPanel>
+      </ModalLayer>
+    ) : (
+      <div
         ref={opened}
         role="dialog"
-        aria-modal="true"
+        aria-modal="false"
         aria-label={talking}
-        className="flex h-[78dvh] w-full flex-col overflow-hidden rounded-t-palette bg-surface"
+        className="absolute inset-y-0 right-0 z-[2] flex w-[min(24rem,100%)] flex-col overflow-hidden border-l border-line bg-surface shadow-pop covers-in"
+        onKeyDown={escaped}
       >
         <Column kept={kept} talk={talk} fold={fold} />
-      </ModalPanel>
-    </ModalLayer>
-  ) : (
-    <div
-      ref={opened}
-      role="dialog"
-      aria-modal="false"
-      aria-label={talking}
-      className="absolute inset-y-0 right-0 z-[2] flex w-[min(24rem,100%)] flex-col overflow-hidden border-l border-line bg-surface shadow-pop covers-in"
-      onKeyDown={escaped}
-    >
-      <Column kept={kept} talk={talk} fold={fold} />
-    </div>
-  );
+      </div>
+    );
   return (
     <div ref={setHeld} className="relative flex min-h-0 w-full flex-1">
       {children}
