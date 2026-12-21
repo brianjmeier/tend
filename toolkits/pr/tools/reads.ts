@@ -58,7 +58,7 @@ const judged = async (
     readRecord(tend, ref),
     history === "open"
       ? forLook(tend, ref, history)
-      : fresh(client(tend), ref, history),
+      : fresh(tend, ref, history),
   ]);
   if (kept.kind === "refused") return refusing(kept);
   if (found.kind === "delayed") return doneAll({ delayed: true });
@@ -207,7 +207,7 @@ export const readTools = {
           : doneAll({ facts: read.value });
       }
       if (input.reading === "review") {
-        const found = await fresh(client(tend), input, "review");
+        const found = await fresh(tend, input, "review");
         return found.kind === "found"
           ? doneAll({ facts: found.facts })
           : refusing(found);

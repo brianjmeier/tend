@@ -198,6 +198,7 @@ export const open = async (tend: Tend, asked: Opening): Promise<Wrote> => {
     { owner: asked.owner, repo: asked.repo, number },
     tend.caller.garden,
     callerOf(tend),
+    asked.head,
   );
   if (unkept !== null)
     return {

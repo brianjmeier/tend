@@ -1,8 +1,9 @@
 import { decodeWith, isRecord, list, struct, text, type Json } from "tend";
 
-import type { PrFacts } from "../github/facts";
+import { dismissedByPerson, loginKey, type PrFacts } from "../github/facts";
 import type { PrRef } from "./reads";
 import { keyOf } from "./record";
+import { wasChangeRequest } from "./outvoted";
 import { sameReviewer } from "./reviewers";
 
 type AskedOne = { readonly login: string; readonly reviews: readonly string[] };
@@ -50,24 +51,25 @@ const dueFor = (facts: PrFacts, record: Asked, login: string): boolean => {
   return before === null || askedAgain(facts, before);
 };
 
-const staleReviewers = (facts: PrFacts): readonly string[] =>
-  facts.reviews
-    .flatMap((review) =>
-      review.by === null || review.by.bot || review.head === facts.head
-        ? []
-        : [review.by.login],
-    )
-    .filter(
-      (login, at, all) =>
-        all.findIndex((one) => sameReviewer(one, login)) === at,
-    );
-
 export const staleOf = (facts: PrFacts): readonly string[] => {
-  const reviewed = facts.reviews.flatMap((review) =>
-    review.head === facts.head && review.by !== null ? [review.by.login] : [],
-  );
-  return staleReviewers(facts).filter(
-    (login) => !among([facts.author.login, ...reviewed], login),
+  const current = new Set([loginKey(facts.author.login)]);
+  const older = new Map<string, string>();
+  for (const review of facts.reviews) {
+    if (review.by === null || review.by.bot) continue;
+    const key = loginKey(review.by.login);
+    if (review.head === facts.head) current.add(key);
+    // Dismissing an objection retires the older requests. A dismissed
+    // approval still needs a fresh review when the head moves.
+    if (
+      review.state === "DISMISSED" &&
+      wasChangeRequest(facts, review) &&
+      dismissedByPerson(facts, review.id)
+    )
+      older.delete(key);
+    else older.set(key, review.by.login);
+  }
+  return [...older].flatMap(([key, login]) =>
+    current.has(key) ? [] : [login],
   );
 };
 

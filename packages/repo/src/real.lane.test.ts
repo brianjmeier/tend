@@ -387,6 +387,40 @@ repoContract("real git", async () => {
 });
 
 describe("the git repo", () => {
+  test("retiring a worktree preserves untracked files hidden by local status settings", async () => {
+    const { repo, bench, remote } = await ready();
+    const at = join(bench.base, "untracked");
+    const dir = await ensured(repo, remote);
+    answered(
+      await repo.addWorktree(dir, branch("topic"), at, "kept-or-default"),
+      "added",
+    );
+    await bench.detach(at);
+    await benchGit(
+      ["config", "--local", "status.showUntrackedFiles", "no"],
+      at,
+    );
+    await writeFile(join(at, "notes"), "unpublished");
+    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
+    expect(await readFile(join(at, "notes"), "utf8")).toBe("unpublished");
+  });
+
+  test("retiring a detached worktree preserves staged edits even when its files match HEAD", async () => {
+    const { repo, bench, remote } = await ready();
+    const at = join(bench.base, "staged");
+    const dir = await ensured(repo, remote);
+    answered(
+      await repo.addWorktree(dir, branch("topic"), at, "kept-or-default"),
+      "added",
+    );
+    await bench.detach(at);
+    await writeFile(join(at, "README"), "my staged edit");
+    await benchGit(["add", "README"], at);
+    await benchGit(["restore", "--source=HEAD", "--worktree", "README"], at);
+    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
+    expect(await benchGit(["show", ":README"], at)).toBe("my staged edit");
+  });
+
   test("keeps one full clone per remote, never shallow, and fetches what the remote gained on a later ensure", async () => {
     const { repo, remote, bench, under } = await ready();
     const dir = await ensured(repo, remote);
@@ -974,7 +1008,6 @@ describe("the git repo", () => {
       "GIT_CONFIG_NOSYSTEM",
       "GIT_CONFIG_GLOBAL",
       "GIT_ATTR_NOSYSTEM",
-      "GIT_ATTR_SOURCE",
       "GIT_TERMINAL_PROMPT",
       "GIT_ALLOW_PROTOCOL",
       "GIT_NO_REPLACE_OBJECTS",
@@ -1001,6 +1034,40 @@ describe("the git repo", () => {
           path !== at,
       ),
     ).toEqual([]);
+  });
+
+  test("a Git without attribute isolation is refused before it creates a managed clone", async () => {
+    const served = await serve();
+    const commands: Command[] = [];
+    const older: Processes = {
+      ...world.processes,
+      run: (cmd, signal) => {
+        commands.push(cmd);
+        const attr = cmd.args.find((arg) => arg.startsWith("--attr-source="));
+        return attr === undefined
+          ? world.processes.run(cmd, signal)
+          : Promise.resolve({
+              exit: { kind: "code", code: 129 },
+              stdout: new Uint8Array(),
+              stderr: encoder.encode(
+                `unknown option: ${attr}\nusage: git [--version]\n`,
+              ),
+            });
+      },
+    };
+    const repo = gitRepo(
+      { processes: older, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    expect(await repo.ensure(served.remote, null)).toEqual({
+      kind: "refused",
+      why: "Tend needs Git with --attr-source to manage worktrees. Update Git on the bench machine to 2.41 or newer.",
+    });
+    expect(commands).toHaveLength(1);
+    expect(await world.files.list(served.under)).toEqual([]);
   });
 
   test("a filter planted in the clone's config after Tend rewrote it, just before git runs, still does not run", async () => {
@@ -1155,7 +1222,10 @@ describe("the git repo", () => {
           (cmd) =>
             cmd.args.filter(
               (arg, at, all) =>
-                arg !== "--no-pager" && arg !== "-c" && all[at - 1] !== "-c",
+                arg !== "--no-pager" &&
+                !arg.startsWith("--attr-source=") &&
+                arg !== "-c" &&
+                all[at - 1] !== "-c",
             )[0] ?? "",
         );
     };

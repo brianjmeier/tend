@@ -11,6 +11,7 @@ import {
 import {
   carryAdded,
   carryOf,
+  proposedCarry,
   carryRemoved,
   type CarriedReading,
 } from "./carrying";
@@ -346,4 +347,24 @@ describe("what each role carries in a garden, as rows", () => {
       { role: "builder", toolkit: "pr", note: "kept before" },
     ]);
   });
+});
+
+test("the role proposal displays unapproved additions and removals and keeps inherited toolkits", () => {
+  const shown = carryOf(
+    proposedCarry(read(READ), HERE, [{ role: BUILDER, toolkit: GREETING }]),
+    HERE,
+    nameOf,
+    null,
+  );
+  if (shown.kind !== "read") throw new Error(shown.words);
+  expect(shown.rows.map((r) => [r.role, r.lines.map((l) => l.name)])).toEqual([
+    [BUILDER, ["Greeting"]],
+    [FIXER, ["Pull requests", "Greeting"]],
+  ]);
+  expect(shown.rows[0]?.lines[0]?.removes).toEqual({
+    role: BUILDER,
+    toolkit: GREETING,
+  });
+  expect(shown.rows[1]?.lines[1]?.removes).toBeNull();
+  expect(READ.carried[1]?.toolkit).toBe(FOLLOW);
 });

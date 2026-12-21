@@ -18,7 +18,7 @@ import { MenuButton, type MenuEntry, type MenuItem } from "../kit/menu";
 import { EmptyState, Press } from "../kit/primitives";
 import { PaneTab } from "../kit/tab";
 import { TipGroup } from "../kit/tip";
-import { PaneIdentity } from "./pane-id";
+import { GardenCoverTarget, PaneIdentity } from "./pane-id";
 import { ListingKept, useListing, type Listing } from "../descriptions/listing";
 import { dropWords, washRectOf, type Washed } from "./drag-target";
 import { printedFor, type ShellCommand } from "./keys";
@@ -203,6 +203,37 @@ function Gone({
   );
 }
 
+function GardenPanel({
+  label,
+  children,
+}: {
+  readonly label: string;
+  readonly children: ReactNode;
+}) {
+  const [target, setTarget] = useState<HTMLDivElement | null>(null);
+  return (
+    <div
+      ref={setTarget}
+      role="tabpanel"
+      aria-label={label}
+      tabIndex={-1}
+      data-described=""
+      className="relative flex min-h-0 flex-1 flex-col outline-none"
+    >
+      <div
+        className={cx(
+          "flex min-h-0 flex-1 flex-col overflow-y-auto phone:pt-2 phone:has-[[data-phone-talk]]:pt-0",
+          GARDEN_BODY,
+        )}
+      >
+        <GardenCoverTarget.Provider value={target}>
+          {children}
+        </GardenCoverTarget.Provider>
+      </div>
+    </div>
+  );
+}
+
 function Panel({ shownTab, held, drawnOf, presses, ended }: PanelProps) {
   const listing = useListing();
   const { tabs } = held;
@@ -211,24 +242,7 @@ function Panel({ shownTab, held, drawnOf, presses, ended }: PanelProps) {
   const placement = PLACEMENT[shownTab.kind];
   const drawn = drawnOf(shownTab, listing);
   if (drawn !== null && placement === "garden")
-    return (
-      <div
-        role="tabpanel"
-        aria-label={label}
-        tabIndex={-1}
-        data-described=""
-        className="relative flex min-h-0 flex-1 flex-col outline-none"
-      >
-        <div
-          className={cx(
-            "flex min-h-0 flex-1 flex-col overflow-y-auto phone:pt-2 phone:has-[[data-phone-talk]]:pt-0",
-            GARDEN_BODY,
-          )}
-        >
-          {drawn}
-        </div>
-      </div>
-    );
+    return <GardenPanel label={label}>{drawn}</GardenPanel>;
   if (drawn !== null && placement !== "garden")
     return (
       <div

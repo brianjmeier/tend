@@ -54,6 +54,7 @@ type Native = Pick<ClassAttributes<HTMLButtonElement>, "ref"> &
     ButtonHTMLAttributes<HTMLButtonElement>,
     | "title"
     | "aria-label"
+    | "aria-description"
     | "aria-describedby"
     | "aria-busy"
     | "aria-current"

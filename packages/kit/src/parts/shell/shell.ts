@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsAny, lines, part } from "../../part";
+import { bothWidths, holdsAny, part } from "../../part";
 import { SIGNED } from "./shell.signature";
 
 export const Shell = part({
@@ -10,14 +10,12 @@ export const Shell = part({
   props: z.object({ children: holdsAny }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [frame])',
-      "frame = Shell([side, body])",
-      'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Jump("Jump"), Steps(), Gardens("Gardens"), sideFoot])',
-      'sideFoot = Bar("foot", [Machines("line"), Open("Settings", "settings", "settings")])',
-      'body = Stack("stack", [Head([Open("Settings", "settings", "settings")]), Says("Two gardens growing."), Section("Growing here", "cards", [Plot("t-moss", []), Plot("t-fern", [])])])',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "frame",
+    "frame = Shell([side, body])",
+    'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Home("Home"), Jump("Jump"), Steps(), Gardens("Gardens"), sideFoot])',
+    'sideFoot = Bar("foot", [Machines("line"), Open("Settings", "settings", "settings")])',
+    'body = Stack("stack", [Head([Open("Settings", "settings", "settings")]), Says("Two gardens growing."), Section("Growing here", "cards", [Plot("t-moss", []), Plot("t-fern", [])])])',
+  ),
 });

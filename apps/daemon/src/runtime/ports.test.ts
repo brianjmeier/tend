@@ -33,7 +33,15 @@ const bench = (build: () => Roster) => {
     changes.touch();
     await changes.after(seen, open.signal);
   };
-  return { lookup, life, open: open.signal, built, reports, changed };
+  return {
+    lookup,
+    life,
+    open: open.signal,
+    built,
+    reports,
+    changed,
+    touch: changes.touch,
+  };
 };
 
 describe("the roster's watchers", () => {
@@ -51,6 +59,24 @@ describe("the roster's watchers", () => {
     expect(first).toEqual([built[0]!, built[2]!]);
     expect(first[1]).toBe(built[2]!);
     expect(second[1]).toBe(built[2]!);
+  });
+
+  test("a burst needs one snapshot, and a change inside a watcher still reaches the next pass", async () => {
+    const { lookup, open, built, touch } = bench(empty);
+    const seen: Roster[] = [];
+    lookup.watch((roster) => {
+      seen.push(roster);
+      if (seen.length === 3) touch();
+    }, open);
+    for (let i = 0; i < 100; i++) touch();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(seen).toHaveLength(2);
+    touch();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(seen).toHaveLength(4);
+    expect(seen).toEqual(built);
   });
 
   test("a watcher that throws is reported and told no more, and the others are still told", async () => {

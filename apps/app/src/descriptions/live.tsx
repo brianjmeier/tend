@@ -101,7 +101,7 @@ export function LiveData({
   return <LiveContext.Provider value={live}>{children}</LiveContext.Provider>;
 }
 
-export const NO_LIVE_DATA = "Nothing live reaches this part here.";
+const NO_LIVE_DATA = "Nothing live reaches this part here.";
 
 export const NOT_HERE = { words: "The garden in view is not here." };
 

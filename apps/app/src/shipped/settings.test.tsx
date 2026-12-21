@@ -890,6 +890,25 @@ describe("Settings on the phone through the relay", () => {
     ]);
   });
 
+  test("a section press leaves a search that hid the destination on the phone", async () => {
+    const { scroll } = pageAs(fixture(), AT_THE_DOOR, NATIVE_IPHONE, null);
+    await settingsFromTheFoot();
+    await waitFor(() => expect(row("gate.safety")).toBeDefined());
+    await searched("Alerts");
+    expect(phoneShown("safety")).toBe(false);
+    expect(panel().querySelector("nav [aria-current]")).toBeNull();
+    await rail("Safety");
+    expect([
+      phoneShown("safety"),
+      scroll.revealed.at(-1)?.element.getAttribute("data-settings-section"),
+      panel().querySelector("nav [aria-current]")?.textContent,
+    ]).toEqual([true, "safety", "Safety"]);
+    await searched("safety");
+    expect(phoneShown("phone")).toBe(false);
+    await rail("This phone");
+    expect(phoneShown("phone")).toBe(true);
+  });
+
   test("⌘K on the phone finds Home's Safety and lands on its row, lit, with Safety said where you are down the side", async () => {
     const { scroll } = pageAs(fixture(), AT_THE_DOOR, IPHONE, null);
     await jumpedTo("lets every call through");
@@ -1001,6 +1020,88 @@ describe("Settings on the phone through the relay", () => {
       "Home's settings as last heard 5m ago.",
       0,
     ]);
+  });
+});
+
+describe("the sidebar's Safety warning", () => {
+  const settings = () =>
+    within(document.querySelector<HTMLElement>("[data-shell-side]")!).getByRole(
+      "button",
+      { name: "Settings" },
+    );
+  const marked = () => settings().getAttribute("aria-description");
+  const warning =
+    "Safety is off for Home because no reviewer is chosen, so every call runs unchecked.";
+  const missing = () => answered({ entries: [], ladders: [] });
+
+  for (const [name, reach] of [
+    ["desktop", WINDOW_REACH],
+    ["phone", IPHONE],
+  ] as const)
+    test(`the ${name} press shows the warning before opening Settings, without polling`, async () => {
+      const { callsTo, client } = pageAs(
+        fixture(),
+        {
+          ...AT_THE_DOOR,
+          "tendies.picks": missing,
+        },
+        reach,
+        null,
+      );
+      await waitFor(() => expect(marked()).toBe(warning));
+      expect(settings().querySelector("[data-warning]")).not.toBeNull();
+      await act(async () => client.show(fixture()));
+      expect(callsTo("settings.list")).toHaveLength(1);
+      expect(callsTo("tendies.picks")).toHaveLength(1);
+      await act(async () => client.show(fromDevboxFixture()));
+      expect(marked()).toBeNull();
+    });
+
+  test("the mark follows the live gate and clears when a reviewer is available", async () => {
+    let reviewer = false;
+    const { client } = pageOn(fixture(), {
+      ...AT_THE_DOOR,
+      "tendies.picks": () =>
+        answered({ entries: [], ladders: reviewer ? ["review"] : [] }),
+    });
+    await waitFor(() => expect(marked()).toBe(warning));
+    await settingsFromTheFoot();
+    const gate = (name: string) =>
+      within(row("gate.safety")).getByRole("radio", { name });
+    await waitFor(() => expect(gate("Reviews each call")).toBeDefined());
+    await press(gate("Lets every call through"));
+    await waitFor(() => expect(marked()).toBeNull());
+    await press(gate("Reviews each call"));
+    await waitFor(() => expect(marked()).toBe(warning));
+    reviewer = true;
+    await press(gate("Lets every call through"));
+    await press(gate("Reviews each call"));
+    await waitFor(() => expect(marked()).toBeNull());
+    await act(async () => client.show(fixture()));
+    expect(marked()).toBeNull();
+  });
+
+  test("intentionally letting calls through neither asks for a reviewer nor marks Settings", async () => {
+    const { callsTo } = pageOn(fixture(), {
+      ...AT_THE_DOOR,
+      "settings.list": () =>
+        answered([
+          { ...GATE, setting: { ...GATE.setting, value: "yolo" } },
+          ...HOME_RUNS,
+        ]),
+      "tendies.picks": missing,
+    });
+    await waitFor(() => expect(callsTo("settings.list")).toHaveLength(1));
+    expect([marked(), callsTo("tendies.picks")]).toEqual([null, []]);
+  });
+
+  test("an unreadable reviewer is not reported as missing", async () => {
+    const { callsTo } = pageOn(fixture(), {
+      ...AT_THE_DOOR,
+      "tendies.picks": () => failed(503, "unreachable", "disconnected"),
+    });
+    await waitFor(() => expect(callsTo("tendies.picks")).toHaveLength(1));
+    expect(marked()).toBeNull();
   });
 });
 

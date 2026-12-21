@@ -1,6 +1,7 @@
 import { isRecord, type Decoder, type Json } from "tend";
 
-import { NEEDS, type Connect, type Needs } from "./supabase";
+export const NEEDS = ["db", "auth", "full"] as const;
+type Needs = (typeof NEEDS)[number];
 
 export type EnvLine = { readonly name: string; readonly value: string };
 
@@ -19,11 +20,6 @@ export const NO_RECIPE: Json = {
   seedNeeds: "db",
   seedRequires: "",
 };
-
-export const BLOCK_BEGIN =
-  '# databases tool: the lines to "end" point at your database, and the tool rewrites them';
-
-export const BLOCK_END = "# databases tool: end";
 
 const FIELDS = ["envFile", "env", "seed", "seedNeeds", "seedRequires"] as const;
 
@@ -144,92 +140,4 @@ export const recipeDecoder: Decoder<Recipe> = {
       seed: [...fields.seed],
     };
   },
-};
-
-export const commandWords = (seed: readonly string[]): string => seed.join(" ");
-
-const covers = (asked: Needs, least: Needs): boolean =>
-  NEEDS.indexOf(asked) >= NEEDS.indexOf(least);
-
-export const seedNeedsRefusal = (
-  recipe: Recipe,
-  needs: Needs,
-): string | null => {
-  if (recipe.seed.length === 0 || covers(needs, recipe.seedNeeds)) return null;
-  const enough = NEEDS.filter((one) => covers(one, recipe.seedNeeds)).join(
-    " or ",
-  );
-  return `the seed here (${commandWords(recipe.seed)}) needs ${recipe.seedNeeds}: ask with needs ${enough}`;
-};
-
-export const seedMissingWords = (recipe: Recipe, worktree: string): string =>
-  `Your worktree ${worktree} has no ${recipe.seedRequires}, which the seed (${commandWords(recipe.seed)}) needs. Make it, then ask again.`;
-
-const marksOf = (connect: Connect): { readonly [M in Mark]: string | null } => {
-  const port = new URL(connect.dbUrl).port;
-  const api = connect.needs === "db" ? null : connect;
-  return {
-    dbUrl: connect.dbUrl,
-    dbPort: port === "" ? null : port,
-    apiUrl: api?.apiUrl ?? null,
-    anonKey: api?.anonKey ?? null,
-    serviceRoleKey: api?.serviceRoleKey ?? null,
-  };
-};
-
-export const linesFor = (
-  env: readonly EnvLine[],
-  connect: Connect,
-): readonly EnvLine[] => {
-  const marks = marksOf(connect);
-  return env.flatMap((line): readonly EnvLine[] => {
-    const used = [...line.value.matchAll(MARKED)].map(
-      (found) => found[1] as Mark,
-    );
-    if (used.some((mark) => marks[mark] === null)) return [];
-    return [
-      {
-        name: line.name,
-        value: line.value.replace(MARKED, (_, mark: Mark) => marks[mark]!),
-      },
-    ];
-  });
-};
-
-const blockOf = (lines: readonly EnvLine[]): string =>
-  [
-    BLOCK_BEGIN,
-    ...lines.map((line) => `${line.name}=${line.value}`),
-    BLOCK_END,
-  ].join("\n");
-
-const spanOf = (
-  text: string,
-): { readonly start: number; readonly end: number } | null => {
-  const lines = text.split("\n");
-  const end = lines.indexOf(BLOCK_END);
-  const begin = end === -1 ? -1 : lines.lastIndexOf(BLOCK_BEGIN, end);
-  if (begin === -1) return null;
-  const offsetOf = (line: number): number =>
-    lines.slice(0, line).reduce((sum, one) => sum + one.length + 1, 0);
-  return { start: offsetOf(begin), end: offsetOf(end) + BLOCK_END.length };
-};
-
-export const withBlock = (text: string, lines: readonly EnvLine[]): string => {
-  const block = blockOf(lines);
-  const span = spanOf(text);
-  if (span !== null)
-    return `${text.slice(0, span.start)}${block}${text.slice(span.end)}`;
-  if (text === "") return `${block}\n`;
-  return text.endsWith("\n") ? `${text}${block}\n` : `${text}\n${block}`;
-};
-
-export const withoutBlock = (text: string): string => {
-  const span = spanOf(text);
-  if (span === null) return text;
-  if (text[span.end] === "\n")
-    return `${text.slice(0, span.start)}${text.slice(span.end + 1)}`;
-  if (span.start > 0)
-    return `${text.slice(0, span.start - 1)}${text.slice(span.end)}`;
-  return text.slice(span.end);
 };

@@ -15,7 +15,6 @@ import {
 import {
   accountNamed,
   isLongMessage,
-  PROGRAMS_OWN_CHOICE,
   SENT_AS_FILE,
   shortModel,
   standsOnWords,
@@ -24,7 +23,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { FileChip } from "../kit/file-chip";
 import { cx, Icon, type IconName } from "../kit/icons";
-import { ProgramMark } from "../kit/program-mark";
+import { autoModel, ProgramMark } from "../kit/program-mark";
 import { Tip } from "../kit/tip";
 import { PaletteRow } from "../kit/palette";
 import {
@@ -59,6 +58,7 @@ import {
   completeMention,
   mentionQueryOf,
   mentionRowsOf,
+  type Mention,
   type Mentionable,
 } from "./mentions";
 import type { Fallen, Stuck, Waiting } from "./fallen";
@@ -224,7 +224,7 @@ const LOOKS: Readonly<Record<Look, string>> = {
 const HEADING = "[-webkit-text-stroke:0.5px_currentColor]";
 
 const BOX_TEXT =
-  "px-1.5 py-[5px] font-sans text-prose leading-[22px] whitespace-pre-wrap [overflow-wrap:break-word] [scrollbar-gutter:stable]";
+  "px-1.5 py-[5px] touch:py-[11px] font-sans text-prose leading-[22px] whitespace-pre-wrap [overflow-wrap:break-word] [scrollbar-gutter:stable]";
 
 const SLOT = "flex h-8 flex-none items-center touch:h-11";
 
@@ -496,14 +496,11 @@ const sentence = (why: string): string =>
 
 const modelOf = (route: Omit<Route, "kind">): string =>
   route.model === null
-    ? (route.ran ?? PROGRAMS_OWN_CHOICE)
+    ? (route.ran ?? autoModel(null))
     : (route.modelShown ?? shortModel(route.model));
 
 export const routeWords = (route: Omit<Route, "kind">): string => {
-  const model =
-    route.model === null && route.ran !== null
-      ? `${route.ran} (${PROGRAMS_OWN_CHOICE})`
-      : modelOf(route);
+  const model = route.model === null ? autoModel(route.ran) : modelOf(route);
   return [
     route.program,
     ...(route.credential === null ? [] : [standsOnWords(route.credential)]),
@@ -868,12 +865,16 @@ export function Composer(props: ComposerProps) {
   const layer = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(draft.length);
   const [selected, setSelected] = useState(0);
+  const [completed, setCompleted] = useState<Mention | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(() => {
     const query = slashQueryOf(message);
     return query === null ? null : `/${query}`;
   });
   useLayoutEffect(() => {
     setSelected((was) => (was === 0 ? was : 0));
+    setCompleted((was) =>
+      was && draft.startsWith(`@${was.query}`, was.start) ? was : null,
+    );
     const wanted = caret.current;
     const box = field.current;
     caret.current = null;
@@ -930,13 +931,22 @@ export function Composer(props: ComposerProps) {
     }
     const mention = mentionQueryOf(draft, Math.min(at, draft.length));
     if (mention === null) return null;
+    // After a choice, the inserted space ends the name even if a longer one matches.
+    if (
+      completed?.start === mention.start &&
+      mention.query.startsWith(completed.query)
+    )
+      return null;
     const rows = mentionRowsOf(tendies, mention.query, own).map((tendy) => {
       const done = completeMention(draft, mention, tendy.name);
       return {
         key: tendy.name,
         label: `@${tendy.name}`,
         sub: "",
-        choose: () => completeTo(done.draft, done.caret),
+        choose: () => {
+          setCompleted({ start: mention.start, query: `${tendy.name} ` });
+          completeTo(done.draft, done.caret);
+        },
       };
     });
     const key = `@${mention.start}:${mention.query}`;
@@ -975,6 +985,8 @@ export function Composer(props: ComposerProps) {
     open.rows[chosen]?.choose();
   };
   const keyed = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    // Leave IME choices to the browser without letting Escape stop the turn.
+    if (event.nativeEvent.isComposing) return event.stopPropagation();
     if (locked) return;
     if (menu !== null && MENU_KEYS.has(event.key)) {
       menuKeyed(menu, event);
@@ -1141,7 +1153,7 @@ export function Composer(props: ComposerProps) {
                   layer.current.scrollTop = event.currentTarget.scrollTop;
               }}
               className={cx(
-                "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11 touch:py-[11px]",
+                "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11 touch:max-h-[40cqh]",
                 BOX_TEXT,
               )}
             />

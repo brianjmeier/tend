@@ -182,6 +182,7 @@ const bench = (shape: Shape) => {
     shape.entries.map((one) => [one.id, one]),
   );
   const busy = new Set<Tendy>();
+  const approvals = new Set<Tendy>();
   const keys = new Set<string>();
   const sent: Sent[] = [];
   const shown: { readonly tendy: Tendy; readonly look: Showing }[] = [];
@@ -205,6 +206,7 @@ const bench = (shape: Shape) => {
         return { entries: [...entries.values()] };
       },
       runs: (tendy) => busy.has(tendy),
+      awaitingApproval: (tendy) => approvals.has(tendy),
       kept: (tendy) => parts.get(tendy) ?? "none",
       keep: async (tendy, kept) => {
         const broken =
@@ -254,6 +256,7 @@ const bench = (shape: Shape) => {
     },
     parts,
     runs: busy,
+    approvals,
     sent,
     shown,
     tried,
@@ -436,6 +439,22 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
         words: idleTwiceWords("moss"),
         key: `finishing/${CHILD}/1/idle`,
       },
+    ]);
+  });
+
+  test("waiting on a board approval does not consume the reminder or flag the Builder as idle", async () => {
+    const b = family(null);
+    b.approvals.add(CHILD);
+    await b.turn(CHILD, IDLE);
+    await b.turn(CHILD, IDLE);
+    await b.turn(CHILD, { kind: "background", work: "none" });
+    expect(b.sent).toEqual([]);
+    b.approvals.delete(CHILD);
+    b.approvals.add(LEAD);
+    await b.turn(CHILD, IDLE);
+    await b.stop();
+    expect(b.sent.map((one) => one.key)).toEqual([
+      `finishing/${CHILD}/1/reminder`,
     ]);
   });
 

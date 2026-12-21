@@ -3318,6 +3318,51 @@
         "#": "answer"
       }
     },
+    "code.decide": {
+      "input": {
+        "struct": {
+          "ask": {
+            "id": "AskId"
+          },
+          "version": "whole",
+          "approval": {
+            "nullable": "text"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "code.draft": {
+      "input": {
+        "struct": {
+          "ask": {
+            "id": "AskId"
+          },
+          "version": "whole",
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "code.review": {
+      "input": {
+        "struct": {
+          "ask": {
+            "id": "AskId"
+          },
+          "version": "whole"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
     "code.yours": {
       "input": {
         "struct": {
@@ -5359,6 +5404,19 @@
             "id": "SettingId"
           },
           "item": "json"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "settings.carry": {
+      "input": {
+        "struct": {
+          "toolkit": {
+            "id": "ToolkitId"
+          },
+          "role": "text"
         }
       },
       "answer": {

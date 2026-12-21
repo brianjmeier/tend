@@ -215,7 +215,7 @@ function Rail({
   readonly sections: readonly NamedSection[];
   readonly named: (kind: NamedSection) => string;
   readonly waiting: (kind: NamedSection) => Palette | null;
-  readonly current: NamedSection;
+  readonly current: NamedSection | null;
   readonly onGo: (kind: NamedSection) => void;
 }) {
   const scroll = useScroll();
@@ -565,6 +565,8 @@ function SectionedPage({
     [timers],
   );
   const [finding, setFinding] = useState("");
+  const found = finding.trim();
+  const searching = found !== "";
   const light = (row: HTMLElement): void => {
     if (lighted.current) return;
     lighted.current = true;
@@ -628,12 +630,14 @@ function SectionedPage({
     };
     hold();
     return measure === null ? undefined : scroll.resized(measure, hold);
-  }, [reveal, scroll]);
+  }, [reveal, scroll, searching]);
   const goTo = (kind: NamedSection): void => {
     held.current = { kind: "section", section: kind };
     setCurrent(kind);
     seat(kind, "now");
-    reveal("glide");
+    // The destination may be hidden. Let the layout effect reveal it after clearing the filter.
+    if (searching) setFinding("");
+    else reveal("glide");
     report(shownOf(kind, opened.current, home));
   };
   const scrolled = (): void => {
@@ -653,7 +657,6 @@ function SectionedPage({
     onScroll: scrolled,
     onTouched: () => void (held.current = null),
   };
-  const found = finding.trim();
   const tally = useFindingTally(found);
   const live = useLive();
   const keeper = keeperOf(live.data, seated);
@@ -673,7 +676,7 @@ function SectionedPage({
           sections={kinds}
           named={named}
           waiting={waiting}
-          current={current}
+          current={searching ? null : current}
           onGo={goTo}
         />
       }
@@ -681,7 +684,7 @@ function SectionedPage({
       find={{ finding, onFind: setFinding }}
       beside={talk === null || keeper === null ? null : { tendy: keeper, talk }}
     >
-      {found !== "" && tally.found === 0 ? (
+      {searching && tally.found === 0 ? (
         <p
           role="status"
           data-nothing-found=""

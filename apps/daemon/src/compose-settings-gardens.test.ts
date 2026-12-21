@@ -514,14 +514,42 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       ),
       refused(
         "denied",
-        "Shed is not your garden nor one inside it: its settings are changed by the Tendy heading it or one above, so nothing was changed",
+        "You keep settings for Home. Nothing was changed in Shed. Use garden home.",
       ),
       refused(
         "denied",
-        "Shed is not your garden nor one inside it: its settings are read by the Tendy heading it or one above, so nothing was read",
+        "You keep settings for Home. Nothing was read in Shed. Use garden home.",
       ),
       [],
     ]);
+  });
+
+  test("a keeper cannot widen its reach by naming its own garden instead of Home", async () => {
+    const { daemon, settings, safety, safetyCall } = await keptCallers();
+    try {
+      const settingsCall = await callerIn(daemon, settings);
+      const answers = [
+        await safetyCall("settings.read", { garden: safety, find: null }),
+        await safetyCall("settings.change", {
+          garden: safety,
+          changes: [LANDING],
+        }),
+        await safetyCall("secrets.ask", {
+          garden: safety,
+          ids: ["meetings.fireflies.key"],
+        }),
+        await settingsCall("settings.read", { garden: settings, find: null }),
+        await settingsCall("settings.read", { garden: safety, find: null }),
+      ];
+      expect(
+        answers.map((a) =>
+          a.kind === "refused" ? a.refusal.kind.kind : a.kind,
+        ),
+      ).toEqual(Array(answers.length).fill("denied"));
+      expect((await settingsCard(daemon, safety)).words).toEqual([]);
+    } finally {
+      await daemon.stop();
+    }
   });
 
   test("the Settings garden's Tendy proposes a setting of any job at Home, and it waits for the person", async () => {

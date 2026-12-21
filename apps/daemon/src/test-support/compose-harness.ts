@@ -497,17 +497,21 @@ export const yolo = async <D extends Daemon>(
   await chosen(daemon, await homeOf(daemon), "yolo");
   return daemon;
 };
-export const automationsOn = async <D extends Daemon>(
+export const setHomeAutomations = async <D extends Daemon>(
   daemon: D,
+  value: "on" | "off",
 ): Promise<D> => {
-  await rpc(daemon, "settings.write", daemon.app, {
+  const written = await rpcAnswer(daemon, "settings.write", daemon.app, {
     tendy: await homeOf(daemon),
     id: "automations",
     path: [],
-    value: "on",
+    value,
   });
+  if (written.kind !== "done") throw new Error(JSON.stringify(written));
   return daemon;
 };
+export const automationsOn = <D extends Daemon>(daemon: D): Promise<D> =>
+  setHomeAutomations(daemon, "on");
 export const started = async (safety: Safety): Promise<Daemon> =>
   startedOn(
     helperStandIn(realWorld()),
@@ -3097,6 +3101,8 @@ export const ownNotes = async (): Promise<string> => {
 export const homeTendyWith = async (secrets: SecretStore): Promise<Shed> => {
   const code = await staticRealRolesCode();
   const { daemon, call } = await homeCallerOn(code, secrets);
+  // The Shed proposal turns on Automations in a garden that inherits Off.
+  await setHomeAutomations(daemon, "off");
   const shed = startedBy(
     await call("garden.start", {
       role: "gardener",

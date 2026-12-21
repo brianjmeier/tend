@@ -16,6 +16,7 @@ import { useScroll, useSizeOf } from "../../../transcript/scroll";
 import { faceIn } from "../../../../../../packages/view/src/calls";
 import { Sprite } from "../../../face/sprite";
 import { isHeldShown, MoreSheet, waitsHeldBy, WaitsCount } from "../more/more";
+import { Approvals } from "./approvals";
 import { AnsweredHeld } from "../answered/answered";
 
 import { Head } from "../../../../../../packages/kit/src/parts/head/head";
@@ -256,6 +257,7 @@ function Strip({
         )}
       >
         <span className="contents touch:col-span-2 touch:flex touch:flex-wrap touch:items-center touch:gap-2 touch:empty:hidden phone:[&_[data-automations]]:ml-12">
+          <Approvals key={live.here} live={live} />
           {beside}
         </span>
         <span

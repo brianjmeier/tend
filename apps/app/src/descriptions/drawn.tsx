@@ -61,6 +61,7 @@ import { DrawnShell } from "./parts/shell/shell";
 import { DrawnSidebar } from "./parts/sidebar/sidebar";
 import { DrawnBar } from "./parts/bar/bar";
 import { DrawnGardens } from "./parts/gardens/gardens";
+import { DrawnHome } from "./parts/home/home";
 import { DrawnPath } from "./parts/path/path";
 import { DrawnHead } from "./parts/head/head";
 import { DrawnJump } from "./parts/jump/jump";
@@ -188,6 +189,7 @@ const DRAWINGS = {
   Sidebar: DrawnSidebar,
   Bar: DrawnBar,
   Gardens: DrawnGardens,
+  Home: DrawnHome,
   Path: DrawnPath,
   Head: DrawnHead,
   Jump: DrawnJump,

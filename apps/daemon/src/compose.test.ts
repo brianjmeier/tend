@@ -3943,7 +3943,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
       }
     ).kind;
 
-  test("tendies.hosting names a Builder's role, its live run, its pin, the ladders its role may take and the model and effort of the route it is on now; Home never launched has no run and lists the route its first turn takes", async () => {
+  test("tendies.hosting names a Builder's role, its live run, its pin, the ladders its role may take and the model and effort of the route it is on now; Home never launched skips the account the Builder found spent", async () => {
     const daemon = await onModels(modeled);
     const tendy = await startBuilder(daemon);
     const started = await rpc(daemon, "tendies.hosting", daemon.app, { tendy });
@@ -4059,7 +4059,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
       displayName: homeName,
       role: GARDENER,
       alive: false,
-      runsOn: { program: "stand-in", model: null, effort: null },
+      runsOn: MODELED,
       programs: [
         { name: "stand-in", kind: "claude-code", shown: "Claude Code" },
         { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" },
@@ -4489,7 +4489,7 @@ describe("the composed daemon reads and serves settings", () => {
     ]);
     expect(listedOf(listed.body)).toEqual([
       ["gate.safety", "yolo", true],
-      ["automations", "off", false],
+      ["automations", "on", false],
       ["repository", "", false],
       ...programmedAs(true),
       ["post.colour", "blue", true],
@@ -4536,14 +4536,14 @@ describe("the composed daemon reads and serves settings", () => {
     expect([listedOf(there.body), listedOf(atHome.body)]).toEqual([
       [
         ["gate.safety", "yolo", false],
-        ["automations", "off", false],
+        ["automations", "on", false],
         ["repository", "", false],
         ...programmedAs(false),
         ["post.colour", "blue", true],
       ],
       [
         ["gate.safety", "yolo", true],
-        ["automations", "off", false],
+        ["automations", "on", false],
         ["repository", "", false],
         ...programmedAs(true),
         ["post.colour", "grey", false],

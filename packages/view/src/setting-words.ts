@@ -114,5 +114,12 @@ export const valueWords = (
   const control = plainOf(declared);
   if (control.kind !== "list") return controlWords(control, value, names);
   const items = listed(value);
-  return items.length === 0 ? "none" : itemsWords(control, items, names);
+  const shown =
+    declared.kind === "carried"
+      ? {
+          ...names,
+          role: (id: string) => (id === "*" ? "Every role" : names.role(id)),
+        }
+      : names;
+  return items.length === 0 ? "none" : itemsWords(control, items, shown);
 };

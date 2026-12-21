@@ -2,11 +2,11 @@ import {
   appliesTo,
   closest,
   type ProcedureName,
+  type InputOf,
   decodeWith,
   isRecord,
   type ListedSetting,
   isSecretChange,
-  NOT_KEPT,
   plainOf,
   modelOfTarget,
   REPOSITORY,
@@ -80,6 +80,7 @@ import {
   type Worded,
 } from "./roles";
 import {
+  ROLES_CARRY,
   MODELS_BANNED_SETTING,
   MODELS_LADDERS,
   MODELS_LADDERS_SETTING,
@@ -159,11 +160,15 @@ const unofferedIn = (
         control.fields
           .filter((field) => appliesTo(field, item))
           .map((field) =>
-            unofferedOf(
-              field.control,
-              valueAt(item, field.path) ?? null,
-              names,
-            ),
+            declared.kind === "carried" &&
+            field.control.kind === "role" &&
+            valueAt(item, field.path) === "*"
+              ? null
+              : unofferedOf(
+                  field.control,
+                  valueAt(item, field.path) ?? null,
+                  names,
+                ),
           ),
       )
       .find((one) => one !== null) ?? null
@@ -244,7 +249,11 @@ const OUTSIDE_TO: Readonly<Record<Proposing, string>> = {
 
 type Reach =
   | { readonly kind: "every" }
-  | { readonly kind: "job"; readonly job: SettingJob }
+  | {
+      readonly kind: "job";
+      readonly job: SettingJob;
+      readonly roles: Offered["roles"];
+    }
   | { readonly kind: "refused"; readonly answer: Answer };
 
 const EVERY: Reach = { kind: "every" };
@@ -378,6 +387,7 @@ type Shown =
   | { readonly kind: "refused"; readonly answer: Answer };
 
 export type Changing = {
+  carry(changer: Changer, input: InputOf<"settings.carry">): Promise<Answer>;
   read(changer: Changer, input: SettingsAsked): Promise<Answer>;
   change(changer: Changer, input: SettingsChange): Promise<Answer>;
   askSecrets(changer: Changer, input: SecretsAsked): Promise<Answer>;
@@ -583,8 +593,15 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     nothing: Nothing,
   ): Reach => {
     if (changer.kind !== "tendy") return EVERY;
-    const kept =
-      garden === options.root() ? options.kept(changer.tendy) : NOT_KEPT;
+    const kept = options.kept(changer.tendy);
+    if (kept.kind !== "none" && garden !== options.root())
+      return {
+        kind: "refused",
+        answer: refused(
+          "denied",
+          `You keep settings for Home. Nothing was ${nothing} in ${nameOf(garden)}. Use garden home.`,
+        ),
+      };
     if (
       kept.kind === "none" &&
       changer.tendy !== garden &&
@@ -603,24 +620,25 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         kind: "refused",
         answer: { kind: "refused", refusal: hosting.refusal },
       };
-    return kept.kind === "job" ? { kind: "job", job: kept.job } : EVERY;
+    return kept.kind === "job"
+      ? { kind: "job", job: kept.job, roles: options.offered(garden).roles }
+      : EVERY;
   };
 
-  const holds = (reach: Reach, garden: TendyId, id: SettingId): boolean => {
+  const holds = (reach: Reach, id: SettingId): boolean => {
     if (reach.kind !== "job") return true;
-    const run = runChangeOf(String(id), options.offered(garden).roles);
+    const run = runChangeOf(String(id), reach.roles);
     if (run !== null) return runHeld(reach, run.role);
     return settings.declared(id)?.job === reach.job;
   };
 
   const outsideRefusal = (
     reach: Reach,
-    garden: TendyId,
     ids: readonly SettingId[],
     nothing: Proposing,
   ): Answer | null => {
     if (reach.kind !== "job") return null;
-    const outside = ids.find((id) => !holds(reach, garden, id));
+    const outside = ids.find((id) => !holds(reach, id));
     if (outside === undefined) return null;
     return refused(
       "denied",
@@ -774,7 +792,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (reach.kind === "refused") return refusing(reach.answer);
     const outside = outsideRefusal(
       reach,
-      input.garden,
       input.changes.map((change) => change.id),
       "changed",
     );
@@ -898,8 +915,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const root = options.root();
     if (root === null) return [];
     return settings.listed(root, null).flatMap((one) =>
-      one.setting.control.kind === "secret" &&
-      holds(reach, root, one.setting.id)
+      one.setting.control.kind === "secret" && holds(reach, one.setting.id)
         ? [
             {
               id: one.setting.id,
@@ -1075,14 +1091,14 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const away = awayOn(garden);
     const asked = input.find === null ? null : SettingId.parse(input.find);
     const toolkit =
-      asked?.kind === "id" && holds(reach, garden, asked.id)
+      asked?.kind === "id" && holds(reach, asked.id)
         ? settings.uncarried(asked.id)
         : null;
     if (toolkit !== null)
       return refused("invalid", uncarriedWords(input.find!, toolkit));
     const listed = settings
       .shown(garden, "agent", away === null ? input.find : null)
-      .filter((one) => holds(reach, garden, one.setting.id));
+      .filter((one) => holds(reach, one.setting.id));
     if (away !== null && listed.some((one) => one.from.kind === "unheard"))
       return refused(
         "unreachable",
@@ -1313,6 +1329,44 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     changer.kind === "tendy"
       ? reviseProposal(changer.tendy, () => changed(changer, input))
       : changed(changer, input);
+
+  const carry = async (
+    changer: Changer,
+    input: InputOf<"settings.carry">,
+  ): Promise<Answer> => {
+    const garden = options.root();
+    if (changer.kind !== "tendy" || garden === null || changer.tendy !== garden)
+      return refused(
+        "denied",
+        "Only Home can propose an assignment in every garden. Ask Home to add this toolkit.",
+      );
+    const was = ownOf(garden, ROLES_CARRY);
+    const items: Json[] = Array.isArray(was) ? was : [];
+    if (
+      items.some(
+        (item) =>
+          isRecord(item) &&
+          item.toolkit === input.toolkit &&
+          (item.role === input.role || item.role === "*"),
+      )
+    )
+      return done("unchanged", "This assignment already covers that scope.");
+    if (heldOf(garden) !== null)
+      return refused(
+        "invalid",
+        "Another settings proposal is waiting at Home. Finish or withdraw it first.",
+      );
+    return change(changer, {
+      garden,
+      changes: [
+        {
+          id: ROLES_CARRY,
+          was,
+          value: [...items, { role: input.role, toolkit: input.toolkit }],
+        },
+      ],
+    });
+  };
 
   const withdrawn = async (tendy: TendyId): Promise<Answer> => {
     const waiting = heldOf(tendy);
@@ -1594,9 +1648,15 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       input.changes[0]!.id === "mcpProxy.servers";
     const machine =
       options.machine === "local" ? "this machine" : options.machine;
-    const title = here
-      ? `Change ${many} on this machine (${options.machine})`
-      : `Change ${many} in ${nameOf(input.garden)}`;
+    const assignment =
+      input.changes.length === 1 && input.changes[0]?.id === ROLES_CARRY;
+    const title = assignment
+      ? input.garden === options.root()
+        ? "Change toolkits in all gardens"
+        : "Change toolkits in " + nameOf(input.garden) + " and its gardens"
+      : here
+        ? `Change ${many} on this machine (${options.machine})`
+        : `Change ${many} in ${nameOf(input.garden)}`;
     return [
       {
         question: [
@@ -1649,8 +1709,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const unreached =
       reach.kind === "refused"
         ? reach.answer
-        : (homeAway() ??
-          outsideRefusal(reach, input.garden, input.ids, "asked"));
+        : (homeAway() ?? outsideRefusal(reach, input.ids, "asked"));
     if (unreached !== null) return unreached;
     const secrets = input.ids.map((id) => ({
       id,
@@ -1729,6 +1788,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     };
 
   return {
+    carry,
     read: inGarden("read", read),
     change: inGarden("changed", change),
     askSecrets: inGarden("asked", askSecrets),
@@ -1794,6 +1854,11 @@ export const settingsToolkits = (
     "Settings",
     "gardenHead",
     withdrawPort(changing),
+  ),
+  derivedToolkit("settings.carry", "Settings", "gardenHead", (tend, input) =>
+    asItsTendy(tend, CHANGING, null, (by) =>
+      changing().carry(changerOf(by), input),
+    ),
   ),
   derivedToolkit("secrets.ask", "Secrets", "gardenHead", askPort(changing)),
 ];

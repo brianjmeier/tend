@@ -79,6 +79,7 @@ const changeAs = async (
 }> => {
   const changers: Changer[] = [];
   const changing: Changing = {
+    carry: async () => done("proposed", ""),
     read: async (changer) => {
       changers.push(changer);
       return done("read", 0);

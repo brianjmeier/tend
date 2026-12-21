@@ -80,7 +80,7 @@ export const LEAF_INK: Readonly<Record<Palette, string>> = {
 };
 
 export type LeafProps = {
-  readonly glyph: "sprout" | IconName;
+  readonly glyph?: IconName;
   readonly current: boolean;
   readonly look: Look;
   readonly palette: Palette;
@@ -88,17 +88,17 @@ export type LeafProps = {
 };
 
 export function Leaf({ glyph, current, look, palette, ink }: LeafProps) {
-  const swaying = current && glyph === "sprout" && look === "working";
+  const swaying = current && look === "working";
   return (
     <span
       aria-hidden="true"
-      data-leaf={glyph}
+      data-leaf={glyph ?? "sprout"}
       data-look={look}
       data-palette={palette}
       data-swaying={swaying ? "" : undefined}
       className={cx("leaf", ink)}
     >
-      {glyph === "sprout" ? (
+      {glyph === undefined ? (
         <span
           data-part="sprout"
           className={WORN[palette].look}
@@ -107,7 +107,7 @@ export function Leaf({ glyph, current, look, palette, ink }: LeafProps) {
           }
         />
       ) : (
-        <span data-part="house">
+        <span data-part="icon">
           <Icon name={glyph} size={NAV_GLYPH} />
         </span>
       )}

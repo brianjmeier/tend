@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part } from "../../part";
+import { part, wideOnly } from "../../part";
 import { SIGNED } from "./machinessection.signature";
 
 export const MachinesSection = part({
@@ -10,5 +10,5 @@ export const MachinesSection = part({
   props: z.object({}),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [MachinesSection()])', narrow: false },
+  sample: wideOnly("stack", "MachinesSection()"),
 });

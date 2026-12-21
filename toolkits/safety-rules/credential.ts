@@ -129,7 +129,14 @@ const reaches = (path: string, cwd: string, home: string): boolean => {
 const REDIRECT = /^[0-9]*[<>]+&?/;
 
 const pathsIn = (word: string, home: string): readonly string[] => {
-  const bare = unquoted(homed(word, home)).replace(REDIRECT, "");
+  // Quoted repetition counts in search patterns are literal, not shell
+  // brace expansions. Keep checking every file argument independently.
+  const literal = word.includes("/")
+    ? word
+    : word.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, (quoted) =>
+        quoted.replace(/\{(\d+,\d*)\}/g, "($1)"),
+      );
+  const bare = unquoted(homed(literal, home)).replace(REDIRECT, "");
   const valued = bare.indexOf("=");
   return valued === -1 ? [bare] : [bare, bare.slice(valued + 1)];
 };
@@ -173,6 +180,31 @@ export const touchesCredential = (gated: Gated, home: string): boolean => {
       WITHIN.test(landing(gated.cwd, "/", home) ?? "") ||
       readings(gated.line).some((chain) => chainReaches(chain, gated.cwd, home))
     );
+  // The adapter describes a composite program call as "tool {…}". Its
+  // JSON and embedded source are not a single filename. Inspect the data
+  // itself so braces in one read cannot multiply paths from another.
+  if (
+    gated.kind === "program" &&
+    (gated.callKind === "other" || gated.callKind === "mcp") &&
+    gated.subject === gated.tool + " " + JSON.stringify(gated.input)
+  ) {
+    if (mentions(gated.subject, home)) return true;
+    return strings(gated.input).some((value) => {
+      if (mentions(value, home)) return true;
+      const paths = [
+        value,
+        ...Array.from(
+          value.matchAll(/["'`]([^"'`\n]+)["'`]/g),
+          (match) => match[1]!,
+        ),
+      ];
+      return paths.some(
+        (path) =>
+          /^(?:[./~$*?{\[]|[^\s/]+\/)/.test(path) &&
+          reaches(homed(path, home), gated.cwd, home),
+      );
+    });
+  }
   if (gated.kind === "program")
     return (
       gated.subject !== null &&

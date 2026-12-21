@@ -140,6 +140,7 @@ import {
   homeOf,
   filesUnder,
   homeTendyIn,
+  setHomeAutomations,
   homeTendyOn,
   homeTendyOver,
   homeTendyWith,
@@ -967,6 +968,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
   test("a Tendy withdraws its own waiting set: nothing is written, an answer to the card as it was shown is refused, the deletion it proposed beside it stays, and a second withdraw finds no set", async () => {
     const code = await shedCode();
     const { daemon, call } = await homeCallerOn(code, fakeSecretStore());
+    await setHomeAutomations(daemon, "off");
     const shed = startedBy(
       await call("garden.start", {
         role: "gardener",
@@ -1335,7 +1337,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     expect(homeAfter.find(([id]) => id === "automations")).toEqual([
       "automations",
       "off",
-      false,
+      true,
     ]);
   });
 });
@@ -2941,6 +2943,7 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
       await farGardenCode(),
       holding(false, true),
     );
+    await setHomeAutomations(pair.home, "off");
     const garden = startedBy(
       await call("garden.start", oneOffStart(home, "devbox")),
     )!;

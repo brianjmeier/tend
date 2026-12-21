@@ -405,13 +405,13 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(builder.listens).toEqual([]);
   });
 
-  test("it carries the whole board, so it may do anything there the person can, picks no board tool of its own, and picks no lock, discard or drop", () => {
+  test("it carries the whole board, so it may do anything there the person can, picks no board tool of its own, and only proposes locking a listener", () => {
     const picked: readonly string[] = builder.tools;
     expect([
       builder.carries,
       picked.filter((call) => call.startsWith("board.")),
       picked.filter((call) => /\.(lock|discard|drop)/.test(call)),
-    ]).toEqual([["board"], [], []] as never);
+    ]).toEqual([["board"], [], ["saving.lock"]] as never);
   });
 
   test("it has five skills, and each names only calls the role picks or holds from the garden toolkit", () => {

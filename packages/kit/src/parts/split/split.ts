@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsAny, lines, part } from "../../part";
+import { bothWidths, holdsAny, part } from "../../part";
 import { SIGNED } from "./split.signature";
 
 export const SPLIT_RATIOS = ["equal", "wide-left", "wide-right"] as const;
@@ -23,12 +23,10 @@ export const Split = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [Split("wide-left", [flow, code])])',
-      'flow = Diagram("Flush", "flow", [Node("q", "Queue", ["50 ms batch"], "", "same"), Node("r", "RPC", [], "", "same"), Edge("q", "r", "send", "solid", "", "same")])',
-      'code = Code("Flush loop", "pseudocode", ["batch = queue.take(50ms)", "rpc.send(batch)"], [[1, "Batches rapid writes.", "plain"]])',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    'Split("wide-left", [flow, code])',
+    'flow = Diagram("Flush", "flow", [Node("q", "Queue", ["50 ms batch"], "", "same"), Node("r", "RPC", [], "", "same"), Edge("q", "r", "send", "solid", "", "same")])',
+    'code = Code("Flush loop", "pseudocode", ["batch = queue.take(50ms)", "rpc.send(batch)"], [[1, "Batches rapid writes.", "plain"]])',
+  ),
 });

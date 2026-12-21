@@ -511,13 +511,11 @@ describe("pairing with a computer from the list", () => {
       "Waiting for Pair on Studio desk…",
     ]);
     await act(async () => void (await computer.owner.approve(ask.id)));
-    await waitFor(() =>
-      expect(heading()).toBe("Paired! This phone reaches Studio desk."),
-    );
-    expect([body().getByRole("status").textContent, surface.asked()]).toEqual([
-      "Opening Home…",
-      ["clear", "stopNearby"],
-    ]);
+    await waitFor(() => {
+      expect(heading()).toBe("Paired! This phone reaches Studio desk.");
+      expect(body().getByRole("status").textContent).toBe("Opening Home…");
+      expect(surface.asked()).toEqual(["clear", "stopNearby"]);
+    });
     await act(async () => fake.clock.advance(PAIRED_BEAT_MS));
     await waitFor(() => expect(card()).toBeNull());
     expect([

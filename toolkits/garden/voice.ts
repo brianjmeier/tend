@@ -52,7 +52,7 @@ export type Stance = "approve" | "request-changes" | "comment";
 
 const OPENING = `${SPROUT} ${NAME}`;
 
-const HERE = `${OPENING} here.`;
+export const HERE = `${OPENING} here.`;
 
 const pick = (from: readonly string[], at: number): string =>
   from[at % from.length] ?? "";

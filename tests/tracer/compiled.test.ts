@@ -9,6 +9,8 @@ import {
   realpath,
   rm,
   stat,
+  symlink,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -42,6 +44,7 @@ import {
   waiting,
   type Waiting,
 } from "./daemon";
+import { checkReload } from "./check-reload";
 import { freePort, relayRun, type RelayRun } from "./relay-run";
 
 const REPO = resolve(import.meta.dir, "../..");
@@ -66,6 +69,7 @@ type Seen = {
   readonly work: string;
   readonly entries: readonly string[];
   readonly built: readonly string[];
+  readonly builtOnStart: boolean;
   readonly roles: readonly string[];
   readonly said: string;
   readonly mcp: string;
@@ -361,6 +365,63 @@ const ran = async (root: string): Promise<Seen> => {
         readonly relayHere: unknown;
       }
     ).relayHere;
+    const builtOnStart =
+      (await exists(`${under}/builds`)) &&
+      (await builtOf(`${under}/builds`)).length > 0;
+    await checkReload(`${work}/code`, async () => {
+      const result = await rpc("roles.words", app, { role: "builder" });
+      return (result.body as { tools: string[] }).tools;
+    });
+    const built = await builtOf(`${under}/builds`);
+    // Symlinks are outside the packaged digest. A new one must still fall
+    // back to the disk loader, which preserves its public entry name.
+    const target = `${work}/extra-role.ts`;
+    const link = `${work}/code/roles/extra.ts`;
+    const source = await readFile(
+      `${work}/code/roles/safety-reviewer/index.ts`,
+      "utf8",
+    );
+    const names = async () =>
+      ((await rpc("roles.list", app, {})).body as RoleInfo[]).map((role) =>
+        String(role.id),
+      );
+    const linkedSource =
+      'import { id } from "./helpers/id";\n' +
+      source.replace('"safety-reviewer"', "id");
+    const sibling = async (folder: string, id: string) => {
+      await mkdir(folder + "/helpers", { recursive: true });
+      await writeFile(folder + "/helpers/id.ts", `export const id = "${id}";`);
+    };
+    await sibling(work, "extra");
+    await sibling(work + "/code/roles", "decoy");
+    await writeFile(target, linkedSource);
+    await symlink(target, link);
+    await waits.until("the newly linked role", names, (ids) =>
+      ids.includes("extra"),
+    );
+    await sibling(work, "changed-extra");
+    await waits.until(
+      "a change to the external dependency",
+      names,
+      (ids) => ids.includes("changed-extra") && !ids.includes("extra"),
+    );
+    const other = work + "/other";
+    await sibling(other, "retargeted-extra");
+    await writeFile(other + "/alias.ts", linkedSource);
+    await unlink(link);
+    await symlink(other + "/alias.ts", link);
+    await waits.until(
+      "a link to identical source with different imports",
+      names,
+      (ids) =>
+        ids.includes("retargeted-extra") && !ids.includes("changed-extra"),
+    );
+    await unlink(link);
+    await waits.until(
+      "removing the role link",
+      names,
+      (ids) => !ids.includes("retargeted-extra") && ids.includes("builder"),
+    );
     const relayPort = freePort();
     const relay = await relayRun(
       `${work}/${RUNTIME}`,
@@ -382,7 +443,8 @@ const ran = async (root: string): Promise<Seen> => {
       packed,
       work,
       entries: await entriesOf(`${work}/code`),
-      built: await builtOf(`${under}/builds`),
+      builtOnStart,
+      built,
       roles,
       said,
       mcp: args[args.indexOf("--mcp-config") + 1] ?? "",
@@ -410,7 +472,7 @@ const ran = async (root: string): Promise<Seen> => {
   }
 };
 
-describe("the tracer: the one compiled file, copied away from the checkout, runs the daemon, its helper and its isolated child", () => {
+describe("the tracer: the native package runs the daemon, helper, isolated child and relay away from the checkout", () => {
   let root = "";
   let seen: Seen;
 
@@ -447,7 +509,8 @@ describe("the tracer: the one compiled file, copied away from the checkout, runs
     ]).toEqual([true, true, true, false, true, true]);
   });
 
-  test("it listens, and builds and loads every role and tool of the real code folder", () => {
+  test("it loads native defaults, then rebuilds the live role and toolkit after edits", () => {
+    expect(seen.builtOnStart).toBe(false);
     expect(seen.built).toEqual(seen.entries);
     expect(seen.roles).toEqual([
       "agent",
@@ -490,7 +553,7 @@ describe("the tracer: the one compiled file, copied away from the checkout, runs
     expect(seen.letters.length >= 1).toBe(true);
   });
 
-  test("its relay is off until turned on, and turned on the bundled Bun runtime runs the relay its code folder carries, which listens, answers its health, and stops when turned off", () => {
+  test("the native relay starts on demand, answers its health check and stops when turned off", () => {
     expect([
       seen.relayHere,
       seen.relay.shown,

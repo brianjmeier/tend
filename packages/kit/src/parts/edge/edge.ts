@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { longWordIn } from "../../given";
-import { lines, part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import {
   CHANGES,
   DIAGRAM_CARDINALITY_CHARS,
@@ -47,11 +47,9 @@ export const Edge = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [flow])',
-      'flow = Diagram("Events", "flow", [Node("src", "Source", [], "", "same"), Node("dst", "Sink", [], "", "same"), Edge("src", "dst", "async push", "dashed", "", "added")])',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    "flow",
+    'flow = Diagram("Events", "flow", [Node("src", "Source", [], "", "same"), Node("dst", "Sink", [], "", "same"), Edge("src", "dst", "async push", "dashed", "", "added")])',
+  ),
 });
