@@ -433,20 +433,22 @@ function BoxFiles({
                 <img
                   src={slot.picture}
                   alt={slot.file.name}
-                  className="size-16 rounded-press border border-line object-cover"
+                  className="size-20 rounded-press border border-line object-cover"
                 />
                 <button
                   type="button"
                   title="Remove"
                   aria-label={`Remove ${slot.file.name}`}
                   className={cx(
-                    REMOVE_PRESS,
-                    "absolute -top-1 -right-1 rounded-full bg-surface text-muted touch:size-8",
+                    "absolute -top-3 -right-3 flex size-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted hover:text-ink",
+                    FOCUS_RING,
                   )}
                   disabled={locked}
                   onClick={() => onRemove(slot.key)}
                 >
-                  <Icon name="x" size={10} />
+                  <span className="flex size-5 items-center justify-center rounded-full border border-line bg-surface">
+                    <Icon name="x" size={10} />
+                  </span>
                 </button>
               </span>,
             ]
