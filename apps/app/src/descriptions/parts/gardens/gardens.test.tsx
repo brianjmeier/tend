@@ -50,6 +50,15 @@ const levels = (view: View) =>
     .getAllByRole("treeitem")
     .map((item) => [item.dataset.garden, item.getAttribute("aria-level")]);
 
+test("a new Home exposes no empty garden tree to keyboard and screen-reader users", () => {
+  const data = fixture();
+  const { view } = drawnLive(GARDENS, {
+    ...data,
+    tendies: data.tendies.filter((tendy) => tendy.parent === null),
+  });
+  expect(view.queryByRole("tree", { name: "Gardens" })).toBeNull();
+});
+
 test("Gardens is a tree of what grows under Home, with no row for Home: each garden directly under Home a heading with what grows inside it beneath, and a press steps in", () => {
   const { view, seen } = drawnLive(GARDENS, fixture());
   expect(

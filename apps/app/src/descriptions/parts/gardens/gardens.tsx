@@ -787,6 +787,8 @@ function Tree({
     headed: boolean,
     controlledAs: string | null,
   ) => {
+    if (lines.length === 0)
+      return controlledAs ? <div id={controlledAs} /> : null;
     const stop =
       [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ??
       lines[0]?.row.id;
