@@ -57,6 +57,7 @@ import {
   GARDENS_SECTION,
   keepersOf,
   openedFor,
+  SETTINGS_GARDEN,
   THIS_PHONE,
   useSettingsPort,
   type OpensAt,
@@ -144,10 +145,16 @@ const OLD_SECTIONS: readonly {
 
 const SETTINGS_TITLE = "Settings";
 
+const SETTINGS_ENTRY: Entry = {
+  key: SETTINGS_GARDEN,
+  words: SETTINGS_TITLE,
+  icon: "settings",
+};
+
 const SETTINGS_SUB =
   "These are Home's settings, and every garden starts from them. Tendies change them for you, and you can change any of them by hand.";
 
-const sectionOf = (first: OpensAt, keys: readonly SectionKey[]): SectionKey => {
+const placedAt = (first: OpensAt, keys: readonly SectionKey[]): SectionKey => {
   switch (first.kind) {
     case "top":
       return keys[0]!;
@@ -156,6 +163,11 @@ const sectionOf = (first: OpensAt, keys: readonly SectionKey[]): SectionKey => {
     case "garden":
       return GARDENS_SECTION;
   }
+};
+
+const sectionOf = (first: OpensAt, keys: readonly SectionKey[]): SectionKey => {
+  const at = placedAt(first, keys);
+  return keys.includes(at) ? at : keys[0]!;
 };
 
 const heldOf = (first: OpensAt, keys: readonly SectionKey[]): Held => {
@@ -220,11 +232,12 @@ const inView = (
   ];
   const at = scroll.position(page);
   if (at >= scroll.end(page)) return namedOf(drawn.at(-1));
-  return namedOf(
-    drawn
-      .filter((section) => scroll.box(section, page).y <= at + HEADING_BAND_PX)
-      .at(-1),
+  const reached = drawn.filter(
+    (section) => scroll.box(section, page).y <= at + HEADING_BAND_PX,
   );
+  if (reached.length === 0 && keys[0] === SETTINGS_GARDEN)
+    return SETTINGS_GARDEN;
+  return namedOf(reached.at(-1));
 };
 
 const RAIL_COLUMN = "contents @min-[720px]/settings:block [grid-area:rail]";
@@ -557,7 +570,6 @@ function SectionedPage({
   home,
   onShown,
   talk,
-  notice,
   children,
 }: {
   readonly title: string;
@@ -568,10 +580,21 @@ function SectionedPage({
   readonly home: TendyId;
   readonly onShown: (shown: OpensAt) => void;
   readonly talk: Beside["talk"] | null;
-  readonly notice: TendyId | null;
   readonly children: ReactNode;
 }) {
-  const keys = useMemo(() => entries.map((entry) => entry.key), [entries]);
+  const live = useLive();
+  const phone = usePhoneApp();
+  const keepers = useMemo(
+    () => keepersOf(live.data, phone),
+    [live.data, phone],
+  );
+  const shared = keepers.shared;
+  const shown = useMemo(
+    () =>
+      talk === null || shared === null ? entries : [SETTINGS_ENTRY, ...entries],
+    [talk, shared, entries],
+  );
+  const keys = useMemo(() => shown.map((entry) => entry.key), [shown]);
   const keysNow = useRef(keys);
   keysNow.current = keys;
   const opened = useRef(openedFor(first) ?? home);
@@ -584,16 +607,6 @@ function SectionedPage({
     onShown(shown);
   };
   const timers = useTimers();
-  const live = useLive();
-  const phone = usePhoneApp();
-  const keepers = useMemo(
-    () => keepersOf(live.data, phone),
-    [live.data, phone],
-  );
-  const shared = keepers.shared;
-  const [general, setGeneral] = useState(
-    () => notice !== null && notice === shared,
-  );
   const held = useRef<Held | null>(
     lands === null ? heldAtOpen(first, keys) : { kind: "row", id: lands },
   );
@@ -677,12 +690,11 @@ function SectionedPage({
         ? heldOf(first, keysNow.current)
         : { kind: "row", id: lands };
     lighted.current = false;
-    setGeneral(notice !== null && notice === shared);
     setFinding("");
     setCurrent(at);
     seat(at, "now");
     reveal("glide");
-  }, [asked, first, lands, home, notice, shared, reveal, seat]);
+  }, [asked, first, lands, home, reveal, seat]);
   useLayoutEffect(() => {
     const measure =
       pageRef.current?.querySelector<HTMLElement>("[data-settings-measure]") ??
@@ -699,7 +711,6 @@ function SectionedPage({
   }, [reveal, scroll, searching]);
   const goTo = (key: SectionKey): void => {
     held.current = { kind: "section", section: key };
-    setGeneral(false);
     setCurrent(key);
     seat(key, "now");
     // The destination may be hidden. Let the layout effect reveal it after clearing the filter.
@@ -714,7 +725,6 @@ function SectionedPage({
     const key = inView(scroll, page, keys);
     if (key === null) return;
     if (held.current === null) {
-      if (key !== current) setGeneral(false);
       setCurrent(key);
       seat(key, "settled");
     }
@@ -726,8 +736,7 @@ function SectionedPage({
     onTouched: () => void (held.current = null),
   };
   const tally = useFindingTally(found);
-  const keeper =
-    (searching || general) && shared !== null ? shared : keepers.at(seated);
+  const keeper = searching && shared !== null ? shared : keepers.at(seated);
   const waiters = useMemo(() => new Set(waitersIn(live)), [live]);
   const waits = (id: TendyId) =>
     waiters.has(id) ||
@@ -744,7 +753,7 @@ function SectionedPage({
       sub={SETTINGS_SUB}
       rail={
         <Rail
-          entries={entries}
+          entries={shown}
           waiting={waiting}
           current={searching ? null : current}
           onGo={goTo}
@@ -774,9 +783,6 @@ function SectionedPage({
   );
 }
 
-const noticeOf = (port: OpenPort): TendyId | null =>
-  port.notice === null ? null : port.notice.tendy;
-
 function PhoneSettings({
   phone,
   port,
@@ -805,7 +811,7 @@ function PhoneSettings({
           title={SETTINGS_TITLE}
           entries={shown}
           first={
-            keys.includes(sectionOf(port.opensAt, keys))
+            keys.includes(placedAt(port.opensAt, keys))
               ? port.opensAt
               : AT_THE_TOP
           }
@@ -814,7 +820,6 @@ function PhoneSettings({
           home={home.id}
           onShown={port.onShown}
           talk={port.talk}
-          notice={noticeOf(port)}
         >
           <HomeShownOnce at={at}>
             <ThisPhoneGroup phone={phone} lands={port.lands} />
@@ -892,7 +897,6 @@ function ListedPage({
       home={at.facts.home}
       onShown={port.onShown}
       talk={port.talk}
-      notice={noticeOf(port)}
     >
       <HomeShownOnce at={at}>{only("every")}</HomeShownOnce>
     </SectionedPage>

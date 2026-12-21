@@ -64,6 +64,8 @@ import type { Beside } from "./seats";
 
 export const THIS_PHONE = "this phone";
 
+export const SETTINGS_GARDEN = "settings garden";
+
 export type PartSection =
   | "signins"
   | "secrets"
@@ -74,7 +76,8 @@ export type PartSection =
   | "look"
   | "updates";
 
-export type SectionKey = JobId | PartSection | typeof THIS_PHONE;
+export type SectionKey =
+  JobId | PartSection | typeof THIS_PHONE | typeof SETTINGS_GARDEN;
 
 export const GARDENS_SECTION: SectionKey = tendJobId("gardens");
 
@@ -91,7 +94,8 @@ export const keepersOf = (data: Data, phone: boolean) => {
   return {
     shared,
     at: (section: SectionKey): TendyId | null => jobs.get(section) ?? shared,
-    marked: (section: SectionKey): TendyId | null => jobs.get(section) ?? null,
+    marked: (section: SectionKey): TendyId | null =>
+      section === SETTINGS_GARDEN ? shared : (jobs.get(section) ?? null),
   };
 };
 

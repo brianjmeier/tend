@@ -28,6 +28,7 @@ import {
   keepersOf,
   sectionKeptBy,
   sectionCallsOf,
+  SETTINGS_GARDEN,
 } from "./settings-port";
 
 const PI = ProgramName.spelled("work-pi");
@@ -267,12 +268,18 @@ test("on the phone only the jobs a phone may read are kept, by their own Tendy, 
   );
 });
 
-test("a job with no garden of its own, as from an older daemon, is kept by the Settings garden's Tendy, which marks no job", () => {
+test("a job with no garden of its own, as from an older daemon, is kept by the Settings garden's Tendy, which marks only its own Settings entry", () => {
   const kept = keptJobsOn(fixture(), fixture().tendies[0]!.machine, []);
   const { at, marked, shared } = keepersOf(kept, false);
-  expect([JOBS.map(at), JOBS.map(marked), shared]).toEqual([
+  expect([
+    JOBS.map(at),
+    JOBS.map(marked),
+    shared,
+    marked(SETTINGS_GARDEN),
+  ]).toEqual([
     JOBS.map(() => SETTINGS_KEEPER),
     JOBS.map(() => null),
+    SETTINGS_KEEPER,
     SETTINGS_KEEPER,
   ]);
 });

@@ -5375,7 +5375,7 @@ describe("a question from a Tendy you are not looking at", () => {
       selected(),
       column.textContent?.includes("Tidy the models while you are at it?"),
       railAt(body().getByRole("tabpanel", { name: "Settings" })),
-    ]).toEqual(["Settings", true, ["Models and accounts"]]);
+    ]).toEqual(["Settings", true, ["Settings"]]);
   });
 
   test("a background question and repeated window focus leave the active garden and its tabs alone, even after dismissing the notice", async () => {

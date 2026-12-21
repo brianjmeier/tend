@@ -1133,11 +1133,12 @@ describe("Settings on the phone through the relay", () => {
     await settingsFromTheFoot();
     await waitFor(() => expect(row("gate.safety")).toBeDefined());
     const search = within(panel()).getByRole("searchbox");
-    expect(
+    expect([
+      railWords(),
       within(panel()).queryByRole("button", {
         name: "Say something to Settings",
       }),
-    ).toBeNull();
+    ]).toEqual([["This phone", "Safety"], null]);
     await rail("Safety");
     expect(search.isConnected).toBe(true);
     const folded = [
@@ -1488,6 +1489,62 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     ]).toEqual([POTS.name, ["pots.water"], "package"]);
   });
 
+  test("the Settings garden's own Tendy has the first entry down the side, named Settings: current at the top of the page with that Tendy beside the rows, marked while it waits on you, and pressed again after another job it goes back to the top", async () => {
+    const data = keptGardensIn(fixture());
+    const { scroll } = pageOn(
+      { ...data, asks: [proposedBy(SETTINGS_KEEPER), ...data.asks] },
+      SETTINGS,
+    );
+    await settingsFromTheFoot();
+    const current = (): string | null =>
+      panel().querySelector(
+        'nav[aria-label="Settings sections"] [aria-current]',
+      )?.textContent ?? null;
+    const atTop = [
+      railWords(),
+      current(),
+      (await besideOf("Settings")).getAttribute("aria-label"),
+      railButton("Settings").getAttribute("aria-description"),
+      glyphed(railButton("Settings")),
+    ];
+    await rail("Machines and phone");
+    await besideOf("Machines and phone");
+    scroll.revealed.splice(0);
+    await rail("Settings");
+    expect([
+      atTop,
+      current(),
+      scroll.revealed.map((one) =>
+        one.element.hasAttribute("data-settings-top"),
+      ),
+      (await besideOf("Settings")).getAttribute("aria-label"),
+    ]).toEqual([
+      [
+        ["Settings", ...JOB_NAMES],
+        "Settings",
+        "Talking to Settings",
+        "waits on you",
+        ["Settings", true],
+      ],
+      "Settings",
+      [true],
+      "Talking to Settings",
+    ]);
+  });
+
+  test("with no Settings garden of its own, the page draws no Settings entry down the side", async () => {
+    const data = keptGardensIn(fixture());
+    pageOn(
+      {
+        ...data,
+        tendies: data.tendies.filter((one) => one.kept.kind !== "settings"),
+      },
+      SETTINGS,
+    );
+    await settingsFromTheFoot();
+    expect(railWords()).toEqual(JOB_NAMES);
+  });
+
   test("a draft typed to one job's Tendy is still there after going to another job's Tendy and back", async () => {
     pageOn(keptGardensIn(fixture()), SETTINGS);
     await settingsFromTheFoot();
@@ -1505,7 +1562,7 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     ]).toEqual(["", "only reviewed calls at night"]);
   });
 
-  test("a question from a job's Tendy marks that job alone down the side and waits beside its rows; one from the Settings garden's own Tendy marks no job", async () => {
+  test("a question from a job's Tendy marks that job alone down the side and waits beside its rows; one from the Settings garden's own Tendy marks the Settings entry", async () => {
     const data = keptGardensIn(fixture());
     const marked = (): readonly string[] =>
       within(
@@ -1535,7 +1592,10 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
         name: "Save",
       }),
     ).toBeDefined();
-    expect([fromSettings, fromMachines]).toEqual([[], ["Machines and phone"]]);
+    expect([fromSettings, fromMachines]).toEqual([
+      ["Settings"],
+      ["Machines and phone"],
+    ]);
   });
 
   test("a new proposal shows a notice for a folded Settings chat, never over an open one", async () => {
@@ -1690,32 +1750,33 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     await settingsFromTheFoot();
     const talkPress = (): HTMLElement =>
       within(panel()).getByRole("button", {
-        name: "Say something to Models and accounts",
+        name: "Say something to Settings",
       });
     const folded = [
       within(panel()).queryByRole("complementary"),
       talkPress().querySelector("[data-sprite]") !== null,
+      railWords()[0],
     ];
-    const opened = await talkOpened("Models and accounts");
+    const opened = await talkOpened("Settings");
     const intoComposer = document.activeElement === (await messageIn(opened));
     await press(
       within(opened).getByRole("button", {
-        name: "Put Models and accounts away",
+        name: "Put Settings away",
       }),
     );
     const putAway = [
-      page().queryByRole("dialog", { name: "Talking to Models and accounts" }),
+      page().queryByRole("dialog", { name: "Talking to Settings" }),
       document.activeElement === talkPress(),
     ];
-    const again = await talkOpened("Models and accounts");
+    const again = await talkOpened("Settings");
     await act(async () => void fireEvent.keyDown(again, { key: "Escape" }));
     expect([
       folded,
       intoComposer,
       putAway,
-      page().queryByRole("dialog", { name: "Talking to Models and accounts" }),
+      page().queryByRole("dialog", { name: "Talking to Settings" }),
       document.activeElement === talkPress(),
-    ]).toEqual([[null, true], true, [null, true], null, true]);
+    ]).toEqual([[null, true, "Settings"], true, [null, true], null, true]);
   });
 
   test("with no garden Tend keeps for Settings in the data the page draws every job's rows, with no Tendy beside them and no press to one", async () => {
@@ -1744,8 +1805,7 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     const { client, callsTo } = pageOn(keptGardensIn(fixture()), SETTINGS);
     await settingsFromTheFoot();
     await waitFor(() => expect(row("gate.safety")).toBeDefined());
-    const drawn =
-      (await messageIn(await besideOf("Models and accounts"))) !== null;
+    const drawn = (await messageIn(await besideOf("Settings"))) !== null;
     await press(
       within(row("gate.safety")).getByRole("radio", {
         name: "Lets every call through",
@@ -1827,7 +1887,7 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
       SETTINGS,
     );
     await settingsFromTheFoot();
-    await besideOf("Models and accounts");
+    await besideOf("Settings");
     const TOPS: Readonly<Record<string, number>> = {
       models: 0,
       safety: 600,
@@ -1859,7 +1919,7 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
       callsTo("tendies.draft").filter(
         (input) => (input as { readonly tendy: TendyId }).tendy === tendy,
       ).length;
-    expect([before, read(JOB_KEEPERS.models), read(SAFETY_KEEPER)]).toEqual([
+    expect([before, read(SETTINGS_KEEPER), read(SAFETY_KEEPER)]).toEqual([
       null,
       1,
       1,
