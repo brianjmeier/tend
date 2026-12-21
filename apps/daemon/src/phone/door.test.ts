@@ -77,6 +77,8 @@ const BEFORE_HOME_SETTINGS = [
   "tendies.draft",
   "tendies.sent",
   "asks.list",
+  "code.review",
+  "code.decide",
   "tendies.say",
   "tendies.steer",
   "tendies.keepDraft",
