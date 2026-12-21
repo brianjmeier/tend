@@ -1,4 +1,4 @@
-import { entryHolding, type Scroll } from "./transcript/scroll";
+import { entryHolding, firstEntry, type Scroll } from "./transcript/scroll";
 import type { Visibility } from "./transcript/visibility";
 
 const isPlaced = (element: Element | null): element is HTMLElement =>
@@ -17,12 +17,6 @@ const offsetIn = (
     scale: local === undefined ? above.scale : above.scale * Number(local),
   };
 };
-
-const entries = (log: HTMLElement): readonly HTMLElement[] => [
-  ...log.querySelectorAll<HTMLElement>("[data-entry-key]"),
-];
-
-const rowOf = (entry: HTMLElement): number => Number(entry.dataset.entryKey);
 
 const scrollerOf = (element: HTMLElement): HTMLElement | null => {
   const above = element.parentElement;
@@ -161,14 +155,39 @@ export const roomOnScreen =
   };
 
 export const browserScroll: Scroll = {
-  anchor: (log) => {
-    const top = log.getBoundingClientRect().top;
-    const first = entries(log).find(
-      (entry) => entry.getBoundingClientRect().bottom > top,
+  viewport: (log) => {
+    const box = log.getBoundingClientRect();
+    const entries = log.querySelectorAll<HTMLElement>("[data-entry-key]");
+    // A new fork may have only inherited messages. Its join stays put across pages.
+    if (entries.length === 0) {
+      const join = entryHolding(log, "fork");
+      return {
+        anchor:
+          join === null
+            ? null
+            : {
+                row: "fork",
+                offset: join.getBoundingClientRect().top - box.top,
+              },
+        seen: [],
+      };
+    }
+    const first = firstEntry(
+      entries,
+      (entry) => entry.getBoundingClientRect().bottom <= box.top,
     );
-    return first === undefined
-      ? null
-      : { row: rowOf(first), offset: first.getBoundingClientRect().top - top };
+    let anchor = null;
+    const seen: number[] = [];
+    for (let i = first; i < entries.length; i++) {
+      const entry = entries[i]!;
+      const at = entry.getBoundingClientRect();
+      const row = Number(entry.dataset.entryKey);
+      // Keep the first own row as a reference even while reading a fork above it.
+      anchor ??= { row, offset: at.top - box.top };
+      if (at.top >= box.bottom) break;
+      seen.push(row);
+    }
+    return { anchor, seen };
   },
   hold: (log, anchor) => {
     const entry = entryHolding(log, anchor.row);
@@ -178,15 +197,6 @@ export const browserScroll: Scroll = {
       log.getBoundingClientRect().top -
       anchor.offset;
     return true;
-  },
-  seen: (log) => {
-    const box = log.getBoundingClientRect();
-    return entries(log)
-      .filter((entry) => {
-        const at = entry.getBoundingClientRect();
-        return at.bottom > box.top && at.top < box.bottom;
-      })
-      .map(rowOf);
   },
   near: (log, within) =>
     log.scrollTop + log.clientHeight >= log.scrollHeight - within,

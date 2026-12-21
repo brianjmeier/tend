@@ -1,4 +1,4 @@
-import { message, type MessageOf } from "./message";
+import { message, variants, type MessageOf } from "./message";
 import { hand } from "./answer";
 import {
   at,
@@ -174,11 +174,8 @@ export const nameRefusal = (
   return `${name} is taken by ${holder.name}${holder.ended ? ", which has ended" : ""}: type a name no other Tendy here goes by.`;
 };
 
-export type Standing =
-  | { readonly kind: "set"; readonly line: string; readonly at: At }
-  | { readonly kind: "none" };
-
-export const standing = union<Standing>({ set: { line: text, at }, none: {} });
+export type Standing = MessageOf<typeof standing>;
+export const standing = variants({ set: { line: text, at }, none: {} });
 
 export const NO_STANDING: Standing = { kind: "none" };
 
@@ -206,12 +203,8 @@ export type Deletion = {
 
 export const deletion = struct<Deletion>({ by: TendyId, why: text, at });
 
-export type Leaves =
-  | { readonly kind: "nothing" }
-  | { readonly kind: "commits"; readonly ref: string }
-  | { readonly kind: "checkout"; readonly at: string; readonly why: string };
-
-export const leaves = union<Leaves>({
+export type Leaves = MessageOf<typeof leaves>;
+export const leaves = variants({
   nothing: {},
   commits: { ref: text },
   checkout: { at: text, why: text },
