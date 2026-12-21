@@ -50,7 +50,7 @@ import {
   type PrRef,
   type Refused,
 } from "./reads";
-import { change, readRecord, type PrRecord } from "./record";
+import { change, type PrRecord } from "./record";
 import { BOT_ASK, botOf, namedIn } from "./rulings";
 import {
   answeredRefusal,
@@ -216,7 +216,12 @@ const callOnClock = async (
 
 type Due = Omit<PrFacts, "comments" | "threads" | "reviews">;
 
-type BotSeen = { readonly whole: boolean; readonly heads: readonly string[] };
+// The watch can rule out a write locally. Only the writer requests the bot's
+// own review list and checks completeness immediately before a post.
+type BotSeen = {
+  readonly whole: boolean | "unchecked";
+  readonly heads: readonly string[];
+};
 
 type Uncertain = {
   readonly attempts: number;
@@ -318,6 +323,17 @@ const secondOf = (at: number): number => Math.floor(at / 1000) * 1000;
 
 const confirmed = (at: number): Slot => ({ at, sent: true, uncertain: null });
 
+const inFlight = (slot: Slot, now: number) =>
+  (slot.uncertain === null || slot.uncertain.sending !== null) &&
+  now - slot.at < TOOL_DEADLINE_MS;
+
+const backingOff = (slot: Slot, now: number) => {
+  const attempts = slot.uncertain?.attempts ?? 0;
+  return (
+    attempts >= 2 && now - slot.at < MINUTE_MS * 2 ** Math.min(6, attempts - 2)
+  );
+};
+
 // An unanswered write is neither a confirmed comment nor permission to post
 // again. Require a read spanning the attempt, and keep live senders exclusive.
 const reconcile = (
@@ -332,10 +348,9 @@ const reconcile = (
   const slots = asks.slots.flatMap((slot, index): Slot[] => {
     if (slot.sent) return [slot];
     const pending = slot.uncertain;
-    const inFlight = pending === null || pending.sending !== null;
     // The HTTP timer starts only after the claim commits. A live sender
     // owns the claim until it settles or its enclosing tool is cancelled.
-    if (inFlight && readAt - slot.at < TOOL_DEADLINE_MS) return [slot];
+    if (inFlight(slot, readAt)) return [slot];
     const before = new Set(pending?.before);
     const body = pending?.body ?? ask;
     const sender = { login: pending?.login ?? login, bot: false };
@@ -364,12 +379,7 @@ const reconcile = (
       return [confirmed(Math.max(slot.at, Date.parse(matched.at)))];
     // A second lost reply backs off transport retries, independently of
     // confirmed asks. A visible receipt always settles immediately.
-    if (
-      pending &&
-      pending.attempts >= 2 &&
-      readAt - slot.at < MINUTE_MS * 2 ** Math.min(6, pending.attempts - 2)
-    )
-      return [slot];
+    if (backingOff(slot, readAt)) return [slot];
     // A regular look reads only the latest comments. Only a complete
     // read at the point of retry can establish absence.
     return complete ? [] : [slot];
@@ -406,7 +416,7 @@ const botRunning = (checks: readonly CheckSeen[], bot: string): boolean =>
 const botStop = (facts: Due, seen: BotSeen, bot: string): string | null => {
   const at = short(facts.head);
   if (facts.state !== "open") return `it is ${facts.state}`;
-  if (!seen.whole)
+  if (seen.whole === false)
     return `GitHub lists only part of the review bot's reviews at ${at}, so a review by the bot there cannot be ruled out`;
   if (facts.checks === null)
     return `it has more checks than GitHub lists at ${at}, so the review bot's own cannot be told apart from the others`;
@@ -763,22 +773,11 @@ export const askedLetter = (
 ): string =>
   `The review bot was not asked for a review on ${tended.link} at ${short(head)}: ${why}`;
 
-type Looked =
-  | {
-      readonly kind: "looked";
-      readonly seen: BotSeen;
-      readonly asks: Asks | null;
-    }
-  | Refused;
-
-const lookOf = async (
+const observeReceipts = async (
   tend: Tend,
   ref: PrRef,
   facts: PrFacts,
-  bot: string,
-): Promise<Looked> => {
-  const seen = await seenOf(client(tend), ref, facts, bot);
-  if (seen.kind === "refused") return seen;
+): Promise<Moved<Asks | null>> => {
   const snapshot = await readAsks(tend, ref);
   if (snapshot.kind === "refused") return snapshot;
   const asks = reconcile(
@@ -787,17 +786,14 @@ const lookOf = async (
     settingOf(tend, BOT_ASK),
     tend.world.clock.now(),
   );
-  if (asks === snapshot.value) return { kind: "looked", seen: seen.seen, asks };
-  const kept = await changeAsks(tend, ref, (current) => {
+  if (asks === snapshot.value) return snapshot;
+  return changeAsks(tend, ref, (current) => {
     const next =
       JSON.stringify(current) === JSON.stringify(snapshot.value)
         ? asks
         : current;
     return { asks: next, value: next };
   });
-  return kept.kind === "refused"
-    ? kept
-    : { kind: "looked", seen: seen.seen, asks: kept.value };
 };
 
 const resolveHeld = (
@@ -875,14 +871,6 @@ export const resolveOnClockFrom = async (
   );
 };
 
-const resolveOnClock = async (tend: Tend, tended: Tended): Promise<Outcome> => {
-  const again = await fresh(tend, tended, "all");
-  if (again.kind !== "found") return failedOf(again);
-  const kept = await readRecord(tend, tended);
-  if (kept.kind === "refused") return failedOf(kept);
-  return resolveOnClockFrom(tend, tended, again.facts, kept.record);
-};
-
 export const askOnClock = async (
   tend: Tend,
   tended: Tended,
@@ -897,18 +885,28 @@ export const askOnClock = async (
   const bot = botOf(ask);
   if (bot === null)
     return callOnClock(tend, tended, facts.head, ASK_BOT, letter);
-  const looked = await lookOf(tend, tended, facts, bot);
+  const looked = await observeReceipts(tend, tended, facts);
   if (looked.kind === "refused") return failedOf(looked);
+  const now = tend.world.clock.now();
+  if (
+    slotsAt(looked.value, facts.head).some(
+      (slot) => !slot.sent && (inFlight(slot, now) || backingOff(slot, now)),
+    )
+  )
+    return SETTLED;
   const next = botNext(
     facts,
-    looked.seen,
-    looked.asks,
+    { whole: "unchecked", heads: botHeads(facts.reviews, bot) },
+    looked.value,
     bot,
-    tend.world.clock.now(),
+    now,
     afterMs,
     resolvingOf(facts, record, resolve, bot),
   );
-  if (next.kind === "resolves") return resolveOnClock(tend, tended);
+  if (next.kind === "resolves")
+    return callOnClock(tend, tended, facts.head, RESOLVE_BOT, (why) =>
+      refusedLetter(tended, facts.head, why),
+    );
   return next.kind === "checking" ||
     (next.kind === "asks" && next.stop === null)
     ? callOnClock(tend, tended, facts.head, ASK_BOT, letter)
