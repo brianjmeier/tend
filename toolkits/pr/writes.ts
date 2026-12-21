@@ -17,7 +17,7 @@ import {
 
 import { client, type Client, type Fault } from "../github/client";
 import { handedToChildren } from "../github/sign-in";
-import { mention, shape, type PrFacts } from "../github/facts";
+import { dismissalOf, mention, shape, type PrFacts } from "../github/facts";
 import { commented, ownWords, replied, type Reply } from "../garden/voice";
 import { drawSeed } from "./progress";
 import { fresh, type PrRef, type Refused } from "./reads";
@@ -29,7 +29,7 @@ import {
 } from "./reviewers";
 import { readRecord } from "./record";
 import { dismissalChoices } from "./gates";
-import { dismissalAction, rememberDismissal } from "./dismissals";
+import { decisionKey, dismissalAction, rememberDismissal } from "./dismissals";
 import { actingOf } from "./acting";
 import { atWrite, type Local } from "./at-write";
 import { watchAsks } from "./asking";
@@ -413,12 +413,15 @@ const watchClaim = async (
       `dismiss review ${review} at ${short(head)}`,
       "dismissed",
     );
-    return stop !== null
-      ? unedited(stop)
-      : {
-          ...unedited(null),
-          others: attemptClaimed(local, review, head, tend.world.clock.now()),
-        };
+    if (stop !== null) return unedited(stop);
+    if (!facts.tend)
+      return unedited(denied("GitHub did not identify the dismissal account."));
+    const others = new Map(
+      attemptClaimed(local, review, head, tend.world.clock.now()),
+    );
+    const key = decisionKey(ref, review, "CHANGES_REQUESTED", facts.tend);
+    if (local.kept(key) !== true) others.set(key, false);
+    return { ...unedited(null), others };
   });
   return claimed.kind === "refused" ? claimed : claimed.value;
 };
@@ -512,9 +515,10 @@ export const confirmDismissal = async (
   const found = await fresh(tend, ref, "all");
   if (found.kind !== "found") return found;
   const facts = found.facts;
+  const actor = dismissalOf(facts, review)?.by;
   if (
     facts.head !== head ||
-    !facts.tend ||
+    !actor ||
     !dismissalChoices(facts).some(
       (one) => one.id === review && one.state === "DISMISSED",
     )
@@ -527,7 +531,7 @@ export const confirmDismissal = async (
     ref,
     review,
     "CHANGES_REQUESTED",
-    facts.tend,
+    actor.login,
   ))
     ? wrote({ confirmed: review })
     : denied(

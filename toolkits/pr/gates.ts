@@ -1,7 +1,7 @@
 import {
   dismissalOf,
+  isTend,
   dismissedByPerson,
-  dismissedByTend,
   mention,
   sameLogin,
   type Comment,
@@ -151,11 +151,11 @@ export const standingChangeRequests = (facts: PrFacts): readonly Review[] =>
 export const dismissalChoices = (facts: PrFacts): readonly Review[] =>
   facts.state !== "open" || !facts.whole || !facts.tend
     ? []
-    : standingChangeRequests(facts).filter(
-        (review) =>
-          review.state === "CHANGES_REQUESTED" ||
-          dismissedByTend(facts, review.id),
-      );
+    : standingChangeRequests(facts).filter((review) => {
+        if (review.state === "CHANGES_REQUESTED") return true;
+        const by = dismissalOf(facts, review.id)?.by;
+        return !!by && !by.bot;
+      });
 
 const uncountedDismissal = (facts: PrFacts, review: Review): string => {
   const asked = mention(review.by);
@@ -166,6 +166,8 @@ const uncountedDismissal = (facts: PrFacts, review: Review): string => {
     return `GitHub did not identify Tend's login, so the dismissal by ${mention(by)} cannot yet be counted`;
   if (by.bot)
     return `${asked}'s change request was dismissed by the bot ${mention(by)}, not a person, so it stands until ${asked} approves`;
+  if (!isTend(facts, by))
+    return `Tend cannot verify that a person dismissed ${asked}'s review as ${mention(by)}. Check the linked machines or confirm the dismissal on the PR card.`;
   return `${asked}'s change request was dismissed as ${mention(by)}, the login Tend also uses. If you dismissed it or authorized it, confirm the dismissal on the PR card. Otherwise it stands until ${asked} approves`;
 };
 

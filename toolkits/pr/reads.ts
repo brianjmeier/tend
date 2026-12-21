@@ -34,7 +34,7 @@ import {
   type PrFacts,
   type PullState,
 } from "../github/facts";
-import { allChecks, pull } from "../github/pulls";
+import { allChecks, pull, type History } from "../github/pulls";
 import { withDismissals } from "./dismissals";
 
 export type PrRef = {
@@ -149,8 +149,6 @@ export const repoPath = (ref: {
   `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`;
 
 export const READ_STALL_MS = 25_000;
-
-type History = "all" | "open" | "review" | "bot receipt";
 
 const readPull = (github: Client, ref: PrRef, history: History) =>
   github.within(READ_STALL_MS, (bounded) =>

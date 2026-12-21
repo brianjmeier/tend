@@ -19,6 +19,7 @@ import {
 
 import { client, faultWords, type Client } from "../github/client";
 import {
+  COMMENT_WINDOW,
   loginKey,
   sameLogin,
   tends,
@@ -217,6 +218,7 @@ type Due = Omit<PrFacts, "comments" | "threads" | "reviews">;
 type BotSeen = { readonly whole: boolean; readonly heads: readonly string[] };
 
 type Uncertain = {
+  readonly attempts: number;
   readonly before: readonly string[];
   readonly body: string;
   readonly sending: string | null;
@@ -235,8 +237,9 @@ const asksKey = (ref: PrRef): string =>
   `${ASKS_PREFIX}${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}#${ref.number}`;
 
 const uncertain = filledSince(
-  { sending: null },
+  { sending: null, attempts: 1 },
   struct<Uncertain>({
+    attempts: whole,
     before: list(text),
     body: text,
     sending: nullable(text),
@@ -338,20 +341,31 @@ const reconcile = (
     let boundary = -1;
     for (const [i, comment] of facts.comments.entries())
       if (before.has(comment.id)) boundary = i;
-    const ordered = pending !== null && (before.size === 0 || boundary >= 0);
+    // A short page contained every old ID, so a new ID remains evidence
+    // even if all the old comments were deleted.
+    const ordered =
+      pending !== null && (before.size < COMMENT_WINDOW || boundary >= 0);
     const matched = facts.comments.find(
       (comment, index) =>
         comment.at !== null &&
         tends(facts, comment.by) &&
         comment.body.trim() === body &&
-        madeSinceHead(facts, comment.at) &&
         (ordered
           ? index > boundary
-          : Date.parse(comment.at) >= secondOf(slot.at)) &&
+          : madeSinceHead(facts, comment.at) &&
+            Date.parse(comment.at) >= secondOf(slot.at)) &&
         (!next || Date.parse(comment.at) < secondOf(next.at)),
     );
     if (matched?.at)
       return [confirmed(Math.max(slot.at, Date.parse(matched.at)))];
+    // A second lost reply backs off transport retries, independently of
+    // confirmed asks. A visible receipt always settles immediately.
+    if (
+      pending &&
+      pending.attempts >= 2 &&
+      readAt - slot.at < MINUTE_MS * 2 ** Math.min(6, pending.attempts - 2)
+    )
+      return [slot];
     // A regular look reads only the latest comments. Only a complete
     // read at the point of retry can establish absence.
     return complete ? [] : [slot];
@@ -458,13 +472,21 @@ const seenOf = async (
   ref: PrRef,
   facts: PrFacts,
   bot: string,
-): Promise<{ readonly kind: "seen"; readonly seen: BotSeen } | Refused> => {
+): Promise<
+  | {
+      readonly kind: "seen";
+      readonly seen: BotSeen;
+      readonly lastComment: string | null;
+    }
+  | Refused
+> => {
   const read = await github.within(BOT_REVIEWS_WITHIN_MS, (bounded) =>
     reviewsBy(bounded, ref, ref.number, loginKey(bot)),
   );
   if (read.kind === "fault") return readRefusal(ref, read.fault);
   return {
     kind: "seen",
+    lastComment: read.value.lastComment,
     seen: {
       whole:
         read.value.whole &&
@@ -620,13 +642,13 @@ export const askBot = async (
   const readAt = tend.world.clock.now();
   const snapshot = await readAsks(tend, ref);
   if (snapshot.kind === "refused") return snapshot;
-  const pendingReceipt = slotsAt(snapshot.value, head).some(
-    (slot) => !slot.sent,
-  );
+  const unresolved = slotsAt(snapshot.value, head).filter((slot) => !slot.sent);
+  const pendingReceipt = unresolved.length > 0;
+  const previous = unresolved[0]?.uncertain;
   const before = await fresh(
     tend,
     ref,
-    pendingReceipt ? "bot receipt" : "all",
+    pendingReceipt ? { since: new Set(previous?.before) } : "all",
     github,
   );
   if (before.kind !== "found") return before;
@@ -638,9 +660,21 @@ export const askBot = async (
   const now = tend.world.clock.now();
   const stop = askGates(facts, seen.seen, bot, now, afterMs);
   if (stop !== null) return nothing(ref, stop);
+  // The final bot review query also observes the newest comment. A newer
+  // ID invalidates an earlier observation of absence.
+  if (
+    pendingReceipt &&
+    seen.lastComment !== null &&
+    !facts.comments.some((c) => c.id === seen.lastComment)
+  )
+    return nothing(ref, CHECKING);
   const key = asksKey(ref);
   const sending = tend.world.ids.mint();
-  const evidence = { before: facts.comments.map((one) => one.id), body: ask };
+  const evidence = {
+    attempts: (previous?.attempts ?? 0) + 1,
+    before: facts.comments.slice(-COMMENT_WINDOW).map((one) => one.id),
+    body: ask,
+  };
   const pending: Slot = {
     at: now,
     sent: false,

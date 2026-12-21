@@ -896,6 +896,91 @@ describe("pr.dismiss", () => {
     return doneOf(await call(g.press(g.home), "pr.gates", ONE));
   };
 
+  const linkedFixer = (g: Garden) => {
+    g.link("devbox", { kind: "answers", held: [], lacks: [] });
+    const here = g.wear("fixer");
+    if (here.caller.who.kind !== "tendy") throw new Error("missing Fixer");
+    const id = here.caller.who.tendy;
+    const entry = g.roster.roster().entries.find((one) => one.id === id)!;
+    g.roster.put({ ...entry, machine: "devbox" as typeof entry.machine });
+    return g.tendOf(id);
+  };
+
+  test("a trusted confirmation on Home answers the same review on a linked devbox, even after a restart", async () => {
+    const g = planted("t0ken");
+    const far = linkedFixer(g);
+    const gates = async () => {
+      answer(g.world.http, reviewed("DISMISSED"));
+      return doneOf(await call(far, "pr.gates", ONE)).lands;
+    };
+    expect(await gates()).toBe(false);
+    answer(g.world.http, reviewed("DISMISSED"));
+    const choice = { ...ONE, head: request.head, review: request.review };
+    expect(
+      (await call(g.press(g.home), "pr.confirmDismissal", choice)).kind,
+    ).toBe("done");
+    g.restart();
+    expect(await gates()).toBe(true);
+    g.restart();
+    g.breakOnce("onMachine", 0);
+    expect(await gates()).toBe(true);
+    expect(writesSent(g)).toHaveLength(0);
+  });
+
+  test("a linked garden trusts a real direct dismissal, never the Fixer's own request", async () => {
+    const g = planted("t0ken");
+    const far = linkedFixer(g);
+    if (far.caller.who.kind !== "tendy") throw new Error("missing Fixer");
+    const person = g.press(far.caller.who.tendy);
+    const choice = { ...ONE, head: request.head, review: request.review };
+    expect((await call(far, "pr.confirmDismissal", choice)).kind).toBe(
+      "refused",
+    );
+    expect((await heldGates(g)).lands).toBe(false);
+    answer(g.world.http, reviewed("CHANGES_REQUESTED"));
+    answer(
+      g.world.http,
+      graphqlOk({
+        dismissPullRequestReview: {
+          pullRequestReview: { id: "R2", state: "DISMISSED" },
+        },
+      }),
+    );
+    expect(doneOf(await call(person, "pr.dismiss", request)).dismissed).toBe(
+      "R2",
+    );
+    expect((await heldGates(g)).lands).toBe(true);
+    g.link("devbox", { kind: "silent", reach: { kind: "trying" } });
+    g.restart();
+    expect((await heldGates(g)).lands).toBe(true);
+    expect(writesSent(g)).toHaveLength(1);
+  });
+
+  test("an offline peer cannot veto a third party or turn an automated dismissal into a human decision", async () => {
+    const g = planted("t0ken");
+    g.link("sleeping", { kind: "silent", reach: { kind: "trying" } });
+    const lands = async (message: string) => {
+      answer(
+        g.world.http,
+        reviewed("DISMISSED", {
+          timelineItems: startOf([
+            {
+              actor: { __typename: "User", login: "another" },
+              dismissalMessage: message,
+              previousReviewState: "CHANGES_REQUESTED",
+              review: { id: request.review },
+            },
+          ]),
+        }),
+      );
+      return doneOf(await call(g.press(g.home), "pr.gates", ONE)).lands;
+    };
+    expect(await lands("I reviewed the fix.")).toBe(true);
+    expect(
+      await lands(commented("Outvoted: the reviewer asked for changes.")),
+    ).toBe(false);
+  });
+
   test("a dismissal already made in GitHub under the shared login needs one real confirmation, never another GitHub write", async () => {
     const g = planted("t0ken");
     g.choose("repository", "git@github.com:o/r.git");

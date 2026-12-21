@@ -683,6 +683,77 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     expect(postsSeen(g)).toEqual([ASK, ASK]);
   });
 
+  test("a comment appearing between the history and final bot read stops the retry", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 1);
+    await byHand(g, call, RIPE);
+    show(g, RIPE);
+    const arrived = { ...RIPE, comments: [tendAsked("late", at(0))] };
+    show(g, arrived);
+    await call("pr.askBot");
+    await byHand(g, call, arrived);
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("a surviving boundary proves absence without walking older unrelated history", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 1);
+    const visible = {
+      ...RIPE,
+      more: {
+        comments: {
+          nodes: [botSaid("anchor", at(-1), "ok")],
+          pageInfo: { hasPreviousPage: true, startCursor: "older" },
+        },
+      },
+    };
+    await byHand(g, call, visible);
+    await byHand(g, call, visible);
+    expect(postsSeen(g)).toEqual([ASK, ASK]);
+  });
+
+  test("a complete pre-send snapshot excludes old comments even if every known ID disappears", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 1);
+    await byHand(g, call, {
+      ...RIPE,
+      comments: [botSaid("gone", at(-5), "ready")],
+    });
+    await byHand(g, call, { ...RIPE, comments: [tendAsked("new", at(-1))] });
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("a new receipt after the last known ID still counts when the commit clock is ahead of GitHub", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 1);
+    const anchor = botSaid("anchor", at(-41), "old");
+    await byHand(g, call, { ...RIPE, comments: [anchor] });
+    await byHand(g, call, {
+      ...RIPE,
+      comments: [anchor, tendAsked("new", at(-40))],
+    });
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("repeated lost responses back off immediate writes without spending a confirmed ask", async () => {
+    const { g, call, read } = unheld(ASK, RESOLVE);
+    for (let i = 0; i < 2; i++)
+      g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 2);
+    for (let i = 0; i < 4; i++) await byHand(g, call, RIPE);
+    expect(postsSeen(g)).toHaveLength(2);
+    await g.advance(MINUTE);
+    await byHand(g, call, RIPE);
+    expect(postsSeen(g)).toHaveLength(3);
+    expect(await read("bot-asks:o/r#1")).toMatchObject({
+      slots: [{ sent: true, at: START + MINUTE }],
+    });
+  });
+
   test("a receipt still follows the surviving comments when the last known one is deleted and GitHub's clock trails", async () => {
     const { g, call } = unheld(ASK, RESOLVE);
     const anchor = botSaid("old", at(-10), "Ready");

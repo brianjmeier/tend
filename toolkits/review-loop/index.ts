@@ -45,7 +45,7 @@ import {
 
 import { resultCodec, type Result } from "../build/index";
 import {
-  keptFacts,
+  viewFacts,
   mention,
   shape,
   type Mergeable,
@@ -649,7 +649,7 @@ const fullView = async (tend: Tend, pull: Pull) =>
   valueOf(
     await tend.call("pr.view", { ...refOf(pull), reading: "whole" }),
     "facts",
-    keptFacts,
+    viewFacts,
   );
 
 const reviewContext = (facts: PrFacts, rulings: Rulings): string => {
