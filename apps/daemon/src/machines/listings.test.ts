@@ -31,7 +31,6 @@ import {
   text,
   whole,
   workState,
-  keptPlace,
   type Call,
   type GardenBoard,
   type GardenDescription,
@@ -770,9 +769,12 @@ describe("Home keeps the last listing of each linked machine", () => {
     ]).toEqual([[null], []]);
   });
 
-  test("a line this daemon sends for a Tendy that runs on a program is read by a daemon on main, which reads exactly its own fields", () => {
-    const onMain = struct<
-      Tendy & { readonly turns: number; readonly result: TendyResult | null }
+  test("an earlier daemon accepts the exact fields sent for a Tendy running on a program", () => {
+    const priorLine = struct<
+      Omit<Tendy, "kept"> & {
+        readonly turns: number;
+        readonly result: TendyResult | null;
+      }
     >({
       id: TendyId,
       name: text,
@@ -780,7 +782,6 @@ describe("Home keeps the last listing of each linked machine", () => {
       parent: nullable(TendyId),
       machine: text,
       helping: nullable(ToolkitId),
-      kept: keptPlace,
       state: workState,
       turns: whole,
       result: nullable(tendyResult),
@@ -821,9 +822,16 @@ describe("Home keeps the last listing of each linked machine", () => {
       generation: 0,
       stall: null,
     };
+    const line = farLine(shown, entry);
+    const asked = { reads: "stalls", quiet: "working" };
+    const prior = listingFor(asked, liveOnly([line]));
+    const { kept: _kept, ...expected } = shown;
     expect(
-      decodeWith(onMain, JSON.parse(JSON.stringify(farLine(shown, entry)))),
-    ).toEqual({ kind: "decoded", value: { ...shown, turns: 3, result: null } });
+      decodeWith(priorLine, JSON.parse(JSON.stringify(prior.live[0]))),
+    ).toEqual({
+      kind: "decoded",
+      value: { ...expected, turns: 3, result: null },
+    });
   });
 
   test("a listing kept in the shape main writes today, its lines without troubles or components, reads after a reopen as lines in no trouble", async () => {
@@ -885,7 +893,7 @@ describe("Home keeps the last listing of each linked machine", () => {
         settings: [],
       },
     };
-    const states = (served: FarListing): readonly string[] =>
+    const states = (served: ReturnType<typeof listingFor>): readonly string[] =>
       [
         ...served.live,
         ...(served.relayed === null ? [] : [served.relayed.line]),
@@ -921,7 +929,9 @@ describe("Home keeps the last listing of each linked machine", () => {
         settings: [],
       },
     };
-    const states = (served: FarListing): readonly unknown[] =>
+    const states = (
+      served: ReturnType<typeof listingFor>,
+    ): readonly unknown[] =>
       [
         ...served.live,
         ...(served.relayed === null ? [] : [served.relayed.line]),
@@ -942,7 +952,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     ]);
   });
 
-  test("Home asks each linked machine for its listing saying it reads stalls and reads a quiet turn as working", async () => {
+  test("Home advertises support for stalls, quiet turns and kept gardens", async () => {
     const b = await bench();
     b.far.listed = liveOnly([tendy("t-a")]);
     b.listings.follow(devbox, b.link, b.life.signal);
@@ -2728,4 +2738,80 @@ describe("a write that crossed waits for a listing read begun after its answer",
     b.life.abort();
     expect([before, seen.read]).toEqual([null, false]);
   });
+});
+
+test("a peer that predates kept gardens receives the ordinary roster and no keeper records", () => {
+  const settings = {
+    ...tendy("t-settings"),
+    role: RoleId.spelled("settings-keeper"),
+    parent: FAR_ROOT.id,
+    kept: { kind: "settings" },
+  } as const;
+  const safety = {
+    ...settings,
+    id: TendyId.spelled("t-safety"),
+    parent: settings.id,
+    kept: { kind: "job", job: "safety" },
+  } as const;
+  const helper = {
+    ...tendy("t-helper"),
+    parent: safety.id,
+    helping: ToolkitId.spelled("safety"),
+  };
+  const mine = { ...tendy("t-mine"), name: "Settings", parent: FAR_ROOT.id };
+  const relayed = { line: rootOf("t-remote-root", home), settings: [] };
+  const live = [FAR_ROOT, settings, safety, helper, mine];
+  const listing: FarListing = {
+    ...liveOnly(live),
+    relayed,
+    offered: {
+      ...AS_LISTED.offered,
+      roles: [
+        { id: "settings-keeper", name: "Keeper" },
+        { id: "builder", name: "Builder" },
+      ],
+    },
+    settings: live.map((one) => ({ garden: one.id, values: [] })),
+    asks: [
+      askOf("ask-private", safety.id, "private"),
+      askOf("ask-mine", mine.id, "ordinary"),
+    ],
+    pages: [pageOf(settings.id), pageOf(mine.id)],
+    drawn: [drawnOf(safety.id)],
+    threads: [threadOf("thread-1", helper.id)],
+    descriptions: [describedOf(settings.id)],
+    archived: [{ ...archivedOne("t-old-helper", ENDED_AT), parent: safety.id }],
+  };
+  for (const request of [
+    {},
+    READS_STALLS,
+    { reads: "stalls", quiet: "working" },
+    { kept: false },
+  ]) {
+    const prior = listingFor(request, listing);
+    expect(prior.live.map((line) => line.id)).toEqual([FAR_ROOT.id, mine.id]);
+    for (const line of [...prior.live, prior.relayed!.line])
+      expect(Object.hasOwn(line, "kept")).toBe(false);
+    expect(prior.offered.roles.map((role) => role.id)).toEqual(["builder"]);
+    expect(prior.settings.map((one) => one.garden)).toEqual([
+      FAR_ROOT.id,
+      mine.id,
+    ]);
+    expect(prior.asks.map((one) => one.from)).toEqual([mine.id]);
+    expect(prior.pages.map((one) => one.tendy)).toEqual([mine.id]);
+    expect([
+      prior.drawn,
+      prior.threads,
+      prior.descriptions,
+      prior.archived,
+    ]).toEqual([[], [], [], []]);
+  }
+  expect(listingFor(READS, listing)).toBe(listing);
+  expect(listing.live.map((line) => line.kept.kind)).toEqual([
+    "none",
+    "settings",
+    "job",
+    "none",
+    "none",
+  ]);
 });

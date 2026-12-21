@@ -83,6 +83,7 @@ import {
 } from "../link/index";
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
+import { SETTINGS_ROLE } from "../tendies/kept";
 import type { GardenValue, GardenValues } from "../settings/index";
 import type { PartKey, Writer } from "../state/index";
 
@@ -324,8 +325,7 @@ export const farLine = (one: Tendy, entry: RosterEntry): FarTendy => ({
 // What a daemon from before a quiet turn read as working asked with, so a machine knows it reads a Tendy stalled on its result. A daemon from before stalls asks with nothing.
 export const READS_STALLS: Json = { reads: "stalls" };
 
-// What Home asks with now: it reads stalls, and a quiet turn as working.
-export const READS: Json = { reads: "stalls", quiet: "working" };
+export const READS: Json = { reads: "stalls", quiet: "working", kept: true };
 
 const linesThen = (
   listing: FarListing,
@@ -345,16 +345,50 @@ const linesThen = (
   };
 };
 
-// A machine lists a Tendy as an earlier daemon reads it: a quiet turn stalled, and before stalls a Tendy stalled on its result idle, as it would refuse the whole listing over that one line.
-export const listingFor = (asked: Json, listing: FarListing): FarListing => {
-  const reads = isRecord(asked) ? asked : {};
-  if (reads["quiet"] === "working") return listing;
-  return linesThen(
-    listing,
-    reads["reads"] === "stalls"
-      ? beforeQuiet
-      : (state) => beforeStalls(beforeQuiet(state)),
+const withoutKept = ({ kept: _kept, ...line }: FarTendy) => line;
+
+const beforeKept = (listing: FarListing) => {
+  const keepers = new Set(
+    listing.live
+      .filter((one) => one.kept.kind !== "none" || one.role === SETTINGS_ROLE)
+      .map((one) => one.id),
   );
+  const visible = (one: FarTendy | FarArchived) =>
+    one.role !== SETTINGS_ROLE &&
+    !keepers.has(one.id) &&
+    (one.parent === null || !keepers.has(one.parent));
+  const live = listing.live.filter(visible);
+  const ids = new Set(live.map((one) => one.id));
+  const relayed = listing.relayed;
+  return {
+    ...listingOf({ ...listing, live }),
+    live: live.map(withoutKept),
+    relayed:
+      relayed && visible(relayed.line)
+        ? { ...relayed, line: withoutKept(relayed.line) }
+        : null,
+    settings: listing.settings.filter((one) => ids.has(one.garden)),
+    archived: listing.archived.filter(visible),
+    roles: listing.roles.filter((role) => role.id !== SETTINGS_ROLE),
+    offered: {
+      ...listing.offered,
+      roles: listing.offered.roles.filter((role) => role.id !== SETTINGS_ROLE),
+    },
+  };
+};
+
+export const listingFor = (asked: Json, listing: FarListing) => {
+  const reads = isRecord(asked) ? asked : {};
+  const shaped =
+    reads["quiet"] === "working"
+      ? listing
+      : linesThen(
+          listing,
+          reads["reads"] === "stalls"
+            ? beforeQuiet
+            : (state) => beforeStalls(beforeQuiet(state)),
+        );
+  return reads.kept === true ? shaped : beforeKept(shaped);
 };
 
 export const listingOf = (listing: FarListing): FarListing => {
