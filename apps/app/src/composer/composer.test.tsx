@@ -30,7 +30,7 @@ import {
 import { NOT_FALLEN, type Fallen } from "./fallen";
 import type { Mentionable } from "./mentions";
 import { NO_PRINT_LINE, type PrintLine } from "./print-line";
-import type { RingShown } from "../kit/usage-ring";
+import type { VineLayer, VineShown } from "../kit/usage-vine";
 
 afterEach(cleanup);
 
@@ -1006,24 +1006,42 @@ describe("the line under the box", () => {
       line: view.container.querySelector("[data-print-line]") as HTMLElement,
     };
   };
-  const context: RingShown = {
+  const used: VineLayer = {
+    label: "Context",
+    short: "Context",
+    share: 0.04,
+    value: "4%",
+    tone: "calm",
+    note: "8.1k of 200k tokens",
+  };
+  const context: VineShown = {
     kind: "context",
     title: null,
-    layers: [
-      {
-        label: "Context",
-        share: 0.04,
-        tone: "calm",
-        note: "8.1k of 200k tokens",
-      },
-    ],
+    lead: used,
+    layers: [used],
   };
-  const usage: RingShown = {
+  const week: VineLayer = {
+    label: "Weekly limit",
+    short: "Week",
+    share: 0.18,
+    value: "18% left",
+    tone: "near",
+    note: null,
+  };
+  const usage: VineShown = {
     kind: "usage",
     title: "Claude Code · team-seat",
+    lead: week,
     layers: [
-      { label: "Weekly limit", share: 0.82, tone: "near", note: null },
-      { label: "5h limit", share: null, tone: "calm", note: "no reading yet" },
+      week,
+      {
+        label: "5h limit",
+        short: "5h",
+        share: null,
+        value: null,
+        tone: "calm",
+        note: "no reading yet",
+      },
     ],
   };
 
@@ -1033,7 +1051,7 @@ describe("the line under the box", () => {
         { words: "$0.04", whenNarrow: "stays" },
         { words: "125 tok/s", whenNarrow: "hides" },
       ],
-      rings: [],
+      vines: [],
     });
     expect([
       [...line.querySelectorAll("[data-fact]")].map((one) => [
@@ -1054,25 +1072,33 @@ describe("the line under the box", () => {
     expect(lineOf(NO_PRINT_LINE).line.textContent).toBe("");
   });
 
-  test("context and usage are two pressable rings after the facts, each named by its numbers and marked with its worst tone", () => {
+  test("context and usage are two pressable vines after the facts, each reading its word and number, named by all its numbers and marked with its worst tone", () => {
     const { line } = lineOf({
       facts: [{ words: "cache 40%", whenNarrow: "hides" }],
-      rings: [context, usage],
+      vines: [context, usage],
     });
-    const rings = [...line.querySelectorAll<HTMLElement>("[data-ring]")];
+    const vines = [...line.querySelectorAll<HTMLElement>("[data-vine]")];
     expect(
-      rings.map((ring) => [
-        ring.dataset["ring"],
-        ring.tagName,
-        ring.getAttribute("aria-label"),
-        ring.dataset["tone"],
+      vines.map((vine) => [
+        vine.dataset["vine"],
+        vine.tagName,
+        vine.textContent,
+        vine.getAttribute("aria-label"),
+        vine.dataset["tone"],
       ]),
     ).toEqual([
-      ["context", "BUTTON", "Context 4%, 8.1k of 200k tokens.", "calm"],
+      [
+        "context",
+        "BUTTON",
+        "Context4%",
+        "Context 4%, 8.1k of 200k tokens.",
+        "calm",
+      ],
       [
         "usage",
         "BUTTON",
-        "Claude Code · team-seat: Weekly limit 82%; 5h limit not known, no reading yet.",
+        "Weekly limitWeek18% left",
+        "Claude Code · team-seat: Weekly limit 18% left; 5h limit not known, no reading yet.",
         "near",
       ],
     ]);

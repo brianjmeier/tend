@@ -5,7 +5,7 @@ import type {
   LimitShown,
   UsageReading,
 } from "../../../../packages/protocol/src/index";
-import type { RingLayer } from "../kit/usage-ring";
+import type { VineLayer } from "../kit/usage-vine";
 import {
   CONTEXT_NEAR,
   NO_PRINT_LINE,
@@ -58,15 +58,15 @@ const spent = (then: LimitShown["then"]): LimitShown => ({
   then,
 });
 
-const ringsOf = (
+const vinesOf = (
   facts: readonly Fact[],
   readings: readonly UsageReading[],
   limit: LimitShown | null,
   who: Teller,
-) => printLineOf(facts, readings, limit, who, NOW, CLOCK).rings;
+) => printLineOf(facts, readings, limit, who, NOW, CLOCK).vines;
 
 describe("the print line under the box", () => {
-  test("cost and pace print as their values, other chips as '<label> <value>', in the program's order; the context becomes a ring", () => {
+  test("cost and pace print as their values, other chips as '<label> <value>', in the program's order; the context becomes a vine", () => {
     expect(
       printLineOf(PI_FACTS, [], null, KEYED, NOW, CLOCK).facts.map(
         (fact) => fact.words,
@@ -88,7 +88,7 @@ describe("the print line under the box", () => {
     ]);
   });
 
-  test("on a subscription the cost is not printed: the limit rings stand in for it", () => {
+  test("on a subscription the cost is not printed: the limit vines stand in for it", () => {
     expect(
       printLineOf(PI_FACTS, [], null, SEAT, NOW, CLOCK).facts.map(
         (fact) => fact.words,
@@ -108,7 +108,7 @@ describe("the print line under the box", () => {
       ),
     ).toEqual({
       facts: [{ words: "context busy", whenNarrow: "hides" }],
-      rings: [],
+      vines: [],
     });
   });
 
@@ -153,35 +153,34 @@ describe("which accounts are subscriptions", () => {
   });
 });
 
-describe("the context ring", () => {
+describe("the context vine", () => {
   test("is called Context, with its percent and the tokens beside it", () => {
-    expect(ringsOf([context(4, 8_100, 200_000)], [], null, KEYED)).toEqual([
-      {
-        kind: "context",
-        title: null,
-        layers: [
-          {
-            label: "Context",
-            share: 0.04,
-            tone: "calm",
-            note: "8.1k of 200k tokens",
-          },
-        ],
-      },
+    const layer: VineLayer = {
+      label: "Context",
+      short: "Context",
+      share: 0.04,
+      value: "4%",
+      tone: "calm",
+      note: "8.1k of 200k tokens",
+    };
+    expect(vinesOf([context(4, 8_100, 200_000)], [], null, KEYED)).toEqual([
+      { kind: "context", title: null, lead: layer, layers: [layer] },
     ]);
   });
 
   test(`from ${CONTEXT_NEAR * 100}% it turns amber and says it is nearly full`, () => {
     expect(
-      ringsOf([context(89, 178_000, 200_000)], [], null, KEYED)[0]?.layers[0]
+      vinesOf([context(89, 178_000, 200_000)], [], null, KEYED)[0]?.layers[0]
         ?.tone,
     ).toBe("calm");
     expect(
-      ringsOf([context(93, 186_000, 200_000)], [], null, KEYED)[0]?.layers,
+      vinesOf([context(93, 186_000, 200_000)], [], null, KEYED)[0]?.layers,
     ).toEqual([
       {
         label: "Context",
+        short: "Context",
         share: 0.93,
+        value: "93%",
         tone: "near",
         note: "186k of 200k tokens · nearly full",
       },
@@ -190,56 +189,67 @@ describe("the context ring", () => {
 
   test("a percent with no token counts has no note", () => {
     expect(
-      ringsOf([context(12, null, null)], [], null, KEYED)[0]?.layers[0]?.note,
+      vinesOf([context(12, null, null)], [], null, KEYED)[0]?.layers[0]?.note,
     ).toBeNull();
   });
 });
 
-describe("the limit rings", () => {
+describe("the limit vine", () => {
   test("a key-tag account with nothing spent shows none", () => {
-    expect(ringsOf(PI_FACTS, [], null, KEYED).map((ring) => ring.kind)).toEqual(
+    expect(vinesOf(PI_FACTS, [], null, KEYED).map((vine) => vine.kind)).toEqual(
       ["context"],
     );
   });
 
-  test("a subscription always shows weekly outside and five-hour inside, each unread until the program reports it", () => {
-    expect(ringsOf([], [], null, SEAT)).toEqual([
+  test("a subscription always lists weekly then five-hour, each unread until the program reports it, and draws weekly until one is read", () => {
+    const unread = (label: string, short: string): VineLayer => ({
+      label,
+      short,
+      share: null,
+      value: null,
+      tone: "calm",
+      note: "no reading yet",
+    });
+    expect(vinesOf([], [], null, SEAT)).toEqual([
       {
         kind: "usage",
         title: "Claude Code · team-seat",
-        layers: [
-          {
-            label: "Weekly limit",
-            share: null,
-            tone: "calm",
-            note: "no reading yet",
-          },
-          {
-            label: "5h limit",
-            share: null,
-            tone: "calm",
-            note: "no reading yet",
-          },
-        ],
+        lead: unread("Weekly limit", "Week"),
+        layers: [unread("Weekly limit", "Week"), unread("5h limit", "5h")],
       },
     ]);
   });
 
-  test(`a reading below ${USAGE_NEAR * 100}% is calm, from it amber, and says when it resets on the viewer's clock`, () => {
-    expect(ringsOf([], [weekly(0.41)], null, SEAT)[0]?.layers[0]).toEqual({
+  test("the vine draws the window with the least left", () => {
+    const fiveHour = (utilization: number): UsageReading => ({
+      window: "five_hour",
+      utilization,
+      resets: "2026-11-19T14:00:00.000Z",
+    });
+    expect([
+      vinesOf([], [weekly(0.61), fiveHour(0.22)], null, SEAT)[0]?.lead.value,
+      vinesOf([], [weekly(0.3), fiveHour(0.9)], null, SEAT)[0]?.lead.value,
+      vinesOf([], [fiveHour(0.1)], null, SEAT)[0]?.lead.value,
+    ]).toEqual(["39% left", "10% left", "90% left"]);
+  });
+
+  test(`a reading counts what is left; below ${USAGE_NEAR * 100}% used it is calm, from it amber, and it says when it resets on the viewer's clock`, () => {
+    expect(vinesOf([], [weekly(0.41)], null, SEAT)[0]?.layers[0]).toEqual({
       label: "Weekly limit",
-      share: 0.41,
+      short: "Week",
+      share: 0.59,
+      value: "59% left",
       tone: "calm",
       note: "resets 22 Nov 9:00",
     });
-    expect(ringsOf([], [weekly(0.8)], null, SEAT)[0]?.layers[0]?.tone).toBe(
+    expect(vinesOf([], [weekly(0.8)], null, SEAT)[0]?.layers[0]?.tone).toBe(
       "near",
     );
   });
 
   test("two readings of one kind show the fuller one", () => {
     expect(
-      ringsOf(
+      vinesOf(
         [],
         [
           weekly(0.3),
@@ -254,21 +264,25 @@ describe("the limit rings", () => {
       )[0]?.layers[0],
     ).toEqual({
       label: "Weekly limit",
-      share: 0.7,
+      short: "Week",
+      share: 0.3,
+      value: "30% left",
       tone: "calm",
       note: "resets 20 Nov 9:00",
     });
   });
 
   test("a reading whose window has reset, or that never said when it resets, is unread again", () => {
-    const unread: RingLayer = {
+    const unread: VineLayer = {
       label: "Weekly limit",
+      short: "Week",
       share: null,
+      value: null,
       tone: "calm",
       note: "no reading yet",
     };
     expect([
-      ringsOf(
+      vinesOf(
         [],
         [
           {
@@ -280,7 +294,7 @@ describe("the limit rings", () => {
         null,
         SEAT,
       )[0]?.layers[0],
-      ringsOf(
+      vinesOf(
         [],
         [{ window: "seven_day", utilization: 0.9, resets: null }],
         null,
@@ -291,38 +305,42 @@ describe("the limit rings", () => {
 
   test("a limit spent on the account it moved away from is not drawn on the account it runs on now", () => {
     expect(
-      ringsOf([], [], spent({ kind: "moved", to: "Pi" }), SEAT)[0]?.layers[1],
+      vinesOf([], [], spent({ kind: "moved", to: "Pi" }), SEAT)[0]?.layers[1],
     ).toEqual({
       label: "5h limit",
+      short: "5h",
       share: null,
+      value: null,
       tone: "calm",
       note: "no reading yet",
     });
-    expect(ringsOf([], [], spent({ kind: "moved", to: "Pi" }), KEYED)).toEqual(
+    expect(vinesOf([], [], spent({ kind: "moved", to: "Pi" }), KEYED)).toEqual(
       [],
     );
   });
 
-  test("a spent window with nowhere to go is red and says when it is back", () => {
-    expect(
-      ringsOf(
-        [],
-        [],
-        spent({
-          kind: "held",
-          until: { kind: "at", at: "2026-11-19T16:30:00.000Z" },
-        }),
-        SEAT,
-      )[0]?.layers[1],
-    ).toEqual({
+  test("a spent window with nowhere to go has nothing left, is red, says when it is back, and is the one drawn", () => {
+    const vine = vinesOf(
+      [],
+      [weekly(0.41)],
+      spent({
+        kind: "held",
+        until: { kind: "at", at: "2026-11-19T16:30:00.000Z" },
+      }),
+      SEAT,
+    )[0];
+    const used: VineLayer = {
       label: "5h limit",
-      share: 1,
+      short: "5h",
+      share: 0,
+      value: "used up",
       tone: "out",
-      note: "used up · back 16:30",
-    });
+      note: "back 16:30",
+    };
+    expect([vine?.layers[1], vine?.lead]).toEqual([used, used]);
   });
 
-  test("a key-tag account that runs out shows its one spent ring", () => {
+  test("a key-tag account that runs out shows its one spent vine", () => {
     const budget: LimitShown = {
       kind: "spent",
       account: "work",
@@ -331,12 +349,16 @@ describe("the limit rings", () => {
       reason: null,
       then: { kind: "held", until: { kind: "checking" } },
     };
-    expect(ringsOf([], [], budget, KEYED)).toEqual([
-      {
-        kind: "usage",
-        title: "Pi · key tag work",
-        layers: [{ label: "Budget", share: 1, tone: "out", note: "used up" }],
-      },
+    const used: VineLayer = {
+      label: "Budget",
+      short: "Budget",
+      share: 0,
+      value: "used up",
+      tone: "out",
+      note: null,
+    };
+    expect(vinesOf([], [], budget, KEYED)).toEqual([
+      { kind: "usage", title: "Pi · key tag work", lead: used, layers: [used] },
     ]);
   });
 });

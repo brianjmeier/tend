@@ -13,7 +13,7 @@ import {
   type PickedCredential,
   type UsageReading,
 } from "../../../../packages/protocol/src/index";
-import type { RingLayer, RingShown, RingTone } from "../kit/usage-ring";
+import type { VineLayer, VineShown, VineTone } from "../kit/usage-vine";
 import { atWords, type ViewerClock } from "../transcript/turn-time";
 
 export type PrintedFact = {
@@ -23,10 +23,10 @@ export type PrintedFact = {
 
 export type PrintLine = {
   readonly facts: readonly PrintedFact[];
-  readonly rings: readonly RingShown[];
+  readonly vines: readonly VineShown[];
 };
 
-export const NO_PRINT_LINE: PrintLine = { facts: [], rings: [] };
+export const NO_PRINT_LINE: PrintLine = { facts: [], vines: [] };
 
 export const USAGE_NEAR = 0.8;
 
@@ -49,6 +49,13 @@ const printed = (fact: Fact): PrintedFact => ({
 
 const SUBSCRIPTION_WINDOWS: readonly LimitKind[] = ["weekly", "five-hour"];
 
+const SHORT: Readonly<Record<LimitKind, string>> = {
+  weekly: "Week",
+  "five-hour": "5h",
+  budget: "Budget",
+  usage: "Limit",
+};
+
 const OUTSIDE_IN: readonly LimitKind[] = [
   ...SUBSCRIPTION_WINDOWS,
   "budget",
@@ -64,10 +71,10 @@ export const subscriptionWindows = (
   return SUBSCRIPTION_WINDOWS.filter((window) => reported.includes(window));
 };
 
-const usageTone = (share: number): RingTone =>
+const usageTone = (share: number): VineTone =>
   share >= USAGE_NEAR ? "near" : "calm";
 
-const contextRing = (fact: Fact): RingShown | null => {
+const contextVine = (fact: Fact): VineShown | null => {
   const gauge = fact.gauge;
   if (gauge === null) return null;
   const share = gauge.percent / 100;
@@ -79,11 +86,15 @@ const contextRing = (fact: Fact): RingShown | null => {
   const note = near
     ? [tokens, "nearly full"].filter((part) => part !== null).join(" · ")
     : tokens;
-  return {
-    kind: "context",
-    title: null,
-    layers: [{ label: "Context", share, tone: near ? "near" : "calm", note }],
+  const layer: VineLayer = {
+    label: "Context",
+    short: "Context",
+    share,
+    value: `${Math.round(gauge.percent)}%`,
+    tone: near ? "near" : "calm",
+    note,
   };
+  return { kind: "context", title: null, lead: layer, layers: [layer] };
 };
 
 const spentKind = (limit: LimitShown): LimitKind =>
@@ -93,24 +104,34 @@ const spentLayer = (
   limit: LimitShown,
   now: number,
   clock: ViewerClock,
-): RingLayer => ({
+): VineLayer => ({
   label: limitLabel(spentKind(limit)),
-  share: 1,
+  short: SHORT[spentKind(limit)],
+  share: 0,
+  value: "used up",
   tone: "out",
   note:
-    limit.frees === null
-      ? "used up"
-      : `used up · back ${atWords(limit.frees, now, clock)}`,
+    limit.frees === null ? null : `back ${atWords(limit.frees, now, clock)}`,
 });
 
 type LiveReading = UsageReading & { readonly resets: At };
+
+const leftOf = (utilization: number): number =>
+  Math.max(0, Math.round((1 - utilization) * 100)) / 100;
+
+const leastLeft = (layers: readonly VineLayer[]): VineLayer =>
+  layers.reduce((least, layer) =>
+    layer.share !== null && (least.share === null || layer.share < least.share)
+      ? layer
+      : least,
+  );
 
 const readLayer = (
   kind: LimitKind,
   readings: readonly LiveReading[],
   now: number,
   clock: ViewerClock,
-): RingLayer => {
+): VineLayer => {
   const read =
     readings
       .filter((reading) => limitOf(reading.window) === kind)
@@ -118,25 +139,30 @@ const readLayer = (
   if (read === null)
     return {
       label: limitLabel(kind),
+      short: SHORT[kind],
       share: null,
+      value: null,
       tone: "calm",
       note: "no reading yet",
     };
+  const left = leftOf(read.utilization);
   return {
     label: limitLabel(kind),
-    share: read.utilization,
+    short: SHORT[kind],
+    share: left,
+    value: `${Math.round(left * 100)}% left`,
     tone: usageTone(read.utilization),
     note: `resets ${atWords(read.resets, now, clock)}`,
   };
 };
 
-const usageRing = (
+const usageVine = (
   readings: readonly LiveReading[],
   spent: LimitShown | null,
   who: Teller,
   now: number,
   clock: ViewerClock,
-): RingShown | null => {
+): VineShown | null => {
   const limit = spent?.then.kind === "held" ? spent : null;
   const spentAs = limit === null ? null : spentKind(limit);
   const shown = new Set<LimitKind>([
@@ -154,6 +180,7 @@ const usageRing = (
     kind: "usage",
     title:
       who.account === null ? who.program : `${who.program} · ${who.account}`,
+    lead: leastLeft(layers),
     layers,
   };
 };
@@ -167,20 +194,20 @@ export const printLineOf = (
   clock: ViewerClock,
 ): PrintLine => {
   const context = facts.find((fact) => fact.id === CONTEXT_FACT) ?? null;
-  const ring = context === null ? null : contextRing(context);
+  const vine = context === null ? null : contextVine(context);
   const live = readings.filter(
     (reading): reading is LiveReading =>
       reading.resets !== null && Date.parse(reading.resets) > now,
   );
-  const usage = usageRing(live, limit, who, now, clock);
+  const usage = usageVine(live, limit, who, now, clock);
   const hidden = (fact: Fact): boolean =>
     fact.id === MODEL_FACT ||
-    (ring !== null && fact === context) ||
+    (vine !== null && fact === context) ||
     (who.windows.length > 0 && fact.id === "cost");
   return {
     facts: facts.filter((fact) => !hidden(fact)).map(printed),
-    rings: [
-      ...(ring === null ? [] : [ring]),
+    vines: [
+      ...(vine === null ? [] : [vine]),
       ...(usage === null ? [] : [usage]),
     ],
   };
