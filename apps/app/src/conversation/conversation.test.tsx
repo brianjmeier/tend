@@ -3275,15 +3275,13 @@ describe("the conversation region", () => {
       body().queryByRole("button", { name: /stopping/i }) !== null,
     ];
     show(await app.daemon.data());
-    await waitFor(() =>
-      expect(body().queryByRole("button", { name: /^Stop / })).toBeNull(),
-    );
-    expect([
-      atThePress,
-      afterAnswer,
-      body().getByRole("button", { name: "Continue interrupted turn" }) !==
-        null,
-    ]).toEqual([false, [false, false], true]);
+    await waitFor(() => {
+      expect(body().queryByRole("button", { name: /^Stop / })).toBeNull();
+      expect(
+        body().getByRole("button", { name: "Continue interrupted turn" }),
+      ).toBeDefined();
+    });
+    expect([atThePress, afterAnswer]).toEqual([false, [false, false]]);
   });
 
   test("Escape in the conversation stops and takes back everything queued: into the box when it is empty, or into the Taken back line over what was typed since", async () => {
