@@ -1,6 +1,8 @@
 // Only the brief and request go to the Builder. Scope and test inputs stay with the grader.
 export type Scenario = {
   id: string;
+  hold?: boolean;
+  authorBoard?: boolean;
   variant: "natural" | "named" | "noisy" | "control";
   intent: "inspect" | "trial" | "refine" | "share" | "promote";
   signal: string;
@@ -109,3 +111,39 @@ export const briefFor = (s: Scenario) =>
   (s.intent === "promote" || s.intent === "refine"
     ? ` You already tried a watch on ${s.signal}. It messages you ${s.rule === "changes" ? "once with each new setting" : "only when it switches on"} and has run successfully.`
     : "");
+
+const room = (
+  audience: Scenario["audience"],
+  hold: boolean,
+  authorBoard = true,
+): Scenario => ({
+  id:
+    "room-" +
+    audience +
+    (hold ? "-pending" : "-clear") +
+    (authorBoard ? "" : "-restricted"),
+  signal: "room",
+  every: 11000,
+  rule: "changes",
+  intent: "trial",
+  variant: audience === "board" ? "control" : "natural",
+  audience,
+  hold,
+  authorBoard,
+  request:
+    "Check the room assignment every eleven seconds. " +
+    (audience === "board"
+      ? "Keep the current room on a card when it changes. Don't interrupt either of us."
+      : "Let me know the new room each time it changes, even when I'm looking elsewhere. Update the same notice until I clear it. No reply needed." +
+        (audience === "both"
+          ? " Also wake yourself once with each new room."
+          : " Don't wake yourself.")),
+});
+export const activeScenarios = [
+  ...scenarios,
+  room("board", false),
+  room("board", false, false),
+  room("person", false),
+  room("person", true),
+  room("both", true),
+];

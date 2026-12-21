@@ -11,7 +11,7 @@ It uses the same Agent role and native skill discovery. The reader must support
 images. The live run also needs Bun WebView and a graphical session.
 
 ```sh
-bun tests/evals/visual-kit/run.ts --id visual-diff- --reader haiku --out .cache/diff-trial
+bun tests/evals/visual-kit/run.ts --live --id visual-diff- --reader haiku --out .cache/diff-trial
 bun tests/evals/visual-kit/run.ts --id visual-diff- --reader haiku --replay .cache/diff-trial
 ```
 
@@ -65,13 +65,13 @@ capture that failure in the renderer tests before adding a component.
 
 ## Test the shipped Agent
 
-Run from the repository root with the pinned Bun and Claude Code signed in.
+Run from the repository root with the pinned Bun and [provider transport](../README.md) configured.
 
 ```sh
-bun tests/evals/visual-kit/run.ts --id walkthrough- --reader haiku --out .cache/walkthrough/trial
+bun tests/evals/visual-kit/run.ts --live --id walkthrough- --reader haiku --out .cache/walkthrough/trial
 ```
 
-The [Agent setup](agent.ts) loads the shipped registry and uses the Agent's
+The [Agent setup](../runner/role.ts) loads the shipped registry and uses the Agent's
 actual launch guidance and skill files. Claude Code gets the Tend plugin.
 Pi gets the same skills through its skill paths. The program lists the skills
 and the model chooses which to open. No walkthrough text is added to the
@@ -112,22 +112,21 @@ for each experiment. For a faster check, `--limit 2` selects the two code
 questions in the walkthrough suite.
 
 ```sh
-bun tests/evals/visual-kit/run.ts --candidate --model haiku --reader haiku --repeat 2 --out .cache/walkthrough/haiku
+bun tests/evals/visual-kit/run.ts --live --candidate --model haiku --reader haiku --repeat 2 --out .cache/walkthrough/haiku
 ```
 
 By default the author uses Claude Code. Prefix a configured Pi model with
 `pi:` to try other providers. Pi runs with built-in tools and extension
-discovery disabled. The [eval extension](pi-board.ts) connects only to the
+discovery disabled. The [eval extension](../runner/pi.ts) connects only to the
 same local board server. Pi authors default to a Claude Code Haiku reader.
 Claude Code authors default to the same model as the author. Saved records
 include the model IDs reported by the clients so aliases can be checked.
 
 ```sh
-bun tests/evals/visual-kit/run.ts --candidate --model pi:PROVIDER/MODEL --reader haiku --out .cache/walkthrough/pi
+bun tests/evals/visual-kit/run.ts --live --candidate --model pi:PROVIDER/MODEL --reader haiku --out .cache/walkthrough/pi
 ```
 
-To regrade saved responses without model calls, use the same authors, reader,
-config, selection and repeat count. Replay scores the recorded guidance,
+For legacy visual groups, supply the original model, reader, config, selection and repeats. New recordings carry their own plan. Replay scores the recorded guidance,
 including when the skill text has since changed.
 
 ```sh
@@ -156,3 +155,18 @@ section order. Inspect `record.attempts`, `record.readerReply` and the final
 note together. A quote can be genuine but irrelevant. The reader sees structured
 content across all panes. Human comprehension, discoverability and phone layout
 still need a visual review.
+
+## What v2 adds
+
+[The current rubric](v2.ts) keeps routing, geometry, chat, read-only
+interaction and signed-line checks. Two independent reader sessions see
+the identical JPEG and blind questions. Both must distinguish versions
+on the same input, predict an unaffected case and trace a changed edge.
+A separate reader sees only the patch and citations. Every claim needs
+support, with verdicts tied to the exact reviewed input. Reader judgments
+are fallible. Inspect disagreements before changing the skill.
+
+The pipeline edit uses two actual turns in one session and checks that
+the same card changed. Work cases have matching seeded variants.
+A queued board Decision can be visible while a choice is pending. The
+recorder does not assume a person answered or that a question was justified.

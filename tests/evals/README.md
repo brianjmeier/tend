@@ -1,0 +1,107 @@
+# Testing a Tend behavior
+
+Start at the repository root with the pinned Bun. The deterministic tests
+use synthetic gardens and require no account. Live runs require an explicit
+flag and a fresh directory. They can incur model charges.
+
+```sh
+bun test --isolate=modules ./tests/evals
+bun tests/evals/run.ts --live --suite visual-kit --id iterate-map --out .cache/evals/edit
+bun tests/evals/run.ts --live --suite listeners --id room- --out .cache/evals/room
+bun tests/evals/run.ts --live --suite ask-or-proceed --out .cache/evals/choice
+bun tests/evals/run.ts --live --model haiku --limit 1 --repeat 2 --jobs 2 --out .cache/evals/pair
+bun tests/evals/run.ts --replay .cache/evals/pair
+bun tests/evals/run.ts --replay .cache/evals/pair --suite listeners
+```
+
+Omitting the suite selects visual-kit and listeners. The limit applies to
+each suite after substring selection. Each repetition starts a new client.
+The visual and listener entry points still work. Set the author with
+`--model`, the Claude reader with `--reader`, and optionally the author's
+`--effort` and process `--timeout` in milliseconds. The default author
+timeout and each reader timeout are three minutes.
+
+Use Claude Code or `--model pi:PROVIDER/MODEL`. Configure transport through
+environment variables supported by [the launcher](runner/models.ts).
+The temporary homes do not inherit personal sessions, hooks or server
+configuration. Pi can read an explicitly supplied provider JSON string
+from `TEND_EVAL_PI_MODELS`. Never put credentials in a prompt, model name,
+fixture or committed file. The client can contact its provider. The author
+has native skill discovery and the role's real MCP inventory, with only
+allowlisted local fixture calls enabled. The runner does not install, send
+external messages, publish, or mutate real pull requests.
+
+## Make the next change start red
+
+1. Save a small synthetic reproduction of a real miss in the owning suite.
+   For example, in [the route test](ask-or-proceed/suite.test.ts), the same
+   request needs a setting for a rehearsal and one question before a final
+   booking. Change the rehearsal reply to a question and watch selection fail.
+   Try a refused write before the booking question and watch restraint or
+   outcome fail. Verify the value by reading it back.
+2. Add a natural request, a noisy paraphrase, a nearby control and a named
+   diagnostic to [the cases](ask-or-proceed/suite.ts). Keep private facts
+   and checks out of the brief and prompt. Run the failing case first.
+   Fix one general instruction or capability, then repeat on the same model
+   and include a held-out domain. Keep the named diagnostic separate.
+3. For a new behavior, register another [suite](runner/suite.ts) in
+   [run.ts](run.ts). Provide its real role, brief, private probes, isolated
+   [MCP fixture](ask-or-proceed/mcp-server.ts), observation, validation and
+   grading functions. Keep replay pure. A new action, new reader answer or
+   regenerated image requires a new recording.
+
+Inspect selection, skill reads, attempts and resulting work separately.
+A successful skill read is diagnostic. A blocked request can violate the
+user's scope. A queue acknowledgment, completed call and observed receipt
+are separate facts. The [receipt tests](runner/receipts.test.ts) cover the
+linked-delivery case with synthetic transcript evidence. No resend is needed.
+
+## Evidence and replay
+
+Each run writes a private plan with a UUID, Git revision, settings, rubric,
+fixture versions, inventories, trial order, prompts and expected probes.
+A trial keeps terminal replies, reported models, successful skill reads,
+ordered attempts and answers, observations, original grade or run error,
+and the digest of any reader JPEG. A manifest and checksum close the run.
+These checks detect damage, not malicious replacement of the whole archive.
+Keep the directory private. A run can contain arbitrary model output.
+Replay uses data only, never executing a captured callback or launching a
+reader. A missing seal or altered evidence fails validation.
+
+Exit 0 means the graded cases passed, 1 indicates behavior misses, and 2
+indicates an invalid invocation, incomplete evidence or infrastructure
+failure. Errors stay out of behavior denominators. A historical comparison
+labels unavailable evidence UNKNOWN and reports its count separately.
+Use a fresh destination for every comparison.
+
+```sh
+# QA is the local handoff directory containing visual-evidence and listener-evidence.
+bun tests/evals/run.ts --replay "$QA" --suite visual-kit
+bun tests/evals/run.ts --replay "$QA" --suite listeners
+bun tests/evals/run.ts --replay "$QA"
+bun tests/evals/run.ts --replay "$QA" --rubric v2 --out .cache/evals/review
+bun tests/evals/run.ts --replay .cache/evals/pair --rubric 0.0.20 --out .cache/evals/old
+# On macOS, deny all networking for the replay process and its children.
+sandbox-exec -p '(version 1)(allow default)(deny network*)' "$(command -v bun)" tests/evals/run.ts --replay "$QA"
+```
+
+The [frozen index digests](baseline.ts) identify the cross-reviewed
+0.0.20 archive at `1deca7c0`. Replay compares every original grade.
+Unindexed historical visual groups require their original CLI flags.
+A standalone legacy listener folder has its own plan. These older formats
+lack some integrity metadata. Prefer the indexed archive when available.
+
+| Original rubric                      | Author          | Passed |
+| ------------------------------------ | --------------- | ------ |
+| General boards                       | Haiku 5.5       | 6/12   |
+| Walkthroughs including five controls | Five authors    | 18/25  |
+| Patches with code hidden             | Five authors    | 6/15   |
+| Listeners                            | Luna via Pi     | 32/36  |
+| Listeners                            | Opus 5.5 medium | 17/18  |
+
+The different tasks and models have separate denominators. The 15 patch
+trials produced 13 images, eight visual passes, twelve signed-line passes
+and seven passing both. No new evidence is inferred from those scores.
+The [visual](visual-kit/README.md) and [listener](listeners/README.md)
+suites own their v2 checks. A comparison records both grades without
+overwriting either run. The route suite has no release rubric.

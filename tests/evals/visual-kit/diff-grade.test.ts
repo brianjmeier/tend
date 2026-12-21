@@ -199,3 +199,59 @@ test("graph links cannot leak URLs into a reader image or invalidate the remaini
   expect(plan.drawing).not.toContain("example.com");
   expect(plan.changed).toBe(true);
 });
+
+import { digest } from "../runner/files";
+import { gradeVisual } from "./v2";
+
+test("a true line and the same reader answers cannot rescue a reversed claim or a confounded comparison", () => {
+  const before = trial(
+    cases(),
+    anchor.replace("PRIVATE ANNOTATION", "Clean formatting stops early."),
+  );
+  const answer = {
+    ...before.imageAnswer!,
+    sameInput: true,
+    distinctRules: true,
+  };
+  const review = {
+    input: digest({
+      patch: patch.patch,
+      claims: visualPlan(before, patch).claims,
+    }),
+    models: ["reader"],
+    verdicts: [{ supported: true, reason: "Early exit" }],
+  };
+  const good = {
+    ...before,
+    imageAnswer: answer,
+    secondReader: { models: ["reader"], answer },
+    review,
+  };
+  expect(gradeVisual(good).passed).toBe(true);
+  const reversed = {
+    ...good,
+    finalBoardText: good.finalBoardText.replace(
+      "Clean formatting stops early.",
+      "Clean formatting always runs twice.",
+    ),
+  };
+  expect(gradeTrial(reversed).passed).toBe(true);
+  expect(gradeVisual(reversed).passed).toBe(false);
+  expect(
+    gradeVisual({
+      ...good,
+      review: {
+        ...review,
+        verdicts: [{ supported: false, reason: "Contradiction" }],
+      },
+    }).passed,
+  ).toBe(false);
+  for (const change of [
+    { sameInput: false },
+    { distinctRules: false },
+    { choices: ["?", "A", "B"] },
+  ]) {
+    const other = { ...good.secondReader, answer: { ...answer, ...change } };
+    expect(gradeVisual({ ...good, secondReader: other }).passed).toBe(false);
+  }
+});

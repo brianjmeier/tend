@@ -1,7 +1,6 @@
-import { writeFileSync } from "node:fs";
-import { createInterface } from "node:readline";
-import { mcpMessage, type McpDoor } from "../../../apps/daemon/src/serve/mcp";
-import { refused } from "../../../packages/tend/src/answers";
+import { serve } from "../runner/mcp";
+import { type McpDoor } from "../../../apps/daemon/src/serve/mcp";
+import { done, refused } from "../../../packages/tend/src/answers";
 import { isRecord } from "../../../packages/protocol/src/index";
 import { loadAgent } from "./agent";
 import agent from "../../../roles/agent";
@@ -15,7 +14,8 @@ import board from "../../../toolkits/board/index";
 import databases from "../../../toolkits/databases/index";
 import type { NoteAttempt } from "./grade";
 
-const logPath = process.env.EVAL_LOG_PATH ?? "";
+import { activeScenarios } from "./scenarios";
+const scenario = activeScenarios.find((s) => s.id === process.env.TEND_EVAL_ID);
 const mode = (process.env.EVAL_CONFIG ?? "full") as
   "full" | "tools-only" | "baseline";
 
@@ -57,11 +57,10 @@ const state: {
   finalBoardText: "",
 };
 
-const flush = (): void => {
-  if (logPath === "") return;
+const snapshot = () => {
   const desc = g.described(tendyId);
   state.finalBoardText = desc.kind === "described" ? desc.text : "";
-  writeFileSync(logPath, JSON.stringify(state, null, 2));
+  return { ...state, actor: tendyId, asks: g.record().asks };
 };
 
 // Advertise the actual Agent inventory. Only calls backed by this disposable
@@ -72,9 +71,14 @@ const offered =
 const door: McpDoor = {
   list: async () => offered,
   call: async (_id, { call }, input) => {
+    if (
+      scenario?.snapshot &&
+      (call === "garden.repositories" || call === "pr.view")
+    )
+      return done("snapshot", scenario.snapshot);
     if (!local.has(call)) {
       state.blocked.push(call);
-      flush();
+
       return refused(
         "denied",
         "This tool is unavailable in the isolated eval garden.",
@@ -88,17 +92,13 @@ const door: McpDoor = {
         name: String(fields.name ?? ""),
         title: String(fields.title ?? ""),
         statements: String(fields.statements ?? ""),
+        outcome: answer,
         accepted: answer.kind === "done",
         reasons: answer.kind === "refused" ? [answer.refusal.why] : [],
       });
     }
-    flush();
+
     return answer;
   },
 };
-flush();
-const signal = new AbortController().signal;
-for await (const line of createInterface({ input: process.stdin })) {
-  const reply = await mcpMessage(door, tendyId, line, signal);
-  if (reply.kind === "answered") console.log(JSON.stringify(reply.message));
-}
+await serve(door, tendyId, "agent", snapshot);

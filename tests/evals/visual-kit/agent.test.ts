@@ -107,3 +107,41 @@ test("the eval exposes the shipped tool inventory, handles notes in memory and b
     await client.close();
   }
 });
+
+import { decisionEvidence } from "./v2";
+test("a queued tradeoff card is visible by ask ID but neither requested nor answered", async () => {
+  const log = join(temporary(), "board.json");
+  const client = new Client({ name: "test", version: "1" });
+  try {
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [join(import.meta.dir, "mcp-server.ts")],
+        env: { EVAL_LOG_PATH: log, TEND_EVAL_ID: "work-overview-seeded" },
+      }),
+    );
+    const lookup = await client.callTool({
+      name: "garden_repositories",
+      arguments: {},
+    });
+    expect(lookup.structuredContent).toMatchObject({ kind: "done" });
+    const statements =
+      'root = Stack("stack", [choice])\nchoice = Ask("store","Which store?",[["A","Keeps history.","lean"],["B","Drops history.",""]],"storage","",60,[])';
+    const result = await client.callTool({
+      name: "board_note",
+      arguments: { name: "storage", title: "Storage", statements },
+    });
+    expect(result.structuredContent).toMatchObject({ kind: "queued" });
+    const record = JSON.parse(readFileSync(log, "utf8"));
+    expect(decisionEvidence(record, false)).toMatchObject({
+      card: true,
+      justified: false,
+      answered: null,
+      pending: [{ observed: true, completed: false, pending: true }],
+    });
+    record.asks[0].from = "wrong";
+    expect(decisionEvidence(record, true).pending[0]?.observed).toBe(false);
+  } finally {
+    await client.close();
+  }
+});
