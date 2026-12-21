@@ -4,10 +4,13 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use tokio::process::Command;
+use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::process::{Child, Command};
+use tokio::sync::watch;
 
 #[derive(Debug, Clone)]
 pub struct CmdResult {
@@ -80,87 +83,214 @@ impl CmdSpec {
             cmd.env(k, v);
         }
 
-        let child = cmd
-            .spawn()
-            .with_context(|| format!("spawn {}", self.program.to_string_lossy()))?;
+        let program = self.program.to_string_lossy().to_string();
+        let mut child = cmd.spawn().with_context(|| format!("spawn {program}"))?;
+        let stdout = Captured::from(child.stdout.take());
+        let stderr = Captured::from(child.stderr.take());
 
-        let output = match self.timeout {
-            Some(limit) => tokio::time::timeout(limit, child.wait_with_output())
-                .await
-                .with_context(|| {
-                    format!(
-                        "{} timed out after {}s",
-                        self.program.to_string_lossy(),
-                        limit.as_secs()
-                    )
-                })?
-                .with_context(|| format!("wait on {}", self.program.to_string_lossy()))?,
-            None => child
-                .wait_with_output()
-                .await
-                .with_context(|| format!("wait on {}", self.program.to_string_lossy()))?,
+        let finish = async {
+            let status = child.wait().await;
+            stdout.ended().await;
+            stderr.ended().await;
+            status
         };
-
-        let elapsed = started.elapsed();
-        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-        let status_code = output.status.code().unwrap_or(-1);
-
-        if let Some(log_path) = &self.log_file {
-            let mut log = format!(
-                "$ {} {}\n(cwd: {}, exit: {}, elapsed: {:.2}s)\n\n",
-                self.program.to_string_lossy(),
-                self.args.join(" "),
-                self.cwd.display(),
-                status_code,
-                elapsed.as_secs_f64()
-            );
-            if !stdout.is_empty() {
-                log.push_str(&format!("--- stdout ---\n{stdout}\n"));
-            }
-            if !stderr.is_empty() {
-                log.push_str(&format!("--- stderr ---\n{stderr}\n"));
-            }
-            if let Err(err) = write_log(log_path, &log) {
-                eprintln!("warning: could not write {}: {err}", log_path.display());
-            }
+        let finished = match self.timeout {
+            Some(limit) => tokio::time::timeout(limit, finish).await.ok(),
+            None => Some(finish.await),
+        };
+        let ran_for = started.elapsed();
+        if finished.is_none() {
+            stop_tree(&mut child, STOP_GRACE).await;
         }
 
-        Ok(CmdResult {
+        let status_code = match &finished {
+            Some(status) => status
+                .as_ref()
+                .map_err(|err| anyhow::anyhow!("wait on {program}: {err}"))?
+                .code()
+                .unwrap_or(-1),
+            None => -1,
+        };
+        let result = CmdResult {
             status_code,
-            stdout,
-            stderr,
-            elapsed,
-        })
+            stdout: stdout.text(),
+            stderr: stderr.text(),
+            elapsed: ran_for,
+        };
+        self.write_log(&result, finished.is_none());
+
+        if finished.is_none() {
+            bail!(
+                "{program} timed out after {}{}:\n{}",
+                fmt_duration(ran_for),
+                self.log_note(),
+                result.failure_summary()
+            );
+        }
+        Ok(result)
+    }
+
+    fn log_note(&self) -> String {
+        self.log_file
+            .as_ref()
+            .map(|p| format!(" (log: {})", p.display()))
+            .unwrap_or_default()
+    }
+
+    fn write_log(&self, result: &CmdResult, timed_out: bool) {
+        let Some(path) = &self.log_file else {
+            return;
+        };
+        let outcome = if timed_out {
+            "timed out".to_string()
+        } else {
+            format!("exit: {}", result.status_code)
+        };
+        let mut log = format!(
+            "$ {} {}\n(cwd: {}, {outcome}, elapsed: {:.2}s)\n\n",
+            self.program.to_string_lossy(),
+            self.args.join(" "),
+            self.cwd.display(),
+            result.elapsed.as_secs_f64()
+        );
+        if !result.stdout.is_empty() {
+            log.push_str(&format!("--- stdout ---\n{}\n", result.stdout));
+        }
+        if !result.stderr.is_empty() {
+            log.push_str(&format!("--- stderr ---\n{}\n", result.stderr));
+        }
+        let written = path
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| fs::write(path, log));
+        if let Err(err) = written {
+            eprintln!("warning: could not write {}: {err}", path.display());
+        }
     }
 
     pub async fn run_checked(self, label: &str) -> Result<CmdResult> {
-        let log_note = self
-            .log_file
-            .as_ref()
-            .map(|p| format!(" (log: {})", p.display()))
-            .unwrap_or_default();
-        let res = self.run().await?;
+        let log_note = self.log_note();
+        let res = self.run().await.with_context(|| label.to_string())?;
         if res.status_code != 0 {
-            let tail = failure_summary(
-                if !res.stderr.trim().is_empty() {
-                    &res.stderr
-                } else {
-                    &res.stdout
-                },
-                20,
+            bail!(
+                "{label} exited with code {}{log_note}:\n{}",
+                res.status_code,
+                res.failure_summary()
             );
-            bail!("{label} exited with code {}{log_note}:\n{tail}", res.status_code);
         }
         Ok(res)
     }
 }
 
-fn write_log(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
+impl CmdResult {
+    fn failure_summary(&self) -> String {
+        let said = if self.stderr.trim().is_empty() {
+            &self.stdout
+        } else {
+            &self.stderr
+        };
+        failure_summary(said, 20)
     }
-    fs::write(path, text)
+}
+
+/// How long a timed-out command gets to clean up. The mobile scripts delete
+/// their simulator or emulator on SIGTERM, which takes several seconds.
+const STOP_GRACE: Duration = Duration::from_secs(90);
+
+/// One output pipe, readable at any time, so a timed-out command keeps what it said.
+struct Captured {
+    bytes: Arc<Mutex<Vec<u8>>>,
+    ended: watch::Receiver<bool>,
+}
+
+impl Captured {
+    fn from(pipe: Option<impl AsyncRead + Unpin + Send + 'static>) -> Self {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let (end, ended) = watch::channel(false);
+        let into = bytes.clone();
+        tokio::spawn(async move {
+            if let Some(mut pipe) = pipe {
+                let mut chunk = vec![0u8; 64 * 1024];
+                while let Ok(read @ 1..) = pipe.read(&mut chunk).await {
+                    into.lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .extend_from_slice(&chunk[..read]);
+                }
+            }
+            end.send_replace(true);
+        });
+        Self { bytes, ended }
+    }
+
+    async fn ended(&self) {
+        drop(self.ended.clone().wait_for(|ended| *ended).await);
+    }
+
+    fn text(&self) -> String {
+        let bytes = self.bytes.lock().unwrap_or_else(PoisonError::into_inner);
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+}
+
+/// Ask a command and everything it started to stop, parents first so a script's
+/// own cleanup runs, then kill whatever is left after `grace`.
+async fn stop_tree(child: &mut Child, grace: Duration) {
+    let Some(root) = child.id() else {
+        return;
+    };
+    let mut left = tree_of(root, &running_processes().await);
+    for pid in &left {
+        signal(*pid, libc::SIGTERM);
+    }
+    let deadline = Instant::now() + grace;
+    while !left.is_empty() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        drop(child.try_wait());
+        left.retain(|pid| signal(*pid, 0));
+    }
+    for pid in &left {
+        signal(*pid, libc::SIGKILL);
+    }
+    drop(child.wait().await);
+}
+
+/// Send `number` to `pid`, returning whether the process was there to receive it.
+fn signal(pid: u32, number: libc::c_int) -> bool {
+    // SAFETY: kill(2) takes no pointers; the pid came from a process we started.
+    unsafe { libc::kill(pid as libc::pid_t, number) == 0 }
+}
+
+async fn running_processes() -> String {
+    Command::new("ps")
+        .args(["-axo", "pid=,ppid="])
+        .output()
+        .await
+        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+        .unwrap_or_default()
+}
+
+/// `root` and its descendants, parents before children, from `ps -o pid=,ppid=` text.
+fn tree_of(root: u32, processes: &str) -> Vec<u32> {
+    let pairs: Vec<(u32, u32)> = processes
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace().map(str::parse);
+            Some((fields.next()?.ok()?, fields.next()?.ok()?))
+        })
+        .collect();
+    let mut tree = vec![root];
+    let mut at = 0;
+    while at < tree.len() {
+        let parent = tree[at];
+        tree.extend(
+            pairs
+                .iter()
+                .filter(|(pid, ppid)| *ppid == parent && *pid != parent)
+                .map(|(pid, _)| *pid),
+        );
+        at += 1;
+    }
+    tree
 }
 
 /// The last `max_lines` lines, led by any earlier line in which a release script
@@ -200,7 +330,45 @@ pub fn fmt_duration(d: Duration) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::failure_summary;
+    use std::fs;
+    use std::time::Duration;
+
+    use super::{CmdSpec, failure_summary, tree_of};
+
+    #[tokio::test]
+    async fn a_timed_out_script_and_the_script_it_runs_clean_up_and_keep_their_log() {
+        let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let inner = tmp.path().join("inner.sh");
+        fs::write(
+            &inner,
+            "trap 'echo cleaned > cleaned' EXIT\ntrap 'exit 130' TERM\necho booted\nsleep 30 &\nwait $!\n",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let log = tmp.path().join("logs/upgrade.log");
+
+        let err = match CmdSpec::new("bash", tmp.path())
+            .args(["-c", "bash inner.sh; echo after"])
+            .log_file(&log)
+            .timeout(Duration::from_millis(700))
+            .run_checked("iOS upgrade")
+            .await
+        {
+            Ok(_) => panic!("the command should have timed out"),
+            Err(err) => format!("{err:#}"),
+        };
+
+        let cleaned = fs::read_to_string(tmp.path().join("cleaned")).unwrap_or_default();
+        let logged = fs::read_to_string(&log).unwrap_or_default();
+        assert_eq!(cleaned, "cleaned\n");
+        assert!(logged.contains("timed out") && logged.contains("booted"), "{logged}");
+        assert!(err.contains("iOS upgrade") && err.contains("timed out"), "{err}");
+    }
+
+    #[test]
+    fn a_process_tree_lists_parents_before_children_and_no_strangers() {
+        let processes = "  10 1\n  30 20\n  20 10\n  99 1\n  40 30\n";
+        assert_eq!(tree_of(10, processes), [10, 20, 30, 40]);
+    }
 
     #[test]
     fn failure_summary_keeps_a_cause_printed_before_long_evidence() {
