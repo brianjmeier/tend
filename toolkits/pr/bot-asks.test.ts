@@ -1180,6 +1180,70 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     ]).toEqual([[], [], [], [RESOLVE]]);
   });
 
+  test("a review hidden from the watch stops repeated writer calls until the head changes", async () => {
+    for (const count of [0, 3]) {
+      const { g } = await watched(ASK, RESOLVE);
+      posting(g, count + 2);
+      await looks(g, count, RIPE);
+      const before = allSent(g).length;
+      const hidden = {
+        ...RIPE,
+        more: {
+          reviews: { pageInfo: CUT, nodes: [] },
+          byBot: { pageInfo: WHOLE, nodes: [BOT_REVIEWED_HEAD] },
+        },
+      };
+      await look(g, hidden);
+      for (let i = 0; i < 4; i++) {
+        show(g, hidden);
+        await g.advance(WATCH_LOOK_MS);
+        await g.acted();
+      }
+      expect(postsSeen(g)).toHaveLength(count);
+      expect(allSent(g).length - before).toBe(7);
+      await look(g, atHead(2));
+      expect(postsSeen(g)).toHaveLength(count + 1);
+    }
+  });
+
+  test("incomplete bot history skips a repeated write check and the watch recovers when it clears", async () => {
+    const { g } = await watched(ASK, RESOLVE);
+    posting(g, 1);
+    const cut = {
+      ...RIPE,
+      more: { byBot: { pageInfo: CUT, nodes: [OLD_REVIEW] } },
+    };
+    await look(g, cut);
+    show(g, cut);
+    await g.advance(WATCH_LOOK_MS);
+    await g.acted();
+    expect([allSent(g).length, postsSeen(g)]).toEqual([4, []]);
+    await look(g, RIPE);
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("the watch hold never authorizes a manual write or postpones a different bot", async () => {
+    for (const mode of ["manual", "different bot"]) {
+      const { g, call } = await watched(ASK, RESOLVE);
+      posting(g, 1);
+      const cut = {
+        ...RIPE,
+        more: { byBot: { pageInfo: CUT, nodes: [OLD_REVIEW] } },
+      };
+      await look(g, cut);
+      if (mode === "manual") {
+        const before = allSent(g).length;
+        await byHand(g, call, { ...RIPE, reviews: [BOT_REVIEWED_HEAD] });
+        expect([allSent(g).length - before, postsSeen(g)]).toEqual([2, []]);
+      } else {
+        const ask = "@other-bot review";
+        g.choose("pr.botAsk", ask);
+        await look(g, { ...RIPE, checks: [UNIT] });
+        expect(postsSeen(g)).toEqual([ask]);
+      }
+    }
+  });
+
   test("the bot's reviews are read on their own list: the pull request's list being cut holds nothing back, the bot's own being cut holds every post", async () => {
     const othersCut: Shown = {
       ...RIPE,
