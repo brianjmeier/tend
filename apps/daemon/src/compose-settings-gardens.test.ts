@@ -2,8 +2,17 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 
 import { NONE } from "../../../packages/programs/src/index";
-import type { RoleInfo, TendyLine } from "../../../packages/protocol/src/index";
-import { TEND_GIVES_WORDS } from "./tendies/kept";
+import type {
+  Json,
+  KeptGarden,
+  RoleInfo,
+  TendyLine,
+} from "../../../packages/protocol/src/index";
+import {
+  intoKeptWords,
+  keptStaysWords,
+  TEND_GIVES_WORDS,
+} from "./tendies/kept";
 import {
   buildersAtHome,
   buildersOn,
@@ -198,6 +207,67 @@ describe("the gardens Tend keeps for Settings, when Home moves", () => {
       root,
       settings?.id,
       false,
+    ]);
+  });
+});
+
+describe("what the gardens Tend keeps for Settings refuse", () => {
+  test("neither is ended, snoozed, moved, ordered, renamed or given another role, nothing starts inside one or moves into one, and each refusal says what the garden is", async () => {
+    const daemon = await buildersAtHome();
+    const lines = await linesOf(daemon);
+    const settings = lines.find((one) => one.name === "Settings")!;
+    const safety = lines.find((one) => one.name === "Safety")!;
+    const builder = lines.find((one) => one.id === daemon.builder)!;
+    const why = async (procedure: string, input: Json): Promise<string> =>
+      refusedWhy((await rpc(daemon, procedure, daemon.app, input)).body);
+    const refusals = async (garden: TendyLine): Promise<readonly string[]> => [
+      await why("tendies.end", { tendy: garden.id, why: "tidy" }),
+      await why("tendies.snooze", {
+        of: garden.id,
+        until: { kind: "preset", preset: "laterToday" },
+        why: "",
+      }),
+      await why("tendies.move", {
+        tendy: garden.id,
+        parent: daemon.builder,
+        why: "tidy",
+      }),
+      await why("tendies.order", { tendy: garden.id, after: "first" }),
+      await why("tendies.rename", { tendy: garden.id, name: "Elsewhere" }),
+      await why("tendies.takeRole", { tendy: garden.id, role: "builder" }),
+      await why("tendies.start", {
+        name: null,
+        role: "builder",
+        parent: garden.id,
+        brief: "",
+        machine: "local",
+        route: null,
+        works: { kind: "garden" },
+        once: null,
+        reads: { kind: "tip" },
+        tells: "nobody",
+      }),
+      await why("tendies.move", {
+        tendy: daemon.builder,
+        parent: garden.id,
+        why: "tidy",
+      }),
+    ];
+    const seen = [await refusals(settings), await refusals(safety)];
+    await daemon.stop();
+    const expected = (garden: TendyLine, kept: KeptGarden) => [
+      keptStaysWords(garden.name, kept, "ended"),
+      keptStaysWords(garden.name, kept, "snoozed"),
+      keptStaysWords(garden.name, kept, "moved"),
+      keptStaysWords(garden.name, kept, "ordered"),
+      keptStaysWords(garden.name, kept, "renamed"),
+      keptStaysWords(garden.name, kept, "given another role"),
+      `${intoKeptWords(garden.name, kept)}: start it in a garden`,
+      `${intoKeptWords(garden.name, kept)}: give ${builder.name} another garden`,
+    ];
+    expect(seen).toEqual([
+      expected(settings, { kind: "settings" }),
+      expected(safety, { kind: "job", job: "safety" }),
     ]);
   });
 });

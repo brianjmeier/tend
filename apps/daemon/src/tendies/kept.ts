@@ -5,7 +5,9 @@ import {
   settingJob,
   struct,
   TendyId,
+  SETTING_JOB_WORDS,
   type Json,
+  type KeptGarden,
   type SettingJob,
 } from "../../../../packages/protocol/src/index";
 import { partKey } from "../runtime/stores";
@@ -44,3 +46,28 @@ export const settingsGardensIn = (doc: Doc): SettingsGardens | null => {
 
 export const settingsGardensPart = (gardens: SettingsGardens): Json =>
   gardens as unknown as Json;
+
+export const keptGardenIn = (
+  gardens: SettingsGardens | null,
+  id: TendyId,
+): KeptGarden | null => {
+  if (gardens === null) return null;
+  if (gardens.settings === id) return { kind: "settings" };
+  const job = gardens.jobs.find((one) => one.garden === id);
+  return job === undefined ? null : { kind: "job", job: job.job };
+};
+
+const keptWhat = (kept: KeptGarden): string =>
+  kept.kind === "settings"
+    ? "the garden Tend keeps under Home for Settings"
+    : `the garden Tend keeps in Settings for ${SETTING_JOB_WORDS[kept.job]}`;
+
+export const keptStaysWords = (
+  name: string,
+  kept: KeptGarden,
+  act: string,
+): string =>
+  `${name} is ${keptWhat(kept)}, and is never ${act}: change its settings on the Settings page, or tell its Tendy what to change`;
+
+export const intoKeptWords = (name: string, kept: KeptGarden): string =>
+  `${name} is ${keptWhat(kept)}, and holds only the gardens Tend plants in it`;

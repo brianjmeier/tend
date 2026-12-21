@@ -22,6 +22,7 @@ import {
   replantRefusal,
   SNOOZED_BOARD,
   SETTING_JOB_WORDS,
+  type KeptGarden,
   type After,
   orderedAfter,
   orderRefusal,
@@ -268,7 +269,10 @@ import {
   type WakeTold,
 } from "./snoozes";
 import {
+  intoKeptWords,
   JOB_GARDENS,
+  keptGardenIn,
+  keptStaysWords,
   SETTINGS_GARDENS,
   SETTINGS_NAME,
   SETTINGS_ROLE,
@@ -568,9 +572,10 @@ export type SnoozingInto = {
 export type KeptAct =
   | {
       readonly kind:
-        "ended" | "snoozed" | "moved" | "ordered" | "role" | "movedInto";
+        "ended" | "snoozed" | "moved" | "ordered" | "role" | "renamed";
     }
-  | { readonly kind: "startedIn"; readonly by: Hand };
+  | { readonly kind: "startedIn"; readonly by: Hand }
+  | { readonly kind: "movedInto"; readonly tendy: TendyId };
 
 export type SnoozedInto =
   { readonly kind: "snoozed" | "newEnd"; readonly snoozed: Snoozed } | Refused;
@@ -1730,7 +1735,7 @@ const roster = (
     return far.helping === null ? null : helperParent(far.name, far.helping);
   };
 
-  const outOfBackyardWords = (by: Hand): string => {
+  const startElsewhereWords = (by: Hand): string => {
     if (by.kind !== "tendy") return "start it in a garden";
     const own = find(by.tendy);
     const far = elsewhere().find((one) => one.id === by.tendy);
@@ -1746,14 +1751,41 @@ const roster = (
     return `start it beside you in the garden you stand in, ${find(stands)?.name ?? elsewhere().find((one) => one.id === stands)?.name ?? stands} (${stands})`;
   };
 
-  const keptRefusal = (id: TendyId, act: KeptAct): Refusal | null => {
-    const far =
-      act.kind === "startedIn" && options.backyardsElsewhere().includes(id);
-    if (id !== backyardId && !far) return null;
+  const keptGardenRefusal = (
+    name: string,
+    garden: KeptGarden,
+    act: KeptAct,
+  ): Refusal => {
     if (act.kind === "startedIn")
       return refusal(
         "invalid",
-        `${intoBackyardWords(BACKYARD_NAME)}: ${outOfBackyardWords(act.by)}`,
+        `${intoKeptWords(name, garden)}: ${startElsewhereWords(act.by)}`,
+      );
+    if (act.kind === "movedInto")
+      return refusal(
+        "invalid",
+        `${intoKeptWords(name, garden)}: give ${parentName(act.tendy)} another garden`,
+      );
+    return refusal(
+      "denied",
+      keptStaysWords(
+        name,
+        garden,
+        act.kind === "role" ? "given another role" : act.kind,
+      ),
+    );
+  };
+
+  const keptRefusal = (id: TendyId, act: KeptAct): Refusal | null => {
+    const garden = keptGardenIn(settingsKept, id);
+    if (garden !== null) return keptGardenRefusal(parentName(id), garden, act);
+    const far =
+      act.kind === "startedIn" && options.backyardsElsewhere().includes(id);
+    if ((id !== backyardId && !far) || act.kind === "renamed") return null;
+    if (act.kind === "startedIn")
+      return refusal(
+        "invalid",
+        `${intoBackyardWords(BACKYARD_NAME)}: ${startElsewhereWords(act.by)}`,
       );
     if (act.kind === "movedInto")
       return refusal("invalid", intoBackyardWords(BACKYARD_NAME));
@@ -3382,6 +3414,8 @@ const roster = (
   };
 
   const mayRename = (entry: Live, by: Hand): string | null => {
+    const kept = keptRefusal(entry.id, { kind: "renamed" });
+    if (kept !== null) return kept.why;
     if (by.kind === "person") return null;
     if (entry.parent === null)
       return `${entry.name} is Home's Tendy, and is renamed by the person alone`;
@@ -4255,6 +4289,8 @@ const roster = (
         "denied",
         "Home's Tendy is named by the person alone, and proposes no name",
       );
+    const kept = keptRefusal(entry.id, { kind: "renamed" });
+    if (kept !== null) return { kind: "refused", refusal: kept };
     const name = tidiedName(asked);
     const refusing = refusedName(name, entry.name, entry.id);
     if (refusing !== null) return refused("invalid", refusing);
@@ -4808,7 +4844,7 @@ const roster = (
           ? snoozedMovesWords(entry.name)
           : snoozedWithMovesWords(entry.name, holder.name),
       );
-    const into = keptRefusal(parent, { kind: "movedInto" });
+    const into = keptRefusal(parent, { kind: "movedInto", tendy: entry.id });
     if (into !== null) return { kind: "refused", refusal: into };
     const asleep = asleepAbove(parent);
     if (asleep !== null)

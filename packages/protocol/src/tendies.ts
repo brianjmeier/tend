@@ -20,6 +20,7 @@ import {
   TendyId,
   ToolkitId,
 } from "./ids";
+import type { SettingJob } from "./settings";
 import { workState } from "./state";
 
 export const GARDENER = RoleId.spelled("gardener");
@@ -128,6 +129,10 @@ export const markOf = (result: TendyResult | null): ResultMark | null =>
   result === null
     ? null
     : { id: result.id, outcome: result.outcome, at: result.at };
+
+export type KeptGarden =
+  | { readonly kind: "settings" }
+  | { readonly kind: "job"; readonly job: SettingJob };
 
 export type TendyLine = MessageOf<typeof tendyLine>;
 export const tendyLine = message({
