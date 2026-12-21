@@ -483,6 +483,36 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(declared[0]!.skill.body).toContain("Read them and propose changes.");
   });
 
+  test("a job's skill named role, as every role's opening is, or as one of the toolkit's own skills or another job's, is refused naming the job and the clash", () => {
+    const job = (id: string, skill: string) => ({
+      id,
+      name: "Watering",
+      skill: { name: skill, description: "When.", body: "How." },
+    });
+    expect([
+      thrownBy(() => defineToolkit(toolkit({ jobs: [job("hours", "role")] }))),
+      thrownBy(() =>
+        defineToolkit(
+          toolkit({
+            jobs: [job("hours", "clock")],
+            skills: [{ name: "clock", description: "When.", body: "How." }],
+          }),
+        ),
+      ),
+      thrownBy(() =>
+        defineToolkit(
+          toolkit({
+            jobs: [job("hours", "keeping"), job("hours.more", "keeping")],
+          }),
+        ),
+      ),
+    ]).toEqual([
+      "toolkit \"hours\": jobs[0].skill.name is role, the name of every role's opening, which the Tendy keeping hours also holds: name the job's skill for the job",
+      'toolkit "hours": jobs[0].skill.name is clock, the name of a skill this toolkit gives, which the Tendy keeping hours may also hold: name the job\'s skill for the job',
+      'toolkit "hours": jobs[1].skill.name is keeping, the name of the skill of the job hours: name the job\'s skill for the job',
+    ]);
+  });
+
   test("a job outside the toolkit's own id, one named twice, one with no name or skill, or no jobs list at all, is refused naming the toolkit and what to write", () => {
     const watering = {
       id: "hours.watering",

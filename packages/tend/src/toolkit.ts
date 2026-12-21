@@ -50,7 +50,7 @@ import {
   ToolName,
 } from "./ids";
 import type { GatedCall, Ruling } from "./ports";
-import { skillOf, skillsOf, type SkillDeclaration } from "./role";
+import { isOpening, skillOf, skillsOf, type SkillDeclaration } from "./role";
 import type { Tend } from "./tend";
 import {
   declaredTool,
@@ -331,7 +331,7 @@ export const defineToolkit = <
     const name = namedOf(declaration.name, fault);
     const needs = needsOf(declaration.needs, fault);
     const results = resultsOf(declaration.results, id, tools, fault);
-    const jobs = jobsOf(id, declaration.jobs, fault);
+    const jobs = jobsOf(id, declaration.jobs, skills, fault);
     const redefines =
       "redefines" in declaration && declaration.redefines !== null
         ? redefiningOf(declaration.redefines, id, tools, fault)
@@ -379,13 +379,32 @@ const JOB_WORDS =
 const JOB_SKILL_WORDS =
   "must be the skill the Tendy keeping this job gets, { name, description, body }";
 
+const skillClash = (
+  job: JobId,
+  skill: Skill,
+  own: readonly Skill[],
+  earlier: readonly ToolkitJob[],
+): string | null => {
+  const named = (one: Skill) => one.name === skill.name;
+  if (isOpening(skill))
+    return `the name of every role's opening, which the Tendy keeping ${job} also holds`;
+  if (own.some(named))
+    return `the name of a skill this toolkit gives, which the Tendy keeping ${job} may also hold`;
+  const other = earlier.find((one) => named(one.skill));
+  return other === undefined
+    ? null
+    : `the name of the skill of the job ${other.id}`;
+};
+
 const jobsOf = (
   owner: ToolkitId,
   declared: unknown,
+  own: readonly Skill[],
   fault: Fault,
 ): readonly ToolkitJob[] => {
   if (!Array.isArray(declared)) return fault("jobs", jobsWords(owner));
-  const jobs = declared.map((job: unknown, index): ToolkitJob => {
+  const jobs: ToolkitJob[] = [];
+  declared.forEach((job: unknown, index) => {
     const field = `jobs[${index}]`;
     if (!isRecord(job)) return fault(field, JOB_WORDS);
     const id = spelledAs(JobId, job.id, `${field}.id`, fault);
@@ -396,21 +415,20 @@ const jobsOf = (
       );
     const name = oneLine(job.name, `${field}.name`, fault);
     if (!isRecord(job.skill)) return fault(`${field}.skill`, JOB_SKILL_WORDS);
-    return {
-      id,
-      name,
-      skill: skillOf(
-        job.skill as unknown as SkillDeclaration,
-        `${field}.skill`,
-        fault,
-      ),
-    };
+    const skill = skillOf(
+      job.skill as unknown as SkillDeclaration,
+      `${field}.skill`,
+      fault,
+    );
+    if (jobs.some((one) => one.id === id)) fault("jobs", `names ${id} twice`);
+    const clash = skillClash(id, skill, own, jobs);
+    if (clash !== null)
+      fault(
+        `${field}.skill.name`,
+        `is ${skill.name}, ${clash}: name the job's skill for the job`,
+      );
+    jobs.push({ id, name, skill });
   });
-  once(
-    jobs.map((job) => job.id),
-    "jobs",
-    fault,
-  );
   return jobs;
 };
 
