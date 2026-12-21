@@ -1153,7 +1153,7 @@ export function Composer(props: ComposerProps) {
                   layer.current.scrollTop = event.currentTarget.scrollTop;
               }}
               className={cx(
-                "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11",
+                "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11 touch:max-h-[min(40vh,50cqh)]",
                 BOX_TEXT,
               )}
             />
