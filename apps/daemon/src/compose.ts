@@ -1516,9 +1516,13 @@ const composeIn = async (
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD);
     },
-    closeAsks: async (tendy, why) => {
-      await asking?.closeAll(tendy, why);
+    leaveAsks: (tendy, why) => {
+      if (asking === null) return false;
+      asking.leaving(tendy, why);
+      return true;
     },
+    background: (what, work) =>
+      ownTask(runtime.scope("runs"), what, report, work),
     holding: held,
     owes: (role, under) =>
       resultsHeld(registry(), held.starting(role, under)).length > 0,
@@ -1989,6 +1993,7 @@ const composeIn = async (
     life: life.signal,
   });
   asking = asks;
+  await roster.plantKept();
   homeGate = homeWritesGate(roster, machine);
   const copy = homeCopy({
     machine,

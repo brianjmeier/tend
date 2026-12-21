@@ -951,3 +951,43 @@ test("Home reaches a machine that declares a job the sending machine does not, a
     await pair.stop();
   }
 }, 30000);
+
+test("a linked machine ending Safety's garden in Tend's hand is refused, and the garden stays", async () => {
+  const { pair, safety } = await start();
+  const life = new AbortController();
+  try {
+    expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
+    await homeOnly(pair, pair.home, "devbox");
+    await planted(pair, pair.far(), "devbox");
+    const near = listingNear(
+      socketPipe(
+        installUnder(pair.far().under).linkSocket,
+        realWorld().sockets,
+      ),
+      pair.credential(),
+      life.signal,
+    );
+    const ended = await near.request(
+      "end-safety",
+      { kind: "tend" },
+      "tendies.end",
+      { tendy: safety.id, why: "tidying up" },
+      null,
+    );
+    const still = (await linesOf(pair.far())).some(
+      (row) => row.id === safety.id,
+    );
+    expect([ended, still]).toMatchObject([
+      {
+        kind: "answered",
+        value: {
+          answer: { kind: "refused", refusal: { kind: { kind: "denied" } } },
+        },
+      },
+      true,
+    ]);
+  } finally {
+    life.abort();
+    await pair.stop();
+  }
+}, 30000);

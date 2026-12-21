@@ -25,7 +25,9 @@ import {
   settingsIn,
   until,
   type Builders,
+  type Restarting,
 } from "./test-support/compose-harness";
+import { jobGoneClosedWords } from "./tendies/kept";
 import { personWords } from "./test-support/compose-peer-harness";
 import { LAMP, POTS, wearing } from "./test-support/job-toolkits";
 
@@ -311,5 +313,66 @@ test("a toolkit's job lists its settings and another toolkit's that name it unde
     expect([declared, missing, back]).toEqual([DECLARED, UNDECLARED, DECLARED]);
   } finally {
     await daemon.stop();
+  }
+});
+
+test("a job whose toolkit was removed while Tend was off has its waiting proposal closed in words once Tend starts again", async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  let running: Restarting = daemon;
+  try {
+    const folder = await scratch();
+    await mkdir(`${folder}/toolkits`);
+    await mkdir(`${folder}/roles`);
+    await writeFile(`${folder}/toolkits/pots.ts`, POTS);
+    await writeFile(`${folder}/roles/potter.ts`, wearing("potter", "pots"));
+    await rpcAnswer(daemon, "settings.writeHere", daemon.app, {
+      id: "code.own",
+      path: [],
+      value: folder,
+    });
+    const isPots = (one: TendyLine) =>
+      one.kept.kind === "job" && one.kept.job === "pots";
+    const garden = (
+      await until(
+        async () => {
+          daemon.clock.advance(BEAT_MS);
+          return linesOf(daemon);
+        },
+        (lines) => lines.some(isPots),
+      )
+    ).find(isPots)!;
+    const keeper = await callerIn(daemon, garden.id);
+    await keeper("settings.change", {
+      garden: "home",
+      changes: [{ id: "pots.mode", value: "off", was: null }],
+    });
+    const ask = (await until(
+      () => proposalsOf(daemon, garden.id),
+      (one) => one !== null,
+    ))!;
+    await rm(`${folder}/toolkits/pots.ts`);
+    await rm(`${folder}/roles/potter.ts`);
+    running = await daemon.restart();
+    const now = running;
+    await until(
+      () => proposalsOf(now, garden.id),
+      (one) => one === null,
+    );
+    const answered = await rpc(now, "asks.answer", now.app, {
+      ask: ask.id,
+      version: ask.version,
+      replies: [{ kind: "picked", labels: ["Save"], words: "" }],
+    });
+    expect(answered.body).toEqual({
+      error: {
+        kind: "gone",
+        why: `${ask.id} is closed: ${jobGoneClosedWords("Watering")}`,
+      },
+    });
+  } finally {
+    await running.stop();
   }
 });

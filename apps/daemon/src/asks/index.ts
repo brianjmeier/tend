@@ -325,7 +325,7 @@ export type Asks = {
   undo(ask: CallId): Promise<Refusal>;
   dismiss(ask: CallId): Promise<Answer>;
   dismissAll(tendy: TendyId, why: string): Promise<void>;
-  closeAll(tendy: TendyId, why: string): Promise<void>;
+  leaving(tendy: TendyId, why: string): void;
   withdraw(by: Hand, ask: CallId, why: string): Promise<Answer>;
   close(
     by: Hand,
@@ -2244,38 +2244,34 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     );
   };
 
-  const closedFor = async (
-    gone: readonly Part[],
-    stateOf: (part: Part, at: At, order: number) => Settled,
-  ): Promise<void> => {
-    const still = gone.filter(
-      (part) => parts.get(part.ask.id)?.state.kind === "open",
-    );
-    if (still.length === 0) return;
-    await settleAll(still, stateOf);
-    still.forEach((part) => heldOf(part.ask)?.ended(part.ask));
-  };
+  const reasons = new Map<TendyId, string>();
 
-  const closeAll = (tendy: TendyId, why: string): Promise<void> =>
-    serial(() =>
-      closedFor(
-        openParts.filter((part) => part.ask.from === tendy),
-        (_part, at, order) => ({ kind: "settled", at, why, order }),
-      ),
-    );
+  const leaving = (tendy: TendyId, why: string): void => {
+    reasons.set(tendy, why);
+  };
 
   const left = (roster: Roster): void => {
     const gone = openParts.filter(
       (part) => getTendy(roster, part.ask.from) === null,
     );
+    const why = new Map(
+      [...reasons].filter(([tendy]) => getTendy(roster, tendy) === null),
+    );
+    why.forEach((_why, tendy) => reasons.delete(tendy));
     if (gone.length === 0) return;
-    void serial(() =>
-      closedFor(gone, (_part, at, order) => ({
-        kind: "ended",
-        at,
-        order,
-      })),
-    ).catch((error: unknown) =>
+    void serial(async () => {
+      const still = gone.filter(
+        (part) => parts.get(part.ask.id)?.state.kind === "open",
+      );
+      if (still.length === 0) return;
+      await settleAll(still, (part, at, order) => {
+        const said = why.get(part.ask.from);
+        return said === undefined
+          ? { kind: "ended", at, order }
+          : { kind: "settled", at, why: said, order };
+      });
+      still.forEach((part) => heldOf(part.ask)?.ended(part.ask));
+    }).catch((error: unknown) =>
       report("the asks of a Tendy that ended were not closed", error),
     );
   };
@@ -2315,7 +2311,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     undo,
     dismiss,
     dismissAll,
-    closeAll,
+    leaving,
     withdraw,
     close,
     cleared,

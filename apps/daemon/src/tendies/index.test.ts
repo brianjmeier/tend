@@ -310,6 +310,7 @@ type Bench = {
   >;
   readonly holds: Map<TendyId, Until>;
   readonly dismissed: TendyId[];
+  readonly left: readonly (readonly [TendyId, string])[];
   readonly asides: readonly (readonly [TendyId, Stamp, "running" | "ended"])[];
   touches(): number;
   sightings(): readonly Sighting[];
@@ -761,6 +762,7 @@ const opening = async (
   >([], changeOutside);
   const holds = new RevisedMap<TendyId, Until>([], changeOutside);
   const dismissed: TendyId[] = [];
+  const left: (readonly [TendyId, string])[] = [];
   const asides: (readonly [TendyId, Stamp, "running" | "ended"])[] = [];
   const opened = await openTendies({
     world: fake.world,
@@ -808,7 +810,13 @@ const opening = async (
       dismissed.push(tendy);
       await setup.dismissing();
     },
-    closeAsks: async () => {},
+    leaveAsks: (tendy, why) => {
+      left.push([tendy, why]);
+      return true;
+    },
+    background: (_what, work) => {
+      void work(new AbortController().signal);
+    },
     holds: () => HOLDS_NOTHING,
     holding: holding(
       () => setup.registry,
@@ -897,6 +905,7 @@ const opening = async (
       waits,
       holds,
       dismissed,
+      left,
       asides,
       touches: () => touches,
       sightings: () => sightings,
@@ -18385,6 +18394,178 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
         { kind: "job", job: tendJobId("safety") },
         "ended",
       ),
+    ]);
+  });
+});
+
+describe("the garden of a job no loaded toolkit declares", () => {
+  const POTS = defineToolkit({
+    id: "pots",
+    name: "Pots",
+    needs: "Needs nothing beside it.",
+    jobs: [
+      {
+        id: "pots",
+        name: "Watering",
+        skill: {
+          name: "watering",
+          description: "Keeps the watering settings.",
+          body: "Read the watering settings and propose changes.",
+        },
+      },
+    ],
+    settings: [],
+    secrets: [],
+    tools: {
+      look: {
+        says: "Looks at the pots.",
+        input: {},
+        onlyReads: true,
+        calledBy: "anyone",
+        call: async (): Promise<Answer> => done("looked", true),
+      },
+    },
+    listens: [],
+    words: {},
+    publishes: {},
+    base: false,
+    supervises: null,
+    skills: [],
+    components: {},
+    results: [],
+    ended: async () => {},
+  });
+
+  const declaring = () => {
+    const kept = keepingSettings(REGISTRY);
+    let on = true;
+    return {
+      registry: {
+        ...kept,
+        toolkits: () => (on ? [...kept.toolkits(), POTS] : kept.toolkits()),
+      } satisfies Registry,
+      declared: (now: boolean) => {
+        on = now;
+      },
+    };
+  };
+
+  const isPots = (one: TendyLine): boolean =>
+    one.kept.kind === "job" && one.kept.job === "pots";
+
+  const potsOf = (b: Bench): TendyId => b.roster.lines().find(isPots)!.id;
+
+  const settled = async (): Promise<void> => {
+    for (let turns = 0; turns < 20; turns += 1) await settle();
+  };
+
+  test("Tend's own hand is refused ending the Backyard, Settings, Safety and the garden of a job that is declared", async () => {
+    const jobs = declaring();
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      registry: jobs.registry,
+    });
+    const g = await builderUnder(b, b.roster.root()!);
+    await b.roster.snoozeInto({
+      garden: g,
+      until: "2027-01-01T00:00:00.000Z" as At,
+      by: PERSON,
+      why: "",
+      above: [],
+      role: GARDENER,
+    });
+    const settings = b.roster
+      .lines()
+      .find((one) => one.kept.kind === "settings")!.id;
+    const safety = b.roster.lines().find(isSafety)!.id;
+    const ends = [];
+    for (const id of [b.roster.backyard()!, settings, safety, potsOf(b)])
+      ends.push(kindOf(await b.roster.end(id, TEND_HAND, "tidying up")));
+    await b.stop();
+    expect(ends).toEqual(["denied", "denied", "denied", "denied"]);
+  });
+
+  test("a job declared again while its archive waits on a write keeps its garden, under the same id", async () => {
+    const held = heldState();
+    const jobs = declaring();
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...held.setup,
+      registry: jobs.registry,
+    });
+    const pots = potsOf(b);
+    jobs.declared(false);
+    const release = held.hold();
+    const gone = b.roster.reloaded();
+    await settled();
+    jobs.declared(true);
+    const back = b.roster.reloaded();
+    await settled();
+    release();
+    await Promise.all([gone, back]);
+    await settled();
+    const kept = b.roster.lines().find(isPots);
+    await b.stop();
+    expect([kept?.id, recordOf(b, pots).kind]).toEqual([pots, "live"]);
+  });
+
+  test("a Home move pressed while a job's garden is archived never sends that garden, and the garden ends archived", async () => {
+    const held = heldState();
+    const jobs = declaring();
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...held.setup,
+      registry: jobs.registry,
+    });
+    const pots = potsOf(b);
+    jobs.declared(false);
+    const release = held.hold();
+    const gone = b.roster.reloaded();
+    await settled();
+    const pressed = b.roster.homeStep(
+      { kind: "press", to: "devbox" },
+      null,
+      () => [],
+    );
+    await settled();
+    release();
+    await Promise.all([gone, pressed]);
+    await settled();
+    const sent = (b.roster.homeMoving()?.gardens ?? []).map((one) => one.id);
+    await b.stop();
+    expect([sent.includes(pots), recordOf(b, pots).kind]).toEqual([
+      false,
+      "ended",
+    ]);
+  });
+
+  test("a keeper still starting is not archived and its asks are left open; once started, the next pass archives it and closes them in words", async () => {
+    const jobs = declaring();
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      registry: jobs.registry,
+    });
+    const pots = potsOf(b);
+    const saying = b.roster.say(
+      {
+        tendy: pots,
+        words: "water the fern",
+        id: sayOf("water the fern"),
+        goes: "now",
+        files: [],
+        pointed: [],
+      },
+      [],
+    );
+    jobs.declared(false);
+    await b.roster.plantKept();
+    const starting = [recordOf(b, pots).kind, [...b.left]];
+    await saying;
+    await b.roster.plantKept();
+    await settled();
+    const after = [recordOf(b, pots).kind, b.left.map(([tendy]) => tendy)];
+    await b.stop();
+    expect([starting, after]).toEqual([
+      ["live", []],
+      ["ended", [pots]],
     ]);
   });
 });

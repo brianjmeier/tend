@@ -423,7 +423,11 @@ export type TendiesOptions = {
   readonly held: (tendy: TendyId) => Until | null;
   readonly turnOwed: (tendy: TendyId) => boolean;
   readonly dismissAsks: (tendy: TendyId) => Promise<void>;
-  readonly closeAsks: (tendy: TendyId, why: string) => Promise<void>;
+  readonly leaveAsks: (tendy: TendyId, why: string) => boolean;
+  readonly background: (
+    what: string,
+    work: (signal: AbortSignal) => Promise<void>,
+  ) => void;
   readonly holds: (entry: RosterEntry) => TendyHolds;
   readonly knownBy: () => KnownByOf;
   readonly holding: Pick<Holding, "starting" | "holds">;
@@ -3669,7 +3673,7 @@ const roster = (
   const mayEnd = (entry: Live, by: Hand): string | null => {
     if (entry.parent === null) return "Home's Tendy is never ended";
     const kept = keptRefusal(entry.id, { kind: "ended" });
-    if (kept !== null) return by.kind === "tend" ? null : kept.why;
+    if (kept !== null) return kept.why;
     if (
       by.kind === "tend" &&
       (entry.helping !== null || forkIn(writer.doc(), entry.id) !== null)
@@ -3926,6 +3930,40 @@ const roster = (
     };
   };
 
+  const archiveBusy = (id: TendyId): boolean =>
+    launching.has(id) ||
+    relaunching.has(id) ||
+    changing.has(id) ||
+    ending.has(id) ||
+    startingOver.pending.has(id) ||
+    goingBack.pending(id) !== undefined;
+
+  type Leaving = { readonly entry: Live; readonly why: string };
+
+  const leavingOf = (garden: TendyId): readonly Leaving[] => {
+    const record = records.get(garden);
+    if (record?.kind !== "live") return [];
+    const group = [
+      record,
+      ...alive().filter((one) => one.parent === garden && one.helping !== null),
+    ];
+    if (group.some(({ id }) => archiveBusy(id))) return [];
+    const why = jobGoneWords(record.name);
+    const closed = jobGoneClosedWords(record.name);
+    return group.every((one) => options.leaveAsks(one.id, closed))
+      ? group.map((entry) => ({ entry, why }))
+      : [];
+  };
+
+  const archivedAfter = async (left: readonly Live[]): Promise<void> => {
+    for (const entry of left) {
+      if (runs.live(entry.id) !== null) await runs.end(entry.id, TEND_HAND);
+      if (entry.helping === null) await releasing(entry);
+      await forget(entry.id);
+      clearEnded(entry.id);
+    }
+  };
+
   const settingsPlanted = async (): Promise<void> => {
     const home = hostedHome();
     if (home === null || homeMoving() !== null) return;
@@ -3950,6 +3988,10 @@ const roster = (
         !declared.some(({ id }) => id === one.job) && records.has(one.garden),
     );
     const taken = new Set<TendyId>(gone.map((one) => one.garden));
+    const leaving =
+      homeStill(home.id) === null
+        ? gone.flatMap(({ garden }) => leavingOf(garden))
+        : [];
     const standing = (
       id: TendyId | null,
       name: string,
@@ -4006,24 +4048,47 @@ const roster = (
     if (
       planted.length === 0 &&
       placed.length === 0 &&
+      leaving.length === 0 &&
       keptUnread === null &&
       JSON.stringify(kept) === JSON.stringify(settingsKept)
     )
       return;
     const ids = [...order, ...planted.map((one) => one.id)];
+    const archived = leaving.map(({ entry, why }) =>
+      endedRecord(
+        entry,
+        entry.parent,
+        TEND_HAND,
+        why,
+        entry.helping === null || entry.worktree === null
+          ? null
+          : { kind: "kept", at: entry.worktree, why },
+      ),
+    );
     await writer.commit(
       () =>
         new Map<PartKey, Json | null>([
           [INDEX, { ids }],
           [SETTINGS_GARDENS, settingsGardensPart(kept)],
-          ...[...planted, ...placed].map((one): [PartKey, Json] => [
-            keyOf(one.id),
-            one,
+          ...[...planted, ...placed, ...archived].map(
+            (one): [PartKey, Json] => [keyOf(one.id), one],
+          ),
+          ...archived.flatMap((one) => [
+            [forkKey(one.id), null] as const,
+            [readsKey(one.id), null] as const,
+            [finishingKey(one.id), null] as const,
           ]),
         ]),
     );
     order.splice(0, order.length, ...ids);
-    [...planted, ...placed].forEach((one) => records.set(one.id, one));
+    [...planted, ...placed, ...archived].forEach((one) =>
+      records.set(one.id, one),
+    );
+    if (leaving.length > 0)
+      options.background(
+        "stopping the gardens archived because no loaded toolkit declares their job",
+        () => archivedAfter(leaving.map(({ entry }) => entry)),
+      );
     settingsKept = kept;
     if (keptUnread !== null)
       options.log({
@@ -4037,37 +4102,8 @@ const roster = (
     touched();
   };
 
-  const archiving = serially();
-
-  const jobsArchived = (): Promise<void> =>
-    archiving(async () => {
-      const home = hostedHome();
-      if (
-        home === null ||
-        homeStill(home.id) !== null ||
-        registry().role(SETTINGS_ROLE) === null
-      )
-        return;
-      const declared = new Set(jobsGardened().map(({ id }) => id));
-      for (const one of settingsKept?.jobs ?? []) {
-        const record = records.get(one.garden);
-        if (declared.has(one.job) || record?.kind !== "live") continue;
-        await options.closeAsks(record.id, jobGoneClosedWords(record.name));
-        const ended = await end(
-          record.id,
-          TEND_HAND,
-          jobGoneWords(record.name),
-        );
-        if (ended.kind === "refused")
-          report(
-            `archiving ${record.name}, whose job no loaded toolkit declares`,
-            new Error(ended.refusal.why),
-          );
-      }
-    });
-
-  const plantKept = async (): Promise<void> => {
-    await inTurn(async () => {
+  const plantKept = (): Promise<void> =>
+    inTurn(async () => {
       try {
         await settingsPlanted();
       } catch (error) {
@@ -4077,10 +4113,6 @@ const roster = (
         );
       }
     });
-    await jobsArchived().catch((error: unknown) =>
-      report("archiving the gardens of jobs no loaded toolkit declares", error),
-    );
-  };
 
   const settingsHere = (): readonly Live[] =>
     settingsKept === null
