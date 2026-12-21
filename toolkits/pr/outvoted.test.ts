@@ -1686,7 +1686,7 @@ describe("the stricter outvote rule the pr settings can choose", () => {
     expect(writesSent(g).filter((one) => one.url === GRAPHQL)).toEqual([]);
   });
 
-  test("the dismissal lists the reviewer's findings with the commits pushed since, Tend asks that reviewer again, and it does not land while they are asked", async () => {
+  test("the dismissal lists the reviewer's findings with the commits pushed since, Tend asks that reviewer again, and it lands without waiting on them, since a review still asked holds nothing", async () => {
     const { g } = await held();
     g.choose("pr.dismissalListsFindings", true);
     g.world.http.respond("POST", REQUESTED, ok({}));
@@ -1714,6 +1714,11 @@ describe("the stricter outvote rule the pr settings can choose", () => {
         method: "POST",
         url: REQUESTED,
         body: { reviewers: ["wren"], team_reviewers: [] },
+      },
+      {
+        method: "POST",
+        url: GRAPHQL,
+        body: { id: "PR_kettle_1", head: AT },
       },
     ]);
   });

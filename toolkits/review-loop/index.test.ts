@@ -2161,7 +2161,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     ]).toEqual([1, true, 2, [], 0] as never);
   });
 
-  test("the loop's approval is not GitHub's: an ADR that a change request and a review still asked of named people hold raises no ask and no merge, the flow names them, and once they clear one ask names the ADR", async () => {
+  test("the loop's approval is not GitHub's: an ADR that a change request holds raises no ask and no merge, the flow names it and not a review still asked, which holds nothing, and once it clears one ask names the ADR", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);
     loop.g.roster.put({
@@ -2203,7 +2203,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       merges(loop),
       loop.stepOf(await loop.flow(), "shelf"),
     ]).toEqual([
-      [[], [], "in review", "Changes @kim · waiting @lee · ADR", []],
+      [[], [], "in review", "Changes @kim · ADR", []],
       1,
       false,
       [],
