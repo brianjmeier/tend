@@ -64,6 +64,7 @@ import {
   relayReach,
   WINDOW_REACH,
 } from "../kit/offered";
+import { GATHER_MS } from "../transcript/live-words";
 import { CHOSEN_ON_THE_COMPUTER } from "../settings/safety-row";
 import type { UpdatesPort } from "../updates/updates";
 
@@ -970,19 +971,49 @@ describe("Settings on the phone through the relay", () => {
     scroll.wide = 390;
     await settingsFromTheFoot();
     await waitFor(() => expect(row("gate.safety")).toBeDefined());
+    const search = within(panel()).getByRole("searchbox");
+    expect(
+      within(panel()).queryByRole("button", {
+        name: "Say something to Settings",
+      }),
+    ).toBeNull();
+    await rail("Safety");
+    expect(search.isConnected).toBe(true);
     const folded = [
       within(panel()).queryByRole("complementary"),
       within(panel())
-        .getByRole("button", { name: "Say something to Settings" })
+        .getByRole("button", { name: "Say something to Safety" })
         .querySelector("[data-sprite]") !== null,
     ];
-    await rail("Safety");
     const sheet = await talkOpened("Safety");
     await sent(sheet, "use Opus to review");
     await waitFor(() =>
       expect(callsTo("tendies.say")).toEqual([saidTo(SAFETY_KEEPER)]),
     );
     expect(folded).toEqual([null, true]);
+  });
+
+  test("a paired phone never falls back to the general Settings keeper if Safety is missing", async () => {
+    const data = keptGardensIn(fixture());
+    const { scroll } = pageAs(
+      {
+        ...data,
+        tendies: data.tendies.filter((one) => one.id !== SAFETY_KEEPER),
+        asks: [proposedBy(SETTINGS_KEEPER)],
+      },
+      AT_THE_DOOR,
+      IPHONE,
+      null,
+    );
+    scroll.wide = 390;
+    await settingsFromTheFoot();
+    await rail("Safety");
+    expect(
+      within(panel()).queryAllByRole("button", { name: /^Say something to / }),
+    ).toHaveLength(0);
+    expect(
+      panel().querySelector('[aria-description="waits on you"]'),
+    ).toBeNull();
   });
 
   test("at a tablet's width the phone app opens the Tendy over the rows beside them, and at a phone's width as a sheet that holds the page", async () => {
@@ -994,13 +1025,61 @@ describe("Settings on the phone through the relay", () => {
         null,
       );
       scroll.wide = wide;
+      // At 820px the pinned tablet sidebar leaves 548px for the Settings pane.
+      scroll.sizeOf = (element) =>
+        wide === 820 && element.closest("[data-shell-body]") !== null
+          ? { width: 548, height: 1100 }
+          : null;
       await settingsFromTheFoot();
-      const talk = await talkOpened("Settings");
+      await rail("Safety");
+      const talk = await talkOpened("Safety");
       const modal = talk.getAttribute("aria-modal");
       cleanup();
       return modal;
     };
     expect([await opened(820), await opened(390)]).toEqual(["false", "true"]);
+  });
+
+  test("reading a Safety reply on the phone only uses calls available through the relay", async () => {
+    const { scroll, clock, client } = pageAs(
+      keptGardensIn(fixture()),
+      AT_THE_DOOR,
+      IPHONE,
+      null,
+    );
+    scroll.wide = 390;
+    await settingsFromTheFoot();
+    await rail("Safety");
+    const sheet = await talkOpened("Safety");
+    await act(async () => {
+      client.tell({
+        kind: "stand",
+        epoch: "safety",
+        n: 1,
+        page: {
+          rows: [
+            {
+              n: 0,
+              at: "2026-11-11T10:50:00Z",
+              row: {
+                kind: "agent",
+                words: "I can review the changes.",
+                ended: { kind: "whole" },
+              },
+            },
+          ],
+          older: null,
+          newer: null,
+        },
+        open: [],
+        queued: [],
+      });
+    });
+    await within(sheet).findByText("I can review the changes.");
+    await act(async () => clock.advance(GATHER_MS));
+    expect(client.calls.filter((call) => !PHONE_CALLS.has(call.name))).toEqual(
+      [],
+    );
   });
 
   test("with Home's machine not heard, the phone shows This phone and Safety saying its settings are as last heard, and no error", async () => {
@@ -1259,6 +1338,28 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
       elsewhere,
       (await messageIn(await beside("Safety"))).value,
     ]).toEqual(["", "only reviewed calls at night"]);
+  });
+
+  test("a question from the shared Settings keeper marks one section and remains reachable there", async () => {
+    const data = keptGardensIn(fixture());
+    pageOn(
+      { ...data, asks: [proposedBy(SETTINGS_KEEPER), ...data.asks] },
+      SETTINGS,
+    );
+    await settingsFromTheFoot();
+    const nav = within(panel()).getByRole("navigation", {
+      name: "Settings sections",
+    });
+    const rows = within(nav)
+      .getAllByRole("button")
+      .filter((one) => one.getAttribute("aria-description") === "waits on you");
+    expect(rows.map((one) => one.textContent)).toEqual(["Gardens"]);
+    await press(rows[0]!);
+    expect(
+      await within(await beside("Settings")).findByRole("button", {
+        name: "Save",
+      }),
+    ).toBeDefined();
   });
 
   test("a set of settings Safety's Tendy proposes waits beside the rows once, with Save and Drop, Safety down the side is marked as waiting on you, Save sends the set, and the mark goes once it is answered", async () => {

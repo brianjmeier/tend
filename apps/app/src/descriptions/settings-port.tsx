@@ -20,6 +20,7 @@ import type {
   SettingJob,
   TendyId,
 } from "../../../../packages/protocol/src/index";
+import { PHONE_JOBS } from "../../../../packages/protocol/src/phone";
 import { homeOf, type Data } from "../../../../packages/view/src/index";
 import { machineWords } from "../../../../packages/view/src/machines";
 import { foldersOnMachine, type FoldersOn } from "../kit/folder-picker";
@@ -89,23 +90,33 @@ const ownJobOf = (section: NamedSection): SettingJob | null => {
   return jobs.length === 1 ? jobs[0]! : null;
 };
 
-export const keeperOf = (data: Data, section: NamedSection): TendyId | null => {
+export const keepersOf = (data: Data, phone: boolean) => {
   const home = homeOf(data);
-  const kept = data.tendies.filter(
-    (one) => one.kept.kind !== "none" && one.machine === home?.machine,
-  );
-  const own = ownJobOf(section);
-  const job = kept.find(
-    (one) => one.kept.kind === "job" && one.kept.job === own,
-  );
-  return (job ?? kept.find((one) => one.kept.kind === "settings"))?.id ?? null;
+  const jobs = new Map<NamedSection, TendyId>();
+  let shared: TendyId | null = null;
+  for (const { kept, machine, id } of data.tendies) {
+    if (machine !== home?.machine) continue;
+    if (kept.kind === "settings" && !phone) shared = id;
+    if (kept.kind !== "job" || (phone && !PHONE_JOBS.includes(kept.job)))
+      continue;
+    const section = SECTION_OF_JOB[kept.job];
+    if (ownJobOf(section) === kept.job) jobs.set(section, id);
+  }
+  return {
+    at: (section: NamedSection): TendyId | null => jobs.get(section) ?? shared,
+    // The general keeper chats across sections. One question needs one destination.
+    marked: (section: NamedSection): TendyId | null =>
+      jobs.get(section) ?? (section === "gardens" ? shared : null),
+  };
 };
 
 export const sectionKeptBy = (
   data: Data,
   tendy: TendyId,
-): NamedSection | null =>
-  NAMED_SECTIONS.find((section) => keeperOf(data, section) === tendy) ?? null;
+): NamedSection | null => {
+  const { marked } = keepersOf(data, false);
+  return NAMED_SECTIONS.find((section) => marked(section) === tendy) ?? null;
+};
 
 export type FirstSection = NamedSection | TendyId;
 

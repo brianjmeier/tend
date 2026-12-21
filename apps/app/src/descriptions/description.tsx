@@ -21,6 +21,7 @@ import {
   type Writer,
 } from "../../../../packages/kit/src/index";
 import { Fold } from "../kit/fold";
+import { usePhoneApp } from "../kit/offered";
 import { Icon } from "../kit/icons";
 import { KIT_DRAWN } from "./drawn";
 import { SAID_IN_CONSOLE, troublesOf, TroublesIn } from "./could-not-draw";
@@ -323,6 +324,7 @@ function LiveWordsHere({
   readonly onDo: (pressed: Pressed) => void;
   readonly children: ReactNode;
 }) {
+  const phone = usePhoneApp();
   const garden = gardenInView(useLive());
   const { ask } = usePresses();
   const asking = useRef(ask);
@@ -355,7 +357,11 @@ function LiveWordsHere({
     [writer, stableOnDo],
   );
   return (
-    <LiveWordsIn find={find} draw={draw} access={access}>
+    <LiveWordsIn
+      find={phone ? null : find}
+      draw={draw}
+      access={phone ? null : access}
+    >
       {children}
     </LiveWordsIn>
   );
