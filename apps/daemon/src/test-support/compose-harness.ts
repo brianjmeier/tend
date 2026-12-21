@@ -3058,14 +3058,13 @@ export type HomeCaller = {
   readonly daemon: Builders;
   readonly call: (name: string, input: Json) => Promise<Answer>;
 };
-export const homeCallerOn = async (
-  code: string,
-  secrets: SecretStore,
-): Promise<HomeCaller> => {
-  const daemon = await buildersWith(await scratch(), NONE, code, secrets);
+export const callerIn = async (
+  daemon: Builders,
+  tendy: TendyId,
+): Promise<HomeCaller["call"]> => {
   daemon.program.play([{ kind: "say", text: "hello" }]);
   await rpc(daemon, "tendies.say", daemon.app, {
-    tendy: daemon.home,
+    tendy,
     words: "hello",
     id: sayOf("hello"),
     goes: "now",
@@ -3073,15 +3072,19 @@ export const homeCallerOn = async (
     pointed: [],
   });
   await until(
-    () => rowsOf(daemon, daemon.home),
+    () => rowsOf(daemon, tendy),
     (rows) => rows.some((row) => row.kind === "agent"),
   );
   const token = tendyToken(daemon, daemon.program.launches().length - 1);
-  return {
-    daemon,
-    call: (name, input) =>
-      rpcAnswer(daemon, "tools.call", token, { call: name, input }),
-  };
+  return (name, input) =>
+    rpcAnswer(daemon, "tools.call", token, { call: name, input });
+};
+export const homeCallerOn = async (
+  code: string,
+  secrets: SecretStore,
+): Promise<HomeCaller> => {
+  const daemon = await buildersWith(await scratch(), NONE, code, secrets);
+  return { daemon, call: await callerIn(daemon, daemon.home) };
 };
 export const ownNotes = async (): Promise<string> => {
   const own = await scratch();

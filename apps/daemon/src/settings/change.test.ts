@@ -9,6 +9,7 @@ import {
   type From,
   type Json,
   type ListedSetting,
+  NOT_KEPT,
   type SettingJob,
   type SettingsChange,
 } from "../../../../packages/protocol/src/index";
@@ -367,6 +368,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       },
       above: (garden: TendyId) =>
         garden === MOSS || garden === FERN ? [HOME] : [],
+      kept: () => NOT_KEPT,
       named: (garden: TendyId) =>
         GARDENS.find((one) => one.id === garden)?.name ?? String(garden),
       gardens: () => GARDENS,

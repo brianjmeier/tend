@@ -2382,6 +2382,7 @@ const composeIn = async (
     changeThere: async (input) =>
       linkWaited(outcomeIn(await asked("settings.change", input, PERSON))),
     above: (garden) => showing.grownAbove(garden),
+    kept: (tendy) => roster.kept(tendy),
     named: (garden) => getTendy(showing.roster(), garden)?.name ?? garden,
     gardens: () => showing.roster().entries,
     offered: (garden) => {

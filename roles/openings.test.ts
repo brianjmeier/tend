@@ -11,6 +11,7 @@ import gardener from "./gardener/index";
 import reader from "./reader/index";
 import reviewer from "./reviewer/index";
 import safetyReviewer from "./safety-reviewer/index";
+import settingsKeeper from "./settings-keeper/index";
 
 type Shipped = typeof gardener;
 
@@ -144,9 +145,14 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
   });
 
   test("role descriptions leave the instruction to read the role to the launcher", () => {
-    const descriptions = [builder, fixer, gardener, reader, reviewer].map(
-      (role) => opening(role)!.description,
-    );
+    const descriptions = [
+      builder,
+      fixer,
+      gardener,
+      reader,
+      reviewer,
+      settingsKeeper,
+    ].map((role) => opening(role)!.description);
     expect(
       descriptions.filter((description) =>
         /\bopen\b|before your first action/i.test(description),
@@ -165,6 +171,28 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
       ["role"],
       "You are a Reader: you read the words that wait for you and answer what each asks, with reading.waiting and reading.answer.",
       true,
+    ]);
+  });
+
+  test("the settings keeper's is its one skill: it keeps Home's settings for its garden's job, reads and proposes them with the settings tools, the person picks Save or Drop, it shows them in the Settings page's parts, and names the Settings page for any other setting", () => {
+    const body = opening(settingsKeeper)!.body;
+    expect([
+      settingsKeeper.skills.map((skill) => String(skill.name)),
+      opening(settingsKeeper)!.description,
+      [
+        "You keep Home's settings for the job your garden is named for.",
+        "`settings.read`",
+        "`settings.change`",
+        "Save",
+        "Drop",
+        "SafetySection()",
+        "SettingRow(garden, id)",
+        "they change it on the Settings page",
+      ].filter((words) => !body.includes(words)),
+    ]).toEqual([
+      ["role"],
+      "You keep Home's settings for the job your garden is named for: read them with settings.read, propose changes with settings.change, and the person picks Save or Drop.",
+      [],
     ]);
   });
 

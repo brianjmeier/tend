@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { rename, writeFile } from "node:fs/promises";
 
 import { NONE } from "../../../packages/programs/src/index";
-import type {
-  Json,
-  KeptGarden,
-  RoleInfo,
-  TendyLine,
+import {
+  startedBy,
+  type Answer,
+  type Json,
+  type KeptGarden,
+  type RoleInfo,
+  type TendyId,
+  type TendyLine,
 } from "../../../packages/protocol/src/index";
+import { done, doneAll, refused } from "../../../packages/tend/src/answers";
 import {
   intoKeptWords,
   keptStaysWords,
@@ -16,9 +20,15 @@ import {
 } from "./tendies/kept";
 import { fakeSecretStore } from "./settings/fake";
 import {
+  answerCard,
   buildersAtHome,
   buildersOn,
+  callerIn,
   cleanupScratch,
+  listedOf,
+  settingsCard,
+  SETTINGS_PROPOSED,
+  toldOf,
   FAKE_REPO,
   homeCallerOn,
   homeOf,
@@ -34,6 +44,7 @@ import {
   sayOf,
   scratch,
   until,
+  type Builders,
   type Daemon,
 } from "./test-support/compose-harness";
 import { BEAT_MS } from "./loader/index";
@@ -125,16 +136,12 @@ describe("the gardens Tend keeps for Settings", () => {
 
   test("are planted at start in an install whose Home was made before them", async () => {
     const code = await realRolesCode();
-    const role = await readFile(
-      `${code}/roles/settings-keeper/index.ts`,
-      "utf8",
-    );
-    await rm(`${code}/roles/settings-keeper`, { recursive: true });
+    const aside = `${await scratch()}/settings-keeper`;
+    await rename(`${code}/roles/settings-keeper`, aside);
     const daemon = await buildersOn(await scratch(), NONE, code);
     const before = shapeOf(await linesOf(daemon));
     await daemon.stop();
-    await mkdir(`${code}/roles/settings-keeper`);
-    await writeFile(`${code}/roles/settings-keeper/index.ts`, role);
+    await rename(aside, `${code}/roles/settings-keeper`);
     const again = await daemon.restart();
     const after = shapeOf(homeNamed(await linesOf(again)));
     await again.stop();
@@ -306,6 +313,276 @@ describe("who sees the gardens Tend keeps for Settings", () => {
   });
 });
 
+type Sections = readonly {
+  readonly section: string;
+  readonly items: readonly { readonly id: string }[];
+}[];
+
+const keptCallers = async () => {
+  const home = await homeCallerOn(await realRolesCode(), fakeSecretStore());
+  const lines = await linesOf(home.daemon);
+  const keptNamed = (name: string): TendyId =>
+    lines.find((one) => one.name === name && one.kept.kind !== "none")!.id;
+  const safety = keptNamed("Safety");
+  const settings = keptNamed("Settings");
+  return {
+    ...home,
+    safety,
+    settings,
+    safetyCall: await callerIn(home.daemon, safety),
+  };
+};
+
+const homeHolds = async (
+  daemon: Builders,
+  id: string,
+): Promise<readonly [Json, boolean] | null> => {
+  const found = listedOf(
+    (await rpcAnswer(daemon, "tendies.settings", daemon.app, {
+      tendy: daemon.home,
+    })) as unknown as Json,
+  ).find(([one]) => one === id);
+  return found === undefined ? null : [found[1], found[2]];
+};
+
+type GateChange = {
+  readonly id: "gate.safety";
+  readonly value: "yolo" | "reviewing";
+  readonly was: Json;
+};
+
+const gateFlipped = async (daemon: Builders): Promise<GateChange> => {
+  const now = await homeHolds(daemon, "gate.safety");
+  return {
+    id: "gate.safety",
+    value: now?.[0] === "yolo" ? "reviewing" : "yolo",
+    was: now?.[1] === true ? now[0] : null,
+  };
+};
+const LANDING = { id: "pr.landNeedsApproval", value: false, was: null };
+
+const notThisGardens = (label: string): string =>
+  `${label} is not this garden's to change: it keeps only Home's settings for Safety, and the Settings page or Home's Tendy changes this one, so nothing was changed`;
+
+describe("what a garden Tend keeps for Settings reaches at Home", () => {
+  test("Safety's Tendy reads Home's Safety and what Safety's reviewer runs on, and a read with no search lists only those and what each machine offers", async () => {
+    const { daemon, safetyCall } = await keptCallers();
+    const [whole, gate, rules, reviewer, landing] = await Promise.all([
+      safetyCall("settings.read", { garden: "home", find: null }),
+      safetyCall("settings.read", { garden: "home", find: "gate.safety" }),
+      safetyCall("settings.read", {
+        garden: "home",
+        find: "safety-rules.rules",
+      }),
+      safetyCall("settings.read", {
+        garden: "home",
+        find: "roles.safety-reviewer.models",
+      }),
+      safetyCall("settings.read", {
+        garden: "home",
+        find: "pr.landNeedsApproval",
+      }),
+    ]);
+    await daemon.stop();
+    const sections =
+      whole.kind === "done" ? (whole.done.sections as Sections) : [];
+    const idsIn = (section: string): readonly string[] =>
+      sections
+        .filter((one) => one.section === section)
+        .flatMap((one) => one.items.map((item) => item.id));
+    const firstOf = (answer: Answer, under: string): Json =>
+      answer.kind === "done"
+        ? ((answer.done[under] as readonly { readonly id?: Json }[])[0]?.id ??
+          null)
+        : answer;
+    expect([
+      sections.map((one) => one.section),
+      idsIn("Safety").filter(
+        (id) => id !== "gate.safety" && !id.startsWith("safety-rules."),
+      ),
+      idsIn("Safety").includes("safety-rules.rules"),
+      idsIn("Models and accounts").filter((id) => id.startsWith("roles.")),
+      firstOf(gate, "settings"),
+      firstOf(rules, "settings"),
+      reviewer.kind === "done"
+        ? JSON.stringify(reviewer.done.runs).includes("safety-reviewer")
+        : reviewer,
+      landing,
+    ]).toEqual([
+      ["Safety", "Models and accounts"],
+      [],
+      true,
+      ["roles.safety-reviewer.models", "roles.safety-reviewer.accounts"],
+      "gate.safety",
+      "safety-rules.rules",
+      true,
+      doneAll({
+        garden: "Home",
+        find: "pr.landNeedsApproval",
+        none: 'no setting of Home matches "pr.landNeedsApproval": nothing here is about it',
+      }),
+    ]);
+  });
+
+  test("Safety's Tendy proposes Home's Safety as a set that waits for the person: Drop writes nothing, and Save writes it at Home and answers the Tendy", async () => {
+    const { daemon, safety, safetyCall } = await keptCallers();
+    const before = await homeHolds(daemon, "gate.safety");
+    const gate = await gateFlipped(daemon);
+    const set = { garden: "home", changes: [gate] };
+    const proposed = await safetyCall("settings.change", set);
+    const card = await settingsCard(daemon, safety);
+    const waiting = await homeHolds(daemon, "gate.safety");
+    await answerCard(daemon, safety, ["Drop"]);
+    const dropped = await homeHolds(daemon, "gate.safety");
+    await safetyCall("settings.change", set);
+    const saved = await answerCard(daemon, safety, ["Change 1 setting"]);
+    const written = await until(
+      () => homeHolds(daemon, "gate.safety"),
+      (seen) => seen?.[1] === true,
+    );
+    const told = await toldOf(
+      daemon,
+      safety,
+      "Change 1 setting in Home → Change 1 setting",
+    );
+    await daemon.stop();
+    expect([
+      proposed,
+      card.words[0],
+      card.presses.map((one) => one.label),
+      waiting,
+      dropped,
+      saved.kind,
+      written,
+      told.length > 0,
+    ]).toEqual([
+      done("proposed", SETTINGS_PROPOSED),
+      "Change 1 setting in Home",
+      ["Change 1 setting", "Drop"],
+      before,
+      before,
+      "done",
+      [gate.value, true],
+      true,
+    ]);
+  });
+
+  test("Safety's Tendy is refused, in words, a setting of another job at Home, a set that mixes one in, a secret of Home's, and any setting of a project garden, and nothing waits", async () => {
+    const { daemon, call, safety, safetyCall } = await keptCallers();
+    const shed = startedBy(
+      await call("garden.start", {
+        role: "gardener",
+        parent: daemon.home,
+        name: "Shed",
+        brief: "Keep the shed.",
+        machine: null,
+        route: null,
+        works: { kind: "garden" },
+        once: null,
+      }),
+    )!;
+    const other = await safetyCall("settings.change", {
+      garden: "home",
+      changes: [LANDING],
+    });
+    const mixed = await safetyCall("settings.change", {
+      garden: "home",
+      changes: [await gateFlipped(daemon), LANDING],
+    });
+    const project = await safetyCall("settings.change", {
+      garden: shed,
+      changes: [await gateFlipped(daemon)],
+    });
+    const projectRead = await safetyCall("settings.read", {
+      garden: shed,
+      find: null,
+    });
+    const secret = await safetyCall("secrets.ask", {
+      garden: "home",
+      ids: ["meetings.fireflies.key"],
+    });
+    const card = await settingsCard(daemon, safety);
+    await daemon.stop();
+    const label = "A pull request lands only with an approval at its head";
+    expect([other, mixed, secret, project, projectRead, card.words]).toEqual([
+      refused("denied", notThisGardens(label)),
+      refused("denied", notThisGardens(label)),
+      refused(
+        "denied",
+        "Fireflies API key is not this garden's to ask for: it keeps only Home's settings for Safety, and the Settings page or Home's Tendy changes this one, so nothing was asked",
+      ),
+      refused(
+        "denied",
+        "Shed is not your garden nor one inside it: its settings are changed by the Tendy heading it or one above, so nothing was changed",
+      ),
+      refused(
+        "denied",
+        "Shed is not your garden nor one inside it: its settings are read by the Tendy heading it or one above, so nothing was read",
+      ),
+      [],
+    ]);
+  });
+
+  test("the Settings garden's Tendy proposes a setting of any job at Home, and it waits for the person", async () => {
+    const { daemon, settings } = await keptCallers();
+    const settingsCall = await callerIn(daemon, settings);
+    const proposed = await settingsCall("settings.change", {
+      garden: "home",
+      changes: [LANDING, await gateFlipped(daemon)],
+    });
+    const card = await settingsCard(daemon, settings);
+    await daemon.stop();
+    expect([proposed, card.words[0]]).toEqual([
+      done("proposed", SETTINGS_PROPOSED),
+      "Change 2 settings in Home",
+    ]);
+  });
+
+  test("a project Gardener is still refused at Home, and Home's Tendy still reads and proposes every job there", async () => {
+    const { daemon, call } = await keptCallers();
+    const shed = startedBy(
+      await call("garden.start", {
+        role: "gardener",
+        parent: daemon.home,
+        name: "Shed",
+        brief: "Keep the shed.",
+        machine: null,
+        route: null,
+        works: { kind: "garden" },
+        once: null,
+      }),
+    )!;
+    const shedCall = await callerIn(daemon, shed);
+    const gardener = await shedCall("settings.change", {
+      garden: "home",
+      changes: [await gateFlipped(daemon)],
+    });
+    const [gate, landing] = await Promise.all([
+      call("settings.read", { garden: "home", find: "gate.safety" }),
+      call("settings.read", { garden: "home", find: "pr.landNeedsApproval" }),
+    ]);
+    const proposed = await call("settings.change", {
+      garden: "home",
+      changes: [LANDING, await gateFlipped(daemon)],
+    });
+    await daemon.stop();
+    expect([
+      gardener,
+      gate.kind === "done" ? "settings" in gate.done : gate,
+      landing.kind === "done" ? "settings" in landing.done : landing,
+      proposed,
+    ]).toEqual([
+      refused(
+        "denied",
+        "Home is not your garden nor one inside it: its settings are changed by the Tendy heading it or one above, so nothing was changed",
+      ),
+      true,
+      true,
+      done("proposed", SETTINGS_PROPOSED),
+    ]);
+  });
+});
+
 const troubleWords = async (daemon: Daemon): Promise<readonly string[]> =>
   (
     (await rpc(daemon, "daemon.report", daemon.app, { machine: "local" }))
@@ -315,15 +592,11 @@ const troubleWords = async (daemon: Daemon): Promise<readonly string[]> =>
 describe("when Tend cannot plant the gardens it keeps for Settings", () => {
   test("a code folder without their role is reported in Health in words, and once the folder holds it again they are planted without a restart", async () => {
     const code = await realRolesCode();
-    const role = await readFile(
-      `${code}/roles/settings-keeper/index.ts`,
-      "utf8",
-    );
-    await rm(`${code}/roles/settings-keeper`, { recursive: true });
+    const aside = `${await scratch()}/settings-keeper`;
+    await rename(`${code}/roles/settings-keeper`, aside);
     const daemon = await buildersOn(await scratch(), NONE, code);
     const said = await troubleWords(daemon);
-    await mkdir(`${code}/roles/settings-keeper`);
-    await writeFile(`${code}/roles/settings-keeper/index.ts`, role);
+    await rename(aside, `${code}/roles/settings-keeper`);
     daemon.clock.advance(BEAT_MS);
     const planted = await until(
       async () => shapeOf(homeNamed(await linesOf(daemon))),

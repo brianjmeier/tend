@@ -1,5 +1,7 @@
 import { defineRole } from "tend";
 
+import { SKILLS } from "./skills";
+
 export default defineRole({
   id: "settings-keeper",
   tools: [
@@ -18,7 +20,7 @@ export default defineRole({
     "models.askAgain",
   ],
   listens: [],
-  skills: [],
+  skills: SKILLS,
   settings: [],
   secrets: [],
   board: "board.garden",

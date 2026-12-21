@@ -6,6 +6,7 @@ import {
   isRecord,
   type ListedSetting,
   isSecretChange,
+  NOT_KEPT,
   plainOf,
   modelOfTarget,
   REPOSITORY,
@@ -29,6 +30,8 @@ import {
   SettingId,
   type SettingsAsked,
   type SettingsChange,
+  type KeptPlace,
+  type SettingJob,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import {
@@ -87,6 +90,7 @@ import type { FallbackItem } from "../models/routing";
 import type { SecretsAsking } from "../asks/index";
 import { decidedBy, type Choice, type Decided } from "../proposals/index";
 import type { HandleRefusal, Handles } from "./handles";
+import { runsHeldBy } from "../tendies/kept";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
 import { serially } from "../scope/serial";
 
@@ -186,6 +190,7 @@ export type ChangeOptions = {
   readonly hosting: (garden: TendyId, about: ProcedureName) => Hosting;
   readonly changeThere: (input: SettingsChange) => Promise<Answer>;
   readonly above: (garden: TendyId) => readonly TendyId[];
+  readonly kept: (tendy: TendyId) => KeptPlace;
   readonly named: (garden: TendyId) => string;
   readonly gardens: () => readonly {
     readonly id: TendyId;
@@ -228,6 +233,23 @@ const REACHED_BY: Readonly<Record<Nothing, string>> = {
   asked: "its secrets are asked for",
 };
 
+type Proposing = Exclude<Nothing, "read">;
+
+const OUTSIDE_TO: Readonly<Record<Proposing, string>> = {
+  changed: "to change",
+  asked: "to ask for",
+};
+
+type Reach =
+  | { readonly kind: "every" }
+  | { readonly kind: "job"; readonly job: SettingJob }
+  | { readonly kind: "refused"; readonly answer: Answer };
+
+const EVERY: Reach = { kind: "every" };
+
+const runHeld = (reach: Reach, role: string): boolean =>
+  reach.kind !== "job" || runsHeldBy(reach.job).some((held) => held === role);
+
 const SECRETS = "Secrets";
 
 const ROLES = "Roles";
@@ -237,8 +259,6 @@ const TOOLKITS = "Toolkits";
 const BOARDS = "Boards";
 
 const RUNS = SETTING_JOB_WORDS.models;
-
-const MACHINES = "Machines";
 
 const SUMMED_AT = 400;
 
@@ -555,24 +575,56 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       : refused("invalid", handleWords(change.secret, why, shown.label));
   };
 
-  const reachRefusal = (
+  const reachOf = (
     changer: Changer,
     garden: TendyId,
     nothing: Nothing,
-  ): Answer | null => {
-    if (changer.kind !== "tendy") return null;
+  ): Reach => {
+    if (changer.kind !== "tendy") return EVERY;
+    const kept =
+      garden === options.root() ? options.kept(changer.tendy) : NOT_KEPT;
     if (
+      kept.kind === "none" &&
       changer.tendy !== garden &&
       !options.above(garden).includes(changer.tendy)
     )
-      return refused(
-        "denied",
-        `${nameOf(garden)} is not your garden nor one inside it: ${REACHED_BY[nothing]} by the Tendy heading it or one above, so nothing was ${nothing}`,
-      );
+      return {
+        kind: "refused",
+        answer: refused(
+          "denied",
+          `${nameOf(garden)} is not your garden nor one inside it: ${REACHED_BY[nothing]} by the Tendy heading it or one above, so nothing was ${nothing}`,
+        ),
+      };
     const hosting = options.hosting(garden, ABOUT[nothing]);
-    return hosting.kind === "unreached"
-      ? { kind: "refused", refusal: hosting.refusal }
-      : null;
+    if (hosting.kind === "unreached")
+      return {
+        kind: "refused",
+        answer: { kind: "refused", refusal: hosting.refusal },
+      };
+    return kept.kind === "job" ? { kind: "job", job: kept.job } : EVERY;
+  };
+
+  const holds = (reach: Reach, garden: TendyId, id: SettingId): boolean => {
+    if (reach.kind !== "job") return true;
+    const run = runChangeOf(String(id), options.offered(garden).roles);
+    if (run !== null) return runHeld(reach, run.role);
+    const declared = settings.declared(id);
+    return declared === null || declared.job === reach.job;
+  };
+
+  const outsideRefusal = (
+    reach: Reach,
+    garden: TendyId,
+    ids: readonly SettingId[],
+    nothing: Proposing,
+  ): Answer | null => {
+    if (reach.kind !== "job") return null;
+    const outside = ids.find((id) => !holds(reach, garden, id));
+    if (outside === undefined) return null;
+    return refused(
+      "denied",
+      `${labelOf(outside)} is not this garden's ${OUTSIDE_TO[nothing]}: it keeps only Home's settings for ${SETTING_JOB_WORDS[reach.job]}, and the Settings page or Home's Tendy changes this one, so nothing was ${nothing}`,
+    );
   };
 
   const awayOn = (garden: TendyId): string | null => {
@@ -717,8 +769,15 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
           `${doubled} is named twice in the set: name each setting once, with its whole value, so nothing was changed`,
         ),
       );
-    const unreached = reachRefusal(changer, input.garden, "changed");
-    if (unreached !== null) return refusing(unreached);
+    const reach = reachOf(changer, input.garden, "changed");
+    if (reach.kind === "refused") return refusing(reach.answer);
+    const outside = outsideRefusal(
+      reach,
+      input.garden,
+      input.changes.map((change) => change.id),
+      "changed",
+    );
+    if (outside !== null) return refusing(outside);
     const here = onMachine(input);
     if (here && !input.changes.every(isHere))
       return refusing(
@@ -828,7 +887,9 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     };
   };
 
-  const keptSecrets = (): readonly {
+  const keptSecrets = (
+    reach: Reach,
+  ): readonly {
     readonly id: SettingId;
     readonly label: string;
     readonly kept: boolean;
@@ -836,7 +897,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const root = options.root();
     if (root === null) return [];
     return settings.listed(root, null).flatMap((one) =>
-      one.setting.control.kind === "secret"
+      one.setting.control.kind === "secret" &&
+      holds(reach, root, one.setting.id)
         ? [
             {
               id: one.setting.id,
@@ -883,9 +945,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     changer: Changer,
     garden: TendyId,
     listed: readonly ListedSetting[],
+    reach: Reach,
   ): Promise<readonly Found[]> => {
     const away = awayOn(garden);
-    const offered = options.offered(garden);
+    const offered: Offered =
+      reach.kind === "job"
+        ? { roles: [], toolkits: [], boards: [] }
+        : options.offered(garden);
     const unsecret = (one: ListedSetting): boolean =>
       one.setting.control.kind !== "secret";
     const runs =
@@ -896,8 +962,9 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       headsHere(changer, garden) && changer.kind === "tendy"
         ? settings.listedHere().filter(unsecret)
         : [];
-    const runParts = (runs.runs as unknown as readonly RunRead[]).flatMap(
-      (run) =>
+    const runParts = (runs.runs as unknown as readonly RunRead[])
+      .filter((run) => runHeld(reach, run.role))
+      .flatMap((run) =>
         [run.models, run.accounts].map((part): Found => ({
           findable: {
             id: part.id,
@@ -909,23 +976,25 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
           shown: () => run as unknown as Json,
           role: run.role,
         })),
-    );
-    const machines = (runs.machines as unknown as readonly MachineRead[]).map(
-      (one): Found => ({
-        findable: {
-          id: one.machine,
-          label: `${one.machine}: its programs, models and accounts`,
-          section: MACHINES,
-          words: machineWords(one),
-        },
-        place: "machines",
-        shown: (whole) => machineShown(one, whole),
-        role: null,
-      }),
-    );
+      );
+    const offersMachines =
+      reach.kind !== "job" || runsHeldBy(reach.job).length > 0;
+    const machines = (
+      offersMachines ? (runs.machines as unknown as readonly MachineRead[]) : []
+    ).map((one): Found => ({
+      findable: {
+        id: one.machine,
+        label: `${one.machine}: its programs, models and accounts`,
+        section: RUNS,
+        words: machineWords(one),
+      },
+      place: "machines",
+      shown: (whole) => machineShown(one, whole),
+      role: null,
+    }));
     return [
       ...listed.filter(unsecret).map(settingFound(garden, "settings", [])),
-      ...keptSecrets().map((one): Found => ({
+      ...keptSecrets(reach).map((one): Found => ({
         findable: { id: one.id, label: one.label, section: SECRETS, words: [] },
         place: "secrets",
         shown: () => one as unknown as Json,
@@ -1000,18 +1069,19 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     input: SettingsAsked,
   ): Promise<Answer> => {
     const { garden } = input;
-    const unreached = reachRefusal(changer, garden, "read");
-    if (unreached !== null) return unreached;
+    const reach = reachOf(changer, garden, "read");
+    if (reach.kind === "refused") return reach.answer;
     const away = awayOn(garden);
     const asked = input.find === null ? null : SettingId.parse(input.find);
-    const toolkit = asked?.kind === "id" ? settings.uncarried(asked.id) : null;
+    const toolkit =
+      asked?.kind === "id" && holds(reach, garden, asked.id)
+        ? settings.uncarried(asked.id)
+        : null;
     if (toolkit !== null)
       return refused("invalid", uncarriedWords(input.find!, toolkit));
-    const listed = settings.shown(
-      garden,
-      "agent",
-      away === null ? input.find : null,
-    );
+    const listed = settings
+      .shown(garden, "agent", away === null ? input.find : null)
+      .filter((one) => holds(reach, garden, one.setting.id));
     if (away !== null && listed.some((one) => one.from.kind === "unheard"))
       return refused(
         "unreachable",
@@ -1027,7 +1097,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         find: input.find,
         settings: [rowOf(garden, exact, true)],
       });
-    const found = await foundIn(changer, garden, listed);
+    const found = await foundIn(changer, garden, listed, reach);
     return input.find === null
       ? doneAll({
           garden: nameOf(garden),
@@ -1574,8 +1644,12 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         "invalid",
         `${doubled} is named twice: name each secret once, so nothing was asked`,
       );
+    const reach = reachOf(changer, input.garden, "asked");
     const unreached =
-      reachRefusal(changer, input.garden, "asked") ?? homeAway();
+      reach.kind === "refused"
+        ? reach.answer
+        : (homeAway() ??
+          outsideRefusal(reach, input.garden, input.ids, "asked"));
     if (unreached !== null) return unreached;
     const secrets = input.ids.map((id) => ({
       id,

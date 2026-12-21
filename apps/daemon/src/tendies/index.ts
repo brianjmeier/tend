@@ -552,6 +552,7 @@ export type Tendies = {
   above(tendy: TendyId, at: AboveAt | null): Promise<Above>;
   waitsFor(tendy: TendyId, why: HeldWhy): string;
   backyard(): TendyId | null;
+  kept(id: TendyId): KeptPlace;
   keptRefusal(id: TendyId, act: KeptAct): Refusal | null;
   plantKept(): Promise<void>;
   sleepers(): readonly Pick<Live, "id" | "helping">[];
@@ -1795,8 +1796,11 @@ const roster = (
     );
   };
 
+  const keptPlace = (id: TendyId): KeptPlace =>
+    find(id) === null ? keptElsewhere(id) : keptHere(id);
+
   const keptRefusal = (id: TendyId, act: KeptAct): Refusal | null => {
-    const place = find(id) === null ? keptElsewhere(id) : keptHere(id);
+    const place = keptPlace(id);
     if (place.kind !== "none")
       return keptGardenRefusal(parentName(id), place, act);
     const far =
@@ -3755,7 +3759,7 @@ const roster = (
       SETTINGS_NAME,
       home.id,
     );
-    const jobs = JOB_GARDENS.map((job) => ({
+    const jobs = JOB_GARDENS.map(({ job }) => ({
       job,
       garden: standing(
         settingsKept?.jobs.find((one) => one.job === job)?.garden ?? null,
@@ -5853,6 +5857,7 @@ const roster = (
 
   return {
     backyard: () => backyardId,
+    kept: keptPlace,
     keptRefusal,
     plantKept,
     sleepers: () => alive().filter((entry) => asleepAbove(entry.id) !== null),
