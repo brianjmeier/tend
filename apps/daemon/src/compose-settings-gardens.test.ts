@@ -1,14 +1,34 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 
-import type { RoleInfo } from "../../../packages/protocol/src/index";
+import { NONE } from "../../../packages/programs/src/index";
+import type { RoleInfo, TendyLine } from "../../../packages/protocol/src/index";
 import { TEND_GIVES_WORDS } from "./tendies/kept";
 import {
   buildersAtHome,
+  buildersOn,
   cleanupScratch,
+  FAKE_REPO,
+  homeOf,
+  kindOfBody,
+  launched,
+  leapedUntil,
+  linkedPairOn,
+  linesOf,
+  realRolesCode,
   refusedWhy,
   rpc,
   rpcAnswer,
+  sayOf,
+  scratch,
 } from "./test-support/compose-harness";
+import {
+  BUILT,
+  homeIdle,
+  homeOnly,
+  movedTo,
+  rootCode,
+} from "./test-support/compose-peer-harness";
 
 afterEach(cleanupScratch);
 
@@ -40,6 +60,144 @@ describe("the settings role", () => {
     ]).toEqual([
       false,
       `settings ${TEND_GIVES_WORDS}: a Tendy or the person never starts it`,
+    ]);
+  });
+});
+
+type Shape = readonly [string, string | null, string, number];
+
+const shapeOf = (lines: readonly TendyLine[]): readonly Shape[] => {
+  const named = new Map(lines.map((one) => [one.id, one.name]));
+  return lines
+    .filter((one) => one.role === "settings")
+    .map((one) => [
+      one.name,
+      one.parent === null ? null : (named.get(one.parent) ?? one.parent),
+      one.role,
+      one.turns,
+    ]);
+};
+
+const PLANTED: readonly Shape[] = [
+  ["Settings", "Home", "settings", 0],
+  ["Safety", "Settings", "settings", 0],
+];
+
+const homeNamed = (lines: readonly TendyLine[]): readonly TendyLine[] =>
+  lines.map((one) => (one.parent === null ? { ...one, name: "Home" } : one));
+
+describe("the gardens Tend keeps for Settings", () => {
+  test("are planted under Home when Home is first made, with no program started, and a restart plants nothing more", async () => {
+    const daemon = await buildersAtHome();
+    const first = await linesOf(daemon);
+    const kept = first.filter((one) => one.role === "settings");
+    const launches = daemon.program
+      .launches()
+      .filter((plan) => kept.some((one) => plan.cwd.includes(one.id)));
+    const again = await daemon.restart();
+    const after = await linesOf(again);
+    await again.stop();
+    expect([
+      shapeOf(homeNamed(first)),
+      first.find((one) => one.name === "Settings")?.parent,
+      launches.length,
+      after
+        .filter((one) => one.role === "settings")
+        .map((one) => one.id)
+        .sort(),
+    ]).toEqual([PLANTED, daemon.home, 0, kept.map((one) => one.id).sort()]);
+  });
+
+  test("are planted at start in an install whose Home was made before them", async () => {
+    const code = await realRolesCode();
+    const role = await readFile(`${code}/roles/settings/index.ts`, "utf8");
+    await rm(`${code}/roles/settings`, { recursive: true });
+    const daemon = await buildersOn(await scratch(), NONE, code);
+    const before = shapeOf(await linesOf(daemon));
+    await daemon.stop();
+    await mkdir(`${code}/roles/settings`);
+    await writeFile(`${code}/roles/settings/index.ts`, role);
+    const again = await daemon.restart();
+    const after = shapeOf(homeNamed(await linesOf(again)));
+    await again.stop();
+    expect([before, after]).toEqual([[], PLANTED]);
+  });
+
+  test("wake their Tendy on its first message, as any Tendy no program has started yet", async () => {
+    const daemon = await buildersAtHome();
+    const safety = (await linesOf(daemon)).find(
+      (one) => one.name === "Safety",
+    )!;
+    const was = daemon.program.launches().length;
+    daemon.program.play([{ kind: "say", text: "here" }]);
+    const said = await rpc(daemon, "tendies.say", daemon.app, {
+      tendy: safety.id,
+      words: "what does Safety do?",
+      id: sayOf("safety asks"),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    await launched(daemon, was + 1);
+    await daemon.stop();
+    expect(kindOfBody(said.body)).toBe("done");
+  });
+});
+
+const SETTINGS_ROLE_FILE = `import { defineRole } from "tend"
+
+export default defineRole({
+  id: "settings",
+  tools: [],
+  listens: [],
+  skills: [],
+  settings: [],
+  secrets: [],
+  board: "board.garden",
+  helpers: [],
+  carries: [],
+  worksIn: { kind: "reading" },
+  programTools: "all",
+  palette: "home",
+  offeredFirst: false,
+})
+`;
+
+describe("the gardens Tend keeps for Settings, when Home moves", () => {
+  test("are dropped by the machine Home leaves and planted on the machine it moves to, so one Settings stands, under Home", async () => {
+    const code = await rootCode();
+    await writeFile(`${code}/roles/settings.ts`, SETTINGS_ROLE_FILE);
+    const pair = await linkedPairOn(code, BUILT, FAKE_REPO, "yolo", "dialing");
+    const root = await homeOf(pair.home);
+    await homeIdle(pair.home, root);
+    const before = (await linesOf(pair.home)).filter(
+      (one) => one.role === "settings",
+    );
+    const moved = await movedTo(pair.home, "devbox");
+    await homeOnly(pair, pair.home, "devbox");
+    const after = await leapedUntil(
+      pair.clock,
+      async () =>
+        (await linesOf(pair.home)).filter((one) => one.role === "settings"),
+      (seen) =>
+        seen.length === 2 && seen.every((one) => one.machine === "devbox"),
+    );
+    const settings = after.find((one) => one.name === "Settings");
+    await pair.stop();
+    expect([
+      moved.kind,
+      before.map((one) => one.machine),
+      after.map((one) => one.name),
+      settings?.parent,
+      after.find((one) => one.name === "Safety")?.parent,
+      after.some((one) => before.some((was) => was.id === one.id)),
+    ]).toEqual([
+      "done",
+      ["local", "local"],
+      ["Settings", "Safety"],
+      root,
+      settings?.id,
+      false,
     ]);
   });
 });

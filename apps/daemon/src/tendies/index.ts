@@ -21,6 +21,7 @@ import {
   moveRefusal,
   replantRefusal,
   SNOOZED_BOARD,
+  SETTING_JOB_WORDS,
   type After,
   orderedAfter,
   orderRefusal,
@@ -266,7 +267,17 @@ import {
   type Awoke,
   type WakeTold,
 } from "./snoozes";
-import { TEND_GIVES_WORDS, TEND_PLANTS } from "./kept";
+import {
+  JOB_GARDENS,
+  SETTINGS_GARDENS,
+  SETTINGS_NAME,
+  SETTINGS_ROLE,
+  settingsGardensIn,
+  settingsGardensPart,
+  TEND_GIVES_WORDS,
+  TEND_PLANTS,
+  type SettingsGardens,
+} from "./kept";
 import { givenFolderIn, folderPart } from "./folder";
 import {
   folderPlace,
@@ -531,6 +542,7 @@ export type Tendies = {
   waitsFor(tendy: TendyId, why: HeldWhy): string;
   backyard(): TendyId | null;
   keptRefusal(id: TendyId, act: KeptAct): Refusal | null;
+  plantKept(): Promise<void>;
   sleepers(): readonly Pick<Live, "id" | "helping">[];
   snoozes(): Snoozes;
   grewIn(tendy: TendyId): TendyId | null;
@@ -1259,11 +1271,15 @@ export const openTendies = async (
       why: `${read.why}; Tend does not open a roster whose index and records disagree`,
     };
   if (read.kind === "found") await turnsRead(options, read.records);
-  if (read.kind === "found")
-    return {
-      kind: "opened",
-      tendies: roster(options, await keptAnew(writer, read.records), report),
-    };
+  if (read.kind === "found") {
+    const tendies = roster(
+      options,
+      await keptAnew(writer, read.records),
+      report,
+    );
+    await tendies.plantKept();
+    return { kind: "opened", tendies };
+  }
   await writer.commit(
     () => new Map<PartKey, Json | null>([[INDEX, { ids: [] }]]),
   );
@@ -1342,6 +1358,7 @@ const roster = (
   const snoozed = new RevisedMap(snoozesIn(writer.doc()), revised);
   let woke = wokenIn(writer.doc());
   let backyardId = backyardIn(writer.doc());
+  let settingsKept = settingsGardensIn(writer.doc());
   let hostedRoot =
     first.find((record) => record.kind === "live" && record.parent === null)
       ?.id ?? null;
@@ -2524,6 +2541,9 @@ const roster = (
     hostedRoot = home.id;
     revised();
     touched();
+    await settingsPlanted().catch((error: unknown) =>
+      report("planting the gardens Tend keeps for Settings under Home", error),
+    );
     return done("started", home.id);
   };
 
@@ -2708,6 +2728,9 @@ const roster = (
     order.splice(0, order.length, ...ids);
     hostedRoot = home.id;
     revised();
+    await settingsPlanted().catch((error: unknown) =>
+      report("planting the gardens Tend keeps for Settings under Home", error),
+    );
     return home.id;
   };
 
@@ -2717,8 +2740,10 @@ const roster = (
     after: Homes,
     was: readonly KeptOne[],
     keys: () => readonly PartKey[],
-  ): Promise<void> => {
+  ): Promise<readonly Live[]> => {
     const mark = was.find((one) => one.home === entry.id)?.mark ?? KEPT_RESTING;
+    const settings = settingsHere();
+    const gone = new Set([entry.id, ...settings.map((one) => one.id)]);
     const parts =
       mark.kind === "moving" || mark.kind === "chooses"
         ? mark.keys.flatMap((key) => keyIn(key))
@@ -2731,19 +2756,23 @@ const roster = (
           : one,
       ),
     };
+    const ids = order.filter((id) => !gone.has(id));
     await own.commit(
       () =>
         new Map<PartKey, Json | null>([
-          [INDEX, { ids: order.filter((id) => id !== entry.id) }],
-          [keyOf(entry.id), null],
+          [INDEX, { ids }],
+          ...[...gone].map((id) => [keyOf(id), null] as const),
           ...parts.map((part) => [part, null] as const),
+          [SETTINGS_GARDENS, null],
           [HOME, gave],
         ]),
     );
-    records.delete(entry.id);
-    order.splice(order.indexOf(entry.id), 1);
+    gone.forEach((id) => records.delete(id));
+    order.splice(0, order.length, ...ids);
     hostedRoot = null;
+    settingsKept = null;
     revised();
+    return settings;
   };
 
   const keptAfter = async (
@@ -2840,6 +2869,7 @@ const roster = (
             readonly kind: "left";
             readonly stepped: Stepped;
             readonly left: Live;
+            readonly settings: readonly Live[];
             readonly aside: Stamp | null;
           }
         | {
@@ -2884,8 +2914,14 @@ const roster = (
           if (aside !== null) await options.setAside(home.id, aside);
           if (holder !== null)
             await options.homeGoes(home.id, holder as MachineId);
-          await droppedHome(home, holder, stepped.homes, was, keys);
-          return { kind: "left", stepped, left: home, aside };
+          const settings = await droppedHome(
+            home,
+            holder,
+            stepped.homes,
+            was,
+            keys,
+          );
+          return { kind: "left", stepped, left: home, settings, aside };
         }
         const changed = await keptAfter(stepped.homes, was, keys);
         return { kind: "kept", stepped, tendy: hostedRoot, changed };
@@ -2913,6 +2949,10 @@ const roster = (
     if (decided.aside !== null)
       await options.setAside(decided.left.id, decided.aside);
     await homeLeft(decided.left);
+    for (const garden of decided.settings) {
+      if (runs.live(garden.id) !== null) await runs.end(garden.id, TEND_HAND);
+      await homeLeft(garden);
+    }
     return {
       kind: "stepped",
       stepped: decided.stepped,
@@ -3582,14 +3622,14 @@ const roster = (
     await commitRoster(rest, null, ids, [ended], null);
   };
 
-  const backyardOf = (home: TendyId, role: RoleId): Live => {
+  const plantedOf = (name: string, parent: TendyId, role: RoleId): Live => {
     const id = TendyId.spelled(`t-${world.ids.mint()}`);
     return {
       kind: "live",
       id,
-      name: BACKYARD_NAME,
+      name,
       role,
-      parent: home,
+      parent,
       machine,
       startedAt: at(),
       startedBy: TEND_HAND,
@@ -3605,6 +3645,75 @@ const roster = (
       generation: 0,
     };
   };
+
+  const settingsPlanted = async (): Promise<void> => {
+    const home = hostedHome();
+    if (home === null || registry().role(SETTINGS_ROLE) === null) return;
+    const planted: Live[] = [];
+    const standing = (
+      id: TendyId | null,
+      name: string,
+      parent: TendyId,
+    ): TendyId => {
+      const record = id === null ? undefined : records.get(id);
+      if (record?.kind === "live" && record.parent === parent) return record.id;
+      const made = plantedOf(name, parent, SETTINGS_ROLE);
+      planted.push(made);
+      return made.id;
+    };
+    const settings = standing(
+      settingsKept?.settings ?? null,
+      SETTINGS_NAME,
+      home.id,
+    );
+    const jobs = JOB_GARDENS.map((job) => ({
+      job,
+      garden: standing(
+        settingsKept?.jobs.find((one) => one.job === job)?.garden ?? null,
+        SETTING_JOB_WORDS[job],
+        settings,
+      ),
+    }));
+    if (planted.length === 0) return;
+    const kept: SettingsGardens = { settings, jobs };
+    const ids = [...order, ...planted.map((one) => one.id)];
+    await writer.commit(
+      () =>
+        new Map<PartKey, Json | null>([
+          [INDEX, { ids }],
+          [SETTINGS_GARDENS, settingsGardensPart(kept)],
+          ...planted.map((one): [PartKey, Json] => [keyOf(one.id), one]),
+        ]),
+    );
+    order.splice(0, order.length, ...ids);
+    planted.forEach((one) => records.set(one.id, one));
+    settingsKept = kept;
+    revised();
+    touched();
+  };
+
+  const plantKept = (): Promise<void> =>
+    inTurn(async () => {
+      try {
+        await settingsPlanted();
+      } catch (error) {
+        report(
+          "planting the gardens Tend keeps for Settings under Home",
+          error,
+        );
+      }
+    });
+
+  const settingsHere = (): readonly Live[] =>
+    settingsKept === null
+      ? []
+      : [
+          settingsKept.settings,
+          ...settingsKept.jobs.map((one) => one.garden),
+        ].flatMap((id) => {
+          const record = records.get(id);
+          return record?.kind === "live" ? [record] : [];
+        });
 
   const newEnd = async (
     garden: TendyId,
@@ -3647,7 +3756,8 @@ const roster = (
           "invalid",
           `${entry.name} is still starting: snooze it once it has started`,
         );
-      const made = backyardId === null ? backyardOf(home, asked.role) : null;
+      const made =
+        backyardId === null ? plantedOf(BACKYARD_NAME, home, asked.role) : null;
       const yard = made?.id ?? backyardId!;
       const one: Snoozed = {
         id: `s-${world.ids.mint()}`,
@@ -5633,6 +5743,7 @@ const roster = (
   return {
     backyard: () => backyardId,
     keptRefusal,
+    plantKept,
     sleepers: () => alive().filter((entry) => asleepAbove(entry.id) !== null),
     snoozes: () => snoozed,
     grewIn: grewInto,
