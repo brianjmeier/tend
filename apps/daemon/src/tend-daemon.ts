@@ -37,6 +37,35 @@ if (mode.kind === "isolate") {
   }
   process.stdout.write(`${named.build}\n`);
   process.exit(0);
+} else if (mode.kind === "fetch-peer") {
+  const [url, path, sha, size] = mode.args;
+  if (!url || !path || !sha || !size)
+    throw new Error("Expected peer URL, path, digest and size");
+  const { downloadArchive } = await import("./machines/download");
+  const stop = new AbortController();
+  process.once("SIGTERM", () => stop.abort());
+  await downloadArchive(
+    url,
+    path,
+    sha,
+    Number(size),
+    AbortSignal.any([stop.signal, AbortSignal.timeout(300000)]),
+  );
+} else if (mode.kind === "pack-peer") {
+  const [code, path, expected, previous] = mode.args;
+  if (itself.kind !== "compiled" || !code || !path || !expected)
+    throw new Error("Expected the peer code, cache path and archive digest");
+  const { prepareArchive } = await import("./machines/local-archive");
+  const { realWorld } = await import("../../../packages/world/src/real");
+  const result = await prepareArchive(
+    realWorld().files,
+    itself.file,
+    code,
+    path,
+    expected,
+    previous ? JSON.parse(previous) : undefined,
+  );
+  process.stdout.write(JSON.stringify(result) + "\n");
 } else if (mode.kind === "prepare") {
   const named = buildOf(itself, null);
   if (named.kind === "refused") {

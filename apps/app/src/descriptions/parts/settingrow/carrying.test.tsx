@@ -1,3 +1,4 @@
+import { CarrySummary } from "../../../settings/carrying";
 import { everyRowOf } from "../../../../test-support/garden-settings";
 import {
   changedChoices,
@@ -9,6 +10,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   act,
   cleanup,
+  render,
   fireEvent,
   waitFor,
   within,
@@ -434,4 +436,34 @@ describe("what each role carries in a garden is shown and set by picks", () => {
       "Fixer carries every toolkit there is to carry here.",
     );
   });
+});
+
+test("the board asks about only the new assignment and can widen it without dropping existing assignments", async () => {
+  const existing = { role: "fixer", toolkit: "pr" };
+  const pair = { role: "builder", toolkit: "greeting" };
+  const choices: Json[][] = [];
+  const view = render(
+    <CarrySummary
+      info={{
+        carriable: CARRIABLE,
+        carried: [],
+        roles: ROLES.map((role) => ({ id: role.value, name: role.label })),
+      }}
+      everywhere
+      before={[existing]}
+      own={[existing, pair]}
+      change={(value) => choices.push(value)}
+    />,
+  );
+  expect(
+    view.getByText("Add Greeting to all Builders in all gardens?"),
+  ).toBeTruthy();
+  expect(view.queryByText("Pull requests")).toBeNull();
+  fireEvent.click(
+    view.getByRole("button", { name: "Choose roles for Greeting" }),
+  );
+  fireEvent.click(
+    await within(document.body).findByRole("menuitem", { name: "Every role" }),
+  );
+  expect(choices).toEqual([[existing, { role: "*", toolkit: "greeting" }]]);
 });

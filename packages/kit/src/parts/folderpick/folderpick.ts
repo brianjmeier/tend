@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { namedBy, part, sets, words } from "../../part";
+import { bothWidths, namedBy, part, sets, words } from "../../part";
 import { SIGNED } from "./folderpick.signature";
 
 export const TAKES = ["folder", "repository"] as const;
@@ -18,8 +18,8 @@ export const FolderPick = part({
   }),
   controls: { does: sets(namedBy("name"), "words") },
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [FolderPick("Your folder", "/Users/reed/work/shop", "folder", @Do("Use the folder the person chose as their own folder.")), FolderPick("Repository", "", "repository", @Do("Check the garden\'s code out of the repository the person chose."))])',
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    'FolderPick("Your folder", "/Users/reed/work/shop", "folder", @Do("Use the folder the person chose as their own folder.")), FolderPick("Repository", "", "repository", @Do("Check the garden\'s code out of the repository the person chose."))',
+  ),
 });

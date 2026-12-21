@@ -883,9 +883,7 @@ describe("what the new Tendy runs on", () => {
       fireEvent.click(view.getByRole("option", { name: "Pi" })),
     );
     await act(async () =>
-      fireEvent.click(
-        view.getByRole("option", { name: "the program's own choice" }),
-      ),
+      fireEvent.click(view.getByRole("option", { name: "Auto" })),
     );
     await act(async () =>
       openMenu(within(dialog()).getByRole("button", { name: "Fixer" })),

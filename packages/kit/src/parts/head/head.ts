@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsAny, part } from "../../part";
+import { bothWidths, holdsAny, part } from "../../part";
 import { SIGNED } from "./head.signature";
 
 export const Head = part({
@@ -10,8 +10,8 @@ export const Head = part({
   props: z.object({ children: holdsAny }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Head([Open("Settings", "settings", "settings")])])',
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    'Head([Open("Settings", "settings", "settings")])',
+  ),
 });

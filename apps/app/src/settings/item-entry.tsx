@@ -211,10 +211,8 @@ function ToolsField({
             type="search"
             aria-label={`Filter the tools ${server} lists`}
             placeholder={`Filter the tools ${server} lists`}
-            autoCorrect="off"
-            autoCapitalize="off"
+            {...TYPED}
             autoComplete="off"
-            spellCheck={false}
             className="min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 font-mono text-ui text-ink outline-none placeholder:font-sans placeholder:text-faint [&::-webkit-search-cancel-button]:appearance-none"
             value={filter}
             onChange={(event) => setFilter(event.currentTarget.value)}

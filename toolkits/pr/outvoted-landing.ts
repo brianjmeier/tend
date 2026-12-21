@@ -11,7 +11,6 @@ import {
 } from "tend";
 
 import { fixOf } from "../garden/voice";
-import { client } from "../github/client";
 import {
   AT_ANY_HEAD,
   foundOf,
@@ -261,7 +260,7 @@ const sinceNo = async (
   head: string,
   review: Review,
 ): Promise<Since> => {
-  const again = await fresh(client(tend), tended, "all");
+  const again = await fresh(tend, tended, "all");
   if (again.kind !== "found") return "stands";
   if (
     again.facts.reviews.some(
@@ -297,7 +296,7 @@ const judgedNow = async (
   tended: Tended,
   rulings: Rulings,
 ): Promise<Judged> => {
-  const again = await fresh(client(tend), tended, "all");
+  const again = await fresh(tend, tended, "all");
   if (again.kind !== "found")
     return {
       kind: "left",

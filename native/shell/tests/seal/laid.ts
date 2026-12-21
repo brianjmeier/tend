@@ -2145,6 +2145,9 @@ const walked = async (
     pressed += arrows.pressed;
     found.push(...arrows.found);
     stepPress(holder)?.click();
+    // A full-screen phone turn hides the strip and resizes the board. A
+    // quiet task queue alone can sample the old layout before WebKit paints.
+    await rendered(holder);
     await settledOn(holder);
   }
   const repeated = sizes.filter((size, at) => at > 0 && size === sizes[at - 1]);

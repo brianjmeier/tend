@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsNamed, lines, part, words } from "../../part";
+import { bothWidths, holdsNamed, part, words } from "../../part";
 import { Branch } from "../branch/branch";
 import { SIGNED } from "./branches.signature";
 
@@ -34,13 +34,11 @@ export const Branches = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [proposal])',
-      'proposal = Branches("Sync retry strategy", "options", [optA, optB])',
-      'optA = Branch("Option A · Bounded queue", "Coalesces bursts in memory.", ["recommended", "good"], [Text("Drops stale intermediate writes and keeps latest state."), Press("Use Option A", "check", @Do("Use Option A (bounded coalescing queue) for sync retries."))])',
-      'optB = Branch("Option B · Disk WAL", "Zero data loss across crashes.", "trade-off", [Text("Persists every event to disk before sending."), Press("Use Option B", "check", @Do("Use Option B (disk WAL) for sync retries."))])',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "proposal",
+    'proposal = Branches("Sync retry strategy", "options", [optA, optB])',
+    'optA = Branch("Option A · Bounded queue", "Coalesces bursts in memory.", ["recommended", "good"], [Text("Drops stale intermediate writes and keeps latest state."), Press("Use Option A", "check", @Do("Use Option A (bounded coalescing queue) for sync retries."))])',
+    'optB = Branch("Option B · Disk WAL", "Zero data loss across crashes.", "trade-off", [Text("Persists every event to disk before sending."), Press("Use Option B", "check", @Do("Use Option B (disk WAL) for sync retries."))])',
+  ),
 });

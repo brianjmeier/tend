@@ -377,7 +377,13 @@ const shipArchives = async (
         `${dest}/${archiveName(archive.system)}`,
         await files.read(`${at}/${archive.path}`),
       );
-  const ships: Manifest = { build, files: [], from, archives: listed };
+  const ships: Manifest = {
+    build,
+    files: [],
+    from,
+    archives: listed,
+    ...(from === null ? {} : { nativePeers: true }),
+  };
   await files.writeAtomic(
     `${dest}/${MANIFEST}`,
     encoded(`${JSON.stringify(ships, null, 2)}\n`),

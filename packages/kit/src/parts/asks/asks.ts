@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part } from "../../part";
+import { part, wideOnly } from "../../part";
 import { SIGNED } from "./asks.signature";
 
 export const ASKS_REACH = ["own", "inside"] as const;
@@ -12,5 +12,5 @@ export const Asks = part({
   props: z.object({ reach: z.enum(ASKS_REACH) }),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Asks("inside")])', narrow: false },
+  sample: wideOnly("stack", 'Asks("inside")'),
 });

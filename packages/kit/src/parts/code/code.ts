@@ -13,7 +13,7 @@ import {
   type Read,
   type Tone,
 } from "../../given";
-import { lines, part, words } from "../../part";
+import { bothWidths, part, words } from "../../part";
 import { SIGNED } from "./code.signature";
 
 export const CODE_KINDS = ["code", "pseudocode", "diff"] as const;
@@ -122,11 +122,9 @@ export const Code = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [snippet])',
-      'snippet = Code("Bounded batch flush", "diff", ["on file_events(batch):", "  deduped = unique(batch)", "- queue.push(deduped)", "+ if queue.len > LIMIT: coalesce(queue)", "+ send_sealed(deduped, retries=3)"], [[4, "Caps memory growth under burst.", "good"], [5, "Retries transient link drops.", "waits"]])',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "snippet",
+    'snippet = Code("Bounded batch flush", "diff", ["on file_events(batch):", "  deduped = unique(batch)", "- queue.push(deduped)", "+ if queue.len > LIMIT: coalesce(queue)", "+ send_sealed(deduped, retries=3)"], [[4, "Caps memory growth under burst.", "good"], [5, "Retries transient link drops.", "waits"]])',
+  ),
 });

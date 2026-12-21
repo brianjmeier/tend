@@ -26,6 +26,47 @@ const credentialRule = (line: string, cwd?: string): string =>
 const WIDE = `{${Array.from({ length: 40 }, (_, at) => `n${String(at)}`).join(",")}}`;
 
 describe("the window's credential is never a Tendy's to read", () => {
+  test("serialized batches of source reads and quoted search patterns do not exhaust the path budget", () => {
+    const read = (path: string) =>
+      "() => tools.read({path:'" + path + "',offset:1,limit:100})";
+    const batch = (last: string) => {
+      const calls = [
+        ...Array.from({ length: 9 }, (_, i) =>
+          read(HOME + "/.local/lib/dev.tend/code/source-" + i + ".ts"),
+        ),
+        read(last),
+      ];
+      const input = {
+        code:
+          "return await parallel([" +
+          calls.join(", ") +
+          "]).then(rs=>rs.map(r=>r.contentText??r))",
+        timeoutMs: 120000,
+      };
+      const call = programCall(
+        "other",
+        "tool_code " + JSON.stringify(input),
+        "tool_code",
+      );
+      return (
+        call.gated.kind === "program" &&
+        ruleFor({ ...call, gated: { ...call.gated, input } }, NOBODY, HOME)
+      );
+    };
+    expect(batch("toolkits/dependency-watch/index.test.ts")).toBe(
+      "shared-rules",
+    );
+    expect(batch(APP + "/credentials/app")).toBe("window-credential");
+    expect(batch("~/.local/share/dev.tend/cred*/ap?")).toBe(
+      "window-credential",
+    );
+    const search = "rg -n -o '" + ".{0,100}draft.{0,3000}|".repeat(6) + "file'";
+    expect(credentialRule(search + " /tmp/proposal.json")).toBe("shared-rules");
+    expect(credentialRule(search + ' "' + APP + '/credentials/app"')).toBe(
+      "window-credential",
+    );
+  });
+
   test("a command that reads, copies, links or packs the file the window proves itself with is refused by its own rule, in each spelling the shell reads", () => {
     const lines = [
       "cat ~/Library/Application\\ Support/dev.tend/credentials/app",

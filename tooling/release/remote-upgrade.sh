@@ -24,6 +24,27 @@ cp "$archive" "$dir/signed/update.tar.gz"
 cp "$archive.sig" "$dir/signed/signature"
 cp "$out/latest.json" "$dir/signed/"
 tar -xzf "$archive" -C "$dir/signed"
+# Validate the published peer against the signed desktop, independently
+# of the offline path exercised by the loopback SSH upgrade below.
+if [[ "$target" == macos-arm64 ]]; then
+  bin="$dir/signed/Tend.app/Contents/MacOS"
+  share="$dir/signed/Tend.app/Contents/Resources"
+else
+  bin="$dir/signed/Tend/bin"
+  share="$dir/signed/Tend/share/tend"
+fi
+peer="$out/$target.tar.gz"
+hash=$(shasum -a 256 "$peer" | cut -d' ' -f1)
+jq -e --arg target "$target" --arg hash "$hash" '
+  .nativePeers and ([.archives[] | select(.system == $target and .sha256 == $hash)] | length == 1)
+' "$share/ships/manifest.json"
+mkdir "$dir/peer"
+tar -xzf "$peer" -C "$dir/peer"
+for program in tend-daemon tend-runtime; do
+  [[ -x "$dir/peer/$program" ]] || exit 1
+  cmp "$dir/peer/$program" "$bin/$program"
+done
+diff -qr "$dir/peer/code" "$share/code"
 bun tooling/release/requests-beside.ts "$PWD" "$dir/signed"
 runner=(python3 tooling/release/desktop-upgrade.py "$dir/old" "$dir/signed" "$CURRENT" "$VERSION" "$dir/driver")
 if [[ "$TARGET" == macos-arm64 ]]; then

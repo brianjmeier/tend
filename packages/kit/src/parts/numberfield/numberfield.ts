@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { namedBy, sets, part, words } from "../../part";
+import { namedBy, part, sets, wideOnly, words } from "../../part";
 import { SIGNED } from "./numberfield.signature";
 
 const whole = z.number().int();
@@ -20,8 +20,8 @@ export const NumberField = part({
   }),
   controls: { does: sets(namedBy("name"), "whole number") },
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [NumberField("Stop starting Tendies after this much a day", 40, 0, 1000, "dollars", @Do("Stop starting new Tendies once a day has spent the dollars the person set."))])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    'NumberField("Stop starting Tendies after this much a day", 40, 0, 1000, "dollars", @Do("Stop starting new Tendies once a day has spent the dollars the person set."))',
+  ),
 });
