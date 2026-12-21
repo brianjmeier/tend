@@ -13,10 +13,8 @@ import {
 import type { Comment, PrFacts, Thread } from "../github/facts";
 import {
   findings,
-  owedFindings,
   lapsedOf,
   owes,
-  pausedWhy,
   readAsNothing,
   readKey,
   READ_WITHIN_MS,
@@ -24,16 +22,7 @@ import {
   type Lapsed,
   type Owed,
 } from "./owes";
-import {
-  EMPTY,
-  NOT_BLOCKED,
-  setOf,
-  type Block,
-  type FindingVerdict,
-  type Judged,
-  type PrRecord,
-  type Reason,
-} from "./record";
+import type { FindingVerdict, Judged } from "./record";
 import { DEFAULT_RULINGS } from "./rulings";
 
 const handFacts = (changes: Partial<PrFacts>): PrFacts =>
@@ -987,63 +976,5 @@ describe("a stacked pull request whose base moved", () => {
         [],
       ).kind,
     ).toBe("nothing");
-  });
-});
-
-describe("a pull request that waits for work upstream owes its tender nothing until that ends", () => {
-  const owing: Partial<PrFacts> = {
-    ...unapproved,
-    mergeable: "CONFLICTING",
-    reviews: [reviewed("R2", person("kim"), "CHANGES_REQUESTED", HEAD)],
-  };
-  const waitingFor = (block: Block, reason: Reason): PrRecord => ({
-    ...EMPTY,
-    blocked: {
-      ...NOT_BLOCKED,
-      blocks: [setOf(block, [reason])],
-      unmet: [block],
-    },
-  });
-  const byHand: Reason = { kind: "hand", by: "t-fixer", at: 1 };
-  const ticket: Block = { kind: "ticket", ticket: "GAR-12" };
-
-  test("a ticket it waits for sets its rebase and fixes aside, standing, and says why", () => {
-    const found = owedFindings(
-      handFacts(owing),
-      DEFAULT_RULINGS,
-      waitingFor(ticket, byHand),
-      0,
-    );
-    expect([found.owed, found.standing]).toEqual([
-      { kind: "nothing", why: pausedWhy([ticket]), followUps: [] },
-      [`conflict:${"c".repeat(40)}`, "change:R2"],
-    ]);
-  });
-
-  test("a pull request it waits for pauses it too, but an arrow the merge train drew does not, nor a block kept from before reasons were, nor one already met", () => {
-    const pr: Block = { kind: "pr", pr: 41 };
-    const train: Reason = { kind: "train", by: "t-fixer", at: 1, steps: [] };
-    const earlier: Reason = { kind: "earlier", by: "t-fixer", at: 1 };
-    const met: PrRecord = {
-      ...waitingFor(pr, byHand),
-      blocked: { ...waitingFor(pr, byHand).blocked!, unmet: [] },
-    };
-    expect(
-      [
-        waitingFor(pr, byHand),
-        waitingFor(pr, train),
-        waitingFor(pr, earlier),
-        met,
-      ].map(
-        (record) =>
-          owedFindings(handFacts(owing), DEFAULT_RULINGS, record, 0).owed.kind,
-      ),
-    ).toEqual(["nothing", "owed", "owed", "owed"]);
-  });
-
-  test("with nothing upstream it owes as before", () => {
-    expect(
-      owedFindings(handFacts(owing), DEFAULT_RULINGS, EMPTY, 0).owed,
-    ).toEqual(owes(handFacts(owing), DEFAULT_RULINGS, [], []));
   });
 });

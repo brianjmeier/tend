@@ -29,7 +29,7 @@ import {
   nextFixers,
   OWES_NOTHING,
 } from "./left";
-import { owedFindings } from "./owes";
+import { findings, lapsedOf } from "./owes";
 import { forLook, SETTLED, type PrRef } from "./reads";
 import {
   changeAt,
@@ -115,7 +115,12 @@ const owesOf = (
   rulings: Rulings,
   now: number,
 ): Owes | null => {
-  const sorted = owedFindings(facts, rulings, record, now);
+  const sorted = findings(
+    facts,
+    rulings,
+    record.verdicts,
+    lapsedOf(record.waits, facts.head, now),
+  );
   const debts = sorted.owed.kind === "owed" ? sorted.owed.debts : [];
   if (debts.length === 0 && sorted.unread.length === 0) return null;
   const owing = [
