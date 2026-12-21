@@ -1,9 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { macJobs } from "./mac-ci";
+import { checkEnv, holdCache, macJobs } from "./mac-ci";
 
 const CI = await Bun.file(
   resolve(import.meta.dir, "../.github/workflows/ci.yml"),
@@ -35,16 +42,119 @@ describe("the local checks are the macOS jobs of ci.yml", () => {
     );
   });
 
-  test("a step this Mac cannot fill in is refused instead of skipped", () => {
-    const changed = CI.replace(
-      "run: bun run test:computer",
-      "run: bun run test:computer ${{ matrix.os }}",
-    );
-    expect(changed).not.toBe(CI);
-    expect(() => macJobs(changed)).toThrow("cannot fill in");
+  test("a step that GitHub would run differently is refused instead of run without its settings", () => {
+    const step = "run: bun run test:computer";
+    for (const [changed, why] of [
+      [`${step} \${{ matrix.os }}`, "matrix.os"],
+      [`${step}\n        env: { A: "1" }`, "(env)"],
+      [`${step}\n        working-directory: apps`, "(working-directory)"],
+    ] as const) {
+      const workflow = CI.replace(step, changed);
+      expect(workflow).not.toBe(CI);
+      expect(() => macJobs(workflow)).toThrow(why);
+    }
   });
 });
 
+test("the checks get the person's tools but none of their tokens, settings or home folder", () => {
+  const env = checkEnv(
+    {
+      PATH: "/bun:/usr/bin",
+      HOME: "/Users/me",
+      GH_TOKEN: "secret",
+      OPENAI_API_KEY: "secret",
+      SSH_AUTH_SOCK: "/agent",
+      RUSTUP_TOOLCHAIN: "nightly",
+    },
+    "/Users/me",
+    "/scratch",
+  );
+  expect(env).toEqual({
+    PATH: "/bun:/usr/bin",
+    CARGO_HOME: "/Users/me/.cargo",
+    RUSTUP_HOME: "/Users/me/.rustup",
+    BUN_INSTALL_CACHE_DIR: "/Users/me/Library/Caches/bun",
+    CI: "true",
+    HOME: "/scratch/home",
+    RUNNER_TEMP: "/scratch",
+    SHELL: "/bin/bash",
+  });
+});
+
+test("one run holds the cache at a time, and a run that died does not hold it forever", async () => {
+  const cache = join(root, "cache");
+  await mkdir(cache);
+  const release = holdCache(cache, 1, () => true);
+  expect(() => holdCache(cache, 2, () => true)).toThrow(
+    "already running here (pid 1)",
+  );
+  holdCache(cache, 3, () => false);
+  expect(await readFile(join(cache, "running"), "utf8")).toBe("3");
+  release();
+  expect(() => holdCache(cache, 4, () => true)).not.toThrow();
+});
+
+describe("main trusts a pull request's run only if GitHub's own Macs ran in it", () => {
+  const evidence = async (conclusions: readonly string[]) => {
+    at += 1;
+    const dir = join(root, String(at));
+    await mkdir(join(dir, "bin"), { recursive: true });
+    const main = Bun.YAML.parse(
+      await Bun.file(
+        resolve(import.meta.dir, "../.github/workflows/main.yml"),
+      ).text(),
+    ) as { jobs: { evidence: { steps: readonly { run: string }[] } } };
+    const runs = {
+      workflow_runs: [
+        {
+          id: 7,
+          head_repository: { full_name: "owner/tend" },
+          head_commit: { tree_id: TREE },
+          display_title: "PR 1 into main at base",
+        },
+      ],
+    };
+    const jobs = {
+      jobs: [
+        { name: "Suite shard 1/3 on Linux", conclusion: "success" },
+        ...conclusions.map((conclusion, index) => ({
+          name: `Check ${index} on macOS arm64`,
+          conclusion,
+        })),
+      ],
+    };
+    await writeFile(
+      join(dir, "bin", "gh"),
+      `#!/bin/bash\n[[ "$2" == */runs/7/jobs* ]] && { echo '${JSON.stringify(jobs)}'; exit; }\necho '${JSON.stringify(runs)}'\n`,
+    );
+    await chmod(join(dir, "bin", "gh"), 0o755);
+    const ran = Bun.spawnSync(
+      ["bash", "-e", "-c", main.jobs.evidence.steps[0]!.run],
+      {
+        env: {
+          PATH: `${dir}/bin:${process.env.PATH}`,
+          GITHUB_REPOSITORY: "owner/tend",
+          GITHUB_OUTPUT: join(dir, "output"),
+          BASE: "base",
+          TREE,
+        },
+      },
+    );
+    const said = await readFile(join(dir, "output"), "utf8").catch(() => "");
+    return [ran.exitCode, said.trim()];
+  };
+
+  test("all green is reused; a skipped or missing macOS job is checked again", async () => {
+    expect(await evidence(["success", "success"])).toEqual([
+      0,
+      "verified=true",
+    ]);
+    expect(await evidence(["success", "skipped"])).toEqual([0, ""]);
+    expect(await evidence([])).toEqual([0, ""]);
+  });
+});
+
+let at = 0;
 type Said = {
   readonly state: string;
   readonly description: string;
@@ -52,7 +162,6 @@ type Said = {
   readonly context?: string;
 };
 
-let at = 0;
 /** What the evidence script answers when GitHub's statuses, newest first, are each `reads` in turn. */
 const answer = async (reads: readonly (readonly Said[] | "error")[]) => {
   at += 1;
