@@ -82,6 +82,7 @@ const daemon = (
         value: servers,
       },
       heading: "Tend",
+      job: "machines",
       chosen: servers.length > 0,
       from: servers.length > 0 ? { kind: "machine" } : { kind: "default" },
       above: { kind: "default" },

@@ -2,6 +2,7 @@ import { BOARD_COMPONENTS, defineToolkit, KNOWN_BY, own } from "tend";
 
 import { afters } from "./afters";
 import { endClaims } from "./claims";
+import { dismissalsHere } from "./dismissals";
 import { farTools } from "./far";
 import { farChecks } from "./far-checks";
 import { KNOWN_BY_EVERY_MS, KNOWN_BY_SOURCE, knownBy } from "./known-by";
@@ -52,6 +53,7 @@ export default defineToolkit({
     ...landingTools,
     ...trainTools,
     ...farTools,
+    dismissalsHere,
     assignReview,
     reviewed,
     ...readingTools,

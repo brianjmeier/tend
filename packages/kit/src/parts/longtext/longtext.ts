@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { namedBy, part, sets, words } from "../../part";
+import { bothWidths, namedBy, part, sets, words } from "../../part";
 import { SIGNED } from "./longtext.signature";
 
 export const LongText = part({
@@ -16,8 +16,8 @@ export const LongText = part({
   }),
   controls: { does: sets(namedBy("name"), "words") },
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [LongText("Checkout recipe", "git worktree add ../shop-checkout\\ncd ../shop-checkout\\nbun install", false, @Do("Check the database out with the recipe the person wrote.")), LongText("Rules", "{\\"allow\\": [\\"git status\\"]}", true, @Do("Hold commands to the rules the person wrote."))])',
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    'LongText("Checkout recipe", "git worktree add ../shop-checkout\\ncd ../shop-checkout\\nbun install", false, @Do("Check the database out with the recipe the person wrote.")), LongText("Rules", "{\\"allow\\": [\\"git status\\"]}", true, @Do("Hold commands to the rules the person wrote."))',
+  ),
 });

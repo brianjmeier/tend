@@ -1,3 +1,4 @@
+import { variants, type MessageOf } from "./message";
 import {
   dict,
   eitherShape,
@@ -77,13 +78,8 @@ export type Reading = {
   readonly read: SourceRead;
 };
 
-export type AgainAnswer =
-  | { readonly kind: "read" }
-  | { readonly kind: "resting"; readonly until: string }
-  | { readonly kind: "soon"; readonly tried: string }
-  | { readonly kind: "refused"; readonly words: string };
-
-export const againAnswer = union<AgainAnswer>({
+export type AgainAnswer = MessageOf<typeof againAnswer>;
+export const againAnswer = variants({
   read: {},
   resting: { until: text },
   soon: { tried: text },

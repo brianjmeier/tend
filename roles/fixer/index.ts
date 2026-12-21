@@ -750,6 +750,7 @@ export default defineRole({
     "pr.merge",
     "pr.close",
     "pr.requestReview",
+    "pr.requestDismissal",
     "pr.unblock",
     "pr.keepBlocks",
     "pr.train",

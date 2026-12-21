@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./tie.signature";
 
 export const Tie = part({
@@ -10,8 +10,8 @@ export const Tie = part({
   props: z.object({ words, to: words }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Tie("waits for the rate limiter to land", "t-reed"), Tie("would break it", "t-nobody")])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    'Tie("waits for the rate limiter to land", "t-reed"), Tie("would break it", "t-nobody")',
+  ),
 });

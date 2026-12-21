@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { part, sets, shown, words } from "../../part";
+import { part, sets, shown, wideOnly, words } from "../../part";
 import { SIGNED } from "./comment.signature";
 
 const percent = z.number().min(0).max(100);
@@ -19,8 +19,8 @@ export const Comment = part({
   }),
   controls: { does: sets(shown("Add"), "said") },
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Sketch("One question", [Comment("The folder box", 62, 46, [["You", "Should this be a picker?"], ["Iris", "Yes. Typed paths go wrong."]], @Do("Answer the remark on the folder box in the sketch."))])])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    'Sketch("One question", [Comment("The folder box", 62, 46, [["You", "Should this be a picker?"], ["Iris", "Yes. Typed paths go wrong."]], @Do("Answer the remark on the folder box in the sketch."))])',
+  ),
 });

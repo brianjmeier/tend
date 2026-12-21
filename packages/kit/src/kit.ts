@@ -257,7 +257,7 @@ const GARDEN_PARTS = [
 
 const OWN_PARTS = [Reports, Archived] as const;
 
-export const NOTE_PARTS: readonly Part[] = [
+export const STATIC_NOTE_PARTS: readonly Part[] = [
   Stack,
   Section,
   Split,
@@ -274,18 +274,14 @@ export const NOTE_PARTS: readonly Part[] = [
   Group,
   Node,
   Entity,
-  TendyNode,
   Edge,
   Pin,
-  Look,
   Code,
   Graph,
   Table,
   Chart,
   Explain,
   Reading,
-  Fact,
-  Cited,
   Meter,
   Badge,
   Banner,
@@ -294,6 +290,14 @@ export const NOTE_PARTS: readonly Part[] = [
   Text,
   Markdown,
   CodeLine,
+];
+
+export const NOTE_PARTS: readonly Part[] = [
+  ...STATIC_NOTE_PARTS,
+  TendyNode,
+  Look,
+  Fact,
+  Cited,
   Decision,
   Ask,
   Press,

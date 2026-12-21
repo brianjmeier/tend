@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsAny, lines, part, words } from "../../part";
+import { holdsAny, part, wideOnly, words } from "../../part";
 import { SIGNED } from "./sidebar.signature";
 
 export const Sidebar = part({
@@ -10,12 +10,10 @@ export const Sidebar = part({
   props: z.object({ name: words, children: holdsAny }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [side])',
-      'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Home("Home"), Jump("Jump"), Steps(), Gardens("Gardens"), foot])',
-      'foot = Bar("foot", [Open("Settings", "settings", "settings")])',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    "side",
+    'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Home("Home"), Jump("Jump"), Steps(), Gardens("Gardens"), foot])',
+    'foot = Bar("foot", [Open("Settings", "settings", "settings")])',
+  ),
 });

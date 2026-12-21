@@ -10,6 +10,7 @@ import {
   ToolkitId,
   type ArchivedLine,
   type ListedSetting,
+  type SettingJob,
 } from "../../protocol/src/index";
 import type { Tendy } from "./index";
 import {
@@ -771,6 +772,7 @@ describe("settings in the palette", () => {
     id: string,
     label: string,
     heading: string,
+    job: SettingJob,
     control: ListedSetting["setting"]["control"],
   ): ListedSetting => ({
     setting: {
@@ -781,6 +783,7 @@ describe("settings in the palette", () => {
       control,
     },
     heading,
+    job,
     chosen: false,
     from: { kind: "default" },
     above: { kind: "default" },
@@ -793,6 +796,7 @@ describe("settings in the palette", () => {
     "models.spent",
     "Errors that mean a key is spent",
     "Models",
+    "models",
     {
       kind: "list",
       titledBy: "status",
@@ -812,6 +816,7 @@ describe("settings in the palette", () => {
     "code.own",
     "Your folder of toolkits/ and roles/",
     "Tend",
+    "gardens",
     { kind: "text", trims: true },
   );
   const holding: PaletteWorld = {
@@ -838,21 +843,21 @@ describe("settings in the palette", () => {
       [
         [
           "Errors that mean a key is spent",
-          "Models · Home",
+          "Models and accounts · Home",
           { kind: "setting", id: SettingId.spelled("models.spent") },
         ],
       ],
       [
         [
           "Errors that mean a key is spent",
-          "Models · Home",
+          "Models and accounts · Home",
           { kind: "setting", id: SettingId.spelled("models.spent") },
         ],
       ],
       [
         [
           "Your folder of toolkits/ and roles/",
-          "Tend · This machine",
+          "Gardens and roles · This machine",
           { kind: "setting", id: SettingId.spelled("code.own") },
         ],
       ],

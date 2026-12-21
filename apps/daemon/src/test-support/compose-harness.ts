@@ -497,17 +497,21 @@ export const yolo = async <D extends Daemon>(
   await chosen(daemon, await homeOf(daemon), "yolo");
   return daemon;
 };
-export const automationsOn = async <D extends Daemon>(
+export const setHomeAutomations = async <D extends Daemon>(
   daemon: D,
+  value: "on" | "off",
 ): Promise<D> => {
-  await rpc(daemon, "settings.write", daemon.app, {
+  const written = await rpcAnswer(daemon, "settings.write", daemon.app, {
     tendy: await homeOf(daemon),
     id: "automations",
     path: [],
-    value: "on",
+    value,
   });
+  if (written.kind !== "done") throw new Error(JSON.stringify(written));
   return daemon;
 };
+export const automationsOn = <D extends Daemon>(daemon: D): Promise<D> =>
+  setHomeAutomations(daemon, "on");
 export const started = async (safety: Safety): Promise<Daemon> =>
   startedOn(
     helperStandIn(realWorld()),
@@ -1063,7 +1067,7 @@ export default defineToolkit({
   id: "post",
   name: "Post",
   needs: "Needs nothing beside it.",
-  settings: [{ shownOn: "page", id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }, { value: "blue", words: "Blue" }] }, refuses: refusesNothing, critical: null }],
+  settings: [{ shownOn: "page", job: "gardens", id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }, { value: "blue", words: "Blue" }] }, refuses: refusesNothing, critical: null }],
   secrets: [],
   tools: {
     send: { says: "Mails a Tendy by its id.", input: { to: "string", body: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.mail(input.to as never, input.body) },
@@ -3094,6 +3098,8 @@ export const ownNotes = async (): Promise<string> => {
 export const homeTendyWith = async (secrets: SecretStore): Promise<Shed> => {
   const code = await staticRealRolesCode();
   const { daemon, call } = await homeCallerOn(code, secrets);
+  // The Shed proposal turns on Automations in a garden that inherits Off.
+  await setHomeAutomations(daemon, "off");
   const shed = startedBy(
     await call("garden.start", {
       role: "gardener",

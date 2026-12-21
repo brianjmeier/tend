@@ -242,6 +242,7 @@ describe("the appearance read and written through the daemon's machine settings"
           value,
         },
         heading: "Tend",
+        job: "look",
         chosen: true,
         from: { kind: "machine" },
         above: { kind: "default" },

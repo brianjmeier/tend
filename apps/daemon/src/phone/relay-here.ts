@@ -17,7 +17,8 @@ import {
   type Piped,
   type Processes,
 } from "../../../../packages/world/src/index";
-import { RELAY_MAIN } from "../../../pack/src/relay";
+import { PROGRAM, RUNTIME } from "../../../pack/src/index";
+import { RELAY_MAIN, RELAY_MODE } from "../../../pack/src/relay";
 import type { Report } from "../scope/task";
 import { serially } from "../scope/serial";
 
@@ -25,6 +26,7 @@ export const PHONE_RELAY_HERE = SettingId.spelled(PHONE_RELAY_HERE_SETTING);
 
 export const RELAY_HERE_SETTING: SettingDecl = {
   shownOn: "page",
+  job: "machines",
   id: PHONE_RELAY_HERE,
   label: "Run a relay on this computer",
   default: "off",
@@ -54,19 +56,22 @@ export const relayCommand = (
   code: string,
   port: number,
   publicUrl: string | null,
-): Command => ({
-  program,
-  args: [
-    `${code}/${RELAY_MAIN}`,
-    "--port",
-    String(port),
-    ...(publicUrl === null ? [] : ["--public-url", publicUrl]),
-    ENDS_WITH_PARENT,
-  ],
-  cwd: code,
-  env: [["BUN_BE_BUN", "1"]],
-  stdin: new Uint8Array(),
-});
+): Command => {
+  const native = program.endsWith(`/${RUNTIME}`);
+  return {
+    program: native ? program.slice(0, -RUNTIME.length) + PROGRAM : program,
+    args: [
+      native ? RELAY_MODE : `${code}/${RELAY_MAIN}`,
+      "--port",
+      String(port),
+      ...(publicUrl === null ? [] : ["--public-url", publicUrl]),
+      ENDS_WITH_PARENT,
+    ],
+    cwd: code,
+    env: native ? [] : [["BUN_BE_BUN", "1"]],
+    stdin: new Uint8Array(),
+  };
+};
 
 export type RelayWanted =
   | { readonly on: false }

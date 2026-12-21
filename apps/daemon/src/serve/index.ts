@@ -1,4 +1,5 @@
 import {
+  isRecord,
   decodeWith,
   HEALTH_PATH,
   liveAsk,
@@ -28,6 +29,7 @@ import type { Diagnostics } from "../diagnostics/index";
 import type { ToolkitId } from "../../../../packages/tend/src/ids";
 import type { Claim } from "../state/index";
 import { isHoldPath } from "../update/index";
+import type { LeaseDoor } from "../leasehold";
 import { dataLines } from "./data-lines";
 import { mcpMessage, type McpDoor } from "./mcp";
 import type { Pulse } from "./pulse";
@@ -211,6 +213,7 @@ export type ServeOptions = {
   readonly holder: (credential: string) => TendyId | null;
   readonly procedures: readonly Handler[];
   readonly mcp: McpDoor;
+  readonly leases?: LeaseDoor;
   readonly data: () => Data;
   readonly live: (ask: LiveAsk, signal: AbortSignal) => LiveFollow;
   readonly terminal: (
@@ -454,7 +457,29 @@ export const serve = (options: ServeOptions): Serve => {
     if (method === "POST" && path.startsWith(RPC))
       return rpc(arrived, path.slice(RPC.length));
     if (method === "GET" && path === "/v1/data/stream") return stream(arrived);
-    if (method === "POST" && path === "/v1/mcp") return mcp(arrived);
+    if (method === "POST" && path === "/v1/mcp") {
+      if (options.leases) {
+        const read = parsedBody(arrived);
+        const message = read.kind === "unread" ? null : read.value;
+        if (
+          isRecord(message) &&
+          isRecord(message.params) &&
+          isRecord(message.params._meta) &&
+          message.params._meta["leasehold.dev/session"] === true
+        ) {
+          const token = credentialOf(arrived);
+          if (!token || token === app) return unheld();
+          const reply = await options.leases(
+            token,
+            holder(token),
+            message,
+            arrived.signal,
+          );
+          return whole(reply.status, reply.body);
+        }
+      }
+      return mcp(arrived);
+    }
     if (method === "POST" && path === "/v1/live") return live(arrived);
     if (method === "POST" && path === "/v1/terminals/stream")
       return terminal(arrived);

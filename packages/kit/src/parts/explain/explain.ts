@@ -13,7 +13,7 @@ import {
   wrong,
   type Read,
 } from "../../given";
-import { lines, part } from "../../part";
+import { bothWidths, part } from "../../part";
 import { SIGNED } from "./explain.signature";
 
 export const FINDING_WORDS = 40;
@@ -493,11 +493,9 @@ export const Explain = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [orchard])',
-      'orchard = Explain(["Nets in Orchard are now ordered before they are hung, so a row never hangs out of turn.", "tested"], [["Does Fern see the change?", "Only in the order of her rows.", "read in code"]], [["Orchard hung nets in the order they arrived.", "read in code"]], [["A crew hangs rows top to bottom in the order shown.", "tested"]], [["Rows hung as they arrived.", "Rows hung by their number.", "tested"]], ["Whether the phone list follows the same order."], [["A crew on an old app", "Rows show in the old order until it updates.", "unseen", "assumed"]], ["A garden of more than forty rows."])',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "orchard",
+    'orchard = Explain(["Nets in Orchard are now ordered before they are hung, so a row never hangs out of turn.", "tested"], [["Does Fern see the change?", "Only in the order of her rows.", "read in code"]], [["Orchard hung nets in the order they arrived.", "read in code"]], [["A crew hangs rows top to bottom in the order shown.", "tested"]], [["Rows hung as they arrived.", "Rows hung by their number.", "tested"]], ["Whether the phone list follows the same order."], [["A crew on an old app", "Rows show in the old order until it updates.", "unseen", "assumed"]], ["A garden of more than forty rows."])',
+  ),
 });

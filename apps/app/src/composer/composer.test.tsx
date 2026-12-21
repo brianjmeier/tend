@@ -241,6 +241,16 @@ describe("markdown in the box", () => {
     ]);
   });
 
+  test("the words and caret have the same vertical padding on desktop and touch", () => {
+    const { view, field } = composing(false);
+    const layer =
+      view.container.querySelector<HTMLElement>("[data-highlight]")!;
+    for (const element of [layer, field]) {
+      expect(element.classList.contains("py-[5px]")).toBe(true);
+      expect(element.classList.contains("touch:py-[11px]")).toBe(true);
+    }
+  });
+
   test("the words are drawn by the layer behind the box, which scrolls with it, while the box shows only its caret", () => {
     const { view, field } = composing(false);
     const layer =
@@ -482,18 +492,18 @@ describe("the composer box", () => {
     ]);
   });
 
-  test("a route with no model of its own draws the program's own choice whole, never cut, and a press with no route says there is no model to run on", () => {
+  test("a route with no model of its own draws Auto whole, never cut, and a press with no route says there is no model to run on", () => {
     const own = composing(
       false,
       chosen(on({ program: "work-pi", model: null, kind: "pi" })),
     );
     const press = own.view.getByRole("button", {
-      name: "Choose the program and model. Runs on work-pi · the program's own choice.",
+      name: "Choose the program and model. Runs on work-pi · Auto.",
     });
     expect([
       drawn(press),
       press.querySelector("[data-route-model]")!.classList.contains("truncate"),
-    ]).toEqual([["the program's own choice", null], false]);
+    ]).toEqual([["Auto", null], false]);
     cleanup();
     const bare = composing(false);
     expect(
@@ -525,7 +535,7 @@ describe("the composer box", () => {
     ).toEqual(["claude-sonnet-4-5", null]);
   });
 
-  test("the program's own choice is drawn as the model the program last ran on, and the name and tip say it is the program's own choice", () => {
+  test("the press draws the model the program last ran on, and the name and tip say it is automatic", () => {
     const { view } = composing(
       false,
       chosen(
@@ -540,7 +550,7 @@ describe("the composer box", () => {
     expect(
       drawn(
         view.getByRole("button", {
-          name: "Choose the program and model. Runs on Claude Code · claude-opus-9 (the program's own choice).",
+          name: "Choose the program and model. Runs on Claude Code · claude-opus-9 (auto).",
         }),
       ),
     ).toEqual(["claude-opus-9", null]);
@@ -640,7 +650,7 @@ describe("the composer box", () => {
       why: "nothing answers at the daemon's address",
     });
     const press = stale.view.getByRole("button", {
-      name: "Choose the program and model. Runs on work-pi · the program's own choice.",
+      name: "Choose the program and model. Runs on work-pi · Auto.",
     });
     expect(press.getAttribute("title")).toBeNull();
     expect(
@@ -702,7 +712,7 @@ describe("the composer box", () => {
       chosen(on({ program: "stand-in", model: null, kind: "claude-code" })),
     );
     const press = view.getByRole("button", {
-      name: "Choose the program and model. Runs on stand-in · the program's own choice.",
+      name: "Choose the program and model. Runs on stand-in · Auto.",
     });
     expect([
       press.classList.contains("h-7"),
@@ -1081,7 +1091,7 @@ const TENDIES: readonly Mentionable[] = [
   { id: "t-3", name: "mossy" },
 ];
 
-const menuing = (working: boolean, first: string) => {
+const menuing = (working: boolean, first: string, tendies = TENDIES) => {
   const sent: string[] = [];
   const boxed: string[] = [];
   const shell: string[] = [];
@@ -1106,7 +1116,7 @@ const menuing = (working: boolean, first: string) => {
         stop={NOT_STOPPING}
         carryOn={NO_CARRY_ON}
         commands={{ tend: TEND_COMMANDS, program: PROGRAM_ROWS, foot: null }}
-        tendies={TENDIES}
+        tendies={tendies}
         own="t-own"
         onSend={() => sent.push(draft)}
         onBox={(command: BoxCommand) => {
@@ -1284,6 +1294,58 @@ describe("the @ menu over the box", () => {
     expect(box.rows("Tendies")).toEqual([]);
     box.type("ask @fe");
     expect(box.rows("Tendies")).toEqual([]);
+    box.type("ask @mo then");
+    expect(box.rows("Tendies")).toEqual([]);
+    box.done();
+  });
+
+  test("the IME keeps Enter while a multi-word mention matches", () => {
+    const box = menuing(false, "");
+    box.type("ask @moss ta");
+    expect(box.rows("Tendies")).toEqual(["@Moss Tayberry"]);
+    const untouched = fireEvent.keyDown(box.field, {
+      key: "Enter",
+      isComposing: true,
+    });
+    expect([untouched, box.field.value, box.sent]).toEqual([
+      true,
+      "ask @moss ta",
+      [],
+    ]);
+    fireEvent.keyDown(box.field, { key: "Enter" });
+    expect(box.field.value).toBe("ask @Moss Tayberry ");
+    box.done();
+  });
+
+  test("a space keeps matching names open and Enter completes the whole query at the caret", () => {
+    const box = menuing(false, "");
+    box.type("ask @moss ");
+    expect(box.rows("Tendies")).toEqual(["@Moss Tayberry"]);
+    box.typeAt("ask @moss ta about it", "ask @moss ta".length);
+    expect(box.rows("Tendies")).toEqual(["@Moss Tayberry"]);
+    fireEvent.keyDown(box.field, { key: "Enter" });
+    expect([box.field.value, box.field.selectionStart, box.sent]).toEqual([
+      "ask @Moss Tayberry  about it",
+      19,
+      [],
+    ]);
+    box.done();
+  });
+
+  test("choosing a shorter name closes the menu even when a longer name starts with it", () => {
+    const box = menuing(false, "", [{ id: "t-4", name: "Moss" }, ...TENDIES]);
+    box.type("@Moss ");
+    expect(box.rows("Tendies")).toEqual(["@Moss Tayberry"]);
+    box.type("@Moss");
+    fireEvent.keyDown(box.field, { key: "Tab" });
+    expect([box.field.value, box.rows("Tendies")]).toEqual(["@Moss ", []]);
+    box.type("@Moss T");
+    expect(box.rows("Tendies")).toEqual([]);
+    fireEvent.keyDown(box.field, { key: "Enter" });
+    expect(box.sent).toEqual(["@Moss T"]);
+    box.type("@Moss");
+    box.type("@Moss ");
+    expect(box.rows("Tendies")).toEqual(["@Moss Tayberry"]);
     box.done();
   });
 

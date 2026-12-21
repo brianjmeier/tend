@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { lines, part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./reading.signature";
 
 export const Reading = part({
@@ -15,12 +15,10 @@ export const Reading = part({
   }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("cards", [queue, builders])',
-      'queue = Reading("Payment queue", "12 waiting", "Drains in under a minute", [2, 4, 3, 6, 2, 3, 5, 2, 3, 2, 4, 3])',
-      'builders = Reading("Builders working", "24", "Six per batch", [])',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "cards",
+    "queue, builders",
+    'queue = Reading("Payment queue", "12 waiting", "Drains in under a minute", [2, 4, 3, 6, 2, 3, 5, 2, 3, 2, 4, 3])',
+    'builders = Reading("Builders working", "24", "Six per batch", [])',
+  ),
 });

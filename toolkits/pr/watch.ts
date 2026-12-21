@@ -6,7 +6,6 @@ import {
   type TendyId,
 } from "tend";
 
-import { client } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import { askAgain } from "./asking";
 import { landOutvoted } from "./outvoted-landing";
@@ -103,7 +102,7 @@ const afterWrites = async (
   wrote: boolean,
 ): Promise<PrFacts | null> => {
   if (!wrote) return facts;
-  const again = await fresh(client(tend), tended, "all");
+  const again = await fresh(tend, tended, "all");
   return again.kind === "found" ? again.facts : null;
 };
 

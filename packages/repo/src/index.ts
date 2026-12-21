@@ -81,6 +81,21 @@ export type Clone = {
   readonly dir: RepoDir;
 };
 
+type Attachment =
+  | { readonly kind: "attached"; readonly branch: Branch }
+  | { readonly kind: "elsewhere"; readonly why: string };
+export const attachmentOf = (
+  assigned: Branch,
+  on: string | null,
+): Attachment =>
+  on === assigned
+    ? { kind: "attached", branch: assigned }
+    : {
+        kind: "elsewhere",
+        why:
+          on === null ? detachedWords(assigned) : switchedWords(assigned, on),
+      };
+
 export type Worktree = {
   readonly at: string;
   readonly branch: Branch;
@@ -160,6 +175,8 @@ export type Repo = {
     | { readonly kind: "worktrees"; readonly worktrees: readonly Worktree[] }
     | RepoFault
   >;
+  // Verify the assigned branch is actually checked out without reading the remote.
+  attached(at: string): Promise<Attachment | RepoFault>;
   checkout(
     at: string,
   ): Promise<

@@ -20,7 +20,6 @@ import {
 } from "tend";
 
 import { sameLogin, type PrFacts } from "../github/facts";
-import { client } from "../github/client";
 import { alive, callerOf } from "../pr/tender";
 import { fresh, SETTLED } from "../pr/reads";
 import { ticketsOfPull } from "../tickets/word";
@@ -458,7 +457,7 @@ const replied: Step = async (tend, at, now) => {
     (one) => one.ticket.filed !== null && !one.ticket.replied,
   );
   if (pending.length === 0) return SETTLED;
-  const latest = await fresh(client(tend), held, "all");
+  const latest = await fresh(tend, held, "all");
   if (latest.kind !== "found")
     return sourceWaits(
       tend,
@@ -771,7 +770,7 @@ const stepped = async (
 type Reads = Map<string, Read>;
 
 const read = async (tend: Tend, held: Pull, reads: Reads): Promise<Read> => {
-  const found = await fresh(client(tend), held, "all");
+  const found = await fresh(tend, held, "all");
   const got: Read =
     found.kind === "found"
       ? { kind: "read", facts: found.facts }

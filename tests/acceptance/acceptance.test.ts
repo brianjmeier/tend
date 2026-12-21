@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { AUTOMATIONS_DEFAULT } from "../../packages/protocol/src/index";
 import type { FakeRepo } from "../../packages/repo/src/fake";
 import { composedHarness } from "./daemon";
 import {
@@ -59,7 +60,7 @@ const tiny = (
   needs,
   waitsFor: [],
   daemons,
-  automations: "off",
+  automations: AUTOMATIONS_DEFAULT,
   run,
 });
 

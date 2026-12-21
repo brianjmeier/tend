@@ -47,6 +47,7 @@ import { useSeats } from "../../seats";
 import { useWindowPorts } from "../../window";
 import { useKeeping } from "../keeping";
 import {
+  aboveSmallest,
   bubbleKey,
   bubbleStyleOf,
   CLOSED,
@@ -415,7 +416,7 @@ export const Corner = memo(function Corner({
       ) : null}
       <div
         className={cx(
-          "absolute flex flex-col items-end justify-end",
+          "absolute flex flex-col items-end justify-end touch:[container-type:size]",
           fullTurn && "keyboard:inset-0! keyboard:gap-0!",
           fullPhone && "phone:inset-0! phone:gap-0!",
         )}
@@ -483,7 +484,12 @@ export const Corner = memo(function Corner({
                 />
               </TipGroup>
             </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div
+              className={cx(
+                "flex min-h-0 flex-1 flex-col overflow-hidden",
+                aboveSmallest(kept) && "touch:[container-type:size]",
+              )}
+            >
               {talk(tendy, shownIn(kept, pane))}
             </div>
             {grips.map((grip) => (

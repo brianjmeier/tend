@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { lines, part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./ask.signature";
 
 export const ASK_MINUTES = { least: 10, most: 7 * 24 * 60 } as const;
@@ -32,14 +32,12 @@ export const Ask = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [plan, first])',
-      'plan = Branches("Which dashboard first", "options", [ke, ops])',
-      'ke = Branch("K&E report", "Built by its owner this cycle.", "recommended", [])',
-      'ops = Branch("Ops overview", "Waits on two reader tickets.", "trade-off", [])',
-      'first = Ask("first-dashboard", "Which dashboard is built first?", [["K&E report", "Built this cycle.", "lean"], ["Ops overview", "Waits on two tickets.", ""]], "the cycle plan", "", 1440, [ke, ops])',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    "plan, first",
+    'plan = Branches("Which dashboard first", "options", [ke, ops])',
+    'ke = Branch("K&E report", "Built by its owner this cycle.", "recommended", [])',
+    'ops = Branch("Ops overview", "Waits on two reader tickets.", "trade-off", [])',
+    'first = Ask("first-dashboard", "Which dashboard is built first?", [["K&E report", "Built this cycle.", "lean"], ["Ops overview", "Waits on two tickets.", ""]], "the cycle plan", "", 1440, [ke, ops])',
+  ),
 });

@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { namedBy, part, sets, words } from "../../part";
+import { bothWidths, namedBy, part, sets, words } from "../../part";
 import { SIGNED } from "./timefield.signature";
 
 export const TimeField = part({
@@ -11,8 +11,8 @@ export const TimeField = part({
   props: z.object({ name: words, value: z.string(), does: Do.ref }),
   controls: { does: sets(namedBy("name"), "words") },
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [TimeField("Resets daily at", "07:30", @Do("Reset the budget every day at the time the person chose."))])',
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    'TimeField("Resets daily at", "07:30", @Do("Reset the budget every day at the time the person chose."))',
+  ),
 });

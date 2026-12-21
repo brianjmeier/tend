@@ -7,13 +7,17 @@ import {
   fieldsRefusal,
   idRefusalWords,
   isRecord,
+  orJoined,
   SettingId,
+  settingJob,
+  SETTING_JOBS,
   TENDS_OWN_KINDS,
   type Control,
   type FieldControl,
   type IdKind,
   type Json,
   type ListControl,
+  type SettingJob,
 } from "../../protocol/src/index";
 import type { Outcome } from "./answers";
 import { ListenerId } from "./ids";
@@ -39,6 +43,7 @@ export type ShownOn = "page" | "agent";
 type Declares<Id> = {
   readonly id: Id;
   readonly label: string;
+  readonly job: SettingJob;
   readonly default: Json;
   readonly refuses: Refuses;
   readonly critical: Critical;
@@ -272,6 +277,21 @@ const shownOf = (shownOn: unknown, field: string, fault: Fault): ShownOn =>
     ? (shownOn as ShownOn)
     : fault(field, UNSHOWN);
 
+const jobOf = (
+  id: SettingId,
+  job: unknown,
+  field: string,
+  fault: Fault,
+): SettingJob => {
+  const named = decodeWith(settingJob, job);
+  return named.kind === "decoded"
+    ? named.value
+    : fault(
+        field,
+        `${id} names no job: name the one it does, one of ${orJoined(SETTING_JOBS)}`,
+      );
+};
+
 const settingsOf = (
   owner: string,
   settings: unknown,
@@ -325,6 +345,7 @@ const settingsOf = (
       const declares = {
         id,
         label: words(setting.label, `${field}.label`, fault),
+        job: jobOf(id, setting.job, `${field}.job`, fault),
         default: structuredClone(setting.default),
         refuses,
         critical: criticalOf(setting.critical, `${field}.critical`, fault),

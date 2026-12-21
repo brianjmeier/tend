@@ -19,7 +19,7 @@ import {
   type Read,
   type State,
 } from "../../given";
-import { lines, part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./graph.signature";
 
 export const GRAPH_NODES = 40;
@@ -362,20 +362,18 @@ export const Graph = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [work])',
-      'work = Graph("How the kitchen work moves", [cut, tests, review, draft, page, colours], edges)',
-      'cut = ["cut", "Cut the branch", "From main at noon", ["done", "good"], "Alder", ""]',
-      'tests = ["tests", "Write the tests", "Three suites, one still red", ["one red suite", "warn"], "Alder", ""]',
-      'review = ["review", "Review", "", "", "Alder", ""]',
-      'draft = ["draft", "Open the draft", "", "", "Alder", "https://example.com/pull/812"]',
-      'page = ["page", "Wire the page", "Needs the new branch", "not started", "Birch", ""]',
-      'colours = ["colours", "Choose the colours", "Your pick of two", ["waits on you", "waits"], "Birch", ""]',
-      'edges = [["cut", "tests", ""], ["tests", "review", ""], ["review", "tests", "changes asked"], ["review", "draft", "approved"], ["cut", "page", "branch"], ["page", "colours", ""]]',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    "work",
+    'work = Graph("How the kitchen work moves", [cut, tests, review, draft, page, colours], edges)',
+    'cut = ["cut", "Cut the branch", "From main at noon", ["done", "good"], "Alder", ""]',
+    'tests = ["tests", "Write the tests", "Three suites, one still red", ["one red suite", "warn"], "Alder", ""]',
+    'review = ["review", "Review", "", "", "Alder", ""]',
+    'draft = ["draft", "Open the draft", "", "", "Alder", "https://example.com/pull/812"]',
+    'page = ["page", "Wire the page", "Needs the new branch", "not started", "Birch", ""]',
+    'colours = ["colours", "Choose the colours", "Your pick of two", ["waits on you", "waits"], "Birch", ""]',
+    'edges = [["cut", "tests", ""], ["tests", "review", ""], ["review", "tests", "changes asked"], ["review", "draft", "approved"], ["cut", "page", "branch"], ["page", "colours", ""]]',
+  ),
 });
 
 export const tendiesOf = (nodes: unknown): readonly string[] => {

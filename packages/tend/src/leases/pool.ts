@@ -559,42 +559,49 @@ export const defineLeasePool = <
     tend: Tend,
     seen: Lease<Spec, Connect, Built>,
   ): Promise<Outcome> => {
-    const now = tend.world.clock.now();
-    const most = settingOf(tend, MOST, whole);
-    const ctx = ctxOf(tend);
+    // Claim only after acquiring the lock. A busy owner must remain queued.
+    const owner = driver.ownerKeyOf(seen);
+    return withLeaseLock(tend, owner, SETTLED, async () => {
+      const now = tend.world.clock.now();
+      const most = settingOf(tend, MOST, whole);
+      const ctx = ctxOf(tend);
 
-    const claimed = await change<Lease<Spec, Connect, Built> | null>(
-      tend,
-      (leases) => {
-        const one = leases[seen.tendy] ?? null;
-        if (one === null || !isWaiting(one)) return [leases, null];
-        if (!hasRoom(leases, one, most, now)) {
-          // Refresh lookedAt heartbeat so this waiter keeps its FIFO queue position.
-          return [
-            withLease(leases, one.tendy, {
-              ...one,
-              state: { ...one.state, lookedAt: now },
-            }),
-            null,
-          ];
-        }
-        const building: Lease<Spec, Connect, Built> = {
-          ...one,
-          state: {
-            kind: "asked",
-            building: true,
-            since: one.state.since,
-            lookedAt: now,
-            toldStuck: false,
-          },
-        };
-        return [withLease(leases, one.tendy, building), building];
-      },
-    );
-    if (claimed.kind !== "written" || claimed.value === null) return SETTLED;
+      const claimed = await change<Lease<Spec, Connect, Built> | null>(
+        tend,
+        (leases) => {
+          const one = leases[seen.tendy] ?? null;
+          if (
+            one === null ||
+            !isWaiting(one) ||
+            driver.ownerKeyOf(one) !== owner
+          )
+            return [leases, null];
+          if (!hasRoom(leases, one, most, now)) {
+            // Refresh lookedAt heartbeat so this waiter keeps its FIFO queue position.
+            return [
+              withLease(leases, one.tendy, {
+                ...one,
+                state: { ...one.state, lookedAt: now },
+              }),
+              null,
+            ];
+          }
+          const building: Lease<Spec, Connect, Built> = {
+            ...one,
+            state: {
+              kind: "asked",
+              building: true,
+              since: one.state.since,
+              lookedAt: now,
+              toldStuck: false,
+            },
+          };
+          return [withLease(leases, one.tendy, building), building];
+        },
+      );
+      if (claimed.kind !== "written" || claimed.value === null) return SETTLED;
 
-    const target = claimed.value;
-    return withLeaseLock(tend, driver.ownerKeyOf(target), SETTLED, async () => {
+      const target = claimed.value;
       // Tear down any prior built instance before rebuilding on spec/wanted change.
       if (target.built !== null) {
         await driver.remove(ctx, target).catch(() => undefined);
@@ -1143,6 +1150,7 @@ export const defineLeasePool = <
     settings: [
       {
         shownOn: "page",
+        job: "machines",
         id: MOST,
         label: `The most ${label.plural} running or starting at once on this machine`,
         default: driver.defaultMaxRunning,
@@ -1152,6 +1160,7 @@ export const defineLeasePool = <
       },
       {
         shownOn: "page",
+        job: "machines",
         id: IDLE,
         label: `Reclaim a ${label.singular} once it and its Tendy sit unused this long`,
         default: driver.defaultIdleLimitMs,

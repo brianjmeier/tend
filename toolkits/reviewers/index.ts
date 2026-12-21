@@ -3649,6 +3649,7 @@ export default defineToolkit({
   settings: [
     {
       shownOn: "page",
+      job: "pullRequests",
       id: AUTO_REVIEW,
       label: "Auto Review",
       default: false,
@@ -3658,6 +3659,7 @@ export default defineToolkit({
     },
     {
       shownOn: "page",
+      job: "pullRequests",
       id: checklist.LIVE,
       label: "Show live review progress on GitHub",
       default: false,
@@ -3669,6 +3671,7 @@ export default defineToolkit({
     },
     {
       shownOn: "page",
+      job: "pullRequests",
       id: WATCH,
       label: "Watch this repository's pull requests here",
       default: false,
@@ -3678,6 +3681,7 @@ export default defineToolkit({
     },
     {
       shownOn: "page",
+      job: "pullRequests",
       id: GUARDIANS,
       label:
         "Guardians: a Tendy that changes the same files reviews a pull request in its own garden",
@@ -3797,7 +3801,7 @@ export default defineToolkit({
       says: checklist.PROGRESS,
       input: checklist.INPUT,
       onlyReads: false,
-      calledBy: "anyone",
+      calledBy: "toolkit:review-approval",
       call: recordProgress,
     },
     reviewed: {
@@ -3809,14 +3813,14 @@ export default defineToolkit({
         review: { type: "schema", schema: { type: "object" } },
       },
       onlyReads: false,
-      calledBy: "anyone",
+      calledBy: "toolkit:review",
       call: reviewedOf,
     },
     finishCheck: {
       says: "The assigned reviewer's listener checks whether the draft is ready to post.",
       input: {},
       onlyReads: false,
-      calledBy: "anyone",
+      calledBy: "toolkit:review-approval",
       call: finishCheck,
     },
     hold: {
@@ -3835,7 +3839,7 @@ export default defineToolkit({
         },
       },
       onlyReads: false,
-      calledBy: "anyone",
+      calledBy: "toolkit:review-approval",
       call: holdOf,
     },
     checked: {

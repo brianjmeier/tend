@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { longWordIn } from "../../given";
-import { holdsNamed, lines, part, words } from "../../part";
+import { holdsNamed, part, wideOnly, words } from "../../part";
 import {
   CHANGES,
   DIAGRAM_GROUP_WORDS,
@@ -39,13 +39,11 @@ export const Group = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [arch])',
-      'arch = Diagram("Modules", "map", [daemon, ui, Edge("store", "page", "snapshots", "solid", "", "same")])',
-      'daemon = Group("daemon", "Daemon", "same", [Node("store", "State store", ["atomic commits"], "", "same")])',
-      'ui = Group("ui", "App", "same", [Node("page", "OpenUI Surface", ["renders kit"], "", "same")])',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    "arch",
+    'arch = Diagram("Modules", "map", [daemon, ui, Edge("store", "page", "snapshots", "solid", "", "same")])',
+    'daemon = Group("daemon", "Daemon", "same", [Node("store", "State store", ["atomic commits"], "", "same")])',
+    'ui = Group("ui", "App", "same", [Node("page", "OpenUI Surface", ["renders kit"], "", "same")])',
+  ),
 });

@@ -51,6 +51,7 @@ const isSelection = (value: unknown): value is Selection =>
 
 export const PROGRAM_MCP_SETTING: SettingDecl = {
   shownOn: "page",
+  job: "machines",
   id: OFF_IN_PROGRAMS,
   label: "MCP connections turned off in programs launched by Tend",
   default: [],

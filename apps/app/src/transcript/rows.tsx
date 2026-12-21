@@ -53,6 +53,7 @@ import { cx, Icon, type IconName } from "../kit/icons";
 import { FileChip } from "../kit/file-chip";
 import { GivenFileCard } from "../files/downloads";
 import { FOCUS_RING, labelledPress, Press } from "../kit/primitives";
+import { AgentWords } from "./agent-words";
 import { useCardsBeside, type CardsBeside } from "./cards";
 import { useDetail } from "./detail-context";
 import { FileEdits } from "./diff";
@@ -1001,7 +1002,7 @@ function Said({
 }) {
   return (
     <>
-      {words.trim() === "" ? null : <Markdown text={words} drawnIn="row" />}
+      <AgentWords words={words} writing={false} />
       <EndedLine ended={ended} />
     </>
   );
@@ -1019,9 +1020,7 @@ export function Writing({
   readonly nameOf: NameOf;
 }) {
   if (open.kind === "message")
-    return open.words.trim() === "" ? null : (
-      <Markdown text={open.words} drawnIn="row" />
-    );
+    return <AgentWords words={open.words} writing={true} />;
   if (open.kind === "thinking")
     return (
       <Thinking

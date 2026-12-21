@@ -201,6 +201,7 @@ describe("the daemon keeps the switch and the keys as two settings of this machi
     ) => ({
       setting: { id, path: [], label, control, value },
       heading: "Tend",
+      job: "look",
       chosen: true,
       from: { kind: "machine" },
       above: { kind: "default" },

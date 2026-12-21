@@ -542,6 +542,7 @@ describe("the frame round the gardens", () => {
         control: { kind: "toggle" },
       },
       heading: "Pull requests",
+      job: "pullRequests",
       chosen: false,
       from: { kind: "default" },
       above: { kind: "default" },
@@ -614,6 +615,7 @@ describe("the frame round the gardens", () => {
         control: { kind: "toggle" },
       },
       heading: "Pull requests",
+      job: "pullRequests",
       chosen: false,
       from: { kind: "default" },
       above: { kind: "default" },
@@ -715,7 +717,11 @@ describe("the frame round the gardens", () => {
     });
     const dim = dialog.closest<HTMLElement>("[data-dimmed]")!;
     expect(dim.getAttribute("data-dimmed")).toBe("garden");
-    expect(dim.closest('[role="tabpanel"]')).not.toBeNull();
+    // The content wrapper begins below the header padding. A backdrop
+    // placed inside it leaves the top of the garden's controls exposed.
+    expect(
+      dim.parentElement?.matches('[role="tabpanel"][data-described]'),
+    ).toBe(true);
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(
       body().queryByRole("dialog", { name: "Tend needs you to sign in again" }),

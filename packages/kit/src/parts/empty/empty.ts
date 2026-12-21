@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./empty.signature";
 
 export const Empty = part({
@@ -10,8 +10,8 @@ export const Empty = part({
   props: z.object({ title: words, says: words }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Empty("Nothing is growing here yet", "Say the word, or start a Tendy, and I begin.")])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    'Empty("Nothing is growing here yet", "Say the word, or start a Tendy, and I begin.")',
+  ),
 });

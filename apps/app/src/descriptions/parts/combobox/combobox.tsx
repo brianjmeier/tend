@@ -12,7 +12,7 @@ import { Combobox } from "../../../../../../packages/kit/src/parts/combobox/comb
 import { GlyphPress } from "../../../kit/glyph-press";
 import { useSheetDismiss } from "../../../kit/modal-layer";
 import { cx, Icon } from "../../../kit/icons";
-import { UNDERLINE_FOCUS_RING, Kbd } from "../../../kit/primitives";
+import { TYPED, UNDERLINE_FOCUS_RING, Kbd } from "../../../kit/primitives";
 import { drawn, type Acting, type PropsOf } from "../drawing";
 import { Sentence } from "../press/press";
 import { Cover } from "../../place";
@@ -196,10 +196,8 @@ export function ComboboxFace({
             aria-controls={list}
             aria-autocomplete="list"
             aria-activedescendant={at === null ? undefined : rowId(at)}
-            autoCorrect="off"
-            autoCapitalize="off"
+            {...TYPED}
             autoComplete="off"
-            spellCheck={false}
             className="min-w-0 w-full border-0 bg-transparent p-0 font-sans text-touch text-ink outline-none [grid-area:1/1] touch:min-h-11"
             value={query}
             onChange={(event) => {

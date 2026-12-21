@@ -11,6 +11,7 @@
         }
       },
       "heading": "Tend",
+      "job": "look",
       "chosen": false,
       "from": {
         "kind": "default"
@@ -42,6 +43,10 @@
     "kind": "done",
     "done": { "changed": ["automations"] }
   },
+  "settings.carry": {
+    "kind": "done",
+    "done": { "proposed": "Waiting for your approval." }
+  },
   "settings.withdraw": {
     "kind": "done",
     "done": {
@@ -66,6 +71,7 @@
         }
       },
       "heading": "Tend",
+      "job": "machines",
       "chosen": true,
       "from": {
         "kind": "machine"
@@ -1080,6 +1086,7 @@
         }
       },
       "heading": "Tend",
+      "job": "look",
       "chosen": false,
       "from": {
         "kind": "chosen",
@@ -1539,6 +1546,15 @@
     "level": 0.4
   },
   "overlay.screen": { "kind": "done", "done": { "said": "t-home" } },
+  "code.draft": {
+    "kind": "refused",
+    "refusal": { "kind": { "kind": "gone" }, "why": "Draft is closed." }
+  },
+  "code.review": {
+    "kind": "refused",
+    "refusal": { "kind": { "kind": "gone" }, "why": "Draft is closed." }
+  },
+  "code.decide": { "kind": "done", "done": { "dropped": "ask-draft" } },
   "code.yours": {
     "kind": "current",
     "from": "handed",
@@ -1718,6 +1734,7 @@
         }
       },
       "heading": "Tend",
+      "job": "machines",
       "chosen": true,
       "from": {
         "kind": "machine"

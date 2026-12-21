@@ -11,7 +11,6 @@ import {
 import { useState, type ReactNode } from "react";
 
 import {
-  PROGRAMS_OWN_CHOICE,
   Effort,
   LadderName,
   ModelId,
@@ -265,12 +264,14 @@ const runsOn = (
   held: string | null,
   model: string | null,
   effort: string | null,
+  ran: string | null = null,
 ): RunsNow => {
   const now = {
     kind: "runs",
     program: ProgramName.spelled(program),
     credential,
     held,
+    ran,
     model,
     effort,
   } as const;
@@ -329,11 +330,7 @@ describe("the route picker's three columns", () => {
       "none",
     );
     expect(rail()).toEqual(["work-pi", "spare"]);
-    expect(options("Models of work-pi")).toEqual([
-      "the program's own choice",
-      "Opus X",
-      "Haiku X",
-    ]);
+    expect(options("Models of work-pi")).toEqual(["Auto", "Opus X", "Haiku X"]);
     expect(options("Effort of Opus X")).toEqual([
       "the model's own",
       "low",
@@ -357,7 +354,7 @@ describe("the route picker's three columns", () => {
     cleanup();
     expect(
       shown(READ(PICKS), picked("work-pi", null, null), "none").marked(),
-    ).toEqual(["work-pi", "the program's own choice"]);
+    ).toEqual(["work-pi", "Auto"]);
   });
 
   test("looking at another program or model moves the columns and the cursor, never a mark", () => {
@@ -371,7 +368,7 @@ describe("the route picker's three columns", () => {
       ["work-pi"],
       ["Programs", "Models of spare"],
     ]);
-    expect(options("Models of spare")).toEqual(["the program's own choice"]);
+    expect(options("Models of spare")).toEqual(["Auto"]);
   });
 
   test("a press on the rail or on a model with levels picks nothing; a level picks the program, the account, the model and that level", () => {
@@ -386,11 +383,11 @@ describe("the route picker's three columns", () => {
     expect(chose).toEqual([picked("work-pi", "opus-x", "low")]);
   });
 
-  test("a model with no levels and the program's own choice are picked at once, and draw no levels column", () => {
+  test("a model with no levels and Auto are picked at once, and draw no levels column", () => {
     const { press, chose, columns } = shown(READ(PICKS), null, "none");
     press("Haiku X");
     expect(columns()).toEqual(["Programs", "Models of work-pi"]);
-    press("the program's own choice");
+    press("Auto");
     expect(chose).toEqual([
       picked("work-pi", "haiku-x", null),
       picked("work-pi", null, null),
@@ -463,10 +460,10 @@ describe("the route picker's three columns", () => {
       { clientX: 200, clientY: 120 },
     );
     expect(dialog.querySelectorAll("[data-levels]")).toHaveLength(1);
-    fireEvent.mouseEnter(
-      within(dialog).getByRole("option", { name: "the program's own choice" }),
-      { clientX: 200, clientY: 60 },
-    );
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "Auto" }), {
+      clientX: 200,
+      clientY: 60,
+    });
     expect([
       dialog.querySelectorAll("[data-levels]").length,
       dialog.querySelector("[data-no-levels]")?.textContent,
@@ -594,10 +591,10 @@ describe("the route picker's three columns", () => {
       "Models of work-pi",
       "Effort of Opus X",
     ]);
-    fireEvent.mouseEnter(
-      within(dialog).getByRole("option", { name: "the program's own choice" }),
-      { clientX: 200, clientY: 100 },
-    );
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "Auto" }), {
+      clientX: 200,
+      clientY: 100,
+    });
     expect(under()).toEqual(["Opus X"]);
   });
 
@@ -612,7 +609,7 @@ describe("the route picker's three columns", () => {
     act(() => clock.advance(500));
     expect([columns(), under()]).toEqual([
       ["Programs", "Models of work-pi"],
-      ["the program's own choice"],
+      ["Auto"],
     ]);
   });
 
@@ -659,8 +656,8 @@ describe("the route picker's three columns", () => {
         "spare has not been asked for its models yet.",
       ),
     ).toBeDefined();
-    expect(options("Models of spare")).toEqual(["the program's own choice"]);
-    press("the program's own choice");
+    expect(options("Models of spare")).toEqual(["Auto"]);
+    press("Auto");
     expect(chose).toEqual([picked("spare", null, null)]);
   });
 
@@ -686,9 +683,7 @@ describe("the route picker's three columns", () => {
         "work-pi's last ask for its models failed: signed out of the provider",
       ),
     ).toBeDefined();
-    expect(without.options("Models of work-pi")).toEqual([
-      "the program's own choice",
-    ]);
+    expect(without.options("Models of work-pi")).toEqual(["Auto"]);
     cleanup();
     const withList = shown(
       READ(
@@ -705,10 +700,7 @@ describe("the route picker's three columns", () => {
         "work-pi's last ask for its models failed: timed out",
       ),
     ).toBeDefined();
-    expect(withList.options("Models of work-pi")).toEqual([
-      "the program's own choice",
-      "Opus X",
-    ]);
+    expect(withList.options("Models of work-pi")).toEqual(["Auto", "Opus X"]);
   });
 
   test("with no program on it says so; the footer's press opens the garden's settings", () => {
@@ -850,6 +842,18 @@ describe("a dropdown from the press that opened it", () => {
       expect(view.queryByRole("dialog")).toBeNull();
       cleanup();
     }
+  });
+
+  test("reopening measures a fresh popup before scrolling to the selected row", async () => {
+    const view = render(<Opened />, { wrapper: Timed });
+    const press = view.getByRole("button", { name: "Runs on" });
+    await act(async () => {});
+    const positioner = view.getByRole("dialog").parentElement!;
+    pressWithMouse(press);
+    expect(positioner.isConnected).toBe(false);
+    pressWithMouse(press);
+    await act(async () => {});
+    expect(view.getByRole("dialog").parentElement).not.toBe(positioner);
   });
 
   test("its own press closes it once, and Escape closes it with the focus back on that press", () => {
@@ -1285,42 +1289,31 @@ describe("the fallback ladder", () => {
         "spent",
         "work-pi · Opus X · high · seat one. Spent; free again at 16:30.",
       ],
-      [
-        "now",
-        "spare · the program's own choice · the machine's own sign-in. Runs now.",
-      ],
+      ["now", "spare · Auto · the machine's own sign-in. Runs now."],
       ["next", "Switch to work-pi · Haiku X · the machine's own sign-in"],
       ["later", "Switch to work-pi · Opus X · low · seat two"],
-      [
-        "elsewhere",
-        "spare · the program's own choice · far seat. Runs on another machine.",
-      ],
+      ["elsewhere", "spare · Auto · far seat. Runs on another machine."],
     ]);
     expect([
       dialog.querySelector('[data-rung="now"]')?.textContent,
       dialog.querySelector('[data-rung="spent"]')?.textContent,
       dialog.querySelector('[data-rung="next"]')?.textContent,
     ]).toEqual([
-      "2the program's own choicethe machine's own sign-inruns now",
+      "2Autothe machine's own sign-inruns now",
       "Opus Xhighseat onespent · back 16:30",
       "3Haiku Xthe machine's own sign-inif this one is spent",
     ]);
     expect([options("Fallbacks").slice(-2), marked(), under()]).toEqual([
       ["Another model or effort…", "Edit these fallbacks"],
-      [
-        "Fallbacks",
-        "spare · the program's own choice · the machine's own sign-in. Runs now.",
-      ],
-      [
-        "spare · the program's own choice · the machine's own sign-in. Runs now.",
-      ],
+      ["Fallbacks", "spare · Auto · the machine's own sign-in. Runs now."],
+      ["spare · Auto · the machine's own sign-in. Runs now."],
     ]);
   });
 
   test("choosing a step pins that route; the step that runs now only closes, and a spent step or one on another machine cannot be chosen", () => {
     const { press, chose, closed } = opened(ONE_LADDER, { kind: "garden" });
     press(/^work-pi · Opus X · high · seat one\. Spent/);
-    press(/^spare · the program's own choice · far seat/);
+    press(/^spare · Auto · far seat/);
     press(/Runs now\.$/);
     press("Switch to work-pi · Haiku X · the machine's own sign-in");
     expect([closed, chose]).toEqual([
@@ -1418,7 +1411,7 @@ describe("where the Tendy runs now: its press says it, the footer does not repea
     );
     expect([
       dialog.querySelector("[data-runs-now]"),
-      within(dialog).queryByText("spare · the program's own choice"),
+      within(dialog).queryByText("spare · Auto"),
       within(dialog).queryByText("Runs on"),
     ]).toEqual([null, null, null]);
     const row = within(dialog).getByRole("searchbox", { name: "Search models" })
@@ -1456,9 +1449,7 @@ describe("where the Tendy runs now: its press says it, the footer does not repea
     expect(dialog.querySelector("[data-runs-now]")?.textContent).toBe(
       "seat one reached its 5h limit and is free again at 15:00.",
     );
-    expect(
-      within(dialog).queryByText("spare · the program's own choice"),
-    ).toBeNull();
+    expect(within(dialog).queryByText("spare · Auto")).toBeNull();
   });
 
   test("a picker with no Tendy says nothing of where it runs and keeps its title", () => {
@@ -1640,7 +1631,7 @@ describe("asking a program for its models again", () => {
     await act(async () => fireEvent.click(press(dialog)));
     expect([asked, options("Models of work-pi")]).toEqual([
       [`${JSON.stringify(OF)} work-pi`],
-      ["the program's own choice", "Opus X", "Haiku X", "Sonnet X"],
+      ["Auto", "Opus X", "Haiku X", "Sonnet X"],
     ]);
   });
 
@@ -1657,7 +1648,7 @@ describe("asking a program for its models again", () => {
     expect([
       within(dialog).getByText("work-pi is switched off") !== null,
       options("Models of work-pi"),
-    ]).toEqual([true, ["the program's own choice", "Opus X", "Haiku X"]]);
+    ]).toEqual([true, ["Auto", "Opus X", "Haiku X"]]);
   });
 
   test("the answer replaces only the program asked: the other programs stay on the rail", async () => {
@@ -1684,7 +1675,7 @@ describe("asking a program for its models again", () => {
     await act(async () => fireEvent.click(press(dialog)));
     expect([rail(), options("Models of work-pi")]).toEqual([
       ["work-pi", "spare"],
-      ["the program's own choice", "Sonnet X"],
+      ["Auto", "Sonnet X"],
     ]);
   });
 
@@ -1741,7 +1732,7 @@ describe("from the keyboard", () => {
     key("ArrowDown");
     expect(under()).toEqual(["work-pi"]);
     key("ArrowRight");
-    expect(under()).toEqual(["the program's own choice"]);
+    expect(under()).toEqual(["Auto"]);
     key("ArrowDown");
     expect([under(), columns()]).toEqual([
       ["Opus X"],
@@ -1829,10 +1820,10 @@ describe("from the keyboard", () => {
     );
     key("ArrowUp");
     expect(filled()).toEqual(["Opus X"]);
-    fireEvent.mouseEnter(
-      within(dialog).getByRole("option", { name: "the program's own choice" }),
-      { clientX: 200, clientY: 120 },
-    );
+    fireEvent.mouseEnter(within(dialog).getByRole("option", { name: "Auto" }), {
+      clientX: 200,
+      clientY: 120,
+    });
     expect(filled()).toEqual(["Opus X"]);
   });
 
@@ -1951,20 +1942,16 @@ describe("the models picked lately lead", () => {
     );
     await act(async () => {});
     expect(options("Models of work-pi")).toEqual([
-      "the program's own choice",
+      "Auto",
       "Sonnet X",
       "Haiku X",
       "Opus X",
     ]);
     press("spare");
-    expect(options("Models of spare")).toEqual([
-      "the program's own choice",
-      "Opus X",
-      "Haiku X",
-    ]);
+    expect(options("Models of spare")).toEqual(["Auto", "Opus X", "Haiku X"]);
   });
 
-  test("a pick of a model is recorded with its program, whether chosen at once or through its level; the program's own choice and following the fallbacks record nothing", () => {
+  test("a pick of a model is recorded with its program, whether chosen at once or through its level; Auto and following the fallbacks record nothing", () => {
     const { noted, chose, press } = shownOn(
       READ(THREE),
       picked("work-pi", null, null),
@@ -1973,7 +1960,7 @@ describe("the models picked lately lead", () => {
       QUIET,
     );
     press("Haiku X");
-    press("the program's own choice");
+    press("Auto");
     press("Fallbacks");
     press("agents");
     press("work-pi");
@@ -2009,7 +1996,7 @@ describe("a banned model in the list", () => {
     expect(chose).toEqual([]);
   });
 
-  test("the program's own choice flags when the program's preferred default is banned", () => {
+  test("Auto flags when the program's preferred default is banned", () => {
     const { dialog } = shown(
       READ({
         entries: [
@@ -2025,7 +2012,7 @@ describe("a banned model in the list", () => {
     expect(
       within(dialog).queryByRole("option", { name: HAIKU.name }),
     ).toBeNull();
-    const flagged = [PROGRAMS_OWN_CHOICE, OPUS.name].map(
+    const flagged = ["Auto", OPUS.name].map(
       (name) =>
         within(dialog)
           .getByRole("option", { name })
@@ -2159,7 +2146,7 @@ describe("which account a pick runs on", () => {
       : plain;
   };
 
-  const MODELS = ["the program's own choice", "Opus X", "Haiku X"];
+  const MODELS = ["Auto", "Opus X", "Haiku X"];
 
   test("a program with accounts stands on the rail once, with no badge; its models column is one headed section per account by its whole name, the machine's own sign-in first, and a model picked there runs on that account", () => {
     const { rail, column, press, chose, dialog } = shown(
@@ -2195,6 +2182,27 @@ describe("which account a pick runs on", () => {
     ]);
     press("spare");
     expect(groups(column("Models of spare"))).toEqual([]);
+  });
+
+  test("only the running account names its automatic model, and selecting it leaves the model unpinned", () => {
+    const seat = { kind: "home", name: "night" } as const;
+    const choice = onAccount("work-pi", seat, null, null);
+    const { column, press, chose, noted } = shownOn(
+      READ(ACCOUNTED),
+      choice,
+      "none",
+      OPENS_ON_ROUTE,
+      { ...QUIET, now: runsOn("work-pi", seat, null, null, null, "Opus X") },
+    );
+    const list = column("Models of work-pi");
+    expect(inGroup(list, "night")).toEqual([
+      "Opus X (auto)",
+      "Opus X",
+      "Haiku X",
+    ]);
+    expect(inGroup(list, "key tag team")).toEqual(MODELS);
+    press("Opus X (auto)");
+    expect([chose, noted]).toEqual([[choice], []]);
   });
 
   test("the list opens scrolled so the row the Tendy runs on is in view", () => {
