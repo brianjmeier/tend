@@ -1,16 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
-import { SettingId, type ListedSetting } from "../../protocol/src/index";
+import {
+  SettingId,
+  type ListedSetting,
+  type SettingJob,
+} from "../../protocol/src/index";
 import { findableSetting, findScorer, findsExactly } from "./settings-find";
 
 const listed = (
   id: string,
   label: string,
   heading: string,
+  job: SettingJob,
   control: ListedSetting["setting"]["control"],
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, value: null, control },
   heading,
+  job,
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
@@ -24,6 +30,7 @@ const SPENT = listed(
   "models.spent",
   "Errors that mean a key is spent",
   "Models",
+  "models",
   {
     kind: "list",
     titledBy: "status",
@@ -46,7 +53,7 @@ const SPENT = listed(
   },
 );
 
-const GATE = listed("gate.safety", "Safety", "Safety", {
+const GATE = listed("gate.safety", "Safety", "Safety", "safety", {
   kind: "gate",
   options: [
     { value: "reviewing", words: "Reviews each call" },
@@ -57,7 +64,7 @@ const GATE = listed("gate.safety", "Safety", "Safety", {
 const found = (find: string): readonly string[] => {
   const scored = findScorer(find);
   return [SPENT, GATE]
-    .filter((one) => scored(findableSetting(one)) !== null)
+    .filter((one) => scored(findableSetting(one, "job")) !== null)
     .map((one) => one.setting.id);
 };
 
@@ -86,10 +93,18 @@ describe("a search over settings, the palette's own matcher, the same for a Tend
     expect([found("spent safety"), found("budget")]).toEqual([[], []]);
   });
 
+  test("a surface that shows the owner's heading finds nothing by the job's words, and one that shows the job does", () => {
+    const scored = findScorer("accounts");
+    expect([
+      scored(findableSetting(SPENT, "owner")) === null,
+      scored(findableSetting(SPENT, "job")) === null,
+    ]).toEqual([true, false]);
+  });
+
   test("names a setting exactly only by its whole id", () => {
     expect([
-      findsExactly(" models.spent ")(findableSetting(SPENT)),
-      findsExactly("models")(findableSetting(SPENT)),
+      findsExactly(" models.spent ")(findableSetting(SPENT, "job")),
+      findsExactly("models")(findableSetting(SPENT, "job")),
     ]).toEqual([true, false]);
   });
 });

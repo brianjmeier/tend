@@ -79,6 +79,7 @@ const home = (kept: readonly Kept[], hosts: Frame) => {
         value: values.get(one.id) ?? null,
       },
       heading: "Tend",
+      job: "gardens",
       chosen: true,
       from: { kind: "chosen", at: HOME },
       above: { kind: "default" },

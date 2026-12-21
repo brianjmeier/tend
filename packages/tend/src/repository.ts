@@ -5,6 +5,7 @@ import { tendyAbove, getTendy, type Roster } from "./ports";
 
 export const REPOSITORY_SETTING: SettingDecl = {
   shownOn: "page",
+  job: "gardens",
   id: REPOSITORY,
   label:
     "The repository this garden's Tendies work in, each in a worktree of its own",

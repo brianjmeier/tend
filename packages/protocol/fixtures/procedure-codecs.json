@@ -300,6 +300,16 @@
           "#": "setting"
         },
         "heading": "text",
+        "job": {
+          "words": [
+            "gardens",
+            "look",
+            "machines",
+            "models",
+            "pullRequests",
+            "safety"
+          ]
+        },
         "chosen": "flag",
         "from": {
           "union": {

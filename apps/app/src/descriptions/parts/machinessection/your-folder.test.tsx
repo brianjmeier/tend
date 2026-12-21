@@ -62,6 +62,7 @@ const daemonWith = (
               value: own,
             },
             heading: "Tend",
+            job: "gardens",
             chosen: own !== "",
             from: own === "" ? { kind: "default" } : { kind: "machine" },
             above: { kind: "default" },

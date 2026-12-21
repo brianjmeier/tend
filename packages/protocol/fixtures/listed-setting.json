@@ -20,6 +20,7 @@
       }
     },
     "heading": "Tend",
+    "job": "look",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -44,6 +45,7 @@
       }
     },
     "heading": "Agents",
+    "job": "look",
     "chosen": false,
     "from": {
       "kind": "chosen",
@@ -69,6 +71,7 @@
       }
     },
     "heading": "Calendar",
+    "job": "gardens",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -93,6 +96,7 @@
       }
     },
     "heading": "Working hours",
+    "job": "gardens",
     "chosen": false,
     "from": {
       "kind": "default"
@@ -116,6 +120,7 @@
       }
     },
     "heading": "Builder",
+    "job": "safety",
     "chosen": false,
     "from": {
       "kind": "default"
@@ -181,6 +186,7 @@
       }
     },
     "heading": "Safety rules",
+    "job": "safety",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -229,6 +235,7 @@
       }
     },
     "heading": "Tend",
+    "job": "gardens",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -253,6 +260,7 @@
       }
     },
     "heading": "Builder",
+    "job": "gardens",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -279,6 +287,7 @@
       }
     },
     "heading": "Databases",
+    "job": "machines",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -304,6 +313,7 @@
       }
     },
     "heading": "Databases",
+    "job": "machines",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -328,6 +338,7 @@
       }
     },
     "heading": "Tunnels",
+    "job": "machines",
     "chosen": true,
     "from": {
       "kind": "chosen",

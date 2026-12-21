@@ -378,6 +378,7 @@ export default defineToolkit({
   settings: [
     {
       shownOn: "page",
+      job: "safety",
       id: RULES,
       label: "The rules Safety judges every call by",
       default: [],
@@ -388,6 +389,7 @@ export default defineToolkit({
     },
     {
       shownOn: "page",
+      job: "safety",
       id: DECISIONS,
       label: "What Safety allows or refuses, as the person decided",
       default: [],
@@ -397,6 +399,7 @@ export default defineToolkit({
     },
     {
       shownOn: "agent",
+      job: "safety",
       id: POLICY,
       label: "What the reviewer is told ordinary work looks like",
       default: "",

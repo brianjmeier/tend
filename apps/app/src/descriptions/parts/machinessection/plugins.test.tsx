@@ -81,6 +81,7 @@ const daemonWith = (script: Script) => {
         value: FOLDER,
       },
       heading: "Tend",
+      job: "gardens",
       chosen: true,
       from: { kind: "machine" },
       above: { kind: "default" },

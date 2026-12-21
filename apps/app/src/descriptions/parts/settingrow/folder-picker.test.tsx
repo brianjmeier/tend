@@ -87,6 +87,7 @@ const listedOf = (
       value: values.get(one.id) ?? one.value,
     },
     heading: "Tend",
+    job: "gardens",
     chosen: values.has(one.id),
     from,
     above: { kind: "default" },

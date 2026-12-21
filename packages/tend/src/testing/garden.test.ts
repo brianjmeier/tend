@@ -108,6 +108,7 @@ const hours = defineToolkit({
   settings: [
     {
       shownOn: "page",
+      job: "gardens",
       id: "hours.week",
       label: "Working hours",
       default: { zone: "UTC", start: 9, end: 18 },
@@ -117,6 +118,7 @@ const hours = defineToolkit({
     },
     {
       shownOn: "page",
+      job: "gardens",
       id: "hours.days",
       label: "Working days",
       default: 5,
@@ -126,6 +128,7 @@ const hours = defineToolkit({
     },
     {
       shownOn: "page",
+      job: "gardens",
       id: "hours.greeting",
       label: "Greeting",
       default: "hello",
@@ -838,6 +841,7 @@ describe("settings", () => {
       settings: [
         {
           shownOn: "page",
+          job: "gardens",
           id: "late.week",
           label: "Week",
           default: { start: 9, end: 18 },
@@ -905,6 +909,7 @@ describe("settings", () => {
       settings: [
         {
           shownOn: "page",
+          job: "gardens",
           id: "notes.kept",
           label: "Kept notes",
           default: ["from the code"],

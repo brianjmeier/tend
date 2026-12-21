@@ -45,6 +45,7 @@ const listedOf = (
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, control, value },
   heading: "Tend",
+  job: "gardens",
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },

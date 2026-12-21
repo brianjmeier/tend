@@ -11,6 +11,7 @@ import {
   modelOfTarget,
   REPOSITORY,
   sameJson,
+  SETTING_JOB_WORDS,
   valueAt,
   settingsChange,
   type Answer,
@@ -241,7 +242,7 @@ const TOOLKITS = "Toolkits";
 
 const BOARDS = "Boards";
 
-const RUNS = "Models and accounts";
+const RUNS = SETTING_JOB_WORDS.models;
 
 const MACHINES = "Machines";
 
@@ -865,7 +866,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return {
       id,
       label: listed.setting.label,
-      section: listed.heading,
+      section: SETTING_JOB_WORDS[listed.job],
       now: shown(listed.setting.value),
       here: shown(ownOf(garden, id)),
       takes: declared === null ? "text" : takesOf(declared.control),
@@ -876,7 +877,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const settingFound =
     (garden: TendyId, place: Place, also: readonly string[]) =>
     (listed: ListedSetting): Found => {
-      const findable = findableSetting(listed);
+      const findable = findableSetting(listed, "job");
       return {
         findable: { ...findable, words: [...findable.words, ...also] },
         place,

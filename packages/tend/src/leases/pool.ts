@@ -1150,6 +1150,7 @@ export const defineLeasePool = <
     settings: [
       {
         shownOn: "page",
+        job: "machines",
         id: MOST,
         label: `The most ${label.plural} running or starting at once on this machine`,
         default: driver.defaultMaxRunning,
@@ -1159,6 +1160,7 @@ export const defineLeasePool = <
       },
       {
         shownOn: "page",
+        job: "machines",
         id: IDLE,
         label: `Reclaim a ${label.singular} once it and its Tendy sit unused this long`,
         default: driver.defaultIdleLimitMs,

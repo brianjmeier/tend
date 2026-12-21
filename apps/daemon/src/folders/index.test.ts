@@ -215,6 +215,7 @@ describe("the folders Tend knows on a machine", () => {
   ): ListedSetting => ({
     setting: { id: SettingId.spelled(id), path: [], label: id, control, value },
     heading: "Tend",
+    job: "gardens",
     chosen: true,
     from: { kind: "machine" },
     above: { kind: "default" },

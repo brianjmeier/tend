@@ -324,6 +324,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     settings: [
       {
         shownOn: "page",
+        job: "machines",
         id: id + ".maxRunning",
         label:
           id === "databases"
@@ -338,6 +339,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       },
       {
         shownOn: "page",
+        job: "machines",
         id: id + ".idleLimit",
         label:
           id === "databases"

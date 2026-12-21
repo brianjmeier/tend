@@ -688,6 +688,7 @@ export default defineToolkit({
   settings: [
     {
       shownOn: "agent",
+      job: "pullRequests",
       id: ROUNDS,
       label:
         "Ask the Fixer whether to step back once this many commits of a pull request drew a blocking review",
