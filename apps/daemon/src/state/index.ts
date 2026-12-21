@@ -26,7 +26,7 @@ import {
 } from "./paths";
 import { inspected, land, readied, type Readied, type Stored } from "./store";
 
-export { parsePartKey, type PartKey } from "./key";
+export { isPartKey, isSegment, parsePartKey, type PartKey } from "./key";
 export { OLD_DOCUMENT } from "./old";
 export { BEFORE_SLOT, beforeSlotOf, databasePath } from "./paths";
 
