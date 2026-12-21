@@ -12,8 +12,8 @@ bun test ./tests/evals/visual-kit
 
 These offline tests prepare notes with the kit, render them and switch cases
 with `Tabs`, `Compare` and `Branches`. They check that the visible outcome and
-reason change locally while the shared evidence stays in view. The authored
-notes are [test fixtures](walkthrough.test.ts). Neither model sees them.
+reason change locally while the shared evidence stays in view. They
+also exercise the worked example in the [shipped skill](../../../toolkits/board/visual-kit.ts). The other [renderer fixtures](walkthrough.test.ts) stay private to the tests.
 
 | Need                           | Try with the current kit                                                            | When to test a new primitive                                                          |
 | ------------------------------ | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -25,20 +25,35 @@ If an authored example works and the model misses it, start with the guidance.
 If the reader cannot perform the intended interaction in an authored example,
 capture that failure in the renderer tests before adding a component.
 
-## Prompt comparison
+## Test the shipped Agent
 
 Run from the repository root with the pinned Bun and Claude Code signed in.
 
 ```sh
-bun tests/evals/visual-kit/run.ts --compare --out .cache/walkthrough/trial
+bun tests/evals/visual-kit/run.ts --id walkthrough- --reader haiku --out .cache/walkthrough/trial
 ```
 
-For each question the harness starts two fresh author sessions with identical
-tools, context and user wording. Only the candidate receives the
-[experimental role guidance](walkthrough-prompt.ts). Its worked example uses
-a different subject from the test cases. The shipped prompt stays unchanged.
-The default comparison makes ten author calls and up to eight additional
-reader calls. It uses the local test garden and no live PR tools.
+The [Agent setup](agent.ts) loads the shipped registry and uses the Agent's
+actual launch guidance and skill files. Claude Code gets the Tend plugin.
+Pi gets the same skills through its skill paths. The program lists the skills
+and the model chooses which to open. No walkthrough text is added to the
+system prompt. Check `record.launch`, `record.skillsRead` and `record.openedSkill`
+to distinguish discovery failures from failures after reading the skill.
+
+The [test server](mcp-server.ts) advertises the role's actual tool names,
+descriptions and schemas. It runs board operations and selected supporting
+tools against an in-memory garden. Calls outside that set are refused and
+recorded in `record.blocked`. No real messages are sent. Shell and general
+filesystem access are disabled. This tests a fresh role on sample data,
+without an installed daemon, a live repository or personal garden changes.
+
+The default walkthrough run starts five authors and up to four readers.
+Use `--compare` to run a pair for each question. For compatibility, the file
+labels are `current` for the control with visual-kit withheld and `candidate`
+for the shipped Agent. Both have the same role instructions, tool descriptions
+and questions. The control measures the effect of skill availability. It does
+not reproduce an earlier release. Use `--candidate` as a shortcut for the
+shipped walkthrough suite alone.
 
 The [scenarios](walkthroughs.ts) cover ambiguous delivery, branch ownership,
 human authorization and a print shop's paper use. A short factual question
@@ -52,7 +67,7 @@ no tools, original prompt, chat transcript, answer key or indication of which
 prompt produced the note. The reader can abstain. To pass it must choose the
 correct outcome and quote a supporting passage found on the board.
 
-Use `--candidate` to run the experimental prompt alone. To check consistency,
+To check consistency,
 hold the reader fixed with `--reader` and run each question in several fresh
 sessions. Each repetition saves separate files. Use a fresh output directory
 for each experiment. For a faster check, `--limit 2` selects the two code
@@ -75,14 +90,14 @@ bun tests/evals/visual-kit/run.ts --candidate --model pi:PROVIDER/MODEL --reader
 
 To regrade saved responses without model calls, use the same authors, reader,
 config, selection and repeat count. Replay scores the recorded guidance,
-including when the candidate text has since changed.
+including when the skill text has since changed.
 
 ```sh
-bun tests/evals/visual-kit/run.ts --compare --replay .cache/walkthrough/trial
+bun tests/evals/visual-kit/run.ts --id walkthrough- --reader haiku --replay .cache/walkthrough/trial
 ```
 
-The command exits nonzero if a candidate fails. With neither `--compare` nor
-`--candidate` it checks the current prompt across all scenarios unless filtered.
+The command exits nonzero if a shipped trial fails. Without a filter,
+`--compare` or `--candidate`, it runs the entire visual-kit suite.
 
 ## Interpreting results
 

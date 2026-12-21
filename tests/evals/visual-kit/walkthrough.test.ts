@@ -4,7 +4,10 @@ import { drawnPressing } from "../../../apps/app/test-support/descriptions/seen"
 import { KIT_DESCRIBER } from "../../../packages/kit/src/index";
 import { gradeTrial, type TrialRecord } from "./grade";
 import { readerQuestion } from "./walkthrough-grade";
-import { EXAMPLE, WALKTHROUGH_GUIDANCE } from "./walkthrough-prompt";
+import {
+  VISUAL_KIT_RECIPES,
+  VISUAL_KIT_SKILL,
+} from "../../../toolkits/board/visual-kit";
 import { WALKTHROUGH_SCENARIOS } from "./walkthroughs";
 
 afterEach(cleanup);
@@ -56,9 +59,10 @@ const trial = (statements: string, scenario = receipt): TrialRecord => {
 };
 
 describe("walkthrough primitives", () => {
-  test("the worked example in the prompt keeps the source in view while switching cases", () => {
-    expect(WALKTHROUGH_GUIDANCE).toContain(EXAMPLE);
-    const view = drawnPressing(trial(EXAMPLE).finalBoardText, () => {
+  test("the shipped visual-kit example keeps the source in view while switching cases", () => {
+    const example = VISUAL_KIT_RECIPES.walkthrough.statements;
+    expect(VISUAL_KIT_SKILL.body).toContain(example);
+    const view = drawnPressing(trial(example).finalBoardText, () => {
       throw new Error("a local example sent a real press");
     });
     const annotations = () =>

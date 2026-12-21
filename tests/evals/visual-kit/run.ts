@@ -17,7 +17,7 @@ import {
 import { EVAL_SCENARIOS, type EvalScenario } from "./scenarios";
 import { readerQuestion } from "./walkthrough-grade";
 import { askClaude, askPi, askReader } from "./models";
-import { WALKTHROUGH_GUIDANCE } from "./walkthrough-prompt";
+import { installAgent, loadAgent } from "./agent";
 
 type Config = "full" | "tools-only" | "baseline";
 type Prompt = "current" | "candidate";
@@ -50,25 +50,19 @@ if (candidate && compare)
 const filter = argOf("--id", compare || candidate ? "walkthrough-" : "");
 const out = argOf("--out", "");
 const replay = argOf("--replay", "");
+if (compare && !replay && config !== "full")
+  throw new Error("A skill comparison requires the full tool inventory");
 if (out && replay)
   throw new Error("Use --out for a new run or --replay for a saved one");
 if (!["full", "tools-only", "baseline"].includes(config))
   throw new Error(`Unknown config: ${config}`);
 
-const ROOT = resolve(import.meta.dir, "../../..");
 const MCP_SCRIPT = resolve(import.meta.dir, "mcp-server.ts");
 
-const BASELINE_GUIDANCE =
-  'You are a Tendy. When the person asks to be shown or to understand something, as "show me", "explain", "visually" or "what does this do", draw the answer on your board with board_note, then say in chat only what you need.';
-
-const systemPromptFor = (cfg: Config, context: string): string => {
-  if (cfg === "baseline")
-    return `${BASELINE_GUIDANCE}\n\nContext for this garden:\n${context}`;
-  return `Context for this garden:\n${context}`;
-};
+const agent = replay ? null : await loadAgent();
 
 type LogState = {
-  readonly openedSkill: boolean;
+  readonly blocked: readonly string[];
   readonly calledKit: boolean;
   readonly attempts: readonly NoteAttempt[];
   readonly finalBoardText: string;
@@ -97,28 +91,42 @@ const runScenario = async (
     }),
   );
   const prompt = scenario.prompts.join("\n\nFollow-up from the person:\n");
-  const allowedTools = [
-    "mcp__tend__board_note",
-    ...(config !== "baseline" ? ["mcp__tend__board_kit"] : []),
-    ...(config === "full" ? ["mcp__tend__open_visual_kit_skill"] : []),
-  ];
   try {
-    const guidance = [
-      systemPromptFor(config, scenario.context),
-      variant === "candidate" ? WALKTHROUGH_GUIDANCE : "",
-    ]
-      .filter(Boolean)
-      .join("\n\n");
-    const author = model.startsWith("pi:")
-      ? await askPi(model.slice(3), dir, prompt, guidance, logPath, config)
-      : await askClaude(model, ROOT, prompt, [
-          "--mcp-config",
-          mcpPath,
-          "--allowedTools",
-          allowedTools.join(","),
-          "--append-system-prompt",
-          guidance,
-        ]);
+    if (!agent) throw new Error("A replay cannot launch a model");
+    const visual = config === "full" && (!compare || variant === "candidate");
+    const isPi = model.startsWith("pi:");
+    const setup = installAgent(dir, agent, scenario.context, isPi, visual);
+    const author = isPi
+      ? await askPi(
+          model.slice(3),
+          dir,
+          prompt,
+          setup.guidance,
+          logPath,
+          config,
+          setup.paths,
+        )
+      : await askClaude(
+          model,
+          dir,
+          prompt,
+          [
+            "--mcp-config",
+            mcpPath,
+            "--allowedTools",
+            [
+              "mcp__tend",
+              ...agent.skills.map((s) => "Skill(tend:" + s.name + ")"),
+            ].join(","),
+            "--plugin-dir",
+            setup.folder,
+            "--permission-mode",
+            "dontAsk",
+            "--append-system-prompt",
+            setup.guidance,
+          ],
+          { visual },
+        );
     // The server writes an initial empty log even when the model uses no tools.
     // A missing log means the harness failed, including on a chat-only control.
     const state: LogState = JSON.parse(readFileSync(logPath, "utf8"));
@@ -126,6 +134,11 @@ const runScenario = async (
       scenario,
       ...state,
       chatReply: author.text,
+      openedSkill: author.skills.includes("visual-kit"),
+      skillsRead: author.skills,
+      toolCount: config === "baseline" ? 1 : agent.tools.length,
+      launch: setup.guidance,
+      visualKit: visual,
       authorModels: author.models,
     };
     if (!scenario.probe) return record;
@@ -182,6 +195,10 @@ const savedTrial = (
   return saved.record;
 };
 
+if (compare && !replay)
+  console.log(
+    "Current omits visual-kit. Candidate uses the shipped Agent inventory.",
+  );
 const variants: Prompt[] = compare
   ? ["current", "candidate"]
   : candidate
@@ -190,6 +207,7 @@ const variants: Prompt[] = compare
 const results: Record<Prompt, TrialGrade[]> = { current: [], candidate: [] };
 const authors = new Set<string>();
 const readers = new Set<string>();
+const reads: Record<Prompt, number> = { current: 0, candidate: 0 };
 for (let round = 1; round <= repeat; round++) {
   const prefix = repeat > 1 ? "run-" + round + "." : "";
   for (const scenario of picked) {
@@ -204,6 +222,7 @@ for (let round = 1; round <= repeat; round++) {
           authors.add(record.authorModels.join(","));
         if (record.readerModels?.length)
           readers.add(record.readerModels.join(","));
+        if (grade.walkthrough && record.openedSkill) reads[variant]++;
         results[variant].push(grade);
         if (out)
           writeFileSync(
@@ -214,7 +233,9 @@ for (let round = 1; round <= repeat; round++) {
                 readerModel,
                 config,
                 variant,
-                guidance: variant === "candidate" ? WALKTHROUGH_GUIDANCE : null,
+                guidance: record.visualKit
+                  ? agent?.skills.find((s) => s.name === "visual-kit")?.body
+                  : null,
                 record,
                 grade,
               },
@@ -286,6 +307,9 @@ for (const variant of variants) {
   }
   const walks = grades.flatMap((g) => (g.walkthrough ? [g.walkthrough] : []));
   if (walks.length) {
+    console.log(
+      `Opened visual-kit on ${reads[variant]}/${walks.length} walkthroughs`,
+    );
     const checks = ["interactive", "evidence", "readOnly", "transfer"] as const;
     console.log(
       checks

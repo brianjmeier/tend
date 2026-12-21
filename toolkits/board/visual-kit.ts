@@ -72,6 +72,17 @@ export const VISUAL_KIT_RECIPES = {
       't2 = Tab("2 · Prices rebuild once", [Code("src/catalogue/prices.ts", "diff", ["- export const prices = () => build(all())", "+ export const prices = keptUntil(changes.count, () => build(all()))"], [[2, "Rebuilt only when the count moves.", "good"]])])',
     ].join("\n"),
   },
+  walkthrough: {
+    title: "Try a rule while its source stays in view",
+    statements: [
+      'root = Stack("stack", [setup, cases, rule])',
+      'setup = Text("The same member visits at two different times.")',
+      'cases = Tabs("Shop hours", [first, second])',
+      'first = Tab("Open", [Text("They enter because the membership check passes.")])',
+      'second = Tab("Closed", [Text("The door stays locked even for a member.")])',
+      'rule = Code("Entry", "code", ["if (closed) return locked;", "return member ? enter : queue;"], [[1, "A closed shop settles this before membership matters.", "plain"], [2, "Only an open shop reaches this check.", "plain"]])',
+    ].join("\n"),
+  },
   compare: {
     title: "Before and After side-by-side comparison",
     statements: [
@@ -182,12 +193,26 @@ export const kitReferenceFor = (topic: KitTopic): string => {
 
 const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 
+## Help the reader predict what changes
+
+A quick fact has one answer. Give it in plain chat, as briefly as requested. A comparison has an input the reader can change. Even when the answers are short, let the reader try the alternatives on the board.
+
+A reader with only the board should be able to predict a new outcome. Give the general rule in the shared setup, including what it applies to and what stays fixed. Use evidence you have checked and name what remains uncertain. Use Tabs to vary one condition at a time. Each Tab shows its outcome and how the rule produces it. Switching a tab changes only the view. Use Ask when the person actually has to decide.
+
+When the reader wants to try a rule and check its code, include both Tabs and Code in the same note. Keep the supplied lines verbatim in Code as strings. Annotate each deciding check in execution order, including early returns that skip later checks.
+
+The statements argument takes OpenUI. In this example "stack" is a layout, "code" is a kind and "plain" is a tone. Keep those values and the argument positions. Adapt the words and the number of cases. For a comparison without code, omit the rule statement and its reference in the stack.
+
+\`\`\`
+${VISUAL_KIT_RECIPES.walkthrough.statements}
+\`\`\`
+
 ## Pick the right composition (by what the person asks)
 
 - **"How does X work?" / "walk me through…" / "what talks to what?"** → \`Diagram("...", "flow" | "map", [Group(...), Node(...), Edge(...), Pin(...)])\`
 - **"What's the schema / data model / tables?"** → \`Diagram("...", "erd", [Entity(...), Edge(..., "1..*"), Pin(...)])\`
 - **"Explain this diff / PR / branch / change"** → the \`diff\` recipe (\`board.kit\` topic \`diff\`): an \`Explain\` brief, a \`Diagram\` map of the concepts it touches with change marks and a \`Look\` on each changed box, and \`Tabs\` of diff \`Code\` in the order it runs.
-- **"Walk me through the code" / pseudocode beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
+- **A code path or pseudocode beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
 - **"Before and after" / comparing two concrete states of one system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
 - **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`, rather than \`Explain\` or a plain \`Table\`. Put each option's trade-off, state chip (e.g. \`["recommended", "good"]\` / \`"trade-off"\`), and when the person must choose, one \`Ask(..., [optA, optB])\` about the branches, never a question written as text.
 - **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Put a value that changes without you (a check, a state, where one of your asks stands) in a \`Fact\`, never in your own words. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.
@@ -209,7 +234,7 @@ ${kitReferenceFor("all")}`;
 export const VISUAL_KIT_SKILL = {
   name: "visual-kit",
   description:
-    "Read before composing your first board. Show explanations, comparisons and progress on the board before replying in chat. Includes OpenUI layouts and examples.",
+    "When someone asks how something works, what would change the result or how options compare, read this and draw the explanation on the board before replying in chat. Also covers code walkthroughs and progress.",
   body: SKILL_BODY,
   withTools: ["note", "describe"] as readonly string[],
 };
