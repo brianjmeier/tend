@@ -3803,6 +3803,11 @@ const roster = (
       );
     } finally {
       ending.delete(tendy);
+      if (archiveAfterEnd.delete(tendy))
+        options.background(
+          "archiving the garden of a job no loaded toolkit declares once its helper has ended",
+          plantKept,
+        );
     }
     clearEnded(tendy);
     return endedAnswer(tendy, entry.name, gave);
@@ -3971,10 +3976,15 @@ const roster = (
 
   const settling = new Set<TendyId>();
 
+  const archiveAfterEnd = new Set<TendyId>();
+
   const archivedOnceSettled = (
     garden: TendyId,
     group: readonly Live[],
   ): void => {
+    group
+      .filter(({ id }) => ending.has(id))
+      .forEach(({ id }) => archiveAfterEnd.add(id));
     const busy = group.flatMap(({ id }) =>
       [
         relaunching.get(id),

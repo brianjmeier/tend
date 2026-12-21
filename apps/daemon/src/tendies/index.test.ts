@@ -18714,6 +18714,32 @@ describe("the garden of a job no loaded toolkit declares", () => {
     expect(after).toEqual(["string", held, true]);
   });
 
+  test("a garden whose helper is ending when its job goes is archived once that end finishes, with no other pass", async () => {
+    const jobs = declaring();
+    let forgetting = Promise.resolve();
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      registry: helpedBySafety(jobs.registry),
+      forgetting: () => forgetting,
+    });
+    const pots = potsOf(b);
+    const helper = await helperOf(b, pots);
+    const gate = Promise.withResolvers<void>();
+    forgetting = gate.promise;
+    const release = (): void => gate.resolve();
+    const ending = b.roster.end(helper, TEND_HAND, "the review is done");
+    await settled();
+    jobs.declared(false);
+    await b.roster.plantKept();
+    const during = recordOf(b, pots).kind;
+    release();
+    await ending;
+    await settled();
+    const after = recordOf(b, pots).kind;
+    await b.stop();
+    expect([during, after]).toEqual(["live", "ended"]);
+  });
+
   test("a keeper still starting when its job goes is archived once it has started, with no other pass", async () => {
     const jobs = declaring();
     const b = await bench(fakeWorld(FAKE_START), {
