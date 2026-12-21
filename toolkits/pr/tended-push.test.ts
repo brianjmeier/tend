@@ -37,6 +37,7 @@ const CALLS = [
   "branch.push",
   "branch.stand",
   "branch.squash",
+  "branch.rebase",
 ];
 
 const fixerRole = defineRole({
@@ -894,5 +895,58 @@ describe("a leave is decided by where its tender lives, and a take names its bra
       [false, false],
       [heldOne],
     ]);
+  });
+});
+
+describe("a tended pull request's card rebases and squashes it in its tender's worktree", () => {
+  test("Rebase and Squash run as the tender, each pushing the head branch under the lease of the head the card was read at", async () => {
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    await taker.call("pr.take", ONE);
+    shows(g, 1, {});
+    const card = await g.wordDetail(g.home, "#1");
+    const offered = (card?.actions ?? []).filter((one) => one.by !== null);
+    shows(g, 1, {});
+    const rebased = await g.pressWord(g.home, "#1", "Rebase on main", null);
+    shows(g, 1, {});
+    const squashed = await g.pressWord(g.home, "#1", "Squash commits", null);
+    expect([
+      offered.map((one) => [
+        one.label,
+        one.by,
+        [one.call, ...one.then].map((call) => call.tool),
+      ]),
+      rebased.kind,
+      squashed.kind,
+    ]).toEqual([
+      [
+        ["Rebase on main", idOf(taker), ["branch.rebase", "branch.push"]],
+        ["Squash commits", idOf(taker), ["branch.squash", "branch.push"]],
+      ],
+      "done",
+      "done",
+    ]);
+    const { rebases, squashes, pushes } = g.record();
+    expect([
+      rebases,
+      squashes,
+      pushes.map((one) => [one.by, one.push]),
+    ]).toEqual([
+      [{ by: taker.caller.who, base: "main" }],
+      [{ by: taker.caller.who, base: "main", message: pull(1, 1).title }],
+      [
+        [taker.caller.who, { to: "refs/heads/robin/pr-1", lease: head(1, 1) }],
+        [taker.caller.who, { to: "refs/heads/robin/pr-1", lease: head(1, 1) }],
+      ],
+    ] as never);
+  });
+
+  test("a card with no tender whose worktree stands on the head offers neither", async () => {
+    const g = planted();
+    fixer(g, ORIGIN);
+    shows(g, 1, {});
+    const card = await g.wordDetail(g.home, "https://github.com/o/r/pull/1");
+    expect((card?.actions ?? []).filter((one) => one.by !== null)).toEqual([]);
   });
 });

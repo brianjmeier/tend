@@ -4059,20 +4059,42 @@ export const gardenDescribedBy = (
       );
       if (!offer || !chosen)
         return refused("gone", "The card does not offer that action.");
-      const { call } = chosen;
-      const input =
+      const { call, then, by } = chosen;
+      const entry = by === null ? null : getTendy(roster.roster(), by);
+      if (by !== null && entry === null)
+        return refused("gone", `${by} is not on the roster`);
+      const madeBy: MadeBy = {
+        kind: "offered",
+        toolkit: offer.toolkit,
+        by: garden,
+      };
+      const tend = openTend(
+        entry === null
+          ? opening(
+              personCaller(garden),
+              madeBy,
+              memStore(NEVER_BROKEN),
+              null,
+              machineOf(garden),
+            )
+          : opening(
+              tendyCaller(entry),
+              madeBy,
+              tendyStore(entry.id),
+              null,
+              entry.machine,
+            ),
+      ).tend;
+      const first =
         body === null || !isRecord(call.input)
-          ? call.input
-          : { ...call.input, body };
-      return openTend(
-        opening(
-          personCaller(garden),
-          { kind: "offered", toolkit: offer.toolkit, by: garden },
-          memStore(NEVER_BROKEN),
-          null,
-          machineOf(garden),
-        ),
-      ).tend.call(call.tool, input);
+          ? call
+          : { tool: call.tool, input: { ...call.input, body } };
+      let answer: Answer = refused("invalid", "The action runs nothing.");
+      for (const one of [first, ...then]) {
+        answer = await tend.call(one.tool, one.input);
+        if (answer.kind !== "done") return answer;
+      }
+      return answer;
     },
     again: againFor,
     sources: toolSources,

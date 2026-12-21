@@ -5,6 +5,7 @@ import {
   type Chip,
   type LiveWord,
   type Tend,
+  type TendyId,
   type WordDetail,
 } from "tend";
 
@@ -27,7 +28,13 @@ import {
   type Stage,
   type Stand,
 } from "./stand";
-import { allTended, linkOf, sameRef } from "./tender";
+import {
+  allTended,
+  linkOf,
+  nameOf as tendyName,
+  sameRef,
+  tenderOf,
+} from "./tender";
 import { BADGE_TONES } from "./wait-tones";
 import { waitsNow, type Wait } from "./waits";
 import {
@@ -198,6 +205,39 @@ export const pullWord = async (
 
 type Actions = WordDetail["actions"];
 
+type Worker = { readonly tendy: TendyId; readonly name: string };
+
+const branchActions = (facts: PrFacts, at: string, worker: Worker): Actions => {
+  const pushed = {
+    tool: "branch.push",
+    input: {
+      branch: facts.headRef,
+      lease: { kind: "lease", commit: facts.head },
+    },
+  };
+  const where = `in ${worker.name}'s worktree`;
+  const rebase = {
+    label: `Rebase on ${facts.baseRef}`,
+    confirm: `Rebase ${at} onto ${facts.baseRef} ${where} and push it?`,
+    prompt: null,
+    call: { tool: "branch.rebase", input: { base: facts.baseRef } },
+    then: [pushed],
+    by: worker.tendy,
+  };
+  const squash = {
+    label: "Squash commits",
+    confirm: `Squash ${at} into one commit, “${facts.title}”, ${where} and push it?`,
+    prompt: null,
+    call: {
+      tool: "branch.squash",
+      input: { base: facts.baseRef, message: facts.title },
+    },
+    then: [pushed],
+    by: worker.tendy,
+  };
+  return facts.behindBase === 0 ? [squash] : [rebase, squash];
+};
+
 const offered = (
   ref: PrRef,
   facts: PrFacts,
@@ -205,6 +245,7 @@ const offered = (
   rules: Rulings,
   now: number,
   left: boolean,
+  worker: Worker | null,
 ): Actions => {
   if (facts.state !== "open") return [];
   const actions: Actions[number][] = [];
@@ -217,6 +258,8 @@ const offered = (
       label: `Mark done · ${block.by}`,
       confirm: `Mark “${block.by}” done on ${at}?`,
       prompt: null,
+      then: [],
+      by: null,
       call: { tool: "pr.unblock", input: { ...ref, by: block.by } },
     });
   }
@@ -225,6 +268,8 @@ const offered = (
       label: "Ready for review",
       confirm: `Mark ${at} ready for review?`,
       prompt: null,
+      then: [],
+      by: null,
       call: { tool: "pr.ready", input: ref },
     });
   }
@@ -233,6 +278,8 @@ const offered = (
       label: "Convert to draft",
       confirm: `Convert ${at} to a draft?`,
       prompt: null,
+      then: [],
+      by: null,
       call: { tool: "pr.draft", input: { ...ref, blockedBy: "" } },
     });
   }
@@ -240,6 +287,8 @@ const offered = (
     label: "Comment",
     confirm: `Post this review comment on ${at}?`,
     prompt: "Review comment",
+    then: [],
+    by: null,
     call: {
       tool: "pr.review",
       input: { ...ref, commit, verdict: "comment", comments: [] },
@@ -263,6 +312,8 @@ const offered = (
       label: "Approve",
       confirm: `Approve ${at} on GitHub?`,
       prompt: null,
+      then: [],
+      by: null,
       call: {
         tool: "pr.review",
         input: { ...ref, commit, verdict: "approve", comments: [], body: "" },
@@ -282,6 +333,8 @@ const offered = (
       label,
       confirm,
       prompt: null,
+      then: [],
+      by: null,
       call: {
         tool: "pr.merge",
         input: {
@@ -294,6 +347,8 @@ const offered = (
       },
     });
   }
+  if (worker !== null && facts.queuePosition === null)
+    actions.push(...branchActions(facts, at, worker));
   const primary: Actions[number][] = [];
   if (left) {
     const { label, ...call } = pickUpAction(ref);
@@ -302,6 +357,8 @@ const offered = (
       call,
       confirm: `Pick up ${nameOf(ref)} again? Tend will check it for work and start a Fixer if it needs one.`,
       prompt: null,
+      then: [],
+      by: null,
     });
   }
   const reason = "Dismissed at the person's request.";
@@ -318,6 +375,8 @@ const offered = (
       label: `${confirming ? "Confirm dismissal" : "Dismiss review"} · ${mention(review.by)}${tag}`,
       confirm: `${action.question} ${action.consequence} ${confirming ? "" : `The public reason will be “${reason}” `}Review ${review.id}.`,
       prompt: null,
+      then: [],
+      by: null,
       call: action.call,
     });
   }
@@ -400,6 +459,15 @@ export const pullDetail = async (
   );
   if (tender !== null) await markStand(tend, ref, stand);
   const left = kept.record.tending?.left ?? null;
+  const tending = kept.record.tending;
+  const holder = tenderOf(tend, tending);
+  const worker: Worker | null =
+    holder !== null &&
+    left === null &&
+    !facts.fork &&
+    tending?.branch === facts.headRef
+      ? { tendy: holder, name: tendyName(tend, holder) }
+      : null;
   const status: Chip =
     facts.state === "open"
       ? { words: stand?.short ?? "open", tone: stand?.tone ?? "plain" }
@@ -422,6 +490,9 @@ export const pullDetail = async (
       facts.draft,
       facts.queuePosition,
       left,
+      worker?.tendy ?? null,
+      facts.behindBase === 0,
+      facts.title,
       facts.tend,
       dismissalChoices(facts).map((one) => [one.id, one.state]),
       blocks,
@@ -433,6 +504,7 @@ export const pullDetail = async (
       ruled.rulings,
       tend.world.clock.now(),
       left !== null,
+      worker,
     ),
   };
 };

@@ -493,6 +493,12 @@ export type Runtime = {
     toolkit: ToolkitId,
     call: OfferedCall,
   ): Promise<Answer>;
+  pickOfferedAs(
+    garden: TendyId,
+    toolkit: ToolkitId,
+    call: OfferedCall,
+    tendy: TendyId,
+  ): Promise<Answer>;
   pressOn(
     board: Subject,
     sent: Sent,
@@ -531,6 +537,9 @@ type Known = {
   readonly entry: RosterEntry;
   readonly held: readonly ToolkitId[];
 };
+
+export const notInGardenWords = (tendy: TendyId, garden: TendyId): string =>
+  `${tendy} is no longer a Tendy in ${garden}, so nothing ran: refresh the card`;
 
 export const UNFINISHED = partKey(["endings", "unfinished"]);
 
@@ -1961,6 +1970,25 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         );
       return called(
         personCaller(garden),
+        null,
+        call.tool,
+        call.input,
+        { kind: "offered", toolkit, by: garden },
+        null,
+      );
+    },
+    pickOfferedAs: (garden, toolkit, call, tendy) => {
+      const roster = lookup.now();
+      const entry = getTendy(roster, tendy);
+      let at = entry;
+      while (at !== null && at.id !== garden)
+        at = at.parent === null ? null : getTendy(roster, at.parent);
+      if (entry === null || at === null)
+        return Promise.resolve(
+          refused("gone", notInGardenWords(tendy, garden)),
+        );
+      return called(
+        tendyCaller(entry),
         null,
         call.tool,
         call.input,

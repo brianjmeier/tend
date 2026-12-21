@@ -4,26 +4,57 @@ import {
   BuildId,
   TendyId,
   WORD_BODY_LIMIT,
+  type WordAction,
   type WordDetail,
 } from "../../protocol/src/index";
 import { FAKE_START, fakeWorld } from "../../world/src/fake";
 import { FROM_UNKNOWN, localMachine } from "../../world/src/index";
-import { done } from "./answers";
+import { done, refused } from "./answers";
 import { findWords, openWord, pressWord, type Words } from "./live-words";
 import type { OfferedCall } from "./offer";
 import { toolkitCaller } from "./ports";
+import type { Answer } from "../../protocol/src/index";
 import type { Host, Store } from "./tend";
 import { defineToolkit } from "./toolkit";
 
 const asked = { garden: TendyId.spelled("t-fern"), said: "jar-1" };
 const chip = { words: "on the shelf", tone: "ok" } as const;
 const card = 'root = Stack("stack", [Title("Jam")])';
-const take = {
+const TAKE_INPUT = { shelf: "top", jar: "1" };
+const take: WordAction = {
   label: "Take jar",
   confirm: "Take a jar?",
   prompt: null,
-  call: { tool: "pantry.take", input: { shelf: "top", jar: "1" } },
+  call: { tool: "pantry.take", input: TAKE_INPUT },
+  then: [],
+  by: null,
 };
+const tender = TendyId.spelled("t-tender");
+const SHELF = defineToolkit({
+  id: "shelf",
+  name: "Shelf",
+  needs: "Needs nothing beside it.",
+  words: {},
+  tools: {
+    stack: {
+      says: "Stacks the jars.",
+      input: {},
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async () => done("stacked", true),
+    },
+  },
+  settings: [],
+  secrets: [],
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  skills: [],
+  components: {},
+  results: [],
+  ended: async () => {},
+});
 const offered: WordDetail = {
   provider: "Pantry",
   reference: "jar-1",
@@ -93,7 +124,7 @@ const bench = (
   let current = load();
   const words: Words = {
     timers: fake.clock,
-    toolkits: () => [current],
+    toolkits: () => [current, SHELF],
     report: () => {},
     hand: (toolkit) => ({
       host,
@@ -109,6 +140,9 @@ const bench = (
     }),
   };
   const picked: OfferedCall[] = [];
+  const pickedBy: (TendyId | null)[] = [];
+  let answering = (call: OfferedCall): Answer =>
+    done(call.tool === "shelf.stack" ? "stacked" : "taken", true);
   const open = () => openWord(words, asked);
   const id = async () => {
     const opened = await open();
@@ -116,9 +150,10 @@ const bench = (
     return opened.detail.actions[0]!.id;
   };
   const submit = (id: string, body: string | null) =>
-    pressWord(words, { ...asked, id, body }, async (_, call) => {
+    pressWord(words, { ...asked, id, body }, async (_, call, by) => {
       picked.push(call);
-      return done("taken", true);
+      pickedBy.push(by);
+      return answering(call);
     });
   return {
     find: (texts: readonly string[]) => findWords(words, texts),
@@ -127,6 +162,10 @@ const bench = (
     submit,
     press: (id: string) => submit(id, null),
     picked,
+    pickedBy,
+    answer: (next: (call: OfferedCall) => Answer) => {
+      answering = next;
+    },
     reload: () => {
       current = load();
     },
@@ -222,7 +261,7 @@ test("a prompted action takes only the person's nonblank, bounded message beside
     expect((await gate.submit(id, body)).kind).toBe("refused");
   expect((await gate.submit(id, "  With care  ")).kind).toBe("done");
   expect(gate.picked).toEqual([
-    { tool: take.call.tool, input: { ...take.call.input, body: "With care" } },
+    { tool: take.call.tool, input: { ...TAKE_INPUT, body: "With care" } },
   ]);
 });
 
@@ -258,4 +297,46 @@ test("a toolkit written before chips carried a link still shows its chip and car
     plain: [],
   });
   expect((await older.open()).kind).toBe("card");
+});
+
+const stack = { tool: "shelf.stack", input: {} };
+
+test("a chained action runs its calls in order as the Tendy it names, and stops at the first that is not done", async () => {
+  const gate = bench(async () => ({
+    ...offered,
+    actions: [{ ...take, then: [stack], by: tender }],
+  }));
+  const id = await gate.id();
+  expect(await gate.press(id)).toEqual(done("stacked", true));
+  expect([gate.picked, gate.pickedBy]).toEqual([
+    [take.call, stack],
+    [tender, tender],
+  ]);
+  gate.answer(() => refused("invalid", "the jar is gone"));
+  expect(await gate.press(id)).toEqual(refused("invalid", "the jar is gone"));
+  expect(gate.picked).toEqual([take.call, stack, take.call]);
+});
+
+test("another toolkit's tool runs only as a Tendy, a chain takes no message, and a chain is at most four calls", async () => {
+  let current = offered;
+  const gate = bench(async () => current);
+  for (const action of [
+    { ...take, then: [stack] },
+    { ...take, call: stack },
+    { ...take, then: [stack], by: tender, prompt: "Note" },
+    { ...take, then: [stack, stack, stack, stack], by: tender },
+    { ...take, then: [{ tool: "shelf.missing", input: {} }], by: tender },
+  ]) {
+    current = { ...offered, actions: [action] };
+    expect((await gate.open()).kind).toBe("failed");
+  }
+  current = { ...offered, actions: [{ ...take, call: stack, by: tender }] };
+  expect((await gate.open()).kind).toBe("card");
+});
+
+test("a card from a toolkit written before actions could chain still opens, each action one call run as the person", async () => {
+  const { then: _then, by: _by, ...older } = take;
+  const gate = bench(async () => ({ ...offered, actions: [older] }) as never);
+  expect(await gate.press(await gate.id())).toEqual(done("taken", true));
+  expect([gate.picked, gate.pickedBy]).toEqual([[take.call], [null]]);
 });

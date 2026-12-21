@@ -244,12 +244,16 @@ const actionsOf = (
     label: "Comment",
     confirm: `Post this comment to ${issue.identifier} in Linear?`,
     prompt: "Write a comment",
+    then: [],
+    by: null,
     call: { tool: "tickets.comment", input: { issueId: issue.id } },
   };
   const moves = targets.map((one): Action => ({
     label: `Move to ${one.name}`,
     confirm: `Move ${issue.identifier} from ${issue.state.name} to ${one.name} in Linear?`,
     prompt: null,
+    then: [],
+    by: null,
     call: {
       tool: "tickets.move",
       input: {

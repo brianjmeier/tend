@@ -66,11 +66,15 @@ type Intent = {
   readonly confirm: string;
   readonly prompt: string | null;
 };
+export type WordCall = { readonly tool: string; readonly input: Json };
+export type WordAction = Intent & {
+  readonly call: WordCall;
+  readonly then: readonly WordCall[];
+  readonly by: TendyId | null;
+};
 export type WordDetail = CardFields & {
   readonly revision: string;
-  readonly actions: readonly (Intent & {
-    readonly call: { readonly tool: string; readonly input: Json };
-  })[];
+  readonly actions: readonly WordAction[];
 };
 
 export type WordButton = Intent & { readonly id: string };
@@ -96,14 +100,21 @@ const fields = {
   card: text,
 };
 const intent = { label: text, confirm: text, prompt: nullable(text) };
-const call = struct<{ readonly tool: string; readonly input: Json }>({
-  tool: text,
-  input: json,
-});
+const call = struct<WordCall>({ tool: text, input: json });
 export const wordDetail = struct<WordDetail>({
   ...fields,
   revision: text,
-  actions: list(struct<WordDetail["actions"][number]>({ ...intent, call })),
+  actions: list(
+    filledSince(
+      { then: [], by: null },
+      struct<WordAction>({
+        ...intent,
+        call,
+        then: list(call),
+        by: nullable(TendyId),
+      }),
+    ),
+  ),
 });
 const wordCard = struct<WordCard>({
   ...fields,
