@@ -1779,6 +1779,7 @@ describe("stopping conversations", () => {
           return { kind: "taken" };
         },
         events: async function* () {
+          yield { kind: "commands", commands: [] };
           await finish.promise;
           throw new Error("late program exit");
         },
