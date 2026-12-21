@@ -21,6 +21,7 @@ export default defineRole({
     "pr.edit",
     "pr.attach",
     "pr.block",
+    "pr.waitFor",
     "pr.unblock",
     "pr.proved",
     "pr.requestReview",

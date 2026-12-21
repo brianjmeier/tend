@@ -41,7 +41,7 @@ import {
   writesSent,
 } from "./fixtures";
 import pr from "./index";
-import { headMovedWords } from "./landing";
+import { headMovedWords, notWorkWords } from "./landing";
 import github from "../github/index";
 
 const GRAPHQL = "https://api.github.com/graphql";
@@ -666,6 +666,46 @@ describe("who removes a block (eeb329f39)", () => {
     expect([kindOf(none), why(none)]).toEqual([
       "invalid",
       "o/r#1 does not wait for preview: add it with pr.block first",
+    ]);
+  });
+});
+
+describe("pr.waitFor: a pull request waits for work that ends by itself", () => {
+  const waitAs = (tend: Tend, on: string): Promise<Answer> =>
+    call(tend, "pr.waitFor", { ...ONE, on });
+
+  test("it waits only for a ticket or a pull request; a hold on the person or a check is refused toward an ask, and nothing is sent", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    const person = await waitAs(fixer, "person: play with the dashboard");
+    const check = await waitAs(fixer, "check: e2e");
+    expect([
+      [kindOf(person), why(person)],
+      [kindOf(check), why(check)],
+    ]).toEqual([
+      ["invalid", notWorkWords("person: play with the dashboard")],
+      ["invalid", notWorkWords("check: e2e")],
+    ]);
+    expect(g.world.http.sent()).toEqual([]);
+  });
+
+  test("waiting for a ticket is the ticket's wait: when it closes a keep lifts it and mails the Tendy that waited", async () => {
+    const { g, linear } = planted();
+    const fixer = g.wear("fixer");
+    shows(g, AUTO);
+    mutates(g, 2);
+    comments(g, 2);
+    const waited = await waitAs(fixer, "GAR-12");
+    linear.answer = closedAs("GAR-12", "done");
+    shows(g, DRAFT);
+    mutates(g, 2);
+    const lifted = doneOf(await keepAs(fixer));
+    expect([kindOf(waited), lifted.lifted]).toEqual([
+      "done",
+      [`GAR-12: ${nameOf(fixer)} was told`],
+    ]);
+    expect(g.record().mails.map((mail) => mail.body)).toEqual([
+      "#1 no longer waits for GAR-12: GAR-12 closed (done).",
     ]);
   });
 });

@@ -21,7 +21,7 @@ import {
 } from "./tender";
 import { BOT_NUDGE } from "./landing";
 import { askOnClock, resolveOnClockFrom, settingOf } from "./nudge";
-import { lapsedOf, owes, type Debt, type Owing } from "./owes";
+import { owedFindings, type Debt, type Owing } from "./owes";
 import { failedOf, forLook, fresh, SETTLED, type PrRef } from "./reads";
 import { changeAt, keyOf, readRecord, type PrRecord } from "./record";
 import { endStale, staleReadings } from "./reading";
@@ -42,7 +42,7 @@ const NEEDS: { readonly [K in Owing]: string } = {
 
 // The words open with what the pull request still needs, up to the colon: a name for the work that reads on its own.
 const tenderOwesWords = (pull: PrRef, debts: readonly Debt[]): string =>
-  `the ${together([...new Set(debts.map((debt) => NEEDS[debt.owes]))])} ${named(pull)} still needs: ${debts.map((debt) => debt.why).join("; ")}. Read what it owes at ${linkOf(pull)} with \`pr.owes\` and do it.`;
+  `the ${together([...new Set(debts.map((debt) => NEEDS[debt.owes]))])} ${named(pull)} still needs: ${debts.map((debt) => debt.why).join("; ")}. Read what it owes at ${linkOf(pull)} with \`pr.owes\` and do it, or, if it must wait for a ticket or pull request to land first, say which with \`pr.waitFor\`.`;
 
 const debtsOf = (
   facts: PrFacts,
@@ -50,13 +50,7 @@ const debtsOf = (
   rulings: Rulings,
   now: number,
 ): readonly Debt[] => {
-  if (facts.state !== "open") return [];
-  const owed = owes(
-    facts,
-    rulings,
-    record.verdicts,
-    lapsedOf(record.waits, facts.head, now),
-  );
+  const { owed } = owedFindings(facts, rulings, record, now);
   return owed.kind === "owed" ? owed.debts : [];
 };
 

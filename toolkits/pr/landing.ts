@@ -1409,17 +1409,42 @@ const blockRefusal = async (
 const added = (tend: Tend, ref: PrRef, block: Block): Promise<Moved> =>
   moveBlocks(tend, ref, { kind: "add", block });
 
+const blockedWith = async (
+  tend: Tend,
+  ref: PrRef,
+  block: Block,
+): Promise<Wrote> => {
+  const refused = await blockRefusal(tend, ref, block);
+  if (refused !== null) return refused;
+  const moved = await added(tend, ref, block);
+  return moved.kind === "moved" ? moved.answer : moved;
+};
+
 export const blockBy = async (
   tend: Tend,
   ref: PrRef,
   written: string,
 ): Promise<Wrote> => {
   const read = parseBlock(written, ref.number, doersOf(tend));
+  return read.kind === "refused"
+    ? invalid(read.why)
+    : blockedWith(tend, ref, read.block);
+};
+
+export const notWorkWords = (on: string): string =>
+  `"${on.trim()}" is no work that ends by itself: wait for a ticket like GAR-12 or a pull request like #41, and ask the person when you need them`;
+
+// A wait on work that must land first: a block of the two kinds that end by themselves, so its end wakes whoever waits.
+export const waitFor = async (
+  tend: Tend,
+  ref: PrRef,
+  on: string,
+): Promise<Wrote> => {
+  const read = parseBlock(on, ref.number, doersOf(tend));
   if (read.kind === "refused") return invalid(read.why);
-  const refused = await blockRefusal(tend, ref, read.block);
-  if (refused !== null) return refused;
-  const moved = await added(tend, ref, read.block);
-  return moved.kind === "moved" ? moved.answer : moved;
+  return read.block.kind === "ticket" || read.block.kind === "pr"
+    ? blockedWith(tend, ref, read.block)
+    : invalid(notWorkWords(on));
 };
 
 const notBlockedWords = (

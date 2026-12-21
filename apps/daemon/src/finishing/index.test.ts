@@ -2105,7 +2105,7 @@ describe("a tended pull request, as pr's watch records it and the judge holds it
     await replay(await looked(ci("SUCCESS")));
     await b.stop();
     const failing =
-      "the fixes o/r#1 still needs: CI fails at the head. Read what it owes at https://github.com/o/r/pull/1 with `pr.owes` and do it.";
+      "the fixes o/r#1 still needs: CI fails at the head. Read what it owes at https://github.com/o/r/pull/1 with `pr.owes` and do it, or, if it must wait for a ticket or pull request to land first, say which with `pr.waitFor`.";
     expect([
       pending,
       opened,

@@ -4,6 +4,7 @@ import { BLOCK_FORMS } from "../blocks";
 import {
   autoMerge,
   blockBy,
+  waitFor,
   BOT_NUDGE,
   draft,
   GIVEN_SCHEMA,
@@ -42,6 +43,21 @@ export const landingTools = {
     calledBy: "anyone",
     call: async (tend, input) =>
       answered(await blockBy(tend, refOf(input), input.by)),
+  }),
+  waitFor: defineTool({
+    says: "Say that a pull request you tend waits for work that must land first: on is a ticket like GAR-12, until it closes, or a pull request like #41, until it merges. While it waits it owes you nothing, stays a draft out of the merge queue, and you are mailed when that work ends; the person sees what it waits for. Anything else you need from the person is an ask, not a wait. Stop waiting with pr.unblock.",
+    input: {
+      ...PR,
+      on: {
+        type: "string",
+        description:
+          "The ticket like GAR-12 or the pull request like #41 it waits for.",
+      },
+    },
+    onlyReads: false,
+    calledBy: "anyone",
+    call: async (tend, input) =>
+      answered(await waitFor(tend, refOf(input), input.on)),
   }),
   unblock: defineTool({
     says: "Remove one thing a pull request waits for, written as pr.view lists it. An action is removed by its doer or the person, and one for the person also by whoever set it or the Tendy that started its setter, once the person says it is done; a check by the person, or by itself when it passes; anything else by the person, whoever set it or the Tendy that started its setter. One wait can stand for several hands at once: yours lifts only your reason, and while another stands the wait stays and stillWaits says whose. A reason the merge train draws comes off only with its arrow, by pr.trainUnedge. The person's removal lifts every reason and takes the arrow off too.",
