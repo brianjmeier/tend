@@ -73,6 +73,20 @@ export type Unlisted =
 
 export const SAID_HERE: Unlisted = { kind: "said here" };
 
+export function ReadAgainRefused({
+  name,
+  why,
+}: {
+  readonly name: string;
+  readonly why: string | null;
+}) {
+  return why === null ? null : (
+    <p role="status" className="m-0 break-words text-meta text-muted">
+      {`${name}'s settings could not be read again, so these are as last read: ${why}`}
+    </p>
+  );
+}
+
 export function ReadingHome({ name }: { readonly name: string }) {
   return (
     <EmptyState icon="settings">{`Reading ${name}'s settings.`}</EmptyState>
@@ -104,13 +118,21 @@ function Listed({
     return onThePage ? null : <ReadingHome name={name} />;
   if (listing.kind === "refused")
     return onThePage ? null : <Refused why={listing.why} />;
+  const again = onThePage ? null : (
+    <ReadAgainRefused name={name} why={settings.again} />
+  );
   if (listing.listed.length === 0)
     return unlisted.kind === "home's" ? (
       unlisted.empty
     ) : (
       <EmptyState icon="settings">{`Nothing declares a setting for ${name}.`}</EmptyState>
     );
-  return children(listing.listed);
+  return (
+    <>
+      {again}
+      {children(listing.listed)}
+    </>
+  );
 }
 
 type Divided = "by toolkit" | "plain";

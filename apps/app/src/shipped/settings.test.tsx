@@ -38,6 +38,7 @@ import {
   type TendJob,
   type ProgramAccounts,
   JobId,
+  MCP_PROXY_SERVERS_LIST,
   TEND_JOB_IDS,
   TEND_JOBS,
   tendJobListed,
@@ -2053,5 +2054,203 @@ describe("a notification from a Settings keeper on the phone", () => {
       );
     }
     expect(callsTo("asks.answer")).toEqual([]);
+  });
+});
+
+const LOUD = (loud: boolean): ListedSetting => ({
+  ...declared(
+    "agents.loud",
+    "Agents",
+    "machines",
+    "Loud",
+    { kind: "toggle" },
+    loud,
+  ),
+  chosen: true,
+  from: { kind: "machine" },
+});
+
+const NO_SERVERS: ListedSetting = {
+  setting: {
+    id: SettingId.spelled("mcpProxy.servers"),
+    path: [],
+    label: "MCP servers",
+    control: MCP_PROXY_SERVERS_LIST,
+    value: [],
+  },
+  heading: "Tend",
+  job: tendJobListed("machines"),
+  chosen: false,
+  from: { kind: "default" },
+  above: { kind: "default" },
+  critical: null,
+  aboveValue: null,
+  default: [],
+  items: [],
+};
+
+const WITH_MCP: Script = {
+  ...SETTINGS,
+  "settings.listHere": () => answered([NO_SERVERS]),
+  "settings.writeHere": (choice) =>
+    answered({ kind: "done", done: { written: choice.id } }),
+  "mcpProxy.list": () => answered([]),
+};
+
+const loudOnDevbox = (): string | null =>
+  panel()
+    .querySelector(
+      '[data-machine-group="devbox"] [data-setting="agents.loud"] [role="switch"]',
+    )
+    ?.getAttribute("aria-checked") ?? null;
+
+const readingSettings = (): boolean =>
+  /Reading [^.]*'s settings\./.test(panel().textContent ?? "");
+
+const leaveSettings = async (): Promise<void> => {
+  await press(
+    document.querySelector<HTMLElement>('[role="tab"][data-tab-id="home"]')!,
+  );
+  await waitFor(() =>
+    expect(page().queryByRole("tabpanel", { name: "Settings" })).toBeNull(),
+  );
+};
+
+const serverForm = (): HTMLElement | null =>
+  within(panel()).queryByRole("group", { name: "New MCP server" });
+
+const typedIn = (form: HTMLElement, label: string, value: string) =>
+  act(
+    async () =>
+      void fireEvent.change(within(form).getByLabelText(label), {
+        target: { value },
+      }),
+  );
+
+const valueOf = (form: HTMLElement, label: string): string =>
+  (within(form).getByLabelText(label) as HTMLInputElement).value;
+
+describe("Settings left for another tab and shown again", () => {
+  test("a linked machine's settings are on screen at once as last read, with no line saying they are being read, and a changed value arrives when the read behind them answers", async () => {
+    let loud = true;
+    const { client } = pageOn(fixture(), {
+      ...SETTINGS,
+      "settings.listOn": () => answered([LOUD(loud)]),
+    });
+    await settingsFromTheFoot();
+    await waitFor(() => expect(loudOnDevbox()).toBe("true"));
+    await leaveSettings();
+    loud = false;
+    const release = client.holds();
+    await settingsFromTheFoot();
+    const atOnce = [loudOnDevbox(), readingSettings()];
+    await act(async () => release());
+    await waitFor(() => expect(loudOnDevbox()).toBe("false"));
+    expect(atOnce).toEqual(["true", false]);
+  });
+
+  test("a linked machine whose settings cannot be read again keeps what was shown and says they could not be read again", async () => {
+    let reads = 0;
+    pageOn(fixture(), {
+      ...SETTINGS,
+      "settings.listOn": () =>
+        ++reads === 1
+          ? answered([LOUD(true)])
+          : failed(503, "unreachable", "devbox did not answer"),
+    });
+    await settingsFromTheFoot();
+    await waitFor(() => expect(loudOnDevbox()).toBe("true"));
+    await leaveSettings();
+    await settingsFromTheFoot();
+    const again = await waitFor(() => {
+      const found = within(panel()).getByText(/could not be read again/);
+      return found.textContent;
+    });
+    expect([loudOnDevbox(), again?.includes("devbox did not answer")]).toEqual([
+      "true",
+      true,
+    ]);
+  });
+
+  test("a listing never read in this window still says it is being read", async () => {
+    const { client } = pageOn(fixture(), {
+      ...SETTINGS,
+      "settings.listOn": () => answered([LOUD(true)]),
+    });
+    await frameShown();
+    const release = client.holds();
+    await settingsFromTheFoot();
+    const reading = readingSettings();
+    await act(async () => release());
+    expect(reading).toBe(true);
+  });
+
+  test("a half-filled MCP server form is open again with the same fields, and its client secret starts empty", async () => {
+    pageOn(fixture(), WITH_MCP);
+    await settingsFromTheFoot();
+    await press(
+      await waitFor(() =>
+        within(panel()).getByRole("button", { name: "Add a server" }),
+      ),
+    );
+    const form = serverForm()!;
+    await typedIn(form, "Name", "notes");
+    await typedIn(form, "Address", "https://notes.example/mcp");
+    await press(
+      within(form).getByRole("radio", { name: "With a given client" }),
+    );
+    await typedIn(serverForm()!, "Client id", "notes-client");
+    await typedIn(serverForm()!, "Client secret", "not-a-real-secret");
+    await leaveSettings();
+    await settingsFromTheFoot();
+    const back = await waitFor(() => {
+      const found = serverForm();
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect([
+      valueOf(back, "Name"),
+      valueOf(back, "Address"),
+      within(back)
+        .getByRole("radio", { name: "With a given client" })
+        .getAttribute("aria-checked"),
+      valueOf(back, "Client id"),
+      valueOf(back, "Client secret"),
+      document.body.innerHTML.includes("not-a-real-secret"),
+    ]).toEqual([
+      "notes",
+      "https://notes.example/mcp",
+      "true",
+      "notes-client",
+      "",
+      false,
+    ]);
+  });
+
+  test("an MCP server form cancelled, or saved, is not drawn again on return, and a new one starts empty", async () => {
+    const { callsTo } = pageOn(fixture(), WITH_MCP);
+    await settingsFromTheFoot();
+    const add = (): Promise<void> =>
+      waitFor(() =>
+        within(panel()).getByRole("button", { name: "Add a server" }),
+      ).then(press);
+    await add();
+    await typedIn(serverForm()!, "Name", "notes");
+    await press(within(serverForm()!).getByRole("button", { name: "Cancel" }));
+    await leaveSettings();
+    await settingsFromTheFoot();
+    const afterCancel = serverForm();
+    await add();
+    const fresh = valueOf(serverForm()!, "Name");
+    await typedIn(serverForm()!, "Name", "notes");
+    await typedIn(serverForm()!, "Address", "https://notes.example/mcp");
+    await press(within(serverForm()!).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo("settings.writeHere")).toHaveLength(1));
+    await leaveSettings();
+    await settingsFromTheFoot();
+    await waitFor(() =>
+      within(panel()).getByRole("button", { name: "Add a server" }),
+    );
+    expect([afterCancel, fresh, serverForm()]).toEqual([null, "", null]);
   });
 });

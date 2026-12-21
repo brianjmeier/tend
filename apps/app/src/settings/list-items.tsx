@@ -1,4 +1,14 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+
+import {
+  dropKept,
+  keptOpened,
+  useKept,
+  useKeptAt,
+  type KeptAt,
+  type OpenedEntry,
+} from "./kept-entry";
+import type { Place } from "../shell/tabs";
 
 import {
   isRecord,
@@ -80,10 +90,10 @@ function Shown({ words }: { readonly words: readonly string[] }) {
   return <span className="text-meta text-muted">{words.join(" · ")}</span>;
 }
 
-type Opened =
-  | { readonly kind: "closed" }
-  | { readonly kind: "adding" }
-  | { readonly kind: "editing"; readonly at: number };
+type Opened = OpenedEntry<number>;
+
+const isIndex = (at: unknown): at is number =>
+  typeof at === "number" && Number.isInteger(at) && at >= 0;
 
 const CLOSED: Opened = { kind: "closed" };
 
@@ -102,6 +112,7 @@ export type ListItems = {
   readonly words: (from: From) => Mark | null;
   readonly write: (own: readonly Json[]) => void;
   readonly save: (own: readonly Json[]) => Promise<Notice | null>;
+  readonly kept: KeptAt;
 };
 
 export function ListRows({
@@ -117,18 +128,29 @@ export function ListRows({
   words,
   write,
   save,
+  kept,
 }: ListItems) {
-  const [opened, setOpened] = useState<Opened>(CLOSED);
+  const openedKept = useKept<Opened>(
+    kept("opened"),
+    CLOSED,
+    keptOpened(isIndex),
+  );
+  const opened = openedKept.value;
+  const setOpened = openedKept.set;
+  const entryKept = (one: Opened): Place =>
+    kept(one.kind === "editing" ? `item.${one.at}` : "new");
   const { root, backTo } = useFocusBack();
   const own = items
     .filter((item) => isOwn(item.from))
     .map((item) => item.value);
   const close = (): void => {
     backTo(opened.kind === "editing" ? `item:${opened.at}` : "add");
-    setOpened(CLOSED);
+    dropKept(entryKept(opened));
+    openedKept.drop(CLOSED);
   };
   const removed = (next: readonly Json[]): void => {
-    setOpened(CLOSED);
+    dropKept(entryKept(opened));
+    openedKept.drop(CLOSED);
     write(next);
   };
   const saved = async (next: readonly Json[]): Promise<Notice | null> => {
@@ -171,6 +193,7 @@ export function ListRows({
                   saved(own.map((one, index) => (index === at ? value : one)))
                 }
                 onCancel={close}
+                kept={kept(`item.${at}`)}
               />
             </RecordOpen>
           ) : (
@@ -233,6 +256,7 @@ export function ListRows({
           offers={offers}
           onSave={(value) => saved([...own, value])}
           onCancel={close}
+          kept={kept("new")}
         />
       ) : null}
     </div>
@@ -252,7 +276,11 @@ export type Adding = {
   readonly starts: Json;
   readonly onSave: (entry: Json) => Promise<Notice | null>;
   readonly onCancel: () => void;
+  readonly kept: KeptAt;
 };
+
+const isOpen = (kept: unknown): boolean | null =>
+  typeof kept === "boolean" ? kept : null;
 
 export function AddableRows({
   listed,
@@ -276,11 +304,15 @@ export function AddableRows({
   readonly adding: (entry: Adding) => ReactNode;
 }) {
   const { setting } = listed;
-  const [open, setOpen] = useState(false);
+  const kept = useKeptAt(at, setting.id);
+  const openKept = useKept(kept("adding"), false, isOpen);
+  const open = openKept.value;
   const { root, backTo } = useFocusBack();
   const close = (): void => {
     backTo("add");
-    setOpen(false);
+    dropKept(kept("new"));
+    dropKept(kept("byPath"));
+    openKept.drop(false);
   };
   const items = shownItems(listed, state.edits.get(setting.id), at.here);
   const own = items
@@ -301,7 +333,11 @@ export function AddableRows({
         head={
           open ? null : (
             <Opener name="add">
-              <Press kind="quiet" icon="plus" onClick={() => setOpen(true)}>
+              <Press
+                kind="quiet"
+                icon="plus"
+                onClick={() => openKept.set(true)}
+              >
                 {addLabel}
               </Press>
             </Opener>
@@ -333,7 +369,12 @@ export function AddableRows({
         empty={emptyWords}
       />
       {open
-        ? adding({ starts: list.starts, onSave: added, onCancel: close })
+        ? adding({
+            starts: list.starts,
+            onSave: added,
+            onCancel: close,
+            kept,
+          })
         : null}
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>

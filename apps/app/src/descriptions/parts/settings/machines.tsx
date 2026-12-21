@@ -62,6 +62,7 @@ import {
   type RowOf,
 } from "../gardensettings/gardensettings";
 import { THIS_MACHINE } from "./opened";
+import { useWindowPorts } from "../../window";
 
 const ALWAYS = (): boolean => true;
 
@@ -236,6 +237,7 @@ function MachineSettings({
   const here = sections.settingsHere;
   const read = useCallback(async () => drawnHere(await here.read()), [here]);
   const declared = useDeclared(
+    sections.listings,
     sections.secrets,
     here.write,
     THIS_MACHINE,
@@ -285,6 +287,7 @@ function LinkedMachine({
     [on],
   );
   const settings = useDeclared(
+    sections.listings,
     sections.secrets,
     on.write,
     machine.label,
@@ -372,6 +375,7 @@ export function MachinesSection({
   readonly viewer: ViewerClock;
   readonly onHealth: (() => void) | null;
 }) {
+  const { stashes } = useWindowPorts();
   const places = useMemo(() => sections.places(here), [sections, here]);
   const entries = [...daemons.values()].flatMap((facts) =>
     facts.entry === null ? [] : [facts.entry],
@@ -421,6 +425,7 @@ export function MachinesSection({
         viewer,
       },
       calls: {
+        stashes,
         picker: places.picker,
         hosts: places.hosts,
         folders: asked.folders,

@@ -78,7 +78,10 @@ import {
   useJobsKnown,
 } from "../jobsection/jobsection";
 import { FromLive, Refused, type SettingsAt } from "../settingrow/settingrow";
-import { ReadingHome } from "../gardensettings/gardensettings";
+import {
+  ReadAgainRefused,
+  ReadingHome,
+} from "../gardensettings/gardensettings";
 import {
   Elsewhere,
   HomeHeard,
@@ -838,12 +841,13 @@ function HomeShownOnce({
   readonly at: SettingsAt;
   readonly children: ReactNode;
 }) {
-  const { listing } = useHomeListing(at);
+  const { listing, again } = useHomeListing(at);
   return (
     <>
       <HomeHeard />
       {listing.kind === "reading" ? <ReadingHome name={HOME_NAME} /> : null}
       {listing.kind === "refused" ? <Refused why={listing.why} /> : null}
+      <ReadAgainRefused name={HOME_NAME} why={again} />
       <HomeShownBy.Provider value="by the page">
         {children}
       </HomeShownBy.Provider>

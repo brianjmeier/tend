@@ -41,6 +41,8 @@ import {
 import {
   askedChangeOf,
   settingsReaders,
+  settingsStore,
+  type SettingsStore,
   type AskedChange,
   type AsksFirst,
   type SecretCalls,
@@ -159,6 +161,7 @@ export type SectionCalls = {
   readonly yourFolder: (machine: string) => YourFolderPlace;
   readonly machineSignIn: (machine: string) => MachineSignInCalls;
   readonly folders: (machine: string, where: string) => FoldersOn;
+  readonly listings: SettingsStore;
 };
 
 export const sectionCallsOf = (call: Call): SectionCalls => ({
@@ -185,6 +188,7 @@ export const sectionCallsOf = (call: Call): SectionCalls => ({
   yourFolder: (machine) => yourFolderOn(call, machine),
   machineSignIn: (machine) => machineSignInCalls(call, machine),
   folders: (machine, where) => foldersOnMachine(call, machine, where),
+  listings: settingsStore(),
 });
 
 const CANCELLED = "You pressed Cancel, so nothing changed.";
@@ -404,6 +408,7 @@ export const askingSections = (
       };
     },
     folders: sections.folders,
+    listings: sections.listings,
   };
 };
 
@@ -496,8 +501,12 @@ export function SettingsHere({
   const first = useAskedFirst(
     settings.kind === "open" ? settings.critical : "writes at once",
   );
-  const [readers] = useState(() =>
-    settingsReaders(() => asking.current, first.asks),
+  const [unread] = useState(settingsStore);
+  const listings =
+    settings.kind === "open" ? settings.sections.listings : unread;
+  const readers = useMemo(
+    () => settingsReaders(listings, () => asking.current, first.asks),
+    [listings, first.asks],
   );
   const { data } = useLive();
   const here = useRef<string | null>(null);

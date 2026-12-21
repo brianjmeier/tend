@@ -35,6 +35,7 @@ import type { ReadHosts } from "../../../settings/use-hosts";
 import type { ViewerClock } from "../../../transcript/turn-time";
 import { hostsOf, programsOn } from "../../../use-set-up";
 import type { ProgramsRead } from "../../../../../../packages/view/src/set-up";
+import type { Stashes } from "../../../composer/stash";
 
 export type PlaceCalls = {
   readonly picker: PickerHost;
@@ -139,6 +140,7 @@ export const gardenPlaces = (
   calls: PlaceCalls,
   facts: PlaceFacts,
   readers: SettingsReaders,
+  stashes: Stashes,
 ): GardenPlaces => {
   const nameOf = (at: TendyId): string =>
     at === facts.home
@@ -197,6 +199,7 @@ export const gardenPlaces = (
         viewer: facts.viewer,
       },
       calls: {
+        stashes,
         picker: calls.picker,
         hosts: calls.hosts,
         folders: calls.folders(garden, machine),

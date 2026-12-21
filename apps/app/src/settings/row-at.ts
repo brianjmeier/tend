@@ -11,6 +11,7 @@ import type { ReadMachinePicks } from "./machine-picks";
 import type { ReviewerPlace } from "./safety-row";
 import type { ReadStarts } from "./starting";
 import type { ReadHosts } from "./use-hosts";
+import type { Stashes } from "../composer/stash";
 
 export type RowFacts = {
   readonly machines: readonly Choice<string>[];
@@ -23,6 +24,7 @@ export type RowFacts = {
 };
 
 export type RowCalls = {
+  readonly stashes: Stashes;
   readonly picker: PickerHost;
   readonly hosts: ReadHosts;
   readonly folders: FolderPlace;

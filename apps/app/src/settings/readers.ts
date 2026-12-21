@@ -27,6 +27,7 @@ export type GardenAt = {
 
 export type Held = {
   readonly listing: Listing;
+  readonly again: string | null;
   readonly edits: Edits;
   readonly notes: ReadonlyMap<SettingId, Notice>;
 };
@@ -160,6 +161,7 @@ type Reader = {
 
 const READING: Held = {
   listing: { kind: "reading" },
+  again: null,
   edits: new Map(),
   notes: new Map(),
 };
@@ -212,14 +214,16 @@ export const settingsStore = (): SettingsStore => {
     const answer = await source.read();
     if (mine !== reader.reads) return;
     if (answer.kind === "refused")
-      return change(source.key, (held) => ({
-        ...held,
-        listing: { kind: "refused", why: answer.why },
-      }));
+      return change(source.key, (held) =>
+        held.listing.kind === "read"
+          ? { ...held, again: answer.why }
+          : { ...held, listing: { kind: "refused", why: answer.why } },
+      );
     const listed = answer.listed;
     change(source.key, (held) => ({
       ...held,
       listing: { kind: "read", listed },
+      again: null,
       edits: pendingEdits(held.edits, listed),
     }));
   };
@@ -278,6 +282,7 @@ export const settingsStore = (): SettingsStore => {
     held: (key) => readerOf(key).held,
     subscribe: (key, heard) => {
       const reader = readerOf(key);
+      if (reader.heard.size === 0) reader.moved = null;
       reader.heard.add(heard);
       return () => void reader.heard.delete(heard);
     },
@@ -308,10 +313,11 @@ export const settingsStore = (): SettingsStore => {
 };
 
 export const settingsReaders = (
+  store: SettingsStore,
   ask: () => Ask,
   asks: AsksFirst,
 ): SettingsReaders => ({
-  store: settingsStore(),
+  store,
   asks,
   sourceOf: (at) => ({
     key: at.id,
