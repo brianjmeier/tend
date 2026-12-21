@@ -1,8 +1,7 @@
-import { GardenDraft, NewGarden } from "../../../shell/garden-draft";
+import { NewGarden } from "../../../shell/garden-draft";
 import {
   memo,
   useCallback,
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -49,10 +48,11 @@ import { usePhoneApp } from "../../../kit/offered";
 import { Leaf } from "../../../kit/leaf";
 import { HeldCalls } from "../../region-kinds/regions";
 import { movingWhy, RowMenu } from "../../region-kinds/tendy-menu";
-import { callingRows, gardenInView, Reading, type Live } from "../../live";
+import { useGardenChosen } from "../../garden-chosen";
+import { callingRows, Reading, type Live } from "../../live";
 import { drawn } from "../drawing";
 import { NameInPlace, sideSpot } from "../../name-in-place";
-import { GlyphPress, glyphPressClass } from "../../../kit/glyph-press";
+import { glyphPressClass } from "../../../kit/glyph-press";
 import { Tip } from "../../../kit/tip";
 import {
   SnoozeDialog,
@@ -60,6 +60,7 @@ import {
   wakeWhen,
   type SnoozeClock,
 } from "../../region-kinds/snooze-menu";
+import { AskedMove, RefusingMove } from "./asked-move";
 
 const NO_HOME = { words: "No garden is here yet." };
 
@@ -220,14 +221,6 @@ const droppedOn = (drop: Drop | null): TendyId | null => {
   return drop.kind === "snooze" ? drop.backyard : drop.parent.value;
 };
 
-const refusingWhy = (asked: MoveAsked): WordsAsked => ({
-  title: `Refuse moving ${asked.name} from ${asked.from} into ${asked.into}?`,
-  label: "Why",
-  verb: "Refuse",
-  icon: "x",
-  press: "danger",
-});
-
 type Asking =
   | {
       readonly kind: "move";
@@ -255,78 +248,15 @@ const wakingWhy = (name: string, into: string): WordsAsked => ({
 });
 
 const askedWords = (
-  asking: Exclude<Asking, { readonly kind: "snooze" }>,
-): WordsAsked => {
-  if (asking.kind === "move")
-    return movingWhy(asking.row.name, asking.parent.label);
-  if (asking.kind === "wake")
-    return wakingWhy(asking.row.name, asking.parent.label);
-  return refusingWhy(asking.asked);
-};
+  asking: Extract<Asking, { readonly kind: "move" | "wake" }>,
+): WordsAsked =>
+  asking.kind === "move"
+    ? movingWhy(asking.row.name, asking.parent.label)
+    : wakingWhy(asking.row.name, asking.parent.label);
 
 const indentOf = (depth: number): number => 20 + Math.max(0, depth - 1) * STEP;
 
 const BESIDE_MARK = 22;
-
-function AskedOf({
-  head,
-  depth,
-  asked,
-  seen,
-  onRefuse,
-}: {
-  readonly head: TendyId;
-  readonly depth: number;
-  readonly asked: MoveAsked;
-  readonly seen: Seen;
-  readonly onRefuse: (asking: Asking) => void;
-}) {
-  const moving = `${asked.name} from ${asked.from} into ${asked.into}`;
-  return (
-    <div
-      role="group"
-      aria-label={asked.question}
-      style={{ paddingLeft: `${indentOf(depth) + BESIDE_MARK}px` }}
-      className="flex w-full min-w-0 items-start gap-1 pb-2 pr-1 text-meta"
-    >
-      <span className="flex min-w-0 flex-1 flex-col [overflow-wrap:anywhere]">
-        <span className="text-ink">{asked.question}</span>
-        <span className="text-muted">{asked.why}</span>
-        {asked.changes.map((change) => (
-          <span key={change} className="text-warning-text">
-            {change}
-          </span>
-        ))}
-      </span>
-      <GlyphPress
-        glyph="check"
-        words={`Agree to move ${moving}`}
-        keys={null}
-        look="row"
-        current={false}
-        disabled={false}
-        onPress={() =>
-          void seen.live.act({
-            kind: "answerMove",
-            tendy: asked.tendy,
-            head,
-            answer: "agree",
-            words: "",
-          })
-        }
-      />
-      <GlyphPress
-        glyph="x"
-        words={`Refuse moving ${moving}…`}
-        keys={null}
-        look="row"
-        current={false}
-        disabled={false}
-        onPress={() => onRefuse({ kind: "refuse", head, asked })}
-      />
-    </div>
-  );
-}
 
 type LineProps = {
   readonly seen: Seen;
@@ -549,13 +479,13 @@ const Line = memo(function Line({
         )}
       </div>
       {row.moves.asked.map((asked) => (
-        <AskedOf
+        <AskedMove
           key={asked.tendy}
           head={row.id}
-          depth={depth}
+          indent={indentOf(depth) + BESIDE_MARK}
           asked={asked}
-          seen={seen}
-          onRefuse={onAsk}
+          act={seen.live.act}
+          onRefuse={() => onAsk({ kind: "refuse", head: row.id, asked })}
         />
       ))}
     </>
@@ -573,10 +503,7 @@ function Tree({
 }) {
   const [held, setHeld] = useState<ReadonlyMap<TendyId, boolean>>(new Map());
   const [cursor, setCursor] = useState<TendyId | null>(null);
-  const current = useContext(GardenDraft)?.draft?.visible
-    ? null
-    : gardenInView(live);
-  const chosen = current === null ? null : listedAt(live.data, current);
+  const chosen = useGardenChosen(live);
   const calling = callingRows(live);
   const seen: Seen = { live, chosen, calling, tree, clock: useSnoozeClock() };
   const listed = listedAt(live.data, live.here);
@@ -651,14 +578,6 @@ function Tree({
         parent: asking.parent.value,
         why: words,
       });
-    if (asking?.kind === "refuse")
-      void live.act({
-        kind: "answerMove",
-        tendy: asking.asked.tendy,
-        head: asking.head,
-        answer: "refuse",
-        words,
-      });
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const items = [
@@ -710,20 +629,29 @@ function Tree({
           }}
         />
       ) : null}
-      {asking === null ? null : asking.kind === "snooze" ? (
+      {asking?.kind === "snooze" ? (
         <SnoozeDialog
           tendy={asking.row.id}
           name={asking.row.name}
           act={live.act}
           onClose={() => setAsking(null)}
         />
-      ) : (
+      ) : null}
+      {asking?.kind === "refuse" ? (
+        <RefusingMove
+          head={asking.head}
+          asked={asking.asked}
+          act={live.act}
+          onClose={() => setAsking(null)}
+        />
+      ) : null}
+      {asking?.kind === "move" || asking?.kind === "wake" ? (
         <WordsDialog
           asked={askedWords(asking)}
           onSend={answered}
           onCancel={() => setAsking(null)}
         />
-      )}
+      ) : null}
     </>
   );
 }
