@@ -84,5 +84,5 @@ fi
 )
 cp "$source_dir/.cache/cargo/release/examples/upgrade" "$out/driver"
 # Transport both versions, executable mode bits and test runner together.
-GZIP=-1 tar -czf "$RUNNER_TEMP/$TARGET.tar" -C "$out" .
+tar -cf - -C "$out" . | gzip -1 > "$RUNNER_TEMP/$TARGET.tar"
 (cd "$RUNNER_TEMP" && shasum -a 256 "$TARGET.tar" > "$TARGET.tar.sha256")
