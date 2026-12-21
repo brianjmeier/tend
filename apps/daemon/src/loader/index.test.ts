@@ -446,6 +446,50 @@ describe("the loader", () => {
     ]);
   });
 
+  test("a file changed while the first build read it is built again on the next beat", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const files = fake.files;
+    await write(
+      files,
+      "/code/toolkits/shelf.ts",
+      toolkitFile("shelf", ["peek", "count"], null),
+    );
+    await write(files, "/code/roles/gardener.ts", roleFile("gardener", []));
+    await write(
+      files,
+      "/code/roles/builder.ts",
+      roleFile("builder", ["shelf.peek"]),
+    );
+    const builds = fakeBuild(files);
+    let meanwhile: string | null = roleFile("builder", [
+      "shelf.peek",
+      "shelf.count",
+    ]);
+    const build: Build = async (folder, entries, signal) => {
+      const built = await builds.build(folder, entries, signal);
+      const text = meanwhile;
+      meanwhile = null;
+      if (text !== null) await write(files, "/code/roles/builder.ts", text);
+      return built;
+    };
+    const stop = new AbortController();
+    const loaded = await loadCode(
+      { files, clock: fake.clock },
+      build,
+      async () => ["/code"],
+      [],
+      stop.signal,
+    );
+    if (loaded.kind === "refused") throw new Error(loaded.why);
+    const first = builderCalls(loaded.code.now());
+    await beat(fake.clock);
+    stop.abort();
+    expect([first, builderCalls(loaded.code.now())]).toEqual([
+      ["shelf.peek"],
+      ["shelf.peek", "shelf.count"],
+    ]);
+  });
+
   test("reread builds the folders as they are now and resolves once that build serves, with no beat, and a beat with nothing new after it builds nothing", async () => {
     const { files, clock, builds, code, stop } = await planted(
       {},
