@@ -97,6 +97,7 @@ import { turnOpen } from "../../../packages/view/src/asks";
 import {
   footOf,
   GARDEN_IN_VIEW,
+  helpersOf,
   inViewOf,
   useLive,
   type InView,
@@ -411,12 +412,15 @@ const createHoldStore = (): HoldStore => {
 
 function HeldTalk({
   store,
+  showing,
   tendy,
   ...rest
 }: Omit<Parameters<typeof PointingTalk>[0], "held" | "onHeld"> & {
   readonly store: HoldStore;
+  readonly showing: ((id: TendyId) => () => void) | null;
 }) {
   const tendyId = tendy.id;
+  useLayoutEffect(() => showing?.(tendyId), [showing, tendyId]);
   const subscribe = useCallback(
     (listener: () => void) => store.subscribe(tendyId, listener),
     [store, tendyId],
@@ -1211,6 +1215,16 @@ function Shell(props: ShellProps) {
       : (parents.find((each) => each.id === starting.parent) ?? null);
   const draftingGarden = starting?.visible === true;
   const draftTitle = starting?.unstarted?.draft.name.trim() || NEW_TENDY;
+  // A section is selected even when its chat is folded. Count only mounted
+  // conversations, and keep separate registrations for split panes.
+  const [shownKeepers, setShownKeepers] = useState<
+    readonly { readonly id: TendyId }[]
+  >([]);
+  const showingKeeper = useCallback((id: TendyId) => {
+    const entry = { id };
+    setShownKeepers((was) => [...was, entry]);
+    return () => setShownKeepers((was) => was.filter((one) => one !== entry));
+  }, []);
   const visibleGardens = useMemo(
     () =>
       new Set(
@@ -2025,6 +2039,11 @@ function Shell(props: ShellProps) {
     return (
       <HeldTalk
         key={tendy}
+        showing={
+          shown.asks === "drawn beside" && alerts.kind === "main"
+            ? showingKeeper
+            : null
+        }
         store={holdStore}
         platform={platform}
         asked={shown.asks}
@@ -2475,6 +2494,14 @@ function Shell(props: ShellProps) {
             connected={lost === null}
             nameOf={(tendy) => nameIn(dataRef.current, tendy)}
             inView={visibleGardens}
+            inSettings={
+              draftingGarden
+                ? []
+                : shownKeepers.flatMap(({ id }) => [
+                    id,
+                    ...helpersOf(dataRef.current, id),
+                  ])
+            }
             notifier={alerts.notifier}
             focus={alerts.focus}
             still={leaves.still()}
@@ -2496,6 +2523,7 @@ function Shell(props: ShellProps) {
       lost,
       namesKey,
       visibleGardens,
+      shownKeepers,
       home.id,
       leaves,
       setNotice,
