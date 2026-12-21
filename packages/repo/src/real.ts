@@ -701,6 +701,7 @@ export const gitRepo = (
     const status = await done(where, [
       "status",
       "--porcelain",
+      "--untracked-files=all",
       "--ignore-submodules=dirty",
       "-z",
     ]);
