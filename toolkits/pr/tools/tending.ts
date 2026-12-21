@@ -1,6 +1,15 @@
-import { defineTool, doneAll } from "tend";
+import {
+  askedOn,
+  defineTool,
+  doneAll,
+  refused,
+  nullable,
+  struct,
+  text,
+} from "tend";
 
 import {
+  branchConflict,
   tendedByCaller,
   tendersOf,
   leave,
@@ -10,6 +19,7 @@ import {
   take,
   worktreeOn,
 } from "../tender";
+import { linkedPeers } from "../linked";
 import { LEAVE_SAYS } from "../left";
 import { answered, PR, refOf } from "./answers";
 
@@ -29,6 +39,46 @@ export const TENDER_SAYS =
   "Who tends one pull request now: tender is the id of the Tendy that tends it, or null when none does, and link is its address.";
 
 export const tendingTools = {
+  checkBranch: defineTool({
+    says: "Check the live pull request assignment before a worktree takes or writes a branch.",
+    input: {
+      by: "string",
+      repository: "string",
+      branch: "string",
+      linked: "boolean",
+    },
+    calledBy: "toolkits",
+    onlyReads: true,
+    call: async (tend, { by, repository, branch, linked }) => {
+      const why = await branchConflict(tend, by, repository, branch);
+      if (!linked) return doneAll({ why });
+      if (why) return refused("denied", why);
+      // A peer reports only its own records. No recursive fan-out.
+      const others = await linkedPeers(tend);
+      if (others.kind === "unread") return refused("unreachable", others.why);
+      const answers = await Promise.all(
+        others.peers.flatMap((peer) =>
+          peer.kind === "silent"
+            ? []
+            : [
+                askedOn(
+                  tend,
+                  peer.machine,
+                  "pr.checkBranch",
+                  { by, repository, branch, linked: false },
+                  "branch ownership",
+                  struct<{ why: string | null }>({ why: nullable(text) }),
+                ),
+              ],
+        ),
+      );
+      for (const answer of answers) {
+        if (answer.kind === "unread") return refused("unreachable", answer.why);
+        if (answer.there.why) return refused("denied", answer.there.why);
+      }
+      return doneAll({ available: true });
+    },
+  }),
   take: defineTool({
     says: TAKE_SAYS,
     input: PR,

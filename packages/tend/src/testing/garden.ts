@@ -237,6 +237,7 @@ import {
   type RoleOffered,
   type Startable,
 } from "../role";
+import { checkBranch } from "../branch";
 import { type Tool } from "../tool";
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit";
 import {
@@ -536,7 +537,7 @@ export type Garden = RoleBook &
     readonly words: FakeWords;
     readonly isolate: FakeIsolate;
     wear(role: string): Tend;
-    worktree(tendy: TendyId, remote: string): void;
+    worktree(tendy: TendyId, remote: string, checkedOut?: string | null): void;
     worktreeChanged(tendy: TendyId): void;
     commitIn(tendy: TendyId): CommitId;
     moveMain(remote: string): CommitId;
@@ -2207,11 +2208,23 @@ export const gardenDescribedBy = (
   };
 
   const toolSources = (): SourceCatalogue => toolkitSources(toolkits.values());
+  const checkFor = (by: TendyId) =>
+    checkBranch(
+      (name) => toolAt(name) !== null,
+      (within, name, input) =>
+        runTool(
+          toolkitOpening(HOME, within, machineOf(by)),
+          name,
+          toolAt(name)!,
+          input,
+        ),
+    );
   const worktrees = new Map<
     TendyId,
     {
       readonly remote: string;
       readonly branch: Branch;
+      readonly on: string | null;
       readonly changed: boolean;
       readonly head: CommitId;
     }
@@ -2984,9 +2997,21 @@ export const gardenDescribedBy = (
       const own = worktrees.get(by);
       if (own === undefined)
         return refused("invalid", `${worktreeName(by)} has no worktree`);
+      if (own.on !== own.branch)
+        return refused(
+          "denied",
+          "The worktree is no longer on its assigned branch.",
+        );
       const branch = branchRef(own.branch);
       if (push.to !== branch)
         return refused("denied", notHeldWords(branch, push.to));
+      const conflict = await checkFor(by)(
+        by,
+        own.remote,
+        own.branch,
+        tend.signal,
+      );
+      if (conflict) return refused("denied", conflict);
       pushedOn(own.remote).set(own.branch, own.head);
       kept.pushes.push({ by: tend.caller.who, push });
       return done("pushed", push.to);
@@ -3020,6 +3045,11 @@ export const gardenDescribedBy = (
           why: `a ${tend.caller.kind} has no worktree of its own`,
         };
       const own = worktrees.get(tend.caller.who.tendy);
+      if (own && own.on !== own.branch)
+        return {
+          kind: "none",
+          why: "The worktree is no longer on its assigned branch.",
+        };
       return own === undefined
         ? {
             kind: "none",
@@ -3051,6 +3081,10 @@ export const gardenDescribedBy = (
         return to.kind === "branch" || to.kind === "make"
           ? refused("invalid", `${worktreeName(tendy)} has no worktree`)
           : done("on", target);
+      if (to.kind === "off" && own.on !== to.branch)
+        return done("off", to.branch);
+      if (own.on === null)
+        return refused("denied", "The worktree is detached.");
       if (to.kind === "off" && own.branch !== to.branch)
         return done("on", own.branch);
       if (own.changed)
@@ -3065,13 +3099,23 @@ export const gardenDescribedBy = (
         );
       const holder = [...worktrees.entries()].find(
         ([other, one]) =>
-          other !== tendy && one.remote === own.remote && one.branch === target,
+          other !== tendy &&
+          machineOf(other) === machineOf(tendy) &&
+          one.remote === own.remote &&
+          one.on === target,
       );
       if (holder !== undefined)
         return refused(
           "denied",
           reservedBranchWords(target, `${worktreeName(holder[0])}'s worktree`),
         );
+      const conflict = await checkFor(tendy)(
+        tendy,
+        own.remote,
+        target,
+        tend.signal,
+      );
+      if (conflict) return refused("denied", conflict);
       const remoteLines = [
         mainTip(own.remote),
         ...pushedOn(own.remote).values(),
@@ -3081,7 +3125,7 @@ export const gardenDescribedBy = (
       ).length;
       if (to.kind === "make" && pushedOn(own.remote).has(target) && left > 0)
         return refused("denied", strandedOntoWords(own.branch, target, left));
-      worktrees.set(tendy, { ...own, branch: target });
+      worktrees.set(tendy, { ...own, branch: target, on: target });
       kept.moves.push({ by: tend.caller.who, tendy, to: target, leaving });
       return done("on", target);
     },
@@ -3889,10 +3933,11 @@ export const gardenDescribedBy = (
         );
       return tendOf(plant(worn.id, HOME, null, null, null));
     },
-    worktree: (tendy, remote) => {
+    worktree: (tendy, remote, checkedOut = tendy) => {
       worktrees.set(tendy, {
         remote,
         branch: tendy as string as Branch,
+        on: checkedOut,
         changed: false,
         head: mainTip(remote),
       });

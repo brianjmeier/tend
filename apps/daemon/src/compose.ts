@@ -83,6 +83,7 @@ import {
   servedTitle,
 } from "../../../packages/programs/src/index";
 import type { Repo } from "../../../packages/repo/src/index";
+import { checkBranch } from "../../../packages/tend/src/branch";
 import { admission } from "../../../packages/tend/src/admission";
 import {
   knownBySources,
@@ -804,7 +805,11 @@ const composeIn = async (
   const refusal = await refusedUnder(world, under, home);
   if (refusal !== null) return { kind: "refused", why: refusal };
   await madeHere(world, under);
-  const trees = worktrees(repo, world.files, composition.worktrees);
+  const check = checkBranch(
+    (name) => registry().tool(name) !== null,
+    (within, name, input, signal) => running.run(within, name, input, signal),
+  );
+  const trees = worktrees(repo, world.files, composition.worktrees, check);
   if ("kind" in trees) return { kind: "refused", why: trees.why };
   const state = `${under}/state`;
   await steps.next("the state document");
@@ -2047,7 +2052,7 @@ const composeIn = async (
           );
     },
     writer,
-    worktree: worktreeActs(lookup, repo),
+    worktree: worktreeActs(lookup, repo, check),
     fetched: (garden) =>
       fetchedIn(worksOf(garden), standsOn(garden), machine, fetches),
     folderOf: (entry) => workIn(entry.id, entry.worktree),

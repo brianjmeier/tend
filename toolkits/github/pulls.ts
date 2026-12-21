@@ -41,6 +41,7 @@ import {
   OLDER_DISMISSALS,
   OLDER_COMMENTS,
   comment,
+  COMMENT_WINDOW,
   OLDER_THREADS,
   thread,
   OLDER_REVIEWS,
@@ -150,7 +151,9 @@ const pageBack = async <T>(
   older: string,
   node: Decoder<T>,
   pages: number,
+  reached?: (item: T) => boolean,
 ): Promise<Read<Paged<T>>> => {
+  if (reached && kept.nodes.some(reached)) return { kind: "read", value: kept };
   const before =
     kept.pageInfo?.hasPreviousPage === true ? kept.pageInfo.startCursor : null;
   if (before === null || pages >= MOST_PAGES)
@@ -182,6 +185,7 @@ const pageBack = async <T>(
     older,
     node,
     pages + 1,
+    reached,
   );
 };
 
@@ -310,6 +314,7 @@ const detailAnswer = (discussion: boolean) =>
 type ByBot = {
   readonly repository: {
     readonly pullRequest: {
+      readonly comments: { readonly nodes: readonly { readonly id: string }[] };
       readonly byBot: Paged<Review>;
       readonly byBotApp: Paged<Review>;
     } | null;
@@ -319,13 +324,20 @@ type ByBot = {
 const byBotAnswer = shape<ByBot>({
   repository: shape({
     pullRequest: absentOr(
-      shape({ byBot: paged(review), byBotApp: paged(review) }),
+      shape({
+        byBot: paged(review),
+        byBotApp: paged(review),
+        comments: absentOr(shape({ nodes: list(shape({ id: text })) }), {
+          nodes: [],
+        }),
+      }),
       null,
     ),
   }),
 });
 
 export type ReviewsBy = {
+  readonly lastComment: string | null;
   readonly whole: boolean;
   readonly reviews: readonly Review[];
 };
@@ -348,10 +360,14 @@ export const reviewsBy = async (
   if (answer.kind === "fault") return answer;
   const both = answer.value.repository.pullRequest;
   if (both === null)
-    return { kind: "read", value: { whole: false, reviews: [] } };
+    return {
+      kind: "read",
+      value: { whole: false, reviews: [], lastComment: null },
+    };
   return {
     kind: "read",
     value: {
+      lastComment: both.comments.nodes.at(-1)?.id ?? null,
       whole: isWhole(both.byBot) && isWhole(both.byBotApp),
       reviews: [...both.byBot.nodes, ...both.byBotApp.nodes],
     },
@@ -453,11 +469,13 @@ export const pullHead = async (
   };
 };
 
+export type History =
+  "all" | "open" | "review" | { readonly since: ReadonlySet<string> };
 export const pull = async (
   github: Client,
   query: Query,
   number: number,
-  history: "all" | "open" | "review" | "bot receipt",
+  history: History,
 ): Promise<Read<PrFacts | null>> => {
   const variables = { owner: query.owner, name: query.repo, number };
   const discussion = history !== "review";
@@ -512,9 +530,14 @@ export const pull = async (
   }
   let comments = raw.comments;
   if (
-    history === "bot receipt" &&
-    (comments.pageInfo?.hasPreviousPage || comments.nodes.length >= 100)
+    typeof history === "object" &&
+    (comments.pageInfo?.hasPreviousPage ||
+      comments.nodes.length >= COMMENT_WINDOW)
   ) {
+    // A previously seen comment bounds every possible receipt, even on a
+    // PR whose full history exceeds the paging budget.
+    const reached = (item: { readonly id: string }) =>
+      history.since.has(item.id);
     const earlier = await pageBack(
       github,
       variables,
@@ -523,9 +546,10 @@ export const pull = async (
       OLDER_COMMENTS,
       comment,
       0,
+      reached,
     );
     if (earlier.kind === "fault") return earlier;
-    if (!isWhole(earlier.value))
+    if (!isWhole(earlier.value) && !earlier.value.nodes.some(reached))
       return faulted({
         kind: "decode",
         why: "GitHub did not return enough comments to verify the last review request",

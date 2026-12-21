@@ -4681,7 +4681,26 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
       branch: fixer,
       lease: { kind: "fastForward" },
     });
+    // A detached checkout leaves Git free, while the Fixer still owns the PR.
+    repo.detach(`${under}/worktrees/${fixer}`);
+    await startUnder(daemon, "builder", home);
+    await launchedAs(daemon, AS_BUILDER);
+    const moved = await act(daemon, AS_BUILDER, "push.stand", {
+      branch: HEAD_BRANCH,
+    });
+    const released = await act(daemon, AS_FIXER, "pr.leave", {
+      ...TAKEN,
+      why: "Hand the branch to the Builder.",
+    });
+    const next = await act(daemon, AS_BUILDER, "push.stand", {
+      branch: HEAD_BRANCH,
+    });
     await daemon.stop();
+    expect(released).toMatchObject({ kind: "done" });
+    expect(next).toMatchObject({ kind: "done" });
+    expect(moved.kind === "refused" ? moved.refusal.why : "").toContain(
+      "acme/shelf#7",
+    );
     expect([
       took,
       pushed,
