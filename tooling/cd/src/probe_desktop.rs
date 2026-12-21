@@ -54,7 +54,11 @@ import { label } from "../label"
 
 export default defineToolkit({
   id: "lantern", name: label, needs: "Uses the local label.",
-  settings: [], secrets: [], listens: [], words: {}, publishes: {},
+  settings: [{
+    shownOn: "page", job: "machines", id: "lantern.wick", label: "The lantern's wick", default: "wick",
+    control: { kind: "text", trims: true }, refuses: () => null, critical: { why: "it names the wick" },
+  }],
+  secrets: [], listens: [], words: {}, publishes: {},
   tools: { read: { says: "Reads the label.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("label", label) } },
   base: false, supervises: null, skills: [], components: {},
   ...{ results: [] }, ended: async () => {},
@@ -65,13 +69,19 @@ const TOOLKIT_OPENS: &str = "export default defineToolkit({\n";
 
 const TOOLKIT_JOBS: &str = "  jobs: [],\n";
 
+const TOOLKIT_WHY: &str = r#"critical: { why: "it names the wick" }"#;
+
+const TOOLKIT_RUNS: &str = r#"critical: { why: "it names the wick", runs: "later" }"#;
+
 const JOBS_FROM: SemVer = SemVer { major: 0, minor: 0, patch: 21 };
 
 fn personal_toolkit(previous: SemVer) -> String {
     if previous < JOBS_FROM {
         PERSONAL_TOOLKIT.to_string()
     } else {
-        PERSONAL_TOOLKIT.replacen(TOOLKIT_OPENS, &format!("{TOOLKIT_OPENS}{TOOLKIT_JOBS}"), 1)
+        PERSONAL_TOOLKIT
+            .replacen(TOOLKIT_OPENS, &format!("{TOOLKIT_OPENS}{TOOLKIT_JOBS}"), 1)
+            .replacen(TOOLKIT_WHY, TOOLKIT_RUNS, 1)
     }
 }
 
@@ -1259,9 +1269,12 @@ mod tests {
         let before = SemVer::parse("0.0.20").unwrap_or_else(|e| panic!("{e}"));
         let after = SemVer::parse("0.0.21").unwrap_or_else(|e| panic!("{e}"));
         assert!(!personal_toolkit(before).contains(TOOLKIT_JOBS));
+        assert!(personal_toolkit(before).contains(TOOLKIT_WHY));
         assert_eq!(
             personal_toolkit(after),
-            personal_toolkit(before).replacen(TOOLKIT_OPENS, &format!("{TOOLKIT_OPENS}{TOOLKIT_JOBS}"), 1)
+            personal_toolkit(before)
+                .replacen(TOOLKIT_OPENS, &format!("{TOOLKIT_OPENS}{TOOLKIT_JOBS}"), 1)
+                .replacen(TOOLKIT_WHY, TOOLKIT_RUNS, 1)
         );
     }
 

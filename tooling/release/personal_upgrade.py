@@ -6,7 +6,11 @@ import { label } from "../label"
 
 export default defineToolkit({
   id: "lantern", name: label, needs: "Uses the local label.",
-  settings: [], secrets: [], listens: [], words: {}, publishes: {},
+  settings: [{
+    shownOn: "page", job: "machines", id: "lantern.wick", label: "The lantern's wick", default: "wick",
+    control: { kind: "text", trims: true }, refuses: () => null, critical: { why: "it names the wick" },
+  }],
+  secrets: [], listens: [], words: {}, publishes: {},
   tools: { read: { says: "Reads the label.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("label", label) } },
   base: false, supervises: null, skills: [], components: {},
   ...{ results: [] }, ended: async () => {},
@@ -17,11 +21,15 @@ OPENS = 'export default defineToolkit({\n'
 
 JOBS = '  jobs: [],\n'
 
+WHY = 'critical: { why: "it names the wick" }'
+
+RUNS = 'critical: { why: "it names the wick", runs: "later" }'
+
 JOBS_FROM = (0, 0, 21)
 
 
 def written_for(previous):
-    return TOOLKIT if previous < JOBS_FROM else TOOLKIT.replace(OPENS, OPENS + JOBS)
+    return TOOLKIT if previous < JOBS_FROM else TOOLKIT.replace(OPENS, OPENS + JOBS).replace(WHY, RUNS)
 
 
 def edit_toolkit(root, data, ask, until, daemon, previous):

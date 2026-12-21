@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import { movedSource } from "../../apps/daemon/src/porting/sdk-moves";
+
 const run = (fault: string, previous = "0.0.21") =>
   Bun.spawnSync(
     [
@@ -29,7 +31,7 @@ with tempfile.TemporaryDirectory() as tmp:
     kit = next((saved["path"] / "toolkits").glob("*.ts"))
     if fault == "overwrite": kit.write_text("replaced")
     if fault in ("brought", "unbrought") and "jobs: [],\\n" in kit.read_text(): raise RuntimeError("the sample already has jobs")
-    if fault == "brought": kit.write_text(kit.read_text().replace("defineToolkit({\\n", "defineToolkit({\\n  jobs: [],\\n"))
+    if fault == "brought": kit.write_text(kit.read_text().replace("defineToolkit({\\n", "defineToolkit({\\n  jobs: [],\\n").replace('why: "it names the wick" }', 'why: "it names the wick", runs: "later" }'))
     if fault == "missing": saved["missing"] = True
     require_edited_toolkit(edited, profile, ask, wait, None)
 `,
@@ -59,4 +61,25 @@ test("a toolkit written for a build before jobs must come back from the upgrade 
   expect(unbrought.stderr.toString()).toContain(
     "changed personal toolkit file: lantern.ts",
   );
+});
+
+test("the toolkit expected back is exactly what the new build adds to the one written before jobs", () => {
+  const forms = Bun.spawnSync(
+    [
+      "python3",
+      "-B",
+      "-c",
+      "import json; from personal_upgrade import written_for; print(json.dumps([written_for((0, 0, 20)), written_for((0, 0, 21))]))",
+    ],
+    { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" },
+  );
+  const [before, after] = JSON.parse(forms.stdout.toString()) as [
+    string,
+    string,
+  ];
+  expect(movedSource(before).text).toBe(after);
+  expect(movedSource(before).moves.map((move) => move.about)).toEqual([
+    "jobs",
+    "runs",
+  ]);
 });
