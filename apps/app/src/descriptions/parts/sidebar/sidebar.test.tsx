@@ -144,25 +144,31 @@ test("Hide in an opened sheet puts it away, and a press inside it does not open 
   ]).toEqual(["by width", null]);
 });
 
-test("inside a Shell a Sidebar's one Jump sits under its head and, for where it is hidden, beside its unfold press in the Shell's top band; it fills its row by its own look, and the Sidebar reaches into no markup of it", () => {
+test("inside a Shell a Sidebar's one Jump is a glyph alone under its head and, for where it is hidden, beside its unfold press in the Shell's top band, and the Sidebar reaches into no markup of it", () => {
   const { view } = drawnLive(
     'root = Stack("stack", [Shell([Sidebar("Gardens", [Jump("Jump"), Text("A row")]), Text("Body")])])',
     fixture(),
   );
   const side = view.getByRole("navigation", { name: "Gardens" });
   const top = view.container.querySelector<HTMLElement>("[data-shell-top]")!;
-  const jumps = [
-    within(side).getByRole("button", { name: /^Jump/ }),
-    within(top).getByRole("button", { name: /^Jump/ }),
+  const said = (press: HTMLElement) => [
+    press.getAttribute("aria-label"),
+    press.textContent,
   ];
-  expect(
-    within(top)
-      .getAllByRole("button")
-      .map((press) => press.textContent),
-  ).toEqual(["Gardens", "Jump⌘K"]);
-  expect(
-    jumps.map((jump) => computedStyleOf(jump, DESKTOP_LIGHT).get("width")),
-  ).toEqual(["100%", "100%"]);
+  expect([
+    said(
+      within(side.querySelector<HTMLElement>("[data-side-jump]")!).getByRole(
+        "button",
+      ),
+    ),
+    within(top).getAllByRole("button").map(said),
+  ]).toEqual([
+    ["Jump", ""],
+    [
+      ["Gardens", ""],
+      ["Jump", ""],
+    ],
+  ]);
   expect(
     [...view.container.querySelectorAll("[data-side] *")].filter((one) =>
       (one.getAttribute("class") ?? "").includes("[&_"),
@@ -249,6 +255,25 @@ test("a Sidebar seats a Home under its wordmark and above Jump, outside the colu
       ["Home", false],
     ],
   ]);
+});
+
+test("in a Sidebar the gardens scroll on their own while the Backyard shelf stays under them in sight, however long the gardens run", () => {
+  const { view } = drawnLive(
+    'root = Stack("stack", [Sidebar("Gardens", [Home("Home"), Gardens("Gardens"), Bar("foot", [Open("Settings", "settings", "settings")])])])',
+    snoozedFixture(),
+  );
+  const side = view.getByRole("navigation", { name: "Gardens" });
+  const shelf = side.querySelector<HTMLElement>("[data-shelf]")!;
+  const rows = within(side)
+    .getAllByRole("tree", { name: "Gardens" })[0]!
+    .closest<HTMLElement>(".overflow-y-auto")!;
+  expect([
+    rows.contains(shelf),
+    follows(rows, shelf),
+    computedStyleOf(rows, DESKTOP_LIGHT).get("flex"),
+    computedStyleOf(shelf, DESKTOP_LIGHT).get("flex"),
+    follows(shelf, side.querySelector("[data-side-foot]")!),
+  ]).toEqual([false, true, "1", "none", true]);
 });
 
 test("in an opened sheet folding the Backyard shelf or opening its menu keeps the sheet, and a press on Home or on a garden asleep puts it away", async () => {

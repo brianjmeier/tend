@@ -213,8 +213,11 @@ const NAV_CURRENT: Readonly<Record<NavLevel, string>> = {
 
 export const DROP_GROUND = "bg-accent-wash ring-1 ring-inset ring-accent";
 
+export const sideLineRoom = (mobile: boolean): string =>
+  mobile ? "gap-3 rounded-press" : "";
+
 export const sideRowRoom = (mobile: boolean): string =>
-  mobile ? "min-h-14! gap-3 rounded-press py-1.5" : "min-h-10!";
+  cx(sideLineRoom(mobile), mobile ? "min-h-14! py-1.5" : "min-h-10!");
 
 export const navGround = (level: NavLevel, current: boolean): string =>
   current ? NAV_CURRENT[level] : "hover:bg-hover hover:text-ink";

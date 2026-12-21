@@ -2,6 +2,7 @@ import "../test-support/dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { act, cleanup } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import { gardenerInsideFixture } from "../../../packages/view/src/fake";
 import { EVERY_CALL, offeredBy } from "../../../packages/view/src/offered";
@@ -12,6 +13,7 @@ import {
   type Appearance,
   type GroundBed,
 } from "../test-support/ground-bed";
+import { Kbd } from "./kit/primitives";
 import { frameFor } from "./shipped/frame";
 
 afterEach(cleanup);
@@ -38,6 +40,9 @@ const drawnFrame = async (): Promise<string> => {
   accent.className = "text-accent";
   accent.textContent = "focus";
   shell.querySelector("[data-side-jump]")!.append(accent);
+  shell
+    .querySelector("[data-side-jump]")!
+    .insertAdjacentHTML("beforeend", renderToStaticMarkup(<Kbd>⌘K</Kbd>));
   return shell.outerHTML;
 };
 
@@ -58,11 +63,11 @@ const leafOf = (row: Element): Element =>
   row.querySelector('[data-leaf] > [data-part="sprout"]')!;
 
 describe("what is drawn on the chrome ground", () => {
-  test("in the light appearance every keyboard chip on the chrome reads at 4.5:1 on what it draws", async () => {
+  test("in the light appearance a keyboard chip set on the chrome reads at 4.5:1 on what it draws", async () => {
     const bed = groundBedOf(await drawnFrame(), "light");
     const chips = [...bed.root.querySelectorAll("[data-ground=chrome] kbd")];
     expect([
-      chips.length > 1,
+      chips.length > 0,
       chips
         .filter((chip) => bed.contrast(chip) < 4.5)
         .map((chip) => chip.textContent),

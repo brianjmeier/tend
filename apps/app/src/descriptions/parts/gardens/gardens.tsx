@@ -626,7 +626,11 @@ function Shelf({
   const id = useId();
   const open = fold === "open";
   return (
-    <div ref={box} data-shelf={fold} className="mt-auto flex flex-col pt-2">
+    <div
+      ref={box}
+      data-shelf={fold}
+      className="-mx-0.5 flex max-h-[40%] min-h-0 flex-none flex-col overflow-y-auto px-0.5 pt-2"
+    >
       <div
         data-shelf-head=""
         className={cx(
@@ -834,8 +838,10 @@ function Tree({
   return (
     <>
       <NewGarden />
-      <div ref={root} className="flex grow flex-col">
-        {rowsOf(name, gardens, true, null)}
+      <div ref={root} className="flex min-h-0 grow flex-col">
+        <div className="-my-0.5 -mr-0.5 -ml-0.5 min-h-0 flex-1 overflow-y-auto py-0.5 pr-0.5 pl-0.5">
+          {rowsOf(name, gardens, true, null)}
+        </div>
         {tree.backyards.length === 0 ? null : (
           <Shelf
             yards={tree.backyards}

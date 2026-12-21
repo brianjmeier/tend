@@ -254,6 +254,19 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     peeking.drop();
     restSide("press");
   };
+  const home = props.children.filter(isHome);
+  const jump = props.children.filter(isJump);
+  const unfolds = (
+    <GlyphPress
+      glyph="tree"
+      words={props.name}
+      keys={mobile ? null : SIDEBAR_KEY}
+      look="square"
+      current={false}
+      disabled={false}
+      onPress={() => turnSide("press")}
+    />
+  );
   const press =
     mobile && unfold !== null ? (
       <div
@@ -264,23 +277,13 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
           FOLDED_AT[shown],
         )}
       >
-        <GlyphPress
-          glyph="tree"
-          words={props.name}
-          keys={null}
-          look="square"
-          current={false}
-          disabled={false}
-          onPress={() => turnSide("press")}
-        />
+        {unfolds}
         <div className="min-w-0 flex-1 text-accent-text">
           {held(props.children.filter(isMark))}
         </div>
         {held(props.children.filter(isSteps))}
         <TendPress />
-        <PressShapeContext.Provider value="glyph">
-          {held(props.children.filter(isJump))}
-        </PressShapeContext.Provider>
+        {held(jump)}
       </div>
     ) : (
       <div
@@ -292,15 +295,12 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
           FOLDED_AT[shown],
         )}
       >
-        <PressButton
-          look="ghost"
-          glyph="tree"
-          word={props.name}
-          onPress={() => turnSide("press")}
-        />
-        {unfold === null ? null : held(props.children.filter(isSteps))}
+        {unfolds}
         {unfold === null ? null : (
-          <span className="flex">{held(props.children.filter(isJump))}</span>
+          <>
+            {held(props.children.filter(isSteps))}
+            {held(jump)}
+          </>
         )}
       </div>
     );
@@ -423,22 +423,20 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
               ) : null}
             </div>
           </div>
-          {props.children.some(isHome) ? (
-            <div
-              data-side-home=""
-              className="flex min-w-0 flex-none flex-col pr-2"
-            >
-              {held(props.children.filter(isHome))}
+          {home.length === 0 && jump.length === 0 ? null : (
+            <div className="flex min-w-0 flex-none items-center gap-1 pr-2">
+              {home.length === 0 ? null : (
+                <div data-side-home="" className="flex min-w-0 flex-1 flex-col">
+                  {held(home)}
+                </div>
+              )}
+              {jump.length === 0 ? null : (
+                <div data-side-jump="" className="ml-auto flex flex-none">
+                  {held(jump)}
+                </div>
+              )}
             </div>
-          ) : null}
-          {props.children.some(isJump) ? (
-            <div
-              data-side-jump=""
-              className="flex min-w-0 flex-none flex-col pr-2"
-            >
-              {held(props.children.filter(isJump))}
-            </div>
-          ) : null}
+          )}
           <div className="-my-0.5 -ml-0.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto py-0.5 pr-2 pl-0.5">
             {held(props.children.filter(inTheColumn)) ?? <Nothing />}
           </div>
