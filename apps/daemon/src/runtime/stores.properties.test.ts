@@ -107,10 +107,8 @@ describe("a store's key, spelled as a part of the state document, over drawn key
       pairs
         .filter(
           ([scope, key]) =>
-            partKey([scope, key])
-              .split("/")
-              .map(unsegment)
-              .join("\u0000") !== `${scope}\u0000${key}`,
+            partKey([scope, key]).split("/").map(unsegment).join("\u0000") !==
+            `${scope}\u0000${key}`,
         )
         .map(([scope, key]) => [escaped(scope), escaped(key)])
         .slice(0, 8),
