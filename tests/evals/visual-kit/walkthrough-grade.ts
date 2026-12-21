@@ -12,7 +12,7 @@ import { noteOfStatement } from "../../../packages/tend/src/describe";
 import type { TrialRecord } from "./grade";
 import type { Probe } from "./walkthroughs";
 
-const notesOf = ({ finalBoardText, attempts }: TrialRecord) => {
+export const notesOf = ({ finalBoardText, attempts }: TrialRecord) => {
   const names = new Set(attempts.filter((a) => a.accepted).map((a) => a.name));
   return partsIn(finalBoardText).filter(
     (p) => p.part === "Card" && names.has(noteOfStatement(p.statement) ?? ""),

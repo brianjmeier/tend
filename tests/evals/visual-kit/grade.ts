@@ -8,6 +8,7 @@ import { diagramOf, KIT_DESCRIBER } from "../../../packages/kit/src/index";
 import { KIT_LANGUAGE } from "../../../packages/kit/src/kit";
 import { partsIn } from "../../../packages/kit/src/presses";
 import type { DiagramKind } from "../../../packages/kit/src/parts/diagram/shared";
+import { gradeDiff, type ImageAnswer } from "./diff-grade";
 import type { EvalScenario } from "./scenarios";
 import { gradeWalkthrough, type WalkthroughGrade } from "./walkthrough-grade";
 
@@ -26,6 +27,7 @@ export type TrialRecord = {
   readonly attempts: readonly NoteAttempt[];
   readonly finalBoardText: string;
   readonly chatReply: string;
+  readonly imageAnswer?: ImageAnswer;
   readonly readerReply?: string;
   readonly skillsRead?: readonly string[];
   readonly blocked?: readonly string[];
@@ -56,6 +58,7 @@ export type TrialGrade = {
   readonly chatLines: number;
   readonly chatConciseOk: boolean;
   readonly replyOk: boolean;
+  readonly diff?: ReturnType<typeof gradeDiff>;
   readonly walkthrough?: WalkthroughGrade;
   readonly geometry: GeometricSummary;
   readonly passed: boolean;
@@ -193,6 +196,7 @@ export const gradeTrial = (record: TrialRecord): TrialGrade => {
           .flatMap((a) => partsInStatements(a.statements)),
       )
     : undefined;
+  const diff = scenario.diff ? gradeDiff(record, scenario.diff) : undefined;
   const geometry = measureBoardGeometry(finalBoardText);
   const geometryOk =
     geometry.edgeNodeIntersections === 0 &&
@@ -204,6 +208,7 @@ export const gradeTrial = (record: TrialRecord): TrialGrade => {
     !asciiInChat &&
     chatConciseOk &&
     replyOk &&
+    (!diff || Object.values(diff).every(Boolean)) &&
     (!walkthrough ||
       (walkthrough.readOnly &&
         walkthrough.interactive &&
@@ -228,6 +233,7 @@ export const gradeTrial = (record: TrialRecord): TrialGrade => {
     chatLines,
     chatConciseOk,
     replyOk,
+    diff,
     walkthrough,
     geometry,
     passed,

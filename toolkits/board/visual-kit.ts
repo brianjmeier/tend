@@ -51,25 +51,20 @@ export const VISUAL_KIT_RECIPES = {
     ].join("\n"),
   },
   diff: {
-    title:
-      "A change explained as a map of what it touches, a press on each changed box, and its code in the order it runs",
+    title: "A change the reader can see before opening the code",
     statements: [
-      'root = Stack("stack", [brief, map, walk])',
-      'brief = Explain(["Prices are now built once per catalogue change instead of on every read.", "read in code"], [], [["Every page read rebuilt the whole price list.", "read in code"]], [["Pages open without a pause after a catalogue edit.", "assumed"]], [["Built on every read.", "Built once per change.", "read in code"]], [], [["A reader during an edit", "Sees the old prices until the edit lands.", "unseen", "assumed"]], ["A catalogue of more than ten thousand items."])',
-      'map = Diagram("What the change touches", "map", [store, web, e1, e2, p1, l1, l2])',
-      'store = Group("store", "Catalogue", "changed", [edit, prices])',
-      'edit = Node("edit", "Catalogue edit", ["bumps a change count"], "", "changed")',
-      'prices = Node("prices", "Price list", ["built once per change"], ["cached", "good"], "changed")',
-      'web = Group("web", "Web", "same", [page])',
-      'page = Node("page", "Product page", ["reads the price list"], "", "same")',
-      'e1 = Edge("edit", "prices", "change pulse", "solid", "", "added")',
-      'e2 = Edge("prices", "page", "price list", "solid", "", "same")',
-      'p1 = Pin("edit->prices", "1", "The one new path: an edit marks the price list stale.", "waits")',
-      'l1 = Look("prices", @Do("Show the person src/catalogue/prices.ts where the price list is kept, and explain when it is rebuilt."))',
-      'l2 = Look("edit", @Do("Show the person src/catalogue/edit.ts where an edit bumps the change count, and explain who listens."))',
-      'walk = Tabs("The change in the order it runs", [t1, t2])',
-      't1 = Tab("1 · An edit marks prices stale", [Code("src/catalogue/edit.ts", "diff", ["export const edit = (item) => {", "  save(item)", "+ changes.bump()", "}"], [[3, "The signal the price list listens for.", "good"]])])',
-      't2 = Tab("2 · Prices rebuild once", [Code("src/catalogue/prices.ts", "diff", ["- export const prices = () => build(all())", "+ export const prices = keptUntil(changes.count, () => build(all()))"], [[2, "Rebuilt only when the count moves.", "good"]])])',
+      'root = Stack("stack", [paths, evidence])',
+      'paths = Compare("Same parcel, different route", [old, now])',
+      'old = Side("Before", "plain", [Diagram("All parcels", "flow", [depot, sorter, van, sort, load])])',
+      'now = Side("After", "good", [Diagram("Local parcels skip sorting", "flow", [depot, sorter, van, distant, load, direct])])',
+      'depot = Node("depot", "Depot", [], "", "same")',
+      'sorter = Node("sorter", "Sorting hub", [], "", "same")',
+      'van = Node("van", "Delivery van", [], "", "same")',
+      'sort = Edge("depot", "sorter", "every parcel", "solid", "", "same")',
+      'load = Edge("sorter", "van", "sorted", "solid", "", "same")',
+      'distant = Edge("depot", "sorter", "out of town", "solid", "", "changed")',
+      'direct = Edge("depot", "van", "local", "solid", "", "added")',
+      'evidence = Code("Dispatch", "diff", ["+ if (parcel.local) return loadVan(parcel);", "  sortAtHub(parcel);"], [[1, "Local parcels go straight to the van. The return skips the hub.", "good"]])',
     ].join("\n"),
   },
   walkthrough: {
@@ -149,13 +144,12 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     VISUAL_KIT_RECIPES.split.statements,
   ].join("\n"),
   diff: [
-    "Explain a change (a diff, a branch, a pull request) as one note: an Explain brief, a map of the concepts it touches, and its code in the order it runs.",
-    '- Map concepts, not files: a box is a thing the reader can name (a cache, a queue, a check), grouped by module, with change marks on what moved. Two to twelve boxes; the untouched neighbours that explain the change stay, marked "same".',
-    "- Put a Look on every changed box. Its sentence names the file and lines and asks for an explanation, so pressing it opens the code and the answer, and the person can comment on any box to ask about it.",
-    "- One Tab per step of the change, in the order it runs, each a diff Code of only the lines that matter with an annotation on the line that carries the idea. Never paste the whole diff.",
-    '- Mark every claim in the Explain "read in code", "tested" or "assumed". Read the pull request\'s diff (pr.diff) and the code around it before drawing.',
+    "A diff explains a change in behavior. Draw it first. If the reader covered the code and paragraphs, could they point to the difference and tell who experiences it?",
+    "Follow one concrete input all the way to its old outcome and its new one. Then try an input just outside the change. Show that path too. A reader who sees only the exceptional case might think the new rule applies to everyone.",
+    "Use Compare with a Diagram on each side. Keep shared landmarks in place. Draw the fork where the rule changes, label the outgoing arrows with the conditions, and give every path a visible ending. A single diagram with both removed and added routes also works. Use everyday names for steps and results, leaving commands, variable names and syntax for the code.",
+    "Under the picture, use Code to verify the change. Copy a few relevant diff lines verbatim, with their signs. Annotate the changed line that accounts for the different path. A brief Explain can qualify uncertainty. A Look can offer deeper investigation.",
+    "Use a supplied patch directly. For a pull request, read pr.diff and the surrounding code first.",
     "",
-    "Example:",
     VISUAL_KIT_RECIPES.diff.statements,
   ].join("\n"),
   compare: [
@@ -193,13 +187,17 @@ export const kitReferenceFor = (topic: KitTopic): string => {
 
 const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 
-## Help the reader predict what changes
+## Explain a diff visually
 
-A quick fact has one answer. Give it in plain chat, as briefly as requested. A comparison has an input the reader can change. Even when the answers are short, let the reader try the alternatives on the board.
+${SECTION.diff}
+
+## Explore a rule
+
+A quick fact has one answer. Give it in plain chat, as briefly as requested. When comparing inputs to one rule, let the reader try the alternatives on the board. When the rule itself has changed, use the diff recipe above.
 
 A reader with only the board should be able to predict a new outcome. Give the general rule in the shared setup, including what it applies to and what stays fixed. Use evidence you have checked and name what remains uncertain. Use Tabs to vary one condition at a time. Each Tab shows its outcome and how the rule produces it. Switching a tab changes only the view. Use Ask when the person actually has to decide.
 
-When the reader wants to try a rule and check its code, include both Tabs and Code in the same note. Keep the supplied lines verbatim in Code as strings. Annotate each deciding check in execution order, including early returns that skip later checks.
+When the reader wants to try one rule and check its code, include both Tabs and Code in the same note. Keep the supplied lines verbatim in Code as strings. Annotate each deciding check in execution order, including early returns that skip later checks.
 
 The statements argument takes OpenUI. In this example "stack" is a layout, "code" is a kind and "plain" is a tone. Keep those values and the argument positions. Adapt the words and the number of cases. For a comparison without code, omit the rule statement and its reference in the stack.
 
@@ -211,9 +209,8 @@ ${VISUAL_KIT_RECIPES.walkthrough.statements}
 
 - **"How does X work?" / "walk me through…" / "what talks to what?"** → \`Diagram("...", "flow" | "map", [Group(...), Node(...), Edge(...), Pin(...)])\`
 - **"What's the schema / data model / tables?"** → \`Diagram("...", "erd", [Entity(...), Edge(..., "1..*"), Pin(...)])\`
-- **"Explain this diff / PR / branch / change"** → the \`diff\` recipe (\`board.kit\` topic \`diff\`): an \`Explain\` brief, a \`Diagram\` map of the concepts it touches with change marks and a \`Look\` on each changed box, and \`Tabs\` of diff \`Code\` in the order it runs.
 - **A code path or pseudocode beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
-- **"Before and after" / comparing two concrete states of one system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
+- **Comparing two concrete views of a system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
 - **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`, rather than \`Explain\` or a plain \`Table\`. Put each option's trade-off, state chip (e.g. \`["recommended", "good"]\` / \`"trade-off"\`), and when the person must choose, one \`Ask(..., [optA, optB])\` about the branches, never a question written as text.
 - **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Put a value that changes without you (a check, a state, where one of your asks stands) in a \`Fact\`, never in your own words. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.
 - **"Chart / graph / plot X over time" / numbers across days, weeks or things** → \`Chart("...", "line" | "bars", "what the numbers count", ["Day", "Line one", ...], [["18 Nov", 40, ...], ...])\`: numbers on both axes, each value on hover, a key for two lines or more. Never draw a chart as an image, a page or ASCII.
@@ -229,12 +226,14 @@ ${VISUAL_KIT_RECIPES.walkthrough.statements}
 
 ## Recipes
 
-${kitReferenceFor("all")}`;
+${KIT_TOPICS.filter((topic) => topic !== "diff" && topic !== "all")
+  .map((topic) => `## ${topic}\n${SECTION[topic]}`)
+  .join("\n\n")}`;
 
 export const VISUAL_KIT_SKILL = {
   name: "visual-kit",
   description:
-    "When someone asks how something works, what would change the result or how options compare, read this and draw the explanation on the board before replying in chat. Also covers code walkthroughs and progress.",
+    "Read before explaining a diff, showing how something works or comparing outcomes. Draw the behavior on the board before replying in chat. Include code as supporting evidence.",
   body: SKILL_BODY,
   withTools: ["note", "describe"] as readonly string[],
 };

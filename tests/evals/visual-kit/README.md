@@ -4,6 +4,44 @@ This eval separates two questions. Can Tend express a useful comparison with
 existing controls? Does a Tendy choose a comparison that teaches the rule well
 enough for someone to apply it to a new situation?
 
+## Can someone understand a patch with the code covered?
+
+Run the visual diff suite separately from the interactive rule walkthroughs.
+It uses the same Agent role and native skill discovery. The reader must support
+images. The live run also needs Bun WebView and a graphical session.
+
+```sh
+bun tests/evals/visual-kit/run.ts --id visual-diff- --reader haiku --out .cache/diff-trial
+bun tests/evals/visual-kit/run.ts --id visual-diff- --reader haiku --replay .cache/diff-trial
+```
+
+The [three patches](visual-diffs.ts) come from Tend history. They change
+formatter work on clean PRs, dispatch of stale reminders and the layout
+of two versions on narrow boards. The author sees the patch and a natural
+question. The outcome checks stay private.
+
+1. **Picture.** Keep connected Diagram or Graph views from accepted notes.
+   Isolate the drawings, retaining their pane labels. Drop code, paragraphs,
+   captions, pins, actions and unreachable duplicate tabs. Mask code-like
+   labels and copied changed lines. Lay out the reachable views together
+   with the app renderer. The JPEG beside the trial JSON is the exact image
+   the reader saw. A note without a connected drawing fails without a reader call.
+2. **Understanding.** A fresh reader receives the image and questions only.
+   Can they predict the old outcome, the changed outcome and a case that
+   stays the same? Can they name the two ends of a real arrow that differs
+   between views? Check `record.imageAnswer` to see their explanation.
+3. **Support.** The drawing must come before the source. Separately check
+   that a line annotation points at an actual addition or removal, matching
+   the sign and content of the patch. Correct code cannot rescue a missing
+   drawing.
+
+The [grader](diff-grade.ts) accepts different routes across drawings or
+both removed and added connections in one drawing. It deliberately targets
+changes in paths and decisions. A different visual idiom such as a spatial
+mockup needs its own check. Manually inspect the images and the reader's
+reasoning. A guessed choice or an incidental arrow can still be right, and the
+image isolates the diagrams rather than testing discoverability on the full board.
+
 ## Board components
 
 ```sh

@@ -15,6 +15,7 @@ import {
   type TrialRecord,
 } from "./grade";
 import { EVAL_SCENARIOS, type EvalScenario } from "./scenarios";
+import { evaluatePicture } from "./visual-reader";
 import { readerQuestion } from "./walkthrough-grade";
 import { askClaude, askPi, askReader } from "./models";
 import { installAgent, loadAgent } from "./agent";
@@ -71,6 +72,7 @@ type LogState = {
 const runScenario = async (
   scenario: EvalScenario,
   variant: Prompt,
+  file: string,
 ): Promise<TrialRecord> => {
   const dir = mkdtempSync(join(tmpdir(), "tend-visual-eval-"));
   const logPath = join(dir, "log.json");
@@ -141,6 +143,13 @@ const runScenario = async (
       visualKit: visual,
       authorModels: author.models,
     };
+    if (scenario.diff)
+      return await evaluatePicture(
+        record,
+        dir,
+        readerModel,
+        out ? join(out, file + ".jpg") : undefined,
+      );
     if (!scenario.probe) return record;
     const question = readerQuestion(record, scenario.probe);
     if (!question) return record;
@@ -216,7 +225,7 @@ for (let round = 1; round <= repeat; round++) {
         const file = `${prefix}${scenario.id}.${variant}.json`;
         const record = replay
           ? savedTrial(file, scenario, variant)
-          : await runScenario(scenario, variant);
+          : await runScenario(scenario, variant, file);
         const grade = gradeTrial(record);
         if (record.authorModels?.length)
           authors.add(record.authorModels.join(","));
@@ -247,6 +256,14 @@ for (let round = 1; round <= repeat; round++) {
         console.log(
           `[${mark}] ${variant} ${prefix}${grade.id.padEnd(26)} try=${String(grade.acceptedOnTry ?? "-").padEnd(2)} lines=${String(grade.chatLines).padEnd(2)} ascii=${grade.asciiInChat ? "YES" : "no "} parts=[${grade.partsUsed.join(",")}] geom=${grade.geometry.diagramsChecked}d/${grade.geometry.edgeNodeIntersections}hit/${grade.geometry.labelOverlaps}lbl/${grade.geometry.pinOverlaps}pin`,
         );
+        if (grade.diff) {
+          const missed = Object.entries(grade.diff)
+            .filter(([, ok]) => !ok)
+            .map(([name]) => name);
+          console.log(
+            `  missing=[${missed.join(",")}] imageReader=${record.imageAnswer?.choices.join("") ?? "-"} skill=${record.openedSkill}`,
+          );
+        }
         if (grade.walkthrough) {
           const missing = Object.entries(grade.walkthrough)
             .filter(([, ok]) => ok === false)
@@ -305,6 +322,16 @@ for (const variant of variants) {
         `Missed at least once: ${inconsistent.map((s) => s.id).join(", ")}`,
       );
   }
+  const diffs = grades.flatMap((g) => (g.diff ? [g.diff] : []));
+  if (diffs.length)
+    console.log(
+      Object.keys(diffs[0]!)
+        .map(
+          (key) =>
+            `${key}=${diffs.filter((d) => d[key as keyof typeof d]).length}/${diffs.length}`,
+        )
+        .join(" | "),
+    );
   const walks = grades.flatMap((g) => (g.walkthrough ? [g.walkthrough] : []));
   if (walks.length) {
     console.log(
