@@ -35,7 +35,7 @@ import { MenuButton, menuGroups, type MenuItem } from "../kit/menu";
 import { ModalLayer, ModalPanel } from "../kit/modal-layer";
 import { choiceClass, labelledPress } from "../kit/primitives";
 import { useCover } from "../kit/use-overlay-focus";
-import { TEND_ACTION } from "../shell/keys";
+import { isCommit, TEND_ACTION } from "../shell/keys";
 import {
   glyphOf,
   useDraftAnswering,
@@ -156,10 +156,12 @@ function Field({
   label,
   words,
   onWrite,
+  onCommit,
 }: {
   readonly label: string;
   readonly words: string;
   readonly onWrite: (words: string) => void;
+  readonly onCommit: () => void;
 }) {
   return (
     <textarea
@@ -174,6 +176,11 @@ function Field({
       )}
       value={words}
       onChange={(event) => onWrite(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (!isCommit(event.nativeEvent)) return;
+        event.preventDefault();
+        onCommit();
+      }}
     />
   );
 }
@@ -312,6 +319,7 @@ function Question({
           label={`${WORDS.ownField}: ${question.words}`}
           words={chosen.words}
           onWrite={writeOwn}
+          onCommit={answering.send}
         />
       ) : null}
       {writing === "note" && chosen.aside === "skip" ? (
@@ -319,6 +327,7 @@ function Question({
           label={WORDS.skipField}
           words={chosen.skipWords}
           onWrite={(words) => answering.writeAside(at, "skip", words)}
+          onCommit={answering.send}
         />
       ) : null}
       {writing === "note" && chosen.aside === "none" && notable
@@ -328,6 +337,7 @@ function Question({
               label={`${WORDS.noteField} on ${label}`}
               words={wordsUnder(chosen, label)}
               onWrite={(words) => answering.writeUnder(at, label, words)}
+              onCommit={answering.send}
             />
           ))
         : null}

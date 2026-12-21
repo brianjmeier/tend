@@ -460,6 +460,33 @@ describe("questions first on the phone's garden board", () => {
     await act(async () => frame());
   });
 
+  test("Cmd+Enter in a note sends the answer as Answer would", async () => {
+    const { acts } = onPhone(fixture());
+    openAsk(/^Linden/);
+    fireEvent.click(sheet().getByRole("radio", { name: "Per plan" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Add a note" }));
+    const note = sheet().getByRole("textbox", {
+      name: "Your note on Per plan",
+    });
+    fireEvent.change(note, { target: { value: "plans already price calls" } });
+    fireEvent.keyDown(note, { key: "Enter", metaKey: true });
+    expect(answers(acts)).toEqual([
+      {
+        kind: "answer",
+        ask: ASK_CAP,
+        version: 2,
+        replies: [
+          {
+            kind: "picked",
+            labels: ["Per plan"],
+            words: "plans already price calls",
+          },
+        ],
+      },
+    ]);
+    await act(async () => frame());
+  });
+
   test("Answer waits for a choice, and Close returns to the list without sending", () => {
     const { acts } = onPhone(fixture());
     openAsk(/^Maple/);
