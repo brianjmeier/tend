@@ -94,6 +94,7 @@ export function superviseLeases(
     return connecting;
   }
 
+  const idle = () => !current && !connecting;
   const pools = new Map([
     ["browsers", "chrome"],
     ["databases", "supabase"],
@@ -104,12 +105,13 @@ export function superviseLeases(
     if (!pool) return undefined;
     return async (name, args, context) => {
       if (
-        name === "held" &&
-        !current &&
-        !connecting &&
-        (await world.files.kind(home + "/state.json")).kind === "missing"
-      )
-        return [];
+        (name === "held" || (name === "release" && args.all === true)) &&
+        idle()
+      ) {
+        const state = await world.files.kind(home + "/state.json");
+        // A lease request can start the worker during the filesystem read.
+        if (state.kind === "missing" && idle()) return [];
+      }
       const { client } = await connection();
       const result = await client.callTool(
         {
