@@ -1,6 +1,7 @@
 #!/bin/bash
 set +x
 set -euo pipefail
+tool_mask=$(umask)
 umask 077
 
 usage="usage: bash tooling/release/mobile-upgrade.sh android|ios <absolute old APK or simulator .app> <absolute new APK or simulator .app> <old version> <new version>"
@@ -727,11 +728,6 @@ prepare_ios() {
       mv "$TEND_IOS_UI_CACHE/mobile-ios.tmp.$$" "$TEND_IOS_UI_CACHE/mobile-ios"
     fi
   fi
-  sim list runtimes --json >"$scratch/runtimes.json" || fail "the simulator's runtimes could not be listed"
-}
-
-build_ui_runner() {
-  local spec reused=false
   if [[ -n "${TEND_IOS_UI_CACHE:-}" && -d "$TEND_IOS_UI_CACHE/Products" && ! -L "$TEND_IOS_UI_CACHE/Products" ]]; then
     local found=("$TEND_IOS_UI_CACHE/Products/"*.xctestrun)
     local runner="$TEND_IOS_UI_CACHE/Products/Debug-iphonesimulator/PairingTests-Runner.app"
@@ -739,24 +735,30 @@ build_ui_runner() {
           -x "$runner/PairingTests-Runner" && -x "$runner/PlugIns/PairingTests.xctest/PairingTests" ]]; then
       mkdir -p "$scratch/tests/Build"
       cp -a "$TEND_IOS_UI_CACHE/Products" "$scratch/tests/Build/Products"
-      reused=true
       say "reused cached iOS UI runner"
     fi
   fi
-  if [[ "$reused" != true ]]; then
-    if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] && ! command -v xcodegen >/dev/null; then
-      HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --formula xcodegen
-    fi
+  if [[ ! -d "$scratch/tests/Build/Products" && "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] && ! command -v xcodegen >/dev/null; then
+    (umask "$tool_mask"; HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --formula xcodegen)
+    command -v xcodegen >/dev/null || fail "XcodeGen is missing after installation"
+  fi
+  sim list runtimes --json >"$scratch/runtimes.json" || fail "the simulator's runtimes could not be listed"
+}
+
+build_ui_runner() {
+  local spec built=false
+  if [[ ! -d "$scratch/tests/Build/Products" ]]; then
     mkdir "$scratch/ui"
     cp "$here/pairing/"{Pairing.swift,PairingInput.swift,EntryTests.swift,project.yml} "$scratch/ui/"
     (cd "$scratch/ui" && xcodegen generate && xcodebuild -quiet -project PairingGate.xcodeproj -scheme PairingGate \
        -derivedDataPath "$scratch/tests" -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" build-for-testing) >"$scratch/build-ui.log" 2>&1 ||
        fail "the iOS UI tests did not build: $(tail -n 6 "$scratch/build-ui.log")"
+    built=true
   fi
   spec=("$scratch/tests/Build/Products/"*.xctestrun)
   [[ ${#spec[@]} == 1 && -f "${spec[0]}" ]] || fail "no single pairing UI test configuration"
   "$scratch/mobile-ios" preflight "${spec[0]}" || fail "could not configure the UI runner"
-  if [[ -n "${TEND_IOS_UI_CACHE:-}" && "$reused" != true ]]; then
+  if [[ -n "${TEND_IOS_UI_CACHE:-}" && "$built" == true ]]; then
     mkdir -p "$TEND_IOS_UI_CACHE"
     rm -rf "$TEND_IOS_UI_CACHE/Products.tmp.$$"
     cp -a "$scratch/tests/Build/Products" "$TEND_IOS_UI_CACHE/Products.tmp.$$"
