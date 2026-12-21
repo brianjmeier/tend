@@ -327,6 +327,20 @@ export type Assignment = {
   readonly quiet: boolean;
 };
 
+// Authenticated resource access is bound to the calling toolkit by the daemon.
+// Tool inputs cannot select the supervisor, pool or caller identity.
+export type ResourceClient = (
+  name: "lease" | "held" | "lease_wait" | "using" | "keep" | "release",
+  args: Record<string, Json>,
+  context: {
+    owner: string;
+    launch?: Record<string, Json>;
+    temporary?: boolean;
+    limit?: number;
+    summary?: boolean;
+  },
+) => Promise<Json>;
+
 export type Tend = {
   readonly caller: Caller;
   readonly madeBy: MadeBy;
@@ -336,6 +350,7 @@ export type Tend = {
   readonly world: World;
   readonly folder: OwnFolder;
   readonly store: Store;
+  readonly resources?: ResourceClient;
   readonly signal: AbortSignal;
   call(call: string, input: Json): Promise<Answer>;
   onMachine(machine: string, call: string, input: Json): Promise<Answer>;
@@ -634,6 +649,7 @@ export type Opening = {
   readonly world: World;
   readonly folders: string;
   readonly store: Store;
+  readonly resources?: ResourceClient;
   readonly toolkit: ToolkitId | null;
 };
 
@@ -1038,6 +1054,12 @@ export const openTend = (opening: Opening): Opened => {
         ? { kind: "refused", why: FOLDER_KEPT_BY_A_TOOLKIT }
         : { kind: "folder", path: `${opening.folders}/${toolkit}` },
     store,
+    resources:
+      opening.resources &&
+      ((name, args, context) => {
+        if (ending.signal.aborted) throw new Error(CALL_ENDED);
+        return opening.resources!(name, args, context);
+      }),
     signal: ending.signal,
     call: (call, input) =>
       spelled(CallName, call, (name) => host.call(tend, toolkit, name, input)),

@@ -252,6 +252,7 @@ export type Assigned = Obligated & {
 };
 
 export type RuntimeOptions = {
+  readonly resourcePool?: (toolkit: string) => Tend["resources"];
   readonly world: World;
   readonly folders: string;
   readonly machine: MachineId;
@@ -758,6 +759,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     folders,
     store,
     toolkit,
+    resources: toolkit ? options.resourcePool?.(toolkit) : undefined,
   });
   const toolkitHand = (garden: TendyId, toolkit: ToolkitId): Opening =>
     opening(
