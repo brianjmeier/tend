@@ -352,6 +352,7 @@ type Setup = {
   readonly asides: "kept" | "cut";
   readonly reopens: Reopens | null;
   readonly dismissing: () => Promise<void>;
+  readonly background: (work: () => Promise<void>) => void;
   readonly forgetting: () => Promise<void>;
 };
 
@@ -409,6 +410,9 @@ const OPEN: Setup = {
   asides: "kept",
   reopens: null,
   dismissing: async () => {},
+  background: (work) => {
+    void work();
+  },
   forgetting: async () => {},
 };
 
@@ -816,7 +820,7 @@ const opening = async (
       return true;
     },
     background: (_what, work) => {
-      void work(new AbortController().signal);
+      setup.background(() => work(new AbortController().signal));
     },
     holds: () => HOLDS_NOTHING,
     holding: holding(
@@ -18592,5 +18596,44 @@ describe("the garden of a job no loaded toolkit declares", () => {
     expect([renamed?.id, renamed?.name, archived?.name, archived?.why]).toEqual(
       [pots, "Plant care", "Plant care", jobGoneWords("Plant care")],
     );
+  });
+
+  test("a garden revived while its archive cleanup waits keeps its new run and what it holds", async () => {
+    const jobs = declaring();
+    const later: (() => Promise<void>)[] = [];
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      registry: jobs.registry,
+      background: (work) => {
+        later.push(work);
+      },
+    });
+    const pots = potsOf(b);
+    jobs.declared(false);
+    await b.roster.reloaded();
+    const archived = recordOf(b, pots).kind;
+    jobs.declared(true);
+    await b.roster.reloaded();
+    await b.roster.say(
+      {
+        tendy: pots,
+        words: "water the fern",
+        id: sayOf("water the fern"),
+        goes: "now",
+        files: [],
+        pointed: [],
+      },
+      [],
+    );
+    for (const work of later) await work();
+    await settled();
+    const after = [
+      archived,
+      recordOf(b, pots).kind,
+      b.ran.live(pots) !== null,
+      b.forgotten.includes(pots),
+    ];
+    await b.stop();
+    expect(after).toEqual(["ended", "live", true, false]);
   });
 });

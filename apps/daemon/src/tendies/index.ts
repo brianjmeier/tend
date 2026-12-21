@@ -3984,11 +3984,15 @@ const roster = (
   };
 
   const archivedAfter = async (left: readonly Live[]): Promise<void> => {
+    const stillArchived = (id: TendyId): boolean =>
+      records.get(id)?.kind === "ended";
     for (const entry of left) {
-      if (runs.live(entry.id) !== null) await runs.end(entry.id, TEND_HAND);
-      if (entry.helping === null) await releasing(entry);
-      await forget(entry.id);
-      clearEnded(entry.id);
+      if (stillArchived(entry.id) && runs.live(entry.id) !== null)
+        await runs.end(entry.id, TEND_HAND);
+      if (stillArchived(entry.id) && entry.helping === null)
+        await releasing(entry);
+      if (stillArchived(entry.id)) await forget(entry.id);
+      if (stillArchived(entry.id)) clearEnded(entry.id);
     }
   };
 
