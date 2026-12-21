@@ -70,11 +70,11 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const { target, currentTarget, key, shiftKey } = event;
+    const sending =
+      key === "Enter" && (event.metaKey || event.ctrlKey) && !event.altKey;
     if (
       event.defaultPrevented ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey ||
+      (!sending && (event.metaKey || event.ctrlKey || event.altKey)) ||
       event.nativeEvent.isComposing ||
       answering.held ||
       answering.pressed !== null
@@ -118,7 +118,7 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
       if (key === "Escape") return back.focus();
       if (label !== undefined && ask.sendsOnPick)
         return answering.pick(at, label);
-      if (rows.length === 1) return answering.send();
+      if (sending || rows.length === 1) return answering.send();
       if (label !== undefined) answering.choose(at, label);
       else if (
         replyOf(question, answering.chosen[at] ?? NOTHING_CHOSEN) === null
@@ -152,6 +152,7 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
       event.preventDefault();
       if (event.repeat || shiftKey) return;
       if (answering.replies !== null) return answering.send();
+      if (sending) return;
       if (onCard || target.getAttribute("aria-checked") === "true")
         return advance(target);
     }
