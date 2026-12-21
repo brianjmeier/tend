@@ -11,7 +11,7 @@ import type { LabelPart } from "../../../../packages/view/src/search-match";
 import { cx, Icon, type IconName } from "./icons";
 import { ModalPanel } from "./modal-layer";
 import { useOverlayFocus } from "./use-overlay-focus";
-import { UNDERLINE_FOCUS_RING, Kbd } from "./primitives";
+import { TYPED, UNDERLINE_FOCUS_RING, Kbd } from "./primitives";
 import { glyphPressClass } from "./glyph-press";
 
 export type PaletteRowProps = {
@@ -176,10 +176,8 @@ export function Palette({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={activeId}
-          autoCorrect="off"
-          autoCapitalize="off"
+          {...TYPED}
           autoComplete="off"
-          spellCheck={false}
           className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-touch text-ink outline-none placeholder:text-faint touch:min-h-11"
           value={query}
           placeholder={placeholder}

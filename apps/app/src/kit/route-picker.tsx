@@ -47,6 +47,7 @@ import { focusKept, useOverlayFocus } from "./use-overlay-focus";
 import {
   labelledPress,
   NAV_GLYPH,
+  TYPED,
   UNDERLINE_FOCUS_RING,
   type PressKind,
 } from "./primitives";
@@ -1972,10 +1973,8 @@ function Picker({
                 type="search"
                 aria-label="Search models"
                 placeholder="Search models…"
-                autoCorrect="off"
-                autoCapitalize="off"
+                {...TYPED}
                 autoComplete="off"
-                spellCheck={false}
                 className="min-w-0 flex-1 self-stretch appearance-none border-0 bg-transparent p-0 font-sans text-ui text-ink outline-none placeholder:text-faint touch:text-touch [&::-webkit-search-cancel-button]:appearance-none"
                 value={query}
                 onChange={(event) => {
