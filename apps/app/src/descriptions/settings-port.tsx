@@ -113,9 +113,21 @@ export const keepersOf = (data: Data, phone: boolean) => {
 export const sectionKeptBy = (
   data: Data,
   tendy: TendyId,
-): NamedSection | null => {
-  const { marked } = keepersOf(data, false);
-  return NAMED_SECTIONS.find((section) => marked(section) === tendy) ?? null;
+  phone: boolean,
+):
+  | { readonly section: NamedSection; readonly keeper: TendyId }
+  | "computer"
+  | null => {
+  const asker = data.tendies.find((item) => item.id === tendy);
+  const owner =
+    asker && asker.helping !== null
+      ? data.tendies.find((item) => item.id === asker.parent)
+      : asker;
+  if (!owner || owner.kept.kind === "none") return null;
+  const { marked } = keepersOf(data, phone);
+  const section = NAMED_SECTIONS.find((kind) => marked(kind) === owner.id);
+  if (section) return { section, keeper: owner.id };
+  return phone ? "computer" : null;
 };
 
 export type FirstSection = NamedSection | TendyId;
@@ -458,6 +470,10 @@ export type SettingsPort =
       readonly garden: TendyId | null;
       readonly critical: CriticalPresses;
       readonly talk: Beside["talk"];
+      readonly notice?: {
+        readonly tendy: TendyId;
+        readonly opened: () => void;
+      } | null;
     };
 
 export const NO_SETTINGS: SettingsPort = { kind: "none" };

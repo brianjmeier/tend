@@ -1611,3 +1611,104 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     ]).toEqual([null, null]);
   });
 });
+
+describe("a notification from a Settings keeper on the phone", () => {
+  const notify = (tendy: TendyId) => {
+    const data = keptGardensIn(fixture());
+    const parented = {
+      ...data,
+      tendies: data.tendies.map((one) =>
+        one.id === tendy && one.helping !== null
+          ? { ...one, parent: SAFETY_KEEPER }
+          : one,
+      ),
+    };
+    let event: { readonly kind: "question"; readonly tendy: TendyId } | null =
+      null;
+    let changed = () => {};
+    const { scroll, callsTo } = pageAs(
+      { ...parented, asks: [proposedBy(tendy)] },
+      AT_THE_DOOR,
+      {
+        ...NATIVE_IPHONE,
+        arrivals: {
+          next: () => event,
+          taken: () => {
+            event = null;
+          },
+          watch: (fn) => {
+            changed = fn;
+            return () => {
+              changed = () => {};
+            };
+          },
+        },
+      },
+      null,
+    );
+    scroll.wide = 390;
+    return {
+      callsTo,
+      tap: () =>
+        act(async () => {
+          event = { kind: "question", tendy };
+          changed();
+        }),
+    };
+  };
+  test("a helper's question opens under its Safety keeper and marks Safety alone", async () => {
+    const helper = fixture().tendies.find((one) => one.helping !== null)!;
+    const { tap } = notify(helper.id);
+    await tap();
+    const sheet = await page().findByRole("dialog", {
+      name: "Talking to Safety",
+    });
+    expect(
+      await within(sheet).findByRole("button", { name: "Save" }),
+    ).toBeDefined();
+    await press(within(sheet).getByRole("button", { name: "Put Safety away" }));
+    const nav = within(panel()).getByRole("navigation", {
+      name: "Settings sections",
+    });
+    expect(
+      [...nav.querySelectorAll('[aria-description="waits on you"]')].map(
+        (one) => one.textContent,
+      ),
+    ).toEqual(["Safety"]);
+  });
+
+  test("a general Settings notification explains where to open it without exposing the conversation", async () => {
+    const { tap, callsTo } = notify(SETTINGS_KEEPER);
+    await tap();
+    expect(
+      await page().findByText(
+        "Open Settings on your computer to see this message.",
+      ),
+    ).toBeDefined();
+    expect(page().queryByRole("tab", { name: "Settings" })).toBeNull();
+    expect(callsTo("tendies.draft")).not.toContainEqual({
+      tendy: SETTINGS_KEEPER,
+    });
+  });
+  test("a Safety notification opens the waiting proposal in its sheet and can open it again after dismissal", async () => {
+    const { tap, callsTo } = notify(SAFETY_KEEPER);
+    for (let i = 0; i < 2; i++) {
+      await tap();
+      const sheet = await page().findByRole("dialog", {
+        name: "Talking to Safety",
+      });
+      expect(
+        await within(sheet).findByRole("button", { name: "Save" }),
+      ).toBeDefined();
+      await press(
+        within(sheet).getByRole("button", { name: "Put Safety away" }),
+      );
+      await waitFor(() =>
+        expect(
+          page().queryByRole("dialog", { name: "Talking to Safety" }),
+        ).toBeNull(),
+      );
+    }
+    expect(callsTo("asks.answer")).toEqual([]);
+  });
+});

@@ -59,7 +59,7 @@ import {
   type Palette,
 } from "../../../../../../packages/view/src/index";
 import { Leaf, LEAF_INK } from "../../../kit/leaf";
-import { useLive, waitersIn, whoIn } from "../../live";
+import { helpersOf, useLive, waitersIn, whoIn } from "../../live";
 import { drawn, type Given } from "../drawing";
 import { FromLive } from "../settingrow/settingrow";
 import { Elsewhere, type OpenPort } from "../settings/opened";
@@ -670,10 +670,13 @@ function SectionedPage({
     [live.data, phone],
   );
   const keeper = keepers.at(seated);
-  const waiters = waitersIn(live);
+  const waiters = useMemo(() => new Set(waitersIn(live)), [live]);
+  const waits = (id: TendyId) =>
+    waiters.has(id) ||
+    helpersOf(live.data, id).some((helper) => waiters.has(helper));
   const waiting = (kind: NamedSection): Palette | null => {
     const keeps = keepers.marked(kind);
-    return keeps === null || !waiters.includes(keeps)
+    return keeps === null || !waits(keeps)
       ? null
       : (whoIn(live.data, keeps)?.palette ?? null);
   };
@@ -692,7 +695,11 @@ function SectionedPage({
       }
       watch={watch}
       find={{ finding, onFind: setFinding }}
-      beside={talk === null || keeper === null ? null : { tendy: keeper, talk }}
+      beside={
+        talk === null || keeper === null
+          ? null
+          : { tendy: keeper, talk, waits: waits(keeper) }
+      }
     >
       {searching && tally.found === 0 ? (
         <p
