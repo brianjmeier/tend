@@ -97,14 +97,10 @@ export type Scenario =
   | "missing merge"
   | "desktop failed"
   | "desktop failed early"
-  | "flaky in progress"
-  | "flaky"
-  | "still flaky"
   | "tooling changed"
   | "tag rejected"
   | "publish failed"
   | "dispatch refused"
-  | "retry refused"
   | "other tag"
   | "publish pending";
 
@@ -120,14 +116,7 @@ const github = (
     return id ? ok("") : refused("Missing run ID");
   }
   if (resource === "run" && action === "rerun") {
-    if (
-      id !== (scenario === "publish failed" ? "222" : "111") ||
-      !args.includes("--failed")
-    )
-      return refused("Only retry this run's failed jobs");
-    return scenario === "retry refused"
-      ? refused("Retry not permitted")
-      : ok("");
+    return refused("A cut never reruns a run");
   }
   if (resource === "run" && action === "list") {
     if (args.includes("workflow_run")) {
@@ -172,7 +161,6 @@ const github = (
     url,
     jobs: [],
   });
-  const phone = "iPhone · in-place upgrade";
   if (id === "333") {
     if (scenario === "ci failed") return failed(1, "Suite");
     if (scenario === "ci pending" || (scenario === "queued" && minutes < 3))
@@ -180,12 +168,7 @@ const github = (
   }
   if (id === "111") {
     if (scenario === "desktop failed")
-      return failed(
-        1,
-        "Desktop · fedora-43 · linux-x64",
-        phone,
-        "Upgrade gate",
-      );
+      return failed(1, "Desktop · fedora-43 · linux-x64", "Upgrade gate");
     if (scenario === "desktop failed early")
       return json({
         attempt: 1,
@@ -205,42 +188,13 @@ const github = (
           },
         ],
       });
-    if (scenario === "flaky in progress") {
-      const running = (attempt: number, ...failures: string[]) =>
-        json({
-          attempt,
-          status: "in_progress",
-          conclusion: "",
-          url,
-          jobs: failures.map((name) => ({
-            name,
-            conclusion: "failure",
-            url: `${url}/job/${name.length}`,
-          })),
-        });
-      if (minutes === 0) return running(1, phone);
-      if (minutes < 1) return failed(1, phone, "Upgrade gate");
-      if (minutes === 1) return running(2, "Upgrade gate");
-      if (minutes < 2) return failed(2, phone, "Upgrade gate");
-      if (minutes === 2) return running(3, phone, "Upgrade gate");
-    }
-    if (
-      scenario === "retry refused" ||
-      scenario === "still flaky" ||
-      (scenario === "flaky" && minutes < 2)
-    )
-      return failed(Math.floor(minutes) + 1, phone, "Upgrade gate");
   }
   if (id === "222") {
     if (scenario === "publish pending") return pending;
-    if (scenario === "publish failed")
-      return minutes === 0 ? failed(1, phone) : failed(2, "Sign desktop");
+    if (scenario === "publish failed") return failed(1, "Sign desktop");
   }
   return json({
-    attempt:
-      id === "111" && (scenario === "flaky" || scenario === "flaky in progress")
-        ? 3
-        : 1,
+    attempt: 1,
     status: "completed",
     conclusion: "success",
     jobs: [],
