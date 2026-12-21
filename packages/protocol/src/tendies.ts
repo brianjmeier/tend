@@ -173,7 +173,7 @@ export const tidiedName = (name: string): string =>
 
 const KIND_WORD = "Tendy";
 
-const TENDS_WORDS = ["tend", "safety", "home"];
+const TENDS_WORDS = ["tend", "safety", "settings", "home"];
 
 export type NameHolder = { readonly name: string; readonly ended: boolean };
 

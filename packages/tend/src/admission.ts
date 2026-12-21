@@ -1,4 +1,9 @@
-import { closest, type Refusal, type TendyId } from "../../protocol/src/index";
+import {
+  closest,
+  isListed,
+  type Refusal,
+  type TendyId,
+} from "../../protocol/src/index";
 import { refusal } from "./answers";
 import { toolsHeld, type Holding } from "./holding";
 import { toolkitOf, type CallName } from "./ids";
@@ -117,10 +122,7 @@ export const reachTendy = (
   const own = getTendy(roster, caller);
   if (own === null) return refusedWith(notOnRoster(caller, roster));
   const reachable: Roster = {
-    entries: [
-      own,
-      ...treeBelow(roster, caller).filter((entry) => entry.helping === null),
-    ],
+    entries: [own, ...treeBelow(roster, caller).filter(isListed)],
   };
   const found = tendiesNamed(target, reachable.entries).flatMap((id) =>
     reachable.entries.filter((entry) => entry.id === id),

@@ -816,6 +816,23 @@ describe("reachTendy", () => {
     ]);
   });
 
+  test("a garden Tend keeps below it is not reached, so a garden of the person's under the same name is the one a name reaches", () => {
+    const home = TendyId.spelled("t-home");
+    const kept = fakeRoster([
+      at("t-home", "home", GARDENER, null, null),
+      at("t-mine", "Settings", "builder", "t-home", null),
+      {
+        ...at("t-kept", "Settings", "settings-keeper", "t-home", null),
+        kept: { kind: "settings" },
+      },
+    ]).roster();
+    const reach = (ref: string): string => {
+      const one = reachTendy(home, ref, kept);
+      return one.kind === "reached" ? one.entry.id : one.refusal.kind.kind;
+    };
+    expect([reach("Settings"), reach("t-kept")]).toEqual(["t-mine", "unknown"]);
+  });
+
   test("a name no Tendy has, and a caller not on the roster, are refused unknown", () => {
     expect([
       reached(ADA, "nobody"),

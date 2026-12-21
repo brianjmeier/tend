@@ -18172,3 +18172,31 @@ describe("the gardens Tend keeps for Settings take back what strayed", () => {
     ]);
   });
 });
+
+describe("a garden of the person's already called Settings", () => {
+  test("stays the person's, listed and wearing its role, beside the Settings garden Tend plants", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, OPEN);
+    const mine = await builderUnder(b, b.roster.root()!);
+    await conversed(b, mine);
+    const key = partKey(["roster", "tendies", mine]);
+    const record = b.writer.doc().part(key) as Record<string, Json>;
+    await b.writer.commit(
+      () => new Map([[key, { ...record, name: "Settings" }]]),
+    );
+    await b.stop();
+    const again = await bench(fake, {
+      ...OPEN,
+      registry: keepingSettings(REGISTRY),
+    });
+    const named = again.roster
+      .lines()
+      .filter((one) => one.name === "Settings")
+      .map((one) => [one.id === mine, one.role, one.kept]);
+    await again.stop();
+    expect(named).toEqual([
+      [true, BUILDER, { kind: "none" }],
+      [false, SETTINGS_ROLE, { kind: "settings" }],
+    ]);
+  });
+});
