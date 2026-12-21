@@ -471,7 +471,7 @@ function Windowed({
         keys="entries"
         gaps={history.gaps}
         loading={history.loading}
-        onGap={loadGap}
+        onGap={history.gaps.length === 0 ? noGap : loadGap}
         nameOf={nameOf}
         programOf={programOf}
         now={now}

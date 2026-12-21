@@ -18,6 +18,7 @@ import {
   longMessageFile,
   MAIL_CALL,
   TendyId,
+  type OpenItem,
   type Row,
   type ToolOutcome,
   type TranscriptRow,
@@ -190,14 +191,18 @@ const paging = (history: HistoryView, pressed: Pressed): Paging => ({
 
 const fresh = (): Pressed => ({ earlier: [], gaps: [], pins: [] });
 
-const view = (rows: readonly Row[], given_: Paging) => (
+const view = (
+  rows: readonly Row[],
+  given_: Paging,
+  open: readonly OpenItem[] = [],
+) => (
   <TranscriptView
     working={RESTING}
     kept={NOWHERE}
     above={NO_ABOVE}
     label="Transcript with Moss"
     transcript={{ kind: "read", rows }}
-    open={[]}
+    open={open}
     interrupted={false}
     mine={[]}
     nameOf={nameOf}
@@ -1060,6 +1065,35 @@ describe("a long conversation's window", () => {
       ),
     );
     expect(numbersIn(restarted.shown.container)[0]).toBe(80);
+  });
+
+  test("streaming below the window does not revisit the history being read", () => {
+    const scroll = fakeScroll();
+    let reads = 0;
+    const middle = {
+      ...agent(400),
+      get n() {
+        reads++;
+        return 400;
+      },
+    };
+    const rows = [...rowsOf(0, 400), middle, ...rowsOf(401, 800)];
+    const host = (words: string) =>
+      given(
+        view(rows, paging(QUIET, fresh()), [
+          { kind: "message", item: "reply", words },
+        ]),
+        scroll,
+        NOTHING,
+      );
+    const shown = render(host("draft"));
+    act(() => reachEarlier(scroll));
+    act(() => reachEarlier(scroll));
+    expect(shown.getByText("row 400")).toBeDefined();
+    reads = 0;
+    shown.rerender(host("new words"));
+    expect(shown.getByText("new words")).toBeDefined();
+    expect(reads).toBe(0);
   });
 
   test("scrolling up reveals one window at a time before asking for more history", () => {
