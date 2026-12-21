@@ -318,6 +318,7 @@ const isHanded = (why: HandOffWhy): why is HandedWhy =>
   why.kind === "moved" || why.kind === "written" || why.kind === "unnamed";
 
 export type Conversations = {
+  drain(): Promise<void>;
   facts(tendy: TendyId, on: Route | null): readonly Fact[];
   widgets(tendy: TendyId): readonly ProgramWidget[];
   warning(tendy: TendyId): UsageReading | null;
@@ -1002,16 +1003,33 @@ const owned = ({
   };
 
   const noted = (error: unknown): Promise<void> =>
-    write([
-      {
-        kind: "note",
-        words: "Tend could not keep part of this conversation.",
-        detail: String(error),
-      },
-    ]).then(
+    run(() =>
+      write([
+        {
+          kind: "note",
+          words: "Tend could not keep part of this conversation.",
+          detail: String(error),
+        },
+      ]),
+    ).then(
       () => undefined,
       () => undefined,
     );
+
+  const programError = (error: unknown) =>
+    life.aborted ? undefined : noted(error);
+
+  const whileRunning = async (ask: () => Promise<Taken>): Promise<Taken> => {
+    if (life.aborted) return { kind: "gone" };
+    const cut = Promise.withResolvers<Taken>();
+    const stopped = () => cut.resolve({ kind: "gone" });
+    life.addEventListener("abort", stopped, { once: true });
+    try {
+      return await Promise.race([ask(), cut.promise]);
+    } finally {
+      life.removeEventListener("abort", stopped);
+    }
+  };
 
   const quiet = (): void => {
     if (silence !== null) clock.clearTimeout(silence);
@@ -1233,14 +1251,14 @@ const owned = ({
       live.grace = null;
       void job(async () => {
         if (turn !== live) return;
-        void running.stop().catch(noted);
+        void running.stop().catch(programError);
         await restTurn();
       }).catch(noted);
     }, STOP_GRACE_MS);
   };
 
   const interrupt = (live: Live, byPerson: boolean): void => {
-    void running.stop().catch(noted);
+    void running.stop().catch(programError);
     live.aborted = true;
     live.interrupted = byPerson;
     if (live.interrupted) drain();
@@ -1303,7 +1321,9 @@ const owned = ({
     mode: Mode,
   ): Promise<Taken> => {
     if (files.length === 0)
-      return running.deliver({ text, mode, attachments: [], pointed });
+      return whileRunning(() =>
+        running.deliver({ text, mode, attachments: [], pointed }),
+      );
     const ready = await prepare(tendy, files);
     if (ready.kind === "refused") return ready;
     const delivery: ProgramDelivery = {
@@ -1312,7 +1332,7 @@ const owned = ({
       attachments: ready.attachments,
       pointed,
     };
-    return running.deliver(delivery);
+    return whileRunning(() => running.deliver(delivery));
   };
 
   const sendInto = async (delivery: Delivery, mode: Mode): Promise<Taken> => {
@@ -1555,7 +1575,7 @@ const owned = ({
     owner.handed = null;
     void launch(tendy, asked.to, asked.handover)
       .catch((error: unknown) => String(error))
-      .then((why) => job(() => landed(asked, why)))
+      .then((why) => (life.aborted ? undefined : job(() => landed(asked, why))))
       .catch(noted);
   };
 
@@ -1906,7 +1926,7 @@ const owned = ({
 
   const compactArmed = async (keep: string): Promise<void> => {
     armed = null;
-    const answer = await running.compact(keep);
+    const answer = await whileRunning(() => running.compact(keep));
     if (answer.kind === "taken") {
       compacting = true;
       compactionAsked = true;
@@ -1967,7 +1987,7 @@ const owned = ({
   const compactNow = async (): Promise<Refusal | null> => {
     const why = compactRefusal();
     if (why !== null) return why;
-    const answer = await running.compact(null);
+    const answer = await whileRunning(() => running.compact(null));
     if (answer.kind === "taken") {
       compacting = true;
       compactionAsked = true;
@@ -2066,7 +2086,7 @@ const owned = ({
         noted,
       );
     }
-    if (!gone)
+    if (!gone && !life.aborted)
       await job(() => read({ kind: "exited", code: null })).catch(noted);
   };
 
@@ -2086,7 +2106,7 @@ const owned = ({
     showQueue();
     if (!stopped) heldForSignIn();
   }).catch(noted);
-  void listening().catch(noted);
+  void listening().catch(programError);
   life.addEventListener(
     "abort",
     () => {
@@ -2125,7 +2145,7 @@ const owned = ({
     unfyi: (id, by) => job(async () => unfyiOne(id, by)),
     steer: (id) => job(() => steerOne(id)),
     stop: async (by) => {
-      void running.stop().catch(noted);
+      void running.stop().catch(programError);
       stops += 1;
       stoppedBy = by;
       const answer = await job(async () => {
@@ -2197,7 +2217,7 @@ const owned = ({
         switching = null;
         const live = turn;
         if (live !== null) {
-          void running.stop().catch(noted);
+          void running.stop().catch(programError);
           live.aborted = true;
           tell(tendy, { kind: "stopped", by });
         }
@@ -2706,6 +2726,18 @@ export const conversations = (
   };
 
   return {
+    drain: async () => {
+      await Promise.all(
+        [...owners.values()].map(async (owner) => {
+          let last;
+          do {
+            last = owner.run.drain();
+            await last;
+          } while (last !== owner.run.drain());
+          await owner.drafts.drain();
+        }),
+      );
+    },
     facts: (tendy, on) => {
       const owner = owners.get(tendy);
       if (owner === undefined) return [];
