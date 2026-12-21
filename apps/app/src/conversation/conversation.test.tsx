@@ -2294,20 +2294,20 @@ describe("the conversation region", () => {
   });
 
   const printedLine = (
-    ringSays: "aria-label" | "data-ring",
+    vineSays: "aria-label" | "data-vine",
   ): readonly (readonly (string | null)[])[] => {
     const printed = document.querySelector("[data-print-line]")!;
     return [
       [...printed.querySelectorAll("[data-fact]")].map(
         (one) => one.textContent,
       ),
-      [...printed.querySelectorAll("[data-ring]")].map((one) =>
-        one.getAttribute(ringSays),
+      [...printed.querySelectorAll("[data-vine]")].map((one) =>
+        one.getAttribute(vineSays),
       ),
     ];
   };
 
-  test("the line under the box prints the facts and rings for the context and the subscription's limits the Tendy's hosting carries, without the cost, read again each time the data moves, with the reset on the viewer's clock", async () => {
+  test("the line under the box prints the facts and vines for the context and the subscription's limits the Tendy's hosting carries, without the cost, read again each time the data moves, with the reset on the viewer's clock", async () => {
     const facts = [
       {
         id: "context",
@@ -2343,7 +2343,7 @@ describe("the conversation region", () => {
         [],
         [
           "Context 6%, 12k of 200k tokens.",
-          "Claude Code: Weekly limit 82%, resets 1:20 PM; 5h limit not known, no reading yet.",
+          "Claude Code: Weekly limit 18% left, resets 1:20 PM; 5h limit not known, no reading yet.",
         ],
       ]),
     );
@@ -2359,7 +2359,7 @@ describe("the conversation region", () => {
     );
   });
 
-  test("a route on a key or on Pi keeps its cost on the line and draws no subscription ring", async () => {
+  test("a route on a key or on Pi keeps its cost on the line and draws no subscription vine", async () => {
     const facts = [{ id: "cost", label: "cost", value: "$0.04", gauge: null }];
     const hosted: { current: TendyHosting } = {
       current: {
@@ -2378,7 +2378,7 @@ describe("the conversation region", () => {
       [],
     );
     await box();
-    const line = () => printedLine("data-ring");
+    const line = () => printedLine("data-vine");
     await waitFor(() => expect(line()).toEqual([["$0.04"], []]));
     hosted.current = {
       ...HOSTING,
@@ -2399,7 +2399,7 @@ describe("the conversation region", () => {
     await waitFor(() => expect(line()).toEqual([["$0.04"], []]));
   });
 
-  test("Escape with a ring's card open closes the card and leaves the turn running; the next Escape stops it", async () => {
+  test("Escape with a vine's card open closes the card and leaves the turn running; the next Escape stops it", async () => {
     talking(
       {
         ...hostingScript(HOSTING),
@@ -2414,14 +2414,14 @@ describe("the conversation region", () => {
       [],
     );
     const field = await box();
-    const ring = await waitFor(() =>
-      document.querySelector<HTMLElement>("[data-print-line] [data-ring]")!,
+    const vine = await waitFor(() =>
+      document.querySelector<HTMLElement>("[data-print-line] [data-vine]")!,
     );
-    await act(async () => fireEvent.click(ring));
-    const opened = document.querySelector("[data-ring-card]") !== null;
+    await act(async () => fireEvent.click(vine));
+    const opened = document.querySelector("[data-vine-card]") !== null;
     await act(async () => fireEvent.keyDown(field, { key: "Escape" }));
     const afterFirst = [
-      document.querySelector("[data-ring-card]") !== null,
+      document.querySelector("[data-vine-card]") !== null,
       field.value,
       body()
         .getByRole("button", { name: "Stop Moss" })
