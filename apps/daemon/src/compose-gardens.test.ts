@@ -3816,7 +3816,12 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
     });
     const squashed = await rpc(pair.far(), "tools.call", token, {
       call: "branch.squash",
-      input: { base: "main", message: "the shelf, stocked", head: first },
+      input: {
+        base: "main",
+        message: "the shelf, stocked",
+        branch: tendy,
+        head: first,
+      },
     });
     const after = await git(["rev-parse", "HEAD"], cwd);
     const commits = await git(

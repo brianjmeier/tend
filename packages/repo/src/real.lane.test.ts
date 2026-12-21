@@ -682,7 +682,10 @@ describe("the git repo", () => {
     );
     await plant();
     answered(
-      await repo.squash(at, branch("main"), "Squashed", three[0]!),
+      await repo.squash(at, branch("main"), "Squashed", {
+        branch: branch("planted"),
+        head: three[0]!,
+      }),
       "squashed",
     );
     await plant();
@@ -788,7 +791,12 @@ describe("the git repo", () => {
       (await repo.push(at, { to: hostile as RefName, lease: null }, null)).kind,
     ).not.toBe("pushed");
     expect(
-      (await repo.squash(at, hostile as Branch, "Squashed", made)).kind,
+      (
+        await repo.squash(at, hostile as Branch, "Squashed", {
+          branch: branch("plain"),
+          head: made,
+        })
+      ).kind,
     ).toBe("refused");
 
     const touched = [

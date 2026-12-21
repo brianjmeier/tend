@@ -9,6 +9,7 @@ import {
   union,
   type Answer,
   type Branch,
+  type BranchAt,
   type NameRefusal,
 } from "tend";
 
@@ -43,6 +44,13 @@ type Lease =
   | { readonly kind: "lease"; readonly commit: string };
 
 const leaseCodec = union<Lease>({ fastForward: {}, lease: { commit: text } });
+
+const branchAtOf = (branch: string, head: string): BranchAt | NameRefusal => {
+  const named = parseBranch(branch);
+  if (isRefusal(named)) return named;
+  const commit = parseCommitId(head);
+  return isRefusal(commit) ? commit : { branch: named, head: commit };
+};
 
 const messageRefusal = (message: string): Answer | null => {
   if (message.trim() === "")
@@ -118,31 +126,36 @@ export default defineToolkit({
       },
     },
     rebase: {
-      says: "Rebases your branch onto base as the remote has it now, and answers the commit your branch then stands at; head is the commit your branch stands at now, and push afterwards with branch.push, its lease that head. Refused, changing nothing, when your branch stands anywhere but head, while your worktree has uncommitted changes, and when the rebase conflicts: then the answer names the conflicting files, the rebase is undone, and you rebase with git and resolve them yourself.",
-      input: { base: "string", head: "string" },
+      says: "Rebases your branch onto base as the remote has it now, and answers the commit your branch then stands at; branch and head name the branch your worktree stands on and the commit it stands at now; push afterwards with branch.push, its lease that head. Refused, changing nothing, when your worktree stands on another branch or at another commit, while your worktree has uncommitted changes, and when the rebase conflicts: then the answer names the conflicting files, the rebase is undone, and you rebase with git and resolve them yourself.",
+      input: { base: "string", branch: "string", head: "string" },
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         const base = parseBranch(input.base);
         if (isRefusal(base)) return named(base);
-        const head = parseCommitId(input.head);
-        if (isRefusal(head)) return named(head);
-        return tend.rebase(base satisfies Branch, head);
+        const standing = branchAtOf(input.branch, input.head);
+        if (!("head" in standing)) return named(standing);
+        return tend.rebase(base satisfies Branch, standing);
       },
     },
     squash: {
-      says: "Squashes your branch into one commit, with the message given, on the point where it left base as last fetched, and answers that commit; head is the commit your branch stands at now, and push afterwards with branch.push, its lease that head. Refused, changing nothing, when your branch stands anywhere but head.",
-      input: { base: "string", message: "string", head: "string" },
+      says: "Squashes your branch into one commit, with the message given, on the point where it left base as last fetched, and answers that commit; branch and head name the branch your worktree stands on and the commit it stands at now; push afterwards with branch.push, its lease that head. Refused, changing nothing, when your worktree stands on another branch or at another commit.",
+      input: {
+        base: "string",
+        message: "string",
+        branch: "string",
+        head: "string",
+      },
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         const base = parseBranch(input.base);
         if (isRefusal(base)) return named(base);
-        const head = parseCommitId(input.head);
-        if (isRefusal(head)) return named(head);
+        const standing = branchAtOf(input.branch, input.head);
+        if (!("head" in standing)) return named(standing);
         return (
           messageRefusal(input.message) ??
-          tend.squash(base satisfies Branch, input.message, head)
+          tend.squash(base satisfies Branch, input.message, standing)
         );
       },
     },

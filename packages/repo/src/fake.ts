@@ -1,12 +1,14 @@
 import {
   branchRef,
   elsewhereWords,
+  standsAt,
   type Branch,
   type CommitId,
   type Files,
   type Push,
   type ReadingAt,
   type RefName,
+  type BranchAt,
 } from "../../world/src/index";
 import {
   absentWords,
@@ -531,7 +533,7 @@ export const fakeRepo = (): FakeRepo => {
     squash: async (at, base, _message, asked) => {
       const found = head(at, "write");
       if ("kind" in found) return found;
-      if (found.tip !== asked)
+      if (!standsAt(found.branch, found.tip, asked))
         return {
           kind: "refused",
           why: elsewhereWords(found.branch, found.tip, asked),
@@ -562,7 +564,7 @@ export const fakeRepo = (): FakeRepo => {
       signal?.throwIfAborted();
       const found = head(at, "write");
       if ("kind" in found) return found;
-      if (found.tip !== asked)
+      if (!standsAt(found.branch, found.tip, asked))
         return {
           kind: "refused",
           why: elsewhereWords(found.branch, found.tip, asked),

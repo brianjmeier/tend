@@ -62,7 +62,10 @@ import {
   type Tend,
 } from "./tend";
 
-const AT_HEAD = "00000000000000000000000000000000000000a1" as CommitId;
+const AT_HEAD = {
+  branch: "main" as Branch,
+  head: "00000000000000000000000000000000000000a1" as CommitId,
+};
 
 describe("a start's place", () => {
   test("reads inside and beside, and nothing else", () => {

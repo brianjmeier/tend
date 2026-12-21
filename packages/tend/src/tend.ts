@@ -60,6 +60,7 @@ import {
   type Branch,
   type BuiltFrom,
   type CommitId,
+  type BranchAt,
   type MachineId,
   type Push,
   type ReadingAt,
@@ -440,8 +441,8 @@ export type Tend = {
   unlisten(id: string): Promise<Answer>;
   listeners(): readonly ListenerHeld[];
   push(push: Push): Promise<Answer>;
-  squash(base: Branch, message: string, head: CommitId): Promise<Answer>;
-  rebase(base: Branch, head: CommitId): Promise<Answer>;
+  squash(base: Branch, message: string, standing: BranchAt): Promise<Answer>;
+  rebase(base: Branch, standing: BranchAt): Promise<Answer>;
   land(): Promise<Answer>;
   worktree(): Promise<WorktreeHere>;
   fetched(): Promise<Fetched>;
@@ -618,13 +619,13 @@ export type Host = {
     by: TendyId,
     base: Branch,
     message: string,
-    head: CommitId,
+    standing: BranchAt,
   ): Promise<Answer>;
   rebase(
     tend: Tend,
     by: TendyId,
     base: Branch,
-    head: CommitId,
+    standing: BranchAt,
   ): Promise<Answer>;
   land(tend: Tend, by: TendyId): Promise<Answer>;
   worktree(tend: Tend): Promise<WorktreeHere>;
@@ -1344,10 +1345,10 @@ export const openTend = (opening: Opening): Opened => {
       ),
     listeners: () => host.listeners(tend),
     push: (push) => fromOwnWorktree((by) => host.push(tend, by, push)),
-    squash: (base, message, head) =>
-      fromOwnWorktree((by) => host.squash(tend, by, base, message, head)),
-    rebase: (base, head) =>
-      fromOwnWorktree((by) => host.rebase(tend, by, base, head)),
+    squash: (base, message, standing) =>
+      fromOwnWorktree((by) => host.squash(tend, by, base, message, standing)),
+    rebase: (base, standing) =>
+      fromOwnWorktree((by) => host.rebase(tend, by, base, standing)),
     land: () =>
       notThePerson(PERSON_LANDS_NOTHING, () => {
         const by = itsTendy();

@@ -219,7 +219,15 @@ const branchActions = (facts: PrFacts, at: string, worker: Worker): Actions => {
     label,
     confirm: `${confirm} ${where} and push it?`,
     prompt: null,
-    call: { tool, input: { ...input, base: facts.baseRef, head: facts.head } },
+    call: {
+      tool,
+      input: {
+        ...input,
+        base: facts.baseRef,
+        branch: facts.headRef,
+        head: facts.head,
+      },
+    },
     then: [
       {
         tool: "branch.push",

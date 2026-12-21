@@ -1,1 +1,1 @@
-export const SDK_INTERFACE = 70;
+export const SDK_INTERFACE = 71;
