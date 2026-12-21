@@ -219,7 +219,7 @@ import type { ShellCommand } from "./shell/keys";
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands";
 import { alongFrom, moveFrom, nextNeedFrom, openStop } from "./frame/reach";
 import { useFrameActs, useFrameState } from "./descriptions/frame-state";
-import { nearestWaiting, type Waiting } from "./frame/next";
+import { nearestWaiting, waitingHere, type Waiting } from "./frame/next";
 import { NextDialog } from "./frame/next-dialog";
 import { ThemePress } from "./frame/theme-press";
 import { dataOf, useDaemon } from "./use-daemon";
@@ -449,7 +449,11 @@ const NOTHING_OFFERED: Offers = { folders: null, routes: null };
 
 type Nexting =
   | { readonly kind: "closed" }
-  | { readonly kind: "open"; readonly waiting: Waiting | null };
+  | {
+      readonly kind: "open";
+      readonly waiting: Waiting | null;
+      readonly waitsHere: string | null;
+    };
 
 const NOT_NEXTING: Nexting = { kind: "closed" };
 
@@ -1398,6 +1402,10 @@ function Shell(props: ShellProps) {
       return client
         .call("waiting.drop", { id: act.waiting })
         .then(saidOrThrown);
+    if (act.kind === "unstall")
+      return client
+        .call("tendies.unstall", { tendy: act.tendy, how: act.how })
+        .then(saidOrThrown);
     if (act.kind === "erase")
       return client
         .call("boards.erase", { tendy: act.tendy, card: act.card })
@@ -1738,16 +1746,21 @@ function Shell(props: ShellProps) {
     });
   const nextThatNeedsYou = (target: EventTarget | null): void => {
     if (nextNeedFrom(target)) return;
-    const waiting = nearestWaiting({
+    const live = {
       data,
       now,
       here: foot ?? onScreen,
       inView,
       act: onAct,
-    });
+    };
+    const waiting = nearestWaiting(live);
     if (waiting !== null && waiting.inside)
       return gardenOpened(waiting.asker.id);
-    setNexting({ kind: "open", waiting });
+    setNexting({
+      kind: "open",
+      waiting,
+      waitsHere: waitingHere(live)?.name ?? null,
+    });
   };
   const stepOut = (): void => {
     if (foot !== null && runInBox(foot, { kind: "abort" })) return;
@@ -2665,6 +2678,7 @@ function Shell(props: ShellProps) {
         {nexting.kind === "closed" ? null : (
           <NextDialog
             waiting={nexting.waiting}
+            waitsHere={nexting.waitsHere}
             onGo={(waiting) => {
               setNexting(NOT_NEXTING);
               gardenOpened(waiting.asker.id);

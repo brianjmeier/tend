@@ -256,6 +256,10 @@
   "tendies.forget": {
     "tendy": "t-builder-1"
   },
+  "tendies.unstall": {
+    "tendy": "t-builder-1",
+    "how": "rest"
+  },
   "tendies.start": {
     "role": "builder",
     "parent": "t-juniper",

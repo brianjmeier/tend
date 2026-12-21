@@ -3776,6 +3776,9 @@ const composeIn = async (
     procedure("tendies.forget", "app", (input, as) =>
       roster.forget(input.tendy, handOf(as)),
     ),
+    procedure("tendies.unstall", "app", async (input) =>
+      finished.unstall(input.tendy, input.how),
+    ),
     procedure("asks.list", "app", async () => asks.open()),
     reading("asks.answer", "app", async (input) => {
       const read = await asks.answer(input);

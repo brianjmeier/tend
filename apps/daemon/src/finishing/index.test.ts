@@ -66,6 +66,7 @@ import {
   IDLE_AGAIN,
   idleReminder,
   idleTwiceWords,
+  stalledOwingWords,
   stillOwedWords,
   unremindedFailure,
   unremindedWords,
@@ -280,6 +281,11 @@ const bench = (shape: Shape) => {
       if (!held) owned.assigned(tendy, ASSIGNER, about);
       await settle();
       return held ? "held" : "assigned";
+    },
+    unstall: async (tendy: Tendy, how: "remind" | "rest"): Promise<string> => {
+      const answer = owned.unstall(tendy, how);
+      await settle();
+      return answer.kind;
     },
     clear: async (
       tendy: Tendy,
@@ -1258,6 +1264,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
         told: { kind: "result", id: DONE.id },
         sending: [],
         obligations: [],
+        settledRounds: [],
       },
     ]);
   });
@@ -1609,6 +1616,143 @@ describe("work a toolkit assigns under its own key is owed on its own, beside th
         of: { toolkit: CHORES, key: "lid" },
       },
     ]);
+  });
+
+  test("a stalled obligation is told to the live Tendy that started its holder, once, naming what it owes and why", async () => {
+    const b = bench({
+      parts: new Map([[CHILD, started(LEAD)]]),
+      entries: [
+        entry(LEAD, null, null, { kind: "idle" }),
+        entry(CHILD, LEAD, null, {
+          kind: "working",
+          verb: "working",
+          silentFor: null,
+        }),
+      ],
+    });
+    await b.oblige(CHILD, "lid", "h1", `${LID}\nRead it and do it.`);
+    await b.turn(CHILD, IDLE);
+    await b.oblige(CHILD, "lid", "h1", `${LID}\nRead it and do it.`);
+    await b.turn(CHILD, IDLE);
+    await b.oblige(CHILD, "lid", "h1", `${LID}\nRead it and do it.`);
+    await b.oblige(CHILD, "lid", "h1", `${LID}\nRead it and do it.`);
+    await b.stop();
+    expect(
+      b.sent.filter((one) => one.to === LEAD && one.key.includes("/chores/")),
+    ).toEqual([
+      {
+        to: LEAD,
+        words: stalledOwingWords("moss", "Tighten the lid.", IDLE_AGAIN),
+        key: `finishing/${CHILD}/chores/lid/1/idle`,
+      },
+    ]);
+  });
+
+  const stalledLid = async () => {
+    const b = lone();
+    await b.oblige(LONE, "lid", "h1", LID);
+    await b.turn(LONE, IDLE);
+    await b.oblige(LONE, "lid", "h1", LID);
+    await b.turn(LONE, IDLE);
+    await b.oblige(LONE, "lid", "h1", LID);
+    return b;
+  };
+
+  test("the person lets a stall rest: it reads stalled no longer, the same work seen again stays quiet, and new work is owed afresh", async () => {
+    const b = await stalledLid();
+    const before = b.sent.length;
+    const answer = await b.unstall(LONE, "rest");
+    const after = finishedOf(b.parts.get(LONE) ?? "none").stall;
+    await b.turn(LONE, IDLE);
+    await b.oblige(LONE, "lid", "h1", LID);
+    const quiet = b.sent.length - before;
+    const fresh = await b.oblige(LONE, "lid", "h2", LID);
+    await b.stop();
+    expect([
+      answer,
+      after,
+      quiet,
+      fresh,
+      obligationsOf(b.parts.get(LONE)),
+    ]).toEqual([
+      "done",
+      null,
+      0,
+      "assigned",
+      [{ key: "lid", generation: "h2", n: 2, state: "open", idle: false }],
+    ]);
+  });
+
+  test("the person reminds a stalled Tendy once more: it is mailed in a new round, and going idle again stalls it again", async () => {
+    const b = await stalledLid();
+    const answer = await b.unstall(LONE, "remind");
+    const reminded = b.sent.at(-1);
+    const cleared = finishedOf(b.parts.get(LONE) ?? "none").stall;
+    await b.turn(LONE, IDLE);
+    await b.oblige(LONE, "lid", "h1", LID);
+    await b.stop();
+    expect([
+      answer,
+      reminded,
+      cleared,
+      finishedOf(b.parts.get(LONE) ?? "none").stall?.failure,
+    ]).toEqual([
+      "done",
+      { to: LONE, words: stillOwedWords(LID), key: keyed(LONE, "lid", 2) },
+      null,
+      IDLE_AGAIN,
+    ]);
+  });
+
+  test("work settled and assigned again counts its rounds on, so its reminder never reuses a key an earlier round sent", async () => {
+    const b = lone();
+    await b.oblige(LONE, "lid", "h1", LID);
+    await b.turn(LONE, IDLE);
+    await b.oblige(LONE, "lid", "h1", LID);
+    await b.clear(LONE, "lid");
+    await b.oblige(LONE, "lid", "h1", LID);
+    await b.turn(LONE, IDLE);
+    await b.oblige(LONE, "lid", "h1", LID);
+    await b.stop();
+    expect(b.sent.map((one) => one.key)).toEqual([
+      keyed(LONE, "lid", 1),
+      keyed(LONE, "lid", 2),
+    ]);
+  });
+
+  test("the starter mailing a Tendy whose work stalled reminds it in a new round, as the person's Remind it would", async () => {
+    const b = bench({
+      parts: new Map([[CHILD, started(LEAD)]]),
+      entries: [
+        entry(LEAD, null, null, { kind: "idle" }),
+        entry(CHILD, LEAD, null, {
+          kind: "working",
+          verb: "working",
+          silentFor: null,
+        }),
+      ],
+    });
+    await b.oblige(CHILD, "lid", "h1", LID);
+    await b.turn(CHILD, IDLE);
+    await b.oblige(CHILD, "lid", "h1", LID);
+    await b.oblige(CHILD, "lid", "h1", LID);
+    await b.turn(CHILD, IDLE);
+    await b.oblige(CHILD, "lid", "h1", LID);
+    const stalled = obligationsOf(b.parts.get(CHILD));
+    await b.turn(CHILD, startedBy(BY_STARTER));
+    await b.stop();
+    expect([stalled, obligationsOf(b.parts.get(CHILD))]).toEqual([
+      [{ key: "lid", generation: "h1", n: 1, state: "missed", idle: false }],
+      [{ key: "lid", generation: "h1", n: 2, state: "reminded", idle: false }],
+    ]);
+  });
+
+  test("nothing stalled is refused, and sends nothing", async () => {
+    const b = lone();
+    await b.oblige(LONE, "lid", "h1", LID);
+    const answer = await b.unstall(LONE, "remind");
+    await b.stop();
+    expect([answer, b.sent]).toEqual(["refused", []]);
   });
 
   test("work settled after the turn ended and before the toolkit looked again is never reminded", async () => {

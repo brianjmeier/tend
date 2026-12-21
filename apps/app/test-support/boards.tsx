@@ -269,7 +269,7 @@ const TROUBLES: readonly TroubleView[] = [
     key: "trouble-pantry-stalled",
     wants: {
       kind: "trouble",
-      shown: { kind: "state", who: "Pantry", words: "disk 94%" },
+      shown: { kind: "state", who: "Pantry", words: "disk 94%", acts: [] },
     },
   },
 ];

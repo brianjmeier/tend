@@ -104,6 +104,7 @@ import {
   callsOnYou,
   faceIn,
   stateCallWords,
+  troubleActs,
   troubleOf,
 } from "./calls";
 import { callsReach, snoozeOf } from "./snooze";
@@ -1166,6 +1167,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
         kind: "state",
         who: shownNameOf(data, tendy),
         words: stateCallWords(tendy, trouble),
+        acts: troubleActs(tendy, trouble),
       };
     return ownIds.has(tendy.id)
       ? { kind: "refused", line: lineOfCall(trouble.call) }

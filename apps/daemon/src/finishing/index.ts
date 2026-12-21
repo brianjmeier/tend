@@ -11,6 +11,7 @@ import type {
   TurnEvent,
   TurnEvents,
 } from "../../../../packages/programs/src/index";
+import { done, refused } from "../../../../packages/tend/src/answers";
 import { resultCallsWords } from "../../../../packages/tend/src/holding";
 import type { CallName } from "../../../../packages/tend/src/ids";
 import {
@@ -20,19 +21,23 @@ import {
   type Roster,
   type RosterEntry,
 } from "../../../../packages/tend/src/ports";
+import type { Unstall } from "../../../../packages/protocol/src/index";
 import type { Report } from "../scope/task";
 import {
   excuses,
   isOver,
   LEAVE_RESULT,
+  obligationLead,
   obligationsOnly,
   openRound,
   owesNoResult,
   resultReminderKey,
   roundAhead,
   sameObligation,
+  settledRoundOf,
   type Finishing,
   type Obligation,
+  type Round,
   type Sending,
 } from "../tendies/finishing";
 
@@ -65,6 +70,7 @@ export type Finished = {
   assigned(tendy: TendyId, by: Hand, about: Assigning | null): void;
   again(tendy: TendyId, about: Assigning): boolean;
   settled(tendy: TendyId, obligation: Obligated): void;
+  unstall(tendy: TendyId, how: Unstall): Answer;
   unrevived(tendy: TendyId): void;
   forget(tendy: TendyId): void;
   follow(signal: AbortSignal): Promise<void>;
@@ -85,6 +91,15 @@ export const unremindedWords = (name: string, why: string): string =>
   `${name} owes a result and could not be reminded of it: ${why}`;
 
 export const IDLE_AGAIN = "it went idle again after its reminder";
+
+export const NOT_STALLED = "nothing it owes is stalled now";
+
+export const stalledOwingWords = (
+  name: string,
+  owed: string,
+  failure: string,
+): string =>
+  `${name} stopped with this still owed: ${owed}. Why: ${failure}. Get it done, or ask the person.`;
 
 export const stillOwedWords = (words: string): string =>
   `Your turn ended and this is still owed: ${words}`;
@@ -229,7 +244,12 @@ export const finishing = ({
       round: {
         ...part.round,
         state: "missed",
-        miss: { at: stamp(now()), owes: calls, failure },
+        miss: {
+          at: stamp(now()),
+          owes: calls,
+          failure,
+          told: starter !== null,
+        },
       },
     },
     mail:
@@ -287,12 +307,59 @@ export const finishing = ({
     );
   };
 
-  const missedOne = (one: Obligation, failure: string): Obligation => ({
+  const missedOne = (
+    one: Obligation,
+    failure: string,
+    told: boolean,
+  ): Obligation => ({
     ...one,
     round: {
       ...one.round,
       state: "missed",
-      miss: { at: stamp(now()), owes: [], failure },
+      miss: { at: stamp(now()), owes: [], failure, told },
+    },
+    idle: false,
+  });
+
+  // A toolkit's obligation that stalls is told to the live Tendy that started its holder, as a result it owes would be.
+  const stalledOne = (
+    tendy: TendyId,
+    part: Finishing,
+    held: Obligation,
+    failure: string,
+  ): Judged => {
+    const listed = roster();
+    const entry = getTendy(listed, tendy);
+    const starter =
+      part.starter === null ? null : getTendy(listed, part.starter);
+    const mail: Sending | null =
+      entry === null || starter === null
+        ? null
+        : {
+            to: starter.id,
+            words: stalledOwingWords(
+              entry.name,
+              obligationLead(held.words),
+              failure,
+            ),
+            key: `finishing/${tendy}/${held.toolkit}/${held.key}/${held.round.n}/idle`,
+            kind: "told",
+          };
+    return {
+      next: eachObligation(part, (one) =>
+        one === held ? missedOne(one, failure, mail !== null) : one,
+      ),
+      mail,
+    };
+  };
+
+  const againOne = (one: Obligation, by: Hand): Obligation => ({
+    ...one,
+    round: {
+      n: one.round.n + 1,
+      state: "reminded",
+      cause: { kind: "mailedAgain", by },
+      miss: null,
     },
     idle: false,
   });
@@ -349,18 +416,32 @@ export const finishing = ({
                 ? rest.sending
                 : [...rest.sending, missing.mail],
           };
-    const next =
+    const unheard =
       answer.kind === "refused" && mail.kind === "reminder"
-        ? eachObligation(kept, (one) =>
-            one.round.state === "reminded" &&
-            obligationKey(tendy, one) === mail.key
-              ? missedOne(one, unremindedFailure(answer.refusal.why))
-              : one,
+        ? kept.obligations.find(
+            (one) =>
+              one.round.state === "reminded" &&
+              obligationKey(tendy, one) === mail.key,
           )
-        : kept;
+        : undefined;
+    const stall =
+      unheard === undefined || answer.kind !== "refused"
+        ? null
+        : stalledOne(
+            tendy,
+            kept,
+            unheard,
+            unremindedFailure(answer.refusal.why),
+          );
+    const next =
+      stall === null
+        ? kept
+        : stall.mail === null
+          ? stall.next
+          : { ...stall.next, sending: [...stall.next.sending, stall.mail] };
     latest.set(tendy, next);
     await keep(tendy, next);
-    return missing?.mail ?? null;
+    return missing?.mail ?? stall?.mail ?? null;
   };
 
   const deliver = async (
@@ -517,20 +598,20 @@ export const finishing = ({
   const begun = (tendy: TendyId, by: Begun): void => {
     open.add(tendy);
     const part = partOf(tendy);
-    if (
-      part === "none" ||
-      !isOver(part.round) ||
-      by.kind !== "tendy" ||
-      by.tendy !== part.starter
-    )
+    if (part === "none" || by.kind !== "tendy" || by.tendy !== part.starter)
       return;
+    const nudged = eachObligation(part, (one) =>
+      one.round.state === "missed" ? againOne(one, by) : one,
+    );
     settle(
       tendy,
       part,
-      {
-        ...nextRound(part, { kind: "mailedAgain", by }),
-        starterRound: roundAhead(partOf(by.tendy)),
-      },
+      isOver(part.round)
+        ? {
+            ...nextRound(nudged, { kind: "mailedAgain", by }),
+            starterRound: roundAhead(partOf(by.tendy)),
+          }
+        : nudged,
       [],
       null,
     );
@@ -549,7 +630,10 @@ export const finishing = ({
       key: about.key,
       generation: about.generation,
       words: about.words,
-      round: openRound((held?.round.n ?? 0) + 1, { kind: "assign", by }),
+      round: openRound(
+        Math.max(held?.round.n ?? 0, settledRoundOf(part, about)) + 1,
+        { kind: "assign", by },
+      ),
       idle: false,
     };
     settle(
@@ -569,16 +653,16 @@ export const finishing = ({
     was: Finishing,
     held: Obligation,
   ): void => {
-    if (held.round.state === "reminded")
+    if (held.round.state === "reminded") {
+      const stall = stalledOne(tendy, was, held, IDLE_AGAIN);
       return settle(
         tendy,
         was,
-        eachObligation(was, (one) =>
-          one === held ? missedOne(one, IDLE_AGAIN) : one,
-        ),
-        [],
+        stall.next,
+        stall.mail === null ? [] : [stall.mail],
         null,
       );
+    }
     const reminded: Obligation = {
       ...held,
       round: { ...held.round, state: "reminded" },
@@ -598,6 +682,76 @@ export const finishing = ({
       ],
       null,
     );
+  };
+
+  const BY_THE_PERSON: Hand = { kind: "person" };
+
+  const rested = (part: Finishing): Finishing =>
+    eachObligation(
+      part.round.state === "missed" ? closed(part) : part,
+      (one) =>
+        one.round.state === "missed"
+          ? { ...one, round: { ...one.round, state: "closed" }, idle: false }
+          : one,
+    );
+
+  const remindedAgain = (
+    tendy: TendyId,
+    part: Finishing,
+  ): { readonly next: Finishing; readonly mails: readonly Sending[] } => {
+    const listed = roster();
+    const entry = getTendy(listed, tendy);
+    const starter =
+      part.starter === null ? null : getTendy(listed, part.starter);
+    const result: Round =
+      part.round.state === "missed"
+        ? {
+            n: part.round.n + 1,
+            state: "reminded",
+            cause: { kind: "mailedAgain", by: BY_THE_PERSON },
+            miss: null,
+          }
+        : part.round;
+    const obligations = part.obligations.map((one) =>
+      one.round.state === "missed" ? againOne(one, BY_THE_PERSON) : one,
+    );
+    const mails: Sending[] = [];
+    if (result !== part.round)
+      mails.push({
+        to: tendy,
+        words: idleReminder(
+          entry === null ? [] : owes(entry),
+          starter?.name ?? null,
+        ),
+        key: resultReminderKey(tendy, result.n),
+        kind: "reminder",
+      });
+    obligations.forEach((one, at) => {
+      if (one !== part.obligations[at])
+        mails.push({
+          to: tendy,
+          words: stillOwedWords(one.words),
+          key: obligationKey(tendy, one),
+          kind: "reminder",
+        });
+    });
+    return { next: { ...part, round: result, obligations }, mails };
+  };
+
+  const unstall = (tendy: TendyId, how: Unstall): Answer => {
+    const was = partOf(tendy);
+    const stalled =
+      was !== "none" &&
+      (was.round.state === "missed" ||
+        was.obligations.some((one) => one.round.state === "missed"));
+    if (!stalled) return refused("invalid", NOT_STALLED);
+    if (how === "rest") {
+      settle(tendy, was, rested(was), [], null);
+      return done("unstalled", how);
+    }
+    const again = remindedAgain(tendy, was);
+    settle(tendy, was, again.next, again.mails, null);
+    return done("unstalled", how);
   };
 
   const heard = (tendy: TendyId, event: TurnEvent): void => {
@@ -623,6 +777,7 @@ export const finishing = ({
       );
     },
     resulted: (tendy) => judge(tendy, { kind: "result" }),
+    unstall,
     unrevived: (tendy) => {
       const was = partOf(tendy);
       if (was !== "none" && was.starter !== null)
@@ -658,10 +813,27 @@ export const finishing = ({
         settle(
           tendy,
           was,
-          withObligations(
-            was,
-            was.obligations.filter((one) => !sameObligation(one, obligation)),
-          ),
+          {
+            ...withObligations(
+              was,
+              was.obligations.filter((one) => !sameObligation(one, obligation)),
+            ),
+            settledRounds: [
+              ...was.settledRounds.filter(
+                (one) => !sameObligation(one, obligation),
+              ),
+              {
+                toolkit: obligation.toolkit,
+                key: obligation.key,
+                n: Math.max(
+                  settledRoundOf(was, obligation),
+                  ...was.obligations
+                    .filter((one) => sameObligation(one, obligation))
+                    .map((one) => one.round.n),
+                ),
+              },
+            ],
+          },
           [],
           null,
         );

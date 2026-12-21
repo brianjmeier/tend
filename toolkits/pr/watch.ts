@@ -21,7 +21,7 @@ import {
 } from "./tender";
 import { BOT_NUDGE } from "./landing";
 import { askOnClock, resolveOnClockFrom, settingOf } from "./nudge";
-import { lapsedOf, owes, type Debt, type Owing } from "./owes";
+import { owedFindings, type Debt, type Owing } from "./owes";
 import { failedOf, forLook, fresh, SETTLED, type PrRef } from "./reads";
 import { changeAt, keyOf, readRecord, type PrRecord } from "./record";
 import { endStale, staleReadings } from "./reading";
@@ -50,13 +50,7 @@ const debtsOf = (
   rulings: Rulings,
   now: number,
 ): readonly Debt[] => {
-  if (facts.state !== "open") return [];
-  const owed = owes(
-    facts,
-    rulings,
-    record.verdicts,
-    lapsedOf(record.waits, facts.head, now),
-  );
+  const { owed } = owedFindings(facts, rulings, record, now);
   return owed.kind === "owed" ? owed.debts : [];
 };
 

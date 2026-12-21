@@ -63,6 +63,7 @@ import {
   type NoteFacts,
   type Erased,
   type CardPlace,
+  type Unstall,
 } from "../../protocol/src/index";
 import type { Piece, PressedOn, PressShown } from "./press";
 import type { RepositoryLine } from "./repository";
@@ -455,8 +456,15 @@ export type WaitingLine = {
 };
 
 export type TroubleShown =
-  | { readonly kind: "state"; readonly who: string; readonly words: string }
+  | {
+      readonly kind: "state";
+      readonly who: string;
+      readonly words: string;
+      readonly acts: readonly TroubleAct[];
+    }
   | { readonly kind: "refused"; readonly line: WaitingLine };
+
+export type TroubleAct = { readonly word: string; readonly act: Act };
 
 export type TroubleView = {
   readonly key: string;
@@ -792,6 +800,11 @@ export type Act =
   | { readonly kind: "discard"; readonly tendy: TendyId }
   | { readonly kind: "lock"; readonly tendy: TendyId }
   | { readonly kind: "dropWaiting"; readonly waiting: string }
+  | {
+      readonly kind: "unstall";
+      readonly tendy: TendyId;
+      readonly how: Unstall;
+    }
   | { readonly kind: "settings"; readonly garden: TendyId };
 
 export type Acts = (act: Act) => Promise<void> | void;
