@@ -390,11 +390,15 @@ every three hours so a second update can wait for Apple to finish reviewing
 the first. Running the workflow manually on main checks eligibility without
 changing App Store Connect. Rehearsals and manual phone betas cannot publish.
 
-The workflow starts with the oldest signed GitHub release newer than the
-live iOS version. It checks the tag and source commit on protected main,
-the main-only deployment environment, and the successful TestFlight and
-publish jobs for that tag. It requires a single valid, unexpired iOS build
-matching the app, version, build number and existing encryption declaration.
+Apple can report multiple iOS versions as ready for distribution. The
+workflow uses the highest ready version by mobile build number. It excludes
+all ready versions from the draft check. A missing ready version, a
+malformed number or a duplicate stops submission. It starts with the oldest signed
+GitHub release newer than that baseline. It checks the tag and source
+commit on protected main, the main-only deployment environment, and the
+successful TestFlight and publish jobs for that tag. It requires a single
+valid, unexpired iOS build matching the app, version, build number and
+existing encryption declaration.
 
 Apple [carries forward the approved listing](https://developer.apple.com/help/app-store-connect/update-your-app/create-a-new-version/).
 CD adds the English (US) release notes, attaches the processed build and
