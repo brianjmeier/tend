@@ -252,7 +252,7 @@ const RAIL_ROWS =
 
 const FRAMED = cx(
   "grid max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-y-3 [grid-template-areas:'head'_'rail'_'body']",
-  "@min-[720px]/settings:grid-cols-[11rem_minmax(0,1fr)] @min-[720px]/settings:grid-rows-[auto_1fr] @min-[720px]/settings:gap-x-8 @min-[720px]/settings:gap-y-6 @min-[720px]/settings:[grid-template-areas:'rail_head'_'rail_body']",
+  "@min-[720px]/settings:grid-cols-[16rem_minmax(0,1fr)] @min-[720px]/settings:grid-rows-[auto_1fr] @min-[720px]/settings:gap-x-8 @min-[720px]/settings:gap-y-6 @min-[720px]/settings:[grid-template-areas:'rail_head'_'rail_body']",
 );
 
 function Rail({
