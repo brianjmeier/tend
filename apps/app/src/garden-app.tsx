@@ -742,6 +742,7 @@ type ShippedSurfaceProps = {
   readonly frameListing: Listing;
   readonly settings: SettingsPort;
   readonly openBesideHome: (tendy: TendyId) => void;
+  readonly talk: Beside["talk"];
 };
 
 const ShippedSurface = memo(function ShippedSurface({
@@ -752,6 +753,7 @@ const ShippedSurface = memo(function ShippedSurface({
   frameListing,
   settings,
   openBesideHome,
+  talk,
 }: ShippedSurfaceProps) {
   const { data, now } = useLive();
   const base = shippedPortsOf(
@@ -768,9 +770,9 @@ const ShippedSurface = memo(function ShippedSurface({
         ? base.seats
         : {
             ...base.seats,
-            beside: { ...NOTHING_BESIDE, open: openBesideHome },
+            beside: { ...NOTHING_BESIDE, open: openBesideHome, talk },
           },
-    [settings.kind, base.seats, openBesideHome],
+    [settings.kind, base.seats, openBesideHome, talk],
   );
   return (
     <Surface
@@ -2121,6 +2123,7 @@ function Shell(props: ShellProps) {
             frameListing={frameListing}
             settings={settingsPagePort}
             openBesideHome={openBesideHome}
+            talk={beside.talk}
           />
         );
       if (tab.kind === "archive")
@@ -2134,6 +2137,7 @@ function Shell(props: ShellProps) {
               frameListing={frameListing}
               settings={NO_SETTINGS}
               openBesideHome={openBesideHome}
+              talk={null}
             />
           </ArchiveSearchKept.Provider>
         );
@@ -2147,6 +2151,7 @@ function Shell(props: ShellProps) {
             frameListing={frameListing}
             settings={NO_SETTINGS}
             openBesideHome={openBesideHome}
+            talk={null}
           />
         );
       if (tab.kind === "kit")
@@ -2186,6 +2191,7 @@ function Shell(props: ShellProps) {
       archiveSearch,
       terminalHosts,
       liveBoardIds,
+      beside.talk,
       talkingSeats,
       sections,
       appearance,

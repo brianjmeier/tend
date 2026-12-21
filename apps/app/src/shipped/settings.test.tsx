@@ -23,10 +23,12 @@ import {
   type ProcedureName,
 } from "../../../../packages/protocol/src/procedures";
 import {
+  CallId,
   ProgramName,
   REPOSITORY,
   SettingId,
   TendyId,
+  type Call,
   type Control,
   type Json,
   type ListedSetting,
@@ -45,6 +47,7 @@ import {
   pageOn,
 } from "../../test-support/page";
 import { revealedSections } from "../../test-support/scrolled-sections";
+import { keptGardensIn, SAFETY_KEEPER } from "../../test-support/settings-page";
 import {
   NO_ARRIVALS,
   nativeReach,
@@ -929,6 +932,31 @@ describe("Settings on the phone through the relay", () => {
     ]);
   });
 
+  test("the Tendy that keeps a section folds to one press with its face, and opens over the rows to talk to it; what is sent there reaches that Tendy through the phone's own calls", async () => {
+    const { scroll, callsTo } = pageAs(
+      keptGardensIn(fixture()),
+      { ...AT_THE_DOOR, "tendies.say": () => answered(DELIVERED) },
+      IPHONE,
+      null,
+    );
+    scroll.wide = 390;
+    await settingsFromTheFoot();
+    await waitFor(() => expect(row("gate.safety")).toBeDefined());
+    const folded = [
+      within(panel()).queryByRole("complementary"),
+      within(panel())
+        .getByRole("button", { name: "Say something to Settings" })
+        .getAttribute("aria-expanded"),
+    ];
+    await rail("Safety");
+    const sheet = await talkOpened("Safety");
+    await sent(sheet, "use Opus to review");
+    await waitFor(() =>
+      expect(callsTo("tendies.say")).toEqual([saidTo(SAFETY_KEEPER)]),
+    );
+    expect(folded).toEqual([null, "false"]);
+  });
+
   test("with Home's machine not heard, the phone shows This phone and Safety saying its settings are as last heard, and no error", async () => {
     pageAs(fromDevboxFixture(), AT_THE_DOOR, IPHONE, null);
     await settingsFromTheFoot();
@@ -946,5 +974,250 @@ describe("Settings on the phone through the relay", () => {
       "Home's settings as last heard 5m ago.",
       0,
     ]);
+  });
+});
+
+const DELIVERED = { kind: "done", done: { delivered: true } } as const;
+
+const saidTo = (tendy: TendyId) => ({
+  tendy,
+  words: "use Opus to review",
+  id: "id-1",
+  goes: "now",
+  files: [],
+  pointed: [],
+});
+
+const beside = (name: string): Promise<HTMLElement> =>
+  within(panel()).findByRole("complementary", { name: `Talking to ${name}` });
+
+const messageIn = (talk: HTMLElement): Promise<HTMLTextAreaElement> =>
+  within(talk).findByRole("textbox", {
+    name: "Message",
+  }) as Promise<HTMLTextAreaElement>;
+
+const sent = async (talk: HTMLElement, words: string): Promise<void> => {
+  const box = await messageIn(talk);
+  await act(async () => {
+    fireEvent.change(box, { target: { value: words } });
+    fireEvent.keyDown(box, { key: "Enter" });
+  });
+};
+
+const talkOpened = async (name: string): Promise<HTMLElement> => {
+  await press(
+    within(panel()).getByRole("button", { name: `Say something to ${name}` }),
+  );
+  return page().findByRole("dialog", { name: `Talking to ${name}` });
+};
+
+const PROPOSAL = CallId.spelled("ask-safety-proposal");
+
+const proposedBy = (from: TendyId): Call => ({
+  id: PROPOSAL,
+  from,
+  askedBy: "proposal",
+  key: "proposals",
+  version: 1,
+  changes: [],
+  context: "",
+  wants: {
+    kind: "answer",
+    questions: [
+      {
+        question:
+          "Change 1 setting in Home\nSafety: Reviews each call → Lets every call through",
+        options: [
+          {
+            label: "Save",
+            consequence: "Each is written as its row stands.",
+            lean: false,
+            whole: null,
+          },
+          {
+            label: "Drop",
+            consequence: "Nothing is written.",
+            lean: false,
+            whole: null,
+          },
+        ],
+        several: false,
+        ownWords: "each option",
+        settings: {
+          garden: JUNIPER,
+          rows: [
+            {
+              kind: "setting",
+              id: SettingId.spelled("gate.safety"),
+              value: "yolo",
+              now: "Reviews each call",
+            },
+          ],
+        },
+      },
+    ],
+    wait: { kind: "nothing" },
+    holdsUp: null,
+    overdue: false,
+    argument: { kind: "none" },
+    answerBy: "2026-11-12T10:50:00Z",
+  },
+  raisedAt: "2026-11-11T10:50:00Z",
+});
+
+const SENDS_TO_A_TENDY = [
+  "tendies.say",
+  "tendies.steer",
+  "tendies.continue",
+  "tendies.resume",
+  "tendies.start",
+  "tendies.startOver",
+  "tendies.told",
+];
+
+describe("Settings with the Tendy that keeps each section beside its rows", () => {
+  test("with Safety in view the Tendy beside the rows is Safety's, with its composer, and what is sent there reaches that Tendy; with Gardens in view it is Settings' own Tendy", async () => {
+    const { callsTo } = pageOn(keptGardensIn(fixture()), {
+      ...SETTINGS,
+      "tendies.say": () => answered(DELIVERED),
+    });
+    await settingsFromTheFoot();
+    await rail("Safety");
+    await sent(await beside("Safety"), "use Opus to review");
+    await waitFor(() =>
+      expect(callsTo("tendies.say")).toEqual([saidTo(SAFETY_KEEPER)]),
+    );
+    await rail("Gardens");
+    const settings = await beside("Settings");
+    expect([
+      within(settings).getByRole("heading", { name: "Settings" }).tagName,
+      (await messageIn(settings)).value,
+      within(panel()).queryByRole("complementary", {
+        name: "Talking to Safety",
+      }),
+    ]).toEqual(["H2", "", null]);
+  });
+
+  test("a draft typed to one section's Tendy is still there after going to another section's Tendy and back", async () => {
+    pageOn(keptGardensIn(fixture()), SETTINGS);
+    await settingsFromTheFoot();
+    await rail("Safety");
+    fireEvent.change(await messageIn(await beside("Safety")), {
+      target: { value: "only reviewed calls at night" },
+    });
+    await rail("Gardens");
+    const elsewhere = (await messageIn(await beside("Settings"))).value;
+    await rail("Safety");
+    expect([
+      elsewhere,
+      (await messageIn(await beside("Safety"))).value,
+    ]).toEqual(["", "only reviewed calls at night"]);
+  });
+
+  test("a set of settings Safety's Tendy proposes waits beside the rows with Save and Drop, Safety down the side is marked as waiting on you, and Save sends the set", async () => {
+    const data = keptGardensIn(fixture());
+    const { callsTo } = pageOn(
+      { ...data, asks: [proposedBy(SAFETY_KEEPER), ...data.asks] },
+      {
+        ...SETTINGS,
+        "asks.answer": (input) =>
+          answered({
+            ask: input.ask,
+            by: "person",
+            at: "2026-11-11T11:00:00.000Z",
+            replies: input.replies,
+            undoUntil: "2026-11-11T11:00:00.000Z",
+          }),
+      },
+    );
+    await settingsFromTheFoot();
+    const marked = within(
+      within(panel()).getByRole("navigation", { name: "Settings sections" }),
+    )
+      .getAllByRole("button")
+      .map((one) => [one.textContent, one.getAttribute("aria-description")]);
+    await rail("Safety");
+    const safety = await beside("Safety");
+    const save = await within(safety).findByRole("button", { name: "Save" });
+    const drop = within(safety).getByRole("button", { name: "Drop" });
+    await press(save);
+    await waitFor(() =>
+      expect(callsTo("asks.answer")).toEqual([
+        {
+          ask: PROPOSAL,
+          version: 1,
+          replies: [{ kind: "picked", labels: ["Save"], words: "" }],
+        },
+      ]),
+    );
+    expect([
+      marked.filter(([, told]) => told !== null),
+      marked.length > 1,
+      drop.textContent,
+    ]).toEqual([[["Safety", "waits on you"]], true, "Drop"]);
+  });
+
+  test("where three columns do not fit the Tendy folds to one press with its face, which opens it over the rows and puts it away again", async () => {
+    const { scroll } = pageOn(keptGardensIn(fixture()), SETTINGS);
+    scroll.wide = 820;
+    await settingsFromTheFoot();
+    const talkPress = within(panel()).getByRole("button", {
+      name: "Say something to Settings",
+    });
+    const folded = [
+      within(panel()).queryByRole("complementary"),
+      talkPress.getAttribute("aria-expanded"),
+      talkPress.querySelector("[data-sprite]") !== null,
+    ];
+    const opened = await talkOpened("Settings");
+    const composer = (await messageIn(opened)) !== null;
+    await press(
+      within(opened).getByRole("button", { name: "Put Settings away" }),
+    );
+    expect([
+      folded,
+      composer,
+      page().queryByRole("dialog", { name: "Talking to Settings" }),
+      within(panel())
+        .getByRole("button", { name: "Say something to Settings" })
+        .getAttribute("aria-expanded"),
+    ]).toEqual([[null, "false", true], true, null, "false"]);
+  });
+
+  test("with no garden Tend keeps for Settings in the data the page draws as before: no Tendy beside the rows and no press to one", async () => {
+    pageOn(fixture(), SETTINGS);
+    await settingsFromTheFoot();
+    await waitFor(() => expect(row("gate.safety")).toBeDefined());
+    expect([
+      within(panel()).queryByRole("complementary"),
+      within(panel()).queryByRole("button", { name: /^Say something to/ }),
+      within(panel()).queryByRole("textbox", { name: "Message" }),
+    ]).toEqual([null, null, null]);
+  });
+
+  test("opening Settings and pressing its rows writes them at once and sends nothing to any Tendy, with the Tendy beside the rows drawn", async () => {
+    const { client, callsTo } = pageOn(keptGardensIn(fixture()), SETTINGS);
+    await settingsFromTheFoot();
+    await waitFor(() => expect(row("gate.safety")).toBeDefined());
+    const drawn = (await messageIn(await beside("Settings"))) !== null;
+    await press(
+      within(row("gate.safety")).getByRole("radio", {
+        name: "Lets every call through",
+      }),
+    );
+    await rail("Safety");
+    await beside("Safety");
+    await waitFor(() =>
+      expect(callsTo("settings.change")).toEqual([
+        {
+          garden: JUNIPER,
+          changes: [{ id: "gate.safety", value: "yolo", was: null }],
+        },
+      ]),
+    );
+    expect([
+      drawn,
+      client.calls.filter((call) => SENDS_TO_A_TENDY.includes(call.name)),
+    ]).toEqual([true, []]);
   });
 });

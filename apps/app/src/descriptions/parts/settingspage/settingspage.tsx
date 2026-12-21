@@ -45,17 +45,29 @@ import {
 import { PHONE_JOBS } from "../../../../../../packages/protocol/src/phone";
 import {
   isNamed,
+  keeperOf,
   openedFor,
   SECTION_OF_JOB,
   useSettingsPort,
   type FirstSection,
   type NamedSection,
 } from "../../settings-port";
-import { homeOf } from "../../../../../../packages/view/src/index";
-import { useLive } from "../../live";
+import {
+  homeOf,
+  type Palette,
+} from "../../../../../../packages/view/src/index";
+import { Leaf, LEAF_INK } from "../../../kit/leaf";
+import { useLive, whoIn } from "../../live";
+import { useSeats } from "../../seats";
 import { drawn, type Given } from "../drawing";
 import { FromLive } from "../settingrow/settingrow";
 import { Elsewhere, type OpenPort } from "../settings/opened";
+import {
+  TalksBeside,
+  WAITS_WORDS,
+  waitsItself,
+  type Beside,
+} from "./talk-beside";
 
 type Section = {
   readonly part: Part;
@@ -201,11 +213,13 @@ export function SettingsSection({
 function Rail({
   sections,
   named,
+  waiting,
   current,
   onGo,
 }: {
   readonly sections: readonly NamedSection[];
   readonly named: (kind: NamedSection) => string;
+  readonly waiting: (kind: NamedSection) => Palette | null;
   readonly current: NamedSection;
   readonly onGo: (kind: NamedSection) => void;
 }) {
@@ -225,6 +239,9 @@ function Rail({
               <button
                 type="button"
                 aria-current={kind === current ? "location" : undefined}
+                {...(waiting(kind) === null
+                  ? {}
+                  : { "aria-description": WAITS_WORDS })}
                 className={cx(
                   navRowClass("page"),
                   "min-h-9 gap-2.5 px-3",
@@ -234,7 +251,7 @@ function Rail({
                 )}
                 onClick={() => onGo(kind)}
               >
-                <Icon name={sectionNamed(kind).icon} size={16} />
+                <RailGlyph kind={kind} waits={waiting(kind)} />
                 {named(kind)}
               </button>
             </li>
@@ -242,6 +259,26 @@ function Rail({
         </ul>
       </nav>
     </div>
+  );
+}
+
+function RailGlyph({
+  kind,
+  waits,
+}: {
+  readonly kind: NamedSection;
+  readonly waits: Palette | null;
+}) {
+  const icon = sectionNamed(kind).icon;
+  if (waits === null) return <Icon name={icon} size={16} />;
+  return (
+    <Leaf
+      glyph={icon}
+      current={false}
+      look="waits"
+      palette={waits}
+      ink={LEAF_INK[waits]}
+    />
   );
 }
 
@@ -305,6 +342,7 @@ function SettingsFrame({
   rail,
   watch,
   find,
+  beside,
   children,
 }: {
   readonly title: string;
@@ -312,10 +350,11 @@ function SettingsFrame({
   readonly rail: ReactNode;
   readonly watch: Watch | null;
   readonly find: Find | null;
+  readonly beside: Beside | null;
   readonly children: ReactNode;
 }) {
   const touched = watch?.onTouched;
-  return (
+  const page = (
     <div
       ref={watch?.page}
       data-settings=""
@@ -351,6 +390,11 @@ function SettingsFrame({
         </div>
       </div>
     </div>
+  );
+  return beside === null ? (
+    page
+  ) : (
+    <TalksBeside beside={beside}>{page}</TalksBeside>
   );
 }
 
@@ -439,6 +483,7 @@ function OwnSettings({
       rail={null}
       watch={null}
       find={null}
+      beside={null}
     >
       <div ref={card} className="contents">
         <ThisPhoneGroup phone={phone} lands={lands} />
@@ -590,15 +635,31 @@ function SectionedPage({
   };
   const found = finding.trim();
   const tally = useFindingTally(found);
+  const live = useLive();
+  const { talk } = useSeats().beside;
+  const keeper = keeperOf(live.data, current);
+  const waiting = (kind: NamedSection): Palette | null => {
+    const keeps = keeperOf(live.data, kind);
+    return keeps === null || !waitsItself(live, keeps)
+      ? null
+      : (whoIn(live.data, keeps)?.palette ?? null);
+  };
   return (
     <SettingsFrame
       title={title}
       sub={SETTINGS_SUB}
       rail={
-        <Rail sections={kinds} named={named} current={current} onGo={goTo} />
+        <Rail
+          sections={kinds}
+          named={named}
+          waiting={waiting}
+          current={current}
+          onGo={goTo}
+        />
       }
       watch={watch}
       find={{ finding, onFind: setFinding }}
+      beside={talk === null || keeper === null ? null : { tendy: keeper, talk }}
     >
       {found !== "" && tally.found === 0 ? (
         <p
@@ -679,6 +740,7 @@ function PageOf({
         rail={null}
         watch={null}
         find={null}
+        beside={null}
       >
         {only("every")}
       </SettingsFrame>

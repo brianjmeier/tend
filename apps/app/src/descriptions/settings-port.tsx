@@ -20,6 +20,7 @@ import type {
   SettingJob,
   TendyId,
 } from "../../../../packages/protocol/src/index";
+import { homeOf, type Data } from "../../../../packages/view/src/index";
 import { machineWords } from "../../../../packages/view/src/machines";
 import { foldersOnMachine, type FoldersOn } from "../kit/folder-picker";
 import { sensesFirst } from "../overlay/senses";
@@ -78,6 +79,18 @@ export const SECTION_OF_JOB: Readonly<Record<SettingJob, NamedSection>> = {
   gardens: "gardens",
   machines: "gardens",
   look: "gardens",
+};
+
+export const keeperOf = (data: Data, section: NamedSection): TendyId | null => {
+  const home = homeOf(data);
+  const kept = data.tendies.filter(
+    (one) => one.kept.kind !== "none" && one.machine === home?.machine,
+  );
+  const job = kept.find(
+    (one) =>
+      one.kept.kind === "job" && SECTION_OF_JOB[one.kept.job] === section,
+  );
+  return (job ?? kept.find((one) => one.kept.kind === "settings"))?.id ?? null;
 };
 
 export type FirstSection = NamedSection | TendyId;
