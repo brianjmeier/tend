@@ -22,19 +22,25 @@ can happen on any device.
 A review on 21 December found this while asking a different question (may
 a paired phone save a critical proposal). The person agreed it is real.
 
-**Added alongside this ticket**: a Save whose set holds a critical setting
-asks first on every device, shows each critical row's reason, and, for a
-setting that is a command or code run later, names it and says Safety does
-not review it when it runs. That makes the person look. It does not judge
-the command.
+**Added alongside this ticket**:
+
+- A critical setting now declares whether Tend runs its value later, as
+  `runs: "later"` or `runs: "never"` beside the reason it is critical
+  (`packages/tend/src/declare.ts`). Marked "later": the tunnel script, the
+  Supabase program and the seed command, the command that starts each dev
+  server, the browser binary's path, Programs, the folder of code Tend
+  loads, and the listeners run as each Builder.
+- A Save whose set holds a critical setting asks first on every device and
+  shows each critical row's reason. For a setting marked "later" it also
+  says that Tend runs it later and Safety does not review it when it runs.
+
+That makes the person look. It does not judge the command.
 
 **Proposed, not ruled**:
 
-- A setting that holds a command or code Tend runs declares so, once, where
-  the setting is declared.
-- When Tend runs such a command, Safety judges it first, the way it judges
-  a Tendy's call, with the setting and the garden it came from as what is
-  being asked.
+- When Tend runs the value of a setting marked "later", Safety judges it
+  first, the way it judges a Tendy's call, with the setting and the garden
+  it came from as what is being asked.
 - With Safety letting every call through, it runs unjudged, as a Tendy's
   call does.
 - A command the reviewer refuses does not run, and the person is told which
