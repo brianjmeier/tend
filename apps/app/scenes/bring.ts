@@ -11,6 +11,7 @@ import {
   type PickEntry,
   type ProgramAccounts,
   type SettingsChange,
+  TEND_JOBS,
   tendJobListed,
 } from "../../../packages/protocol/src/index";
 import { NO_PALETTE_HISTORY } from "../../../packages/protocol/src/palette-history";
@@ -20,7 +21,7 @@ import { openingOf } from "../src/shell/tabs";
 import { dataOf, HOME, heardFrom, type Said } from "./decide";
 import type { Scene } from "./timeline";
 
-export const PROGRAMS_TAB = "Sign-ins";
+export const PROGRAMS_TAB = TEND_JOBS.models.name;
 
 const OPEN_SETTINGS = "Settings";
 

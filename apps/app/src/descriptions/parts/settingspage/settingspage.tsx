@@ -13,6 +13,7 @@ import {
 
 import type { Part } from "../../../../../../packages/kit/src/index";
 import { GardensSection } from "../../../../../../packages/kit/src/parts/gardenssection/gardenssection";
+import { JobSection } from "../../../../../../packages/kit/src/parts/jobsection/jobsection";
 import { LookSection } from "../../../../../../packages/kit/src/parts/looksection/looksection";
 import { MachinesSection } from "../../../../../../packages/kit/src/parts/machinessection/machinessection";
 import { PhoneSection } from "../../../../../../packages/kit/src/parts/phonesection/phonesection";
@@ -20,10 +21,16 @@ import { SafetySection } from "../../../../../../packages/kit/src/parts/safetyse
 import { SecretsSection } from "../../../../../../packages/kit/src/parts/secretssection/secretssection";
 import { SettingsPage } from "../../../../../../packages/kit/src/parts/settingspage/settingspage";
 import { SignInsSection } from "../../../../../../packages/kit/src/parts/signinssection/signinssection";
+import { ToolkitJobs } from "../../../../../../packages/kit/src/parts/toolkitjobs/toolkitjobs";
 import { UpdatesSection } from "../../../../../../packages/kit/src/parts/updatessection/updatessection";
-import type {
-  SettingId,
-  TendyId,
+import {
+  JobId,
+  tendJobId,
+  tendJobOf,
+  type ListedJob,
+  type SettingId,
+  type TendJob,
+  type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { cx, Icon, type IconName } from "../../../kit/icons";
 import { usePhoneApp, useReach, type ThisPhone } from "../../../kit/offered";
@@ -44,13 +51,13 @@ import {
   type RevealWay,
   type Scroll,
 } from "../../../transcript/scroll";
-import { PHONE_JOBS } from "../../../../../../packages/protocol/src/phone";
+import { isPhoneJob } from "../../../../../../packages/protocol/src/phone";
 import {
   AT_THE_TOP,
   GARDENS_SECTION,
   keepersOf,
   openedFor,
-  SECTION_OF_JOB,
+  THIS_PHONE,
   useSettingsPort,
   type OpensAt,
   type SectionKey,
@@ -62,55 +69,33 @@ import {
 import { Leaf, LEAF_INK } from "../../../kit/leaf";
 import { helpersOf, useLive, waitersIn, whoIn } from "../../live";
 import { drawn, type Given } from "../drawing";
-import { FromLive } from "../settingrow/settingrow";
+import { jobIconOf, jobNameOf, useJobsListed } from "../jobsection/jobsection";
+import { FromLive, type SettingsAt } from "../settingrow/settingrow";
 import { Elsewhere, type OpenPort } from "../settings/opened";
 import { LANDS } from "./settings-section";
 import { TalksBeside, WAITS_WORDS, type Beside } from "./talk-beside";
 
-export type Entry = {
+type Entry = {
   readonly key: SectionKey;
   readonly words: string;
   readonly icon: IconName;
 };
 
-const SECTIONS: readonly { readonly part: Part; readonly entry: Entry }[] = [
-  {
-    part: SignInsSection,
-    entry: { key: "signins", words: "Sign-ins", icon: "person" },
-  },
-  {
-    part: SecretsSection,
-    entry: { key: "secrets", words: "Secrets", icon: "key" },
-  },
-  {
-    part: SafetySection,
-    entry: { key: "safety", words: "Safety", icon: "shield" },
-  },
-  {
-    part: GardensSection,
-    entry: { key: "gardens", words: "Gardens", icon: "sprout" },
-  },
-  {
-    part: MachinesSection,
-    entry: { key: "machines", words: "Machines", icon: "monitor" },
-  },
-  {
-    part: PhoneSection,
-    entry: { key: "phone", words: "Phone", icon: "phone" },
-  },
-  {
-    part: LookSection,
-    entry: { key: "look", words: "Look and keys", icon: "eye" },
-  },
-  {
-    part: UpdatesSection,
-    entry: { key: "updates", words: "Updates", icon: "download" },
-  },
-];
+type JobEntry = Entry & { readonly key: JobId };
 
-const ON_A_PHONE: readonly SectionKey[] = PHONE_JOBS.map(
-  (job) => SECTION_OF_JOB[job],
-);
+const OLD_SECTIONS: readonly {
+  readonly part: Part;
+  readonly job: TendJob;
+}[] = [
+  { part: SignInsSection, job: "models" },
+  { part: SecretsSection, job: "gardens" },
+  { part: SafetySection, job: "safety" },
+  { part: GardensSection, job: "gardens" },
+  { part: MachinesSection, job: "machines" },
+  { part: PhoneSection, job: "machines" },
+  { part: LookSection, job: "look" },
+  { part: UpdatesSection, job: "look" },
+];
 
 const SETTINGS_TITLE = "Settings";
 
@@ -128,13 +113,18 @@ const sectionOf = (first: OpensAt, keys: readonly SectionKey[]): SectionKey => {
   }
 };
 
+const heldOf = (first: OpensAt, keys: readonly SectionKey[]): Held => {
+  if (first.kind === "garden") return { kind: "garden", garden: first.garden };
+  return { kind: "section", section: sectionOf(first, keys) };
+};
+
 const heldAtOpen = (
   first: OpensAt,
   keys: readonly SectionKey[],
-): { readonly kind: "section"; readonly section: SectionKey } | null =>
-  sectionOf(first, keys) === keys[0]
+): Held | null =>
+  first.kind !== "garden" && sectionOf(first, keys) === keys[0]
     ? null
-    : { kind: "section", section: sectionOf(first, keys) };
+    : heldOf(first, keys);
 
 const shownOf = (
   section: SectionKey,
@@ -431,7 +421,7 @@ function ThisPhoneGroup({
   return (
     <div
       ref={group}
-      data-settings-section="phone"
+      data-settings-section={THIS_PHONE}
       hidden={scope.hidden}
       className={cx(GROUP, LANDS)}
     >
@@ -507,6 +497,7 @@ const keptAt = (scroll: Scroll, page: HTMLElement): Kept | null => {
 
 type Held =
   | { readonly kind: "section"; readonly section: SectionKey }
+  | { readonly kind: "garden"; readonly garden: TendyId }
   | { readonly kind: "row"; readonly id: SettingId };
 
 const NOTHING_FOUND = (finding: string): string =>
@@ -521,6 +512,7 @@ function SectionedPage({
   home,
   onShown,
   talk,
+  notice,
   children,
 }: {
   readonly title: string;
@@ -531,6 +523,7 @@ function SectionedPage({
   readonly home: TendyId;
   readonly onShown: (shown: OpensAt) => void;
   readonly talk: Beside["talk"] | null;
+  readonly notice: TendyId | null;
   readonly children: ReactNode;
 }) {
   const keys = useMemo(() => entries.map((entry) => entry.key), [entries]);
@@ -546,6 +539,16 @@ function SectionedPage({
     onShown(shown);
   };
   const timers = useTimers();
+  const live = useLive();
+  const phone = usePhoneApp();
+  const keepers = useMemo(
+    () => keepersOf(live.data, phone),
+    [live.data, phone],
+  );
+  const shared = keepers.shared;
+  const [general, setGeneral] = useState(
+    () => notice !== null && notice === shared,
+  );
   const held = useRef<Held | null>(
     lands === null ? heldAtOpen(first, keys) : { kind: "row", id: lands },
   );
@@ -604,11 +607,15 @@ function SectionedPage({
         }
         return light(row);
       }
-      const section =
-        at.section === top
-          ? page.querySelector<HTMLElement>("[data-settings-top]")
-          : sectionAt(page, at.section);
-      if (section !== null) scroll.reveal(section, way);
+      const target =
+        at.kind === "garden"
+          ? (page.querySelector<HTMLElement>(
+              `[data-garden-settings="${CSS.escape(at.garden)}"]`,
+            ) ?? sectionAt(page, GARDENS_SECTION))
+          : at.section === top
+            ? page.querySelector<HTMLElement>("[data-settings-top]")
+            : sectionAt(page, at.section);
+      if (target !== null) scroll.reveal(target, way);
     },
     [scroll, top, seat],
   );
@@ -622,14 +629,15 @@ function SectionedPage({
     reported.current = first;
     held.current =
       lands === null
-        ? { kind: "section", section: at }
+        ? heldOf(first, keysNow.current)
         : { kind: "row", id: lands };
     lighted.current = false;
+    setGeneral(notice !== null && notice === shared);
     setFinding("");
     setCurrent(at);
     seat(at, "now");
     reveal("glide");
-  }, [asked, first, lands, home, reveal, seat]);
+  }, [asked, first, lands, home, notice, shared, reveal, seat]);
   useLayoutEffect(() => {
     const measure =
       pageRef.current?.querySelector<HTMLElement>("[data-settings-measure]") ??
@@ -646,6 +654,7 @@ function SectionedPage({
   }, [reveal, scroll, searching]);
   const goTo = (key: SectionKey): void => {
     held.current = { kind: "section", section: key };
+    setGeneral(false);
     setCurrent(key);
     seat(key, "now");
     // The destination may be hidden. Let the layout effect reveal it after clearing the filter.
@@ -660,6 +669,7 @@ function SectionedPage({
     const key = inView(scroll, page, keys);
     if (key === null) return;
     if (held.current === null) {
+      if (key !== current) setGeneral(false);
       setCurrent(key);
       seat(key, "settled");
     }
@@ -671,13 +681,8 @@ function SectionedPage({
     onTouched: () => void (held.current = null),
   };
   const tally = useFindingTally(found);
-  const live = useLive();
-  const phone = usePhoneApp();
-  const keepers = useMemo(
-    () => keepersOf(live.data, phone),
-    [live.data, phone],
-  );
-  const keeper = keepers.at(seated);
+  const keeper =
+    (searching || general) && shared !== null ? shared : keepers.at(seated);
   const waiters = useMemo(() => new Set(waitersIn(live)), [live]);
   const waits = (id: TendyId) =>
     waiters.has(id) ||
@@ -724,6 +729,9 @@ function SectionedPage({
   );
 }
 
+const noticeOf = (port: OpenPort): TendyId | null =>
+  port.notice === null ? null : port.notice.tendy;
+
 function PhoneSettings({
   phone,
   port,
@@ -732,7 +740,7 @@ function PhoneSettings({
 }: {
   readonly phone: ThisPhone;
   readonly port: OpenPort;
-  readonly entries: readonly Entry[];
+  readonly entries: readonly JobEntry[];
   readonly children: ReactNode;
 }) {
   const home = homeOf(useLive().data);
@@ -741,7 +749,7 @@ function PhoneSettings({
       <OwnSettings title={SETTINGS_TITLE} phone={phone} lands={port.lands} />
     );
   const shown: readonly Entry[] = [
-    { key: "phone", words: phone.words.title, icon: "phone" },
+    { key: THIS_PHONE, words: phone.words.title, icon: "phone" },
     ...entries,
   ];
   const keys = shown.map((entry) => entry.key);
@@ -757,6 +765,7 @@ function PhoneSettings({
       home={home.id}
       onShown={port.onShown}
       talk={port.talk}
+      notice={noticeOf(port)}
     >
       <ThisPhoneGroup phone={phone} lands={port.lands} />
       {children}
@@ -764,58 +773,86 @@ function PhoneSettings({
   );
 }
 
-const keysOf = (entries: readonly Entry[]): readonly SectionKey[] =>
-  entries.map((entry) => entry.key);
+type EntriesWith = (
+  listed: readonly ListedJob[],
+  updates: boolean,
+) => readonly JobEntry[];
 
-function PageOf({
-  entries,
+type Only = (keys: readonly SectionKey[] | "every") => ReactNode;
+
+function OneColumn({ children }: { readonly children: ReactNode }) {
+  return (
+    <SettingsFrame
+      title={SETTINGS_TITLE}
+      sub={SETTINGS_SUB}
+      rail={null}
+      watch={null}
+      find={null}
+      beside={null}
+    >
+      {children}
+    </SettingsFrame>
+  );
+}
+
+function ListedPage({
+  at,
+  port,
+  entriesWith,
   only,
 }: {
-  readonly entries: readonly Entry[];
-  readonly only: (keys: readonly SectionKey[] | "every") => ReactNode;
+  readonly at: SettingsAt;
+  readonly port: OpenPort;
+  readonly entriesWith: EntriesWith;
+  readonly only: Only;
+}) {
+  const listed = useJobsListed(at);
+  const entries = entriesWith(listed, port.updates !== null);
+  if (entries.length < 2) return <OneColumn>{only("every")}</OneColumn>;
+  return (
+    <SectionedPage
+      title={SETTINGS_TITLE}
+      entries={entries}
+      first={port.opensAt}
+      lands={port.lands}
+      asked={port.asked}
+      home={at.facts.home}
+      onShown={port.onShown}
+      talk={port.talk}
+      notice={noticeOf(port)}
+    >
+      {only("every")}
+    </SectionedPage>
+  );
+}
+
+function PageOf({
+  entriesWith,
+  listsToolkits,
+  only,
+}: {
+  readonly entriesWith: EntriesWith;
+  readonly listsToolkits: boolean;
+  readonly only: Only;
 }) {
   const port = useSettingsPort();
   const reach = useReach().settings;
   if (port.kind === "none") return <Elsewhere />;
+  const known = entriesWith([], port.updates !== null);
   if (reach.kind === "own") {
-    const reached = entries.filter((entry) => ON_A_PHONE.includes(entry.key));
+    const reached = known.filter((entry) => isPhoneJob(entry.key));
     return (
       <PhoneSettings phone={reach.phone} port={port} entries={reached}>
-        {only(keysOf(reached))}
+        {only(reached.map((entry) => entry.key))}
       </PhoneSettings>
     );
   }
-  const shown = entries.filter(
-    (entry) => entry.key !== "updates" || port.updates !== null,
-  );
-  if (shown.length < 2)
-    return (
-      <SettingsFrame
-        title={SETTINGS_TITLE}
-        sub={SETTINGS_SUB}
-        rail={null}
-        watch={null}
-        find={null}
-        beside={null}
-      >
-        {only("every")}
-      </SettingsFrame>
-    );
+  if (!listsToolkits && known.length < 2)
+    return <OneColumn>{only("every")}</OneColumn>;
   return (
     <FromLive>
       {(at) => (
-        <SectionedPage
-          title={SETTINGS_TITLE}
-          entries={shown}
-          first={port.opensAt}
-          lands={port.lands}
-          asked={port.asked}
-          home={at.facts.home}
-          onShown={port.onShown}
-          talk={port.talk}
-        >
-          {only("every")}
-        </SectionedPage>
+        <ListedPage at={at} port={port} entriesWith={entriesWith} only={only} />
       )}
     </FromLive>
   );
@@ -823,32 +860,57 @@ function PageOf({
 
 type KeptOf = Given<typeof SettingsPage.props>["kept"];
 
-const entriesOf = (child: unknown, kept: KeptOf): readonly Entry[] =>
-  SECTIONS.filter((section) => kept([child], section.part).length > 0).map(
-    (section) => section.entry,
-  );
+const jobEntry = (job: JobId, listed: readonly ListedJob[]): JobEntry => ({
+  key: job,
+  words: jobNameOf(job, listed),
+  icon: jobIconOf(job),
+});
 
-const entriesIn = (
-  children: readonly unknown[],
+const entriesOf = (
+  child: unknown,
   kept: KeptOf,
-): readonly Entry[] => {
-  const every = children.flatMap((child) => entriesOf(child, kept));
-  return every.filter(
-    (entry, at) => every.findIndex((one) => one.key === entry.key) === at,
-  );
-};
+  listed: readonly ListedJob[],
+  updates: boolean,
+): readonly JobEntry[] => [
+  ...kept([child], JobSection).flatMap((one) => {
+    const parsed = JobId.parse(one.props.job);
+    return parsed.kind === "id" ? [jobEntry(parsed.id, listed)] : [];
+  }),
+  ...(kept([child], ToolkitJobs).length === 0
+    ? []
+    : listed
+        .filter((job) => tendJobOf(job.id) === null)
+        .map((job) => jobEntry(job.id, listed))),
+  ...OLD_SECTIONS.filter(
+    (one) =>
+      kept([child], one.part).length > 0 &&
+      (one.part !== UpdatesSection || updates),
+  ).map((one) => jobEntry(tendJobId(one.job), listed)),
+];
+
+const entriesIn =
+  (children: readonly unknown[], kept: KeptOf): EntriesWith =>
+  (listed, updates) => {
+    const every = children.flatMap((child) =>
+      entriesOf(child, kept, listed, updates),
+    );
+    return every.filter(
+      (entry, at) => every.findIndex((one) => one.key === entry.key) === at,
+    );
+  };
 
 export const DrawnSettingsPage = drawn(
   SettingsPage,
   ({ props, held, kept }) => (
     <PageOf
-      entries={entriesIn(props.children, kept)}
+      entriesWith={entriesIn(props.children, kept)}
+      listsToolkits={kept(props.children, ToolkitJobs).length > 0}
       only={(keys) =>
         held(
           keys === "every"
             ? props.children
             : props.children.filter((child) =>
-                entriesOf(child, kept).some((entry) =>
+                entriesOf(child, kept, [], true).some((entry) =>
                   keys.includes(entry.key),
                 ),
               ),

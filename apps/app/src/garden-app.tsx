@@ -31,6 +31,7 @@ import {
   SayId,
   shownRegions,
   startedBy,
+  tendJobId,
   whenWords,
   type Answer,
   type At,
@@ -1185,7 +1186,7 @@ function Shell(props: ShellProps) {
       return;
     }
     hideDraft();
-    if (kept !== null) return settingsOn(openingAt(kept.section), kept.keeper);
+    if (kept !== null) return settingsOn(kept.opensAt, kept.keeper);
     if (purpose === "question") {
       const questions = data.asks.filter((one) => one.from === tendy);
       const ask = questions.length === 1 ? questions[0] : null;
@@ -1437,7 +1438,7 @@ function Shell(props: ShellProps) {
 
   const settingLanded = (id: SettingId): void => {
     setSettingsAt((was) => ({
-      first: openingAt("gardens"),
+      first: AT_THE_TOP,
       times: was.times + 1,
       lands: id,
       notice: null,
@@ -1448,7 +1449,12 @@ function Shell(props: ShellProps) {
   const programsOf = (garden: TendyId): void => {
     if (!actOffered({ kind: "settings", garden }, offered))
       return setRefusal(DONE_ON_THE_COMPUTER);
-    settingsOn(gardenOpening(garden, home.id), null);
+    settingsOn(
+      garden === home.id
+        ? openingAt(tendJobId("models"))
+        : gardenOpening(garden, home.id),
+      null,
+    );
   };
 
   const archive = (tendy: TendyId, why: string): Promise<void> => {
@@ -2916,7 +2922,7 @@ function OutSettings({
     appearance,
     updates: app.updates,
     overlay: app.overlay,
-    opensAt: openingAt("machines"),
+    opensAt: openingAt(tendJobId("machines")),
     lands: null,
     asked: 0,
     onShown: () => {},

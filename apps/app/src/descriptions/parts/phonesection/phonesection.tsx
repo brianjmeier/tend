@@ -6,6 +6,7 @@ import { SettingsCard } from "../../../settings/group";
 import { PhoneSection as PhoneSettings } from "../../../settings/phone-section";
 import { useWords } from "../../../transcript/markdown";
 import type { SectionCalls } from "../../settings-port";
+import { tendJobId } from "../../../../../../packages/protocol/src/index";
 import { drawn } from "../drawing";
 import { everyMachineOf, InSettings, type Opened } from "../settings/opened";
 import { SettingsSection } from "../settingspage/settings-section";
@@ -57,7 +58,12 @@ export function Phones({ port, at, here }: Opened) {
 export const DrawnPhoneSection = drawn(PhoneSection, () => (
   <InSettings>
     {(opened) => (
-      <SettingsSection section="phone" words="Phone" named="seen" note={null}>
+      <SettingsSection
+        section={tendJobId("machines")}
+        words="Phone"
+        named="seen"
+        note={null}
+      >
         <Phones {...opened} />
       </SettingsSection>
     )}

@@ -1,15 +1,14 @@
 import { lines } from "../../../../packages/kit/src/part";
 
 export const SETTINGS = lines(
-  'root = Stack("stack", [SettingsPage([signins, secrets, safety, gardens, machines, phone, look, updates])])',
-  "signins = SignInsSection()",
-  "secrets = SecretsSection()",
-  "safety = SafetySection()",
-  "gardens = GardensSection()",
-  "machines = MachinesSection()",
-  "phone = PhoneSection()",
-  "look = LookSection()",
-  "updates = UpdatesSection()",
+  'root = Stack("stack", [SettingsPage([models, safety, pullRequests, gardens, machines, look, toolkits])])',
+  'models = JobSection("models")',
+  'safety = JobSection("safety")',
+  'pullRequests = JobSection("pullRequests")',
+  'gardens = JobSection("gardens")',
+  'machines = JobSection("machines")',
+  'look = JobSection("look")',
+  "toolkits = ToolkitJobs()",
 );
 
 export const MACHINE_SETTINGS = lines(

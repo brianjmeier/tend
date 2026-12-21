@@ -13,16 +13,15 @@ import {
   type Refused,
 } from "../../../../packages/client/src/index";
 import {
-  tendJobOf,
+  tendJobId,
   type JobId,
   type Json,
   type MoveChoice,
   type ProgramName,
   type SettingId,
-  type TendJob,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
-import { PHONE_JOBS } from "../../../../packages/protocol/src/phone";
+import { isPhoneJob } from "../../../../packages/protocol/src/phone";
 import { homeOf, type Data } from "../../../../packages/view/src/index";
 import { machineWords } from "../../../../packages/view/src/machines";
 import { foldersOnMachine, type FoldersOn } from "../kit/folder-picker";
@@ -63,43 +62,11 @@ import { placeCallsOn, type PlaceCalls } from "./parts/settings/places";
 import { usePresses } from "./presses";
 import type { Beside } from "./seats";
 
-const NAMED_SECTIONS = [
-  "signins",
-  "secrets",
-  "safety",
-  "gardens",
-  "machines",
-  "phone",
-  "look",
-  "updates",
-] as const;
+export const THIS_PHONE = "this phone";
 
-export type NamedSection = (typeof NAMED_SECTIONS)[number];
+export type SectionKey = JobId | typeof THIS_PHONE;
 
-export type SectionKey = NamedSection | JobId;
-
-export const GARDENS_SECTION: SectionKey = "gardens";
-
-export const SECTION_OF_JOB: Readonly<Record<TendJob, NamedSection>> = {
-  models: "gardens",
-  safety: "safety",
-  pullRequests: "gardens",
-  gardens: "gardens",
-  machines: "gardens",
-  look: "gardens",
-};
-
-export const sectionOfJob = (job: JobId): NamedSection => {
-  const own = tendJobOf(job);
-  return own === null ? "gardens" : SECTION_OF_JOB[own];
-};
-
-const JOBS = Object.keys(SECTION_OF_JOB) as readonly TendJob[];
-
-const ownJobOf = (section: NamedSection): TendJob | null => {
-  const jobs = JOBS.filter((job) => SECTION_OF_JOB[job] === section);
-  return jobs.length === 1 ? jobs[0]! : null;
-};
+export const GARDENS_SECTION: SectionKey = tendJobId("gardens");
 
 export const keepersOf = (data: Data, phone: boolean) => {
   const home = homeOf(data);
@@ -108,37 +75,14 @@ export const keepersOf = (data: Data, phone: boolean) => {
   for (const { kept, machine, id } of data.tendies) {
     if (machine !== home?.machine) continue;
     if (kept.kind === "settings" && !phone) shared = id;
-    const job = kept.kind === "job" ? tendJobOf(kept.job) : null;
-    if (job === null || (phone && !PHONE_JOBS.includes(job))) continue;
-    const section = SECTION_OF_JOB[job];
-    if (ownJobOf(section) === job) jobs.set(section, id);
+    if (kept.kind !== "job" || (phone && !isPhoneJob(kept.job))) continue;
+    jobs.set(kept.job, id);
   }
   return {
+    shared,
     at: (section: SectionKey): TendyId | null => jobs.get(section) ?? shared,
-    // The general keeper chats across sections. One question needs one destination.
-    marked: (section: SectionKey): TendyId | null =>
-      jobs.get(section) ?? (section === GARDENS_SECTION ? shared : null),
+    marked: (section: SectionKey): TendyId | null => jobs.get(section) ?? null,
   };
-};
-
-export const sectionKeptBy = (
-  data: Data,
-  tendy: TendyId,
-  phone: boolean,
-):
-  | { readonly section: SectionKey; readonly keeper: TendyId }
-  | "computer"
-  | null => {
-  const asker = data.tendies.find((item) => item.id === tendy);
-  const owner =
-    asker && asker.helping !== null
-      ? data.tendies.find((item) => item.id === asker.parent)
-      : asker;
-  if (!owner || owner.kept.kind === "none") return null;
-  const { marked } = keepersOf(data, phone);
-  const section = NAMED_SECTIONS.find((kind) => marked(kind) === owner.id);
-  if (section) return { section, keeper: owner.id };
-  return phone ? "computer" : null;
 };
 
 export type OpensAt =
@@ -153,8 +97,30 @@ export const openingAt = (section: SectionKey): OpensAt => ({
   section,
 });
 
+export const sectionKeptBy = (
+  data: Data,
+  tendy: TendyId,
+  phone: boolean,
+):
+  | { readonly opensAt: OpensAt; readonly keeper: TendyId }
+  | "computer"
+  | null => {
+  const asker = data.tendies.find((item) => item.id === tendy);
+  const owner =
+    asker && asker.helping !== null
+      ? data.tendies.find((item) => item.id === asker.parent)
+      : asker;
+  if (!owner || owner.kept.kind === "none") return null;
+  const keepers = keepersOf(data, phone);
+  if (owner.kept.kind === "job" && keepers.marked(owner.kept.job) === owner.id)
+    return { opensAt: openingAt(owner.kept.job), keeper: owner.id };
+  if (keepers.shared === owner.id)
+    return { opensAt: AT_THE_TOP, keeper: owner.id };
+  return phone ? "computer" : null;
+};
+
 export const gardenOpening = (garden: TendyId, home: TendyId): OpensAt =>
-  garden === home ? openingAt(GARDENS_SECTION) : { kind: "garden", garden };
+  garden === home ? AT_THE_TOP : { kind: "garden", garden };
 
 export const openedFor = (opening: OpensAt): TendyId | null =>
   opening.kind === "garden" ? opening.garden : null;

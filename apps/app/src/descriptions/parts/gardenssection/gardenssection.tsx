@@ -3,10 +3,14 @@ import { useState, type ReactNode } from "react";
 import { GardensSection } from "../../../../../../packages/kit/src/parts/gardenssection/gardenssection";
 import { GROUPS } from "../../../settings/group";
 import { drawn } from "../drawing";
+import { tendJobOf } from "../../../../../../packages/protocol/src/index";
+import { GARDENS_SECTION } from "../../settings-port";
 import {
+  EVERY_ROW,
   GardenIfSet,
   GardenSettingsAt,
   PAGE,
+  type Keeps,
 } from "../gardensettings/gardensettings";
 import { HomeHeard, InSettings, type Opened } from "../settings/opened";
 import { SettingsSection } from "../settingspage/settings-section";
@@ -30,6 +34,7 @@ export function GardensOwn({
           garden={garden.id}
           shows="set here"
           face={PAGE}
+          keeps={EVERY_ROW}
         />
       )}
       {between}
@@ -42,10 +47,12 @@ export function GardensOwn({
   );
 }
 
+const NOT_SAFETYS: Keeps = (listed) => tendJobOf(listed.job.id) !== "safety";
+
 function GardensOpened(opened: Opened) {
   return (
     <SettingsSection
-      section="gardens"
+      section={GARDENS_SECTION}
       words="Gardens"
       named="unseen"
       note={null}
@@ -60,6 +67,7 @@ function GardensOpened(opened: Opened) {
               garden={opened.at.facts.home}
               shows="all"
               face={PAGE}
+              keeps={NOT_SAFETYS}
             />
           }
         />

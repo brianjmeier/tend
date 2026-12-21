@@ -7,6 +7,7 @@ import { UpdateSettings } from "../../../updates/update-settings";
 import { machinesRunningOf, type UpdatesPort } from "../../../updates/updates";
 import { useMachineLinks } from "../../../use-machine-links";
 import type { SectionCalls } from "../../settings-port";
+import { tendJobId } from "../../../../../../packages/protocol/src/index";
 import { drawn } from "../drawing";
 import { InSettings, type Opened } from "../settings/opened";
 import { SettingsSection } from "../settingspage/settings-section";
@@ -67,7 +68,7 @@ export const DrawnUpdatesSection = drawn(UpdatesSection, () => (
     {(opened) =>
       opened.port.updates === null ? null : (
         <SettingsSection
-          section="updates"
+          section={tendJobId("look")}
           words="Updates"
           named="seen"
           note={null}

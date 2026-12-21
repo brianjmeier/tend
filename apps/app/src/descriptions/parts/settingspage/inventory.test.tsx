@@ -377,7 +377,7 @@ const choose = async (id: string, words: string): Promise<void> => {
 };
 
 describe("every row of the inventory can be read and set on the one page", () => {
-  test("each section holds its rows of the settings inventory, each setting once, none of the rows kept apart, and no tab to press", async () => {
+  test("each job holds its rows of the settings inventory and its own things, each setting once, none of the rows kept apart, and no tab to press", async () => {
     const shown = daemon();
     const view = await open(shown.client);
     await waitFor(() => expect(inSection("safety")).toContain("gate.safety"));
@@ -389,9 +389,17 @@ describe("every row of the inventory can be read and set on the one page", () =>
       tabs: view.queryAllByRole("tab").length,
       signins:
         document.querySelector(
-          '[data-settings-section="signins"] [data-accounts="local"]',
+          '[data-settings-section="models"] [data-accounts="local"]',
         ) !== null,
-      secrets: inSection("secrets"),
+      secrets: [
+        ...within(
+          document.querySelector<HTMLElement>(
+            '[data-settings-section="gardens"]',
+          )!,
+        )
+          .getByRole("region", { name: "Secrets" })
+          .querySelectorAll("[data-setting]"),
+      ].map((one) => one.getAttribute("data-setting")),
       safety: inSection("safety"),
       gardens: inSection("gardens"),
       machines: inSection("machines"),
@@ -405,7 +413,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
       ).includes("Health of every machine"),
       phone:
         document.querySelector(
-          '[data-settings-section="phone"] [data-phone="local"]',
+          '[data-settings-section="machines"] [data-phone="local"]',
         ) !== null,
       look: [
         within(
@@ -436,6 +444,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
         "roles.board",
         "pr.followUps",
         "models.ladders",
+        "github.token",
       ],
       machines: ["machines.linked", "mcpProxy.servers", "code.own"],
       health: true,

@@ -16,7 +16,13 @@ import {
 } from "../../../settings/readers";
 import { drawn } from "../drawing";
 import { GardensOwn } from "../gardenssection/gardenssection";
-import { JobRows } from "../gardensettings/gardensettings";
+import {
+  GardenSettingsAt,
+  JobRows,
+  PAGE,
+  type Keeps,
+} from "../gardensettings/gardensettings";
+import { GARDENS_SECTION } from "../../settings-port";
 import { Look } from "../looksection/looksection";
 import { MachineLinks } from "../machinessection/machinessection";
 import { Phones } from "../phonesection/phonesection";
@@ -32,6 +38,8 @@ import { SignIns } from "../signinssection/signinssection";
 import { UpdatesOf } from "../updatessection/updatessection";
 
 type Placed = (opened: Opened, rows: ReactNode) => ReactNode;
+
+const GARDENS_ROWS: Keeps = (listed) => listed.job.id === GARDENS_SECTION;
 
 const rowsThen =
   (things: (opened: Opened) => ReactNode): Placed =>
@@ -60,14 +68,25 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
   pullRequests: { icon: "comment", placed: (_, rows) => rows },
   gardens: {
     icon: "sprout",
-    placed: rowsThen((opened) => (
+    placed: (opened) => (
       <>
-        <GardensOwn {...opened} between={null} />
+        <GardensOwn
+          {...opened}
+          between={
+            <GardenSettingsAt
+              at={opened.at}
+              garden={opened.at.facts.home}
+              shows="all"
+              face={PAGE}
+              keeps={GARDENS_ROWS}
+            />
+          }
+        />
         <SectionGroup name="Secrets" note={ONLY_KEPT}>
           <Secrets secrets={opened.port.sections.secrets} at={opened.at} />
         </SectionGroup>
       </>
-    )),
+    ),
   },
   machines: {
     icon: "monitor",

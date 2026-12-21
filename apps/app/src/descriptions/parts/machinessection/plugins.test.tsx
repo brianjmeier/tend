@@ -29,7 +29,7 @@ import {
   drawnSettings,
   settingsData,
 } from "../../../../test-support/settings-page";
-import { openingAt } from "../../settings-port";
+import { atJob } from "../../../../test-support/settings-page";
 import { PLUGIN_LABEL } from "../../../settings/plugins";
 import { YOUR_FOLDER_EVERY_MS } from "../../../settings/your-folder";
 
@@ -115,7 +115,7 @@ const opened = async (client: ReturnType<typeof daemonWith>) => {
   await act(async () =>
     drawnSettings(settingsData(HOME, [], "mac", []), {
       call: client.call,
-      opensOn: openingAt("machines"),
+      opensOn: atJob("machines"),
       appearance: RESTING_APPEARANCE,
       updates: null,
       onShown: () => {},
@@ -576,7 +576,7 @@ describe("updating and removing a plugin from this machine's settings", () => {
     const { clock } = await act(async () =>
       drawnSettings(settingsData(HOME, [], "mac", []), {
         call: client.call,
-        opensOn: openingAt("machines"),
+        opensOn: atJob("machines"),
         appearance: RESTING_APPEARANCE,
         updates: null,
         onShown: () => {},

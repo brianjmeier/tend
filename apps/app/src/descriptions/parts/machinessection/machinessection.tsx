@@ -10,6 +10,7 @@ import { useLive } from "../../live";
 import { usePresses } from "../../presses";
 import { useSettingsPort } from "../../settings-port";
 import { useWindowPorts } from "../../window";
+import { tendJobId } from "../../../../../../packages/protocol/src/index";
 import { drawn } from "../drawing";
 import { MachinesSection as Machines } from "../settings/machines";
 import { Elsewhere, type OpenPort } from "../settings/opened";
@@ -48,7 +49,7 @@ export function MachineLinks({ port }: { readonly port: OpenPort }) {
 function MachinesOpened({ port }: { readonly port: OpenPort }) {
   return (
     <SettingsSection
-      section="machines"
+      section={tendJobId("machines")}
       words="Machines"
       named="seen"
       note={null}

@@ -53,6 +53,8 @@ import {
   type SecretGiving,
   type SettingChoice,
   type TendJob,
+  TEND_JOB_IDS,
+  TEND_JOBS,
   tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import {
@@ -69,13 +71,9 @@ import {
 } from "../../../../test-support/garden-settings";
 import { keptAppearance } from "../../../settings/appearance";
 import { LINKS_EVERY_MS } from "../../../use-machine-links";
+import { AT_THE_TOP, gardenOpening, type OpensAt } from "../../settings-port";
 import {
-  AT_THE_TOP,
-  gardenOpening,
-  openingAt,
-  type OpensAt,
-} from "../../settings-port";
-import {
+  atJob,
   drawnSettings,
   inGarden,
   placed,
@@ -732,13 +730,34 @@ const shownGardens = (): readonly TendyId[] =>
     (one) => one.dataset["gardenSettings"] as TendyId,
   );
 
+const JOB_NAMES = TEND_JOB_IDS.map((job) => TEND_JOBS[job].name);
+
+const JOB_TOPS: Readonly<Record<string, number>> = {
+  models: 0,
+  safety: 400,
+  pullRequests: 600,
+  gardens: 800,
+  machines: 1600,
+  look: 2800,
+};
+
+const revealedPlaces = (scroll: FakeScroll): readonly string[] =>
+  scroll.revealed
+    .splice(0)
+    .map(
+      ({ element }) =>
+        element.dataset["settingsSection"] ??
+        element.dataset["gardenSettings"] ??
+        "",
+    );
+
 const headings = (): readonly string[] =>
   [...document.querySelectorAll("[data-settings-section] h2")].map(
     (one) => one.textContent ?? "",
   );
 
 describe("the one page", () => {
-  test("its sections run in order, Updates only with an update port, each named again on a press with a glyph down the side, and no tab anywhere", async () => {
+  test("its jobs run in order, each named again on a press with a glyph down the side, no tab anywhere, and Updates sits under Look and keys only with an update port", async () => {
     await shownOn(AT_THE_TOP, atHome([], ALWAYS).client, STILL_PORT);
     const rail = within(
       within(document.body).getByRole("navigation", {
@@ -749,66 +768,42 @@ describe("the one page", () => {
       headings(),
       rail.map((one) => [one.textContent, one.querySelector("svg") !== null]),
       within(document.body).queryAllByRole("tab").length,
+      section("Look and keys").querySelector("[data-update-row]") !== null,
     ];
     cleanup();
     await shownOn(AT_THE_TOP, atHome([], ALWAYS).client, null);
-    expect([withPort, headings()]).toEqual([
-      [
-        [
-          "Sign-ins",
-          "Secrets",
-          "Safety",
-          "Gardens",
-          "Machines",
-          "Phone",
-          "Look and keys",
-          "Updates",
-        ],
-        [
-          ["Sign-ins", true],
-          ["Secrets", true],
-          ["Safety", true],
-          ["Gardens", true],
-          ["Machines", true],
-          ["Phone", true],
-          ["Look and keys", true],
-          ["Updates", true],
-        ],
-        0,
-      ],
-      [
-        "Sign-ins",
-        "Secrets",
-        "Safety",
-        "Gardens",
-        "Machines",
-        "Phone",
-        "Look and keys",
-      ],
+    expect([
+      withPort,
+      headings(),
+      document.querySelector("[data-update-row]"),
+    ]).toEqual([
+      [JOB_NAMES, JOB_NAMES.map((name) => [name, true]), 0, true],
+      JOB_NAMES,
+      null,
     ]);
   });
 
-  test("the page opens scrolled to the section it is sent to, and a garden sent to opens Gardens with that garden shown first", async () => {
+  test("the page opens scrolled to the job it is sent to, and a garden sent to opens on that garden's own settings, shown first under Gardens and roles", async () => {
     const opened: (readonly string[])[] = [];
     for (const first of [
-      openingAt("look"),
-      openingAt("machines"),
-      openingAt("gardens"),
+      atJob("look"),
+      atJob("machines"),
+      atJob("gardens"),
       inGarden(BUILDER),
     ]) {
       const scroll = await shownOn(first, atHome([SOUND], ALWAYS).client, null);
-      opened.push([...revealed(scroll), ...shownGardens()]);
+      opened.push([...revealedPlaces(scroll), ...shownGardens()]);
       cleanup();
     }
     expect(opened).toEqual([
       ["look", HOME],
       ["machines", HOME],
       ["gardens", HOME],
-      ["gardens", BUILDER, HOME],
+      [BUILDER, BUILDER, HOME],
     ]);
   });
 
-  test("a press down the side scrolls to its section and says that section is shown; the garden the page opened for is said while Gardens is shown", async () => {
+  test("a press down the side scrolls to its job and says that job is shown; the garden the page opened for is said while Gardens and roles is shown", async () => {
     const said: OpensAt[] = [];
     const { scroll } = await drawnIn(
       dataOn("local", LOCAL),
@@ -823,18 +818,18 @@ describe("the one page", () => {
       }),
     );
     revealed(scroll);
-    await press(rail.getByRole("button", { name: "Machines" }));
-    await press(rail.getByRole("button", { name: "Gardens" }));
-    await press(rail.getByRole("button", { name: "Phone" }));
+    await press(rail.getByRole("button", { name: "Machines and phone" }));
+    await press(rail.getByRole("button", { name: "Gardens and roles" }));
+    await press(rail.getByRole("button", { name: "Look and keys" }));
     expect([revealed(scroll), said.map(placed)]).toEqual([
-      ["machines", "gardens", "phone"],
-      ["machines", INNER, "phone"],
+      ["machines", "gardens", "look"],
+      ["machines", INNER, "look"],
     ]);
   });
 
   test("opened at a section, the page keeps that section at the top while the sections above it fill in, until the person scrolls; a press down the side keeps its own section the same way", async () => {
     const scroll = await shownOn(
-      openingAt("machines"),
+      atJob("machines"),
       atHome([SOUND], ALWAYS).client,
       null,
     );
@@ -851,21 +846,21 @@ describe("the one page", () => {
         within(document.body).getByRole("navigation", {
           name: "Settings sections",
         }),
-      ).getByRole("button", { name: "Phone" }),
+      ).getByRole("button", { name: "Look and keys" }),
     );
     const pressed = [revealed(scroll), grown()];
     fireEvent.keyDown(page, { key: "PageDown" });
     expect([opened, scrolledByHand, pressed, grown()]).toEqual([
       [["machines"], ["machines"], ["machines"]],
       [],
-      [["phone"], ["phone"]],
+      [["look"], ["look"]],
       [],
     ]);
   });
 
   test("a press down the side glides to its section, while opening at a section and holding it there as the page fills in jump", async () => {
     const scroll = await shownOn(
-      openingAt("machines"),
+      atJob("machines"),
       atHome([SOUND], ALWAYS).client,
       null,
     );
@@ -875,19 +870,19 @@ describe("the one page", () => {
         within(document.body).getByRole("navigation", {
           name: "Settings sections",
         }),
-      ).getByRole("button", { name: "Phone" }),
+      ).getByRole("button", { name: "Look and keys" }),
     );
     act(() => scroll.resize());
     expect(
       scroll.revealed.map(
         (one) => `${one.element.dataset["settingsSection"]} ${one.way}`,
       ),
-    ).toEqual(["machines jump", "machines jump", "phone glide", "phone jump"]);
+    ).toEqual(["machines jump", "machines jump", "look glide", "look jump"]);
   });
 
   test("a press on the first section down the side glides back to the page's title, never to just under it", async () => {
     const scroll = await shownOn(
-      openingAt("machines"),
+      atJob("machines"),
       atHome([SOUND], ALWAYS).client,
       null,
     );
@@ -897,31 +892,23 @@ describe("the one page", () => {
       }),
     );
     scroll.revealed.splice(0);
-    await press(rail.getByRole("button", { name: "Phone" }));
-    await press(rail.getByRole("button", { name: "Sign-ins" }));
+    await press(rail.getByRole("button", { name: "Look and keys" }));
+    await press(rail.getByRole("button", { name: "Models and accounts" }));
     act(() => scroll.resize());
     expect(
       scroll.revealed.map(
         (one) =>
           `${one.element.dataset["settingsSection"] ?? one.element.querySelector("h1")?.textContent} ${one.way}`,
       ),
-    ).toEqual(["phone glide", "Settings glide", "Settings jump"]);
+    ).toEqual(["look glide", "Settings glide", "Settings jump"]);
   });
 
   test("the press down the side for the section in view reads as where you are: the one opened at, the one pressed, then the one scrolled to by hand", async () => {
-    const TOPS: Readonly<Record<string, number>> = {
-      signins: 0,
-      secrets: 400,
-      safety: 600,
-      gardens: 800,
-      machines: 1600,
-      phone: 2400,
-      look: 2800,
-    };
+    const TOPS = JOB_TOPS;
     const { scroll } = await drawnIn(
       dataOn("local", LOCAL),
       atHome([SOUND], ALWAYS).client,
-      openingAt("secrets"),
+      atJob("safety"),
       null,
       () => {},
     );
@@ -943,7 +930,7 @@ describe("the one page", () => {
         .filter((one) => one.hasAttribute("aria-current"))
         .map((one) => `${one.textContent} ${one.getAttribute("aria-current")}`);
     const opened = current();
-    await press(rail.getByRole("button", { name: "Machines" }));
+    await press(rail.getByRole("button", { name: "Machines and phone" }));
     const pressed = current();
     const page = document.querySelector<HTMLElement>("[data-settings]")!;
     fireEvent.wheel(page);
@@ -952,9 +939,9 @@ describe("the one page", () => {
       fireEvent.scroll(page);
     });
     expect([opened, pressed, current()]).toEqual([
-      ["Secrets location"],
-      ["Machines location"],
-      ["Gardens location"],
+      ["Safety location"],
+      ["Machines and phone location"],
+      ["Gardens and roles location"],
     ]);
   });
 
@@ -962,7 +949,7 @@ describe("the one page", () => {
     await drawnIn(
       dataOn("local", LOCAL),
       atHome([SOUND], ALWAYS).client,
-      openingAt("secrets"),
+      atJob("gardens"),
       null,
       () => {},
     );
@@ -998,19 +985,11 @@ describe("the one page", () => {
   });
 
   test("the row of sections brings the current section's press into view within itself, never the page: the one opened at, the one pressed, then the one scrolled to by hand", async () => {
-    const TOPS: Readonly<Record<string, number>> = {
-      signins: 0,
-      secrets: 400,
-      safety: 600,
-      gardens: 800,
-      machines: 1600,
-      phone: 2400,
-      look: 2800,
-    };
+    const TOPS = JOB_TOPS;
     const { scroll } = await drawnIn(
       dataOn("local", LOCAL),
       atHome([SOUND], ALWAYS).client,
-      openingAt("secrets"),
+      atJob("safety"),
       null,
       () => {},
     );
@@ -1025,7 +1004,9 @@ describe("the one page", () => {
       name: "Settings sections",
     });
     const row = within(nav).getByRole("list");
-    await press(within(nav).getByRole("button", { name: "Machines" }));
+    await press(
+      within(nav).getByRole("button", { name: "Machines and phone" }),
+    );
     const page = document.querySelector<HTMLElement>("[data-settings]")!;
     fireEvent.wheel(page);
     await act(async () => {
@@ -1038,9 +1019,9 @@ describe("the one page", () => {
         one.row === row,
       ]),
     ).toEqual([
-      ["Secrets", true],
-      ["Machines", true],
-      ["Gardens", true],
+      ["Safety", true],
+      ["Machines and phone", true],
+      ["Gardens and roles", true],
     ]);
   });
 
@@ -1083,15 +1064,7 @@ describe("the one page", () => {
 
   test("scrolled by hand, it says the section whose heading has reached the top of the page, and the last section once the page is at its end", async () => {
     const said: OpensAt[] = [];
-    const TOPS: Readonly<Record<string, number>> = {
-      signins: 0,
-      secrets: 400,
-      safety: 600,
-      gardens: 800,
-      machines: 1600,
-      phone: 2400,
-      look: 2800,
-    };
+    const TOPS = JOB_TOPS;
     const { scroll } = await drawnIn(
       dataOn("local", LOCAL),
       atHome([SOUND], ALWAYS).client,
@@ -1118,12 +1091,7 @@ describe("the one page", () => {
     await scrolledTo(1590);
     await scrolledTo(100);
     await scrolledTo(2600);
-    expect(said.map(placed)).toEqual([
-      "gardens",
-      "machines",
-      "signins",
-      "look",
-    ]);
+    expect(said.map(placed)).toEqual(["gardens", "machines", "models", "look"]);
   });
 
   test("Gardens holds Home's settings, its programs, models and when a rested Tendy's program stops among them, with the garden it opened for first, with its own", async () => {
@@ -1144,10 +1112,10 @@ describe("the one page", () => {
     ]);
   });
 
-  test("Gardens shows the garden it opened for first, then Home, each garden read once, and draws no menu of gardens", async () => {
+  test("Gardens and roles shows the garden it opened for first, then Home, each garden read once, and draws no menu of gardens", async () => {
     const home = atHome([SOUND], ALWAYS);
     await openGarden(home.client, "fixer 2");
-    const gardens = section("Gardens");
+    const gardens = section("Gardens and roles");
     expect([
       shownGardens(),
       home.gardenLists(),
@@ -1194,7 +1162,7 @@ describe("the one page", () => {
     ]).toEqual([[shown.home, shown.inner], ["agents.sound"]]);
   });
 
-  test("opened for a garden, Gardens shows that garden first, even when it sets nothing itself, then Home and every other garden that sets something", async () => {
+  test("opened for a garden, Gardens and roles shows that garden first, even when it sets nothing itself, then Home, every other garden that sets something and the secrets", async () => {
     const client = plantedIn(new Map([[INNER, true]]));
     await drawnIn(
       dataOn("local", LOCAL),
@@ -1205,10 +1173,10 @@ describe("the one page", () => {
     );
     await waitFor(() => expect(shownGardens()).toEqual([BUILDER, HOME, INNER]));
     expect(
-      within(section("Gardens"))
+      within(section("Gardens and roles"))
         .getAllByRole("heading", { level: 3 })
         .map((one) => one.textContent),
-    ).toEqual(["builder 1", "Home", "fixer 2"]);
+    ).toEqual(["builder 1", "Home", "fixer 2", "Secrets"]);
   });
 
   test("a word only a garden other than Home sets says nothing matches only once that garden's settings have answered", async () => {
@@ -1406,10 +1374,10 @@ describe("Home's settings, as they are declared", () => {
       ].map((one) => one.textContent),
     ).toEqual(["Home", "Builder", "Agents"]);
     expect(
-      [...section("Gardens").querySelectorAll("h3")].map(
+      [...section("Gardens and roles").querySelectorAll("h3")].map(
         (one) => one.textContent,
       ),
-    ).toEqual(["Home"]);
+    ).toEqual(["Home", "Secrets"]);
     expect(within(row("gate.safety")).getByText("Safety")).toBeDefined();
     expect(mark("gate.safety")).toBe("");
   });
@@ -1421,7 +1389,7 @@ describe("Home's settings, as they are declared", () => {
     expect(cardOf(FOLDER.id)).not.toBe(cardOf(SAFETY.id));
     expect(cardOf(FOLDER.id)).not.toBe(cardOf(SOUND.id));
     expect(
-      within(section("Gardens")).getByRole("heading", {
+      within(section("Gardens and roles")).getByRole("heading", {
         name: "Builder",
         level: 4,
       }),
@@ -1459,7 +1427,7 @@ describe("Home's settings, as they are declared", () => {
     });
     await page(client);
     await waitFor(() =>
-      expect(within(section("Gardens")).getByRole("alert").textContent).toBe(
+      expect(within(gardenShown(HOME)!).getByRole("alert").textContent).toBe(
         "the app's credential is not this daemon's",
       ),
     );
@@ -1579,7 +1547,7 @@ describe("the Safety section", () => {
       NOT_SERVED,
     );
 
-  test("stands above Gardens down the side, leads with Safety being off while no reviewer is chosen, then holds Home's Safety, its rules and its decisions once each, which Gardens no longer holds", async () => {
+  test("comes second down the side, leads with Safety being off while no reviewer is chosen, then holds Home's Safety, its rules and its decisions once each, which Gardens and roles does not hold", async () => {
     await page(unreviewed().client);
     await waitFor(() => expect(settingsIn("safety")).toEqual(SAFETY_IDS));
     const safety = section("Safety");
@@ -1592,20 +1560,20 @@ describe("the Safety section", () => {
       .getAllByRole("button")
       .map((one) => one.textContent);
     expect([
-      rail.indexOf("Safety") + 1 === rail.indexOf("Gardens"),
+      rail.indexOf("Safety") === 1,
       safety.textContent?.startsWith(`Safety${NONE_STARTS}`),
       within(safety).getAllByText(NONE_STARTS).length,
       settingsIn("gardens").filter((id) => SAFETY_IDS.includes(id)),
       within(safety)
         .getAllByRole("heading", { level: 3 })
         .map((one) => one.textContent),
-      within(section("Gardens"))
+      within(section("Gardens and roles"))
         .queryAllByRole("heading", { level: 3 })
         .map((one) => one.textContent),
-    ]).toEqual([true, true, 1, [], ["Reviewed now"], ["Home"]]);
+    ]).toEqual([true, true, 1, [], ["Reviewed now"], ["Home", "Secrets"]]);
   });
 
-  test("searching safety finds Home's Safety, its rules and its decisions in the Safety section, and hides Gardens", async () => {
+  test("searching safety finds Home's Safety, its rules and its decisions in the Safety section, and hides Gardens and roles", async () => {
     await page(unreviewed().client);
     await waitFor(() => expect(settingsIn("safety")).toEqual(SAFETY_IDS));
     await act(
@@ -1785,7 +1753,7 @@ describe("Safety, said for each machine in reach", () => {
     await drawnIn(
       dataOn("local", MACHINES),
       client,
-      openingAt("safety"),
+      atJob("safety"),
       null,
       () => {},
     );
@@ -4151,16 +4119,13 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
       ),
     ]);
     expect([
-      [...document.querySelectorAll('[data-settings-section="machines"] h3')]
-        .length,
+      [...section("Machines").querySelectorAll("h3")].map(
+        (one) => one.textContent,
+      ),
       groups,
-      [
-        ...document.querySelectorAll(
-          '[data-settings-section="machines"] [data-settings-card]',
-        ),
-      ].length,
+      section("Machines").querySelectorAll("[data-settings-card]").length,
     ]).toEqual([
-      0,
+      ["Machines"],
       [
         ["This machine", ["agents.loud", "agents.sound"]],
         ["devbox", [REPOSITORY.id]],

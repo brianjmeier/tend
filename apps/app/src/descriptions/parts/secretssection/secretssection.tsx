@@ -2,6 +2,7 @@ import { SecretsSection } from "../../../../../../packages/kit/src/parts/secrets
 import { drawnOnThePage } from "../../../settings/on-the-page";
 import { reaching, useHeld, type SecretCalls } from "../../../settings/readers";
 import { only } from "../../../settings/use-declared";
+import { tendJobId } from "../../../../../../packages/protocol/src/index";
 import { drawn } from "../drawing";
 import { SettingsCard } from "../../../settings/group";
 import { plainIn, SettingRows } from "../gardensettings/gardensettings";
@@ -59,7 +60,7 @@ export const DrawnSecretsSection = drawn(SecretsSection, () => (
   <InSettings>
     {({ port, at }) => (
       <SettingsSection
-        section="secrets"
+        section={tendJobId("gardens")}
         words="Secrets"
         named="seen"
         note={ONLY_KEPT}

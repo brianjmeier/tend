@@ -33,7 +33,8 @@ import {
   DESKTOP_LIGHT,
   PHONE_LIGHT,
 } from "../../../../test-support/drawn-style";
-import { openingAt, type OpensAt } from "../../settings-port";
+import type { OpensAt } from "../../settings-port";
+import { atJob } from "../../../../test-support/settings-page";
 import {
   drawnSettings,
   settingsData,
@@ -212,7 +213,7 @@ const key = (dialog: HTMLElement, key: string, meta: boolean) =>
 describe("a folder is browsed, on the machine it is on", () => {
   test("your folder is named by clicks alone: the picker opens at home, opens a folder, and the folder shown is chosen", async () => {
     const shown = page({ mac: TREE }, [OWN], [], []);
-    await opened(shown.client, openingAt("machines"));
+    await opened(shown.client, atJob("machines"));
     const dialog = await browse(OWN.id);
     await listed(dialog, "code");
     expect(options(dialog)).toEqual(["Up to Users", "code", "Music"]);
@@ -260,7 +261,7 @@ describe("a folder is browsed, on the machine it is on", () => {
       [],
       [],
     );
-    await opened(shown.client, openingAt("machines"));
+    await opened(shown.client, atJob("machines"));
     await waitFor(() =>
       expect(
         document.querySelector('[data-machine-group="devbox"] [data-setting]'),
@@ -291,7 +292,7 @@ describe("a folder is browsed, on the machine it is on", () => {
       [],
       [`${ME}/code/shelf`, "/Volumes/work"],
     );
-    await opened(shown.client, openingAt("machines"));
+    await opened(shown.client, atJob("machines"));
     const dialog = await browse(OWN.id);
     await listed(dialog, "code");
     expect(
@@ -308,7 +309,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("the keyboard works throughout: a path typed from the root goes there, arrows move, Enter opens, and the marked key takes the folder shown", async () => {
     const shown = page({ mac: TREE }, [OWN], [], []);
-    await opened(shown.client, openingAt("machines"));
+    await opened(shown.client, atJob("machines"));
     const dialog = await browse(OWN.id);
     await listed(dialog, "code");
     await typeIn(dialog, `${ME}/code/`);
@@ -329,7 +330,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("ArrowUp from no row marks the last one, and Escape gives focus back to Browse", async () => {
     const shown = page({ mac: TREE }, [OWN], [], []);
-    await opened(shown.client, openingAt("machines"));
+    await opened(shown.client, atJob("machines"));
     const row = await rowOf(OWN.id);
     within(row).getByRole("button", { name: "Browse" }).focus();
     const dialog = await browse(OWN.id);
@@ -346,7 +347,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("a folder whose name starts with a dot is listed once the typed text starts with one, and a path can still be typed whole and taken", async () => {
     const shown = page({ mac: TREE }, [OWN], [], []);
-    await opened(shown.client, openingAt("machines"));
+    await opened(shown.client, atJob("machines"));
     const dialog = await browse(OWN.id);
     await listed(dialog, "code");
     await typeIn(dialog, ".");
@@ -370,7 +371,7 @@ describe("a folder is browsed, on the machine it is on", () => {
       [],
       [],
     );
-    await opened(shown.client, openingAt("machines"));
+    await opened(shown.client, atJob("machines"));
     const dialog = await browse(OWN.id);
     await waitFor(() =>
       expect(within(dialog).getByRole("alert").textContent).toBe(
@@ -382,7 +383,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("a repository kept per garden is browsed on the machine the garden is kept on, and an address git fetches from can be typed whole and taken", async () => {
     const shown = page({ mac: TREE }, [], [REPOSITORY], []);
-    await opened(shown.client, openingAt("gardens"));
+    await opened(shown.client, atJob("gardens"));
     expect(
       document.querySelector(
         `[data-setting="${REPOSITORY.id}"] [data-folder-shown]`,
@@ -409,7 +410,7 @@ describe("a folder is browsed, on the machine it is on", () => {
   test("a known folder's path is said once and whole: the folder shown is not listed again among the known ones, and a known row is never cut", async () => {
     const LONG = `${ME}/code/shelf/a-folder-whose-name-runs-well-past-the-width-of-the-picker`;
     const shown = page({ mac: TREE }, [OWN], [], [ME, LONG]);
-    await opened(shown.client, openingAt("machines"));
+    await opened(shown.client, atJob("machines"));
     const dialog = await browse(OWN.id);
     await listed(dialog, "code");
     const saying = (text: string) =>
@@ -428,7 +429,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("Escape closes the picker and nothing is written", async () => {
     const shown = page({ mac: TREE }, [OWN], [], []);
-    await opened(shown.client, openingAt("machines"));
+    await opened(shown.client, atJob("machines"));
     const dialog = await browse(OWN.id);
     await listed(dialog, "code");
     await key(dialog, "Escape", false);
@@ -440,7 +441,7 @@ describe("a folder is browsed, on the machine it is on", () => {
 
   test("the folder picker search field and rows grow to at least 40px on touch while keeping desktop sizes", async () => {
     const shown = page({ mac: TREE }, [OWN], [], []);
-    await opened(shown.client, openingAt("machines"));
+    await opened(shown.client, atJob("machines"));
     const dialog = await browse(OWN.id);
     await listed(dialog, "code");
     const search = within(dialog).getByRole("searchbox");
@@ -459,7 +460,7 @@ describe("a folder is browsed, on the machine it is on", () => {
       [],
       [],
     );
-    await opened(shown.client, openingAt("machines"));
+    await opened(shown.client, atJob("machines"));
     const shownPath = (await rowOf(OWN.id)).querySelector(
       "[data-folder-shown]",
     )!;

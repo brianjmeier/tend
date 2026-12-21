@@ -2,19 +2,17 @@ import {
   refusal,
   type Call,
 } from "../../../../../../packages/client/src/index";
-import type {
-  Picked,
-  RoleId,
-  TendyId,
+import {
+  SAFETY_REVIEWER,
+  type Picked,
+  type RoleId,
+  type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import {
   HOME_NAME,
   type Choice,
 } from "../../../../../../packages/view/src/index";
-import {
-  REVIEWER_ROLE,
-  reviewerLadders,
-} from "../../../../../../packages/view/src/safety-setup";
+import { reviewerLadders } from "../../../../../../packages/view/src/safety-setup";
 import {
   foldersOfGarden,
   FOLDERS_NOWHERE,
@@ -77,14 +75,14 @@ export const placeCallsOn = (call: Call, here: string | null): PlaceCalls => {
         : readPicks(call, {
             kind: "start",
             parent: garden,
-            role: REVIEWER_ROLE,
+            role: SAFETY_REVIEWER,
             machine: here,
           }),
     startsOn: async (garden, machine) => {
       const outcome = outcomeOf(
         await call("models.startsOn", {
           parent: garden,
-          role: REVIEWER_ROLE,
+          role: SAFETY_REVIEWER,
           machine,
         }),
       );

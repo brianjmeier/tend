@@ -28,7 +28,7 @@ import {
   drawnSettings,
   settingsData,
 } from "../../../../test-support/settings-page";
-import { openingAt } from "../../settings-port";
+import { atJob } from "../../../../test-support/settings-page";
 
 afterEach(cleanup);
 
@@ -114,7 +114,7 @@ const opened = async (client: ReturnType<typeof home>["client"]) =>
     await act(async () =>
       drawnSettings(settingsData(HOME, [], "mac", ["devbox"]), {
         call: client.call,
-        opensOn: openingAt("gardens"),
+        opensOn: atJob("gardens"),
         appearance: RESTING_APPEARANCE,
         updates: null,
         onShown: () => {},

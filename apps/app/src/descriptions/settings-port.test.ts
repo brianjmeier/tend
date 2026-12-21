@@ -3,6 +3,8 @@ import { expect, test } from "bun:test";
 import { answered, fakeClient } from "../../../../packages/client/src/fake";
 import { isRefused } from "../../../../packages/client/src/index";
 import {
+  JobId,
+  TEND_JOB_IDS,
   tendJobId,
   ProgramName,
   TendyId,
@@ -11,8 +13,10 @@ import {
 import { fixture, fromDevboxFixture } from "../../../../packages/view/src/fake";
 import type { Data } from "../../../../packages/view/src/index";
 import {
+  JOB_KEEPERS,
   keptGardensIn,
   keptGardensOn,
+  keptJobsOn,
   SAFETY_KEEPER,
   SETTINGS_KEEPER,
 } from "../../test-support/settings-page";
@@ -243,76 +247,98 @@ test("an update the gate refuses installs, switches and retries nothing, and ans
   ]);
 });
 
-const SECTIONS = [
-  "signins",
-  "secrets",
-  "safety",
-  "gardens",
-  "machines",
-  "phone",
-  "look",
-  "updates",
-] as const;
+const JOBS = TEND_JOB_IDS.map(tendJobId);
 
-const keepers = (data: Data): readonly (TendyId | null)[] =>
-  SECTIONS.map(keepersOf(data, false).at);
+const keepers = (data: Data, phone: boolean): readonly (TendyId | null)[] =>
+  JOBS.map(keepersOf(data, phone).at);
 
-const EVERY_BUT_SAFETY = (settings: TendyId, safety: TendyId) =>
-  SECTIONS.map((section) => (section === "safety" ? safety : settings));
+const EVERY_JOB = TEND_JOB_IDS.map((job) => JOB_KEEPERS[job]);
 
-test("Safety is kept by its own job garden's Tendy and every other section by the Settings garden's, also while Home's machine is not heard", () => {
+test("each job is kept by its own job garden's Tendy, also while Home's machine is not heard", () => {
   expect([
-    keepers(keptGardensIn(fixture())),
-    keepers(keptGardensIn(fromDevboxFixture())),
-  ]).toEqual([
-    EVERY_BUT_SAFETY(SETTINGS_KEEPER, SAFETY_KEEPER),
-    EVERY_BUT_SAFETY(SETTINGS_KEEPER, SAFETY_KEEPER),
+    keepers(keptGardensIn(fixture()), false),
+    keepers(keptGardensIn(fromDevboxFixture()), false),
+  ]).toEqual([EVERY_JOB, EVERY_JOB]);
+});
+
+test("on the phone only the jobs a phone may read are kept, by their own Tendy, and never by the Settings garden's", () => {
+  expect(keepers(keptGardensIn(fixture()), true)).toEqual(
+    TEND_JOB_IDS.map((job) => (job === "safety" ? SAFETY_KEEPER : null)),
+  );
+});
+
+test("a job with no garden of its own, as from an older daemon, is kept by the Settings garden's Tendy, which marks no job", () => {
+  const kept = keptJobsOn(fixture(), fixture().tendies[0]!.machine, []);
+  const { at, marked, shared } = keepersOf(kept, false);
+  expect([JOBS.map(at), JOBS.map(marked), shared]).toEqual([
+    JOBS.map(() => SETTINGS_KEEPER),
+    JOBS.map(() => null),
+    SETTINGS_KEEPER,
   ]);
 });
 
-test("with no Home in the data, or no gardens kept on Home's machine, no Tendy keeps any section", () => {
-  const kept = keptGardensIn(fixture());
+test("a toolkit's job is kept by its own garden's Tendy", () => {
+  const pots = JobId.spelled("pots");
+  const keeper = TendyId.spelled("t-pots-kept");
+  const kept = keptJobsOn(fixture(), fixture().tendies[0]!.machine, [
+    { id: keeper, job: pots, name: "Pots and beds" },
+  ]);
   expect([
-    keepers({
-      ...kept,
-      tendies: kept.tendies.filter((one) => one.parent !== null),
-    }),
-    keepers(keptGardensOn(fixture(), "devbox")),
-  ]).toEqual([SECTIONS.map(() => null), SECTIONS.map(() => null)]);
+    keepersOf(kept, false).at(pots),
+    keepersOf(kept, false).marked(pots),
+  ]).toEqual([keeper, keeper]);
 });
 
-test("while Home moves and two machines each hold a kept set, the set on Home's machine keeps the sections", () => {
+test("with no Home in the data, or no gardens kept on Home's machine, no Tendy keeps any job", () => {
+  const kept = keptGardensIn(fixture());
+  expect([
+    keepers(
+      {
+        ...kept,
+        tendies: kept.tendies.filter((one) => one.parent !== null),
+      },
+      false,
+    ),
+    keepers(keptGardensOn(fixture(), "devbox"), false),
+  ]).toEqual([JOBS.map(() => null), JOBS.map(() => null)]);
+});
+
+test("while Home moves and two machines each hold a kept set, the set on Home's machine keeps the jobs", () => {
   const far = keptGardensOn(fixture(), "devbox").tendies.flatMap((one) =>
     one.kept.kind === "none"
       ? []
       : [{ ...one, id: TendyId.spelled(`${one.id}-far`) }],
   );
   const kept = keptGardensIn(fixture());
-  expect(keepers({ ...kept, tendies: [...far, ...kept.tendies] })).toEqual(
-    EVERY_BUT_SAFETY(SETTINGS_KEEPER, SAFETY_KEEPER),
-  );
+  expect(
+    keepers({ ...kept, tendies: [...far, ...kept.tendies] }, false),
+  ).toEqual(EVERY_JOB);
 });
 
-test("a job garden for a job whose settings sit with others under Gardens keeps no section, so Gardens stays with the Settings garden's Tendy", () => {
-  const kept = keptGardensIn(fixture());
-  const safety = kept.tendies.find((one) => one.id === SAFETY_KEEPER)!;
-  const models = {
-    ...safety,
-    id: TendyId.spelled("t-models-kept"),
-    kept: { kind: "job", job: tendJobId("models") } as const,
-  };
-  expect(keepers({ ...kept, tendies: [...kept.tendies, models] })).toEqual(
-    EVERY_BUT_SAFETY(SETTINGS_KEEPER, SAFETY_KEEPER),
-  );
-});
-
-test("a Settings notice and its single waiting mark share a destination", () => {
+test("a notice from a job's Tendy, or from a helper of one, opens Settings at that job; from the Settings garden's own Tendy at the top, or on the computer when read on a phone", () => {
   const data = keptGardensIn(fixture());
+  const helper = data.tendies.find((one) => one.helping !== null)!;
+  const helped = {
+    ...data,
+    tendies: data.tendies.map((one) =>
+      one.id === helper.id ? { ...one, parent: JOB_KEEPERS.machines } : one,
+    ),
+  };
   expect([
     sectionKeptBy(data, SETTINGS_KEEPER, false),
     sectionKeptBy(data, SAFETY_KEEPER, false),
+    sectionKeptBy(helped, helper.id, false),
+    sectionKeptBy(data, SETTINGS_KEEPER, true),
   ]).toEqual([
-    { section: "gardens", keeper: SETTINGS_KEEPER },
-    { section: "safety", keeper: SAFETY_KEEPER },
+    { opensAt: { kind: "top" }, keeper: SETTINGS_KEEPER },
+    {
+      opensAt: { kind: "section", section: tendJobId("safety") },
+      keeper: SAFETY_KEEPER,
+    },
+    {
+      opensAt: { kind: "section", section: tendJobId("machines") },
+      keeper: JOB_KEEPERS.machines,
+    },
+    "computer",
   ]);
 });

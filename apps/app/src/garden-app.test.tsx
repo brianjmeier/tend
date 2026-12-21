@@ -1,5 +1,9 @@
 import "../test-support/dom";
-import { keptGardensIn, SAFETY_KEEPER } from "../test-support/settings-page";
+import {
+  keptGardensIn,
+  SAFETY_KEEPER,
+  SETTINGS_KEEPER,
+} from "../test-support/settings-page";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { WINDOW_REACH } from "./kit/offered";
 import {
@@ -33,6 +37,8 @@ import {
   type SignInStarted,
   type TranscriptRow,
   type WaitingCall,
+  TEND_JOB_IDS,
+  TEND_JOBS,
   tendJobListed,
 } from "../../../packages/protocol/src/index";
 import type { Data } from "../../../packages/view/src/index";
@@ -121,6 +127,13 @@ const gardensShown = (panel: HTMLElement): readonly string[] =>
     (one) => one.dataset["gardenSettings"] ?? "",
   );
 
+const railAt = (panel: HTMLElement): readonly string[] =>
+  [
+    ...within(panel)
+      .getByRole("navigation", { name: "Settings sections" })
+      .querySelectorAll("[aria-current]"),
+  ].map((one) => one.textContent ?? "");
+
 const gearOf = (name: string): Promise<HTMLElement> =>
   waitFor(() =>
     within(body().getByRole("tabpanel")).getByRole("button", {
@@ -129,7 +142,7 @@ const gearOf = (name: string): Promise<HTMLElement> =>
   );
 
 describe("the Settings tab", () => {
-  test("holds the settings page, its sections in order and no menu of gardens, which reads Home's settings and writes them to Home's Tendy", async () => {
+  test("holds the settings page, its jobs in order and no menu of gardens, which reads Home's settings and writes them to Home's Tendy", async () => {
     const listed = {
       setting: {
         id: "agents.sound",
@@ -206,15 +219,7 @@ describe("the Settings tab", () => {
       gardensShown(panel),
       within(panel).queryByRole("button", { name: "Garden" }),
     ]).toEqual([
-      [
-        "Sign-ins",
-        "Secrets",
-        "Safety",
-        "Gardens",
-        "Machines",
-        "Phone",
-        "Look and keys",
-      ],
+      TEND_JOB_IDS.map((job) => TEND_JOBS[job].name),
       [JUNIPER],
       null,
     ]);
@@ -233,8 +238,8 @@ describe("the Settings tab", () => {
 });
 
 describe("settings opened for the programs", () => {
-  test("with no program on, the start's press to the garden's settings opens Settings at Gardens with Home shown, where the programs are", async () => {
-    const { scroll } = mounted({ stream: [fixture()] });
+  test("with no program on, the start's press to the garden's settings opens Settings at Models and accounts, where the programs are", async () => {
+    mounted({ stream: [fixture()] });
     await waitFor(() => gardenLine(MOSS));
     startTendy();
     const dialog = body().getByRole("region", { name: "New Tendy in Home" });
@@ -246,15 +251,14 @@ describe("settings opened for the programs", () => {
       name: "Open the garden's settings",
     });
     await act(async () => fireEvent.click(press));
-    expect([
-      revealed(scroll),
-      gardensShown(body().getByRole("tabpanel", { name: "Settings" })),
-    ]).toEqual([["gardens"], [JUNIPER]]);
+    expect(railAt(body().getByRole("tabpanel", { name: "Settings" }))).toEqual([
+      "Models and accounts",
+    ]);
   });
 });
 
 describe("settings reopened in the same run", () => {
-  test("closed at Machines and opened again from the sidebar, Settings scrolls to Machines", async () => {
+  test("closed at Machines and phone and opened again from the sidebar, Settings scrolls to Machines and phone", async () => {
     const { scroll } = mountedOn(
       { stream: [fixture()] },
       openingOf([{ kind: "settings" }], { kind: "settings" }),
@@ -264,7 +268,7 @@ describe("settings reopened in the same run", () => {
     fireEvent.click(
       within(
         within(first).getByRole("navigation", { name: "Settings sections" }),
-      ).getByRole("button", { name: "Machines" }),
+      ).getByRole("button", { name: "Machines and phone" }),
     );
     await act(async () =>
       fireEvent.click(body().getByRole("button", { name: "Close Settings" })),
@@ -341,7 +345,7 @@ describe("the gear in a garden's header", () => {
     );
   });
 
-  test("the garden it opened for stays shown after going to Machines and back to Gardens", async () => {
+  test("the garden it opened for stays shown after going to Machines and phone and back to Gardens and roles", async () => {
     mountedOn(
       { stream: [fixture()] },
       openingOf([{ kind: "tendy", tendy: MOSS }], {
@@ -355,20 +359,20 @@ describe("the gear in a garden's header", () => {
       within(panel).getByRole("navigation", { name: "Settings sections" }),
     );
     await act(async () =>
-      fireEvent.click(rail.getByRole("button", { name: "Machines" })),
+      fireEvent.click(rail.getByRole("button", { name: "Machines and phone" })),
     );
     await act(async () =>
-      fireEvent.click(rail.getByRole("button", { name: "Gardens" })),
+      fireEvent.click(rail.getByRole("button", { name: "Gardens and roles" })),
     );
     expect(
       gardensShown(body().getByRole("tabpanel", { name: "Settings" })),
     ).toEqual([MOSS, JUNIPER]);
   });
 
-  test("on Home's board it opens Gardens with Home alone shown, and a second press after going to another section opens Gardens again", async () => {
-    const { scroll } = mounted({});
+  test("on Home's board it opens the page at its top with Home alone shown, and a second press after going to another job opens the top again", async () => {
+    mounted({});
     const panel = await openSettingsFromGear("Home");
-    const first = [gardensShown(panel), revealed(scroll)];
+    const first = [gardensShown(panel), railAt(panel)];
     fireEvent.click(
       within(
         within(panel).getByRole("navigation", { name: "Settings sections" }),
@@ -377,11 +381,10 @@ describe("the gear in a garden's header", () => {
     fireEvent.click(
       document.querySelector('[role="tab"][data-tab-id="home"]') as HTMLElement,
     );
-    revealed(scroll);
-    const again = gardensShown(await openSettingsFromGear("Home"));
-    expect([first, [again, revealed(scroll)]]).toEqual([
-      [[JUNIPER], ["gardens"]],
-      [[JUNIPER], ["gardens"]],
+    const reopened = await openSettingsFromGear("Home");
+    expect([first, [gardensShown(reopened), railAt(reopened)]]).toEqual([
+      [[JUNIPER], ["Models and accounts"]],
+      [[JUNIPER], ["Models and accounts"]],
     ]);
   });
 });
@@ -5348,6 +5351,38 @@ describe("a question from a Tendy you are not looking at", () => {
       column.textContent?.includes("Review with Opus from now on?"),
       body().queryByRole("tab", { name: "Safety" }),
     ]).toEqual(["Settings", true, null]);
+  });
+
+  test("a question from the Settings garden's own Tendy raises a notice whose Open lands on Settings at its top, with that Tendy beside the rows", async () => {
+    const { show, scroll } = alerted(HOME_OPENING, mainAlerts, NO_TRANSCRIPT);
+    scroll.wide = 1440;
+    await waitFor(() =>
+      expect(document.querySelector("[data-app]")).not.toBeNull(),
+    );
+    await show(keptGardensIn(fixture()));
+    await show(
+      askFrom(
+        keptGardensIn(fixture()),
+        SETTINGS_KEEPER,
+        "ask-settings",
+        "Tidy the models while you are at it?",
+      ),
+    );
+    const notice = notices().find((one) =>
+      one.textContent?.includes("Tidy the models while you are at it?"),
+    )!;
+    await act(async () =>
+      fireEvent.click(within(notice).getByRole("button", { name: "Open" })),
+    );
+    await frame();
+    const column = await body().findByRole("complementary", {
+      name: "Talking to Settings",
+    });
+    expect([
+      selected(),
+      column.textContent?.includes("Tidy the models while you are at it?"),
+      railAt(body().getByRole("tabpanel", { name: "Settings" })),
+    ]).toEqual(["Settings", true, ["Models and accounts"]]);
   });
 
   test("a background question and repeated window focus leave the active garden and its tabs alone, even after dismissing the notice", async () => {

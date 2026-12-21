@@ -13,8 +13,6 @@ import {
   type Picked,
 } from "../../protocol/src/index";
 
-export const REVIEWER_ROLE = SAFETY_REVIEWER;
-
 const REVIEWER_MAP = LadderName.spelled("safety-reviewer");
 
 export const ladderMaps = (item: Json): readonly Json[] => {
@@ -42,13 +40,13 @@ export const reviewerLadders = (ladders: Json, picked: Picked): Json => {
         REVIEWER_MAP,
         [{ program: picked.program, credential: picked.credential }],
         models,
-        { kind: "roles", roles: [REVIEWER_ROLE] },
+        { kind: "roles", roles: [SAFETY_REVIEWER] },
       ) as unknown as Json,
     ];
   }
   return [
     ...existing,
-    ...pairOfChain(REVIEWER_MAP, [picked], [REVIEWER_ROLE], samePicked),
+    ...pairOfChain(REVIEWER_MAP, [picked], [SAFETY_REVIEWER], samePicked),
   ];
 };
 

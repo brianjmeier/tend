@@ -43,7 +43,6 @@ import {
   useFindingScope,
   useFoundHere,
 } from "../../../settings/finding";
-import { sectionOfJob } from "../../settings-port";
 import { drawn } from "../drawing";
 import {
   ByKind,
@@ -381,25 +380,28 @@ function OnBoard({
   );
 }
 
+export type Keeps = (listed: ListedSetting) => boolean;
+
+export const EVERY_ROW: Keeps = () => true;
+
 function GardenIn({
   at,
   garden,
   shows,
   face,
+  keeps,
 }: {
   readonly at: SettingsAt;
   readonly garden: TendyId;
   readonly shows: Shows;
   readonly face: Face;
+  readonly keeps: Keeps;
 }) {
   const named = at.places.atOf(garden);
   const rowAt = at.places.rowAtOf(garden);
-  const sectioned = named.home && face.kind === "page";
   const settings = only(
     useGardenSettings(at.readers, named, at.moved, KEPT_UNDER_SECRETS),
-    (listed) =>
-      !isSecret(listed) &&
-      (!sectioned || sectionOfJob(listed.job.id) === "gardens"),
+    (listed) => !isSecret(listed) && keeps(listed),
   );
   const [held, setHeld] = useState<Held>(
     shows === "all" ? { kind: "all" } : { kind: "own", ids: new Set() },
@@ -488,7 +490,13 @@ export function GardenIfSet({
     setListed(true);
   useFoundHere(!listed && settings.listing.kind === "reading" ? "reading" : 0);
   return listed ? (
-    <GardenIn at={at} garden={garden} shows="set here" face={PAGE} />
+    <GardenIn
+      at={at}
+      garden={garden}
+      shows="set here"
+      face={PAGE}
+      keeps={EVERY_ROW}
+    />
   ) : null;
 }
 
@@ -497,11 +505,13 @@ export function GardenSettingsAt({
   garden,
   shows,
   face,
+  keeps,
 }: {
   readonly at: SettingsAt;
   readonly garden: string;
   readonly shows: Shows;
   readonly face: Face;
+  readonly keeps: Keeps;
 }) {
   const named = gardenNamed(at.places, garden);
   return named.kind === "refused" ? (
@@ -513,6 +523,7 @@ export function GardenSettingsAt({
       garden={named.garden}
       shows={shows}
       face={face}
+      keeps={keeps}
     />
   );
 }
@@ -551,7 +562,13 @@ function DrawnBy({
   return (
     <FromLive>
       {(at) => (
-        <GardenSettingsAt at={at} garden={garden} shows={shows} face={face} />
+        <GardenSettingsAt
+          at={at}
+          garden={garden}
+          shows={shows}
+          face={face}
+          keeps={EVERY_ROW}
+        />
       )}
     </FromLive>
   );

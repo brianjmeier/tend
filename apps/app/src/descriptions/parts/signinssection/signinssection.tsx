@@ -10,6 +10,7 @@ import { StatusRow } from "../../../settings/status-row";
 import type { ViewerClock } from "../../../transcript/turn-time";
 import { useLive } from "../../live";
 import type { SectionCalls } from "../../settings-port";
+import { tendJobId } from "../../../../../../packages/protocol/src/index";
 import { drawn } from "../drawing";
 import { AccountsSection, type AccountsWhere } from "../settings/accounts";
 import { everyMachineOf, InSettings, type Opened } from "../settings/opened";
@@ -110,7 +111,7 @@ export const DrawnSignInsSection = drawn(SignInsSection, () => (
   <InSettings>
     {(opened) => (
       <SettingsSection
-        section="signins"
+        section={tendJobId("models")}
         words="Sign-ins"
         named="seen"
         note={null}
