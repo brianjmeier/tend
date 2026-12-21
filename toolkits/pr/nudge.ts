@@ -50,7 +50,7 @@ import {
   type PrRef,
   type Refused,
 } from "./reads";
-import { change, type PrRecord } from "./record";
+import { change, keyOf, type PrRecord } from "./record";
 import { BOT_ASK, botOf, namedIn } from "./rulings";
 import {
   answeredRefusal,
@@ -481,7 +481,36 @@ const botHeads = (reviews: readonly Review[], bot: string): readonly string[] =>
 
 const BOT_REVIEWS_WITHIN_MS = 15_000;
 
+// A truncated watch can miss a review that the bot-specific query sees.
+// This observation can only defer another watch call, never permit a write.
+const holdKey = (ref: PrRef) => `bot-review-hold:${keyOf(ref)}`;
+const holdScope = (facts: PrFacts, bot: string) =>
+  JSON.stringify([facts.head, loginKey(bot), facts.tend, facts.whole]);
+const holdShape = struct<{ scope: string; at: number; reviewed: boolean }>({
+  scope: text,
+  at: whole,
+  reviewed: flag,
+});
+const reviewHold = async (
+  tend: Tend,
+  ref: PrRef,
+  facts: PrFacts,
+  bot: string,
+) => {
+  const kept = await tend.store.get(holdKey(ref));
+  if (kept === null) return null;
+  const hold = decodeWith(holdShape, kept);
+  if (hold.kind !== "decoded" || hold.value.scope !== holdScope(facts, bot))
+    return null;
+  const elapsed = tend.world.clock.now() - hold.value.at;
+  // Recheck a partial result after one skipped watch. Even a confirmed
+  // review expires, in case GitHub later removes it.
+  const wait = hold.value.reviewed ? 90 * MINUTE_MS : 30 * MINUTE_MS;
+  return elapsed >= 0 && elapsed < wait ? hold.value : null;
+};
+
 const seenOf = async (
+  tend: Tend,
   github: Client,
   ref: PrRef,
   facts: PrFacts,
@@ -498,16 +527,19 @@ const seenOf = async (
     reviewsBy(bounded, ref, ref.number, loginKey(bot)),
   );
   if (read.kind === "fault") return readRefusal(ref, read.fault);
-  return {
-    kind: "seen",
-    lastComment: read.value.lastComment,
-    seen: {
-      whole:
-        read.value.whole &&
-        (read.value.reviews.some(theBot(bot)) || facts.whole),
-      heads: botHeads([...read.value.reviews, ...facts.reviews], bot),
-    },
+  const seen = {
+    whole:
+      read.value.whole && (read.value.reviews.some(theBot(bot)) || facts.whole),
+    heads: botHeads([...read.value.reviews, ...facts.reviews], bot),
   };
+  const reviewed = seen.heads.includes(facts.head);
+  if (byWatch(tend) && (reviewed || !seen.whole))
+    await tend.store.put(holdKey(ref), {
+      scope: holdScope(facts, bot),
+      at: tend.world.clock.now(),
+      reviewed,
+    });
+  return { kind: "seen", lastComment: read.value.lastComment, seen };
 };
 
 export type BotNext =
@@ -587,9 +619,11 @@ export const botLookOf = async (
   const bot = botOf(settingOf(tend, BOT_ASK));
   const afterMs = afterMsOf(tend);
   if (bot === null || afterMs === null) return null;
+  const hold = await reviewHold(tend, ref, facts, bot);
+  if (hold?.reviewed) return { bot: loginKey(bot), next: { kind: "reviewed" } };
   const asks = await readAsks(tend, ref);
   return botLookAt(
-    facts,
+    hold ? { ...facts, whole: false } : facts,
     record,
     bot,
     asks.kind === "moved"
@@ -669,7 +703,7 @@ export const askBot = async (
   const facts = before.facts;
   if (facts.head !== head)
     return wrote({ posted: null, done: headMoved(ref, head, facts.head) });
-  const seen = await seenOf(github, ref, facts, bot);
+  const seen = await seenOf(tend, github, ref, facts, bot);
   if (seen.kind === "refused") return seen;
   const now = tend.world.clock.now();
   const stop = askGates(facts, seen.seen, bot, now, afterMs);
@@ -835,7 +869,7 @@ const botSeen = async (
   const bot = botOf(settingOf(tend, BOT_ASK));
   return bot === null
     ? { kind: "seen", seen: null }
-    : seenOf(github, ref, facts, bot);
+    : seenOf(tend, github, ref, facts, bot);
 };
 
 type ResolveDue =
@@ -903,14 +937,18 @@ export const askOnClock = async (
     afterMs,
     resolvingOf(facts, record, resolve, bot),
   );
+  if (
+    next.kind !== "resolves" &&
+    next.kind !== "checking" &&
+    !(next.kind === "asks" && next.stop === null)
+  )
+    return SETTLED;
+  if (await reviewHold(tend, tended, facts, bot)) return SETTLED;
   if (next.kind === "resolves")
     return callOnClock(tend, tended, facts.head, RESOLVE_BOT, (why) =>
       refusedLetter(tended, facts.head, why),
     );
-  return next.kind === "checking" ||
-    (next.kind === "asks" && next.stop === null)
-    ? callOnClock(tend, tended, facts.head, ASK_BOT, letter)
-    : SETTLED;
+  return callOnClock(tend, tended, facts.head, ASK_BOT, letter);
 };
 
 const nudgesOf = (facts: PrFacts, nudge: string): number =>
