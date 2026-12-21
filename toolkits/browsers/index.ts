@@ -15,6 +15,7 @@ const pool = resourcePools.clientPool({
   settings: [
     {
       shownOn: "agent",
+      job: "machines",
       id: BROWSER_CLI,
       label: "Chrome or Chromium binary path (leave empty to auto-detect)",
       default: "",
@@ -26,6 +27,7 @@ const pool = resourcePools.clientPool({
     },
     {
       shownOn: "agent",
+      job: "machines",
       id: BROWSER_MEMORY,
       label:
         "Maximum memory (MB) per leased browser before Tend stops it to protect this machine",

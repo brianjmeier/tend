@@ -79,6 +79,7 @@ const claude = {
 const keptAs = (id: string, value: unknown) => ({
   setting: { id, path: [], label: id, value, control: { kind: "json" } },
   heading: "Tend",
+  job: "gardens",
   chosen: true,
   from: { kind: "chosen", at: JUNIPER },
   above: { kind: "default" },

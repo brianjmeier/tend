@@ -261,6 +261,7 @@ const listedOf = (
       value: kept.get(row.id) ?? row.default,
     },
     heading: row.heading,
+    job: "gardens",
     chosen: kept.has(row.id),
     from: kept.has(row.id) ? from : { kind: "default" },
     above: { kind: "default" },

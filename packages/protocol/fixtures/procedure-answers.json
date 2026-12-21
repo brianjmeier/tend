@@ -11,6 +11,7 @@
         }
       },
       "heading": "Tend",
+      "job": "look",
       "chosen": false,
       "from": {
         "kind": "default"
@@ -70,6 +71,7 @@
         }
       },
       "heading": "Tend",
+      "job": "machines",
       "chosen": true,
       "from": {
         "kind": "machine"
@@ -1084,6 +1086,7 @@
         }
       },
       "heading": "Tend",
+      "job": "look",
       "chosen": false,
       "from": {
         "kind": "chosen",
@@ -1731,6 +1734,7 @@
         }
       },
       "heading": "Tend",
+      "job": "machines",
       "chosen": true,
       "from": {
         "kind": "machine"

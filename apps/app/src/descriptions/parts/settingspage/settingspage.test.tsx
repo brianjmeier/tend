@@ -247,6 +247,7 @@ const SPENT: ListedSetting = {
     value: [],
   },
   heading: "Models",
+  job: "models",
   chosen: true,
   from: { kind: "default" },
   above: { kind: "default" },

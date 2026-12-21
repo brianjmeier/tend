@@ -441,6 +441,7 @@ const rulesListed = (
     value: [...value],
   },
   heading: "Safety rules",
+  job: "safety",
   chosen: true,
   from: { kind: "chosen", at: own },
   above: above === null ? { kind: "default" } : { kind: "chosen", at: above },

@@ -31,7 +31,7 @@ export const foundIn = (
   listed: readonly ListedSetting[],
 ): readonly ListedSetting[] => {
   const scored = findScorer(find);
-  return listed.filter((one) => scored(findableSetting(one)) !== null);
+  return listed.filter((one) => scored(findableSetting(one, "owner")) !== null);
 };
 
 export const useFoundHere = (found: Found): void => {

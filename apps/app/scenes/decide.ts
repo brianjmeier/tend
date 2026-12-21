@@ -277,6 +277,7 @@ const kept = (id: string, label: string, value: Json): ListedSetting => ({
     control: { kind: "json" },
   },
   heading: "Tend",
+  job: "gardens",
   chosen: true,
   from: { kind: "default" },
   above: { kind: "default" },

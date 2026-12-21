@@ -18,6 +18,7 @@ export const MACHINES_LINKED = SettingId.spelled("machines.linked");
 
 export const LINKED_SETTING: SettingDecl = {
   shownOn: "page",
+  job: "machines",
   id: MACHINES_LINKED,
   label: "Linked machines",
   default: {},

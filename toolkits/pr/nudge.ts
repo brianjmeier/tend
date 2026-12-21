@@ -80,6 +80,7 @@ export const NUDGE_AFTER = "pr.botNudgeAfter";
 
 export const NUDGE_AFTER_SETTING: SettingDeclaration = {
   shownOn: "agent",
+  job: "pullRequests",
   id: NUDGE_AFTER,
   label: "How old a head is, its checks green, before the review bot is asked",
   default: "15",
@@ -122,6 +123,7 @@ const refusesUnnamed = (value: Json): string | null => {
 
 export const BOT_ASK_SETTING: SettingDeclaration = {
   shownOn: "agent",
+  job: "pullRequests",
   id: BOT_ASK,
   label:
     "The comment that asks the review bot to review a head, up to three times, 15 minutes apart",

@@ -26,6 +26,7 @@ export const PHONE_RELAY_HERE = SettingId.spelled(PHONE_RELAY_HERE_SETTING);
 
 export const RELAY_HERE_SETTING: SettingDecl = {
   shownOn: "page",
+  job: "machines",
   id: PHONE_RELAY_HERE,
   label: "Run a relay on this computer",
   default: "off",

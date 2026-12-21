@@ -671,7 +671,7 @@ export default defineRole({id:"gardener",tools:["shelf.count"],listens:[],skills
       `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })\n`,
     );
     const listing = (id: string, field: string): string =>
-      `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "${id}", name: "Lamp", needs: "Needs nothing beside it.", settings: [{ shownOn: "page", id: "${id}.shades", label: "Shades", default: [], control: { kind: "list", titledBy: "tone", shows: [], starts: { tone: "" }, fields: [${field}] }, refuses: () => null, critical: null }], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })\n`;
+      `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "${id}", name: "Lamp", needs: "Needs nothing beside it.", settings: [{ shownOn: "page", job: "gardens", id: "${id}.shades", label: "Shades", default: [], control: { kind: "list", titledBy: "tone", shows: [], starts: { tone: "" }, fields: [${field}] }, refuses: () => null, critical: null }], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })\n`;
     const older = {
       worded: listing(
         "worded",

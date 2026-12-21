@@ -123,6 +123,7 @@ const controlOf = (value: boolean | string | number): Control => {
 export const SETTINGS: readonly SettingDeclaration[] = DECLARED.map(
   (field) => ({
     shownOn: BY_AGENTS.includes(field) ? "agent" : "page",
+    job: "pullRequests",
     id: idOf(field),
     label: LABELS[field],
     default: written(DEFAULT_RULINGS[field]),

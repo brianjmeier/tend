@@ -564,9 +564,32 @@ export type ListItem = { readonly value: Json; readonly from: From };
 
 export const listItem = struct<ListItem>({ value: json, from });
 
+export const SETTING_JOBS = [
+  "models",
+  "safety",
+  "pullRequests",
+  "gardens",
+  "machines",
+  "look",
+] as const;
+
+export type SettingJob = (typeof SETTING_JOBS)[number];
+
+export const SETTING_JOB_WORDS: Readonly<Record<SettingJob, string>> = {
+  models: "Models and accounts",
+  safety: "Safety",
+  pullRequests: "Pull requests and review",
+  gardens: "Gardens and roles",
+  machines: "Machines and phone",
+  look: "Look and keys",
+};
+
+export const settingJob = words<SettingJob>(SETTING_JOBS);
+
 export type ListedSetting = {
   readonly setting: Setting;
   readonly heading: string;
+  readonly job: SettingJob;
   readonly chosen: boolean;
   readonly from: From;
   readonly above: From;
@@ -581,6 +604,7 @@ export const listedSetting = shapeNamed(
   struct<ListedSetting>({
     setting,
     heading: text,
+    job: settingJob,
     chosen: flag,
     from,
     above: from,

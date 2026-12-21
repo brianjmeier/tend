@@ -1,5 +1,6 @@
 import {
   plainOf,
+  SETTING_JOB_WORDS,
   type Control,
   type ListedSetting,
 } from "../../protocol/src/index";
@@ -19,12 +20,21 @@ export const controlWords = (control: Control): readonly string[] => {
   return plain.kind === "list" ? plain.fields.map((field) => field.label) : [];
 };
 
-export const findableSetting = (listed: ListedSetting): Findable => ({
-  id: listed.setting.id,
-  label: listed.setting.label,
-  section: listed.heading,
-  words: controlWords(listed.setting.control),
-});
+export const findableSetting = (
+  listed: ListedSetting,
+  by: "owner" | "job",
+): Findable => {
+  const [section, also] =
+    by === "job"
+      ? [SETTING_JOB_WORDS[listed.job], [listed.heading]]
+      : [listed.heading, []];
+  return {
+    id: listed.setting.id,
+    label: listed.setting.label,
+    section,
+    words: [...also, ...controlWords(listed.setting.control)],
+  };
+};
 
 export const findScorer = (
   find: string,

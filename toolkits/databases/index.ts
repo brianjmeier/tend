@@ -21,6 +21,7 @@ const pool = resourcePools.clientPool({
   settings: [
     {
       shownOn: "page",
+      job: "machines",
       id: CLI,
       label: "The Supabase program that builds each database",
       default: "supabase",
@@ -30,6 +31,7 @@ const pool = resourcePools.clientPool({
     },
     {
       shownOn: "agent",
+      job: "machines",
       id: CHECKOUT,
       label:
         "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs",
