@@ -533,7 +533,9 @@ export const blockedRefusal = (
   return `#${number} waits for ${open.map((set) => byWords(set.block, names)).join(", ")}: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included, until each wait ends. pr.view says what ends each; pr.unblock removes one`;
 };
 
-const byThePerson = (block: Block): boolean =>
+export type Hold = Extract<Block, { readonly kind: "action" }>;
+
+export const isHold = (block: Block): block is Hold =>
   block.kind === "action" && block.doer === "person";
 
 export const blocksView = (sets: readonly SetBlock[], names: Names) =>
@@ -543,7 +545,7 @@ export const blocksView = (sets: readonly SetBlock[], names: Names) =>
     reasons: set.reasons.map((one) => reasonWords(one, names)),
     at: stamp(set.at),
     ends: endsWords(set.block, names),
-    byThePerson: byThePerson(set.block),
+    byThePerson: isHold(set.block),
   }));
 
 export const withoutLifted = (

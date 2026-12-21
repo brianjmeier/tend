@@ -41,7 +41,8 @@ import {
   writesSent,
 } from "./fixtures";
 import pr from "./index";
-import { headMovedWords, notWorkWords } from "./landing";
+import { DONE, holdKey, LIFTED_ELSEWHERE } from "./holds";
+import { headMovedWords, notTendedWords, notWorkWords } from "./landing";
 import github from "../github/index";
 
 const GRAPHQL = "https://api.github.com/graphql";
@@ -689,9 +690,20 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     expect(g.world.http.sent()).toEqual([]);
   });
 
+  test("only the Tendy that tends the pull request says what it waits for", async () => {
+    const { g } = planted();
+    const other = g.wear("fixer");
+    const refusedWait = await waitAs(other, "GAR-12");
+    expect([kindOf(refusedWait), why(refusedWait)]).toEqual([
+      "denied",
+      notTendedWords(ONE),
+    ]);
+  });
+
   test("waiting for a ticket is the ticket's wait: when it closes a keep lifts it and mails the Tendy that waited", async () => {
     const { g, linear } = planted();
     const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
@@ -1928,30 +1940,58 @@ describe("pr.unblock takes any block as pr.view shows it (fix round)", () => {
     expect(doneOf(await unblocked(g, person, shown!)).blocks).toEqual([]);
   });
 
-  test("the pull request card lets the person finish their action and withdraws the press", async () => {
+  test("a hold a Tendy sets on the person is a card in their garden, whose Done lifts it; the pull request's panel keeps its press for a hold with no card", async () => {
     const { g } = planted();
     g.choose("repository", "git@github.com:o/r.git");
-    const person = g.press(g.home);
+    const fixer = g.wear("fixer");
     shows(g, DRAFT);
     comments(g, 1);
-    doneOf(await blockAs(person, "person: decide the naming"));
+    doneOf(await blockAs(fixer, "person: play with the dashboard"));
+    const card = g.record().asks.at(-1)!;
     shows(g, DRAFT);
-    const before = await g.wordDetail(g.home, "#1");
-    const press = before?.actions.find((one) => one.call.tool === "pr.unblock");
-    expect(press?.call.input).toEqual({
-      ...ONE,
-      by: "the person: decide the naming",
-    });
-    shows(g, DRAFT);
+    const panel = await g.wordDetail(g.home, "#1");
     shows(g, DRAFT);
     comments(g, 1);
-    doneOf(await g.pressWord(g.home, "#1", press!.label, null));
-    shows(g, DRAFT);
-    const after = await g.wordDetail(g.home, "#1");
-    expect(after?.revision).not.toBe(before?.revision);
-    expect(after?.actions.some((one) => one.call.tool === "pr.unblock")).toBe(
-      false,
+    const answered = await g.answer(card.id, DONE);
+    const again = await unblockAs(
+      g.press(g.home),
+      "person: play with the dashboard",
     );
+    expect([
+      card.key,
+      panel?.actions.some((one) => one.call.tool === "pr.unblock"),
+      answered.kind,
+      kindOf(again),
+    ]).toEqual([
+      holdKey(ONE, {
+        kind: "action",
+        doer: "person",
+        what: "play with the dashboard",
+        startedBy: null,
+      }),
+      true,
+      "done",
+      "invalid",
+    ]);
+  });
+
+  test("a hold set twice raises one card, and its setter lifting it once the person says so closes it, so the person is never asked about a hold that is gone", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    shows(g, DRAFT);
+    comments(g, 1);
+    doneOf(await blockAs(fixer, "person: play with the dashboard"));
+    shows(g, DRAFT);
+    comments(g, 1);
+    doneOf(await blockAs(fixer, "person: play with the dashboard"));
+    const cards = g.record().asks.map((one) => one.id);
+    shows(g, DRAFT);
+    comments(g, 1);
+    doneOf(await unblockAs(fixer, "person: play with the dashboard"));
+    expect(cards.length).toBe(1);
+    expect(g.record().closes.map((one) => [one.ask, one.why])).toEqual([
+      [cards[0]!, LIFTED_ELSEWHERE],
+    ]);
   });
 
   test("a press a Tendy drew acts as that Tendy: its pr.unblock of the person's action is refused, while the person's own call removes it", async () => {

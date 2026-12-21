@@ -37,7 +37,7 @@ const HEAD = {
 
 export const landingTools = {
   block: defineTool({
-    says: `Block a pull request by one thing, written in by as ${BLOCK_FORMS}. While anything blocks it Tend takes it out of the merge queue, turns auto-merge off and keeps it a draft, and no one merges, closes or readies it, the person included; once nothing blocks it Tend marks the draft it made ready and turns auto-merge on again. A pull request blocks until it merges, a ticket until it closes, a check until it passes at the head, an action until its doer or the person marks it done with pr.unblock. A ticket already closed or unknown is refused.`,
+    says: `Block a pull request by one thing, written in by as ${BLOCK_FORMS}. While anything blocks it Tend takes it out of the merge queue, turns auto-merge off and keeps it a draft, and no one merges, closes or readies it, the person included; once nothing blocks it Tend marks the draft it made ready and turns auto-merge on again. A pull request blocks until it merges, a ticket until it closes, a check until it passes at the head, an action until its doer or the person marks it done with pr.unblock. An action for the person also puts one card in their garden whose Done lifts it, so never ask them to go and mark it done. A ticket already closed or unknown is refused.`,
     input: { ...PR, by: BY },
     onlyReads: false,
     calledBy: "anyone",
