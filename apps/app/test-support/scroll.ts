@@ -143,10 +143,14 @@ export const stripsUnlaid = (element: HTMLElement): Size | null =>
     ? null
     : { width: 0, height: 0 };
 
-// Let the current top edge enter view. A prepended page moves its replacement away.
+// The observer can attach after the page appears. Only the first marker
+// reached by this scroll is visible. A prepended page moves the next one away.
 export const reachEarlier = (scroll: FakeScroll): void => {
   const was = scroll.isNearView;
-  scroll.isNearView = () => true;
+  scroll.isNearView = (element) => {
+    if (!element.hasAttribute("data-earlier")) return was(element);
+    scroll.isNearView = was;
+    return true;
+  };
   scroll.moveView();
-  scroll.isNearView = was;
 };
