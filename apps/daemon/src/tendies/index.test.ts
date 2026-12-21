@@ -18514,7 +18514,7 @@ describe("the garden of a job no loaded toolkit declares", () => {
     expect([kept?.id, recordOf(b, pots).kind]).toEqual([pots, "live"]);
   });
 
-  test("a Home move pressed while a job's garden is archived never sends that garden, and the garden ends archived", async () => {
+  test("a Home move pressed while a job's garden is archived sends that garden as archived, never as live", async () => {
     const held = heldState();
     const jobs = declaring();
     const b = await bench(fakeWorld(FAKE_START), {
@@ -18535,12 +18535,11 @@ describe("the garden of a job no loaded toolkit declares", () => {
     release();
     await Promise.all([gone, pressed]);
     await settled();
-    const sent = (b.roster.homeMoving()?.gardens ?? []).map((one) => one.id);
+    const sent = (b.roster.homeMoving()?.gardens ?? [])
+      .filter((one) => one.id === pots)
+      .map((one) => (one.record as { readonly kind: string }).kind);
     await b.stop();
-    expect([sent.includes(pots), recordOf(b, pots).kind]).toEqual([
-      false,
-      "ended",
-    ]);
+    expect([sent, recordOf(b, pots).kind]).toEqual([["ended"], "ended"]);
   });
 
   test("a keeper still starting is not archived and its asks are left open; once started, the next pass archives it and closes them in words", async () => {

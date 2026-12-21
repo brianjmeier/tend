@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   isRecord,
@@ -988,6 +988,51 @@ test("a linked machine ending Safety's garden in Tend's hand is refused, and the
     ]);
   } finally {
     life.abort();
+    await pair.stop();
+  }
+}, 30000);
+
+test("a job's garden archived before Home moves goes with Home as archived, stays out of the sender's archive, and comes back with its conversation once the receiver declares the job", async () => {
+  const farOwn = await scratch();
+  const { pair, before } = await startOwning(farOwn);
+  try {
+    const own = await scratch();
+    await potsIn(own);
+    await rpcAnswer(pair.home, "settings.writeHere", pair.home.app, {
+      id: "code.own",
+      path: [],
+      value: own,
+    });
+    const pots = (
+      await keptOn(pair, pair.home, (rows) => rows.some(isPots))
+    ).find(isPots)!;
+    await message(pair.home, pots.id, "water daily");
+    await rm(`${own}/toolkits/pots.ts`);
+    await rm(`${own}/roles/potter.ts`);
+    await planted(pair, pair.home, "local");
+    expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
+    await homeOnly(pair, pair.home, "devbox");
+    await planted(pair, pair.far(), "devbox");
+    const archivedOn = async (d: Daemon) =>
+      (await rpcAnswer(d, "tendies.archived", d.app, {}))
+        .filter((one) => one.id === pots.id)
+        .map((one) => one.machine);
+    const away = [
+      (await stateValuesOf(pair.home)).has("roster/tendies/" + pots.id),
+      await archivedOn(pair.far()),
+    ];
+    await potsHanded(farOwn);
+    const back = (
+      await keptOn(pair, pair.far(), (rows) => rows.some(isPots))
+    ).find(isPots);
+    expect([
+      away,
+      back?.id,
+      back?.machine,
+      personWords(await rowsOf(pair.far(), pots.id)),
+      before.length,
+    ]).toEqual([[false, ["devbox"]], pots.id, "devbox", ["water daily"], KEPT]);
+  } finally {
     await pair.stop();
   }
 }, 30000);

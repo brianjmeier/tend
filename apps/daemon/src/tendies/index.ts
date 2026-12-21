@@ -2753,12 +2753,26 @@ const roster = (
     routes: null,
     worktree: null,
   });
-  const companions = (): readonly HomeGarden[] =>
-    settingsHere().map((one) => ({
+  const portableEnded = (one: Ended): Ended => ({
+    ...one,
+    worktree: null,
+    life:
+      one.life.kind === "kept"
+        ? { ...one.life, conversation: null, routes: null }
+        : one.life,
+  });
+  const companions = (): readonly HomeGarden[] => [
+    ...settingsHere().map((one) => ({
       id: one.id,
       record: portable(one),
       kept: keptHere(one.id),
-    }));
+    })),
+    ...settingsArchived().map((one) => ({
+      id: one.id,
+      record: portableEnded(one),
+      kept: keptHere(one.id),
+    })),
+  ];
 
   const homeMoving = (): HomeMoving | null => {
     const home = hostedHome();
@@ -2832,7 +2846,7 @@ const roster = (
 
   type Incoming = {
     home: Live;
-    gardens: readonly Live[];
+    gardens: readonly Kept[];
     mapping: SettingsGardens | null;
   };
 
@@ -2864,23 +2878,29 @@ const roster = (
     )
       return "unread";
     const ids = new Set([home.id]);
-    const gardens: Live[] = [];
+    const gardens: Kept[] = [];
     for (const member of [
       settings,
       ...sent.filter((one) => one !== settings),
     ]) {
       const read = readPart(member.record, sentHome, "a garden of Home");
-      if (read.kind === "refused" || read.value.kind !== "live")
-        return "unread";
+      if (read.kind === "refused") return "unread";
       const one = read.value;
+      const life =
+        one.kind === "live"
+          ? one
+          : one.life.kind === "kept" && member !== settings
+            ? one.life
+            : null;
       if (
+        life === null ||
         one.id !== member.id ||
         !MINTED.test(one.id) ||
         ids.has(one.id) ||
-        one.helping !== null ||
+        life.helping !== null ||
         one.role !== SETTINGS_ROLE ||
-        one.startedBy.kind !== "tend" ||
-        one.machine !== taking.from ||
+        life.startedBy.kind !== "tend" ||
+        life.machine !== taking.from ||
         one.parent !== (member === settings ? home.id : settings.id)
       )
         return "unread";
@@ -2904,11 +2924,19 @@ const roster = (
   ): Promise<TendyId> => {
     const { home, gardens, mapping } = group;
     const held = after[home.id];
-    const taken = [home, ...gardens].map((one): Live => ({
-      ...portable(one),
-      machine,
-      generation: held?.kind === "holds" ? held.at.generation : one.generation,
-    }));
+    const generationOf = (one: Kept): number =>
+      held?.kind === "holds" ? held.at.generation : one.generation;
+    const taken = [home, ...gardens].map((one): Kept => {
+      if (one.kind === "live")
+        return { ...portable(one), machine, generation: generationOf(one) };
+      const ended = portableEnded(one);
+      return {
+        ...ended,
+        life:
+          ended.life.kind === "kept" ? { ...ended.life, machine } : ended.life,
+        generation: generationOf(one),
+      };
+    });
     const ids = [
       ...order.filter((id) => !taken.some((one) => one.id === id)),
       ...taken.map((one) => one.id),
@@ -3011,9 +3039,9 @@ const roster = (
     after: Homes,
     was: readonly KeptOne[],
     keys: () => readonly PartKey[],
-  ): Promise<{ settings: readonly Live[]; helpers: readonly Live[] }> => {
+  ): Promise<{ settings: readonly Kept[]; helpers: readonly Live[] }> => {
     const mark = was.find((one) => one.home === entry.id)?.mark ?? KEPT_RESTING;
-    const settings = settingsHere();
+    const settings = [...settingsHere(), ...settingsArchived()];
     const helpers = keeperHelpers();
     const archived = helpers.map((one) =>
       endedRecord(
@@ -3141,7 +3169,7 @@ const roster = (
             readonly kind: "left";
             readonly stepped: Stepped;
             readonly left: Live;
-            readonly settings: readonly Live[];
+            readonly settings: readonly Kept[];
             readonly helpers: readonly Live[];
             readonly aside: Stamp | null;
           }
@@ -3263,9 +3291,9 @@ const roster = (
     };
   };
 
-  const homeLeft = async (entry: Live): Promise<void> => {
+  const homeLeft = async (entry: Kept): Promise<void> => {
     touched();
-    await releasing(entry);
+    if (entry.kind === "live") await releasing(entry);
     await conversations
       .forget(entry.id)
       .catch((error: unknown) =>
@@ -4114,6 +4142,16 @@ const roster = (
           error,
         );
       }
+    });
+
+  const settingsArchived = (): readonly Ended[] =>
+    (settingsKept?.jobs ?? []).flatMap(({ garden }) => {
+      const record = records.get(garden);
+      return record?.kind === "ended" &&
+        record.role === SETTINGS_ROLE &&
+        record.life.kind === "kept"
+        ? [record]
+        : [];
     });
 
   const settingsHere = (): readonly Live[] =>
