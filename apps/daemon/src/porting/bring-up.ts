@@ -1,5 +1,10 @@
-import { thrownWords, type World } from "../../../../packages/world/src/index";
+import {
+  hexOf,
+  thrownWords,
+  type World,
+} from "../../../../packages/world/src/index";
 import { MACHINE_PART } from "../loader/sdk";
+import { reachedFrom } from "../prepare/code";
 import { gitFolder } from "./git";
 import {
   decoder,
@@ -14,10 +19,15 @@ import {
 
 export type Kept =
   | { readonly kind: "committed"; readonly commit: string }
+  | {
+      readonly kind: "changed";
+      readonly commit: string | null;
+      readonly changed: readonly string[];
+    }
   | { readonly kind: "beside"; readonly why: string }
   | { readonly kind: "outside"; readonly why: string };
 
-type Edit = Pick<Moved, "file" | "moves">;
+type Edit = Pick<Moved, "file" | "moves"> & { readonly digest: string };
 
 export type Brought = {
   readonly folder: string;
@@ -27,7 +37,7 @@ export type Brought = {
 
 export type Told = Brought & { readonly kept: Kept };
 
-type Place = Pick<World, "files" | "processes">;
+type Place = Pick<World, "files" | "processes" | "crypto">;
 
 type Pairs = readonly (readonly [string, string])[];
 
@@ -49,7 +59,9 @@ const isBrought = (read: unknown, folder: string): read is Brought => {
     Array.isArray(one.moved) &&
     typeof one.kept === "object" &&
     one.kept !== null &&
-    ["committed", "beside", "outside", "uncommitted"].includes(one.kept.kind)
+    ["committed", "changed", "beside", "outside", "uncommitted"].includes(
+      one.kept.kind,
+    )
   );
 };
 
@@ -89,6 +101,11 @@ const keptBefore = async (
   return { kind: "uncommitted" };
 };
 
+const digestOf = async (
+  world: Pick<World, "crypto">,
+  bytes: Uint8Array,
+): Promise<string> => hexOf(await world.crypto.digest(bytes));
+
 export const bringUp = async (
   world: Place,
   folder: string,
@@ -101,7 +118,11 @@ export const bringUp = async (
     await marked(files, folder);
     return earlier;
   }
-  const moved = await movesIn(files, folder);
+  const moved = await movesIn(
+    files,
+    folder,
+    (await reachedFrom(files, folder)) ?? [],
+  );
   if (moved.length === 0) {
     await marked(files, folder);
     return earlier;
@@ -112,7 +133,13 @@ export const bringUp = async (
       ...(earlier?.moved ?? []).filter((one) =>
         moved.every((now) => now.file !== one.file),
       ),
-      ...moved.map(({ file, moves }) => ({ file, moves })),
+      ...(await Promise.all(
+        moved.map(async ({ file, moves, text }) => ({
+          file,
+          moves,
+          digest: await digestOf(world, encoder.encode(text)),
+        })),
+      )),
     ],
     kept: earlier?.kept ?? (await keptBefore(world, folder, reach)),
   };
@@ -123,7 +150,23 @@ export const bringUp = async (
   return brought;
 };
 
-type Settling = Pick<World, "files" | "processes" | "clock">;
+type Settling = Pick<World, "files" | "processes" | "clock" | "crypto">;
+
+const changedSince = async (
+  world: Settling,
+  brought: Brought,
+): Promise<readonly string[]> => {
+  const changed: string[] = [];
+  for (const one of brought.moved) {
+    const path = `${brought.folder}/${one.file}`;
+    const now =
+      (await world.files.kind(path)).kind === "file"
+        ? await digestOf(world, await world.files.read(path))
+        : null;
+    if (now !== one.digest) changed.push(one.file);
+  }
+  return changed;
+};
 
 const committedIn = async (
   world: Settling,
@@ -131,17 +174,24 @@ const committedIn = async (
   reach: () => Pairs,
 ): Promise<Kept> => {
   if (brought.kept.kind !== "uncommitted") return brought.kept;
+  const changed = await changedSince(world, brought);
+  const kept = brought.moved
+    .map((one) => one.file)
+    .filter((file) => !changed.includes(file));
+  if (kept.length === 0) return { kind: "changed", commit: null, changed };
   const stop = new AbortController();
   const timer = world.clock.setTimeout(() => stop.abort(), COMMIT_WITHIN_MS);
   try {
     const committed = await gitFolder(world, brought.folder, reach).commit(
       broughtSubject,
-      brought.moved.map((one) => one.file),
+      kept,
       stop.signal,
     );
-    return committed.kind === "committed"
+    if (committed.kind === "failed")
+      return { kind: "beside", why: committed.why };
+    return changed.length === 0
       ? { kind: "committed", commit: committed.commit }
-      : { kind: "beside", why: committed.why };
+      : { kind: "changed", commit: committed.commit, changed };
   } catch (error) {
     return {
       kind: "beside",
@@ -176,8 +226,17 @@ const keptWords = (told: Told): string => {
   const { kept } = told;
   if (kept.kind === "committed")
     return `Tend committed it as ${kept.commit.slice(0, 12)}, "${broughtSubject}": git revert ${kept.commit.slice(0, 12)} undoes it.`;
+  if (kept.kind === "changed")
+    return [
+      ...(kept.commit === null
+        ? []
+        : [
+            `Tend committed the rest as ${kept.commit.slice(0, 12)}, "${broughtSubject}": git revert ${kept.commit.slice(0, 12)} undoes that.`,
+          ]),
+      `Tend did not commit ${kept.changed.join(", ")}, because you changed ${kept.changed.length === 1 ? "it" : "them"} since Tend edited ${kept.changed.length === 1 ? "it" : "them"}: the lines Tend added stay beside your edits, and deleting them undoes them.`,
+    ].join(" ");
   if (kept.kind === "beside")
-    return `Tend did not commit it, because ${kept.why}: git diff shows the lines it added, and git checkout on those files undoes them.`;
+    return `Tend did not commit it, because ${kept.why}: git diff shows the lines it added, and deleting them undoes it.`;
   return `${kept.why}, so only these words record it: deleting the added text undoes it, and the toolkit is then refused again.`;
 };
 

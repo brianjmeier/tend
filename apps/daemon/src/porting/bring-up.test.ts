@@ -143,6 +143,7 @@ describe("the first start of a build with SDK 71 brings a folder written before 
         {
           file: ENTRY,
           moves: [{ line: 4, added: "jobs: [],", about: "jobs" }],
+          digest: expect.any(String),
         },
       ],
       kept: { kind: "uncommitted" },
@@ -276,5 +277,85 @@ describe("the first start of a build with SDK 71 brings a folder written before 
     expect(await readFile(join(folder, ENTRY))).toEqual(
       Buffer.from(`\uFEFF${PORTED.replaceAll("\n", "\r\n")}`),
     );
+  });
+
+  test("a critical setting in a file the toolkit imports is brought up too, as the check reaches it", async () => {
+    const folder = await folderWith(OLD, true);
+    await rm(join(folder, ENTRY));
+    await mkdir(join(folder, "toolkits", "lantern"));
+    await writeFile(
+      join(folder, "toolkits", "lantern", "index.ts"),
+      OLD.replace(
+        'import { defineToolkit, done } from "tend"',
+        'import { defineToolkit, done } from "tend"\nimport { wick } from "./wick"',
+      ).replace("settings: [],", "settings: [wick],"),
+    );
+    await writeFile(
+      join(folder, "toolkits", "lantern", "wick.ts"),
+      'export const wick = { shownOn: "page", job: "machines", id: "lantern.wick", label: "Wick", default: "wick", control: { kind: "text", trims: true }, refuses: () => null, critical: { why: "it names the program run" } } as const\n',
+    );
+    await writeFile(
+      join(folder, "toolkits", "lantern", "unreached.ts"),
+      'export const other = { critical: { why: "not imported" } }\n',
+    );
+    const brought = await bringUp(realWorld(), folder, reach);
+    expect(
+      brought?.moved.map((one) => [
+        one.file,
+        one.moves.map((move) => move.about),
+      ]),
+    ).toEqual([
+      ["toolkits/lantern/index.ts", ["jobs"]],
+      ["toolkits/lantern/wick.ts", ["runs"]],
+    ]);
+    expect(
+      await readFile(join(folder, "toolkits", "lantern", "wick.ts"), "utf8"),
+    ).toContain('critical: { why: "it names the program run", runs: "later" }');
+    expect(
+      await readFile(
+        join(folder, "toolkits", "lantern", "unreached.ts"),
+        "utf8",
+      ),
+    ).toBe('export const other = { critical: { why: "not imported" } }\n');
+  });
+
+  test("a file the person changed after Tend edited it is never committed, so git revert cannot undo their work", async () => {
+    const folder = await folderWith(OLD, true);
+    await writeFile(
+      join(folder, "toolkits", "other.ts"),
+      OLD.replace('"lantern"', '"other"'),
+    );
+    inGit(folder);
+    const brought = await bringUp(realWorld(), folder, reach);
+    const mine = `${PORTED}// the person's own line\n`;
+    await writeFile(join(folder, ENTRY), mine);
+    const { told, logged } = await settled(brought!, "here");
+    const head = git(["rev-parse", "HEAD"], folder);
+    expect(told[0]!.kept).toEqual({
+      kind: "changed",
+      commit: head,
+      changed: [ENTRY],
+    });
+    expect(git(["show", "--name-only", "--format=", "HEAD"], folder)).toBe(
+      "toolkits/other.ts",
+    );
+    expect(await entry(folder)).toBe(mine);
+    expect(logged[0]).toContain(
+      `Tend did not commit ${ENTRY}, because you changed it since Tend edited it`,
+    );
+  });
+
+  test("when the person changed every file Tend edited, nothing is committed", async () => {
+    const folder = await folderWith(OLD, true);
+    inGit(folder);
+    const brought = await bringUp(realWorld(), folder, reach);
+    await writeFile(join(folder, ENTRY), `${PORTED}// mine\n`);
+    const { told } = await settled(brought!, "here");
+    expect(told[0]!.kept).toEqual({
+      kind: "changed",
+      commit: null,
+      changed: [ENTRY],
+    });
+    expect(git(["log", "--format=%s"], folder)).toBe("Start");
   });
 });
