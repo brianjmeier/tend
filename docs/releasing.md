@@ -59,6 +59,17 @@ through the API, that the tag names that commit and that it is on main. A
 request that fails these checks spends its tag. Every build and artifact
 transfer takes place in the trusted run.
 
+## Upgrading settings from 0.0.19
+
+Include the [setting declaration change](../apps/site/docs/own-toolkit.html#setting-jobs)
+in the release notes. Each setting in a personal role, toolkit or installed
+plugin now needs a `job`. Check the loader report for the setting ID and
+update the source before relying on that toolkit. An empty settings list
+needs no change.
+
+The wire format now carries the job with each listed setting. Upgrade the
+phone and linked machines alongside Home before testing remote settings.
+
 ## Upgrading from 0.0.19 to Leasehold
 
 Include these steps in the release notes before distributing the first
