@@ -1,4 +1,4 @@
-import { message, type MessageOf } from "./message";
+import { message, variants, type MessageOf } from "./message";
 import {
   at,
   droppedSince,
@@ -11,7 +11,6 @@ import {
   union,
   whole,
   words,
-  type At,
   type Shaped,
 } from "./decode";
 import { BuildId } from "./health";
@@ -19,17 +18,8 @@ import { RoleId, TendyId } from "./ids";
 import { DIALING_MACHINE } from "./garden-home";
 import { linkState } from "./state";
 
-export type MachineStart =
-  | { readonly kind: "steady" }
-  | { readonly kind: "asking" }
-  | { readonly kind: "placing"; readonly build: BuildId }
-  | { readonly kind: "starting" }
-  | { readonly kind: "failed"; readonly why: string }
-  | { readonly kind: "nothingToPlace" }
-  | { readonly kind: "stopping" }
-  | { readonly kind: "stillHeld"; readonly pid: number };
-
-export const machineStart = union<MachineStart>({
+export type MachineStart = MessageOf<typeof machineStart>;
+export const machineStart = variants({
   steady: {},
   asking: {},
   placing: { build: BuildId },
@@ -58,11 +48,8 @@ export const machineStartWords = (
   return null;
 };
 
-export type OwnHandOff =
-  | { readonly kind: "clear" }
-  | { readonly kind: "failed"; readonly why: string };
-
-export const ownHandOff = union<OwnHandOff>({
+export type OwnHandOff = MessageOf<typeof ownHandOff>;
+export const ownHandOff = variants({
   clear: {},
   failed: { why: text },
 });
@@ -78,23 +65,8 @@ export const machineLink = message({
   ownHandOff,
 });
 
-export type MachineReach =
-  | { readonly kind: "trying" }
-  | {
-      readonly kind: "down";
-      readonly since: At;
-      readonly cause: string;
-      readonly alerting: boolean;
-    }
-  | {
-      readonly kind: "signedOut";
-      readonly since: At;
-      readonly cause: string;
-      readonly alerting: boolean;
-    }
-  | { readonly kind: "stopped"; readonly at: At };
-
-export const machineReach = union<MachineReach>({
+export type MachineReach = MessageOf<typeof machineReach>;
+export const machineReach = variants({
   trying: {},
   down: { since: at, cause: text, alerting: flag },
   signedOut: { since: at, cause: text, alerting: flag },
@@ -127,23 +99,8 @@ const unreached = message({
   movable: flag,
 });
 
-export type MachineEntry =
-  | {
-      readonly kind: "here";
-      readonly machine: string;
-      readonly newHome: NewHome;
-      readonly unreached: Unreached | null;
-    }
-  | { readonly kind: "connected"; readonly machine: string }
-  | {
-      readonly kind: "notConnected";
-      readonly machine: string;
-      readonly lastConnected: At | null;
-      readonly reach: MachineReach;
-      readonly redials: boolean;
-    };
-
-const entryShape = union<MachineEntry>({
+export type MachineEntry = MessageOf<typeof entryShape>;
+const entryShape = variants({
   here: {
     machine: text,
     newHome: union<NewHome>({
@@ -173,31 +130,14 @@ export const machineEntry: Shaped<MachineEntry> = droppedSince(
   ),
 );
 
-export type StorageSizes =
-  | {
-      readonly kind: "measured";
-      readonly heldBytes: number;
-      readonly diskBytes: number;
-    }
-  | { readonly kind: "unmeasured"; readonly why: string };
-
-const storageSizes = union<StorageSizes>({
+export type StorageSizes = MessageOf<typeof storageSizes>;
+const storageSizes = variants({
   measured: { heldBytes: whole, diskBytes: whole },
   unmeasured: { why: text },
 });
 
-export type StorageLine =
-  | {
-      readonly kind: "read";
-      readonly machine: string;
-      readonly live: number;
-      readonly archived: number;
-      readonly worktrees: number;
-      readonly sizes: StorageSizes;
-    }
-  | { readonly kind: "unread"; readonly machine: string; readonly why: string };
-
-export const storageLine = union<StorageLine>({
+export type StorageLine = MessageOf<typeof storageLine>;
+export const storageLine = variants({
   read: {
     machine: text,
     live: whole,
@@ -216,15 +156,8 @@ export type KeptReport = {
   readonly count: number;
 };
 
-export type MachineReports =
-  | {
-      readonly kind: "read";
-      readonly machine: string;
-      readonly reports: readonly KeptReport[];
-    }
-  | { readonly kind: "unread"; readonly machine: string; readonly why: string };
-
-export const machineReports = union<MachineReports>({
+export type MachineReports = MessageOf<typeof machineReports>;
+export const machineReports = variants({
   read: {
     machine: text,
     reports: list(
@@ -269,20 +202,8 @@ export const sshHosts = message({
   notes: list(text),
 });
 
-export type ProgramFound =
-  | {
-      readonly kind: "found";
-      readonly adapter: string;
-      readonly called: string;
-      readonly path: string;
-    }
-  | {
-      readonly kind: "missing";
-      readonly adapter: string;
-      readonly called: string;
-    };
-
-export const programFound = union<ProgramFound>({
+export type ProgramFound = MessageOf<typeof programFound>;
+export const programFound = variants({
   found: { adapter: text, called: text, path: text },
   missing: { adapter: text, called: text },
 });
