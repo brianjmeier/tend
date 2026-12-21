@@ -22,6 +22,7 @@ import type {
 } from "../../../../../../packages/view/src/index";
 import { useAnswering, type Answering } from "../../../asks/answering";
 import { QUESTION_FOCUS, useAskKeys } from "../../../asks/keys";
+import { COMMIT_SHORTCUTS } from "../../../shell/keys";
 import {
   QuestionInputs,
   type QuestionProps,
@@ -749,7 +750,7 @@ function Deciding({
               look="primary"
               glyph={sending ? "busy" : "send"}
               word={replies === null ? unreadyOf(view, chosen) : WORDS.send}
-              aria-keyshortcuts="Enter"
+              aria-keyshortcuts={`Enter ${COMMIT_SHORTCUTS}`}
               aria-busy={sending || undefined}
               disabled={replies === null || sending || held}
               onPress={send}
