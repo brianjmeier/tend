@@ -150,7 +150,7 @@ export const repoPath = (ref: {
 
 export const READ_STALL_MS = 25_000;
 
-type History = "all" | "open" | "review";
+type History = "all" | "open" | "review" | "bot receipt";
 
 const readPull = (github: Client, ref: PrRef, history: History) =>
   github.within(READ_STALL_MS, (bounded) =>

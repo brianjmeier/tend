@@ -67,6 +67,19 @@ query($owner: String!, $name: String!, $number: Int!, $before: String!) {
   }
 }`;
 
+const COMMENT_NODES =
+  "pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation body createdAt lastEditedAt }";
+
+export const OLDER_COMMENTS = `
+query($owner: String!, $name: String!, $number: Int!, $before: String!) {
+  rateLimit { cost remaining resetAt }
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      comments(last: 100, before: $before) { ${COMMENT_NODES} }
+    }
+  }
+}`;
+
 const detailQuery = (discussion: boolean) => `
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
@@ -82,7 +95,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
       ${
         discussion
-          ? `comments(last: 100) { nodes { id author { __typename login } authorAssociation body createdAt lastEditedAt } }
+          ? `comments(last: 100) { ${COMMENT_NODES} }
       reviewThreads(last: 100) { ${THREAD_NODES} }`
           : ""
       }
@@ -694,11 +707,11 @@ export type RawPull = {
   readonly reviewRequests: Requests;
   readonly reviews: Paged<Review>;
   readonly timelineItems: Paged<Dismissal | null> | null;
-  readonly comments: readonly Comment[];
+  readonly comments: Paged<Comment>;
   readonly reviewThreads: Paged<RawThread>;
 };
 
-const comment: Decoder<Comment> = {
+export const comment: Decoder<Comment> = {
   decode: (value, where, refuse) => {
     const raw = shape<{
       readonly id: string;
@@ -966,7 +979,9 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> =>
     reviewRequests: requests,
     reviews: paged(review),
     timelineItems: absentOr(paged(dismissal), null),
-    comments: discussion ? nodes(comment) : { decode: () => [] },
+    comments: discussion
+      ? paged(comment)
+      : { decode: () => ({ nodes: [], pageInfo: null }) },
     reviewThreads: discussion
       ? paged(thread)
       : { decode: () => ({ nodes: [], pageInfo: null }) },
@@ -1313,7 +1328,7 @@ export const factsOf = (
       isWhole(raw.timelineItems) &&
       raw.reviewRequests.pageInfo?.hasNextPage !== true &&
       !requested.includes(null),
-    comments: raw.comments,
+    comments: raw.comments.nodes,
     threads: raw.reviewThreads.nodes.map(({ said, ...one }) => ({
       ...one,
       tendSaid:

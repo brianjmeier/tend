@@ -12,6 +12,7 @@ import { mention, sameLogin, type PrFacts } from "../github/facts";
 import { dismissalAction } from "./dismissals";
 import { blocksView, openAt } from "./blocks";
 import { namesOf } from "./landing";
+import { pickUpAction } from "./left";
 import { dismissalChoices, draftBlocks, landBlocks } from "./gates";
 import { short } from "./send";
 import { fresh, repositoryIn, type PrRef } from "./reads";
@@ -201,6 +202,7 @@ const offered = (
   blocks: ReturnType<typeof blocksView>,
   rules: Rulings,
   now: number,
+  left: boolean,
 ): Actions => {
   if (facts.state !== "open") return [];
   const actions: Actions[number][] = [];
@@ -290,21 +292,34 @@ const offered = (
       },
     });
   }
-  const confirmations: Actions[number][] = [];
+  const primary: Actions[number][] = [];
+  if (left) {
+    const { label, ...call } = pickUpAction(ref);
+    primary.push({
+      label,
+      call,
+      confirm: `Pick up ${nameOf(ref)} again? Tend will check it for work and start a Fixer if it needs one.`,
+      prompt: null,
+    });
+  }
   const reason = "Dismissed at the person's request.";
-  const choices = dismissalChoices(facts);
+  // Keep confirmations prominent without displacing the regular PR actions.
+  const choices = dismissalChoices(facts).slice(
+    0,
+    Math.max(0, 32 - actions.length - primary.length),
+  );
   for (const [index, review] of choices.entries()) {
     const action = dismissalAction(ref, commit, review, reason);
     const confirming = review.state === "DISMISSED";
     const tag = choices.length === 1 ? "" : ` (${index + 1})`;
-    (confirming ? confirmations : actions).push({
+    (confirming ? primary : actions).push({
       label: `${confirming ? "Confirm dismissal" : "Dismiss review"} · ${mention(review.by)}${tag}`,
       confirm: `${action.question} ${action.consequence} ${confirming ? "" : `The public reason will be “${reason}” `}Review ${review.id}.`,
       prompt: null,
       call: action.call,
     });
   }
-  return [...confirmations, ...actions].slice(0, 32);
+  return [...primary, ...actions].slice(0, 32);
 };
 
 const waitDetail = (one: Wait): string => {
@@ -382,6 +397,7 @@ export const pullDetail = async (
     waits,
   );
   if (tender !== null) await markStand(tend, ref, stand);
+  const left = kept.record.tending?.left ?? null;
   const status: Chip =
     facts.state === "open"
       ? { words: stand?.short ?? "open", tone: stand?.tone ?? "plain" }
@@ -403,10 +419,18 @@ export const pullDetail = async (
       facts.state,
       facts.draft,
       facts.queuePosition,
+      left,
       facts.tend,
       dismissalChoices(facts).map((one) => [one.id, one.state]),
       blocks,
     ]),
-    actions: offered(ref, facts, blocks, ruled.rulings, tend.world.clock.now()),
+    actions: offered(
+      ref,
+      facts,
+      blocks,
+      ruled.rulings,
+      tend.world.clock.now(),
+      left !== null,
+    ),
   };
 };

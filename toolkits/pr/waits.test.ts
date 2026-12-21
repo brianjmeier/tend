@@ -389,7 +389,7 @@ describe("what a pull request waits on, at its head", () => {
     ]).toEqual(["tend", "Tend resolves coderabbitai", ["ready to merge"]]);
   });
 
-  test("an ask claimed and never marked sent counts toward three, as the clock counts it", () => {
+  test("an abandoned claim never tells the board that three asks were sent", () => {
     const facts = handFacts({});
     const lost: Asks = {
       head: HEAD,
@@ -399,9 +399,17 @@ describe("what a pull request waits on, at its head", () => {
         { at: NOW - 20 * 60_000, sent: false, uncertain: null },
       ],
     };
-    expect(shorts(facts, looking(facts, lost))[0]).toBe(
-      "coderabbitai stuck: yours",
+    const [first] = waitsOf(
+      facts,
+      EMPTY,
+      DEFAULT_RULINGS,
+      looking(facts, lost),
+      NOW,
+      AFTER,
+      NAMES,
     );
+    expect(first?.line).toContain("2 of 3");
+    expect(first?.who).toBe("tend");
   });
 
   test("a reviewer Tend asked once, whose request was taken off with no newer review, is not said to be asked: it is the person's to ask", () => {

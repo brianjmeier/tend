@@ -311,6 +311,78 @@ export const repoClauses: Readonly<
       done("removeWorktree", await repo.removeWorktree(tracking));
     },
 
+  "a detached checkout frees the branch for a take without authorizing writes from the old checkout":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const target = branch(`${WORK}-target`);
+      const old = `${bench.base}/old`;
+      const next = `${bench.base}/next`;
+      await bench.advance(target);
+      const dir = await worktree(subject, old, target);
+      await worktree(subject, next, branch(WORK));
+      await bench.detach(old);
+      await bench.commit(old);
+      done("move", await repo.move(next, target, "refuse", "open", null));
+      same(
+        "addWorktree",
+        await repo.addWorktree(dir, target, `${bench.base}/third`, "kept"),
+        { kind: "taken", branch: target, at: next },
+        "the branch was not held by its current checkout",
+      );
+      faulted(
+        await repo.push(old, push(branchRef(target), null), null),
+        "refused",
+        "a detached checkout pushed the new holder's branch",
+      );
+      faulted(
+        await repo.squash(old, branch(MAIN), "Old"),
+        "refused",
+        "a detached checkout squashed the new holder's branch",
+      );
+      faulted(
+        await repo.removeWorktree(old),
+        "refused",
+        "the detached checkout lost its private commit",
+      );
+    },
+
+  "a detached checkout that is rebasing keeps its branch": async (subject) => {
+    const { repo, bench } = subject;
+    const target = branch(`${WORK}-rebasing`);
+    const old = `${bench.base}/old`;
+    const dir = await worktree(subject, old, target);
+    await bench.detach(old);
+    await bench.begin(old, "rebase");
+    same(
+      "addWorktree",
+      await repo.addWorktree(dir, target, `${bench.base}/next`, "kept"),
+      { kind: "taken", branch: target, at: old },
+      "an active rebase lost its branch",
+    );
+  },
+
+  "a branch left by switching the detached checkout to a rescue branch stays free":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const target = branch(`${WORK}-target`);
+      const rescue = branch(`${WORK}-rescue`);
+      const old = `${bench.base}/old`;
+      await bench.advance(target);
+      await bench.advance(rescue);
+      const dir = await worktree(subject, old, target);
+      await bench.detach(old);
+      await bench.byHand(old, rescue);
+      done(
+        "addWorktree",
+        await repo.addWorktree(dir, target, `${bench.base}/new`, "kept"),
+      );
+      faulted(
+        await repo.push(old, push(branchRef(target), null), null),
+        "refused",
+        "the rescue checkout could publish the reclaimed branch",
+      );
+    },
+
   "a worktree's new commits are unpushed, newest first, until a ref holds them, archive refs included, and a remote cut off is unreachable to unpushed and to a push":
     async (subject) => {
       const { repo, bench } = subject;

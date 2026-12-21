@@ -601,7 +601,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
       postsSeen(lost.g).length,
     ]).toEqual(["refused", false, null, false, 2]);
     expect(String(doneOf(timedOut).uncertain)).toBe(
-      "GitHub answered HTTP 502, so the comment asking the review bot for a review may or may not be on #1. It counts toward three asks and starts no wait: the next ask looks for it on the pull request first, and posts again only if GitHub shows no such comment",
+      "GitHub answered HTTP 502, so the comment asking the review bot for a review may or may not be on #1. No ask or wait counts until GitHub confirms the comment. Tend checks before retrying.",
     );
   });
 
@@ -663,7 +663,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
         slots: { sent: boolean }[];
       };
       expect(kept.slots.map((one) => one.sent)).toEqual(
-        code === 201 ? [false, true] : [false],
+        code === 201 ? [true] : [],
       );
     }
   });
@@ -714,14 +714,134 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     ]);
   });
 
-  test("three posts whose answers were lost, with no comment GitHub shows for them, still end the asks at that head, with no resolve", async () => {
+  test("three lost responses with no posted comment leave all three asks available before the resolve", async () => {
     const { g } = await watched(ASK, RESOLVE);
     Array.from({ length: 3 }).forEach(() =>
       g.world.http.respond("POST", COMMENTS, status(502, [], "")),
     );
-    posting(g, 2);
-    await looks(g, 5, RIPE);
-    expect(postsSeen(g)).toEqual([ASK, ASK, ASK]);
+    posting(g, 5);
+    await looks(g, 8, RIPE);
+    expect(postsSeen(g)).toEqual([ASK, ASK, ASK, ASK, ASK, ASK, RESOLVE]);
+  });
+
+  test("a timed out post uses no ask when a fresh read shows no comment, even after a restart", async () => {
+    const { g, call, me } = unheld(ASK, RESOLVE);
+    g.world.http.respondNever("POST", COMMENTS);
+    const reply = await drive(g, byHand(g, call, RIPE), 500, 60_000);
+    expect(doneOf(reply.answer).posted).toBeNull();
+    g.restart();
+    const resumed = (name: string) =>
+      g.tendOf(me).call(name, { ...ONE, head: head(1, 1) });
+    posting(g, 4);
+    for (const _ of [1, 2, 3]) {
+      expect(doneOf(await byHand(g, resumed, RIPE)).posted).toBeTruthy();
+      await g.advance(15 * MINUTE);
+    }
+    expect(doneOf(await byHand(g, resumed, RIPE)).posted).toBeNull();
+    expect(postsSeen(g)).toHaveLength(4);
+  });
+
+  test("a write still in flight prevents a concurrent post without starting the review cooldown", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respondNever("POST", COMMENTS);
+    const first = byHand(g, call, RIPE);
+    for (let turn = 0; turn < 1000 && postsSeen(g).length === 0; turn++)
+      await Promise.resolve();
+    expect(postsSeen(g)).toEqual([ASK]);
+    const held = doneOf(await byHand(g, call, RIPE));
+    expect(held.posted).toBeNull();
+    expect(held.done).not.toContain("15 minutes");
+    await drive(g, first, 500, 60_000);
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("a full comment page beginning after a lost post cannot prove it is safe to repeat", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 1);
+    await byHand(g, call, RIPE);
+    await g.advance(MINUTE);
+    const crowded = {
+      ...RIPE,
+      comments: Array.from({ length: 100 }, (_, i) =>
+        botSaid("c" + i, at(1), "Checking"),
+      ),
+    };
+    await byHand(g, call, crowded);
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("an older comment page settles a lost ask and only a complete absence permits a retry", async () => {
+    for (const landed of [true, false]) {
+      const { g, call, read } = unheld(ASK, RESOLVE);
+      g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+      posting(g, 1);
+      await byHand(g, call, RIPE);
+      await g.advance(MINUTE);
+      const recent = Array.from({ length: 100 }, (_, i) =>
+        botSaid("c" + i, at(1), "Checking"),
+      );
+      show(g, {
+        ...RIPE,
+        more: {
+          comments: {
+            nodes: recent,
+            pageInfo: { hasPreviousPage: true, startCursor: "older" },
+          },
+        },
+      });
+      show(g, {
+        ...RIPE,
+        more: {
+          comments: {
+            nodes: landed
+              ? [tendAsked("hidden", at(0))]
+              : [botSaid("prior", at(-1), "Ready")],
+            pageInfo: WHOLE,
+          },
+        },
+      });
+      show(g, RIPE);
+      const retry = doneOf(await call("pr.askBot"));
+      expect(retry.posted === null).toBe(landed);
+      expect(postsSeen(g)).toHaveLength(landed ? 1 : 2);
+      expect(await read("bot-asks:o/r#1")).toMatchObject({
+        slots: [{ sent: true, at: START + (landed ? 0 : MINUTE) }],
+      });
+    }
+  });
+
+  test("a success response without a posted comment ID cannot spend an ask", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    g.world.http.respond("POST", COMMENTS, ok({}));
+    posting(g, 1);
+    expect(doneOf(await byHand(g, call, RIPE)).posted).toBeNull();
+    expect(doneOf(await byHand(g, call, RIPE)).posted).toBeTruthy();
+  });
+
+  test("the watch remembers a confirmed lost post even when its comment is later deleted", async () => {
+    const { g, plant, read } = await watched(ASK, RESOLVE);
+    const key = "bot-asks:o/r#1";
+    await plant(key, {
+      head: head(1, 1),
+      slots: [
+        { at: START - 40 * MINUTE, sent: true },
+        { at: START - 20 * MINUTE, sent: true },
+        { at: START, sent: false, uncertain: { before: [], body: ASK } },
+      ],
+    });
+    await look(g, { ...RIPE, comments: [tendAsked("recovered", at(14))] });
+    expect(postsSeen(g)).toEqual([]);
+    expect(await read(key)).toMatchObject({
+      slots: [
+        { sent: true },
+        { sent: true },
+        { sent: true, at: START + 14 * MINUTE },
+      ],
+    });
+    posting(g, 1);
+    await look(g, RIPE);
+    expect(postsSeen(g)).toEqual([RESOLVE]);
   });
 
   test("with the resolve comment empty, three asks end with nothing more, and the ask tool says why", async () => {
@@ -941,10 +1061,10 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     ]).toEqual([[], []]);
   });
 
-  test("an ask that GitHub never took spaces the asks and counts toward three, and never toward the resolve", async () => {
+  test("only accepted asks count toward both the limit and the resolve", async () => {
     const { g, call, take } = unheld(ASK, RESOLVE);
     g.world.http.respond("POST", COMMENTS, status(502, [], ""));
-    posting(g, 3);
+    posting(g, 4);
     await byHand(g, call, RIPE);
     await g.advance(15 * MINUTE);
     await byHand(g, call, RIPE);
@@ -952,18 +1072,18 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     await byHand(g, call, RIPE);
     await take();
     await looks(g, 3, RIPE);
-    expect(postsSeen(g)).toEqual([ASK, ASK, ASK]);
+    expect(postsSeen(g)).toEqual([ASK, ASK, ASK, ASK, RESOLVE]);
   });
 
-  test("an ask claimed before a crash, never posted, counts toward three and never toward the resolve", async () => {
+  test("a pre-upgrade claim abandoned in a crash consumes no ask if GitHub shows none", async () => {
     const { g, plant } = await watched(ASK, RESOLVE);
     await plant("bot-asks:o/r#1", {
       head: head(1, 1),
       slots: [{ at: START - 60 * MINUTE, sent: false }],
     });
-    posting(g, 3);
+    posting(g, 4);
     await looks(g, 5, RIPE);
-    expect(postsSeen(g)).toEqual([ASK, ASK]);
+    expect(postsSeen(g)).toEqual([ASK, ASK, ASK, RESOLVE]);
   });
 
   test("the asks are kept under their own key, so the record keeps main's fields and a build of main reads it", async () => {
@@ -1115,7 +1235,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
 
   test("pr.askBot says the rule it keeps, and pr.resolveBot keeps its words from main", () => {
     expect(pr.tools.askBot?.says).toBe(
-      "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three asks a head, at least 15 minutes apart, counted from Tend's own record; only while the pull request is open, not a draft, has no conflicts, every check but the bot's own is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why in one line, because each ask spends one of the three. After three asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",
+      "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three confirmed asks per head, at least 15 minutes apart. Tend posts only while the pull request is open, not a draft, has no conflicts, every check but the bot's own is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why. A lost response spends no ask and starts no wait until GitHub shows the comment. Tend checks before retrying. After three confirmed asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",
     );
     expect(pr.tools.resolveBot?.says).toBe(
       "Ask the review bot to resolve its threads: posts exactly the comment the person's pr.botNudge setting names, once per head; asked again at the same head it posts nothing and says so.",
