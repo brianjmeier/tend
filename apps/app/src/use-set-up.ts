@@ -1,10 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import type { Call, Client } from "../../../packages/client/src/index";
 import {
   SettingId,
   type Json,
   type ListedSetting,
+  type TendyId,
 } from "../../../packages/protocol/src/index";
 import {
   homeRuns,
@@ -17,7 +25,9 @@ import {
 } from "../../../packages/view/src/set-up";
 import type { Data } from "../../../packages/view/src/index";
 import type { Every } from "./conversation/transcript";
-import { outcomeOf } from "./outcome";
+import { REVIEWER_ROLE } from "../../../packages/view/src/safety-setup";
+import { reviewerMissing, safetyGateOf } from "./frame/home-safety";
+import { outcomeOf, readPicks } from "./outcome";
 import { linksOf, useMachineLinks } from "./use-machine-links";
 
 export const PROGRAMS = SettingId.spelled("programs");
@@ -50,13 +60,60 @@ export const programsOn = async (
     : { kind: "refused", why: outcome.why };
 };
 
-export const homeNeedsSetUp = async (client: Client): Promise<boolean> => {
-  const outcome = outcomeOf(await client.call("settings.list", {}));
-  return (
-    outcome.kind === "answer" &&
-    !homeRuns(valueIn(outcome.answer, PROGRAMS)) &&
-    valueIn(outcome.answer, FIRST_RUN) !== "answered"
+const homeNeedsSetUp = (listed: readonly ListedSetting[]): boolean =>
+  !homeRuns(valueIn(listed, PROGRAMS)) &&
+  valueIn(listed, FIRST_RUN) !== "answered";
+
+// The sidebar and setup share the launch read. An answer from Settings
+// supersedes a reviewer check that was still in flight when the page opened.
+export const useHomeOpening = (
+  client: Client,
+  home: TendyId | null,
+  here: string | null,
+  setup: ((home: TendyId, needs: boolean) => void) | null,
+) => {
+  const [missing, setMissing] = useState(false);
+  const revision = useRef(0);
+  const report = useCallback((none: boolean) => {
+    revision.current++;
+    setMissing(none);
+  }, []);
+  const recover = setup !== null;
+  const tell = useEffectEvent((id: TendyId, needs: boolean) =>
+    setup?.(id, needs),
   );
+  useEffect(() => {
+    setMissing(false);
+    if (home === null || (!recover && here === null)) return;
+    let live = true;
+    const opening = revision.current;
+    void client.call("settings.list", {}).then(async (called) => {
+      if (!live) return;
+      const read = outcomeOf(called);
+      if (recover)
+        tell(home, read.kind === "answer" && homeNeedsSetUp(read.answer));
+      if (
+        here === null ||
+        read.kind !== "answer" ||
+        safetyGateOf(read.answer)?.setting.value !== "reviewing" ||
+        opening !== revision.current
+      )
+        return;
+      const served = await readPicks(client.call, {
+        kind: "start",
+        parent: home,
+        role: REVIEWER_ROLE,
+        machine: here,
+      });
+      if (live && opening === revision.current)
+        setMissing(reviewerMissing(served));
+    });
+    return () => {
+      live = false;
+    };
+  }, [home, recover, client, here]);
+  const shown = here !== null && missing;
+  return useMemo(() => ({ missing: shown, report }), [shown, report]);
 };
 
 const NOTHING_READ: ReadonlyMap<string, ProgramsRead> = new Map();
