@@ -163,13 +163,41 @@ export const fakeRepo = (): FakeRepo => {
     return found;
   };
 
-  const head = (at: string): Head | RepoFault => {
+  const holder = (dir: string, branch: Branch, at: string) =>
+    [...trees.entries()].find(
+      ([other, tree]) =>
+        other !== at &&
+        tree.dir === dir &&
+        ((tree.on === branch && !tree.detached) ||
+          (tree.underway !== null && tree.branch === branch)),
+    );
+
+  const head = (
+    at: string,
+    use: "observe" | "write" | "land",
+  ): Head | RepoFault => {
     const tree = trees.get(at);
     const local = tree === undefined ? undefined : clones.get(tree.dir);
     const tip =
       tree === undefined ? undefined : local?.branches.get(tree.branch);
     if (tree === undefined || local === undefined || tip === undefined)
       return { kind: "missing", path: at };
+    if (use !== "observe" && tree.underway !== null) {
+      const why = underwayWords(tree.underway, tree.branch);
+      return {
+        kind: "refused",
+        why: use === "land" ? unlandedWords(why) : why,
+      };
+    }
+    if (tree.detached) {
+      const why = detachedWords(tree.branch);
+      return {
+        kind: "refused",
+        why: use === "land" ? unlandedWords(why) : why,
+      };
+    }
+    if (use !== "observe" && tree.on !== tree.branch)
+      return { kind: "refused", why: switchedWords(tree.branch, tree.on) };
     return { dir: tree.dir, local, branch: tree.branch, tip };
   };
 
@@ -256,6 +284,7 @@ export const fakeRepo = (): FakeRepo => {
         return { kind: "refused", why: `${local.remote} has no branch ${on}` };
       local.branches.set(on, start);
       tree.on = on;
+      tree.detached = false;
       return { kind: "switched" };
     },
     detach: (at) => {
@@ -369,10 +398,7 @@ export const fakeRepo = (): FakeRepo => {
         same !== undefined && same.dir === dir.path && same.branch === branch;
       if ((trees.has(at) && !again) || readings.has(at) || clones.has(at))
         return { kind: "refused", why: `${at} is already in use` };
-      const held = [...trees.entries()].find(
-        ([where, tree]) =>
-          where !== at && tree.dir === dir.path && tree.branch === branch,
-      );
+      const held = holder(dir.path, branch, at);
       if (held !== undefined) return { kind: "taken", branch, at: held[0] };
       if (!local.branches.has(branch) && from === "kept")
         return { kind: "no-branch", branch };
@@ -407,7 +433,7 @@ export const fakeRepo = (): FakeRepo => {
       };
     },
     checkout: async (at) => {
-      const found = head(at);
+      const found = head(at, "observe");
       if ("kind" in found) return found;
       const fetched = [...found.local.fetched.values()];
       const main = found.local.fetched.get(DEFAULT);
@@ -425,13 +451,15 @@ export const fakeRepo = (): FakeRepo => {
     removeWorktree: async (at) => {
       const tree = trees.get(at);
       if (tree === undefined) return { kind: "missing", path: at };
+      const checked = head(at, "write");
+      if ("kind" in checked) return checked;
       if (tree.dirty) return { kind: "dirty", path: at };
       trees.delete(at);
       return { kind: "removed" };
     },
     unpushed: async (at, signal) => {
       signal?.throwIfAborted();
-      const found = head(at);
+      const found = head(at, "write");
       if ("kind" in found) return found;
       const fetched = ensure(found.local.remote);
       if (fetched.kind !== "ensured") return fetched;
@@ -442,7 +470,7 @@ export const fakeRepo = (): FakeRepo => {
     },
     push: async (at, push: Push, signal) => {
       signal?.throwIfAborted();
-      const found = head(at);
+      const found = head(at, "write");
       if ("kind" in found) return found;
       const reached = upstream(found.local.remote);
       if (reached === null) return unreachable(found.local.remote);
@@ -467,20 +495,7 @@ export const fakeRepo = (): FakeRepo => {
     },
     landHead: async (at, signal) => {
       signal?.throwIfAborted();
-      const tree = trees.get(at);
-      if (tree !== undefined && tree.underway !== null)
-        return {
-          kind: "refused",
-          why: unlandedWords(underwayWords(tree.underway, tree.branch)),
-        };
-      if (tree !== undefined && tree.detached)
-        return {
-          kind: "refused",
-          why: unlandedWords(detachedWords(tree.branch)),
-        };
-      if (tree !== undefined && tree.on !== tree.branch)
-        return { kind: "refused", why: switchedWords(tree.branch, tree.on) };
-      const found = head(at);
+      const found = head(at, "land");
       if ("kind" in found) return found;
       const reached = upstream(found.local.remote);
       if (reached === null) return unreachable(found.local.remote);
@@ -500,7 +515,7 @@ export const fakeRepo = (): FakeRepo => {
       return { kind: "landed", branch: MAIN, commit: found.tip };
     },
     squash: async (at, base) => {
-      const found = head(at);
+      const found = head(at, "write");
       if ("kind" in found) return found;
       const theirs = found.local.fetched.get(branchRef(base));
       if (theirs === undefined)
@@ -544,10 +559,7 @@ export const fakeRepo = (): FakeRepo => {
       if (from === to && tree.on === to) return { kind: "moved", from };
       if (branchRef(to) === DEFAULT)
         return { kind: "refused", why: defaultWords(to, local.remote) };
-      const held = [...trees.entries()].find(
-        ([other, one]) =>
-          other !== at && one.dir === tree.dir && one.branch === to,
-      );
+      const held = holder(tree.dir, to, at);
       if (held !== undefined) return { kind: "taken", branch: to, at: held[0] };
       const remoteTips = [...local.fetched.values()];
       const stranded = (branch: Branch): number => {

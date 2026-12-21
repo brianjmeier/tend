@@ -270,7 +270,7 @@ export const TOOLKIT_MOVES_OFF =
   "a toolkit's own code moves a worktree only off a branch, back onto its Tendy's own: a Tendy moves its worktree onto a branch, or the worktree of a Tendy one level below it";
 
 export const reservedBranchWords = (branch: Branch, holder: string): string =>
-  `Tend reserves ${branch} for ${holder} until it moves off that branch in Tend. Detaching HEAD in Git does not release it.`;
+  `Tend reserves ${branch} for ${holder} while it is checked out there or a Git operation is in progress.`;
 
 export const notHeldWords = (own: RefName, to: RefName): string =>
   `this worktree may push only ${own}, the branch it holds, not ${to}: put the worktree on that branch with push.stand first, then push again`;
