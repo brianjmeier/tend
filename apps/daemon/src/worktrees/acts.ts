@@ -49,6 +49,7 @@ export type WorktreeActs = {
     message: string,
     signal: AbortSignal,
   ): Promise<Answer>;
+  rebase(tendy: TendyId, base: Branch, signal: AbortSignal): Promise<Answer>;
   land(tendy: TendyId, signal: AbortSignal): Promise<Answer>;
 };
 
@@ -242,6 +243,19 @@ export const worktreeActs = (
       return squashed.kind === "squashed"
         ? done("squashed", squashed.commit)
         : faulted(squashed);
+    },
+    rebase: async (tendy, base, signal) => {
+      const from = await worktreeOf(tendy, signal);
+      if (from.kind === "refused") return from.answer;
+      if (signal.aborted)
+        return refused(
+          "gone",
+          `the call was cancelled: ${wordsOf(signal.reason)}`,
+        );
+      const rebased = await repo.rebase(from.at, base, signal);
+      return rebased.kind === "rebased"
+        ? done("rebased", rebased.commit)
+        : faulted(rebased);
     },
     land: async (tendy, signal) => {
       const from = await worktreeOf(tendy, signal);

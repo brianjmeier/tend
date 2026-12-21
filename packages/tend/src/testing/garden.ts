@@ -475,6 +475,7 @@ export type Squashed = {
   readonly base: Branch;
   readonly message: string;
 };
+export type Rebased = { readonly by: Hand; readonly base: Branch };
 export type Moved = {
   readonly by: Hand;
   readonly tendy: TendyId;
@@ -513,6 +514,7 @@ export type Recorded = {
   readonly ends: readonly Ended[];
   readonly pushes: readonly Pushed[];
   readonly squashes: readonly Squashed[];
+  readonly rebases: readonly Rebased[];
   readonly moves: readonly Moved[];
   readonly ranOn: readonly RanOn[];
   readonly gives: readonly Gave[];
@@ -695,6 +697,7 @@ const emptyRecord = (): Kept => ({
   ends: [],
   pushes: [],
   squashes: [],
+  rebases: [],
   moves: [],
   ranOn: [],
   gives: [],
@@ -3024,6 +3027,10 @@ export const gardenDescribedBy = (
     squash: async (tend, _by, base, message) => {
       kept.squashes.push({ by: tend.caller.who, base, message });
       return done("squashed", mint().toString(16).padStart(40, "0"));
+    },
+    rebase: async (tend, _by, base) => {
+      kept.rebases.push({ by: tend.caller.who, base });
+      return done("rebased", mint().toString(16).padStart(40, "0"));
     },
     land: async (_tend, by) => {
       const own = worktrees.get(by);

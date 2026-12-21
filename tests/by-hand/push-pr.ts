@@ -240,6 +240,7 @@ const hostFor = (
     land: absent("land"),
     squash: async (tend, by, base, message) =>
       acts.squash(by, base, message, tend.signal),
+    rebase: async (tend, by, base) => acts.rebase(by, base, tend.signal),
     worktree: absent("worktree"),
     moveWorktree: absent("moveWorktree"),
     moveReading: absent("moveReading"),

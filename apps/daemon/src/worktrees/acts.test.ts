@@ -327,6 +327,32 @@ describe("a landing from a Tendy's worktree", () => {
   });
 });
 
+describe("a rebase in a Tendy's worktree", () => {
+  test("answers the commit the branch then stands at", async () => {
+    const b = await bench();
+    const answer = await b.acts.rebase(BUILDER, "main" as Branch, live());
+    const left = await b.repo.unpushed(AT, null);
+    expect(answer).toEqual(
+      done("rebased", left.kind === "unpushed" ? left.commits[0]! : left.kind),
+    );
+  });
+
+  test("a cancelled call never reaches the repository", async () => {
+    const rebases: string[] = [];
+    const b = await bench((repo) => ({
+      ...repo,
+      rebase: (at, base, signal) => {
+        rebases.push(at);
+        return repo.rebase(at, base, signal);
+      },
+    }));
+    const stop = new AbortController();
+    stop.abort(new Error("the person cancelled it"));
+    const answer = await b.acts.rebase(BUILDER, "main" as Branch, stop.signal);
+    expect([kindOf(answer), rebases]).toEqual(["gone", []]);
+  });
+});
+
 describe("whose worktree", () => {
   test("a Tendy with no worktree, one not on the roster, and one whose worktree the repository does not list are refused naming why, for a push and a squash alike", async () => {
     const b = await bench();

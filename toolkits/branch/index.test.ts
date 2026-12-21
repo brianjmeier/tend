@@ -14,7 +14,7 @@ import {
 } from "tend";
 import { contract, garden } from "tend/testing";
 
-import push from "./index";
+import branch from "./index";
 
 const LEASE = "0123456789abcdef0123456789abcdef01234567";
 
@@ -37,9 +37,14 @@ const role = (id: string, tools: readonly string[]) =>
 
 const planted = () =>
   garden({
-    toolkits: [push],
+    toolkits: [branch],
     roles: [
-      role("builder", ["branch.push", "branch.squash", "branch.stand"]),
+      role("builder", [
+        "branch.push",
+        "branch.squash",
+        "branch.rebase",
+        "branch.stand",
+      ]),
       role("reader", []),
     ],
   });
@@ -56,7 +61,7 @@ const hostAnswering = (
     return answer;
   };
   const host = new Proxy(
-    { push: answered, squash: answered } as Partial<Host>,
+    { push: answered, squash: answered, rebase: answered } as Partial<Host>,
     {
       get: (verbs, verb: string) =>
         verbs[verb as keyof Host] ??
@@ -71,7 +76,7 @@ const hostAnswering = (
 const runOn = (
   host: Host,
   worn: Tend,
-  action: "push" | "squash",
+  action: "push" | "squash" | "rebase",
   input: Json,
 ): Promise<Answer> =>
   runTool(
@@ -85,10 +90,10 @@ const runOn = (
       world: worn.world,
       folders: "/machines/mac/toolkits",
       store: worn.store,
-      toolkit: push.id,
+      toolkit: branch.id,
     },
-    CallName.spelled(`push.${action}`),
-    push.tools[action]!,
+    CallName.spelled(`branch.${action}`),
+    branch.tools[action]!,
     input,
   );
 
@@ -265,10 +270,54 @@ describe("branch.squash", () => {
   });
 });
 
+describe("branch.rebase", () => {
+  test("asks the host to rebase onto the base named and answers the commit the branch then stands at", async () => {
+    const g = planted();
+    const builder = g.wear("builder");
+    const answer = await builder.call("branch.rebase", { base: "main" });
+    expect(answer.kind === "done" ? answer.done.rebased : answer).toMatch(
+      /^[0-9a-f]{40}$/,
+    );
+    expect(g.record().rebases).toEqual([
+      { by: builder.caller.who, base: "main" } as never,
+    ]);
+    expect(g.world.processes.ran()).toEqual([]);
+  });
+
+  test("a conflict the host reports reaches the agent unchanged, naming the files", async () => {
+    const worn = planted().wear("builder");
+    const answer = refused(
+      "invalid",
+      "rebasing feature/edge onto main conflicts in README, so the rebase was undone and feature/edge is as it was",
+    );
+    const { host, reached } = hostAnswering(answer);
+    expect(await runOn(host, worn, "rebase", { base: "main" })).toEqual(answer);
+    expect(reached()).toBe(1);
+  });
+
+  test("a base git could read as an option or a range, or a field naming another worktree, is refused before the host hears it", async () => {
+    const g = planted();
+    const builder = g.wear("builder");
+    const inputs: readonly Json[] = [
+      { base: "--onto=evil" },
+      { base: "-" },
+      { base: "a..b" },
+      { base: "" },
+      { base: "main", worktree: "/elsewhere" },
+      {},
+    ];
+    for (const input of inputs)
+      expect(kindOf(await builder.call("branch.rebase", input))).toBe(
+        "invalid",
+      );
+    expect(g.record().rebases).toEqual([]);
+  });
+});
+
 describe("branch.stand", () => {
   test("a name that is a ref, a remote's branch or git's own, not a branch, is refused in words that give the bare name, and the worktree stays", async () => {
     const g = garden({
-      toolkits: [push],
+      toolkits: [branch],
       roles: [role("builder", ["branch.stand"])],
     });
     const builder = g.wear("builder");
@@ -327,4 +376,4 @@ contract.branches(async (toolkits, roles) => {
       g.commitIn(tend.caller.who.tendy);
     },
   };
-}, push);
+}, branch);

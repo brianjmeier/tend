@@ -440,6 +440,7 @@ export type Tend = {
   listeners(): readonly ListenerHeld[];
   push(push: Push): Promise<Answer>;
   squash(base: Branch, message: string): Promise<Answer>;
+  rebase(base: Branch): Promise<Answer>;
   land(): Promise<Answer>;
   worktree(): Promise<WorktreeHere>;
   fetched(): Promise<Fetched>;
@@ -617,6 +618,7 @@ export type Host = {
     base: Branch,
     message: string,
   ): Promise<Answer>;
+  rebase(tend: Tend, by: TendyId, base: Branch): Promise<Answer>;
   land(tend: Tend, by: TendyId): Promise<Answer>;
   worktree(tend: Tend): Promise<WorktreeHere>;
   fetched(tend: Tend): Promise<Fetched>;
@@ -691,7 +693,7 @@ const PERSON_LISTENS_TO_NOTHING =
   "the person keeps no listener: a Tendy adds one, and a toolkit or a role declares its own";
 
 export const PERSON_HOLDS_NO_WORKTREE =
-  "the person holds no worktree: a Tendy pushes and squashes, from its own";
+  "the person holds no worktree: a Tendy pushes, squashes and rebases, from its own";
 
 const PERSON_PINS_NO_READING =
   "the person pins no checkout: a Tendy's checkout is put at a commit by that Tendy or the Tendy one level above it";
@@ -706,7 +708,7 @@ export const notPinnedWords = (name: string): string =>
   `${name} is not you nor a Tendy one level below you: a checkout is put at a commit by its own Tendy or the Tendy one level above it`;
 
 export const noWorktreeWords = (kind: Caller["kind"]): string =>
-  `a ${kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`;
+  `a ${kind} has no worktree of its own; only a Tendy pushes, squashes or rebases, from its worktree`;
 
 export const AUTOMATIONS_OFF =
   "not until Automations is on in this garden: the Tendy heading it proposes that with settings.change, so mail it if it is not you";
@@ -1337,6 +1339,12 @@ export const openTend = (opening: Opening): Opened => {
       notThePerson(PERSON_HOLDS_NO_WORKTREE, () =>
         byATendy(refused("invalid", noWorktreeWords(caller.kind)), (by) =>
           host.squash(tend, by, base, message),
+        ),
+      ),
+    rebase: (base) =>
+      notThePerson(PERSON_HOLDS_NO_WORKTREE, () =>
+        byATendy(refused("invalid", noWorktreeWords(caller.kind)), (by) =>
+          host.rebase(tend, by, base),
         ),
       ),
     land: () =>

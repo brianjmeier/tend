@@ -2659,7 +2659,7 @@ export const supervisors = (make: MakeBench): void => {
       return { supervisor, toolkit: b.published("own.answers") };
     };
 
-    test("a supervisor's push is refused, and its squash, as are a toolkit's own hand's: neither holds a worktree of its own", async () => {
+    test("a supervisor's push is refused, and its squash and rebase, as are a toolkit's own hand's: neither holds a worktree of its own", async () => {
       const edge: Push = {
         to: "refs/heads/feature/edge" as RefName,
         lease: null,
@@ -2667,12 +2667,13 @@ export const supervisors = (make: MakeBench): void => {
       const answers = await asSupervisorAndToolkit(async (tend) => [
         await tend.push(edge),
         await tend.squash("main" as Branch, "Squash the changes."),
+        await tend.rebase("main" as Branch),
       ]);
       const bySupervisor = refused("invalid", noWorktreeWords("supervisor"));
       const byToolkit = refused("invalid", noWorktreeWords("toolkit"));
       expect(answers).toEqual({
-        supervisor: [bySupervisor, bySupervisor],
-        toolkit: [byToolkit, byToolkit],
+        supervisor: [bySupervisor, bySupervisor, bySupervisor],
+        toolkit: [byToolkit, byToolkit, byToolkit],
       });
     });
 
