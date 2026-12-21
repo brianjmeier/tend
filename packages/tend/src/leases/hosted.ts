@@ -9,6 +9,7 @@ import {
   whole,
   words,
   type Json,
+  type Decoder,
   type Answer,
   type TendyId,
 } from "../../../protocol/src/index";
@@ -17,8 +18,13 @@ import { defineToolkit, type ToolkitSkillDeclaration } from "../toolkit";
 import type { InferToolInput, ToolInputSchema } from "../tool-schema";
 import { refusesNothing, type SettingDeclaration } from "../declare";
 import { isGuest, type GuestPool, type GuestAction } from "./guests";
-import { settingOf } from "./store";
 import { MINUTE } from "./lease";
+
+export function settingOf<T>(tend: Tend, id: string, as: Decoder<T>): T {
+  const result = tend.setting(id, as);
+  if (result.kind === "refused") throw new Error(result.refusal.why);
+  return result.value;
+}
 
 export type View = {
   id: string;
@@ -50,6 +56,7 @@ type Options<I extends ToolInputSchema> = {
   variant: (input: InferToolInput<I>) => string;
   label?: (input: InferToolInput<I>) => string;
   requiresWorkspace?: boolean;
+  memorySetting?: string;
   settingsFor: (tend: Tend) => Record<string, Json>;
   ready: (one: View) => Json;
 };
@@ -147,8 +154,13 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         const worktree = guestWorkspace ?? entry(tend, owner)?.worktree;
         if (options.requiresWorkspace && !worktree)
           return refused("invalid", "This resource needs a worktree.");
+        // Independent clients use Leasehold's own executable and command.
+        // Share the machine limit without handing over a garden's recipe.
         const launch = {
           ...(temporary ? { checkout: null } : options.settingsFor(tend)),
+          ...(options.memorySetting
+            ? { memoryMb: settingOf(tend, options.memorySetting, whole) }
+            : {}),
           workspace: worktree ?? "/",
           idleMs: settingOf(tend, id + ".idleLimit", whole),
           ...(label ? { label } : {}),
@@ -237,18 +249,8 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     if ((await tend.store.get(key)) === version) return settled;
     const body =
       one.state === "ready"
-        ? "Your " +
-          singular +
-          " is ready. Call " +
-          id +
-          ".held for the connection details."
-        : "Your " +
-          singular +
-          " is " +
-          one.state +
-          ". Do not use the saved address. Ask again with " +
-          id +
-          ".lease.";
+        ? `Your ${singular} is ready. Call ${id}.held for the connection details.`
+        : `Your ${singular} ${one.state}. Do not use the saved address. Ask again with ${id}.lease.`;
     const result = await tend.mail(owner, body);
     if (result.kind === "refused")
       return { kind: "failed", refusal: result.refusal };
@@ -442,4 +444,3 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
   });
   return { toolkit, guests };
 }
-export { settingOf };

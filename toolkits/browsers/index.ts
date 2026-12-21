@@ -1,4 +1,4 @@
-import { resourcePools, refusesNothing, whole, text } from "tend";
+import { resourcePools, refusesNothing, text } from "tend";
 const BROWSER_CLI = "browsers.cli";
 const BROWSER_MEMORY = "browsers.maxMemoryMb";
 const BROWSER_NEEDS = ["headless", "headed"] as const;
@@ -41,9 +41,9 @@ const pool = resourcePools.clientPool({
   says: "Asks Tend for a managed Chrome/Chromium browser on this machine (headless or headed). It answers at once with the lease as it stands, starts the browser in the background, and mails you its CDP URL and WebSocket endpoint when ready. Never launch Chrome, Chromium, or a new Playwright browser binary directly: always lease one here, connect via chromium.connectOverCDP(cdpUrl), and give it back with browsers.release when done. Idle browsers are automatically released after the idle limit, and any browser exceeding its memory cap is stopped automatically.",
 
   variant: (input) => input.needs,
+  memorySetting: BROWSER_MEMORY,
   settingsFor: (tend) => ({
     executable: resourcePools.settingOf(tend, BROWSER_CLI, text),
-    memoryMb: resourcePools.settingOf(tend, BROWSER_MEMORY, whole),
   }),
   ready: (one) => ({
     kind: "ready",

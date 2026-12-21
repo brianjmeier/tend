@@ -123,7 +123,7 @@ test("session expiry releases only pools that the guest requested, retrying tran
   const f = fixture((name) => ({
     call: async (_, action) => {
       order.push(name + "." + action.kind);
-      if (order.length === 2) return refused("gone", "unavailable");
+      if (order.length === 2) return refused("unreachable", "unavailable");
       return success;
     },
   }));
@@ -132,6 +132,26 @@ test("session expiry releases only pools that the guest requested, retrying tran
     await f.advance(46000);
     await f.advance(1000);
     expect(order).toEqual(["chrome.lease", "chrome.release", "chrome.release"]);
+  } finally {
+    await f.dispose();
+  }
+});
+
+test("closing a guest does not retry a permanent refusal", async () => {
+  let releases = 0;
+  const f = fixture(() => ({
+    call: async (_, action) => {
+      if (action.kind !== "release") return success;
+      releases++;
+      return refused("gone", "Already released");
+    },
+  }));
+  try {
+    await f.sessions.call(f.session, "chrome", chrome);
+    f.sessions.close(f.ticket);
+    await f.advance(0);
+    await f.advance(1000);
+    expect(releases).toBe(1);
   } finally {
     await f.dispose();
   }

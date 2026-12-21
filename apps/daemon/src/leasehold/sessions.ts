@@ -77,16 +77,29 @@ export function guestSessions(
         await session.calls
           .get(name)
           ?.catch((error) => report("finishing admission", error));
+        let retryMs = 1000;
         while (!signal.aborted) {
           try {
             const answer = await registry.withPool(name, (pool) =>
               pool.call(session, { kind: "release" }),
             );
             if (answer.kind === "done") return;
+            if (
+              answer.kind === "refused" &&
+              answer.refusal.kind.kind !== "unreachable"
+            ) {
+              if (answer.refusal.kind.kind !== "gone")
+                report(
+                  "releasing guest resources",
+                  new Error(answer.refusal.why),
+                );
+              return;
+            }
           } catch (error) {
             report("releasing guest resources", error);
           }
-          await sleep(clock, 1000, signal);
+          await sleep(clock, retryMs, signal);
+          retryMs = Math.min(retryMs * 2, SESSION_MS);
         }
       });
     }

@@ -1,4 +1,4 @@
-import { resourcePools, refusesNothing, text, whole } from "tend";
+import { resourcePools, refusesNothing, text } from "tend";
 const SERVER_COMMAND = "servers.command";
 const SERVER_READY_PATH = "servers.readyPath";
 const SERVER_MEMORY = "servers.maxMemoryMb";
@@ -51,10 +51,10 @@ const pool = resourcePools.clientPool({
 
   variant: () => "dev",
   label: (input) => input.name || "dev",
+  memorySetting: SERVER_MEMORY,
   settingsFor: (tend) => ({
     command: resourcePools.settingOf(tend, SERVER_COMMAND, text),
     readyPath: resourcePools.settingOf(tend, SERVER_READY_PATH, text),
-    memoryMb: resourcePools.settingOf(tend, SERVER_MEMORY, whole),
   }),
   ready: (one) => ({
     kind: "ready",
