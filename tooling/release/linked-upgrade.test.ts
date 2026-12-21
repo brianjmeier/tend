@@ -366,6 +366,11 @@ describe("the edited toolkit on the linked Tendy", () => {
     | "local"
     | "missing"
     | "missing here"
+    | "turn not finished"
+    | "turn stopped"
+    | "next turn"
+    | "different person"
+    | "partial reply"
     | "old transcript"
     | "prior request"
     | "stale reply"
@@ -374,7 +379,10 @@ describe("the edited toolkit on the linked Tendy", () => {
     | "wrong machine"
     | "wrong edit";
 
-  const exercise = async (fault: Fault) => {
+  const exercise = async (
+    fault: Fault,
+    mode: "done" | "delivery" | "gate" = "done",
+  ) => {
     const { files } = fakeWorld(FAKE_START);
     const folder = "/near/personal";
     const build = BuildId.spelled("0.1.78+deaddeaddead");
@@ -403,13 +411,16 @@ describe("the edited toolkit on the linked Tendy", () => {
       );
     let message = "";
     let id = "";
+    let reads = 0;
     const home: Parameters<typeof checkPersonal>[0] = {
       requests: HOME_REQUESTS,
       waits: {
         until: async (what, look, holds) => {
-          const result = await look();
-          if (!holds(result)) throw new Error(what);
-          return result;
+          for (let step = 0; step < 2; step++) {
+            const result = await look();
+            if (holds(result)) return result;
+          }
+          throw new Error(what);
         },
       },
       send: async ({ procedure, input }) => {
@@ -434,11 +445,20 @@ describe("the edited toolkit on the linked Tendy", () => {
           };
         }
         if (procedure === "tendies.say") {
+          expect(id).toBe("");
           message = (input as { words: string }).words;
           id = (input as { id: string }).id;
           expect(message).toBe(
             'call the Tend tool lantern.read with {"stamp":"fresh"}',
           );
+          if (mode !== "done")
+            return {
+              kind: "queued",
+              condition: {
+                waitsFor: "the previous turn to finish",
+                on: { kind: mode },
+              },
+            };
           return { kind: "done", done: {} };
         }
         expect(procedure).toBe("tendies.transcript");
@@ -454,23 +474,53 @@ describe("the edited toolkit on the linked Tendy", () => {
           words:
             "Tend answered: " +
             JSON.stringify({ kind: "done", done: { receipt } }),
-          ended: { kind: "whole" },
+          ended: { kind: fault === "partial reply" ? "stopped" : "whole" },
         };
         const person = {
           kind: "person",
           words: message,
           id: fault === "prior request" ? "say-earlier" : id,
         };
-        const rows =
-          fault === "old transcript" ? [answer, person] : [person, answer];
+        const end = {
+          kind: "turn",
+          edge: fault === "turn stopped" ? "stopped" : "ended",
+        };
+        const rows: unknown[] = [person];
+        if (fault === "next turn")
+          rows.push(end, { kind: "turn", edge: "opened" });
+        if (fault === "different person")
+          rows.push({ ...person, id: "say-other" });
+        if (fault === "old transcript") rows.unshift(answer);
+        else rows.push(answer);
+        reads++;
+        if (mode === "delivery" && reads === 2) {
+          rows.push(
+            { kind: "mail" },
+            { ...answer, words: "I heard: FYI from Tend" },
+          );
+        }
+        if (fault !== "turn not finished" && (mode !== "delivery" || reads > 1))
+          rows.push(end);
         return { rows: rows.map((row) => ({ row })) };
       },
     };
     await checkPersonal(home, files, personal, place, build, "fern", "fresh");
+    expect(reads).toBe(mode === "delivery" ? 2 : 1);
   };
 
   test("the original Home folder is handed to the peer and its tool answers a fresh call on the expected build", async () => {
     await exercise("none");
+  });
+
+  test("a queued request is sent once and still requires its own fresh reply", async () => {
+    await exercise("none", "delivery");
+    await expect(exercise("none", "gate")).rejects.toThrow("tendies.say");
+    await expect(exercise("prior request", "delivery")).rejects.toThrow(
+      "personal toolkit",
+    );
+    await expect(exercise("stale reply", "delivery")).rejects.toThrow(
+      "personal toolkit",
+    );
   });
 
   test("a source change, stale handoff, partial load or local-only report fails the gate", async () => {
@@ -490,6 +540,11 @@ describe("the edited toolkit on the linked Tendy", () => {
 
   test("a stale transcript or a reply from the wrong build, Tendy, machine or edit cannot pass", async () => {
     for (const fault of [
+      "turn not finished",
+      "turn stopped",
+      "next turn",
+      "different person",
+      "partial reply",
       "old transcript",
       "prior request",
       "stale reply",
