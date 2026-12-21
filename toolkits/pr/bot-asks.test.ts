@@ -683,6 +683,47 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     expect(postsSeen(g)).toEqual([ASK, ASK]);
   });
 
+  test("a receipt still follows the surviving comments when the last known one is deleted and GitHub's clock trails", async () => {
+    const { g, call } = unheld(ASK, RESOLVE);
+    const anchor = botSaid("old", at(-10), "Ready");
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""));
+    posting(g, 1);
+    await byHand(g, call, {
+      ...RIPE,
+      comments: [anchor, botSaid("deleted", at(-5), "Starting")],
+    });
+    await g.advance(MINUTE);
+    await byHand(g, call, {
+      ...RIPE,
+      comments: [anchor, tendAsked("new", at(-1))],
+    });
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("a pending receipt does not trigger a retry read while a different check is red", async () => {
+    const reads = async (pending: boolean) => {
+      const { g, plant } = await watched(ASK, RESOLVE);
+      if (pending)
+        await plant("bot-asks:o/r#1", {
+          head: head(1, 1),
+          slots: [
+            {
+              at: START,
+              sent: false,
+              uncertain: { before: [], body: ASK, sending: null },
+            },
+          ],
+        });
+      await look(g, {
+        ...RIPE,
+        checks: [run("unit", "COMPLETED", "FAILURE", "ci-runner"), BOT_FAILED],
+      });
+      expect(postsSeen(g)).toEqual([]);
+      return allSent(g).length;
+    };
+    expect(await reads(true)).toBe(await reads(false));
+  });
+
   test("a new receipt still counts when GitHub’s clock trails the sender", async () => {
     for (const before of [[], [tendAsked("old", at(-10))]]) {
       const { g, call } = unheld(ASK, RESOLVE);
