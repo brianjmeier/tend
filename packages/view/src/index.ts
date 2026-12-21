@@ -379,6 +379,7 @@ export type ShownPage = {
 };
 
 export type LookShows =
+  | { readonly kind: "save" }
   | { readonly kind: "page"; readonly page: ShownPage }
   | { readonly kind: "link"; readonly url: string }
   | { readonly kind: "file"; readonly path: string }

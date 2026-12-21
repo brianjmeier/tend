@@ -57,6 +57,11 @@ export type Fault =
       readonly why: string;
     };
 
+export const delayedRead = (tend: Tend, fault: Fault): boolean => {
+  if (fault.kind === "tried") return delayedRead(tend, fault.last);
+  return tend.madeBy.kind === "listener" && fault.kind === "timeout";
+};
+
 export type Read<T> =
   | { readonly kind: "read"; readonly value: T }
   | { readonly kind: "fault"; readonly fault: Fault };

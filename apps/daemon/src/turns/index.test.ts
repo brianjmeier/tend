@@ -5625,7 +5625,10 @@ describe("the program's facts and its usage warning", () => {
       value: "fake-large",
       gauge: null,
     };
-    await feed([{ kind: "facts", facts: [model, ...COST] }]);
+    await feed([
+      { kind: "facts", facts: [{ ...model, value: "fake-small" }, ...COST] },
+      { kind: "facts", facts: [model] },
+    ]);
     const other: Route = { ...ON_FAKE, model: "small" as never };
     expect([
       b.kept.facts(BUILDER, ON_FAKE),

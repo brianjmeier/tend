@@ -1,17 +1,17 @@
 import type { Size } from "../src/kit/measure";
 import {
   entryHolding,
-  type Anchor,
   type Box,
   type NearView,
   type RevealWay,
   type Scroll,
+  type ScrollAnchor,
   type Spot,
 } from "../src/transcript/scroll";
 
 export type FakeScroll = Scroll & {
   near: Scroll["near"];
-  readonly held: Anchor[];
+  readonly held: ScrollAnchor[];
   readonly heldOn: HTMLElement[];
   readonly bottoms: { count: number };
   readonly bottomed: HTMLElement[];
@@ -28,7 +28,7 @@ export type FakeScroll = Scroll & {
   readonly resizeWhere: (changed: (element: HTMLElement) => boolean) => void;
   readonly watched: () => number;
   readonly watchedOn: () => readonly HTMLElement[];
-  at: Anchor | null;
+  at: ScrollAnchor | null;
   close: boolean;
   top: number;
   foot: number;
@@ -78,10 +78,10 @@ export const fakeScroll = (): FakeScroll => {
     aboveOf: () => null,
     roomAbove: (element) => fake.aboveOf(element),
     pointedAt: () => null,
-    isNearView: () => true,
+    isNearView: (element) => !element.hasAttribute("data-earlier"),
     pointed: (document, at) => fake.pointedAt(document, at),
     box: (element) => fake.boxOf(element),
-    anchor: () => fake.at,
+    viewport: () => ({ anchor: fake.at, seen: fake.shown }),
     hold: (log, anchor) => {
       const entry = entryHolding(log, anchor.row);
       if (entry === null) return false;
@@ -89,7 +89,6 @@ export const fakeScroll = (): FakeScroll => {
       fake.heldOn.push(entry);
       return true;
     },
-    seen: () => fake.shown,
     near: (_log, within) => fake.close && fake.top >= fake.foot - within,
     position: () => fake.top,
     end: () => fake.foot,
@@ -143,3 +142,11 @@ export const stripsUnlaid = (element: HTMLElement): Size | null =>
   element.closest("[data-pane-strip]") === null
     ? null
     : { width: 0, height: 0 };
+
+// Let the current top edge enter view. A prepended page moves its replacement away.
+export const reachEarlier = (scroll: FakeScroll): void => {
+  const was = scroll.isNearView;
+  scroll.isNearView = () => true;
+  scroll.moveView();
+  scroll.isNearView = was;
+};

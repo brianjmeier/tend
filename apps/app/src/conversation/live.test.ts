@@ -320,7 +320,7 @@ describe("a page following a Tendy's line", () => {
     ]);
   });
 
-  test("past the paint budget live output stops, says it was interrupted, and waits for the completed message", async () => {
+  test("past the paint budget the preview is dropped until the completed message arrives", async () => {
     const b = bench();
     await settle();
     const third = "x".repeat(200 * 1024);
@@ -419,6 +419,54 @@ describe("a page following a Tendy's line", () => {
       change: { kind: "interrupted" },
     });
     expect(again.live.view().interrupted).toBe(true);
+  });
+
+  test("a fresh reply streams after an interruption without waiting for a completed row", async () => {
+    const b = bench();
+    await settle();
+    await b.tell(
+      standOf("e-1", 0, [PERSON], []),
+      { kind: "change", n: 1, change: { kind: "interrupted" } },
+      {
+        kind: "change",
+        n: 2,
+        change: {
+          kind: "opened",
+          open: { kind: "message", item: "new", words: "A " },
+        },
+      },
+      {
+        kind: "change",
+        n: 3,
+        change: {
+          kind: "grew",
+          item: "new",
+          grown: { kind: "words", text: "reply" },
+        },
+      },
+    );
+    expect(b.live.view()).toMatchObject({
+      interrupted: false,
+      open: [{ kind: "message", item: "new", words: "A reply" }],
+    });
+  });
+
+  test("a reconnect can show a fresh reply even when the preceding preview is too large", async () => {
+    const b = bench();
+    await settle();
+    const reply = { kind: "message", item: "new", words: "A reply" } as const;
+    await b.tell(
+      standOf(
+        "e-1",
+        2,
+        [PERSON],
+        [
+          { kind: "thinking", item: "old", words: "x".repeat(PAINT_BYTES) },
+          reply,
+        ],
+      ),
+    );
+    expect(b.live.view()).toMatchObject({ interrupted: false, open: [reply] });
   });
 
   test("a dropped line is dialled again on the old ladder, from where it left off, and says so only once the page has been away two minutes", async () => {

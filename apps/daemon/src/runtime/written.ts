@@ -136,24 +136,41 @@ export const writtenForIn = (
     : STALLS_SINCE_SDK - 1;
 };
 
+// Documents share the sorted key list until a part is added or removed.
+// Index paths once per list, but read each listener from the current document.
+const writtenKeys = new WeakMap<readonly PartKey[], Map<string, PartKey[]>>();
+const writtenPrefix = partKey(["listeners", "written"]) + "/";
+const writtenFor = (keys: readonly PartKey[]) => {
+  const known = writtenKeys.get(keys);
+  if (known) return known;
+  const groups = new Map<string, PartKey[]>();
+  for (const key of keys) {
+    if (!key.startsWith(writtenPrefix)) continue;
+    const end = key.indexOf("/", writtenPrefix.length);
+    if (end < 0 || key.includes("/", end + 1)) continue;
+    const owner = key.slice(0, end);
+    const group = groups.get(owner);
+    if (group) group.push(key);
+    else groups.set(owner, [key]);
+  }
+  writtenKeys.set(keys, groups);
+  return groups;
+};
+
 export const writtenBy = (
   doc: Doc,
   tendy: TendyId,
 ): readonly ListenerSource[] => {
-  const prefix = `${partKey(["listeners", "written", tendy])}/`;
-  return doc
-    .keys()
-    .filter(
-      (part) =>
-        part.startsWith(prefix) && !part.slice(prefix.length).includes("/"),
-    )
-    .flatMap((part) => {
-      const source = sourceOf(
-        unsegment(part.slice(prefix.length)),
-        doc.part(part),
-      );
-      return source === null ? [] : [source];
-    });
+  const index = writtenFor(doc.keys());
+  if (index.size === 0) return [];
+  const prefix = partKey(["listeners", "written", tendy]);
+  return (index.get(prefix) ?? []).flatMap((part) => {
+    const source = sourceOf(
+      unsegment(part.slice(part.lastIndexOf("/") + 1)),
+      doc.part(part),
+    );
+    return source === null ? [] : [source];
+  });
 };
 
 export const writtenHeld = (

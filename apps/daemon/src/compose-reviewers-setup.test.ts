@@ -181,9 +181,9 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     });
     expect(asAgent.status).not.toBe(200);
     expect(set.kind).toBe("done");
-    expect(card.words[0]).toBe(`Change 5 settings in ${GARDEN}`);
+    expect(card.words[0]).toBe(`Change 4 settings in ${GARDEN}`);
     expect(after).toEqual([
-      ["automations", "on", true],
+      ["automations", "on", false],
       ["repository", SHELF, true],
       [
         "roles.carry",
@@ -335,7 +335,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     expect(set.kind).toBe("done");
     expect([gardens, card.words[0]]).toEqual([
       [GARDEN],
-      `Change 5 settings in ${GARDEN}`,
+      `Change 4 settings in ${GARDEN}`,
     ]);
   });
 
