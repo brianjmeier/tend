@@ -6,10 +6,11 @@ export type PartKey = string & { readonly [brand]: "PartKey" };
 
 const SEGMENT = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/;
 
+export const isSegment = (text: string): boolean =>
+  SEGMENT.test(text) && !text.includes("..");
+
 export const parsePartKey = (text: string): PartKey | NameRefusal =>
-  text
-    .split("/")
-    .every((segment) => SEGMENT.test(segment) && !segment.includes(".."))
+  text.split("/").every(isSegment)
     ? (text as PartKey)
     : { kind: "refused", name: "part key", text };
 

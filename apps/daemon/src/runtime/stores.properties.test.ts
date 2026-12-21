@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Random } from "../../../../packages/world/src/index";
 import { seededRandom } from "../../../../packages/world/src/fake";
-import { parsePartKey } from "../state/index";
+import { isPartKey, parsePartKey } from "../state/index";
 import { partKey, unsegment } from "./stores";
 
 const CASES = 20_000;
@@ -67,11 +67,10 @@ describe("a store's key, spelled as a part of the state document, over drawn key
   test("every drawn key is spelled as one segment of a part key", () => {
     expect(
       keys
-        .filter(
-          (key) =>
-            typeof parsePartKey(spelled(key)) !== "string" ||
-            spelled(key).includes("/"),
-        )
+        .filter((key) => {
+          const part = spelled(key);
+          return !isPartKey(parsePartKey(part)) || part.includes("/");
+        })
         .map(escaped)
         .slice(0, 8),
     ).toEqual([]);
