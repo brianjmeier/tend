@@ -22,6 +22,7 @@ import {
   pack,
   planOf,
   sdkDigest,
+  shippedDigest,
   SOURCE_FOLDERS,
   type Asked,
   type PackWorld,
@@ -157,6 +158,8 @@ const compileOf = (
     "--minify",
     `--target=${target}`,
     "--define",
+    "TEND_SHIPPED_AS=null",
+    "--define",
     `TEND_BUILT_AS=${JSON.stringify(build)}`,
     "--define",
     `TEND_SDK_AS=${JSON.stringify(sdk)}`,
@@ -188,7 +191,10 @@ describe("the build command's plan", () => {
             "--aot-allow-code-from-disk",
             "--define",
             "TEND_AOT=true",
-            ...compileOf("native", "native", NAME, sdk).args.slice(4),
+            "--define",
+            `TEND_SHIPPED_AS=${JSON.stringify(await shippedDigest(bench.files, REPO))}`,
+            ...compileOf("native", "native", NAME, sdk).args.slice(6, -1),
+            `${REPO}/apps/pack/src/native.ts`,
           ],
         }),
         compiles: [
@@ -235,6 +241,22 @@ describe("the build command's plan", () => {
     });
   });
 
+  test("the native defaults digest tracks non-entry modules and skips test files", async () => {
+    const bench = await benched("");
+    const digest = () => shippedDigest(bench.files, REPO);
+    const before = await digest();
+    await bench.files.writeAtomic(
+      `${REPO}/roles/builder/index.test.ts`,
+      encoded("changed test"),
+    );
+    expect(await digest()).toBe(before);
+    await bench.files.writeAtomic(
+      `${REPO}/toolkits/pr/fixtures.ts`,
+      encoded("changed dependency"),
+    );
+    expect(await digest()).not.toBe(before);
+  });
+
   test("a tree with changes in its source is refused, naming them and --dirty, and nothing is built", async () => {
     const bench = await benched(
       " M apps/daemon/src/main.ts\n?? toolkits/new.ts\n",
@@ -255,7 +277,9 @@ describe("the build command's plan", () => {
         ? [
             answer.plan.build,
             answer.plan.at,
-            answer.plan.compiles[0]!.command.args[5],
+            answer.plan.compiles[0]!.command.args.find((arg) =>
+              arg.startsWith("TEND_BUILT_AS="),
+            ),
           ]
         : answer,
     ).toEqual([

@@ -41,6 +41,7 @@ import {
   ListenerId,
   toolkitOf,
 } from "../../../../packages/tend/src/ids";
+import { holdingWithServers } from "../mcp-proxy/redefined";
 import { holding, type KeptCarry } from "../../../../packages/tend/src/holding";
 import {
   tendyCaller,
@@ -584,6 +585,53 @@ const tallyCode = (t: Tally, listener = "look"): Registry =>
     [tally("v1", t, listener)],
     [picking(GARDENER, []), picking("stocker", ["tally.count"])],
   );
+
+test("role defaults are shared across a burst, while inherited carries, server settings and code stay live", () => {
+  let code = registryOf(
+    [tally("v1", tallied(), "look")],
+    [picking("stocker", [])],
+  );
+  let settings: Json = null;
+  let carried: readonly KeptCarry[] = [];
+  const configured = holdingWithServers(
+    () => code,
+    () => carried,
+    () => settings,
+  );
+  const defaults = configured.holds(stocker);
+  expect(defaults.listens).toEqual([]);
+  for (let i = 0; i < 100; i++)
+    expect(configured.holds({ ...stocker, turns: i })).toBe(defaults);
+  carried = [
+    { role: stocker.role, toolkit: ToolkitId.spelled("tally"), at: HOME },
+  ];
+  const inherited = configured.holds(stocker);
+  expect(inherited.listens).toHaveLength(1);
+  const wanted = carried[0]!;
+  const unrelated = { ...wanted, role: GARDENER };
+  carried = [unrelated];
+  expect(configured.holds(stocker)).toBe(defaults);
+  configured.beginRoster();
+  carried = [{ ...wanted, at: STOCKER }];
+  const other = configured.holds(stocker);
+  carried = [];
+  expect(configured.holds(stocker)).toBe(defaults);
+  expect(other.why).toContainEqual({
+    toolkit: wanted.toolkit,
+    from: { kind: "garden", at: STOCKER },
+  });
+  carried = [unrelated, { ...wanted }];
+  expect(configured.holds(stocker)).toBe(inherited);
+  configured.beginRoster();
+  carried = [{ ...wanted, at: STOCKER }];
+  expect(configured.holds(stocker)).toBe(other);
+  carried = [];
+  expect(configured.holds(stocker)).toBe(defaults);
+  settings = [];
+  expect(configured.holds(stocker)).not.toBe(defaults);
+  code = tallyCode(tallied());
+  expect(configured.holds(stocker).listens).toHaveLength(1);
+});
 
 describe("a toolkit's listeners and published values, on the daemon's schedule", () => {
   test("the Gardener picks pantry.take, so pantry restocks a jar each hour and its stocked list follows within a minute", async () => {
@@ -1287,6 +1335,26 @@ const readIn = (
     .map((one) => [one.source.params.kind ?? one.source.name, one.read]);
 
 describe("a toolkit's source that takes parameters, read for each garden whose board shows it", () => {
+  test("a toolkit cannot mutate another garden's cached source parameters", async () => {
+    const shelf = shelved();
+    const seen: string[] = [];
+    shelf.read = async (_tend, params) => {
+      seen.push(params.kind!);
+      Reflect.set(params, "kind", "mutated");
+      return { from: "reader", items: [] };
+    };
+    const d = await daemonOf(notesCode(shelf));
+    const shared = kept("todo");
+    d.show([
+      { garden: HOME, sources: [shared] },
+      { garden: STOCKER, sources: [shared] },
+    ]);
+    await settle();
+    expect(seen).toEqual(["todo", "todo"]);
+    expect(shared.params.kind).toBe("todo");
+    await d.stop();
+  });
+
   test("is read as that garden with what each region gave, once for two regions that gave the same, and not at all while no board shows it", async () => {
     const shelf = shelved();
     const d = await daemonOf(notesCode(shelf));

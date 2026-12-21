@@ -24,6 +24,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import {
   keptText,
+  type DeclaredFacts,
   type Describer,
   type Describing,
 } from "../../../../packages/tend/src/describe";
@@ -45,6 +46,7 @@ export type NotesOptions = {
 
 export type Notes = {
   sources(tendy: TendyId): readonly SourceBinding[];
+  withSources(shown: readonly Shown[]): readonly Shown[];
   facts(tendy: TendyId): NoteFacts;
   about(tendy: TendyId, name: string): NoteFacts;
   written(
@@ -72,6 +74,17 @@ export const notes = ({
   ask,
   takes,
 }: NotesOptions): Notes => {
+  // Parsing depends only on the text. Many gardens share the same template.
+  // Resolve toolkit bindings, readings and asks anew on every observation.
+  let parsed = new Map<string, DeclaredFacts>();
+  const declaredIn = (text: string): DeclaredFacts => {
+    const previous = parsed.get(text);
+    if (previous !== undefined) return previous;
+    const declared = describer.factsIn(text);
+    parsed.set(text, declared);
+    return declared;
+  };
+
   const bindingOf = (fact: NoteFact): SourceBinding | null => {
     if (fact.source.kind !== "source") return null;
     const params = takes(fact.source.binding.name);
@@ -105,7 +118,7 @@ export const notes = ({
   };
 
   const facts = (tendy: TendyId): NoteFacts => {
-    const declared = describer.factsIn(keptText(described(tendy)));
+    const declared = declaredIn(keptText(described(tendy)));
     return resolvedNoteFacts(
       declared.facts,
       declared.cited,
@@ -115,15 +128,30 @@ export const notes = ({
   };
 
   return {
-    sources: (tendy) =>
-      sourcesIn(describer.factsIn(keptText(described(tendy))).facts),
+    sources: (tendy) => sourcesIn(declaredIn(keptText(described(tendy))).facts),
+    withSources: (shown) => {
+      // Retain exactly the distinct texts in this roster. An eviction limit
+      // smaller than the roster would reparse every board on every pass.
+      const active = new Map<string, DeclaredFacts>();
+      const result = shown.map(({ garden, sources }) => {
+        const text = keptText(described(garden));
+        const declared = declaredIn(text);
+        active.set(text, declared);
+        return {
+          garden,
+          sources: eachSourceOnce([...sources, ...sourcesIn(declared.facts)]),
+        };
+      });
+      parsed = active;
+      return result;
+    },
     facts,
     about: (tendy, name) => {
       const note = describer.noteHolding(keptText(described(tendy)), name);
       return note === null ? NO_NOTE_FACTS : noteFactsOf(facts(tendy), note);
     },
     written: (doc, tendy, after, describing) => {
-      const declared = describer.factsIn(keptText(after));
+      const declared = declaredIn(keptText(after));
       const before = authoredIn(doc, tendy);
       const kept = writtenAgainst(
         before,
@@ -142,9 +170,5 @@ export const notes = ({
 
 export const withNoteSources = (
   shown: readonly Shown[],
-  noted: Pick<Notes, "sources">,
-): readonly Shown[] =>
-  shown.map(({ garden, sources }) => ({
-    garden,
-    sources: eachSourceOnce([...sources, ...noted.sources(garden)]),
-  }));
+  noted: Pick<Notes, "withSources">,
+): readonly Shown[] => noted.withSources(shown);
