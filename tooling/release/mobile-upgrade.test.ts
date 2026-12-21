@@ -1247,7 +1247,8 @@ test("an optional iOS UI cache stores the compiled helper and runner once and re
       fi
       echo "sim $*" >>"$TMPDIR/events"
     }
-    xcodegen() { echo unexpected-xcodegen >>"$TMPDIR/events"; return 1; }
+    GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted
+    brew() { echo unexpected-brew >>"$TMPDIR/events"; return 1; }
     xcodebuild() { echo unexpected-xcodebuild >>"$TMPDIR/events"; return 1; }
     prepare_ios
     build_ui_runner
@@ -1268,8 +1269,13 @@ test("an iOS cache containing the test plan without its runner rebuilds before p
   writeStub(join(cache, "mobile-ios"), "exit 0");
   const result = probe(`
     TEND_IOS_UI_CACHE="${cache}"
-    bounded() { return 0; }
-    xcodegen() { return 0; }
+    GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted
+    PATH="$TMPDIR/bin:$PATH"
+    brew() {
+      echo "brew $*" >>"$TMPDIR/events"
+      cp "${shared}/mobile-ios-ok" "$TMPDIR/bin/xcodegen"
+    }
+    sim() { echo "$*" >>"$TMPDIR/events"; }
     xcodebuild() {
       echo rebuilt >>"$TMPDIR/events"
       mkdir -p "$scratch/tests/Build/Products"
@@ -1280,5 +1286,27 @@ test("an iOS cache containing the test plan without its runner rebuilds before p
   `);
   expect(result.code).toBe(0);
   expect(result.log).not.toContain("reused cached iOS UI runner");
-  expect(readFileSync(join(root, "events"), "utf8")).toBe("rebuilt\n");
+  expect(readFileSync(join(root, "events"), "utf8")).toBe(
+    "brew install --formula xcodegen\nlist runtimes --json\nrebuilt\n",
+  );
+});
+
+test("a hosted XcodeGen failure stops a partial cache miss before any simulator boots", () => {
+  const cache = join(root, "ui-cache");
+  mkdirSync(join(cache, "Products"), { recursive: true });
+  writeFileSync(join(cache, "Products/PairingGate.xctestrun"), "");
+  writeStub(join(cache, "mobile-ios"), "exit 0");
+  const result = probe(`
+    GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted
+    TEND_IOS_UI_CACHE="${cache}"
+    ios_preflight() { :; }
+    sim() { echo "$*" >>"$TMPDIR/events"; }
+    begin_ios_boot() { echo boot >>"$TMPDIR/events"; }
+    brew() { echo "brew $*" >>"$TMPDIR/events"; return 27; }
+    run_ios prebuilt
+  `);
+  expect(result.code).toBe(27);
+  expect(readFileSync(join(root, "events"), "utf8")).toBe(
+    "brew install --formula xcodegen\n",
+  );
 });
