@@ -52,7 +52,8 @@ import {
   type MachineLink,
   type SecretGiving,
   type SettingChoice,
-  type SettingJob,
+  type TendJob,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import {
   DAEMON_HOLDS_NOTHING,
@@ -94,7 +95,7 @@ const GARDENS: readonly Planted[] = [
 type Declared = {
   readonly id: string;
   readonly heading: string;
-  readonly job: SettingJob;
+  readonly job: TendJob;
   readonly label: string;
   readonly control: Control;
   readonly default: Json;
@@ -419,7 +420,7 @@ const daemon = (
         value: each.default,
       },
       heading: each.heading,
-      job: each.job,
+      job: tendJobListed(each.job),
       chosen: each.id === TOKEN.id && here === HOME,
       from:
         each.id === TOKEN.id
@@ -480,7 +481,7 @@ const soundIn = (garden: TendyId, own: boolean): readonly ListedSetting[] => {
       value,
     },
     heading: each.heading,
-    job: each.job,
+    job: tendJobListed(each.job),
     chosen: at.kind === "chosen" && at.at === garden,
     from: at,
     above: { kind: "chosen", at: HOME },
@@ -1198,7 +1199,7 @@ describe("the one page", () => {
         value: true,
       },
       heading: TEMPO.heading,
-      job: "gardens",
+      job: tendJobListed("gardens"),
       chosen: true,
       from: { kind: "chosen", at: INNER },
       above: { kind: "chosen", at: HOME },
@@ -2075,7 +2076,7 @@ const listedOn = (
     value: kept ?? declared.default,
   },
   heading: declared.heading,
-  job: declared.job,
+  job: tendJobListed(declared.job),
   chosen: kept !== null || given,
   from: kept !== null || given ? { kind: "machine" } : { kind: "default" },
   above: { kind: "default" },
@@ -2835,7 +2836,7 @@ describe("a garden's settings", () => {
         value: true,
       },
       heading: "Agents",
-      job: "look",
+      job: tendJobListed("look"),
       chosen: false,
       from: { kind: "unheard", at: INNER },
       above: { kind: "unheard", at: INNER },
@@ -3235,7 +3236,7 @@ describe("a list", () => {
           value: older,
         },
         heading: "Safety rules",
-        job: "safety",
+        job: tendJobListed("safety"),
         chosen: true,
         from: { kind: "chosen", at },
         above,
@@ -3315,7 +3316,7 @@ describe("a list", () => {
           value,
         },
         heading: "Safety rules",
-        job: "safety",
+        job: tendJobListed("safety"),
         chosen: true,
         from: { kind: "chosen", at },
         above,
@@ -3506,7 +3507,7 @@ describe("a list", () => {
           value: broken,
         },
         heading: "Safety rules",
-        job: "safety",
+        job: tendJobListed("safety"),
         chosen: true,
         from: { kind: "chosen", at: BUILDER },
         above,

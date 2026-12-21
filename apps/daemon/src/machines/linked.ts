@@ -3,6 +3,7 @@ import {
   isRecord,
   SettingId,
   type Json,
+  tendJobId,
 } from "../../../../packages/protocol/src/index";
 import { hostRefusal } from "../../../../packages/pipe/src/ssh";
 import {
@@ -18,7 +19,7 @@ export const MACHINES_LINKED = SettingId.spelled("machines.linked");
 
 export const LINKED_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "machines",
+  job: tendJobId("machines"),
   id: MACHINES_LINKED,
   label: "Linked machines",
   default: {},

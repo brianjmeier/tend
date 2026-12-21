@@ -31,6 +31,7 @@ import {
   type ListItem,
   type RoleBoard,
   type RolesStarted,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
 import {
@@ -143,7 +144,7 @@ const gardenWith = (
         value: items().map((item) => item.value),
       },
       heading: "Tend",
-      job: "gardens",
+      job: tendJobListed("gardens"),
       chosen: kept.get(OUTER)!.length > 0,
       from:
         kept.get(OUTER)!.length > 0

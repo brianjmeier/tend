@@ -24,12 +24,13 @@ import {
   MCP_PROXY_SERVERS_LIST,
   SettingId,
   TendyId,
+  tendJobListed,
   type Control,
   type From,
   type Json,
   type ListControl,
   type ListedSetting,
-  type SettingJob,
+  type TendJob,
 } from "../../../../../../packages/protocol/src/index";
 import { fixture } from "../../../../../../packages/view/src/fake";
 import type { Data } from "../../../../../../packages/view/src/index";
@@ -84,7 +85,7 @@ const LIST = (titledBy: string): ListControl => ({
 type Row = {
   readonly id: string;
   readonly heading: string;
-  readonly job: SettingJob;
+  readonly job: TendJob;
   readonly label: string;
   readonly control: Control;
   readonly default: Json;
@@ -283,7 +284,7 @@ const listedOf = (
       value: kept.get(row.id) ?? row.default,
     },
     heading: row.heading,
-    job: row.job,
+    job: tendJobListed(row.job),
     chosen: kept.has(row.id),
     from: kept.has(row.id) ? from : { kind: "default" },
     above: { kind: "default" },

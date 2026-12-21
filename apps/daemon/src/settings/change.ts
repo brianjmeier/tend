@@ -11,7 +11,7 @@ import {
   modelOfTarget,
   REPOSITORY,
   sameJson,
-  SETTING_JOB_WORDS,
+  TEND_JOBS,
   valueAt,
   settingsChange,
   type Answer,
@@ -31,7 +31,7 @@ import {
   type SettingsAsked,
   type SettingsChange,
   type KeptPlace,
-  type SettingJob,
+  type TendJob,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import {
@@ -251,7 +251,7 @@ type Reach =
   | { readonly kind: "every" }
   | {
       readonly kind: "job";
-      readonly job: SettingJob;
+      readonly job: TendJob;
       readonly roles: Offered["roles"];
     }
   | { readonly kind: "refused"; readonly answer: Answer };
@@ -269,7 +269,7 @@ const TOOLKITS = "Toolkits";
 
 const BOARDS = "Boards";
 
-const RUNS = SETTING_JOB_WORDS.models;
+const RUNS = TEND_JOBS.models;
 
 const SUMMED_AT = 400;
 
@@ -629,7 +629,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (reach.kind !== "job") return true;
     const run = runChangeOf(String(id), reach.roles);
     if (run !== null) return runHeld(reach, run.role);
-    return settings.declared(id)?.job === reach.job;
+    return settings.declared(id)?.job.id === reach.job;
   };
 
   const outsideRefusal = (
@@ -642,7 +642,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (outside === undefined) return null;
     return refused(
       "denied",
-      `${labelOf(outside)} is not this garden's ${OUTSIDE_TO[nothing]}: it keeps only Home's settings for ${SETTING_JOB_WORDS[reach.job]}, and the Settings page or Home's Tendy changes this one, so nothing was ${nothing}`,
+      `${labelOf(outside)} is not this garden's ${OUTSIDE_TO[nothing]}: it keeps only Home's settings for ${TEND_JOBS[reach.job]}, and the Settings page or Home's Tendy changes this one, so nothing was ${nothing}`,
     );
   };
 
@@ -938,7 +938,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return {
       id,
       label: listed.setting.label,
-      section: SETTING_JOB_WORDS[listed.job],
+      section: listed.job.name,
       now: shown(listed.setting.value),
       here: shown(ownOf(garden, id)),
       takes: declared === null ? "text" : takesOf(declared.control),

@@ -16,7 +16,7 @@ import {
   fakeClient,
   type Script,
 } from "../../../packages/client/src/fake";
-import { TendyId } from "../../../packages/protocol/src/index";
+import { TendyId, tendJobListed } from "../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../packages/world/src/fake";
 import { RESTING_APPEARANCE } from "../test-support/appearance";
@@ -79,7 +79,7 @@ const claude = {
 const keptAs = (id: string, value: unknown) => ({
   setting: { id, path: [], label: id, value, control: { kind: "json" } },
   heading: "Tend",
-  job: "gardens",
+  job: tendJobListed("gardens"),
   chosen: true,
   from: { kind: "chosen", at: JUNIPER },
   above: { kind: "default" },

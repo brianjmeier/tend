@@ -12,6 +12,8 @@ import {
   type Json,
   type RoleInfo,
   type RolesStarted,
+  tendJobId,
+  tendJobListed,
 } from "../../../../packages/protocol/src/index";
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import {
@@ -371,7 +373,7 @@ describe("toolkits in use", () => {
       settings: [
         {
           shownOn: "agent",
-          job: "gardens",
+          job: tendJobId("gardens"),
           id: id("hours.recipe"),
           label: "Recipe",
           default: "",
@@ -408,7 +410,7 @@ describe("toolkits in use", () => {
       settings: [
         {
           shownOn: "page",
-          job: "gardens",
+          job: tendJobId("gardens"),
           id: id(`${toolkit}.program`),
           label: "Program",
           default: "",
@@ -569,7 +571,7 @@ describe("declarations", () => {
       settings: [
         {
           shownOn: "page",
-          job: "gardens",
+          job: tendJobId("gardens"),
           id: id("fence.builder"),
           label: "Fence",
           default: null,
@@ -592,7 +594,7 @@ describe("declarations", () => {
   test("Tend's own setting is declared beside the code's, under no owner's name, and code that declares the same id is refused naming both", async () => {
     const own: SettingDecl = {
       shownOn: "page",
-      job: "gardens",
+      job: tendJobId("gardens"),
       id: id("gate.safety"),
       label: "Safety",
       default: "reviewing",
@@ -662,7 +664,7 @@ describe("declarations", () => {
   test("each setting is listed under the words of who declares it: Tend's own under Tend, a toolkit's under its name, a role's under the role's name, never an id", async () => {
     const own: SettingDecl = {
       shownOn: "page",
-      job: "gardens",
+      job: tendJobId("gardens"),
       id: id("gate.safety"),
       label: "Safety",
       default: "reviewing",
@@ -1086,7 +1088,7 @@ describe("this machine's own and garden alone", () => {
           value: "pr-board",
         },
         heading: "The builder",
-        job: "gardens",
+        job: tendJobListed("gardens"),
         chosen: true,
         from: { kind: "machine" },
         above: { kind: "default" },
@@ -1884,7 +1886,7 @@ describe("a declaration says what it accepts", () => {
     const found = declarationsOf(registryOf([], [role(GARDENER, [], [])]), [
       {
         shownOn: "page",
-        job: "gardens",
+        job: tendJobId("gardens"),
         id: LIMIT,
         label: "",
         default: 8,

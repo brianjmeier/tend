@@ -22,6 +22,7 @@ import {
 import {
   SettingId,
   type ListedSetting,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import {
   DAEMON_HOLDS_NOTHING,
@@ -251,7 +252,7 @@ const SPENT: ListedSetting = {
     value: [],
   },
   heading: "Models",
-  job: "models",
+  job: tendJobListed("models"),
   chosen: true,
   from: { kind: "default" },
   above: { kind: "default" },

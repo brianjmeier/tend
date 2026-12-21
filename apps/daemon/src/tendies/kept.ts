@@ -2,13 +2,13 @@ import {
   decodeWith,
   list,
   RoleId,
-  settingJob,
+  tendJob,
   struct,
   TendyId,
-  SETTING_JOB_WORDS,
+  TEND_JOBS,
   type Json,
   type KeptGarden,
-  type SettingJob,
+  type TendJob,
 } from "../../../../packages/protocol/src/index";
 import { REVIEWER_ROLE } from "../../../../packages/view/src/safety-setup";
 import { partKey } from "../runtime/stores";
@@ -24,7 +24,7 @@ export const TEND_GIVES_WORDS =
 export const SETTINGS_NAME = "Settings";
 
 export type JobHeld = {
-  readonly job: SettingJob;
+  readonly job: TendJob;
   readonly runs: readonly RoleId[];
 };
 
@@ -32,10 +32,10 @@ export const JOB_GARDENS: readonly JobHeld[] = [
   { job: "safety", runs: [REVIEWER_ROLE] },
 ];
 
-export const runsHeldBy = (job: SettingJob): readonly RoleId[] =>
+export const runsHeldBy = (job: TendJob): readonly RoleId[] =>
   JOB_GARDENS.flatMap((one) => (one.job === job ? one.runs : []));
 
-export type JobGarden = { readonly job: SettingJob; readonly garden: TendyId };
+export type JobGarden = { readonly job: TendJob; readonly garden: TendyId };
 
 export type SettingsGardens = {
   readonly settings: TendyId;
@@ -46,7 +46,7 @@ export const SETTINGS_GARDENS = partKey(["roster", "settings"]);
 
 const settingsGardens = struct<SettingsGardens>({
   settings: TendyId,
-  jobs: list(struct<JobGarden>({ job: settingJob, garden: TendyId })),
+  jobs: list(struct<JobGarden>({ job: tendJob, garden: TendyId })),
 });
 
 export type SettingsGardensRead =
@@ -84,7 +84,7 @@ export const keptGardenIn = (
 const keptWhat = (kept: KeptGarden): string =>
   kept.kind === "settings"
     ? "the garden Tend keeps under Home for Settings"
-    : `the garden Tend keeps in Settings for ${SETTING_JOB_WORDS[kept.job]}`;
+    : `the garden Tend keeps in Settings for ${TEND_JOBS[kept.job]}`;
 
 export const keptStaysWords = (
   name: string,

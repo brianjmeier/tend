@@ -19,6 +19,7 @@ import {
   type Control,
   type Json,
   type ListedSetting,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live";
@@ -45,7 +46,7 @@ const listedOf = (
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, control, value },
   heading: "Tend",
-  job: "gardens",
+  job: tendJobListed("gardens"),
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },

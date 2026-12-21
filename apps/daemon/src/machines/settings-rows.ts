@@ -2,11 +2,11 @@ import {
   isRecord,
   SettingId,
   type Decoder,
-  type SettingJob,
+  type ListedJob,
 } from "../../../../packages/protocol/src/index";
 import type { Answer } from "../link/index";
 
-export type JobOf = (id: SettingId) => SettingJob | null;
+export type JobOf = (id: SettingId) => ListedJob | null;
 
 export const settingsRead = (name: string) =>
   name === "tendies.settings" || name === "settings.listOn";

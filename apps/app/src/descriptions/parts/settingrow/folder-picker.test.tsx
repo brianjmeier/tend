@@ -19,6 +19,7 @@ import {
 import {
   SettingId,
   TendyId,
+  tendJobListed,
   type Control,
   type FoldersAsked,
   type Json,
@@ -87,7 +88,7 @@ const listedOf = (
       value: values.get(one.id) ?? one.value,
     },
     heading: "Tend",
-    job: "gardens",
+    job: tendJobListed("gardens"),
     chosen: values.has(one.id),
     from,
     above: { kind: "default" },

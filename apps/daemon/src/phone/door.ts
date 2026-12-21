@@ -21,6 +21,7 @@ import {
   mayNotCall,
   NOT_THE_CODE,
   pairMessage,
+  isPhoneJob,
   PHONE_JOBS,
   PHONE_NOT_PAIRED,
   PHONE_REVOKED,
@@ -37,8 +38,8 @@ import {
 import { PROCEDURES } from "../../../../packages/protocol/src/procedures";
 import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay";
 import {
-  SETTING_JOB_WORDS,
-  type SettingJob,
+  TEND_JOBS,
+  type ListedJob,
 } from "../../../../packages/protocol/src/settings";
 import type { SettingsChange } from "../../../../packages/protocol/src/settings-change";
 import type {
@@ -129,12 +130,10 @@ export type PhoneReach = {
   readonly home: () => TendyId | null;
   readonly declared: (
     id: SettingId,
-  ) => { readonly label: string; readonly job: SettingJob } | null;
+  ) => { readonly label: string; readonly job: ListedJob } | null;
 };
 
-const REACHED_WORDS = PHONE_JOBS.map((job) => SETTING_JOB_WORDS[job]).join(
-  ", ",
-);
+const REACHED_WORDS = PHONE_JOBS.map((job) => TEND_JOBS[job]).join(", ");
 
 export const NOT_HOME_FROM_A_PHONE =
   "A phone changes only Home's settings, so nothing was changed.";
@@ -153,8 +152,7 @@ export const phoneChangeRefusal = (
   for (const one of change.changes) {
     const declared = reach.declared(one.id);
     if (declared === null) return undeclaredFromAPhone(one.id);
-    if (!PHONE_JOBS.includes(declared.job))
-      return onTheComputer(declared.label);
+    if (!isPhoneJob(declared.job.id)) return onTheComputer(declared.label);
   }
   return null;
 };

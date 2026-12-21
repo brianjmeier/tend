@@ -34,8 +34,9 @@ import {
   type TendyHosting,
   type Json,
   type ListedSetting,
-  type SettingJob,
+  type TendJob,
   type ProgramAccounts,
+  tendJobListed,
 } from "../../../../packages/protocol/src/index";
 import { fixture, fromDevboxFixture } from "../../../../packages/view/src/fake";
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line";
@@ -78,14 +79,14 @@ const WORDS = "made-up-secret-words-7c2";
 const declared = (
   id: string,
   heading: string,
-  job: SettingJob,
+  job: TendJob,
   label: string,
   control: Control,
   value: Json,
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, value, control },
   heading,
-  job,
+  job: tendJobListed(job),
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
@@ -479,7 +480,7 @@ describe("Settings opened from the frame", () => {
         control: { kind: "repository" },
       },
       heading: "Tend",
-      job: "gardens",
+      job: tendJobListed("gardens"),
       chosen: true,
       from: { kind: "chosen", at: MOSS },
       above: { kind: "chosen", at: JUNIPER },

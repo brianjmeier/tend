@@ -20,7 +20,7 @@ import {
   TendyId,
   ToolkitId,
 } from "./ids";
-import { settingJob, type SettingJob } from "./settings";
+import { tendJob, type TendJob } from "./settings";
 import { workState } from "./state";
 
 export const GARDENER = RoleId.spelled("gardener");
@@ -132,7 +132,7 @@ export const markOf = (result: TendyResult | null): ResultMark | null =>
 
 export type KeptGarden =
   | { readonly kind: "settings" }
-  | { readonly kind: "job"; readonly job: SettingJob };
+  | { readonly kind: "job"; readonly job: TendJob };
 
 export type KeptPlace = { readonly kind: "none" } | KeptGarden;
 
@@ -146,7 +146,7 @@ export const isListed = (one: {
 export const keptPlace = union<KeptPlace>({
   none: {},
   settings: {},
-  job: { job: settingJob },
+  job: { job: tendJob },
 });
 
 export type TendyLine = MessageOf<typeof tendyLine>;

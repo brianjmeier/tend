@@ -30,7 +30,8 @@ import {
   SEAL_MARK_BYTES,
 } from "./seal";
 import type { ProcedureName } from "./procedures";
-import type { SettingJob } from "./settings";
+import type { JobId } from "./ids";
+import type { TendJob } from "./settings";
 
 export const LINE_CHUNK_HEADER_BYTES = 5;
 export const LINE_PIECE_BYTES = 1024 * 1024;
@@ -115,7 +116,10 @@ export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "models.startsOn",
 ]);
 
-export const PHONE_JOBS: readonly SettingJob[] = ["safety"];
+export const PHONE_JOBS: readonly TendJob[] = ["safety"];
+
+export const isPhoneJob = (job: JobId): boolean =>
+  PHONE_JOBS.some((one) => one === job);
 
 export const PHONE_STREAMS: readonly (readonly [LineMethod, string])[] = [
   ["GET", "/v1/data/stream"],

@@ -8,6 +8,7 @@ import {
   PROCEDURES,
   SettingId,
   type Json,
+  tendJobListed,
 } from "../../../../packages/protocol/src/index";
 import { FAR_LISTED, READS } from "./listings";
 import { peerRows } from "./settings-rows";
@@ -1395,7 +1396,7 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
       control: { kind: "toggle" },
     },
     heading: "Tend",
-    job: "look",
+    job: tendJobListed("look"),
     chosen: false,
     from: { kind: "default" },
     above: { kind: "default" },
@@ -1453,16 +1454,18 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
     for (const name of ["tendies.settings", "settings.listOn"] as const) {
       const rows = PROCEDURES[name].answer;
       const read = peerRows(name, rows, (id) =>
-        id === row.setting.id ? "look" : null,
+        id === row.setting.id ? tendJobListed("look") : null,
       );
       expect(decodeWith(rows, [prior]).kind).toBe("refused");
       expect(decodeWith(read, [prior])).toEqual({
         kind: "decoded",
         value: [row],
       });
-      expect(decodeWith(read, [{ ...row, job: "safety" }])).toEqual({
+      expect(
+        decodeWith(read, [{ ...row, job: tendJobListed("safety") }]),
+      ).toEqual({
         kind: "decoded",
-        value: [{ ...row, job: "safety" }],
+        value: [{ ...row, job: tendJobListed("safety") }],
       });
       for (const broken of [
         [row, prior],
@@ -1472,7 +1475,9 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
         [{ ...prior, unknown: true }],
       ])
         expect(decodeWith(read, broken).kind).toBe("refused");
-      expect(peerRows("settings.write", rows, () => "look")).toBe(rows);
+      expect(
+        peerRows("settings.write", rows, () => tendJobListed("look")),
+      ).toBe(rows);
     }
   });
 });

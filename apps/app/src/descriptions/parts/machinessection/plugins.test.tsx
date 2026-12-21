@@ -21,6 +21,7 @@ import {
   ToolkitId,
   type ListedSetting,
   type PluginSheet,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import { toolkitHelp } from "../../../../../../packages/protocol/src/toolkit-help";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
@@ -81,7 +82,7 @@ const daemonWith = (script: Script) => {
         value: FOLDER,
       },
       heading: "Tend",
-      job: "gardens",
+      job: tendJobListed("gardens"),
       chosen: true,
       from: { kind: "machine" },
       above: { kind: "default" },

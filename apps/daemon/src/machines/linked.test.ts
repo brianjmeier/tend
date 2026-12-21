@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { tendJobId } from "../../../../packages/protocol/src/index";
 import { refusesNothing } from "../../../../packages/tend/src/declare";
 import type { MachineId } from "../../../../packages/world/src/index";
 import { LINKED_SETTING, MACHINES_LINKED, readLinked } from "./linked";
@@ -8,7 +9,7 @@ describe("the machine you sit ats.linked setting", () => {
   test("it is Tend's own json setting, an empty map until the person names a machine", () => {
     expect(LINKED_SETTING).toEqual({
       shownOn: "page",
-      job: "machines",
+      job: tendJobId("machines"),
       id: MACHINES_LINKED,
       label: "Linked machines",
       default: {},

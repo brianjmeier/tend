@@ -18,6 +18,7 @@ import {
 import {
   SettingId,
   TendyId,
+  tendJobListed,
   type Control,
   type Json,
   type ListedSetting,
@@ -79,7 +80,7 @@ const home = (kept: readonly Kept[], hosts: Frame) => {
         value: values.get(one.id) ?? null,
       },
       heading: "Tend",
-      job: "gardens",
+      job: tendJobListed("gardens"),
       chosen: true,
       from: { kind: "chosen", at: HOME },
       above: { kind: "default" },

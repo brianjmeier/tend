@@ -12,13 +12,15 @@ import {
   type Call,
   type Refused,
 } from "../../../../packages/client/src/index";
-import type {
-  Json,
-  MoveChoice,
-  ProgramName,
-  SettingId,
-  SettingJob,
-  TendyId,
+import {
+  tendJobOf,
+  type JobId,
+  type Json,
+  type MoveChoice,
+  type ProgramName,
+  type SettingId,
+  type TendJob,
+  type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { PHONE_JOBS } from "../../../../packages/protocol/src/phone";
 import { homeOf, type Data } from "../../../../packages/view/src/index";
@@ -74,7 +76,7 @@ const NAMED_SECTIONS = [
 
 export type NamedSection = (typeof NAMED_SECTIONS)[number];
 
-export const SECTION_OF_JOB: Readonly<Record<SettingJob, NamedSection>> = {
+export const SECTION_OF_JOB: Readonly<Record<TendJob, NamedSection>> = {
   models: "gardens",
   safety: "safety",
   pullRequests: "gardens",
@@ -83,9 +85,14 @@ export const SECTION_OF_JOB: Readonly<Record<SettingJob, NamedSection>> = {
   look: "gardens",
 };
 
-const JOBS = Object.keys(SECTION_OF_JOB) as readonly SettingJob[];
+export const sectionOfJob = (job: JobId): NamedSection => {
+  const own = tendJobOf(job);
+  return own === null ? "gardens" : SECTION_OF_JOB[own];
+};
 
-const ownJobOf = (section: NamedSection): SettingJob | null => {
+const JOBS = Object.keys(SECTION_OF_JOB) as readonly TendJob[];
+
+const ownJobOf = (section: NamedSection): TendJob | null => {
   const jobs = JOBS.filter((job) => SECTION_OF_JOB[job] === section);
   return jobs.length === 1 ? jobs[0]! : null;
 };

@@ -32,6 +32,7 @@ import {
   type RolesStarted,
   type TendyId,
   type ToolkitFrom,
+  tendJobId,
 } from "../../../../packages/protocol/src/index";
 import {
   keysRefusal,
@@ -111,7 +112,7 @@ export const SNOOZE_ROLE = SettingId.spelled("snooze.role");
 
 export const SNOOZE_ROLE_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "gardens",
+  job: tendJobId("gardens"),
   id: SNOOZE_ROLE,
   label: "The Backyard's role",
   default: "gardener",
@@ -135,7 +136,7 @@ export type AtOnce = "free" | (typeof AT_ONCE_COUNTS)[number];
 
 export const SNOOZE_AT_ONCE_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "gardens",
+  job: tendJobId("gardens"),
   id: SNOOZE_AT_ONCE,
   label: "Snoozed turns at once",
   default: "free",
@@ -160,7 +161,7 @@ export const atOnceOf = (read: SettingValue | null): AtOnce => {
 
 export const GATE_SAFETY_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "safety",
+  job: tendJobId("safety"),
   id: GATE_SAFETY,
   label: "Safety",
   default: "reviewing",
@@ -242,7 +243,7 @@ export const FIRST_RUN = SettingId.spelled("first-run");
 
 export const FIRST_RUN_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "gardens",
+  job: tendJobId("gardens"),
   id: FIRST_RUN,
   label: "First run",
   default: "asks",
@@ -264,7 +265,7 @@ export const FIRST_RUN_SETTING: SettingDecl = {
 export const AUTOMATIONS = SettingId.spelled("automations");
 
 export const AUTOMATIONS_SETTING: SettingDecl = {
-  job: "gardens",
+  job: tendJobId("gardens"),
   shownOn: "page",
   id: AUTOMATIONS,
   label: "Automations",
@@ -282,7 +283,7 @@ export const MODELS_LADDERS = SettingId.spelled("models.ladders");
 
 export const MODELS_LADDERS_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "models",
+  job: tendJobId("models"),
   id: MODELS_LADDERS,
   label: "Fallbacks",
   default: [],
@@ -325,7 +326,7 @@ const BANNED_LIST: ListControl = {
 
 export const MODELS_BANNED_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "models",
+  job: tendJobId("models"),
   id: MODELS_BANNED,
   label: BANNED_MODELS_TITLE,
   default: [],
@@ -393,7 +394,7 @@ const SPENT_LIST: ListControl = {
 
 export const MODELS_SPENT_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "models",
+  job: tendJobId("models"),
   id: MODELS_SPENT,
   label: "Errors that mean a key is spent",
   default: [],
@@ -420,7 +421,7 @@ export const OVERLAY_KEYS = SettingId.spelled(OVERLAY_KEYS_SETTING);
 export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   {
     shownOn: "page",
-    job: "look",
+    job: tendJobId("look"),
     id: OVERLAY_ON,
     label: "Home's Tendy over your other windows",
     default: "off",
@@ -436,7 +437,7 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   },
   {
     shownOn: "page",
-    job: "look",
+    job: tendJobId("look"),
     id: OVERLAY_KEYS,
     label: "The keys that open Home's Tendy",
     default: spelledKeys(OVERLAY_KEYS_DEFAULT),
@@ -446,7 +447,7 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   },
   {
     shownOn: "page",
-    job: "look",
+    job: tendJobId("look"),
     id: SettingId.spelled(OVERLAY_WATCH_SETTING),
     label: "Home's Tendy watches your screen",
     default: false,
@@ -456,7 +457,7 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   },
   {
     shownOn: "page",
-    job: "look",
+    job: tendJobId("look"),
     id: SettingId.spelled(OVERLAY_LISTEN_SETTING),
     label: "Home's Tendy listens for its name",
     default: false,
@@ -466,7 +467,7 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   },
   {
     shownOn: "page",
-    job: "look",
+    job: tendJobId("look"),
     id: SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING),
     label: "The words that wake Home's Tendy, joined by commas",
     default: WAKE_WORDS_DEFAULT,
@@ -476,7 +477,7 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   },
   {
     shownOn: "page",
-    job: "look",
+    job: tendJobId("look"),
     id: SettingId.spelled(OVERLAY_EXCLUDED_SETTING),
     label: "Apps Home's Tendy never watches, as bundle ids joined by commas",
     default: "",
@@ -486,7 +487,7 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   },
   {
     shownOn: "page",
-    job: "look",
+    job: tendJobId("look"),
     id: SettingId.spelled(OVERLAY_WATCH_FOR_SETTING),
     label: "How long Home's Tendy watches before it stops",
     default: WATCH_FOR_DEFAULT_MS,
@@ -502,7 +503,7 @@ export const OVERLAY_HERE: readonly SettingId[] = OVERLAY_SETTINGS.map(
 
 export const CODE_OWN_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "gardens",
+  job: tendJobId("gardens"),
   id: CODE_OWN,
   label: "Your folder of toolkits/ and roles/",
   default: "",
@@ -520,7 +521,7 @@ export const lockedIn = (value: Json | null): readonly LockedListener[] => {
 };
 
 export const ROLE_LISTENERS_SETTING: SettingDecl = {
-  job: "gardens",
+  job: tendJobId("gardens"),
   id: ROLE_LISTENERS,
   label: "Locked Builder listeners",
   shownOn: "page",
@@ -651,7 +652,7 @@ const ROLES_CARRY_LIST: ListControl = {
 
 export const ROLES_CARRY_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "gardens",
+  job: tendJobId("gardens"),
   id: ROLES_CARRY,
   label: ROLES_CARRY_TITLE,
   default: [],
@@ -794,7 +795,7 @@ const ROLES_BOARD_LIST: ListControl = {
 
 export const ROLES_BOARD_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "gardens",
+  job: tendJobId("gardens"),
   id: ROLES_BOARD,
   label: ROLES_BOARD_TITLE,
   default: [],

@@ -19,6 +19,7 @@ import {
   type Json,
   type ListedSetting,
   type ListItem,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import {
   fallbacksFixture,
@@ -441,7 +442,7 @@ const rulesListed = (
     value: [...value],
   },
   heading: "Safety rules",
-  job: "safety",
+  job: tendJobListed("safety"),
   chosen: true,
   from: { kind: "chosen", at: own },
   above: above === null ? { kind: "default" } : { kind: "chosen", at: above },

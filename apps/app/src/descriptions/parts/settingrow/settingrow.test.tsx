@@ -25,6 +25,7 @@ import {
   type Control,
   type Json,
   type ListedSetting,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import {
   FIXTURE_NOW,
@@ -175,7 +176,7 @@ const heldAtHome = (
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, control, value },
   heading: "Tend",
-  job: "gardens",
+  job: tendJobListed("gardens"),
   chosen: true,
   from: CHOSEN_AT_HOME,
   above: { kind: "default" },

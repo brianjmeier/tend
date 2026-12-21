@@ -5,6 +5,7 @@ import {
   type Call,
   type McpProxyServer,
   type TendyId,
+  tendJobId,
 } from "../../../../packages/protocol/src/index";
 import {
   ADAPTERS,
@@ -51,7 +52,7 @@ const isSelection = (value: unknown): value is Selection =>
 
 export const PROGRAM_MCP_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "machines",
+  job: tendJobId("machines"),
   id: OFF_IN_PROGRAMS,
   label: "MCP connections turned off in programs launched by Tend",
   default: [],

@@ -28,6 +28,7 @@ import {
   type ListedSetting,
   type McpProxySecret,
   type McpProxyServer,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import type { Outside } from "../../../transcript/markdown";
 import { FIXTURE_NOW } from "../../../../../../packages/view/src/fake";
@@ -82,7 +83,7 @@ const daemon = (
         value: servers,
       },
       heading: "Tend",
-      job: "machines",
+      job: tendJobListed("machines"),
       chosen: servers.length > 0,
       from: servers.length > 0 ? { kind: "machine" } : { kind: "default" },
       above: { kind: "default" },

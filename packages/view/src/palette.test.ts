@@ -8,10 +8,11 @@ import {
   RoleId,
   SettingId,
   TendyId,
+  tendJobListed,
   ToolkitId,
   type ArchivedLine,
   type ListedSetting,
-  type SettingJob,
+  type TendJob,
 } from "../../protocol/src/index";
 import type { Tendy } from "./index";
 import {
@@ -809,7 +810,7 @@ describe("settings in the palette", () => {
     id: string,
     label: string,
     heading: string,
-    job: SettingJob,
+    job: TendJob,
     control: ListedSetting["setting"]["control"],
   ): ListedSetting => ({
     setting: {
@@ -820,7 +821,7 @@ describe("settings in the palette", () => {
       control,
     },
     heading,
-    job,
+    job: tendJobListed(job),
     chosen: false,
     from: { kind: "default" },
     above: { kind: "default" },

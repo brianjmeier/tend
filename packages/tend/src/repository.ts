@@ -1,11 +1,16 @@
-import { REPOSITORY, type Json, type TendyId } from "../../protocol/src/index";
+import {
+  REPOSITORY,
+  tendJobId,
+  type Json,
+  type TendyId,
+} from "../../protocol/src/index";
 import { refusesNothing, type SettingDecl } from "./declare";
 import type { SettingValue } from "./tend";
 import { tendyAbove, getTendy, type Roster } from "./ports";
 
 export const REPOSITORY_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "gardens",
+  job: tendJobId("gardens"),
   id: REPOSITORY,
   label:
     "The repository this garden's Tendies work in, each in a worktree of its own",

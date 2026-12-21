@@ -24,7 +24,7 @@ import {
   replantRefusal,
   SNOOZED_BOARD,
   NOT_KEPT,
-  SETTING_JOB_WORDS,
+  TEND_JOBS,
   type KeptGarden,
   type KeptPlace,
   type After,
@@ -3947,7 +3947,7 @@ const roster = (
       job,
       garden: standing(
         settingsKept?.jobs.find((one) => one.job === job)?.garden ?? null,
-        SETTING_JOB_WORDS[job],
+        TEND_JOBS[job],
         settings,
       ),
     }));

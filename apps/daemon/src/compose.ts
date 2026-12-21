@@ -3,6 +3,7 @@ import {
   isApproval,
   SAVE_REVIEW,
   ROLE_LISTENERS,
+  tendJobId,
 } from "../../../packages/protocol/src/index";
 import { checkExplanation, readDraft, savingOn } from "./saving";
 import { storeOver } from "./runtime/stores";
@@ -560,7 +561,7 @@ export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers");
 
 const MCP_PROXY_SERVERS_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "machines",
+  job: tendJobId("machines"),
   id: MCP_PROXY_SERVERS,
   label: "MCP servers",
   default: [],
@@ -577,7 +578,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   REPOSITORY_SETTING,
   {
     shownOn: "page",
-    job: "models",
+    job: tendJobId("models"),
     id: PROGRAMS,
     label: "Programs",
     default: [],
@@ -592,7 +593,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   MODELS_SPENT_SETTING,
   {
     shownOn: "page",
-    job: "models",
+    job: tendJobId("models"),
     id: MODELS_RELEASE,
     label: "Stop a rested Tendy's program",
     default: NEVER_RELEASED,
@@ -607,7 +608,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   LINKED_SETTING,
   {
     shownOn: "page",
-    job: "look",
+    job: tendJobId("look"),
     id: APPEARANCE,
     label: "Appearance",
     default: "system",

@@ -11,7 +11,7 @@
         }
       },
       "heading": "Tend",
-      "job": "look",
+      "job": { "id": "look", "name": "Look and keys" },
       "chosen": false,
       "from": {
         "kind": "default"
@@ -71,7 +71,7 @@
         }
       },
       "heading": "Tend",
-      "job": "machines",
+      "job": { "id": "machines", "name": "Machines and phone" },
       "chosen": true,
       "from": {
         "kind": "machine"
@@ -1088,7 +1088,7 @@
         }
       },
       "heading": "Tend",
-      "job": "look",
+      "job": { "id": "look", "name": "Look and keys" },
       "chosen": false,
       "from": {
         "kind": "chosen",
@@ -1736,7 +1736,7 @@
         }
       },
       "heading": "Tend",
-      "job": "machines",
+      "job": { "id": "machines", "name": "Machines and phone" },
       "chosen": true,
       "from": {
         "kind": "machine"

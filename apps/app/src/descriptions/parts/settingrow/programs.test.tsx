@@ -32,6 +32,7 @@ import {
   type Pickable,
   type PicksOf,
   type SettingChoice,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import { PROGRAMS_LIST } from "../../../../../../packages/programs/src/entries";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
@@ -181,7 +182,7 @@ const daemon = (
         value: held.programs,
       },
       heading: "Tend",
-      job: "gardens",
+      job: tendJobListed("gardens"),
       chosen: true,
       from: { kind: "chosen", at: HOME },
       above: { kind: "default" },
@@ -215,7 +216,7 @@ const daemon = (
         value: held.ladders,
       },
       heading: "Tend",
-      job: "gardens",
+      job: tendJobListed("gardens"),
       chosen: true,
       from: { kind: "chosen", at: HOME },
       above: { kind: "default" },

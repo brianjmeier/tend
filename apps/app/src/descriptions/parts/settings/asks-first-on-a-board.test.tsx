@@ -22,6 +22,7 @@ import {
   type Json,
   type ListedSetting,
   type ProgramAccounts,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import { chooseForAccount } from "../../../../test-support/menus";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
@@ -49,7 +50,7 @@ const listedOf = (
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, control, value },
   heading: "Tend",
-  job: "gardens",
+  job: tendJobListed("gardens"),
   chosen: false,
   from,
   above: { kind: "default" },

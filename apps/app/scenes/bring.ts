@@ -11,6 +11,7 @@ import {
   type PickEntry,
   type ProgramAccounts,
   type SettingsChange,
+  tendJobListed,
 } from "../../../packages/protocol/src/index";
 import { NO_PALETTE_HISTORY } from "../../../packages/protocol/src/palette-history";
 import { FIXTURE_NOW } from "../../../packages/view/src/fake";
@@ -149,7 +150,7 @@ const listedOf = (programs: readonly Json[]): readonly ListedSetting[] => [
       value: programs,
     },
     heading: "Tend",
-    job: "gardens",
+    job: tendJobListed("gardens"),
     chosen: true,
     from: { kind: "chosen", at: HOME },
     above: { kind: "default" },

@@ -18,6 +18,7 @@ import {
   TendyId,
   type Control,
   type ListedSetting,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import { toolkitHelp } from "../../../../../../packages/protocol/src/toolkit-help";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
@@ -62,7 +63,7 @@ const daemonWith = (
               value: own,
             },
             heading: "Tend",
-            job: "gardens",
+            job: tendJobListed("gardens"),
             chosen: own !== "",
             from: own === "" ? { kind: "default" } : { kind: "machine" },
             above: { kind: "default" },

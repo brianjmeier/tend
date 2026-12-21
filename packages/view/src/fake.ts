@@ -42,6 +42,7 @@ import {
   type Template,
   type WaitingCall,
   type WorkState,
+  tendJobListed,
 } from "../../protocol/src/index";
 import type { Data, Tendy } from "./index";
 import { KIT_VERSION } from "../../kit/src/version";
@@ -1207,7 +1208,7 @@ export const fallbacksFixture = (value: Json): ListedSetting => ({
     value,
   },
   heading: "Tend",
-  job: "models",
+  job: tendJobListed("models"),
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
@@ -1230,7 +1231,7 @@ export const settingsFixture = (garden: "home" | TendyId): ListedSetting[] => {
         value: "reviewing",
       },
       heading: "Tend",
-      job: "safety",
+      job: tendJobListed("safety"),
       chosen: false,
       from: { kind: "default" },
       above: { kind: "default" },
@@ -1248,7 +1249,7 @@ export const settingsFixture = (garden: "home" | TendyId): ListedSetting[] => {
         value: false,
       },
       heading: "Agents",
-      job: "look",
+      job: tendJobListed("look"),
       chosen: home,
       from: chosenAtHome,
       above: home ? { kind: "default" } : chosenAtHome,

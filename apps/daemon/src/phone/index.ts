@@ -2,6 +2,7 @@ import {
   SettingId,
   type Answer,
   type Json,
+  tendJobId,
 } from "../../../../packages/protocol/src/index";
 import {
   decodeKeyPair,
@@ -51,7 +52,7 @@ export const relayRefusal = (value: Json): string | null =>
 export const PHONE_SETTINGS: readonly SettingDecl[] = [
   {
     shownOn: "page",
-    job: "machines",
+    job: tendJobId("machines"),
     id: PHONE_ON,
     label: "The phone",
     default: "off",
@@ -68,7 +69,7 @@ export const PHONE_SETTINGS: readonly SettingDecl[] = [
   },
   {
     shownOn: "page",
-    job: "machines",
+    job: tendJobId("machines"),
     id: PHONE_RELAY,
     label: "The relay's address",
     default: "",

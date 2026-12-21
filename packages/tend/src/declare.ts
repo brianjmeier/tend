@@ -8,16 +8,17 @@ import {
   idRefusalWords,
   isRecord,
   orJoined,
+  JobId,
   SettingId,
-  settingJob,
-  SETTING_JOBS,
+  tendJob,
+  tendJobId,
+  TEND_JOB_IDS,
   TENDS_OWN_KINDS,
   type Control,
   type FieldControl,
   type IdKind,
   type Json,
   type ListControl,
-  type SettingJob,
 } from "../../protocol/src/index";
 import type { Outcome } from "./answers";
 import { ListenerId } from "./ids";
@@ -40,24 +41,24 @@ export type Critical = { readonly why: string } | null;
 
 export type ShownOn = "page" | "agent";
 
-type Declares<Id> = {
+type Declares<Id, Job> = {
   readonly id: Id;
   readonly label: string;
-  readonly job: SettingJob;
+  readonly job: Job;
   readonly default: Json;
   readonly refuses: Refuses;
   readonly critical: Critical;
   readonly shownOn: ShownOn;
 };
 
-type Declaring<Id> =
-  | (Declares<Id> & { readonly control: Control })
-  | (Declares<Id> & {
+type Declaring<Id, Job> =
+  | (Declares<Id, Job> & { readonly control: Control })
+  | (Declares<Id, Job> & {
       readonly control: ListControl;
       readonly older: OlderItems;
     });
 
-export type SettingDecl = Declaring<SettingId>;
+export type SettingDecl = Declaring<SettingId, JobId>;
 
 export type Kept =
   | { readonly kind: "grows"; readonly items: readonly Json[] }
@@ -82,7 +83,7 @@ export type Listener<T = unknown> = {
   then(tend: Tend, seen: T): Promise<Outcome>;
 };
 
-export type SettingDeclaration = Declaring<string>;
+export type SettingDeclaration = Declaring<string, string>;
 
 export type SecretDeclaration = { readonly id: string; readonly label: string };
 
@@ -282,13 +283,13 @@ const jobOf = (
   job: unknown,
   field: string,
   fault: Fault,
-): SettingJob => {
-  const named = decodeWith(settingJob, job);
+): JobId => {
+  const named = decodeWith(tendJob, job);
   return named.kind === "decoded"
-    ? named.value
+    ? tendJobId(named.value)
     : fault(
         field,
-        `${id} names no job: name the one it does, one of ${orJoined(SETTING_JOBS)}`,
+        `${id} names no job: name the one it does, one of ${orJoined(TEND_JOB_IDS)}`,
       );
 };
 

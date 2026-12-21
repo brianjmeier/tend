@@ -301,14 +301,12 @@
         },
         "heading": "text",
         "job": {
-          "words": [
-            "gardens",
-            "look",
-            "machines",
-            "models",
-            "pullRequests",
-            "safety"
-          ]
+          "struct": {
+            "id": {
+              "id": "JobId"
+            },
+            "name": "text"
+          }
         },
         "chosen": "flag",
         "from": {
