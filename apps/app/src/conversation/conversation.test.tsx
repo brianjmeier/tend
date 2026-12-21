@@ -3357,6 +3357,20 @@ describe("the conversation region", () => {
     expect(document.querySelector("[data-taken-back]")).toBeNull();
   });
 
+  test("Escape cancelling IME composition does not stop the turn", async () => {
+    const { client } = talking(hostingScript(HOSTING), MOSS, fixture(), []);
+    const field = await box();
+    fireEvent.change(field, { target: { value: "@" } });
+    const untouched = fireEvent.keyDown(field, {
+      key: "Escape",
+      isComposing: true,
+    });
+    expect([untouched, callsOf(client.calls, "tendies.stop")]).toEqual([
+      true,
+      0,
+    ]);
+  });
+
   test("Escape while a stop is under way is left to what Esc does when nothing runs, so the bubble around the conversation can fold, and asks for no second stop", async () => {
     talking(
       {

@@ -985,9 +985,10 @@ export function Composer(props: ComposerProps) {
     open.rows[chosen]?.choose();
   };
   const keyed = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    // Leave IME choices to the browser without letting Escape stop the turn.
+    if (event.nativeEvent.isComposing) return event.stopPropagation();
     if (locked) return;
     if (menu !== null && MENU_KEYS.has(event.key)) {
-      if (event.nativeEvent.isComposing) return;
       menuKeyed(menu, event);
       return;
     }
