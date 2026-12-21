@@ -445,7 +445,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
         "reader",
         "reviewer",
         "safety-reviewer",
-        "settings",
+        "settings-keeper",
       ],
       true,
     ]);

@@ -1,7 +1,7 @@
 import { defineRole } from "tend";
 
 export default defineRole({
-  id: "settings",
+  id: "settings-keeper",
   tools: [
     "messages.mail",
     "messages.fyi",

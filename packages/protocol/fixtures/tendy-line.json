@@ -34,7 +34,7 @@
   {
     "id": "t-settings",
     "name": "Settings",
-    "role": "settings",
+    "role": "settings-keeper",
     "parent": "t-juniper",
     "machine": "mac",
     "helping": null,
@@ -46,7 +46,7 @@
   {
     "id": "t-safety",
     "name": "Safety",
-    "role": "settings",
+    "role": "settings-keeper",
     "parent": "t-settings",
     "machine": "mac",
     "helping": null,

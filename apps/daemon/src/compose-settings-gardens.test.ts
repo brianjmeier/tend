@@ -54,7 +54,7 @@ describe("the settings role", () => {
     )) as readonly RoleInfo[];
     const started = await rpc(daemon, "tendies.start", daemon.app, {
       name: null,
-      role: "settings",
+      role: "settings-keeper",
       parent: daemon.home,
       brief: "",
       machine: "local",
@@ -66,11 +66,11 @@ describe("the settings role", () => {
     });
     await daemon.stop();
     expect([
-      roles.find((one) => one.id === "settings")?.pickable,
+      roles.find((one) => one.id === "settings-keeper")?.pickable,
       refusedWhy(started.body),
     ]).toEqual([
       false,
-      `settings ${TEND_GIVES_WORDS}: a Tendy or the person never starts it`,
+      `settings-keeper ${TEND_GIVES_WORDS}: a Tendy or the person never starts it`,
     ]);
   });
 });
@@ -80,7 +80,7 @@ type Shape = readonly [string, string | null, string, number];
 const shapeOf = (lines: readonly TendyLine[]): readonly Shape[] => {
   const named = new Map(lines.map((one) => [one.id, one.name]));
   return lines
-    .filter((one) => one.role === "settings")
+    .filter((one) => one.role === "settings-keeper")
     .map((one) => [
       one.name,
       one.parent === null ? null : (named.get(one.parent) ?? one.parent),
@@ -90,8 +90,8 @@ const shapeOf = (lines: readonly TendyLine[]): readonly Shape[] => {
 };
 
 const PLANTED: readonly Shape[] = [
-  ["Settings", "Home", "settings", 0],
-  ["Safety", "Settings", "settings", 0],
+  ["Settings", "Home", "settings-keeper", 0],
+  ["Safety", "Settings", "settings-keeper", 0],
 ];
 
 const homeNamed = (lines: readonly TendyLine[]): readonly TendyLine[] =>
@@ -101,7 +101,7 @@ describe("the gardens Tend keeps for Settings", () => {
   test("are planted under Home when Home is first made, with no program started, and a restart plants nothing more", async () => {
     const daemon = await buildersAtHome();
     const first = await linesOf(daemon);
-    const kept = first.filter((one) => one.role === "settings");
+    const kept = first.filter((one) => one.role === "settings-keeper");
     const launches = daemon.program
       .launches()
       .filter((plan) => kept.some((one) => plan.cwd.includes(one.id)));
@@ -113,7 +113,7 @@ describe("the gardens Tend keeps for Settings", () => {
       first.find((one) => one.name === "Settings")?.parent,
       launches.length,
       after
-        .filter((one) => one.role === "settings")
+        .filter((one) => one.role === "settings-keeper")
         .map((one) => one.id)
         .sort(),
     ]).toEqual([PLANTED, daemon.home, 0, kept.map((one) => one.id).sort()]);
@@ -121,13 +121,16 @@ describe("the gardens Tend keeps for Settings", () => {
 
   test("are planted at start in an install whose Home was made before them", async () => {
     const code = await realRolesCode();
-    const role = await readFile(`${code}/roles/settings/index.ts`, "utf8");
-    await rm(`${code}/roles/settings`, { recursive: true });
+    const role = await readFile(
+      `${code}/roles/settings-keeper/index.ts`,
+      "utf8",
+    );
+    await rm(`${code}/roles/settings-keeper`, { recursive: true });
     const daemon = await buildersOn(await scratch(), NONE, code);
     const before = shapeOf(await linesOf(daemon));
     await daemon.stop();
-    await mkdir(`${code}/roles/settings`);
-    await writeFile(`${code}/roles/settings/index.ts`, role);
+    await mkdir(`${code}/roles/settings-keeper`);
+    await writeFile(`${code}/roles/settings-keeper/index.ts`, role);
     const again = await daemon.restart();
     const after = shapeOf(homeNamed(await linesOf(again)));
     await again.stop();
@@ -158,7 +161,7 @@ describe("the gardens Tend keeps for Settings", () => {
 const SETTINGS_ROLE_FILE = `import { defineRole } from "tend"
 
 export default defineRole({
-  id: "settings",
+  id: "settings-keeper",
   tools: [],
   listens: [],
   skills: [],
@@ -177,19 +180,21 @@ export default defineRole({
 describe("the gardens Tend keeps for Settings, when Home moves", () => {
   test("are dropped by the machine Home leaves and planted on the machine it moves to, so one Settings stands, under Home", async () => {
     const code = await rootCode();
-    await writeFile(`${code}/roles/settings.ts`, SETTINGS_ROLE_FILE);
+    await writeFile(`${code}/roles/settings-keeper.ts`, SETTINGS_ROLE_FILE);
     const pair = await linkedPairOn(code, BUILT, FAKE_REPO, "yolo", "dialing");
     const root = await homeOf(pair.home);
     await homeIdle(pair.home, root);
     const before = (await linesOf(pair.home)).filter(
-      (one) => one.role === "settings",
+      (one) => one.role === "settings-keeper",
     );
     const moved = await movedTo(pair.home, "devbox");
     await homeOnly(pair, pair.home, "devbox");
     const after = await leapedUntil(
       pair.clock,
       async () =>
-        (await linesOf(pair.home)).filter((one) => one.role === "settings"),
+        (await linesOf(pair.home)).filter(
+          (one) => one.role === "settings-keeper",
+        ),
       (seen) =>
         seen.length === 2 && seen.every((one) => one.machine === "devbox"),
     );

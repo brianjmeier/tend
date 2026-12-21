@@ -236,7 +236,12 @@ describe("the palette's rows", () => {
   test("the gardens Tend keeps for Settings are no rows of their own, and Home's count leaves them out", () => {
     const held = world();
     const settings = {
-      ...tendy("t-settings", "Settings", HOME, RoleId.spelled("settings")),
+      ...tendy(
+        "t-settings",
+        "Settings",
+        HOME,
+        RoleId.spelled("settings-keeper"),
+      ),
       kept: { kind: "settings" } as const,
     };
     const kept = {
@@ -251,7 +256,7 @@ describe("the palette's rows", () => {
               "t-safety",
               "Safety",
               settings.id,
-              RoleId.spelled("settings"),
+              RoleId.spelled("settings-keeper"),
             ),
             kept: { kind: "job", job: "safety" } as const,
           },

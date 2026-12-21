@@ -13,7 +13,7 @@ import {
 import { partKey } from "../runtime/stores";
 import type { Doc } from "../state/index";
 
-export const SETTINGS_ROLE = RoleId.spelled("settings");
+export const SETTINGS_ROLE = RoleId.spelled("settings-keeper");
 
 export const TEND_PLANTS: readonly RoleId[] = [SETTINGS_ROLE];
 

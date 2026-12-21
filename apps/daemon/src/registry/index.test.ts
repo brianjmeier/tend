@@ -376,7 +376,9 @@ describe("the registry", () => {
     const { files, load } = await planted({
       "/code/toolkits/shelf.ts": { default: shelf },
       "/code/roles/gardener.ts": { default: bare(GARDENER, []) },
-      "/code/roles/settings.ts": { default: bare("settings", []) },
+      "/code/roles/settings-keeper.ts": {
+        default: bare("settings-keeper", []),
+      },
     });
     const registry = registryOf(await loadRegistry(files, load, ["/code"], []));
     expect(
@@ -385,7 +387,7 @@ describe("the registry", () => {
         .map((role): readonly (string | boolean)[] => [role.id, role.pickable]),
     ).toEqual([
       ["gardener", true],
-      ["settings", false],
+      ["settings-keeper", false],
     ]);
   });
 
@@ -879,7 +881,7 @@ describe("the registry", () => {
       reader: garden,
       reviewer: garden,
       "safety-reviewer": garden,
-      settings: garden,
+      "settings-keeper": garden,
     };
     const after = Object.fromEntries(
       shipped
