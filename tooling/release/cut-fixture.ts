@@ -1,4 +1,5 @@
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -11,6 +12,59 @@ import { guidance, shipped } from "../guidance";
 import type { Io, Ran } from "./cut";
 
 const registry = await shipped();
+const releasedCache = new Map<string, string>();
+const releasedFor = (version: string): string => {
+  let cached = releasedCache.get(version);
+  if (cached === undefined) {
+    cached = guidance(registry, ["released", version]) + "\n";
+    releasedCache.set(version, cached);
+  }
+  return cached;
+};
+let baseTemplate: { readonly dir: string; readonly published: string } | null =
+  null;
+const ensureBaseTemplate = (): {
+  readonly dir: string;
+  readonly published: string;
+} => {
+  if (baseTemplate !== null) return baseTemplate;
+  const dir = mkdtempSync(join(tmpdir(), "tend-cut-base-"));
+  process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+  const cwd = join(dir, "work");
+  const origin = join(dir, "origin.git");
+  const git = (...args: string[]) => {
+    const result = Bun.spawnSync(["git", ...args], {
+      cwd,
+      env: {
+        PATH: process.env.PATH,
+        HOME: dir,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_ALLOW_PROTOCOL: "file",
+      },
+    });
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+    return result.stdout.toString().trim();
+  };
+  mkdirSync(cwd);
+  git("init", "-q", "-b", "main");
+  git("init", "-q", "--bare", "-b", "main", origin);
+  git("remote", "add", "origin", "../origin.git");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.invalid");
+  for (const [path, text] of Object.entries(pins)) {
+    mkdirSync(dirname(join(cwd, path)), { recursive: true });
+    writeFileSync(join(cwd, path), text("0.0.11"));
+  }
+  mkdirSync(dirname(join(cwd, released)), { recursive: true });
+  writeFileSync(join(cwd, released), releasedFor("0.0.11"));
+  git("add", ".");
+  git("commit", "--allow-empty", "-qm", "Published");
+  const published = git("rev-parse", "HEAD");
+  git("tag", "v0.0.11");
+  git("tag", "local/v0.0.40");
+  baseTemplate = { dir, published };
+  return baseTemplate;
+};
 const ok = (stdout: string): Ran => ({ code: 0, stdout, stderr: "" });
 const refused = (stderr: string): Ran => ({ code: 1, stdout: "", stderr });
 const json = (body: unknown) => ok(JSON.stringify(body));
@@ -231,12 +285,8 @@ export const checkout = (scenario: Scenario) => {
     },
   };
   try {
-    mkdirSync(cwd);
-    git("init", "-q", "-b", "main");
-    git("init", "-q", "--bare", "-b", "main", origin);
-    git("remote", "add", "origin", origin);
-    git("config", "user.name", "Test");
-    git("config", "user.email", "test@example.invalid");
+    const base = ensureBaseTemplate();
+    cpSync(base.dir, root, { recursive: true });
     const commit = (title: string) => {
       git("add", ".");
       git("commit", "--allow-empty", "-qm", title);
@@ -245,12 +295,9 @@ export const checkout = (scenario: Scenario) => {
     const pin = (version: string) => {
       for (const [path, text] of Object.entries(pins))
         files.write(path, text(version));
-      files.write(released, guidance(registry, ["released", version]) + "\n");
+      files.write(released, releasedFor(version));
     };
-    pin("0.0.11");
-    const published = commit("Published");
-    git("tag", "v0.0.11");
-    git("tag", "local/v0.0.40");
+    const published = base.published;
     if (scenario === "spent" || scenario === "untagged") pin("0.0.12");
     const main = scenario === "unchanged" ? published : commit("New work");
     if (scenario === "spent") git("tag", "v0.0.12");
@@ -338,8 +385,11 @@ export const checkout = (scenario: Scenario) => {
       run: async ([program, ...args]) => {
         if (program === "git") return run(args);
         if (program === "gh") return onGitHub(args);
-        if (program === "bun" && args[0] === "tooling/guidance.ts")
+        if (program === "bun" && args[0] === "tooling/guidance.ts") {
+          if (args[1] === "released" && args[2] !== undefined)
+            return ok(releasedFor(args[2]));
           return ok(guidance(registry, args.slice(1)) + "\n");
+        }
         throw new Error(`Unexpected program ${program}`);
       },
       clock: {

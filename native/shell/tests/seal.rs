@@ -81,6 +81,7 @@ const LAYOUT_SIZES: usize = 3;
 const LAYOUT_RULES: usize = 33;
 const ROWS_FILE: &str = "rows.json";
 const SEAL_WORKERS: usize = 2;
+const SEAL_MAX_LOCAL_WORKERS: usize = 4;
 const OPEN_WINDOW: &str = "default-src * ws: wss: ipc: data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self'; frame-src 'none'";
 const HEARD_FOR: Duration = Duration::from_secs(2);
 
@@ -730,14 +731,28 @@ fn runs() -> Result<Vec<String>, String> {
     Ok(if asked.is_empty() { WINDOWS.map(str::to_owned).to_vec() } else { asked })
 }
 
+fn seal_workers(task_count: usize) -> usize {
+    if let Ok(raw) = std::env::var("TEND_SEAL_WORKERS")
+        && let Ok(parsed) = raw.trim().parse::<usize>()
+        && parsed >= 1
+    {
+        return parsed.min(task_count).max(1);
+    }
+    let dedicated = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|env| env == "github-hosted");
+    let cores = thread::available_parallelism().map(usize::from).unwrap_or(SEAL_WORKERS);
+    let cap = if dedicated { SEAL_WORKERS } else { (cores / 2).clamp(SEAL_WORKERS, SEAL_MAX_LOCAL_WORKERS) };
+    cores.min(cap).min(task_count).max(1)
+}
+
 fn run_slices(tasks: &[String]) -> Vec<WindowOutcome> {
     let mut order: Vec<usize> = (0..tasks.len()).collect();
     order.sort_by_key(|index| match tasks[*index].as_str() {
         name if name.starts_with("layout:") => 0_u8,
-        "mac" => 2_u8,
-        _ => 1_u8,
+        "mac" => 1_u8,
+        "overlay" | "ios" => 2_u8,
+        _ => 3_u8,
     });
-    let workers = thread::available_parallelism().map(usize::from).unwrap_or(SEAL_WORKERS).min(SEAL_WORKERS).min(tasks.len()).max(1);
+    let workers = seal_workers(tasks.len());
     let queue = Mutex::new(order.into_iter());
     let results: Mutex<Vec<Option<WindowOutcome>>> = Mutex::new((0..tasks.len()).map(|_| None).collect());
     thread::scope(|scope| {

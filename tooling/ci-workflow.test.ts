@@ -242,12 +242,14 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     expect(installs).toEqual(jobs.map(() => "bun install --frozen-lockfile"));
   });
 
-  test("Rust is the toolchain mise.toml names", () => {
+  test("Rust is the toolchain mise.toml names", async () => {
     const named = /^rust = \{ version = "([^"]+)"/m.exec(MISE)?.[1];
     expect(named).toBeDefined();
     expect(runs.filter((run) => run.includes("rustup")).join("\n")).toContain(
       `rustup default ${named}`,
     );
+    const toolchain = await Bun.file(`${ROOT}/rust-toolchain.toml`).text();
+    expect(/^channel = "([^"]+)"/m.exec(toolchain)?.[1]).toBe(named);
   });
 
   test("each gate and suite is a package script, run as itself, exactly once, and the split scripts cover every test root", () => {
