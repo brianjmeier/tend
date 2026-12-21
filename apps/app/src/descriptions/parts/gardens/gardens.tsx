@@ -26,7 +26,6 @@ import {
   listedAt,
   type Choice,
   type MoveAsked,
-  type Palette,
   type TendyRowView,
 } from "../../../../../../packages/view/src/index";
 import { cx, Icon } from "../../../kit/icons";
@@ -46,7 +45,7 @@ import {
 } from "../../region-kinds/lines";
 import { useScroll } from "../../../transcript/scroll";
 import { usePhoneApp } from "../../../kit/offered";
-import { Leaf } from "../../../kit/leaf";
+import { Leaf, LEAF_INK } from "../../../kit/leaf";
 import { HeldCalls } from "../../region-kinds/regions";
 import { movingWhy, RowMenu } from "../../region-kinds/tendy-menu";
 import { callingRows, gardenInView, Reading, type Live } from "../../live";
@@ -67,17 +66,6 @@ const STEP = 16;
 
 const REACHED =
   "opacity-0 group-hover/line:opacity-100 group-focus-within/line:opacity-100 group-has-[[data-popup-open]]/line:opacity-100 [@media(hover:none)]:opacity-100";
-
-const MARK: Readonly<Record<Palette, string>> = {
-  "role-1": "text-role-1-mark",
-  "role-2": "text-role-2-mark",
-  "role-3": "text-role-3-mark",
-  "role-4": "text-role-4-mark",
-  "role-5": "text-role-5-mark",
-  "role-6": "text-role-6-scarf",
-  home: "text-home-mark",
-  unlisted: "text-faint",
-};
 
 type Seen = {
   readonly live: Live;
@@ -390,7 +378,7 @@ const Line = memo(function Line({
       current={here}
       look={look.look}
       palette={row.palette}
-      ink={MARK[row.palette]}
+      ink={LEAF_INK[row.palette]}
     />
   );
   const moving = row.moves.moving;
