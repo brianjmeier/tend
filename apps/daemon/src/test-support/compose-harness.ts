@@ -866,7 +866,7 @@ export const leaping = async <T>(
   pending: Promise<T>,
 ): Promise<T> => {
   let settled = false;
-  void pending.then(
+  const answered = pending.then(
     () => {
       settled = true;
     },
@@ -875,11 +875,8 @@ export const leaping = async <T>(
     },
   );
   for (let leaps = 0; leaps < LEAP_BUDGET && !settled; leaps += 1) {
-    const fired = clock.leap(LEAP_MS);
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    if (fired > 0 && !settled) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 2));
-    }
+    clock.leap(LEAP_MS);
+    await Promise.race([answered, paced()]);
   }
   if (!settled)
     throw new Error(
