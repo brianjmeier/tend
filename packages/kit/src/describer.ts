@@ -1,7 +1,7 @@
 import type { Describer, PreparedNote } from "../../tend/src/describe";
 import { problemsIn, refusedAtWrite } from "./check";
 import { askedIn, boundIn, drawnAsksIn } from "./drawn-asks";
-import { KIT_LANGUAGE, NOTE_PARTS } from "./kit";
+import { KIT_LANGUAGE, NOTE_PARTS, STATIC_NOTE_PARTS } from "./kit";
 import {
   namespaceStatements,
   placedDeepIn,
@@ -17,6 +17,7 @@ import { KIT_VERSION } from "./version";
 
 export const NOTE_KIT: readonly string[] = NOTE_PARTS.map((part) => part.name);
 
+const STATIC_PARTS = new Set(STATIC_NOTE_PARTS.map((part) => part.name));
 const NOTE_KIT_SET = new Set<string>(NOTE_KIT);
 
 const ASCII_BOX = /[┌┐└┘├┤┬┴┼─│═║╔╗╚╝╠╣╦╩╬]{3,}|\+[-=]{2,}\+/;
@@ -165,11 +166,12 @@ export const staticNote = (
     scoped === null
       ? `root = Stack("stack", [${source}])`
       : `root = Stack("stack", [${scoped.entry}])\n${scoped.statements}`;
-  const parts = partsIn(text);
-  const active = parts.find((part) =>
-    ["Look", "Press", "Ask", "Decision", "Fact", "Cited", "TendyNode"].includes(
-      part.part,
-    ),
+  const root = KIT_LANGUAGE.parse(text).root;
+  const parts = placedDeepIn(root);
+  const active = parts.find(
+    ({ part, props }) =>
+      !STATIC_PARTS.has(part) ||
+      (part === "Graph" && tendiesOf(props.nodes).length > 0),
   );
   if (active)
     return {
@@ -178,7 +180,7 @@ export const staticNote = (
     };
   if (!parts.some((part) => part.part !== "Stack"))
     return { kind: "refused", why: NOTE_SYNTAX };
-  const reasons = refusalsIn(text, KIT_LANGUAGE.parse(text).root);
+  const reasons = refusalsIn(text, root);
   return reasons.length
     ? { kind: "refused", why: reasons.join(" ") }
     : { kind: "drawn", text };
