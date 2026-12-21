@@ -12834,7 +12834,7 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
     const LAMP = "fern/thistle-2291-lamp";
     const builder = defineRole({
       id: "builder",
-      tools: ["push.stand", "push.push"],
+      tools: ["branch.stand", "branch.push"],
       listens: [],
       skills: [],
       settings: [],
@@ -12848,18 +12848,18 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
       offeredFirst: false,
     });
 
-    test("a branch nobody holds is made where the worktree stands and pushed by push.push; the default branch is refused in words and the worktree stays", async () => {
+    test("a branch nobody holds is made where the worktree stands and pushed by branch.push; the default branch is refused in words and the worktree stays", async () => {
       const fern = await (await make([push], [builder])).stand("builder", SHED);
       const on = async (): Promise<string> => {
         const here = await fern.worktree();
         return here.kind === "worktree" ? here.branch : here.why;
       };
-      const stood = await fern.call("push.stand", { branch: LAMP });
-      const pushed = await fern.call("push.push", {
+      const stood = await fern.call("branch.stand", { branch: LAMP });
+      const pushed = await fern.call("branch.push", {
         branch: LAMP,
         lease: { kind: "fastForward" },
       });
-      const refusedMain = await fern.call("push.stand", { branch: "main" });
+      const refusedMain = await fern.call("branch.stand", { branch: "main" });
       expect([stood, await on(), pushed, refusedMain, await on()]).toEqual([
         done("on", LAMP),
         LAMP,
@@ -12881,17 +12881,17 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
       };
       const own = await on();
       const again = `${LAMP}-again`;
-      await fern.call("push.stand", { branch: LAMP });
-      await fern.call("push.push", {
+      await fern.call("branch.stand", { branch: LAMP });
+      await fern.call("branch.push", {
         branch: LAMP,
         lease: { kind: "fastForward" },
       });
-      const back = await fern.call("push.stand", { branch: own });
+      const back = await fern.call("branch.stand", { branch: own });
       await b.commit(fern);
-      const kept = await fern.call("push.stand", { branch: LAMP });
+      const kept = await fern.call("branch.stand", { branch: LAMP });
       const stays = await on();
-      const fresh = await fern.call("push.stand", { branch: again });
-      const pushed = await fern.call("push.push", {
+      const fresh = await fern.call("branch.stand", { branch: again });
+      const pushed = await fern.call("branch.push", {
         branch: again,
         lease: { kind: "fastForward" },
       });
@@ -12899,7 +12899,7 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
         done("on", own),
         refused(
           "denied",
-          `${own} has 1 commit that is on no remote branch and ${LAMP} already exists, so the worktree stays on ${own}, and so does the commit: push.stand a branch name no one has, and the commit comes along`,
+          `${own} has 1 commit that is on no remote branch and ${LAMP} already exists, so the worktree stays on ${own}, and so does the commit: branch.stand a branch name no one has, and the commit comes along`,
         ),
         own,
         done("on", again),
@@ -12907,7 +12907,7 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
       ]);
     });
 
-    test("after two commits on its own branch, a push to a branch it does not hold is refused in words that name push.stand; push.stand takes both commits along and push.push sends them", async () => {
+    test("after two commits on its own branch, a push to a branch it does not hold is refused in words that name branch.stand; branch.stand takes both commits along and branch.push sends them", async () => {
       const b = await make([push], [builder]);
       const fern = await b.stand("builder", SHED);
       const on = async (): Promise<string> => {
@@ -12917,21 +12917,21 @@ export const branches = (make: MakeBranchingBench, push: Toolkit): void => {
       const own = await on();
       await b.commit(fern);
       await b.commit(fern);
-      const elsewhere = await fern.call("push.push", {
+      const elsewhere = await fern.call("branch.push", {
         branch: LAMP,
         lease: { kind: "fastForward" },
       });
-      const stood = await fern.call("push.stand", { branch: LAMP });
-      const pushed = await fern.call("push.push", {
+      const stood = await fern.call("branch.stand", { branch: LAMP });
+      const pushed = await fern.call("branch.push", {
         branch: LAMP,
         lease: { kind: "fastForward" },
       });
-      const back = await fern.call("push.stand", { branch: own });
-      const carried = await fern.call("push.stand", { branch: LAMP });
+      const back = await fern.call("branch.stand", { branch: own });
+      const carried = await fern.call("branch.stand", { branch: LAMP });
       expect([elsewhere, stood, pushed, back, carried]).toEqual([
         refused(
           "denied",
-          `this worktree may push only refs/heads/${own}, the branch it holds, not refs/heads/${LAMP}: put the worktree on that branch with push.stand first, then push again`,
+          `this worktree may push only refs/heads/${own}, the branch it holds, not refs/heads/${LAMP}: put the worktree on that branch with branch.stand first, then push again`,
         ),
         done("on", LAMP),
         done("pushed", `refs/heads/${LAMP}`),

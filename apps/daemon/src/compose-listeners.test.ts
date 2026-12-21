@@ -4699,11 +4699,11 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     await launched(daemon, 1);
     const took = await act(daemon, AS_FIXER, "pr.take", TAKEN);
     repo.commit(`${under}/worktrees/${fixer}`);
-    const pushed = await act(daemon, AS_FIXER, "push.push", {
+    const pushed = await act(daemon, AS_FIXER, "branch.push", {
       branch: HEAD_BRANCH,
       lease: { kind: "lease", commit: advanced.commit },
     });
-    const own = await act(daemon, AS_FIXER, "push.push", {
+    const own = await act(daemon, AS_FIXER, "branch.push", {
       branch: fixer,
       lease: { kind: "fastForward" },
     });
@@ -4711,14 +4711,14 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     repo.detach(`${under}/worktrees/${fixer}`);
     await startUnder(daemon, "builder", home);
     await launchedAs(daemon, AS_BUILDER);
-    const moved = await act(daemon, AS_BUILDER, "push.stand", {
+    const moved = await act(daemon, AS_BUILDER, "branch.stand", {
       branch: HEAD_BRANCH,
     });
     const released = await act(daemon, AS_FIXER, "pr.leave", {
       ...TAKEN,
       why: "Hand the branch to the Builder.",
     });
-    const next = await act(daemon, AS_BUILDER, "push.stand", {
+    const next = await act(daemon, AS_BUILDER, "branch.stand", {
       branch: HEAD_BRANCH,
     });
     await daemon.stop();

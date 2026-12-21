@@ -24,7 +24,7 @@ import { LEAVE_SAYS } from "../left";
 import { answered, PR, refOf } from "./answers";
 
 export const TAKE_SAYS =
-  "Tend a pull request, so its debts are yours to hear: you may tend any number, and it is refused while another Tendy tends it, naming that Tendy. When your worktree is of its repository, taking it puts your worktree on its branch, so you commit there and push that branch with push.push; when it is not, the answer says so in stays, and your worktree stays where it was. Your worktree stands on one branch at a time: to work on another pull request you tend, take it again. One left alone is taken up again, though never by the Tendy that tended it when it was left.";
+  "Tend a pull request, so its debts are yours to hear: you may tend any number, and it is refused while another Tendy tends it, naming that Tendy. When your worktree is of its repository, taking it puts your worktree on its branch, so you commit there and push that branch with branch.push; when it is not, the answer says so in stays, and your worktree stays where it was. Your worktree stands on one branch at a time: to work on another pull request you tend, take it again. One left alone is taken up again, though never by the Tendy that tended it when it was left.";
 
 export const LEAVE_FOR_SAYS =
   "Leaves a pull request alone on this machine for the Tendy named in by, as pr.leave does; pr.leave runs it on the machines its Tendies one level down run on.";

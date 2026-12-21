@@ -39,7 +39,7 @@ const planted = () =>
   garden({
     toolkits: [push],
     roles: [
-      role("builder", ["push.push", "push.squash", "push.stand"]),
+      role("builder", ["branch.push", "branch.squash", "branch.stand"]),
       role("reader", []),
     ],
   });
@@ -92,19 +92,19 @@ const runOn = (
     input,
   );
 
-describe("push.push", () => {
+describe("branch.push", () => {
   const onEdge = async () => {
     const g = planted();
     const builder = g.wear("builder");
     g.worktree(actsFor(builder.caller), "https://example.com/o/shed.git");
     const branch = "feature/edge";
-    expect((await builder.call("push.stand", { branch })).kind).toBe("done");
+    expect((await builder.call("branch.stand", { branch })).kind).toBe("done");
     return { g, builder, branch };
   };
 
   test("asks the host to fast-forward the caller's branch and answers what the host answered", async () => {
     const { g, builder, branch } = await onEdge();
-    const answer = await builder.call("push.push", {
+    const answer = await builder.call("branch.push", {
       branch,
       lease: { kind: "fastForward" },
     });
@@ -120,7 +120,7 @@ describe("push.push", () => {
 
   test("asks the host to replace the remote branch only under the lease the input names", async () => {
     const { g, builder, branch } = await onEdge();
-    await builder.call("push.push", {
+    await builder.call("branch.push", {
       branch,
       lease: { kind: "lease", commit: LEASE },
     });
@@ -175,7 +175,7 @@ describe("push.push", () => {
       { branch, lease: { kind: "lease" } },
     ];
     for (const input of inputs)
-      expect(kindOf(await builder.call("push.push", input))).toBe("invalid");
+      expect(kindOf(await builder.call("branch.push", input))).toBe("invalid");
     expect(g.record().pushes).toEqual([]);
   });
 
@@ -187,7 +187,7 @@ describe("push.push", () => {
       { branch, lease: { kind: "fastForward" }, by: "t-other" },
     ];
     for (const extra of extras) {
-      expect(kindOf(await builder.call("push.push", extra))).toBe("invalid");
+      expect(kindOf(await builder.call("branch.push", extra))).toBe("invalid");
     }
     expect(g.record().pushes).toEqual([]);
   });
@@ -197,7 +197,7 @@ describe("push.push", () => {
     const reader = g.wear("reader");
     expect(
       kindOf(
-        await reader.call("push.push", {
+        await reader.call("branch.push", {
           branch: "main",
           lease: { kind: "fastForward" },
         }),
@@ -205,7 +205,7 @@ describe("push.push", () => {
     ).toBe("denied");
     expect(
       kindOf(
-        await reader.call("push.squash", { base: "main", message: "one" }),
+        await reader.call("branch.squash", { base: "main", message: "one" }),
       ),
     ).toBe("denied");
     expect(g.record().pushes).toEqual([]);
@@ -213,11 +213,11 @@ describe("push.push", () => {
   });
 });
 
-describe("push.squash", () => {
+describe("branch.squash", () => {
   test("asks the host to squash onto the base named, with the message given, and answers the commit", async () => {
     const g = planted();
     const builder = g.wear("builder");
-    const answer = await builder.call("push.squash", {
+    const answer = await builder.call("branch.squash", {
       base: "main",
       message: "feat: one commit",
     });
@@ -258,16 +258,18 @@ describe("push.squash", () => {
       { base: "main", message: "one", worktree: "/elsewhere" },
     ];
     for (const input of inputs)
-      expect(kindOf(await builder.call("push.squash", input))).toBe("invalid");
+      expect(kindOf(await builder.call("branch.squash", input))).toBe(
+        "invalid",
+      );
     expect(g.record().squashes).toEqual([]);
   });
 });
 
-describe("push.stand", () => {
+describe("branch.stand", () => {
   test("a name that is a ref, a remote's branch or git's own, not a branch, is refused in words that give the bare name, and the worktree stays", async () => {
     const g = garden({
       toolkits: [push],
-      roles: [role("builder", ["push.stand"])],
+      roles: [role("builder", ["branch.stand"])],
     });
     const builder = g.wear("builder");
     if (builder.caller.who.kind !== "tendy")
@@ -281,7 +283,7 @@ describe("push.stand", () => {
       "refs/tags/v1",
     ];
     const answers = await Promise.all(
-      names.map((branch) => builder.call("push.stand", { branch })),
+      names.map((branch) => builder.call("branch.stand", { branch })),
     );
     expect(answers).toEqual([
       refused(

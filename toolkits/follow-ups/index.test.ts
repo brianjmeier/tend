@@ -30,7 +30,7 @@ import {
 import messages from "../messages/index";
 import pr from "../pr/index";
 import reading from "../reading/index";
-import push from "../push/index";
+import branch from "../branch/index";
 import tendyToolkit from "../tendy/index";
 import tickets from "../tickets/index";
 import { LINEAR, TOKEN } from "../tickets/linear";
@@ -144,7 +144,7 @@ const planted = async (facts: Json, served = 300) => {
       pr,
       github,
       tickets,
-      push,
+      branch,
       gardenToolkit,
       tendyToolkit,
       messages,

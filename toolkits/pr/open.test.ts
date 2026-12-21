@@ -201,13 +201,13 @@ describe("pr.open", () => {
     ]);
   });
 
-  test("a head branch GitHub does not know is refused invalid, saying to push it first with push.push, and nothing is sent", async () => {
+  test("a head branch GitHub does not know is refused invalid, saying to push it first with branch.push, and nothing is sent", async () => {
     const g = planted("t0ken");
     answer(g.world.http, looked({ head: false, base: true }, []));
     const answered = await asBuilder(g, ASKED);
     expect([kindOf(answered), why(answered)]).toEqual([
       "invalid",
-      "o/r has no branch robin/kettle: push it first with push.push; nothing was sent",
+      "o/r has no branch robin/kettle: push it first with branch.push; nothing was sent",
     ]);
     expect(posts(g)).toEqual([]);
   });

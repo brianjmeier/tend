@@ -134,7 +134,7 @@ const look = async (
     );
   if (repository.head === null)
     return invalid(
-      `${asked.owner}/${asked.repo} has no branch ${asked.head}: push it first with push.push; ${SENT_NONE}`,
+      `${asked.owner}/${asked.repo} has no branch ${asked.head}: push it first with branch.push; ${SENT_NONE}`,
     );
   if (repository.base === null)
     return gone(

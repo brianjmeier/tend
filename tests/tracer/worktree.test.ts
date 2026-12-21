@@ -240,7 +240,7 @@ const ran = async (root: string): Promise<Seen> => {
     const pushed = await first.asTendy(
       await readFile(`${worktree}/token`, "utf8"),
       {
-        call: "push.push",
+        call: "branch.push",
         input: { branch: builder, lease: { kind: "fastForward" } },
       },
     );

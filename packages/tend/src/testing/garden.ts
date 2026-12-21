@@ -2242,8 +2242,8 @@ export const gardenDescribedBy = (
     count: number,
   ): string =>
     count === 1
-      ? `${branch} has 1 commit that is on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so does the commit: push.stand a branch name no one has, and the commit comes along`
-      : `${branch} has ${count} commits that are on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so do they: push.stand a branch name no one has, and they come along`;
+      ? `${branch} has 1 commit that is on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so does the commit: branch.stand a branch name no one has, and the commit comes along`
+      : `${branch} has ${count} commits that are on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so do they: branch.stand a branch name no one has, and they come along`;
   const pushed = new Map<string, Map<Branch, CommitId>>();
   const pushedOn = (remote: string): Map<Branch, CommitId> => {
     const on = pushed.get(remote) ?? new Map<Branch, CommitId>();

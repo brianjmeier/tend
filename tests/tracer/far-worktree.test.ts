@@ -260,7 +260,7 @@ const ran = async (root: string): Promise<Seen> => {
         ),
       );
     const pushed = await asBuilder({
-      call: "push.push",
+      call: "branch.push",
       input: { branch: builder, lease: { kind: "fastForward" } },
     });
     const onRemote = await git(
@@ -268,7 +268,7 @@ const ran = async (root: string): Promise<Seen> => {
       root,
     ).catch((error: unknown) => String(error));
     const other = await asBuilder({
-      call: "push.push",
+      call: "branch.push",
       input: { branch: "main", lease: { kind: "fastForward" } },
     });
     const clones = [await clonesIn(homeUnder), await clonesIn(farUnder)];
@@ -360,7 +360,7 @@ describe("the tracer: a Builder on devbox works in a worktree of the repository 
       kind: "refused",
       refusal: {
         kind: { kind: "denied" },
-        why: `this worktree may push only refs/heads/${seen.builder}, the branch it holds, not refs/heads/main: put the worktree on that branch with push.stand first, then push again`,
+        why: `this worktree may push only refs/heads/${seen.builder}, the branch it holds, not refs/heads/main: put the worktree on that branch with branch.stand first, then push again`,
       },
     });
   });

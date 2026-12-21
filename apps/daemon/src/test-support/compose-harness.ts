@@ -1327,7 +1327,7 @@ const writeRealRolesCode = async (code: string): Promise<void> => {
   const builder = await readFile(`${code}/roles/builder/index.ts`, "utf8");
   await writeFile(
     `${code}/roles/builder/index.ts`,
-    builder.replace(`"push.push",`, `"push.push",\n    "ends.end",`),
+    builder.replace(`"branch.push",`, `"branch.push",\n    "ends.end",`),
   );
 };
 export const realRolesCode = async (): Promise<string> => {
@@ -2761,7 +2761,7 @@ export const KEEPER = `import { defineRole } from "tend"
 
 export default defineRole({
   id: "keeper",
-  tools: ["push.push", "push.squash"],
+  tools: ["branch.push", "branch.squash"],
   listens: [],
   skills: [],
   settings: [],
@@ -2776,7 +2776,7 @@ export default defineRole({
 })
 `;
 export const READER = KEEPER.replace('id: "keeper"', 'id: "reader"')
-  .replace('tools: ["push.push", "push.squash"]', "tools: []")
+  .replace('tools: ["branch.push", "branch.squash"]', "tools: []")
   .replace('worksIn: { kind: "worktree" }', 'worksIn: { kind: "reading" }');
 const BASE_PATH =
   process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin";
@@ -2875,8 +2875,8 @@ export default defineToolkit({
 })
 `;
 export const LANDER = KEEPER.replace(
-  'tools: ["push.push", "push.squash"]',
-  'tools: ["push.push", "push.squash", "landing.land"]',
+  'tools: ["branch.push", "branch.squash"]',
+  'tools: ["branch.push", "branch.squash", "landing.land"]',
 );
 export const keeperDaemonOver = async (
   orphan: TendyId | null,
@@ -2887,9 +2887,9 @@ export const keeperDaemonOver = async (
   const code = await cachedCode(`keeper-daemon:${keeper}`, async (dir) => {
     await cp(ACCEPTANCE, dir, { recursive: true });
     await writeFile(
-      `${dir}/toolkits/push.ts`,
+      `${dir}/toolkits/branch.ts`,
       await readFile(
-        resolve(import.meta.dir, "../../../../toolkits/push/index.ts"),
+        resolve(import.meta.dir, "../../../../toolkits/branch/index.ts"),
         "utf8",
       ),
     );
@@ -3461,7 +3461,7 @@ export const farGardenCode = async (): Promise<string> => {
   await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true });
   await writeFile(
     `${code}/roles/keeper.ts`,
-    KEEPER.replace('tools: ["push.push", "push.squash"]', "tools: []"),
+    KEEPER.replace('tools: ["branch.push", "branch.squash"]', "tools: []"),
   );
   return code;
 };
@@ -3477,7 +3477,7 @@ export const homeTendyOn = async (repos: RepoOf): Promise<HomeTendy> =>
       await cp(GARDEN_TOOL, `${dir}/toolkits/garden`, { recursive: true });
       await writeFile(
         `${dir}/roles/keeper.ts`,
-        KEEPER.replace('tools: ["push.push", "push.squash"]', "tools: []"),
+        KEEPER.replace('tools: ["branch.push", "branch.squash"]', "tools: []"),
       );
     }),
     repos,
@@ -3536,9 +3536,9 @@ export const keeperCode = async (): Promise<string> => {
   const code = await scratch();
   await cp(ACCEPTANCE, code, { recursive: true });
   await writeFile(
-    `${code}/toolkits/push.ts`,
+    `${code}/toolkits/branch.ts`,
     await readFile(
-      resolve(import.meta.dir, "../../../../toolkits/push/index.ts"),
+      resolve(import.meta.dir, "../../../../toolkits/branch/index.ts"),
       "utf8",
     ),
   );
@@ -3558,9 +3558,9 @@ export const keeperPair = async (): Promise<Severable> =>
     await cachedCode("keeper", async (dir) => {
       await cp(ACCEPTANCE, dir, { recursive: true });
       await writeFile(
-        `${dir}/toolkits/push.ts`,
+        `${dir}/toolkits/branch.ts`,
         await readFile(
-          resolve(import.meta.dir, "../../../../toolkits/push/index.ts"),
+          resolve(import.meta.dir, "../../../../toolkits/branch/index.ts"),
           "utf8",
         ),
       );

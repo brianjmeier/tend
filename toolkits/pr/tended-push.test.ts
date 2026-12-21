@@ -22,7 +22,7 @@ import {
   TEND,
   why,
 } from "../github/fixtures";
-import push from "../push/index";
+import branch from "../branch/index";
 import { doneOf, keeping, opening, scriptOpen } from "./fixtures";
 import pr from "./index";
 import { EMPTY, keyOf } from "./record";
@@ -34,9 +34,9 @@ const TWO = { owner: "o", repo: "r", number: 2 };
 
 const CALLS = [
   ...Object.keys(keeping.tools).map((name) => `pr.${name}`),
-  "push.push",
-  "push.stand",
-  "push.squash",
+  "branch.push",
+  "branch.stand",
+  "branch.squash",
 ];
 
 const fixerRole = defineRole({
@@ -56,7 +56,7 @@ const fixerRole = defineRole({
 });
 
 const plantedOf = (kit: typeof pr): Garden => {
-  const g = garden({ toolkits: [github, kit, push], roles: [fixerRole] });
+  const g = garden({ toolkits: [github, kit, branch], roles: [fixerRole] });
   signedIn(g.world.processes, "t0ken");
   return g;
 };
@@ -93,7 +93,7 @@ const standsOn = async (tend: Tend): Promise<string> => {
 };
 
 const pushes = (tend: Tend, branch: string): Promise<Answer> =>
-  tend.call("push.push", {
+  tend.call("branch.push", {
     branch,
     lease: { kind: "lease", commit: head(1, 1) },
   });
@@ -131,7 +131,7 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     const pushed = await pushes(stranger, "robin/pr-1");
     expect([kindOf(pushed), why(pushed)]).toEqual([
       "denied",
-      `this worktree may push only refs/heads/${idOf(stranger)}, the branch it holds, not refs/heads/robin/pr-1: put the worktree on that branch with push.stand first, then push again`,
+      `this worktree may push only refs/heads/${idOf(stranger)}, the branch it holds, not refs/heads/robin/pr-1: put the worktree on that branch with branch.stand first, then push again`,
     ]);
   });
 
@@ -172,12 +172,14 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     const second = fixer(g, ORIGIN);
     const branch = "rescue";
     g.worktree(idOf(first), ORIGIN, branch);
-    expect(kindOf(await second.call("push.stand", { branch }))).toBe("denied");
+    expect(kindOf(await second.call("branch.stand", { branch }))).toBe(
+      "denied",
+    );
     expect(kindOf(await pushes(first, idOf(first)))).toBe("denied");
     g.worktree(idOf(first), ORIGIN, null);
     expect((await first.worktree()).kind).toBe("none");
-    expect(kindOf(await first.call("push.stand", { branch }))).toBe("denied");
-    expect((await second.call("push.stand", { branch })).kind).toBe("done");
+    expect(kindOf(await first.call("branch.stand", { branch }))).toBe("denied");
+    expect((await second.call("branch.stand", { branch })).kind).toBe("done");
   });
 
   test("opening a PR reserves the branch until its tender leaves, even after detaching", async () => {
@@ -185,16 +187,16 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     const owner = fixer(g, ORIGIN);
     const other = fixer(g, "https://github.com/O/R.git");
     const branch = "robin/pr-1";
-    expect((await owner.call("push.stand", { branch })).kind).toBe("done");
+    expect((await owner.call("branch.stand", { branch })).kind).toBe("done");
     scriptOpen(g, 1);
     expect((await owner.call("pr.open", opening(1))).kind).toBe("done");
     g.worktree(idOf(owner), ORIGIN, null);
-    expect(kindOf(await other.call("push.stand", { branch }))).toBe("denied");
+    expect(kindOf(await other.call("branch.stand", { branch }))).toBe("denied");
     shows(g, 1, {});
     expect((await owner.call("pr.leave", { ...ONE, why: "done" })).kind).toBe(
       "done",
     );
-    expect((await other.call("push.stand", { branch })).kind).toBe("done");
+    expect((await other.call("branch.stand", { branch })).kind).toBe("done");
   });
 
   test("a direct stand respects a live PR owner after its checkout moves away, and a release frees it", async () => {
@@ -204,10 +206,10 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     const branch = "robin/pr-1";
     shows(g, 1, {});
     expect((await owner.call("pr.take", ONE)).kind).toBe("done");
-    expect((await owner.call("push.stand", { branch: "rescue" })).kind).toBe(
+    expect((await owner.call("branch.stand", { branch: "rescue" })).kind).toBe(
       "done",
     );
-    const attempted = await other.call("push.stand", { branch });
+    const attempted = await other.call("branch.stand", { branch });
     expect(kindOf(attempted)).toBe("denied");
     expect(why(attempted)).toContain(nameOf(owner));
     expect(await standsOn(other)).toBe(idOf(other));
@@ -215,7 +217,7 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     expect(
       (await owner.call("pr.leave", { ...ONE, why: "finished" })).kind,
     ).toBe("done");
-    expect((await other.call("push.stand", { branch })).kind).toBe("done");
+    expect((await other.call("branch.stand", { branch })).kind).toBe("done");
     expect((await pushes(other, branch)).kind).toBe("done");
   });
 
@@ -268,7 +270,7 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
   test("a Tendy whose worktree is of another repository tends it, asking nothing of GitHub and moving nothing, and is told its worktree stays", async () => {
     const g = planted();
     const taker = fixer(g, "git@github.com:o/elsewhere.git");
-    const stays = `you tend o/r#1, but your worktree stays on ${idOf(taker)}: it is a worktree of git@github.com:o/elsewhere.git, not of o/r, so push.push cannot push o/r#1's branch from it`;
+    const stays = `you tend o/r#1, but your worktree stays on ${idOf(taker)}: it is a worktree of git@github.com:o/elsewhere.git, not of o/r, so branch.push cannot push o/r#1's branch from it`;
     expect([
       doneOf(await taker.call("pr.take", ONE)),
       g.world.http.sent(),
@@ -281,7 +283,7 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     const taker = fixer(g, "/work/shed");
     expect(doneOf(await taker.call("pr.take", ONE))).toEqual({
       tends: LINK,
-      stays: `you tend o/r#1, but your worktree stays on ${idOf(taker)}: it is a worktree of /work/shed, not of o/r, so push.push cannot push o/r#1's branch from it`,
+      stays: `you tend o/r#1, but your worktree stays on ${idOf(taker)}: it is a worktree of /work/shed, not of o/r, so branch.push cannot push o/r#1's branch from it`,
     });
   });
 
@@ -624,7 +626,7 @@ describe("a take records its tending first and moves only onto an open pull requ
     const g = planted();
     g.link("devbox", { kind: "answers", held: [], lacks: [] });
     const here = fixer(g, "file:///private/clone");
-    expect((await here.call("push.stand", { branch: "work" })).kind).toBe(
+    expect((await here.call("branch.stand", { branch: "work" })).kind).toBe(
       "done",
     );
     expect(g.record().ranOn).toHaveLength(0);
@@ -637,10 +639,10 @@ describe("a take records its tending first and moves only onto an open pull requ
     g.link("devbox", { kind: "answers", held: [], lacks: [] });
     shows(g, 1, {});
     expect((await home.call("pr.take", ONE)).kind).toBe("done");
-    expect((await home.call("push.stand", { branch: "rescue" })).kind).toBe(
+    expect((await home.call("branch.stand", { branch: "rescue" })).kind).toBe(
       "done",
     );
-    const moved = await there.call("push.stand", { branch: "robin/pr-1" });
+    const moved = await there.call("branch.stand", { branch: "robin/pr-1" });
     expect(kindOf(moved)).toBe("denied");
     expect(why(moved)).toContain(nameOf(home));
   });

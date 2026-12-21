@@ -28,7 +28,7 @@ import {
 } from "../github/fixtures";
 import messages from "../messages/index";
 import pr from "../pr/index";
-import push from "../push/index";
+import branch from "../branch/index";
 import tendyToolkit from "../tendy/index";
 import agent from "../../roles/agent/index";
 import stepBack, {
@@ -108,10 +108,10 @@ const FIXER = role("fixer", [
   "pr.tended",
   "pr.view",
   "pr.leave",
-  "push.push",
+  "branch.push",
 ]);
 
-const PUSHER = role("pusher", ["push.push"]);
+const PUSHER = role("pusher", ["branch.push"]);
 
 const ONE = { owner: "o", repo: "r", number: 1 };
 
@@ -172,9 +172,9 @@ const idOf = (tend: Tend): TendyId => {
 const whyOf = (answer: Answer): string =>
   answer.kind === "refused" ? answer.refusal.why : answer.kind;
 
-const HELD = `step-back refused push.push: ${heldWords(LINK, 3)}`;
+const HELD = `step-back refused branch.push: ${heldWords(LINK, 3)}`;
 
-const CONSIDERING = `step-back refused push.push: ${consideringWords(LINK, 3)}`;
+const CONSIDERING = `step-back refused branch.push: ${consideringWords(LINK, 3)}`;
 
 const LEGACY = {
   pull: PULL,
@@ -215,7 +215,7 @@ const plantedWith = async (
         kit,
         pr,
         github,
-        push,
+        branch,
         gardenToolkit,
         tendyToolkit,
         messages,
@@ -270,7 +270,7 @@ const plantedWith = async (
   const look = (commits: number): Promise<Outcome | null> =>
     lookAt(blockedAt(commits));
   const pushed = (): Promise<Answer> =>
-    g.tendOf(started).call("push.push", PUSH);
+    g.tendOf(started).call("branch.push", PUSH);
   const considered = (
     take: "step back" | "carry on",
     why: string,
@@ -497,7 +497,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
     expect([before, letters(), whyOf(await pushed())]).toEqual([
       [1, "done"],
       [letterOf(LINK, 3, 6), letterOf(LINK, 6, 9)],
-      `step-back refused push.push: ${consideringWords(LINK, 6)}`,
+      `step-back refused branch.push: ${consideringWords(LINK, 6)}`,
     ] as never);
   });
 
@@ -592,7 +592,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
     ]).toEqual([
       [letterOf(LINK, 3, 6), letterOf(LINK_TWO, 3, 6)],
       "done",
-      `step-back refused push.push: ${consideringWords(LINK_TWO, 3)}`,
+      `step-back refused branch.push: ${consideringWords(LINK_TWO, 3)}`,
       "done",
       HELD,
     ] as never);

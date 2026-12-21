@@ -34,8 +34,8 @@ export const strandedOntoWords = (
   count: number,
 ): string =>
   count === 1
-    ? `${branch} has 1 commit that is on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so does the commit: push.stand a branch name no one has, and the commit comes along`
-    : `${branch} has ${count} commits that are on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so do they: push.stand a branch name no one has, and they come along`;
+    ? `${branch} has 1 commit that is on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so does the commit: branch.stand a branch name no one has, and the commit comes along`
+    : `${branch} has ${count} commits that are on no remote branch and ${onto} already exists, so the worktree stays on ${branch}, and so do they: branch.stand a branch name no one has, and they come along`;
 
 export type Leaving = "landed" | "open";
 
@@ -59,7 +59,7 @@ export const switchedWords = (branch: Branch, on: string): string =>
   `the worktree's HEAD is on ${on}, not on ${branch}, the branch it holds, so nothing lands: switch back to ${branch} first`;
 
 export const checkoutWords = (remote: Remote): string =>
-  `this garden's repository, ${remote}, is a folder with a checkout of its own: its default branch is whatever is checked out there, so nothing lands on it; push your branch with push.push`;
+  `this garden's repository, ${remote}, is a folder with a checkout of its own: its default branch is whatever is checked out there, so nothing lands on it; push your branch with branch.push`;
 
 export const noDefaultWords = (remote: Remote, so: string): string =>
   `${remote} names no default branch, ${so}`;

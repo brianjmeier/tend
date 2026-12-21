@@ -236,7 +236,9 @@ const ran = async (root: string): Promise<Seen> => {
     const unsetSaid = await turn("run `touch before-rules`");
     const rules = {
       bash: { allow: ["touch allowed"] },
-      tend: { tend: { allow: ["garden.start *", "push.push *", "pr.view *"] } },
+      tend: {
+        tend: { allow: ["garden.start *", "branch.push *", "pr.view *"] },
+      },
     };
     const written = await rpc("settings.write", app, {
       tendy: home.id,
@@ -547,7 +549,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
       (seen.words.body as { readonly tools: readonly string[] }).tools,
     ).toEqual(
       expect.arrayContaining([
-        "push.push",
+        "branch.push",
         "pr.view",
         "pr.requestReview",
         "garden.start",

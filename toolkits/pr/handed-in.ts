@@ -71,7 +71,7 @@ export const notTheTipWords = (
   `${head} is not the tip of ${branch} on GitHub, which is ${tip}: push the branch, then hand in its head`;
 
 export const notPushedWords = (repository: string, branch: string): string =>
-  `${repository} has no branch ${branch}: push it first with push.push, then hand in`;
+  `${repository} has no branch ${branch}: push it first with branch.push, then hand in`;
 
 const titleOf = (summary: string): string =>
   summary.trim().split("\n")[0]!.trim();
