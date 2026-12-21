@@ -9,7 +9,7 @@ import github from "../github/index";
 import memory from "../memory/index";
 import messages from "../messages/index";
 import pr from "../pr/index";
-import push from "../push/index";
+import branch from "../branch/index";
 import safetyRules from "../safety-rules/index";
 import saving from "../saving/index";
 import tendy from "../tendy/index";
@@ -29,7 +29,7 @@ const SHIPPED = [
   memory,
   messages,
   pr,
-  push,
+  branch,
   safetyRules,
   saving,
   tendy,

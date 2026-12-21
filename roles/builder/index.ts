@@ -5,9 +5,9 @@ import { SKILLS } from "./skills";
 export default defineRole({
   id: "builder",
   tools: [
-    "push.push",
-    "push.stand",
-    "push.squash",
+    "branch.push",
+    "branch.stand",
+    "branch.squash",
     "build.handIn",
     "build.stop",
     "pr.leave",

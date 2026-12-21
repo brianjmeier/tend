@@ -43,7 +43,7 @@ export const MODULES = {
     "tickets",
     "databases",
     "tunnels",
-    "push",
+    "branch",
     "safety-rules",
     "messages",
     "board",

@@ -373,7 +373,7 @@ export const branchConflict = async (
 };
 
 const staysWords = (ref: PrRef, branch: Branch, remote: string): string =>
-  `you tend ${named(ref)}, but your worktree stays on ${branch}: it is a worktree of ${remote}, not of ${ref.owner}/${ref.repo}, so push.push cannot push ${named(ref)}'s branch from it`;
+  `you tend ${named(ref)}, but your worktree stays on ${branch}: it is a worktree of ${remote}, not of ${ref.owner}/${ref.repo}, so branch.push cannot push ${named(ref)}'s branch from it`;
 
 const forkWords = (ref: PrRef): string =>
   `${named(ref)} comes from a fork, so its branch lives in another repository than ${ref.owner}/${ref.repo}: your worktree cannot push it, so it is not taken and your worktree stays where it was`;

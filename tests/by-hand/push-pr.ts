@@ -43,7 +43,7 @@ import {
 import { realWorld } from "../../packages/world/src/real";
 import github from "../../toolkits/github/index";
 import pr from "../../toolkits/pr/index";
-import push from "../../toolkits/push/index";
+import branch from "../../toolkits/branch/index";
 
 const USAGE = `usage: bun tests/by-hand/push-pr.ts <remote> <owner> <repo> <base> <branch>, on a machine signed in to GitHub with gh auth login
   remote  the repository's address as git takes it (ssh: git finds no stored https credential)
@@ -346,7 +346,7 @@ const check = async (given: Given): Promise<number> => {
     store,
     toolkit,
   });
-  const pushing = opening(push.id, memoryStore());
+  const pushing = opening(branch.id, memoryStore());
   const asking = opening(pr.id, memoryStore());
   const pushCall = (
     name: "push" | "squash",
@@ -502,13 +502,13 @@ const check = async (given: Given): Promise<number> => {
       return;
 
     state.mayHoldBranch = true;
-    const pushed = await pushCall("push", push.tools.push, {
+    const pushed = await pushCall("push", branch.tools.push, {
       branch: given.branch,
       lease: { kind: "fastForward" },
     });
     if (
       !step(
-        "3. push.push { branch, lease: fastForward }",
+        "3. branch.push { branch, lease: fastForward }",
         `done pushed refs/heads/${given.branch}`,
         answerWords(pushed),
         field(pushed, "pushed") === `refs/heads/${given.branch}`,
@@ -536,14 +536,14 @@ const check = async (given: Given): Promise<number> => {
       )
     )
       return;
-    const squashed = await pushCall("squash", push.tools.squash, {
+    const squashed = await pushCall("squash", branch.tools.squash, {
       base: given.base,
       message: "Scratch: the proof run's one commit",
     });
     const commit = field(squashed, "squashed");
     if (
       !step(
-        "4. push.squash { base, message }",
+        "4. branch.squash { base, message }",
         "done squashed <a commit>",
         answerWords(squashed),
         typeof commit === "string",
@@ -568,14 +568,14 @@ const check = async (given: Given): Promise<number> => {
     )
       return;
 
-    const unleased = await pushCall("push", push.tools.push, {
+    const unleased = await pushCall("push", branch.tools.push, {
       branch: given.branch,
       lease: { kind: "fastForward" },
     });
     const unleasedWhy = unleased.kind === "refused" ? unleased.refusal.why : "";
     if (
       !step(
-        "5. push.push { branch, lease: fastForward }",
+        "5. branch.push { branch, lease: fastForward }",
         "refused invalid: … was rejected: …",
         answerWords(unleased),
         unleased.kind === "refused" &&
@@ -584,13 +584,13 @@ const check = async (given: Given): Promise<number> => {
       )
     )
       return;
-    const leased = await pushCall("push", push.tools.push, {
+    const leased = await pushCall("push", branch.tools.push, {
       branch: given.branch,
       lease: { kind: "lease", commit: first },
     });
     if (
       !step(
-        "5. push.push { branch, lease: { kind: lease, commit: first } }",
+        "5. branch.push { branch, lease: { kind: lease, commit: first } }",
         `done pushed refs/heads/${given.branch}`,
         answerWords(leased),
         field(leased, "pushed") === `refs/heads/${given.branch}`,
@@ -607,13 +607,13 @@ const check = async (given: Given): Promise<number> => {
       )
     )
       return;
-    const stale = await pushCall("push", push.tools.push, {
+    const stale = await pushCall("push", branch.tools.push, {
       branch: given.branch,
       lease: { kind: "lease", commit: first },
     });
     if (
       !step(
-        "5. push.push { branch, lease: { kind: lease, commit: first } } again, the lease stale and the remote already at the head",
+        "5. branch.push { branch, lease: { kind: lease, commit: first } } again, the lease stale and the remote already at the head",
         `done pushed refs/heads/${given.branch}`,
         answerWords(stale),
         field(stale, "pushed") === `refs/heads/${given.branch}`,

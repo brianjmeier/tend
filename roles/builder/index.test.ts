@@ -322,8 +322,8 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(words).not.toContain("or the work opens no pull request");
   });
 
-  test("it picks push.stand, to put its own worktree on a branch it names", () => {
-    expect(builder.tools.includes(CallName.spelled("push.stand"))).toBe(true);
+  test("it picks branch.stand, to put its own worktree on a branch it names", () => {
+    expect(builder.tools.includes(CallName.spelled("branch.stand"))).toBe(true);
   });
 
   test("it picks tendy.compact, to compact its own conversation between pieces of work", () => {
@@ -348,7 +348,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
       ),
     ).toEqual([]);
     expect(said("pull-requests")).toContain(
-      "For a pull request, push your branch with `push.push`, then hand it in with `build.handIn`: your branch, its head commit and a summary of what the change does, its first line a title.",
+      "For a pull request, push your branch with `branch.push`, then hand it in with `build.handIn`: your branch, its head commit and a summary of what the change does, its first line a title.",
     );
     expect(said("fixing")).toContain(
       "When every finding is answered, push only if this is a pull request, then hand it in again with `build.handIn`: your branch, its head commit and what you changed.",

@@ -55,7 +55,7 @@ import gardenToolkit from "../../toolkits/garden/index";
 import tendyToolkit from "../../toolkits/tendy/index";
 import boardToolkit from "../../toolkits/board/index";
 import databasesToolkit from "../../toolkits/databases/index";
-import pushToolkit from "../../toolkits/push/index";
+import branchToolkit from "../../toolkits/branch/index";
 import buildToolkit from "../../toolkits/build/index";
 import builder from "../builder/index";
 import gardener from "../gardener/index";
@@ -295,9 +295,9 @@ describe("what a Fixer reaches beyond the round's reads and replies", () => {
     ] as never);
   });
 
-  test("push.stand puts its worktree on a branch, as a push refused for the wrong branch tells it to", async () => {
+  test("branch.stand puts its worktree on a branch, as a push refused for the wrong branch tells it to", async () => {
     const g = garden({
-      toolkits: [github, pr, pushToolkit, tendyToolkit, messagesToolkit],
+      toolkits: [github, pr, branchToolkit, tendyToolkit, messagesToolkit],
       roles: [fixer],
     });
     const tend = g.wear("fixer");
@@ -305,7 +305,7 @@ describe("what a Fixer reaches beyond the round's reads and replies", () => {
       throw new Error("the garden wore no Tendy");
     g.worktree(tend.caller.who.tendy, "https://github.com/o/r.git");
     expect(
-      (await tend.call("push.stand", { branch: "fix/kettle-whistle" })).kind,
+      (await tend.call("branch.stand", { branch: "fix/kettle-whistle" })).kind,
     ).toBe("done");
     expect(g.record().moves.map((one) => one.to)).toEqual([
       "fix/kettle-whistle",
@@ -472,9 +472,9 @@ const stackedBehind = (): Answered =>
     { login: TEND },
   );
 
-const STACKED_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to robin/base: its base robin/base moved 2 commits ahead of it\n  Rebase it onto robin/base now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`push.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`;
+const STACKED_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to robin/base: its base robin/base moved 2 commits ahead of it\n  Rebase it onto robin/base now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`branch.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`;
 
-const CONFLICT_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to main: it conflicts with main\n  Rebase it onto main now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`push.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`;
+const CONFLICT_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to main: it conflicts with main\n  Rebase it onto main now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`branch.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`;
 
 const REST = "https://api.github.com/repos/o/r";
 

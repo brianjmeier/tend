@@ -142,7 +142,7 @@ const roleWords = async (under: string) => {
       role: "builder",
     });
     const tools = (body as { tools?: string[] }).tools;
-    if (status !== 200 || !tools?.includes("push.push"))
+    if (status !== 200 || !tools?.includes("branch.push"))
       throw new Error(JSON.stringify(body));
     return tools;
   };

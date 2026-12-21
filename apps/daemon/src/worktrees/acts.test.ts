@@ -142,7 +142,7 @@ describe("a push from a Tendy's worktree", () => {
     );
     expect(others.map(kindOf)).toEqual(["denied", "denied", "denied"]);
     expect(whyOf(others[0]!)).toBe(
-      "this worktree may push only refs/heads/builder-1, the branch it holds, not refs/heads/main: put the worktree on that branch with push.stand first, then push again",
+      "this worktree may push only refs/heads/builder-1, the branch it holds, not refs/heads/main: put the worktree on that branch with branch.stand first, then push again",
     );
     expect([
       b.repo.tip(ORIGIN, ref("refs/heads/main")),
@@ -300,7 +300,7 @@ describe("a landing from a Tendy's worktree", () => {
     const pushed = await acts.push(BUILDER, { to: MAIN, lease: null }, live());
     expect([kindOf(pushed), whyOf(pushed)]).toEqual([
       "denied",
-      "this worktree may push only refs/heads/builder-1, the branch it holds, not refs/heads/main: put the worktree on that branch with push.stand first, then push again",
+      "this worktree may push only refs/heads/builder-1, the branch it holds, not refs/heads/main: put the worktree on that branch with branch.stand first, then push again",
     ]);
   });
 
@@ -443,7 +443,7 @@ describe("a Tendy's worktree moved onto a branch", () => {
       "done",
       done("pushed", "refs/heads/fix/shelf-7"),
       "denied",
-      "this worktree may push only refs/heads/fix/shelf-7, the branch it holds, not refs/heads/t-fixer: put the worktree on that branch with push.stand first, then push again",
+      "this worktree may push only refs/heads/fix/shelf-7, the branch it holds, not refs/heads/t-fixer: put the worktree on that branch with branch.stand first, then push again",
     ]);
     expect(m.repo.tip(ORIGIN, ref("refs/heads/fix/shelf-7"))).not.toBe(m.head);
   });
@@ -465,7 +465,7 @@ describe("a Tendy's worktree moved onto a branch", () => {
     expect([kindOf(back), kindOf(other), whyOf(other), own]).toEqual([
       "done",
       "denied",
-      "this worktree may push only refs/heads/t-fixer, the branch it holds, not refs/heads/fix/shelf-7: put the worktree on that branch with push.stand first, then push again",
+      "this worktree may push only refs/heads/t-fixer, the branch it holds, not refs/heads/fix/shelf-7: put the worktree on that branch with branch.stand first, then push again",
       done("pushed", "refs/heads/t-fixer"),
     ]);
   });

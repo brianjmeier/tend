@@ -19,7 +19,7 @@ import reviewer from "./index";
 const ROOT = resolve(import.meta.dir, "../..");
 const REVIEWER = RoleId.spelled("reviewer");
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g;
-const GITHUB_TOOLS: readonly string[] = ["pr", "push", "github"];
+const GITHUB_TOOLS: readonly string[] = ["pr", "branch", "github"];
 
 const REVIEWING = `Your checkout stands at the head of the change you were assigned, and Tend puts it back there before each of your turns; your brief names the change, its base, its head and what it is for. Read the change against that base: \`git diff <base>...HEAD\` and \`git log <base>..HEAD\`, the code around it and its tests, and run the tests and typechecks of what it touches. When what it is for names a pull request, read its discussion with \`pr.view\` and its checks with \`pr.logs\`. Judge the change, not its description. A finding is something you checked: it names a file and a line and says what goes wrong and when. Leave out what a formatter or a linter settles. Leave your review with \`review.post\`, naming the head your checkout stands at: "approve", or "changes" with the findings. That is your result, and nothing else leaves it. Never comment on GitHub, and never push to the branch you review. When you are given a new head or round, your checkout stands there: check each of your earlier findings there first, then read the change again and post again.`;
 
@@ -131,8 +131,8 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
           "pr.review",
           "pr.reply",
           "pr.progress",
-          "push.push",
-          "push.squash",
+          "branch.push",
+          "branch.squash",
         ].includes(call),
       ),
     ]).toEqual([[], []] as never);

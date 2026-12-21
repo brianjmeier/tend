@@ -239,7 +239,7 @@ const checkLines = async (
 };
 
 const rebaseLine = (base: string): string =>
-  `  Rebase it onto ${base} now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`push.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`;
+  `  Rebase it onto ${base} now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`branch.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`;
 
 const debtLines = async (
   tend: Tend,
@@ -716,9 +716,9 @@ export default defineRole({
     "pr.attach",
     "pr.resolveBot",
     "pr.askBot",
-    "push.push",
-    "push.squash",
-    "push.stand",
+    "branch.push",
+    "branch.squash",
+    "branch.stand",
     "browsers.lease",
     "browsers.held",
     "browsers.release",

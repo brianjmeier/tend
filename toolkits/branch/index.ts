@@ -59,8 +59,8 @@ const messageRefusal = (message: string): Answer | null => {
 };
 
 export default defineToolkit({
-  id: "push",
-  name: "Push",
+  id: "branch",
+  name: "Branch",
   needs:
     "Carried by a role that works in a worktree of the garden's repository.",
   settings: [],
@@ -96,7 +96,7 @@ export default defineToolkit({
       },
     },
     stand: {
-      says: "Puts your worktree on the branch named; one no one has is made where your worktree stands, so the commits you already made come along. It pushes nothing: push.push that branch afterwards.",
+      says: "Puts your worktree on the branch named; one no one has is made where your worktree stands, so the commits you already made come along. It pushes nothing: branch.push that branch afterwards.",
       input: { branch: "string" },
       onlyReads: false,
       calledBy: "anyone",
@@ -118,7 +118,7 @@ export default defineToolkit({
       },
     },
     squash: {
-      says: "Squashes your branch into one commit, with the message given, on the point where it left base as last fetched, and answers that commit; push it afterwards with push.push, its lease the head the branch had before the squash.",
+      says: "Squashes your branch into one commit, with the message given, on the point where it left base as last fetched, and answers that commit; push it afterwards with branch.push, its lease the head the branch had before the squash.",
       input: { base: "string", message: "string" },
       onlyReads: false,
       calledBy: "anyone",

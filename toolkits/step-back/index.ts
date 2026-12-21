@@ -662,7 +662,7 @@ const refusalOf = (hold: Hold): string | null => {
 const waiting = async (tend: Tend, call: GatedCall): Promise<string | null> => {
   if (
     call.gated.kind !== "tool" ||
-    call.gated.call !== "push.push" ||
+    call.gated.call !== "branch.push" ||
     tend.caller.kind !== "supervisor"
   )
     return null;

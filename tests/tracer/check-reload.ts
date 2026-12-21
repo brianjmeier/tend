@@ -6,7 +6,7 @@ export const checkReload = async (
   code: string,
   read: () => Promise<readonly string[]>,
 ) => {
-  const tool = "push.probe";
+  const tool = "branch.probe";
   const change = async (path: string, match: string, insert: string) => {
     const file = `${code}/${path}/index.ts`;
     const source = await readFile(file, "utf8");
@@ -27,14 +27,14 @@ export const checkReload = async (
   };
   if ((await read()).includes(tool)) throw new Error("Unexpected probe tool");
   const restoreToolkit = await change(
-    "toolkits/push",
+    "toolkits/branch",
     "tools: {",
     'probe: { says: "Probe", input: {}, onlyReads: true, calledBy: "anyone", call: async () => { throw new Error("Unused"); } },',
   );
   const restoreRole = await change(
     "roles/builder",
     "tools: [",
-    '"push.probe",',
+    '"branch.probe",',
   );
   await waitFor(true);
   await restoreRole();

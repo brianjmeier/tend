@@ -4077,8 +4077,8 @@ describe("the update hold on the real daemon", () => {
     await writeFile(
       `${code}/roles/builder/index.ts`,
       builder.replace(
-        `"push.push",`,
-        `"push.push",\n    "sdk.start",\n    "sdk.startOnce",`,
+        `"branch.push",`,
+        `"branch.push",\n    "sdk.start",\n    "sdk.startOnce",`,
       ),
     );
     const daemon = await buildersOn(await scratch(), NONE, code);
@@ -4455,7 +4455,7 @@ describe("a toolkit's own code starts a Tendy through the one start", () => {
     const builder = await readFile(`${code}/roles/builder/index.ts`, "utf8");
     await writeFile(
       `${code}/roles/builder/index.ts`,
-      builder.replace(`"push.push",`, `"push.push",\n    "own.start",`),
+      builder.replace(`"branch.push",`, `"branch.push",\n    "own.start",`),
     );
     const daemon = await buildersOn(await scratch(), NONE, code);
     const own = tendyToken(daemon, 0);
@@ -4523,7 +4523,7 @@ describe("a board press of garden.start is the person's press of the tool", () =
     const builder = await readFile(`${code}/roles/builder/index.ts`, "utf8");
     await writeFile(
       `${code}/roles/builder/index.ts`,
-      builder.replace(`"push.push",`, `"push.push",\n    "drawer.draw",`),
+      builder.replace(`"branch.push",`, `"branch.push",\n    "drawer.draw",`),
     );
     const daemon = await buildersOn(await scratch(), NONE, code);
     const token = tendyToken(daemon, 0);
@@ -4654,7 +4654,7 @@ describe("only garden.start reaches a start from a toolkit's code", () => {
     const builder = await readFile(`${code}/roles/builder/index.ts`, "utf8");
     await writeFile(
       `${code}/roles/builder/index.ts`,
-      builder.replace(`"push.push",`, `"push.push",\n    "reach.around",`),
+      builder.replace(`"branch.push",`, `"branch.push",\n    "reach.around",`),
     );
     const daemon = await buildersOn(await scratch(), NONE, code);
     const before = (await linesOf(daemon)).length;
@@ -4679,8 +4679,8 @@ describe("a Tendy's open asks, read through the daemon's own composition", () =>
     await writeFile(
       `${code}/roles/builder/index.ts`,
       builder.replace(
-        `"push.push",`,
-        `"push.push",\n    "asking.raise",\n    "asking.open",`,
+        `"branch.push",`,
+        `"branch.push",\n    "asking.raise",\n    "asking.open",`,
       ),
     );
     const daemon = await buildersOn(await scratch(), NONE, code);

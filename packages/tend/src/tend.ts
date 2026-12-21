@@ -273,7 +273,7 @@ export const reservedBranchWords = (branch: Branch, holder: string): string =>
   `Tend reserves ${branch} for ${holder} while it is checked out there or a Git operation is in progress.`;
 
 export const notHeldWords = (own: RefName, to: RefName): string =>
-  `this worktree may push only ${own}, the branch it holds, not ${to}: put the worktree on that branch with push.stand first, then push again`;
+  `this worktree may push only ${own}, the branch it holds, not ${to}: put the worktree on that branch with branch.stand first, then push again`;
 
 export type WorktreeMove =
   | { readonly kind: "branch"; readonly branch: Branch }

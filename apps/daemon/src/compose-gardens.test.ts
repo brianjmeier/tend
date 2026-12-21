@@ -3430,7 +3430,7 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
     await git(["commit", "--quiet", "-m", "jam on the shelf"], cwd);
     const pushedCommit = await git(["rev-parse", "HEAD"], cwd);
     const pushed = await rpc(daemon, "tools.call", tendyToken(daemon, 0), {
-      call: "push.push",
+      call: "branch.push",
       input: { branch: tendy, lease: { kind: "fastForward" } },
     });
     const hosting = await rpc(daemon, "tendies.hosting", daemon.app, { tendy });
@@ -3803,7 +3803,7 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
     const homeClones = await clonesIn(pair.home.under);
     await pair.home.stop();
     const pushed = await rpc(pair.far(), "tools.call", token, {
-      call: "push.push",
+      call: "branch.push",
       input: { branch: tendy, lease: { kind: "fastForward" } },
     });
     const landed = await git(
@@ -3811,11 +3811,11 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
       pair.home.under,
     );
     const other = await rpc(pair.far(), "tools.call", token, {
-      call: "push.push",
+      call: "branch.push",
       input: { branch: "main", lease: { kind: "fastForward" } },
     });
     const squashed = await rpc(pair.far(), "tools.call", token, {
-      call: "push.squash",
+      call: "branch.squash",
       input: { base: "main", message: "the shelf, stocked" },
     });
     const after = await git(["rev-parse", "HEAD"], cwd);
@@ -3837,7 +3837,7 @@ describe("a role whose Tendies work in a worktree, started on devbox through Hom
       kind: "refused",
       refusal: {
         kind: { kind: "denied" },
-        why: `this worktree may push only refs/heads/${tendy}, the branch it holds, not refs/heads/main: put the worktree on that branch with push.stand first, then push again`,
+        why: `this worktree may push only refs/heads/${tendy}, the branch it holds, not refs/heads/main: put the worktree on that branch with branch.stand first, then push again`,
       },
     });
     expect([squashed.body, after !== first, commits, clones]).toEqual([
@@ -3864,8 +3864,8 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     await writeFile(
       `${code}/roles/keeper.ts`,
       KEEPER.replace(
-        `tools: ["push.push", "push.squash"]`,
-        `tools: ["push.push", "push.squash", "board.page", "reach.propose"]`,
+        `tools: ["branch.push", "branch.squash"]`,
+        `tools: ["branch.push", "branch.squash", "board.page", "reach.propose"]`,
       ),
     );
     return code;

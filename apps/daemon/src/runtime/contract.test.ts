@@ -3,7 +3,7 @@ import { contract } from "../../../../packages/tend/src/testing/index";
 import boardToolkit from "../../../../toolkits/board/index";
 import gardenToolkit from "../../../../toolkits/garden/index";
 import valuesToolkit from "../../../../toolkits/values/index";
-import pushToolkit from "../../../../toolkits/push/index";
+import branchToolkit from "../../../../toolkits/branch/index";
 import { HOLDING } from "../../../../toolkits/pr/fixtures";
 import {
   actingDaemon,
@@ -63,5 +63,5 @@ contract.values(valuesDaemon, valuesToolkit);
 contract.baseReads(daemonBench, gardenToolkit);
 contract.holders(holdingDaemon, HOLDING);
 contract.machinesRead(machinesDaemon);
-contract.branches(branchingDaemon, pushToolkit);
+contract.branches(branchingDaemon, branchToolkit);
 contract.pins(pinningDaemon);
