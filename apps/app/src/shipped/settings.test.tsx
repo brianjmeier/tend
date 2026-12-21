@@ -1156,6 +1156,55 @@ describe("Settings on the phone through the relay", () => {
     expect(folded).toEqual([null, true]);
   });
 
+  test("on the phone, Save on a proposed set holding a critical setting asks first, naming it, where, the value and why; Cancel sends nothing and the cover's own press sends Save", async () => {
+    const data = keptGardensIn(fixture());
+    const { scroll, callsTo } = pageAs(
+      { ...data, asks: [proposedBy(SAFETY_KEEPER), ...data.asks] },
+      {
+        ...AT_THE_DOOR,
+        "asks.answer": (input) =>
+          answered({
+            ask: input.ask,
+            by: "person",
+            at: "2026-11-11T11:00:00.000Z",
+            replies: input.replies,
+            undoUntil: "2026-11-11T11:00:00.000Z",
+          }),
+      },
+      IPHONE,
+      null,
+    );
+    scroll.wide = 390;
+    await settingsFromTheFoot();
+    await rail("Safety");
+    const sheet = await talkOpened("Safety");
+    const save = await within(sheet).findByRole("button", { name: "Save" });
+    await waitFor(() =>
+      expect(
+        sheet.querySelector('[data-held-row="gate.safety"] [data-setting]'),
+      ).not.toBeNull(),
+    );
+    await press(save);
+    const cover = await page().findByRole("alertdialog");
+    const asked = [cover.getAttribute("aria-label"), cover.textContent];
+    await press(within(cover).getByRole("button", { name: "Cancel" }));
+    const cancelled = callsTo("asks.answer");
+    await press(within(sheet).getByRole("button", { name: "Save" }));
+    await press(
+      within(await page().findByRole("alertdialog")).getByRole("button", {
+        name: "Change",
+      }),
+    );
+    await waitFor(() => expect(callsTo("asks.answer")).toHaveLength(1));
+    expect([
+      asked[0],
+      asked[1]?.includes(
+        `${GATE_WHY.charAt(0).toUpperCase()}${GATE_WHY.slice(1)}.`,
+      ),
+      cancelled,
+    ]).toEqual(["Change Safety in Home to Lets every call through?", true, []]);
+  });
+
   test("a paired phone never falls back to the general Settings keeper if Safety is missing", async () => {
     const data = keptGardensIn(fixture());
     const { scroll } = pageAs(

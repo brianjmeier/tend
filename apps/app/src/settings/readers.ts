@@ -87,6 +87,34 @@ export const askedChangeOf = (
   why: listed.critical,
 });
 
+export type Saved = { readonly listed: ListedSetting; readonly value: Json };
+
+const savedWords = ({ listed, value }: Saved): string =>
+  toWords(listed, value) ?? JSON.stringify(value);
+
+export const savedChangeOf = (
+  saved: readonly Saved[],
+  where: string,
+): AskedChange => {
+  const critical = saved.filter((one) => one.listed.critical !== null);
+  const [only] = critical;
+  if (only === undefined) return { title: `Save in ${where}?`, why: null };
+  if (critical.length === 1)
+    return {
+      title: changeTitle(only.listed.setting.label, where, savedWords(only)),
+      why: only.listed.critical,
+    };
+  return {
+    title: `Change ${critical.length} settings in ${where}?`,
+    why: critical
+      .map(
+        (one) =>
+          `${one.listed.setting.label} to ${savedWords(one)}: ${one.listed.critical}`,
+      )
+      .join("; "),
+  };
+};
+
 const listedIn = (listing: Listing, setting: Setting): ListedSetting | null =>
   listing.kind === "read"
     ? (listing.listed.find((one) => one.setting.id === setting.id) ?? null)
