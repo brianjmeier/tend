@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { namedBy, part, sets, words } from "../../part";
+import { bothWidths, namedBy, part, sets, words } from "../../part";
 import { SIGNED } from "./routefield.signature";
 
 export const RouteField = part({
@@ -11,8 +11,8 @@ export const RouteField = part({
   props: z.object({ name: words, chosen: z.string(), does: Do.ref }),
   controls: { does: sets(namedBy("name"), "words") },
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [RouteField("Runs on", "pi · gpt-6-luna · high", @Do("Run this Tendy on what the person chose from now on.")), RouteField("Reviewers run on", "", @Do("Run reviewers on what the person chose."))])',
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    'RouteField("Runs on", "pi · gpt-6-luna · high", @Do("Run this Tendy on what the person chose from now on.")), RouteField("Reviewers run on", "", @Do("Run reviewers on what the person chose."))',
+  ),
 });

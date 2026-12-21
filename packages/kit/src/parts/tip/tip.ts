@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { GLYPHS } from "../press/press";
 import { SIGNED } from "./tip.signature";
 
@@ -11,8 +11,8 @@ export const Tip = part({
   props: z.object({ words, glyph: z.enum(GLYPHS) }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("row", [Tip("Billing rewrite", "sprout"), Tip("Settings", "settings"), Tip("Waiting on you", "inbox")])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "row",
+    'Tip("Billing rewrite", "sprout"), Tip("Settings", "settings"), Tip("Waiting on you", "inbox")',
+  ),
 });

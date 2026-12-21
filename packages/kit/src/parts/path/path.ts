@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { bothWidths, part, words } from "../../part";
 import { SIGNED } from "./path.signature";
 
 export const Path = part({
@@ -10,8 +10,5 @@ export const Path = part({
   props: z.object({ name: words }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Path("Garden path")])',
-    narrow: true,
-  },
+  sample: bothWidths("stack", 'Path("Garden path")'),
 });
