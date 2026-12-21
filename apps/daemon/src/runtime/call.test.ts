@@ -179,6 +179,7 @@ const planted = (
     id: "shelf",
     name: "Shelf",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -237,6 +238,7 @@ const planted = (
     id: "probe",
     name: "Probe",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -474,6 +476,7 @@ const planted = (
     id: "git",
     name: "Git",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -571,6 +574,7 @@ const planted = (
     id: "watch",
     name: "Watch",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {

@@ -51,6 +51,7 @@ const SEAM = defineToolkit({
   id: "seam",
   name: "Seam",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

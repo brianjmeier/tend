@@ -77,6 +77,7 @@ const onWords = defineToolkit({
   id: "words-safety",
   name: "Words safety",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -130,6 +131,7 @@ const lander = (heard: Heard) =>
     id: "lander",
     name: "Lander",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -173,6 +175,7 @@ const tickets = (linear: Linear) =>
     id: "tickets",
     name: "Tickets",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     words: {},
@@ -1400,6 +1403,7 @@ describe("a listener of the Tendy that started a pull request's tender merges it
       id: "merger",
       name: "Merger",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -2244,6 +2248,7 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
     id: "picker",
     name: "Picker",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     words: {},
@@ -2410,6 +2415,7 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
       id,
       name: "Offering",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       words: {},

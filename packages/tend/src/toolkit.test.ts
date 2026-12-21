@@ -28,6 +28,7 @@ const toolkit = (
   id: "hours",
   name: "Working hours",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [
     {
       id: "hours.week",
@@ -437,7 +438,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     );
   });
 
-  test("a setting names the job it does, and one that names none, or one of no job, is refused by its id in words that list the six", () => {
+  test("a setting names any job by its id, Tend's own or one a toolkit declares, and one that names none, or no id, is refused by its id", () => {
     const zone = {
       id: "hours.zone",
       label: "Zone",
@@ -448,18 +449,68 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       control: { kind: "text", trims: false },
       refuses: refusesNothing,
     } as const;
-    const [declared] = defineToolkit(toolkit({ settings: [zone] })).settings;
+    const jobOf = (job: unknown) =>
+      defineToolkit(toolkit({ settings: [{ ...zone, job: job as never }] }))
+        .settings[0]!.job;
     const { job: _left, ...jobless } = zone;
-    const refusal = `toolkit "hours": settings[0].job hours.zone names no job: name the one it does, one of models, safety, pullRequests, gardens, machines or look`;
     expect([
-      declared!.job,
+      jobOf("gardens"),
+      jobOf("pots.watering"),
       thrownBy(() => defineToolkit(toolkit({ settings: [jobless as never] }))),
+      thrownBy(() => jobOf("two words")),
+    ]).toEqual([
+      "gardens",
+      "pots.watering",
+      `toolkit "hours": settings[0].job hours.zone names no job: name the one it does, one of Tend's (models, safety, pullRequests, gardens, machines or look) or one a toolkit declares`,
+      `toolkit "hours": settings[0].job not a JobId: "two words" (1 to 134 letters, digits, '.', '_', ':' or '-', starting with a letter or digit)`,
+    ]);
+  });
+
+  test("a toolkit declares each job it owns under its own id, with the name a person reads and the skill its Tendy gets", () => {
+    const watering = {
+      id: "hours.watering",
+      name: "Watering",
+      skill: {
+        name: "watering",
+        description: "Keeps the watering settings.",
+        body: "Read them and propose changes.",
+      },
+    };
+    const declared = defineToolkit(toolkit({ jobs: [watering] })).jobs;
+    expect(declared.map((job) => [job.id, job.name, job.skill.name])).toEqual([
+      ["hours.watering", "Watering", "watering"],
+    ]);
+    expect(declared[0]!.skill.body).toContain("Read them and propose changes.");
+  });
+
+  test("a job outside the toolkit's own id, one named twice, one with no name or skill, or no jobs list at all, is refused naming the toolkit and what to write", () => {
+    const watering = {
+      id: "hours.watering",
+      name: "Watering",
+      skill: { name: "watering", description: "When.", body: "How." },
+    };
+    const { jobs: _none, ...jobless } = toolkit({});
+    expect([
+      thrownBy(() =>
+        defineToolkit(toolkit({ jobs: [{ ...watering, id: "pots" }] })),
+      ),
+      thrownBy(() => defineToolkit(toolkit({ jobs: [watering, watering] }))),
+      thrownBy(() =>
+        defineToolkit(toolkit({ jobs: [{ ...watering, name: "" }] })),
+      ),
       thrownBy(() =>
         defineToolkit(
-          toolkit({ settings: [{ ...zone, job: "chores" as never }] }),
+          toolkit({ jobs: [{ ...watering, skill: undefined as never }] }),
         ),
       ),
-    ]).toEqual(["gardens", refusal, refusal]);
+      thrownBy(() => defineToolkit(jobless as never)),
+    ]).toEqual([
+      'toolkit "hours": jobs[0].id pots is not declared under hours: name it hours or hours.<name>',
+      'toolkit "hours": jobs names hours.watering twice',
+      'toolkit "hours": jobs[0].name must say something',
+      'toolkit "hours": jobs[0].skill must be the skill the Tendy keeping this job gets, { name, description, body }',
+      `toolkit "hours": jobs is missing: a toolkit lists the jobs it owns, each { id, name, skill }, its id the toolkit's id or under it, like jobs: [{ id: "hours.watering", name: "Watering", skill: { name: "watering", description: "...", body: "..." } }], or jobs: [] when it owns none`,
+    ]);
   });
 
   test("a list setting may say how a value kept in an older shape reads as its items, and only a list may", () => {
@@ -1315,6 +1366,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "typed",
       name: "Typed",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -1366,6 +1418,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "typed",
       name: "Typed",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {

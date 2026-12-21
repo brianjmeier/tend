@@ -3219,6 +3219,7 @@ const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
 export default defineToolkit({
   id: "review-loop",
   name: "Review loop",
+  jobs: [],
   needs:
     "Carried by the head of a garden with build, review, pr and github; the garden needs a repository on GitHub and Automations on.",
   settings: [],

@@ -151,6 +151,7 @@ export default defineToolkit({
   id: "reads",
   name: "Reads",
   needs: "Needs nothing beside it.",
+  jobs: [],
   results: [],
   settings: [],
   secrets: [],

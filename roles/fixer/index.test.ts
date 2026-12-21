@@ -499,6 +499,7 @@ const WARDEN = defineToolkit({
   id: "warden",
   name: "Warden",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

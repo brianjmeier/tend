@@ -584,6 +584,7 @@ export default defineToolkit({
   id: "tickets",
   name: "Tickets",
   needs: "Needs the Linear API key, asked with secrets.ask.",
+  jobs: [],
   settings: [],
   secrets: [{ id: TOKEN, label: "Linear API key" }],
   tools: {

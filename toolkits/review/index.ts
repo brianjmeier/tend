@@ -858,6 +858,7 @@ const reviewed = async (tend: Tend, key: string): Promise<Answer> => {
 export default defineToolkit({
   id: "review",
   name: "Review",
+  jobs: [],
   needs:
     "Carried by the Tendy that assigns Reviewers, beside pr, which posts each review on its pull request; a Reviewer starts in a role that reads the change at its head.",
   settings: [],

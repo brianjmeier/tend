@@ -55,6 +55,7 @@ const bench = (detail: (() => Promise<WordDetail | null>) | null) => {
     defineToolkit({
       id: "pantry",
       name: "Pantry",
+      jobs: [],
       needs: "Needs nothing beside it.",
       words: {
         jar: {

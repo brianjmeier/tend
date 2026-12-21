@@ -2234,6 +2234,7 @@ describe("the roster", () => {
         id: "shelf",
         name: "Shelf",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {},
@@ -2383,6 +2384,7 @@ describe("the roster", () => {
       id: "broken",
       name: "Broken",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {},
@@ -3394,6 +3396,7 @@ describe("what a Tendy holds is kept with it", () => {
       id: "lamp",
       name: "Lamp",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -3462,6 +3465,7 @@ describe("what a Tendy holds is kept with it", () => {
       id: "lamp",
       name: "Lamp",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -3541,6 +3545,7 @@ describe("what a Tendy holds is kept with it", () => {
       id: "lamp",
       name: "Lamp",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -3609,6 +3614,7 @@ describe("what a Tendy holds is kept with it", () => {
       id: "lamp",
       name: "Lamp",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {

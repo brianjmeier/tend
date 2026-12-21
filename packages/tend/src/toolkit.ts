@@ -3,6 +3,7 @@ import {
   declaredIn,
   decodeWith,
   isRecord,
+  JobId,
   KNOWN_BY,
   type LiveWord,
   type WordDetail,
@@ -24,6 +25,7 @@ import {
 import {
   declared,
   fn,
+  isUnder,
   listed,
   listensOf,
   often,
@@ -48,7 +50,7 @@ import {
   ToolName,
 } from "./ids";
 import type { GatedCall, Ruling } from "./ports";
-import { skillsOf, type SkillDeclaration } from "./role";
+import { skillOf, skillsOf, type SkillDeclaration } from "./role";
 import type { Tend } from "./tend";
 import {
   declaredTool,
@@ -147,6 +149,18 @@ export type ToolkitSkillDeclaration =
   | SkillDeclaration
   | (SkillDeclaration & { readonly withTools: readonly string[] });
 
+export type ToolkitJob = {
+  readonly id: JobId;
+  readonly name: string;
+  readonly skill: Skill;
+};
+
+export type JobDeclaration = {
+  readonly id: string;
+  readonly name: string;
+  readonly skill: SkillDeclaration;
+};
+
 export type ToolSkill = {
   readonly skill: Skill;
   readonly tools: readonly CallName[];
@@ -174,6 +188,7 @@ export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly id: ToolkitId;
   readonly name: string;
   readonly needs: string;
+  readonly jobs: readonly ToolkitJob[];
   readonly settings: readonly SettingDecl[];
   readonly secrets: readonly SecretDecl[];
   readonly tools: { readonly [Name in keyof A]: Tool<A[Name]> };
@@ -230,6 +245,7 @@ type ToolkitHeld<
   readonly id: string;
   readonly name: string;
   readonly needs: string;
+  readonly jobs: readonly JobDeclaration[];
   readonly settings: readonly SettingDeclaration[];
   readonly secrets: readonly SecretDeclaration[];
   readonly tools: { readonly [Name in keyof A]: ToolDeclaration<A[Name]> };
@@ -315,6 +331,7 @@ export const defineToolkit = <
     const name = namedOf(declaration.name, fault);
     const needs = needsOf(declaration.needs, fault);
     const results = resultsOf(declaration.results, id, tools, fault);
+    const jobs = jobsOf(id, declaration.jobs, fault);
     const redefines =
       "redefines" in declaration && declaration.redefines !== null
         ? redefiningOf(declaration.redefines, id, tools, fault)
@@ -333,6 +350,7 @@ export const defineToolkit = <
       id,
       name,
       needs,
+      jobs,
       settings,
       secrets,
       tools: tools as Toolkit<A>["tools"],
@@ -350,6 +368,50 @@ export const defineToolkit = <
       ended: fn(declaration.ended, "ended", fault),
     };
   });
+
+const jobsWords = (owner: ToolkitId): string =>
+  `is missing: a toolkit lists the jobs it owns, each { id, name, skill }, its id the toolkit's id or under it, like jobs: [{ id: "${owner}.watering", name: "Watering", skill: { name: "watering", description: "...", body: "..." } }], or jobs: [] when it owns none`;
+
+const JOB_WORDS =
+  "must be a job the toolkit owns, { id, name, skill }, its id the toolkit's id or under it";
+
+const JOB_SKILL_WORDS =
+  "must be the skill the Tendy keeping this job gets, { name, description, body }";
+
+const jobsOf = (
+  owner: ToolkitId,
+  declared: unknown,
+  fault: Fault,
+): readonly ToolkitJob[] => {
+  if (!Array.isArray(declared)) return fault("jobs", jobsWords(owner));
+  const jobs = declared.map((job: unknown, index): ToolkitJob => {
+    const field = `jobs[${index}]`;
+    if (!isRecord(job)) return fault(field, JOB_WORDS);
+    const id = spelledAs(JobId, job.id, `${field}.id`, fault);
+    if (!isUnder(owner, id))
+      fault(
+        `${field}.id`,
+        `${id} is not declared under ${owner}: name it ${owner} or ${owner}.<name>`,
+      );
+    const name = oneLine(job.name, `${field}.name`, fault);
+    if (!isRecord(job.skill)) return fault(`${field}.skill`, JOB_SKILL_WORDS);
+    return {
+      id,
+      name,
+      skill: skillOf(
+        job.skill as unknown as SkillDeclaration,
+        `${field}.skill`,
+        fault,
+      ),
+    };
+  });
+  once(
+    jobs.map((job) => job.id),
+    "jobs",
+    fault,
+  );
+  return jobs;
+};
 
 const RESULTS_WORDS =
   'must list the tools whose call leaves the result its role\'s Tendy owes, as results: ["handIn"], or [] when no tool of it leaves one';

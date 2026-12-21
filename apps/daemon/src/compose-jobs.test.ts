@@ -1,0 +1,171 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+
+import { type Json } from "../../../packages/protocol/src/index";
+import { BEAT_MS } from "./loader/index";
+import { fakeSecretStore } from "./settings/fake";
+import {
+  cleanupScratch,
+  homeCallerOn,
+  realRolesCode,
+  rpc,
+  rpcAnswer,
+  scratch,
+  settingsIn,
+  until,
+  type Builders,
+} from "./test-support/compose-harness";
+
+afterEach(cleanupScratch);
+
+const toolkit = (
+  id: string,
+  name: string,
+  jobs: string,
+  job: string,
+) => `import { defineToolkit, done, refusesNothing } from "tend"
+
+export default defineToolkit({
+  id: "${id}",
+  name: "${name}",
+  needs: "Needs nothing beside it.",
+  jobs: ${jobs},
+  settings: [{ shownOn: "page", job: "${job}", id: "${id}.mode", label: "${name} mode", default: "on", control: { kind: "text", trims: true }, refuses: refusesNothing, critical: null }],
+  secrets: [],
+  tools: { look: { says: "Looks.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("looked", true) } },
+  listens: [],
+  words: {}, publishes: {},
+  base: false,
+  supervises: null,
+  skills: [],
+  components: {},
+  results: [],
+  ended: async () => {},
+})
+`;
+
+const POTS = toolkit(
+  "pots",
+  "Pots",
+  `[{ id: "pots", name: "Watering", skill: { name: "watering", description: "Keeps the watering settings.", body: "Read the watering settings and propose changes." } }]`,
+  "pots",
+);
+
+const LAMP = toolkit("lamp", "Lamp", "[]", "pots");
+
+const wearing = (
+  role: string,
+  toolkit: string,
+) => `import { defineRole } from "tend"
+
+export default defineRole({ id: "${role}", tools: ["${toolkit}.look"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+`;
+
+const MISSING =
+  "lamp.mode of Lamp names the job pots, which no loaded toolkit declares: it is listed under Gardens and roles until a toolkit that declares pots loads";
+
+type Seen = {
+  readonly listed: readonly (readonly [string, Json])[];
+  readonly read: readonly (readonly [string, readonly string[]])[];
+  readonly notes: readonly string[];
+};
+
+const seenOn = async (
+  daemon: Builders,
+  call: (procedure: string, input: Json) => Promise<Json>,
+): Promise<Seen> => {
+  const listed = settingsIn(
+    (await rpc(daemon, "settings.list", daemon.app, {})).body,
+  )
+    .filter((one) => ["pots.mode", "lamp.mode"].includes(one.setting.id))
+    .map((one) => [one.setting.id, one.job as unknown as Json] as const);
+  const read = (await call("settings.read", {
+    garden: "home",
+    find: null,
+  })) as {
+    readonly done: {
+      readonly sections: readonly {
+        readonly section: string;
+        readonly items: readonly { readonly id: string }[];
+      }[];
+    };
+  };
+  const yours = await rpcAnswer(daemon, "code.yours", daemon.app, {
+    machine: "local",
+  });
+  return {
+    listed,
+    read: read.done.sections
+      .map(
+        (one) =>
+          [
+            one.section,
+            one.items
+              .map((item) => item.id)
+              .filter((id) => id === "pots.mode" || id === "lamp.mode"),
+          ] as const,
+      )
+      .filter(([, ids]) => ids.length > 0),
+    notes: yours.kind === "current" ? yours.notes : [],
+  };
+};
+
+const settled = (
+  daemon: Builders,
+  call: (procedure: string, input: Json) => Promise<Json>,
+  holds: (seen: Seen) => boolean,
+) =>
+  until(async () => {
+    daemon.clock.advance(BEAT_MS);
+    return seenOn(daemon, call);
+  }, holds);
+
+test("a toolkit's job lists its settings and another toolkit's that name it under the job's name; with its toolkit gone they list under Gardens and roles and your folder says which job is missing, and loading it again moves them back", async () => {
+  const { daemon, call } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    const folder = await scratch();
+    await mkdir(`${folder}/toolkits`);
+    await mkdir(`${folder}/roles`);
+    await writeFile(`${folder}/toolkits/pots.ts`, POTS);
+    await writeFile(`${folder}/toolkits/lamp.ts`, LAMP);
+    await writeFile(`${folder}/roles/potter.ts`, wearing("potter", "pots"));
+    await writeFile(`${folder}/roles/lighter.ts`, wearing("lighter", "lamp"));
+    await rpcAnswer(daemon, "settings.writeHere", daemon.app, {
+      id: "code.own",
+      path: [],
+      value: folder,
+    });
+    const asked = (procedure: string, input: Json) =>
+      call(procedure, input) as Promise<Json>;
+    const watering = { id: "pots", name: "Watering" };
+    const gardens = { id: "gardens", name: "Gardens and roles" };
+    const DECLARED: Seen = {
+      listed: [
+        ["lamp.mode", watering],
+        ["pots.mode", watering],
+      ],
+      read: [["Watering", ["lamp.mode", "pots.mode"]]],
+      notes: [],
+    };
+    const UNDECLARED: Seen = {
+      listed: [["lamp.mode", gardens]],
+      read: [["Gardens and roles", ["lamp.mode"]]],
+      notes: [MISSING],
+    };
+    const reached = (want: Seen) => (seen: Seen) =>
+      JSON.stringify(seen) === JSON.stringify(want);
+    const declared = await settled(daemon, asked, reached(DECLARED));
+    await rm(`${folder}/toolkits/pots.ts`);
+    await rm(`${folder}/roles/potter.ts`);
+    const missing = await settled(daemon, asked, reached(UNDECLARED));
+    await writeFile(`${folder}/toolkits/pots.ts`, `${POTS}\n`);
+    await writeFile(`${folder}/roles/potter.ts`, wearing("potter", "pots"));
+    const back = await settled(daemon, asked, reached(DECLARED));
+    expect([declared, missing, back]).toEqual([DECLARED, UNDECLARED, DECLARED]);
+  } finally {
+    await daemon.stop();
+  }
+});

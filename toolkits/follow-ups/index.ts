@@ -205,6 +205,7 @@ const ended = (tend: Tend, { tendy }: Ending): Promise<void> =>
 export default defineToolkit({
   id: FOLLOW_UPS,
   name: "Follow-ups",
+  jobs: [],
   needs:
     "Carried by the role Fixers start as, fixer, beside pr, tickets and reading; tickets needs the Linear API key.",
   settings: [],

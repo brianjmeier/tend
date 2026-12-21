@@ -247,6 +247,7 @@ export default defineToolkit({
   id: "seen",
   name: "Seen",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -681,6 +682,7 @@ export default defineToolkit({
   id: "beat",
   name: "Beat",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: { count: { says: "How many beats were kept.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("beats", ((await tend.store.get("beats")) ?? []) as Json) } },
@@ -882,6 +884,7 @@ export default defineToolkit({
   id: "mark",
   name: "Mark",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -3066,6 +3069,7 @@ export default defineToolkit({
   id: "chores",
   name: "Chores",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -5188,6 +5192,7 @@ export default defineToolkit({
   id: "told",
   name: "Told",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

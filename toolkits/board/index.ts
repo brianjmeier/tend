@@ -495,6 +495,7 @@ export default defineToolkit({
   id: "board",
   name: "Board",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

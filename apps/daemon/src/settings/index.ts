@@ -17,7 +17,6 @@ import {
   type RoleId,
   type TendyId,
   type JobId,
-  TEND_JOB_IDS,
   tendJobListed,
 } from "../../../../packages/protocol/src/index";
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
@@ -36,7 +35,7 @@ import {
 import { type ToolkitId } from "../../../../packages/tend/src/ids";
 import type { SettingValue } from "../../../../packages/tend/src/tend";
 import { thrownWords } from "../../../../packages/world/src/index";
-import type { Registry } from "../registry/index";
+import { jobsHeld, type Registry } from "../registry/index";
 import { partKey } from "../runtime/stores";
 import type { Change, Doc, PartKey, Writer } from "../state/index";
 
@@ -240,14 +239,7 @@ export const declarationsOf = (
     return role === null ? [] : [{ role, name: info.name }];
   });
   const toolkits = registry.toolkits();
-  const jobOf = jobIn(
-    new Map(
-      TEND_JOB_IDS.map((job) => {
-        const listed = tendJobListed(job);
-        return [listed.id, listed] as const;
-      }),
-    ),
-  );
+  const jobOf = jobIn(jobsHeld(toolkits).jobs);
   const all = [
     ...declaredOf({ kind: "tend" }, TEND_HEADING, own, [], jobOf),
     ...toolkits.flatMap((toolkit) =>

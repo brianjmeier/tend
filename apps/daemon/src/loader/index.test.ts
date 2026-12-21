@@ -94,6 +94,7 @@ const moduleOf = async (files: Files, text: string): Promise<unknown> => {
       id: spec.toolkit,
       name: `Toolkit ${spec.toolkit}`,
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools,
@@ -508,6 +509,7 @@ describe("the loader", () => {
       id: "lamp",
       name: "Lamp",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -1538,6 +1540,7 @@ describe("the loader over what a toolkit writes in a component's region", () => 
             id: "shelf",
             name: "Shelf",
             needs: "Needs nothing beside it.",
+            jobs: [],
             settings: [],
             secrets: [],
             tools: {
@@ -1588,6 +1591,7 @@ describe("the loader over what a toolkit writes in a component's region", () => 
                 id: one.id,
                 name: "Notes",
                 needs: "Needs nothing beside it.",
+                jobs: [],
                 settings: [],
                 secrets: [],
                 tools: {},

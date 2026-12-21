@@ -456,6 +456,7 @@ export default defineToolkit({
   id: "tunnels",
   name: "Tunnels",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [
     {
       shownOn: "page",

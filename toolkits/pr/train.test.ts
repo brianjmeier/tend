@@ -308,6 +308,7 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
       id: "shelf",
       name: "Shelf",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {},

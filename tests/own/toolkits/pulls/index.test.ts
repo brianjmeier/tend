@@ -180,6 +180,7 @@ describe("pulls, one list of pull requests that two roles show", () => {
       id: "shelf",
       name: "Shelf",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {},

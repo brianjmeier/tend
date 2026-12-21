@@ -26,6 +26,7 @@ const kit = (id: string, base: boolean): Toolkit =>
     id,
     name: id,
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -183,6 +184,7 @@ describe("the skills a Tendy holds", () => {
       id,
       name: id,
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -258,6 +260,7 @@ describe("the skills a Tendy holds", () => {
       id: "garden",
       name: "Garden",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -307,6 +310,7 @@ describe("the skills a Tendy holds", () => {
       id: "board",
       name: "Board",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {

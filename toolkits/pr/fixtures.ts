@@ -100,6 +100,7 @@ const allowing = (
     id,
     name: `Toolkit ${id}`,
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {

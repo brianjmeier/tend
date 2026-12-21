@@ -10,9 +10,14 @@ import {
   roleNameOf,
   pluginsLockOf,
   PLUGINS_LOCK,
+  TEND_JOB_IDS,
+  TEND_JOBS,
+  tendJobListed,
   writtenForWords,
   type Catalogue,
   type FolderNames,
+  type JobId,
+  type ListedJob,
   type Region,
   type RoleId,
   type RoleInfo,
@@ -24,6 +29,10 @@ import {
 } from "../../../../packages/tend/src/tool-schema";
 import { shownWorksIn, type Role } from "../../../../packages/tend/src/role";
 import type { Tool } from "../../../../packages/tend/src/tool";
+import {
+  isUnder,
+  type SettingDecl,
+} from "../../../../packages/tend/src/declare";
 import type { Toolkit } from "../../../../packages/tend/src/toolkit";
 import {
   derivedClash,
@@ -625,6 +634,85 @@ const offeredFirstNotes = (
   ];
 };
 
+export type JobsHeld = {
+  readonly jobs: ReadonlyMap<JobId, ListedJob>;
+  readonly taken: readonly {
+    readonly toolkit: ToolkitId;
+    readonly words: string;
+  }[];
+};
+
+export const jobsHeld = (toolkits: readonly Toolkit[]): JobsHeld => {
+  const held = new Map<JobId, { readonly job: ListedJob; readonly by: string }>(
+    TEND_JOB_IDS.map((one) => {
+      const job = tendJobListed(one);
+      return [job.id, { job, by: "Tend" }];
+    }),
+  );
+  const declared = toolkits
+    .flatMap((toolkit) => toolkit.jobs.map((job) => ({ toolkit, job })))
+    .sort(
+      (a, b) =>
+        Number(!isUnder(a.toolkit.id, a.job.id)) -
+          Number(!isUnder(b.toolkit.id, b.job.id)) ||
+        a.toolkit.id.localeCompare(b.toolkit.id),
+    );
+  const taken: { readonly toolkit: ToolkitId; readonly words: string }[] = [];
+  for (const { toolkit, job } of declared) {
+    const by = `${toolkit.name} (${toolkit.id})`;
+    const holder = held.get(job.id);
+    if (holder === undefined)
+      held.set(job.id, { job: { id: job.id, name: job.name }, by });
+    else
+      taken.push({
+        toolkit: toolkit.id,
+        words: `${by} declares the job ${job.id}, which ${holder.by} already declares: a job has one owner, so this declaration of it is not taken`,
+      });
+  }
+  return {
+    jobs: new Map([...held].map(([id, one]) => [id, one.job])),
+    taken,
+  };
+};
+
+const unheldWords = (
+  jobs: ReadonlyMap<JobId, ListedJob>,
+  owner: string,
+  settings: readonly SettingDecl[],
+): readonly string[] =>
+  settings
+    .filter((setting) => !jobs.has(setting.job))
+    .map(
+      (setting) =>
+        `${setting.id} of ${owner} names the job ${setting.job}, which no loaded toolkit declares: it is listed under ${TEND_JOBS.gardens} until a toolkit that declares ${setting.job} loads`,
+    );
+
+const jobNotes = (
+  held: JobsHeld,
+  toolkits: ReadonlyMap<string, Found<Toolkit>>,
+  roles: ReadonlyMap<string, Found<Role>>,
+  infos: readonly RoleInfo[],
+  code: string,
+): readonly string[] => {
+  const here = <T>(found: ReadonlyMap<string, Found<T>>, id: string) =>
+    found.get(id)?.code === code;
+  return [
+    ...held.taken
+      .filter((one) => here(toolkits, one.toolkit))
+      .map((one) => one.words),
+    ...[...toolkits.values()]
+      .filter((one) => one.code === code)
+      .flatMap((one) =>
+        unheldWords(held.jobs, one.value.name, one.value.settings),
+      ),
+    ...infos
+      .filter((info) => here(roles, info.id))
+      .flatMap((info) =>
+        unheldWords(held.jobs, info.name, roles.get(info.id)!.value.settings),
+      ),
+  ];
+};
+
 const withProvided = (
   found: ReadonlyMap<string, Found<Toolkit>>,
   provided: readonly Toolkit[],
@@ -1023,6 +1111,7 @@ export const loadRegistry = async (
     const sortedToolkits = [...toolkits.values()].sort((a, b) =>
       a.id.localeCompare(b.id),
     );
+    const held = jobsHeld(sortedToolkits);
     const supervising = sortedToolkits.filter(
       (toolkit) => toolkit.supervises !== null,
     );
@@ -1045,7 +1134,10 @@ export const loadRegistry = async (
           toolkits: namesFrom(foundToolkits, code),
         },
         toolkits: idsFrom(foundToolkits, code),
-        notes: offeredFirstNotes(infos, found, code),
+        notes: [
+          ...offeredFirstNotes(infos, found, code),
+          ...jobNotes(held, foundToolkits, found, infos, code),
+        ],
       }),
     };
   } catch (error) {

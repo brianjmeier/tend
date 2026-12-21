@@ -295,6 +295,7 @@ const connected = async (declared: readonly Declared[], depth = 0) => {
       ${legacy ? `import { olderRows } from "${new URL("../../../../../../toolkits/safety-rules/rules.ts", import.meta.url).href}"` : ""}
       export default defineToolkit({
         id: ${JSON.stringify(prefix)}, name: ${JSON.stringify(rows[0]!.heading)}, needs: "Nothing.",
+        jobs: [],
         settings: ${JSON.stringify(settings)}.map(row => ({ ...row, refuses: () => null${legacy ? ", older: olderRows" : ""} })), secrets: ${JSON.stringify(secrets)},
         tools: { version: { says: "Reports the toolkit version.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("version", 1) } },
         listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {}

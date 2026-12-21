@@ -10,8 +10,6 @@ import {
   orJoined,
   JobId,
   SettingId,
-  tendJob,
-  tendJobId,
   TEND_JOB_IDS,
   TENDS_OWN_KINDS,
   type Control,
@@ -155,7 +153,7 @@ export const once = (
   if (twice !== undefined) fault(field, `names ${twice} twice`);
 };
 
-const isUnder = (owner: string, id: string): boolean =>
+export const isUnder = (owner: string, id: string): boolean =>
   id === owner || id.startsWith(`${owner}.`);
 
 const deepFreeze = <T>(value: T): T => {
@@ -283,15 +281,13 @@ const jobOf = (
   job: unknown,
   field: string,
   fault: Fault,
-): JobId => {
-  const named = decodeWith(tendJob, job);
-  return named.kind === "decoded"
-    ? tendJobId(named.value)
+): JobId =>
+  typeof job === "string"
+    ? spelledAs(JobId, job, field, fault)
     : fault(
         field,
-        `${id} names no job: name the one it does, one of ${orJoined(TEND_JOB_IDS)}`,
+        `${id} names no job: name the one it does, one of Tend's (${orJoined(TEND_JOB_IDS)}) or one a toolkit declares`,
       );
-};
 
 const settingsOf = (
   owner: string,

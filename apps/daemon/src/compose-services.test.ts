@@ -4737,6 +4737,7 @@ export default defineToolkit({
   id: "facts",
   name: "Facts",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -4974,6 +4975,7 @@ export default defineToolkit({
   id: "probe",
   name: "Probe",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

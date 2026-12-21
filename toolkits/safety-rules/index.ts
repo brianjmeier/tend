@@ -375,6 +375,7 @@ export default defineToolkit({
   id: "safety-rules",
   name: "Safety rules",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [
     {
       shownOn: "page",

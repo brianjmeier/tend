@@ -79,6 +79,7 @@ const shelf = defineToolkit({
   id: "shelf",
   name: "Shelf",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -108,6 +109,7 @@ const lamp = defineToolkit({
   id: "lamp",
   name: "Lamp",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -142,6 +144,7 @@ const supervisingToolkit = (id: string, helpers: readonly string[]) =>
     id,
     name: `Toolkit ${id}`,
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -179,6 +182,7 @@ const boardKit = (components: Readonly<Record<string, readonly Region[]>>) =>
     id: "board",
     name: "Board",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {},
@@ -469,6 +473,7 @@ describe("the registry", () => {
         id,
         name: id,
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -561,6 +566,7 @@ describe("the registry", () => {
       id: "crew",
       name: "Crew",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -619,6 +625,7 @@ describe("the registry", () => {
       id: "vault",
       name: "Vault",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -971,6 +978,7 @@ describe("the registry", () => {
         id,
         name: `Toolkit ${id}`,
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {},
@@ -1281,6 +1289,7 @@ describe("the registry", () => {
         id: "notes",
         name: "Notes",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {},
@@ -1371,6 +1380,7 @@ describe("the registry", () => {
       id: "given",
       name: "Given",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {},
@@ -1601,6 +1611,7 @@ describe("the registry over several folders", () => {
               id: "lamp",
               name: "Lamp",
               needs: "Needs nothing beside it.",
+              jobs: [],
               settings: [
                 {
                   id: "lamp.glow",
@@ -1639,10 +1650,131 @@ describe("the registry over several folders", () => {
       {
         entry: "/mine/toolkits/lamp/index.ts",
         name: "toolkits/lamp",
-        why: 'toolkit "lamp": settings[0].job lamp.glow names no job: name the one it does, one of models, safety, pullRequests, gardens, machines or look',
+        why: `toolkit "lamp": settings[0].job lamp.glow names no job: name the one it does, one of Tend's (models, safety, pullRequests, gardens, machines or look) or one a toolkit declares`,
         needs: null,
       },
     ] as never);
+  });
+
+  const holding = (
+    id: string,
+    name: string,
+    jobs: readonly { readonly id: string; readonly name: string }[],
+    job: string,
+  ) =>
+    defineToolkit({
+      id,
+      name,
+      needs: "Needs nothing beside it.",
+      jobs: jobs.map((one) => ({
+        ...one,
+        skill: {
+          name: "keeping",
+          description: `Keeps ${one.name}.`,
+          body: `Read and propose ${one.name}.`,
+        },
+      })),
+      settings: [
+        {
+          id: `${id}.mode`,
+          label: "Mode",
+          job,
+          shownOn: "page",
+          critical: null,
+          default: "on",
+          control: { kind: "text", trims: true },
+          refuses: () => null,
+        },
+      ],
+      secrets: [],
+      tools: {
+        look: {
+          says: "Looks.",
+          input: {},
+          onlyReads: true,
+          calledBy: "anyone",
+          call: async () => done("looked", true),
+        },
+      },
+      listens: [],
+      words: {},
+      publishes: {},
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+    });
+
+  const pots = holding(
+    "pots",
+    "Pots",
+    [{ id: "pots", name: "Watering" }],
+    "pots",
+  );
+
+  const notesWith = async (mine: Readonly<Record<string, unknown>>) => {
+    const { files, load } = await planted({
+      "/code/toolkits/shelf.ts": { default: shelf },
+      "/code/roles/gardener.ts": { default: bare(GARDENER, []) },
+      ...mine,
+    });
+    const loaded = await loadRegistry(files, load, ["/code", "/mine"], []);
+    if (loaded.kind === "refused") throw new Error(loaded.why);
+    return {
+      toolkits: loaded.from("/mine").toolkits,
+      notes: loaded.from("/mine").notes,
+      refused: loaded.refused,
+    };
+  };
+
+  test("a setting of yours that names a job no loaded toolkit declares loads, and a note on your folder names the setting and the job; with the toolkit that declares it, no note", async () => {
+    const lamp = holding("lamp", "Lamp", [], "pots");
+    expect([
+      await notesWith({ "/mine/toolkits/lamp.ts": { default: lamp } }),
+      await notesWith({
+        "/mine/toolkits/lamp.ts": { default: lamp },
+        "/mine/toolkits/pots.ts": { default: pots },
+      }),
+    ]).toEqual([
+      {
+        toolkits: ["lamp"],
+        notes: [
+          "lamp.mode of Lamp names the job pots, which no loaded toolkit declares: it is listed under Gardens and roles until a toolkit that declares pots loads",
+        ],
+        refused: [],
+      },
+      { toolkits: ["lamp", "pots"], notes: [], refused: [] },
+    ] as never);
+  });
+
+  test("a job already declared, by Tend or another toolkit, stays its first owner's: the second declaration is named in a note on its folder, and both toolkits load", async () => {
+    const planter = {
+      ...pots,
+      id: ToolkitId.spelled("planter"),
+      name: "Planter",
+    };
+    const look = holding(
+      "look",
+      "Look",
+      [{ id: "look", name: "My look" }],
+      "look",
+    );
+    expect(
+      await notesWith({
+        "/mine/toolkits/pots.ts": { default: pots },
+        "/mine/toolkits/planter.ts": { default: planter },
+        "/mine/toolkits/look.ts": { default: look },
+      }),
+    ).toEqual({
+      toolkits: ["look", "planter", "pots"],
+      notes: [
+        "Look (look) declares the job look, which Tend already declares: a job has one owner, so this declaration of it is not taken",
+        "Planter (planter) declares the job pots, which Pots (pots) already declares: a job has one owner, so this declaration of it is not taken",
+      ],
+      refused: [],
+    } as never);
   });
 
   test("a toolkit or role of yours holding a file that is a copy of one Tend ships is refused for yours alone, naming the file it copies, under any id", async () => {

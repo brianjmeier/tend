@@ -57,6 +57,7 @@ export default defineToolkit({
   id: "databases",
   name: "Databases",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [
     {
       shownOn: "page",

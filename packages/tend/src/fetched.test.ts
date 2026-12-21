@@ -303,6 +303,7 @@ describe("a call that has ended", () => {
       id: "lingering",
       name: "Lingering",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {

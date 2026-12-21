@@ -17,6 +17,7 @@ const allowing = defineToolkit({
   id: "notes",
   name: "Notes",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {},
@@ -115,6 +116,7 @@ describe("a letter a Tendy's own code sends it", () => {
     id: "nudge",
     name: "Nudge",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {

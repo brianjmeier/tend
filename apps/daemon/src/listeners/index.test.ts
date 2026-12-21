@@ -179,6 +179,7 @@ const guarding = (supervisors: readonly Supervisor[]): Toolkit =>
     id: "guard",
     name: "Guard",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -221,6 +222,7 @@ const tally = (version: string, t: Tally, listener: string): Toolkit =>
     id: "tally",
     name: "Tally",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -1228,6 +1230,7 @@ const notes = (shelf: Shelf): Toolkit =>
     id: "notes",
     name: "Notes",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {},
@@ -1279,6 +1282,7 @@ const countOnly = defineToolkit({
   id: "notes",
   name: "Notes",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {},
@@ -1303,6 +1307,7 @@ const jars = defineToolkit({
   id: "jars",
   name: "Jars",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {},
@@ -2600,6 +2605,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
       id: "post",
       name: "Post",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -2649,6 +2655,7 @@ const bell = defineToolkit({
   id: "bell",
   name: "Bell",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

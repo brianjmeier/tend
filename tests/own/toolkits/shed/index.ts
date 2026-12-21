@@ -91,6 +91,7 @@ export default defineToolkit({
   id: "shed",
   name: "Shed",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

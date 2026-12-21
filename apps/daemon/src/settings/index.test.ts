@@ -91,6 +91,7 @@ const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
     id: "hours",
     name: "Working hours",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [
       {
         shownOn: "page",
@@ -520,6 +521,7 @@ describe("declarations", () => {
   test("two owners declaring one id are refused, naming both", () => {
     const pr = defineToolkit({
       ...hours([]),
+      jobs: [],
       id: "pr",
       settings: [
         {
@@ -632,6 +634,7 @@ describe("declarations", () => {
     ).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"]);
     const gate = defineToolkit({
       ...hours([]),
+      jobs: [],
       id: "gate",
       settings: [
         {
@@ -2524,6 +2527,7 @@ describe("which component a garden's boards start from", () => {
       id: "board",
       name: "Board",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {},
@@ -2960,6 +2964,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
       id,
       name,
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {

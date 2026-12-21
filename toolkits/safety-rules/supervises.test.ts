@@ -30,6 +30,7 @@ const pr = defineToolkit({
   id: "pr",
   name: "Pull requests",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -546,6 +547,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       id: "pr",
       name: "Pull requests",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {

@@ -59,6 +59,7 @@ export default defineToolkit({
   id: "pulls",
   name: "Pull request lists",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

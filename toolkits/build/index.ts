@@ -698,6 +698,7 @@ const handedIn = async (
 export default defineToolkit({
   id: "build",
   name: "Build",
+  jobs: [],
   needs:
     "Carried by the Tendy that assigns Builders, beside pr, which opens a Builder's hand-in as a draft pull request; a Builder starts in a role that works in a worktree of the garden's repository.",
   settings: [],
