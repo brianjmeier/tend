@@ -643,5 +643,8 @@ export const readingTools = {
     calledBy: "anyone",
     call: (tend, input) => readOf(tend, input),
   }),
-  judged: receiverTool(JUDGED_SAYS, NOT_ITS_READER, judgedOf),
+  judged: {
+    ...receiverTool(JUDGED_SAYS, NOT_ITS_READER, judgedOf),
+    calledBy: "toolkit:reading" as const,
+  },
 };

@@ -508,7 +508,7 @@ export const reviewed = defineTool({
     review: { type: "schema", schema: { type: "object" } },
   },
   onlyReads: false,
-  calledBy: "anyone",
+  calledBy: "toolkit:review",
   call: async (tend, input) => {
     const kept = await assignedAt(tend, input.key);
     if (kept === null) return refused("denied", NOT_ASSIGNED_HERE);

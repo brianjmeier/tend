@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
+import { Window } from "happy-dom";
 
 test("the site serves the front page without preview middleware or a password form", async () => {
   const root = new URL("./", import.meta.url);
@@ -8,6 +9,33 @@ test("the site serves the front page without preview middleware or a password fo
   expect(files).not.toContain("wip-page.js");
   const page = await readFile(new URL("index.html", root), "utf8");
   expect(page).not.toMatch(/type="password"|action="\/unlock"/);
+});
+
+test("the Tend link scrolls to the top smoothly unless the visitor prefers reduced motion", async () => {
+  const page = await readFile(new URL("index.html", import.meta.url), "utf8");
+  for (const prefersReducedMotion of ["no-preference", "reduce"]) {
+    const browser = new Window({
+      settings: {
+        device: { prefersReducedMotion },
+        disableJavaScriptEvaluation: true,
+        disableJavaScriptFileLoading: true,
+        disableCSSFileLoading: true,
+      },
+    });
+    try {
+      const { document } = browser;
+      document.write(page);
+      expect(document.querySelector(".wordmark").getAttribute("href")).toBe(
+        "#",
+      );
+      const style = browser.getComputedStyle(document.documentElement);
+      expect(style.getPropertyValue("scroll-behavior") === "smooth").toBe(
+        prefersReducedMotion === "no-preference",
+      );
+    } finally {
+      await browser.happyDOM.close();
+    }
+  }
 });
 
 test("every file and heading the front page points to is in the site", async () => {

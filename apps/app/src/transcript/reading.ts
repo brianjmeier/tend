@@ -4,9 +4,9 @@ import type { Row, TendyId } from "../../../../packages/protocol/src/index";
 import { readKept, writeKept } from "../composer/stash";
 import { useTimers } from "../kit/timers";
 import type { Place } from "../shell/tabs";
-import type { Anchor } from "./scroll";
+import type { Anchor, ScrollAnchor } from "./scroll";
 import { useVisibility } from "./visibility";
-import { NOTHING_REVEALED, revealedMore, shownOf, type Reveal } from "./window";
+import { NOTHING_REVEALED, revealAt, shownOf, type Reveal } from "./window";
 
 export type Reading =
   { readonly kind: "end" } | { readonly kind: "at"; readonly at: Anchor };
@@ -34,10 +34,12 @@ const keptOf = (reading: Reading): unknown =>
   reading.kind === "end" ? { end: true } : reading.at;
 
 export const readingAt = (
-  anchor: Anchor | null,
+  anchor: ScrollAnchor | null,
   following: boolean,
 ): Reading =>
-  following || anchor === null ? AT_THE_END : { kind: "at", at: anchor };
+  following || anchor === null || anchor.row === "fork"
+    ? AT_THE_END
+    : { kind: "at", at: anchor };
 
 export const revealedTo = (
   rows: readonly Row[],
@@ -46,9 +48,7 @@ export const revealedTo = (
   const at = rows.findIndex((one) => one.n === row);
   if (at < 0) return null;
   const shown = shownOf(rows, NOTHING_REVEALED, false);
-  return at >= shown.start
-    ? NOTHING_REVEALED
-    : revealedMore(NOTHING_REVEALED, shown.boundary, shown.start - at);
+  return revealAt(rows, shown.boundary, Math.min(shown.start, at));
 };
 
 export type KeptReading = {

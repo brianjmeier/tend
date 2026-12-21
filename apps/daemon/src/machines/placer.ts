@@ -4,6 +4,7 @@ import {
   localDaemonArchive,
   MANIFEST,
   PROGRAM,
+  RUNTIME,
   type Archive,
 } from "../../../pack/src/index";
 import type { LinkFault, Pipe } from "../../../../packages/pipe/src/index";
@@ -11,6 +12,7 @@ import {
   BuildId,
   decodeWith,
   filledSince,
+  flag,
   list,
   nullable,
   refined,
@@ -37,11 +39,13 @@ import type { FarFile } from "./far-file";
 import type { Reached, Swept } from "./linking";
 import { leftWords, OWN_FLAG, type Own, type OwnPacked } from "./own";
 import { WORKTREES_FLAG } from "../worktrees/index";
+import { archiveFlight } from "./archive-flight";
 import { serially } from "../scope/serial";
 
 export const SHIPS_FLAG = "--ships";
 
 export type Ships = {
+  readonly nativePeers?: boolean;
   readonly folder: string;
   readonly build: BuildId;
   readonly archives: readonly Archive[];
@@ -50,15 +54,16 @@ export type Ships = {
 
 export type LocalHostArchive = {
   readonly system: string;
-  readonly daemon: string;
-  readonly code: string;
+  prepare(expected: string, signal: AbortSignal): Promise<ResolvedArchive>;
 };
 
 export type FetchArchive = (
   url: string,
+  path: string,
+  archive: Archive,
   signal: AbortSignal,
 ) => Promise<
-  | { readonly kind: "fetched"; readonly bytes: Uint8Array }
+  | { readonly kind: "verified" }
   | { readonly kind: "refused"; readonly why: string }
 >;
 
@@ -179,14 +184,16 @@ const shipped = struct<{
 }>({ path: text, bytes: whole, sha256 });
 
 const manifestCodec = filledSince(
-  { from: null },
+  { from: null, nativePeers: false },
   struct<{
     readonly build: BuildId;
+    readonly nativePeers: boolean;
     readonly files: readonly unknown[];
     readonly archives: readonly Archive[];
     readonly from: string | null;
   }>({
     build: BuildId,
+    nativePeers: flag,
     files: list(shipped),
     archives: list(
       struct<Archive>({ system: text, path: text, bytes: whole, sha256 }),
@@ -230,6 +237,7 @@ export const readShips = (
     build,
     archives: value.archives,
     from: value.from,
+    nativePeers: value.nativePeers,
   };
   return { kind: "read", ships };
 };
@@ -241,18 +249,20 @@ export const packedHere = async (
   files: Pick<Files, "list" | "kind" | "read">,
   daemon: string,
   code: string,
+  runtime?: string,
 ): Promise<{ readonly bytes: Uint8Array; readonly sha256: string }> => {
-  const codeParent = code.slice(0, code.lastIndexOf("/")) || "/";
-  const codePrefix = `${codeParent === "/" ? "" : codeParent}/`;
+  // A caller can name any source directory. Peers always run from ./code.
+  const base = code.replace(/\/+$/, "");
   const codeFiles = (await filesUnder(files, code, () => true)).map((path) =>
-    path.slice(codePrefix.length),
+    path.slice(base.length + 1),
   );
   const bytes = await localDaemonArchive(
     files,
     daemon,
     PROGRAM,
-    codeParent,
+    base,
     codeFiles,
+    runtime ? { path: runtime, name: RUNTIME } : undefined,
   );
   return { bytes, sha256: sha256Of(bytes) };
 };
@@ -277,7 +287,13 @@ type Asked =
 
 type Placed = { readonly place: ProgramPlace; readonly far: FarFile };
 
-type ResolvedArchive =
+export type ResolvedArchive =
+  | {
+      readonly kind: "file";
+      readonly path: string;
+      readonly bytes: number;
+      readonly sha256: string;
+    }
   | {
       readonly kind: "resolved";
       readonly bytes: Uint8Array;
@@ -288,7 +304,7 @@ type ResolvedArchive =
 type Handing = {
   readonly folder: string;
   readonly handedTo: string;
-  readonly sha256: string;
+  readonly sha256: string | null;
   readonly resolve: () => Promise<ResolvedArchive>;
   readonly what: string;
 };
@@ -313,19 +329,19 @@ const refusal = (
   why,
 });
 
-export const placer =
-  ({
-    files,
-    ships,
-    shell,
-    lanes,
-    own,
-    report,
-    local,
-    cache,
-    fetchArchive,
-  }: PlacerOptions) =>
-  (machine: MachineId, alias: string): Reached => {
+export const placer = ({
+  files,
+  ships,
+  shell,
+  lanes,
+  own,
+  report,
+  local,
+  cache,
+  fetchArchive,
+}: PlacerOptions) => {
+  const downloads = archiveFlight<ResolvedArchive>();
+  return (machine: MachineId, alias: string): Reached => {
     const sh = shell(alias);
     let placed: Placed | null = null;
     let opens: Pipe | null = null;
@@ -380,12 +396,18 @@ export const placer =
       const resolved = await handing.resolve();
       if (resolved.kind === "refused") return resolved.why;
       if (current !== "" && current === resolved.sha256) return null;
-      const handed = await sh.hand(
-        machine,
-        resolved.bytes,
-        handing.handedTo,
-        signal,
-      );
+      signal.throwIfAborted();
+      const handed =
+        resolved.kind === "file" && sh.handFile
+          ? await sh.handFile(machine, resolved, handing.handedTo, signal)
+          : await sh.hand(
+              machine,
+              resolved.kind === "file"
+                ? await files.read(resolved.path)
+                : resolved.bytes,
+              handing.handedTo,
+              signal,
+            );
       if (handed.kind !== "handed") return faultWords(machine, handed);
       const unpacked = await ran(
         scriptOf(PLACE, [handing.handedTo, resolved.sha256, handing.folder]),
@@ -401,47 +423,43 @@ export const placer =
       archive: Archive,
       signal: AbortSignal,
     ): Promise<ResolvedArchive> => {
+      if (local && local.system === archive.system)
+        return local.prepare(archive.sha256, signal);
       const onDisk = `${ships.folder}/${archive.path}`;
       if ((await files.kind(onDisk)).kind === "file") {
         return {
-          kind: "resolved",
-          bytes: await files.read(onDisk),
+          kind: "file",
+          path: onDisk,
+          bytes: archive.bytes,
           sha256: archive.sha256,
         };
       }
-      if (cache !== null) {
-        const cached = `${cache}/${ships.build}/${archive.path}`;
-        if ((await files.kind(cached)).kind === "file") {
-          const bytes = await files.read(cached);
-          if (sha256Of(bytes) === archive.sha256)
-            return { kind: "resolved", bytes, sha256: archive.sha256 };
-        }
-      }
-      if (local !== null && archive.system === local.system) {
-        return {
-          kind: "resolved",
-          ...(await packedHere(files, local.daemon, local.code)),
-        };
-      }
-      if (ships.from !== null && fetchArchive !== null) {
-        const url = `${ships.from}/${archive.path}`;
-        const fetched = await fetchArchive(url, signal);
-        if (fetched.kind === "refused") return fetched;
-        const got = sha256Of(fetched.bytes);
-        if (got !== archive.sha256)
+      if (ships.from !== null && fetchArchive !== null && cache !== null) {
+        if (
+          !ships.from.startsWith("https://") ||
+          archive.path !== archive.system + ARCHIVE
+        )
           return refusal(
-            `${url} has sha256 ${got}, where ${ships.folder}/${MANIFEST} lists ${archive.sha256}`,
+            "Expected an HTTPS release and a platform archive name",
           );
-        if (cache !== null)
-          await files.writeAtomic(
-            `${cache}/${ships.build}/${archive.path}`,
-            fetched.bytes,
-          );
-        return {
-          kind: "resolved",
-          bytes: fetched.bytes,
-          sha256: archive.sha256,
-        };
+        const url = `${ships.from}/${archive.path}`;
+        const path = `${cache}/${ships.build}/${archive.path}`;
+        return downloads(path, signal, async (stop) => {
+          try {
+            const result = await fetchArchive(url, path, archive, stop);
+            if (result.kind === "refused") return result;
+            return {
+              kind: "file",
+              path,
+              bytes: archive.bytes,
+              sha256: archive.sha256,
+            };
+          } catch (error) {
+            return refusal(
+              `Could not prepare ${archive.path}: ${String(error)}`,
+            );
+          }
+        });
       }
       return refusal(
         `${onDisk} is not on this machine and ${ships.folder}/${MANIFEST} names no release address to download ${archive.path} from`,
@@ -601,7 +619,8 @@ export const placer =
           {
             folder: place.folder,
             handedTo: `${place.folder}${ARCHIVE}`,
-            sha256: archive.sha256,
+            // The local source can change without a new release manifest.
+            sha256: local?.system === archive.system ? null : archive.sha256,
             resolve: () => resolveArchive(archive, signal),
             what: "Tend",
           },
@@ -670,3 +689,4 @@ export const placer =
       ownHandOff: () => handOff,
     };
   };
+};

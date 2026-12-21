@@ -1,4 +1,4 @@
-import { message, type MessageOf } from "./message";
+import { message, variants, type MessageOf } from "./message";
 import {
   at,
   decodeWith,
@@ -78,6 +78,8 @@ export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "tendies.draft",
   "tendies.sent",
   "asks.list",
+  "code.review",
+  "code.decide",
   "tendies.say",
   "tendies.steer",
   "tendies.keepDraft",
@@ -497,21 +499,8 @@ export const phoneOn = struct<PhoneOn>({ machine: text });
 export type DeviceOn = { readonly machine: string; readonly device: string };
 export const deviceOn = struct<DeviceOn>({ machine: text, device: text });
 
-export type PhoneLine =
-  | { readonly kind: "off" }
-  | { readonly kind: "no-relay" }
-  | { readonly kind: "unusable-relay"; readonly why: string }
-  | {
-      readonly kind: "dialling";
-      readonly attempt: number;
-      readonly why: string | null;
-    }
-  | { readonly kind: "refused"; readonly why: string }
-  | { readonly kind: "taken" }
-  | { readonly kind: "failed"; readonly why: string }
-  | { readonly kind: "up" };
-
-export const phoneLine = union<PhoneLine>({
+export type PhoneLine = MessageOf<typeof phoneLine>;
+export const phoneLine = variants({
   off: {},
   "no-relay": {},
   "unusable-relay": { why: text },
@@ -533,11 +522,8 @@ export const phoneDevice = message({
 export type Pairing = MessageOf<typeof pairing>;
 export const pairing = message({ code: text, link: text, ends: at });
 
-export type CodeEnded =
-  | { readonly kind: "used"; readonly device: string }
-  | { readonly kind: "spent"; readonly tries: number }
-  | { readonly kind: "expired" };
-export const codeEnded = union<CodeEnded>({
+export type CodeEnded = MessageOf<typeof codeEnded>;
+export const codeEnded = variants({
   used: { device: text },
   spent: { tries: whole },
   expired: {},

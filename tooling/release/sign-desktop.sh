@@ -11,18 +11,15 @@ bun apps/channel/src/release-main.ts "$stage" "$DISTRIBUTION" "$SOURCE" "$VERSIO
 jq -e --arg identity "$expected" '.signedBy == $identity' .cache/tend/release/signed.json
 for target in linux-x64 linux-arm64; do
   asset="$out/Tend-$VERSION-$target.tar.gz"
-  mv "$RUNNER_TEMP/$target/new/update.tar.gz" "$asset"
+  mv "$RUNNER_TEMP/$target/native/update.tar.gz" "$asset"
   [[ -s "$asset" && ! -L "$asset" ]] || exit 1
   bun node_modules/.bin/tauri signer sign "$asset"
-  if [[ -f "$RUNNER_TEMP/$target/new/daemon.tar.gz" ]]; then
-    mv "$RUNNER_TEMP/$target/new/daemon.tar.gz" "$out/$target.tar.gz"
-    [[ -s "$out/$target.tar.gz" && ! -L "$out/$target.tar.gz" ]] || exit 1
-  fi
 done
-if [[ -f "$RUNNER_TEMP/linux-x64/new/mac-daemon.tar.gz" ]]; then
-  mv "$RUNNER_TEMP/linux-x64/new/mac-daemon.tar.gz" "$out/macos-arm64.tar.gz"
-  [[ -s "$out/macos-arm64.tar.gz" && ! -L "$out/macos-arm64.tar.gz" ]] || exit 1
-fi
+for target in macos-arm64 linux-x64 linux-arm64; do
+  peer="$RUNNER_TEMP/$target.tar.gz"
+  [[ -s "$peer" && ! -L "$peer" ]] || exit 1
+  mv "$peer" "$out/$target.tar.gz"
+done
 unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 bun tooling/release/desktop.ts assemble "$out"
 (cd "$out" && shasum -a 256 latest.json ./*.tar.gz ./*.sig > SHA256SUMS)

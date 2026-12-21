@@ -1,4 +1,5 @@
-import { list, real, struct, text, union } from "./decode";
+import { variants, type MessageOf } from "./message";
+import { list, real, struct, text } from "./decode";
 import { TendyId } from "./ids";
 
 export const TERMINAL_INPUT_BOUND = 8 * 1024;
@@ -40,12 +41,8 @@ export const terminalWriting = struct<TerminalWriting>({
 export type TerminalOpened = { readonly machine: string };
 export const terminalOpened = struct<TerminalOpened>({ machine: text });
 
-export type TerminalRead =
-  | { readonly kind: "output"; readonly chunks: readonly string[] }
-  | { readonly kind: "closed" }
-  | { readonly kind: "failed"; readonly why: string };
-
-export const terminalRead = union<TerminalRead>({
+export type TerminalRead = MessageOf<typeof terminalRead>;
+export const terminalRead = variants({
   output: { chunks: list(text) },
   closed: {},
   failed: { why: text },

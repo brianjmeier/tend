@@ -19,11 +19,10 @@ import {
   createTerminalInputQueue,
   FONT_SIZE,
   fontSizeAfter,
-  handleTerminalCopyShortcut,
+  MOST_INPUT_BYTES,
   PAPER,
   QUIET_TERMINAL_OUTSIDE,
   SCROLLBACK_LINES,
-  sendTerminalInput,
   TerminalPanel,
   terminalSizeFor,
   type TerminalOutside,
@@ -148,22 +147,24 @@ describe("a Tendy's terminal", () => {
     }
   });
 
-  test("bounds xterm's already-transformed paste data into ordered UTF-8-safe writes", async () => {
-    const writes: string[] = [];
-    const value = `\u001b[200~${"a".repeat(8_191)}😀\rline two\r\u001b[201~`;
-    await sendTerminalInput(async (chunk) => {
-      writes.push(chunk);
-    }, value);
-
-    expect(writes.join("")).toBe(value);
-    expect(
-      writes.every((chunk) => new TextEncoder().encode(chunk).length <= 8_192),
-    ).toBe(true);
-    expect(writes).toHaveLength(2);
-    expect(writes[0]?.startsWith("\u001b[200~")).toBe(true);
-    expect(writes[0]?.endsWith("a".repeat(8_186))).toBe(true);
-    expect(writes[1]?.startsWith("aaaaa😀")).toBe(true);
-    expect(writes[1]?.endsWith("\u001b[201~")).toBe(true);
+  test("a bracketed paste arrives intact when a multibyte character straddles the 8192-byte limit", async () => {
+    const start = "\u001b[200~";
+    const padding = "a".repeat(MOST_INPUT_BYTES - start.length - 1);
+    const paste = `${start}${padding}😀\rline two\r\u001b[201~`;
+    let received = "";
+    const queue = createTerminalInputQueue(
+      async (part) => {
+        const bytes = new TextEncoder().encode(part);
+        if (bytes.length > 8192) throw new Error("Oversized terminal write");
+        received += new TextDecoder().decode(bytes);
+      },
+      () => true,
+      (error) => {
+        throw error;
+      },
+    );
+    await queue.write(paste);
+    expect(received).toBe(paste);
   });
 
   test("drains accepted input in order and refuses input once it stops accepting", async () => {
@@ -295,46 +296,6 @@ describe("a Tendy's terminal", () => {
     await Promise.all([first, second, queue.drain()]);
     expect(attempted).toEqual(["first"]);
     expect(errors).toEqual([failure]);
-  });
-
-  test("handles Cmd+C and selected Ctrl+C for copy and leaves bare Ctrl+C interrupts alone", () => {
-    let prevented = 0;
-    let copies = 0;
-    const key = (overrides: Partial<KeyboardEvent>) => ({
-      type: "keydown",
-      key: "c",
-      ctrlKey: true,
-      metaKey: false,
-      preventDefault: () => {
-        prevented++;
-      },
-      ...overrides,
-    });
-    const copy = () => {
-      copies++;
-    };
-
-    expect(handleTerminalCopyShortcut(key({}), true, copy)).toBe(true);
-    expect(handleTerminalCopyShortcut(key({}), false, copy)).toBe(false);
-    expect(handleTerminalCopyShortcut(key({ type: "keyup" }), true, copy)).toBe(
-      false,
-    );
-    expect(
-      handleTerminalCopyShortcut(
-        key({ ctrlKey: false, metaKey: true }),
-        true,
-        copy,
-      ),
-    ).toBe(true);
-    expect(
-      handleTerminalCopyShortcut(
-        key({ ctrlKey: false, metaKey: true }),
-        false,
-        copy,
-      ),
-    ).toBe(false);
-    expect(prevented).toBe(2);
-    expect(copies).toBe(2);
   });
 
   test("the font keys grow and shrink the text between 10 and 24, and 0 puts it back", () => {

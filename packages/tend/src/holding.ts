@@ -186,19 +186,16 @@ const carriedBy = (
     .filter((one) => one.role === role && one.fault === null)
     .map((one) => ({ toolkit: one.toolkit, from: carryFrom(one) }));
 
-const wornHeld = (
+export const roleHeld = (
   code: Code,
   role: RoleId,
-  kept: readonly KeptCarry[],
+  kept: readonly KeptCarry[] = [],
 ): Held => {
   const worn = code.role(role);
   return worn === null
     ? NOTHING_HELD
     : heldOf(code, worn, carriedBy(code, role, kept));
 };
-
-export const roleHeld = (code: Code, role: RoleId): Held =>
-  wornHeld(code, role, []);
 
 const firstBy = <T>(
   items: readonly T[],
@@ -298,9 +295,9 @@ export const holding = (
   code: () => Code,
   carried: (entry: RosterEntry) => readonly KeptCarry[],
 ): Holding => ({
-  holds: (entry) => wornHeld(code(), entry.role, carried(entry)),
+  holds: (entry) => roleHeld(code(), entry.role, carried(entry)),
   starting: (role, under) =>
-    wornHeld(code(), role, under === null ? [] : carried({ ...under, role })),
+    roleHeld(code(), role, under === null ? [] : carried({ ...under, role })),
   everyRoleReads: (call) => {
     const now = code();
     return (
