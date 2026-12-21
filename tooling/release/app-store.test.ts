@@ -92,7 +92,7 @@ const locale = {
   attributes: { locale: "en-US", whatsNew: whatsNew("0.0.17") },
 };
 
-function apple() {
+function apple(version = "0.0.17", number = "2017") {
   const writes: { method: string; path: string; data?: object }[] = [];
   const responses: Record<string, unknown[]> = {
     [`apps/${app}/appStoreVersions`]: [live],
@@ -109,8 +109,8 @@ function apple() {
       if (path === "builds")
         expect(fields).toEqual({
           "filter[app]": app,
-          "filter[version]": "2017",
-          "filter[preReleaseVersion.version]": "0.0.17",
+          "filter[version]": number,
+          "filter[preReleaseVersion.version]": version,
           "filter[preReleaseVersion.platform]": "IOS",
         });
       if (!responses[path]) throw new Error("Unexpected query " + path);
@@ -134,17 +134,93 @@ function apple() {
       };
     },
   };
-  const verify = async (version: string, commit: string) => {
-    expect([version, commit]).toEqual(["0.0.17", sha]);
+  const verify = async (candidate: string, commit: string) => {
+    expect([candidate, commit]).toEqual([version, sha]);
     expect(writes).toHaveLength(0);
   };
   return {
     api,
     responses,
     writes,
+    verify,
     run: (check = false) => submitUpdate(api, [ready], verify, check),
   };
 }
+
+const distributed = (versionString: string) => ({
+  id: versionString,
+  attributes: { ...live.attributes, versionString },
+});
+
+test("multiple ready versions select the newest release by build number in either order", async () => {
+  const versions = ["0.0.17", "0.0.16", "0.0.9"].map(distributed);
+  for (const order of [versions, versions.slice().reverse()]) {
+    const { api, responses, writes, verify } = apple("0.0.19", "2019");
+    responses[`apps/${app}/appStoreVersions`] = order;
+    responses.builds = [
+      { ...valid, attributes: { ...valid.attributes, version: "2019" } },
+    ];
+    expect(
+      await submitUpdate(
+        api,
+        [release("0.0.20"), ready, release("0.0.19")],
+        verify,
+        true,
+      ),
+    ).toContain("Checked Tend 0.0.19 (2019)");
+    expect(writes).toEqual([]);
+  }
+});
+
+test("the screenshot comparison reads the highest ready version's listing", async () => {
+  const { api, responses, writes, verify } = apple("0.0.19", "2019");
+  responses[`apps/${app}/appStoreVersions`] = [live, distributed("0.0.17")];
+  responses.builds = [
+    { ...valid, attributes: { ...valid.attributes, version: "2019" } },
+  ];
+  responses["appStoreVersions/0.0.17/appStoreVersionLocalizations"] = [];
+  await expect(
+    submitUpdate(api, [release("0.0.19")], verify, false),
+  ).rejects.toThrow("Expected the live English");
+  expect(writes.some((w) => w.path === "reviewSubmissions")).toBe(false);
+});
+
+test("earlier ready versions do not masquerade as drafts or hide a real conflict", async () => {
+  const prior = [distributed("0.0.15"), live];
+  const { responses, run, writes } = apple();
+  responses[`apps/${app}/appStoreVersions`] = [...prior, draft];
+  expect(await run(true)).toContain("Checked Tend 0.0.17");
+  responses[`apps/${app}/appStoreVersions`] = [
+    ...prior,
+    {
+      ...draft,
+      attributes: { ...draft.attributes, appVersionState: "REJECTED" },
+    },
+  ];
+  await expect(run()).rejects.toThrow("Resolve the existing iOS version");
+  responses[`apps/${app}/appStoreVersions`] = [
+    ...prior,
+    {
+      ...draft,
+      attributes: { ...draft.attributes, appVersionState: "IN_REVIEW" },
+    },
+  ];
+  expect(await run()).toContain("Waiting for Apple");
+  expect(writes).toEqual([]);
+});
+
+test("missing, duplicate or malformed ready versions cannot authorize a submission", async () => {
+  for (const versions of [
+    [],
+    [live, distributed("0.0.16")],
+    [live, distributed("bad")],
+  ]) {
+    const { responses, run, writes } = apple();
+    responses[`apps/${app}/appStoreVersions`] = versions;
+    await expect(run()).rejects.toThrow();
+    expect(writes).toEqual([]);
+  }
+});
 
 test("when an earlier submission is locked, only a verified signed delivery can stage its successor", async () => {
   const { api, responses, writes } = apple();
