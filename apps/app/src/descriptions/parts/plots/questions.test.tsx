@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { frame, openMenu } from "../../../../test-support/dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -22,10 +23,11 @@ import { homeOf, type Data } from "../../../../../../packages/view/src/index";
 import { phoneWordsFor } from "../../../../../../packages/view/src/phone-line";
 import { manualClock } from "../../../../../../packages/world/src/fake";
 import { relayReach } from "../../../kit/offered";
+import { QuestionSheet, useQuestionSheeting } from "./questions";
 import { Surface, type Ports } from "../../description";
 import { GARDEN_IN_VIEW } from "../../live";
 import { NO_SETTINGS } from "../../settings-port";
-import { windowOf } from "../../window";
+import { windowOf, WindowGiven } from "../../window";
 import {
   portsFor,
   UNSCRIPTED,
@@ -57,6 +59,31 @@ type OnPhone = {
   readonly moved: (next: Data) => void;
 };
 
+function Sheeted({
+  window,
+  data,
+  act,
+  children,
+}: {
+  readonly window: Ports["window"];
+  readonly data: Data;
+  readonly act: Ports["presses"]["send"];
+  readonly children: ReactNode;
+}) {
+  const sheeting = useQuestionSheeting();
+  return (
+    <WindowGiven window={window}>
+      <QuestionSheet
+        sheeting={sheeting}
+        moment={{ data, now: FIXTURE_NOW }}
+        act={act}
+      >
+        {children}
+      </QuestionSheet>
+    </WindowGiven>
+  );
+}
+
 const onPhone = (data: Data): OnPhone => {
   const recorded = recordedPresses(UNSCRIPTED);
   const window = windowOf({
@@ -81,12 +108,16 @@ const onPhone = (data: Data): OnPhone => {
     writer: "garden",
     settings: NO_SETTINGS,
   });
-  const view = render(<Surface text={TEXT} ports={portsOf(data)} />);
+  const drawn = (shown: Data) => (
+    <Sheeted window={window} data={shown} act={recorded.presses.send}>
+      <Surface text={TEXT} ports={portsOf(shown)} />
+    </Sheeted>
+  );
+  const view = render(drawn(data));
   return {
     view,
     acts: recorded.seen,
-    moved: (next) =>
-      view.rerender(<Surface text={TEXT} ports={portsOf(next)} />),
+    moved: (next) => view.rerender(drawn(next)),
   };
 };
 
@@ -163,7 +194,7 @@ describe("questions first on the phone's garden board", () => {
     fireEvent.click(within(shown).getByRole("button", { name: "Open Linden" }));
     expect([page().queryByRole("dialog"), acts.at(-1)]).toEqual([
       null,
-      { kind: "open", subject: { kind: "tendy", tendy: cap.from } },
+      { kind: "ask", tendy: cap.from, ask: CallId.spelled("ask-look") },
     ]);
   });
 
@@ -622,7 +653,7 @@ describe("questions first on the phone's garden board", () => {
       );
       expect([page().queryByRole("dialog"), acts.at(-1)]).toEqual([
         null,
-        { kind: "open", subject: { kind: "tendy", tendy: cap.from } },
+        { kind: "ask", tendy: cap.from, ask: CallId.spelled("ask-look") },
       ]);
     } finally {
       await act(async () =>

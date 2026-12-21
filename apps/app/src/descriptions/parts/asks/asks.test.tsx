@@ -335,7 +335,7 @@ test("with inside, a question asked further in is a line that steps into the gar
   ]);
   fireEvent.click(lines[0]!);
   expect(seen.acts).toEqual([
-    { kind: "open", subject: { kind: "tendy", tendy: WREN } },
+    { kind: "ask", tendy: WREN, ask: CallId.spelled("ask-cap") },
   ]);
 });
 

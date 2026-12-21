@@ -190,9 +190,7 @@ describe("Region of a garden's Needs you", () => {
         }),
       ),
     );
-    expect(seen.acts).toEqual([
-      { kind: "open", subject: { kind: "tendy", tendy: TIDAL_WREN } },
-    ]);
+    expect(seen.acts).toEqual([{ kind: "ask", tendy: TIDAL_WREN, ask: CAP }]);
   });
 
   test("with no ask and no trouble, the quiet line", () => {

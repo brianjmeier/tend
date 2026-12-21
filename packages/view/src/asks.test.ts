@@ -157,7 +157,7 @@ describe("a program's question, seen as an ask", () => {
         },
       },
       clearAll: null,
-      open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
+      open: { kind: "ask", tendy: WREN, ask: CallId.spelled("ask-group") },
       argument: null,
       waitsFor: null,
       wentAheadOn: null,

@@ -254,7 +254,11 @@ describe("the board filled for Home", () => {
             },
           },
           clearAll: null,
-          open: { kind: "open", subject: opened(TIDAL_WREN) },
+          open: {
+            kind: "ask",
+            tendy: TIDAL_WREN,
+            ask: CallId.spelled("ask-cap"),
+          },
           argument: null,
           waitsFor: null,
           wentAheadOn: null,

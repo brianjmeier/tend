@@ -68,7 +68,13 @@ test("a Plot has one line for each ask waiting anywhere inside its garden, namin
       name: "Linden asks: Cap per endpoint, or per plan?",
     }),
   ).toBeTruthy();
-  expect(seen.acts).toEqual([open("t-calm-moth")]);
+  expect(seen.acts).toEqual([
+    {
+      kind: "ask",
+      tendy: TendyId.spelled("t-calm-moth"),
+      ask: CallId.spelled("ask-gate"),
+    },
+  ]);
 });
 
 test("past two waiting questions a Plot says how many more wait inside", () => {

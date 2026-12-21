@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -23,6 +25,7 @@ import {
   type AskOptionView,
   type AskQuestionView,
   type AskView,
+  type Data,
   type ShownPage,
 } from "../../../../../../packages/view/src/index";
 import {
@@ -49,7 +52,8 @@ import {
 import { Segmented } from "../../../kit/segmented";
 import { useCover } from "../../../kit/use-overlay-focus";
 import { useSheetBack } from "../../../screen/back";
-import { askIn, type Live } from "../../live";
+import { TEND_ACTION } from "../../../shell/keys";
+import { askIn, type Live, type Moment } from "../../live";
 import type { Grown } from "../plot/plot";
 
 type Shows = "questions" | "tendies";
@@ -83,8 +87,8 @@ const waitingIn = (live: Live, grown: readonly Grown[]): readonly AskView[] =>
       ),
     );
 
-const answersHere = (live: Live, view: AskView): boolean => {
-  const ask = live.data.asks.find((one) => one.id === view.key);
+export const answersHere = (data: Data, view: AskView): boolean => {
+  const ask = data.asks.find((one) => one.id === view.key);
   if (ask === undefined || ask.wants.kind !== "answer") return false;
   return (
     view.questions.length > 0 &&
@@ -445,16 +449,25 @@ function ShowPress({
 
 type AnswerProps = {
   readonly view: AskView;
-  readonly live: Live;
+  readonly act: Live["act"];
   readonly start: Draft | null;
   readonly keep: (draft: Draft | null) => void;
   readonly onHeld: (held: boolean) => void;
   readonly onClose: () => void;
+  readonly onNext: (() => void) | null;
 };
 
-function Answer({ view, live, start, keep, onHeld, onClose }: AnswerProps) {
+function Answer({
+  view,
+  act,
+  start,
+  keep,
+  onHeld,
+  onClose,
+  onNext,
+}: AnswerProps) {
   const heading = useId();
-  const answering = useDraftAnswering(view, live.act, start);
+  const answering = useDraftAnswering(view, act, start);
   const { chosen, pressed, held, replies, sent, send, clear } = answering;
   const clearing = useClearOne(view.clear, clear);
   useEffect(
@@ -471,7 +484,10 @@ function Answer({ view, live, start, keep, onHeld, onClose }: AnswerProps) {
       label: `${WORDS.open} ${view.who.name}`,
       onSelect: () => {
         onClose();
-        void live.act(view.open);
+        void act({
+          kind: "open",
+          subject: { kind: "tendy", tendy: view.open.tendy },
+        });
       },
     },
   ];
@@ -515,6 +531,15 @@ function Answer({ view, live, start, keep, onHeld, onClose }: AnswerProps) {
               onSelect: clearing.press,
             },
           ])}
+        />
+        <GlyphPress
+          glyph="inbox"
+          look="action"
+          words={TEND_ACTION}
+          keys={null}
+          current={false}
+          disabled={onNext === null || held || busy}
+          onPress={() => onNext?.()}
         />
         <GlyphPress
           glyph="x"
@@ -584,7 +609,7 @@ function Answer({ view, live, start, keep, onHeld, onClose }: AnswerProps) {
           <ShowPress
             shown={view.argument}
             asker={view.who.name}
-            onAct={(act) => void live.act(act)}
+            onAct={(shown) => void act(shown)}
           />
         )}
         {clearing.confirm}
@@ -672,6 +697,105 @@ const watchTablet = (changed: () => void): (() => void) => {
 const wideNow = (): boolean =>
   document.documentElement.hasAttribute("data-tablet");
 
+type Opened = { readonly key: string; readonly ask: string };
+
+export type QuestionSheeting = {
+  readonly opened: Opened | null;
+  readonly locked: boolean;
+  readonly beside: boolean;
+  readonly drafts: Drafts;
+  readonly show: (view: AskView) => void;
+  readonly close: () => void;
+  readonly hold: (held: boolean) => void;
+  readonly claim: (beside: boolean) => void;
+};
+
+export const useQuestionSheeting = (): QuestionSheeting => {
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [beside, setBeside] = useState(false);
+  const drafts = useRef<Drafts>(new Map());
+  return {
+    opened,
+    locked,
+    beside,
+    drafts: drafts.current,
+    show: (view) => setOpened({ key: draftKey(view), ask: view.key }),
+    close: () => setOpened(null),
+    hold: setLocked,
+    claim: setBeside,
+  };
+};
+
+type Sheeted = {
+  readonly sheeting: QuestionSheeting;
+  readonly answer: ReactNode;
+};
+
+const SheetedContext = createContext<Sheeted | null>(null);
+
+const useSheeted = (): Sheeted => {
+  const sheeted = useContext(SheetedContext);
+  if (sheeted === null)
+    throw new Error("Questions are answered under a QuestionSheet.");
+  return sheeted;
+};
+
+export const useWide = (): boolean =>
+  useSyncExternalStore(watchTablet, wideNow);
+
+export function QuestionSheet({
+  sheeting,
+  moment,
+  act,
+  children,
+}: {
+  readonly sheeting: QuestionSheeting;
+  readonly moment: Pick<Moment, "data" | "now">;
+  readonly act: Live["act"];
+  readonly children: ReactNode;
+}) {
+  const wide = useWide();
+  const { opened, drafts, close } = sheeting;
+  const view = opened === null ? null : askIn(moment, opened.ask);
+  const shown = view !== null && draftKey(view) === opened?.key ? view : null;
+  useEffect(() => {
+    if (opened !== null && shown === null) close();
+  }, [opened, shown]);
+  const order = moment.data.asks.map((one) => one.id);
+  const at = shown === null ? -1 : order.indexOf(shown.ask);
+  const after =
+    shown === null
+      ? null
+      : ([...order.slice(at + 1), ...order.slice(0, at)]
+          .map((id) => askIn(moment, id))
+          .find((one) => one !== null) ?? null);
+  const answer =
+    shown === null ? null : (
+      <Answer
+        onNext={after === null ? null : () => void act(after.open)}
+        key={draftKey(shown)}
+        view={shown}
+        act={act}
+        start={drafts.get(draftKey(shown)) ?? null}
+        keep={(draft) => {
+          if (draft === null) drafts.delete(draftKey(shown));
+          else drafts.set(draftKey(shown), draft);
+        }}
+        onHeld={sheeting.hold}
+        onClose={close}
+      />
+    );
+  return (
+    <SheetedContext.Provider value={{ sheeting, answer }}>
+      {children}
+      {answer !== null && !(wide && sheeting.beside) ? (
+        <Sheet onClose={close}>{answer}</Sheet>
+      ) : null}
+    </SheetedContext.Provider>
+  );
+}
+
 export function QuestionsFirst({
   live,
   grown,
@@ -685,13 +809,12 @@ export function QuestionsFirst({
   const [shows, setShows] = useState<Shows>(() =>
     asks.length === 0 ? "tendies" : "questions",
   );
-  const [open, setOpen] = useState<string | null>(null);
-  const [locked, setLocked] = useState(false);
-  const wide = useSyncExternalStore(watchTablet, wideNow);
-  const drafts = useRef<Drafts>(new Map());
+  const { sheeting, answer } = useSheeted();
+  const { opened, locked, drafts, close } = sheeting;
+  const open = opened?.key ?? null;
+  const wide = useWide();
   const board = useRef<HTMLDivElement | null>(null);
   const last = useRef<string | null>(null);
-  const opened = asks.find((view) => draftKey(view) === open) ?? null;
   useEffect(() => {
     if (open !== null || last.current === null) return;
     const rows = [
@@ -704,35 +827,20 @@ export function QuestionsFirst({
     back?.focus();
   }, [open]);
   if (asks.length === 0 && shows === "questions") setShows("tendies");
-  if (open !== null && opened === null) setOpen(null);
-  const close = () => setOpen(null);
   const openOf = (view: AskView) => () => {
     last.current = view.key;
-    if (answersHere(live, view)) return setOpen(draftKey(view));
-    setOpen(null);
-    void live.act(view.open);
+    if (answersHere(live.data, view)) return sheeting.show(view);
+    close();
+    void live.act({
+      kind: "open",
+      subject: { kind: "tendy", tendy: view.open.tendy },
+    });
   };
   const lookOf = (view: AskView) => (act: Act) => {
     last.current = view.key;
-    setOpen(null);
+    close();
     return live.act(act);
   };
-  const keep = (key: string) => (draft: Draft | null) => {
-    if (draft === null) drafts.current.delete(key);
-    else drafts.current.set(key, draft);
-  };
-  const answer =
-    opened === null ? null : (
-      <Answer
-        key={draftKey(opened)}
-        view={opened}
-        live={live}
-        start={drafts.current.get(draftKey(opened)) ?? null}
-        keep={keep(draftKey(opened))}
-        onHeld={setLocked}
-        onClose={close}
-      />
-    );
   const listed = (
     <ul
       aria-label={SHARED_CALLS.title}
@@ -760,7 +868,7 @@ export function QuestionsFirst({
                 ? null
                 : view.who.garden
             }
-            draft={drafted(drafts.current.get(draftKey(view)))}
+            draft={drafted(drafts.get(draftKey(view)))}
             current={draftKey(view) === open}
             locked={locked && answer !== null}
             onOpen={openOf(view)}
@@ -770,6 +878,11 @@ export function QuestionsFirst({
     </ul>
   );
   const beside = shows === "questions" && wide && answer !== null;
+  const { claim } = sheeting;
+  useEffect(() => {
+    claim(beside);
+    return () => claim(false);
+  }, [beside]);
   return (
     <div
       ref={board}
@@ -796,9 +909,6 @@ export function QuestionsFirst({
         <Beside list={listed} onClose={close}>
           {answer}
         </Beside>
-      ) : null}
-      {shows === "questions" && !wide && answer !== null ? (
-        <Sheet onClose={close}>{answer}</Sheet>
       ) : null}
     </div>
   );

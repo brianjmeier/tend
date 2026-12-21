@@ -28,11 +28,6 @@ const CALM_MOTH = TendyId.spelled("calm-moth");
 const CAP = CallId.spelled("ask-cap");
 const SPLIT = CallId.spelled("ask-split");
 
-const opened = (tendy: TendyId): Act => ({
-  kind: "open",
-  subject: { kind: "tendy", tendy },
-});
-
 const lettered = (labels: readonly string[]): AskQuestionView["options"] =>
   labels.map((label, at) => ({
     key: "ABCDEF"[at]!,
@@ -83,7 +78,7 @@ const CAP_ASK: AskView = {
     },
   },
   clearAll: null,
-  open: opened(TIDAL_WREN),
+  open: { kind: "ask", tendy: TIDAL_WREN, ask: CAP },
   argument: null,
   waitsFor: null,
   wentAheadOn: null,
@@ -140,7 +135,7 @@ const SPLIT_ASK: AskView = {
     },
   },
   clearAll: null,
-  open: opened(CALM_MOTH),
+  open: { kind: "ask", tendy: CALM_MOTH, ask: SPLIT },
   argument: null,
   waitsFor: null,
   wentAheadOn: null,
@@ -470,7 +465,7 @@ describe("Needs you", () => {
         within(card(CAP)).getByRole("button", { name: "Open Linden" }),
       );
     });
-    expect(acts).toEqual([opened(TIDAL_WREN)]);
+    expect(acts).toEqual([{ kind: "ask", tendy: TIDAL_WREN, ask: CAP }]);
   });
 
   test("with no ask and no trouble, the quiet line", () => {

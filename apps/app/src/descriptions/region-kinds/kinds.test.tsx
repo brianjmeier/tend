@@ -173,7 +173,7 @@ const ASK: AskView = {
     },
   },
   clearAll: null,
-  open: opened(TIDAL_WREN),
+  open: { kind: "ask", tendy: TIDAL_WREN, ask: CallId.spelled("ask-cap") },
   argument: null,
   waitsFor: null,
   wentAheadOn: null,
