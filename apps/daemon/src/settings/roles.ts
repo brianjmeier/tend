@@ -27,6 +27,7 @@ import type {
   NextStart,
   Serving,
 } from "../models/index";
+import type { Critical } from "../../../../packages/tend/src/declare";
 import { laddersIn, poolsIn } from "../models/ladders";
 import type { Read } from "../serve/index";
 import type { Offer } from "./change";
@@ -35,17 +36,23 @@ export type RunPart = "models" | "accounts";
 
 export type RunDecl = {
   readonly part: RunPart;
-  readonly critical: { readonly why: string } | null;
+  readonly critical: Critical;
 };
 
 export const ROLE_MODELS: RunDecl = {
   part: "models",
-  critical: { why: "it changes what the role runs on and what it spends" },
+  critical: {
+    why: "it changes what the role runs on and what it spends",
+    runs: "never",
+  },
 };
 
 export const ROLE_ACCOUNTS: RunDecl = {
   part: "accounts",
-  critical: { why: "it spends your seats and names your accounts" },
+  critical: {
+    why: "it spends your seats and names your accounts",
+    runs: "never",
+  },
 };
 
 const DECLS: readonly RunDecl[] = [ROLE_MODELS, ROLE_ACCOUNTS];

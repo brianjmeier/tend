@@ -16,7 +16,7 @@ export const PLAIN = markOf(null);
 export const markBeside = (place: Element): string => {
   const drawn = place.querySelector("svg");
   if (drawn === null)
-    throw new Error(`nothing is drawn beside ${place.textContent}`);
+    throw new Error(`nothing is drawn next to ${place.textContent}`);
   expect(drawn.getAttribute("aria-hidden")).toBe("true");
   return shapesIn(drawn.outerHTML);
 };

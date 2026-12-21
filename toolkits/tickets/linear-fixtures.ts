@@ -38,6 +38,7 @@ export const keeper = defineToolkit({
   id: "tickets",
   name: "Tickets",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [{ id: TOKEN, label: "Linear API key" }],
   tools: {

@@ -12,15 +12,16 @@ import {
   type Call,
   type Refused,
 } from "../../../../packages/client/src/index";
-import type {
-  Json,
-  MoveChoice,
-  ProgramName,
-  SettingId,
-  SettingJob,
-  TendyId,
+import {
+  tendJobId,
+  type JobId,
+  type Json,
+  type MoveChoice,
+  type ProgramName,
+  type SettingId,
+  type TendyId,
 } from "../../../../packages/protocol/src/index";
-import { PHONE_JOBS } from "../../../../packages/protocol/src/phone";
+import { isPhoneJob } from "../../../../packages/protocol/src/phone";
 import { homeOf, type Data } from "../../../../packages/view/src/index";
 import { machineWords } from "../../../../packages/view/src/machines";
 import { foldersOnMachine, type FoldersOn } from "../kit/folder-picker";
@@ -40,6 +41,8 @@ import {
 import {
   askedChangeOf,
   settingsReaders,
+  settingsStore,
+  type SettingsStore,
   type AskedChange,
   type AsksFirst,
   type SecretCalls,
@@ -59,63 +62,62 @@ import { useLive } from "./live";
 import { accountCalls, type AccountCalls } from "./parts/settings/accounts";
 import { placeCallsOn, type PlaceCalls } from "./parts/settings/places";
 import { usePresses } from "./presses";
-import type { Beside } from "./seats";
 
-const NAMED_SECTIONS = [
-  "signins",
-  "secrets",
-  "safety",
-  "gardens",
-  "machines",
-  "phone",
-  "look",
-  "updates",
-] as const;
+export const THIS_PHONE = "this phone";
 
-export type NamedSection = (typeof NAMED_SECTIONS)[number];
+export const SETTINGS_GARDEN = "settings garden";
 
-export const SECTION_OF_JOB: Readonly<Record<SettingJob, NamedSection>> = {
-  models: "gardens",
-  safety: "safety",
-  pullRequests: "gardens",
-  gardens: "gardens",
-  machines: "gardens",
-  look: "gardens",
-};
+export type PartSection =
+  | "signins"
+  | "secrets"
+  | "safety"
+  | "gardens"
+  | "machines"
+  | "phone"
+  | "look"
+  | "updates";
 
-const JOBS = Object.keys(SECTION_OF_JOB) as readonly SettingJob[];
+export type SectionKey =
+  JobId | PartSection | typeof THIS_PHONE | typeof SETTINGS_GARDEN;
 
-const ownJobOf = (section: NamedSection): SettingJob | null => {
-  const jobs = JOBS.filter((job) => SECTION_OF_JOB[job] === section);
-  return jobs.length === 1 ? jobs[0]! : null;
-};
+export const GARDENS_SECTION: SectionKey = tendJobId("gardens");
 
 export const keepersOf = (data: Data, phone: boolean) => {
   const home = homeOf(data);
-  const jobs = new Map<NamedSection, TendyId>();
+  const jobs = new Map<SectionKey, TendyId>();
   let shared: TendyId | null = null;
   for (const { kept, machine, id } of data.tendies) {
     if (machine !== home?.machine) continue;
     if (kept.kind === "settings" && !phone) shared = id;
-    if (kept.kind !== "job" || (phone && !PHONE_JOBS.includes(kept.job)))
-      continue;
-    const section = SECTION_OF_JOB[kept.job];
-    if (ownJobOf(section) === kept.job) jobs.set(section, id);
+    if (kept.kind !== "job" || (phone && !isPhoneJob(kept.job))) continue;
+    jobs.set(kept.job, id);
   }
   return {
-    at: (section: NamedSection): TendyId | null => jobs.get(section) ?? shared,
-    // The general keeper chats across sections. One question needs one destination.
-    marked: (section: NamedSection): TendyId | null =>
-      jobs.get(section) ?? (section === "gardens" ? shared : null),
+    shared,
+    at: (section: SectionKey): TendyId | null => jobs.get(section) ?? shared,
+    marked: (section: SectionKey): TendyId | null =>
+      section === SETTINGS_GARDEN ? shared : (jobs.get(section) ?? null),
   };
 };
+
+export type OpensAt =
+  | { readonly kind: "top" }
+  | { readonly kind: "section"; readonly section: SectionKey }
+  | { readonly kind: "garden"; readonly garden: TendyId };
+
+export const AT_THE_TOP: OpensAt = { kind: "top" };
+
+export const openingAt = (section: SectionKey): OpensAt => ({
+  kind: "section",
+  section,
+});
 
 export const sectionKeptBy = (
   data: Data,
   tendy: TendyId,
   phone: boolean,
 ):
-  | { readonly section: NamedSection; readonly keeper: TendyId }
+  | { readonly opensAt: OpensAt; readonly keeper: TendyId }
   | "computer"
   | null => {
   const asker = data.tendies.find((item) => item.id === tendy);
@@ -124,19 +126,19 @@ export const sectionKeptBy = (
       ? data.tendies.find((item) => item.id === asker.parent)
       : asker;
   if (!owner || owner.kept.kind === "none") return null;
-  const { marked } = keepersOf(data, phone);
-  const section = NAMED_SECTIONS.find((kind) => marked(kind) === owner.id);
-  if (section) return { section, keeper: owner.id };
+  const keepers = keepersOf(data, phone);
+  if (owner.kept.kind === "job" && keepers.marked(owner.kept.job) === owner.id)
+    return { opensAt: openingAt(owner.kept.job), keeper: owner.id };
+  if (keepers.shared === owner.id)
+    return { opensAt: AT_THE_TOP, keeper: owner.id };
   return phone ? "computer" : null;
 };
 
-export type FirstSection = NamedSection | TendyId;
+export const gardenOpening = (garden: TendyId, home: TendyId): OpensAt =>
+  garden === home ? AT_THE_TOP : { kind: "garden", garden };
 
-export const isNamed = (first: FirstSection): first is NamedSection =>
-  NAMED_SECTIONS.some((kind) => kind === first);
-
-export const openedFor = (first: FirstSection): TendyId | null =>
-  isNamed(first) ? null : first;
+export const openedFor = (opening: OpensAt): TendyId | null =>
+  opening.kind === "garden" ? opening.garden : null;
 
 export type MachineSettingsCalls = {
   readonly read: ReadListing;
@@ -158,6 +160,7 @@ export type SectionCalls = {
   readonly yourFolder: (machine: string) => YourFolderPlace;
   readonly machineSignIn: (machine: string) => MachineSignInCalls;
   readonly folders: (machine: string, where: string) => FoldersOn;
+  readonly listings: SettingsStore;
 };
 
 export const sectionCallsOf = (call: Call): SectionCalls => ({
@@ -184,6 +187,7 @@ export const sectionCallsOf = (call: Call): SectionCalls => ({
   yourFolder: (machine) => yourFolderOn(call, machine),
   machineSignIn: (machine) => machineSignInCalls(call, machine),
   folders: (machine, where) => foldersOnMachine(call, machine, where),
+  listings: settingsStore(),
 });
 
 const CANCELLED = "You pressed Cancel, so nothing changed.";
@@ -403,6 +407,7 @@ export const askingSections = (
       };
     },
     folders: sections.folders,
+    listings: sections.listings,
   };
 };
 
@@ -455,6 +460,15 @@ export const askingUpdates = (
   };
 };
 
+export type Keepers =
+  | {
+      readonly kind: "seated";
+      readonly shown: (keeper: TendyId) => () => void;
+    }
+  | { readonly kind: "none" };
+
+export const NO_KEEPERS: Keepers = { kind: "none" };
+
 export type SettingsPort =
   | { readonly kind: "none" }
   | {
@@ -463,17 +477,13 @@ export type SettingsPort =
       readonly appearance: Appearances;
       readonly updates: UpdatesPort | null;
       readonly overlay: OverlaySwitch | null;
-      readonly opensAt: FirstSection;
+      readonly opensAt: OpensAt;
       readonly lands: SettingId | null;
       readonly asked: number;
-      readonly onShown: (shown: FirstSection) => void;
+      readonly onShown: (shown: OpensAt) => void;
       readonly garden: TendyId | null;
       readonly critical: CriticalPresses;
-      readonly talk: Beside["talk"];
-      readonly notice: {
-        readonly tendy: TendyId;
-        readonly opened: () => void;
-      } | null;
+      readonly keepers: Keepers;
     };
 
 export const NO_SETTINGS: SettingsPort = { kind: "none" };
@@ -495,8 +505,12 @@ export function SettingsHere({
   const first = useAskedFirst(
     settings.kind === "open" ? settings.critical : "writes at once",
   );
-  const [readers] = useState(() =>
-    settingsReaders(() => asking.current, first.asks),
+  const [unread] = useState(settingsStore);
+  const listings =
+    settings.kind === "open" ? settings.sections.listings : unread;
+  const readers = useMemo(
+    () => settingsReaders(listings, () => asking.current, first.asks),
+    [listings, first.asks],
   );
   const { data } = useLive();
   const here = useRef<string | null>(null);
@@ -537,11 +551,14 @@ export const useSettingsPort = (): SettingsPort => {
   return settings;
 };
 
+export const useReadersHere = (): SettingsReaders | null =>
+  useContext(ReadersGiven);
+
+export const NO_READERS =
+  "A garden's settings are read through the readers handed in with the settings port.";
+
 export const useSettingsReaders = (): SettingsReaders => {
-  const readers = useContext(ReadersGiven);
-  if (readers === null)
-    throw new Error(
-      "A garden's settings are read through the readers handed in with the settings port.",
-    );
+  const readers = useReadersHere();
+  if (readers === null) throw new Error(NO_READERS);
   return readers;
 };

@@ -44,6 +44,8 @@ import { ProgramMark } from "../kit/program-mark";
 import { JsonCode } from "./json-code";
 import { Note } from "./note";
 import { outcomeOf } from "../outcome";
+import type { Place } from "../shell/tabs";
+import { keptItem, useKept } from "./kept-entry";
 
 export type ItemOffers = FieldPlace & {
   readonly programsOn: (machine: string) => Promise<ProgramsRead>;
@@ -384,6 +386,7 @@ export type ItemEntryProps = {
   readonly offers: ItemOffers;
   readonly onSave: (item: Json) => Promise<Notice | null>;
   readonly onCancel: () => void;
+  readonly kept: Place;
 };
 
 export function ItemEntry({
@@ -395,8 +398,11 @@ export function ItemEntry({
   offers,
   onSave,
   onCancel,
+  kept,
 }: ItemEntryProps) {
-  const [item, setItem] = useState<Json>(start);
+  const draft = useKept<Json>(kept, start, keptItem);
+  const item = draft.value;
+
   const [notice, setNotice] = useState<Notice | null>(null);
   const [tried, setTried] = useState(false);
   const group = useRef<HTMLDivElement>(null);
@@ -454,7 +460,7 @@ export function ItemEntry({
           tools,
           onChoose: (value) => {
             setNotice(null);
-            setItem((was) => chosenIn(fields, was, field.path, value));
+            draft.set(chosenIn(fields, item, field.path, value));
           },
         };
         return (

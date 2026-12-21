@@ -236,6 +236,162 @@ test("a revoked refresh token marks the server signed out, and its calls say whe
   expect(JSON.parse(secrets.kept.get("mcpProxy:mac:notes")!).tokens).toBeNull();
 });
 
+const keptClientOf = (secrets: ReturnType<typeof keptSecrets>): unknown =>
+  JSON.parse(secrets.kept.get("mcpProxy:mac:notes")!).client;
+
+test("a server that forgot Tend's client is signed in again by pressing Sign in, which hands back an address with a client the server knows", async () => {
+  const { proxying, signIn, remote } = world();
+  await signIn();
+  remote.forgetClients();
+  const started = answered(await proxying.beginSignIn("notes"));
+  const landing = remote.approve(started.url);
+  expect(
+    answered(await proxying.completeSignIn(started.key, landing)).signedIn,
+  ).toBe(true);
+  expect(remote.counts.registrations).toBe(2);
+  remote.expireAccessTokens();
+  expect(
+    answered(await proxying.call("notes.run_query", { dataset: "prod" })),
+  ).toEqual({
+    content: [{ type: "text", text: "rows of prod" }],
+    isError: false,
+  });
+  expect(remote.counts.refreshes).toBe(1);
+});
+
+test("a refresh answered that the client is unknown drops the kept client, registers nothing on its own, and the next Sign in registers again", async () => {
+  const { proxying, signIn, remote, secrets } = world();
+  await signIn();
+  remote.forgetClients();
+  remote.expireAccessTokens();
+  expect(why(await proxying.call("notes.run_query", { dataset: "prod" }))).toBe(
+    `The MCP server "notes" is signed out on mac: sign in under ${PRESS}.`,
+  );
+  expect(keptClientOf(secrets)).toBeNull();
+  expect(remote.counts.registrations).toBe(1);
+  expect((await signIn()).signedIn).toBe(true);
+  expect(remote.counts.registrations).toBe(2);
+});
+
+test("a token exchange answered that the client is unknown is refused in the server's words, drops the kept client, and the next Sign in registers again", async () => {
+  const { proxying, signIn, remote, secrets } = world();
+  await signIn();
+  const started = answered(await proxying.beginSignIn("notes"));
+  const landing = remote.approve(started.url);
+  remote.forgetClients();
+  expect(why(await proxying.completeSignIn(started.key, landing))).toBe(
+    'The MCP server "notes" refused the sign-in (The chat server does not know that client and secret.): press Sign in again.',
+  );
+  expect(keptClientOf(secrets)).toBeNull();
+  expect(answered(await proxying.rows())[0]!.signedIn).toBe(false);
+  const registered = remote.counts.registrations;
+  expect((await signIn()).signedIn).toBe(true);
+  expect(remote.counts.registrations).toBe(registered + 1);
+});
+
+test("a sign-in left unfinished keeps the server signed in with the client it signed in with", async () => {
+  const { proxying, signIn, remote } = world();
+  await signIn();
+  answered(await proxying.beginSignIn("notes"));
+  remote.expireAccessTokens();
+  expect(
+    answered(await proxying.call("notes.run_query", { dataset: "prod" })),
+  ).toEqual({
+    content: [{ type: "text", text: "rows of prod" }],
+    isError: false,
+  });
+  expect(remote.counts.refreshes).toBe(1);
+});
+
+const heldRefreshWorld = () => {
+  const remote = fakeOAuthMcpServer({
+    origin: "https://notes.example",
+    tools: [runQuery],
+    paging: { kind: "one page" },
+    clients: { kind: "registered" },
+  });
+  const secrets = keptSecrets();
+  const arrived = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let holding = false;
+  const fetch: FetchLike = async (input, init) => {
+    const request = new Request(input, init);
+    const body = await request.clone().text();
+    if (holding && body.includes("grant_type=refresh_token")) {
+      holding = false;
+      arrived.resolve();
+      await release.promise;
+    }
+    return remote.serve(request);
+  };
+  let keys = 0;
+  const proxying = mcpProxy({
+    machine: MACHINE,
+    servers: () => [
+      { name: "notes", url: remote.mcpUrl, pinned: [], signIn: REGISTERS },
+    ],
+    secrets: secrets.store,
+    fetch,
+    secretCarrier: NO_SECRET_CARRIED,
+    randomKey: () => `key-${String(++keys)}`,
+    redirectUrl: MCP_PROXY_REDIRECT_URL,
+    clientVersion: "test",
+    shown: SHOWN,
+  });
+  const signIn = async () => {
+    const started = answered(await proxying.beginSignIn("notes"));
+    return answered(
+      await proxying.completeSignIn(started.key, remote.approve(started.url)),
+    );
+  };
+  const kept = (): string => secrets.kept.get("mcpProxy:mac:notes")!;
+  const holdNextRefresh = () => {
+    holding = true;
+    return { arrived: arrived.promise, release: () => release.resolve() };
+  };
+  return { remote, proxying, signIn, kept, holdNextRefresh };
+};
+
+test("a refresh under way when the person finishes a new sign-in keeps nothing of the old sign-in when it lands", async () => {
+  const { remote, proxying, signIn, kept, holdNextRefresh } =
+    heldRefreshWorld();
+  await signIn();
+  remote.expireAccessTokens();
+  const held = holdNextRefresh();
+  const calling = proxying.call("notes.run_query", { dataset: "prod" });
+  await held.arrived;
+  await signIn();
+  const signedIn = kept();
+  held.release();
+  await calling;
+  expect(kept()).toBe(signedIn);
+  expect(
+    answered(await proxying.call("notes.run_query", { dataset: "prod" })),
+  ).toEqual({
+    content: [{ type: "text", text: "rows of prod" }],
+    isError: false,
+  });
+});
+
+test("a refresh under way that the server refuses for an unknown client, after the person finished a new sign-in, leaves the new sign-in kept", async () => {
+  const { remote, proxying, signIn, kept, holdNextRefresh } =
+    heldRefreshWorld();
+  await signIn();
+  remote.expireAccessTokens();
+  remote.forgetClients();
+  const held = holdNextRefresh();
+  const calling = proxying.call("notes.run_query", { dataset: "prod" });
+  await held.arrived;
+  await signIn();
+  const signedIn = kept();
+  held.release();
+  await calling;
+  expect([kept(), answered(await proxying.rows())[0]!.signedIn]).toEqual([
+    signedIn,
+    true,
+  ]);
+});
+
 test("a search with more matches than it answers says how many it left out", async () => {
   const many: readonly FakeTool[] = Array.from(
     { length: MCP_PROXY_SEARCH_AT_MOST + 3 },
@@ -435,6 +591,8 @@ const CHAT_SIGNS_IN = {
 
 const CHAT_KEPT = "mcpProxy:mac:chat:client";
 
+const BROUGHT_UNKNOWN = `The MCP server "chat" refused the sign-in (The chat server does not know that client and secret.): the client ID and secret kept beside chat no longer match what it knows. Enter them again beside chat under ${PRESS}, then sign in.`;
+
 type Sent = {
   readonly origin: string;
   readonly authorization: string;
@@ -575,9 +733,7 @@ test("a wrong secret is refused at sign-in in the server's own words, and the wo
   const refused = why(
     await proxying.completeSignIn(started.key, remote.approve(started.url)),
   );
-  expect(refused).toBe(
-    'The MCP server "chat" refused the sign-in (The chat server does not know that client and secret.): press Sign in again.',
-  );
+  expect(refused).toBe(BROUGHT_UNKNOWN);
   expect(refused.includes("a-wrong-test-secret")).toBe(false);
   expect(answered(await proxying.rows())).toEqual([
     chatRow(false, KEPT_AT_CHAT),
@@ -723,6 +879,42 @@ test("an expired token of a brought client is refreshed with its secret, and wit
   ).toBe(`The MCP server "chat" is signed out on mac: sign in under ${PRESS}.`);
 });
 
+test("a brought client its server forgot is never registered at refresh and keeps its secret", async () => {
+  const { proxying, remote, secrets } = await chatWorld(CHAT_SECRET);
+  const started = answered(await proxying.beginSignIn("chat"));
+  await proxying.completeSignIn(started.key, remote.approve(started.url));
+  remote.forgetClients();
+  remote.expireAccessTokens();
+  expect(why(await proxying.call("chat.run_query", { dataset: "prod" }))).toBe(
+    `The MCP server "chat" is signed out on mac: sign in under ${PRESS}.`,
+  );
+  expect(answered(await proxying.rows())).toEqual([
+    chatRow(false, KEPT_AT_CHAT),
+  ]);
+  expect(
+    new URL(answered(await proxying.beginSignIn("chat")).url).searchParams.get(
+      "client_id",
+    ),
+  ).toBe(CHAT_CLIENT);
+  expect(secrets.kept.get(CHAT_KEPT)).toContain(CHAT_SECRET);
+  expect(remote.counts.registrations).toBe(0);
+});
+
+test("a brought client its server forgot is never registered at the token exchange, keeps its secret, and is refused in the server's words", async () => {
+  const { proxying, remote, secrets } = await chatWorld(CHAT_SECRET);
+  const started = answered(await proxying.beginSignIn("chat"));
+  const landing = remote.approve(started.url);
+  remote.forgetClients();
+  expect(why(await proxying.completeSignIn(started.key, landing))).toBe(
+    BROUGHT_UNKNOWN,
+  );
+  expect(answered(await proxying.rows())).toEqual([
+    chatRow(false, KEPT_AT_CHAT),
+  ]);
+  expect(secrets.kept.get(CHAT_KEPT)).toContain(CHAT_SECRET);
+  expect(remote.counts.registrations).toBe(0);
+});
+
 test("a server that brings a client with no secret kept refuses Sign in, saying to enter the secret first", async () => {
   const { proxying, remote } = await chatWorld(null);
   expect(answered(await proxying.rows())).toEqual([
@@ -835,7 +1027,10 @@ test("a token endpoint that echoes the client's credentials in its refusal never
       await proxying.completeSignIn(started.key, remote.approve(started.url)),
     ),
   ).toBe(
-    'The MCP server "chat" refused the sign-in (could not check chat-client-1:•••): press Sign in again.',
+    BROUGHT_UNKNOWN.replace(
+      "The chat server does not know that client and secret.",
+      "could not check chat-client-1:•••",
+    ),
   );
 });
 

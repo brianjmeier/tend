@@ -86,6 +86,7 @@ describe("a pass", () => {
     const earlier = defineToolkit({
       id: "github",
       name: "GitHub",
+      jobs: [],
       needs: github.needs,
       results: [],
       settings: [],

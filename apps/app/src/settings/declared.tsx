@@ -49,6 +49,7 @@ import {
   type HeldWas,
   type RowAt,
 } from "./row-at";
+import { useKeptAt } from "./kept-entry";
 
 function TextField({
   setting,
@@ -405,6 +406,7 @@ export function ListRow({
   readonly at: RowAt;
 }) {
   const { setting } = listed;
+  const keptAt = useKeptAt(at, setting.id);
   const replaced = replacedLine(listed, at);
   const adds = addsToLine(listed, at, replaced);
   const own = isHere(listed.from, at.here);
@@ -460,6 +462,7 @@ export function ListRow({
         words={(from) => markOf(from, at)}
         write={(own) => void state.write(setting, ownEdit(own))}
         save={(own) => state.save(setting, own)}
+        kept={keptAt}
       />
       {replaced === null ? null : (
         <p className="m-0 pb-1 text-meta text-muted">{replaced}</p>

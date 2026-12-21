@@ -42,6 +42,7 @@ const echo = defineToolkit({
   id: "echo",
   name: "Echo",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -183,6 +184,7 @@ describe("the isolate runs a listener's source apart from the daemon", () => {
       id: "notes",
       name: "Notes",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {},

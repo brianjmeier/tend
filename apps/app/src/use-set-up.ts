@@ -1,19 +1,10 @@
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { Call, Client } from "../../../packages/client/src/index";
 import {
-  questionsOf,
   SettingId,
   type Json,
   type ListedSetting,
-  type TendyId,
 } from "../../../packages/protocol/src/index";
 import {
   homeRuns,
@@ -26,9 +17,7 @@ import {
 } from "../../../packages/view/src/set-up";
 import type { Data } from "../../../packages/view/src/index";
 import type { Every } from "./conversation/transcript";
-import { REVIEWER_ROLE } from "../../../packages/view/src/safety-setup";
-import { reviewerMissing, safetyGateOf } from "./frame/home-safety";
-import { outcomeOf, readPicks } from "./outcome";
+import { outcomeOf } from "./outcome";
 import { linksOf, useMachineLinks } from "./use-machine-links";
 
 export const PROGRAMS = SettingId.spelled("programs");
@@ -61,97 +50,13 @@ export const programsOn = async (
     : { kind: "refused", why: outcome.why };
 };
 
-const homeNeedsSetUp = (listed: readonly ListedSetting[]): boolean =>
-  !homeRuns(valueIn(listed, PROGRAMS)) &&
-  valueIn(listed, FIRST_RUN) !== "answered";
-
-// The daemon publishes answers from every window. Only a saved proposal
-// for Home's gate or reviewer pool can change this warning.
-const safetySaves = (
-  answered: Data["answered"] | undefined,
-  home: TendyId | null,
-) =>
-  answered
-    ?.filter(
-      ({ ask, closed, replies }) =>
-        closed === "answered" &&
-        ask.askedBy === "proposal" &&
-        questionsOf(ask).some(({ settings }, i) => {
-          const reply = replies[i];
-          return (
-            settings?.garden === home &&
-            (reply?.kind === "picked" || reply?.kind === "edited") &&
-            reply.labels[0] === "Save" &&
-            settings.rows.some(
-              (row) => row.id === GATE_SAFETY || row.id === LADDERS,
-            )
-          );
-        }),
-    )
-    .map(({ ask }) => ask.id)
-    .join(",");
-
-// The sidebar and setup share the launch read. An answer from Settings
-// supersedes a reviewer check that was still in flight when the page opened.
-export const useHomeOpening = (
-  client: Client,
-  home: TendyId | null,
-  here: string | null,
-  setup: ((home: TendyId, needs: boolean) => void) | null,
-  answered: Data["answered"] | undefined,
-) => {
-  const saved = useMemo(() => safetySaves(answered, home), [answered, home]);
-  const [missing, setMissing] = useState(false);
-  const revision = useRef(0);
-  const report = useCallback((none: boolean) => {
-    revision.current++;
-    setMissing(none);
-  }, []);
-  const recover = setup !== null;
-  const tell = useEffectEvent((id: TendyId, needs: boolean) =>
-    setup?.(id, needs),
+export const homeNeedsSetUp = async (client: Client): Promise<boolean> => {
+  const outcome = outcomeOf(await client.call("settings.list", {}));
+  return (
+    outcome.kind === "answer" &&
+    !homeRuns(valueIn(outcome.answer, PROGRAMS)) &&
+    valueIn(outcome.answer, FIRST_RUN) !== "answered"
   );
-  const needsSetupRead = useRef(recover);
-  useEffect(() => {
-    needsSetupRead.current = recover;
-    setMissing(false);
-  }, [home, recover, client, here]);
-  useEffect(() => {
-    if (home === null || (!recover && here === null)) return;
-    let live = true;
-    const opening = revision.current;
-    void client.call("settings.list", {}).then(async (called) => {
-      if (!live) return;
-      const read = outcomeOf(called);
-      if (needsSetupRead.current) {
-        needsSetupRead.current = false;
-        tell(home, read.kind === "answer" && homeNeedsSetUp(read.answer));
-      }
-      if (
-        here === null ||
-        opening !== revision.current ||
-        read.kind !== "answer"
-      )
-        return;
-      if (safetyGateOf(read.answer)?.setting.value !== "reviewing") {
-        setMissing(false);
-        return;
-      }
-      const served = await readPicks(client.call, {
-        kind: "start",
-        parent: home,
-        role: REVIEWER_ROLE,
-        machine: here,
-      });
-      if (live && opening === revision.current)
-        setMissing(reviewerMissing(served));
-    });
-    return () => {
-      live = false;
-    };
-  }, [home, recover, client, here, saved]);
-  const shown = here !== null && missing;
-  return useMemo(() => ({ missing: shown, report }), [shown, report]);
 };
 
 const NOTHING_READ: ReadonlyMap<string, ProgramsRead> = new Map();

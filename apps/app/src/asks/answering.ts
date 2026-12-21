@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentType } from "react";
+import { useRef, useState, type ComponentType, type ReactNode } from "react";
 
 import type {
   CallReply,
@@ -24,6 +24,7 @@ import type {
   AskQuestionView,
   AskView,
 } from "../../../../packages/view/src/index";
+import { useSavedFirst } from "./saved-first";
 import { useWaitEnds } from "./wait-ends";
 
 export const glyphOf = (
@@ -99,6 +100,7 @@ export type Answering = {
   readonly hold: (at: number, row: ProposedRow, value: Json) => void;
   readonly send: () => void;
   readonly clear: () => void;
+  readonly asking: ReactNode;
 };
 
 export type Draft = {
@@ -137,13 +139,17 @@ export const useDraftAnswering = (
     free();
   }
   useWaitEnds(ask.waitsFor, free);
+  const saving = useSavedFirst(ask);
   const held = ask.waitsFor !== null;
   const replies = repliesOf(ask, chosen);
   const acting = (key: string, doing: Act, done: () => void) => {
     if (latch.current !== null || held) return;
     latch.current = key;
     setPressed(key);
-    Promise.resolve(act(doing)).then(done, free);
+    const sending = () => Promise.resolve(act(doing)).then(done, free);
+    if (doing.kind !== "answer" || !saving.saves(doing.replies))
+      return void sending();
+    saving.asks(doing.replies).then((go) => (go ? sending() : free()), free);
   };
   const send = () => {
     if (replies !== null)
@@ -251,5 +257,6 @@ export const useDraftAnswering = (
     hold,
     send,
     clear,
+    asking: saving.asking,
   };
 };

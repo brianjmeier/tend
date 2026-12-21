@@ -28,7 +28,11 @@ import {
   type DoorDevices,
   type PhoneReach,
 } from "./door";
-import { TendyId } from "../../../../packages/protocol/src/index";
+import {
+  TendyId,
+  tendJobListed,
+  tendJobOf,
+} from "../../../../packages/protocol/src/index";
 import { GATE_SAFETY_SETTING, MODELS_LADDERS_SETTING } from "../settings/tend";
 import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone";
 import { TOLD } from "./told";
@@ -589,7 +593,12 @@ const DECLARED = [GATE_SAFETY_SETTING, MODELS_LADDERS_SETTING];
 
 const HOME_REACHED: PhoneReach = {
   home: () => TendyId.spelled(HOME),
-  declared: (id) => DECLARED.find((one) => one.id === id) ?? null,
+  declared: (id) => {
+    const one = DECLARED.find((declared) => declared.id === id);
+    return one === undefined
+      ? null
+      : { label: one.label, job: tendJobListed(tendJobOf(one.job)!) };
+  },
 };
 
 const pairedAtTheDoor = async (reach: PhoneReach) => {

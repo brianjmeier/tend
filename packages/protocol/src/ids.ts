@@ -49,6 +49,9 @@ export const passes = (text: string): boolean =>
 const passesModel = (text: string): boolean =>
   passesParts(text, text.split("/"), MODEL_MARKS, LONGEST);
 
+const SETTING_GRAMMAR =
+  "1 to 134 letters, digits, '.', '_', ':' or '-', starting with a letter or digit";
+
 const passesSetting = (text: string): boolean =>
   passesParts(text, [text], MARKS, LONGEST + FENCE.length);
 
@@ -118,6 +121,7 @@ export type CheckId = Id<"CheckId">;
 export type PageId = Id<"PageId">;
 export type ThreadId = Id<"ThreadId">;
 export type SettingId = Id<"SettingId">;
+export type JobId = Id<"JobId">;
 export type ModelId = Id<"ModelId">;
 export type SkillName = Id<"SkillName">;
 export type ToolkitId = Id<"ToolkitId">;
@@ -166,9 +170,10 @@ export const SayId = common<SayId>("SayId");
 export const ResultId = common<ResultId>("ResultId");
 export const SettingId = idKind<SettingId>(
   "SettingId",
-  "1 to 134 letters, digits, '.', '_', ':' or '-', starting with a letter or digit",
+  SETTING_GRAMMAR,
   passesSetting,
 );
+export const JobId = idKind<JobId>("JobId", SETTING_GRAMMAR, passesSetting);
 export const ModelId = idKind<ModelId>(
   "ModelId",
   "1 to 128 letters, digits, '.', '_', ':', '-', '[', ']' or '/', each part between slashes starting with a letter or digit",

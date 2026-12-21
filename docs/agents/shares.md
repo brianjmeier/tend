@@ -86,6 +86,7 @@ export default defineToolkit({
   id: "links",
   name: "Links",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

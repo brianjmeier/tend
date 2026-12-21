@@ -246,6 +246,7 @@ const listTables: FakeTool = {
 const kettle = defineToolkit({
   id: "kettle",
   name: "Kettle",
+  jobs: [],
   needs: "Needs nothing beside it.",
   results: [],
   settings: [],
@@ -288,6 +289,7 @@ const kettle = defineToolkit({
 const shed = defineToolkit({
   id: "shed",
   name: "Shed",
+  jobs: [],
   needs: "Needs nothing beside it.",
   results: [],
   settings: [],

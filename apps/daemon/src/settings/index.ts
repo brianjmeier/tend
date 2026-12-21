@@ -12,10 +12,12 @@ import {
   type From,
   type Json,
   type ListedSetting,
+  type ListedJob,
   type ListItem,
   type RoleId,
-  type SettingJob,
   type TendyId,
+  type JobId,
+  tendJobListed,
 } from "../../../../packages/protocol/src/index";
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import {
@@ -33,7 +35,7 @@ import {
 import { type ToolkitId } from "../../../../packages/tend/src/ids";
 import type { SettingValue } from "../../../../packages/tend/src/tend";
 import { thrownWords } from "../../../../packages/world/src/index";
-import type { Registry } from "../registry/index";
+import { jobsHeld, type Registry } from "../registry/index";
 import { partKey } from "../runtime/stores";
 import type { Change, Doc, PartKey, Writer } from "../state/index";
 
@@ -45,7 +47,7 @@ export type Owner =
 type Declared = {
   readonly owner: Owner;
   readonly heading: string;
-  readonly job: SettingJob;
+  readonly job: ListedJob;
   readonly label: string;
   readonly default: Json;
   readonly control: Control;
@@ -55,9 +57,6 @@ type Declared = {
   readonly shownOn: ShownOn;
 };
 
-const whyOf = (critical: Critical): string | null =>
-  critical === null ? null : critical.why;
-
 export type SettingShown = {
   readonly id: SettingId;
   readonly label: string;
@@ -65,7 +64,7 @@ export type SettingShown = {
   readonly control: Control;
   readonly critical: Critical;
   readonly here: boolean;
-  readonly job: SettingJob;
+  readonly job: ListedJob;
 };
 
 export type Chosen = {
@@ -174,11 +173,19 @@ export const thisMachineWords = (id: SettingId): string =>
 export const uncarriedWords = (id: string, toolkit: string): string =>
   `${id} is a setting of ${toolkit}, and no role carries ${toolkit}: carry it for a role through roles.carry, then read it again`;
 
+const GARDENS_JOB = tendJobListed("gardens");
+
+const jobIn =
+  (jobs: ReadonlyMap<JobId, ListedJob>) =>
+  (job: JobId): ListedJob =>
+    jobs.get(job) ?? GARDENS_JOB;
+
 const declaredOf = (
   owner: Owner,
   heading: string,
   settings: readonly SettingDecl[],
   secrets: readonly SecretDecl[],
+  jobOf: (job: JobId) => ListedJob,
 ): readonly (readonly [SettingId, Declared])[] => [
   ...settings.map(
     (setting) =>
@@ -187,7 +194,7 @@ const declaredOf = (
         {
           owner,
           heading,
-          job: setting.job,
+          job: jobOf(setting.job),
           label: setting.label,
           default: setting.default,
           control: setting.control,
@@ -205,7 +212,7 @@ const declaredOf = (
         {
           owner,
           heading,
-          job: "gardens",
+          job: GARDENS_JOB,
           label: secret.label,
           default: null,
           control: { kind: "secret" },
@@ -229,14 +236,16 @@ export const declarationsOf = (
     return role === null ? [] : [{ role, name: info.name }];
   });
   const toolkits = registry.toolkits();
+  const jobOf = jobIn(jobsHeld(toolkits).jobs);
   const all = [
-    ...declaredOf({ kind: "tend" }, TEND_HEADING, own, []),
+    ...declaredOf({ kind: "tend" }, TEND_HEADING, own, [], jobOf),
     ...toolkits.flatMap((toolkit) =>
       declaredOf(
         { kind: "toolkit", id: toolkit.id },
         toolkit.name,
         toolkit.settings,
         toolkit.secrets,
+        jobOf,
       ),
     ),
     ...roles.flatMap(({ role, name }) =>
@@ -245,6 +254,7 @@ export const declarationsOf = (
         name,
         role.settings,
         role.secrets,
+        jobOf,
       ),
     ),
   ];
@@ -585,7 +595,7 @@ export const settingsOn = async (
       aboveValue: above.value,
       default: declared.default,
       items: read.items,
-      critical: whyOf(declared.critical),
+      critical: declared.critical,
     };
   };
 
@@ -631,7 +641,7 @@ export const settingsOn = async (
       aboveValue: null,
       default: declared.default,
       items: read.items,
-      critical: whyOf(declared.critical),
+      critical: declared.critical,
     };
   };
 

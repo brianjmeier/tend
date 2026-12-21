@@ -11,7 +11,12 @@ import {
   modelOfTarget,
   REPOSITORY,
   sameJson,
-  SETTING_JOB_WORDS,
+  holdsPicks,
+  picksHeld,
+  RoleId,
+  TEND_JOB_IDS,
+  TEND_JOBS,
+  tendJobId,
   valueAt,
   settingsChange,
   type Answer,
@@ -30,8 +35,8 @@ import {
   SettingId,
   type SettingsAsked,
   type SettingsChange,
+  type JobId,
   type KeptPlace,
-  type SettingJob,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import {
@@ -87,11 +92,11 @@ import {
   type GardenRefusal,
 } from "./tend";
 import { laddersIn, poolsIn } from "../models/ladders";
+import { rolesTouched } from "../models/pools";
 import type { FallbackItem } from "../models/routing";
 import type { SecretsAsking } from "../asks/index";
 import { decidedBy, type Choice, type Decided } from "../proposals/index";
 import type { HandleRefusal, Handles } from "./handles";
-import { runsHeldBy } from "../tendies/kept";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
 import { serially } from "../scope/serial";
 
@@ -251,7 +256,8 @@ type Reach =
   | { readonly kind: "every" }
   | {
       readonly kind: "job";
-      readonly job: SettingJob;
+      readonly job: JobId;
+      readonly name: string;
       readonly roles: Offered["roles"];
     }
   | { readonly kind: "refused"; readonly answer: Answer };
@@ -259,7 +265,7 @@ type Reach =
 const EVERY: Reach = { kind: "every" };
 
 const runHeld = (reach: Reach, role: string): boolean =>
-  reach.kind !== "job" || runsHeldBy(reach.job).some((held) => held === role);
+  reach.kind !== "job" || picksHeld(reach.job, role);
 
 const SECRETS = "Secrets";
 
@@ -269,7 +275,7 @@ const TOOLKITS = "Toolkits";
 
 const BOARDS = "Boards";
 
-const RUNS = SETTING_JOB_WORDS.models;
+const RUNS = TEND_JOBS.models.name;
 
 const SUMMED_AT = 400;
 
@@ -621,7 +627,12 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         answer: { kind: "refused", refusal: hosting.refusal },
       };
     return kept.kind === "job"
-      ? { kind: "job", job: kept.job, roles: options.offered(garden).roles }
+      ? {
+          kind: "job",
+          job: kept.job,
+          name: options.named(changer.tendy),
+          roles: options.offered(garden).roles,
+        }
       : EVERY;
   };
 
@@ -629,7 +640,34 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (reach.kind !== "job") return true;
     const run = runChangeOf(String(id), reach.roles);
     if (run !== null) return runHeld(reach, run.role);
-    return settings.declared(id)?.job === reach.job;
+    if (id === MODELS_LADDERS) return holdsPicks(reach.job);
+    return settings.declared(id)?.job.id === reach.job;
+  };
+
+  const picksReached = (
+    reach: Reach,
+    garden: TendyId,
+    change: SettingChange,
+  ): Answer | null => {
+    if (reach.kind !== "job" || change.id !== MODELS_LADDERS) return null;
+    const touched = rolesTouched(
+      poolsIn(settings.own(garden, MODELS_LADDERS)),
+      poolsIn(change.value),
+      reach.roles.map((one) => RoleId.spelled(one.id)),
+    ).find((one) => !picksHeld(reach.job, one.role));
+    if (touched === undefined) return null;
+    const { role, through } = touched;
+    const keeper =
+      TEND_JOB_IDS.find((job) => picksHeld(tendJobId(job), role)) ?? "models";
+    const job = TEND_JOBS[keeper].name;
+    const roleName =
+      reach.roles.find((one) => one.id === role)?.name ?? String(role);
+    return refused(
+      "denied",
+      through === "named"
+        ? `${MODELS_LADDERS_SETTING.label}: the change reaches what ${roleName} runs on, and ${job} keeps that role's models and accounts, not this garden. Change only the pools that serve the roles this garden keeps. Nothing was changed.`
+        : `${MODELS_LADDERS_SETTING.label}: the change reaches what ${roleName} runs on, through a pool that serves every role with none of its own, and ${job} keeps that role's models and accounts, not this garden. Give ${roleName} its own pool first, which the Tendy keeping ${job} or the person does, then change this one. Nothing was changed.`,
+    );
   };
 
   const outsideRefusal = (
@@ -642,7 +680,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (outside === undefined) return null;
     return refused(
       "denied",
-      `${labelOf(outside)} is not this garden's ${OUTSIDE_TO[nothing]}: it keeps only Home's settings for ${SETTING_JOB_WORDS[reach.job]}, and the Settings page or Home's Tendy changes this one, so nothing was ${nothing}`,
+      `${labelOf(outside)} is not this garden's ${OUTSIDE_TO[nothing]}: it keeps only Home's settings for ${reach.name}, and the Settings page or Home's Tendy changes this one, so nothing was ${nothing}`,
     );
   };
 
@@ -796,6 +834,10 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       "changed",
     );
     if (outside !== null) return refusing(outside);
+    const reached = valuesOf(input.changes)
+      .map((change) => picksReached(reach, input.garden, change))
+      .find((one) => one !== null);
+    if (reached !== undefined && reached !== null) return refusing(reached);
     const here = onMachine(input);
     if (here && !input.changes.every(isHere))
       return refusing(
@@ -938,7 +980,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return {
       id,
       label: listed.setting.label,
-      section: SETTING_JOB_WORDS[listed.job],
+      section: listed.job.name,
       now: shown(listed.setting.value),
       here: shown(ownOf(garden, id)),
       takes: declared === null ? "text" : takesOf(declared.control),
@@ -994,8 +1036,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
           role: run.role,
         })),
       );
-    const offersMachines =
-      reach.kind !== "job" || runsHeldBy(reach.job).length > 0;
+    const offersMachines = reach.kind !== "job" || holdsPicks(reach.job);
     const machines = (
       offersMachines ? (runs.machines as unknown as readonly MachineRead[]) : []
     ).map((one): Found => ({

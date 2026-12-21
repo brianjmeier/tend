@@ -79,6 +79,7 @@ const holding = defineToolkit({
   id: "holding",
   name: "Holding",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {},
@@ -127,6 +128,7 @@ const lookalike = defineToolkit({
   id: "lookalike",
   name: "Lookalike",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { tendJobListed } from "../../../../packages/protocol/src/index";
 
 import { connectedApp } from "../../test-support/connected-app";
 import {
@@ -242,7 +243,7 @@ describe("the appearance read and written through the daemon's machine settings"
           value,
         },
         heading: "Tend",
-        job: "look",
+        job: tendJobListed("look"),
         chosen: true,
         from: { kind: "machine" },
         above: { kind: "default" },

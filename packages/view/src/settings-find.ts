@@ -1,6 +1,5 @@
 import {
   plainOf,
-  SETTING_JOB_WORDS,
   type Control,
   type ListedSetting,
 } from "../../protocol/src/index";
@@ -25,9 +24,7 @@ export const findableSetting = (
   by: "owner" | "job",
 ): Findable => {
   const [section, also] =
-    by === "job"
-      ? [SETTING_JOB_WORDS[listed.job], [listed.heading]]
-      : [listed.heading, []];
+    by === "job" ? [listed.job.name, [listed.heading]] : [listed.heading, []];
   return {
     id: listed.setting.id,
     label: listed.setting.label,

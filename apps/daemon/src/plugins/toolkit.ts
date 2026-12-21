@@ -102,6 +102,7 @@ export const pluginsToolkit = (plugins: Plugins): Toolkit =>
     id: PLUGINS,
     name: "Plugins",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {

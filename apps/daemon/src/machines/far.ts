@@ -34,7 +34,12 @@ import type { Claim } from "../state/index";
 import type { Pulse } from "../serve/pulse";
 import type { Applied } from "./applied";
 import { FAR_LISTED } from "./listings";
-import { settingsRead, beforeJobs } from "./settings-rows";
+import {
+  rowsReadOf,
+  rowsFor,
+  settingsRead,
+  type RowsRead,
+} from "./settings-rows";
 
 export type Procedure = (
   by: Hand,
@@ -171,7 +176,10 @@ export const farServed = (
   applied: Applied,
   listed: ListedHere,
 ): Served => {
-  const legacy = new Map<MachineId, string>();
+  const reads = new Map<
+    MachineId,
+    { readonly instance: string; readonly rows: RowsRead }
+  >();
   return {
     call: async (id, by, procedure, input, signal, from, sent) => {
       // The window can review and approve local code. A peer can only
@@ -193,8 +201,10 @@ export const farServed = (
         : undefined;
       if (own !== undefined) {
         if (procedure === FAR_LISTED && by.kind === "tend") {
-          if (isRecord(input) && input.kept === true) legacy.delete(from);
-          else legacy.set(from, sent.instance);
+          reads.set(from, {
+            instance: sent.instance,
+            rows: rowsReadOf(input as Json),
+          });
         }
         return own(by, input, signal, from);
       }
@@ -222,8 +232,9 @@ export const farServed = (
       const doubted = unbelieved(by, from, runsOn);
       if (doubted !== null) return failed(doubted);
       const { handler } = door;
-      if (settingsRead(procedure) && legacy.get(from) === sent.instance)
-        return beforeJobs(await answering(handler, as, input, signal));
+      const peer = reads.get(from);
+      if (settingsRead(procedure) && peer?.instance === sent.instance)
+        return rowsFor(peer.rows, await answering(handler, as, input, signal));
       return isKept(handler.name)
         ? applied.once(from, id, () => answering(handler, as, input, signal))
         : answering(handler, as, input, signal);

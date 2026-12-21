@@ -20,6 +20,7 @@ import {
   type TendyHosting,
   type TranscriptRow,
   type WorkState,
+  tendJobListed,
 } from "../../../packages/protocol/src/index";
 import { NO_PALETTE_HISTORY } from "../../../packages/protocol/src/palette-history";
 import {
@@ -277,7 +278,7 @@ const kept = (id: string, label: string, value: Json): ListedSetting => ({
     control: { kind: "json" },
   },
   heading: "Tend",
-  job: "gardens",
+  job: tendJobListed("gardens"),
   chosen: true,
   from: { kind: "default" },
   above: { kind: "default" },

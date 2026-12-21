@@ -301,14 +301,12 @@
         },
         "heading": "text",
         "job": {
-          "words": [
-            "gardens",
-            "look",
-            "machines",
-            "models",
-            "pullRequests",
-            "safety"
-          ]
+          "struct": {
+            "id": {
+              "id": "JobId"
+            },
+            "name": "text"
+          }
         },
         "chosen": "flag",
         "from": {
@@ -371,7 +369,14 @@
           }
         },
         "critical": {
-          "nullable": "text"
+          "nullable": {
+            "struct": {
+              "why": "text",
+              "runs": {
+                "words": ["later", "never"]
+              }
+            }
+          }
         }
       }
     },
@@ -6481,14 +6486,7 @@
                 "settings": {},
                 "job": {
                   "job": {
-                    "words": [
-                      "gardens",
-                      "look",
-                      "machines",
-                      "models",
-                      "pullRequests",
-                      "safety"
-                    ]
+                    "id": "JobId"
                   }
                 }
               }

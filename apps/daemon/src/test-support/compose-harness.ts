@@ -138,6 +138,7 @@ export default defineToolkit({
   id: "safety-rules",
   name: "Safety rules",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {},
@@ -1003,6 +1004,7 @@ export default defineToolkit({
   id: "presser",
   name: "Presser",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -1029,6 +1031,7 @@ export default defineToolkit({
   id: "ledger",
   name: "Ledger",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -1064,6 +1067,7 @@ export default defineToolkit({
   id: "post",
   name: "Post",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [{ shownOn: "page", job: "gardens", id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }, { value: "blue", words: "Blue" }] }, refuses: refusesNothing, critical: null }],
   secrets: [],
   tools: {
@@ -1269,6 +1273,7 @@ export default defineToolkit({
   id: "${id}",
   name: "Toolkit ${id}",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: ${secrets},
   tools: { read: { says: "Reads the signed sign-in.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => tokenOf(tend) } },
@@ -1288,6 +1293,7 @@ export default defineToolkit({
   id: "ends",
   name: "Ends",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -1529,6 +1535,7 @@ export default defineToolkit({
   id: "keep",
   name: "Keep",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: { note: { says: "Notes what to do with keep's helper.", input: { act: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend) => done("checked", [String(await tend.store.get("acted"))]) } },
@@ -2457,6 +2464,7 @@ export default defineToolkit({
   id: "leave",
   name: "Leave",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -2516,6 +2524,7 @@ export default defineToolkit({
   id: "reach",
   name: "Reach",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -2859,6 +2868,7 @@ export default defineToolkit({
   id: "landing",
   name: "Landing",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -3079,6 +3089,28 @@ export const callerIn = async (
   const token = tendyToken(daemon, daemon.program.launches().length - 1);
   return (name, input) =>
     rpcAnswer(daemon, "tools.call", token, { call: name, input });
+};
+export type HeldAtHome = {
+  readonly settings: readonly string[];
+  readonly picks: readonly string[];
+};
+const PICKS = /^roles\.(.+)\.(models|accounts)$/;
+export const heldAtHome = async (
+  call: HomeCaller["call"],
+  listed: readonly ListedSetting[],
+): Promise<HeldAtHome> => {
+  const read = await call("settings.read", { garden: "home", find: null });
+  if (read.kind !== "done") throw new Error(JSON.stringify(read));
+  const ids = (
+    read.done.sections as readonly {
+      readonly items: readonly { readonly id: string }[];
+    }[]
+  ).flatMap((one) => one.items.map((item) => item.id));
+  const settings = new Set(listed.map((one) => String(one.setting.id)));
+  return {
+    settings: ids.filter((id) => !PICKS.test(id) && settings.has(id)).sort(),
+    picks: [...new Set(ids.flatMap((id) => PICKS.exec(id)?.[1] ?? []))].sort(),
+  };
 };
 export const homeCallerOn = async (
   code: string,
@@ -4412,6 +4444,7 @@ export default defineToolkit({
   id: "vault",
   name: "Vault",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [{ id: "vault.key", label: "Vault key" }],
   tools: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("peeked", null) } },
@@ -4560,6 +4593,7 @@ export default defineToolkit({
   id: "gatekeeper",
   name: "Gatekeeper",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("lets", "no MCP call") } },
@@ -5092,6 +5126,7 @@ export default defineToolkit({
   id: "sdk",
   name: "Sdk",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -5191,6 +5226,7 @@ export default defineToolkit({
   id: "reach",
   name: "Reach",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -5222,6 +5258,7 @@ export default defineToolkit({
   id: "drawer",
   name: "Drawer",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -5256,6 +5293,7 @@ export default defineToolkit({
   id: "own",
   name: "Own",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -5279,6 +5317,7 @@ export default defineToolkit({
   id: "asking",
   name: "Asking",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

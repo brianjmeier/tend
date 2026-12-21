@@ -25,6 +25,7 @@ import {
   type Control,
   type Json,
   type ListedSetting,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import {
   FIXTURE_NOW,
@@ -35,7 +36,12 @@ import { outcomeOf } from "../../../outcome";
 import { Surface } from "../../description";
 import { GARDEN_IN_VIEW } from "../../live";
 import { windowOf } from "../../window";
-import { sectionCallsOf, type SettingsPort } from "../../settings-port";
+import {
+  AT_THE_TOP,
+  sectionCallsOf,
+  type SettingsPort,
+  NO_KEEPERS,
+} from "../../settings-port";
 import { keptAppearance } from "../../../settings/appearance";
 import {
   DAEMON_HOLDS_NOTHING,
@@ -175,7 +181,7 @@ const heldAtHome = (
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, control, value },
   heading: "Tend",
-  job: "gardens",
+  job: tendJobListed("gardens"),
   chosen: true,
   from: CHOSEN_AT_HOME,
   above: { kind: "default" },
@@ -296,14 +302,13 @@ const drawnOpen = async (text: string, call: Call, room: Room) => {
     appearance,
     updates: null,
     overlay: null,
-    opensAt: "signins",
+    opensAt: AT_THE_TOP,
     lands: null,
     asked: 0,
     onShown: () => {},
     garden: HOME,
     critical: "asks first",
-    talk: null,
-    notice: null,
+    keepers: NO_KEEPERS,
   };
   const base = portsFor(
     { data: fixture(), now: FIXTURE_NOW, here: HOME, inView: GARDEN_IN_VIEW },

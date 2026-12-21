@@ -2062,7 +2062,10 @@ export const BOT_NUDGE_SETTING: SettingDeclaration = {
   default: "",
   control: { kind: "text", trims: true },
   refuses: refusesNothing,
-  critical: { why: "it is posted on pull requests in your name" },
+  critical: {
+    why: "it is posted on pull requests in your name",
+    runs: "never",
+  },
 };
 
 export const askedSince = (facts: PrFacts, nudge: string): boolean =>

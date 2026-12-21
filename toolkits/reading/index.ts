@@ -963,6 +963,7 @@ const readerEnded = async (tend: Tend, ending: Ending): Promise<void> => {
 export default defineToolkit({
   id: "reading",
   name: "Reading",
+  jobs: [],
   needs:
     "Carried by the Tendy that assigns words to read; a Reader starts in the reader role and answers each item to the tool its assigner named.",
   settings: [],

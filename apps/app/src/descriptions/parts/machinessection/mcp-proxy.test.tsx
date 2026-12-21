@@ -28,6 +28,7 @@ import {
   type ListedSetting,
   type McpProxySecret,
   type McpProxyServer,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import type { Outside } from "../../../transcript/markdown";
 import { FIXTURE_NOW } from "../../../../../../packages/view/src/fake";
@@ -49,6 +50,7 @@ import {
   settingsData,
   type Opened,
 } from "../../../../test-support/settings-page";
+import { atJob } from "../../../../test-support/settings-page";
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live";
 
 afterEach(cleanup);
@@ -82,7 +84,7 @@ const daemon = (
         value: servers,
       },
       heading: "Tend",
-      job: "machines",
+      job: tendJobListed("machines"),
       chosen: servers.length > 0,
       from: servers.length > 0 ? { kind: "machine" } : { kind: "default" },
       above: { kind: "default" },
@@ -189,7 +191,7 @@ const MAC = settingsData(HOME, [], "mac", []);
 
 const openedBy = (client: ReturnType<typeof daemon>["client"]): Opened => ({
   call: client.call,
-  opensOn: "machines",
+  opensOn: atJob("machines"),
   appearance: RESTING_APPEARANCE,
   updates: null,
   onShown: () => {},

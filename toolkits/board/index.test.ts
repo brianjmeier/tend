@@ -76,6 +76,7 @@ const refusedListed = defineToolkit({
   id: "safety-rules",
   name: "Safety rules",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {},
@@ -101,6 +102,7 @@ const shopListed = defineToolkit({
   id: "shop",
   name: "Shop",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {},
@@ -517,6 +519,7 @@ describe("board.draw", () => {
       id: "lamp",
       name: "Lamp",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {},
@@ -819,6 +822,7 @@ describe("board.add and board.show", () => {
       id: "shelf",
       name: "Shelf",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {},
@@ -909,6 +913,7 @@ describe("board.add and board.show", () => {
       id: "many",
       name: "Many",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {},
@@ -2758,15 +2763,15 @@ describe("the parts a Tendy hands its data to", () => {
     ]);
   });
 
-  test("board.describe names the settings parts, a row, a garden's settings and the page with its sections, with an example the kit draws with no problems", () => {
+  test("board.describe names the settings parts, a row, a garden's settings, a job's section, the toolkits' jobs and the page, with an example the kit draws with no problems", () => {
     const says = board.tools.describe.says;
     expect([
       [
         "SettingRow(garden, id)",
         "GardenSettings(garden, shows)",
         "SettingsPage(",
-        "GardensSection()",
-        "PhoneSection()",
+        "JobSection(job)",
+        "ToolkitJobs()",
         SETTINGS_EXAMPLE,
       ].map((named) => says.includes(named)),
       problemsIn(`root = Stack("stack", [merging])\n${SETTINGS_EXAMPLE}`),

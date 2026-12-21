@@ -33,7 +33,7 @@ const notesToolkit = (
 ) => `import { defineToolkit, done, refused } from "tend"
 
 export default defineToolkit({
-  id: "notes", name: "Notes", needs: "Needs notes.example.",
+  id: "notes", name: "Notes", needs: "Needs notes.example.", jobs: [],
   redefines: { host: "notes.example", tools: { run_query: { kind: "changed", to: "query" }, ${boards === "hidden" ? 'list_boards: { kind: "hidden" }' : ""} } },
   tools: {
     query: { says: "Read a named collection.", input: { collection: "string" }, onlyReads: true, calledBy: "anyone",

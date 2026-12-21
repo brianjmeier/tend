@@ -697,6 +697,7 @@ export default defineToolkit({
   id: "values",
   name: "Values",
   needs: "Every role holds it; needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

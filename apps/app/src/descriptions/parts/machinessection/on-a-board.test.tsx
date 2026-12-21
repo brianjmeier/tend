@@ -19,6 +19,7 @@ import {
   type Control,
   type Json,
   type ListedSetting,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live";
@@ -27,6 +28,7 @@ import {
   drawnSettings,
   settingsData,
 } from "../../../../test-support/settings-page";
+import { atJob } from "../../../../test-support/settings-page";
 import { YOUR_FOLDER_EVERY_MS } from "../../../settings/your-folder";
 
 afterEach(cleanup);
@@ -45,11 +47,11 @@ const listedOf = (
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label, control, value },
   heading: "Tend",
-  job: "gardens",
+  job: tendJobListed("gardens"),
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
-  critical,
+  critical: { why: critical, runs: "never" },
   aboveValue: null,
   default: value,
   items: null,
@@ -166,7 +168,7 @@ test("on the Settings page, naming your folder writes it at once, with no ask", 
   const { view } = await act(async () =>
     drawnSettings(settingsData(HOME, [], "mac", []), {
       call: client.call,
-      opensOn: "machines",
+      opensOn: atJob("machines"),
       appearance: RESTING_APPEARANCE,
       updates: null,
       onShown: () => {},

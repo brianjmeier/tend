@@ -68,6 +68,7 @@ export const derivedAsking = <N extends ToolProcedureName, A>(
   const toolkit = defineToolkit({
     id: toolkitIdOf(tool.calls[0]),
     name: toolkitName,
+    jobs: [],
     needs:
       carriedBy === "gardenHead"
         ? "Carried only by the head of a garden; needs nothing beside it."

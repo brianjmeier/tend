@@ -1,8 +1,10 @@
 import { writtenForIn } from "./runtime/written";
 import {
   isApproval,
+  SAFETY_REVIEWER,
   SAVE_REVIEW,
   ROLE_LISTENERS,
+  tendJobId,
 } from "../../../packages/protocol/src/index";
 import { checkExplanation, readDraft, savingOn } from "./saving";
 import { storeOver } from "./runtime/stores";
@@ -266,6 +268,7 @@ import {
   type Words,
 } from "../../../packages/tend/src/live-words";
 import {
+  jobsHeld,
   listedOf,
   loadedCatalogue,
   mcpName,
@@ -273,6 +276,7 @@ import {
   type Listed,
   type Registry,
 } from "./registry/index";
+import { keepersHolding } from "./tendies/kept";
 import { runs, workFolder, type Helper } from "./runs/index";
 import {
   guidanceHeld,
@@ -554,8 +558,6 @@ export type Composed =
     }
   | { readonly kind: "refused"; readonly why: string };
 
-const SAFETY_REVIEWER = RoleId.spelled("safety-reviewer");
-
 const DECISIONS_SETTING = SettingId.spelled(DECISIONS);
 
 const CREDENTIAL_BYTES = 32;
@@ -564,7 +566,7 @@ export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers");
 
 const MCP_PROXY_SERVERS_SETTING: SettingDecl = {
   shownOn: "page",
-  job: "machines",
+  job: tendJobId("machines"),
   id: MCP_PROXY_SERVERS,
   label: "MCP servers",
   default: [],
@@ -572,6 +574,7 @@ const MCP_PROXY_SERVERS_SETTING: SettingDecl = {
   refuses: (value) => mcpProxyServersRefusal(value, []),
   critical: {
     why: "it runs programs and reaches addresses for every Tendy on this machine",
+    runs: "never",
   },
 };
 
@@ -581,7 +584,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   REPOSITORY_SETTING,
   {
     shownOn: "page",
-    job: "models",
+    job: tendJobId("models"),
     id: PROGRAMS,
     label: "Programs",
     default: [],
@@ -589,6 +592,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
     refuses: programsRefusal,
     critical: {
       why: "it decides which programs Tendies run on, on which of your seats",
+      runs: "later",
     },
   },
   MODELS_LADDERS_SETTING,
@@ -596,7 +600,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   MODELS_SPENT_SETTING,
   {
     shownOn: "page",
-    job: "models",
+    job: tendJobId("models"),
     id: MODELS_RELEASE,
     label: "Stop a rested Tendy's program",
     default: NEVER_RELEASED,
@@ -611,7 +615,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   LINKED_SETTING,
   {
     shownOn: "page",
-    job: "look",
+    job: tendJobId("look"),
     id: APPEARANCE,
     label: "Appearance",
     default: "system",
@@ -1106,10 +1110,13 @@ const composeIn = async (
     );
   };
   const registry = (): Registry => loaded.code.now();
-  const held = holdingWithServers(
-    registry,
-    (entry) => keptIn(settings.items(entry.id, ROLES_CARRY), registry()),
-    configuredServers,
+  const held = keepersHolding(
+    holdingWithServers(
+      registry,
+      (entry) => keptIn(settings.items(entry.id, ROLES_CARRY), registry()),
+      configuredServers,
+    ),
+    (job) => jobsHeld(registry().toolkits()).skills.get(job) ?? null,
   );
   const declared = declarationsOf(registry(), TEND_SETTINGS);
   if (declared.kind === "refused")
@@ -1521,6 +1528,14 @@ const composeIn = async (
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD);
     },
+    leaveAsks: (tendy, why) => {
+      if (asking === null) return false;
+      asking.leaving(tendy, why);
+      return true;
+    },
+    stayAsks: (tendy) => asking?.stays(tendy),
+    background: (what, work) =>
+      ownTask(runtime.scope("runs"), what, report, work),
     holding: held,
     owes: (role, under) =>
       resultsHeld(registry(), held.starting(role, under)).length > 0,
@@ -4441,6 +4456,7 @@ const composeIn = async (
       ),
   );
   await steps.next("the revive");
+  await roster.plantKept();
   await shelf?.start();
   await snoozing.wakeDue();
   ownTask(runtime.scope("serve"), "waking snoozed gardens", report, (signal) =>

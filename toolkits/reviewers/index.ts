@@ -3653,6 +3653,7 @@ const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
 export default defineToolkit({
   id: "reviewers",
   name: "Reviewers",
+  jobs: [],
   needs:
     "Carried by the Gardener of a garden that reviews other people's pull requests, beside pr and github, with Review approval on its Reviewer: reviewers.setUp proposes all of it for a repository.",
   settings: [
@@ -3664,7 +3665,10 @@ export default defineToolkit({
       default: false,
       control: { kind: "toggle" },
       refuses: refusesNothing,
-      critical: { why: "it posts reviews of pull requests in your name" },
+      critical: {
+        why: "it posts reviews of pull requests in your name",
+        runs: "never",
+      },
     },
     {
       shownOn: "page",
@@ -3676,6 +3680,7 @@ export default defineToolkit({
       refuses: refusesNothing,
       critical: {
         why: "it posts and updates a public checklist under your GitHub account",
+        runs: "never",
       },
     },
     {

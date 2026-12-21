@@ -120,6 +120,8 @@ import { DrawnMachinesSection } from "./parts/machinessection/machinessection";
 import { DrawnPhoneSection } from "./parts/phonesection/phonesection";
 import { DrawnLookSection } from "./parts/looksection/looksection";
 import { DrawnUpdatesSection } from "./parts/updatessection/updatessection";
+import { DrawnJobSection } from "./parts/jobsection/jobsection";
+import { DrawnToolkitJobs } from "./parts/toolkitjobs/toolkitjobs";
 import { DrawnPlots } from "./parts/plots/plots";
 import { DrawnTendies } from "./parts/tendies/tendies";
 import { DrawnPage } from "./parts/page/page";
@@ -259,6 +261,8 @@ const DRAWINGS = {
   PhoneSection: DrawnPhoneSection,
   LookSection: DrawnLookSection,
   UpdatesSection: DrawnUpdatesSection,
+  JobSection: DrawnJobSection,
+  ToolkitJobs: DrawnToolkitJobs,
   Reports: DrawnReports,
   Archived: DrawnArchived,
 } satisfies { readonly [N in PartName]: { readonly name: N } };

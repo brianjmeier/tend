@@ -1847,6 +1847,27 @@ describe("when the asker ends", () => {
     });
     expect(mail.sent).toEqual([]);
   });
+
+  test("words given for an archive that did not happen are dropped, so a later end closes its asks as an end", async () => {
+    const b = await bench(recording().send);
+    const id = await raised(b, FERN, BLOCKS);
+    b.asks.leaving(FERN.id, "its job's toolkit is not loaded");
+    b.asks.stays(FERN.id);
+    b.roster.remove(FERN.id);
+    await settle();
+    const answered = await b.asks.answer({
+      ask: id,
+      version: 1,
+      replies: [pickedReply("Nightly", "")],
+    });
+    expect(answered).toEqual({
+      kind: "refused",
+      refusal: {
+        kind: { kind: "gone" },
+        why: `${id} was closed when quiet fern, which asked it, ended`,
+      },
+    });
+  });
 });
 
 describe("what is kept", () => {

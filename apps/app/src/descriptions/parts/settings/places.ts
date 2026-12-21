@@ -2,19 +2,17 @@ import {
   refusal,
   type Call,
 } from "../../../../../../packages/client/src/index";
-import type {
-  Picked,
-  RoleId,
-  TendyId,
+import {
+  SAFETY_REVIEWER,
+  type Picked,
+  type RoleId,
+  type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import {
   HOME_NAME,
   type Choice,
 } from "../../../../../../packages/view/src/index";
-import {
-  REVIEWER_ROLE,
-  reviewerLadders,
-} from "../../../../../../packages/view/src/safety-setup";
+import { reviewerLadders } from "../../../../../../packages/view/src/safety-setup";
 import {
   foldersOfGarden,
   FOLDERS_NOWHERE,
@@ -37,6 +35,7 @@ import type { ReadHosts } from "../../../settings/use-hosts";
 import type { ViewerClock } from "../../../transcript/turn-time";
 import { hostsOf, programsOn } from "../../../use-set-up";
 import type { ProgramsRead } from "../../../../../../packages/view/src/set-up";
+import type { Stashes } from "../../../composer/stash";
 
 export type PlaceCalls = {
   readonly picker: PickerHost;
@@ -77,14 +76,14 @@ export const placeCallsOn = (call: Call, here: string | null): PlaceCalls => {
         : readPicks(call, {
             kind: "start",
             parent: garden,
-            role: REVIEWER_ROLE,
+            role: SAFETY_REVIEWER,
             machine: here,
           }),
     startsOn: async (garden, machine) => {
       const outcome = outcomeOf(
         await call("models.startsOn", {
           parent: garden,
-          role: REVIEWER_ROLE,
+          role: SAFETY_REVIEWER,
           machine,
         }),
       );
@@ -141,6 +140,7 @@ export const gardenPlaces = (
   calls: PlaceCalls,
   facts: PlaceFacts,
   readers: SettingsReaders,
+  stashes: Stashes,
 ): GardenPlaces => {
   const nameOf = (at: TendyId): string =>
     at === facts.home
@@ -199,6 +199,7 @@ export const gardenPlaces = (
         viewer: facts.viewer,
       },
       calls: {
+        stashes,
         picker: calls.picker,
         hosts: calls.hosts,
         folders: calls.folders(garden, machine),

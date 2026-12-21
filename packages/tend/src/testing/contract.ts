@@ -401,6 +401,7 @@ const toolkit = <const A extends ToolInputs>(
     id,
     name: `Toolkit ${id}`,
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools,
@@ -656,6 +657,7 @@ export const nestedCalls = (make: MakeBench): void => {
         id: "lid",
         name: "Lid",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {},
@@ -745,6 +747,7 @@ export const nestedCalls = (make: MakeBench): void => {
         id: "ledger",
         name: "Ledger",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -1118,6 +1121,7 @@ export const listeners = (make: MakeBench): void => {
         id: "lamp",
         name: "Lamp",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {},
@@ -1564,6 +1568,7 @@ export const published = (make: MakeBench): void => {
         id: "shelf",
         name: "Shelf",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -1616,6 +1621,7 @@ export const published = (make: MakeBench): void => {
         id: "notes",
         name: "Notes",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {},
@@ -1706,6 +1712,7 @@ export const published = (make: MakeBench): void => {
         id: "notes",
         name: "Notes",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {},
@@ -1862,6 +1869,7 @@ export const published = (make: MakeBench): void => {
         id: "shelf",
         name: "Shelf",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -2096,6 +2104,7 @@ const supervising = (
     id,
     name: `Toolkit ${id}`,
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -2574,6 +2583,7 @@ export const supervisors = (make: MakeBench): void => {
         id: "lid",
         name: "Lid",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -2631,6 +2641,7 @@ export const supervisors = (make: MakeBench): void => {
         id: "own",
         name: "Own",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -3191,6 +3202,7 @@ export const tendies = (make: MakeBench): void => {
         id: "door",
         name: "Door",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -3399,6 +3411,7 @@ export const roles = (make: MakeBench): void => {
         id: "own",
         name: "Own",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -3647,6 +3660,7 @@ export const results = (make: MakeBench): void => {
         id: "own",
         name: "Own",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -3759,6 +3773,7 @@ export const results = (make: MakeBench): void => {
       id: "hand",
       name: "Hand",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -3981,6 +3996,7 @@ export const naming = (make: MakeNamingBench): void => {
         id: "hand",
         name: "Hand",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -4830,6 +4846,7 @@ export const boardStarts = (make: MakeProposingBench): void => {
       id: "desks",
       name: "Desks",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {},
@@ -4949,6 +4966,7 @@ export const boardReads = (make: MakeProposingBench): void => {
       id: "desks",
       name: "Desks",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -5078,6 +5096,7 @@ export const boardReads = (make: MakeProposingBench): void => {
         id: "noting",
         name: "Noting",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -6644,6 +6663,7 @@ export const handing = (make: MakeBench): void => {
       id: "chore",
       name: "Chore",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       listens: [],
@@ -6930,6 +6950,7 @@ export const handing = (make: MakeBench): void => {
       id: "crate",
       name: "Crate",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       listens: [],
@@ -8308,6 +8329,7 @@ export const pressing = (make: MakePressingBench): void => {
         id: "merges",
         name: "Merges",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -9053,6 +9075,7 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       id: "holds",
       name: "Holds",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -9307,6 +9330,7 @@ export const baseReads = (make: MakeReadingBench, garden: Toolkit): void => {
         id: "watch",
         name: "Watch",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -10464,6 +10488,7 @@ export const listedPresses = (make: MakeListingBench): void => {
       id: "ledger",
       name: "Ledger",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -11328,6 +11353,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
         id: "reach",
         name: "Reach",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {
@@ -11572,6 +11598,7 @@ export const describing = (
         id: "desks",
         name: "Desks",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {},
@@ -11631,6 +11658,7 @@ export const describing = (
         id: "desks",
         name: "Desks",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {},
@@ -11714,6 +11742,7 @@ export const describing = (
         id: "desks",
         name: "Desks",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {},
@@ -12435,6 +12464,7 @@ export const describing = (
         id: "shop",
         name: "Shop",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         tools: {},

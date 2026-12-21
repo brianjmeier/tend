@@ -345,6 +345,7 @@ export default defineToolkit({
   id: "garden",
   name: "Garden",
   needs: "Every role holds it; needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

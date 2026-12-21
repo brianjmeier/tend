@@ -19,6 +19,7 @@ import {
   type Json,
   type ListedSetting,
   type ListItem,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import {
   fallbacksFixture,
@@ -27,7 +28,12 @@ import {
 } from "../../../../../../packages/view/src/fake";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live";
-import { boardOf, drawnSettings } from "../../../../test-support/settings-page";
+import {
+  boardOf,
+  drawnSettings,
+  inGarden,
+} from "../../../../test-support/settings-page";
+import { atJob } from "../../../../test-support/settings-page";
 import type { UpdatesPort } from "../../../updates/updates";
 
 afterEach(cleanup);
@@ -153,7 +159,7 @@ test("on the shipped Settings page, the same press on Safety writes at once, wit
   const view = await act(async () =>
     drawnSettings(fixture(), {
       call: client.call,
-      opensOn: "safety",
+      opensOn: atJob("safety"),
       appearance: RESTING_APPEARANCE,
       updates: null,
       onShown: () => {},
@@ -197,7 +203,7 @@ const STILL: UpdatesPort = {
   restart: () => NEVER,
 };
 
-test("a garden's board holding a SettingsPage of the seven sections draws all seven and their rail, and its Gardens section shows the board's own garden first, then Home", async () => {
+test("a garden's board holding a SettingsPage of the seven old sections draws all seven and their rail, and its Gardens section shows the board's own garden first, then Home", async () => {
   const client = daemon();
   const text = [
     'root = Stack("stack", [page])',
@@ -240,7 +246,7 @@ test("a garden's board holding a SettingsPage of the seven sections draws all se
   ]).toEqual([words, words, [MOSS, HOME]]);
 });
 
-test("a SettingsPage on a board opens at its top and scrolls the board to no section, where the page opened for a garden goes to Gardens", async () => {
+test("a SettingsPage on a board opens at its top and scrolls the board to no section, where the page opened for a garden goes to that garden's own settings", async () => {
   const client = daemon();
   const text =
     'root = Stack("stack", [SettingsPage([GardensSection(), PhoneSection()])])';
@@ -261,7 +267,7 @@ test("a SettingsPage on a board opens at its top and scrolls the board to no sec
   const page = await act(async () =>
     drawnSettings(fixture(), {
       call: client.call,
-      opensOn: MOSS,
+      opensOn: inGarden(MOSS),
       appearance: RESTING_APPEARANCE,
       updates: null,
       onShown: () => {},
@@ -270,9 +276,9 @@ test("a SettingsPage on a board opens at its top and scrolls the board to no sec
   expect([
     onBoard,
     page.scroll.revealed
-      .map((one) => one.element.dataset["settingsSection"])
+      .map((one) => one.element.dataset["gardenSettings"])
       .at(-1),
-  ]).toEqual([0, "gardens"]);
+  ]).toEqual([0, MOSS]);
 });
 
 const FERN = {
@@ -441,11 +447,14 @@ const rulesListed = (
     value: [...value],
   },
   heading: "Safety rules",
-  job: "safety",
+  job: tendJobListed("safety"),
   chosen: true,
   from: { kind: "chosen", at: own },
   above: above === null ? { kind: "default" } : { kind: "chosen", at: above },
-  critical: "it is the fence every call of a Tendy passes",
+  critical: {
+    why: "it is the fence every call of a Tendy passes",
+    runs: "never",
+  },
   aboveValue: [],
   default: [],
   items: [...items],

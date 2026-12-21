@@ -90,18 +90,20 @@ const DISMISSING =
 const CRITICAL: { readonly [K in Declared]: Critical } = {
   followUpsOnceApproved: {
     why: "it turns reading first off for a pull request once anyone approves it",
+    runs: "never",
   },
-  landNeedsApproval: { why: LANDING },
-  stackedStayDrafts: { why: LANDING },
-  adrLabel: { why: LANDING },
+  landNeedsApproval: { why: LANDING, runs: "never" },
+  stackedStayDrafts: { why: LANDING, runs: "never" },
+  adrLabel: { why: LANDING, runs: "never" },
   readFirst: {
     why: "it decides whether others' comments reach the Fixer before a reader weighs them",
+    runs: "never",
   },
-  reviewBotOutvotes: { why: DISMISSING },
-  protectedReviewers: { why: DISMISSING },
-  dismissalListsFindings: { why: DISMISSING },
-  holdMarker: { why: LANDING },
-  holdHours: { why: LANDING },
+  reviewBotOutvotes: { why: DISMISSING, runs: "never" },
+  protectedReviewers: { why: DISMISSING, runs: "never" },
+  dismissalListsFindings: { why: DISMISSING, runs: "never" },
+  holdMarker: { why: LANDING, runs: "never" },
+  holdHours: { why: LANDING, runs: "never" },
 };
 
 const idOf = (field: Declared): string => `pr.${field}`;

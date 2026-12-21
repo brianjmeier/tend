@@ -10,7 +10,7 @@ export type Talking = {
   readonly fold: (() => void) | null;
 };
 
-export type Asked = "shown" | "left to the garden" | "drawn beside";
+export type Asked = "shown" | "left to the garden";
 
 export type Transcript = "shown" | "hidden";
 

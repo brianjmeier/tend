@@ -301,6 +301,7 @@ export default defineToolkit({
   id: "safety-review",
   name: "Safety review",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

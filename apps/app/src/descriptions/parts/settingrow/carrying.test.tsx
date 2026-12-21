@@ -31,10 +31,12 @@ import {
   type ListedSetting,
   type ListItem,
   type RolesCarried,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
 import {
   drawnSettings,
+  inGarden,
   settingsData,
 } from "../../../../test-support/settings-page";
 
@@ -105,7 +107,7 @@ const gardenWith = (
         value: items().map((item) => item.value),
       },
       heading: "Tend",
-      job: "gardens",
+      job: tendJobListed("gardens"),
       chosen: kept.get(OUTER)!.length > 0,
       from:
         kept.get(OUTER)!.length > 0
@@ -186,7 +188,7 @@ const opened = async (
       ),
       {
         call: client.call,
-        opensOn: OUTER,
+        opensOn: inGarden(OUTER),
         appearance: RESTING_APPEARANCE,
         updates: null,
         onShown: () => {},

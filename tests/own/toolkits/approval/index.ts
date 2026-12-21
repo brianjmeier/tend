@@ -76,6 +76,7 @@ export default defineToolkit({
   id: "approval",
   name: "Approval",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {

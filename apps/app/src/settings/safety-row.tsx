@@ -14,7 +14,6 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import type { Choice } from "../../../../packages/view/src/index";
-import { offWords, reviewerMissing, safetyGateOf } from "../frame/home-safety";
 import { Icon } from "../kit/icons";
 import { usePhoneApp } from "../kit/offered";
 import { ReviewerPick } from "../kit/reviewer-pick";
@@ -108,10 +107,13 @@ const useMachineLines = (
 
 export const CHOSEN_ON_THE_COMPUTER = "Choose the reviewer on the computer.";
 
+const offWords = (name: string): string =>
+  `Safety is off for ${name} because no reviewer is chosen, so every call runs unchecked.`;
+
 const isReviewing = (state: DeclaredState, at: GardenRowAt): boolean => {
   const gate =
     state.listing.kind === "read"
-      ? safetyGateOf(state.listing.listed)
+      ? state.listing.listed.find((one) => one.setting.control.kind === "gate")
       : undefined;
   return (
     gate !== undefined &&
@@ -129,7 +131,6 @@ const laddersOf = (state: DeclaredState): string =>
   );
 
 export type ReviewerChosen = {
-  readonly known: boolean;
   readonly reviewing: boolean;
   readonly none: boolean;
   readonly after: string;
@@ -161,10 +162,11 @@ export const useReviewerChosen = (
     };
   }, [garden, reviewing, read, ladders, asked]);
   return {
-    known:
-      state.listing.kind === "read" && (!reviewing || served.kind === "read"),
     reviewing,
-    none: reviewing && reviewerMissing(served),
+    none:
+      reviewing &&
+      served.kind === "read" &&
+      served.pickable.ladders.length === 0,
     after: `${ladders} ${asked}`,
     keep: async (picked) => {
       const why = await kept(picked);

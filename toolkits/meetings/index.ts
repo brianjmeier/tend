@@ -161,6 +161,7 @@ export const meetingsWith = (reach: Reach) =>
   defineToolkit({
     id: MEETINGS,
     name: "Meetings",
+    jobs: [],
     needs:
       "Carried by the head of a garden of its own, beside reading; needs the Fireflies API key.",
     settings: [],

@@ -38,6 +38,7 @@ export default defineToolkit({
   id: "lamp",
   name: "Lamp",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: { lit: { says: "Says whether the lamp is lit.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("lit", true) } },

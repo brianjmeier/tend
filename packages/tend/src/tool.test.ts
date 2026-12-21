@@ -35,6 +35,7 @@ const REST = {
   id: "tally",
   name: "Tally",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   listens: [],

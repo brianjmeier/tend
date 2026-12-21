@@ -83,6 +83,7 @@ export const settingsFor = (
     id: "settings",
     name: "Settings",
     needs: "The test's settings.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {

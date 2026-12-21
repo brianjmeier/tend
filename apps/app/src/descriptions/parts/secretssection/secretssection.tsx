@@ -6,17 +6,17 @@ import { drawn } from "../drawing";
 import { SettingsCard } from "../../../settings/group";
 import { plainIn, SettingRows } from "../gardensettings/gardensettings";
 import type { SettingsAt } from "../settingrow/settingrow";
-import { InSettings } from "../settings/opened";
-import { SettingsSection } from "../settingspage/settingspage";
+import { InSettings, useHomeShown } from "../settings/opened";
+import { SettingsSection } from "../settingspage/settings-section";
 
-const ONLY_KEPT = "only ones already kept";
+export const ONLY_KEPT = "only ones already kept";
 
 const EVERY_GARDEN_READS = "every garden reads the secrets kept here";
 
 export const NONE_KEPT =
   "No secret is kept yet. A Tendy asks you for one when a garden needs it.";
 
-function Secrets({
+export function Secrets({
   secrets,
   at,
 }: {
@@ -24,6 +24,7 @@ function Secrets({
   readonly at: SettingsAt;
 }) {
   const { home } = at.facts;
+  const shown = useHomeShown();
   const rowAt = at.places.rowAtOf(home);
   const { readers } = at;
   const settings = only(
@@ -50,6 +51,7 @@ function Secrets({
         settings={settings}
         name={rowAt.name}
         row={plainIn(settings, rowAt)}
+        unlisted={{ kind: "home's", shown, empty: null }}
       />
     </SettingsCard>
   );
@@ -58,7 +60,12 @@ function Secrets({
 export const DrawnSecretsSection = drawn(SecretsSection, () => (
   <InSettings>
     {({ port, at }) => (
-      <SettingsSection kind="secrets" named="seen" note={ONLY_KEPT}>
+      <SettingsSection
+        section="secrets"
+        words="Secrets"
+        named="seen"
+        note={ONLY_KEPT}
+      >
         <Secrets secrets={port.sections.secrets} at={at} />
       </SettingsSection>
     )}
