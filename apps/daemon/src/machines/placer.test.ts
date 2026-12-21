@@ -330,7 +330,7 @@ describe("placing Tend on a machine before it is started", () => {
       ),
     ).toEqual([
       ["ask"],
-      [`${FOLDER}/tend-daemon`, `${FOLDER}/placed`],
+      [`${FOLDER}/tend-daemon`, `${FOLDER}/placed`, `${FOLDER}.tar.gz`],
       [`${FOLDER}.tar.gz`, sha256(LINUX), FOLDER],
       [`${FOLDER}/tend-daemon`, `${FOLDER}/own/handed`],
     ]);
@@ -656,7 +656,7 @@ describe("your folder on a machine Home puts its build on", () => {
     expect(ready.kind === "ready" ? ready.far.daemon : ready).toEqual(DAEMON);
     expect(b.far.scripts).toEqual([
       ASK,
-      `${wordsOf([`${FOLDER}/tend-daemon`, `${FOLDER}/placed`])}\n${HELD}`,
+      `${wordsOf([`${FOLDER}/tend-daemon`, `${FOLDER}/placed`, `${FOLDER}.tar.gz`])}\n${HELD}`,
       `${wordsOf([`${FOLDER}.tar.gz`, sha256(LINUX), FOLDER])}\n${PLACE}`,
       `${wordsOf([`${FOLDER}/tend-daemon`, `${OWN_AT}/handed`])}\n${HELD}`,
     ]);

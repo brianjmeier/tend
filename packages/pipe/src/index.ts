@@ -36,7 +36,11 @@ export type FarEnds = ReadableStream<FarEnd>;
 
 export type Handed = { readonly kind: "handed" } | LinkFault;
 
-export type HandFile = { readonly path: string; readonly bytes: number };
+export type HandFile = {
+  readonly path: string;
+  readonly bytes: number;
+  readonly resumeAt: number;
+};
 
 export type Pipe = {
   handFile?(
