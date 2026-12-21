@@ -12,6 +12,8 @@ without signing or publishing. Only a new stable version tag starts delivery. Th
 No separate GitHub App or second approver is needed for a tagged release.
 Upgrade and release never creates a source tag. [Cut a release](../.github/workflows/cut-release.yml)
 pushes it with the maintainer's token on a main commit that has passed a rehearsal.
+For fast local pre-tag rehearsals on Apple Silicon (without touching release signing credentials),
+see [Local CD Rehearsals](local-cd.md).
 Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
 
 Each desktop runner builds `tend-daemon` with `bun compile` on its own
