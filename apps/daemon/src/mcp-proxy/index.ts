@@ -1,6 +1,8 @@
 import {
   auth,
   Client,
+  OAuthError,
+  OAuthErrorCode,
   StreamableHTTPClientTransport,
   UnauthorizedError,
   type FetchLike,
@@ -712,9 +714,13 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
       });
     } catch (error) {
       if (error instanceof Refused) throw error;
+      const unknownClient =
+        signIn.kind === "brought" &&
+        error instanceof OAuthError &&
+        error.code === OAuthErrorCode.InvalidClient;
       return stoppedOr(name, () =>
         refuse(
-          `The MCP server "${name}" refused the sign-in (${thrownWords(error)}): press Sign in again.`,
+          `The MCP server "${name}" refused the sign-in (${thrownWords(error)}): ${unknownClient ? `the client ID and secret kept beside ${name} no longer match what it knows. Enter them again beside ${name} under ${press}, then sign in.` : "press Sign in again."}`,
         ),
       );
     } finally {

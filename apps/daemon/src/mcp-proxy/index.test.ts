@@ -502,6 +502,8 @@ const CHAT_SIGNS_IN = {
 
 const CHAT_KEPT = "mcpProxy:mac:chat:client";
 
+const BROUGHT_UNKNOWN = `The MCP server "chat" refused the sign-in (The chat server does not know that client and secret.): the client ID and secret kept beside chat no longer match what it knows. Enter them again beside chat under ${PRESS}, then sign in.`;
+
 type Sent = {
   readonly origin: string;
   readonly authorization: string;
@@ -642,9 +644,7 @@ test("a wrong secret is refused at sign-in in the server's own words, and the wo
   const refused = why(
     await proxying.completeSignIn(started.key, remote.approve(started.url)),
   );
-  expect(refused).toBe(
-    'The MCP server "chat" refused the sign-in (The chat server does not know that client and secret.): press Sign in again.',
-  );
+  expect(refused).toBe(BROUGHT_UNKNOWN);
   expect(refused.includes("a-wrong-test-secret")).toBe(false);
   expect(answered(await proxying.rows())).toEqual([
     chatRow(false, KEPT_AT_CHAT),
@@ -817,7 +817,7 @@ test("a brought client its server forgot is never registered at the token exchan
   const landing = remote.approve(started.url);
   remote.forgetClients();
   expect(why(await proxying.completeSignIn(started.key, landing))).toBe(
-    'The MCP server "chat" refused the sign-in (The chat server does not know that client and secret.): press Sign in again.',
+    BROUGHT_UNKNOWN,
   );
   expect(answered(await proxying.rows())).toEqual([
     chatRow(false, KEPT_AT_CHAT),
@@ -938,7 +938,10 @@ test("a token endpoint that echoes the client's credentials in its refusal never
       await proxying.completeSignIn(started.key, remote.approve(started.url)),
     ),
   ).toBe(
-    'The MCP server "chat" refused the sign-in (could not check chat-client-1:•••): press Sign in again.',
+    BROUGHT_UNKNOWN.replace(
+      "The chat server does not know that client and secret.",
+      "could not check chat-client-1:•••",
+    ),
   );
 });
 

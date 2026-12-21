@@ -2544,7 +2544,7 @@ describe("a client an MCP server brings, through the composed daemon", () => {
       { kind: "done", done: { signedIn: "chat" } },
     ]);
     expect(refusedWhy(refusedSignIn)).toBe(
-      'The MCP server "chat" refused the sign-in (The chat server does not know that client and secret.): press Sign in again.',
+      'The MCP server "chat" refused the sign-in (The chat server does not know that client and secret.): the client ID and secret kept beside chat no longer match what it knows. Enter them again beside chat under MCP servers in local\'s settings, then sign in.',
     );
     expect((seen.at(-1) as { kind: string }).kind).toBe("done");
     expect(
