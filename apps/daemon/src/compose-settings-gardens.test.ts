@@ -4,6 +4,7 @@ import { rename, writeFile } from "node:fs/promises";
 import { NONE } from "../../../packages/programs/src/index";
 import {
   isListed,
+  sameJson,
   tendJobId,
   TEND_JOB_IDS,
   TEND_JOBS,
@@ -385,6 +386,18 @@ const gateFlipped = async (daemon: Builders): Promise<GateChange> => {
 };
 const LANDING = { id: "pr.landNeedsApproval", value: false, was: null };
 
+const reachesNamed = (role: string, job: string): Answer =>
+  refused(
+    "denied",
+    `Fallbacks: the change reaches what ${role} runs on, and ${job} keeps that role's models and accounts, not this garden. Change only the pools that serve the roles this garden keeps. Nothing was changed.`,
+  );
+
+const reachesGeneral = (role: string, job: string): Answer =>
+  refused(
+    "denied",
+    `Fallbacks: the change reaches what ${role} runs on, through a pool that serves every role with none of its own, and ${job} keeps that role's models and accounts, not this garden. Give ${role} its own pool first, which the Tendy keeping ${job} or the person does, then change this one. Nothing was changed.`,
+  );
+
 const notThisGardens = (label: string): string =>
   `${label} is not this garden's to change: it keeps only Home's settings for Safety, and the Settings page or Home's Tendy changes this one, so nothing was changed`;
 
@@ -740,10 +753,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       card.words,
     ]).toEqual([
       refused("denied", notThisGardens("roles.gardener.models")),
-      refused(
-        "denied",
-        "Fallbacks: the change reaches what Agent runs on, and Models and accounts keeps that role's models and accounts, not this garden. Change only the pools that serve the roles this garden keeps. Nothing was changed.",
-      ),
+      reachesGeneral("Agent", "Models and accounts"),
       refused("denied", notThisGardens("no.such")),
       none("pull request"),
       none("databases.checkout"),
@@ -850,21 +860,124 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       (await settingsCard(daemon, safety)).words[0],
     ];
     await daemon.stop();
-    const reaches = (role: string, job: string): Answer =>
-      refused(
-        "denied",
-        `Fallbacks: the change reaches what ${role} runs on, and ${job} keeps that role's models and accounts, not this garden. Change only the pools that serve the roles this garden keeps. Nothing was changed.`,
-      );
     expect([answers, cards]).toEqual([
       [
-        reaches("Safety reviewer", "Safety"),
-        reaches("Safety reviewer", "Safety"),
-        reaches("Builder", "Models and accounts"),
+        reachesNamed("Safety reviewer", "Safety"),
+        reachesGeneral("Safety reviewer", "Safety"),
+        reachesNamed("Builder", "Models and accounts"),
         done("proposed", SETTINGS_PROPOSED),
         done("proposed", SETTINGS_PROPOSED),
       ],
       ["Change 1 setting in Home", "Change 1 setting in Home"],
     ]);
+  });
+
+  test("in Fallbacks a job's Tendy changes freely what names only its own roles, and a general pool only for the part each other job's role has its own pool for", async () => {
+    const { daemon, safetyCall } = await keptCallers();
+    const lines = await linesOf(daemon);
+    const modelsCall = await callerIn(
+      daemon,
+      lines.find(
+        (one) =>
+          one.kept.kind === "job" && one.kept.job === tendJobId("models"),
+      )!.id,
+    );
+    const listedLadders = async (): Promise<readonly Json[]> =>
+      settingsIn(
+        (await rpc(daemon, "settings.list", daemon.app, {})).body,
+      ).find((one) => String(one.setting.id) === "models.ladders")!.setting
+        .value as readonly Json[];
+    type Map = { readonly [key: string]: Json };
+    const first = await listedLadders();
+    const generalOf = (kind: string): Map =>
+      first.find((one) => (one as Map).kind === kind)! as Map;
+    const servingOnly = (role: string): Map => ({
+      ...generalOf("models"),
+      name: role,
+      applies: { kind: "roles", roles: [role] },
+    });
+    const moved = (map: Map): Map => ({
+      ...map,
+      name: `${String(map.name)} 2`,
+    });
+    const builder = servingOnly("builder");
+    const reviewer = servingOnly("safety-reviewer");
+    const written = await rpcAnswer(daemon, "settings.change", daemon.app, {
+      garden: "home",
+      changes: [
+        {
+          id: "models.ladders",
+          value: [...first, builder, reviewer],
+          was: first,
+        },
+      ],
+    });
+    const stored = await listedLadders();
+    const swapped = (from: Map, to: Map): readonly Json[] =>
+      stored.map((one) => (sameJson(one, from) ? to : one));
+    const propose = async (
+      call: typeof safetyCall,
+      value: readonly Json[],
+    ): Promise<Answer> => {
+      const answer = await call("settings.change", {
+        garden: "home",
+        changes: [{ id: "models.ladders", value, was: stored }],
+      });
+      return answer.kind === "done" ? done("proposed", "") : answer;
+    };
+    const accounts = generalOf("accounts");
+    const models = generalOf("models");
+    const proposed = done("proposed", "");
+    const cases: readonly (readonly [string, Answer, Answer])[] = [
+      [
+        "Models and accounts changes a map naming only Builder",
+        await propose(modelsCall, swapped(builder, moved(builder))),
+        proposed,
+      ],
+      [
+        "Models and accounts adds a map naming only Gardener",
+        await propose(modelsCall, [...stored, servingOnly("gardener")]),
+        proposed,
+      ],
+      [
+        "Models and accounts changes the general models map, the reviewer having models of its own",
+        await propose(modelsCall, swapped(models, moved(models))),
+        proposed,
+      ],
+      [
+        "Models and accounts changes the general accounts map, the reviewer having no accounts of its own",
+        await propose(modelsCall, swapped(accounts, moved(accounts))),
+        reachesGeneral("Safety reviewer", "Safety"),
+      ],
+      [
+        "Models and accounts removes the general accounts map",
+        await propose(
+          modelsCall,
+          stored.filter((one) => !sameJson(one, accounts)),
+        ),
+        reachesGeneral("Safety reviewer", "Safety"),
+      ],
+      [
+        "Models and accounts changes the reviewer's own map",
+        await propose(modelsCall, swapped(reviewer, moved(reviewer))),
+        reachesNamed("Safety reviewer", "Safety"),
+      ],
+      [
+        "Safety changes the reviewer's own map",
+        await propose(safetyCall, swapped(reviewer, moved(reviewer))),
+        proposed,
+      ],
+      [
+        "Safety changes a map naming only Builder",
+        await propose(safetyCall, swapped(builder, moved(builder))),
+        reachesNamed("Builder", "Models and accounts"),
+      ],
+    ];
+    await daemon.stop();
+    expect([written.kind, stored.length]).toEqual(["done", first.length + 2]);
+    expect(cases.map(([what, answer]) => [what, answer])).toEqual(
+      cases.map(([what, , want]) => [what, want]),
+    );
   });
 
   test("a project Gardener is still refused at Home, and Home's Tendy still reads and proposes every job there", async () => {

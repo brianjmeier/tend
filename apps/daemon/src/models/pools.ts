@@ -131,38 +131,68 @@ export const servingPoolsOf = (
   };
 };
 
-const servesIn = (
-  pools: readonly Pool[],
-  pool: Pool,
-  role: RoleId,
-): boolean => {
-  if (appliesToRole(pool.applies, role)) return true;
-  if (pool.applies.kind === "roles") return false;
-  const ownFor = (part: (one: Pool) => boolean): boolean =>
-    pools.some((one) => part(one) && appliesToRole(one.applies, role));
-  return (
-    (pool.accounts.length > 0 && !ownFor((one) => one.accounts.length > 0)) ||
-    (pool.models.length > 0 && !ownFor((one) => one.models.length > 0))
+type PoolPart = "accounts" | "models";
+
+type PartOfPool = {
+  readonly name: Pool["name"];
+  readonly applies: MapApplies;
+  readonly steps: Pool[PoolPart];
+};
+
+export type Touched = {
+  readonly role: RoleId;
+  readonly through: "named" | "general";
+};
+
+const partsOf = (pools: readonly Pool[], part: PoolPart) =>
+  pools.flatMap((pool): readonly PartOfPool[] =>
+    pool[part].length === 0
+      ? []
+      : [{ name: pool.name, applies: pool.applies, steps: pool[part] }],
   );
+
+const reachedIn = (
+  parts: readonly PartOfPool[],
+  one: PartOfPool,
+  role: RoleId,
+): Touched["through"] | null => {
+  if (appliesToRole(one.applies, role)) return "named";
+  if (one.applies.kind === "roles") return null;
+  return parts.some((other) => appliesToRole(other.applies, role))
+    ? null
+    : "general";
 };
 
 export const rolesTouched = (
   was: readonly Pool[],
   now: readonly Pool[],
   roles: readonly RoleId[],
-): readonly RoleId[] => {
-  const same = (a: Pool, b: Pool): boolean =>
-    JSON.stringify(a) === JSON.stringify(b);
-  const changedIn = (pools: readonly Pool[], other: readonly Pool[]) =>
-    pools.filter((pool) => !other.some((one) => same(one, pool)));
+): readonly Touched[] => {
   const named = [...was, ...now].flatMap((pool) =>
     pool.applies.kind === "roles" ? pool.applies.roles : [],
   );
-  return [...new Set([...roles, ...named])].filter(
-    (role) =>
-      changedIn(was, now).some((pool) => servesIn(was, pool, role)) ||
-      changedIn(now, was).some((pool) => servesIn(now, pool, role)),
-  );
+  const changes = (["accounts", "models"] as const).flatMap((part) => {
+    const before = partsOf(was, part);
+    const after = partsOf(now, part);
+    const changedIn = (
+      parts: readonly PartOfPool[],
+      other: readonly PartOfPool[],
+    ) =>
+      parts
+        .filter(
+          (one) =>
+            !other.some((two) => JSON.stringify(two) === JSON.stringify(one)),
+        )
+        .map((one) => ({ parts, one }));
+    return [...changedIn(before, after), ...changedIn(after, before)];
+  });
+  return [...new Set([...roles, ...named])].flatMap((role) => {
+    const reached = changes
+      .map(({ parts, one }) => reachedIn(parts, one, role))
+      .filter((one) => one !== null);
+    if (reached.length === 0) return [];
+    return [{ role, through: reached.includes("named") ? "named" : "general" }];
+  });
 };
 
 export const poolAccountOf = (step: PoolAccount<Credential>): Account => ({

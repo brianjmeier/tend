@@ -650,19 +650,23 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     change: SettingChange,
   ): Answer | null => {
     if (reach.kind !== "job" || change.id !== MODELS_LADDERS) return null;
-    const role = rolesTouched(
+    const touched = rolesTouched(
       poolsIn(settings.own(garden, MODELS_LADDERS)),
       poolsIn(change.value),
       reach.roles.map((one) => RoleId.spelled(one.id)),
-    ).find((one) => !picksHeld(reach.job, one));
-    if (role === undefined) return null;
+    ).find((one) => !picksHeld(reach.job, one.role));
+    if (touched === undefined) return null;
+    const { role, through } = touched;
     const keeper =
       TEND_JOB_IDS.find((job) => picksHeld(tendJobId(job), role)) ?? "models";
+    const job = TEND_JOBS[keeper].name;
     const roleName =
       reach.roles.find((one) => one.id === role)?.name ?? String(role);
     return refused(
       "denied",
-      `${MODELS_LADDERS_SETTING.label}: the change reaches what ${roleName} runs on, and ${TEND_JOBS[keeper].name} keeps that role's models and accounts, not this garden. Change only the pools that serve the roles this garden keeps. Nothing was changed.`,
+      through === "named"
+        ? `${MODELS_LADDERS_SETTING.label}: the change reaches what ${roleName} runs on, and ${job} keeps that role's models and accounts, not this garden. Change only the pools that serve the roles this garden keeps. Nothing was changed.`
+        : `${MODELS_LADDERS_SETTING.label}: the change reaches what ${roleName} runs on, through a pool that serves every role with none of its own, and ${job} keeps that role's models and accounts, not this garden. Give ${roleName} its own pool first, which the Tendy keeping ${job} or the person does, then change this one. Nothing was changed.`,
     );
   };
 
