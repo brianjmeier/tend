@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
   WORD_BODY_LIMIT,
@@ -162,7 +162,10 @@ function ConnectedPanel({
 }: Props & { readonly ask: Ask; readonly garden: TendyId }) {
   const words = useWords();
   const said = found.said;
-  const [opened] = useState(() => openedWord(ask, garden, said));
+  const opened = useMemo(
+    () => openedWord(ask, garden, said),
+    [ask, garden, said],
+  );
   const [read, setRead] = useState<WordOpened | null>(opened.kept);
   const [checking, check] = useState(true);
   const [version, reread] = useState(0);

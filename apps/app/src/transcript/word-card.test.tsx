@@ -63,7 +63,7 @@ const askOf = (
 const mountWith = (ask: Ask, shown: FoundWord) => {
   const opened: string[] = [];
   const copied: string[] = [];
-  const view = render(
+  const tree = (asking: Ask) => (
     <TimersContext.Provider value={manualClock(0)}>
       <WordsContext.Provider
         value={{
@@ -79,15 +79,17 @@ const mountWith = (ask: Ask, shown: FoundWord) => {
       >
         <WordPanel
           found={shown}
-          access={{ garden, ask }}
+          access={{ garden, ask: asking }}
           draw={(card) => <div>{card}</div>}
           onRefresh={() => {}}
         />
       </WordsContext.Provider>
-    </TimersContext.Provider>,
+    </TimersContext.Provider>
   );
+  const view = render(tree(ask));
   return {
     view,
+    swap: (next: Ask) => view.rerender(tree(next)),
     opened,
     copied,
     click: (name: string) =>
@@ -286,4 +288,16 @@ test("a press made on a kept card while it is read again shows the card as it is
     { timeout: 500 },
   );
   await again.view.findByText("Done");
+});
+
+test("a card whose connection changes while it is open reads through the new one", async () => {
+  const before = askOf(never, () => ({ kind: "ran" }));
+  const after = askOf(
+    () => ({ kind: "card", detail }),
+    () => ({ kind: "ran" }),
+  );
+  const { view, swap } = mountWith(before.ask, found);
+  swap(after.ask);
+  await view.findByText(detail.title);
+  expect(after.calls).toEqual([{ kind: "openWord", garden, said: "GAR-42" }]);
 });
