@@ -1,4 +1,5 @@
 import "../test-support/dom";
+import { keptGardensIn, SAFETY_KEEPER } from "../test-support/settings-page";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { WINDOW_REACH } from "./kit/offered";
 import {
@@ -5053,6 +5054,7 @@ describe("a question from a Tendy you are not looking at", () => {
       stream: [fixture()],
     });
     const world: Alerted = { notes: [], focused: true };
+    const scroll = fakeScroll();
     render(
       <GardenApp
         practice={null}
@@ -5073,7 +5075,7 @@ describe("a question from a Tendy you are not looking at", () => {
         turn={TURNS_AT_ONCE}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
-        scroll={fakeScroll()}
+        scroll={scroll}
         visibility={fakeVisibility()}
         files={pickingNothing}
         reveal={revealInBrowser}
@@ -5086,7 +5088,7 @@ describe("a question from a Tendy you are not looking at", () => {
       />,
     );
     const show = (data: Data) => act(async () => client.show(data));
-    return { client, world, show };
+    return { client, world, show, scroll };
   };
 
   type Alerted = { readonly notes: AskNote[]; focused: boolean };
@@ -5313,6 +5315,38 @@ describe("a question from a Tendy you are not looking at", () => {
     expect(document.querySelector("[data-asks]")!.textContent).toContain(
       "Which branch on devbox?",
     );
+  });
+
+  test("a question from a Tendy Tend keeps for Settings raises a notice whose Open lands on Settings at that Tendy's section, with the question beside the rows", async () => {
+    const { show, scroll } = alerted(HOME_OPENING, mainAlerts, NO_TRANSCRIPT);
+    scroll.wide = 1440;
+    await waitFor(() =>
+      expect(document.querySelector("[data-app]")).not.toBeNull(),
+    );
+    await show(keptGardensIn(fixture()));
+    await show(
+      askFrom(
+        keptGardensIn(fixture()),
+        SAFETY_KEEPER,
+        "ask-safety",
+        "Review with Opus from now on?",
+      ),
+    );
+    const notice = notices().find((one) =>
+      one.textContent?.includes("Review with Opus from now on?"),
+    )!;
+    await act(async () =>
+      fireEvent.click(within(notice).getByRole("button", { name: "Open" })),
+    );
+    await frame();
+    const column = await body().findByRole("complementary", {
+      name: "Talking to Safety",
+    });
+    expect([
+      selected(),
+      column.textContent?.includes("Review with Opus from now on?"),
+      body().queryByRole("tab", { name: "Safety" }),
+    ]).toEqual(["Settings", true, null]);
   });
 
   test("a background question and repeated window focus leave the active garden and its tabs alone, even after dismissing the notice", async () => {

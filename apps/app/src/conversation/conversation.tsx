@@ -636,7 +636,7 @@ export const LOST_WORDS = "The connection dropped — reconnecting";
 export const ANSWER_TAKES_WORDS =
   "This answer accepts text only. Remove the attachments before answering.";
 
-export type Asked = "shown" | "left to the garden";
+export type Asked = "shown" | "left to the garden" | "drawn beside";
 
 export type Transcript = "shown" | "hidden";
 

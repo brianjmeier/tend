@@ -24,11 +24,10 @@ import { FOCUS_RING } from "../../../kit/primitives";
 import { useScroll, useSizeOf } from "../../../transcript/scroll";
 import {
   GARDEN_IN_VIEW,
-  helpersOf,
   LiveData,
-  needsUnder,
   tendyIn,
   useLive,
+  waitersIn,
   whoIn,
   type Live,
 } from "../../live";
@@ -44,16 +43,9 @@ const FITS_PX = 1080;
 
 const SHEET_BELOW_PX = 720;
 
-const BESIDE_ROWS: Shown = { asks: "left to the garden", transcript: "shown" };
+const BESIDE_ROWS: Shown = { asks: "drawn beside", transcript: "shown" };
 
 export const WAITS_WORDS = "waits on you";
-
-export const waitsItself = (live: Live, tendy: TendyId): boolean => {
-  const own: readonly string[] = [tendy, ...helpersOf(live.data, tendy)];
-  return needsUnder(live, tendy).some(
-    (need) => need.on === "you" && own.includes(need.asker),
-  );
-};
 
 type Kept = {
   readonly tendy: Tendy;
@@ -127,8 +119,8 @@ function FoldedPress({
     <button
       ref={press}
       type="button"
+      data-talk-press=""
       aria-label={`Say something to ${name}`}
-      aria-expanded={false}
       {...(waits ? { "aria-description": WAITS_WORDS } : {})}
       className={cx(
         "absolute right-4 bottom-[max(1rem,var(--safe-area-inset-bottom))] z-[2] flex min-h-11 max-w-[calc(100%-2rem)] cursor-pointer items-center gap-2 rounded-full border border-line bg-card py-1 pr-4 pl-1 text-ui font-semibold text-ink shadow-pop press-feedback hover:bg-hover",
@@ -158,19 +150,36 @@ function FoldedPress({
 
 const COMPOSER = "[data-composer] textarea";
 
+const HELD =
+  "relative flex min-h-0 w-full flex-1 has-[[data-talk-press]]:[&>[data-settings]]:pb-24";
+
 export function TalksBeside({
-  beside: { tendy, talk },
+  beside,
   children,
 }: {
-  readonly beside: Beside;
+  readonly beside: Beside | null;
   readonly children: ReactNode;
 }) {
-  const live = useLive();
   const scroll = useScroll();
-  const phone = usePhoneApp();
   const [held, setHeld] = useState<HTMLDivElement | null>(null);
   const width = useSizeOf(held, scroll.size).width;
-  const fits = width >= FITS_PX;
+  return (
+    <div ref={setHeld} className={HELD}>
+      {children}
+      {beside === null ? null : <Seated beside={beside} width={width} />}
+    </div>
+  );
+}
+
+function Seated({
+  beside: { tendy, talk },
+  width,
+}: {
+  readonly beside: Beside;
+  readonly width: number;
+}) {
+  const live = useLive();
+  const phone = usePhoneApp();
   const [open, setOpen] = useState(false);
   const press = useRef<HTMLButtonElement | null>(null);
   const opened = useRef<HTMLDivElement | null>(null);
@@ -186,7 +195,7 @@ export function TalksBeside({
   }, [open]);
   const planted = tendyIn(live.data, tendy);
   const who = whoIn(live.data, tendy);
-  if (planted === null || who === null) return children;
+  if (planted === null || who === null) return null;
   const kept: Kept = {
     tendy: planted,
     name: shownNameOf(live.data, planted),
@@ -206,8 +215,27 @@ export function TalksBeside({
     fold();
   };
   const talking = `Talking to ${kept.name}`;
-  const drawnOpen =
-    phone && width < SHEET_BELOW_PX ? (
+  if (width >= FITS_PX)
+    return (
+      <aside
+        aria-label={talking}
+        data-settings-talk=""
+        className="flex w-[22rem] flex-none flex-col overflow-hidden border-l border-line bg-chrome"
+      >
+        <Column kept={kept} talk={talk} fold={null} />
+      </aside>
+    );
+  if (!open)
+    return (
+      <FoldedPress
+        kept={kept}
+        waits={waitersIn(live).includes(tendy)}
+        press={press}
+        onOpen={unfold}
+      />
+    );
+  if (phone && width < SHEET_BELOW_PX)
+    return (
       <ModalLayer
         dismiss={fold}
         className="fixed inset-0 z-[var(--z-dialog)] flex items-end bg-scrim"
@@ -223,39 +251,17 @@ export function TalksBeside({
           <Column kept={kept} talk={talk} fold={fold} />
         </ModalPanel>
       </ModalLayer>
-    ) : (
-      <div
-        ref={opened}
-        role="dialog"
-        aria-modal="false"
-        aria-label={talking}
-        className="absolute inset-y-0 right-0 z-[2] flex w-[min(24rem,100%)] flex-col overflow-hidden border-l border-line bg-surface shadow-pop covers-in"
-        onKeyDown={escaped}
-      >
-        <Column kept={kept} talk={talk} fold={fold} />
-      </div>
     );
   return (
-    <div ref={setHeld} className="relative flex min-h-0 w-full flex-1">
-      {children}
-      {fits ? (
-        <aside
-          aria-label={talking}
-          data-settings-talk=""
-          className="flex w-[22rem] flex-none flex-col overflow-hidden border-l border-line bg-chrome"
-        >
-          <Column kept={kept} talk={talk} fold={null} />
-        </aside>
-      ) : open ? (
-        drawnOpen
-      ) : (
-        <FoldedPress
-          kept={kept}
-          waits={waitsItself(live, tendy)}
-          press={press}
-          onOpen={unfold}
-        />
-      )}
+    <div
+      ref={opened}
+      role="dialog"
+      aria-modal="false"
+      aria-label={talking}
+      className="absolute inset-y-0 right-0 z-[2] flex w-[min(24rem,100%)] flex-col overflow-hidden border-l border-line bg-surface shadow-pop covers-in"
+      onKeyDown={escaped}
+    >
+      <Column kept={kept} talk={talk} fold={fold} />
     </div>
   );
 }

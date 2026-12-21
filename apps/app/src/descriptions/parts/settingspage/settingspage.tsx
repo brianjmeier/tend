@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -57,17 +58,11 @@ import {
   type Palette,
 } from "../../../../../../packages/view/src/index";
 import { Leaf, LEAF_INK } from "../../../kit/leaf";
-import { useLive, whoIn } from "../../live";
-import { useSeats } from "../../seats";
+import { useLive, waitersIn, whoIn } from "../../live";
 import { drawn, type Given } from "../drawing";
 import { FromLive } from "../settingrow/settingrow";
 import { Elsewhere, type OpenPort } from "../settings/opened";
-import {
-  TalksBeside,
-  WAITS_WORDS,
-  waitsItself,
-  type Beside,
-} from "./talk-beside";
+import { TalksBeside, WAITS_WORDS, type Beside } from "./talk-beside";
 
 type Section = {
   readonly part: Part;
@@ -391,14 +386,12 @@ function SettingsFrame({
       </div>
     </div>
   );
-  return beside === null ? (
-    page
-  ) : (
-    <TalksBeside beside={beside}>{page}</TalksBeside>
-  );
+  return <TalksBeside beside={beside}>{page}</TalksBeside>;
 }
 
 const LIT_MS = 1600;
+
+const SETTLED_MS = 300;
 
 const lit = (row: HTMLElement, timers: Timers): (() => void) => {
   row.setAttribute("data-landed", "");
@@ -524,6 +517,7 @@ function SectionedPage({
   asked,
   home,
   onShown,
+  talk,
   children,
 }: {
   readonly title: string;
@@ -534,6 +528,7 @@ function SectionedPage({
   readonly asked: number;
   readonly home: TendyId;
   readonly onShown: (shown: FirstSection) => void;
+  readonly talk: Beside["talk"] | null;
   readonly children: ReactNode;
 }) {
   const opened = useRef(openedFor(first) ?? home);
@@ -552,6 +547,23 @@ function SectionedPage({
   const lighted = useRef(false);
   const top = kinds[0];
   const [current, setCurrent] = useState<NamedSection>(() => sectionOf(first));
+  const [seated, setSeated] = useState<NamedSection>(() => sectionOf(first));
+  const settling = useRef<unknown>(null);
+  const seat = (kind: NamedSection, when: "now" | "settled"): void => {
+    if (settling.current !== null) timers.clearTimeout(settling.current);
+    settling.current = null;
+    if (when === "now") return setSeated(kind);
+    settling.current = timers.setTimeout(() => {
+      settling.current = null;
+      setSeated(kind);
+    }, SETTLED_MS);
+  };
+  useEffect(
+    () => () => {
+      if (settling.current !== null) timers.clearTimeout(settling.current);
+    },
+    [timers],
+  );
   const [finding, setFinding] = useState("");
   const light = (row: HTMLElement): void => {
     if (lighted.current) return;
@@ -572,7 +584,10 @@ function SectionedPage({
         const section = namedOf(
           row.closest<HTMLElement>("[data-settings-section]") ?? undefined,
         );
-        if (section !== null) setCurrent(section);
+        if (section !== null) {
+          setCurrent(section);
+          setSeated(section);
+        }
         return light(row);
       }
       const section =
@@ -597,6 +612,7 @@ function SectionedPage({
     lighted.current = false;
     setFinding("");
     setCurrent(sectionOf(first));
+    setSeated(sectionOf(first));
     reveal("glide");
   }, [asked, first, lands, home, reveal]);
   useLayoutEffect(() => {
@@ -616,6 +632,7 @@ function SectionedPage({
   const goTo = (kind: NamedSection): void => {
     held.current = { kind: "section", section: kind };
     setCurrent(kind);
+    seat(kind, "now");
     reveal("glide");
     report(shownOf(kind, opened.current, home));
   };
@@ -625,7 +642,10 @@ function SectionedPage({
     kept.current = keptAt(scroll, page);
     const kind = inView(scroll, page);
     if (kind === null) return;
-    if (held.current === null) setCurrent(kind);
+    if (held.current === null) {
+      setCurrent(kind);
+      seat(kind, "settled");
+    }
     report(shownOf(kind, opened.current, home));
   };
   const watch: Watch = {
@@ -636,11 +656,11 @@ function SectionedPage({
   const found = finding.trim();
   const tally = useFindingTally(found);
   const live = useLive();
-  const { talk } = useSeats().beside;
-  const keeper = keeperOf(live.data, current);
+  const keeper = keeperOf(live.data, seated);
+  const waiters = waitersIn(live);
   const waiting = (kind: NamedSection): Palette | null => {
     const keeps = keeperOf(live.data, kind);
-    return keeps === null || !waitsItself(live, keeps)
+    return keeps === null || !waiters.includes(keeps)
       ? null
       : (whoIn(live.data, keeps)?.palette ?? null);
   };
@@ -704,6 +724,7 @@ function PhoneSettings({
       asked={port.asked}
       home={home.id}
       onShown={port.onShown}
+      talk={port.talk}
     >
       <ThisPhoneGroup phone={phone} lands={port.lands} />
       {children}
@@ -757,6 +778,7 @@ function PageOf({
           asked={port.asked}
           home={at.facts.home}
           onShown={port.onShown}
+          talk={port.talk}
         >
           {only("every")}
         </SectionedPage>

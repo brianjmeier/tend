@@ -108,6 +108,7 @@ import {
 import {
   NO_SETTINGS,
   openedFor,
+  sectionKeptBy,
   sectionCallsOf,
   Surface,
   type FirstSection,
@@ -668,6 +669,7 @@ const BoardSurface = memo(function BoardSurface({
       onShown: NOTHING_TOLD,
       garden: tendy,
       critical: "asks first",
+      talk: null,
     }),
     [sections, appearance, updates, overlay, tendy],
   );
@@ -742,7 +744,6 @@ type ShippedSurfaceProps = {
   readonly frameListing: Listing;
   readonly settings: SettingsPort;
   readonly openBesideHome: (tendy: TendyId) => void;
-  readonly talk: Beside["talk"];
 };
 
 const ShippedSurface = memo(function ShippedSurface({
@@ -753,7 +754,6 @@ const ShippedSurface = memo(function ShippedSurface({
   frameListing,
   settings,
   openBesideHome,
-  talk,
 }: ShippedSurfaceProps) {
   const { data, now } = useLive();
   const base = shippedPortsOf(
@@ -770,9 +770,9 @@ const ShippedSurface = memo(function ShippedSurface({
         ? base.seats
         : {
             ...base.seats,
-            beside: { ...NOTHING_BESIDE, open: openBesideHome, talk },
+            beside: { ...NOTHING_BESIDE, open: openBesideHome },
           },
-    [settings.kind, base.seats, openBesideHome, talk],
+    [settings.kind, base.seats, openBesideHome],
   );
   return (
     <Surface
@@ -1163,6 +1163,8 @@ function Shell(props: ShellProps) {
   }, [wantedTalk]);
   const openFromNotice = (tendy: TendyId): void => {
     hideDraft();
+    const kept = sectionKeptBy(data, tendy);
+    if (kept !== null) return settingsOn(kept);
     tabs.open(tendy === home.id ? HOME : { kind: "tendy", tendy });
   };
   const arrived = useSyncExternalStore(arrivals.watch, arrivals.next);
@@ -2093,6 +2095,7 @@ function Shell(props: ShellProps) {
       onShown: (first) => setSettingsAt((was) => ({ ...was, first })),
       garden: openedFor(settingsAt.first),
       critical: phoneApp ? "asks first" : "writes at once",
+      talk: beside.talk,
     }),
     [
       phoneApp,
@@ -2100,6 +2103,7 @@ function Shell(props: ShellProps) {
       appearance,
       updates,
       overlay,
+      beside.talk,
       settingsAt.first,
       settingsAt.lands,
       settingsAt.times,
@@ -2123,7 +2127,6 @@ function Shell(props: ShellProps) {
             frameListing={frameListing}
             settings={settingsPagePort}
             openBesideHome={openBesideHome}
-            talk={beside.talk}
           />
         );
       if (tab.kind === "archive")
@@ -2137,7 +2140,6 @@ function Shell(props: ShellProps) {
               frameListing={frameListing}
               settings={NO_SETTINGS}
               openBesideHome={openBesideHome}
-              talk={null}
             />
           </ArchiveSearchKept.Provider>
         );
@@ -2151,7 +2153,6 @@ function Shell(props: ShellProps) {
             frameListing={frameListing}
             settings={NO_SETTINGS}
             openBesideHome={openBesideHome}
-            talk={null}
           />
         );
       if (tab.kind === "kit")
@@ -2191,7 +2192,6 @@ function Shell(props: ShellProps) {
       archiveSearch,
       terminalHosts,
       liveBoardIds,
-      beside.talk,
       talkingSeats,
       sections,
       appearance,
@@ -2857,6 +2857,7 @@ function OutSettings({
     onShown: () => {},
     garden: null,
     critical: "writes at once",
+    talk: null,
   };
   return (
     <>

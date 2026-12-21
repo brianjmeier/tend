@@ -28,8 +28,10 @@ import {
   REPOSITORY,
   SettingId,
   TendyId,
+  RoleId,
   type Call,
   type Control,
+  type TendyHosting,
   type Json,
   type ListedSetting,
   type SettingJob,
@@ -47,7 +49,15 @@ import {
   pageOn,
 } from "../../test-support/page";
 import { revealedSections } from "../../test-support/scrolled-sections";
-import { keptGardensIn, SAFETY_KEEPER } from "../../test-support/settings-page";
+import { describedAs } from "../../test-support/garden-app-harness";
+import {
+  keptGardensIn,
+  keptGardensOn,
+  SAFETY_KEEPER,
+  SETTINGS_KEEPER,
+} from "../../test-support/settings-page";
+import { lines } from "../../../../packages/kit/src/part";
+import { paletteHistoryOf } from "../../../../packages/view/src/palette-history";
 import {
   NO_ARRIVALS,
   nativeReach,
@@ -201,12 +211,11 @@ const row = (id: string): HTMLElement =>
   [...panel().querySelectorAll<HTMLElement>(`[data-setting="${id}"]`)].at(-1)!;
 const press = (element: HTMLElement): Promise<void> =>
   act(async () => void fireEvent.click(element));
-const rail = (name: string): Promise<void> =>
-  press(
-    within(
-      within(panel()).getByRole("navigation", { name: "Settings sections" }),
-    ).getByRole("button", { name }),
-  );
+const railButton = (name: string): HTMLElement =>
+  within(
+    within(panel()).getByRole("navigation", { name: "Settings sections" }),
+  ).getByRole("button", { name });
+const rail = (name: string): Promise<void> => press(railButton(name));
 
 const settingsFromTheGear = async (garden: string): Promise<HTMLElement> => {
   await jumpedTo(garden);
@@ -946,7 +955,7 @@ describe("Settings on the phone through the relay", () => {
       within(panel()).queryByRole("complementary"),
       within(panel())
         .getByRole("button", { name: "Say something to Settings" })
-        .getAttribute("aria-expanded"),
+        .querySelector("[data-sprite]") !== null,
     ];
     await rail("Safety");
     const sheet = await talkOpened("Safety");
@@ -954,7 +963,7 @@ describe("Settings on the phone through the relay", () => {
     await waitFor(() =>
       expect(callsTo("tendies.say")).toEqual([saidTo(SAFETY_KEEPER)]),
     );
-    expect(folded).toEqual([null, "false"]);
+    expect(folded).toEqual([null, true]);
   });
 
   test("at a tablet's width the phone app opens the Tendy over the rows beside them, and at a phone's width as a sheet that holds the page", async () => {
@@ -996,6 +1005,25 @@ describe("Settings on the phone through the relay", () => {
 });
 
 const DELIVERED = { kind: "done", done: { delivered: true } } as const;
+
+const NEVER_STARTED: TendyHosting = {
+  displayName: "Settings",
+  alive: false,
+  role: RoleId.spelled("settings-keeper"),
+  worktree: false,
+  pinned: null,
+  ladders: [],
+  steps: [],
+  facts: [],
+  limit: null,
+  usage: [],
+  runsOn: null,
+  programs: [],
+  can: { steer: false, compact: false },
+  commands: [],
+  widgets: [],
+  continues: false,
+};
 
 const saidTo = (tendy: TendyId) => ({
   tendy,
@@ -1132,9 +1160,9 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     ]).toEqual(["", "only reviewed calls at night"]);
   });
 
-  test("a set of settings Safety's Tendy proposes waits beside the rows with Save and Drop, Safety down the side is marked as waiting on you, and Save sends the set", async () => {
+  test("a set of settings Safety's Tendy proposes waits beside the rows once, with Save and Drop, Safety down the side is marked as waiting on you, Save sends the set, and the mark goes once it is answered", async () => {
     const data = keptGardensIn(fixture());
-    const { callsTo } = pageOn(
+    const { callsTo, client } = pageOn(
       { ...data, asks: [proposedBy(SAFETY_KEEPER), ...data.asks] },
       {
         ...SETTINGS,
@@ -1158,6 +1186,9 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
     const safety = await beside("Safety");
     const save = await within(safety).findByRole("button", { name: "Save" });
     const drop = within(safety).getByRole("button", { name: "Drop" });
+    const named = within(safety).getAllByText(
+      "Change 1 setting in Home",
+    ).length;
     await press(save);
     await waitFor(() =>
       expect(callsTo("asks.answer")).toEqual([
@@ -1168,38 +1199,50 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
         },
       ]),
     );
+    await act(async () => client.show(data));
     expect([
       marked.filter(([, told]) => told !== null),
       marked.length > 1,
       drop.textContent,
-    ]).toEqual([[["Safety", "waits on you"]], true, "Drop"]);
+      named,
+      railButton("Safety").getAttribute("aria-description"),
+    ]).toEqual([[["Safety", "waits on you"]], true, "Drop", 1, null]);
   });
 
-  test("where three columns do not fit the Tendy folds to one press with its face, which opens it over the rows and puts it away again", async () => {
-    const { scroll } = pageOn(keptGardensIn(fixture()), SETTINGS);
+  test("where three columns do not fit the Tendy folds to one press with its face; opening it moves focus to its composer, putting it away or Escape gives focus back to the press", async () => {
+    const { scroll } = pageOn(keptGardensIn(fixture()), {
+      ...SETTINGS,
+      "tendies.hosting": () => answered(NEVER_STARTED),
+      "palette.history": () => answered(paletteHistoryOf([])),
+    });
     scroll.wide = 820;
     await settingsFromTheFoot();
-    const talkPress = within(panel()).getByRole("button", {
-      name: "Say something to Settings",
-    });
+    const talkPress = (): HTMLElement =>
+      within(panel()).getByRole("button", {
+        name: "Say something to Settings",
+      });
     const folded = [
       within(panel()).queryByRole("complementary"),
-      talkPress.getAttribute("aria-expanded"),
-      talkPress.querySelector("[data-sprite]") !== null,
+      talkPress().querySelector("[data-sprite]") !== null,
     ];
     const opened = await talkOpened("Settings");
-    const composer = (await messageIn(opened)) !== null;
+    const intoComposer = document.activeElement === (await messageIn(opened));
     await press(
       within(opened).getByRole("button", { name: "Put Settings away" }),
     );
+    const putAway = [
+      page().queryByRole("dialog", { name: "Talking to Settings" }),
+      document.activeElement === talkPress(),
+    ];
+    const again = await talkOpened("Settings");
+    await act(async () => void fireEvent.keyDown(again, { key: "Escape" }));
     expect([
       folded,
-      composer,
+      intoComposer,
+      putAway,
       page().queryByRole("dialog", { name: "Talking to Settings" }),
-      within(panel())
-        .getByRole("button", { name: "Say something to Settings" })
-        .getAttribute("aria-expanded"),
-    ]).toEqual([[null, "false", true], true, null, "false"]);
+      document.activeElement === talkPress(),
+    ]).toEqual([[null, true], true, [null, true], null, true]);
   });
 
   test("with no garden Tend keeps for Settings in the data the page draws as before: no Tendy beside the rows and no press to one", async () => {
@@ -1237,5 +1280,132 @@ describe("Settings with the Tendy that keeps each section beside its rows", () =
       drawn,
       client.calls.filter((call) => SENDS_TO_A_TENDY.includes(call.name)),
     ]).toEqual([true, []]);
+  });
+
+  test("a SettingsPage a Tendy draws on its own board draws no Tendy beside its rows and no press to one, though Tend keeps gardens for Settings", async () => {
+    pageOn(
+      describedAs(
+        keptGardensIn(fixture()),
+        MOSS,
+        lines(
+          'root = Stack("stack", [SettingsPage([secrets, safety])])',
+          "secrets = SecretsSection()",
+          "safety = SafetySection()",
+        ),
+      ),
+      SETTINGS,
+    );
+    await press(
+      await waitFor(() =>
+        within(page().getByRole("tree", { name: "Gardens" })).getByRole(
+          "treeitem",
+          { name: /^Moss/ },
+        ),
+      ),
+    );
+    const board = await page().findByRole("tabpanel", { name: "Moss" });
+    await within(board).findByRole("navigation", { name: "Settings sections" });
+    expect([
+      within(board).queryByRole("complementary", { name: /^Talking to/ }),
+      within(board).queryByRole("button", {
+        name: /^Say something to (Settings|Safety)$/,
+      }),
+    ]).toEqual([null, null]);
+  });
+
+  test("kept gardens arriving while Settings is open and scrolled keep where the page is, and the search field's words and focus", async () => {
+    const { client } = pageOn(fixture(), SETTINGS);
+    await settingsFromTheFoot();
+    await waitFor(() => expect(row("gate.safety")).toBeDefined());
+    const scrolled = panel().querySelector<HTMLElement>("[data-settings]")!;
+    scrolled.scrollTop = 400;
+    const search = within(panel()).getByRole("searchbox", {
+      name: "Search settings",
+    }) as HTMLInputElement;
+    search.focus();
+    fireEvent.change(search, { target: { value: "safety" } });
+    await act(async () => client.show(keptGardensIn(fixture())));
+    await beside("Settings");
+    const now = within(panel()).getByRole("searchbox", {
+      name: "Search settings",
+    }) as HTMLInputElement;
+    expect([
+      panel().querySelector<HTMLElement>("[data-settings]")!.scrollTop,
+      now.value,
+      document.activeElement === now,
+    ]).toEqual([400, "safety", true]);
+  });
+
+  test("scrolling back and forth across Safety's edge keeps one Tendy beside the rows until the scroll settles, then shows the section's Tendy, opening each conversation once", async () => {
+    const { scroll, clock, callsTo } = pageOn(
+      keptGardensIn(fixture()),
+      SETTINGS,
+    );
+    await settingsFromTheFoot();
+    await beside("Settings");
+    const TOPS: Readonly<Record<string, number>> = {
+      signins: 0,
+      secrets: 300,
+      safety: 600,
+      gardens: 800,
+      machines: 1600,
+      phone: 2400,
+      look: 2800,
+    };
+    scroll.boxOf = (element) => ({
+      x: 0,
+      y: TOPS[element.getAttribute("data-settings-section") ?? ""] ?? 0,
+      width: 0,
+      height: 0,
+    });
+    scroll.foot = 2600;
+    const scrolled = panel().querySelector<HTMLElement>("[data-settings]")!;
+    fireEvent.wheel(scrolled);
+    for (const top of [620, 820, 620, 820, 620])
+      await act(async () => {
+        scroll.top = top;
+        fireEvent.scroll(scrolled);
+      });
+    const before = within(panel()).queryByRole("complementary", {
+      name: "Talking to Safety",
+    });
+    await act(async () => clock.advance(1000));
+    await beside("Safety");
+    const read = (tendy: TendyId): number =>
+      callsTo("tendies.draft").filter(
+        (input) => (input as { readonly tendy: TendyId }).tendy === tendy,
+      ).length;
+    expect([before, read(SETTINGS_KEEPER), read(SAFETY_KEEPER)]).toEqual([
+      null,
+      1,
+      1,
+    ]);
+  });
+
+  test("a message sent to Safety's Tendy reaches it although the section changed before the daemon answered", async () => {
+    const { client, callsTo } = pageOn(keptGardensIn(fixture()), {
+      ...SETTINGS,
+      "tendies.say": () => answered(DELIVERED),
+    });
+    await settingsFromTheFoot();
+    await rail("Safety");
+    const release = client.holds();
+    await sent(await beside("Safety"), "use Opus to review");
+    await rail("Gardens");
+    await beside("Settings");
+    await act(async () => release());
+    await waitFor(() =>
+      expect(callsTo("tendies.say")).toEqual([saidTo(SAFETY_KEEPER)]),
+    );
+  });
+
+  test("gardens kept for Settings only on a machine that does not hold Home draw no Tendy beside the rows", async () => {
+    pageOn(keptGardensOn(fixture(), "devbox"), SETTINGS);
+    await settingsFromTheFoot();
+    await waitFor(() => expect(row("gate.safety")).toBeDefined());
+    expect([
+      within(panel()).queryByRole("complementary"),
+      within(panel()).queryByRole("button", { name: /^Say something to/ }),
+    ]).toEqual([null, null]);
   });
 });
