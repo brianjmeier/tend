@@ -2313,76 +2313,83 @@ describe("board.note", () => {
     );
   });
 
-  test("in the test garden, a Fact on an Ask says withdrawn once it is withdrawn, and words cited against it are marked as written while it waited", async () => {
-    const g = gardenDescribedBy(
-      {
-        toolkits: [board, databases, refusedListed, messages],
-        roles: [
-          roleOn(
-            "noter",
-            [
-              "board.note",
-              "board.description",
-              "messages.ask",
-              "messages.withdraw",
-            ],
-            "board.garden",
-          ),
-        ],
-      },
-      KIT_DESCRIBER,
-    );
-    const noter = g.wear("noter");
-    const asked = await noter.call("messages.ask", {
-      key: "start",
-      holdsUp: "the tickets",
-      answerWithinMinutes: 45,
-      argument: { kind: "none" },
-      context: "deciding whether the tickets start",
-      questions: [
+  test.each(["answered", "withdrawn"] as const)(
+    "a Fact on an Ask follows it when %s and marks the earlier status as stale",
+    async (state) => {
+      const g = gardenDescribedBy(
         {
-          question: "Start them?",
-          options: [
-            {
-              label: "Start",
-              consequence: "they start",
-              lean: true,
-              whole: null,
-            },
-            {
-              label: "Wait",
-              consequence: "nothing starts",
-              lean: false,
-              whole: null,
-            },
+          toolkits: [board, databases, refusedListed, messages],
+          roles: [
+            roleOn(
+              "noter",
+              [
+                "board.note",
+                "board.description",
+                "messages.ask",
+                "messages.withdraw",
+              ],
+              "board.garden",
+            ),
           ],
         },
-      ],
-      wait: { kind: "assumption", assumption: "they start" },
-    });
-    const ask =
-      asked.kind === "queued" && asked.condition.on.kind === "asks"
-        ? asked.condition.on.asks[0]!
-        : "none";
-    await noter.call("board.note", {
-      ...PLAN,
-      statements: `root = Stack("stack", [decision, summary])\ndecision = Fact("decision", "Decision", "garden.ask", "ask=${ask}", "state")\nsummary = Cited("summary", ["decision"], "Waiting for your decision.")`,
-    });
-    await noter.call("messages.withdraw", {
-      ask,
-      why: "settled elsewhere",
-      answeredElsewhere: null,
-    });
-    const described = await noter.call("board.description", {});
-    const live =
-      described.kind === "done"
-        ? ((described.done as { readonly live?: readonly string[] }).live ?? [])
-        : [];
-    expect(live).toEqual([
-      "plan/decision, Decision: withdrawn, kept current by Tend",
-      "plan/summary may be stale: Decision was unanswered when written, now withdrawn",
-    ]);
-  });
+        KIT_DESCRIBER,
+      );
+      const noter = g.wear("noter");
+      const asked = await noter.call("messages.ask", {
+        key: "start",
+        holdsUp: "the tickets",
+        answerWithinMinutes: 45,
+        argument: { kind: "none" },
+        context: "deciding whether the tickets start",
+        questions: [
+          {
+            question: "Start them?",
+            options: [
+              {
+                label: "Start",
+                consequence: "they start",
+                lean: true,
+                whole: null,
+              },
+              {
+                label: "Wait",
+                consequence: "nothing starts",
+                lean: false,
+                whole: null,
+              },
+            ],
+          },
+        ],
+        wait: { kind: "assumption", assumption: "they start" },
+      });
+      const ask =
+        asked.kind === "queued" && asked.condition.on.kind === "asks"
+          ? asked.condition.on.asks[0]!
+          : "none";
+      await noter.call("board.note", {
+        ...PLAN,
+        statements: `root = Stack("stack", [decision, summary])\ndecision = Fact("decision", "Decision", "garden.ask", "ask=${ask}", "state")\nsummary = Cited("summary", ["decision"], "Waiting for your decision.")`,
+      });
+      if (ask === "none") throw new Error("no ask");
+      if (state === "answered") await g.answer(ask, "Start");
+      else
+        await noter.call("messages.withdraw", {
+          ask,
+          why: "settled elsewhere",
+          answeredElsewhere: null,
+        });
+      const described = await noter.call("board.description", {});
+      const live =
+        described.kind === "done"
+          ? ((described.done as { readonly live?: readonly string[] }).live ??
+            [])
+          : [];
+      expect(live).toEqual([
+        `plan/decision, Decision: ${state}, kept current by Tend`,
+        `plan/summary may be stale: Decision was unanswered when written, now ${state}`,
+      ]);
+    },
+  );
 
   const GRAPH =
     'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", "", ""], ["page", "Event page", "", "", "", ""]], [["rule", "page", "used by"]])';

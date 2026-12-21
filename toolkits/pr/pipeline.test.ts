@@ -5,6 +5,8 @@ import type { Garden } from "tend/testing";
 import {
   answer,
   detailOf,
+  drive,
+  GRAPHQL,
   handFacts,
   head,
   HEAD,
@@ -144,6 +146,45 @@ describe("the held pull requests stand in a pipeline, by code", () => {
       NONE,
     ]);
   });
+
+  test("a slow watch yields to the next pull request and resumes without failing the listener", async () => {
+    const g = planted("t0ken");
+    const fixer = g.wear("fixer");
+    for (const number of [1, 2, 3])
+      await fixer.call("pr.take", { owner: "o", repo: "r", number });
+    for (const _ of [1, 2, 3]) g.world.http.respondNever("POST", GRAPHQL);
+    for (const _ of [1, 2, 3]) {
+      await g.advance(WATCH_LOOK_MS);
+      const { waited } = await drive(g, g.acted(), 500, 100_000);
+      expect(waited).toBeLessThan(60_000);
+    }
+    expect(
+      g.world.http
+        .sent()
+        .map(
+          (one) =>
+            JSON.parse(new TextDecoder().decode(one.body)).variables.number,
+        ),
+    ).toEqual([1, 2, 3]);
+    expect(
+      (await g.acted())
+        .filter((one) => one.listener === "watch")
+        .map((one) => one.outcome.kind),
+    ).toEqual(["settled", "settled", "settled"]);
+  });
+
+  test.each(["MERGED", "CLOSED"])(
+    "the regular watch stops reading a %s pull request",
+    async (state) => {
+      const g = await holding();
+      await look(g, { ...pull(1, 1), state });
+      const count = g.world.http.sent().length;
+      expect(count).toBeGreaterThan(0);
+      await g.advance(WATCH_LOOK_MS);
+      await g.acted();
+      expect(g.world.http.sent()).toHaveLength(count);
+    },
+  );
 
   test("a merged pull request is taken off", async () => {
     const g = await holding();

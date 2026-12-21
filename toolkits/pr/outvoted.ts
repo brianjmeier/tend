@@ -76,7 +76,7 @@ export const approvalsAtHead = (
   return [...people, ...bot].filter((review) => review.head === facts.head);
 };
 
-const isProtected = (rulings: Rulings, who: Author): boolean =>
+export const isProtected = (rulings: Rulings, who: Author): boolean =>
   rulings.protectedReviewers.some((login) => sameLogin(login, who.login));
 
 const outvotes = (facts: PrFacts, rulings: Rulings, review: Review): boolean =>
@@ -84,7 +84,6 @@ const outvotes = (facts: PrFacts, rulings: Rulings, review: Review): boolean =>
   !isProtected(rulings, review.by) &&
   review.head !== null &&
   review.head !== facts.head &&
-  !approvedLater(facts, review) &&
   approvalsAtHead(facts, rulings).filter((approval) =>
     submittedAfter(approval, review),
   ).length >= OUTVOTING;
@@ -93,7 +92,7 @@ export const outvotedChangeRequests = (
   facts: PrFacts,
   rulings: Rulings,
 ): readonly Review[] =>
-  facts.reviews.filter(
+  latestOpinions(facts).filter(
     (review) =>
       wasChangeRequest(facts, review) && outvotes(facts, rulings, review),
   );

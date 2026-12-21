@@ -68,6 +68,27 @@ const posting = (g: Parameters<typeof shownAt>[0]): void => {
 };
 
 describe("a review is posted only while one is still due", () => {
+  test("a review stopped by CI owes no result until the same head can be reviewed again", async () => {
+    const { g, as, look, reviewer } = await reviewerOn();
+    const owing = () =>
+      g.roster.roster().entries.find((one) => one.id === reviewer)?.owing;
+    expect(owing()).toBe("open");
+    shownAtWith(g, 1, failing(["unit"]));
+    const checks = await leave(
+      g,
+      as,
+      1,
+      "changes",
+      "Fix it.\nsrc/kettle.ts:1 boils dry.",
+    );
+    expect(refusal(checks)).toContain("unit");
+    expect(owing()).toBe("nothing");
+    expect(reviewsSent(g)).toEqual([]);
+    await look([opened(7, 1, KIM)]);
+    expect(owing()).toBe("open");
+    expect(lettersTo(g, reviewer)).toContain(CLEAR_LETTER);
+  });
+
   test("a draft, a conflict or failing checks at post time refuse the post in words saying what it waits for, and nothing reaches GitHub", async () => {
     const { g, as } = await reviewerOn();
     shownAtWith(g, 1, { isDraft: true });

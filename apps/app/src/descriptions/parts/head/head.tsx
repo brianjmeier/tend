@@ -22,7 +22,14 @@ import { Head } from "../../../../../../packages/kit/src/parts/head/head";
 import { repositoryLineOf } from "../../../../../../packages/view/src/repository";
 import { useMachineWords, useOffered } from "../../../kit/offered";
 import { RoleChip } from "../../../kit/role-chip";
-import { Reading, tendyIn, whoIn, type Live } from "../../live";
+import {
+  ancestorsIn,
+  NOT_HERE,
+  Reading,
+  tendyIn,
+  whoIn,
+  type Live,
+} from "../../live";
 import { cx, Icon } from "../../../kit/icons";
 import { Steps } from "../path/path";
 import { OutPress } from "../out/out";
@@ -34,8 +41,6 @@ import { terminalOf, useTendyMenu } from "../../region-kinds/tendy-menu";
 import { drawn, Nothing } from "../drawing";
 import { HEAD_SPOT, NamePress } from "../../name-in-place";
 import { GlyphPress, glyphPressClass } from "../../../kit/glyph-press";
-
-const NOT_HERE = { words: "The garden in view is not here." };
 
 type Opened = {
   readonly word: string;
@@ -152,6 +157,7 @@ function Strip({
   beside,
   children,
 }: StripProps) {
+  const ancestors = ancestorsIn(live) ?? [];
   const offered = useOffered();
   const [strip, setStrip] = useState<HTMLElement | null>(null);
   const width = useSizeOf(strip, useScroll().size).width;
@@ -237,8 +243,8 @@ function Strip({
           data-head-trail=""
           className="contents touch:col-start-1 touch:flex touch:min-w-0 touch:items-center touch:empty:hidden"
         >
-          <OutPress word={OUT} live={live} />
-          <Steps name={WHERE} live={live} />
+          <OutPress ancestors={ancestors} word={OUT} live={live} />
+          <Steps around={ancestors} name={WHERE} live={live} />
         </span>
         {children}
       </div>

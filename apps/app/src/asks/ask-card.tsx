@@ -38,19 +38,12 @@ import { NO_TENDY_REFS } from "../transcript/tendy-refs";
 
 const FACT = "font-mono text-fact text-muted";
 
-type QuestionProps = {
-  readonly ask: AskView;
+export type QuestionProps = {
+  readonly view: AskView;
   readonly question: AskQuestionView;
   readonly at: number;
-  readonly chosen: Chosen;
   readonly held: boolean;
-  readonly pressed: string | null;
-  readonly onPick: (at: number, label: string) => void;
-  readonly answering: Pick<
-    Answering,
-    "write" | "writeUnder" | "hold" | "aside" | "writeAside"
-  >;
-  readonly rows: HeldDrawing | null;
+  readonly answering: Answering;
 };
 
 type Marks = Readonly<Record<`data-${string}`, string | undefined>>;
@@ -60,18 +53,6 @@ export type OptionPress = {
   readonly disabled: boolean;
   readonly press: Marks;
   readonly holder: Marks;
-};
-
-type ChoicesProps = {
-  readonly at: number;
-  readonly question: AskQuestionView;
-  readonly asker: string;
-  readonly sendsOnPick: boolean;
-  readonly chosen: Chosen;
-  readonly held: boolean;
-  readonly pressOf: (option: AskOptionView, index: number) => OptionPress;
-  readonly onPick: (label: string) => void;
-  readonly answering: Pick<Answering, "write" | "writeUnder">;
 };
 
 const OPTIONS_IN_A_ROW = "flex min-w-0 flex-wrap gap-1.5";
@@ -85,29 +66,26 @@ const isDetailed = (question: AskQuestionView): boolean =>
 
 const leanWords = (asker: string): string => `${asker} would take this one.`;
 
-type ChoiceProps = Omit<ChoicesProps, "pressOf" | "onPick"> & {
+type ChoiceProps = QuestionProps & {
+  readonly chosen: Chosen;
   readonly option: AskOptionView;
-  readonly on: boolean;
   readonly detailed: boolean;
   readonly shown: OptionPress;
-  readonly onPick: () => void;
 };
 
 function Choice({
   at,
   question,
   option,
-  asker,
-  sendsOnPick,
-  on,
+  view,
   detailed,
   shown,
   held,
   chosen,
-  onPick,
   answering,
 }: ChoiceProps) {
   const id = useId();
+  const on = chosen.picked.includes(option.label);
   const shortcut = option.key.length === 1 ? option.key : null;
   const told = [
     option.consequence === "" ? null : `${id}-leads`,
@@ -134,13 +112,16 @@ function Choice({
           "touch:has-[+textarea]:rounded-b-none",
           detailed && "flex-1 flex-col items-start justify-center gap-1 py-2",
         )}
-        onClick={onPick}
+        onClick={() => answering.pick(at, option.label)}
       >
         <span className="flex w-full min-w-0 items-center gap-1.5 text-ui font-medium [overflow-wrap:anywhere]">
           {shown.sending ? (
             <Loader />
           ) : (
-            <Icon name={glyphOf(on, question.several, sendsOnPick)} size={14} />
+            <Icon
+              name={glyphOf(on, question.several, view.sendsOnPick)}
+              size={14}
+            />
           )}
           <span id={`${id}-name`} className="min-w-0 flex-1">
             {option.label}
@@ -154,7 +135,7 @@ function Choice({
         )}
         {option.lean ? (
           <span id={`${id}-lean`} data-lean="" className="text-meta text-faint">
-            {leanWords(asker)}
+            {leanWords(view.who.name)}
           </span>
         ) : null}
       </button>
@@ -171,46 +152,79 @@ function Choice({
   );
 }
 
-export function Choices(props: ChoicesProps) {
-  const { question, chosen, pressOf, onPick } = props;
-  if (question.options.length === 0) return null;
+const UNMARKED: Marks = {};
+
+export function QuestionInputs({
+  view,
+  question,
+  at,
+  held,
+  answering,
+  rows: Rows,
+  pressOf,
+  hint,
+}: QuestionProps & {
+  readonly rows: HeldDrawing | null;
+  readonly pressOf: (option: AskOptionView, index: number) => OptionPress;
+  readonly hint: string | null;
+}) {
+  const chosen = answering.chosen[at] ?? NOTHING_CHOSEN;
   const detailed = isDetailed(question);
+  const fields = { at, question, chosen, held, answering };
   return (
-    <div className="@container/choices min-w-0">
-      <div
-        role={question.several ? "group" : "radiogroup"}
-        aria-label={question.words}
-        className={detailed ? OPTIONS_WITH_WORDS : OPTIONS_IN_A_ROW}
-      >
-        {question.options.map((option, index) => (
-          <Choice
-            key={option.key}
-            {...props}
-            option={option}
-            on={chosen.picked.includes(option.label)}
-            detailed={detailed}
-            shown={pressOf(option, index)}
-            onPick={() => onPick(option.label)}
-          />
-        ))}
-      </div>
-    </div>
+    <>
+      {question.settings === null || Rows === null ? null : (
+        <Rows
+          settings={question.settings}
+          chosen={chosen}
+          onHold={(row, value) => answering.hold(at, row, value)}
+          frame="boxed"
+        />
+      )}
+      {hint === null ? null : (
+        <p className="m-0 text-meta text-muted">{hint}</p>
+      )}
+      {question.options.length === 0 ? null : (
+        <div className="@container/choices min-w-0">
+          <div
+            role={question.several ? "group" : "radiogroup"}
+            aria-label={question.words}
+            className={detailed ? OPTIONS_WITH_WORDS : OPTIONS_IN_A_ROW}
+          >
+            {question.options.map((option, index) => (
+              <Choice
+                key={option.key}
+                {...fields}
+                view={view}
+                option={option}
+                detailed={detailed}
+                shown={pressOf(option, index)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+      <AsideChoices
+        {...fields}
+        held={held || (view.sendsOnPick && answering.pressed !== null)}
+        className=""
+      />
+      <QuestionWords {...fields} className="w-full" />
+    </>
   );
 }
 
-const UNMARKED: Marks = {};
-
-function QuestionBlock({
-  ask,
-  question,
-  at,
-  chosen,
-  held,
-  pressed,
-  onPick,
-  answering,
-  rows: Rows,
-}: QuestionProps) {
+function QuestionBlock(
+  props: QuestionProps & { readonly rows: HeldDrawing | null },
+) {
+  const {
+    view: ask,
+    question,
+    at,
+    held,
+    rows: Rows,
+    answering: { pressed },
+  } = props;
   const [first = "", ...rest] = (
     Rows === null ? question.words : heldWords(question)
   ).split("\n");
@@ -243,43 +257,10 @@ function QuestionBlock({
           {under}
         </p>
       )}
-      {question.settings === null || Rows === null ? null : (
-        <Rows
-          settings={question.settings}
-          chosen={chosen}
-          onHold={(row, value) => answering.hold(at, row, value)}
-          frame="boxed"
-        />
-      )}
-      {question.several ? (
-        <p className="m-0 text-meta text-muted">Pick any that apply.</p>
-      ) : null}
-      <Choices
-        at={at}
-        question={question}
-        asker={ask.who.name}
-        sendsOnPick={ask.sendsOnPick}
-        chosen={chosen}
-        held={held}
+      <QuestionInputs
+        {...props}
         pressOf={pressOf}
-        onPick={(label) => onPick(at, label)}
-        answering={answering}
-      />
-      <AsideChoices
-        at={at}
-        question={question}
-        chosen={chosen}
-        held={held || (ask.sendsOnPick && pressed !== null)}
-        className=""
-        answering={answering}
-      />
-      <QuestionWords
-        at={at}
-        question={question}
-        chosen={chosen}
-        held={held}
-        className="w-full"
-        answering={answering}
+        hint={question.several ? "Pick any that apply." : null}
       />
     </div>
   );
@@ -321,7 +302,7 @@ export function AskCard({
   readonly rows: HeldDrawing | null;
 }) {
   const answering = useAnswering(ask, onAct);
-  const { chosen, pressed, held, replies, pick, send, clear } = answering;
+  const { chosen, pressed, held, replies, send, clear } = answering;
   const keys = useAskKeys(ask, answering);
   const who = ask.who;
   const argument = ask.argument;
@@ -380,13 +361,10 @@ export function AskCard({
           {ask.questions.map((question, at) => (
             <QuestionBlock
               key={question.key}
-              ask={ask}
+              view={ask}
               question={question}
               at={at}
-              chosen={chosen[at] ?? NOTHING_CHOSEN}
               held={held}
-              pressed={pressed}
-              onPick={pick}
               answering={answering}
               rows={rows}
             />

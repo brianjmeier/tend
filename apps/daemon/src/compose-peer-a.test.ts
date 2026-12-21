@@ -868,6 +868,10 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const pair = await devboxPair();
     const root = await homeOf(pair.home);
     const { data } = await firstData(pair.home);
+    const layout = await rpc(pair.home, "boards.layout", pair.home.app, {
+      tendy: root,
+      choice: null,
+    });
     const asked: readonly (readonly [Daemon, string])[] = [
       [pair.home, "local"],
       [pair.home, "devbox"],
@@ -886,6 +890,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       machine: "elsewhere",
     });
     await pair.stop();
+    expect(layout.body).toEqual({ kind: "current", component: "board.home" });
     expect([
       data.tendies.map((one) => [one.id, one.parent, one.machine]),
       kept,

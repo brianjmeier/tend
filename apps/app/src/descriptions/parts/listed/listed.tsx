@@ -3,10 +3,12 @@ import { useState, type ReactNode } from "react";
 import { Listed } from "../../../../../../packages/kit/src/parts/listed/listed";
 import type {
   BoardRegion,
+  ListItem,
   ListView,
   PressedOn,
   RowsRead,
 } from "../../../../../../packages/view/src/index";
+import { FormPress } from "../../../kit/press-card";
 import { ListRow } from "../../../kit/list-row";
 import { useOffered } from "../../../kit/offered";
 import { cx, Icon } from "../../../kit/icons";
@@ -189,6 +191,26 @@ export function RowsHead({
   return <TitledHead title={title} look={TITLE} view={view} count={count} />;
 }
 
+const loneFormOf = (view: ListView, title: string) => {
+  const first = view.items[0];
+  return first?.press?.open.length === 1 &&
+    first.asks !== null &&
+    first.also === null &&
+    first.reference === null &&
+    first.address === null &&
+    first.opens === null &&
+    first.word === null &&
+    first.end === "" &&
+    view.from === title &&
+    view.groups.length === 0 &&
+    view.items.every(
+      (item, index) =>
+        index === 0 || (item.press === null && item.also === null),
+    )
+    ? { id: first.id, title: first.title, press: first.press, asks: first.asks }
+    : null;
+};
+
 function Rows({
   title,
   view,
@@ -199,6 +221,36 @@ function Rows({
   readonly act: Live["act"];
 }) {
   if (!view.here) return null;
+  const first = loneFormOf(view, title);
+  const row = (item: ListItem) => (
+    <ListRow
+      key={item.id}
+      item={item}
+      on={view.on}
+      onOpen={(tendy) =>
+        act({ kind: "open", subject: { kind: "tendy", tendy } })
+      }
+    />
+  );
+  if (first !== null)
+    return (
+      <section
+        aria-label={title}
+        className="flex min-w-0 flex-1 basis-80 flex-col gap-2"
+      >
+        <FormPress
+          key={first.id}
+          label={first.title}
+          press={first.press}
+          on={view.on}
+          asks={first.asks}
+        />
+        {view.read.failed || view.read.quiet ? (
+          <RowsHead title={title} view={view} count={null} />
+        ) : null}
+        {view.items.slice(1).map(row)}
+      </section>
+    );
   const empty = view.items.length === 0;
   return (
     <section
@@ -218,16 +270,7 @@ function Rows({
           </span>
         }
       />
-      {view.items.map((item) => (
-        <ListRow
-          key={item.id}
-          item={item}
-          on={view.on}
-          onOpen={(tendy) =>
-            act({ kind: "open", subject: { kind: "tendy", tendy } })
-          }
-        />
-      ))}
+      {view.items.map(row)}
     </section>
   );
 }

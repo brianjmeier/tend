@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   at,
   decodeWith,
@@ -10,7 +11,6 @@ import {
   union,
   whole,
   words,
-  type At,
   type Shaped,
 } from "./decode";
 import { isRouteId, isRouteNonce, ROUTE_PIPE_BACKLOG_BOUND } from "./relay";
@@ -21,7 +21,7 @@ import {
   SIGN_PUBLIC_BYTES,
   type Cryptography,
 } from "../../world/src/index";
-import { relayHere, type RelayHere } from "./relay-here";
+import { relayHere } from "./relay-here";
 import {
   encodePlainChunk,
   encodePlainControl,
@@ -522,25 +522,16 @@ export const phoneLine = union<PhoneLine>({
   up: {},
 });
 
-export type PhoneDevice = {
-  readonly id: string;
-  readonly name: string;
-  readonly paired: At;
-  readonly seen: At;
-};
-export const phoneDevice = struct<PhoneDevice>({
+export type PhoneDevice = MessageOf<typeof phoneDevice>;
+export const phoneDevice = message({
   id: text,
   name: text,
   paired: at,
   seen: at,
 });
 
-export type Pairing = {
-  readonly code: string;
-  readonly link: string;
-  readonly ends: At;
-};
-export const pairing = struct<Pairing>({ code: text, link: text, ends: at });
+export type Pairing = MessageOf<typeof pairing>;
+export const pairing = message({ code: text, link: text, ends: at });
 
 export type CodeEnded =
   | { readonly kind: "used"; readonly device: string }
@@ -552,13 +543,8 @@ export const codeEnded = union<CodeEnded>({
   expired: {},
 });
 
-export type PhoneAsk = {
-  readonly id: string;
-  readonly name: string;
-  readonly number: string;
-  readonly ends: At;
-};
-export const phoneAsk = struct<PhoneAsk>({
+export type PhoneAsk = MessageOf<typeof phoneAsk>;
+export const phoneAsk = message({
   id: text,
   name: text,
   number: text,
@@ -568,17 +554,8 @@ export const phoneAsk = struct<PhoneAsk>({
 export type AskOn = { readonly machine: string; readonly ask: string };
 export const askOn = struct<AskOn>({ machine: text, ask: text });
 
-export type PhoneShown = {
-  readonly on: boolean;
-  readonly relay: string;
-  readonly line: PhoneLine;
-  readonly devices: readonly PhoneDevice[];
-  readonly pairing: Pairing | null;
-  readonly ended: CodeEnded | null;
-  readonly ask: PhoneAsk | null;
-  readonly relayHere: RelayHere;
-};
-export const phoneShown = struct<PhoneShown>({
+export type PhoneShown = MessageOf<typeof phoneShown>;
+export const phoneShown = message({
   on: flag,
   relay: text,
   line: phoneLine,

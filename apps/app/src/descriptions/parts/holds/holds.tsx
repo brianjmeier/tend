@@ -1,87 +1,96 @@
 import { useId, useState } from "react";
 
 import { Holds } from "../../../../../../packages/kit/src/parts/holds/holds";
-import type {
-  HeldView,
-  HoldingView,
-  ListenerLine,
-} from "../../../../../../packages/view/src/index";
+import type { HoldingView } from "../../../../../../packages/view/src/index";
 import { cx, Icon } from "../../../kit/icons";
 import { FOCUS_RING } from "../../../kit/primitives";
 import { RoleChip } from "../../../kit/role-chip";
-import { holdsIn, Reading } from "../../live";
+import { NOT_HERE, holdsIn, Reading } from "../../live";
 import { drawn } from "../drawing";
-
-const NOT_HERE = { words: "The garden in view is not here." };
 
 const PARTS = " · ";
 
 const counted = (count: number, one: string): string =>
   `${count} ${one}${count === 1 ? "" : "s"}`;
 
-function Held({ held }: { readonly held: HeldView }) {
-  if (held.kind === "only")
-    return (
-      <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">
-        {held.words}
-      </p>
-    );
-  return (
-    <ul className="m-0 list-none p-0">
-      {held.toolkits.map((toolkit) => (
-        <li
-          key={toolkit.key}
-          className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5"
-        >
-          <span className="text-ui font-medium text-ink">{toolkit.name}</span>
-          <span className="min-w-0 text-meta text-muted [overflow-wrap:anywhere]">
-            {toolkit.why}
-          </span>
-        </li>
-      ))}
-    </ul>
+export function Holding({
+  holding,
+  layout,
+}: {
+  readonly layout: "region" | "card";
+  readonly holding: HoldingView;
+}) {
+  const region = layout === "region";
+  const { held } = holding;
+  const note = cx(
+    "m-0 text-meta text-muted",
+    !region && "[overflow-wrap:anywhere]",
   );
-}
-
-function Listener({ line }: { readonly line: ListenerLine }) {
+  const trouble = region ? "text-amber" : "text-waits-text";
   return (
-    <li className="py-0.5">
-      <p className="m-0 text-ui text-ink [overflow-wrap:anywhere]">
-        <span className="font-medium">{line.name}</span> {line.says}
-      </p>
-      {line.failed === null ? null : (
-        <p
-          className={cx(
-            "m-0 text-meta [overflow-wrap:anywhere]",
-            line.trouble ? "text-waits-text" : "text-muted",
-          )}
-        >
-          {line.failed}
-        </p>
+    <li
+      className={cx(
+        "flex min-w-0 flex-col gap-1 py-2",
+        region && "border-t border-line",
       )}
-    </li>
-  );
-}
-
-function Holding({ holding }: { readonly holding: HoldingView }) {
-  return (
-    <li className="flex min-w-0 flex-col gap-1 py-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+    >
+      <div
+        className={cx(
+          "flex min-w-0 items-center gap-2",
+          region ? "h-6" : "flex-wrap",
+        )}
+      >
         <h4 className="m-0 min-w-0 text-row-title font-medium text-ink [overflow-wrap:anywhere]">
           {holding.name}
         </h4>
         <RoleChip role={holding.role} palette={holding.palette} />
       </div>
-      <Held held={holding.held} />
+      {held.kind === "only" ? (
+        <p className={note}>{held.words}</p>
+      ) : (
+        <ul className="m-0 list-none p-0">
+          {held.toolkits.map((toolkit) => (
+            <li
+              key={toolkit.key}
+              className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5"
+            >
+              <span className="text-ui font-medium text-ink">
+                {toolkit.name}
+              </span>
+              <span className="min-w-0 text-meta text-muted [overflow-wrap:anywhere]">
+                {toolkit.why}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {holding.stopped === null ? null : (
-        <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">
-          {holding.stopped}
-        </p>
+        <p className={note}>{holding.stopped}</p>
       )}
       {holding.listeners.length === 0 ? null : (
         <ul className="m-0 list-none p-0">
           {holding.listeners.map((line) => (
-            <Listener key={line.key} line={line} />
+            <li key={line.key} className="py-0.5">
+              <p
+                data-listener={region ? "" : undefined}
+                className="m-0 text-ui text-ink [overflow-wrap:anywhere]"
+              >
+                <span className="font-medium">{line.name}</span> {line.says}
+              </p>
+              {line.failed === null ? null : (
+                <p
+                  data-failed={
+                    region ? (line.trouble ? "trouble" : "past") : undefined
+                  }
+                  className={cx(
+                    "m-0 text-meta [overflow-wrap:anywhere]",
+                    line.trouble ? trouble : "text-muted",
+                  )}
+                >
+                  {line.failed}
+                </p>
+              )}
+            </li>
           ))}
         </ul>
       )}
@@ -175,7 +184,7 @@ function Shown({
         className="m-0 list-none divide-y divide-line border-t border-line p-0"
       >
         {tendies.map((holding) => (
-          <Holding key={holding.tendy} holding={holding} />
+          <Holding layout="card" key={holding.tendy} holding={holding} />
         ))}
       </ul>
     </section>

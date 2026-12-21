@@ -155,6 +155,7 @@ const wake = (words: string): Delivery => ({
   seen: null,
 });
 const say = (words: string, id: string): Delivery => ({
+  reminder: null,
   by: PERSON,
   words,
   kind: "words",
@@ -179,6 +180,7 @@ const letter = (words: string, id: string): Delivery => ({
   seen: null,
 });
 const sayAfter = (words: string, id: string): Delivery => ({
+  reminder: null,
   by: PERSON,
   words,
   kind: "words",
@@ -302,6 +304,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
     attached(world, UNDER).prepare,
     async () => null,
     {
+      reminded: () => true,
       forking: () => false,
       signedOut: () => false,
       paced: () => false,
@@ -359,6 +362,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
         attached(world, UNDER).prepare,
         async () => null,
         {
+          reminded: () => true,
           forking: () => false,
           signedOut: () => false,
           paced: () => false,
@@ -1603,6 +1607,7 @@ describe("turn events", () => {
       attached(w.world, UNDER).prepare,
       async () => null,
       {
+        reminded: () => true,
         forking: () => false,
         signedOut: () => false,
         paced: () => false,

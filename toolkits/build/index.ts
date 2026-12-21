@@ -726,7 +726,7 @@ export default defineToolkit({
       call: assign,
     },
     handIn: {
-      says: "Hands in your work once its change is committed and pushed: branch is the branch your worktree holds, head its full commit id, summary what the change does, its first line a title. This is your result: nothing else leaves it. Its answer says what received it, such as the pull request opened from your branch.",
+      says: "Hands in the commit you checked. Push the branch first for a pull request. A local hand-in uses this clone. The branch is the branch your worktree holds, head its full commit id, summary what the change does, its first line a title. This is your result: nothing else leaves it. Its answer says what received it, such as the pull request opened from your branch.",
       input: { branch: "string", head: "string", summary: "string" },
       onlyReads: false,
       calledBy: "anyone",

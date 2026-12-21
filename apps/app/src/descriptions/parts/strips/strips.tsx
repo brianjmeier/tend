@@ -4,15 +4,13 @@ import { automationsSaidIn } from "../../../../../../packages/view/src/automatio
 import type { Board } from "../../../../../../packages/view/src/index";
 import { useOffered } from "../../../kit/offered";
 import { Press } from "../../../kit/primitives";
-import { boardIn, Reading, type Live } from "../../live";
+import { NOT_HERE, boardIn, Reading, type Live } from "../../live";
 import { drawn } from "../drawing";
 
 const AUTOMATIONS_WORDS: Readonly<Record<Automations, string>> = {
   on: "Automations on",
   off: "Automations off",
 };
-
-const NOT_HERE = { words: "The garden in view is not here." };
 
 function Lines({
   board,

@@ -4,10 +4,12 @@ import {
   NOT_DESCRIBED,
   TendyId as TendyIds,
   type Answer,
+  type BoardLayout,
   type Described,
   type GardenDescription,
   type GardenPress,
   type Json,
+  type LayoutRequest,
   type SourceTakes,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
@@ -33,6 +35,7 @@ import {
   type AsksHere,
 } from "../../../../packages/tend/src/drawn-asks";
 import type { Doc, PartKey, Writer } from "../state/index";
+import { layouts } from "./layout";
 
 export type DescriptionsOptions = {
   readonly describer: Describer;
@@ -58,6 +61,7 @@ export type DescriptionsOptions = {
 };
 
 export type Descriptions = {
+  layout(input: LayoutRequest): Promise<BoardLayout>;
   write(tendy: TendyId, describing: Describing): Promise<Answer>;
   read(tendy: TendyId): Described;
   press(press: GardenPress): Promise<Answer>;
@@ -108,20 +112,6 @@ const placedOf = (place: Place, tendy: TendyId, doing: string): Placed => {
   };
 };
 
-const shownOf = (
-  doc: Doc,
-  tendy: TendyId,
-  describer: Describer,
-  template: (tendy: TendyId) => string | null,
-): Described => {
-  const kept = describedIn(doc, tendy);
-  if (kept.kind === "described") return kept;
-  const handed = template(tendy);
-  return handed === null
-    ? NOT_DESCRIBED
-    : { kind: "described", text: handed, kit: describer.kit };
-};
-
 const standingIn = (
   id: string,
   place: (tendy: TendyId) => Place,
@@ -137,123 +127,128 @@ const unreadWords = (reasons: readonly string[]): string =>
     "Rewrite the named parts with board.describe in the shape shown, or use board.erase to remove a broken note. You can still edit other notes.",
   ].join("\n");
 
-export const descriptions = ({
-  describer,
-  unread,
-  writer,
-  place,
-  touched,
-  tell,
-  template,
-  kept,
-  asks,
-  takes,
-  written: noted,
-}: DescriptionsOptions): Descriptions => ({
-  write: async (tendy, asked) => {
-    const placed = placedOf(place(tendy), tendy, "described");
-    if (placed.kind === "refused") return placed.answer;
-    const shown = shownOf(writer.doc(), tendy, describer, template);
-    const tendies: TendiesKept = {
-      standingOf: (id) => standingIn(id, place),
-      kept,
-    };
-    const wouldWrite = (describing: Describing): Answer | null => {
-      const would = describedBy(
-        describer,
-        keptText(shownOf(writer.doc(), tendy, describer, template)),
-        describing,
-        tendies,
-        takes,
-      );
-      return would.described === null ? would.answer : null;
-    };
-    const written = await askedFor(
-      tendy,
-      asked,
-      describer,
-      shown.kind === "described" ? shown.text : "",
-      asks,
-      wouldWrite,
-    );
-    if (written.kind === "refused") return written.answer;
-    const { describing, raised } = written;
-    const outcome: { written: DescribedBy | null } = { written: null };
-    try {
-      await writer.commit((doc) => {
-        const written = describedBy(
+export const descriptions = (options: DescriptionsOptions): Descriptions => {
+  const {
+    describer,
+    unread,
+    writer,
+    place,
+    touched,
+    tell,
+    kept,
+    asks,
+    takes,
+    written: noted,
+  } = options;
+  const board = layouts(options, describedIn);
+  return {
+    layout: board.layout,
+    write: async (tendy, asked) => {
+      const placed = placedOf(place(tendy), tendy, "described");
+      if (placed.kind === "refused") return placed.answer;
+      const shown = board.shown(writer.doc(), tendy);
+      const tendies: TendiesKept = {
+        standingOf: (id) => standingIn(id, place),
+        kept,
+      };
+      const wouldWrite = (describing: Describing): Answer | null => {
+        const would = describedBy(
           describer,
-          keptText(shownOf(doc, tendy, describer, template)),
+          keptText(board.shown(writer.doc(), tendy)),
           describing,
           tendies,
           takes,
         );
-        outcome.written = written;
-        return written.described === null
-          ? new Map()
-          : new Map<PartKey, Json | null>([
-              [descriptionKey(tendy), written.described],
-              ...noted(doc, tendy, written.described, describing),
-            ]);
-      });
-    } catch (error) {
-      return refused(
-        "unreachable",
-        `${placed.name}'s description could not be kept: ${thrownWords(error)}`,
-      );
-    }
-    if (outcome.written === null)
-      return refused(
-        "unreachable",
-        `${placed.name}'s description was not read`,
-      );
-    if (outcome.written.described !== null) touched();
-    return writtenAnswer(outcome.written.answer, raised);
-  },
-  read: (tendy) => shownOf(writer.doc(), tendy, describer, template),
-  shown: (live) => {
-    const doc = writer.doc();
-    return live.flatMap((tendy) => {
-      const shown = shownOf(doc, tendy, describer, template);
-      return shown.kind === "described"
-        ? [{ tendy, text: shown.text, kit: shown.kit }]
-        : [];
-    });
-  },
-  unreadTold: async (tendies) => {
-    const doc = writer.doc();
-    const toTell = tendies.flatMap((tendy) => {
-      const kept = describedIn(doc, tendy);
-      const reasons =
-        place(tendy).kind === "here" && kept.kind === "described"
-          ? unread(kept.text)
-          : [];
-      return reasons.length === 0
-        ? []
-        : [{ tendy, words: unreadWords(reasons) }];
-    });
-    return Promise.all(
-      toTell.map(async ({ tendy, words }) => ({
+        return would.described === null ? would.answer : null;
+      };
+      const written = await askedFor(
         tendy,
-        answer: await tell(
+        asked,
+        describer,
+        shown.kind === "described" ? shown.text : "",
+        asks,
+        wouldWrite,
+      );
+      if (written.kind === "refused") return written.answer;
+      const { describing, raised } = written;
+      const outcome: { written: DescribedBy | null } = { written: null };
+      try {
+        await writer.commit((doc) => {
+          const written = describedBy(
+            describer,
+            keptText(board.shown(doc, tendy)),
+            describing,
+            tendies,
+            takes,
+          );
+          outcome.written = written;
+          return written.described === null
+            ? new Map()
+            : new Map<PartKey, Json | null>([
+                [descriptionKey(tendy), written.described],
+                board.written(doc, tendy, written.described, describing),
+                ...noted(doc, tendy, written.described, describing),
+              ]);
+        });
+      } catch (error) {
+        return refused(
+          "unreachable",
+          `${placed.name}'s description could not be kept: ${thrownWords(error)}`,
+        );
+      }
+      if (outcome.written === null)
+        return refused(
+          "unreachable",
+          `${placed.name}'s description was not read`,
+        );
+      if (outcome.written.described !== null) touched();
+      return writtenAnswer(outcome.written.answer, raised);
+    },
+    read: (tendy) => board.shown(writer.doc(), tendy),
+    shown: (live) => {
+      const doc = writer.doc();
+      return live.flatMap((tendy) => {
+        const shown = board.shown(doc, tendy);
+        return shown.kind === "described"
+          ? [{ tendy, text: shown.text, kit: shown.kit }]
+          : [];
+      });
+    },
+    unreadTold: async (tendies) => {
+      const doc = writer.doc();
+      const toTell = tendies.flatMap((tendy) => {
+        const kept = describedIn(doc, tendy);
+        const reasons =
+          place(tendy).kind === "here" && kept.kind === "described"
+            ? unread(keptText(board.shown(doc, tendy)))
+            : [];
+        return reasons.length === 0
+          ? []
+          : [{ tendy, words: unreadWords(reasons) }];
+      });
+      return Promise.all(
+        toTell.map(async ({ tendy, words }) => ({
           tendy,
-          words,
-          `description-unread:${tendy}:${shownKey(words)}`,
-        ),
-      })),
-    );
-  },
-  press: async ({ tendy, ...pressing }) => {
-    const placed = placedOf(place(tendy), tendy, "pressed");
-    if (placed.kind === "refused") return placed.answer;
-    const found = pressFoundIn(
-      describer,
-      placed.name,
-      shownOf(writer.doc(), tendy, describer, template),
-      pressing,
-    );
-    if (found.kind === "refused") return found.answer;
-    const told = await tell(tendy, found.words, null);
-    return told.kind === "done" ? done("told", tendy) : told;
-  },
-});
+          answer: await tell(
+            tendy,
+            words,
+            `description-unread:${tendy}:${shownKey(words)}`,
+          ),
+        })),
+      );
+    },
+    press: async ({ tendy, ...pressing }) => {
+      const placed = placedOf(place(tendy), tendy, "pressed");
+      if (placed.kind === "refused") return placed.answer;
+      const found = pressFoundIn(
+        describer,
+        placed.name,
+        board.shown(writer.doc(), tendy),
+        pressing,
+      );
+      if (found.kind === "refused") return found.answer;
+      const told = await tell(tendy, found.words, null);
+      return told.kind === "done" ? done("told", tendy) : told;
+    },
+  };
+};

@@ -76,6 +76,10 @@ export const form = async (tend: Tend): Promise<Json> => {
   const requests = (await Promise.all(keys.map((key) => tend.store.get(key))))
     .map(read)
     .filter((ask): ask is Request => ask !== null);
+  return formOf(requests);
+};
+
+export const formOf = (requests: readonly Request[]): Json => {
   const empty = {
     reference: null,
     address: null,

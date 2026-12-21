@@ -2,11 +2,9 @@ import { Regions } from "../../../../../../packages/kit/src/parts/regions/region
 import type { Board } from "../../../../../../packages/view/src/index";
 import { useCovered, type Covered } from "../../covered";
 import { useOffered } from "../../../kit/offered";
-import { boardIn, Reading, type Live } from "../../live";
+import { NOT_HERE, boardIn, Reading, type Live } from "../../live";
 import { drawn } from "../drawing";
 import { Shown } from "../region/region";
-
-const NOT_HERE = { words: "The garden in view is not here." };
 
 const coveredHere = (
   covered: Covered,

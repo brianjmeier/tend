@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   at,
   flag,
@@ -457,13 +458,8 @@ export const answeredAsk: Shaped<AnsweredCall> = struct<AnsweredCall>({
   closed: askClosed,
 });
 
-export type Answering = {
-  readonly ask: CallId;
-  readonly version: number;
-  readonly replies: readonly CallReply[];
-};
-
-export const answering = struct<Answering>({
+export type Answering = MessageOf<typeof answering>;
+export const answering = message({
   ask: CallId,
   version: whole,
   replies: list(askReply),

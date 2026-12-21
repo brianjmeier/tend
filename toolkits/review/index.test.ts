@@ -342,6 +342,26 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     ] as never);
   });
 
+  test("an unreachable head sends no new assignment and the same round can be retried", async () => {
+    const g = planted();
+    const lead = g.wear("lead");
+    const first = g.offer(REMOTE);
+    const reviewer = reviewerOf(await assigned(lead, first, 1, KEEP));
+    await posted(g.tendOf(reviewer), first.commit, "approve", []);
+    const missing = { ...first, commit: "9".repeat(40) };
+    const failed = await assigned(lead, missing, 2, KEEP);
+    expect([
+      kindOf(failed),
+      g.standsAt(reviewer),
+      g.record().mails.length,
+      getTendy(lead.roster(), reviewer)?.owing,
+    ]).toEqual(["unreachable", first.commit, 0, "nothing"]);
+    const second = g.offer(REMOTE);
+    expect(reviewerOf(await assigned(lead, second, 2, KEEP))).toBe(reviewer);
+    expect(g.standsAt(reviewer)).toBe(second.commit);
+    expect(g.record().mails).toHaveLength(1);
+  });
+
   test("an older head and round assigned again after a newer one starts nothing, sends no letter and leaves the checkout at the newer head", async () => {
     const g = planted();
     const lead = g.wear("lead");
@@ -409,6 +429,24 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
       second.commit,
       done("received", 1),
     ] as never);
+  });
+
+  test("an idle Reviewer catches up to a head assigned while busy even if the next round names that same head", async () => {
+    const g = planted();
+    const lead = g.wear("lead");
+    const first = g.offer(REMOTE);
+    const reviewer = reviewerOf(await assigned(lead, first, 1, KEEP));
+    const entry = getTendy(lead.roster(), reviewer)!;
+    const second = g.offer(REMOTE);
+    g.roster.put({
+      ...entry,
+      state: { kind: "working", verb: "reading", silentFor: null },
+    });
+    await assigned(lead, second, 2, KEEP);
+    expect(g.standsAt(reviewer)).toBe(first.commit);
+    g.roster.put(entry);
+    await assigned(lead, second, 3, KEEP);
+    expect(g.standsAt(reviewer)).toBe(second.commit);
   });
 
   test("a new round at the same head gets one letter and starts nothing; the same round again sends none", async () => {

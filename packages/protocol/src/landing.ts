@@ -1,8 +1,8 @@
+import { message, type MessageOf } from "./message";
 import {
   at,
   kindFilledSince,
   nullable,
-  struct,
   text,
   union,
   words,
@@ -13,12 +13,8 @@ import { ModelId, ProgramName } from "./ids";
 import { shownModel } from "./model-names";
 import type { ModelOffer } from "./picks";
 
-export type ModelChoice = {
-  readonly program: ProgramName;
-  readonly model: ModelId | null;
-};
-
-export const modelChoice = struct<ModelChoice>({
+export type ModelChoice = MessageOf<typeof modelChoice>;
+export const modelChoice = message({
   program: ProgramName,
   model: nullable(ModelId),
 });
@@ -61,14 +57,8 @@ export const until: Shaped<Until> = kindFilledSince(
   untilShape,
 );
 
-export type Landing = {
-  readonly requested: ModelChoice;
-  readonly landed: ModelChoice;
-  readonly reason: LandingReason;
-  readonly until: Until;
-};
-
-export const landing = struct<Landing>({
+export type Landing = MessageOf<typeof landing>;
+export const landing = message({
   requested: modelChoice,
   landed: modelChoice,
   reason: words<LandingReason>([
@@ -121,14 +111,8 @@ export const limitThen = union<LimitThen>({
   held: { until },
 });
 
-export type UsageLimitNote = {
-  readonly account: string;
-  readonly limit: string;
-  readonly reason: string | null;
-  readonly then: LimitThen;
-};
-
-export const usageLimitNote = struct<UsageLimitNote>({
+export type UsageLimitNote = MessageOf<typeof usageLimitNote>;
+export const usageLimitNote = message({
   account: text,
   limit: text,
   reason: nullable(text),

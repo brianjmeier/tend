@@ -28,6 +28,7 @@ import {
   obligationsOnly,
   openRound,
   owesNoResult,
+  resultReminderKey,
   roundAhead,
   sameObligation,
   type Finishing,
@@ -58,6 +59,7 @@ export type Assigning = Obligated & {
 };
 
 export type Finished = {
+  reminded(tendy: TendyId, round: number): boolean;
   resulted(tendy: TendyId): void;
   assigned(tendy: TendyId, by: Hand, about: Assigning | null): void;
   again(tendy: TendyId, about: Assigning): boolean;
@@ -118,12 +120,6 @@ const nextRound = (finishing: Finishing, cause: Cause): Finishing => ({
   ...finishing,
   round: openRound(finishing.round.n + 1, cause),
 });
-
-const keyOf = (
-  tendy: TendyId,
-  finishing: Finishing,
-  what: "reminder" | "idle",
-): string => `finishing/${tendy}/${finishing.round.n}/${what}`;
 
 const obligationKey = (tendy: TendyId, one: Obligation): string =>
   `finishing/${tendy}/${one.toolkit}/${one.key}/${one.round.n}/reminder`;
@@ -240,7 +236,7 @@ export const finishing = ({
         : {
             to: starter.id,
             words,
-            key: keyOf(entry.id, part, "idle"),
+            key: `finishing/${entry.id}/${part.round.n}/idle`,
             kind: "told",
           },
   });
@@ -268,7 +264,7 @@ export const finishing = ({
       mail: {
         to: entry.id,
         words: idleReminder(calls, starter?.name ?? null),
-        key: keyOf(entry.id, part, "reminder"),
+        key: resultReminderKey(entry.id, part.round.n),
         kind: "reminder",
       },
     };
@@ -334,7 +330,7 @@ export const finishing = ({
     const missing =
       answer.kind === "refused" &&
       mail.kind === "reminder" &&
-      mail.key === keyOf(tendy, part, "reminder")
+      mail.key === resultReminderKey(tendy, part.round.n)
         ? unreminded(tendy, rest, answer.refusal.why)
         : null;
     const kept =
@@ -612,6 +608,14 @@ export const finishing = ({
   };
 
   return {
+    reminded: (tendy, round) => {
+      const part = partOf(tendy);
+      return (
+        part !== "none" &&
+        part.round.n === round &&
+        part.round.state === "reminded"
+      );
+    },
     resulted: (tendy) => judge(tendy, { kind: "result" }),
     unrevived: (tendy) => {
       const was = partOf(tendy);

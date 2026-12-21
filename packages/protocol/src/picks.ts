@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   at,
   filledSince,
@@ -85,20 +86,14 @@ export const samePicked = (a: Picked, b: Picked): boolean =>
   a.effort === b.effort &&
   sameCredential(a.credential, b.credential);
 
-export type PickAccount = {
-  readonly kind: "home" | "tag";
-  readonly name: string;
-};
-export const pickAccount = struct<PickAccount>({
+export type PickAccount = MessageOf<typeof pickAccount>;
+export const pickAccount = message({
   kind: words<"home" | "tag">(["home", "tag"]),
   name: text,
 });
 
-export type RecentModel = {
-  readonly program: ProgramName;
-  readonly model: ModelId;
-};
-export const recentModel = struct<RecentModel>({
+export type RecentModel = MessageOf<typeof recentModel>;
+export const recentModel = message({
   program: ProgramName,
   model: ModelId,
 });
@@ -135,20 +130,8 @@ const amount = refined(real, (value) =>
 
 export const modelPrice = struct<ModelPrice>({ input: amount, output: amount });
 
-export type ModelOffer = {
-  readonly id: ModelId;
-  readonly name: string;
-  readonly efforts: readonly Effort[];
-  readonly defaultEffort: Effort | null;
-  readonly preferred: boolean;
-  readonly route: string | null;
-  readonly price: ModelPrice | null;
-  readonly context: number | null;
-  readonly output: number | null;
-  readonly reasoning: boolean | null;
-  readonly images: boolean | null;
-};
-export const modelOffer = struct<ModelOffer>({
+export type ModelOffer = MessageOf<typeof modelOffer>;
+export const modelOffer = message({
   id: ModelId,
   name: text,
   efforts: list(Effort),
@@ -174,15 +157,8 @@ export const keptModels = struct<KeptModels>({
   failed: nullable(struct({ why: text, at })),
 });
 
-export type PickEntry = {
-  readonly name: ProgramName;
-  readonly kind: string;
-  readonly shown: string;
-  readonly on: boolean;
-  readonly models: KeptModels | null;
-  readonly accounts: readonly PickAccount[];
-};
-export const pickEntry = struct<PickEntry>({
+export type PickEntry = MessageOf<typeof pickEntry>;
+export const pickEntry = message({
   name: ProgramName,
   kind: text,
   shown: text,
@@ -193,20 +169,14 @@ export const pickEntry = struct<PickEntry>({
 
 export const REST: RoleId = RoleId.spelled("rest");
 
-export type MapCard = {
-  readonly program: ProgramName;
-  readonly credential: PickedCredential;
-};
-export const mapCard = struct<MapCard>({
+export type MapCard = MessageOf<typeof mapCard>;
+export const mapCard = message({
   program: ProgramName,
   credential: pickedCredential,
 });
 
-export type PickMap = {
-  readonly name: LadderName;
-  readonly cards: readonly MapCard[];
-};
-export const pickMap = struct<PickMap>({
+export type PickMap = MessageOf<typeof pickMap>;
+export const pickMap = message({
   name: LadderName,
   cards: list(mapCard),
 });
@@ -283,21 +253,14 @@ export const picksOf = union<PicksOf>({
   garden: { garden: TendyId, machine: text },
 });
 
-export type ModelsAskedAgain = {
-  readonly of: PicksOf;
-  readonly program: ProgramName;
-};
-export const modelsAskedAgain = struct<ModelsAskedAgain>({
+export type ModelsAskedAgain = MessageOf<typeof modelsAskedAgain>;
+export const modelsAskedAgain = message({
   of: picksOf,
   program: ProgramName,
 });
 
-export type ModelsAskAgain = {
-  readonly machine: string;
-  readonly garden: TendyId;
-  readonly program: ProgramName;
-};
-export const modelsAskAgain = struct<ModelsAskAgain>({
+export type ModelsAskAgain = MessageOf<typeof modelsAskAgain>;
+export const modelsAskAgain = message({
   machine: text,
   garden: TendyId,
   program: ProgramName,
@@ -322,12 +285,8 @@ export const startsOn = union<StartsOn>({
   unserved: {},
 });
 
-export type StartsAsked = {
-  readonly parent: TendyId;
-  readonly role: RoleId;
-  readonly machine: string;
-};
-export const startsAsked = struct<StartsAsked>({
+export type StartsAsked = MessageOf<typeof startsAsked>;
+export const startsAsked = message({
   parent: TendyId,
   role: RoleId,
   machine: text,

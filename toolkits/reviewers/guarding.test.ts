@@ -522,7 +522,13 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
 
   test("a moved head goes to the guardian's living Reviewer as its next round, and no Reviewer starts under the Lookout", async () => {
     const { g, lookStarting, starts, reviewer } = await handedOver();
-    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)]);
+    const seen = await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)]);
+    await g.advance(TAKE_MS);
+    const took = await g.acted();
+    expect(
+      [...seen, ...took].filter((x) => x.outcome.kind === "failed"),
+    ).toEqual([]);
+    expect(g.standsAt(reviewer)).toBe(headOf(g, 7, 2));
     expect([starts().map((one) => one.tendy), lettersTo(g, reviewer)]).toEqual([
       [reviewer],
       [roundLetter(g, 2, 2)],

@@ -652,6 +652,7 @@ const opening = async (
         ? opened.tendies.ready(tendy)
         : Promise.resolve(null),
     {
+      reminded: () => true,
       forking: (tendy) =>
         opened.kind === "opened" && opened.tendies.forking(tendy),
       signedOut: () => false,
@@ -6503,6 +6504,49 @@ describe("a start given a repository", () => {
       1,
     ]);
     await b.stop();
+  });
+
+  test("the Backyard gardener can start a Builder beside it in Home on a repository held here", async () => {
+    const setup = worktreeSetup();
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    try {
+      const parent = b.roster.root()!;
+      choose(setup, parent, REMOTE);
+      const garden = await builderUnder(b, parent);
+      await b.roster.snoozeInto({
+        garden,
+        until: new Date(FAKE_START + 60 * 60_000).toISOString() as At,
+        by: PERSON,
+        why: "",
+        above: [],
+        role: GARDENER,
+      });
+      const yard = b.roster.backyard();
+      if (yard === null) throw new Error("no Backyard");
+      const answer = await b.roster.start(
+        {
+          name: null,
+          role: BUILDER,
+          parent,
+          brief: "Build a shelf.",
+          machine: "local",
+          route: null,
+          works: { kind: "repository", repository: String(REMOTE) },
+          once: null,
+          reads: { kind: "tip" },
+          tells: "starter",
+        },
+        { kind: "tendy", tendy: yard },
+        null,
+      );
+      const child = startedTendy(answer);
+      expect(recordOf(b, child).parent).toBe(parent);
+      expect(b.writer.doc().part(gardenPart(child))).toEqual({
+        repository: String(REMOTE),
+      });
+    } finally {
+      await b.stop();
+    }
   });
 
   test("a Tendy gives one to a garden it starts inside its own garden or beside itself in the garden it stands in; under another garden it is refused, and nothing starts", async () => {

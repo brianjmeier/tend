@@ -10,7 +10,6 @@ import {
   type TendyId,
 } from "tend";
 
-import { client } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import {
   callerOf,
@@ -18,6 +17,7 @@ import {
   tendIfNobody,
   known,
   letGoIfNobody,
+  lookInTurn,
   linkOf,
   nameOf,
   type Known,
@@ -30,7 +30,7 @@ import {
   OWES_NOTHING,
 } from "./left";
 import { findings, lapsedOf } from "./owes";
-import { fresh, SETTLED, type PrRef } from "./reads";
+import { forLook, SETTLED, type PrRef } from "./reads";
 import {
   changeAt,
   keyOf,
@@ -163,7 +163,8 @@ const lookAt = async (
   rulings: Rulings,
 ): Promise<Looked> => {
   const pull = one.tending.pull;
-  const found = await fresh(client(tend), pull, "open");
+  const found = await forLook(tend, pull, "open");
+  if (found.kind === "delayed") return NONE;
   if (found.kind === "refused" && found.refusing !== "gone")
     return {
       kind: "fault",
@@ -209,25 +210,17 @@ const orphansIn = async (tend: Tend): Promise<Orphans | null> => {
   const ruled = rulingsOf(tend);
   if (ruled.kind === "refused")
     return { orphans: [], tells: [], faults: [ruled.refusal.why] };
-  const looked: Looked[] = [];
-  const next = `orphans:next:${me}`;
-  const from = await tend.store.get(next);
-  const at = Math.max(
-    0,
-    untended.findIndex((one) => one.key === from),
-  );
-  const order = [...untended.slice(at), ...untended.slice(0, at)];
-  const started = tend.world.clock.now();
-  for (const one of order) {
-    if (looked.length > 0 && tend.world.clock.now() - started >= 20_000) break;
-    looked.push(await lookAt(tend, one, ruled.rulings));
-  }
-  const left = order[looked.length]?.key ?? null;
-  if (from !== left && (await tend.store.put(next, left)).kind !== "written")
-    looked.push({
+  const looked = await lookInTurn<Known, Looked>(
+    tend,
+    `orphans:next:${me}`,
+    untended,
+    (one) => one.key,
+    (one) => lookAt(tend, one, ruled.rulings),
+    {
       kind: "fault",
       why: "pr could not keep which untended pull request to read next",
-    });
+    },
+  );
   const orphans = looked.flatMap((one) =>
     one.kind === "orphan" ? [one.orphan] : [],
   );

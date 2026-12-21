@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   at,
   refined,
@@ -63,12 +64,8 @@ export const gardenSnooze = struct<GardenSnooze>({
   until: at,
 });
 
-export type GardenBackyard = {
-  readonly machine: string;
-  readonly garden: TendyId;
-};
-
-export const gardenBackyard = struct<GardenBackyard>({
+export type GardenBackyard = MessageOf<typeof gardenBackyard>;
+export const gardenBackyard = message({
   machine: text,
   garden: TendyId,
 });

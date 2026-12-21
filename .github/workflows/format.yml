@@ -1,0 +1,49 @@
+name: Format PR
+
+on:
+  pull_request:
+    branches-ignore: [codex/public/pre-main]
+
+concurrency:
+  group: format-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref != 'main' && github.head_ref != 'codex/public/pre-main' &&
+      github.actor != 'dependabot[bot]'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - name: Format tracked files
+        run: |
+          format() { bun fmt --no-script --ignore-pattern='.github/workflows/**' "$@"; }
+          format
+          git diff --quiet && exit 0
+          format
+          format --check
+      - name: Commit formatting to the original PR branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: refs/heads/${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git add -u -- . ':!.github/workflows'
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m 'style: bun fmt'
+          test "$(git rev-parse HEAD^)" = "$HEAD_SHA"
+          git -c credential.helper='!gh auth git-credential' push \
+              --force-with-lease="$HEAD_REF:$HEAD_SHA" origin "HEAD:$HEAD_REF"

@@ -1,19 +1,10 @@
 import { Running } from "../../../../../../packages/kit/src/parts/running/running";
 import { gardenFactsOf } from "../../../../../../packages/view/src/fill";
-import type { LineTone } from "../../../../../../packages/view/src/index";
-import { Reading, subjectOf, tendyIn, type Live } from "../../live";
+import { TONE } from "../../../kit/list-row";
+import { NOT_HERE, Reading, subjectOf, tendyIn, type Live } from "../../live";
 import { drawn, Named } from "../drawing";
 
-const NOT_HERE = { words: "The garden in view is not here." };
-
 const NONE_HERE = "No Tendy grows in this garden.";
-
-const TONE: Readonly<Record<LineTone, string>> = {
-  plain: "text-muted",
-  ok: "text-green",
-  warn: "text-amber",
-  waits: "text-waits-text",
-};
 
 const runningIn = (live: Live) => {
   const tendy = tendyIn(live.data, live.here);

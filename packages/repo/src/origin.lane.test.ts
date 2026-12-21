@@ -409,6 +409,44 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     ).toBe(false);
   });
 
+  test("a corrupt tracking ref in a local mirror is not an SSH sign-in failure", async () => {
+    const made = await shed((address) => address);
+    const bin = join(made.base, "bin");
+    await mkdir(bin, { recursive: true });
+    const ssh = join(bin, "ssh");
+    await writeFile(
+      ssh,
+      `#!/bin/sh\nunset GIT_DIR GIT_COMMON_DIR\nexec git upload-pack '${made.bare}'\n`,
+      { mode: 0o755 },
+    );
+    const remote = parseRemote("git@github.invalid:owner/shed.git") as Remote;
+    const repo = gitRepo(
+      world,
+      made.under,
+      () => reachWith(bin),
+      ORIGINS,
+      WHERE,
+    );
+    const dir = await ensured(repo, remote);
+    const ref = "refs/remotes/origin/fix-gate";
+    await writeFile(join(dir.path, ref), "");
+    await benchGit(
+      [
+        "--git-dir",
+        made.bare,
+        "update-ref",
+        "refs/heads/new",
+        await tipOf(made.bare, "main"),
+      ],
+      "/",
+    );
+    const fault = await repo.ensure(remote, null);
+    expect(fault.kind).toBe("unreachable");
+    if (fault.kind !== "unreachable") return;
+    expect(fault.why).toContain(ref);
+    expect(fault.why).not.toContain("give ssh");
+  });
+
   test("with gh unable to confirm its sign-in, the fault claims no cause, names the machine and gives the command to run there; with no gh on the PATH git runs with, it says gh is missing there; with gh signed in and the origin refusing all the same, it is git's own and says nothing of signing in; and nothing falls back to the folder", async () => {
     const made = await shed((address) => address);
     const gitOnly = join(ROOT, "git-only");

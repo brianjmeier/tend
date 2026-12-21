@@ -88,6 +88,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       attached(world, `${folder}/turns`).prepare,
       async () => null,
       {
+        reminded: () => true,
         forking: () => false,
         signedOut: () => false,
         paced: () => false,
@@ -173,6 +174,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       attached(world, `${folder}/turns`).prepare,
       async () => null,
       {
+        reminded: () => true,
         forking: () => false,
         signedOut: () => false,
         paced: () => false,

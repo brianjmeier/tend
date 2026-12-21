@@ -592,6 +592,7 @@ const daemon = async (
       attached(world, `${UNDER}/conversations`).prepare,
       async () => null,
       {
+        reminded: () => true,
         forking: () => false,
         signedOut: () => false,
         paced: () => false,

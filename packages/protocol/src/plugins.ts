@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   decodeWith,
   expectNonEmptyString,
@@ -301,12 +302,8 @@ export const pluginPressing = union<PluginPressing>(PRESSING);
 
 export type FileChange = "added" | "changed" | "removed";
 
-export type PlacedChange = {
-  readonly file: string;
-  readonly change: FileChange;
-};
-
-const placedChange = struct<PlacedChange>({
+export type PlacedChange = MessageOf<typeof placedChange>;
+const placedChange = message({
   file: said,
   change: words<FileChange>(["added", "changed", "removed"]),
 });

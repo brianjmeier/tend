@@ -1,36 +1,17 @@
-import {
-  at,
-  nullable,
-  real,
-  struct,
-  text,
-  union,
-  whole,
-  type At,
-} from "./decode";
+import { message, type MessageOf } from "./message";
+import { at, nullable, real, text, union, whole, type At } from "./decode";
 import { LIMIT_WORDS, limitOf } from "./fallback-maps";
 import { limitThen, untilWords, type LimitThen } from "./landing";
 
-export type Gauge = {
-  readonly used: number | null;
-  readonly size: number | null;
-  readonly percent: number;
-};
-
-export const gauge = struct<Gauge>({
+export type Gauge = MessageOf<typeof gauge>;
+export const gauge = message({
   used: nullable(whole),
   size: nullable(whole),
   percent: whole,
 });
 
-export type Fact = {
-  readonly id: string;
-  readonly label: string;
-  readonly value: string;
-  readonly gauge: Gauge | null;
-};
-
-export const fact = struct<Fact>({
+export type Fact = MessageOf<typeof fact>;
+export const fact = message({
   id: text,
   label: text,
   value: text,
@@ -72,13 +53,8 @@ export const limitShown = union<LimitShown>({
   },
 });
 
-export type UsageReading = {
-  readonly window: string;
-  readonly utilization: number;
-  readonly resets: At | null;
-};
-
-export const usageReading = struct<UsageReading>({
+export type UsageReading = MessageOf<typeof usageReading>;
+export const usageReading = message({
   window: text,
   utilization: real,
   resets: nullable(at),

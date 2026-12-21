@@ -491,7 +491,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
         "You are a Builder. Your brief says what the work is for",
       ),
       "pull-requests": expect.stringContaining(
-        "Your work ends only when your change is committed, its tests and typechecks have run, and it is pushed and handed in",
+        "Your work ends only when your change is committed, its tests and typechecks have run, and it is handed in",
       ),
       fixing: expect.stringContaining("Treat every finding as a hypothesis"),
       saving: expect.stringContaining("Generalise first."),
@@ -562,16 +562,8 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
         "afters",
         "place-train",
         "far-checks",
-        "browsers-build",
-        "browsers-take-back",
-        "browsers-ask-for-room",
-        "browsers-offer-room",
-        "browsers-sweep",
-        "servers-build",
-        "servers-take-back",
-        "servers-ask-for-room",
-        "servers-offer-room",
-        "servers-sweep",
+        "browsers-status",
+        "servers-status",
       ],
     });
     expect(seen.unknownWords).toMatchObject({

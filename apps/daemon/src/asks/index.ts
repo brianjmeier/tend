@@ -16,6 +16,7 @@ import {
   closest,
   decodeWith,
   flag,
+  isRecord,
   hand as handCodec,
   json,
   list,
@@ -556,14 +557,53 @@ type Unread = {
 type PartsRead = {
   readonly parts: readonly Part[];
   readonly unread: readonly Unread[];
+  readonly converted: readonly Part[];
+};
+
+// Through 0.0.13 these fields lived on the call, including on looks that never wait.
+const storedPart = (raw: Json | null): Json | null => {
+  if (!isRecord(raw) || !isRecord(raw.ask) || !isRecord(raw.ask.wants))
+    return raw;
+  const { holdsUp, answerBy, overdue, argument, wants, ...call } = raw.ask;
+  if (
+    holdsUp === undefined ||
+    answerBy === undefined ||
+    overdue === undefined ||
+    argument === undefined ||
+    ["holdsUp", "answerBy", "overdue", "argument"].some((key) =>
+      Object.hasOwn(wants, key),
+    )
+  )
+    return raw;
+  return {
+    ...raw,
+    ask: {
+      ...call,
+      wants:
+        wants.kind === "look"
+          ? wants
+          : { ...wants, holdsUp, answerBy, overdue, argument },
+    },
+  };
 };
 
 const partsOf = (doc: Doc): PartsRead => {
   const read = doc
     .keys()
     .filter((key) => key.startsWith(PREFIX))
-    .map((key) => ({ key, read: decodeWith(partCodec, doc.part(key)) }));
+    .map((key) => {
+      const raw = doc.part(key);
+      const stored = storedPart(raw);
+      return {
+        key,
+        read: decodeWith(partCodec, stored),
+        converted: stored !== raw,
+      };
+    });
   return {
+    converted: read.flatMap(({ read: one, converted }) =>
+      converted && one.kind === "decoded" ? [one.value] : [],
+    ),
     parts: read.flatMap(({ read: one }) =>
       one.kind === "decoded" ? [one.value] : [],
     ),
@@ -992,7 +1032,12 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     });
   };
   const readParts = async (): Promise<readonly Part[]> => {
-    const { parts: read, unread } = partsOf(writer.doc());
+    const { parts: read, unread, converted } = partsOf(writer.doc());
+    if (converted.length > 0)
+      await writer.commit(
+        () =>
+          new Map(converted.map((part) => [keyOf(part.ask.id), asJson(part)])),
+      );
     if (unread.length === 0) return read;
     report(
       UNREAD_CLEARED,

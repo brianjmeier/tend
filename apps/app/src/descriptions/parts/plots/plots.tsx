@@ -4,16 +4,12 @@ import {
   Plots,
   PLOTS_AS,
 } from "../../../../../../packages/kit/src/parts/plots/plots";
-import {
-  isListed,
-  NEW_TENDY,
-  type Tendy,
-} from "../../../../../../packages/view/src/index";
+import { isListed, NEW_TENDY } from "../../../../../../packages/view/src/index";
 import { cx, type IconName } from "../../../kit/icons";
 import { useOffered, usePhoneApp } from "../../../kit/offered";
 import { Press } from "../../../kit/primitives";
 import { Segmented } from "../../../kit/segmented";
-import { Reading, type Live } from "../../live";
+import { useLive, type Live } from "../../live";
 import { drawn } from "../drawing";
 import { grownOf, Grows, type Grown } from "../plot/plot";
 import { QuestionsFirst } from "./questions";
@@ -25,7 +21,6 @@ const WORDS = {
   cards: "Cards",
   rows: "Rows",
   none: "Nothing grows here yet.",
-  away: "The garden in view is not here.",
 } as const;
 
 const GLYPHS: Readonly<Record<As, IconName>> = { cards: "grid", rows: "list" };
@@ -36,23 +31,20 @@ const PLOT_OPTIONS = PLOTS_AS.map((value) => ({
   touchIcon: GLYPHS[value],
 }));
 
-export const growingIn = (live: Live, garden: string): readonly Tendy[] =>
-  live.data.tendies.filter(
-    (tendy) => tendy.parent === garden && isListed(tendy),
-  );
+export const growingIn = (live: Live): readonly Grown[] =>
+  live.data.tendies
+    .filter((tendy) => tendy.parent === live.here && isListed(tendy))
+    .flatMap((tendy) => grownOf(live, tendy.id) ?? []);
 
 function Planted({
   name,
   starts,
-  live,
 }: {
   readonly name: string;
   readonly starts: As;
-  readonly live: Live;
 }) {
-  const grown = growingIn(live, live.here).flatMap(
-    (tendy) => grownOf(live, tendy.id) ?? [],
-  );
+  const live = useLive();
+  const grown = growingIn(live);
   const roster = (
     <Roster name={name} starts={starts} live={live} grown={grown} />
   );
@@ -141,7 +133,5 @@ function Roster({
 }
 
 export const DrawnPlots = drawn(Plots, ({ props }) => (
-  <Reading find={(live) => live} missing={{ words: WORDS.away }}>
-    {(live) => <Planted name={props.name} starts={props.as} live={live} />}
-  </Reading>
+  <Planted name={props.name} starts={props.as} />
 ));

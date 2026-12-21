@@ -211,6 +211,51 @@ export const notesIn = (text: string): readonly string[] =>
       : [],
   );
 
+// Keep the card and its namespaced helpers together. Never let a reference in
+// a saved note resolve to a different statement supplied by the new template.
+export const notesOn = (
+  describer: Describer,
+  saved: string,
+  template: string,
+): Described | null => {
+  const names = notesIn(saved).map(statementOf);
+  const lines = template.split("\n");
+  if (names.length === 0)
+    return { kind: "described", text: template, kit: describer.kit };
+  const cards = names.reverse().join(", ");
+  // Let the normal merge keep just what the cards reach, including helpers
+  // with multiline values. A dependency outside their namespace is a conflict.
+  const alone = describer.merged(saved, `root = Stack("stack", [${cards}])`);
+  if (
+    alone.kind === "refused" ||
+    alone.remaining ||
+    alone.statements.some(
+      (name) =>
+        name !== "root" &&
+        !names.some(
+          (note) => name === note || name.startsWith(helpersOf(note)),
+        ),
+    )
+  )
+    return null;
+  const holder = holderWith(lines, cards);
+  if (holder === null) return null;
+  const base = describer.merged("", template);
+  if (
+    base.kind === "refused" ||
+    base.statements.some(
+      (name) => name !== "root" && alone.statements.includes(name),
+    )
+  )
+    return null;
+  const merged = describer.merged(alone.text, [template, holder].join("\n"));
+  return merged.kind === "described" &&
+    merged.dropped.length === 0 &&
+    !merged.remaining
+    ? describedFrom(merged)
+    : null;
+};
+
 const unnoteStatements = (
   lines: readonly string[],
   name: string,

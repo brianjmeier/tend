@@ -1332,6 +1332,7 @@ const composeIn = async (
     handed.prepare,
     (tendy) => roster.ready(tendy),
     {
+      reminded: (tendy, round) => finished.reminded(tendy, round),
       forking: (tendy) => roster.forking(tendy),
       signedOut: (on) => choices.signedOut(accountOf(on)),
       paced: (tendy) => pacer?.paced(tendy) ?? false,
@@ -3547,6 +3548,7 @@ const composeIn = async (
     procedure("boards.erase", "app", (input, as) =>
       erasing(input.tendy, input.card, handOf(as)),
     ),
+    procedure("boards.layout", "app", (input) => describing.layout(input)),
     procedure("boards.place", "app", (input) =>
       placing(input.tendy, input.place),
     ),

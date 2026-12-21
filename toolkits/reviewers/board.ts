@@ -208,13 +208,14 @@ const rowOf = (auto: boolean, it: Standing) => {
   if (at === null) return null;
   return {
     id: `#${it.facts.number}`,
+    reference: `#${it.facts.number}`,
     title: it.facts.title,
-    end: `Opened by ${it.facts.author.login}${at.opens !== null && at.opens === it.reviewer ? " · Select the title to chat with the Reviewer" : ""}`,
+    end: `Opened by ${it.facts.author.login}`,
     word: at.word,
     tone: at.tone,
     press: at.pressing?.press ?? null,
     also: null,
-    address: null,
+    address: it.facts.url,
     opens: at.opens,
     asks: at.pressing?.asks ?? null,
     group: at.group,

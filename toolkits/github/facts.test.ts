@@ -1538,7 +1538,7 @@ describe("the head and the base", () => {
       facts.threads[0]?.wordsCut,
     ]).toEqual([4000, 4000, false, true]);
     expect(DETAIL_QUERY).toContain(
-      "reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1)",
+      "reviewThreads(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id isResolved path line comments(first: 1)",
     );
   });
 

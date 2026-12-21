@@ -32,6 +32,21 @@ const tooMany = () => status(429, [], "");
 const restingWords = (until: string): string =>
   `GitHub rate limit hit, resting until ${until}`;
 
+test("a read deadline releases the caller even if the reader does not observe cancellation", async () => {
+  const g = planted("t0ken");
+  const github = client(g.wear("lander"));
+  const slow = Promise.withResolvers<Read<number>>();
+  const reading = github.within(15_000, () => slow.promise);
+  g.clock.advance(15_000);
+  await flush();
+  const answer = await Promise.race([
+    reading,
+    Promise.resolve("still waiting"),
+  ]);
+  slow.resolve({ kind: "read", value: 42 });
+  expect(answer).toEqual({ kind: "fault", fault: { kind: "timeout" } });
+});
+
 describe("the budget", () => {
   test("each call is charged its cost", async () => {
     const g = planted("t0ken");

@@ -1888,6 +1888,32 @@ describe("pr.unblock takes any block as pr.view shows it (fix round)", () => {
     expect(doneOf(await unblocked(g, person, shown!)).blocks).toEqual([]);
   });
 
+  test("the pull request card lets the person finish their action and withdraws the press", async () => {
+    const { g } = planted();
+    g.choose("repository", "git@github.com:o/r.git");
+    const person = g.press(g.home);
+    shows(g, DRAFT);
+    comments(g, 1);
+    doneOf(await blockAs(person, "person: decide the naming"));
+    shows(g, DRAFT);
+    const before = await g.wordDetail(g.home, "#1");
+    const press = before?.actions.find((one) => one.call.tool === "pr.unblock");
+    expect(press?.call.input).toEqual({
+      ...ONE,
+      by: "the person: decide the naming",
+    });
+    shows(g, DRAFT);
+    shows(g, DRAFT);
+    comments(g, 1);
+    doneOf(await g.pressWord(g.home, "#1", press!.label, null));
+    shows(g, DRAFT);
+    const after = await g.wordDetail(g.home, "#1");
+    expect(after?.revision).not.toBe(before?.revision);
+    expect(after?.actions.some((one) => one.call.tool === "pr.unblock")).toBe(
+      false,
+    );
+  });
+
   test("a press a Tendy drew acts as that Tendy: its pr.unblock of the person's action is refused, while the person's own call removes it", async () => {
     const { g } = planted();
     const person = g.press(g.home);

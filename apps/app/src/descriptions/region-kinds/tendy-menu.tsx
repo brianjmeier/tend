@@ -24,6 +24,7 @@ import { useOffered } from "../../kit/offered";
 import { WordsDialog, type WordsAsked } from "../../kit/words-dialog";
 import { printedFor } from "../../shell/keys";
 import { usePresses } from "../presses";
+import { BoardLayoutDialog } from "./board-layout";
 import { snoozeItems, SnoozeDialog } from "./snooze-menu";
 
 export const terminalOf = (tendy: TendyId): Act => ({
@@ -68,6 +69,7 @@ const currentOf = (row: TendyRowHead): string =>
 
 type Opens = {
   readonly downloads: number;
+  readonly showLayout: () => void;
   readonly showDownloads: () => void;
   readonly growsIn: () => void;
   readonly pickDate: () => void;
@@ -92,6 +94,14 @@ const groupsOf = (
     },
   ]);
   const yard = row.snooze.kind === "backyard";
+  const layout: readonly MenuItem[] = offeredOnly(offers.boardLayout && !yard, [
+    {
+      kind: "glyph",
+      label: "Board layout",
+      icon: "grid",
+      onSelect: opens.showLayout,
+    },
+  ]);
   const rename: readonly MenuItem[] = offeredOnly(offers.tendTendies && !yard, [
     {
       kind: "verb",
@@ -160,11 +170,17 @@ const groupsOf = (
           } as const,
         ]),
   ]);
-  return [[...terminal, ...rename, ...downloads], moves, snooze, ends];
+  return [
+    [...terminal, ...rename, ...layout, ...downloads],
+    moves,
+    snooze,
+    ends,
+  ];
 };
 
 type Asking =
   | { readonly kind: "none" }
+  | { readonly kind: "layout" }
   | { readonly kind: "downloads" }
   | { readonly kind: "garden" }
   | { readonly kind: "why"; readonly into: GardenChoice }
@@ -188,12 +204,16 @@ export function useTendyMenu(
   const close = () => setAsking({ kind: "none" });
   const groups = groupsOf(row, home, act, offers, spot, {
     downloads: downloadsOf(shelf, row.id).length,
+    showLayout: () => setAsking({ kind: "layout" }),
     showDownloads: () => setAsking({ kind: "downloads" }),
     growsIn: () => setAsking({ kind: "garden" }),
     pickDate: () => setAsking({ kind: "snooze" }),
   });
   const held = (
     <>
+      {asking.kind === "layout" ? (
+        <BoardLayoutDialog key={row.id} row={row} close={close} />
+      ) : null}
       {asking.kind === "downloads" && shelf !== null ? (
         <DownloadsDialog
           tendy={row.id}

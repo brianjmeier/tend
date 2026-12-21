@@ -407,7 +407,11 @@ export const worktrees = (
     pin: ReadingAt,
     signal: AbortSignal | null,
   ): Promise<Reading> => {
-    const ensured = await repo.ensure(remote, signal);
+    const ensured = await repo.ensure(
+      remote,
+      signal,
+      pin.kind === "commit" ? pin.commit : undefined,
+    );
     if (ensured.kind !== "ensured")
       return folder(at, { kind: "kept", at, why: faultWords(ensured) });
     const read = await repo.read(ensured.dir, at, pin, signal);

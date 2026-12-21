@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   at,
   isRecord,
@@ -35,17 +36,8 @@ export type GiveReceipt = {
   readonly bytes: number;
 };
 
-export type Given = {
-  readonly id: string;
-  readonly name: string;
-  readonly bytes: number;
-  readonly tendy: TendyId;
-  readonly named: string;
-  readonly label: string | null;
-  readonly at: At;
-};
-
-export const given = struct<Given>({
+export type Given = MessageOf<typeof given>;
+export const given = message({
   id: giveId,
   name: text,
   bytes: whole,
@@ -55,23 +47,14 @@ export const given = struct<Given>({
   at,
 });
 
-export type GivenListing = {
-  readonly revision: number;
-  readonly files: readonly Given[];
-};
-
-export const givenListing = struct<GivenListing>({
+export type GivenListing = MessageOf<typeof givenListing>;
+export const givenListing = message({
   revision: whole,
   files: list(given),
 });
 
-export type GivenAfter = {
-  readonly machine: string;
-  readonly after: number;
-  readonly waitMs: number;
-};
-
-export const givenAfter = struct<GivenAfter>({
+export type GivenAfter = MessageOf<typeof givenAfter>;
+export const givenAfter = message({
   machine: text,
   after: shaped("revision or -1", (value, where, refuse) =>
     typeof value === "number" && Number.isSafeInteger(value) && value >= -1
@@ -81,14 +64,8 @@ export const givenAfter = struct<GivenAfter>({
   waitMs: whole,
 });
 
-export type GivenRead = {
-  readonly machine: string;
-  readonly id: string;
-  readonly offset: number;
-  readonly length: number;
-};
-
-export const givenRead = struct<GivenRead>({
+export type GivenRead = MessageOf<typeof givenRead>;
+export const givenRead = message({
   machine: text,
   id: giveId,
   offset: whole,

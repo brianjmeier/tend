@@ -9,6 +9,7 @@ import { CHANGES_NEED_FINDINGS, otherReviewWords } from "../review/index";
 import { commented } from "../garden/voice";
 import { ENDED_WHY } from "../reading/index";
 import { CHECKED_MS, CHECKER_ROLE, waitsWords } from "./index";
+import { STEPS } from "./progress";
 import { CHECKED_WITHIN_MS } from "./checking";
 import {
   leave,
@@ -145,46 +146,54 @@ describe("code refuses a finding off the changed lines, in the review.post that 
     },
   );
 
-  test("a large review reads each GitHub file page once, even when a cited patch spans several display pages", async () => {
-    const { g, as, reviewer } = await ready();
-    shownAt(g, 1, "OPEN");
-    const files = Array.from({ length: 198 }, (_, i) => ({
-      ...KETTLE_FILES[0]!,
-      filename: `src/${i}.ts`,
-      patch: "@@ -1 +1 @@\n-cold\n+" + "x".repeat(5000),
-    }));
-    const last = {
-      ...KETTLE_FILES[0]!,
-      patch: "@@ -1 +1 @@\n-" + "x".repeat(90_000) + "\n+hot\n",
-    };
-    const second = FILES.replace("&page=1", "&page=2");
-    g.world.http.respond("GET", FILES, ok(files.slice(0, 100)));
-    g.world.http.respond("GET", second, ok([...files.slice(100), last]));
-    const asked = await leave(
-      g,
-      as,
-      1,
-      "changes",
-      `Fix these.\nsrc/0.ts:1 wrong.\n${FINDING}`,
-    );
-    expect(asked.kind).toBe("done");
-    expect(
-      g.world.http
-        .sent()
-        .filter((one) => one.url.includes("/files?"))
-        .map((one) => one.url),
-    ).toEqual([FILES, second]);
-    expect(getTendy(g.roster.roster(), reviewer)?.owing).toBe("nothing");
-    expect(reviewsSent(g)).toEqual([]);
-    expect(readerStarts(g)).toHaveLength(0);
-    await g.advance(CHECKED_MS);
-    await g.acted();
-    expect(readerStarts(g)).toHaveLength(1);
-    expect(await judgeAll(g, ["needs-change", "needs-change"])).toEqual([
-      "kept",
-      "kept",
-    ]);
-  });
+  test.each([1, 2])(
+    "a 199-file review with five findings reads each GitHub file page once and leaves a result in round %i",
+    async (round) => {
+      const { g, as, reviewer, lookStarting } = await ready();
+      if (round === 2) {
+        await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)]);
+      }
+      shownAt(g, round, "OPEN");
+      const files = Array.from({ length: 198 }, (_, i) => ({
+        ...KETTLE_FILES[0]!,
+        filename: `src/${i}.ts`,
+        patch: "@@ -1 +1 @@\n-cold\n+" + "x".repeat(5000),
+      }));
+      const last = {
+        ...KETTLE_FILES[0]!,
+        patch: "@@ -1 +1 @@\n-" + "x".repeat(90_000) + "\n+hot\n",
+      };
+      const second = FILES.replace("&page=1", "&page=2");
+      g.world.http.respond("GET", FILES, ok(files.slice(0, 100)));
+      g.world.http.respond("GET", second, ok([...files.slice(100), last]));
+      const asked = await leave(
+        g,
+        as,
+        round,
+        "changes",
+        `Fix these.\nsrc/0.ts:1 wrong.\nsrc/13.ts:1 wrong.\nsrc/99.ts:1 wrong.\nsrc/100.ts:1 wrong.\n${FINDING}`,
+      );
+      expect(asked.kind).toBe("done");
+      expect(
+        g.world.http
+          .sent()
+          .filter((one) => one.url.includes("/files?"))
+          .map((one) => one.url),
+      ).toEqual([FILES, second]);
+      expect(getTendy(g.roster.roster(), reviewer)?.owing).toBe("nothing");
+      expect(reviewsSent(g)).toEqual([]);
+      expect(readerStarts(g)).toHaveLength(0);
+      await g.advance(CHECKED_MS);
+      await g.acted();
+      expect(readerStarts(g)).toHaveLength(1);
+      expect(
+        await judgeAll(
+          g,
+          Array.from({ length: 5 }, () => "needs-change" as const),
+        ),
+      ).toEqual(Array(5).fill("kept"));
+    },
+  );
 
   test("an approval with no findings posts as before, with no reader", async () => {
     const { g, as } = await ready();
@@ -457,6 +466,21 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
       ),
       refusal(again),
     ]).toEqual([[], 1, [true], "done"] as never);
+  });
+
+  test("an unanswered draft blocks progress only for its own review round", async () => {
+    const { g, as, lookStarting } = await ready();
+    await drafting(g, as, "changes", `First.\n${FINDING}`);
+    const report = (version: number) =>
+      as.call("review-approval.progress", {
+        head: headOf(g, 7, version),
+        step: STEPS[0],
+        state: "done",
+        line: "Read the change in src/kettle.ts",
+      });
+    expect((await report(1)).kind).toBe("refused");
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 2, KIM)]);
+    expect(refusal(await report(2))).toBe("done");
   });
 
   test("a draft on the next head replaces the unanswered check and ends its Reader", async () => {

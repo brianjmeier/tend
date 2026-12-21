@@ -44,7 +44,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
     pullRequest(number: $number) {
-      headRefOid headRefName baseRefName baseRefOid state isDraft mergeable isCrossRepository
+      headRefOid headRefName baseRefName baseRefOid state isDraft mergeable isCrossRepository reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position }
       commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
     }
@@ -53,6 +53,19 @@ query($owner: String!, $name: String!, $number: Int!) {
 
 const REVIEW_NODES =
   "pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state submittedAt body commit { oid } }";
+
+const THREAD_NODES =
+  "pageInfo { hasPreviousPage startCursor } nodes { id isResolved path line comments(first: 1) { totalCount nodes { author { __typename login } authorAssociation body pullRequestReview { state } } } latest: comments(last: 30) { nodes { author { __typename login } body } } }";
+
+export const OLDER_THREADS = `
+query($owner: String!, $name: String!, $number: Int!, $before: String!) {
+  rateLimit { cost remaining resetAt }
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviewThreads(last: 100, before: $before) { ${THREAD_NODES} }
+    }
+  }
+}`;
 
 const detailQuery = (discussion: boolean) => `
 query($owner: String!, $name: String!, $number: Int!) {
@@ -70,7 +83,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       ${
         discussion
           ? `comments(last: 100) { nodes { id author { __typename login } authorAssociation body createdAt lastEditedAt } }
-      reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1) { totalCount nodes { author { __typename login } authorAssociation body pullRequestReview { state } } } latest: comments(last: 30) { nodes { author { __typename login } body } } } }`
+      reviewThreads(last: 100) { ${THREAD_NODES} }`
           : ""
       }
     }
@@ -679,7 +692,7 @@ export type RawPull = {
   readonly reviews: Paged<Review>;
   readonly timelineItems: Paged<Dismissal | null> | null;
   readonly comments: readonly Comment[];
-  readonly reviewThreads: readonly RawThread[];
+  readonly reviewThreads: Paged<RawThread>;
 };
 
 const comment: Decoder<Comment> = {
@@ -774,7 +787,7 @@ const threadWords = (
   };
 };
 
-const thread: Decoder<RawThread> = {
+export const thread: Decoder<RawThread> = {
   decode: (value, where, refuse) => {
     const raw = shape<{
       readonly id: string;
@@ -841,6 +854,7 @@ const thread: Decoder<RawThread> = {
 
 export type RawHead = Pick<
   RawPull,
+  | "reviewDecision"
   | "headRefOid"
   | "headRefName"
   | "baseRefName"
@@ -855,6 +869,7 @@ export type RawHead = Pick<
 >;
 
 const headFields = {
+  reviewDecision: absentOr(words<Decision>(DECISIONS), null),
   headRefOid: text,
   headRefName: text,
   baseRefName: text,
@@ -944,13 +959,14 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> =>
       null,
     ),
     closedAt: absentOr(text, null),
-    reviewDecision: absentOr(words<Decision>(DECISIONS), null),
     autoMergeRequest: absentOr({ decode: (value) => value as Json }, null),
     reviewRequests: requests,
     reviews: paged(review),
     timelineItems: absentOr(paged(dismissal), null),
     comments: discussion ? nodes(comment) : { decode: () => [] },
-    reviewThreads: discussion ? nodes(thread) : { decode: () => [] },
+    reviewThreads: discussion
+      ? paged(thread)
+      : { decode: () => ({ nodes: [], pageInfo: null }) },
   });
 
 export const compared: Decoder<number> = {
@@ -1295,7 +1311,7 @@ export const factsOf = (
       raw.reviewRequests.pageInfo?.hasNextPage !== true &&
       !requested.includes(null),
     comments: raw.comments,
-    threads: raw.reviewThreads.map(({ said, ...one }) => ({
+    threads: raw.reviewThreads.nodes.map(({ said, ...one }) => ({
       ...one,
       tendSaid:
         said.filter((reply) => signedInAs(tend, reply.author)).at(-1)?.body ??

@@ -57,6 +57,11 @@ export type Fault =
       readonly why: string;
     };
 
+export const delayedRead = (tend: Tend, fault: Fault): boolean => {
+  if (fault.kind === "tried") return delayedRead(tend, fault.last);
+  return tend.madeBy.kind === "listener" && fault.kind === "timeout";
+};
+
 export type Read<T> =
   | { readonly kind: "read"; readonly value: T }
   | { readonly kind: "fault"; readonly fault: Fault };
@@ -514,9 +519,17 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
     work: (bounded: Client) => Promise<Read<T>>,
   ): Promise<Read<T>> => {
     const stall = new AbortController();
-    const timer = reach.world.clock.setTimeout(() => stall.abort(), ms);
+    const expired = Promise.withResolvers<Read<T>>();
+    const timer = reach.world.clock.setTimeout(() => {
+      stall.abort();
+      expired.resolve(faulted({ kind: "timeout" }));
+    }, ms);
     try {
-      const result = await work(cancelledBy(stall.signal));
+      // A write might already have landed. Only a read can abandon its reply.
+      const request = work(cancelledBy(stall.signal));
+      const result = await (kind === "read"
+        ? Promise.race([request, expired.promise])
+        : request);
       if (
         kind === "write" &&
         (result.kind === "read" || result.fault.kind !== "cancelled")

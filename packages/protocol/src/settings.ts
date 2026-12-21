@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   flag,
   isRecord,
@@ -578,39 +579,23 @@ export const listedSetting = shapeNamed(
   }),
 );
 
-export type SettingChoice = {
-  readonly tendy: TendyId;
-  readonly id: SettingId;
-  readonly path: readonly string[];
-  readonly value: Json;
-};
-
-export const settingChoice = struct<SettingChoice>({
+export type SettingChoice = MessageOf<typeof settingChoice>;
+export const settingChoice = message({
   tendy: TendyId,
   id: SettingId,
   path: list(text),
   value: json,
 });
 
-export type SettingAdded = {
-  readonly tendy: TendyId;
-  readonly id: SettingId;
-  readonly item: Json;
-};
-
-export const settingAdded = struct<SettingAdded>({
+export type SettingAdded = MessageOf<typeof settingAdded>;
+export const settingAdded = message({
   tendy: TendyId,
   id: SettingId,
   item: json,
 });
 
-export type SettingHere = {
-  readonly id: SettingId;
-  readonly path: readonly string[];
-  readonly value: Json;
-};
-
-export const settingHere = struct<SettingHere>({
+export type SettingHere = MessageOf<typeof settingHere>;
+export const settingHere = message({
   id: SettingId,
   path: list(text),
   value: json,
@@ -646,24 +631,14 @@ export const AUTOMATIONS_OPTIONS: readonly SelectOption[] =
 
 export const automations = words<Automations>(AUTOMATIONS_CHOICES);
 
-export type GardenAutomations = {
-  readonly garden: TendyId;
-  readonly automations: Automations;
-};
-
-export const gardenAutomations = struct<GardenAutomations>({
+export type GardenAutomations = MessageOf<typeof gardenAutomations>;
+export const gardenAutomations = message({
   garden: TendyId,
   automations,
 });
 
-export type GardenRepository = {
-  readonly garden: TendyId;
-  readonly repository: string;
-  readonly from: From;
-  readonly above: From;
-};
-
-export const gardenRepository = struct<GardenRepository>({
+export type GardenRepository = MessageOf<typeof gardenRepository>;
+export const gardenRepository = message({
   garden: TendyId,
   repository: text,
   from,
@@ -674,12 +649,8 @@ export const APPEARANCE_CHOICES = ["light", "dark", "system"] as const;
 
 export type Appearance = (typeof APPEARANCE_CHOICES)[number];
 
-export type MachineAppearance = {
-  readonly machine: string;
-  readonly appearance: Appearance;
-};
-
-export const machineAppearance = struct<MachineAppearance>({
+export type MachineAppearance = MessageOf<typeof machineAppearance>;
+export const machineAppearance = message({
   machine: text,
   appearance: words<Appearance>(APPEARANCE_CHOICES),
 });

@@ -1,3 +1,4 @@
+import { message, type MessageOf } from "./message";
 import {
   at,
   filledSince,
@@ -562,13 +563,8 @@ export type Row = {
 
 export const row = struct<Row>({ n: whole, at, row: transcriptRow });
 
-export type TranscriptPage = {
-  readonly rows: readonly Row[];
-  readonly older: Cursor | null;
-  readonly newer: Cursor | null;
-};
-
-export const transcriptPage = struct<TranscriptPage>({
+export type TranscriptPage = MessageOf<typeof transcriptPage>;
+export const transcriptPage = message({
   rows: list(row),
   older: nullable(cursor),
   newer: nullable(cursor),
@@ -591,12 +587,8 @@ export const personLine = filledSince(
   }),
 );
 
-export type TranscriptAt = {
-  readonly tendy: TendyId;
-  readonly at: Cursor | null;
-};
-
-export const transcriptAt = struct<TranscriptAt>({
+export type TranscriptAt = MessageOf<typeof transcriptAt>;
+export const transcriptAt = message({
   tendy: TendyId,
   at: nullable(cursor),
 });
@@ -605,12 +597,8 @@ export type AboveAt = { readonly fork: TendyId; readonly row: number };
 
 export const aboveAt = struct<AboveAt>({ fork: TendyId, row: whole });
 
-export type AboveRead = {
-  readonly tendy: TendyId;
-  readonly at: AboveAt | null;
-};
-
-export const aboveRead = struct<AboveRead>({
+export type AboveRead = MessageOf<typeof aboveRead>;
+export const aboveRead = message({
   tendy: TendyId,
   at: nullable(aboveAt),
 });
@@ -651,26 +639,16 @@ export const WHOLE_PARTS: readonly WholePart[] = [
 
 export const SEGMENT_BYTES = 64 * 1024;
 
-export type WholeAt = {
-  readonly tendy: TendyId;
-  readonly row: number;
-  readonly part: WholePart;
-  readonly from: number;
-};
-
-export const wholeAt = struct<WholeAt>({
+export type WholeAt = MessageOf<typeof wholeAt>;
+export const wholeAt = message({
   tendy: TendyId,
   row: whole,
   part: words(WHOLE_PARTS),
   from: whole,
 });
 
-export type WholeSegment = {
-  readonly text: string;
-  readonly next: number | null;
-};
-
-export const wholeSegment = struct<WholeSegment>({
+export type WholeSegment = MessageOf<typeof wholeSegment>;
+export const wholeSegment = message({
   text: text,
   next: nullable(whole),
 });
