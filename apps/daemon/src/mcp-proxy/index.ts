@@ -168,6 +168,7 @@ type Flow = {
   readonly state: string;
   verifier: string | null;
   authorizationUrl: URL | null;
+  client: StoredOAuthClientInformation | null;
 };
 
 type Brought = Extract<McpProxySignIn, { readonly kind: "brought" }>;
@@ -486,10 +487,10 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
         if (signIn.kind === "brought")
           return broughtClient(server, signIn, context);
         const { client, discovery } = await readHeld(server);
+        if (flow === null) return client ?? signedOut(server.name);
         const metadata = discovery?.authorizationServerMetadata;
         if (
-          flow !== null &&
-          client === null &&
+          flow.client === null &&
           metadata &&
           !metadata.registration_endpoint
         ) {
@@ -497,14 +498,23 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
             `"${server.name}" requires a registered OAuth client. Choose Edit → With a given client. Enter the app’s client ID and client secret, and use the same callback address in both places. Tend suggests ${options.redirectUrl}`,
           );
         }
-        return client ?? undefined;
+        return flow.client ?? undefined;
       },
-      saveClientInformation: async (client) =>
-        signIn.kind === "brought"
-          ? undefined
-          : change((current) => ({ ...current, client })),
+      saveClientInformation: async (client) => {
+        if (signIn.kind === "brought") return;
+        if (flow !== null) {
+          flow.client = client;
+          return;
+        }
+        await change((current) => ({ ...current, client }));
+      },
       tokens: async () => (await readHeld(server)).tokens ?? undefined,
-      saveTokens: (tokens) => change((current) => ({ ...current, tokens })),
+      saveTokens: (tokens) =>
+        change((current) => ({
+          ...current,
+          client: flow === null ? current.client : flow.client,
+          tokens,
+        })),
       redirectToAuthorization: (authorizationUrl) => {
         if (flow !== null) flow.authorizationUrl = authorizationUrl;
       },
@@ -648,6 +658,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
       state: options.randomKey(),
       verifier: null,
       authorizationUrl: null,
+      client: null,
     };
     stopped.delete(name);
     try {
