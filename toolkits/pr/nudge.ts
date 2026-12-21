@@ -335,14 +335,21 @@ const reconcile = (
     const before = pending?.before ?? [];
     const body = pending?.body ?? ask;
     const next = asks.slots[index + 1];
+    // The comment order survives clock skew between Home and GitHub.
+    // Use local time only for old slots or a missing page boundary.
+    const last = before.at(-1);
+    const boundary = facts.comments.findIndex((comment) => comment.id === last);
+    const ordered = pending !== null && (last === undefined || boundary >= 0);
     const matched = facts.comments.find(
-      (comment) =>
+      (comment, index) =>
         comment.at !== null &&
         !before.includes(comment.id) &&
         tends(facts, comment.by) &&
         comment.body.trim() === body &&
         madeSinceHead(facts, comment.at) &&
-        Date.parse(comment.at) >= secondOf(slot.at) &&
+        (ordered
+          ? index > boundary
+          : Date.parse(comment.at) >= secondOf(slot.at)) &&
         (!next || Date.parse(comment.at) < secondOf(next.at)),
     );
     if (matched?.at)
