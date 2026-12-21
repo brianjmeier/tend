@@ -3002,21 +3002,29 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
   test("a value moved on the devbox between the read and the press: the press is refused, the card shows it as it stands, and nothing of the set is written there", async () => {
     const { pair, home, call, garden } = await farGarden();
     await call("settings.change", farSet(garden));
+    const before = await settingsCard(pair.home, home);
     const moved = await rpcAnswer(
       pair.far(),
       "settings.write",
       pair.far().app,
       { tendy: garden, id: "automations", path: [], value: "on" },
     );
+    await until(
+      async () => (await firstData(pair.home)).data.automations,
+      (rows) =>
+        rows.some((row) => row.garden === garden && row.automations === "on"),
+    );
     const pressed = await answerCard(pair.home, home, ["Save"]);
     const after = await farChosen(pair, garden);
-    const card = await settingsCard(pair.home, home);
+    const card = await restatedCard(pair.home, home, before);
     await pair.stop();
     expect([
       moved.kind,
       pressed.kind === "refused" ? pressed.refusal.why : pressed.kind,
       after,
-      card.presses.length,
+      before.words[1],
+      card.words[1],
+      card.presses.map((one) => one.label),
     ]).toEqual([
       "done",
       SHOWN_CHANGED,
@@ -3024,7 +3032,9 @@ describe("a garden hosted on another machine is set up by asking Home's Tendy", 
         ["automations", "on", true],
         ["roles.carry", [], false],
       ],
-      2,
+      "Automations: Off → On",
+      "Automations: On → On",
+      ["Save", "Drop"],
     ]);
   });
 });
