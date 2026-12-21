@@ -357,7 +357,7 @@ describe("what a pull request owes", () => {
     ).toEqual([3, 3, 3, 3]);
   });
 
-  test("a draft GitHub reports CONFLICTING owes only its conflict", () => {
+  test("a draft GitHub reports CONFLICTING owes its conflict and its red CI, never review feedback", () => {
     const owed = owes(
       handFacts({
         ...feedback,
@@ -374,14 +374,27 @@ describe("what a pull request owes", () => {
       [],
     );
     if (owed.kind !== "owed") throw new Error("nothing was owed");
-    expect(owed.debts.map((debt) => debt.owes)).toEqual(["rebase"]);
+    expect(owed.debts.map((debt) => debt.owes)).toEqual(["rebase", "fix"]);
     expect(owed.followUps).toEqual([]);
   });
 
-  test("a draft that does not conflict owes nothing", () => {
+  test("a draft whose CI is red owes the fix, as nothing else tells its tender while it waits for green to leave draft", () => {
+    const owed = owes(
+      handFacts({ ...feedback, draft: true, ci: "red" }),
+      DEFAULT_RULINGS,
+      [],
+      [],
+    );
+    if (owed.kind !== "owed") throw new Error("nothing was owed");
+    expect(owed.debts.map((debt) => debt.why)).toEqual([
+      "CI fails at the head",
+    ]);
+  });
+
+  test("a draft that does not conflict and whose CI is not red owes nothing", () => {
     expect(
       owes(
-        handFacts({ ...feedback, draft: true, ci: "red" }),
+        handFacts({ ...feedback, draft: true, ci: "green" }),
         DEFAULT_RULINGS,
         [],
         [],

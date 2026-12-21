@@ -391,9 +391,9 @@ describe("the fixing skill's words", () => {
     );
   });
 
-  test("a conflict, or a stacked base that moved, is rebased at once on a draft and a ready pull request alike and is never a question for the person; a draft gets the rebase only and stays a draft (AFTER-243)", () => {
+  test("a conflict, or a stacked base that moved, is rebased at once on a draft and a ready pull request alike and is never a question for the person; a draft gets the rebase and its red CI only and stays a draft (AFTER-243)", () => {
     expect(said()).toContain(
-      "A pull request that conflicts with its base, or whose stacked base moved, is rebased at once, draft or ready, whatever reviews or checks are running: rebase it with `branch.rebase`; when that names conflicting files, rebase with git and resolve each conflict so both sides' behaviour is kept, then run the tests and typechecks the rebase touched and push under a lease. Never ask the person when or whether to rebase; ask only when no resolution keeps both sides' behaviour. On a draft fix nothing else and leave it a draft.",
+      "A pull request that conflicts with its base, or whose stacked base moved, is rebased at once, draft or ready, whatever reviews or checks are running: rebase it with `branch.rebase`; when that names conflicting files, rebase with git and resolve each conflict so both sides' behaviour is kept, then run the tests and typechecks the rebase touched and push under a lease. Never ask the person when or whether to rebase; ask only when no resolution keeps both sides' behaviour. On a draft fix only the rebase and red CI, and leave it a draft.",
     );
   });
 
