@@ -1,9 +1,8 @@
 import type { CSSProperties } from "react";
 
 import type { Palette } from "../../../../packages/view/src/index";
-import { cx, Icon } from "./icons";
+import { cx } from "./icons";
 import { imageSetOf } from "./loader";
-import { NAV_GLYPH } from "./primitives";
 
 export type Look = "waits" | "working" | "stuck" | "resting";
 
@@ -69,37 +68,28 @@ const WORN: Readonly<
 };
 
 export type LeafProps = {
-  readonly glyph: "sprout" | "home";
   readonly current: boolean;
   readonly look: Look;
   readonly palette: Palette;
   readonly ink: string;
 };
 
-export function Leaf({ glyph, current, look, palette, ink }: LeafProps) {
-  const swaying = current && glyph === "sprout" && look === "working";
+export function Leaf({ current, look, palette, ink }: LeafProps) {
+  const swaying = current && look === "working";
   return (
     <span
       aria-hidden="true"
-      data-leaf={glyph}
+      data-leaf="sprout"
       data-look={look}
       data-palette={palette}
       data-swaying={swaying ? "" : undefined}
       className={cx("leaf", ink)}
     >
-      {glyph === "home" ? (
-        <span data-part="house">
-          <Icon name="home" size={NAV_GLYPH} />
-        </span>
-      ) : (
-        <span
-          data-part="sprout"
-          className={WORN[palette].look}
-          style={
-            { "--sheet": imageSetOf(WORN[palette].sheets) } as CSSProperties
-          }
-        />
-      )}
+      <span
+        data-part="sprout"
+        className={WORN[palette].look}
+        style={{ "--sheet": imageSetOf(WORN[palette].sheets) } as CSSProperties}
+      />
     </span>
   );
 }

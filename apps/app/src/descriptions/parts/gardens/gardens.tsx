@@ -1,12 +1,16 @@
-import { GardenDraft, NewGarden } from "../../../shell/garden-draft";
+import { NewGarden } from "../../../shell/garden-draft";
 import {
+  Fragment,
   memo,
   useCallback,
-  useContext,
   useEffect,
+  useId,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
 } from "react";
 
 import {
@@ -25,12 +29,33 @@ import {
   activityOf,
   listedAt,
   type Choice,
+  type Data,
+  type TendyRowHead,
   type MoveAsked,
   type Palette,
   type TendyRowView,
 } from "../../../../../../packages/view/src/index";
+import { readKept } from "../../../composer/stash";
+import {
+  isBackyard,
+  snoozeOf,
+} from "../../../../../../packages/view/src/snooze";
 import { cx, Icon } from "../../../kit/icons";
-import { navGround, navRowClass } from "../../../kit/primitives";
+import {
+  MenuButton,
+  menuGroups,
+  type MenuEntry,
+  type MenuItem,
+} from "../../../kit/menu";
+import {
+  DROP_GROUND,
+  FOCUS_RING,
+  navGround,
+  navRowClass,
+  sideRowRoom,
+  StateDot,
+} from "../../../kit/primitives";
+import type { Place } from "../../../shell/tabs";
 import {
   usePointerDrag,
   type Point,
@@ -48,10 +73,19 @@ import { useScroll } from "../../../transcript/scroll";
 import { usePhoneApp } from "../../../kit/offered";
 import { Leaf } from "../../../kit/leaf";
 import { HeldCalls } from "../../region-kinds/regions";
-import { movingWhy, RowMenu } from "../../region-kinds/tendy-menu";
-import { callingRows, gardenInView, Reading, type Live } from "../../live";
+import {
+  movingWhy,
+  RowMenu,
+  useTendyMenus,
+} from "../../region-kinds/tendy-menu";
+import { useGardenChosen } from "../../garden-chosen";
+import { useHomeDrop } from "../../home-drop";
+import { callingRows, Reading, type Live } from "../../live";
+import { COUNT_VOICE } from "../../region-kinds/count-voice";
 import { drawn } from "../drawing";
+import { useKeeping } from "../keeping";
 import { NameInPlace, sideSpot } from "../../name-in-place";
+import { useWindowPorts } from "../../window";
 import { GlyphPress, glyphPressClass } from "../../../kit/glyph-press";
 import { Tip } from "../../../kit/tip";
 import {
@@ -60,6 +94,7 @@ import {
   wakeWhen,
   type SnoozeClock,
 } from "../../region-kinds/snooze-menu";
+import { AskedMove, RefusingMove } from "./asked-move";
 
 const NO_HOME = { words: "No garden is here yet." };
 
@@ -83,11 +118,10 @@ type Seen = {
   readonly live: Live;
   readonly chosen: TendyId | null;
   readonly calling: ReadonlySet<TendyId>;
-  readonly tree: GardenTree;
   readonly clock: SnoozeClock;
 };
 
-const named = (rows: readonly TendyRowView[]): string =>
+const named = (rows: readonly TendyRowHead[]): string =>
   rows.map((one) => one.name).join(", ");
 
 const toldOf = ({ look, own, inside }: LeafLook): string | null => {
@@ -104,15 +138,8 @@ const toldOf = ({ look, own, inside }: LeafLook): string | null => {
 
 const CARET = 8;
 
-const opened = (seen: Seen, row: TendyRowView) =>
-  seen.live.act({ kind: "open", subject: seen.tree.lineOf(row).subject });
-
-const homeLine = (tree: GardenTree): ListedLine => ({
-  row: tree.home,
-  depth: 0,
-  fold: "leaf",
-  hides: [],
-});
+const opened = (act: Live["act"], row: TendyRowHead) =>
+  act({ kind: "open", subject: { kind: "tendy", tendy: row.id } });
 
 const keep = (event: { readonly stopPropagation: () => void }) =>
   event.stopPropagation();
@@ -123,9 +150,10 @@ type Band = {
   readonly width: number;
 };
 
-type Measured = Band & {
+type Box = Band & { readonly height: number };
+
+type Measured = Box & {
   readonly id: TendyId;
-  readonly height: number;
   readonly level: number;
   readonly indent: number;
 };
@@ -134,29 +162,33 @@ type Drop =
   | { readonly kind: "order"; readonly after: After; readonly line: Band }
   | { readonly kind: "into"; readonly parent: Choice<TendyId> }
   | { readonly kind: "wake"; readonly parent: Choice<TendyId> }
-  | { readonly kind: "snooze"; readonly backyard: TendyId };
+  | { readonly kind: "snooze" };
 
 const EDGE = 0.25;
 
 const sameDrop = (a: Drop | null, b: Drop | null): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
-const measured = (root: HTMLElement | null): readonly Measured[] =>
-  [...(root?.querySelectorAll<HTMLElement>("[data-garden]") ?? [])].map(
-    (element) => {
-      const box = element.getBoundingClientRect();
-      const indent = parseFloat(element.style.paddingLeft);
-      return {
-        id: element.dataset.garden as TendyId,
-        left: box.left,
-        top: box.top,
-        width: box.width,
-        height: box.height,
-        level: Number(element.getAttribute("aria-level")),
-        indent,
-      };
-    },
-  );
+const boxOf = (element: HTMLElement): Box => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return { left, top, width, height };
+};
+
+const measured = (
+  root: HTMLElement | null,
+  home: TendyId,
+  seat: HTMLElement | null,
+): readonly Measured[] => [
+  ...(seat === null ? [] : [{ id: home, ...boxOf(seat), level: 0, indent: 0 }]),
+  ...[...(root?.querySelectorAll<HTMLElement>("[data-garden]") ?? [])].map(
+    (element) => ({
+      id: element.dataset.garden as TendyId,
+      ...boxOf(element),
+      level: Number(element.getAttribute("aria-level")),
+      indent: parseFloat(element.style.paddingLeft),
+    }),
+  ),
+];
 
 const lastInside = (rows: readonly Measured[], under: Measured): Measured => {
   const at = rows.indexOf(under);
@@ -181,15 +213,21 @@ const orderLine = (
   };
 };
 
+const isOver = (at: Point, box: Box): boolean =>
+  at.y >= box.top && at.y < box.top + box.height;
+
 const dropAt = (
   at: Point,
   rows: readonly Measured[],
+  shelf: Box | null,
   row: TendyRowView,
 ): Drop | null => {
+  if (shelf !== null && isOver(at, shelf))
+    return row.snooze.kind === "snoozable" && row.snooze.backyard !== null
+      ? { kind: "snooze" }
+      : null;
   const beside = row.moves.beside;
-  const under = rows.find(
-    (one) => at.y >= one.top && at.y < one.top + one.height,
-  );
+  const under = rows.find((one) => isOver(at, one));
   if (under === undefined || under.id === row.id) return null;
   const part = (at.y - under.top) / under.height;
   if ((part < EDGE || part > 1 - EDGE) && beside.includes(under.id)) {
@@ -203,8 +241,6 @@ const dropAt = (
       ? null
       : { kind: "order", after, line: orderLine(rows, under, above) };
   }
-  if (row.snooze.kind === "snoozable" && row.snooze.backyard === under.id)
-    return { kind: "snooze", backyard: under.id };
   if (row.snooze.kind === "snoozed") {
     const into = row.snooze.wakesInto.find((one) => one.value === under.id);
     return into === undefined ? null : { kind: "wake", parent: into };
@@ -215,18 +251,8 @@ const dropAt = (
   return parent === undefined ? null : { kind: "into", parent };
 };
 
-const droppedOn = (drop: Drop | null): TendyId | null => {
-  if (drop === null || drop.kind === "order") return null;
-  return drop.kind === "snooze" ? drop.backyard : drop.parent.value;
-};
-
-const refusingWhy = (asked: MoveAsked): WordsAsked => ({
-  title: `Refuse moving ${asked.name} from ${asked.from} into ${asked.into}?`,
-  label: "Why",
-  verb: "Refuse",
-  icon: "x",
-  press: "danger",
-});
+const droppedOn = (drop: Drop | null): TendyId | null =>
+  drop?.kind === "into" || drop?.kind === "wake" ? drop.parent.value : null;
 
 type Asking =
   | {
@@ -255,82 +281,20 @@ const wakingWhy = (name: string, into: string): WordsAsked => ({
 });
 
 const askedWords = (
-  asking: Exclude<Asking, { readonly kind: "snooze" }>,
-): WordsAsked => {
-  if (asking.kind === "move")
-    return movingWhy(asking.row.name, asking.parent.label);
-  if (asking.kind === "wake")
-    return wakingWhy(asking.row.name, asking.parent.label);
-  return refusingWhy(asking.asked);
-};
+  asking: Extract<Asking, { readonly kind: "move" | "wake" }>,
+): WordsAsked =>
+  asking.kind === "move"
+    ? movingWhy(asking.row.name, asking.parent.label)
+    : wakingWhy(asking.row.name, asking.parent.label);
 
-const indentOf = (depth: number): number => 20 + Math.max(0, depth - 1) * STEP;
+const indentOf = (depth: number): number => 20 + depth * STEP;
 
 const BESIDE_MARK = 22;
-
-function AskedOf({
-  head,
-  depth,
-  asked,
-  seen,
-  onRefuse,
-}: {
-  readonly head: TendyId;
-  readonly depth: number;
-  readonly asked: MoveAsked;
-  readonly seen: Seen;
-  readonly onRefuse: (asking: Asking) => void;
-}) {
-  const moving = `${asked.name} from ${asked.from} into ${asked.into}`;
-  return (
-    <div
-      role="group"
-      aria-label={asked.question}
-      style={{ paddingLeft: `${indentOf(depth) + BESIDE_MARK}px` }}
-      className="flex w-full min-w-0 items-start gap-1 pb-2 pr-1 text-meta"
-    >
-      <span className="flex min-w-0 flex-1 flex-col [overflow-wrap:anywhere]">
-        <span className="text-ink">{asked.question}</span>
-        <span className="text-muted">{asked.why}</span>
-        {asked.changes.map((change) => (
-          <span key={change} className="text-warning-text">
-            {change}
-          </span>
-        ))}
-      </span>
-      <GlyphPress
-        glyph="check"
-        words={`Agree to move ${moving}`}
-        keys={null}
-        look="row"
-        current={false}
-        disabled={false}
-        onPress={() =>
-          void seen.live.act({
-            kind: "answerMove",
-            tendy: asked.tendy,
-            head,
-            answer: "agree",
-            words: "",
-          })
-        }
-      />
-      <GlyphPress
-        glyph="x"
-        words={`Refuse moving ${moving}…`}
-        keys={null}
-        look="row"
-        current={false}
-        disabled={false}
-        onPress={() => onRefuse({ kind: "refuse", head, asked })}
-      />
-    </div>
-  );
-}
 
 type LineProps = {
   readonly seen: Seen;
   readonly line: ListedLine;
+  readonly heads: boolean;
   readonly look: LeafLook;
   readonly stop: boolean;
   readonly onStop: (tendy: TendyId) => void;
@@ -352,6 +316,7 @@ const sameLineProps = (prev: LineProps, next: LineProps): boolean => {
       : null;
   return (
     prev.stop === next.stop &&
+    prev.heads === next.heads &&
     prev.onStop === next.onStop &&
     prev.onFold === next.onFold &&
     prev.onAsk === next.onAsk &&
@@ -363,14 +328,14 @@ const sameLineProps = (prev: LineProps, next: LineProps): boolean => {
       (droppedOn(next.drag.target) === b.id) &&
     prevWakes === nextWakes &&
     sameJson(prev.line, next.line) &&
-    sameJson(prev.look, next.look) &&
-    sameJson(prev.seen.tree.lineOf(a), next.seen.tree.lineOf(b))
+    sameJson(prev.look, next.look)
   );
 };
 
 const Line = memo(function Line({
   seen,
   line,
+  heads,
   look,
   stop,
   onStop,
@@ -380,13 +345,11 @@ const Line = memo(function Line({
 }: LineProps) {
   const { row, depth, fold } = line;
   const here = row.id === seen.chosen;
-  const said = seen.tree.lineOf(row);
-  const name = said.name;
+  const name = row.name;
   const told = toldOf(look);
   const mobile = usePhoneApp();
   const leaf = (
     <Leaf
-      glyph={said.glyph}
       current={here}
       look={look.look}
       palette={row.palette}
@@ -396,16 +359,11 @@ const Line = memo(function Line({
   const moving = row.moves.moving;
   const held = drag.held?.dragged.id === row.id;
   const into = droppedOn(drag.target) === row.id;
-  const yard = row.snooze.kind === "backyard";
   const wakes =
     row.snooze.kind === "snoozed"
       ? wakeWhen(row.snooze.until, seen.clock)
       : null;
-  const ground = into
-    ? "bg-accent-wash ring-1 ring-inset ring-accent"
-    : held
-      ? ""
-      : navGround("window", here);
+  const ground = into ? DROP_GROUND : held ? "" : navGround("window", here);
   return (
     <>
       <div
@@ -425,23 +383,20 @@ const Line = memo(function Line({
         tabIndex={stop ? 0 : -1}
         data-garden={row.id}
         data-name-spot={sideSpot(row.id)}
-        data-group={depth === 1 ? "" : undefined}
+        data-group={heads ? "" : undefined}
         style={{ paddingLeft: `${indentOf(depth)}px` }}
         className={cx(
           navRowClass("window"),
           "group/line relative pr-1",
-          mobile ? "min-h-14! gap-3 rounded-press py-1.5" : "min-h-10!",
-          depth === 1 && "font-semibold",
+          sideRowRoom(mobile),
+          heads && "font-semibold",
           ground,
           held && "opacity-50",
         )}
         onClick={() => {
-          if (!drag.swallowsClick()) opened(seen, row);
+          if (!drag.swallowsClick()) opened(seen.live.act, row);
         }}
-        onPointerDown={(event) => {
-          if (said.subject.kind !== "home" && !yard)
-            drag.begin(event, row, event.currentTarget);
-        }}
+        onPointerDown={(event) => drag.begin(event, row, event.currentTarget)}
         onFocus={() => onStop(row.id)}
       >
         {fold === "leaf" ? (
@@ -489,18 +444,14 @@ const Line = memo(function Line({
             mobile ? "flex-col" : "flex-wrap items-baseline gap-x-2",
           )}
         >
-          {said.subject.kind === "home" || yard ? (
-            name
-          ) : (
-            <NameInPlace
-              tendy={row.id}
-              name={row.name}
-              spot={sideSpot(row.id)}
-              act={seen.live.act}
-            >
-              {name}
-            </NameInPlace>
-          )}
+          <NameInPlace
+            tendy={row.id}
+            name={name}
+            spot={sideSpot(row.id)}
+            act={seen.live.act}
+          >
+            {name}
+          </NameInPlace>
           <span
             data-garden-role=""
             className="text-fact font-normal text-muted touch:text-meta"
@@ -538,29 +489,203 @@ const Line = memo(function Line({
           )}
         </span>
         {wakes === null ? <HeldCalls row={row} /> : null}
-        {said.subject.kind === "home" ? null : (
-          <span
-            className={cx("flex flex-none", REACHED)}
-            onClick={keep}
-            onKeyDown={keep}
-          >
-            <RowMenu row={row} spot={sideSpot(row.id)} />
-          </span>
-        )}
+        <span
+          className={cx("flex flex-none", REACHED)}
+          onClick={keep}
+          onKeyDown={keep}
+        >
+          <RowMenu row={row} spot={sideSpot(row.id)} />
+        </span>
       </div>
       {row.moves.asked.map((asked) => (
-        <AskedOf
+        <AskedMove
           key={asked.tendy}
           head={row.id}
-          depth={depth}
+          indent={indentOf(depth) + BESIDE_MARK}
           asked={asked}
-          seen={seen}
-          onRefuse={onAsk}
+          act={seen.live.act}
+          onRefuse={() => onAsk({ kind: "refuse", head: row.id, asked })}
         />
       ))}
     </>
   );
 }, sameLineProps);
+
+const SHELF = "Backyard";
+
+const SHELF_KEY = "tend.side.backyard";
+
+type ShelfFold = "open" | "folded";
+
+const shelfKept = (place: Place): ShelfFold =>
+  readKept(place) === "folded" ? "folded" : "open";
+
+const asleepWords = (asleep: number): string => {
+  if (asleep === 0) return "No gardens asleep";
+  return asleep === 1 ? "1 garden asleep" : `${asleep} gardens asleep`;
+};
+
+const shelfWords = (
+  asleep: number,
+  waiting: readonly TendyRowHead[],
+): string =>
+  waiting.length === 0
+    ? asleepWords(asleep)
+    : `${asleepWords(asleep)}, waits on you: ${named(waiting)}`;
+
+const isOnShelf = (data: Data, garden: TendyId): boolean =>
+  isBackyard(data, garden) || snoozeOf(data, garden) !== null;
+
+const isItem = (entry: MenuEntry): entry is MenuItem =>
+  entry.kind !== "separator" && entry.kind !== "group";
+
+function ShelfMenu({
+  yards,
+  act,
+}: {
+  readonly yards: readonly TendyRowHead[];
+  readonly act: Live["act"];
+}) {
+  const menus = useTendyMenus(
+    yards.map((row) => ({ row, home: false, spot: sideSpot(row.id) })),
+  );
+  const offered = yards.map((row, at) => ({
+    row,
+    items: menuGroups(
+      [
+        {
+          kind: "glyph",
+          label: `Open ${row.name}`,
+          icon: "arrow_ur",
+          onSelect: () => void opened(act, row),
+        },
+      ],
+      ...menus[at]!.groups,
+    ),
+  }));
+  const [only] = offered;
+  if (only === undefined) return null;
+  if (offered.length === 1 && only.items.length === 1)
+    return (
+      <GlyphPress
+        glyph="arrow_ur"
+        words={`Open ${only.row.name}`}
+        keys={null}
+        look="row"
+        current={false}
+        disabled={false}
+        onPress={() => void opened(act, only.row)}
+      />
+    );
+  const items: readonly MenuEntry[] =
+    offered.length === 1
+      ? only.items
+      : offered.map(({ row, items }) => ({
+          kind: "group",
+          label: row.name,
+          items: items.filter(isItem),
+        }));
+  return (
+    <span className="flex" onClick={keep} onKeyDown={keep}>
+      <MenuButton
+        items={items}
+        label={`More: ${SHELF}`}
+        width={280}
+        disabled={false}
+      />
+      {menus.map((menu, at) => (
+        <Fragment key={yards[at]!.id}>{menu.held}</Fragment>
+      ))}
+    </span>
+  );
+}
+
+function Shelf({
+  yards,
+  asleep,
+  arrived,
+  inView,
+  waiting,
+  aimed,
+  box,
+  act,
+  rows,
+}: {
+  readonly yards: readonly TendyRowHead[];
+  readonly asleep: number;
+  readonly arrived: TendyId | null;
+  readonly inView: boolean;
+  readonly waiting: readonly TendyRowHead[];
+  readonly aimed: boolean;
+  readonly box: RefObject<HTMLDivElement | null>;
+  readonly act: Live["act"];
+  readonly rows: (id: string) => ReactNode;
+}) {
+  const { stashes } = useWindowPorts();
+  const place = useMemo(() => stashes(SHELF_KEY), [stashes]);
+  const [fold, setFold] = useState<ShelfFold>(() =>
+    arrived === null ? shelfKept(place) : "open",
+  );
+  useKeeping(place, fold);
+  const [was, setWas] = useState(arrived);
+  if (was !== arrived) {
+    setWas(arrived);
+    if (arrived !== null) setFold("open");
+  }
+  const id = useId();
+  const open = fold === "open";
+  return (
+    <div ref={box} data-shelf={fold} className="mt-auto flex flex-col pt-2">
+      <div
+        data-shelf-head=""
+        className={cx(
+          "group/line flex min-h-8 items-center rounded-row pr-1 touch:min-h-11",
+          aimed ? DROP_GROUND : navGround("window", inView),
+        )}
+      >
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          aria-current={inView ? "page" : undefined}
+          aria-description={shelfWords(asleep, waiting)}
+          className={cx(
+            "flex min-w-0 flex-1 cursor-pointer select-none items-center self-stretch rounded-row text-left text-eyebrow uppercase text-faint hover:text-ink",
+            FOCUS_RING,
+          )}
+          onClick={(event) => {
+            keep(event);
+            setFold(open ? "folded" : "open");
+          }}
+        >
+          <span
+            aria-hidden="true"
+            className="flex w-5 flex-none justify-center"
+          >
+            <Icon name={open ? "chevron_d" : "chevron_r"} size={CARET} />
+          </span>
+          <span className="[overflow-wrap:anywhere]">{SHELF}</span>
+          {asleep === 0 ? null : (
+            <span
+              data-shelf-count=""
+              aria-hidden="true"
+              className={cx("ml-2", COUNT_VOICE.quiet)}
+            >
+              {asleep}
+            </span>
+          )}
+          {waiting.length === 0 ? null : (
+            <StateDot state="needs" size={8} className="ml-2" />
+          )}
+        </button>
+        <span className={cx("flex flex-none", REACHED)}>
+          <ShelfMenu yards={yards} act={act} />
+        </span>
+      </div>
+      {open ? rows(id) : null}
+    </div>
+  );
+}
 
 function Tree({
   name,
@@ -573,12 +698,9 @@ function Tree({
 }) {
   const [held, setHeld] = useState<ReadonlyMap<TendyId, boolean>>(new Map());
   const [cursor, setCursor] = useState<TendyId | null>(null);
-  const current = useContext(GardenDraft)?.draft?.visible
-    ? null
-    : gardenInView(live);
-  const chosen = current === null ? null : listedAt(live.data, current);
+  const chosen = useGardenChosen(live);
   const calling = callingRows(live);
-  const seen: Seen = { live, chosen, calling, tree, clock: useSnoozeClock() };
+  const seen: Seen = { live, chosen, calling, clock: useSnoozeClock() };
   const listed = listedAt(live.data, live.here);
   const [arrived, setArrived] = useState(listed);
   if (arrived !== listed) {
@@ -600,20 +722,14 @@ function Tree({
       ...held,
     ]),
   };
-  const lines = [
-    homeLine(tree),
-    ...treeLines(tree.gardens, 1, folds, calling),
-    ...treeLines(tree.backyards, 1, folds, calling),
-  ];
-  const stop =
-    [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ??
-    tree.home.id;
+  const gardens = treeLines(tree.gardens, 0, folds, calling);
   const fold = useCallback(
     (tendy: TendyId, folded: boolean) =>
       setHeld((was) => new Map([...was, [tendy, folded]])),
     [],
   );
   const root = useRef<HTMLDivElement | null>(null);
+  const shelfBox = useRef<HTMLDivElement | null>(null);
   const scroll = useScroll();
   useEffect(() => {
     const row = root.current?.querySelector<HTMLElement>(
@@ -622,8 +738,15 @@ function Tree({
     if (row) scroll.reveal(row, "nearest");
   }, [listed, scroll]);
   const [asking, setAsking] = useState<Asking | null>(null);
+  const homeDrop = useHomeDrop();
   const drag = usePointerDrag<TendyRowView, Drop>({
-    targetAt: (at, row) => dropAt(at, measured(root.current), row),
+    targetAt: (at, row) =>
+      dropAt(
+        at,
+        measured(root.current, tree.home.id, homeDrop?.seat.current ?? null),
+        shelfBox.current === null ? null : boxOf(shelfBox.current),
+        row,
+      ),
     same: sameDrop,
     onDrop: (row, drop) => {
       if (drop?.kind === "order")
@@ -635,6 +758,12 @@ function Tree({
       if (drop?.kind === "snooze") setAsking({ kind: "snooze", row });
     },
   });
+  const aimHome = homeDrop?.aim;
+  const intoHome = droppedOn(drag.target) === tree.home.id;
+  useEffect(() => {
+    aimHome?.(intoHome);
+    return () => aimHome?.(false);
+  }, [aimHome, intoHome]);
   const answered = (words: string) => {
     setAsking(null);
     if (asking?.kind === "move")
@@ -651,34 +780,35 @@ function Tree({
         parent: asking.parent.value,
         why: words,
       });
-    if (asking?.kind === "refuse")
-      void live.act({
-        kind: "answerMove",
-        tendy: asking.asked.tendy,
-        head: asking.head,
-        answer: "refuse",
-        words,
-      });
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const items = [
-      ...event.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]'),
-    ];
-    const at = items.indexOf(event.target as HTMLElement);
-    const step = at === -1 ? null : stepOf(lines, at, event.key);
-    if (step === null) return;
-    event.preventDefault();
-    if (step.kind === "go") items[step.to]?.focus();
-    if (step.kind === "fold") fold(step.tendy, step.folded);
-    if (step.kind === "open") opened(seen, lines[at]!.row);
-  };
-  return (
-    <>
-      <NewGarden />
+  const rowsOf = (
+    label: string,
+    lines: readonly ListedLine[],
+    headed: boolean,
+    controlledAs: string | null,
+  ) => {
+    const stop =
+      [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ??
+      lines[0]?.row.id;
+    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+      const items = [
+        ...event.currentTarget.querySelectorAll<HTMLElement>(
+          '[role="treeitem"]',
+        ),
+      ];
+      const at = items.indexOf(event.target as HTMLElement);
+      const step = at === -1 ? null : stepOf(lines, at, event.key);
+      if (step === null) return;
+      event.preventDefault();
+      if (step.kind === "go") items[step.to]?.focus();
+      if (step.kind === "fold") fold(step.tendy, step.folded);
+      if (step.kind === "open") opened(live.act, lines[at]!.row);
+    };
+    return (
       <div
-        ref={root}
+        id={controlledAs ?? undefined}
         role="tree"
-        aria-label={name}
+        aria-label={label}
         className="@container flex flex-col garden-rows"
         onKeyDown={onKeyDown}
       >
@@ -687,6 +817,7 @@ function Tree({
             key={line.row.id}
             seen={seen}
             line={line}
+            heads={headed && line.depth === 0}
             look={lookOf(line, seen.calling, (one) =>
               activityOf(seen.live.data, one.id),
             )}
@@ -697,6 +828,34 @@ function Tree({
             onAsk={setAsking}
           />
         ))}
+      </div>
+    );
+  };
+  return (
+    <>
+      <NewGarden />
+      <div ref={root} className="flex grow flex-col">
+        {rowsOf(name, gardens, true, null)}
+        {tree.backyards.length === 0 ? null : (
+          <Shelf
+            yards={tree.backyards}
+            asleep={tree.snoozed.length}
+            arrived={isOnShelf(live.data, listed) ? listed : null}
+            inView={tree.backyards.some((yard) => yard.id === chosen)}
+            waiting={tree.backyards.filter((yard) => calling.has(yard.id))}
+            aimed={drag.target?.kind === "snooze"}
+            box={shelfBox}
+            act={live.act}
+            rows={(id) =>
+              rowsOf(
+                SHELF,
+                treeLines(tree.snoozed, 0, folds, calling),
+                false,
+                id,
+              )
+            }
+          />
+        )}
       </div>
       {drag.target?.kind === "order" ? (
         <div
@@ -710,20 +869,29 @@ function Tree({
           }}
         />
       ) : null}
-      {asking === null ? null : asking.kind === "snooze" ? (
+      {asking?.kind === "snooze" ? (
         <SnoozeDialog
           tendy={asking.row.id}
           name={asking.row.name}
           act={live.act}
           onClose={() => setAsking(null)}
         />
-      ) : (
+      ) : null}
+      {asking?.kind === "refuse" ? (
+        <RefusingMove
+          head={asking.head}
+          asked={asking.asked}
+          act={live.act}
+          onClose={() => setAsking(null)}
+        />
+      ) : null}
+      {asking?.kind === "move" || asking?.kind === "wake" ? (
         <WordsDialog
           asked={askedWords(asking)}
           onSend={answered}
           onCancel={() => setAsking(null)}
         />
-      )}
+      ) : null}
     </>
   );
 }
