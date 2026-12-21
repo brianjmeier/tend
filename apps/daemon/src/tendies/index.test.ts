@@ -808,6 +808,7 @@ const opening = async (
       dismissed.push(tendy);
       await setup.dismissing();
     },
+    closeAsks: async () => {},
     holds: () => HOLDS_NOTHING,
     holding: holding(
       () => setup.registry,

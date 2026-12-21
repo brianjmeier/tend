@@ -1,7 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 
-import { type Json } from "../../../packages/protocol/src/index";
+import {
+  type Json,
+  type TendyLine,
+} from "../../../packages/protocol/src/index";
 import { refused } from "../../../packages/tend/src/answers";
 import { JOB_SKILLS } from "../../../roles/settings-keeper/jobs";
 import { BEAT_MS } from "./loader/index";
@@ -12,7 +15,10 @@ import {
   heldAtHome,
   homeCallerOn,
   linesOf,
+  listedOf,
+  proposalsOf,
   realRolesCode,
+  rowsOf,
   rpc,
   rpcAnswer,
   scratch,
@@ -20,6 +26,7 @@ import {
   until,
   type Builders,
 } from "./test-support/compose-harness";
+import { personWords } from "./test-support/compose-peer-harness";
 
 afterEach(cleanupScratch);
 
@@ -203,6 +210,96 @@ test("a toolkit's job gets a garden under Settings whose Tendy reads exactly the
       { settings: ["lamp.mode", "pots.mode"], picks: [] },
       refusing(gate.setting.label),
       refusing("roles.gardener.models"),
+    ]);
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("a job no loaded toolkit declares has its garden archived and its waiting proposal closed in words, nothing written, and the same garden comes back with its conversation when the job is declared again", async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    const folder = await scratch();
+    await mkdir(`${folder}/toolkits`);
+    await mkdir(`${folder}/roles`);
+    await writeFile(`${folder}/toolkits/pots.ts`, POTS);
+    await writeFile(`${folder}/roles/potter.ts`, wearing("potter", "pots"));
+    await rpcAnswer(daemon, "settings.writeHere", daemon.app, {
+      id: "code.own",
+      path: [],
+      value: folder,
+    });
+    const isPots = (one: TendyLine) =>
+      one.kept.kind === "job" && one.kept.job === "pots";
+    const keptLines = (holds: (lines: readonly TendyLine[]) => boolean) =>
+      until(async () => {
+        daemon.clock.advance(BEAT_MS);
+        return (await linesOf(daemon)).filter(
+          (one) => one.kept.kind !== "none",
+        );
+      }, holds);
+    const before = await keptLines((lines) => lines.some(isPots));
+    const garden = before.find(isPots)!;
+    const tends = (lines: readonly TendyLine[]) =>
+      lines.filter((one) => !isPots(one)).map((one) => [one.id, one.kept]);
+    const keeper = await callerIn(daemon, garden.id);
+    expect(
+      (
+        await keeper("settings.change", {
+          garden: "home",
+          changes: [{ id: "pots.mode", value: "off", was: null }],
+        })
+      ).kind,
+    ).toBe("done");
+    const ask = await until(
+      () => proposalsOf(daemon, garden.id),
+      (one) => one !== null,
+    );
+    await rm(`${folder}/toolkits/pots.ts`);
+    await rm(`${folder}/roles/potter.ts`);
+    const gone = await keptLines((lines) => !lines.some(isPots));
+    const archived = (
+      await rpcAnswer(daemon, "tendies.archived", daemon.app, {})
+    ).find((one) => one.id === garden.id);
+    const answered = await rpc(daemon, "asks.answer", daemon.app, {
+      ask: ask!.id,
+      version: ask!.version,
+      replies: [{ kind: "picked", labels: ["Save"], words: "" }],
+    });
+    await writeFile(`${folder}/toolkits/pots.ts`, POTS);
+    await writeFile(`${folder}/roles/potter.ts`, wearing("potter", "pots"));
+    const back = await keptLines((lines) => lines.some(isPots));
+    const mode = listedOf(
+      (
+        await rpc(daemon, "tendies.settings", daemon.app, {
+          tendy: daemon.home,
+        })
+      ).body,
+    ).find(([id]) => id === "pots.mode");
+    expect([
+      tends(gone),
+      archived?.why,
+      answered.body,
+      back.find(isPots)?.id,
+      tends(back),
+      personWords(await rowsOf(daemon, garden.id)),
+      mode,
+    ]).toEqual([
+      tends(before),
+      "The toolkit that declares the job Watering is not loaded, so Tend archived its garden. Load that toolkit again and the garden comes back.",
+      {
+        error: {
+          kind: "gone",
+          why: `${ask!.id} is closed: the toolkit that declares the job Watering is not loaded, so nothing Watering proposed was written: load that toolkit again and its garden comes back`,
+        },
+      },
+      garden.id,
+      tends(before),
+      ["hello"],
+      ["pots.mode", "on", false],
     ]);
   } finally {
     await daemon.stop();

@@ -1516,6 +1516,9 @@ const composeIn = async (
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD);
     },
+    closeAsks: async (tendy, why) => {
+      await asking?.closeAll(tendy, why);
+    },
     holding: held,
     owes: (role, under) =>
       resultsHeld(registry(), held.starting(role, under)).length > 0,

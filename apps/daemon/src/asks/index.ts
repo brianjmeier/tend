@@ -325,6 +325,7 @@ export type Asks = {
   undo(ask: CallId): Promise<Refusal>;
   dismiss(ask: CallId): Promise<Answer>;
   dismissAll(tendy: TendyId, why: string): Promise<void>;
+  closeAll(tendy: TendyId, why: string): Promise<void>;
   withdraw(by: Hand, ask: CallId, why: string): Promise<Answer>;
   close(
     by: Hand,
@@ -2243,23 +2244,38 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     );
   };
 
+  const closedFor = async (
+    gone: readonly Part[],
+    stateOf: (part: Part, at: At, order: number) => Settled,
+  ): Promise<void> => {
+    const still = gone.filter(
+      (part) => parts.get(part.ask.id)?.state.kind === "open",
+    );
+    if (still.length === 0) return;
+    await settleAll(still, stateOf);
+    still.forEach((part) => heldOf(part.ask)?.ended(part.ask));
+  };
+
+  const closeAll = (tendy: TendyId, why: string): Promise<void> =>
+    serial(() =>
+      closedFor(
+        openParts.filter((part) => part.ask.from === tendy),
+        (_part, at, order) => ({ kind: "settled", at, why, order }),
+      ),
+    );
+
   const left = (roster: Roster): void => {
     const gone = openParts.filter(
       (part) => getTendy(roster, part.ask.from) === null,
     );
     if (gone.length === 0) return;
-    void serial(async () => {
-      const still = gone.filter(
-        (part) => parts.get(part.ask.id)?.state.kind === "open",
-      );
-      if (still.length === 0) return;
-      await settleAll(still, (_part, at, order) => ({
+    void serial(() =>
+      closedFor(gone, (_part, at, order) => ({
         kind: "ended",
         at,
         order,
-      }));
-      still.forEach((part) => heldOf(part.ask)?.ended(part.ask));
-    }).catch((error: unknown) =>
+      })),
+    ).catch((error: unknown) =>
       report("the asks of a Tendy that ended were not closed", error),
     );
   };
@@ -2299,6 +2315,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     undo,
     dismiss,
     dismissAll,
+    closeAll,
     withdraw,
     close,
     cleared,

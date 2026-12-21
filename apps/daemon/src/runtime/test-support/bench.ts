@@ -726,6 +726,9 @@ const daemon = async (
       dismissAsks: async (tendy) => {
         await asking?.dismissAll(tendy, SAID_INSTEAD);
       },
+      closeAsks: async (tendy, why) => {
+        await asking?.closeAll(tendy, why);
+      },
       holds: () => HOLDS_NOTHING,
       holding: held,
       owes: (role, under) =>

@@ -55,6 +55,12 @@ export const UNPLANTED_WORDS = `Tend planted no Settings garden under Home: the 
 export const unreadKeptWords = (why: string): string =>
   `Tend could not read which gardens it keeps for Settings (${why}), so it planted them again under Home.`;
 
+export const jobGoneWords = (name: string): string =>
+  `The toolkit that declares the job ${name} is not loaded, so Tend archived its garden. Load that toolkit again and the garden comes back.`;
+
+export const jobGoneClosedWords = (name: string): string =>
+  `the toolkit that declares the job ${name} is not loaded, so nothing ${name} proposed was written: load that toolkit again and its garden comes back`;
+
 export const settingsGardensPart = (gardens: SettingsGardens): Json =>
   gardens as unknown as Json;
 
