@@ -1,12 +1,15 @@
 import type { Json, Tend } from "tend";
 
-import { allTended } from "./tender";
+import { allTended, known, tenderOf, type Known } from "./tender";
+import { unmetAt } from "./blocks";
 import { short } from "./send";
 import { leftLine, PULL_REQUESTS, WAITS_ON_YOU } from "./left";
 import type { PrRef } from "./reads";
 import { decodeRecord, keyOf, RECORD_PREFIX } from "./record";
 import { rulingsOf } from "./rulings";
-import { readStand, STAGES, type Stage } from "./stand";
+import { readStand, STAGES, type Stage, type Stand } from "./stand";
+import { READY } from "./waits";
+import { WATCH_LOOK_MS } from "./watch";
 
 export const PIPELINE = "pipeline";
 
@@ -28,6 +31,17 @@ const leftOf = async (tend: Tend, key: string): Promise<readonly Json[]> => {
     : [];
 };
 
+const standingRow = (ref: PrRef, stand: Stand, group: string): Json => ({
+  id: keyOf(ref).slice(RECORD_PREFIX.length),
+  title: stand.title,
+  end: short(stand.head),
+  word: stand.short,
+  tone: stand.tone,
+  group,
+  tags: [],
+  progress: null,
+});
+
 const standingOf = async (
   tend: Tend,
   ref: PrRef,
@@ -36,17 +50,78 @@ const standingOf = async (
   const stand = await readStand(tend, ref);
   if (stand === null || stand.by !== tender) return [];
   return [
-    {
-      id: keyOf(ref).slice(RECORD_PREFIX.length),
-      title: stand.title,
-      end: short(stand.head),
-      word: stand.short,
-      tone: stand.tone,
-      group: stand.yours ? WAITS_ON_YOU : STAGE_NAMES[stand.stage],
-      tags: [],
-      progress: null,
-    },
+    standingRow(
+      ref,
+      stand,
+      stand.yours ? WAITS_ON_YOU : STAGE_NAMES[stand.stage],
+    ),
   ];
+};
+
+const READY_GROUP = "Ready at last check";
+
+const markedReady = (stand: Stand): boolean => {
+  const [wait] = stand.waits;
+  return (
+    stand.stage === "queue" &&
+    stand.yours &&
+    stand.short === READY.short &&
+    stand.tone === READY.tone &&
+    stand.waits.length === 1 &&
+    wait?.who === READY.who &&
+    wait.tone === READY.tone &&
+    wait.short === READY.short &&
+    wait.line === READY.line &&
+    wait.then === READY.then
+  );
+};
+
+const readyRow = async (
+  tend: Tend,
+  { key, tending, record }: Known,
+): Promise<readonly Json[]> => {
+  const ref = tending.pull;
+  const tender = tenderOf(tend, tending);
+  if (
+    tender === null ||
+    key !== keyOf(ref) ||
+    !tending.watching ||
+    tending.left !== null
+  )
+    return [];
+  const stand = await readStand(tend, ref);
+  if (stand === null || stand.by !== tender) return [];
+  const age = tend.world.clock.now() - stand.at;
+  if (
+    age < 0 ||
+    age >= WATCH_LOOK_MS ||
+    !/^[a-f0-9]{40}$/.test(stand.head) ||
+    !stand.branch ||
+    (tending.branch !== null && stand.branch !== tending.branch) ||
+    !markedReady(stand)
+  )
+    return [];
+  const book = record.blocked;
+  if (
+    book !== null &&
+    (book.drafted ||
+      book.requeue ||
+      (book.judgedAt !== null && book.judgedAt !== stand.head) ||
+      unmetAt(book, stand.head).length > 0)
+  )
+    return [];
+  return [standingRow(ref, stand, READY_GROUP)];
+};
+
+export const landable = async (tend: Tend): Promise<Json> => {
+  const rows = await Promise.all(
+    (await known(tend)).map((one) => readyRow(tend, one)),
+  );
+  return {
+    from: PULL_REQUESTS,
+    groups: [{ name: READY_GROUP, waits: true }],
+    items: rows.flat(),
+  };
 };
 
 const nothingOf = async (

@@ -12,7 +12,7 @@ import { PULL_REQUESTS } from "./left";
 import { BOT_ASK_SETTING, NUDGE_AFTER_SETTING } from "./nudge";
 import { orphans } from "./orphans";
 import { PULL_WORD, pullDetail, pullWord } from "./word";
-import { PIPELINE, pipeline } from "./pipeline";
+import { landable, PIPELINE, pipeline } from "./pipeline";
 import { endReading, readingTools } from "./reading";
 import { assignReview, endReviewing, reviewed } from "./reviewing";
 import { SETTINGS } from "./rulings";
@@ -62,6 +62,12 @@ export default defineToolkit({
   words: { pull: { pattern: PULL_WORD, read: pullWord, detail: pullDetail } },
   publishes: {
     [PIPELINE]: { shape: "list", every: PIPELINE_EVERY_MS, read: pipeline },
+    landable: {
+      shape: "list",
+      every: PIPELINE_EVERY_MS,
+      params: [],
+      read: landable,
+    },
     [TRAIN]: {
       shape: "graph",
       every: TRAIN_EVERY_MS,
