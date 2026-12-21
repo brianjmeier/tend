@@ -65,13 +65,22 @@ describe("worktree cache detection and timings sharing", () => {
       }),
     );
 
-    expect(await publishTimingsCache(wtA, timingsRel)).toBe(true);
-    expect(await seedTimingsCache(wtB, timingsRel)).toBe(true);
+    expect(await publishTimingsCache(wtA, timingsRel, {})).toBe(true);
+    expect(await seedTimingsCache(wtB, timingsRel, {})).toBe(true);
     expect(JSON.parse(await readFile(join(wtB, timingsRel), "utf8"))).toEqual({
       version: 1,
       files: { "tests/tracer/window.test.ts": 12000 },
     });
     // Does not overwrite existing timings in wtB.
-    expect(await seedTimingsCache(wtB, timingsRel)).toBe(false);
+    expect(await seedTimingsCache(wtB, timingsRel, {})).toBe(false);
+    // Disabled on GitHub-hosted runners and when explicitly opted out.
+    expect(
+      await publishTimingsCache(wtA, timingsRel, {
+        RUNNER_ENVIRONMENT: "github-hosted",
+      }),
+    ).toBe(false);
+    expect(
+      await seedTimingsCache(wtB, timingsRel, { TEND_NO_WORKTREE_CACHE: "1" }),
+    ).toBe(false);
   });
 });

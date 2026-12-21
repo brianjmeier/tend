@@ -83,8 +83,9 @@ export const detectRepoLayout = (repoRoot: string): RepoLayout | null => {
 export const seedTimingsCache = async (
   repoRoot: string,
   timingsRelOrAbs: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<boolean> => {
-  if (isCacheDisabled()) return false;
+  if (isCacheDisabled(env)) return false;
   const localPath = resolve(repoRoot, timingsRelOrAbs);
   if (existsSync(localPath)) return false;
   const layout = detectRepoLayout(repoRoot);
@@ -111,8 +112,9 @@ export const seedTimingsCache = async (
 export const publishTimingsCache = async (
   repoRoot: string,
   timingsRelOrAbs: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<boolean> => {
-  if (isCacheDisabled()) return false;
+  if (isCacheDisabled(env)) return false;
   const localPath = resolve(repoRoot, timingsRelOrAbs);
   if (!existsSync(localPath)) return false;
   const layout = detectRepoLayout(repoRoot);
@@ -180,8 +182,9 @@ const apfsCloneDir = async (
 
 export const seedCargoCache = async (
   repoRoot: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<{ readonly seeded: boolean; readonly ms: number }> => {
-  if (process.platform !== "darwin" || isCacheDisabled())
+  if (process.platform !== "darwin" || isCacheDisabled(env))
     return { seeded: false, ms: 0 };
   const layout = detectRepoLayout(repoRoot);
   if (layout === null || !layout.isWorktree) return { seeded: false, ms: 0 };
@@ -228,8 +231,11 @@ export const seedCargoCache = async (
   }
 };
 
-export const publishCargoCache = async (repoRoot: string): Promise<boolean> => {
-  if (process.platform !== "darwin" || isCacheDisabled()) return false;
+export const publishCargoCache = async (
+  repoRoot: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<boolean> => {
+  if (process.platform !== "darwin" || isCacheDisabled(env)) return false;
   const layout = detectRepoLayout(repoRoot);
   if (layout === null) return false;
 
