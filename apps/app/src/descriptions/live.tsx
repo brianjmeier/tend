@@ -246,7 +246,7 @@ export const neededOfAsk = (ask: AskView): Needed => ({
   open: ask.open,
 });
 
-const stepIn = (tendy: TendyId): Act => ({
+export const stepIn = (tendy: TendyId): Act => ({
   kind: "open",
   subject: { kind: "tendy", tendy },
 });

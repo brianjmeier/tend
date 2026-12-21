@@ -256,7 +256,7 @@ const tendiesShown = async () => {
 };
 
 describe("the garden through the phone's door", () => {
-  test("Tend in the phone bar opens the nearest waiting question in its sheet, over the page, with the conversation closed, and the same press inside the card moves on to the next question", async () => {
+  test("Tend in the phone bar opens the nearest waiting question in its sheet, over the page, with the conversation closed, and the same press inside the card goes on to what waits next, closing the card for a Tendy that waits without a question", async () => {
     mountedOnPhone(templated(fixture()));
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
     const bar = document.querySelector<HTMLElement>("[data-shell-top]")!;
@@ -282,7 +282,48 @@ describe("the garden through the phone's door", () => {
       }),
     );
     await settled();
-    expect([answering() !== null, answering() !== first]).toEqual([true, true]);
+    expect([
+      first,
+      document.querySelector("[data-question-sheet]"),
+      body().getByRole("tabpanel", { name: "Thistle" }) !== null,
+    ]).toEqual(["ask-cap", null, true]);
+  });
+
+  test("when the next thing waiting is another question, Tend inside the card swaps the card to it and keeps the first question's draft", async () => {
+    mountedOnPhone({ ...templated(fixture()), waiting: [] });
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    const bar = document.querySelector<HTMLElement>("[data-shell-top]")!;
+    const tend = (inside: HTMLElement) =>
+      fireEvent.click(
+        within(inside).getByRole("button", {
+          name: "Tend: go to what waits on you",
+        }),
+      );
+    const answering = () =>
+      document
+        .querySelector("[data-question-sheet] [data-answering]")
+        ?.getAttribute("data-answering") ?? null;
+    tend(bar);
+    await settled();
+    const first = answering();
+    fireEvent.click(
+      within(body().getByRole("dialog")).getByRole("radio", {
+        name: "Per plan",
+      }),
+    );
+    tend(body().getByRole("dialog"));
+    await settled();
+    const second = answering();
+    tend(body().getByRole("dialog"));
+    await settled();
+    expect([
+      first,
+      second,
+      answering(),
+      within(body().getByRole("dialog"))
+        .getByRole("radio", { name: "Per plan" })
+        .getAttribute("aria-checked"),
+    ]).toEqual(["ask-cap", "ask-gate", "ask-cap", "true"]);
   });
 
   test.each(["Close", "Escape", "Back"])(

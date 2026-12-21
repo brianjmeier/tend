@@ -23,7 +23,11 @@ import { homeOf, type Data } from "../../../../../../packages/view/src/index";
 import { phoneWordsFor } from "../../../../../../packages/view/src/phone-line";
 import { manualClock } from "../../../../../../packages/world/src/fake";
 import { relayReach } from "../../../kit/offered";
-import { QuestionSheet, useQuestionSheeting } from "./questions";
+import {
+  AnswerSheetHost,
+  useAnswerSheet,
+  useWide,
+} from "../../../asks/answer-sheet";
 import { Surface, type Ports } from "../../description";
 import { GARDEN_IN_VIEW } from "../../live";
 import { NO_SETTINGS } from "../../settings-port";
@@ -70,16 +74,20 @@ function Sheeted({
   readonly act: Ports["presses"]["send"];
   readonly children: ReactNode;
 }) {
-  const sheeting = useQuestionSheeting();
+  const sheet = useAnswerSheet();
+  const wide = useWide();
   return (
     <WindowGiven window={window}>
-      <QuestionSheet
-        sheeting={sheeting}
-        moment={{ data, now: FIXTURE_NOW }}
+      <AnswerSheetHost
+        sheet={sheet}
+        data={data}
+        now={FIXTURE_NOW}
+        wide={wide}
+        nextWaits={false}
         act={act}
       >
         {children}
-      </QuestionSheet>
+      </AnswerSheetHost>
     </WindowGiven>
   );
 }

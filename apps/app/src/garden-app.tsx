@@ -21,11 +21,11 @@ import { namingIn } from "./comments/naming";
 import { TouchSheets, useTouchBack } from "./screen/back";
 import { askIn } from "./descriptions/live";
 import {
+  AnswerSheetHost,
   answersHere,
-  QuestionSheet,
-  useQuestionSheeting,
+  useAnswerSheet,
   useWide,
-} from "./descriptions/drawn";
+} from "./asks/answer-sheet";
 
 import {
   type Client,
@@ -101,7 +101,7 @@ import {
 } from "../../../packages/world/src/index";
 import type { Alerts } from "./asks/alerts";
 import { AskNotices } from "./asks/notices";
-import { turnOpen } from "../../../packages/view/src/asks";
+import { tendyAsks, turnOpen } from "../../../packages/view/src/asks";
 import {
   footOf,
   GARDEN_IN_VIEW,
@@ -1033,7 +1033,7 @@ function Shell(props: ShellProps) {
     jumping !== null && offered.readArchive,
   );
   const phoneApp = reach.settings.kind === "own";
-  const questions = useQuestionSheeting();
+  const questions = useAnswerSheet();
   const wide = useWide();
   const findable = useSettingsWhileOpen(
     client,
@@ -1311,12 +1311,20 @@ function Shell(props: ShellProps) {
     if (phoneApp && !wide && view !== null && answersHere(data, view))
       return questions.show(view);
     questions.close();
-    hideDraft();
     shows.want({ tendy: act.tendy, view: { kind: "ask", ask: act.ask } });
-    tabs.open(
-      act.tendy === home.id ? HOME : { kind: "tendy", tendy: act.tendy },
-    );
+    gardenOpened(act.tendy);
   };
+  const waitingAfter = (): Waiting | null =>
+    nearestWaiting({
+      data,
+      now,
+      here:
+        data.asks.find((one) => one.id === questions.opened)?.from ??
+        foot ??
+        onScreen,
+      inView,
+      act: onAct,
+    });
   const doing = (act: Act): Promise<void> | void => {
     if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_COMPUTER);
     if (act.kind === "ask") return openAsk(act);
@@ -1759,19 +1767,14 @@ function Shell(props: ShellProps) {
       subject: tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy },
     });
   const askerOpened = (tendy: TendyId): void => {
-    const ask = data.asks.find((one) => one.from === tendy);
-    if (ask === undefined) return gardenOpened(tendy);
-    openAsk({ kind: "ask", tendy, ask: ask.id });
+    const ask = tendyAsks(data, tendy, now)[0];
+    if (ask !== undefined) return openAsk(ask.open);
+    questions.close();
+    gardenOpened(tendy);
   };
   const nextThatNeedsYou = (target: EventTarget | null): void => {
     if (!phoneApp && nextNeedFrom(target)) return;
-    const waiting = nearestWaiting({
-      data,
-      now,
-      here: foot ?? onScreen,
-      inView,
-      act: onAct,
-    });
+    const waiting = waitingAfter();
     if (waiting !== null && (waiting.inside || phoneApp))
       return askerOpened(waiting.asker.id);
     setNexting({ kind: "open", waiting });
@@ -2612,7 +2615,14 @@ function Shell(props: ShellProps) {
 
   const workspace = (
     <WindowGiven window={windowPorts}>
-      <QuestionSheet sheeting={questions} moment={{ data, now }} act={onAct}>
+      <AnswerSheetHost
+        sheet={questions}
+        data={data}
+        now={now}
+        wide={wide}
+        nextWaits={questions.opened !== null && waitingAfter() !== null}
+        act={onAct}
+      >
         <div
           className={cx(
             "relative flex h-full flex-col",
@@ -2722,7 +2732,7 @@ function Shell(props: ShellProps) {
             />
           )}
         </div>
-      </QuestionSheet>
+      </AnswerSheetHost>
     </WindowGiven>
   );
   return (
