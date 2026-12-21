@@ -549,22 +549,6 @@ test("a role's words that name a tool of a toolkit spelled as another role's plu
   ]);
 });
 
-test("a role's words that say settings pass, since nothing is handed on to the role Tend alone gives its own gardens", async () => {
-  const root = await tree({
-    ...anApp,
-    "roles/watcher/index.ts": roleFile(
-      "watcher",
-      [],
-      "Read the settings, then the Reviewer's.",
-    ),
-    "roles/settings/index.ts": roleFile("settings", [], "Read the change."),
-    "roles/reviewer/index.ts": roleFile("reviewer", [], "Read the change."),
-  });
-  expect((await check(root)).violations).toEqual([
-    "roles/watcher/index.ts:3: names the role reviewer: a role's words name no other role: what it hands on and who receives it is a toolkit's to say",
-  ]);
-});
-
 const roleSaying = (id: string, head: string, body: string) =>
   `import { defineRole } from "tend"\n${head}\nexport default defineRole({\n  id: "${id}",\n  tools: [],\n  listens: [],\n  skills: [{ name: "work", description: "How you work.", body: ${body} }],\n  settings: [],\n  secrets: [],\n  template: "garden",\n  helpers: [],\n  carries: [],\n  worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false,\n})\n`;
 

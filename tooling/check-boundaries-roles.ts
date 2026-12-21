@@ -2,8 +2,6 @@ import type { Dirent } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import ts from "typescript";
 
-import { TEND_PLANTS } from "../apps/daemon/src/tendies/kept";
-
 export type RoleFilesystem = {
   readonly readdir: (
     path: string,
@@ -455,9 +453,7 @@ export const checkRoles = async (
       [...declared.carries, ...bases].some((toolkit) =>
         call.startsWith(`${toolkit}.`),
       );
-    const others = ids.filter(
-      (id) => id !== role.id && !TEND_PLANTS.some((one) => one === id),
-    );
+    const others = ids.filter((id) => id !== role.id);
     const seen = new Set<string>();
     const said = (
       await Promise.all(
