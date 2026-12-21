@@ -1912,6 +1912,41 @@ test("a full conversation puts its name in Tend's bar only while the bar is fold
   ]);
 });
 
+test("a conversation that fills its pane fills it edge to edge in a wider frame too, and the Tendy's press row folds away on the eased frame instead of vanishing", async () => {
+  const scroll = fakeScroll();
+  scroll.wide = 360;
+  scroll.sizeOf = (element) =>
+    element.firstElementChild?.hasAttribute("data-shell")
+      ? { width: 900, height: 800 }
+      : null;
+  mountedAs({
+    ...ON_A_PHONE,
+    data: templated(fixture()),
+    scroll: () => scroll,
+  });
+  await waitFor(() => expect(gardenLine(WREN)).not.toBeNull());
+  fireEvent.click(gardenLine(WREN)!);
+  await settled();
+  fireEvent.click(
+    body().getByRole("button", { name: /^Say something to Linden/ }),
+  );
+  await settled();
+  const bubble = document.querySelector<HTMLElement>("[data-bubble]")!;
+  const row = document.querySelector<HTMLElement>("[data-tendy-press-row]")!;
+  const frame = bubble.parentElement!;
+  expect([
+    ["w-full!", "h-full!", "rounded-none"].every((one) =>
+      bubble.classList.contains(one),
+    ),
+    frame.classList.contains("inset-0!"),
+    row.hasAttribute("inert"),
+    row.getAttribute("aria-hidden"),
+    [frame, row].every((one) =>
+      one.className.includes("motion-safe:duration-(--duration-glide)"),
+    ),
+  ]).toEqual([true, true, true, "true", true]);
+});
+
 test("the keyboard lifts an inline reply into view without keeping that lift as the phone's board position", async () => {
   const scroll = fakeScroll();
   scroll.wide = 384;

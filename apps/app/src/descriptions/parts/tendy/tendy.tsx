@@ -91,6 +91,9 @@ const WIDE_GRIPS: readonly Grip[] = ["corner", "top", "side"];
 
 const PHONE_GRIPS: readonly Grip[] = ["top"];
 
+const EASED_FRAME =
+  "motion-safe:transition-[inset,gap,max-height,opacity] motion-safe:duration-(--duration-glide) motion-safe:ease-(--ease-out)";
+
 export type Bubble = {
   readonly unkept: boolean;
   readonly keptIn: (pane: Size) => Kept;
@@ -421,8 +424,9 @@ export const Corner = memo(function Corner({
       <div
         className={cx(
           "absolute flex flex-col items-end justify-end touch:[container-type:size]",
+          EASED_FRAME,
           fullTurn && "keyboard:inset-0! keyboard:gap-0!",
-          fullPhone && "phone:inset-0! phone:gap-0!",
+          fullPhone && "inset-0! gap-0!",
         )}
         style={{
           top: INSET_PX,
@@ -443,7 +447,7 @@ export const Corner = memo(function Corner({
             className={cx(
               "pointer-events-auto relative z-[1] flex max-h-full min-w-0 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-pop select-text",
               fullPhone &&
-                "phone:w-full! phone:h-full! phone:max-h-full! phone:rounded-none phone:border-0 phone:shadow-none",
+                "w-full! h-full! max-h-full! rounded-none border-0 shadow-none",
               fullTurn &&
                 "keyboard:w-full! keyboard:h-full! keyboard:max-h-full! keyboard:rounded-none keyboard:border-0 keyboard:shadow-none",
             )}
@@ -533,7 +537,16 @@ export const Corner = memo(function Corner({
             ))}
           </div>
         ) : null}
-        {fullPhone ? null : (
+        <div
+          data-tendy-press-row=""
+          inert={fullPhone}
+          aria-hidden={fullPhone ? true : undefined}
+          className={cx(
+            "flex flex-none justify-end",
+            EASED_FRAME,
+            fullPhone ? "max-h-0 overflow-hidden opacity-0" : "max-h-14",
+          )}
+        >
           <Tip detail={null} text={words} keys={keys}>
             <button
               ref={press}
@@ -561,7 +574,7 @@ export const Corner = memo(function Corner({
                   ahead={null}
                 />
               </span>
-              {arriving !== null && kept.open ? (
+              {arriving !== null && kept.open && !fullPhone ? (
                 <TendyArrival
                   palette={who.palette}
                   arriving={arriving}
@@ -579,7 +592,7 @@ export const Corner = memo(function Corner({
               ) : null}
             </button>
           </Tip>
-        )}
+        </div>
       </div>
     </div>
   );
