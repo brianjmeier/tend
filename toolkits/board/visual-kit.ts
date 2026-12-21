@@ -73,7 +73,7 @@ export const VISUAL_KIT_RECIPES = {
     ].join("\n"),
   },
   compare: {
-    title: "Before and After side-by-side comparison",
+    title: "Compare two concrete paths through the same system",
     statements: [
       'root = Compare("Sync architecture", [before, after])',
       'before = Side("Before", "plain", [Diagram("Polling", "flow", [Node("d", "Daemon", ["polls every 5 s"], ["slow", "warn"], "same"), Node("r", "Remote", [], "", "same"), Edge("d", "r", "poll", "solid", "", "same")])])',
@@ -192,6 +192,14 @@ const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 - **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`, rather than \`Explain\` or a plain \`Table\`. Put each option's trade-off, state chip (e.g. \`["recommended", "good"]\` / \`"trade-off"\`), and when the person must choose, one \`Ask(..., [optA, optB])\` about the branches, never a question written as text.
 - **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Put a value that changes without you (a check, a state, where one of your asks stands) in a \`Fact\`, never in your own words. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.
 - **"Chart / graph / plot X over time" / numbers across days, weeks or things** → \`Chart("...", "line" | "bars", "what the numbers count", ["Day", "Line one", ...], [["18 Nov", 40, ...], ...])\`: numbers on both axes, each value on hover, a key for two lines or more. Never draw a chart as an image, a page or ASCII.
+
+## Explain a change visually
+
+Draw how it works. Trace a concrete input through the changed part to the outcome the person will see. Show the actual relationships with \`Diagram\` edges and change marks, annotate the relevant lines with \`Code\`, or use the composition that fits the evidence. A listener, for example, can show which events feed its check and which outputs fire when it matches.
+
+**Anti-pattern:** Two paragraphs labelled “Before” and “After” in boxes, even with an arrow between them, leave the reader to reconstruct the change. Reserve \`Compare\` for two concrete views such as two diagrams or two code paths. A brief \`Explain\` can accompany the drawing.
+
+For a save proposal, put the explanation in the proposal’s own statements. Keep it read-only and compact. The board supplies the approval and the full source diff, so omit presses, Looks and raw diff tabs.
 
 ## Readability rules (enforced by code)
 

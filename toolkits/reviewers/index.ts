@@ -1743,11 +1743,21 @@ const lookThen = async (
   if (chosen.kind === "unnamed")
     return outcomeOf(refused("invalid", noRepositoryWords(chosen.chosen)));
   const repository = chosen.repository;
-  const read = valueOf(
-    await tend.call("github.pulls", repository),
-    "items",
-    list(json),
-  );
+  const pass = await tend.call("github.pulls", repository);
+  if (
+    pass.kind === "done" &&
+    pass.done.delayed === true &&
+    typeof pass.done.why === "string"
+  ) {
+    const saved = await tend.store.put(refusedKey(me), {
+      why: pass.done.why,
+      until: null,
+    });
+    return saved.kind === "written"
+      ? SETTLED
+      : outcomeOf(refused("unreachable", UNKEPT));
+  }
+  const read = valueOf(pass, "items", list(json));
   if (read.kind === "refused")
     await tend.store.put(refusedKey(me), {
       why: read.refusal.why,
@@ -3787,7 +3797,7 @@ export default defineToolkit({
       says: checklist.PROGRESS,
       input: checklist.INPUT,
       onlyReads: false,
-      calledBy: "anyone",
+      calledBy: "toolkit:review-approval",
       call: recordProgress,
     },
     reviewed: {
@@ -3799,14 +3809,14 @@ export default defineToolkit({
         review: { type: "schema", schema: { type: "object" } },
       },
       onlyReads: false,
-      calledBy: "anyone",
+      calledBy: "toolkit:review",
       call: reviewedOf,
     },
     finishCheck: {
       says: "The assigned reviewer's listener checks whether the draft is ready to post.",
       input: {},
       onlyReads: false,
-      calledBy: "anyone",
+      calledBy: "toolkit:review-approval",
       call: finishCheck,
     },
     hold: {
@@ -3825,7 +3835,7 @@ export default defineToolkit({
         },
       },
       onlyReads: false,
-      calledBy: "anyone",
+      calledBy: "toolkit:review-approval",
       call: holdOf,
     },
     checked: {

@@ -4,13 +4,7 @@ import type {
   Row,
   TranscriptRow,
 } from "../../../../packages/protocol/src/index";
-import {
-  earlierWords,
-  NOTHING_REVEALED,
-  revealedMore,
-  shownOf,
-  WINDOW,
-} from "./window";
+import { NOTHING_REVEALED, revealAt, shownOf, WINDOW } from "./window";
 
 const AT = "2026-11-19T09:00:00.000Z";
 
@@ -34,22 +28,13 @@ const COMPACTED: TranscriptRow = {
 };
 
 describe("the window of rows a long conversation shows", () => {
-  test("is the old 200 rows from the newest, and says how many earlier it would show and how many are above", () => {
+  test("starts with the newest 200 rows", () => {
     const shown = shownOf(rowsOf(500), NOTHING_REVEALED, false);
-    expect([
-      WINDOW,
-      shown.start,
-      shown.shown.length,
-      shown.below,
-      earlierWords(shown.start),
-      earlierWords(150),
-    ]).toEqual([
+    expect([WINDOW, shown.start, shown.shown.length, shown.below]).toEqual([
       200,
       300,
       200,
       false,
-      "show 200 earlier · 300 above",
-      "show 150 earlier · 150 above",
     ]);
   });
 
@@ -73,12 +58,12 @@ describe("the window of rows a long conversation shows", () => {
     ).toBe(380);
   });
 
-  test("each press shows 200 earlier, counted for the boundary it was pressed under and forgotten when a new boundary comes", () => {
+  test("reveals 200 earlier at a time until a new boundary comes", () => {
     const rows = rowsOf(800);
-    const once = revealedMore(NOTHING_REVEALED, null, WINDOW);
+    const once = revealAt(rows, null, 400);
     expect([
       shownOf(rows, once, false).start,
-      shownOf(rows, revealedMore(once, null, WINDOW), false).start,
+      shownOf(rows, revealAt(rows, null, 200), false).start,
     ]).toEqual([400, 200]);
     const compacted = rowsOf(800, { 700: COMPACTED });
     expect(shownOf(compacted, once, false).start).toBe(700);
@@ -86,7 +71,7 @@ describe("the window of rows a long conversation shows", () => {
 
   test("reading revealed rows holds 400 at most; below them the newer loaded rows wait, and following the newest shows the last 400", () => {
     const rows = rowsOf(1000);
-    const deep = revealedMore(NOTHING_REVEALED, null, 3 * WINDOW);
+    const deep = revealAt(rows, null, 200);
     expect([
       shownOf(rows, deep, false).start,
       shownOf(rows, deep, false).shown.length,
@@ -96,9 +81,20 @@ describe("the window of rows a long conversation shows", () => {
       shownOf(rows, deep, true).start,
       shownOf(rows, deep, true).below,
     ]).toEqual([600, false]);
-    expect(revealedMore(deep, null, -WINDOW)).toEqual({
-      boundary: null,
-      count: 2 * WINDOW,
-    });
+  });
+
+  test("a compaction discovered in an earlier page keeps the reader at the top", () => {
+    const rows = rowsOf(500, { 7: COMPACTED });
+    const reading = revealAt(rows.slice(50), null, 0);
+    expect(shownOf(rows, reading, false).start).toBe(0);
+  });
+
+  test("new replies keep the first row while reading and earlier pages appear immediately at the top", () => {
+    const rows = rowsOf(600);
+    const reading = revealAt(rows, null, 100);
+    expect(shownOf(rowsOf(601), reading, false).shown[0]?.n).toBe(100);
+    const atTop = revealAt(rows.slice(50), null, 0);
+    expect(shownOf(rows.slice(50), atTop, false).shown[0]?.n).toBe(50);
+    expect(shownOf(rows, atTop, false).shown[0]?.n).toBe(0);
   });
 });

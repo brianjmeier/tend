@@ -34,7 +34,9 @@ const copied = (
   lines: readonly string[],
 ): readonly (readonly [string, string])[] =>
   lines
-    .filter((line) => line.startsWith("COPY "))
+    .filter(
+      (line) => line.startsWith("COPY ") && !line.startsWith("COPY --from="),
+    )
     .map((line) => {
       const [source, destination] = line
         .slice("COPY ".length)
@@ -64,14 +66,14 @@ const held = async (): Promise<ReadonlySet<string>> => {
   );
 };
 
-test("the relay's image holds exactly the files the relay imports, the list the app carries too, and the relay imports nothing from node_modules, so it starts with no install step", async () => {
+test("the relay's build context holds exactly the files the relay imports, the list the app carries too, and the relay imports nothing from node_modules, so it starts with no install step", async () => {
   const image = [...(await held())].sort();
   const carried = await relayFilesIn(realWorld().files, REPOSITORY);
   const paths = carried.kind === "carried" ? [...carried.paths] : [carried.why];
   expect([image, paths.includes(RELAY_MAIN)]).toEqual([paths, true]);
 });
 
-test("the image copies each folder to the same path under one work folder, installs nothing, and runs the relay's program", async () => {
+test("the image compiles for its host and runs only the standalone relay as an unprivileged user", async () => {
   const lines = await recipe();
   const run = lines.find((line) => line.startsWith("ENTRYPOINT ")) ?? "";
   expect([
@@ -80,9 +82,19 @@ test("the image copies each folder to the same path under one work folder, insta
       ([source, destination]) => destination !== `./${source}`,
     ),
     lines.filter((line) => line.startsWith("RUN ")),
-    run.includes(RELAY_MAIN),
+    lines.filter((line) => line.startsWith("COPY --from=")),
+    lines.includes("USER 1000:1000"),
+    run.includes("exec tend-relay"),
     run.includes("--host 0.0.0.0"),
-  ]).toEqual([["WORKDIR /tend"], [], [], true, true]);
+  ]).toEqual([
+    ["WORKDIR /tend"],
+    [],
+    [`RUN bun compile --no-script ${RELAY_MAIN} --outfile /tend/tend-relay`],
+    ["COPY --from=build /tend/tend-relay /usr/local/bin/tend-relay"],
+    true,
+    true,
+    true,
+  ]);
 });
 
 test("the image holds no test, no test support and nothing of the app, the daemon or Cloudflare", async () => {

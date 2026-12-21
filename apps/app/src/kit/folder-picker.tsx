@@ -28,6 +28,7 @@ import { cx, Icon } from "./icons";
 import {
   Breakable,
   BREAKABLE_WORDS,
+  TYPED,
   UNDERLINE_FOCUS_RING,
   Kbd,
   Press,
@@ -292,10 +293,8 @@ export function FolderPicker({
             type="search"
             aria-label={view.hint}
             placeholder={view.hint}
-            autoCorrect="off"
-            autoCapitalize="off"
+            {...TYPED}
             autoComplete="off"
-            spellCheck={false}
             aria-activedescendant={under === null ? undefined : optionId(under)}
             className="min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 font-mono text-ui text-ink outline-none placeholder:font-sans placeholder:text-faint touch:min-h-11 [&::-webkit-search-cancel-button]:appearance-none"
             value={typed}
