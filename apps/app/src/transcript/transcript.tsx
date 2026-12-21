@@ -1,6 +1,8 @@
 import {
   memo,
+  useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -37,7 +39,7 @@ import {
 } from "./rows";
 import { RESTING, WorkStretch, type Working } from "./work-stretch";
 import { Quoting } from "./quote";
-import { useScroll, type Anchor } from "./scroll";
+import { useScroll, type Anchor, type ScrollAnchor } from "./scroll";
 import { useFollowedWhenShown } from "./visibility";
 import { AT_THE_END, readingAt, revealedTo, useKeptReading } from "./reading";
 import type { Place } from "../shell/tabs";
@@ -50,12 +52,12 @@ import {
 } from "./turn-time";
 import { TurnTime } from "./turns";
 import {
-  earlierWords,
   NOTHING_REVEALED,
-  revealedMore,
+  revealAt,
   shownOf,
   WINDOW,
   type Reveal,
+  type Shown,
 } from "./window";
 
 export const STICKS_WITHIN_PX = 48;
@@ -88,7 +90,7 @@ export type Paging = {
 };
 
 type Moves = {
-  readonly reveal: (change: (reveal: Reveal) => Reveal) => void;
+  readonly reveal: (next: Reveal) => void;
   readonly hold: () => void;
   readonly latest: () => void;
 };
@@ -269,14 +271,12 @@ function StarterPress({
 
 const Above = memo(function Above({
   above,
-  moves,
   nameOf,
   programOf,
   now,
   viewer,
 }: {
   readonly above: AboveDrawn;
-  readonly moves: Moves;
   readonly nameOf: NameOf;
   readonly programOf: ProgramOf;
   readonly now: number;
@@ -293,18 +293,6 @@ const Above = memo(function Above({
         >
           {shown.unreadable}
         </p>
-      )}
-      {shown.older === null ? null : (
-        <DividerPress
-          icon="up"
-          expanded={null}
-          onPress={() => {
-            moves.hold();
-            void above.earlier();
-          }}
-        >
-          {shown.loading ? "Loading earlier…" : "Load earlier messages"}
-        </DividerPress>
       )}
       {shown.parts.map((part, index) => {
         const forker = shown.parts[index + 1] ?? null;
@@ -333,7 +321,7 @@ const Above = memo(function Above({
             </div>
             <p
               className="mt-2 mb-0 flex items-center gap-x-1 whitespace-nowrap text-meta text-muted"
-              data-above-line=""
+              data-above-line={forker === null ? "fork" : "ancestor"}
             >
               {forker === null ? (
                 <span>Forked from</span>
@@ -351,12 +339,59 @@ const Above = memo(function Above({
   );
 });
 
+const PREFETCH_PX = 160;
+
+function Earlier({
+  loading,
+  retry,
+  onEarlier,
+}: {
+  readonly loading: boolean;
+  readonly retry: boolean;
+  readonly onEarlier: () => void;
+}) {
+  const scroll = useScroll();
+  const edge = useRef<HTMLDivElement>(null);
+  const asked = useRef(false);
+  const read = useEffectEvent(onEarlier);
+  useEffect(() => {
+    const marker = edge.current;
+    const log = marker?.closest<HTMLElement>("[data-transcript]");
+    if (!marker || !log || loading || retry) return;
+    return scroll.nearView(log, [marker], PREFETCH_PX, (entries) => {
+      if (
+        edge.current !== marker ||
+        asked.current ||
+        !entries.some((entry) => entry.shown)
+      )
+        return;
+      asked.current = true;
+      read();
+    });
+  }, [scroll, loading, retry]);
+
+  if (retry)
+    return (
+      <DividerPress icon="up" expanded={null} onPress={onEarlier}>
+        Try again
+      </DividerPress>
+    );
+  return (
+    <div ref={edge} data-earlier="" className="min-h-px">
+      {loading ? (
+        <div role="status" className="py-1 text-center text-meta text-muted">
+          Loading earlier…
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function Windowed({
   rows,
   open,
   working,
-  reveal,
-  following,
+  window,
   paging,
   above,
   moves,
@@ -369,8 +404,7 @@ function Windowed({
   readonly rows: readonly Row[];
   readonly open: readonly OpenItem[];
   readonly working: Working;
-  readonly reveal: Reveal;
-  readonly following: boolean;
+  readonly window: Shown;
   readonly paging: Paging;
   readonly above: AboveDrawn;
   readonly moves: Moves;
@@ -380,18 +414,27 @@ function Windowed({
   readonly viewer: ViewerClock;
   readonly back: Back;
 }) {
-  const window = shownOf(rows, reveal, following);
   const history = paging.history;
   const more = (count: number) =>
-    moves.reveal((held) => revealedMore(held, window.boundary, count));
+    moves.reveal(revealAt(rows, window.boundary, window.start - count));
+  const older = above.shown.older;
+  const atStart = window.start === 0 && !history.earlier;
   const loadEarlier = () => {
     moves.hold();
-    void paging.earlier().then(() => more(WINDOW));
+    if (window.start > 0) more(WINDOW);
+    else if (history.earlier) void paging.earlier();
+    else void above.earlier();
   };
-  const loadGap = (after: number) => {
+  // Keep the rows memoized while a reply streams below the history in view.
+  const latest = useRef({ moves, paging });
+  useLayoutEffect(() => {
+    latest.current = { moves, paging };
+  }, [moves, paging]);
+  const loadGap = useCallback((after: number) => {
+    const { moves, paging } = latest.current;
     moves.hold();
     void paging.gap(after);
-  };
+  }, []);
   return (
     <>
       {history.note === null ? null : (
@@ -403,27 +446,24 @@ function Windowed({
           {history.note}
         </p>
       )}
-      {window.start > 0 ? (
-        <DividerPress
-          icon="up"
-          expanded={null}
-          onPress={() => {
-            moves.hold();
-            more(WINDOW);
-          }}
-        >
-          {earlierWords(window.start)}
-        </DividerPress>
+      {!atStart ? (
+        <Earlier
+          key={`${window.start > 0 ? "loaded" : "history"}-${window.shown[0]?.n}`}
+          loading={history.loading}
+          retry={window.start === 0 && history.note !== null}
+          onEarlier={loadEarlier}
+        />
+      ) : older !== null ? (
+        <Earlier
+          key={`above-${older.fork}-${older.row}`}
+          loading={above.shown.loading}
+          retry={false}
+          onEarlier={loadEarlier}
+        />
       ) : null}
-      {window.start === 0 && history.earlier ? (
-        <DividerPress icon="up" expanded={null} onPress={loadEarlier}>
-          {history.loading ? "Loading earlier…" : "Load earlier messages"}
-        </DividerPress>
-      ) : null}
-      {window.start === 0 && !history.earlier ? (
+      {atStart ? (
         <Above
           above={above}
-          moves={moves}
           nameOf={nameOf}
           programOf={programOf}
           now={now}
@@ -519,9 +559,6 @@ const sentKeys = (mine: readonly Mine[]): readonly string[] =>
 
 type Placed = { readonly top: number; readonly end: number };
 
-export const INTERRUPTED =
-  "Live output was interrupted. Waiting for the completed message.";
-
 export const TranscriptView = memo(function TranscriptView({
   label,
   transcript,
@@ -555,40 +592,53 @@ export const TranscriptView = memo(function TranscriptView({
 }) {
   const scroll = useScroll();
   const seen = useMemo(() => ({ now, viewer }), [now, viewer]);
-  const keeping = useKeptReading(kept);
+  const { first, note } = useKeptReading(kept);
   const scroller = useRef<HTMLDivElement | null>(null);
   const column = useRef<HTMLDivElement | null>(null);
-  const anchor = useRef<Anchor | null>(null);
+  const anchor = useRef<ScrollAnchor | null>(null);
   const restoring = useRef<Anchor | null>(
-    keeping.first.kind === "at" ? keeping.first.at : null,
+    first.kind === "at" ? first.at : null,
   );
-  const [following, setFollowing] = useState(keeping.first.kind === "end");
+  const [following, setFollowing] = useState(first.kind === "end");
   const [reveal, setReveal] = useState<Reveal>(NOTHING_REVEALED);
+  const rows = transcript.kind === "read" ? transcript.rows : NO_ROWS;
+  const window = useMemo(
+    () => shownOf(rows, reveal, following),
+    [rows, reveal, following],
+  );
   const [detailed, setDetailed] = useState<Detailed | null>(null);
   const pin = paging.pin;
   const sent = useRef<readonly string[]>(sentKeys(mine));
   const placed = useRef<Placed | null>(null);
-  const placing = (log: HTMLElement): Placed => ({
-    top: scroll.position(log),
-    end: scroll.end(log),
-  });
-  const judged = (log: HTMLElement): boolean => {
-    const was = placed.current;
-    const top = scroll.position(log);
-    anchor.current = scroll.anchor(log);
-    if (was !== null && top < was.top && !scroll.near(log, 1)) return false;
-    return (
-      scroll.near(log, STICKS_WITHIN_PX) ||
-      (was !== null && top > was.top && top >= was.end - STICKS_WITHIN_PX)
-    );
-  };
-  const latest = (): void => {
+  const placing = useCallback(
+    (log: HTMLElement): Placed => ({
+      top: scroll.position(log),
+      end: scroll.end(log),
+    }),
+    [scroll],
+  );
+  const judge = useCallback(
+    (log: HTMLElement, top: number): boolean => {
+      const was = placed.current;
+      const up = was !== null && top < was.top;
+      const follows = up
+        ? scroll.near(log, 1)
+        : scroll.near(log, STICKS_WITHIN_PX) ||
+          (was !== null && top > was.top && top >= was.end - STICKS_WITHIN_PX);
+      if (following && !follows)
+        setReveal(revealAt(rows, window.boundary, window.start));
+      setFollowing(follows);
+      return follows;
+    },
+    [scroll, following, rows, window.boundary, window.start],
+  );
+  const latest = useCallback((): void => {
     anchor.current = null;
     restoring.current = null;
-    keeping.note(AT_THE_END);
+    note(AT_THE_END);
     setReveal(NOTHING_REVEALED);
     setFollowing(true);
-  };
+  }, [note]);
   useLayoutEffect(() => {
     const log = scroller.current;
     if (log === null) return;
@@ -597,7 +647,7 @@ export const TranscriptView = memo(function TranscriptView({
       if (transcript.kind !== "read") return;
       const wanted = revealedTo(transcript.rows, back.row);
       if (wanted === null) return latest();
-      if (wanted.boundary !== reveal.boundary || wanted.count !== reveal.count)
+      if (wanted.boundary !== reveal.boundary || wanted.first !== reveal.first)
         return setReveal(wanted);
       restoring.current = null;
       anchor.current = back;
@@ -606,18 +656,21 @@ export const TranscriptView = memo(function TranscriptView({
     const fresh = keys.some((key) => !sent.current.includes(key));
     sent.current = keys;
     if (fresh && !following) return latest();
-    const moved =
-      placed.current !== null && placed.current.top !== scroll.position(log);
-    const follows = moved ? judged(log) : following;
+    const top = scroll.position(log);
+    const moved = placed.current !== null && placed.current.top !== top;
+    if (moved) anchor.current = scroll.viewport(log).anchor;
+    const follows = moved ? judge(log, top) : following;
     if (follows) scroll.bottom(log);
     else if (anchor.current !== null && !scroll.hold(log, anchor.current))
-      anchor.current = scroll.anchor(log);
+      anchor.current = scroll.viewport(log).anchor;
     placed.current = placing(log);
-    if (follows !== following) setFollowing(follows);
-    pin(scroll.seen(log));
+    pin(scroll.viewport(log).seen);
   }, [
     scroll,
     pin,
+    placing,
+    judge,
+    latest,
     following,
     reveal,
     transcript,
@@ -639,7 +692,7 @@ export const TranscriptView = memo(function TranscriptView({
       scroll.resized(content, followed),
     ];
     return () => unwatched.forEach((unwatch) => unwatch());
-  }, [scroll, following]);
+  }, [scroll, following, placing]);
   useFollowedWhenShown(following, () => {
     const log = scroller.current;
     anchor.current = null;
@@ -647,13 +700,13 @@ export const TranscriptView = memo(function TranscriptView({
     if (log !== null) scroll.bottom(log);
   });
   const moves: Moves = {
-    reveal: (change) => {
+    reveal: (next) => {
       setFollowing(false);
-      setReveal(change);
+      setReveal(next);
     },
     hold: () => {
       const log = scroller.current;
-      if (log !== null) anchor.current = scroll.anchor(log);
+      if (log !== null) anchor.current = scroll.viewport(log).anchor;
     },
     latest,
   };
@@ -668,11 +721,13 @@ export const TranscriptView = memo(function TranscriptView({
       onScroll={(event) => {
         if (restoring.current !== null) return;
         const log = event.currentTarget;
-        const follows = judged(log);
-        setFollowing(follows);
-        keeping.note(readingAt(anchor.current, follows));
-        placed.current = placing(log);
-        pin(scroll.seen(log));
+        const viewport = scroll.viewport(log);
+        anchor.current = viewport.anchor;
+        const here = placing(log);
+        const follows = judge(log, here.top);
+        note(readingAt(anchor.current, follows));
+        placed.current = here;
+        pin(viewport.seen);
       }}
     >
       <div ref={column} className="mx-auto w-full max-w-[800px]" data-column="">
@@ -683,8 +738,7 @@ export const TranscriptView = memo(function TranscriptView({
                 rows={transcript.rows}
                 open={open}
                 working={working}
-                reveal={reveal}
-                following={following}
+                window={window}
                 paging={paging}
                 above={above}
                 moves={moves}
@@ -723,10 +777,12 @@ export const TranscriptView = memo(function TranscriptView({
                 />,
                 scroller.current.ownerDocument.body,
               )}
-          {interrupted ? (
-            <p className="my-3 text-meta" role="status">
-              {INTERRUPTED}
-            </p>
+          {interrupted &&
+          working.kind === "resting" &&
+          transcript.kind === "read" ? (
+            <div role="status" aria-label="Loading reply" className="flex py-1">
+              <Loader />
+            </div>
           ) : null}
           {mine.map((one) =>
             one.kind === "words" ? (

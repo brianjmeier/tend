@@ -6,7 +6,14 @@ import type { Registry } from "../registry/index";
 import { openWriter } from "../state/index";
 import { fakeSecretStore } from "./fake";
 import { declarationsOf, settingsOn } from "./index";
-import { GATE_SAFETY, GATE_SAFETY_SETTING, safetyOf } from "./tend";
+import {
+  AUTOMATIONS,
+  AUTOMATIONS_SETTING,
+  automationsOf,
+  GATE_SAFETY,
+  GATE_SAFETY_SETTING,
+  safetyOf,
+} from "./tend";
 
 const FAR_HOME = TendyId.spelled("t-far-home");
 const HERE = TendyId.spelled("t-here");
@@ -21,8 +28,8 @@ const NOTHING: Registry = {
   supervising: () => [],
 };
 
-describe("Safety where Home's value cannot be heard", () => {
-  test("a garden whose way up reaches a Home this daemon does not host, with nothing listed for it yet, is judged as reviewing each call", async () => {
+describe("Safety and Automations where Home's value cannot be heard", () => {
+  test("a garden whose way up reaches a Home this daemon does not host, with nothing listed for it yet, reviews each call and keeps listeners paused", async () => {
     const fake = fakeWorld(FAKE_START);
     const writing = await openWriter(
       fake.world,
@@ -30,7 +37,10 @@ describe("Safety where Home's value cannot be heard", () => {
       "the safety bench",
     );
     if (writing.kind !== "opened") throw new Error(JSON.stringify(writing));
-    const found = declarationsOf(NOTHING, [GATE_SAFETY_SETTING]);
+    const found = declarationsOf(NOTHING, [
+      GATE_SAFETY_SETTING,
+      AUTOMATIONS_SETTING,
+    ]);
     if (found.kind !== "declared") throw new Error(found.why);
     const opening = await settingsOn({
       writer: writing.writer,
@@ -52,5 +62,9 @@ describe("Safety where Home's value cannot be heard", () => {
       safetyOf(opening.settings.read(HERE, GATE_SAFETY)),
       safetyOf(opening.settings.read(FAR_HOME, GATE_SAFETY)),
     ]).toEqual(["reviewing", "reviewing"]);
+    expect([
+      automationsOf(opening.settings.one(HERE, AUTOMATIONS)),
+      automationsOf(opening.settings.one(FAR_HOME, AUTOMATIONS)),
+    ]).toEqual(["off", "off"]);
   });
 });

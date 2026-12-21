@@ -89,7 +89,7 @@ function Under({
   readonly stays: boolean;
 }) {
   if (listed === null || stays) return null;
-  if (standsApart(listed))
+  if (standsApart(listed) || listed.setting.control.kind === "carried")
     return changed ? (
       <p className="row-inset m-0 pb-2 text-meta">
         <Was was={{ words: null, changed }} />
@@ -204,7 +204,7 @@ function HeldSecret({
 
 const FRAME: Readonly<Record<HeldFrame, string>> = {
   edge: "",
-  boxed: "overflow-hidden rounded-press",
+  boxed: "rounded-press border border-line bg-card px-3.5",
 };
 
 export function HeldSettings({
@@ -222,7 +222,7 @@ export function HeldSettings({
     <div
       data-held-settings={settings.garden}
       className={cx(
-        "flex min-w-0 flex-col divide-y divide-line bg-amber-wash [--row-inset:calc(var(--spacing)*3.5)] [&_[data-row-label]]:min-w-[120px]",
+        "flex min-w-0 flex-col divide-y divide-line py-1 [&_[data-row-label]]:min-w-[120px]",
         FRAME[frame],
       )}
     >

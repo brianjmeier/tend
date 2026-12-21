@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { longWordIn } from "../../given";
-import { lines, part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { DIAGRAM_LINE_WORDS, shortWordsWrong } from "../diagram/shared";
 import { SIGNED } from "./tendynode.signature";
 
@@ -31,11 +31,9 @@ export const TendyNode = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [work])',
-      'work = Diagram("Active handoff", "flow", [TendyNode("t-fern", "Waiting on checks"), Node("merge", "Land PR #412", ["checks queued"], ["waits on you", "waits"], "same"), Edge("t-fern", "merge", "opens", "solid", "", "same")])',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    "work",
+    'work = Diagram("Active handoff", "flow", [TendyNode("t-fern", "Waiting on checks"), Node("merge", "Land PR #412", ["checks queued"], ["waits on you", "waits"], "same"), Edge("t-fern", "merge", "opens", "solid", "", "same")])',
+  ),
 });

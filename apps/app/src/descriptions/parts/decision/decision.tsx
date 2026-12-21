@@ -338,7 +338,7 @@ function Proposal({
         <div className="pt-2 empty:hidden">
           <AskStanding view={view} />
         </div>
-        <div data-question={0} className="-mx-3.5 self-stretch">
+        <div data-question={0} className="min-w-0 self-stretch">
           {question.settings === null ? null : (
             <HeldSettings
               settings={question.settings}
@@ -377,7 +377,7 @@ function Proposal({
             <ShowPress shown={argument} asker={view.who.name} live={live} />
           )}
           <InContext ask={view.ask} />
-          <span className="ml-auto flex flex-none items-center gap-2">
+          <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
             {words === null ? (
               <GlyphPress
                 glyph="pencil"
@@ -596,6 +596,21 @@ function SecretsAsk({
   );
 }
 
+export function ProposalDecision({
+  view,
+  live,
+}: {
+  readonly view: AskView;
+  readonly live: Live;
+}) {
+  return (
+    <Deciding
+      asked={{ view, why: view.why ?? "", signIn: null, secrets: false }}
+      live={live}
+    />
+  );
+}
+
 function Deciding({
   asked,
   live,
@@ -603,14 +618,16 @@ function Deciding({
 }: {
   readonly asked: Asked;
   readonly live: Live;
-  readonly onAnswered: (answered: Answered) => void;
+  readonly onAnswered?: (answered: Answered) => void;
 }) {
   const { view } = asked;
   const heading = useId();
   const oneCard = useOneCardTitle();
   const telling = (act: Act) =>
     Promise.resolve(live.act(act)).then(() =>
-      act.kind === "answer" ? onAnswered(goneOf(view, act.replies)) : undefined,
+      act.kind === "answer"
+        ? onAnswered?.(goneOf(view, act.replies))
+        : undefined,
     );
   const answering = useAnswering(view, telling);
   const { chosen, pressed, held, replies, sent, send, clear } = answering;

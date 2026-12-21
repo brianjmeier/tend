@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsOnly, lines, part, words } from "../../part";
+import { bothWidths, holdsOnly, part, words } from "../../part";
 import { Column } from "../column/column";
 import { SIGNED } from "./board.signature";
 
@@ -11,22 +11,20 @@ export const Board = part({
   props: z.object({ name: words, children: holdsOnly(Column) }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [standup])',
-      'standup = Board("Standup: cycle 33", [landed, review, building, waits])',
-      'landed = Column("Landed", [linked, chips], "plain")',
-      'linked = Card([Badge("Feature", "plain"), Title("A garden is linked anywhere"), Markdown("[BOARD-11](https://example.com/board-11) · [#812](https://example.com/pull/812) · t-reed")])',
-      'chips = Card([Badge("Fix", "plain"), Title("Chips wrap a long name"), Markdown("[#815](https://example.com/pull/815) · t-moss")])',
-      'review = Column("In review", [kanban], "plain")',
-      'kanban = Card([Badge("Feature", "plain"), Title("A kanban part agents draw with"), Markdown("[BOARD-14](https://example.com/board-14) · [#821](https://example.com/pull/821) · t-reed")])',
-      'building = Column("Building", [zoom, drag, grow], "plain")',
-      'zoom = Card([Badge("Feature", "plain"), Title("Every board zooms"), Markdown("[BOARD-08](https://example.com/board-08) · t-moss")])',
-      'drag = Card([Badge("Feature", "plain"), Title("Elements are dragged to any place"), Markdown("[BOARD-10](https://example.com/board-10)")])',
-      'grow = Card([Badge("Fix", "plain"), Title("A page grows to the room it needs"), Markdown("[BOARD-12](https://example.com/board-12)")])',
-      'waits = Column("Waits on you", [classes], "waits")',
-      'classes = Card([Badge("Feature", "plain"), Title("Which classes may a page use?"), Markdown("[BOARD-15](https://example.com/board-15) · t-reed")])',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "standup",
+    'standup = Board("Standup: cycle 33", [landed, review, building, waits])',
+    'landed = Column("Landed", [linked, chips], "plain")',
+    'linked = Card([Badge("Feature", "plain"), Title("A garden is linked anywhere"), Markdown("[BOARD-11](https://example.com/board-11) · [#812](https://example.com/pull/812) · t-reed")])',
+    'chips = Card([Badge("Fix", "plain"), Title("Chips wrap a long name"), Markdown("[#815](https://example.com/pull/815) · t-moss")])',
+    'review = Column("In review", [kanban], "plain")',
+    'kanban = Card([Badge("Feature", "plain"), Title("A kanban part agents draw with"), Markdown("[BOARD-14](https://example.com/board-14) · [#821](https://example.com/pull/821) · t-reed")])',
+    'building = Column("Building", [zoom, drag, grow], "plain")',
+    'zoom = Card([Badge("Feature", "plain"), Title("Every board zooms"), Markdown("[BOARD-08](https://example.com/board-08) · t-moss")])',
+    'drag = Card([Badge("Feature", "plain"), Title("Elements are dragged to any place"), Markdown("[BOARD-10](https://example.com/board-10)")])',
+    'grow = Card([Badge("Fix", "plain"), Title("A page grows to the room it needs"), Markdown("[BOARD-12](https://example.com/board-12)")])',
+    'waits = Column("Waits on you", [classes], "waits")',
+    'classes = Card([Badge("Feature", "plain"), Title("Which classes may a page use?"), Markdown("[BOARD-15](https://example.com/board-15) · t-reed")])',
+  ),
 });

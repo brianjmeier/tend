@@ -176,18 +176,28 @@ const buildNamedIn = (bytes: Uint8Array): BuildId | null => {
   return read.kind === "decoded" ? read.value : null;
 };
 
-type PeerDigest = (runtime: string, code: string) => Promise<string>;
+type PeerDigest = (
+  daemon: string,
+  code: string,
+  runtime?: string,
+) => Promise<string>;
 
-const bundledDigest: PeerDigest = async (runtime, code) => {
+const bundledDigest: PeerDigest = async (daemon, code, runtime) => {
   const result = await ran(
-    [runtime, resolve(import.meta.dir, "peer-digest.ts"), runtime, code],
+    [
+      runtime ?? daemon,
+      resolve(import.meta.dir, "peer-digest.ts"),
+      daemon,
+      code,
+      ...(runtime ? [runtime] : []),
+    ],
     { PATH: SYS_PATH, BUN_BE_BUN: "1" },
     SAID_MS,
   );
   const digest = result.out.trim();
   if (result.code !== 0 || !/^[a-f0-9]{64}$/.test(digest))
     throw new Gate(
-      `Cannot reproduce the linked archive using ${runtime}: ${result.err}`,
+      `Cannot reproduce the linked archive using ${runtime ?? daemon}: ${result.err}`,
     );
   return digest;
 };
@@ -229,8 +239,11 @@ const laidFrom = async (
     );
   } else {
     const sibling = runtimeBeside(candidate.daemon);
-    const runtime =
-      (await files.kind(sibling)).kind === "file" ? sibling : candidate.daemon;
+    const paired = ships.ships.nativePeers;
+    const hasRuntime = (await files.kind(sibling)).kind === "file";
+    if (paired && !hasRuntime) return refused(`${where} holds no ${sibling}`);
+    // The first split release sent only the portable executable to peers.
+    const daemon = hasRuntime && !paired ? sibling : candidate.daemon;
     return {
       kind: "laid",
       layout: {
@@ -238,7 +251,11 @@ const laidFrom = async (
         build,
         archive: {
           ...archive,
-          sha256: await digest(runtime, candidate.code),
+          sha256: await digest(
+            daemon,
+            candidate.code,
+            paired ? sibling : undefined,
+          ),
         },
       },
     };

@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { bothWidths, part, words } from "../../part";
 import { SIGNED } from "./plots.signature";
 
 export const PLOTS_AS = ["cards", "rows"] as const;
@@ -12,8 +12,5 @@ export const Plots = part({
   props: z.object({ name: words, as: z.enum(PLOTS_AS) }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Plots("Growing here", "cards")])',
-    narrow: true,
-  },
+  sample: bothWidths("stack", 'Plots("Growing here", "cards")'),
 });

@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { lines, part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { TONES } from "../badge/badge";
 import {
   DIAGRAM_PIN_MARK_CHARS,
@@ -35,11 +35,9 @@ export const Pin = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [flow])',
-      'flow = Diagram("Retry point", "flow", [Node("queue", "Sync queue", ["50 ms batch"], ["bottleneck", "warn"], "changed"), Node("recv", "Receiver", [], "", "same"), Edge("queue", "recv", "sealed batch", "dashed", "", "added"), Pin("queue", "1", "Unbounded memory growth under burst today.", "warn"), Pin("queue->recv", "2", "Retry boundary with backoff.", "waits")])',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    "flow",
+    'flow = Diagram("Retry point", "flow", [Node("queue", "Sync queue", ["50 ms batch"], ["bottleneck", "warn"], "changed"), Node("recv", "Receiver", [], "", "same"), Edge("queue", "recv", "sealed batch", "dashed", "", "added"), Pin("queue", "1", "Unbounded memory growth under burst today.", "warn"), Pin("queue->recv", "2", "Retry boundary with backoff.", "waits")])',
+  ),
 });

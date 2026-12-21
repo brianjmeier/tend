@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsOnly, lines, part, words } from "../../part";
+import { bothWidths, holdsOnly, part, words } from "../../part";
 import { Tab } from "../tab/tab";
 import { SIGNED } from "./tabs.signature";
 
@@ -11,13 +11,11 @@ export const Tabs = part({
   props: z.object({ name: words, children: holdsOnly(Tab) }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [Tabs("Settings", [appearance, keyboard, machines])])',
-      'appearance = Tab("Appearance", [Text("How the app looks.")])',
-      'keyboard = Tab("Keyboard", [Text("Which keys do what.")])',
-      'machines = Tab("Machines", [Card([Title("old-mini"), Badge("Out of reach", "plain")])])',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    'Tabs("Settings", [appearance, keyboard, machines])',
+    'appearance = Tab("Appearance", [Text("How the app looks.")])',
+    'keyboard = Tab("Keyboard", [Text("Which keys do what.")])',
+    'machines = Tab("Machines", [Card([Title("old-mini"), Badge("Out of reach", "plain")])])',
+  ),
 });

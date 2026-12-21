@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsAny, lines, part, words } from "../../part";
+import { bothWidths, holdsAny, part, words } from "../../part";
 import { GLYPHS } from "../press/press";
 import { SIGNED } from "./more.signature";
 
@@ -11,11 +11,9 @@ export const More = part({
   props: z.object({ word: words, glyph: z.enum(GLYPHS), children: holdsAny }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [Head([details])])',
-      'details = More("Details", "list", [Holds("Held here"), Listed("databases")])',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "Head([details])",
+    'details = More("Details", "list", [Holds("Held here"), Listed("databases")])',
+  ),
 });

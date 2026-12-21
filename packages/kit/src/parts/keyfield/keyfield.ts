@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { namedBy, sets, part, words } from "../../part";
+import { namedBy, part, sets, wideOnly, words } from "../../part";
 import { SIGNED } from "./keyfield.signature";
 
 export const KeyField = part({
@@ -11,8 +11,8 @@ export const KeyField = part({
   props: z.object({ name: words, keys: words, does: Do.ref }),
   controls: { does: sets(namedBy("name"), "words") },
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [KeyField("Step in", "Enter", @Do("Step into a garden with the keys the person set.")), KeyField("Jump", "⌘K", @Do("Open the jump box with the keys the person set."))])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    'KeyField("Step in", "Enter", @Do("Step into a garden with the keys the person set.")), KeyField("Jump", "⌘K", @Do("Open the jump box with the keys the person set."))',
+  ),
 });

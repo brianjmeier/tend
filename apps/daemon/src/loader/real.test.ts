@@ -7,6 +7,8 @@ import {
   readFile,
   readlink,
   rm,
+  symlink,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -110,6 +112,58 @@ const filesIn = async (folder: string): Promise<readonly string[]> =>
     .sort();
 
 describe("the real build", () => {
+  test("a linked toolkit recovers after a missing external import appears and follows a retargeted helper", async () => {
+    const root = await scratch();
+    const code = join(root, "code");
+    const folder = join(root, "outside");
+    await mkdir(folder);
+    const source = join(folder, "tool.ts");
+    const say = join(folder, "says.ts");
+    const first = join(root, "first.ts");
+    const second = join(root, "second.ts");
+    await writeFile(first, helper("First"));
+    await writeFile(second, helper("Second"));
+    await symlink(first, say);
+    await writeFile(source, TOOL.replace("../lib/says", "./says.js"));
+    await symlink(source, join(code, "toolkits/shelf.ts"));
+    await mkdir(join(code, "roles"));
+    await writeFile(
+      join(code, "roles/gardener.ts"),
+      `import {defineRole} from "tend"
+export default defineRole({id:"gardener",tools:["shelf.count"],listens:[],skills:[],settings:[],secrets:[],board:"shelf.desk",helpers:[],carries:[],worksIn:{kind:"folder"},programTools:"all",palette:"home",offeredFirst:false})`,
+    );
+    const stop = new AbortController();
+    try {
+      const loaded = await loadCode(
+        { files: realWorld().files, clock: fakeWorld(FAKE_START).clock },
+        realBuild(join(root, "builds"), SDK),
+        async () => [code],
+        [],
+        stop.signal,
+      );
+      if (loaded.kind === "refused") throw new Error(loaded.why);
+      const { code: live } = loaded;
+      const says = () => live.now().tool(CallName.spelled("shelf.count"))?.says;
+      expect(says()).toBe("First");
+      await unlink(say);
+      await symlink(second, say);
+      await live.reread();
+      expect(says()).toBe("Second");
+      await writeFile(source, TOOL.replace("../lib/says", "./newer.js"));
+      await live.reread();
+      expect(live.state().kind).toBe("refused");
+      expect(says()).toBe("Second");
+      await live.reread();
+      await live.reread();
+      await writeFile(join(folder, "newer.ts"), helper("Restored"));
+      await live.reread();
+      expect(live.state().kind).toBe("current");
+      expect(says()).toBe("Restored");
+    } finally {
+      stop.abort();
+    }
+  });
+
   test("a changed helper reloads the tool that imports it, under the same id", async () => {
     const root = await scratch();
     const entry = join(root, "code/toolkits/shelf.ts");

@@ -228,10 +228,17 @@ const mailedAfterRestart = async (
   const first = await builderUnder(before, home);
   const second = await builderUnder(before, home);
   await turn(before, second.id, "hello");
-  const names = (
-    (await rpc(before, "tendies.list", before.app, {}))
-      .body as readonly TendyLine[]
-  ).map((one) => [one.id, one.name] as const);
+  // The answer can arrive before the turn ends. Cutting that turn short
+  // would revive it at startup and send a second message ahead of the mail.
+  const idle = await before.waits.until(
+    "the recipient to finish its turn before restarting",
+    async () =>
+      (await rpc(before, "tendies.list", before.app, {}))
+        .body as readonly TendyLine[],
+    (lines) =>
+      lines.some((line) => line.id === second.id && line.state.kind === "idle"),
+  );
+  const names = idle.map((one) => [one.id, one.name] as const);
   const nameOf = (id: string): string =>
     names.find(([listed]) => listed === id)![1];
   await stopped(before);
@@ -446,7 +453,7 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
             id: "automations",
             path: [],
             label: "Automations",
-            value: "off",
+            value: "on",
             control: {
               kind: "select",
               options: [
@@ -462,8 +469,8 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
           above: { kind: "default" },
           critical:
             "it starts work on a clock and hands pull requests on to be fixed",
-          aboveValue: "off",
-          default: "off",
+          aboveValue: "on",
+          default: "on",
           items: null,
         },
       ],

@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./need.signature";
 
 export const Need = part({
@@ -10,8 +10,5 @@ export const Need = part({
   props: z.object({ ask: words }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Need("ask-cap"), Need("ask-gone")])',
-    narrow: false,
-  },
+  sample: wideOnly("stack", 'Need("ask-cap"), Need("ask-gone")'),
 });
