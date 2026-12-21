@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { defineRole, type Tend, type Json } from "tend";
 import { garden } from "tend/testing";
+import { guests as guestBrowsers } from "../../toolkits/browsers/index";
+import { guests as guestServers } from "../../toolkits/servers/index";
+import { guests as guestDatabases } from "../../toolkits/databases/index";
 import databases from "../../toolkits/databases/index";
 import browsers from "../../toolkits/browsers/index";
 import servers from "../../toolkits/servers/index";
@@ -96,6 +99,7 @@ for (const [id, toolkit, variant, input] of [
       g.roster.put({ ...entry, worktree: "/work/" + owner });
       return {
         g,
+        client,
         w,
         owner,
         calls,
@@ -144,6 +148,29 @@ for (const [id, toolkit, variant, input] of [
         done: { lease: { kind: "none" } },
       });
     });
+    test("guests keep the memory cap without inheriting commands or checkout recipes", async () => {
+      const { w, client, calls } = fixture();
+      const guests = {
+        browsers: guestBrowsers,
+        servers: guestServers,
+        databases: guestDatabases,
+      }[id];
+      const guest = {
+        owner: "mcp-0123456789abcdef01234567",
+        workspace: "/guest",
+      };
+      const result = await guests.call({ ...w, resources: client }, guest, {
+        kind: "lease",
+        needs: variant,
+      });
+      expect(result.kind).toBe("done");
+      const launch = calls.at(-1)?.context.launch;
+      expect(launch).toMatchObject({ workspace: "/guest", checkout: null });
+      expect(launch).not.toHaveProperty("command");
+      expect(launch).not.toHaveProperty("executable");
+      if (id !== "databases") expect(launch?.memoryMb).toBe(2048);
+    });
+
     test("enforces automation and owner gates before MCP", async () => {
       const { g, w, calls } = fixture();
       g.choose("automations", "off");
