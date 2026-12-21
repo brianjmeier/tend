@@ -924,6 +924,46 @@ test("a second simulator that does not boot fails the gate and leaves neither be
   ]);
 });
 
+const settled = (cpu: readonly (number | "gone")[]) =>
+  probe(`
+  family=iPhone
+  udid=fixture
+  readings=(${cpu.join(" ")})
+  simulator_cpu() {
+    echo read >>"$TMPDIR/reads"
+    local at=$(( $(wc -l <"$TMPDIR/reads") - 1 ))
+    if (( at >= \${#readings[@]} )); then at=$(( \${#readings[@]} - 1 )); fi
+    [[ "\${readings[at]}" != gone ]] || return 1
+    echo "\${readings[at]}"
+  }
+  sleep() { SECONDS=$((SECONDS + $1)); }
+  warm_ios() { echo "tests start"; exit 0; }
+  run_ios_device iPhone
+`);
+
+test("UI tests start once a new simulator has stayed quiet, not at its first quiet moment", () => {
+  const result = settled([414, 20, 520, 49, 10, 10]);
+  expect(result.code).toBe(0);
+  expect(result.log).toMatch(/iPhone settled in 1[5-9]s[\s\S]*tests start/);
+});
+
+test("a simulator that never goes quiet is tested anyway, and the log says how busy it was", () => {
+  const result = settled([300]);
+  expect(result.code).toBe(0);
+  expect(result.log).toMatch(
+    /iPhone is still using 300% CPU after 24\ds; testing anyway[\s\S]*tests start/,
+  );
+});
+
+test("a simulator whose processes are gone fails before any UI test", () => {
+  const result = settled(["gone"]);
+  expect(result.code).toBe(1);
+  expect(result.log).toContain(
+    "the iPhone simulator's processes were not found",
+  );
+  expect(result.log).not.toContain("tests start");
+});
+
 test("the runner stopped before a retry is the one the UI test project builds", () => {
   const project = readFileSync(
     resolve(import.meta.dir, "pairing/project.yml"),

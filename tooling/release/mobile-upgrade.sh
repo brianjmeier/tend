@@ -693,8 +693,41 @@ await_ios_boot() {
   booted || fail "$family did not boot"
 }
 
+simulator_cpu() {
+  local root
+  root=$(pgrep -f "launchd_sim.*$udid" | sed -n '1p') || true
+  [[ -n "$root" ]] || return 1
+  ps -axo pid=,ppid=,pcpu= | awk -v root="$root" '
+    { parent[$1] = $2; cpu[$1] = $3 }
+    END {
+      for (pid in cpu) {
+        at = pid
+        while (at != root && at > 1) at = parent[at]
+        if (at == root) total += cpu[pid]
+      }
+      printf "%d\n", total
+    }'
+}
+
+# A new simulator reports that it booted, then keeps several cores busy with its
+# first-boot work. UI tests started in the middle of that time out.
+settle_ios() {
+  local started=$SECONDS quiet=0 busy
+  while (( SECONDS - started < 240 )); do
+    busy=$(simulator_cpu) || fail "the $family simulator's processes were not found"
+    if (( busy < 50 )); then quiet=$((quiet + 1)); else quiet=0; fi
+    if (( quiet == 3 )); then
+      say "$family settled in $((SECONDS - started))s"
+      return
+    fi
+    sleep 3
+  done
+  say "$family is still using $busy% CPU after $((SECONDS - started))s; testing anyway"
+}
+
 run_ios_device() {
   family=$1
+  settle_ios
   warm_ios
   sim install "$udid" "$old" || fail "the old app did not install on $family"
   installed_app "$old_version" old
