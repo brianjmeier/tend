@@ -37,6 +37,8 @@ const partOf = (child: unknown): string => placedIn(child)?.part ?? "";
 
 const WIDE_FROM = 720;
 
+const FOLDS_UNDER = 720;
+
 const BAND_BESIDE_SIDE: Readonly<
   Record<FrameScreen, Readonly<Record<Side, string>>>
 > = {
@@ -99,14 +101,29 @@ function Framed({
   const [unfold, setUnfold] = useState<HTMLElement | null>(null);
   const [narrow, setNarrow] = useState(false);
   const [talkHead, holdTalkHead] = useState<HTMLElement | null>(null);
-  const shellRoom = useMemo(
-    () => ({ unfold, narrow, talkHead, holdTalkHead }),
-    [unfold, narrow, talkHead],
-  );
+  const [folding, setFolding] = useState(false);
   const { side: shown, restSide } = useFrame();
+  const barHolds = folding && shown === "by width";
+  const shellRoom = useMemo(
+    () => ({
+      unfold,
+      narrow,
+      talkHead: barHolds ? talkHead : null,
+      holdTalkHead,
+    }),
+    [unfold, narrow, talkHead, barHolds],
+  );
   const mobile = usePhoneApp();
   const scroll = useScroll();
   const room = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const element = room.current;
+    if (element === null) return;
+    const read = (): void =>
+      setFolding(scroll.size(element).width <= FOLDS_UNDER);
+    read();
+    return scroll.resized(element, read);
+  }, [scroll]);
   useLayoutEffect(() => {
     const element = room.current;
     if (element === null || shown !== "turned") return;
