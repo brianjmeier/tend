@@ -65,6 +65,16 @@ const botWait = (
   if (next.kind === "reviewed") return [];
   const name = look.bot;
   const line = `${name} has not reviewed ${short(facts.head)}. Tend asked it ${next.asked} of ${MOST_ASKS} times.`;
+  if (next.kind === "checking")
+    return [
+      wait(
+        "tend",
+        "plain",
+        `Checking the ask to ${name}`,
+        line,
+        "Tend checks GitHub for the last request before asking again.",
+      ),
+    ];
   if (next.kind === "young")
     return [
       wait(

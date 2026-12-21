@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part } from "../../part";
+import { part, wideOnly } from "../../part";
 import { SIGNED } from "./outlet.signature";
 
 export const Outlet = part({
@@ -10,5 +10,5 @@ export const Outlet = part({
   props: z.object({}),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Outlet()])', narrow: false },
+  sample: wideOnly("stack", "Outlet()"),
 });

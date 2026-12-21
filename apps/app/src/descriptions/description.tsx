@@ -239,6 +239,10 @@ const Description = memo(function Description({
   );
 });
 
+export const drawStaticNote = (text: string) => (
+  <Description text={text} writer="garden" onDo={() => {}} />
+);
+
 export type FrameHeld =
   | { readonly kind: "own"; readonly screen: FrameScreen }
   | {

@@ -1,3 +1,4 @@
+import type { CheckBranch } from "../../../../packages/tend/src/branch";
 import { TendyId } from "../../../../packages/protocol/src/index";
 import {
   signedOutWords,
@@ -185,6 +186,7 @@ export const worktrees = (
   repo: Repo,
   files: Files,
   root: string,
+  check?: CheckBranch,
 ): Worktrees | { readonly kind: "refused"; readonly why: string } => {
   const why = rootRefusal(root);
   if (why !== null) return { kind: "refused", why };
@@ -226,6 +228,8 @@ export const worktrees = (
     spec: CheckoutSpec,
     signal: AbortSignal | null,
   ): Promise<CheckedOut> => {
+    const conflict = await check?.(owner, spec.remote, spec.branch, signal);
+    if (conflict) return { kind: "refused", why: conflict };
     const ensured = await repo.ensure(spec.remote, signal);
     if (ensured.kind !== "ensured") return ensured;
     given(signal);
@@ -237,8 +241,18 @@ export const worktrees = (
         (each) => each.at === worktree.at && each.branch === worktree.branch,
       ) &&
       (await standing(worktree.at))
-    )
+    ) {
+      const checked = await repo.attached(worktree.at);
+      if (checked.kind === "elsewhere")
+        return { kind: "refused", why: checked.why };
+      if (checked.kind !== "attached") return checked;
+      if (checked.branch !== worktree.branch)
+        return {
+          kind: "refused",
+          why: `The branch at ${worktree.at} changed while restoring it.`,
+        };
       return { kind: "checked-out", worktree };
+    }
     const added = await repo.addWorktree(
       ensured.dir,
       spec.branch,

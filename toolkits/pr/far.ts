@@ -3,13 +3,10 @@ import {
   decodeWith,
   defineTool,
   doneAll,
-  flag,
   isRecord,
   list,
   refused,
   struct,
-  text,
-  union,
   type Answer,
   type AskedFar,
   type Json,
@@ -17,6 +14,7 @@ import {
   type WaitsFor,
 } from "tend";
 
+import { linkedPeers, type Linked } from "./linked";
 import { sameBlock, withSet } from "./blocks";
 import {
   commitWaits,
@@ -45,31 +43,6 @@ const keptShape = struct<Kept>({
   waits: list(struct<WaitsFor<PrRef>>({ waits: prRef, on: prRef })),
 });
 
-type Linked =
-  | {
-      readonly kind: "answers";
-      readonly name: string;
-      readonly machine: string;
-      readonly yours: boolean;
-      readonly held: readonly string[];
-    }
-  | {
-      readonly kind: "silent";
-      readonly name: string;
-      readonly machine: string;
-      readonly yours: boolean;
-      readonly why: string;
-    };
-
-const linkedShape = struct<{ readonly machines: readonly Linked[] }>({
-  machines: list(
-    union<Linked>({
-      answers: { name: text, machine: text, yours: flag, held: list(text) },
-      silent: { name: text, machine: text, yours: flag, why: text },
-    }),
-  ),
-});
-
 const WHAT = "pull request waits";
 
 const askedThere = (
@@ -92,26 +65,10 @@ const askedThere = (
       );
 
 export const farWaits = async (tend: Tend, pull: PrRef): Promise<Far> => {
-  const answered = await tend.call("garden.machines", {});
-  const listed =
-    answered.kind === "done"
-      ? decodeWith(linkedShape, answered.done)
-      : {
-          kind: "refused" as const,
-          why:
-            answered.kind === "refused"
-              ? answered.refusal.why
-              : `it answered ${answered.kind}`,
-        };
-  if (listed.kind !== "decoded")
-    return {
-      kind: "unread",
-      why: `the linked machines cannot be listed: ${listed.why}`,
-    };
+  const linked = await linkedPeers(tend);
+  if (linked.kind === "unread") return linked;
   const asked = await Promise.all(
-    listed.value.machines
-      .filter((row) => !row.yours)
-      .map((row) => askedThere(tend, pull, row)),
+    linked.peers.map((row) => askedThere(tend, pull, row)),
   );
   const unread = asked.flatMap((one) =>
     one.kind === "unread" ? [one.why] : [],

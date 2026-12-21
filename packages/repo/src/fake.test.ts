@@ -126,6 +126,7 @@ const bent = (bend: Bend): RepoSubject => {
     return { kind: "ensured", dir: listed.clones[0].dir };
   };
   const repo: Repo = {
+    ...fake,
     fetchHeld: (on, signal, started) => fake.fetchHeld(on, signal, started),
     ensure: async (on, signal) => {
       ensured += 1;

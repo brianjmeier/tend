@@ -64,7 +64,10 @@ const noticing = (released: Released = NO_RELEASE, refusing = false) => {
   return { told, files: world.files, heard: reading.heard };
 };
 
-const alone = (guidance: Guidance) => ({ held: guidance, role: guidance });
+const alone = (guidance: Guidance) => ({
+  held: guidance,
+  shipped: () => guidance,
+});
 
 const withTool = (says: string): Guidance => ({
   ...LAUNCHED,
@@ -245,12 +248,75 @@ describe("a Tendy started before Tend kept any record is measured against its ow
       ...role,
       tools: [...role.tools, tool("pr.attach", "Attaches.")],
     };
-    await heard(TENDY, BUILDER, { held, role }, { kind: "launched" });
+    await heard(
+      TENDY,
+      BUILDER,
+      { held, shipped: () => role },
+      { kind: "launched" },
+    );
     expect(told).toHaveLength(1);
     expect(told[0]!.words).toContain("`messages.mail` says something new");
     expect(told[0]!.words).toContain("You now hold `follow-ups.next`");
     expect(told[0]!.words).not.toContain("pr.attach");
     expect(told[0]!.words).not.toContain("no longer");
+  });
+
+  test("a folder's base tool and a machine's replacement cause no release notice, then actual changes to those tools are reported", async () => {
+    const { told, heard } = noticing(released);
+    const role = {
+      ...LAUNCHED,
+      tools: [...LAUNCHED.tools, tool("lamp.on", "Light the lamp.")],
+    };
+    const held = {
+      ...role,
+      tools: role.tools.filter(({ call }) => call !== "messages.mail"),
+    };
+    const reading = { held, shipped: () => LAUNCHED };
+    await heard(TENDY, BUILDER, reading, { kind: "launched" });
+    expect(told).toEqual([]);
+
+    await heard(TENDY, BUILDER, alone(LAUNCHED), { kind: "reloaded" });
+    expect(told).toHaveLength(1);
+    expect(told[0]!.words).toContain("You now hold `messages.mail`");
+    expect(told[0]!.words).toContain("You no longer hold `lamp.on`");
+  });
+
+  test("a shipped removal is reported only if the tool is gone locally, and a changed tool hidden on this machine is skipped", async () => {
+    const { told, heard } = noticing(released);
+    const role = {
+      ...LAUNCHED,
+      tools: [
+        tool("messages.mail", "Mails with keys."),
+        tool("follow-ups.next", "The next follow-up."),
+      ],
+    };
+    const held = { ...LAUNCHED, tools: [] };
+    const reading = { held, shipped: () => role };
+    await heard(TENDY, BUILDER, reading, { kind: "launched" });
+    expect(told).toHaveLength(1);
+    expect(told[0]!.words).toContain("You no longer hold `garden.about`");
+    expect(told[0]!.words).not.toContain("messages.mail");
+    expect(told[0]!.words).not.toContain("follow-ups.next");
+
+    const stillHeld = { ...held, tools: [LAUNCHED.tools[0]!] };
+    await heard(
+      TendyId.spelled("t-other"),
+      BUILDER,
+      { ...reading, held: stillHeld },
+      { kind: "launched" },
+    );
+    expect(told).toHaveLength(1);
+  });
+
+  test("a personal role reusing a former shipped role's name starts its own record", async () => {
+    const { told, heard } = noticing(released);
+    await heard(
+      TENDY,
+      BUILDER,
+      { held: READS, shipped: () => null },
+      { kind: "launched" },
+    );
+    expect(told).toEqual([]);
   });
 
   test("a Tendy of a role the last release did not have hears nothing", async () => {

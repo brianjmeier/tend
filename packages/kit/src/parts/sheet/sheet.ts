@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { holdsAny, lines, part, shown, words } from "../../part";
+import { bothWidths, holdsAny, part, shown, words } from "../../part";
 import { SIGNED } from "./sheet.signature";
 
 export const Sheet = part({
@@ -11,12 +11,10 @@ export const Sheet = part({
   props: z.object({ name: words, closes: Do.ref, children: holdsAny }),
   controls: { closes: shown("Close") },
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [decide])',
-      'decide = Sheet("Opened in place, in Billing rewrite", @Do("Close the question about the ledger, and ask it again later."), [Title("Which ledger do invoices move to?"), Text("Hazel found two. The new one keeps totals in minor units."), choices])',
-      'choices = Stack("row", [Press("The new ledger", "check", @Do("Move invoices to the new ledger.")), Press("Ask me later", "clock", @Do("Ask the person about the ledger again tomorrow."))])',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "decide",
+    'decide = Sheet("Opened in place, in Billing rewrite", @Do("Close the question about the ledger, and ask it again later."), [Title("Which ledger do invoices move to?"), Text("Hazel found two. The new one keeps totals in minor units."), choices])',
+    'choices = Stack("row", [Press("The new ledger", "check", @Do("Move invoices to the new ledger.")), Press("Ask me later", "clock", @Do("Ask the person about the ledger again tomorrow."))])',
+  ),
 });

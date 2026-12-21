@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { ASK_FACT } from "../../../../protocol/src/index";
-import { lines, part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./fact.signature";
 
 const HANDLE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
@@ -48,12 +48,10 @@ export const Fact = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("cards", [release, decision])',
-      'release = Fact("release", "Release", "shop.change", "change=41", "state")',
-      `decision = Fact("decision", "Decision", "${ASK_FACT}", "ask=ask-7", "state")`,
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "cards",
+    "release, decision",
+    'release = Fact("release", "Release", "shop.change", "change=41", "state")',
+    `decision = Fact("decision", "Decision", "${ASK_FACT}", "ask=ask-7", "state")`,
+  ),
 });

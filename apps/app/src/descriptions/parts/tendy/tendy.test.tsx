@@ -893,13 +893,18 @@ const stepsSeen = (width: number, tall: number, steps: number) => {
   fireEvent.click(tendyOf(view));
   const seen = () => {
     const bubble = bubbleOf(view)!;
+    const transcript = bubble.querySelector("[data-transcript]")!;
+    // Size containment would collapse the composer-only step to its header.
+    expect(
+      transcript.parentElement!.classList.contains(
+        "touch:[container-type:size]",
+      ),
+    ).toBe(bubble.style.height !== "");
     return [
       bubble.style.width,
       bubble.style.height,
       bubble.style.maxHeight,
-      bubble
-        .querySelector("[data-transcript]")!
-        .getAttribute("data-transcript"),
+      transcript.getAttribute("data-transcript"),
       bubble.className.split(" ").includes("min-h-min"),
     ];
   };

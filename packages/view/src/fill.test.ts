@@ -4474,14 +4474,31 @@ describe("which garden is Home, said once for every line that names a garden", (
     ).toEqual(rows.map((row) => row.palette));
     expect(new Set(rows.map((row) => row.palette)).size > 1).toBe(true);
   });
+});
 
-  test("the tree hands its Home row and every other row the same line the path does", () => {
-    const data = fixture();
-    const tree = gardenTreeOf(data, FIXTURE_NOW)!;
-    const first = tree.gardens[0]!;
-    expect([tree.lineOf(tree.home), tree.lineOf(first)]).toEqual([
-      gardenPathOf(data, tree.home.id)[0]!,
-      gardenPathOf(data, first.id).at(-1)!,
+describe("the gardens asleep in a Backyard", () => {
+  test("the tree hands every machine's snoozed gardens as one list, soonest wake first, apart from the gardens under Home and beside each machine's Backyard", () => {
+    const data = backyardsFixture();
+    const wakes = (garden: TendyId) =>
+      data.snoozes.find((one) => one.garden === garden)!.until;
+    const swapped = { [EMBER]: QUIET_HERON, [QUIET_HERON]: EMBER };
+    const sooner = {
+      ...data,
+      snoozes: data.snoozes.map((one) =>
+        one.garden in swapped
+          ? { ...one, until: wakes(swapped[one.garden]!) }
+          : one,
+      ),
+    };
+    const tree = gardenTreeOf(sooner, FIXTURE_NOW)!;
+    expect([
+      tree.snoozed.map((row) => row.id),
+      tree.backyards.map((row) => row.name),
+      tree.gardens.map((row) => row.id),
+    ]).toEqual([
+      [EMBER, FERN, QUIET_HERON],
+      ["Backyard", "Backyard · devbox"],
+      [MOSS],
     ]);
   });
 });
@@ -4779,7 +4796,7 @@ describe("the gardens a Backyard holds", () => {
       under(backyardsFixture(), { [TIDAL_WREN]: QUIET_HERON }),
       FIXTURE_NOW,
     )!;
-    const steps = everyRow(tree.backyards)
+    const steps = everyRow(tree.snoozed)
       .filter((row) => row.id === TIDAL_WREN || row.id === CALM_MOTH)
       .map(({ moves }) => [moves.up, moves.down, moves.beside]);
     expect(steps).toEqual([
@@ -4793,11 +4810,13 @@ describe("the gardens a Backyard holds", () => {
       under(backyardsFixture(), { [REED]: BACKYARD, [DUSK_OTTER]: BACKYARD }),
       FIXTURE_NOW,
     )!;
-    expect(
-      tree.backyards
-        .find((row) => row.id === BACKYARD)!
-        .started.map((row) => row.id),
-    ).toEqual([QUIET_HERON, FERN, DUSK_OTTER, REED]);
+    expect(tree.snoozed.map((row) => row.id)).toEqual([
+      QUIET_HERON,
+      FERN,
+      EMBER,
+      DUSK_OTTER,
+      REED,
+    ]);
   });
 });
 

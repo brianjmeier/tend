@@ -8,6 +8,7 @@ import {
   type ListenerFailed,
   type ListenerOf,
   type ListenerRan,
+  type LockedListener,
   type Published as PublishedLine,
   type Reading,
   type SourceBinding,
@@ -16,7 +17,11 @@ import {
 import type { Listener } from "../../../../packages/tend/src/declare";
 import type { Holding } from "../../../../packages/tend/src/holding";
 import type { Published } from "../../../../packages/tend/src/toolkit";
-import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids";
+import {
+  sourceName,
+  ListenerId,
+  type ToolkitId,
+} from "../../../../packages/tend/src/ids";
 import type {
   Isolate,
   MadeBy,
@@ -52,7 +57,7 @@ import {
   type World,
 } from "../../../../packages/world/src/index";
 import type { Diagnostics } from "../diagnostics/index";
-import { toolkitsInUse, type Registry } from "../registry/index";
+import { toolkitsPicked, type Registry } from "../registry/index";
 import type { From } from "../runtime/index";
 import { partKey } from "../runtime/stores";
 import {
@@ -62,6 +67,7 @@ import {
   writtenBy,
   writtenForIn,
   writtenHeld,
+  writtenPart,
   writtenRanPart,
   QUIET_SINCE_SDK,
   stateAsWrittenFor,
@@ -78,6 +84,7 @@ export type Hands = {
 };
 
 export type ListenersOptions = {
+  readonly locked?: () => readonly LockedListener[];
   readonly world: World;
   readonly root: () => TendyId | null;
   readonly registry: () => Registry;
@@ -119,6 +126,7 @@ type Looker = {
 };
 
 type Listening = {
+  readonly locked?: boolean;
   readonly kind: "listener";
   readonly key: string;
   readonly named: string;
@@ -185,6 +193,7 @@ const failedShown = (failed: Failed | null): ListenerFailed | null =>
 
 const ofUnit = (unit: Listening): ListenerOf => {
   const from = unit.looker.from;
+  if (unit.locked) return { kind: "role", id: unit.listener.id };
   if (from.kind === "toolkit")
     return { kind: "toolkit", toolkit: from.toolkit, id: unit.listener.id };
   return { kind: from.kind, id: unit.listener.id };
@@ -202,36 +211,46 @@ const idOf = (from: Exclude<From, { readonly kind: "written" }>): string =>
   from.kind === "role" ? from.role : from.toolkit;
 
 const listening = (
+  units: ReadonlyMap<string, Unit>,
   entry: RosterEntry,
   from: Exclude<From, { readonly kind: "written" }>,
   listener: Listener,
-): Listening => ({
-  kind: "listener",
-  key: `listen:${from.kind}:${entry.id}:${idOf(from)}:${listener.id}`,
-  named: `${idOf(from)}.${listener.id}`,
-  looker: { kind: "tendy", entry, from },
-  every: listener.every,
-  listener,
-  part: partKey([
-    "listeners",
-    KEPT_UNDER[from.kind],
-    entry.id,
-    idOf(from),
-    listener.id,
-  ]),
-  ran: partKey([
-    "listeners",
-    RAN,
-    entry.id,
-    KEPT_UNDER[from.kind],
-    idOf(from),
-    listener.id,
-  ]),
-  retired:
-    from.kind === "toolkit"
-      ? partKey(["listeners", from.toolkit, listener.id])
-      : null,
-});
+): Listening => {
+  const key = `listen:${from.kind}:${entry.id}:${idOf(from)}:${listener.id}`;
+  const current = units.get(key);
+  if (current?.kind === "listener" && current.listener === listener) {
+    // Keep the validated storage paths, but let the next look see the
+    // current work state, name and other live fields.
+    return { ...current, looker: { kind: "tendy", entry, from } };
+  }
+  return {
+    kind: "listener",
+    key,
+    named: `${idOf(from)}.${listener.id}`,
+    looker: { kind: "tendy", entry, from },
+    every: listener.every,
+    listener,
+    part: partKey([
+      "listeners",
+      KEPT_UNDER[from.kind],
+      entry.id,
+      idOf(from),
+      listener.id,
+    ]),
+    ran: partKey([
+      "listeners",
+      RAN,
+      entry.id,
+      KEPT_UNDER[from.kind],
+      idOf(from),
+      listener.id,
+    ]),
+    retired:
+      from.kind === "toolkit"
+        ? partKey(["listeners", from.toolkit, listener.id])
+        : null,
+  };
+};
 
 const isolated = async (
   isolate: Isolate,
@@ -244,12 +263,10 @@ const isolated = async (
   return ran.value;
 };
 
-const writtenKey = (
-  tendy: TendyId,
-  source: ListenerSource,
-  sdk: number,
-): string =>
-  `written:${tendy}:${source.id}:${JSON.stringify([source.every, source.when, source.then, sdk])}`;
+const writtenKey = (source: ListenerSource, sdk: number) => {
+  const version = JSON.stringify([source.every, source.when, source.then, sdk]);
+  return (tendy: TendyId) => `written:${tendy}:${source.id}:${version}`;
+};
 
 const peersAsWritten = (answer: Answer, sdk: number): Answer => {
   const peers = answer.kind === "done" ? answer.done["peers"] : undefined;
@@ -278,18 +295,11 @@ const writtenAgainst = (tend: Tend, sdk: number): Tend =>
             : tend.call(call, input),
       };
 
-const writing = (
-  entry: RosterEntry,
-  source: ListenerSource,
-  sdk: number,
-  isolate: Isolate,
-): Listening => ({
-  kind: "listener",
-  key: writtenKey(entry.id, source, sdk),
-  named: source.id,
-  looker: { kind: "tendy", entry, from: { kind: "written" } },
-  every: source.every,
-  listener: {
+// Prepare a shared listener once per roster pass. Its code and version
+// are identical for all Builders, but each has its own clock and store.
+const writing = (source: ListenerSource, sdk: number, isolate: Isolate) => {
+  const key = writtenKey(source, sdk);
+  const listener: Listener = {
     id: source.id,
     every: source.every,
     when: (tend) =>
@@ -300,22 +310,68 @@ const writing = (
       ]);
       return { kind: "settled" };
     },
-  },
-  part: lookPart(entry.id, source.id),
-  ran: writtenRanPart(entry.id, source.id),
-  retired: null,
-});
+  };
+  return (entry: RosterEntry, locked: boolean): Listening => ({
+    kind: "listener",
+    key: key(entry.id),
+    named: source.id,
+    looker: { kind: "tendy", entry, from: { kind: "written" } },
+    every: source.every,
+    listener,
+    part: lookPart(entry.id, source.id),
+    ran: writtenRanPart(entry.id, source.id),
+    retired: null,
+    locked,
+  });
+};
 
+// The same key preserves the schedule and any in-flight action on promotion.
+// A different local edit with the same id still takes precedence.
 const writtenUnits = (
   doc: Doc,
   entries: readonly RosterEntry[],
   isolate: Isolate,
-): readonly Listening[] =>
-  entries.flatMap((entry) =>
-    writtenBy(doc, entry.id).map((source) =>
-      writing(entry, source, writtenForIn(doc, entry.id, source.id), isolate),
+  locked: readonly LockedListener[],
+  adopted: Map<PartKey, Json>,
+): readonly Listening[] => {
+  const shared = locked.map((one) => ({
+    ...one,
+    schedule: writing(
+      { ...one, id: ListenerId.spelled(one.id) },
+      one.sdk,
+      isolate,
     ),
-  );
+  }));
+  const units: Listening[] = [];
+  for (const entry of entries) {
+    const own = writtenBy(doc, entry.id);
+    for (const source of own) {
+      const sdk = writtenForIn(doc, entry.id, source.id);
+      const promoted = shared.some(
+        (one) =>
+          one.role === entry.role &&
+          one.id === source.id &&
+          source.every === one.every &&
+          source.when === one.when &&
+          source.then === one.then &&
+          sdk === one.sdk,
+      );
+      if (promoted) {
+        const key = writtenPart(entry.id, source.id);
+        adopted.set(key, doc.part(key));
+      }
+      units.push(writing(source, sdk, isolate)(entry, promoted));
+    }
+    for (const one of shared) {
+      if (
+        one.role === entry.role &&
+        !own.some((source) => source.id === one.id)
+      )
+        units.push(one.schedule(entry, true));
+    }
+  }
+  return units;
+};
 
 const retiring = (
   units: readonly Listening[],
@@ -340,27 +396,6 @@ const publishUnits = (
         published,
       })),
   );
-
-const wearingUnits = (
-  code: Registry,
-  holding: Holding,
-  entries: readonly RosterEntry[],
-): readonly Listening[] =>
-  entries.flatMap((entry) => {
-    const own = (code.role(entry.role)?.listens ?? []).map((listener) =>
-      listening(entry, { kind: "role", role: entry.role }, listener),
-    );
-    const held = holding
-      .holds(entry)
-      .listens.map((one) =>
-        listening(
-          entry,
-          { kind: "toolkit", toolkit: one.toolkit },
-          one.listener,
-        ),
-      );
-    return [...own, ...held];
-  });
 
 const readingKey = (garden: TendyId, source: SourceBinding): string =>
   `read:${garden}:${sourceKey(source)}`;
@@ -475,11 +510,16 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const clock = world.clock;
   const life = new AbortController();
   const units = new Map<string, Unit>();
-  const timers = new Map<string, unknown>();
+  // A roster snapshot asks for each Tendy's status. Group once on schedule
+  // changes so each read only walks the listeners belonging to that Tendy.
+  const byTendy = new Map<TendyId, Listening[]>();
+  const timers = new Map<string, () => void>();
+  const deadlines = new Map<number, { keys: Set<string>; handle: unknown }>();
   const since = new Map<string, number>();
   const landed = new Map<string, number>();
   let reads = 0;
   const running = new Set<string>();
+  const checking = new Map<string, Ran>();
   const throwing = new Map<string, number>();
   const everyone = new Map<string, Kept>();
   const kept = new Map<string, Kept>();
@@ -619,7 +659,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       ?.held ?? null;
 
   const arm = (key: string, last: number): void => {
-    clock.clearTimeout(timers.get(key));
+    timers.get(key)?.();
     timers.delete(key);
     const unit = units.get(key);
     if (stopped || unit === undefined) return;
@@ -627,13 +667,41 @@ export const listeners = (options: ListenersOptions): Listeners => {
       unit.kind === "listener"
         ? last + unit.every
         : nextReadAt(heldOf(unit), unit.every, last);
-    timers.set(
-      key,
-      clock.setTimeout(() => fire(key, due), Math.max(0, due - clock.now())),
-    );
+    const delay = Math.max(0, due - clock.now());
+    if (unit.kind !== "listener") {
+      const handle = clock.setTimeout(() => fire(key, due, touched), delay);
+      timers.set(key, () => clock.clearTimeout(handle));
+      return;
+    }
+    // Bun drains microtasks between timer callbacks. Fire a shared deadline
+    // together so the state writer can land these looks in one transaction.
+    let group = deadlines.get(due);
+    if (!group) {
+      const keys = new Set<string>();
+      const handle = clock.setTimeout(() => {
+        deadlines.delete(due);
+        let announced = false;
+        const firstLook = () => {
+          if (announced) return;
+          announced = true;
+          touched();
+        };
+        for (const id of keys) fire(id, due, firstLook);
+      }, delay);
+      group = { keys, handle };
+      deadlines.set(due, group);
+    }
+    group.keys.add(key);
+    timers.set(key, () => {
+      group.keys.delete(key);
+      if (!group.keys.size) {
+        deadlines.delete(due);
+        clock.clearTimeout(group.handle);
+      }
+    });
   };
 
-  const fire = (key: string, due: number): void => {
+  const fire = (key: string, due: number, firstLook: () => void): void => {
     timers.delete(key);
     const unit = units.get(key);
     if (unit === undefined) return;
@@ -660,7 +728,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       return;
     }
     void Promise.resolve()
-      .then(() => look(key, last))
+      .then(() => look(key, last, firstLook))
       .catch((error: unknown) => {
         const now = units.get(key);
         if (now === undefined || now.kind !== "listener") return;
@@ -688,13 +756,20 @@ export const listeners = (options: ListenersOptions): Listeners => {
           return failed(unit, first.what, new Error(first.why));
         worked(unit);
       })
-      .finally(() => running.delete(unit.key))
+      .finally(() => {
+        running.delete(unit.key);
+        checking.delete(unit.key);
+      })
       .catch((error: unknown) =>
         report(`the listener ${titleOf(unit)} failed after it ran`, error),
       );
   };
 
-  const look = async (key: string, last: number): Promise<void> => {
+  const look = async (
+    key: string,
+    last: number,
+    firstLook: () => void,
+  ): Promise<void> => {
     const unit = units.get(key);
     if (unit === undefined || unit.kind !== "listener") return;
     if (automations(unit.looker.entry.id) === "off") {
@@ -707,13 +782,15 @@ export const listeners = (options: ListenersOptions): Listeners => {
       return;
     }
     const was = ranOf(unit);
+    if (unit.looker.from.kind === "written") checking.set(key, was);
     await remember(
       unit,
       last,
       { ...was, looked: clock.now(), looks: was.looks + 1 },
       "after a quiet while",
     );
-    if (was.looked === null) touched();
+    if (stopped || !units.has(key)) return;
+    if (was.looked === null) firstLook();
     const on = openingOf(unit);
     const looked = await within(
       clock,
@@ -723,7 +800,11 @@ export const listeners = (options: ListenersOptions): Listeners => {
       ).then((look): Looked => ({ kind: "looked", look })),
       (): Looked => ({ kind: "late" }),
     );
-    if (stopped) return;
+    // A different local edit or a locked replacement has a different key.
+    // A promotion of the same source keeps its in-flight check.
+    if (stopped || !units.has(key)) return;
+    if (looked.kind !== "looked" || looked.look.kind !== "seen")
+      checking.delete(key);
     if (looked.kind === "late")
       failed(
         unit,
@@ -802,7 +883,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const outcome = await readSource(
       clock,
       hands.toolkit(unit.garden, unit.toolkit),
-      (tend) => unit.published.read(tend, unit.source.params),
+      (tend) => unit.published.read(tend, { ...unit.source.params }),
     );
     if (units.get(unit.key) !== unit || !newest()) return;
     keepHeld(
@@ -900,12 +981,13 @@ export const listeners = (options: ListenersOptions): Listeners => {
   };
 
   const drop = (key: string): void => {
-    clock.clearTimeout(timers.get(key));
+    timers.get(key)?.();
     timers.delete(key);
     units.delete(key);
     landed.delete(key);
     since.delete(key);
     recent.delete(key);
+    checking.delete(key);
     throwing.delete(key);
   };
 
@@ -926,31 +1008,78 @@ export const listeners = (options: ListenersOptions): Listeners => {
       });
   };
 
-  const follow = (roster: Roster): void => {
+  const follow = (roster: Roster, reload = false): void => {
     if (stopped) return;
     readHeard();
     const code = registry();
-    if (toolkitsInUse(code, holding, roster.entries).join(" ") !== publishedFor)
-      rebuild(roster);
-    const entries = roster.entries.filter((entry) => hosts(entry.id));
-    const next = [
-      ...wearingUnits(code, holding, entries),
-      ...writtenUnits(writer.doc(), entries, isolate),
-    ];
-    const keys = new Set(next.map((unit) => unit.key));
-    const gone = [...units.values()].filter(
-      (unit): unit is Listening =>
-        unit.kind === "listener" && !keys.has(unit.key),
-    );
-    const fresh = next.filter((unit) => !units.has(unit.key));
-    gone.forEach((unit) => drop(unit.key));
-    next.forEach((unit) => units.set(unit.key, unit));
+    const inUse = new Set(toolkitsPicked(code));
+    const entries: RosterEntry[] = [];
+    const next: Listening[] = [];
+    // All machines contribute publications. Only local members need timers.
+    // Resolve inherited settings once per member for both tasks.
+    for (const entry of roster.entries) {
+      const held = holding.holds(entry);
+      for (const id of held.toolkits) inUse.add(id);
+      if (!hosts(entry.id)) continue;
+      entries.push(entry);
+      for (const listener of code.role(entry.role)?.listens ?? [])
+        next.push(
+          listening(units, entry, { kind: "role", role: entry.role }, listener),
+        );
+      for (const { toolkit, listener } of held.listens)
+        next.push(
+          listening(units, entry, { kind: "toolkit", toolkit }, listener),
+        );
+    }
+    const ids = [...inUse];
+    if (reload || ids.join(" ") !== publishedFor) rebuild(code, ids);
+    const adopted = new Map<PartKey, Json>();
+    for (const unit of writtenUnits(
+      writer.doc(),
+      entries,
+      isolate,
+      options.locked?.() ?? [],
+      adopted,
+    ))
+      next.push(unit);
+
+    const keys = new Set<string>();
+    const fresh: Listening[] = [];
+    for (const unit of next) {
+      keys.add(unit.key);
+      if (!units.has(unit.key)) fresh.push(unit);
+      units.set(unit.key, unit);
+    }
+    const gone: Listening[] = [];
+    byTendy.clear();
+    for (const unit of units.values()) {
+      if (unit.kind !== "listener") continue;
+      if (!keys.has(unit.key)) {
+        gone.push(unit);
+        drop(unit.key);
+        continue;
+      }
+      const id = unit.looker.entry.id;
+      const group = byTendy.get(id);
+      if (group) group.push(unit);
+      else byTendy.set(id, [unit]);
+    }
+    if (fresh.length === 0 && gone.length === 0 && adopted.size === 0)
+      return showing();
     const now = clock.now();
     const doc = writer.doc();
     const firsts = fresh.filter(
       (unit) => typeof doc.part(unit.part) !== "number",
     );
     firsts.forEach((unit) => since.set(unit.key, now));
+    if (gone.length) {
+      // A shadow and its replacement share a storage path. Until the
+      // writer flushes, the old status still belongs to the removed code.
+      const removed = new Set(gone.map((unit) => unit.ran));
+      for (const unit of fresh)
+        if (removed.has(unit.ran))
+          recent.set(unit.key, { due: null, ran: ranIn(null), landed: null });
+    }
     const kept = new Set(next.map((unit) => unit.part));
     const change = new Map<PartKey, Json | null>([
       ...gone.flatMap((unit) =>
@@ -961,9 +1090,13 @@ export const listeners = (options: ListenersOptions): Listeners => {
       ...firsts.map((unit) => [unit.part, now] as const),
       ...retiring(firsts),
     ]);
-    if (change.size > 0)
+    if (change.size > 0 || adopted.size > 0)
       void writer
-        .commit(() => change)
+        .commit((doc) => {
+          for (const [key, was] of adopted)
+            if (doc.part(key) === was) change.set(key, null);
+          return change;
+        })
         .catch((error: unknown) =>
           report(
             "the listeners of the Tendies on the list could not keep when they started or stopped looking",
@@ -976,14 +1109,12 @@ export const listeners = (options: ListenersOptions): Listeners => {
 
   let publishedFor = "";
 
-  const rebuild = (roster: Roster): void => {
+  const rebuild = (code: Registry, inUse: readonly ToolkitId[]): void => {
     if (stopped) return;
     const publishing = [...units.values()].filter(
       (unit) => unit.kind === "publish",
     );
     publishing.forEach((unit) => drop(unit.key));
-    const code = registry();
-    const inUse = toolkitsInUse(code, holding, roster.entries);
     publishedFor = inUse.join(" ");
     const built = publishUnits(code, inUse);
     built.forEach((unit) => units.set(unit.key, unit));
@@ -997,7 +1128,6 @@ export const listeners = (options: ListenersOptions): Listeners => {
         report(`${unit.named} failed to read`, error),
       );
     });
-    follow(roster);
   };
 
   const reload = (): void => {
@@ -1005,10 +1135,10 @@ export const listeners = (options: ListenersOptions): Listeners => {
       (unit) => unit.kind === "reading",
     );
     readings.forEach((unit) => drop(unit.key));
-    rebuild(lookup.now());
+    follow(lookup.now(), true);
   };
 
-  rebuild(lookup.now());
+  follow(lookup.now(), true);
   lookup.watch(follow, life.signal);
 
   return {
@@ -1020,25 +1150,20 @@ export const listeners = (options: ListenersOptions): Listeners => {
       ),
     readings: readingsOf,
     ran: (tendy) =>
-      [...units.values()].flatMap((unit) =>
-        unit.kind === "listener" && unit.looker.entry.id === tendy
-          ? [ranShown(unit, ranOf(unit))]
-          : [],
-      ),
+      (byTendy.get(tendy) ?? []).map((unit) => ranShown(unit, ranOf(unit))),
     written: (tendy) =>
       writtenBy(writer.doc(), tendy).map((source) => {
         const unit = {
           key: writtenKey(
-            tendy,
             source,
             writtenForIn(writer.doc(), tendy, source.id),
-          ),
+          )(tendy),
           ran: writtenRanPart(tendy, source.id),
           part: lookPart(tendy, source.id),
         };
         return writtenHeld(
           source,
-          ranOf(unit),
+          checking.get(unit.key) ?? ranOf(unit),
           dueOf(unit),
           automations(tendy) === "on",
         );
@@ -1057,7 +1182,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     stop: () => {
       stopped = true;
       life.abort();
-      timers.forEach((handle) => clock.clearTimeout(handle));
+      timers.forEach((cancel) => cancel());
       timers.clear();
     },
   };

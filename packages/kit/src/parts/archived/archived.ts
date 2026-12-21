@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { bothWidths, part, words } from "../../part";
 import { SIGNED } from "./archived.signature";
 
 export const Archived = part({
@@ -10,8 +10,5 @@ export const Archived = part({
   props: z.object({ title: words }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Archived("Archive")])',
-    narrow: true,
-  },
+  sample: bothWidths("stack", 'Archived("Archive")'),
 });

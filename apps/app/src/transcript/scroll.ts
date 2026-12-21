@@ -8,24 +8,51 @@ export type Box = Size & Point;
 
 export type Anchor = { readonly row: number; readonly offset: number };
 
+export type ScrollAnchor =
+  Anchor | { readonly row: "fork"; readonly offset: number };
+
+// Both row ranges and bottom edges increase down the transcript.
+export const firstEntry = (
+  entries: NodeListOf<HTMLElement>,
+  before: (entry: HTMLElement) => boolean,
+): number => {
+  let first = 0;
+  let end = entries.length;
+  while (first < end) {
+    const mid = Math.floor((first + end) / 2);
+    if (before(entries[mid]!)) first = mid + 1;
+    else end = mid;
+  }
+  return first;
+};
+
 export const entryHolding = (
   log: HTMLElement,
-  row: number,
-): HTMLElement | null =>
-  [...log.querySelectorAll<HTMLElement>("[data-entry-key]")].find(
-    (entry) =>
-      Number(entry.dataset.entryKey) <= row &&
-      row <= Number(entry.dataset.entryLast),
-  ) ?? null;
+  row: ScrollAnchor["row"],
+): HTMLElement | null => {
+  if (row === "fork")
+    return log.querySelector<HTMLElement>('[data-above-line="fork"]');
+  const entries = log.querySelectorAll<HTMLElement>("[data-entry-key]");
+  const at = firstEntry(
+    entries,
+    (entry) => Number(entry.dataset.entryLast) < row,
+  );
+  const entry = entries[at];
+  return entry !== undefined && Number(entry.dataset.entryKey) <= row
+    ? entry
+    : null;
+};
 
 export type NearView = { readonly element: Element; readonly shown: boolean };
 
 export type RevealWay = "jump" | "glide" | "nearest";
 
 export type Scroll = {
-  readonly anchor: (log: HTMLElement) => Anchor | null;
-  readonly hold: (log: HTMLElement, anchor: Anchor) => boolean;
-  readonly seen: (log: HTMLElement) => readonly number[];
+  readonly viewport: (log: HTMLElement) => {
+    readonly anchor: ScrollAnchor | null;
+    readonly seen: readonly number[];
+  };
+  readonly hold: (log: HTMLElement, anchor: ScrollAnchor) => boolean;
   readonly near: (log: HTMLElement, within: number) => boolean;
   readonly position: (log: HTMLElement) => number;
   readonly end: (log: HTMLElement) => number;

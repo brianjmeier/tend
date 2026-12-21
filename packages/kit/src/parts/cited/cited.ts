@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { lines, part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./cited.signature";
 
 export const Cited = part({
@@ -16,12 +16,10 @@ export const Cited = part({
   }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [release, summary])',
-      'release = Fact("release", "Release", "shop.change", "change=41", "state")',
-      'summary = Cited("summary", ["release"], "The release waits on its checks.")',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    "release, summary",
+    'release = Fact("release", "Release", "shop.change", "change=41", "state")',
+    'summary = Cited("summary", ["release"], "The release waits on its checks.")',
+  ),
 });

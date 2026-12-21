@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsAny, part } from "../../part";
+import { holdsAny, part, wideOnly } from "../../part";
 import { SIGNED } from "./stack.signature";
 
 export const LAYOUTS = ["stack", "row", "cards"] as const;
@@ -12,8 +12,8 @@ export const Stack = part({
   props: z.object({ as: z.enum(LAYOUTS), children: holdsAny }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("cards", [Card([Text("First")]), Card([Text("Second")]), Card([Text("Third")])])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "cards",
+    'Card([Text("First")]), Card([Text("Second")]), Card([Text("Third")])',
+  ),
 });

@@ -132,16 +132,15 @@ describe("the frame round the gardens", () => {
     descriptions: [{ tendy: MOSS, text: DESCRIBED, kit: 1 }],
   });
 
-  test("the tree of gardens sits at its side with Jump at its top, the gardens in their tabs in its body, and the garden's Tendy in its corner", async () => {
+  test("the tree of gardens sits at its side under Home and Jump, the gardens in their tabs in its body, and the garden's Tendy in its corner", async () => {
     mounted({});
-    expect(
-      await body().findByRole("navigation", { name: "Gardens" }),
-    ).toBeDefined();
-    expect(
-      within(sideTree())
-        .getByRole("treeitem", { name: "Home" })
+    const side = await body().findByRole("navigation", { name: "Gardens" });
+    expect([
+      within(side)
+        .getByRole("button", { name: "Home" })
         .getAttribute("aria-current"),
-    ).toBe("page");
+      within(sideTree()).getByRole("treeitem", { name: "Moss" }) !== null,
+    ]).toEqual(["page", true]);
     expect(
       within(body().getByRole("navigation", { name: "Gardens" })).getByRole(
         "button",
@@ -160,7 +159,7 @@ describe("the frame round the gardens", () => {
     ).toBeDefined();
   });
 
-  test("Home's Tendy called Tendy is Tendy wherever its own name shows, and the place stays Home in the tree, the path and the tab", async () => {
+  test("Home's Tendy called Tendy is Tendy wherever its own name shows, and the place stays Home at the sidebar's head, in the path and in the tab", async () => {
     mountedIn(MOSS, {
       stream: [
         {
@@ -181,7 +180,9 @@ describe("the frame round the gardens", () => {
     expect(where.textContent).toBe("Home");
     fireEvent.click(body().getByRole("tab", { name: /^Home/ }));
     expect([
-      within(sideTree()).getAllByRole("treeitem", { name: "Home" }).length,
+      within(
+        document.querySelector<HTMLElement>("[data-side-home]")!,
+      ).getAllByRole("button", { name: "Home" }).length,
       within(within(frameOf()).getByRole("main")).getAllByRole("tabpanel", {
         name: "Home",
       }).length,
@@ -716,7 +717,11 @@ describe("the frame round the gardens", () => {
     });
     const dim = dialog.closest<HTMLElement>("[data-dimmed]")!;
     expect(dim.getAttribute("data-dimmed")).toBe("garden");
-    expect(dim.closest('[role="tabpanel"]')).not.toBeNull();
+    // The content wrapper begins below the header padding. A backdrop
+    // placed inside it leaves the top of the garden's controls exposed.
+    expect(
+      dim.parentElement?.matches('[role="tabpanel"][data-described]'),
+    ).toBe(true);
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(
       body().queryByRole("dialog", { name: "Tend needs you to sign in again" }),
@@ -725,7 +730,7 @@ describe("the frame round the gardens", () => {
       expect(callsTo(client, "gardens.press")).toHaveLength(1),
     );
     expect(
-      within(sideTree()).getByRole("treeitem", { name: "Home" }),
+      within(sideTree()).getByRole("treeitem", { name: "Moss" }),
     ).toBeDefined();
   });
 
@@ -3115,11 +3120,11 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     await waitFor(() => sideLine(MOSS));
     await act(async () => void fireEvent.click(sideLine(MOSS)));
     expect(selected()).toBe("Moss");
+    const home = document.querySelector<HTMLElement>("[data-side-home]")!;
     await act(
-      async () =>
-        void fireEvent.doubleClick(within(sideLine(JUNIPER)).getByText("Home")),
+      async () => void fireEvent.doubleClick(within(home).getByText("Home")),
     );
-    expect(field(sideLine(JUNIPER))).toBeNull();
+    expect(field(home)).toBeNull();
   });
 
   test("one press on the head's name, or Enter on it, opens its field with the name selected, and its tooltip says Rename Moss with R as a key after the words", async () => {
@@ -3253,7 +3258,7 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     ]).toEqual(["Juniper", "Home"]);
   });
 
-  test("the Backyard is never renamed or archived from the keys: its head's name is plain, R opens no field on its board or its row, and ⌫ on its row ends nothing", async () => {
+  test("the Backyard is never renamed or archived from the keys: its head's name is plain, R opens no field on its board or its shelf, and ⌫ on its shelf ends nothing", async () => {
     const { client } = mountedIn(BACKYARD, {
       stream: [templated(snoozedFixture())],
       script: {
@@ -3275,15 +3280,16 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
         ),
     );
     const onBoard = field(head());
-    const line = sideLine(BACKYARD);
-    line.focus();
-    await act(async () => void fireEvent.keyDown(line, { key: "r" }));
-    await act(async () => void fireEvent.keyDown(line, { key: "Backspace" }));
+    const shelf = document.querySelector<HTMLElement>("[data-shelf]")!;
+    const fold = within(shelf).getByRole("button", { name: "Backyard" });
+    fold.focus();
+    await act(async () => void fireEvent.keyDown(fold, { key: "r" }));
+    await act(async () => void fireEvent.keyDown(fold, { key: "Backspace" }));
     expect([
       pressable.filter((one) => one?.startsWith("Rename")),
       onBoard,
       field(head()),
-      field(sideLine(BACKYARD)),
+      field(shelf),
       callsTo(client, "tendies.end"),
     ]).toEqual([[], null, null, null, []]);
   });

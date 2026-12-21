@@ -106,7 +106,7 @@ const lineAndSummary = async (root: string): Promise<Seen> => {
     const counted = await until(
       "the stand-in's usage in tendies.hosting",
       hosting,
-      (seen) => seen.facts.length > 0,
+      (seen) => seen.facts.some((fact) => fact.id === "cost"),
     );
     const reread = await hosting();
     await rpc("tendies.say", {

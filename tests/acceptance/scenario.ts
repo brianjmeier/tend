@@ -1,4 +1,8 @@
-import { SettingId, type Automations } from "../../packages/protocol/src/index";
+import {
+  AUTOMATIONS_DEFAULT,
+  SettingId,
+  type Automations,
+} from "../../packages/protocol/src/index";
 import { Daemons, type Harness } from "./harness";
 import { waitsOn, type ModuleId } from "./modules";
 import { homeTendy, PERSON } from "./steps";
@@ -43,14 +47,14 @@ export const arm = (
     run: async () => {
       const daemons = await Daemons[scenario.daemons](harness);
       try {
-        if (scenario.automations === "on")
+        if (scenario.automations !== AUTOMATIONS_DEFAULT)
           await daemons.daemon(0).call(
             "settings.write",
             {
               tendy: await homeTendy(daemons.daemon(0)),
               id: SettingId.spelled("automations"),
               path: [],
-              value: "on",
+              value: scenario.automations,
             },
             PERSON,
           );

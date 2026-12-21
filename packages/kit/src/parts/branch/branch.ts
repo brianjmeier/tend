@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsAny, lines, part, words } from "../../part";
+import { holdsAny, part, wideOnly, words } from "../../part";
 import { diagramStateProp, shortWordsWrong } from "../diagram/shared";
 import { SIGNED } from "./branch.signature";
 
@@ -27,12 +27,10 @@ export const Branch = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [Branches("Storage choice", "options", [wal, log])])',
-      'wal = Branch("Option A · SQLite WAL", "Local, transactional, zero extra files.", ["recommended", "good"], [Text("Keeps reads lock-free.")])',
-      'log = Branch("Option B · Append log", "Replayable from byte zero.", "trade-off", [Text("Needs compaction.")])',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    'Branches("Storage choice", "options", [wal, log])',
+    'wal = Branch("Option A · SQLite WAL", "Local, transactional, zero extra files.", ["recommended", "good"], [Text("Keeps reads lock-free.")])',
+    'log = Branch("Option B · Append log", "Replayable from byte zero.", "trade-off", [Text("Needs compaction.")])',
+  ),
 });

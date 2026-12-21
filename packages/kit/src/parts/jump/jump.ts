@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./jump.signature";
 
 export const Jump = part({
@@ -10,5 +10,5 @@ export const Jump = part({
   props: z.object({ word: words }),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("row", [Jump("Jump")])', narrow: false },
+  sample: wideOnly("row", 'Jump("Jump")'),
 });

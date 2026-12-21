@@ -55,9 +55,7 @@ const rowsOf = (
 const wordsOf = (row: Element): Element => row.querySelector("span.flex-1")!;
 
 const leafOf = (row: Element): Element =>
-  row.querySelector(
-    '[data-leaf] > :is([data-part="sprout"], [data-part="house"])',
-  )!;
+  row.querySelector('[data-leaf] > [data-part="sprout"]')!;
 
 describe("what is drawn on the chrome ground", () => {
   test("in the light appearance every keyboard chip on the chrome reads at 4.5:1 on what it draws", async () => {

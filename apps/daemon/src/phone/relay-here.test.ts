@@ -72,6 +72,16 @@ test("the relay is this daemon's own program in Bun's mode running the relay its
   ]);
 });
 
+test("the native package runs its relay without asking Bun to load relay source", () => {
+  expect(relayCommand("/opt/tend/tend-runtime", CODE, PORT, null)).toEqual({
+    program: "/opt/tend/tend-daemon",
+    args: ["relay", "--port", "8080", "--ends-with-parent"],
+    cwd: CODE,
+    env: [],
+    stdin: new Uint8Array(),
+  });
+});
+
 test("off, the daemon dials what is written; on, an empty address dials the relay here, and a written one is both what it dials and what the relay answers to", () => {
   expect([
     relayChoiceOf(false, "", PORT),

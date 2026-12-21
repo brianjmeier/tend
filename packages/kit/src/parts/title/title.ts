@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./title.signature";
 
 export const Title = part({
@@ -9,5 +9,5 @@ export const Title = part({
   props: z.object({ words }),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Title("Gardens")])', narrow: false },
+  sample: wideOnly("stack", 'Title("Gardens")'),
 });
