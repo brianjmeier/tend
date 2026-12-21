@@ -281,3 +281,39 @@ test("in an opened sheet folding the Backyard shelf or opening its menu keeps th
     "by width",
   ]);
 });
+
+test("opening a garden by keyboard or the Backyard from its menu puts the sheet away", async () => {
+  const { view, seen } = drawnLive(
+    'root = Stack("stack", [Shell([Sidebar("Gardens", [Open("Home", "home", "home"), Gardens("Gardens")]), Text("Body")])])',
+    snoozedFixture(),
+  );
+  const open = () =>
+    fireEvent.click(view.getByRole("button", { name: "Gardens" }));
+  const sheet = () => sideIs(view.container);
+  open();
+  const moss = view.getByRole("treeitem", { name: "Moss" });
+  fireEvent.keyDown(moss, { key: "Enter" });
+  expect(sheet()).toBe("by width");
+  open();
+  await act(async () =>
+    openMenu(view.getByRole("button", { name: "More: Backyard" })),
+  );
+  expect(sheet()).toBe("turned");
+  await act(
+    async () =>
+      void fireEvent.click(
+        view.getByRole("menuitem", { name: "Open Backyard" }),
+      ),
+  );
+  expect(sheet()).toBe("by width");
+  expect(seen.acts).toEqual([
+    {
+      kind: "open",
+      subject: { kind: "tendy", tendy: TendyId.spelled("t-moss") },
+    },
+    {
+      kind: "open",
+      subject: { kind: "tendy", tendy: TendyId.spelled("t-backyard") },
+    },
+  ]);
+});

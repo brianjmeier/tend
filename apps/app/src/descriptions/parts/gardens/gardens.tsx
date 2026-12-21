@@ -78,6 +78,8 @@ import {
   RowMenu,
   useTendyMenus,
 } from "../../region-kinds/tendy-menu";
+import { useFrame } from "../../frame-state";
+import { useShellRoom } from "../shell/shell";
 import { useGardenChosen } from "../../garden-chosen";
 import { useHomeDrop } from "../../home-drop";
 import { callingRows, Reading, type Live } from "../../live";
@@ -541,10 +543,10 @@ const isItem = (entry: MenuEntry): entry is MenuItem =>
 
 function ShelfMenu({
   yards,
-  act,
+  openYard,
 }: {
   readonly yards: readonly TendyRowHead[];
-  readonly act: Live["act"];
+  readonly openYard: (row: TendyRowHead) => void;
 }) {
   const menus = useTendyMenus(
     yards.map((row) => ({ row, home: false, spot: sideSpot(row.id) })),
@@ -557,7 +559,7 @@ function ShelfMenu({
           kind: "glyph",
           label: `Open ${row.name}`,
           icon: "arrow_ur",
-          onSelect: () => void opened(act, row),
+          onSelect: () => openYard(row),
         },
       ],
       ...menus[at]!.groups,
@@ -574,7 +576,7 @@ function ShelfMenu({
         look="row"
         current={false}
         disabled={false}
-        onPress={() => void opened(act, only.row)}
+        onPress={() => openYard(only.row)}
       />
     );
   const items: readonly MenuEntry[] =
@@ -608,7 +610,7 @@ function Shelf({
   waiting,
   aimed,
   box,
-  act,
+  openYard,
   rows,
 }: {
   readonly yards: readonly TendyRowHead[];
@@ -618,7 +620,7 @@ function Shelf({
   readonly waiting: readonly TendyRowHead[];
   readonly aimed: boolean;
   readonly box: RefObject<HTMLDivElement | null>;
-  readonly act: Live["act"];
+  readonly openYard: (row: TendyRowHead) => void;
   readonly rows: (id: string) => ReactNode;
 }) {
   const { stashes } = useWindowPorts();
@@ -679,7 +681,7 @@ function Shelf({
           )}
         </button>
         <span className={cx("flex flex-none", REACHED)}>
-          <ShelfMenu yards={yards} act={act} />
+          <ShelfMenu yards={yards} openYard={openYard} />
         </span>
       </div>
       {open ? rows(id) : null}
@@ -781,6 +783,13 @@ function Tree({
         why: words,
       });
   };
+  // Keyboard activation and menu selections bypass the sidebar's click handler.
+  const { side, restSide } = useFrame();
+  const { narrow } = useShellRoom();
+  const openGarden = (row: TendyRowHead) => {
+    if (narrow && side === "turned") restSide("press");
+    void opened(live.act, row);
+  };
   const rowsOf = (
     label: string,
     lines: readonly ListedLine[],
@@ -804,7 +813,7 @@ function Tree({
       event.preventDefault();
       if (step.kind === "go") items[step.to]?.focus();
       if (step.kind === "fold") fold(step.tendy, step.folded);
-      if (step.kind === "open") opened(live.act, lines[at]!.row);
+      if (step.kind === "open") openGarden(lines[at]!.row);
     };
     return (
       <div
@@ -847,7 +856,7 @@ function Tree({
             waiting={tree.backyards.filter((yard) => calling.has(yard.id))}
             aimed={drag.target?.kind === "snooze"}
             box={shelfBox}
-            act={live.act}
+            openYard={openGarden}
             rows={(id) =>
               rowsOf(
                 SHELF,
