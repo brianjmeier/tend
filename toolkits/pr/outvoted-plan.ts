@@ -12,9 +12,8 @@ import {
 } from "tend";
 
 import {
-  dismissalOf,
   dismissedByPerson,
-  isTend,
+  dismissedByTend,
   type MergeMethod,
   type PrFacts,
   type Review,
@@ -99,11 +98,6 @@ export const attempted = (
   head: string,
 ): boolean =>
   attempts.some((one) => one.review === review && one.head === head);
-
-const dismissedByTend = (facts: PrFacts, review: string): boolean => {
-  const by = dismissalOf(facts, review)?.by ?? null;
-  return by !== null && isTend(facts, by);
-};
 
 const answeredForTend = (evidence: Evidence, review: Review): boolean =>
   review.state === "CHANGES_REQUESTED" ||
