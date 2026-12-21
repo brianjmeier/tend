@@ -147,7 +147,7 @@ export const SHIPPED_FILLS =
   "[&_div:has([data-page-header],[data-settings])]:h-full";
 
 const PLACED = cx(
-  "flex min-h-0 flex-1 flex-col bg-paper has-[[data-settings]]:pt-0",
+  "flex min-h-0 flex-1 flex-col bg-paper has-[[data-settings]]:pt-0 has-[[data-settings-talk]]:!pr-0 has-[[data-settings-talk]]:!pb-0",
   PAGE_PADDING,
   GROUND_UNDER_HOME_BAR,
 );

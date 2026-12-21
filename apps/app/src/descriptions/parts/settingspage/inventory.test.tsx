@@ -350,6 +350,7 @@ const openAt = async (
         onShown: () => {},
         garden: openedFor(first),
         critical: "writes at once",
+        talk: null,
       }).view,
   );
 };

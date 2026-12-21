@@ -309,6 +309,9 @@
     background-size: 4800% 200%;
     background-position: 0% 0%;
   }
+  &[data-look="waits"] > [data-part="icon"] svg {
+    stroke-width: 2.25;
+  }
   &[data-look="waits"] > [data-part="sprout"] {
     background-position: 0% 100%;
   }

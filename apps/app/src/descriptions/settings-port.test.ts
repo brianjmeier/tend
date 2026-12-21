@@ -4,11 +4,25 @@ import { answered, fakeClient } from "../../../../packages/client/src/fake";
 import { isRefused } from "../../../../packages/client/src/index";
 import {
   ProgramName,
+  TendyId,
   type ProgramAccounts,
 } from "../../../../packages/protocol/src/index";
+import { fixture, fromDevboxFixture } from "../../../../packages/view/src/fake";
+import type { Data } from "../../../../packages/view/src/index";
+import {
+  keptGardensIn,
+  keptGardensOn,
+  SAFETY_KEEPER,
+  SETTINGS_KEEPER,
+} from "../../test-support/settings-page";
 import type { AskedChange, AsksFirst } from "../settings/readers";
 import type { UpdateSnapshot, UpdatesPort } from "../updates/updates";
-import { askingSections, askingUpdates, sectionCallsOf } from "./settings-port";
+import {
+  askingSections,
+  askingUpdates,
+  keeperOf,
+  sectionCallsOf,
+} from "./settings-port";
 
 const PI = ProgramName.spelled("work-pi");
 
@@ -225,4 +239,67 @@ test("an update the gate refuses installs, switches and retries nothing, and ans
     [],
     [SNAPSHOT, SNAPSHOT, SNAPSHOT, SNAPSHOT, SNAPSHOT, SNAPSHOT],
   ]);
+});
+
+const SECTIONS = [
+  "signins",
+  "secrets",
+  "safety",
+  "gardens",
+  "machines",
+  "phone",
+  "look",
+  "updates",
+] as const;
+
+const keepers = (data: Data): readonly (TendyId | null)[] =>
+  SECTIONS.map((section) => keeperOf(data, section));
+
+const EVERY_BUT_SAFETY = (settings: TendyId, safety: TendyId) =>
+  SECTIONS.map((section) => (section === "safety" ? safety : settings));
+
+test("Safety is kept by its own job garden's Tendy and every other section by the Settings garden's, also while Home's machine is not heard", () => {
+  expect([
+    keepers(keptGardensIn(fixture())),
+    keepers(keptGardensIn(fromDevboxFixture())),
+  ]).toEqual([
+    EVERY_BUT_SAFETY(SETTINGS_KEEPER, SAFETY_KEEPER),
+    EVERY_BUT_SAFETY(SETTINGS_KEEPER, SAFETY_KEEPER),
+  ]);
+});
+
+test("with no Home in the data, or no gardens kept on Home's machine, no Tendy keeps any section", () => {
+  const kept = keptGardensIn(fixture());
+  expect([
+    keepers({
+      ...kept,
+      tendies: kept.tendies.filter((one) => one.parent !== null),
+    }),
+    keepers(keptGardensOn(fixture(), "devbox")),
+  ]).toEqual([SECTIONS.map(() => null), SECTIONS.map(() => null)]);
+});
+
+test("while Home moves and two machines each hold a kept set, the set on Home's machine keeps the sections", () => {
+  const far = keptGardensOn(fixture(), "devbox").tendies.flatMap((one) =>
+    one.kept.kind === "none"
+      ? []
+      : [{ ...one, id: TendyId.spelled(`${one.id}-far`) }],
+  );
+  const kept = keptGardensIn(fixture());
+  expect(keepers({ ...kept, tendies: [...far, ...kept.tendies] })).toEqual(
+    EVERY_BUT_SAFETY(SETTINGS_KEEPER, SAFETY_KEEPER),
+  );
+});
+
+test("a job garden for a job whose settings sit with others under Gardens keeps no section, so Gardens stays with the Settings garden's Tendy", () => {
+  const kept = keptGardensIn(fixture());
+  const safety = kept.tendies.find((one) => one.id === SAFETY_KEEPER)!;
+  const models = {
+    ...safety,
+    id: TendyId.spelled("t-models-kept"),
+    kept: { kind: "job", job: "models" } as const,
+  };
+  expect(keepers({ ...kept, tendies: [...kept.tendies, models] })).toEqual(
+    EVERY_BUT_SAFETY(SETTINGS_KEEPER, SAFETY_KEEPER),
+  );
 });

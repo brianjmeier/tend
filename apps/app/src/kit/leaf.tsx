@@ -1,8 +1,9 @@
 import type { CSSProperties } from "react";
 
 import type { Palette } from "../../../../packages/view/src/index";
-import { cx } from "./icons";
+import { cx, Icon, type IconName } from "./icons";
 import { imageSetOf } from "./loader";
+import { NAV_GLYPH } from "./primitives";
 
 export type Look = "waits" | "working" | "stuck" | "resting";
 
@@ -67,29 +68,49 @@ const WORN: Readonly<
   unlisted: { sheets: SAGE, look: "grayscale" },
 };
 
+export const LEAF_INK: Readonly<Record<Palette, string>> = {
+  "role-1": "text-role-1-mark",
+  "role-2": "text-role-2-mark",
+  "role-3": "text-role-3-mark",
+  "role-4": "text-role-4-mark",
+  "role-5": "text-role-5-mark",
+  "role-6": "text-role-6-scarf",
+  home: "text-home-mark",
+  unlisted: "text-faint",
+};
+
 export type LeafProps = {
+  readonly glyph?: IconName;
   readonly current: boolean;
   readonly look: Look;
   readonly palette: Palette;
   readonly ink: string;
 };
 
-export function Leaf({ current, look, palette, ink }: LeafProps) {
+export function Leaf({ glyph, current, look, palette, ink }: LeafProps) {
   const swaying = current && look === "working";
   return (
     <span
       aria-hidden="true"
-      data-leaf="sprout"
+      data-leaf={glyph ?? "sprout"}
       data-look={look}
       data-palette={palette}
       data-swaying={swaying ? "" : undefined}
       className={cx("leaf", ink)}
     >
-      <span
-        data-part="sprout"
-        className={WORN[palette].look}
-        style={{ "--sheet": imageSetOf(WORN[palette].sheets) } as CSSProperties}
-      />
+      {glyph === undefined ? (
+        <span
+          data-part="sprout"
+          className={WORN[palette].look}
+          style={
+            { "--sheet": imageSetOf(WORN[palette].sheets) } as CSSProperties
+          }
+        />
+      ) : (
+        <span data-part="icon">
+          <Icon name={glyph} size={NAV_GLYPH} />
+        </span>
+      )}
     </span>
   );
 }

@@ -1,9 +1,13 @@
 import { render } from "@testing-library/react";
 
 import type { Call } from "../../../packages/client/src/index";
-import { RoleId, type TendyId } from "../../../packages/protocol/src/index";
+import {
+  RoleId,
+  TendyId,
+  type KeptPlace,
+} from "../../../packages/protocol/src/index";
 import { fixture, FIXTURE_NOW } from "../../../packages/view/src/fake";
-import type { Data } from "../../../packages/view/src/index";
+import type { Data, Tendy } from "../../../packages/view/src/index";
 import { Surface } from "../src/descriptions/description";
 import { GARDEN_IN_VIEW } from "../src/descriptions/live";
 import {
@@ -88,6 +92,46 @@ export const settingsData = (
   };
 };
 
+export const SETTINGS_KEEPER = TendyId.spelled("t-settings-kept");
+
+export const SAFETY_KEEPER = TendyId.spelled("t-safety-kept");
+
+const KEEPER = RoleId.spelled("settings-keeper");
+
+export const keptGardensOn = (data: Data, machine: string): Data => {
+  const home = data.tendies.find((one) => one.parent === null)!;
+  const listed = data.tendies.find((one) => one.parent === home.id)!;
+  const kept = (
+    id: TendyId,
+    name: string,
+    parent: TendyId,
+    place: KeptPlace,
+  ): Tendy => ({
+    ...listed,
+    id,
+    name,
+    parent,
+    machine,
+    role: KEEPER,
+    kept: place,
+    state: { kind: "idle" },
+  });
+  return {
+    ...data,
+    tendies: [
+      ...data.tendies,
+      kept(SETTINGS_KEEPER, "Settings", home.id, { kind: "settings" }),
+      kept(SAFETY_KEEPER, "Safety", SETTINGS_KEEPER, {
+        kind: "job",
+        job: "safety",
+      }),
+    ],
+  };
+};
+
+export const keptGardensIn = (data: Data): Data =>
+  keptGardensOn(data, data.tendies.find((one) => one.parent === null)!.machine);
+
 export const openedOn = (opened: Opened): SettingsPort => ({
   kind: "open",
   sections: sectionCallsOf(opened.call),
@@ -100,6 +144,7 @@ export const openedOn = (opened: Opened): SettingsPort => ({
   onShown: opened.onShown,
   garden: openedFor(opened.opensOn),
   critical: "writes at once",
+  talk: null,
 });
 
 export const boardOf = (
@@ -119,6 +164,7 @@ export const boardOf = (
   onShown: () => {},
   garden,
   critical: "asks first",
+  talk: null,
 });
 
 export const drawnSettings = (data: Data, opened: Opened) =>

@@ -20,6 +20,7 @@ import type {
   SettingJob,
   TendyId,
 } from "../../../../packages/protocol/src/index";
+import { homeOf, type Data } from "../../../../packages/view/src/index";
 import { machineWords } from "../../../../packages/view/src/machines";
 import { foldersOnMachine, type FoldersOn } from "../kit/folder-picker";
 import { sensesFirst } from "../overlay/senses";
@@ -57,6 +58,7 @@ import { useLive } from "./live";
 import { accountCalls, type AccountCalls } from "./parts/settings/accounts";
 import { placeCallsOn, type PlaceCalls } from "./parts/settings/places";
 import { usePresses } from "./presses";
+import type { Beside } from "./seats";
 
 const NAMED_SECTIONS = [
   "signins",
@@ -79,6 +81,31 @@ export const SECTION_OF_JOB: Readonly<Record<SettingJob, NamedSection>> = {
   machines: "gardens",
   look: "gardens",
 };
+
+const JOBS = Object.keys(SECTION_OF_JOB) as readonly SettingJob[];
+
+const ownJobOf = (section: NamedSection): SettingJob | null => {
+  const jobs = JOBS.filter((job) => SECTION_OF_JOB[job] === section);
+  return jobs.length === 1 ? jobs[0]! : null;
+};
+
+export const keeperOf = (data: Data, section: NamedSection): TendyId | null => {
+  const home = homeOf(data);
+  const kept = data.tendies.filter(
+    (one) => one.kept.kind !== "none" && one.machine === home?.machine,
+  );
+  const own = ownJobOf(section);
+  const job = kept.find(
+    (one) => one.kept.kind === "job" && one.kept.job === own,
+  );
+  return (job ?? kept.find((one) => one.kept.kind === "settings"))?.id ?? null;
+};
+
+export const sectionKeptBy = (
+  data: Data,
+  tendy: TendyId,
+): NamedSection | null =>
+  NAMED_SECTIONS.find((section) => keeperOf(data, section) === tendy) ?? null;
 
 export type FirstSection = NamedSection | TendyId;
 
@@ -419,6 +446,7 @@ export type SettingsPort =
       readonly onShown: (shown: FirstSection) => void;
       readonly garden: TendyId | null;
       readonly critical: CriticalPresses;
+      readonly talk: Beside["talk"];
     };
 
 export const NO_SETTINGS: SettingsPort = { kind: "none" };
