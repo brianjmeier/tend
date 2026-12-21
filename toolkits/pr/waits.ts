@@ -244,7 +244,7 @@ const GATE_WAIT: {
       "waits",
       "ADR: the person's",
       why,
-      "The person merges it, or picks Merge it on its review-loop ask and Tend merges it.",
+      "The person merges it, or picks Merge it on its build-and-land ask and Tend merges it.",
     ),
   notHeld: (_facts, why) =>
     wait(

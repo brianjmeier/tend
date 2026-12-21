@@ -1,3 +1,4 @@
+import { unknownCallWords } from "../settings/renamed-toolkits";
 import {
   closest,
   isRecord,
@@ -100,7 +101,10 @@ const called = async (
               tools.map((one) => one.mcp),
             ),
           },
-          `${params.name} is not one of your tools`,
+          unknownCallWords(
+            params.name,
+            `${params.name} is not one of your tools`,
+          ),
         ),
       ),
     );

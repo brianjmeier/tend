@@ -38,7 +38,7 @@ test("the index shows where each role reads its skills, including toolkit skills
   }
   expect(
     lines.some((one) =>
-      one.startsWith("review-loop  from-a-plan-to-builders  "),
+      one.startsWith("build-and-land  from-a-plan-to-builders  "),
     ),
   ).toBe(true);
 });
@@ -72,9 +72,9 @@ test("each shipped role shows the actual launch instructions and the effective s
   );
   expect(guidance(code, ["builder"])).toContain("mcp_proxy.search");
   expect(guidance(code, ["reader"])).not.toContain("mcp_proxy.search");
-  expect(guidance(code, ["review-loop", "from-a-plan-to-builders"])).toContain(
-    "review-loop.start",
-  );
+  expect(
+    guidance(code, ["build-and-land", "from-a-plan-to-builders"]),
+  ).toContain("build-and-land.start");
   expect(() => guidance(code, ["reader", "saving"])).toThrow("saving");
 });
 
@@ -110,7 +110,7 @@ test("search finds guidance without knowing the tool or skill name and every hit
     "bun run guidance gardener",
   );
   expect(guidance(code, ["find", "one Builder for each ticket"])).toContain(
-    "bun run guidance review-loop from-a-plan-to-builders",
+    "bun run guidance build-and-land from-a-plan-to-builders",
   );
   expect(() => guidance(code, ["find"])).toThrow("find");
 });

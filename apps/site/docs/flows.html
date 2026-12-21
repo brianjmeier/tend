@@ -41,7 +41,7 @@
         <h2 id="dependencies">When one ticket depends on another</h2>
         <p>
           Suppose the Export CSV button needs a new export endpoint. The help
-          text can be written right away. In the review loop, give each ticket a
+          text can be written right away. In Build and land, give each ticket a
           key and start the prerequisites first.
         </p>
         <div class="wide">
@@ -75,16 +75,16 @@
         <p>
           Here the endpoint’s key is <code>endpoint</code>. Pass it in the
           button ticket’s <code>waitsOn</code> list when calling
-          <code>review-loop.start</code>. The graph connects the waiting ticket
-          to its prerequisite. The loop starts its Builder once every ticket in
-          that list has landed. You can also
+          <code>build-and-land.start</code>. The graph connects the waiting
+          ticket to its prerequisite. The loop starts its Builder once every
+          ticket in that list has landed. You can also
           <a href="board.html#dependencies">follow a Tendy’s own waits</a>
           once work starts.
         </p>
         <h2 id="built">Follow a change through review</h2>
         <h3 id="results">1. A Builder hands in a change</h3>
         <p>
-          The Builder records the branch and commit. The review loop reads that
+          The Builder records the branch and commit. Build and land reads that
           result and assigns a Reviewer to that version of the change.
         </p>
         <h3 id="listeners">2. A Reviewer records a verdict</h3>
@@ -107,12 +107,12 @@
           role just the tools and context it needs. A Reviewer can then work in
           another garden without learning how that garden routes reviews.
         </p>
-        <h2 id="try">Read the review loop</h2>
+        <h2 id="try">Read Build and land</h2>
         <p>
           In the
           <a
-            href="https://github.com/brianjmeier/tend/tree/main/toolkits/review-loop"
-            >review loop toolkit</a
+            href="https://github.com/brianjmeier/tend/tree/main/toolkits/build-and-land"
+            >Build and land toolkit</a
           >, start with <code>start</code> and <code>take</code>. The first
           starts new work. The second takes up an existing pull request.
         </p>

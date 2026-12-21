@@ -1,3 +1,4 @@
+import { unknownCallWords } from "../settings/renamed-toolkits";
 import {
   TEND_HAND,
   CheckId,
@@ -926,7 +927,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
               caller.role === null ? [] : (code.role(caller.role)?.tools ?? []),
             ),
           },
-          noToolWords(call),
+          unknownCallWords(call, noToolWords(call)),
         ),
       );
     const toolkit = toolkitOf(call);
@@ -984,7 +985,10 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   ): Promise<Answer> => {
     const tool = registry().tool(call);
     if (tool === null)
-      return refused({ kind: "unknown", closest: [] }, noToolWords(call));
+      return refused(
+        { kind: "unknown", closest: [] },
+        unknownCallWords(call, noToolWords(call)),
+      );
     const check = CheckId.spelled(`check-${world.ids.mint()}`);
     const ruled = await judging(
       {
@@ -1288,7 +1292,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
             ),
           ),
         },
-        noToolWords(call),
+        unknownCallWords(call, noToolWords(call)),
       );
     const signal = AbortSignal.any(
       from === null ? [life.signal] : [life.signal, from],

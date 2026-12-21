@@ -296,6 +296,10 @@ import {
 import type { DaemonRuntime } from "./scope/daemon-runtime";
 import { leaseDoor } from "./leasehold";
 import { warnLegacyLeases } from "./leasehold/legacy";
+import {
+  renameToolkits,
+  tellRenamedToolkits,
+} from "./settings/renamed-toolkits";
 import { ownTask, type Report } from "./scope/task";
 import { finishing } from "./finishing/index";
 import {
@@ -862,6 +866,12 @@ const composeIn = async (
   ) => string | null = () => null;
   const writer = homeGated(own, (key, value, was) => homeGate(key, value, was));
   await forgetSavedTemplates(writer, report);
+  await renameToolkits(writer).catch((error: unknown) =>
+    report(
+      "a renamed toolkit's kept state could not be moved to its new name; Tend will retry on restart",
+      error,
+    ),
+  );
   if (opened.kept !== null)
     diagnostics.log({
       kind: "start",
@@ -4079,6 +4089,7 @@ const composeIn = async (
   if (roster.homeOn() === machine) {
     try {
       await keepDroppedToolkits({ writer, root: roster.root, tell: inform });
+      await tellRenamedToolkits({ writer, root: roster.root, tell: inform });
     } catch (error) {
       report(
         "Home's toolkit upgrade or its notice could not finish; Tend will retry on restart",

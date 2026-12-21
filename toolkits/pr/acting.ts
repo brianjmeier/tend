@@ -31,7 +31,7 @@ export const actingOf = (tend: Tend): Acting => {
     : UNDRAWN;
 };
 
-const REVIEW_LOOP = "review-loop";
+const BUILD_AND_LAND = "build-and-land";
 
 export type AdrConsent = { readonly expectedTender: string | null };
 
@@ -45,7 +45,7 @@ export const adrConsent = (
     adr !== true ||
     tend.caller.kind !== "person" ||
     made.kind !== "offered" ||
-    String(made.toolkit) !== REVIEW_LOOP
+    String(made.toolkit) !== BUILD_AND_LAND
   )
     return null;
   return expectedTender === null || typeof expectedTender === "string"
