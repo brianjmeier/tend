@@ -414,5 +414,13 @@ export {
   type Swept,
   type VerifyResult,
 } from "./leases/index";
+export {
+  MAX_SAVE_BYTES,
+  SAVE_REVIEW,
+  saveKey,
+  savePaths,
+  saveExplanation,
+  type SaveEdit,
+} from "../../protocol/src/saving";
 
 export * as resourcePools from "./leases/hosted";

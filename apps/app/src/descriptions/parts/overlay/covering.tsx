@@ -1,8 +1,10 @@
 import { createContext, useContext, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { ModalLayer, ModalPanel } from "../../../kit/modal-layer";
 import { cx } from "../../../kit/icons";
 import { useCover } from "../../../kit/use-overlay-focus";
+import { GardenCoverTarget } from "../../../shell/pane-id";
 
 export type Hiding = { readonly hidden: boolean; readonly hide: () => void };
 
@@ -72,5 +74,9 @@ export function WindowCover(props: Covering) {
 }
 
 export function GardenCover(props: Covering) {
-  return <CoverLayer {...props} garden={useHiding()} />;
+  const target = useContext(GardenCoverTarget);
+  const garden = useHiding();
+  if (target === null) return null;
+  const layer = <CoverLayer {...props} garden={garden} />;
+  return target === undefined ? layer : createPortal(layer, target);
 }

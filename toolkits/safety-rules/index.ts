@@ -348,13 +348,14 @@ const alwaysAllowed = async (tend: Tend, written: string): Promise<Answer> => {
   );
 };
 
-const standing = (settle: Settle): Ruling =>
+const standing = (settle: Settle, remember = true): Ruling =>
   settle.kind === "allow"
     ? settle
     : {
         kind: "refuse",
         reason: settle.reason,
         stands: "until the person speaks",
+        ...(remember ? {} : { remember: false as const }),
       };
 
 const settled = async (
@@ -500,18 +501,20 @@ export default defineToolkit({
       {
         id: "needs-home",
         when: unhomed,
-        then: async () => standing({ kind: "refuse", reason: NEEDS_HOME }),
+        then: async () =>
+          standing({ kind: "refuse", reason: NEEDS_HOME }, false),
       },
       {
         id: "window-credential",
         when: matched("window-credential"),
         then: async () =>
-          standing({ kind: "refuse", reason: WINDOW_CREDENTIAL }),
+          standing({ kind: "refuse", reason: WINDOW_CREDENTIAL }, false),
       },
       {
         id: "reviewer-runs-nothing",
         when: matched("reviewer-runs-nothing"),
-        then: async (_tend, call) => standing(reviewerRuling(call.gated)),
+        then: async (_tend, call) =>
+          standing(reviewerRuling(call.gated), false),
       },
       {
         id: "native-asks",

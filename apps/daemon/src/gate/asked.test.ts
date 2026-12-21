@@ -187,6 +187,20 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
     ]);
   });
 
+  test("a fixed credential rule never offers a permission it cannot remember", async () => {
+    const { b, tend } = await planted();
+    await tend.call("shelf.put", {
+      item: "/Users/person/.local/share/dev.tend/credentials/app",
+    });
+    const [ask] = await asksOn(b);
+    expect(questionsOf(ask!)[0]?.options.map((option) => option.label)).toEqual(
+      ["Allow once", "Refuse"],
+    );
+    await b.restart();
+    expect(kindOf(await b.answer(ask!.id, "Allow once"))).toBe("invalid");
+    expect(kindOf(await b.answer(ask!.id, "Refuse"))).toBe("done");
+  });
+
   test("five calls to one tool refused in a row raise five asks, each told apart by its question", async () => {
     const { b, tend, name } = await planted();
     for (const item of ["jam", "fig", "pear", "plum", "quince"])

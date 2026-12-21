@@ -5,10 +5,10 @@ import {
   type CarryRole,
   type Carrying,
   type Json,
-  type RoleId,
+  RoleId,
   type RolesCarried,
   type TendyId,
-  type ToolkitId,
+  ToolkitId,
 } from "../../protocol/src/index";
 
 export type CarriedReading =
@@ -210,3 +210,58 @@ export const carryRemoved = (
   kept: readonly Json[],
   pair: Pair,
 ): readonly Json[] => kept.filter((item) => !sameAs(item, pair));
+
+// Replace only this garden's rows when showing a pending settings change.
+// A removed local assignment can still be inherited from a garden above.
+export const proposedCarry = (
+  reading: CarriedReading,
+  here: TendyId,
+  own: readonly Json[],
+): CarriedReading => {
+  if (reading.kind !== "read") return reading;
+  const { carried, roles, carriable } = reading.carried;
+  const next = carried.flatMap((one): Carrying[] => {
+    if (one.from.kind === "role") return [one];
+    const [at, ...also] = [one.from.at, ...one.from.also].filter(
+      (id) => id !== here,
+    );
+    return at === undefined
+      ? []
+      : [{ ...one, from: { kind: "garden", at, also } }];
+  });
+  for (const item of own) {
+    if (
+      !isRecord(item) ||
+      typeof item.role !== "string" ||
+      typeof item.toolkit !== "string"
+    )
+      continue;
+    const role = RoleId.parse(item.role),
+      kit = ToolkitId.parse(item.toolkit);
+    if (role.kind !== "id" || kit.kind !== "id") continue;
+    const pair = { role: role.id, toolkit: kit.id };
+    const was = carried.find(
+      (one) => one.from.kind === "garden" && sameAs(item, one),
+    );
+    const index = next.findIndex(
+      (one) => one.from.kind === "garden" && sameAs(item, one),
+    );
+    const from = next[index]?.from;
+    const entry = carriable.find((one) => one.id === kit.id);
+    const also = from?.kind === "garden" ? [from.at, ...from.also] : [];
+    if (index !== -1) next.splice(index, 1);
+    next.push({
+      ...pair,
+      name: was?.name ?? entry?.name ?? kit.id,
+      from: { kind: "garden", at: here, also },
+      fault: was
+        ? was.fault
+        : !roles.some((one) => one.id === role.id)
+          ? "role"
+          : !entry
+            ? "toolkit"
+            : null,
+    });
+  }
+  return { kind: "read", carried: { ...reading.carried, carried: next } };
+};

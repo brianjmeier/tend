@@ -34,6 +34,7 @@ import {
   withoutGitHubSignIn,
   type Waiting,
 } from "./daemon";
+import builderRole from "../../roles/builder";
 import { installUnder } from "../../packages/world/src/install";
 
 let says = 0;
@@ -487,14 +488,12 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
       `/u/worktrees/${seen.builder.line?.id}`,
     );
     expect(seen.builder.skills).toEqual({
-      role: expect.stringContaining(
-        "You are a Builder. Your brief says what the work is for",
-      ),
+      role: builderRole.skills.find((skill) => skill.name === "role")!.body,
       "pull-requests": expect.stringContaining(
         "Your work ends only when your change is committed, its tests and typechecks have run, and it is handed in",
       ),
       fixing: expect.stringContaining("Treat every finding as a hypothesis"),
-      saving: expect.stringContaining("Generalise first."),
+      saving: builderRole.skills.find((skill) => skill.name === "saving")!.body,
       "relay-on-cloudflare": expect.stringContaining("tend-phone-relay"),
       "speaking-as-tendy": expect.stringContaining("In Slack"),
       advising: expect.stringContaining("Change nothing."),

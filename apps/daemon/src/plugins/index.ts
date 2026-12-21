@@ -974,7 +974,7 @@ const undoneWords = (outcome: Undone, isStageGone: boolean): string => {
 };
 
 const reloaded = async (
-  ports: PluginPorts,
+  ports: Pick<PluginPorts, "served">,
   folder: string,
 ): Promise<string | null> => {
   const why = await ports.served(folder).then(
@@ -994,7 +994,7 @@ const sentences = (first: string, rest: readonly (string | null)[]): string => {
 };
 
 const rollbackWords = async (
-  ports: PluginPorts,
+  ports: Pick<PluginPorts, "files" | "served">,
   folder: string,
   stage: Stage,
   name: string,
@@ -1301,6 +1301,68 @@ const removePress = (
     await lockWith(ports.files, folder, line.name, null);
     return done("removed", { name: line.name, files: [...line.files] });
   });
+
+// Personal drafts share plugin placement and rollback, without changing
+// ownership of files recorded in the plugin lock.
+export const placeDraft = async (
+  ports: Pick<PluginPorts, "files" | "served" | "ids">,
+  folder: string,
+  edits: readonly {
+    readonly path: string;
+    readonly before: string | null;
+    readonly after: string;
+  }[],
+  stillHere: () => boolean,
+): Promise<void> => {
+  const { files } = ports;
+  const stage: Stage = {
+    at: folder + "/.tend-staging-" + ports.ids.mint(),
+    made: false,
+  };
+  if ((await files.kind(stage.at)).kind !== "missing")
+    refuse("The staging folder already exists. Review again.");
+  const steps: Step[] = [];
+  try {
+    const locked = (await lockOf(files, folder)).flatMap((line) => line.files);
+    for (const edit of edits) {
+      const file = edit.path;
+      if (locked.some((path) => path.toLowerCase() === file.toLowerCase()))
+        refuse(
+          file + " belongs to an installed plugin. Update the plugin instead.",
+        );
+      await landing(files, folder, file, edit.before === null ? [] : [file]);
+      if (!stillHere())
+        refuse("Your folder or the proposal changed during review.");
+      const bytes = encoded(edit.after);
+      if (edit.before === null) {
+        if (!(await placedNew(files, stage, folder, file, bytes)))
+          refuse(yoursAlready(file));
+        steps.push({ kind: "added", file, bytes });
+      } else {
+        const old = { file, bytes: encoded(edit.before) };
+        await unchangedAt(files, folder, file, old.bytes, "this draft");
+        steps.push(await replaced(files, folder, old, bytes));
+      }
+    }
+    const stagingError = await unstaged(files, stage);
+    if (stagingError !== null) refuse(stagingError);
+    if (!stillHere())
+      refuse("Your folder or the proposal changed during review.");
+    const loaded = await ports.served(folder);
+    if (loaded.kind === "refused") throw new Error(loaded.why);
+    if (loaded.refused.length)
+      refuse(
+        loaded.refused.map((line) => line.name + " " + line.why).join(", "),
+      );
+  } catch (error) {
+    throw new Error(
+      sentences(
+        thrownWords(error),
+        await rollbackWords(ports, folder, stage, "the draft", steps),
+      ),
+    );
+  }
+};
 
 export const pluginsOf = (ports: PluginPorts): Plugins => {
   const serial = serially();
