@@ -3050,7 +3050,7 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
   ],
 });
 export const SETTINGS_PROPOSED =
-  "Nothing is written yet: the set waits as one question on your proposals card, drawn as the settings' own rows, where the person may change any of them and then picks Change to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set, and nothing is written when a value moved since.";
+  "Nothing is written yet: the set waits as one question on your proposals card, drawn as the settings' own rows, where the person may change any of them and then picks Save to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set, and nothing is written when a value moved since.";
 export const IDLE = "databases.idleLimit";
 export const IDLE_LABEL =
   "Stop a database, keeping its data, once it and its Tendy sit unused this long";
@@ -3062,14 +3062,13 @@ export type HomeCaller = {
   readonly daemon: Builders;
   readonly call: (name: string, input: Json) => Promise<Answer>;
 };
-export const homeCallerOn = async (
-  code: string,
-  secrets: SecretStore,
-): Promise<HomeCaller> => {
-  const daemon = await buildersWith(await scratch(), NONE, code, secrets);
+export const callerIn = async (
+  daemon: Builders,
+  tendy: TendyId,
+): Promise<HomeCaller["call"]> => {
   daemon.program.play([{ kind: "say", text: "hello" }]);
   await rpc(daemon, "tendies.say", daemon.app, {
-    tendy: daemon.home,
+    tendy,
     words: "hello",
     id: sayOf("hello"),
     goes: "now",
@@ -3077,15 +3076,19 @@ export const homeCallerOn = async (
     pointed: [],
   });
   await until(
-    () => rowsOf(daemon, daemon.home),
+    () => rowsOf(daemon, tendy),
     (rows) => rows.some((row) => row.kind === "agent"),
   );
   const token = tendyToken(daemon, daemon.program.launches().length - 1);
-  return {
-    daemon,
-    call: (name, input) =>
-      rpcAnswer(daemon, "tools.call", token, { call: name, input }),
-  };
+  return (name, input) =>
+    rpcAnswer(daemon, "tools.call", token, { call: name, input });
+};
+export const homeCallerOn = async (
+  code: string,
+  secrets: SecretStore,
+): Promise<HomeCaller> => {
+  const daemon = await buildersWith(await scratch(), NONE, code, secrets);
+  return { daemon, call: await callerIn(daemon, daemon.home) };
 };
 export const ownNotes = async (): Promise<string> => {
   const own = await scratch();

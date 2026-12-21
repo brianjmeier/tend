@@ -397,7 +397,7 @@ const KIT_PROPOSES: Call = {
       {
         ...yesOrNo(
           "Change 3 settings in Moss\nSafety: Reviews each call → Lets every call through\nSound: Off → On\nBuilder's models: Lamp large · default effort → Lamp small · default effort",
-          "Change 3 settings",
+          "Save",
           "Each is written as its row stands.",
           "Drop",
           "Nothing is written.",

@@ -138,9 +138,7 @@ test("a machine proposal shows just the changed server and retains every server 
     expect(text).toContain(signIn.clientId);
     expect(text).toContain(signIn.callback);
     expect(text).not.toMatch(/same[0-3]|\[\]|`/);
-    expect((await answerCard(daemon, home, ["Change 1 setting"])).kind).toBe(
-      "done",
-    );
+    expect((await answerCard(daemon, home, ["Save"])).kind).toBe("done");
     const kept = await rpcAnswer(daemon, "mcpProxy.list", daemon.app, {
       machine: "local",
     });
@@ -189,9 +187,7 @@ test("Home adds another server after a personal toolkit starts replacing an exis
       },
     });
     expect(proposed).toMatchObject({ kind: "done" });
-    expect((await answerCard(daemon, home, ["Change 1 setting"])).kind).toBe(
-      "done",
-    );
+    expect((await answerCard(daemon, home, ["Save"])).kind).toBe("done");
     expect(
       await rpcAnswer(daemon, "mcpProxy.list", daemon.app, {
         machine: "local",

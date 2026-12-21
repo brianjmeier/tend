@@ -528,12 +528,7 @@ describe("a press drawn in a region", () => {
       kind: "card",
       items: [
         { kind: "prose", markdown: "Change in Moss:" },
-        press(
-          "Change 2 settings",
-          "settings.change",
-          { garden: "t-moss", changes: [] },
-          [],
-        ),
+        press("Save", "settings.change", { garden: "t-moss", changes: [] }, []),
         press("Drop", "settings.change", { garden: "t-moss" }, []),
       ],
     });
@@ -544,7 +539,7 @@ describe("a press drawn in a region", () => {
     ].filter(
       (one) => one !== null && one.className.split(" ").includes("border"),
     );
-    const change = buttonNamed(shownOn, "Change 2 settings");
+    const change = buttonNamed(shownOn, "Save");
     const drop = buttonNamed(shownOn, "Drop");
     const atRest = [
       row?.contains(change),
@@ -568,12 +563,7 @@ describe("a press drawn in a region", () => {
 
   test('a drawing a toolkit made with one press folds what it runs under "Show what this runs"', () => {
     const shownOn = toolkitDrawn(
-      press(
-        "Change 2 settings",
-        "settings.change",
-        { garden: "t-moss", changes: [] },
-        [],
-      ),
+      press("Save", "settings.change", { garden: "t-moss", changes: [] }, []),
     );
     fireEvent.click(buttonNamed(shownOn, "Show what this runs"));
     expect([

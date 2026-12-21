@@ -75,7 +75,7 @@ const proposalsOf = (from: TendyId, rows: readonly ProposedRow[]): Call => ({
         question: `${QUESTION}\nSound: Off → On\n${MODELS_LINE}`,
         options: [
           {
-            label: "Change 2 settings",
+            label: "Save",
             consequence: "Each is written as its row stands.",
             lean: false,
             whole: null,
@@ -305,7 +305,7 @@ test("a proposals card draws its settings question as live rows holding the prop
   ]).toEqual([false, false]);
 });
 
-test("a settings proposal is answered by Save and Drop under its rows, never a lettered pick: Save sends Change as the rows stand, and Drop sends Drop", async () => {
+test("a settings proposal is answered by Save and Drop under its rows, never a lettered pick: Save answers Save as the rows stand, and Drop sends Drop", async () => {
   const saving = onBoard(mossDaemon(), proposals);
   await soundRow(saving.view);
   const picks = saving.view.queryAllByRole("radio");
@@ -324,7 +324,7 @@ test("a settings proposal is answered by Save and Drop under its rows, never a l
         kind: "answer",
         ask: proposals.id,
         version: 1,
-        replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }],
+        replies: [{ kind: "picked", labels: ["Save"], words: "" }],
       },
     ],
     [
@@ -489,7 +489,7 @@ test("a press on a held row changes only what the answer will carry: nothing is 
       replies: [
         {
           kind: "edited",
-          labels: ["Change 2 settings"],
+          labels: ["Save"],
           words: "",
           edits: [{ id: SOUND, value: null }],
         },
@@ -525,7 +525,7 @@ test("a row changed back to what was proposed is no change, and picking Change s
         kind: "answer",
         ask: proposals.id,
         version: 1,
-        replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }],
+        replies: [{ kind: "picked", labels: ["Save"], words: "" }],
       },
     ],
   ]);
@@ -547,7 +547,7 @@ test("a row changed back to a proposal that matches the garden above is no chang
         kind: "answer",
         ask: ask.id,
         version: 1,
-        replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }],
+        replies: [{ kind: "picked", labels: ["Save"], words: "" }],
       },
     ],
   ]);
@@ -699,7 +699,7 @@ test("a Tendy's change to a JSON setting stands on the card as code: what is pro
         kind: "answer",
         ask: ask.id,
         version: 1,
-        replies: [{ kind: "picked", labels: ["Change 2 settings"], words: "" }],
+        replies: [{ kind: "picked", labels: ["Save"], words: "" }],
       },
     ],
   ]);
@@ -792,7 +792,7 @@ test("a typed secret on the card is a row of fixed words with one glyph: never a
       replies: [
         {
           kind: "edited",
-          labels: ["Change 2 settings"],
+          labels: ["Save"],
           words: "",
           edits: [{ id: LINEAR, value: null }],
         },
@@ -919,7 +919,7 @@ test("importing a file on Home's held Safety rules changes only what the answer 
       replies: [
         {
           kind: "edited",
-          labels: ["Change 2 settings"],
+          labels: ["Save"],
           words: "",
           edits: [{ id: RULES, value: OLD }],
         },

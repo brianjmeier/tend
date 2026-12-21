@@ -39,7 +39,7 @@ export const heldRefusal = (
   const sorted = [...new Set(held)].sort();
   if (sorted.includes(named)) return null;
   if (sorted.length === 0)
-    return `${where} holds no repository yet, so ${JSON.stringify(named)} cannot be chosen with garden.chooseRepository: the Tendy heading the garden proposes it as the garden's repository with settings.change, and the person's Change writes it`;
+    return `${where} holds no repository yet, so ${JSON.stringify(named)} cannot be chosen with garden.chooseRepository: the Tendy heading the garden proposes it as the garden's repository with settings.change, and the person's Save writes it`;
   return `${JSON.stringify(named)} is not a repository ${where} holds: name one of ${sorted.join(", ")}`;
 };
 
