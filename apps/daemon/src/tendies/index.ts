@@ -751,6 +751,32 @@ type Kept = Live | Ended;
 
 type KeptLife = Extract<Life, { readonly kind: "kept" }>;
 
+const liveAgain = (
+  record: Ended,
+  life: KeptLife,
+  parent: TendyId,
+  routes: Routes | null,
+  worktree: string | null,
+): Live => {
+  const { kind: _kept, why: _why, ...was } = life;
+  return {
+    kind: "live",
+    id: record.id,
+    name: record.name,
+    role: record.role,
+    parent,
+    startedAt: record.startedAt,
+    ...was,
+    routes,
+    worktree,
+    turns: record.turns,
+    result: record.result,
+    proposedName: record.proposedName,
+    standing: record.standing,
+    generation: record.generation,
+  };
+};
+
 type Asked = {
   readonly helping: ToolkitId | null;
   readonly beside: boolean;
@@ -3645,7 +3671,7 @@ const roster = (
   const mayEnd = (entry: Live, by: Hand): string | null => {
     if (entry.parent === null) return "Home's Tendy is never ended";
     const kept = keptRefusal(entry.id, { kind: "ended" });
-    if (kept !== null) return kept.why;
+    if (kept !== null) return by.kind === "tend" ? null : kept.why;
     if (
       by.kind === "tend" &&
       (entry.helping !== null || forkIn(writer.doc(), entry.id) !== null)
@@ -4289,23 +4315,13 @@ const roster = (
       TIP,
     );
     if (checkout.kind === "refused") return checkout;
-    const { kind: _kept, why: _why, ...was } = life;
-    const back: Live = {
-      kind: "live",
-      id: record.id,
-      name: record.name,
-      role: record.role,
-      parent: placed.parent,
-      startedAt: record.startedAt,
-      ...was,
-      routes: { home: spawn.route, on: spawn.route },
-      worktree: checkout.at,
-      turns: record.turns,
-      result: record.result,
-      proposedName: record.proposedName,
-      standing: record.standing,
-      generation: record.generation,
-    };
+    const back = liveAgain(
+      record,
+      life,
+      placed.parent,
+      { home: spawn.route, on: spawn.route },
+      checkout.at,
+    );
     try {
       await write(back);
     } catch (error) {
