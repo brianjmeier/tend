@@ -24,6 +24,7 @@ import {
   type PrFacts,
 } from "../github/facts";
 import { commented, NAME, ownWords } from "../garden/voice";
+import { withDismissals } from "./dismissals";
 import { actingOf, adrConsent, handOfActing, UNDRAWN_WORDS } from "./acting";
 import {
   blockedRefusal,
@@ -362,7 +363,7 @@ const seenOf = async (
   given: Given,
 ): Promise<Seen> => {
   if (!ownCode(tend) || given.kind === "github") {
-    const found = await fresh(github, ref, "all");
+    const found = await fresh(tend, ref, "all", github);
     return found.kind === "found"
       ? { kind: "seen", facts: found.facts, open: [], from: "GitHub, read now" }
       : found;
@@ -383,7 +384,7 @@ const seenOf = async (
     return invalid(`the facts given are not ${named(ref)}'s at a head`);
   return {
     kind: "seen",
-    facts: read.value,
+    facts: await withDismissals(tend, ref, read.value),
     open: given.open,
     from: "the facts given",
   };
@@ -1486,7 +1487,7 @@ export const proved = async (
     return invalid(
       `the link must point into #${ref.number}, like ${prefix}#issuecomment-123: the comment that records it`,
     );
-  const found = await fresh(client(tend), ref, "all");
+  const found = await fresh(tend, ref, "all");
   if (found.kind !== "found") return found;
   const by = actingHand(tend);
   if (by === null) return denied(UNDRAWN_WORDS);
@@ -1618,7 +1619,7 @@ const watchMerge = async (
   head: string,
 ): Promise<Wrote> => {
   const github = client(tend);
-  const found = await fresh(github, ref, "all");
+  const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
   const facts = found.facts;
   const cleared = await atWrite<{
@@ -1667,7 +1668,7 @@ export const merge = async (
   if (ruled.kind === "refused") return invalid(ruled.refusal.why);
   const person = thePerson(tend);
   const github = client(tend);
-  const found = await fresh(github, ref, "all");
+  const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
   const facts = found.facts;
   if (facts.head !== head)
@@ -1790,7 +1791,7 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const ruled = rulingsOf(tend);
   if (ruled.kind === "refused") return invalid(ruled.refusal.why);
   const github = client(tend);
-  const found = await fresh(github, ref, "all");
+  const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
   const facts = found.facts;
   const closed = notOpen(ref, facts.state, "it is not marked ready");
@@ -1835,7 +1836,7 @@ type Drafting =
 
 const drafting = async (tend: Tend, ref: PrRef): Promise<Drafting> => {
   const github = client(tend);
-  const found = await fresh(github, ref, "all");
+  const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
   const out =
     found.facts.queuePosition === null
@@ -1926,7 +1927,7 @@ export const autoMerge = async (
       `only the person turns #${ref.number}'s auto-merge on or off`,
     );
   const github = client(tend);
-  const found = await fresh(github, ref, "all");
+  const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
   const facts = found.facts;
   if (on && facts.draft)

@@ -218,6 +218,13 @@ describe("the watch look dismisses a change request later approvals outvote, the
       ]),
     ).toBe("settled");
     expect(writesSent(g).length).toBe(sent);
+    // The policy may land the PR, but cannot create evidence that a person pressed Dismiss.
+    answer(g.world.http, after);
+    const checked = await g.press(g.home).call("pr.gates", ONE);
+    expect(checked).toMatchObject({
+      kind: "done",
+      done: { lands: false, reviewers: { changes: ["wren"] } },
+    });
   });
 
   test("without a merge queue it merges by squash at the head", async () => {

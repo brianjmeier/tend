@@ -4,6 +4,10 @@ import {
   decodeWith,
   flag,
   isRecord,
+  refused,
+  quoted,
+  stampOf,
+  type Answer,
   succeeded,
   text,
   union,
@@ -13,7 +17,7 @@ import {
 
 import { client, type Client, type Fault } from "../github/client";
 import { handedToChildren } from "../github/sign-in";
-import { shape, type PrFacts } from "../github/facts";
+import { mention, shape, type PrFacts } from "../github/facts";
 import { commented, ownWords, replied, type Reply } from "../garden/voice";
 import { drawSeed } from "./progress";
 import { fresh, type PrRef, type Refused } from "./reads";
@@ -23,6 +27,9 @@ import {
   sameReviewer,
   together,
 } from "./reviewers";
+import { readRecord } from "./record";
+import { dismissalChoices } from "./gates";
+import { dismissalAction, rememberDismissal } from "./dismissals";
 import { actingOf } from "./acting";
 import { atWrite, type Local } from "./at-write";
 import { watchAsks } from "./asking";
@@ -306,7 +313,7 @@ export const reply = async (
   const clock = tend.world.clock;
   const until = clock.now() + REPLIES_WITHIN_MS;
   const github = client(tend);
-  const found = await fresh(github, ref, "all");
+  const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
   const results: { readonly [field: string]: Json }[] = [];
   let stopped = false;
@@ -345,7 +352,7 @@ export const resolve = async (
   if (threads.length === 0)
     return invalid("pr.resolve needs at least one thread");
   const github = client(tend);
-  const found = await fresh(github, ref, "all");
+  const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
   const results: { readonly [field: string]: Json }[] = [];
   for (const thread of threads) {
@@ -451,7 +458,7 @@ export const dismiss = async (
   if (!automatic && actingOf(tend).kind !== "person")
     return denied(ONLY_THE_PERSON_DISMISSES);
   const github = client(tend);
-  const found = await fresh(github, ref, "all");
+  const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
   const facts = found.facts;
   const stopped = automatic
@@ -467,10 +474,126 @@ export const dismiss = async (
   if (sent.kind === "fault")
     return watchNo(tend, answeredRefusal(sent.fault, ref, "the dismissal"));
   const standing = facts.reviews.find((one) => one.id === review);
+  if (!automatic && standing && facts.tend !== null) {
+    const payload = isRecord(sent.value)
+      ? sent.value.dismissPullRequestReview
+      : null;
+    const result = isRecord(payload) ? payload.pullRequestReview : null;
+    if (
+      !isRecord(result) ||
+      result.id !== review ||
+      result.state !== "DISMISSED"
+    )
+      return denied(
+        "GitHub did not confirm the named dismissal. Check the pull request before trying again.",
+      );
+    if (
+      !(await rememberDismissal(tend, ref, review, standing.state, facts.tend))
+    )
+      return denied(
+        "GitHub dismissed the review, but Tend could not keep your decision. Confirm the dismissal on the pull request card.",
+      );
+  }
   return wrote({
     dismissed: review,
     was: standing?.state ?? null,
     by: standing?.by?.login ?? null,
+  });
+};
+
+export const confirmDismissal = async (
+  tend: Tend,
+  ref: PrRef,
+  review: string,
+  head: string,
+): Promise<Wrote> => {
+  if (actingOf(tend).kind !== "person")
+    return denied("Only the person can confirm a dismissal.");
+  const found = await fresh(tend, ref, "all");
+  if (found.kind !== "found") return found;
+  const facts = found.facts;
+  if (
+    facts.head !== head ||
+    !facts.tend ||
+    !dismissalChoices(facts).some(
+      (one) => one.id === review && one.state === "DISMISSED",
+    )
+  )
+    return invalid(
+      "That dismissal is no longer awaiting confirmation on this commit. Refresh the pull request.",
+    );
+  return (await rememberDismissal(
+    tend,
+    ref,
+    review,
+    "CHANGES_REQUESTED",
+    facts.tend,
+  ))
+    ? wrote({ confirmed: review })
+    : denied(
+        "Tend could not keep your confirmation. Refresh the pull request and try again.",
+      );
+};
+
+export const requestDismissal = async (
+  tend: Tend,
+  ref: PrRef,
+  review: string,
+  head: string,
+  message: string,
+): Promise<Answer> => {
+  const held = await readRecord(tend, ref);
+  if (
+    tend.caller.kind !== "tendy" ||
+    held.kind !== "kept" ||
+    !forTender(tend, held.record)
+  )
+    return refused(
+      "denied",
+      "Only the Tendy tending this pull request can ask you about a dismissal.",
+    );
+  if (blank(ownWords(message)) || message.length > 2000)
+    return refused("invalid", "Give a reason of at most 2,000 characters.");
+  const found = await fresh(tend, ref, "all");
+  if (found.kind !== "found") return refused(found.refusing, found.why);
+  const facts = found.facts;
+  const choice = dismissalChoices(facts).find((one) => one.id === review);
+  if (!choice || facts.head !== head)
+    return refused(
+      "invalid",
+      "That change request is no longer outstanding on this commit. Check pr.view.",
+    );
+  const confirmation = choice.state === "DISMISSED";
+  const action = dismissalAction(ref, head, choice, message);
+  const who = mention(choice.by);
+  return tend.trouble({
+    key: `dismiss-${review}-${head}`,
+    holdsUp: `The change request from ${who} on ${named(ref)}`,
+    context: `${facts.url} at ${short(head)}. ${who} requested changes in review ${review}.\n\n${confirmation ? "GitHub already shows this dismissal under the shared login." : "The dismissal will be public on GitHub with this reason."}\n${quoted(message)}`,
+    questions: [
+      {
+        question: action.question,
+        options: [
+          {
+            label: action.label,
+            consequence: action.consequence,
+            call: action.call,
+            lean: false,
+            whole: null,
+          },
+          {
+            label: "Leave it",
+            lean: false,
+            whole: null,
+            call: null,
+            consequence: "Leave the review and its status unchanged.",
+          },
+        ],
+        several: false,
+      },
+    ],
+    wait: { kind: "nothing" },
+    answerBy: stampOf(tend.world.clock.now() + 24 * 60 * 60_000),
   });
 };
 
@@ -543,7 +666,7 @@ export const requestReview = async (
   const foreign = foreignTeam(ref, reviewers);
   if (foreign !== null) return foreign;
   const github = client(tend);
-  const found = await fresh(github, ref, "all");
+  const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
   const author = found.facts.author.login;
   const asking = reviewers.filter((one) => !sameReviewer(one, author));
@@ -675,7 +798,7 @@ export const attach = async (
     return invalid(
       `pr.attach takes file names without "#", which gh reads as the start of an image's alt text; rename ${hashed.join(", ")} and attach it again. Nothing was uploaded.`,
     );
-  const found = await fresh(client(tend), ref, "all");
+  const found = await fresh(tend, ref, "all");
   if (found.kind !== "found") return found;
   const root = await canonical(tend, checkout);
   const real = await Promise.all(
