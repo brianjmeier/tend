@@ -8,6 +8,7 @@ import {
   refusesNothing,
   struct,
   text,
+  TOOL_DEADLINE_MS,
   whole,
   words,
   type Json,
@@ -16,12 +17,7 @@ import {
   type Tend,
 } from "tend";
 
-import {
-  client,
-  faultWords,
-  WRITE_STALL_MS,
-  type Client,
-} from "../github/client";
+import { client, faultWords, type Client } from "../github/client";
 import {
   loginKey,
   sameLogin,
@@ -325,13 +321,15 @@ const reconcile = (
   readAt: number,
   complete = false,
 ): Asks | null => {
-  if (asks === null || asks.head !== facts.head) return asks;
+  if (asks === null || asks.head !== facts.head || facts.tend === null)
+    return asks;
   const slots = asks.slots.flatMap((slot, index): Slot[] => {
     if (slot.sent) return [slot];
     const pending = slot.uncertain;
-    const sending = pending === null || pending.sending !== null;
-    if ((sending && readAt - slot.at < WRITE_STALL_MS) || facts.tend === null)
-      return [slot];
+    const inFlight = pending === null || pending.sending !== null;
+    // The HTTP timer starts only after the claim commits. A live sender
+    // owns the claim until it settles or its enclosing tool is cancelled.
+    if (inFlight && readAt - slot.at < TOOL_DEADLINE_MS) return [slot];
     const before = pending?.before ?? [];
     const body = pending?.body ?? ask;
     const next = asks.slots[index + 1];

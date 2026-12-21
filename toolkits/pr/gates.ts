@@ -1,7 +1,7 @@
 import {
   dismissalOf,
   dismissedByPerson,
-  isTend,
+  dismissedByTend,
   mention,
   sameLogin,
   type Comment,
@@ -151,11 +151,11 @@ export const standingChangeRequests = (facts: PrFacts): readonly Review[] =>
 export const dismissalChoices = (facts: PrFacts): readonly Review[] =>
   facts.state !== "open" || !facts.whole || !facts.tend
     ? []
-    : standingChangeRequests(facts).filter((review) => {
-        if (review.state === "CHANGES_REQUESTED") return true;
-        const by = dismissalOf(facts, review.id)?.by;
-        return by !== null && by !== undefined && isTend(facts, by);
-      });
+    : standingChangeRequests(facts).filter(
+        (review) =>
+          review.state === "CHANGES_REQUESTED" ||
+          dismissedByTend(facts, review.id),
+      );
 
 const uncountedDismissal = (facts: PrFacts, review: Review): string => {
   const asked = mention(review.by);

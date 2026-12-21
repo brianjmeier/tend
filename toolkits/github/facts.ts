@@ -316,6 +316,11 @@ export const dismissalOf = (facts: PrFacts, review: string): Dismissal | null =>
     .reverse()
     .find((dismissal) => dismissal.review === review) ?? null;
 
+export const dismissedByTend = (facts: PrFacts, review: string): boolean => {
+  const by = dismissalOf(facts, review)?.by ?? null;
+  return by !== null && isTend(facts, by);
+};
+
 export const dismissedByPerson = (facts: PrFacts, review: string): boolean => {
   const event = dismissalOf(facts, review);
   if (!event?.by || event.by.bot || facts.tend === null) return false;

@@ -603,23 +603,15 @@ export const gitRepo = (
     if (!(await present(found.kept)))
       return { kind: "missing", path: found.kept.at };
     const branch = found.kept.branch;
+    const stopped = (why: string): RepoFault =>
+      refusedBy(use === "land" ? unlandedWords(why) : why);
     if (use !== "observe") {
       const underway = await underwayIn(found.kept.gitdir);
-      if (underway !== null)
-        return refusedBy(
-          use === "land"
-            ? unlandedWords(underwayWords(underway, branch))
-            : underwayWords(underway, branch),
-        );
+      if (underway !== null) return stopped(underwayWords(underway, branch));
     }
     const on = await attachment(found.clone, found.kept);
     if (!on) return refusedBy(`Git could not verify HEAD at ${found.kept.at}`);
-    if (on.ref === "HEAD")
-      return refusedBy(
-        use === "land"
-          ? unlandedWords(detachedWords(branch))
-          : detachedWords(branch),
-      );
+    if (on.ref === "HEAD") return stopped(detachedWords(branch));
     if (on.ref === branchRef(branch)) return on.commit;
     if (use !== "observe")
       return refusedBy(

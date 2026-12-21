@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   defineRole,
+  TOOL_DEADLINE_MS,
   type Answer,
   type Json,
   type Tend,
@@ -8,6 +9,7 @@ import {
 } from "tend";
 import { garden, type Garden } from "tend/testing";
 
+import { WRITE_STALL_MS } from "../github/client";
 import github from "../github/index";
 import {
   answer,
@@ -767,6 +769,28 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     expect(held.posted).toBeNull();
     expect(held.done).not.toContain("15 minutes");
     await drive(g, first, 500, 60_000);
+    expect(postsSeen(g)).toEqual([ASK]);
+  });
+
+  test("a slow claim can outlive the HTTP timeout, but a crashed sender cannot block the next tool call forever", async () => {
+    const { g, call, plant } = unheld(ASK, RESOLVE);
+    await plant("bot-asks:o/r#1", {
+      head: head(1, 1),
+      slots: [
+        {
+          at: START,
+          sent: false,
+          uncertain: { before: [], body: ASK, sending: "first" },
+        },
+      ],
+    });
+    posting(g, 2);
+    // The commit may have taken a second before the POST timer even began.
+    g.clock.advance(WRITE_STALL_MS);
+    await byHand(g, call, RIPE);
+    expect(postsSeen(g)).toEqual([]);
+    g.clock.advance(TOOL_DEADLINE_MS - WRITE_STALL_MS);
+    await byHand(g, call, RIPE);
     expect(postsSeen(g)).toEqual([ASK]);
   });
 
