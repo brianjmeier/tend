@@ -3742,9 +3742,11 @@ const composeIn = async (
       openWord(wordsFor(input.garden), input),
     ),
     procedure("words.press", "app", (input, _as, signal) =>
-      pressWord(wordsFor(input.garden), input, (toolkit, call) => {
+      pressWord(wordsFor(input.garden), input, (toolkit, call, by) => {
         signal.throwIfAborted();
-        return running.pickOffered(input.garden, toolkit, call);
+        return by === null
+          ? running.pickOffered(input.garden, toolkit, call)
+          : running.pickOfferedAs(input.garden, toolkit, call, by);
       }),
     ),
     procedure("gardens.press", "app", (input) => describing.press(input)),

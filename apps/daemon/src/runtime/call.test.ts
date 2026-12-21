@@ -97,7 +97,13 @@ import { CHECK_WAIT_MS, type Safety } from "../gate/index";
 import type { Registry } from "../registry/index";
 import { openWriter, type Writer } from "../state/index";
 import { ASK_AGAIN_MS } from "../machines/waiting";
-import { runtime, UNFINISHED, UNFINISHED_AT_MOST, type Runtime } from "./index";
+import {
+  notInGardenWords,
+  runtime,
+  UNFINISHED,
+  UNFINISHED_AT_MOST,
+  type Runtime,
+} from "./index";
 import safetyRulesToolkit from "../../../../toolkits/safety-rules/index";
 import {
   POLL_MS,
@@ -2183,6 +2189,22 @@ describe("push, squash and rebase", () => {
       `squash ${BUILDER} onto main: one commit live`,
       `rebase ${BUILDER} onto main live`,
     ]);
+  });
+
+  test("a card's press that names a Tendy in the pressed garden runs as that Tendy in its worktree; one that names a Tendy outside the garden runs nothing", async () => {
+    const b = await bench(asIs);
+    const git = ToolkitId.spelled("git");
+    const rebase = { tool: "git.rebase", input: { base: "main" } };
+    const inGarden = await b.calls.pickOfferedAs(HOME, git, rebase, BUILDER);
+    const above = await b.calls.pickOfferedAs(BUILDER, git, rebase, HOME);
+    const nobody = TendyId.spelled("t-nobody");
+    const missing = await b.calls.pickOfferedAs(HOME, git, rebase, nobody);
+    expect([inGarden, above, missing]).toEqual([
+      done("rebased", "00000000000000000000000000000000000000b4"),
+      refused("gone", notInGardenWords(HOME, BUILDER)),
+      refused("gone", notInGardenWords(nobody, HOME)),
+    ]);
+    expect(b.acted).toEqual([`rebase ${BUILDER} onto main live`]);
   });
 
   test("a toolkit's own hand and a supervisor hold no worktree, so their push and squash are refused naming why and never reach the port", async () => {

@@ -7,6 +7,8 @@ import {
   wordDetail,
   liveWord,
   type Answer,
+  type TendyId,
+  type WordAction,
   type WordAsked,
   type WordDetail,
   type WordOpened,
@@ -110,7 +112,25 @@ type Offer = {
   readonly detail: WordDetail;
   readonly current: () => boolean;
 };
-type Pick = (toolkit: ToolkitId, call: OfferedCall) => Promise<Answer>;
+type Pick = (
+  toolkit: ToolkitId,
+  call: OfferedCall,
+  by: TendyId | null,
+) => Promise<Answer>;
+
+const CALLS_AT_MOST = 4;
+
+const callsOf = (action: WordAction): readonly OfferedCall[] => [
+  action.call,
+  ...action.then,
+];
+
+const anyoneCalls = (toolkits: readonly Toolkit[], tool: string): boolean =>
+  toolkits.some(
+    (one) =>
+      tool.startsWith(`${one.id}.`) &&
+      declaredIn(one.tools, toolOf(tool as CallName))?.calledBy === "anyone",
+  );
 
 const validUrl = (text: string): boolean => {
   if (!URL.canParse(text)) return false;
@@ -160,8 +180,12 @@ export const detailOfWord = async (
       (one) =>
         !one.label.trim() ||
         !one.confirm.trim() ||
+        callsOf(one).length > CALLS_AT_MOST ||
+        (one.by !== null &&
+          !callsOf(one).every((call) => anyoneCalls(toolkits, call.tool))) ||
         (one.prompt !== null &&
           (!one.prompt.trim() ||
+            one.then.length > 0 ||
             !isRecord(one.call.input) ||
             "body" in one.call.input)),
     )
@@ -170,7 +194,7 @@ export const detailOfWord = async (
   }
   const mistake = callsRefusal(
     toolkit.id,
-    actions.map((one) => one.call),
+    actions.filter((one) => one.by === null).flatMap(callsOf),
     [actions.map((one) => one.label)],
     (tool) =>
       declaredIn(toolkit.tools, toolOf(tool as CallName))?.calledBy ===
@@ -269,12 +293,20 @@ export const pressWord = async (
       "gone",
       "This card has changed. Refresh it before trying again.",
     );
-  const { call, prompt } = selected;
-  if (prompt === null && body === null) return pick(offer.toolkit, call);
+  const { call, prompt, by } = selected;
+  if (prompt === null && body === null) {
+    let answer: Answer = refused("invalid", "The action runs nothing.");
+    for (const one of callsOf(selected)) {
+      answer = await pick(offer.toolkit, one, by);
+      if (answer.kind !== "done") return answer;
+    }
+    return answer;
+  }
   if (prompt === null || body === null || !isRecord(call.input))
     return refused("invalid", "The message does not match this action.");
-  return pick(offer.toolkit, {
-    tool: call.tool,
-    input: { ...call.input, body: body.trim() },
-  });
+  return pick(
+    offer.toolkit,
+    { tool: call.tool, input: { ...call.input, body: body.trim() } },
+    by,
+  );
 };

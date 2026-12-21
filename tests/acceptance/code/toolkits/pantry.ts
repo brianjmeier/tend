@@ -71,6 +71,8 @@ export default defineToolkit({
             label: "Take jar",
             confirm: "Take a jar?",
             prompt: null,
+            then: [],
+            by: null,
             call: { tool: "pantry.take", input: {} },
           },
         ],
