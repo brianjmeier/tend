@@ -283,9 +283,19 @@ export const withReason = (
 ): Blocked => {
   const kept = book.blocks.find((set) => sameBlock(set.block, block));
   if (kept === undefined) return opened(book, setOf(block, [reason]));
-  return kept.reasons.some((one) => sameReason(one, reason))
-    ? book
-    : withSet(book, block, [...kept.reasons, reason]);
+  const same = kept.reasons.find((one) => sameReason(one, reason));
+  if (same === undefined)
+    return withSet(book, block, [...kept.reasons, reason]);
+  // A hand setting its wait on a ticket or pull request again renews it, so a wait that aged out of excusing its tender counts from now; other blocks keep when they were set.
+  return reason.kind === "hand" &&
+    (block.kind === "ticket" || block.kind === "pr") &&
+    reason.at > same.at
+    ? withSet(
+        book,
+        block,
+        kept.reasons.map((one) => (one === same ? reason : one)),
+      )
+    : book;
 };
 
 export const drawnOnly = (set: SetBlock): boolean =>

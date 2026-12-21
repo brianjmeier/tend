@@ -42,7 +42,13 @@ import {
 } from "./fixtures";
 import pr from "./index";
 import { DONE, holdKey, LIFTED_ELSEWHERE } from "./holds";
-import { headMovedWords, notTendedWords, notWorkWords } from "./landing";
+import {
+  headMovedWords,
+  notTendedWords,
+  namesTicket,
+  notWorkWords,
+  ownTicketWords,
+} from "./landing";
 import github from "../github/index";
 
 const GRAPHQL = "https://api.github.com/graphql";
@@ -700,10 +706,34 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     ]);
   });
 
+  test("the ticket its own branch names is refused, as it closes only when this pull request merges; a title that names it does not count, and nothing is written", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g, { headRefName: "robin/gar-12-purge" });
+    const byBranch = await waitAs(fixer, "GAR-12");
+    expect([kindOf(byBranch), why(byBranch)]).toEqual([
+      "invalid",
+      ownTicketWords(ONE, "GAR-12"),
+    ]);
+    expect(writesSent(g)).toEqual([]);
+  });
+
+  test("a branch names its own ticket alone: not one whose key it only starts, nor one inside a longer word", () => {
+    expect([
+      namesTicket("robin/gar-12-purge", "GAR-12"),
+      namesTicket("gar-12", "GAR-12"),
+      namesTicket("robin/gar-123-purge", "GAR-12"),
+      namesTicket("robin/ab-12-x", "AB-1"),
+      namesTicket("robin/xgar-12", "GAR-12"),
+    ]).toEqual([true, true, false, false, false]);
+  });
+
   test("waiting for a ticket is the ticket's wait: when it closes a keep lifts it and mails the Tendy that waited", async () => {
     const { g, linear } = planted();
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
+    shows(g, AUTO);
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);

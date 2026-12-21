@@ -13,7 +13,9 @@ import {
 import type { Comment, PrFacts, Thread } from "../github/facts";
 import {
   findings,
+  expiredOf,
   owedFindings,
+  WAIT_LASTS_MS,
   lapsedOf,
   owes,
   waitingWhy,
@@ -1039,6 +1041,18 @@ describe("a pull request that waits for work upstream owes its tender nothing un
           owedFindings(handFacts(owing), DEFAULT_RULINGS, record, 0).owed.kind,
       ),
     ).toEqual(["nothing", "owed", "owed", "owed"]);
+  });
+
+  test("a wait excuses its tender for a while only: once it is older than that, what stands is owed again and the wait reads expired", () => {
+    const record = waitingFor(ticket, byHand);
+    const late = byHand.at + WAIT_LASTS_MS;
+    expect([
+      owedFindings(handFacts(owing), DEFAULT_RULINGS, record, late - 1).owed
+        .kind,
+      expiredOf(record, late - 1),
+      owedFindings(handFacts(owing), DEFAULT_RULINGS, record, late).owed.kind,
+      expiredOf(record, late),
+    ]).toEqual(["nothing", [], "owed", [ticket]]);
   });
 
   test("with nothing upstream it owes as before", () => {

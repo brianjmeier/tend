@@ -450,29 +450,56 @@ const sorted = (
 
 export const findings = sorted;
 
-type Upstream = Extract<Block, { readonly kind: "pr" | "ticket" }>;
+export type Upstream = Extract<Block, { readonly kind: "pr" | "ticket" }>;
 
 const isUpstream = (block: Block): block is Upstream =>
   block.kind === "pr" || block.kind === "ticket";
 
+// How long a wait excuses its tender: past it the work is owed again, and the tender says again what it waits for if it still does.
+const WAIT_LASTS_DAYS = 3;
+
+export const WAIT_LASTS_MS = WAIT_LASTS_DAYS * 24 * 60 * 60_000;
+
+export const WAIT_LASTS_WORDS = `${WAIT_LASTS_DAYS} days`;
+
+type Age = "fresh" | "expired";
+
 // Work that must land first: a ticket or pull request set by hand, not an arrow the merge train drew nor a block kept from before reasons were.
-export const upstreamOf = (record: PrRecord): readonly Upstream[] => {
+const waitsAged = (
+  record: PrRecord,
+  now: number,
+  age: Age,
+): readonly Upstream[] => {
   const book = record.blocked;
   if (book === null) return [];
-  return book.blocks.flatMap((set) =>
-    isUpstream(set.block) &&
-    set.reasons.some((reason) => reason.kind === "hand") &&
-    book.unmet.some((one) => sameBlock(one, set.block))
-      ? [set.block]
-      : [],
-  );
+  return book.blocks.flatMap((set) => {
+    const hands = set.reasons.filter((reason) => reason.kind === "hand");
+    if (
+      !isUpstream(set.block) ||
+      hands.length === 0 ||
+      !book.unmet.some((one) => sameBlock(one, set.block))
+    )
+      return [];
+    const fresh = hands.some((reason) => now - reason.at < WAIT_LASTS_MS);
+    return fresh === (age === "fresh") ? [set.block] : [];
+  });
 };
 
-const upstreamWords = (block: Upstream): string =>
-  block.kind === "ticket" ? block.ticket : `#${block.pr}`;
+export const upstreamOf = (
+  record: PrRecord,
+  now: number,
+): readonly Upstream[] => waitsAged(record, now, "fresh");
+
+export const expiredOf = (record: PrRecord, now: number): readonly Upstream[] =>
+  waitsAged(record, now, "expired");
+
+export const upstreamWords = (upstream: readonly Upstream[]): string =>
+  upstream
+    .map((block) => (block.kind === "ticket" ? block.ticket : `#${block.pr}`))
+    .join(" and ");
 
 export const waitingWhy = (upstream: readonly Upstream[]): string =>
-  `it waits for ${upstream.map(upstreamWords).join(" and ")}, so nothing is owed until that ends; what still stands is owed again then`;
+  `it waits for ${upstreamWords(upstream)}, so nothing is owed until that ends or ${WAIT_LASTS_WORDS} pass; what still stands is owed again then`;
 
 const waitingOn = (found: Sorted, upstream: readonly Upstream[]): Sorted => {
   const held = found.owed.kind === "owed" ? found.owed.debts : [];
@@ -510,7 +537,7 @@ export const owedFindings = (
       record.verdicts,
       lapsedOf(record.waits, facts.head, now),
     ),
-    facts.state === "open" ? upstreamOf(record) : [],
+    facts.state === "open" ? upstreamOf(record, now) : [],
   );
 
 export const owes = (

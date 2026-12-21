@@ -17,6 +17,7 @@ import {
   unblock,
 } from "../landing";
 import { askBot, resolveBot } from "../nudge";
+import { WAIT_LASTS_WORDS } from "../owes";
 import { answered, PR, refOf } from "./answers";
 
 const nudgeOf = (tend: Tend): string | null => {
@@ -45,7 +46,7 @@ export const landingTools = {
       answered(await blockBy(tend, refOf(input), input.by)),
   }),
   waitFor: defineTool({
-    says: "Say that a pull request you tend waits for work that must land first: on is a ticket like GAR-12, until it closes, or a pull request like #41, until it merges. While it waits it owes you nothing, stays a draft out of the merge queue, and you are mailed when that work ends; the person sees what it waits for. Anything else you need from the person is an ask, not a wait. Stop waiting with pr.unblock.",
+    says: `Say that a pull request you tend waits for work that must land first: on is a ticket like GAR-12, until it closes, or a pull request like #41, until it merges. While it waits it owes you nothing for ${WAIT_LASTS_WORDS}, stays a draft out of the merge queue, and you are mailed when that work ends; after ${WAIT_LASTS_WORDS} what it owes comes back, and saying the wait again renews it. The ticket its own branch names is refused, as it closes only when this pull request merges. Anything else you need from the person is an ask, not a wait. Stop waiting with pr.unblock.`,
     input: {
       ...PR,
       on: {

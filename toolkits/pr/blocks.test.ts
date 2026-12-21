@@ -307,6 +307,24 @@ describe("who removes a block", () => {
     ).toEqual([]);
   });
 
+  test("the same hand setting its wait again renews it from then, keeping one reason; an older setting changes nothing", () => {
+    const blocked = withReason(book([], {}), blockOf("GAR-12"), {
+      kind: "hand",
+      by: "tendy:t-1",
+      at: 5,
+    });
+    const again = (at: number) =>
+      withReason(blocked, blockOf("GAR-12"), {
+        kind: "hand",
+        by: "tendy:t-1",
+        at,
+      }).blocks[0]!.reasons;
+    expect([again(9), again(3)]).toEqual([
+      [{ kind: "hand", by: "tendy:t-1", at: 9 }],
+      [{ kind: "hand", by: "tendy:t-1", at: 5 }],
+    ]);
+  });
+
   test("a block kept keeps its setter, one added counts open until a keep judges it, and a change unjudges the head", () => {
     const blocked = book([set("preview", "tendy:t-1")], {
       unmet: [],

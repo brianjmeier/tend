@@ -1370,11 +1370,29 @@ export const moveBlocks = async (
   };
 };
 
+// A ticket its branch names is the one it closes by merging, as a branch is cut from its ticket: waiting for it would never end.
+export const namesTicket = (branch: string, ticket: string): boolean =>
+  new RegExp(`(^|[^a-z0-9])${ticket.toLowerCase()}($|[^0-9])`).test(
+    branch.toLowerCase(),
+  );
+
+export const ownTicketWords = (ref: PrRef, ticket: string): string =>
+  `${ticket} is the ticket ${named(ref)} itself closes, named in its branch, so waiting for it would never end: wait for the work that must land first, or ask the person`;
+
 const ticketRefusal = async (
   tend: Tend,
+  ref: PrRef,
   block: Block,
 ): Promise<Refused | null> => {
   if (block.kind !== "ticket") return null;
+  const kept = await readRecord(tend, ref);
+  const branch = kept.kind === "kept" ? kept.record.tending?.branch : null;
+  if (
+    branch !== null &&
+    branch !== undefined &&
+    namesTicket(branch, block.ticket)
+  )
+    return invalid(ownTicketWords(ref, block.ticket));
   const read = await closedOf(tend, [block.ticket]);
   if (read.kind === "refused")
     return unreachable(
@@ -1412,7 +1430,8 @@ const blockRefusal = async (
   ref: PrRef,
   block: Block,
 ): Promise<Refused | null> =>
-  (await ticketRefusal(tend, block)) ?? (await pullRefusal(tend, ref, block));
+  (await ticketRefusal(tend, ref, block)) ??
+  (await pullRefusal(tend, ref, block));
 
 // A hold on the person also raises its card; the pull request's panel keeps a Mark done press for a hold whose card could not be raised.
 const added = async (tend: Tend, ref: PrRef, block: Block): Promise<Moved> => {
@@ -1464,6 +1483,16 @@ export const waitFor = async (
     const kept = await readRecord(tend, ref);
     if (kept.kind === "refused") return kept;
     if (!forTender(tend, kept.record)) return denied(notTendedWords(ref));
+  }
+  if (read.block.kind === "ticket") {
+    const kept = await readRecord(tend, ref);
+    if (kept.kind === "refused") return kept;
+    if ((kept.record.tending?.branch ?? null) === null) {
+      const found = await fresh(tend, ref, "all");
+      if (found.kind !== "found") return found;
+      if (namesTicket(found.facts.headRef, read.block.ticket))
+        return invalid(ownTicketWords(ref, read.block.ticket));
+    }
   }
   return blockedWith(tend, ref, read.block);
 };

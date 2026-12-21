@@ -21,7 +21,15 @@ import {
 } from "./tender";
 import { BOT_NUDGE } from "./landing";
 import { askOnClock, resolveOnClockFrom, settingOf } from "./nudge";
-import { owedFindings, type Debt, type Owing } from "./owes";
+import {
+  expiredOf,
+  owedFindings,
+  upstreamWords,
+  WAIT_LASTS_WORDS,
+  type Debt,
+  type Owing,
+  type Upstream,
+} from "./owes";
 import { failedOf, forLook, fresh, SETTLED, type PrRef } from "./reads";
 import { changeAt, keyOf, readRecord, type PrRecord } from "./record";
 import { endStale, staleReadings } from "./reading";
@@ -41,8 +49,12 @@ const NEEDS: { readonly [K in Owing]: string } = {
 };
 
 // The words open with what the pull request still needs, up to the colon: a name for the work that reads on its own.
-const tenderOwesWords = (pull: PrRef, debts: readonly Debt[]): string =>
-  `the ${together([...new Set(debts.map((debt) => NEEDS[debt.owes]))])} ${named(pull)} still needs: ${debts.map((debt) => debt.why).join("; ")}. Read what it owes at ${linkOf(pull)} with \`pr.owes\` and do it, or, if it must wait for a ticket or pull request to land first, say which with \`pr.waitFor\`.`;
+const tenderOwesWords = (
+  pull: PrRef,
+  debts: readonly Debt[],
+  expired: readonly Upstream[],
+): string =>
+  `the ${together([...new Set(debts.map((debt) => NEEDS[debt.owes]))])} ${named(pull)} still needs: ${debts.map((debt) => debt.why).join("; ")}. ${expired.length === 0 ? "" : `It has waited for ${upstreamWords(expired)} longer than ${WAIT_LASTS_WORDS}, so this is owed again. `}Read what it owes at ${linkOf(pull)} with \`pr.owes\` and do it, or, if it must wait for a ticket or pull request to land first, say which with \`pr.waitFor\`.`;
 
 const debtsOf = (
   facts: PrFacts,
@@ -60,14 +72,21 @@ const recordOwed = async (
   tended: Tended,
   debts: readonly Debt[],
   head: string,
+  expired: readonly Upstream[],
 ): Promise<Outcome> => {
   const key = keyOf(tended);
   const answer =
     debts.length === 0
       ? await tend.settled(me, key)
-      : await tend.assign(me, tenderOwesWords(tended, debts), {
+      : await tend.assign(me, tenderOwesWords(tended, debts, expired), {
           key,
-          generation: [head, ...debts.map((debt) => debt.id).sort()].join(" "),
+          generation: [
+            head,
+            ...debts.map((debt) => debt.id).sort(),
+            ...(expired.length === 0
+              ? []
+              : [`expired:${upstreamWords(expired)}`]),
+          ].join(" "),
           quiet: true,
         });
   return answer.kind === "refused"
@@ -140,6 +159,7 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
       tended,
       debtsOf(facts, now.record, ruled.rulings, tend.world.clock.now()),
       facts.head,
+      expiredOf(now.record, tend.world.clock.now()),
     );
     outcomes.push(owed);
     if (
