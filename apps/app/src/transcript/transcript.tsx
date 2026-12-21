@@ -425,10 +425,16 @@ function Windowed({
     else if (history.earlier) void paging.earlier();
     else void above.earlier();
   };
-  const loadGap = (after: number) => {
+  // Keep the rows memoized while a reply streams below the history in view.
+  const latest = useRef({ moves, paging });
+  useLayoutEffect(() => {
+    latest.current = { moves, paging };
+  }, [moves, paging]);
+  const loadGap = useCallback((after: number) => {
+    const { moves, paging } = latest.current;
     moves.hold();
     void paging.gap(after);
-  };
+  }, []);
   return (
     <>
       {history.note === null ? null : (
@@ -471,7 +477,7 @@ function Windowed({
         keys="entries"
         gaps={history.gaps}
         loading={history.loading}
-        onGap={history.gaps.length === 0 ? noGap : loadGap}
+        onGap={loadGap}
         nameOf={nameOf}
         programOf={programOf}
         now={now}

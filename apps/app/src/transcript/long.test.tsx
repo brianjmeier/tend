@@ -1067,34 +1067,49 @@ describe("a long conversation's window", () => {
     expect(numbersIn(restarted.shown.container)[0]).toBe(80);
   });
 
-  test("streaming below the window does not revisit the history being read", () => {
-    const scroll = fakeScroll();
-    let reads = 0;
-    const middle = {
-      ...agent(400),
-      get n() {
-        reads++;
-        return 400;
-      },
-    };
-    const rows = [...rowsOf(0, 400), middle, ...rowsOf(401, 800)];
-    const host = (words: string) =>
-      given(
-        view(rows, paging(QUIET, fresh()), [
-          { kind: "message", item: "reply", words },
-        ]),
-        scroll,
-        NOTHING,
-      );
-    const shown = render(host("draft"));
-    act(() => reachEarlier(scroll));
-    act(() => reachEarlier(scroll));
-    expect(shown.getByText("row 400")).toBeDefined();
-    reads = 0;
-    shown.rerender(host("new words"));
-    expect(shown.getByText("new words")).toBeDefined();
-    expect(reads).toBe(0);
-  });
+  test.each([
+    { kind: "continuous", history: QUIET },
+    { kind: "gapped", history: { ...QUIET, gaps: [398] } },
+  ])(
+    "streaming below the window does not revisit $kind history",
+    ({ history }) => {
+      const scroll = fakeScroll();
+      let reads = 0;
+      const middle = {
+        ...agent(400),
+        get n() {
+          reads++;
+          return 400;
+        },
+      };
+      const rows = [
+        ...rowsOf(0, history.gaps.length ? 399 : 400),
+        middle,
+        ...rowsOf(401, 800),
+      ];
+      const host = (words: string, pressed = fresh()) =>
+        given(
+          view(rows, paging(history, pressed), [
+            { kind: "message", item: "reply", words },
+          ]),
+          scroll,
+          NOTHING,
+        );
+      const shown = render(host("draft"));
+      act(() => reachEarlier(scroll));
+      act(() => reachEarlier(scroll));
+      expect(shown.getByText("row 400")).toBeDefined();
+      reads = 0;
+      const latest = fresh();
+      shown.rerender(host("new words", latest));
+      expect(shown.getByText("new words")).toBeDefined();
+      expect(reads).toBe(0);
+      if (history.gaps.length > 0) {
+        press(shown.container, "Load messages in this gap");
+        expect(latest.gaps).toEqual([398]);
+      }
+    },
+  );
 
   test("scrolling up reveals one window at a time before asking for more history", () => {
     const long = drawnLog(rowsOf(50, 700), { ...QUIET, earlier: true });
