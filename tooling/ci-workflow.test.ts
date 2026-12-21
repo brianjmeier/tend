@@ -175,7 +175,9 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     expect(warm).toBeGreaterThan(
       commands.indexOf("bun install --frozen-lockfile"),
     );
-    expect(warm).toBeLessThan(commands.indexOf("bun run test:mac"));
+    expect(warm).toBeLessThan(
+      commands.findIndex((run) => suiteStep("test:mac").test(run)),
+    );
     expect(commands[warm]).toContain(
       "bun build --compile --target=bun-linux-arm64",
     );
@@ -189,7 +191,9 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
       ),
     );
     expect(window).toBeGreaterThan(runs.indexOf("bun run test:shell"));
-    expect(runs.indexOf("bun run test:mac")).toBeGreaterThan(window);
+    expect(
+      runs.findIndex((run) => suiteStep("test:mac").test(run)),
+    ).toBeGreaterThan(window);
     expect(runs[window]).toContain("--example door");
   });
 

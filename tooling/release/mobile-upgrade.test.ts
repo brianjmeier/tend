@@ -1207,3 +1207,53 @@ test("a failed pairing prints the runner's actions, the app's refusal and the fi
   expect(said).not.toContain("secret");
   expect(said).not.toContain("TEND_PAIR_STAGE");
 });
+
+test("an optional iOS UI cache stores the compiled helper and runner once and reuses both without rebuilding", () => {
+  const cache = join(root, "ui-cache");
+  const first = probe(`
+    TEND_IOS_UI_CACHE="${cache}"
+    bounded() {
+      if [[ "$2" == xcrun && "$3" == swiftc ]]; then
+        echo swiftc >>"$TMPDIR/events"
+        cp "${shared}/mobile-ios-ok" "$6"
+        return 0
+      fi
+      echo "sim $*" >>"$TMPDIR/events"
+    }
+    xcodegen() { echo xcodegen >>"$TMPDIR/events"; }
+    xcodebuild() {
+      echo xcodebuild >>"$TMPDIR/events"
+      mkdir -p "$scratch/tests/Build/Products/Debug-iphonesimulator"
+      touch "$scratch/tests/Build/Products/PairingGate.xctestrun"
+    }
+    prepare_ios
+    build_ui_runner
+  `);
+  expect(first.code).toBe(0);
+  expect(readFileSync(join(root, "events"), "utf8")).toContain("swiftc");
+  expect(readFileSync(join(root, "events"), "utf8")).toContain("xcodebuild");
+
+  const secondDir = mkdtempSync(join(root, "second-"));
+  const second = probe(
+    `
+    TEND_IOS_UI_CACHE="${cache}"
+    bounded() {
+      if [[ "$2" == xcrun && "$3" == swiftc ]]; then
+        echo unexpected-swiftc >>"$TMPDIR/events"
+        return 1
+      fi
+      echo "sim $*" >>"$TMPDIR/events"
+    }
+    xcodegen() { echo unexpected-xcodegen >>"$TMPDIR/events"; return 1; }
+    xcodebuild() { echo unexpected-xcodebuild >>"$TMPDIR/events"; return 1; }
+    prepare_ios
+    build_ui_runner
+  `,
+    secondDir,
+  );
+  expect(second.code).toBe(0);
+  expect(second.log).toContain("reused cached simulator helper");
+  expect(second.log).toContain("reused cached iOS UI runner");
+  const secondEvents = readFileSync(join(secondDir, "events"), "utf8");
+  expect(secondEvents).not.toContain("unexpected-");
+});

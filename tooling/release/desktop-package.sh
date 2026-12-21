@@ -24,12 +24,14 @@ if [[ "$PUBLISHED" == true || "$RELEASE" == true ]]; then
   bun tooling/release/desktop.ts key > "$out/old/pubkey"
 fi
 if [[ "$PUBLISHED" == true ]]; then
-  (cd "$previous" && bun run build:page)
+  (cd "$previous" && bun run build:page) &
+  page_pid=$!
   url="https://github.com/$DISTRIBUTION/releases/download/v$CURRENT/Tend-$CURRENT-$suffix"
   for ext in '' .sig; do curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$url$ext" -o "$out/current.tar.gz$ext"; done
   bun tooling/release/desktop.ts verify "$out/current.tar.gz"
   tar -xzf "$out/current.tar.gz" -C "$out/old"
   rm "$out/current.tar.gz" "$out/current.tar.gz.sig"
+  wait "$page_pid"
 else
   (cd "$previous" && bash "$pack_script")
   old=("$previous"/.cache/tend/build/"$CURRENT"+*)
@@ -76,8 +78,11 @@ elif [[ ! -e "$previous/native/shell/examples/upgrade.rs" ]]; then
   mkdir -p "$previous/native/shell/examples"
   cp native/shell/examples/upgrade.rs "$previous/native/shell/examples/"
 fi
-(cd "$source_dir" && cargo build --release --locked --manifest-path native/shell/Cargo.toml --example upgrade --target-dir .cache/cargo)
+(
+  export CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+  (cd "$source_dir" && cargo build --release --locked --manifest-path native/shell/Cargo.toml --example upgrade --target-dir .cache/cargo)
+)
 cp "$source_dir/.cache/cargo/release/examples/upgrade" "$out/driver"
 # Transport both versions, executable mode bits and test runner together.
-tar -cf "$RUNNER_TEMP/$TARGET.tar" -C "$out" .
+GZIP=-1 tar -czf "$RUNNER_TEMP/$TARGET.tar" -C "$out" .
 (cd "$RUNNER_TEMP" && shasum -a 256 "$TARGET.tar" > "$TARGET.tar.sha256")

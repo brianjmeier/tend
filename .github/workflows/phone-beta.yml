@@ -54,6 +54,7 @@ env:
   BUILD_NUMBER: ${{ inputs.build_number }}
   CARGO_BUILD_JOBS: "4"
   CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_RELEASE_DEBUG: "0"
 
 jobs:
@@ -126,6 +127,15 @@ jobs:
           key: cargo-android-release-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
           restore-keys: |
             cargo-android-release-${{ runner.os }}-${{ runner.arch }}-1.99.1-
+      - name: Cache Gradle wrapper and Maven dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/android-gradle/caches/modules-2
+            ${{ runner.temp }}/android-gradle/wrapper/dists
+          key: gradle-android-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/shell/android/**', 'package.json') }}
+          restore-keys: |
+            gradle-android-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up build tools
         run: |
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]] || exit 1

@@ -34,10 +34,19 @@ mkdir "$after"
 mv "${made[0]}/$app" "$after/"
 bun tooling/release/requests-beside.ts "$PWD" "$after"
 COPYFILE_DISABLE=1 tar -czf "$after/update.tar.gz" -C "$after" "$app"
+linked_log=$(mktemp "$RUNNER_TEMP/tend-linked-forward.XXXXXXXX")
+trap 'rm -f "$linked_log"' EXIT
+bun tooling/release/linked-upgrade.ts "$fixture/new" "$after" --transport ssh >"$linked_log" 2>&1 &
+linked_pid=$!
 probe=(python3 tooling/release/desktop-upgrade.py "$fixture/new" "$after" "$VERSION" "$next" "$dir/.cache/driver")
+desktop_status=0
 if [[ "$TARGET" == macos-arm64 ]]; then
-  "${probe[@]}"
+  "${probe[@]}" || desktop_status=$?
 else
-  dbus-run-session -- xvfb-run -a "${probe[@]}"
+  dbus-run-session -- xvfb-run -a "${probe[@]}" || desktop_status=$?
 fi
-bun tooling/release/linked-upgrade.ts "$fixture/new" "$after" --transport ssh
+linked_status=0
+wait "$linked_pid" || linked_status=$?
+cat "$linked_log"
+if (( desktop_status != 0 )); then exit "$desktop_status"; fi
+if (( linked_status != 0 )); then exit "$linked_status"; fi

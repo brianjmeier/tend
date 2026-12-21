@@ -617,11 +617,18 @@ export const shippedOf = async (
   };
 };
 
-export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
+const buildWith = async (
+  world: PackWorld,
+  plan: Plan,
+  withNative: boolean,
+): Promise<{
+  readonly packed: Packed;
+  readonly native: Output | null;
+}> => {
   const { build, at, compiles, copies } = plan;
   await world.files.remove(at);
   await world.files.createDirAll(at);
-  const [compileResults] = await Promise.all([
+  const [compileResults, , native] = await Promise.all([
     Promise.all(
       compiles.map(async ({ folder, command }) => ({
         folder,
@@ -633,6 +640,7 @@ export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
         world.files.writeAtomic(copy.to, await world.files.read(copy.from)),
       ),
     ),
+    withNative ? world.processes.run(plan.native, null) : Promise.resolve(null),
   ]);
   const written: string[] = [];
   const compiled: string[] = [];
@@ -697,21 +705,23 @@ export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
     `${at}/${MANIFEST}`,
     new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`),
   );
-  return { kind: "packed", at, manifest, failed };
+  return { packed: { kind: "packed", at, manifest, failed }, native };
 };
+
+export const built = async (world: PackWorld, plan: Plan): Promise<Packed> =>
+  (await buildWith(world, plan, false)).packed;
 
 export const builtRelease = async (
   world: PackWorld,
   plan: Plan,
 ): Promise<Packed> => {
-  const packed = await built(world, plan);
+  const { packed, native } = await buildWith(world, plan, true);
   if (packed.kind === "refused") return packed;
-  const output = await world.processes.run(plan.native, null);
-  return succeeded(output)
+  return native !== null && succeeded(native)
     ? packed
     : {
         kind: "refused",
-        why: `Native daemon compilation failed: ${outputWords(output)}`,
+        why: `Native daemon compilation failed: ${native === null ? "no output" : outputWords(native)}`,
       };
 };
 

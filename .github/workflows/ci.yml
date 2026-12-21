@@ -113,14 +113,15 @@ jobs:
         run: bun install --frozen-lockfile
       - run: bun run test:lane
 
-  mac:
-    name: Tracer, window and seal on macOS arm64
+  mac-shell:
+    name: Shell, computer and seal on macOS arm64
     needs: gates
     # The Mac helper imports SpeechAnalyzer, even when targeting older macOS.
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 60
     env:
       CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -145,6 +146,58 @@ jobs:
           key: cargo-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
           restore-keys: |
             cargo-${{ runner.os }}-${{ runner.arch }}-1.99.1-
+      - id: install
+        run: bun install --frozen-lockfile
+      - run: bun run test:shell
+      - name: Compile the shell for the phone
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          rustup target add aarch64-apple-ios-sim
+          cargo check --locked --lib --target aarch64-apple-ios-sim --manifest-path native/shell/Cargo.toml --target-dir .cache/cargo
+      - name: Verify the Mac helper with synthetic pixels and unposted input
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run test:computer
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run test:seal
+
+  mac:
+    name: Tracer shard ${{ matrix.shard }} on macOS arm64
+    needs: gates
+    # The Mac helper imports SpeechAnalyzer, even when targeting older macOS.
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/2", "2/2"]
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - name: Rust as mise.toml names it
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+          cargo --version
+      - name: Cache Cargo registry and compiled dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            .cache/cargo
+          key: cargo-mac-tracer-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
+          restore-keys: |
+            cargo-mac-tracer-${{ runner.os }}-${{ runner.arch }}-1.99.1-
+            cargo-desktop-macos-arm64-1.99.1-
       - name: A commit identity for tests, with signing off
         run: |
           git config --global user.name "Tend CI"
@@ -162,21 +215,9 @@ jobs:
           printf 'export {}\n' > "$scratch/probe.ts"
           bun build --compile --target=bun-linux-x64 --outfile "$scratch/x64" "$scratch/probe.ts"
           bun build --compile --target=bun-linux-arm64 --outfile "$scratch/arm64" "$scratch/probe.ts"
-      - run: bun run test:shell
-      - name: Compile the shell for the phone
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: |
-          rustup target add aarch64-apple-ios-sim
-          cargo check --locked --lib --target aarch64-apple-ios-sim --manifest-path native/shell/Cargo.toml --target-dir .cache/cargo
-      - name: Verify the Mac helper with synthetic pixels and unposted input
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun run test:computer
+      - run: bun run build:page
       - name: Compile the window and bridge probe before starting the app tracer
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           cargo build --release --locked --manifest-path native/shell/Cargo.toml --target-dir .cache/cargo
           cargo build --locked --example door --manifest-path native/shell/Cargo.toml --target-dir .cache/cargo
-      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun run test:mac
-      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun run test:seal
+      - run: bun run test:mac --shard=${{ matrix.shard }}

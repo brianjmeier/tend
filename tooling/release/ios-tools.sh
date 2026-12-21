@@ -9,7 +9,7 @@ command -v xcodegen >/dev/null || missing+=(xcodegen)
 command -v idevice_id >/dev/null || missing+=(libimobiledevice)
 command -v ios-deploy >/dev/null || missing+=(ios-deploy)
 if (( ${#missing[@]} )); then
-  brew install --formula "${missing[@]}"
+  HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --formula "${missing[@]}"
 fi
 for program in xcodegen idevice_id ios-deploy pod; do
   command -v "$program"

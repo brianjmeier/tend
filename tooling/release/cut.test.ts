@@ -125,6 +125,25 @@ for (const scenario of ["ordinary", "queued", "flaky"] as const) {
   });
 }
 
+test("a deterministic failure in an in-progress run fails fast and cancels remaining jobs", async () => {
+  using repo = checkout("desktop failed early");
+  expect((await land(repo.io, setup, repo.cut)).kind).toBe("failed");
+  expect(repo.cancelled()).toEqual(["111"]);
+  expect(repo.elapsed()).toBe(0);
+  expect(repo.summary()).toContain("Desktop and linked upgrade · macos-arm64");
+  expect(repo.summary()).not.toContain("iPad · in-place upgrade");
+});
+
+test("an in-progress run with only a retryable flaky failure waits to finish before rerunning failed jobs", async () => {
+  using repo = checkout("flaky in progress");
+  expect(await land(repo.io, setup, repo.cut)).toEqual({
+    kind: "tagged",
+    version: "0.0.12",
+    sha: repo.landed,
+  });
+  expect(repo.cancelled()).toEqual([]);
+});
+
 for (const [scenario, detail] of [
   ["dispatch refused", "Dispatch not permitted"],
   ["retry refused", "Retry not permitted"],
