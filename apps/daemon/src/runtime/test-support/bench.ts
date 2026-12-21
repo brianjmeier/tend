@@ -753,6 +753,7 @@ const daemon = async (
       proposed: () => {},
       pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
       pacedWords: () => "a free turn",
+      log: () => undefined,
       report,
     });
     if (tending.kind === "refused") throw new Error(tending.why);

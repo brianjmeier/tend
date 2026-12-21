@@ -38,11 +38,24 @@ const settingsGardens = struct<SettingsGardens>({
   jobs: list(struct<JobGarden>({ job: settingJob, garden: TendyId })),
 });
 
-export const settingsGardensIn = (doc: Doc): SettingsGardens | null => {
+export type SettingsGardensRead =
+  | { readonly kind: "none" }
+  | { readonly kind: "read"; readonly gardens: SettingsGardens }
+  | { readonly kind: "unread"; readonly why: string };
+
+export const settingsGardensIn = (doc: Doc): SettingsGardensRead => {
   const raw = doc.part(SETTINGS_GARDENS);
-  const read = raw === null ? null : decodeWith(settingsGardens, raw);
-  return read?.kind === "decoded" ? read.value : null;
+  if (raw === null) return { kind: "none" };
+  const read = decodeWith(settingsGardens, raw);
+  return read.kind === "decoded"
+    ? { kind: "read", gardens: read.value }
+    : { kind: "unread", why: read.why };
 };
+
+export const UNPLANTED_WORDS = `Tend planted no Settings garden under Home: the code folder holds no role ${SETTINGS_ROLE}, which the gardens Tend keeps for Settings wear. Tend plants them as soon as the code folder holds it again.`;
+
+export const unreadKeptWords = (why: string): string =>
+  `Tend could not read which gardens it keeps for Settings (${why}), so it planted them again under Home.`;
 
 export const settingsGardensPart = (gardens: SettingsGardens): Json =>
   gardens as unknown as Json;

@@ -221,6 +221,7 @@ import {
 import { forkWaitingWords } from "../../../../packages/tend/src/starting";
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
+import type { Entry } from "../diagnostics/index";
 import {
   parsePartKey,
   type Claim,
@@ -282,6 +283,8 @@ import {
   settingsGardensPart,
   TEND_GIVES_WORDS,
   TEND_PLANTS,
+  UNPLANTED_WORDS,
+  unreadKeptWords,
   type SettingsGardens,
 } from "./kept";
 import { givenFolderIn, folderPart } from "./folder";
@@ -430,6 +433,7 @@ export type TendiesOptions = {
   ) => readonly string[];
   readonly pacedWords: () => string;
   readonly report: Report;
+  readonly log: (entry: Entry) => void;
 };
 
 export type NameProposed = {
@@ -1369,7 +1373,9 @@ const roster = (
   const snoozed = new RevisedMap(snoozesIn(writer.doc()), revised);
   let woke = wokenIn(writer.doc());
   let backyardId = backyardIn(writer.doc());
-  let settingsKept = settingsGardensIn(writer.doc());
+  const firstKept = settingsGardensIn(writer.doc());
+  let settingsKept = firstKept.kind === "read" ? firstKept.gardens : null;
+  let keptUnread = firstKept.kind === "unread" ? firstKept.why : null;
   const keptHere = (id: TendyId): KeptPlace =>
     keptGardenIn(settingsKept, id) ?? NOT_KEPT;
   const keptElsewhere = (id: TendyId): KeptPlace =>
@@ -3699,7 +3705,14 @@ const roster = (
 
   const settingsPlanted = async (): Promise<void> => {
     const home = hostedHome();
-    if (home === null || registry().role(SETTINGS_ROLE) === null) return;
+    if (home === null) return;
+    if (registry().role(SETTINGS_ROLE) === null)
+      return options.log({
+        kind: "error",
+        reason: "not planted",
+        subject: SETTINGS_NAME,
+        words: UNPLANTED_WORDS,
+      });
     const planted: Live[] = [];
     const standing = (
       id: TendyId | null,
@@ -3739,6 +3752,14 @@ const roster = (
     order.splice(0, order.length, ...ids);
     planted.forEach((one) => records.set(one.id, one));
     settingsKept = kept;
+    if (keptUnread !== null)
+      options.log({
+        kind: "error",
+        reason: "planted again",
+        subject: SETTINGS_NAME,
+        words: unreadKeptWords(keptUnread),
+      });
+    keptUnread = null;
     revised();
     touched();
   };
@@ -4660,6 +4681,7 @@ const roster = (
 
   const reloaded = async (): Promise<void> => {
     await Promise.all(alive().map((entry) => toAnswer(entry.id, TEND_HAND)));
+    await plantKept();
   };
 
   const release = async (tendy: TendyId): Promise<void> => {

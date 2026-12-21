@@ -1517,6 +1517,7 @@ const composeIn = async (
     proposed: (tendy) => proposals.later(tendy),
     pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
     pacedWords: () => pacedWords(atOnceNow()),
+    log: diagnostics.log,
     report,
   });
   if (opening.kind === "refused")

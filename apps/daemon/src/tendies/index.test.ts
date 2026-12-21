@@ -828,6 +828,7 @@ const opening = async (
     pointedLines: (_to, pointed) =>
       pointed.map((one) => `${one.tendy} ${one.about.kind}`),
     pacedWords: () => "a free turn",
+    log: () => undefined,
     report: (what, error) => {
       if (setup.reported === null) throw new Error(`${what}: ${String(error)}`);
       setup.reported.push(

@@ -12,6 +12,7 @@ import {
   intoKeptWords,
   keptStaysWords,
   TEND_GIVES_WORDS,
+  UNPLANTED_WORDS,
 } from "./tendies/kept";
 import { fakeSecretStore } from "./settings/fake";
 import {
@@ -32,7 +33,10 @@ import {
   rpcAnswer,
   sayOf,
   scratch,
+  until,
+  type Daemon,
 } from "./test-support/compose-harness";
+import { BEAT_MS } from "./loader/index";
 import {
   BUILT,
   homeIdle,
@@ -299,5 +303,33 @@ describe("who sees the gardens Tend keeps for Settings", () => {
       [daemon.home, daemon.builder],
       [{ kind: "settings" }, { kind: "job", job: "safety" }],
     ]);
+  });
+});
+
+const troubleWords = async (daemon: Daemon): Promise<readonly string[]> =>
+  (
+    (await rpc(daemon, "daemon.report", daemon.app, { machine: "local" }))
+      .body as { readonly groups: readonly { readonly words: string }[] }
+  ).groups.map((group) => group.words);
+
+describe("when Tend cannot plant the gardens it keeps for Settings", () => {
+  test("a code folder without their role is reported in Health in words, and once the folder holds it again they are planted without a restart", async () => {
+    const code = await realRolesCode();
+    const role = await readFile(
+      `${code}/roles/settings-keeper/index.ts`,
+      "utf8",
+    );
+    await rm(`${code}/roles/settings-keeper`, { recursive: true });
+    const daemon = await buildersOn(await scratch(), NONE, code);
+    const said = await troubleWords(daemon);
+    await mkdir(`${code}/roles/settings-keeper`);
+    await writeFile(`${code}/roles/settings-keeper/index.ts`, role);
+    daemon.clock.advance(BEAT_MS);
+    const planted = await until(
+      async () => shapeOf(homeNamed(await linesOf(daemon))),
+      (seen) => seen.length === 2,
+    );
+    await daemon.stop();
+    expect([said.includes(UNPLANTED_WORDS), planted]).toEqual([true, PLANTED]);
   });
 });
