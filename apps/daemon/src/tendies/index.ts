@@ -3714,16 +3714,31 @@ const roster = (
         words: UNPLANTED_WORDS,
       });
     const planted: Live[] = [];
+    const placed: Live[] = [];
+    const keepers = order.flatMap((id) => {
+      const record = records.get(id);
+      return record?.kind === "live" && record.role === SETTINGS_ROLE
+        ? [record]
+        : [];
+    });
+    const taken = new Set<TendyId>();
     const standing = (
       id: TendyId | null,
       name: string,
       parent: TendyId,
     ): TendyId => {
-      const record = id === null ? undefined : records.get(id);
-      if (record?.kind === "live" && record.parent === parent) return record.id;
-      const made = plantedOf(name, parent, SETTINGS_ROLE);
-      planted.push(made);
-      return made.id;
+      const free = keepers.filter((one) => !taken.has(one.id));
+      const found =
+        free.find((one) => one.id === id) ??
+        free.find((one) => one.name === name);
+      if (found === undefined) {
+        const made = plantedOf(name, parent, SETTINGS_ROLE);
+        planted.push(made);
+        return made.id;
+      }
+      taken.add(found.id);
+      if (found.parent !== parent) placed.push({ ...found, parent });
+      return found.id;
     };
     const settings = standing(
       settingsKept?.settings ?? null,
@@ -3738,19 +3753,28 @@ const roster = (
         settings,
       ),
     }));
-    if (planted.length === 0) return;
     const kept: SettingsGardens = { settings, jobs };
+    if (
+      planted.length === 0 &&
+      placed.length === 0 &&
+      keptUnread === null &&
+      JSON.stringify(kept) === JSON.stringify(settingsKept)
+    )
+      return;
     const ids = [...order, ...planted.map((one) => one.id)];
     await writer.commit(
       () =>
         new Map<PartKey, Json | null>([
           [INDEX, { ids }],
           [SETTINGS_GARDENS, settingsGardensPart(kept)],
-          ...planted.map((one): [PartKey, Json] => [keyOf(one.id), one]),
+          ...[...planted, ...placed].map((one): [PartKey, Json] => [
+            keyOf(one.id),
+            one,
+          ]),
         ]),
     );
     order.splice(0, order.length, ...ids);
-    planted.forEach((one) => records.set(one.id, one));
+    [...planted, ...placed].forEach((one) => records.set(one.id, one));
     settingsKept = kept;
     if (keptUnread !== null)
       options.log({

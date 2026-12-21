@@ -1,4 +1,4 @@
-import { intoKeptWords, SETTINGS_ROLE } from "./kept";
+import { intoKeptWords, SETTINGS_GARDENS, SETTINGS_ROLE } from "./kept";
 import { describe, expect, test } from "bun:test";
 import type { Finishing } from "./finishing";
 import { ADAPTERS } from "../../../../packages/programs/src/adapters";
@@ -18083,6 +18083,92 @@ describe("starts under the gardens Tend keeps for Settings", () => {
     ]).toEqual([
       "done",
       `${intoKeptWords(safety.name, { kind: "job", job: "safety" })}: start it in a garden`,
+    ]);
+  });
+});
+
+describe("the gardens Tend keeps for Settings take back what strayed", () => {
+  const KEEPING: Setup = {
+    ...OPEN,
+    registry: keepingSettings(REGISTRY),
+  };
+  const recordKey = (tendy: TendyId) => partKey(["roster", "tendies", tendy]);
+  const keptShape = (b: Bench) => {
+    const lines = b.roster.lines();
+    const named = new Map(lines.map((one) => [one.id, one]));
+    return lines
+      .filter((one) => one.role === SETTINGS_ROLE)
+      .map((one) => [
+        one.id,
+        one.name,
+        one.parent === b.roster.root()
+          ? "Home"
+          : (named.get(one.parent!)?.name ?? one.parent),
+        one.kept,
+      ]);
+  };
+
+  test("a Safety garden moved out of Settings is put back under it, with its id", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, KEEPING);
+    const before = keptShape(b);
+    const safety = b.roster.lines().find((one) => one.kept.kind === "job")!;
+    const record = b.writer.doc().part(recordKey(safety.id)) as Record<
+      string,
+      Json
+    >;
+    await b.writer.commit(
+      () =>
+        new Map([
+          [recordKey(safety.id), { ...record, parent: b.roster.root()! }],
+        ]),
+    );
+    await b.stop();
+    const again = await bench(fake, KEEPING);
+    const after = keptShape(again);
+    await again.stop();
+    expect(after).toEqual(before);
+  });
+
+  test("a part that names them and no longer reads is written again around the same two gardens, and none is planted twice", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, KEEPING);
+    const before = keptShape(b);
+    await b.writer.commit(() => new Map([[SETTINGS_GARDENS, { settings: 7 }]]));
+    await b.stop();
+    const again = await bench(fake, KEEPING);
+    const after = keptShape(again);
+    await again.stop();
+    expect(after).toEqual(before);
+  });
+
+  test("a Safety garden whose Settings garden is gone grows under the Settings garden planted in its place, with its id", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, KEEPING);
+    const settings = b.roster
+      .lines()
+      .find((one) => one.kept.kind === "settings")!;
+    const safety = b.roster.lines().find((one) => one.kept.kind === "job")!;
+    const index = b.writer.doc().part(partKey(["roster", "index"])) as {
+      readonly ids: readonly TendyId[];
+    };
+    await b.writer.commit(
+      () =>
+        new Map<PartKey, Json | null>([
+          [recordKey(settings.id), null],
+          [
+            partKey(["roster", "index"]),
+            { ids: index.ids.filter((id) => id !== settings.id) },
+          ],
+        ]),
+    );
+    await b.stop();
+    const again = await bench(fake, KEEPING);
+    const after = keptShape(again);
+    await again.stop();
+    expect([after.length, after.find((one) => one[0] === safety.id)]).toEqual([
+      2,
+      [safety.id, "Safety", "Settings", { kind: "job", job: "safety" }],
     ]);
   });
 });
