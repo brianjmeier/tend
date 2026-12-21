@@ -1,9 +1,8 @@
 import type { Json } from "../../../../packages/protocol/src/index";
 import type { Store, Written } from "../../../../packages/tend/src/tend";
 import { hexOf } from "../../../../packages/world/src/index";
-import type { Doc, PartKey, Writer } from "../state/index";
+import { isSegment, type Doc, type PartKey, type Writer } from "../state/index";
 
-const SEGMENT = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/;
 const ENCODED = "x.0";
 const UNITS = "x.1";
 const LONE_SURROGATE =
@@ -31,9 +30,7 @@ const encoded = (text: string): string =>
     : `${ENCODED}${hexOf(encoder.encode(text))}`;
 
 const segment = (text: string): string =>
-  SEGMENT.test(text) && !text.includes("..") && !text.startsWith("x.")
-    ? text
-    : encoded(text);
+  isSegment(text) && !text.startsWith("x.") ? text : encoded(text);
 
 export const unsegment = (text: string): string => {
   if (text.startsWith(UNITS)) return unitsOf(text.slice(UNITS.length));
@@ -46,7 +43,7 @@ export const partKey = (path: readonly string[]): PartKey =>
 const WRITTEN: Written = { kind: "written" };
 
 export const storeOver = (writer: Writer, scope: readonly string[]): Store => {
-  const prefix = `${scope.map(segment).join("/")}/`;
+  const prefix = `${partKey(scope)}/`;
   const keyOf = (key: string): PartKey => partKey([...scope, key]);
   const commit = async (
     key: string,
