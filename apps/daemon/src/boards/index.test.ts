@@ -803,6 +803,31 @@ describe("a kept board", () => {
 });
 
 describe("what the boards kept here show", () => {
+  test("a toolkit reading a starter receives its own copy of the shared template", async () => {
+    const on = await bench();
+    const first = on.boards.read(FERN);
+    const second = on.boards.read(FERN);
+    if (first.kind !== "board" || second.kind !== "board")
+      throw new Error("missing starter");
+    expect(second.kept).toEqual(first.kept);
+    expect(second.kept).not.toBe(first.kept);
+  });
+
+  test("a board reuses its source bindings only until its catalogue changes", async () => {
+    const on = await bench();
+    await proposalOf(on, FERN_BOARD, pantry, PERSON);
+    const sources = (catalogue: Catalogue) =>
+      boardsShown(
+        on.writer.doc(),
+        [FERN],
+        (id) => on.places.get(id)!,
+        catalogue,
+      )[0]!.sources;
+    const first = sources(STOCKED);
+    expect(sources(STOCKED)).toBe(first);
+    expect(sources(CORE)).toEqual([]);
+    expect(sources(STOCKED)).toEqual([{ name: "pantry.stocked", params: {} }]);
+  });
   test("each garden whose board is kept here lists the toolkit sources its board shows, a proposed region among them; a garden ended or unknown here lists none", async () => {
     const on = await bench();
     const shownOn = () =>

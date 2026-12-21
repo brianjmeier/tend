@@ -1,5 +1,11 @@
 import {
   APPEARANCE_CHOICES,
+  ROLE_LISTENERS,
+  lockList,
+  sameJson,
+  type LockedListener,
+  AUTOMATIONS_DEFAULT,
+  AUTOMATIONS_OPTIONS,
   ComponentId,
   decodeWith,
   isRecord,
@@ -257,6 +263,19 @@ export const FIRST_RUN_SETTING: SettingDecl = {
 
 export const AUTOMATIONS = SettingId.spelled("automations");
 
+export const AUTOMATIONS_SETTING: SettingDecl = {
+  job: "gardens",
+  shownOn: "page",
+  id: AUTOMATIONS,
+  label: "Automations",
+  default: AUTOMATIONS_DEFAULT,
+  control: { kind: "select", options: AUTOMATIONS_OPTIONS },
+  refuses: refusesNothing,
+  critical: {
+    why: "it starts work on a clock and hands pull requests on to be fixed",
+  },
+};
+
 export const PROGRAMS = SettingId.spelled("programs");
 
 export const MODELS_LADDERS = SettingId.spelled("models.ladders");
@@ -495,6 +514,37 @@ export const CODE_OWN_SETTING: SettingDecl = {
 export const ownFoldersOf = (chosen: Json | null): readonly string[] =>
   typeof chosen === "string" && chosen !== "" ? [chosen] : [];
 
+export const lockedIn = (value: Json | null): readonly LockedListener[] => {
+  const decoded = decodeWith(lockList, value);
+  return decoded.kind === "decoded" ? decoded.value : [];
+};
+
+export const ROLE_LISTENERS_SETTING: SettingDecl = {
+  job: "gardens",
+  id: ROLE_LISTENERS,
+  label: "Locked Builder listeners",
+  shownOn: "page",
+  default: [],
+  control: { kind: "json" },
+  critical: { why: "these listeners run as each Builder in every garden" },
+  refuses: (value) => {
+    const list = decodeWith(lockList, value);
+    if (list.kind === "refused") return list.why;
+    if (list.value.length > 16)
+      return "Home can hold up to 16 locked listeners.";
+    const seen = new Set<string>();
+    for (const item of list.value) {
+      if (seen.has(item.id))
+        return (
+          item.id +
+          " is already locked. Remove it in Home settings before replacing it."
+        );
+      seen.add(item.id);
+    }
+    return null;
+  },
+};
+
 export const ROLES_CARRY = SettingId.spelled("roles.carry");
 
 const PAIR_WORDS =
@@ -559,13 +609,23 @@ const newPairRefusal = <P>(
   return added.flatMap((pair) => refusal(pair) ?? [])[0] ?? null;
 };
 
-const CARRIED: RolePairs<Carried> = {
+type Assignment = Carried | { readonly role: "*"; readonly toolkit: ToolkitId };
+const CARRIED: RolePairs<Assignment> = {
   id: ROLES_CARRY,
   words: PAIR_WORDS,
-  pairOf: rolePair("toolkit", (role, named) => {
-    const toolkit = ToolkitId.parse(named);
-    return toolkit.kind === "id" ? { role, toolkit: toolkit.id } : null;
-  }),
+  pairOf: (item) => {
+    if (
+      !isRecord(item) ||
+      typeof item.role !== "string" ||
+      typeof item.toolkit !== "string"
+    )
+      return null;
+    const toolkit = ToolkitId.parse(item.toolkit);
+    if (toolkit.kind !== "id") return null;
+    if (item.role === "*") return { role: "*", toolkit: toolkit.id };
+    const role = RoleId.parse(item.role);
+    return role.kind === "id" ? { role: role.id, toolkit: toolkit.id } : null;
+  },
 };
 
 const ROLES_CARRY_LIST: ListControl = {
@@ -602,7 +662,7 @@ export const ROLES_CARRY_SETTING: SettingDecl = {
   },
 };
 
-export const carriedIn = (value: SettingValue | null): readonly Carried[] =>
+export const carriedIn = (value: SettingValue | null): readonly Assignment[] =>
   pairsIn(CARRIED, valueOf(value));
 
 const carriedWritten = (
@@ -614,13 +674,38 @@ const carriedWritten = (
   const roles = registry
     .roles()
     .flatMap((info) => registry.role(info.id) ?? []);
-  return newPairRefusal(CARRIED, settings, garden, whole, (pair) =>
-    carriedRefusal(roles, registry.toolkits(), pair),
-  );
+  return newPairRefusal(CARRIED, settings, garden, whole, (pair) => {
+    if (pair.role !== "*")
+      return carriedRefusal(roles, registry.toolkits(), {
+        role: pair.role,
+        toolkit: pair.toolkit,
+      });
+    const toolkit = registry.toolkit(pair.toolkit);
+    return toolkit !== null && carriable(toolkit)
+      ? null
+      : "Choose a loaded toolkit that can be added to roles.";
+  });
 };
 
-export const keptIn = (items: readonly ListItem[]): readonly KeptCarry[] =>
-  keptPairs(CARRIED, items);
+// Store one assignment for every role. Resolve it against the current
+// registry so newly loaded roles and newly started Tendies inherit it too.
+export const keptIn = (
+  items: readonly ListItem[],
+  registry: Registry,
+): readonly KeptCarry[] =>
+  keptPairs(CARRIED, items).flatMap((pair): readonly KeptCarry[] => {
+    const { toolkit, at } = pair;
+    if (pair.role !== "*") return [{ role: pair.role, toolkit, at }];
+    const kit = registry.toolkit(toolkit);
+    if (!kit || !carriable(kit)) return [];
+    return registry
+      .roles()
+      .flatMap(({ id }) =>
+        registry.role(id)?.carries.includes(toolkit)
+          ? []
+          : [{ role: id, toolkit, at }],
+      );
+  });
 
 const rolesNamed = (registry: Registry): readonly CarryRole[] =>
   registry.roles().map((info) => ({ id: info.id, name: info.name }));
@@ -647,7 +732,10 @@ export const rolesCarriedOf = (
   carried: carriedWhy(
     registry,
     registry.roles().map((info) => info.id),
-    keptIn(listed.find((one) => one.setting.id === ROLES_CARRY)?.items ?? []),
+    keptIn(
+      listed.find((one) => one.setting.id === ROLES_CARRY)?.items ?? [],
+      registry,
+    ),
   ),
 });
 
@@ -787,8 +875,11 @@ export const gatingOf = (reads: SafetyReads): Gating => {
   };
 };
 
-export const automationsOf = (value: SettingValue | null): Automations =>
-  (value?.chosen ?? value?.default) === "on" ? "on" : "off";
+// A linked machine must hear the parent garden's choice before starting work.
+export const automationsOf = (row: ListedSetting | null): Automations =>
+  row !== null && row.from.kind !== "unheard" && row.setting.value === "on"
+    ? "on"
+    : "off";
 
 export const appearanceOf = (value: SettingValue | null): Appearance => {
   const kept =
@@ -861,6 +952,17 @@ export const gardenRefusal =
     shown,
   }: Omit<GardenWriteOptions, "root">): GardenRefusal =>
   (garden, id, whole) => {
+    if (id === ROLE_LISTENERS && whole !== null) {
+      const kept = lockedIn(valueOf(settings.read(garden, id)));
+      if (
+        !Array.isArray(whole) ||
+        whole.some((one) => !kept.some((old) => sameJson(one, old)))
+      )
+        return refused(
+          "denied",
+          "Lock new or changed listeners from the Builder’s board.",
+        );
+    }
     const refusing = id === REPOSITORY ? repositoryRefusal(whole) : null;
     if (refusing !== null) return refused("invalid", refusing);
     const carried =

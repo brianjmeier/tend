@@ -55,7 +55,7 @@ import { frame, openMenu } from "../test-support/dom";
 import { RESTING_APPEARANCE } from "../test-support/appearance";
 import { markBeside, markOf, THREE_KINDS } from "../test-support/program-marks";
 import { DESK_SCREENS } from "../test-support/screens";
-import { fakeScroll } from "../test-support/scroll";
+import { fakeScroll, reachEarlier } from "../test-support/scroll";
 import { revealedSections as revealed } from "../test-support/scrolled-sections";
 import { pickingNothing } from "../test-support/files";
 import { revealInBrowser } from "./files/downloads";
@@ -1248,7 +1248,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(await body().findByRole("tabpanel", { name: "Home" })).toBeDefined();
     expect(selected()).toBe("Home");
     expect(
-      [...sideTree().querySelectorAll('[role="treeitem"][aria-level="2"]')].map(
+      [...sideTree().querySelectorAll('[role="treeitem"][aria-level="1"]')].map(
         (line) => line.getAttribute("data-garden"),
       ),
     ).toEqual([MOSS, TendyId.spelled("t-fern")]);
@@ -2744,11 +2744,12 @@ describe("the garden shell on the daemon's data", () => {
     ]);
   });
 
-  describe("a snoozed garden dragged out of its Backyard", () => {
+  describe("a snoozed garden dragged off the Backyard shelf", () => {
     const FERN = TendyId.spelled("t-fern");
     const ROW = 32;
+    const side = () => body().getByRole("navigation", { name: "Gardens" });
     const rows = () => [
-      ...sideTree().querySelectorAll<HTMLElement>('[role="treeitem"]'),
+      ...side().querySelectorAll<HTMLElement>('[role="treeitem"]'),
     ];
     const real = HTMLElement.prototype.getBoundingClientRect;
     beforeEach(() => {
@@ -2772,7 +2773,7 @@ describe("the garden shell on the daemon's data", () => {
       HTMLElement.prototype.getBoundingClientRect = real;
     });
     const rowOf = (name: RegExp | string): HTMLElement =>
-      within(sideTree()).getByRole("treeitem", { name });
+      within(side()).getByRole("treeitem", { name });
     const droppedOnMoss = async (
       woken: TendyId,
       meanwhile: (client: ReturnType<typeof mounted>["client"]) => void,
@@ -2786,8 +2787,7 @@ describe("the garden shell on the daemon's data", () => {
             answered({ kind: "done", done: { moved: FERN } }),
         },
       });
-      await waitFor(() => rowOf("Backyard"));
-      fireEvent.keyDown(rowOf("Backyard"), { key: "ArrowRight" });
+      await waitFor(() => rowOf(/^Fern/));
       const y = (rows().indexOf(rowOf("Moss")) + 0.5) * ROW;
       await act(
         async () =>
@@ -5575,6 +5575,7 @@ describe("an ended Tendy's conversation", () => {
   };
 
   const archiveOpen = async (script: Script) => {
+    const scroll = fakeScroll();
     const client = fakeClient({
       live: [],
       reachable: true,
@@ -5605,7 +5606,7 @@ describe("an ended Tendy's conversation", () => {
         turn={TURNS_AT_ONCE}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
-        scroll={fakeScroll()}
+        scroll={scroll}
         visibility={fakeVisibility()}
         files={pickingNothing}
         reveal={revealInBrowser}
@@ -5622,7 +5623,7 @@ describe("an ended Tendy's conversation", () => {
         document.querySelector('[data-archive-row="t-yarrow"]'),
       ).not.toBeNull(),
     );
-    return client;
+    return { client, scroll };
   };
 
   const read = async (tendy: TendyId) => {
@@ -5642,7 +5643,7 @@ describe("an ended Tendy's conversation", () => {
   };
 
   test("Read opens its tab: its rows, read only, with earlier pages as a live one pages, and in place of the box who ended it, when and why, with Restore", async () => {
-    const client = await archiveOpen({
+    const { client, scroll } = await archiveOpen({
       "tendies.transcript": (input) => {
         const asked = (
           input as {
@@ -5682,11 +5683,7 @@ describe("an ended Tendy's conversation", () => {
         within(surface).getByRole("button", { name: "Download again" }),
       ).toBeDefined(),
     );
-    await act(async () =>
-      fireEvent.click(
-        within(surface).getByRole("button", { name: /earlier/i }),
-      ),
-    );
+    await act(async () => reachEarlier(scroll));
     await waitFor(() => expect(surface.textContent).toContain("line 40"));
     expect(callsTo(client, "tendies.transcript")).toEqual([
       { tendy: YARROW, at: null },
@@ -5737,7 +5734,7 @@ describe("an ended Tendy's conversation", () => {
       models: null,
       accounts: [],
     });
-    const client = await archiveOpen({
+    const { client } = await archiveOpen({
       "tendies.transcript": () =>
         answered({ rows: [switched], older: null, newer: null }),
       "tendies.picks": () =>

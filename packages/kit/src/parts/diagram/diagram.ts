@@ -2,7 +2,7 @@ import { z } from "zod/v4";
 
 import { read, wrong, type Read, type State, type Tone } from "../../given";
 import { placedIn } from "../../language";
-import { holdsNamed, lines, part, words } from "../../part";
+import { bothWidths, holdsNamed, part, words } from "../../part";
 import { Edge } from "../edge/edge";
 import { Entity } from "../entity/entity";
 import { Group } from "../group/group";
@@ -430,20 +430,18 @@ export const Diagram = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [arch])',
-      'arch = Diagram("Sync pipeline", "flow", [daemon, remote, e1, e2, p1, p2])',
-      'daemon = Group("daemon", "Daemon", "same", [watch, queue])',
-      'watch = Node("watch", "File watcher", ["polls worktree", "emits paths"], ["live", "good"], "same")',
-      'queue = Node("queue", "Sync queue", ["50 ms batch", "dedupes paths"], ["bottleneck", "warn"], "changed")',
-      'remote = Group("remote", "Linked machine", "added", [recv])',
-      'recv = Node("recv", "RPC receiver", ["verifies seal", "applies patch"], "", "added")',
-      'e1 = Edge("watch", "queue", "paths", "solid", "", "same")',
-      'e2 = Edge("queue", "recv", "sealed batch", "dashed", "", "added")',
-      'p1 = Pin("queue", "1", "Unbounded memory growth under burst today.", "warn")',
-      'p2 = Pin("queue->recv", "2", "New retry boundary with backoff.", "waits")',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "arch",
+    'arch = Diagram("Sync pipeline", "flow", [daemon, remote, e1, e2, p1, p2])',
+    'daemon = Group("daemon", "Daemon", "same", [watch, queue])',
+    'watch = Node("watch", "File watcher", ["polls worktree", "emits paths"], ["live", "good"], "same")',
+    'queue = Node("queue", "Sync queue", ["50 ms batch", "dedupes paths"], ["bottleneck", "warn"], "changed")',
+    'remote = Group("remote", "Linked machine", "added", [recv])',
+    'recv = Node("recv", "RPC receiver", ["verifies seal", "applies patch"], "", "added")',
+    'e1 = Edge("watch", "queue", "paths", "solid", "", "same")',
+    'e2 = Edge("queue", "recv", "sealed batch", "dashed", "", "added")',
+    'p1 = Pin("queue", "1", "Unbounded memory growth under burst today.", "warn")',
+    'p2 = Pin("queue->recv", "2", "New retry boundary with backoff.", "waits")',
+  ),
 });

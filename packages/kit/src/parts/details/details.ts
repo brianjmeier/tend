@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { bothWidths, part, words } from "../../part";
 import { SIGNED } from "./details.signature";
 
 export const Details = part({
@@ -10,8 +10,8 @@ export const Details = part({
   props: z.object({ name: words }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Text("Above"), Details("About Moss"), Text("Below")])',
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    'Text("Above"), Details("About Moss"), Text("Below")',
+  ),
 });

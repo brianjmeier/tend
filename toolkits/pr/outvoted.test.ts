@@ -107,6 +107,7 @@ const shownAt = (
   approvals: readonly Json[],
   dismissed: boolean,
   more: Pull,
+  viewer = TEND,
 ): Answered =>
   detailIn(
     SQUASH_ONLY,
@@ -123,7 +124,7 @@ const shownAt = (
       timelineItems: dismissed ? BY_TEND : startOf([]),
       ...more,
     },
-    { login: TEND },
+    { login: viewer },
   );
 
 const shown = (
@@ -218,6 +219,41 @@ describe("the watch look dismisses a change request later approvals outvote, the
       ]),
     ).toBe("settled");
     expect(writesSent(g).length).toBe(sent);
+    // The policy may land the PR, but cannot create evidence that a person pressed Dismiss.
+    answer(g.world.http, after);
+    const checked = await g.press(g.home).call("pr.gates", ONE);
+    expect(checked).toMatchObject({
+      kind: "done",
+      done: { lands: false, reviewers: { changes: ["wren"] } },
+    });
+  });
+
+  test("a linked machine with a different sign-in never treats the watch's dismissal as human", async () => {
+    const { g } = await held();
+    const before = shown(APPROVALS, false, QUEUED);
+    const after = shown(APPROVALS, true, QUEUED);
+    await look(g, [
+      before,
+      before,
+      before,
+      DISMISS_OK,
+      after,
+      after,
+      ENQUEUE_OK,
+    ]);
+    expect(writesSent(g)[0]).toEqual(dismissedWith(MESSAGE));
+    g.link("devbox", { kind: "answers", held: [], lacks: [] });
+    const other = g.wear("fixer");
+    if (other.caller.who.kind !== "tendy") throw new Error("missing Fixer");
+    const id = other.caller.who.tendy;
+    const entry = g.roster.roster().entries.find((one) => one.id === id)!;
+    g.roster.put({ ...entry, machine: "devbox" as typeof entry.machine });
+    const there = g.tendOf(id);
+    answer(g.world.http, shownAt(1, APPROVALS, true, QUEUED, "different"));
+    expect(await there.call("pr.gates", ONE)).toMatchObject({
+      kind: "done",
+      done: { lands: false, reviewers: { changes: ["wren"] } },
+    });
   });
 
   test("without a merge queue it merges by squash at the head", async () => {

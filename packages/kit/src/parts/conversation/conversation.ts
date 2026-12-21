@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { holdsAny, lines, part, words } from "../../part";
+import { bothWidths, holdsAny, part, words } from "../../part";
 import { SIGNED } from "./conversation.signature";
 
 export const Conversation = part({
@@ -10,11 +10,9 @@ export const Conversation = part({
   props: z.object({ name: words, children: holdsAny }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [talk])',
-      'talk = Conversation("Talk", [Regions()])',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "talk",
+    'talk = Conversation("Talk", [Regions()])',
+  ),
 });

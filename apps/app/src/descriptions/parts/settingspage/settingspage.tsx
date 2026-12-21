@@ -206,7 +206,7 @@ function Rail({
 }: {
   readonly sections: readonly NamedSection[];
   readonly named: (kind: NamedSection) => string;
-  readonly current: NamedSection;
+  readonly current: NamedSection | null;
   readonly onGo: (kind: NamedSection) => void;
 }) {
   const scroll = useScroll();
@@ -508,6 +508,8 @@ function SectionedPage({
   const top = kinds[0];
   const [current, setCurrent] = useState<NamedSection>(() => sectionOf(first));
   const [finding, setFinding] = useState("");
+  const found = finding.trim();
+  const searching = found !== "";
   const light = (row: HTMLElement): void => {
     if (lighted.current) return;
     lighted.current = true;
@@ -567,11 +569,13 @@ function SectionedPage({
     };
     hold();
     return measure === null ? undefined : scroll.resized(measure, hold);
-  }, [reveal, scroll]);
+  }, [reveal, scroll, searching]);
   const goTo = (kind: NamedSection): void => {
     held.current = { kind: "section", section: kind };
     setCurrent(kind);
-    reveal("glide");
+    // The destination may be hidden. Let the layout effect reveal it after clearing the filter.
+    if (searching) setFinding("");
+    else reveal("glide");
     report(shownOf(kind, opened.current, home));
   };
   const scrolled = (): void => {
@@ -588,19 +592,23 @@ function SectionedPage({
     onScroll: scrolled,
     onTouched: () => void (held.current = null),
   };
-  const found = finding.trim();
   const tally = useFindingTally(found);
   return (
     <SettingsFrame
       title={title}
       sub={SETTINGS_SUB}
       rail={
-        <Rail sections={kinds} named={named} current={current} onGo={goTo} />
+        <Rail
+          sections={kinds}
+          named={named}
+          current={searching ? null : current}
+          onGo={goTo}
+        />
       }
       watch={watch}
       find={{ finding, onFind: setFinding }}
     >
-      {found !== "" && tally.found === 0 ? (
+      {searching && tally.found === 0 ? (
         <p
           role="status"
           data-nothing-found=""

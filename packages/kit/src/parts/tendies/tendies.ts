@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { bothWidths, part, words } from "../../part";
 import { SIGNED } from "./tendies.signature";
 
 export const Tendies = part({
@@ -10,8 +10,5 @@ export const Tendies = part({
   props: z.object({ name: words }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Tendies("Working here")])',
-    narrow: true,
-  },
+  sample: bothWidths("stack", 'Tendies("Working here")'),
 });

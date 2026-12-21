@@ -1628,9 +1628,7 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
       name: "What the reviewer runs on",
     });
     await press(within(picker).getByRole("option", { name: /^Claude Code/ }));
-    await press(
-      within(picker).getByRole("option", { name: "the program's own choice" }),
-    );
+    await press(within(picker).getByRole("option", { name: "Auto" }));
     await waitFor(() =>
       expect(within(section("Safety")).queryByText(NONE_STARTS)).toBeNull(),
     );

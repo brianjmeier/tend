@@ -348,11 +348,22 @@ const fieldRefusals = (
     ];
   });
 
-const listRefusal = (field: ListControl, value: Json): string | null => {
+const listRefusal = (
+  field: ListControl,
+  value: Json,
+  allRoles: boolean,
+): string | null => {
   if (!Array.isArray(value)) return `its ${field.kind} field cannot write it`;
   return (
-    value.flatMap((item, at) => fieldRefusals(field.fields, item, at))[0] ??
-    null
+    value.flatMap((item, at) =>
+      fieldRefusals(
+        allRoles && isRecord(item) && item.role === "*"
+          ? field.fields.filter((one) => one.control.kind !== "role")
+          : field.fields,
+        item,
+        at,
+      ),
+    )[0] ?? null
   );
 };
 
@@ -376,7 +387,8 @@ export const kindRefusal = (
   if (field.kind === "toggle")
     return typeof value === "boolean" ? null : cannot;
   if (field.kind === "json") return null;
-  if (field.kind === "list") return listRefusal(field, value);
+  if (field.kind === "list")
+    return listRefusal(field, value, control.kind === "carried");
   if (field.kind === "folder") return folderRefusal(value);
   if (field.kind === "repository") return repositoryRefusal(value);
   if (field.kind === "count")
@@ -641,6 +653,8 @@ export const REPOSITORY = SettingId.spelled("repository");
 export const AUTOMATIONS_CHOICES = ["off", "on"] as const;
 
 export type Automations = (typeof AUTOMATIONS_CHOICES)[number];
+
+export const AUTOMATIONS_DEFAULT: Automations = "on";
 
 const AUTOMATIONS_WORDS: Readonly<Record<Automations, string>> = {
   off: "Off",

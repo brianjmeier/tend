@@ -1,5 +1,5 @@
-import { message, type MessageOf } from "./message";
-import { json, list, nullable, struct, text, union, type Json } from "./decode";
+import { message, variants, type MessageOf } from "./message";
+import { json, list, nullable, struct, text, type Json } from "./decode";
 
 export const STORED_NAME_BYTES = 200;
 
@@ -24,11 +24,8 @@ export const storedWrite = struct<StoredWrite>({
   value: nullable(json),
 });
 
-export type Heard =
-  | { readonly kind: "heard"; readonly value: Json | null }
-  | { readonly kind: "nothing" };
-
-export const heard = union<Heard>({
+export type Heard = MessageOf<typeof heard>;
+export const heard = variants({
   heard: { value: nullable(json) },
   nothing: {},
 });
@@ -45,16 +42,8 @@ export type StoredFact = { readonly value: Json | null };
 
 export const storedFact = struct<StoredFact>({ value: nullable(json) });
 
-export type StoredChange =
-  | {
-      readonly kind: "changed";
-      readonly key: string;
-      readonly value: Json | null;
-    }
-  | { readonly kind: "unchanged" }
-  | { readonly kind: "replaced" };
-
-export const storedChange = union<StoredChange>({
+export type StoredChange = MessageOf<typeof storedChange>;
+export const storedChange = variants({
   changed: { key: text, value: nullable(json) },
   unchanged: {},
   replaced: {},

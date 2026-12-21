@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { untarGz } from "../../../pack/src/archive";
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake";
 import { CLOUD_SIGN_IN } from "../../../../packages/pipe/src/ssh";
 import type { Pipe } from "../../../../packages/pipe/src/index";
@@ -20,6 +21,7 @@ import {
   HELD,
   PLACE,
   PLACE_OWN,
+  packedHere,
   placer,
   readShips,
   SWEEP,
@@ -255,6 +257,7 @@ describe("what Home was told it can put on other machines", () => {
         build: BUILD,
         archives: [ARCHIVE],
         from: null,
+        nativePeers: false,
       },
     });
   });
@@ -347,15 +350,19 @@ describe("placing Tend on a machine before it is started", () => {
     expect([...b.far.pipe.landed(devbox).values()]).toEqual([MAC]);
   });
 
-  test("when the host archive is not on disk in ships/, Home packs its own daemon and code on the fly for offline same-system linking", async () => {
+  test("Home checks its current daemon and code even with a bundled archive and matching remote release marker", async () => {
     const { files } = fakeWorld(FAKE_START);
     await files.writeProgram("/app/tend-daemon", encoded("signed-mac-daemon"));
+    await files.writeProgram("/app/tend-runtime", encoded("cli"));
     await files.writeAtomic(
       "/app/code/roles/builder/index.ts",
       encoded("export default 1\n"),
     );
     const far = machine();
     far.uname = "Darwin arm64";
+    // A marker matching the release cannot prove the current inputs match.
+    far.placed.set(FOLDER + "/placed", sha256(MAC));
+    await files.writeAtomic("/ships/macos-arm64.tar.gz", MAC);
     const reached = placer({
       files,
       ships: SHIPS,
@@ -365,8 +372,15 @@ describe("placing Tend on a machine before it is started", () => {
       report: () => {},
       local: {
         system: "macos-arm64",
-        daemon: "/app/tend-daemon",
-        code: "/app/code",
+        prepare: async () => ({
+          kind: "resolved",
+          ...(await packedHere(
+            files,
+            "/app/tend-daemon",
+            "/app/code",
+            "/app/tend-runtime",
+          )),
+        }),
       },
       cache: null,
       fetchArchive: null,
@@ -375,7 +389,27 @@ describe("placing Tend on a machine before it is started", () => {
     expect(ready.kind).toBe("ready");
     const landed = [...far.pipe.landed(devbox).values()];
     expect(landed.length).toBe(1);
-    expect(landed[0]!.length).toBeGreaterThan(0);
+    expect(untarGz(landed[0]!)).toEqual([
+      { path: "tend-daemon", bytes: encoded("signed-mac-daemon") },
+      { path: "tend-runtime", bytes: encoded("cli") },
+      {
+        path: "code/roles/builder/index.ts",
+        bytes: encoded("export default 1\n"),
+      },
+    ]);
+    const marker = FOLDER + "/placed";
+    expect(far.placed.get(marker)?.trim()).toBe(sha256(landed[0]!));
+    far.failsPlacing =
+      "an unchanged peer should not receive the same archive again";
+    expect(
+      (await reached.ready(() => {}, new AbortController().signal)).kind,
+    ).toBe("ready");
+    far.failsPlacing = null;
+    await files.writeProgram("/app/tend-runtime", encoded("updated CLI"));
+    expect(
+      (await reached.ready(() => {}, new AbortController().signal)).kind,
+    ).toBe("ready");
+    expect(far.placed.get(marker)?.trim()).not.toBe(sha256(landed[0]!));
   });
 
   test("when a remote target archive is not on disk in ships/, Home downloads it from the release URL, verifies sha256, and caches it locally", async () => {
@@ -394,9 +428,10 @@ describe("placing Tend on a machine before it is started", () => {
       report: () => {},
       local: null,
       cache: "/cache/ships",
-      fetchArchive: async (url) => {
+      fetchArchive: async (url, path) => {
         fetchedUrls.push(url);
-        return { kind: "fetched", bytes: LINUX };
+        await files.writePrivate(path, LINUX);
+        return { kind: "verified" };
       },
     })(devbox, "tend-devbox");
     const first = await reached.ready(() => {}, new AbortController().signal);
@@ -418,6 +453,53 @@ describe("placing Tend on a machine before it is started", () => {
     expect([second.kind, fetchedUrls.length]).toEqual(["ready", 1]);
   });
 
+  test("four concurrent links share a download and pass a file to SSH for each peer", async () => {
+    const { files } = fakeWorld(FAKE_START);
+    const peers = Array.from({ length: 4 }, () => machine());
+    let downloads = 0;
+    const sent: string[] = [];
+    const reach = placer({
+      files,
+      ships: { ...SHIPS, from: "https://example.invalid/release" },
+      shell: (alias) => {
+        const pipe = peers[Number(alias)]!.pipe;
+        return {
+          ...pipe,
+          hand: async () => {
+            throw new Error("unexpected buffered hand");
+          },
+          handFile: async (id, file, path, signal) => {
+            sent.push(file.path);
+            return pipe.hand(id, await files.read(file.path), path, signal);
+          },
+        };
+      },
+      lanes: () => (alias) => peers[Number(alias)]!.pipe,
+      own: async () => ({ kind: "none" }),
+      report: () => {},
+      local: null,
+      cache: "/cache",
+      fetchArchive: async (_url, path) => {
+        downloads++;
+        await Bun.sleep(0);
+        await files.writePrivate(path, LINUX);
+        return { kind: "verified" };
+      },
+    });
+    const results = await Promise.all(
+      peers.map((_, i) =>
+        reach(devbox, String(i)).ready(() => {}, new AbortController().signal),
+      ),
+    );
+    expect(results.map((result) => result.kind)).toEqual(
+      peers.map(() => "ready"),
+    );
+    expect(downloads).toBe(1);
+    expect(sent).toEqual(
+      peers.map(() => "/cache/" + BUILD + "/linux-x64.tar.gz"),
+    );
+  });
+
   test("a downloaded archive whose sha256 does not match ships/manifest.json is refused and never handed or cached", async () => {
     const { files } = fakeWorld(FAKE_START);
     const far = machine();
@@ -434,13 +516,13 @@ describe("placing Tend on a machine before it is started", () => {
       local: null,
       cache: "/cache/ships",
       fetchArchive: async () => ({
-        kind: "fetched",
-        bytes: encoded("tampered"),
+        kind: "refused",
+        why: "Peer download has the wrong sha256",
       }),
     })(devbox, "tend-devbox");
     const refused = await reached.ready(() => {}, new AbortController().signal);
     expect(refused.kind === "refused" ? refused.why : refused).toContain(
-      "has sha256",
+      "wrong sha256",
     );
     expect([
       far.pipe.landed(devbox).size,

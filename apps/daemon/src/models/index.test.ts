@@ -32,6 +32,7 @@ import type { Listing } from "../catalogs/index";
 import { partKey } from "../runtime/stores";
 import { openWriter, type Writer } from "../state/index";
 import {
+  accountOf,
   ANYTHING,
   CardId,
   JITTER_MS,
@@ -212,6 +213,60 @@ describe("spawn resolution", () => {
     );
   });
 
+  test.each(["ladder", "pool"])(
+    "a %s start and its preview skip spent accounts until reset and keep the first when all are spent",
+    async (kind) => {
+      const setup = standard();
+      if (kind === "pool") {
+        setup.pools = poolsOfMaps(itemsIn(setup));
+        setup.ladders = [];
+      }
+      const { models, fake } = await bench(setup);
+      const expectStart = (route: Route) => {
+        expect(models().startsOn(GARDEN, BUILDER)).toEqual({
+          kind: "runs",
+          map: LadderName.spelled("main"),
+          program: route.program,
+        });
+        expect(
+          accountOf(routeOf(models().resolveSpawn(GARDEN, BUILDER, null))),
+        ).toEqual(accountOf(route));
+      };
+      const spend = (route: Route, resets: string) =>
+        models().mark(accountOf(route), spentAt(resets));
+      expectStart(first);
+      await spend(first, "2026-01-05T11:00:00.000Z");
+      expectStart(second);
+      await spend(second, "2026-01-05T10:00:00.000Z");
+      expectStart(third);
+      await spend(third, "2026-01-05T12:00:00.000Z");
+      expectStart(first);
+      fake.clock.advance(60 * 60_000);
+      expectStart(second);
+      fake.clock.advance(60 * 60_000);
+      expectStart(first);
+    },
+  );
+
+  test("a spent start passes over a missing fallback account and a program that cannot run the role", async () => {
+    const setup = standard();
+    setup.credentials = setupOf(home("one"), tag("three"));
+    const { models } = await bench(setup);
+    await models().mark(accountOf(first), spentAt(null));
+    expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, null))).toEqual(
+      third,
+    );
+    setup.refusing.set(PI, { kind: "refused", why: "pi is turned off" });
+    expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, null))).toEqual(
+      first,
+    );
+    setup.refusing.clear();
+    setup.cannotRun.set(PI, "pi cannot run the role");
+    expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, null))).toEqual(
+      first,
+    );
+  });
+
   test("a start with no ladder serving the role, or no ladder at all, is refused saying what to choose and where", async () => {
     const { models } = await bench({
       ...standard(),
@@ -269,10 +324,13 @@ describe("spawn resolution", () => {
       why: "the program claude-code is turned off: turn it on under Programs in the garden's settings",
     });
     const { models } = await bench(setup);
-    const spawn = models().resolveSpawn(GARDEN, BUILDER, null);
-    expect(spawn.kind === "refused" && spawn.refusal.why).toBe(
+    const why = () => whyOf(models().resolveSpawn(GARDEN, BUILDER, null));
+    const before = why();
+    expect(before).toBe(
       "The Accounts map main starts the role builder on claude-code, and the program claude-code is turned off: turn it on under Programs in the garden's settings.",
     );
+    await models().mark(accountOf(first), spentAt(null));
+    expect(why()).toBe(before);
   });
 
   test("a rung on another machine's program is passed over, neither used nor an error; when every rung is, the start is refused saying no account of the map runs on this machine", async () => {
@@ -1980,6 +2038,38 @@ describe("pins", () => {
       kind: "hold",
       until: { at: "2026-01-05T10:00:00.000Z", end: "known" },
     });
+  });
+
+  test("a pinned ladder skips an account already marked spent even if the Tendy is running on it", async () => {
+    const { models } = await bench(pinned());
+    const builder = tendy("builder-1");
+    const on = onLadder("main");
+    await models().mark(accountOf(first), spentAt(null));
+    expect((await models().pin(builder, BUILDER, on, PERSON)).kind).toBe(
+      "done",
+    );
+    const repin = (route: Route) =>
+      models().decide(
+        builder,
+        BUILDER,
+        { route, startedHere: true },
+        { kind: "pinned" },
+      );
+    const move = { kind: "move", to: second, why: { kind: "pinned" } };
+    expect([
+      routeOf(models().resolveSpawn(GARDEN, BUILDER, { on, by: PERSON })),
+      repin(first),
+      repin(third),
+      repin(second),
+    ]).toMatchObject([second, move, move, { kind: "stay" }]);
+    expect(
+      routeOf(
+        models().resolveSpawn(GARDEN, BUILDER, {
+          on: { kind: "route", route: first },
+          by: PERSON,
+        }),
+      ),
+    ).toEqual(first);
   });
 
   test("a pin on another model or effort of the account a Tendy runs on moves it there at once, and a pin on the route it runs on keeps it", async () => {

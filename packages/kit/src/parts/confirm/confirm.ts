@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { lines, namedBy, part, shown, words } from "../../part";
+import { bothWidths, namedBy, part, shown, words } from "../../part";
 import { GLYPHS } from "../press/press";
 import { SIGNED } from "./confirm.signature";
 
@@ -19,11 +19,9 @@ export const Confirm = part({
   }),
   controls: { does: namedBy("yes"), closes: shown("Keep it") },
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [rest])',
-      'rest = Confirm("Rest this garden?", "Its Tendy stops. Everything is kept, and you can wake it.", "Rest it", "archive", @Do("Rest this garden now: stop its Tendy and keep everything."), @Do("Keep this garden running, and ask nothing more about resting it."))',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "rest",
+    'rest = Confirm("Rest this garden?", "Its Tendy stops. Everything is kept, and you can wake it.", "Rest it", "archive", @Do("Rest this garden now: stop its Tendy and keep everything."), @Do("Keep this garden running, and ask nothing more about resting it."))',
+  ),
 });

@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { lines, namedBy, part, shown, words } from "../../part";
+import { bothWidths, namedBy, part, shown, words } from "../../part";
 import { GLYPHS } from "../press/press";
 import { SIGNED } from "./toast.signature";
 
@@ -18,11 +18,9 @@ export const Toast = part({
   }),
   controls: { does: namedBy("word"), closes: shown("Dismiss") },
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [answered])',
-      'answered = Toast("Answered: one migration, tonight.", "Take back", "retry", @Do("Take back the answer about the migration, and ask again."), @Do("Let the answer stand, and say nothing more about it."))',
-    ),
-    narrow: true,
-  },
+  sample: bothWidths(
+    "stack",
+    "answered",
+    'answered = Toast("Answered: one migration, tonight.", "Take back", "retry", @Do("Take back the answer about the migration, and ask again."), @Do("Let the answer stand, and say nothing more about it."))',
+  ),
 });

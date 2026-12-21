@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { given, longWordIn } from "../../given";
-import { lines, part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import {
   CHANGES,
   detailLinesOf,
@@ -34,13 +34,11 @@ export const Node = part({
     }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: lines(
-      'root = Stack("stack", [flow])',
-      'flow = Diagram("Sync worker", "flow", [watch, queue, Edge("watch", "queue", "events", "solid", "", "same")])',
-      'watch = Node("watch", "File watcher", ["polls worktree", "emits paths"], ["live", "good"], "same")',
-      'queue = Node("queue", "Sync queue", ["50 ms batch"], ["bottleneck", "warn"], "changed")',
-    ),
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    "flow",
+    'flow = Diagram("Sync worker", "flow", [watch, queue, Edge("watch", "queue", "events", "solid", "", "same")])',
+    'watch = Node("watch", "File watcher", ["polls worktree", "emits paths"], ["live", "good"], "same")',
+    'queue = Node("queue", "Sync queue", ["50 ms batch"], ["bottleneck", "warn"], "changed")',
+  ),
 });

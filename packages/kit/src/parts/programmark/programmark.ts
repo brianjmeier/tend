@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { SIGNED } from "./programmark.signature";
 
 export const ProgramMark = part({
@@ -10,8 +10,8 @@ export const ProgramMark = part({
   props: z.object({ kind: words, name: words }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("row", [ProgramMark("claude-code", "Claude Code"), ProgramMark("pi", "Pi"), ProgramMark("opencode", "OpenCode"), ProgramMark("aider", "Aider")])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "row",
+    'ProgramMark("claude-code", "Claude Code"), ProgramMark("pi", "Pi"), ProgramMark("opencode", "OpenCode"), ProgramMark("aider", "Aider")',
+  ),
 });

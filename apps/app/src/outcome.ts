@@ -100,10 +100,13 @@ const askedNotice = (asked: Outcome<Answer>): string | null => {
 };
 
 export const askAgainOf =
-  (call: Call): AskAgain =>
+  (
+    call: Call,
+    refresh: (of: PicksOf) => Promise<Picks> = (of) => readPicks(call, of),
+  ): AskAgain =>
   async (of, program) => {
     const asked = outcomeOf(await call("models.askAgain", { of, program }));
-    return { picks: await readPicks(call, of), notice: askedNotice(asked) };
+    return { picks: await refresh(of), notice: askedNotice(asked) };
   };
 
 export const recentsOf = (call: Call): Recents => ({

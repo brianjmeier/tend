@@ -11,11 +11,38 @@ Upgrade and release never creates a source tag. [Cut a release](../.github/workf
 pushes it with the maintainer's token on a main commit that has passed a rehearsal.
 Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
 
-Each desktop runner builds `tend-daemon` natively with `bun compile`.
-`tend-runtime` is the portable copy built with `bun build --compile`. It
-provides the Bun CLI for the relay, SDK checks and toolkit tests. Linked
-machines receive that portable copy as `tend-daemon`, so their archives
-remain usable without a second executable or a system Bun installation.
+Each desktop runner builds `tend-daemon` with `bun compile` on its own
+architecture. The daemon and the local relay share the executable and run
+as separate processes. The daemon uses its compiled roles and toolkits
+when the shipped source matches its build. Edits to that folder switch it
+to the live loader until the original files return. Personal roles and
+toolkits always use the live loader.
+
+The signing job takes each architecture's native daemon, `tend-runtime`
+and code from the tested desktop. It creates all three linked-machine
+archives after signing the Mac binaries and writes their sizes and digests
+into every desktop manifest before signing the updates. A desktop can
+also pack its own pair offline for another machine on the same platform.
+A helper fingerprints the current executables and code before reusing a
+local archive or accepting a matching peer marker. It checks the cached
+bytes under `ships/local` in the data directory. After a restart, the
+inputs must match the saved record and the archive must match the release
+digest. Otherwise the helper rebuilds it. The package includes regular
+files from the source directory under `code/`. A symlink to an external
+role or toolkit can reload on Home, but its target stays on that machine.
+
+For other platforms, a helper streams the release archive into a private
+temporary file. It verifies size and SHA-256 before renaming the file into
+the cache. Concurrent links share preparation. Each SSH process reads
+the verified file from disk, and the peer checks the digest again.
+The [cross-platform benchmark](backend-cross.md) exercises that path.
+
+The companion supplies the Bun CLI for SDK checks and toolkit tests.
+Linked machines need no system Bun installation. Earlier releases that
+sent only the portable executable retain their original upgrade checks.
+
+[Backend benchmarks](backend-benchmark.md) compare the three daemon builds,
+including a run with 100 simultaneous agents.
 
 The [tag request](../.github/workflows/request-release.yml) has no token
 permissions, checkout, signing environment or artifacts. Its successful
@@ -31,6 +58,32 @@ main's workflow never drives older release scripts. Protections checks again,
 through the API, that the tag names that commit and that it is on main. A
 request that fails these checks spends its tag. Every build and artifact
 transfer takes place in the trusted run.
+
+## Upgrading settings from 0.0.19
+
+Include the [setting declaration change](../apps/site/docs/own-toolkit.html#setting-jobs)
+in the release notes. Each setting in a personal role, toolkit or installed
+plugin now needs a `job`. Check the loader report for the setting ID and
+update the source before relying on that toolkit. An empty settings list
+needs no change.
+
+The wire format now carries the job with each listed setting. Upgrade the
+phone and linked machines alongside Home before testing remote settings.
+
+## Upgrading from 0.0.19 to Leasehold
+
+Include these steps in the release notes before distributing the first
+[Leasehold](leases.md) update. Check the desktop and each linked machine.
+
+1. Back up any data to keep, including stopped Supabase databases. Release
+   browser, database and development server leases in the previous version
+   and verify cleanup before upgrading. Releasing a database deletes its data.
+2. Check that Tend can find Node.js 22.18 or newer on each machine that
+   provides leases. The app includes the worker and requires Node to run it.
+3. If an update already happened with old leases, review the earlier
+   resources on the affected machine with the person who owns them.
+   Leasehold leaves the old records in place and cannot reclaim them.
+   Preserve the data before arranging cleanup with the previous version.
 
 ## Using a desktop update
 

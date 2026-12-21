@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { part, words } from "../../part";
+import { part, wideOnly, words } from "../../part";
 import { GLYPHS } from "../press/press";
 import { SIGNED } from "./open.signature";
 
@@ -13,8 +13,8 @@ export const Open = part({
   props: z.object({ word: words, glyph: z.enum(GLYPHS), page: z.enum(PAGES) }),
   controls: {},
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("row", [Open("Home", "home", "home"), Open("Settings", "settings", "settings"), Open("The kit", "list", "kit")])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "row",
+    'Open("Home", "home", "home"), Open("Settings", "settings", "settings"), Open("The kit", "list", "kit")',
+  ),
 });

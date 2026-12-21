@@ -95,6 +95,36 @@ describe("tendy.listen, tendy.listeners and tendy.unlisten", () => {
     );
   });
 
+  test("refining a listener leaves one source to save and requires a fresh check", async () => {
+    const g = planted();
+    const builder = g.wear("builder");
+    const original = { ...LISTENER, when: "async () => false" };
+    const refined = { ...original, every: 5000, when: "async () => null" };
+    g.isolate.teach(original.when, async () => false);
+    g.isolate.teach(refined.when, async () => null);
+    await builder.call("tendy.listen", original);
+    await g.advance(original.every);
+    expect(builder.listeners()[0]?.looks).toBe(1);
+
+    await builder.call("tendy.listen", refined);
+    expect(await builder.call("tendy.listeners", {})).toEqual(
+      done("listeners", [
+        { ...refined, looks: 0, last: null, next: expect.any(String) },
+      ]),
+    );
+    await g.advance(refined.every);
+    expect(await builder.call("tendy.listeners", {})).toEqual(
+      done("listeners", [
+        {
+          ...refined,
+          looks: 1,
+          last: { answered: "nothing", at: expect.any(String) },
+          next: expect.any(String),
+        },
+      ]),
+    );
+  });
+
   test("a listener with no interval or no source is refused by the SDK and nothing listens", async () => {
     const g = planted();
     const builder = g.wear("builder");
@@ -140,6 +170,10 @@ describe("tendy.listen, tendy.listeners and tendy.unlisten", () => {
     expect(await builder.call("tendy.listeners", {})).toEqual(
       done("listeners", [{ ...LISTENER, looks: 0, last: null, next: null }]),
     );
+    g.choose("automations", null);
+    expect(await builder.call("tendy.listen", LISTENER)).toEqual(
+      doneAll({ listening: "pr-green", firstLook: expect.any(String) }),
+    );
   });
 });
 
@@ -165,7 +199,9 @@ describe("onlyReads", () => {
       "async (tend, seen) =>",
       "null or false",
       "call(name, input)",
-      "mail(caller.who.tendy, body) to wake yourself",
+      "tend.mail(tend.caller.who.tendy, body)",
+      'tend.call("messages.show",',
+
       "store.get, put, remove and keys",
       "1000",
       "16",
@@ -180,6 +216,7 @@ describe("onlyReads", () => {
       "firstLook",
       'r.kind === "done" ? r.done.<field> : null',
       "r.refusal.why",
+      'r.done.exit.kind === "code" && r.done.exit.code === 0',
       "kept and shown by tendy.listeners",
       "three in a row mail you once",
       "when your turn ends",

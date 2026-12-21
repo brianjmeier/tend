@@ -567,7 +567,7 @@ const daemon = async (
   const boot = async () => {
     const held = holding(
       () => registry,
-      (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)),
+      (entry) => keptIn(settings.items(entry.id, ROLES_CARRY), registry),
     );
     const opened = await openWriter(
       world,

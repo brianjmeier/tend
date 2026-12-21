@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { Do } from "../../language";
-import { namedBy, oneOf, part, words } from "../../part";
+import { namedBy, oneOf, part, wideOnly, words } from "../../part";
 import { SIGNED } from "./picker.signature";
 
 export const Picker = part({
@@ -16,8 +16,8 @@ export const Picker = part({
   }),
   controls: { does: oneOf(namedBy("name"), "options") },
   signed: SIGNED,
-  sample: {
-    text: 'root = Stack("stack", [Picker("Role", "Builder", ["Builder", "Reviewer", "Reader", "Gardener"], @Do("Give this Tendy the role the person picked.")), Picker("Machine", "", ["This machine", "devbox", "old-mini"], @Do("Run this Tendy on the machine the person picked."))])',
-    narrow: false,
-  },
+  sample: wideOnly(
+    "stack",
+    'Picker("Role", "Builder", ["Builder", "Reviewer", "Reader", "Gardener"], @Do("Give this Tendy the role the person picked.")), Picker("Machine", "", ["This machine", "devbox", "old-mini"], @Do("Run this Tendy on the machine the person picked."))',
+  ),
 });

@@ -43,6 +43,10 @@
     "kind": "done",
     "done": { "changed": ["automations"] }
   },
+  "settings.carry": {
+    "kind": "done",
+    "done": { "proposed": "Waiting for your approval." }
+  },
   "settings.withdraw": {
     "kind": "done",
     "done": {
@@ -1544,6 +1548,15 @@
     "level": 0.4
   },
   "overlay.screen": { "kind": "done", "done": { "said": "t-home" } },
+  "code.draft": {
+    "kind": "refused",
+    "refusal": { "kind": { "kind": "gone" }, "why": "Draft is closed." }
+  },
+  "code.review": {
+    "kind": "refused",
+    "refusal": { "kind": { "kind": "gone" }, "why": "Draft is closed." }
+  },
+  "code.decide": { "kind": "done", "done": { "dropped": "ask-draft" } },
   "code.yours": {
     "kind": "current",
     "from": "handed",
