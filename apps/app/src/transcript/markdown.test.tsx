@@ -999,6 +999,28 @@ describe("markdown autolinks", () => {
     expect(view.container.textContent).toBe("Fetch https://example.com/a. now");
   });
 
+  test("a bare GitHub pull request, issue, comment or review address reads as GitHub writes it, and still opens the whole address", () => {
+    const pull = "https://github.com/acme/shop/pull/5139";
+    const comment = `${pull}#issuecomment-7919293655`;
+    const line = `https://github.com/acme/shop/pull/12#discussion_r88`;
+    const review = `${pull}#pullrequestreview-41`;
+    const issue = "https://github.com/acme/shop/issues/7";
+    const files = `${pull}/files`;
+    const { view } = md(
+      `See ${pull}, ${comment}, ${line}, ${review}, ${issue} and ${files}.`,
+    );
+    expect(
+      anchors(view).map((a) => [a.textContent, a.getAttribute("href")]),
+    ).toEqual([
+      ["acme/shop#5139", pull],
+      ["acme/shop#5139 (comment)", comment],
+      ["acme/shop#12 (comment)", line],
+      ["acme/shop#5139 (review)", review],
+      ["acme/shop#7", issue],
+      [files, files],
+    ]);
+  });
+
   test("a bare name with a dot stays plain text; only an address with its own http:// or https:// is a link", () => {
     const { view } = md(
       "Call board.page, read README.md, main.rs and run.sh, try www.example.com, example.com/path or example.com:8443/status, then https://example.com/real",

@@ -336,7 +336,7 @@ export function FoldedHeading({
         </span>
         <wbr />
         {open ? null : (
-          <span className="text-faint" data-folded-gist="">
+          <span className="text-faint phone:hidden" data-folded-gist="">
             {gist}
           </span>
         )}

@@ -194,7 +194,7 @@ function TendPress() {
 
 export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   const { side: shown, screen, turnSide, restSide } = useFrame();
-  const { unfold, narrow } = useShellRoom();
+  const { unfold, narrow, holdTalkHead } = useShellRoom();
   const mobile = usePhoneApp();
   const laid = laidOut(shown, screen, narrow);
   const folded = useRef<HTMLDivElement | null>(null);
@@ -278,7 +278,12 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         )}
       >
         {unfolds}
-        <div className="min-w-0 flex-1 text-accent-text">
+        <div
+          ref={holdTalkHead}
+          data-talk-head=""
+          className="flex min-w-0 flex-1 items-center gap-1 empty:hidden"
+        />
+        <div data-mark-slot="" className="min-w-0 flex-1 text-accent-text">
           {held(props.children.filter(isMark))}
         </div>
         {held(props.children.filter(isSteps))}

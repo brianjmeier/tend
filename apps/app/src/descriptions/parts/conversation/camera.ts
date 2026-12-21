@@ -20,10 +20,12 @@ export type Camera = {
   readonly y: number;
   readonly scale: number;
 };
+export type KeptZoom = number | "fit";
+
 export type Kept = {
   readonly across: number;
   readonly down: number;
-  readonly zoom: number;
+  readonly zoom: KeptZoom;
   readonly width: number;
 };
 export type Point = { readonly x: number; readonly y: number };
@@ -162,17 +164,21 @@ const whole = (length: number): number => Math.max(1, length);
 const fitsColumn = (width: number): number =>
   Math.min(1, whole(width) / COLUMN_PX);
 
-export const keptOf = (camera: Camera, pane: Size): Kept => ({
+export const keptOf = (camera: Camera, pane: Size, fit: Camera): Kept => ({
   across: (CANVAS_IN_PX - camera.x) / camera.scale / COLUMN_PX,
   down: (CANVAS_IN_PX - camera.y) / camera.scale / COLUMN_PX,
-  zoom: camera.scale,
+  zoom: camera.scale === fit.scale ? "fit" : camera.scale,
   width: pane.width,
 });
 
-export const cameraOf = (kept: Kept, pane: Size): Camera => {
-  const scale = zoomed(
-    kept.zoom * Math.min(1, fitsColumn(pane.width) / fitsColumn(kept.width)),
-  );
+export const cameraOf = (kept: Kept, pane: Size, fit: Camera): Camera => {
+  const scale =
+    kept.zoom === "fit"
+      ? fit.scale
+      : zoomed(
+          kept.zoom *
+            Math.min(1, fitsColumn(pane.width) / fitsColumn(kept.width)),
+        );
   return {
     scale,
     x: CANVAS_IN_PX - kept.across * COLUMN_PX * scale,
@@ -249,9 +255,8 @@ export const readCamera = (place: Place): Kept | null => {
   if (
     !finite(across) ||
     !finite(down) ||
-    !finite(zoom) ||
-    !finite(width) ||
-    zoom <= 0
+    !(zoom === "fit" || (finite(zoom) && zoom > 0)) ||
+    !finite(width)
   )
     return null;
   return { across, down, zoom, width };
