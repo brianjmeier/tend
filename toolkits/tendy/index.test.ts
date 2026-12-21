@@ -199,7 +199,9 @@ describe("onlyReads", () => {
       "async (tend, seen) =>",
       "null or false",
       "call(name, input)",
-      "mail(caller.who.tendy, body) to wake yourself",
+      "tend.mail(tend.caller.who.tendy, body)",
+      'tend.call("messages.show",',
+
       "store.get, put, remove and keys",
       "1000",
       "16",
