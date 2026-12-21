@@ -328,7 +328,7 @@ export const gitRepo = (
       code,
       stdout: decoder.decode(output.stdout).trim(),
       stderr:
-        code === 129 && stderr.includes("--attr-source")
+        code === 129 && stderr.startsWith("unknown option: --attr-source=")
           ? `Tend needs Git with --attr-source to manage worktrees. Update Git on ${machine} to 2.41 or newer.`
           : stderr,
     };
