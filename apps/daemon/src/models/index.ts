@@ -1516,7 +1516,15 @@ export const models = (options: ModelsOptions): Models => {
   };
 
   const serving = (garden: TendyId, role: RoleId): LadderName | null =>
-    served(garden, role, maps(garden)).accounts?.name ?? null;
+    (usesPools(garden)
+      ? servingPoolsOf(
+          poolsOf(garden),
+          role,
+          gardensAround(garden),
+          fenceOf(role),
+        ).accounts
+      : served(garden, role, maps(garden)).accounts
+    )?.name ?? null;
 
   const landingAfter = (
     tendy: TendyId,

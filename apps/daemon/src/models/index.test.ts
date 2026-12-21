@@ -226,6 +226,26 @@ describe("spawn resolution", () => {
     );
   });
 
+  test("serving names the fallback pool a role would start on where the garden keeps pools and no ladders, and nothing for a role no pool serves", async () => {
+    const { models } = await bench({
+      ...standard(),
+      ladders: [],
+      pools: [
+        {
+          kind: "fallbacks",
+          name: LadderName.spelled("safety-reviewer"),
+          applies: { kind: "roles", roles: [REVIEWER] },
+          accounts: [{ program: CLAUDE, credential: { kind: "own" } }],
+          models: [],
+        },
+      ],
+    });
+    expect([
+      models().serving(GARDEN, REVIEWER),
+      models().serving(GARDEN, BUILDER),
+    ]).toEqual([LadderName.spelled("safety-reviewer"), null]);
+  });
+
   test("serving names the ladder a role would start on, and nothing when the garden's ladders serve other roles only", async () => {
     const { models } = await bench({
       ...standard(),
