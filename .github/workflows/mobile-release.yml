@@ -347,7 +347,7 @@ jobs:
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: ubuntu-24.04
     environment: release
-    timeout-minutes: 35
+    timeout-minutes: 190
     env:
       BUILD_NUMBER: ${{ needs.plan.outputs.number }}
     steps:
@@ -374,7 +374,7 @@ jobs:
           [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
           # Wait for the independent desktop release workflow to publish this tag.
           ready=false
-          for _ in $(seq 1 75); do
+          for _ in $(seq 1 540); do
             if gh api "repos/$DISTRIBUTION/releases/tags/$RELEASE_TAG" 2>/dev/null |
               jq -e --arg tag "$RELEASE_TAG" --arg sha "$SOURCE" \
                 '.tag_name == $tag and .draft == false and .prerelease == false and (.body | startswith("Source commit " + $sha))' >/dev/null; then
