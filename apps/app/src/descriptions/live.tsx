@@ -185,7 +185,10 @@ export const settledIn = (
 ): Data["answered"][number] | null =>
   data.answered.find((one) => one.ask.id === id) ?? null;
 
-export const askIn = ({ data, now }: Live, id: string): AskView | null => {
+export const askIn = (
+  { data, now }: Pick<Moment, "data" | "now">,
+  id: string,
+): AskView | null => {
   const ask = data.asks.find(
     (one): one is KeptCall => isKept(one) && one.id === id,
   );
@@ -243,7 +246,7 @@ export const neededOfAsk = (ask: AskView): Needed => ({
   open: ask.open,
 });
 
-const stepIn = (tendy: TendyId): Act => ({
+export const stepIn = (tendy: TendyId): Act => ({
   kind: "open",
   subject: { kind: "tendy", tendy },
 });

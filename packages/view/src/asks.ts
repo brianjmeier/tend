@@ -355,7 +355,7 @@ export const askViewOf = (
     raisedBy: raisedInName(ask.askedBy) === null ? "itself" : "tend",
     clear: clearOne(tendy, ask),
     clearAll: clearAllOf(data, tendy, ask),
-    open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
+    open: { kind: "ask", tendy: tendy.id, ask: ask.id },
     argument:
       answers === null ? null : shownPageOf(data, tendy, answers.argument),
     waitsFor: waitsFor(data, ask),

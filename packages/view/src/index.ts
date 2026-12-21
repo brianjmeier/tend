@@ -414,7 +414,7 @@ export type AskView<W extends CallWants = CallWants> = {
   readonly raisedBy: AskRaisedBy;
   readonly clear: ClearOne;
   readonly clearAll: ClearAll | null;
-  readonly open: Act;
+  readonly open: AskOpen;
   readonly argument: ShownPage | null;
   readonly waitsFor: string | null;
   readonly wentAheadOn: string | null;
@@ -725,8 +725,11 @@ export type Board = {
   readonly repository: RepositoryLine | null;
 };
 
+export type AskOpen = Extract<Act, { readonly kind: "ask" }>;
+
 export type Act =
   | { readonly kind: "open"; readonly subject: Subject }
+  | { readonly kind: "ask"; readonly tendy: TendyId; readonly ask: CallId }
   | {
       readonly kind: "show";
       readonly tendy: TendyId;

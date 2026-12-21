@@ -171,6 +171,7 @@ export const tabOffered = (
 const ACT_NEEDS: Readonly<Record<Exclude<Act["kind"], "open">, Offer | null>> =
   {
     close: null,
+    ask: null,
     show: null,
     readEnded: "readArchive",
     answer: null,
