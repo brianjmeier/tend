@@ -290,6 +290,7 @@ import {
   unreadKeptWords,
   type SettingsGardens,
 } from "./kept";
+import { HOME_INSTALL } from "./home-install";
 import { givenFolderIn, folderPart } from "./folder";
 import {
   folderPlace,
@@ -321,9 +322,9 @@ import {
 import {
   highest,
   RESTING,
+  saidOf,
   stepHome,
   type About,
-  type Carried,
   type HomeEvent,
   type HomeHere,
   type HomeRefusal,
@@ -400,7 +401,11 @@ export type TendiesOptions = {
   readonly endedElsewhere: (tendy: TendyId) => string | null;
   readonly unanswered: () => readonly string[];
   readonly homeGoes: (tendy: TendyId, machine: MachineId) => Promise<void>;
-  readonly setAside: (tendy: TendyId, by: Stamp) => Promise<void>;
+  readonly setAside: (
+    tendy: TendyId,
+    by: Stamp,
+    gardens: readonly TendyId[],
+  ) => Promise<void>;
   readonly worktrees: Pick<
     Worktrees,
     "checkout" | "release" | "giveUp" | "read" | "unread" | "standing" | "holds"
@@ -457,6 +462,7 @@ export type Tendies = {
   homeMoving(): HomeMoving | null;
   homeHeld(): HomeHeld | null;
   homeStill(tendy: TendyId): string | null;
+  withHome(id: string): boolean;
   homeStep(
     event: HomeEvent,
     taking: HomeTaking | null,
@@ -1125,31 +1131,38 @@ export const homeRunsWords = (machine: string): string =>
 export const homeRunsThereWords = (machine: string): string =>
   `${homeRunsWords(machine)} If ${placeWordsOf(machine)} is out of reach, bring it back, or unlink it there.`;
 
-export type HomeMoving = {
-  readonly tendy: TendyId;
-  readonly mark: "moving" | "chooses";
-  readonly to: string;
-  readonly at: Stamp;
-  readonly keys: readonly string[];
+export type HomeGarden = {
+  readonly id: TendyId;
   readonly record: Json;
+  readonly kept: KeptPlace;
 };
 
 export type HomeHeld = {
   readonly tendy: TendyId;
   readonly at: Stamp;
   readonly record: Json;
+  readonly gardens: readonly HomeGarden[];
+};
+
+export type HomeMoving = HomeHeld & {
+  readonly mark: "moving" | "chooses";
+  readonly to: string;
+  readonly keys: readonly string[];
 };
 
 export type HomeTaking = {
   readonly sent: Json;
+  readonly from: string;
+  readonly gardens: readonly HomeGarden[];
   readonly parts: ReadonlyMap<PartKey, Json>;
-  readonly placed: () => Promise<void>;
+  readonly placed: (commit: () => Promise<void>) => Promise<void>;
 };
 
 export type HomeStepped =
   | {
       readonly kind: "stepped";
       readonly stepped: Stepped;
+      readonly gave?: readonly TendyId[];
       readonly tendy: TendyId | null;
     }
   | {
@@ -1388,6 +1401,11 @@ const roster = (
   let hostedRoot =
     first.find((record) => record.kind === "live" && record.parent === null)
       ?.id ?? null;
+  const withHome = (id: string): boolean =>
+    hostedRoot !== null &&
+    (id === hostedRoot ||
+      settingsKept?.settings === id ||
+      settingsKept?.jobs.some((one) => one.garden === id) === true);
   const root = (): TendyId | null =>
     hostedRoot ??
     options.elsewhere().find((one) => one.parent === null)?.id ??
@@ -1602,7 +1620,7 @@ const roster = (
   };
 
   const turnState = (tendy: TendyId): WorkState => {
-    const mark = tendy === hostedRoot ? heldMark() : RESTING;
+    const mark = withHome(tendy) ? heldMark() : RESTING;
     if (mark.kind === "moving") return { kind: "moving", to: mark.to };
     if (mark.kind === "chooses") return { kind: "chooses", to: mark.to };
     if (mark.kind === "arriving") return { kind: "moving", to: machine };
@@ -1829,6 +1847,8 @@ const roster = (
     by: Hand,
     asked: Asked,
   ): Refusal | null => {
+    const moving = homeStill(id);
+    if (moving !== null) return refusal("invalid", moving);
     const kept = keptRefusal(id, {
       kind: "startedIn",
       by,
@@ -2696,6 +2716,19 @@ const roster = (
     };
   };
 
+  const portable = (one: Live): Live => ({
+    ...one,
+    conversation: null,
+    routes: null,
+    worktree: null,
+  });
+  const companions = (): readonly HomeGarden[] =>
+    settingsHere().map((one) => ({
+      id: one.id,
+      record: portable(one),
+      kept: keptHere(one.id),
+    }));
+
   const homeMoving = (): HomeMoving | null => {
     const home = hostedHome();
     const mark = heldMark();
@@ -2707,7 +2740,8 @@ const roster = (
       to: mark.to,
       at: { ...keptOne(home.id).claim, generation: mark.generation },
       keys: mark.keys,
-      record: { ...home, generation: mark.generation } as Json,
+      gardens: companions(),
+      record: portable({ ...home, generation: mark.generation }),
     };
   };
 
@@ -2718,12 +2752,13 @@ const roster = (
       : {
           tendy: home.id,
           at: { ...keptOne(home.id).claim, generation: home.generation },
-          record: home as Json,
+          record: portable(home),
+          gardens: companions(),
         };
   };
 
   const homeStill = (tendy: TendyId): string | null => {
-    if (tendy !== hostedRoot) return null;
+    if (!withHome(tendy)) return null;
     const mark = heldMark();
     if (mark.kind === "moving") return homeWritesWaitWords(mark.to);
     if (mark.kind === "chooses") return homeChoosesWords(mark.to, machine);
@@ -2764,48 +2799,185 @@ const roster = (
     }),
   });
 
+  type Incoming = {
+    home: Live;
+    gardens: readonly Live[];
+    mapping: SettingsGardens | null;
+  };
+
+  const incoming = (taking: HomeTaking): Incoming | "another" | "unread" => {
+    const root = readPart(taking.sent, sentHome, "the Home that was sent");
+    if (
+      root.kind === "refused" ||
+      root.value.kind !== "live" ||
+      root.value.parent !== null ||
+      !root.value.id.startsWith("t-") ||
+      root.value.role !== GARDENER ||
+      root.value.helping !== null ||
+      root.value.machine !== taking.from
+    )
+      return "unread";
+    const home = root.value;
+    if (hostedRoot !== home.id && find(home.id) !== null) return "another";
+    const sent = taking.gardens;
+    if (!sent.length) return { home, gardens: [], mapping: null };
+    const settings = sent.find((one) => one.kept.kind === "settings");
+    if (
+      !settings ||
+      sent.length !== JOB_GARDENS.length + 1 ||
+      registry().role(SETTINGS_ROLE) === null
+    )
+      return "unread";
+    const jobs = sent.flatMap((one) =>
+      one.kept.kind === "job" ? [{ job: one.kept.job, garden: one.id }] : [],
+    );
+    if (!JOB_GARDENS.every(({ job }) => jobs.some((one) => one.job === job)))
+      return "unread";
+    const ids = new Set([home.id]);
+    const gardens: Live[] = [];
+    for (const member of [
+      settings,
+      ...sent.filter((one) => one !== settings),
+    ]) {
+      const read = readPart(member.record, sentHome, "a garden of Home");
+      if (read.kind === "refused" || read.value.kind !== "live")
+        return "unread";
+      const one = read.value;
+      if (
+        one.id !== member.id ||
+        !MINTED.test(one.id) ||
+        ids.has(one.id) ||
+        one.helping !== null ||
+        one.role !== SETTINGS_ROLE ||
+        one.startedBy.kind !== "tend" ||
+        one.machine !== taking.from ||
+        one.parent !== (member === settings ? home.id : settings.id)
+      )
+        return "unread";
+      if (
+        find(one.id) !== null &&
+        (hostedRoot !== home.id || keptHere(one.id).kind === "none")
+      )
+        return "another";
+      ids.add(one.id);
+      gardens.push(one);
+    }
+    return { home, gardens, mapping: { settings: settings.id, jobs } };
+  };
+
   const tookHome = async (
-    home: Live,
+    group: Incoming,
     taking: HomeTaking,
     after: Homes,
     was: readonly KeptOne[],
     keys: () => readonly PartKey[],
   ): Promise<TendyId> => {
-    const gone =
-      hostedRoot === home.id
-        ? keys().filter((key) => !taking.parts.has(key))
-        : [];
+    const { home, gardens, mapping } = group;
     const held = after[home.id];
-    await taking.placed();
-    const taken: Live = {
-      ...home,
+    const taken = [home, ...gardens].map((one): Live => ({
+      ...portable(one),
       machine,
-      generation: held?.kind === "holds" ? held.at.generation : home.generation,
-      conversation: null,
-      routes: null,
-      worktree: null,
-    };
-    const ids = [...order.filter((id) => id !== home.id), home.id];
-    await own.commit(
-      () =>
-        new Map<PartKey, Json | null>([
-          ...gone.map((key) => [key, null] as const),
-          ...taking.parts,
-          [INDEX, { ids }],
-          [keyOf(home.id), taken],
-          [movedKey(home.id), true],
-          [HOME, keptOf(after, was, keys)],
-        ]),
-    );
-    records.set(home.id, taken);
+      generation: held?.kind === "holds" ? held.at.generation : one.generation,
+    }));
+    const ids = [
+      ...order.filter((id) => !taken.some((one) => one.id === id)),
+      ...taken.map((one) => one.id),
+    ];
+    await taking.placed(async () => {
+      await own.commit(
+        () =>
+          new Map<PartKey, Json | null>([
+            ...taking.parts,
+            [INDEX, { ids }],
+            ...taken.map((one) => [keyOf(one.id), one] as const),
+            ...taken.map((one) => [movedKey(one.id), true] as const),
+            ...(mapping
+              ? [[SETTINGS_GARDENS, settingsGardensPart(mapping)] as const]
+              : []),
+            [HOME, keptOf(after, was, keys)],
+            [HOME_INSTALL, null],
+          ]),
+      );
+    });
+    for (const one of taken) records.set(one.id, one);
     order.splice(0, order.length, ...ids);
     hostedRoot = home.id;
+    if (mapping) {
+      settingsKept = mapping;
+      keptUnread = null;
+    }
     revised();
-    await settingsPlanted().catch((error: unknown) =>
-      report("planting the gardens Tend keeps for Settings under Home", error),
-    );
+    if (!mapping)
+      await settingsPlanted().catch((error: unknown) =>
+        report(
+          "planting the gardens Tend keeps for Settings under Home",
+          error,
+        ),
+      );
     return home.id;
   };
+
+  const endedRecord = (
+    entry: Live,
+    parent: TendyId | null,
+    by: Hand,
+    why: string,
+    worktree: GivenUp | null,
+  ): Ended => {
+    const {
+      kind: _live,
+      worktree: _held,
+      id,
+      name,
+      role,
+      parent: _parent,
+      startedAt,
+      turns,
+      result,
+      proposedName,
+      standing,
+      generation,
+      ...life
+    } = entry;
+    const endedAt = at();
+    return {
+      kind: "ended",
+      id,
+      name,
+      role,
+      parent,
+      startedAt,
+      endedAt,
+      endedBy: by,
+      worktree,
+      life: { kind: "kept", why: why.trim(), ...life },
+      turns,
+      result,
+      proposedName,
+      standing,
+      deletion: null,
+      generation,
+    };
+  };
+
+  const keeperHelpers = () =>
+    alive().filter(
+      (one) =>
+        one.helping !== null &&
+        one.parent !== null &&
+        keptHere(one.parent).kind !== "none",
+    );
+  const groupBusy = (home: Live) =>
+    [home, ...settingsHere(), ...keeperHelpers()].some(
+      ({ id }) =>
+        turnRuns(id) ||
+        state(id).kind === "held" ||
+        launching.has(id) ||
+        relaunching.has(id) ||
+        changing.has(id) ||
+        startingOver.pending.has(id) ||
+        goingBack.pending(id) !== undefined,
+    );
 
   const droppedHome = async (
     entry: Live,
@@ -2813,9 +2985,25 @@ const roster = (
     after: Homes,
     was: readonly KeptOne[],
     keys: () => readonly PartKey[],
-  ): Promise<readonly Live[]> => {
+  ): Promise<{ settings: readonly Live[]; helpers: readonly Live[] }> => {
     const mark = was.find((one) => one.home === entry.id)?.mark ?? KEPT_RESTING;
     const settings = settingsHere();
+    const helpers = keeperHelpers();
+    const archived = helpers.map((one) =>
+      endedRecord(
+        one,
+        one.parent,
+        TEND_HAND,
+        "Its garden moved with Home",
+        one.worktree === null
+          ? null
+          : {
+              kind: "kept",
+              at: one.worktree,
+              why: "Its garden moved with Home",
+            },
+      ),
+    );
     const gone = new Set([entry.id, ...settings.map((one) => one.id)]);
     const parts =
       mark.kind === "moving" || mark.kind === "chooses"
@@ -2835,17 +3023,24 @@ const roster = (
         new Map<PartKey, Json | null>([
           [INDEX, { ids }],
           ...[...gone].map((id) => [keyOf(id), null] as const),
+          ...archived.flatMap((record) => [
+            [keyOf(record.id), record] as const,
+            [forkKey(record.id), null] as const,
+            [readsKey(record.id), null] as const,
+            [finishingKey(record.id), null] as const,
+          ]),
           ...parts.map((part) => [part, null] as const),
           [SETTINGS_GARDENS, null],
           [HOME, gave],
         ]),
     );
     gone.forEach((id) => records.delete(id));
+    for (const one of archived) records.set(one.id, one);
     order.splice(0, order.length, ...ids);
     hostedRoot = null;
     settingsKept = null;
     revised();
-    return settings;
+    return { settings, helpers };
   };
 
   const keptAfter = async (
@@ -2876,28 +3071,6 @@ const roster = (
     );
     if (raised !== null) records.set(raised.id, raised);
     return true;
-  };
-
-  const sentLive = (taking: HomeTaking): Live | null => {
-    const read = readPart(taking.sent, sentHome, "the Home that was sent");
-    return read.kind === "refused" ||
-      read.value.kind !== "live" ||
-      read.value.parent !== null
-      ? null
-      : read.value;
-  };
-
-  const homeTakingRefusal = (taking: HomeTaking): HomeRefusal | null => {
-    const home = sentLive(taking);
-    if (home === null) return "unread";
-    return hostedRoot === null && find(home.id) !== null ? "another" : null;
-  };
-
-  const carriedOf = (taking: HomeTaking | null): Carried => {
-    const refusing = taking === null ? null : homeTakingRefusal(taking);
-    if (refusing === "another") return "another";
-    if (refusing === "unread") return "unread";
-    return taking === null ? "none" : "payload";
   };
 
   const saidIn = (event: HomeEvent): HomeSaid | null => {
@@ -2943,6 +3116,7 @@ const roster = (
             readonly stepped: Stepped;
             readonly left: Live;
             readonly settings: readonly Live[];
+            readonly helpers: readonly Live[];
             readonly aside: Stamp | null;
           }
         | {
@@ -2954,12 +3128,18 @@ const roster = (
       > => {
         const home = hostedHome();
         const before = homes();
+        const sent = taking === null ? null : incoming(taking);
         const stepped = stepHome(before, event, {
-          turn:
-            home !== null &&
-            (turnRuns(home.id) || state(home.id).kind === "held"),
-          carried: carriedOf(taking),
+          turn: event.kind === "press" && home !== null && groupBusy(home),
+          carried:
+            typeof sent === "string"
+              ? sent
+              : sent === null
+                ? "none"
+                : "payload",
         });
+        if (typeof sent === "string")
+          return { kind: "refused", why: sent, reply: stepped.reply };
         if (
           stepped.told === "turn" ||
           stepped.told === "another" ||
@@ -2967,13 +3147,19 @@ const roster = (
         )
           return { kind: "refused", why: stepped.told, reply: stepped.reply };
         const was = keptHomes();
-        const sent = taking === null ? null : sentLive(taking);
         if (
           stepped.effect === "took" &&
           sent !== null &&
           taking !== null &&
-          sent.id === stepped.home
+          sent.home.id === stepped.home
         ) {
+          if (home !== null) {
+            return {
+              kind: "refused",
+              why: groupBusy(home) ? "turn" : "another",
+              reply: { home: home.id, said: saidOf(before[home.id]!) },
+            };
+          }
           const tendy = await tookHome(sent, taking, stepped.homes, was, keys);
           return { kind: "stepped", stepped, tendy };
         }
@@ -2984,17 +3170,30 @@ const roster = (
         ) {
           const holder = homeHolderOf(event);
           const aside = outrankedBy(event, before[home.id]);
-          if (aside !== null) await options.setAside(home.id, aside);
+          if (aside !== null)
+            await options.setAside(
+              home.id,
+              aside,
+              settingsHere().map((one) => one.id),
+            );
           if (holder !== null)
-            await options.homeGoes(home.id, holder as MachineId);
-          const settings = await droppedHome(
+            for (const member of [home, ...settingsHere()])
+              await options.homeGoes(member.id, holder as MachineId);
+          const { settings, helpers } = await droppedHome(
             home,
             holder,
             stepped.homes,
             was,
             keys,
           );
-          return { kind: "left", stepped, left: home, settings, aside };
+          return {
+            kind: "left",
+            stepped,
+            left: home,
+            settings,
+            helpers,
+            aside,
+          };
         }
         const changed = await keptAfter(stepped.homes, was, keys);
         return { kind: "kept", stepped, tendy: hostedRoot, changed };
@@ -3005,31 +3204,35 @@ const roster = (
     if (decided.kind === "stepped") return decided;
     if (decided.kind === "kept") {
       const moving = homeMoving();
-      if (
-        event.kind === "press" &&
-        moving !== null &&
-        runs.live(moving.tendy) !== null
-      )
-        await runs.end(moving.tendy, TEND_HAND);
+      if (event.kind === "press" && moving !== null)
+        for (const id of [moving.tendy, ...moving.gardens.map((one) => one.id)])
+          if (runs.live(id) !== null) await runs.end(id, TEND_HAND);
       return {
         kind: "stepped",
         stepped: decided.stepped,
         tendy: decided.tendy,
       };
     }
-    if (runs.live(decided.left.id) !== null)
-      await runs.end(decided.left.id, TEND_HAND);
+    for (const one of [decided.left, ...decided.settings])
+      if (runs.live(one.id) !== null) await runs.end(one.id, TEND_HAND);
     if (decided.aside !== null)
-      await options.setAside(decided.left.id, decided.aside);
+      await options.setAside(
+        decided.left.id,
+        decided.aside,
+        decided.settings.map((one) => one.id),
+      );
     await homeLeft(decided.left);
-    for (const garden of decided.settings) {
-      if (runs.live(garden.id) !== null) await runs.end(garden.id, TEND_HAND);
-      await homeLeft(garden);
+    for (const garden of decided.settings) await homeLeft(garden);
+    for (const helper of decided.helpers) {
+      await runs.end(helper.id, TEND_HAND);
+      await forget(helper.id);
+      clearEnded(helper.id);
     }
     return {
       kind: "stepped",
       stepped: decided.stepped,
       tendy: decided.left.id,
+      gave: decided.settings.map((garden) => garden.id),
     };
   };
 
@@ -3315,7 +3518,7 @@ const roster = (
     if (change !== undefined) await change;
     const entry = live(tendy);
     if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why };
-    const mark = entry.id === hostedRoot ? heldMark() : RESTING;
+    const mark = withHome(entry.id) ? heldMark() : RESTING;
     if (mark.kind === "moving")
       return { kind: "asleep", why: homeMovingWords(mark.to) };
     if (mark.kind === "chooses")
@@ -3523,45 +3726,18 @@ const roster = (
             [finishingKey(tendy), null],
           ]),
       );
-      const {
-        kind: _live,
-        worktree: _held,
-        id,
-        name,
-        role,
-        parent: _parent,
-        startedAt,
-        turns,
-        result,
-        proposedName,
-        standing,
-        generation,
-        ...life
-      } = entry;
-      const endedAt = at();
       await inTurn(async () => {
         const now = records.get(tendy);
         const asleep = snoozed.get(tendy);
         const parent =
           grewInto(tendy) ?? (now?.kind === "live" ? now.parent : entry.parent);
-        const ended: Ended = {
-          kind: "ended",
-          id,
-          name,
-          role,
+        const ended = endedRecord(
+          entry,
           parent,
-          startedAt,
-          endedAt,
-          endedBy: by,
-          worktree: gave === null ? null : givenOf(gave),
-          life: { kind: "kept", why: why.trim(), ...life },
-          turns,
-          result,
-          proposedName,
-          standing,
-          deletion: null,
-          generation,
-        };
+          by,
+          why,
+          gave === null ? null : givenOf(gave),
+        );
         await (asleep === undefined ? kept(ended) : endedAsleep(ended, asleep));
       });
     } catch (error) {
@@ -3572,6 +3748,11 @@ const roster = (
     } finally {
       ending.delete(tendy);
     }
+    clearEnded(tendy);
+    return endedAnswer(tendy, entry.name, gave);
+  };
+
+  const clearEnded = (tendy: TendyId) => {
     setAside.delete(tendy);
     startedOverFrom.delete(tendy);
     keptSaid.delete(tendy);
@@ -3579,7 +3760,6 @@ const roster = (
     freshlyPinned.delete(tendy);
     owed.delete(tendy);
     takeForks(tendy);
-    return endedAnswer(tendy, entry.name, gave);
   };
 
   const liveParentOf = (id: TendyId): TendyId | null => {
@@ -3723,7 +3903,7 @@ const roster = (
 
   const settingsPlanted = async (): Promise<void> => {
     const home = hostedHome();
-    if (home === null) return;
+    if (home === null || homeMoving() !== null) return;
     if (registry().role(SETTINGS_ROLE) === null)
       return options.log({
         kind: "error",
@@ -5907,6 +6087,7 @@ const roster = (
     homeMoving,
     homeHeld,
     homeStill,
+    withHome,
     homeStep,
     start,
     startWith,

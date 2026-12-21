@@ -450,6 +450,7 @@ import {
 import { openTendies, type Tendies } from "./tendies/index";
 import { snoozesShown } from "./tendies/snoozes";
 import { movesKept, movesOn } from "./tendies/moves";
+import { recoverHomeInstall } from "./tendies/home-install";
 import { homeCopy } from "./tendies/home-copy";
 import {
   onceMedia,
@@ -928,6 +929,15 @@ const composeIn = async (
     await asking?.stop();
     await writer.close();
   });
+  await recoverHomeInstall({
+    writer: own,
+    files: world.files,
+    ids: world.ids,
+    conversations: `${under}/conversations`,
+    report,
+  }).catch((error) =>
+    report("recovering an interrupted Home installation", error),
+  );
   const loading = new AbortController();
   runtime.scope("serve").own(() => loading.abort());
   await steps.next("the code");
@@ -1475,7 +1485,7 @@ const composeIn = async (
     endedElsewhere: (tendy) => farListings.ended(tendy)?.name ?? null,
     unanswered: () =>
       machines.reaches().filter((one) => !farListings.homeAnswered(one)),
-    setAside: (tendy, by) => copy.setAside(tendy, by),
+    setAside: (tendy, by, gardens) => copy.setAside(tendy, by, gardens),
     homeGoes: async (tendy, to) => {
       const entry = roster.roster().entries.find((one) => one.id === tendy);
       const line = roster.data().tendies.find((one) => one.id === tendy);
@@ -1979,10 +1989,14 @@ const composeIn = async (
     clock: world.clock,
     conversations: `${under}/conversations`,
     state,
+    drain: async (id) => {
+      await talks.draft(id);
+    },
     secrets: () => settings.secretsGiven(),
   });
   await copy.read();
   const moves = homeMoves({
+    writer: own,
     machine,
     roster,
     copy,
@@ -4165,17 +4179,17 @@ const composeIn = async (
     roster.known(tendy) ? talks.live(tendy) : null;
   const servedBoth: Readonly<Record<string, Procedure>> = {
     [FAR_LIVE]: farLive(liveHere),
-    [FAR_HOME]: async (_by, input) => ({
+    [FAR_HOME]: async (_by, input, _signal, from) => ({
       kind: "answered",
-      value: await moves.take(input),
+      value: await moves.take(input, from),
     }),
     [FAR_HOME_BACK]: async (_by, input, _signal, from) => ({
       kind: "answered",
       value: await moves.callBack(input, from),
     }),
-    [FAR_HOME_COPY]: async (_by, input) => ({
+    [FAR_HOME_COPY]: async (_by, input, _signal, from) => ({
       kind: "answered",
-      value: await copy.keep(input),
+      value: await copy.keep(input, from),
     }),
     "person.active": async (_by, _input, signal, from) => {
       presence.touch();

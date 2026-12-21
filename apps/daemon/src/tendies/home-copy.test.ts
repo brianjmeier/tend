@@ -24,6 +24,7 @@ const FERN = TendyId.spelled("t-fern");
 const copyAt = (revision: string, words: string, epoch: number): Copy => ({
   revision,
   home: {
+    gardens: [],
     record: { id: FERN, name: "Fern" },
     from: "the shed",
     at: { epoch, by: epoch === 0 ? "" : "the loft", generation: 3 },
@@ -57,6 +58,7 @@ const benchOn = async (files: Files) => {
     conversations: "/loft/tend/conversations",
     state: STATE,
     secrets: () => [],
+    drain: async () => {},
   });
   return { copy, writer: opened.writer };
 };
@@ -108,7 +110,10 @@ test("a kept copy reads back whole, survives a power cut, and the same revision 
   const written: string[] = [];
   const { copy } = await benchOn(writesCounted(world.files, written));
   const first = copyAt("r1", "hello", 0);
-  const acks = [await copy.keep(first), await copy.keep(first)];
+  const acks = [
+    await copy.keep(first, "the shed"),
+    await copy.keep(first, "the shed"),
+  ];
   world.files.cut();
   expect([acks, written.length, await copy.read()]).toEqual([
     ["r1", "r1"],
@@ -129,9 +134,9 @@ test("a keep cut off by a power cut leaves the copy kept before it whole", async
   };
   const { copy } = await benchOn(files);
   const first = copyAt("r1", "hello", 0);
-  await copy.keep(first);
+  await copy.keep(first, "the shed");
   cutting = true;
-  const cut = await copy.keep(copyAt("r2", "hello again", 0)).then(
+  const cut = await copy.keep(copyAt("r2", "hello again", 0), "the shed").then(
     () => "kept",
     () => "cut",
   );
@@ -141,7 +146,7 @@ test("a keep cut off by a power cut leaves the copy kept before it whole", async
 test("a kept copy never enters the state document, and the state opens again without it", async () => {
   const world = fakeWorld(FAKE_START);
   const { copy, writer } = await benchOn(world.files);
-  await copy.keep(copyAt("r1", "hello", 0));
+  await copy.keep(copyAt("r1", "hello", 0), "the shed");
   const keys = writer.doc().keys();
   await writer.close();
   const again = await openWriter(world.world, STATE, "the copy bench again");
@@ -154,7 +159,7 @@ test("a kept copy never enters the state document, and the state opens again wit
 test("nothing kept reads as no copy, and what does not read as a copy is refused", async () => {
   const world = fakeWorld(FAKE_START);
   const { copy } = await benchOn(world.files);
-  const refused = await copy.keep({ revision: "r1" }).then(
+  const refused = await copy.keep({ revision: "r1" }, "the shed").then(
     () => "kept",
     () => "refused",
   );
@@ -169,7 +174,11 @@ test("what is set aside stays under the folder for set-aside conversations, what
     new TextEncoder().encode("hello"),
   );
   const { copy } = await benchOn(writesCounted(world.files, written));
-  await copy.setAside(FERN, { epoch: 1, by: "../../../out", generation: 4 });
+  await copy.setAside(
+    FERN,
+    { epoch: 1, by: "../../../out", generation: 4 },
+    [],
+  );
   expect([
     written.length,
     written.every(
@@ -230,6 +239,7 @@ test("Home on a machine that is down is unreached here, its gardens on this mach
       conversations: "/loft/tend/conversations",
       state: STATE,
       secrets: () => [],
+      drain: async () => {},
     });
   const shedIs = (reach: MachineReach): readonly MachineEntry[] => [
     {
@@ -256,7 +266,7 @@ test("Home on a machine that is down is unreached here, its gardens on this mach
         };
   const copy = benchWith("the shed");
   const before = seen(copy.unreached(shedIs(DOWN)));
-  await copy.keep(copyAt("r1", "hello", 0));
+  await copy.keep(copyAt("r1", "hello", 0), "the shed");
   const kept = seen(copy.unreached(shedIs(DOWN)));
   const others = [
     copy.unreached(shedIs({ kind: "trying" })),
@@ -274,8 +284,8 @@ test("a copy from an older claim that arrives after a newer one is not kept over
   const world = fakeWorld(FAKE_START);
   const { copy } = await benchOn(world.files);
   const newer = copyAt("r2", "claimed", 1);
-  await copy.keep(newer);
-  const answered = await copy.keep(copyAt("r1", "stale", 0));
+  await copy.keep(newer, "the shed");
+  const answered = await copy.keep(copyAt("r1", "stale", 0), "the shed");
   expect([answered, await copy.read()]).toEqual(["r2", newer]);
 });
 
@@ -329,6 +339,7 @@ test("while Home is cut off, its conversation, draft and pages are read from the
       { path: "rows.ndjson", bytes: rows },
       { path: "draft.txt", bytes: btoa("water at dusk") },
     ]),
+    "the shed",
   );
   const page = await read("tendies.transcript", { tendy: FERN, at: null });
   const words =
@@ -355,7 +366,7 @@ test("while Home is cut off, its conversation, draft and pages are read from the
     await read("tendies.state", { tendy: FERN }),
   ];
   const climbed = await copy
-    .keep(sent([{ path: "../../escape", bytes: btoa("no") }]))
+    .keep(sent([{ path: "../../escape", bytes: btoa("no") }]), "the shed")
     .then(
       () => "kept",
       () => "refused",
@@ -398,22 +409,28 @@ test("a newer copy is read from its own folder and the older one's folder is cle
       files: [{ path: "draft.txt", bytes: btoa(words) }],
     },
   });
-  await copy.keep(draftOf("r1", "sow"));
+  await copy.keep(draftOf("r1", "sow"), "the shed");
   const first = await read("tendies.draft", { tendy: FERN });
-  await copy.keep({
-    ...draftOf("r2", "reap"),
-    home: {
-      ...draftOf("r2", "reap").home,
-      at: { epoch: 1, by: "the loft", generation: 3 },
+  await copy.keep(
+    {
+      ...draftOf("r2", "reap"),
+      home: {
+        ...draftOf("r2", "reap").home,
+        at: { epoch: 1, by: "the loft", generation: 3 },
+      },
     },
-  });
+    "the shed",
+  );
   const second = await read("tendies.draft", { tendy: FERN });
   const folders = (await world.files.list(`${STATE}/home-copy`)).length;
   const nameless = await copy
-    .keep({
-      ...draftOf("r3", "x"),
-      home: { ...draftOf("r3", "x").home, record: { name: "Fern" } },
-    })
+    .keep(
+      {
+        ...draftOf("r3", "x"),
+        home: { ...draftOf("r3", "x").home, record: { name: "Fern" } },
+      },
+      "the shed",
+    )
     .then(
       () => "kept",
       () => "refused",

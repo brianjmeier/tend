@@ -1,0 +1,823 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  isRecord,
+  type TendyId,
+  type Json,
+} from "../../../packages/protocol/src/index";
+import { installUnder } from "../../../packages/world/src/install";
+import { realWorld } from "../../../packages/world/src/real";
+import { FAR_HOME, homeOlderWords } from "./tendies/home-move";
+import { asideFolderOf } from "./tendies/home-copy";
+import {
+  cleanupScratch,
+  answerCard,
+  settingsCard,
+  listedOf,
+  cutOff,
+  FAKE_REPO,
+  homeOf,
+  judgedTwice,
+  leapedUntil,
+  linesOf,
+  linkedPairOn,
+  listingNear,
+  socketPipe,
+  linkKind,
+  realRolesCode,
+  reviewedCode,
+  rowsOf,
+  rpc,
+  rpcAnswer,
+  sayOf,
+  shaping,
+  stateValuesOf,
+  tendyToken,
+  until,
+  type Daemon,
+  type Severable,
+} from "./test-support/compose-harness";
+import {
+  BUILT,
+  WRITES_WAIT,
+  cycled,
+  farAgain,
+  holdsHome,
+  homeIdle,
+  homeOnly,
+  keptCopyOn,
+  movedTo,
+  paged,
+  personWords,
+  raised,
+  textUnder,
+} from "./test-support/compose-peer-harness";
+
+afterEach(cleanupScratch);
+
+const planted = (pair: Severable, daemon: Daemon, machine: string) =>
+  leapedUntil(
+    pair.clock,
+    async () =>
+      (await linesOf(daemon)).filter((row) => row.kept.kind !== "none"),
+    (rows) => rows.length === 2 && rows.every((row) => row.machine === machine),
+  );
+
+const start = async () => {
+  const pair = await linkedPairOn(
+    await realRolesCode(),
+    BUILT,
+    FAKE_REPO,
+    "yolo",
+    "dialing",
+  );
+  const root = await homeOf(pair.home);
+  await homeIdle(pair.home, root);
+  const before = await planted(pair, pair.home, "local");
+  return {
+    pair,
+    root,
+    before,
+    safety: before.find((row) => row.kept.kind === "job")!,
+  };
+};
+
+const say = (d: Daemon, tendy: TendyId, words: string) =>
+  rpcAnswer(d, "tendies.say", d.app, {
+    tendy,
+    words,
+    id: sayOf(words),
+    goes: "now",
+    files: [],
+    pointed: [],
+  });
+const draft = (d: Daemon, tendy: TendyId) =>
+  rpcAnswer(d, "tendies.draft", d.app, { tendy });
+const message = async (d: Daemon, tendy: TendyId, words: string) => {
+  d.program.play([{ kind: "say", text: "got it" }]);
+  expect((await say(d, tendy, words)).kind).toBe("done");
+  await until(
+    () => rowsOf(d, tendy),
+    (rows) => rows.some((r) => r.kind === "agent" && r.words === "got it"),
+  );
+  await homeIdle(d, tendy);
+  expect(
+    (
+      await rpc(d, "tendies.keepDraft", d.app, {
+        tendy,
+        draft: words + " draft",
+      })
+    ).body,
+  ).toEqual({ kept: tendy });
+};
+
+test("Settings and Safety transcripts and drafts reach the new owner", async () => {
+  const { pair, before } = await start();
+  try {
+    for (const row of before)
+      await message(pair.home, row.id, row.name + " question");
+    const snapshot = async (d: Daemon, ids: typeof before) =>
+      Promise.all(
+        ids.map(async (row) => ({
+          name: row.name,
+          words: personWords(await rowsOf(d, row.id)),
+          draft: await draft(d, row.id),
+        })),
+      );
+    const initial = await snapshot(pair.home, before);
+    const settings = before.find((row) => row.kept.kind === "settings")!;
+    expect(
+      (
+        await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+          tendy: settings.id,
+          id: "automations",
+          path: [],
+          value: "off",
+        })
+      ).kind,
+    ).toBe("done");
+    const key = "settings/gardens/" + settings.id;
+    expect((await stateValuesOf(pair.home)).get(key)).toMatchObject({
+      automations: "off",
+    });
+    expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
+    await homeOnly(pair, pair.home, "devbox");
+    const after = await planted(pair, pair.far(), "devbox");
+    expect(await snapshot(pair.far(), after)).toEqual(initial);
+    expect((await stateValuesOf(pair.far())).get(key)).toMatchObject({
+      automations: "off",
+    });
+    expect((await stateValuesOf(pair.home)).has(key)).toBe(false);
+    await message(pair.far(), settings.id, "after the move");
+    expect(personWords(await rowsOf(pair.far(), settings.id))).toEqual([
+      "Settings question",
+      "after the move",
+    ]);
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+test("the last peer listing, restart and an incompatible target leave garden ownership intact", async () => {
+  const { pair, root, before, safety } = await start();
+  try {
+    const ids = before.map((r) => r.id);
+    expect((await planted(pair, pair.far(), "local")).map((r) => r.id)).toEqual(
+      ids,
+    );
+    await cutOff(pair);
+    expect(
+      (await linesOf(pair.far()))
+        .filter((r) => r.kept.kind !== "none")
+        .map((r) => r.id),
+    ).toEqual(ids);
+    pair.mend();
+    await leapedUntil(
+      pair.clock,
+      () => linkKind(pair.home),
+      (k) => k === "connected",
+    );
+    await message(pair.home, safety.id, "kept across restart");
+    const home = await pair.restartHome();
+    await homeOnly(pair, home, "local");
+    expect((await planted(pair, home, "local")).map((r) => r.id)).toEqual(ids);
+    expect(await draft(home, safety.id)).toBe("kept across restart draft");
+    expect(personWords(await rowsOf(home, safety.id))).toEqual([
+      "kept across restart",
+    ]);
+    pair.readsOld(true);
+    expect(await movedTo(home, "devbox")).toMatchObject({
+      kind: "refused",
+      refusal: { why: homeOlderWords("devbox") },
+    });
+    pair.readsOld(false);
+    expect(await draft(home, safety.id)).toBe("kept across restart draft");
+    expect((await movedTo(home, "devbox")).kind).toBe("done");
+    await homeOnly(pair, home, "devbox");
+    const installed = await planted(pair, pair.far(), "devbox");
+    const far = await pair.restartFar();
+    await leapedUntil(
+      pair.clock,
+      () => linkKind(home),
+      (k) => k === "connected",
+    );
+    await homeOnly(pair, home, "devbox");
+    expect((await planted(pair, far, "devbox")).map((r) => r.id)).toEqual(
+      installed.map((r) => r.id),
+    );
+    for (const row of installed) {
+      expect(
+        (
+          await rpc(home, "tendies.rename", home.app, {
+            tendy: row.id,
+            name: "elsewhere",
+          })
+        ).body,
+      ).toMatchObject({ kind: "refused" });
+    }
+    expect((await movedTo(home, "local")).kind).toBe("done");
+    await homeOnly(pair, home, "local");
+    const returned = await planted(pair, home, "local");
+    expect(returned[0]!.parent).toBe(root);
+    expect(returned[1]!.parent).toBe(returned[0]!.id);
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+test("an active Safety reply receives the same protection as Home's own turn", async () => {
+  const { pair, safety } = await start();
+  try {
+    pair.home.program.play([
+      { kind: "say", text: "not done yet" },
+      { kind: "pause" },
+    ]);
+    await say(pair.home, safety.id, "hold please");
+    await until(
+      () => linesOf(pair.home),
+      (l) => l.find((r) => r.id === safety.id)?.state.kind === "working",
+    );
+    expect((await movedTo(pair.home, "devbox")).kind).toBe("refused");
+  } finally {
+    pair.home.program.carryOn();
+    await pair.stop();
+  }
+}, 30000);
+
+test("moving Home fences messages and drafts on every member", async () => {
+  const { pair, before, root } = await start();
+  try {
+    const members = [root, ...before.map((one) => one.id)];
+    for (const tendy of members) {
+      const prior = await rpc(pair.home, "tendies.keepDraft", pair.home.app, {
+        tendy,
+        draft: "before",
+      });
+      expect(prior).toEqual({ status: 200, body: { kept: tendy } });
+    }
+    pair.holdTakes();
+    const pending = movedTo(pair.home, "devbox");
+    await until(
+      async () => pair.takesHeld(),
+      (held) => held > 0,
+    );
+    for (const tendy of members) {
+      const blocked = await rpc(pair.home, "tendies.keepDraft", pair.home.app, {
+        tendy,
+        draft: "during",
+      });
+      const held = await rpc(pair.home, "tendies.say", pair.home.app, {
+        tendy,
+        words: "during",
+        id: sayOf("during"),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+      expect(blocked).toEqual({
+        status: 404,
+        body: { error: { kind: "unknown", why: WRITES_WAIT } },
+      });
+      expect(held).toMatchObject({
+        status: 200,
+        body: { kind: "refused", refusal: { why: WRITES_WAIT } },
+      });
+    }
+    pair.letTakesGo();
+    expect((await pending).kind).toBe("done");
+    await homeOnly(pair, pair.home, "devbox");
+    for (const tendy of members)
+      expect(await draft(pair.far(), tendy)).toBe("before");
+  } finally {
+    pair.letTakesGo();
+    await pair.stop();
+  }
+}, 30000);
+
+test("an open Safety question and its page follow the owner without leaving stale records", async () => {
+  const { pair, safety } = await start();
+  try {
+    const owner = pair.home.program.launches().length;
+    await message(pair.home, safety.id, "open question");
+    const token = tendyToken(pair.home, owner);
+    expect((await paged(pair.home, token)).kind).toBe("done");
+    const ask = await raised(pair.home, token);
+    const pending = async (d: Daemon) =>
+      (await rpcAnswer(d, "asks.list", d.app, {})).map((a) => [
+        String(a.id),
+        String(a.from),
+      ]);
+    expect(await pending(pair.home)).toContainEqual([ask, safety.id]);
+    expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
+    await homeOnly(pair, pair.home, "devbox");
+    const records = async (d: Daemon) => {
+      const values = await stateValuesOf(d);
+      return [values.has("asks/" + ask), values.has("draws/" + safety.id)];
+    };
+    expect({
+      source: await records(pair.home),
+      target: await records(pair.far()),
+      pending: await pending(pair.far()),
+    }).toEqual({
+      source: [false, false],
+      target: [true, true],
+      pending: [[ask, safety.id]],
+    });
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+test("an offline claim restores the keeper snapshot and sets aside divergent changes", async () => {
+  const { pair, before, safety } = await start();
+  try {
+    const settings = before.find((r) => r.kept.kind === "settings")!;
+    await message(pair.home, settings.id, "before copy");
+    await cycled(pair);
+    await until(
+      () => keptCopyOn(pair.far()),
+      (c) =>
+        c?.home.gardens.some(
+          (g) =>
+            g.id === settings.id &&
+            g.files.some(
+              (file) =>
+                file.path === "draft.txt" &&
+                atob(file.bytes) === "before copy draft",
+            ),
+        ) === true,
+    );
+    await cutOff(pair);
+    expect(await draft(pair.far(), settings.id)).toBe("before copy draft");
+    expect(personWords(await rowsOf(pair.far(), settings.id))).toEqual([
+      "before copy",
+    ]);
+    await message(pair.home, safety.id, "after disconnect");
+    expect(
+      (await rpcAnswer(pair.far(), "tendies.claimHome", pair.far().app, {}))
+        .kind,
+    ).toBe("done");
+    pair.mend();
+    await homeOnly(pair, pair.home, "devbox");
+    const after = await planted(pair, pair.far(), "devbox");
+    const folder = asideFolderOf({ epoch: 0, by: "", generation: 0 });
+    const aside = await leapedUntil(
+      pair.clock,
+      () => textUnder(join(pair.home.under, "state", folder)),
+      (t) => t.length > 0,
+    );
+    const arrived = personWords(
+      await rowsOf(
+        pair.far(),
+        after.find((r) => r.kept.kind === "settings")!.id,
+      ),
+    );
+    expect({ arrived, aside: aside.includes("after disconnect") }).toEqual({
+      arrived: ["before copy"],
+      aside: true,
+    });
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+test("a live reviewer still has a parent after a move and restart", async () => {
+  // Use the acceptance supervisor and a harmless shelf call to create a
+  // real helper through the ordinary review path.
+  let leaving = "";
+  let sampled = "";
+  let atDrop: Json | undefined;
+  let source: Daemon | null = null;
+  shaping.world = (world, machine) =>
+    machine.kind !== "linked"
+      ? world
+      : {
+          ...world,
+          files: {
+            ...world.files,
+            remove: async (path) => {
+              if (path === leaving && source)
+                atDrop = (await stateValuesOf(source)).get(sampled);
+              return world.files.remove(path);
+            },
+          },
+        };
+  const code = await reviewedCode();
+  await writeFile(
+    code + "/roles/settings-keeper.ts",
+    `import {defineRole} from "tend";
+ export default defineRole({id:"settings-keeper",tools:["shelf.put"],listens:[],skills:[],settings:[],secrets:[],board:"board.garden",helpers:[],carries:[],worksIn:{kind:"reading"},programTools:"all",palette:"home",offeredFirst:false});`,
+  );
+  const pair = await linkedPairOn(
+    code,
+    BUILT,
+    FAKE_REPO,
+    "reviewing",
+    "devbox",
+  );
+  try {
+    const safety = (await planted(pair, pair.far(), "devbox")).find(
+      (r) => r.kept.kind === "job",
+    )!;
+    await message(pair.far(), safety.id, "Please review");
+    const { reviewer } = await judgedTwice(pair, 1);
+    expect(reviewer.parent).toBe(safety.id);
+    source = pair.far();
+    leaving = join(source.under, "conversations", await homeOf(source));
+    sampled = "roster/tendies/" + reviewer.id;
+    await homeIdle(pair.far(), safety.id);
+    await homeIdle(pair.far(), reviewer.id);
+    expect((await movedTo(pair.home, "local")).kind).toBe("done");
+    await homeOnly(pair, pair.home, "local");
+    const reopened = await pair.restartFar();
+    await leapedUntil(
+      pair.clock,
+      () => linkKind(pair.home),
+      (k) => k === "connected",
+    );
+    await homeOnly(pair, pair.home, "local");
+    const raw = (await stateValuesOf(reopened)).get(
+      "roster/tendies/" + reviewer.id,
+    );
+    expect(atDrop).toMatchObject({ kind: "ended" });
+    expect(raw).toMatchObject({ kind: "ended" });
+  } finally {
+    shaping.world = (world) => world;
+    await pair.stop();
+  }
+}, 30000);
+
+test("a failed last folder installation restores prior folders and keeps the original Home", async () => {
+  let failAt = "";
+  let failed = false;
+  shaping.world = (world, machine) =>
+    machine.kind !== "linked"
+      ? world
+      : {
+          ...world,
+          files: {
+            ...world.files,
+            rename: async (from, to) => {
+              if (!failed && to === failAt && from.includes("/incoming/")) {
+                failed = true;
+                throw new Error("The test refused the last rename");
+              }
+              await world.files.rename(from, to);
+            },
+          },
+        };
+  try {
+    const { pair, before, safety } = await start();
+    try {
+      const target = join(pair.far().under, "conversations");
+      failAt = join(target, safety.id);
+      const prior = join(target, before[0]!.id);
+      await mkdir(prior, { recursive: true });
+      await message(pair.home, safety.id, "original");
+      expect((await movedTo(pair.home, "devbox")).kind).toBe("refused");
+      expect(failed).toBe(true);
+      expect(await readdir(prior)).toEqual([]);
+      expect(
+        (await readdir(target)).some((name) => name.startsWith(".moving-")),
+      ).toBe(false);
+      expect((await stateValuesOf(pair.far())).has("roster/settings")).toBe(
+        false,
+      );
+      expect(await draft(pair.home, safety.id)).toBe("original draft");
+      expect(
+        (await planted(pair, pair.home, "local")).map((r) => r.id),
+      ).toEqual(before.map((r) => r.id));
+    } finally {
+      await pair.stop();
+    }
+  } finally {
+    shaping.world = (world) => world;
+  }
+}, 30000);
+
+test("private edits at an unclaimed destination are never overwritten", async () => {
+  const { pair, before, safety } = await start();
+  try {
+    const prior = join(pair.far().under, "conversations", safety.id);
+    await mkdir(prior, { recursive: true });
+    await writeFile(join(prior, "draft.txt"), "already here");
+    await message(pair.home, safety.id, "new on source");
+    expect((await movedTo(pair.home, "devbox")).kind).toBe("refused");
+    expect(await readFile(join(prior, "draft.txt"), "utf8")).toBe(
+      "already here",
+    );
+    expect(await draft(pair.home, safety.id)).toBe("new on source draft");
+    expect(
+      (await planted(pair, pair.home, "local")).map((one) => one.id),
+    ).toEqual(before.map((one) => one.id));
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+test("a bad keeper identity, role, parent, file or part cannot install any member", async () => {
+  const { pair, root } = await start();
+  const life = new AbortController();
+  try {
+    await cycled(pair);
+    const saved = await until(
+      () => keptCopyOn(pair.far()),
+      (one) => one?.home.gardens.length === 2,
+    );
+    const home = saved!.home;
+    const [settings, safety] = home.gardens;
+    if (!settings || !safety || !isRecord(safety.record))
+      throw new Error("missing keeper fixture");
+    await pair.home.stop();
+    const far = pair.far();
+    const near = listingNear(
+      socketPipe(installUnder(far.under).linkSocket, realWorld().sockets),
+      pair.credential(),
+      life.signal,
+    );
+    const prior = await stateValuesOf(far);
+    const variants = [
+      { gardens: [settings, settings] },
+      {
+        gardens: [
+          settings,
+          { ...safety, record: { ...safety.record, parent: root } },
+        ],
+      },
+      {
+        gardens: [
+          settings,
+          { ...safety, record: { ...safety.record, role: "builder" } },
+        ],
+      },
+      {
+        gardens: [
+          settings,
+          { ...safety, files: [{ path: "../stray.txt", bytes: btoa("none") }] },
+        ],
+      },
+      { parts: [{ key: "settings/machine", value: {} }] },
+      { from: "some-other-machine" },
+    ];
+    for (const [n, change] of variants.entries()) {
+      const result = await near.request(
+        "r-" + n,
+        { kind: "tend" },
+        FAR_HOME,
+        {
+          ...home,
+          at: { ...home.at, generation: home.at.generation + 1 },
+          ...change,
+        } as unknown as Json,
+        null,
+      );
+      if (n === variants.length - 1) expect(result.kind).toBe("fault");
+      else
+        expect(result).toMatchObject({
+          kind: "answered",
+          value: { kind: "refused", why: "unread" },
+        });
+    }
+    const after = await stateValuesOf(far);
+    for (const key of [
+      "roster/index",
+      "roster/settings",
+      "roster/tendies/" + root,
+      "settings/machine",
+    ])
+      expect(after.get(key)).toEqual(prior.get(key));
+  } finally {
+    life.abort();
+    await pair.stop();
+  }
+}, 30000);
+
+test("a root-only payload from an older peer gets new Settings gardens under its original Home", async () => {
+  const { pair, root } = await start();
+  const life = new AbortController();
+  try {
+    await cycled(pair);
+    const saved = await until(
+      () => keptCopyOn(pair.far()),
+      (c) => c !== null,
+    );
+    const { from, record, at, secrets } = saved!.home;
+    await pair.home.stop();
+    const far = pair.far();
+    const near = listingNear(
+      socketPipe(installUnder(far.under).linkSocket, realWorld().sockets),
+      pair.credential(),
+      life.signal,
+    );
+    const sent = {
+      from,
+      record,
+      at: { ...at, generation: at.generation + 1 },
+      parts: [],
+      files: [],
+      secrets,
+    };
+    expect(
+      await near.request("legacy", { kind: "tend" }, FAR_HOME, sent, null),
+    ).toMatchObject({ kind: "answered", value: { kind: "taken" } });
+    const kept = await planted(pair, far, "devbox");
+    expect(kept.map((row) => row.parent)).toEqual([root, kept[0]!.id]);
+    const next = {
+      ...sent,
+      at: { ...sent.at, generation: sent.at.generation + 1 },
+    };
+    expect(
+      await near.request("newer", { kind: "tend" }, FAR_HOME, next, null),
+    ).toMatchObject({
+      kind: "answered",
+      value: {
+        kind: "refused",
+        why: "another",
+        about: { home: root, said: { kind: "holds", at: sent.at } },
+      },
+    });
+    expect(
+      await near.request(
+        "invalid",
+        { kind: "tend" },
+        FAR_HOME,
+        { ...next, record: { id: root } },
+        null,
+      ),
+    ).toMatchObject({
+      kind: "answered",
+      value: {
+        kind: "refused",
+        why: "unread",
+        about: { home: root, said: { kind: "holds", at: sent.at } },
+      },
+    });
+  } finally {
+    life.abort();
+    await pair.stop();
+  }
+}, 30000);
+
+for (const side of ["source", "destination"]) {
+  test(`lost move acknowledgement and a ${side} restart leave one copy of Safety`, async () => {
+    const { pair, root, before, safety } = await start();
+    try {
+      await message(pair.home, safety.id, "move once");
+      pair.stall();
+      const pressing = rpc(pair.home, "tendies.moveHome", pair.home.app, {
+        machine: "devbox",
+      }).catch(() => null);
+      await until(
+        async () => (await holdsHome(pair.far(), root))[0],
+        (value) => value === true,
+      );
+      const was = pair.far();
+      const home = side === "source" ? await pair.restartHome() : pair.home;
+      if (side === "destination") await pair.restartFar();
+      pair.mend();
+      await pressing;
+      const far = await farAgain(pair, was);
+      await homeOnly(pair, home, "devbox");
+      expect((await planted(pair, far, "devbox")).map((row) => row.id)).toEqual(
+        before.map((row) => row.id),
+      );
+      expect(personWords(await rowsOf(far, safety.id))).toEqual(["move once"]);
+      expect(await draft(far, safety.id)).toBe("move once draft");
+      expect((await stateValuesOf(home)).has("roster/settings")).toBe(false);
+    } finally {
+      pair.mend();
+      await pair.stop();
+    }
+  }, 30000);
+}
+
+for (const edited of [false, true]) {
+  test(
+    edited
+      ? "an edited folder survives an interrupted installation and retry"
+      : "a restart recovers the folders left by an interrupted transfer",
+    async () => {
+      let at = "";
+      let interrupted = false;
+      shaping.world = (world, machine) =>
+        machine.kind !== "linked"
+          ? world
+          : {
+              ...world,
+              files: {
+                ...world.files,
+                rename: async (from, to) => {
+                  if (interrupted && to.includes("/incoming/"))
+                    throw new Error("rollback could not run");
+                  await world.files.rename(from, to);
+                  if (to === at && from.includes("/incoming/")) {
+                    interrupted = true;
+                    throw new Error(
+                      "last rename completed before the daemon died",
+                    );
+                  }
+                },
+              },
+            };
+      try {
+        const { pair, before, safety } = await start();
+        try {
+          await message(pair.home, safety.id, "please keep");
+          at = join(pair.far().under, "conversations", safety.id);
+          expect((await movedTo(pair.home, "devbox")).kind).toBe("refused");
+          expect(interrupted).toBe(true);
+          at = "";
+          const folder = join(pair.far().under, "conversations", safety.id);
+          expect(await readFile(join(folder, "draft.txt"), "utf8")).toBe(
+            "please keep draft",
+          );
+          if (edited)
+            await writeFile(join(folder, "draft.txt"), "private edit");
+          const far = await pair.restartFar();
+          await leapedUntil(
+            pair.clock,
+            () => linkKind(pair.home),
+            (k) => k === "connected",
+          );
+          const result = await movedTo(pair.home, "devbox");
+          if (edited) {
+            expect(result.kind).toBe("refused");
+            expect(await readFile(join(folder, "draft.txt"), "utf8")).toBe(
+              "private edit",
+            );
+            expect(await draft(pair.home, safety.id)).toBe("please keep draft");
+          } else {
+            expect(result.kind).toBe("done");
+            await homeOnly(pair, pair.home, "devbox");
+            expect(
+              (await planted(pair, far, "devbox")).map((row) => row.id),
+            ).toEqual(before.map((row) => row.id));
+            expect(await draft(far, safety.id)).toBe("please keep draft");
+          }
+        } finally {
+          await pair.stop();
+        }
+      } finally {
+        shaping.world = (world) => world;
+      }
+    },
+    30000,
+  );
+}
+
+test("a pending Safety proposal moves with its owner and still requires a person to save it", async () => {
+  const { pair, safety, root } = await start();
+  try {
+    const gate = async (d: Daemon) =>
+      listedOf(
+        (await rpc(d, "tendies.settings", d.app, { tendy: root })).body,
+      ).find(([id]) => id === "gate.safety");
+    const before = await gate(pair.home);
+    if (!before) throw new Error("No Safety setting in fixture");
+    const value = before[1] === "reviewing" ? "yolo" : "reviewing";
+    const owner = pair.home.program.launches().length;
+    await message(pair.home, safety.id, "propose a review policy");
+    const propose = await rpcAnswer(
+      pair.home,
+      "tools.call",
+      tendyToken(pair.home, owner),
+      {
+        call: "settings.change",
+        input: {
+          garden: "home",
+          changes: [
+            { id: "gate.safety", value, was: before[2] ? before[1] : null },
+          ],
+        },
+      },
+    );
+    expect(propose.kind).toBe("done");
+    const card = await settingsCard(pair.home, safety.id);
+    expect(card.words[0]).toBe("Change 1 setting in Home");
+    expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
+    await homeOnly(pair, pair.home, "devbox");
+    const far = pair.far();
+    expect(await gate(far)).toEqual(before);
+    expect(await settingsCard(far, safety.id)).toEqual(card);
+    const next = far.program.launches().length;
+    await message(far, safety.id, "after moving");
+    const outside = await rpcAnswer(far, "tools.call", tendyToken(far, next), {
+      call: "settings.change",
+      input: {
+        garden: "home",
+        changes: [{ id: "pr.landNeedsApproval", value: false, was: null }],
+      },
+    });
+    expect(outside.kind).toBe("refused");
+    expect((await answerCard(far, safety.id, ["Save"])).kind).toBe("done");
+    expect(
+      await until(
+        () => gate(far),
+        (seen) => seen?.[1] === value,
+      ),
+    ).toEqual(["gate.safety", value, true]);
+  } finally {
+    await pair.stop();
+  }
+}, 30000);

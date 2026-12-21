@@ -35,17 +35,16 @@ import { unservedWords } from "../machines/forwarded";
 import type { Report } from "../scope/task";
 import type { SecretGiven } from "../settings/index";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
+import { installHome } from "./home-install";
 import { serially } from "../scope/serial";
 import {
   asideFolderOf,
   climbs,
   crossesHome,
   sentCodec,
-  unpacked,
   stampCodec,
   type HomeCopy,
   type Sent,
-  type SentFile,
   type SentPart,
 } from "./home-copy";
 import {
@@ -151,9 +150,16 @@ export type HomeMoveOptions = {
   >;
   readonly copy: Pick<HomeCopy, "keysOf" | "payloadOf" | "send" | "read">;
   readonly asks: () => Pick<Asks, "took" | "gave" | "showAs"> | null;
+  readonly writer: Writer;
   readonly files: Pick<
     Files,
-    "list" | "kind" | "writePrivate" | "createDirAll" | "remove"
+    | "read"
+    | "list"
+    | "kind"
+    | "writePrivate"
+    | "createDirAll"
+    | "remove"
+    | "rename"
   >;
   readonly conversations: string;
   readonly link: (machine: MachineId) => Link | null;
@@ -170,7 +176,7 @@ export type HomeMoveOptions = {
 
 export type HomeMoves = {
   move(to: string, signal: AbortSignal): Promise<Answer>;
-  take(input: Json): Promise<Json>;
+  take(input: Json, sender: MachineId): Promise<Json>;
   stop(choice: MoveChoice, signal: AbortSignal): Promise<Answer>;
   claim(): Promise<Answer>;
   callBack(input: Json, sender: MachineId): Promise<Json>;
@@ -258,10 +264,14 @@ export const homeRunsElsewhereWords = (on: string): string =>
   `Home runs on ${placeWordsOf(on)}, so nothing of it is written here.`;
 
 export const homeWritesGate =
-  (roster: Pick<Tendies, "root" | "homeOn" | "homeStill">, machine: string) =>
+  (
+    roster: Pick<Tendies, "root" | "homeOn" | "homeStill" | "withHome">,
+    machine: string,
+  ) =>
   (key: PartKey, value: Json | null, was: Json | null): string | null => {
     const root = roster.root();
-    if (root === null || !crossesHome(root, key, value ?? was)) return null;
+    if (root === null || !crossesHome(root, key, value ?? was, roster.withHome))
+      return null;
     const on = roster.homeOn();
     if (on === machine || on === null) return roster.homeStill(root);
     return value === null ? null : homeRunsElsewhereWords(on);
@@ -288,7 +298,7 @@ export const homeGated = (
 });
 
 export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
-  const { machine, roster, files, conversations, copy, report } = options;
+  const { machine, roster, copy, report } = options;
   const { keysOf } = copy;
   const serial = serially();
 
@@ -441,7 +451,8 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (result.kind === "refused") return { told: "refused", why: result.why };
     const { stepped, tendy } = result;
     if (stepped.effect === "dropped" && tendy !== null)
-      options.asks()?.gave(tendy);
+      for (const id of [tendy, ...(result.gave ?? [])])
+        options.asks()?.gave(id);
     const sent =
       tendy === null
         ? []
@@ -606,7 +617,8 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
       result.stepped.effect === "dropped" &&
       result.tendy !== null
     )
-      options.asks()?.gave(result.tendy);
+      for (const id of [result.tendy, ...(result.gave ?? [])])
+        options.asks()?.gave(id);
     return (
       (result.kind === "refused" ? result.reply : result.stepped.reply) ?? {
         home: message.home,
@@ -631,8 +643,17 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
       TAKE_DEADLINE_MS,
       signal,
     );
-    if (heard.kind === "refused" && unservedBy(FAR_HOME_COPY, heard.why))
+    if (
+      heard.kind === "refused" &&
+      (unservedBy(FAR_HOME_COPY, heard.why) ||
+        heard.why.includes("the copy of Home does not read"))
+    ) {
       unserved.add(peer);
+      report(
+        `Home's backup on ${placeWordsOf(peer)} is out of date`,
+        new Error("Update Tend there before using its offline copy."),
+      );
+    }
     return heard.kind === "value" ? heard.value : null;
   };
 
@@ -680,22 +701,22 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
   };
 
   const partsOf = (
-    tendy: TendyId,
+    members: readonly TendyId[],
     parts: readonly SentPart[],
   ): ReadonlyMap<PartKey, Json> | null => {
     const kept = new Map<PartKey, Json>();
     for (const part of parts) {
       const key = parsePartKey(part.key);
-      if (typeof key !== "string" || !crossesHome(tendy, part.key, part.value))
+      if (
+        typeof key !== "string" ||
+        kept.has(key) ||
+        !members.some((id) => crossesHome(id, part.key, part.value))
+      )
         return null;
       kept.set(key, part.value);
     }
     return kept;
   };
-
-  const placed =
-    (tendy: TendyId, sentFiles: readonly SentFile[]) => (): Promise<void> =>
-      unpacked(files, `${conversations}/${tendy}`, sentFiles);
 
   const taking = async (
     input: Json,
@@ -712,12 +733,24 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
       throw new Error(`what was sent names no Home: ${named.why}`);
     const tendy = named.value;
     const nothing: About = { home: tendy, said: NONE_HELD };
-    const parts = partsOf(tendy, sent.parts);
-    if (parts === null || sent.files.some((file) => climbs(file.path)))
+    const members = [tendy, ...sent.gardens.map((one) => one.id)];
+    const parts = partsOf(members, sent.parts);
+    if (
+      parts === null ||
+      [sent, ...sent.gardens].some((one) =>
+        one.files.some((file) => climbs(file.path)),
+      )
+    )
       return { kind: "refused", about: nothing, why: "unread" };
     const result = await roster.homeStep(
       eventOf(tendy, sent),
-      { sent: sent.record, parts, placed: placed(tendy, sent.files) },
+      {
+        sent: sent.record,
+        from: sent.from,
+        gardens: sent.gardens,
+        parts,
+        placed: (commit) => installHome(options, tendy, sent, commit),
+      },
       keysOf,
     );
     if (result.kind === "refused")
@@ -729,7 +762,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const about = result.stepped.reply ?? nothing;
     if (result.stepped.effect !== "took")
       return { kind: "refused", about, why: "behind" };
-    await options.asks()?.took(tendy);
+    for (const id of members) await options.asks()?.took(id);
     const given = new Set<string>(options.secrets().map((one) => one.id));
     return {
       kind: "taken",
@@ -740,12 +773,16 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     };
   };
 
-  const take = async (input: Json): Promise<Json> =>
-    (await taking(input, (home, sent) => ({
-      kind: "received",
-      from: sent.from,
-      message: { kind: "take", home, at: sent.at },
-    }))) as unknown as Json;
+  const take = async (input: Json, sender: MachineId): Promise<Json> =>
+    (await taking(input, (home, sent) => {
+      if (sent.from !== sender)
+        throw new Error(`${SENT_UNREAD}: incorrect Home sender`);
+      return {
+        kind: "received",
+        from: sent.from,
+        message: { kind: "take", home, at: sent.at },
+      };
+    })) as unknown as Json;
 
   const claim = async (): Promise<Answer> => {
     const kept = await copy.read();
