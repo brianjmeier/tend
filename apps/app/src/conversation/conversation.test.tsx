@@ -5349,7 +5349,12 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
       "10:30 AMplan the shelves",
       "10:30 AMThe plan has three shelves.",
     ]);
-    await act(async () => reachEarlier(scroll));
+    // Scrolling to the top leaves the marker visible even if React installs
+    // the observer after the first page's region becomes queryable.
+    await act(async () => {
+      scroll.isNearView = () => true;
+      scroll.moveView();
+    });
     await waitFor(() => expect(entries(part).length).toBe(3));
     expect([entries(part), document.querySelector("[data-earlier]")]).toEqual([
       [
