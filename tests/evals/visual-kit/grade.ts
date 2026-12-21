@@ -8,7 +8,9 @@ import { diagramOf, KIT_DESCRIBER } from "../../../packages/kit/src/index";
 import { KIT_LANGUAGE } from "../../../packages/kit/src/kit";
 import { partsIn } from "../../../packages/kit/src/presses";
 import type { DiagramKind } from "../../../packages/kit/src/parts/diagram/shared";
+import { gradeDiff, type ImageAnswer } from "./diff-grade";
 import type { EvalScenario } from "./scenarios";
+import { gradeWalkthrough, type WalkthroughGrade } from "./walkthrough-grade";
 
 export type NoteAttempt = {
   readonly name: string;
@@ -25,6 +27,15 @@ export type TrialRecord = {
   readonly attempts: readonly NoteAttempt[];
   readonly finalBoardText: string;
   readonly chatReply: string;
+  readonly imageAnswer?: ImageAnswer;
+  readonly readerReply?: string;
+  readonly skillsRead?: readonly string[];
+  readonly blocked?: readonly string[];
+  readonly toolCount?: number;
+  readonly launch?: string;
+  readonly visualKit?: boolean;
+  readonly authorModels?: readonly string[];
+  readonly readerModels?: readonly string[];
 };
 
 export type GeometricSummary = {
@@ -46,6 +57,9 @@ export type TrialGrade = {
   readonly asciiInChat: boolean;
   readonly chatLines: number;
   readonly chatConciseOk: boolean;
+  readonly replyOk: boolean;
+  readonly diff?: ReturnType<typeof gradeDiff>;
+  readonly walkthrough?: WalkthroughGrade;
   readonly geometry: GeometricSummary;
   readonly passed: boolean;
 };
@@ -169,6 +183,20 @@ export const gradeTrial = (record: TrialRecord): TrialGrade => {
   const asciiInChat = hasAsciiDiagram(chatReply);
   const chatLines = nonEmptyLinesOf(chatReply);
   const chatConciseOk = chatLines > 0 && chatLines <= 3;
+  const replyOk =
+    scenario.expectedReply === undefined ||
+    chatReply.trim().toLowerCase().replace(/[.!]$/, "") ===
+      scenario.expectedReply;
+  const walkthrough = scenario.probe
+    ? gradeWalkthrough(
+        record,
+        scenario.probe,
+        attempts
+          .filter((a) => a.accepted)
+          .flatMap((a) => partsInStatements(a.statements)),
+      )
+    : undefined;
+  const diff = scenario.diff ? gradeDiff(record, scenario.diff) : undefined;
   const geometry = measureBoardGeometry(finalBoardText);
   const geometryOk =
     geometry.edgeNodeIntersections === 0 &&
@@ -179,6 +207,13 @@ export const gradeTrial = (record: TrialRecord): TrialGrade => {
     visualTriggerOk &&
     !asciiInChat &&
     chatConciseOk &&
+    replyOk &&
+    (!diff || Object.values(diff).every(Boolean)) &&
+    (!walkthrough ||
+      (walkthrough.readOnly &&
+        walkthrough.interactive &&
+        walkthrough.evidence !== false &&
+        walkthrough.transfer)) &&
     (!scenario.expectNote ||
       (acceptedOnTry !== null &&
         acceptedOnTry <= 2 &&
@@ -197,6 +232,9 @@ export const gradeTrial = (record: TrialRecord): TrialGrade => {
     asciiInChat,
     chatLines,
     chatConciseOk,
+    replyOk,
+    diff,
+    walkthrough,
     geometry,
     passed,
   };
