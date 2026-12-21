@@ -282,10 +282,10 @@ describe("whether a pull request may land", () => {
 });
 
 describe("pr.merge says which holds no one's word lifts", () => {
-  test("a change request GitHub still shows and a review still asked hold it, and the person's consent waives only the ADR gate", () => {
+  test("a change request GitHub still shows holds it, a review still asked holds nothing, and the person's consent waives only the ADR gate", () => {
     const says = pr.tools.merge.says;
     expect(says).toContain(
-      "a change request GitHub still shows or a review still asked of a named person holds it, the person's press included",
+      "a change request GitHub still shows holds it, the person's press included; a review still asked of someone holds nothing",
     );
     expect(says).toContain(
       "An ADR lands only with the person's consent, by their own press or by adr true once the person picks Merge it on review-loop's ask. That consent waives nothing else. Nobody else can set adr true, and nobody's word that the person agreed counts; every other merge passes adr false and expectedTender null.",
@@ -332,24 +332,19 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
     );
   });
 
-  test("a review still asked of a named person holds the land, whatever approval came before and even when the rulings need none", () => {
+  test("a review still asked of a named person holds nothing, as on GitHub: an approved head lands, and an unapproved one waits only on its approval", () => {
     const facts = handFacts({ requestedReviewers: ["kim"] });
-    expect(shut(facts)).toEqual(["approved"]);
-    expect(whyOf(facts, "approved")).toBe(
-      "a review is still asked of @kim: it waits until @kim reviews the head or a person withdraws the request",
-    );
-    expect(shutUnder(facts, lenient)).toEqual(["approved"]);
-    expect(landingOf(facts, DEFAULT_RULINGS, NOW)).toBeNull();
-  });
-
-  test("an asked review and a missing approval are both said, naming who acts", () => {
-    const facts = handFacts({
+    expect(shut(facts)).toEqual([]);
+    expect(landingOf(facts, DEFAULT_RULINGS, NOW)).toEqual({ kind: "lands" });
+    const unapproved = handFacts({
       reviews: [],
       requestedReviewers: ["kim", "lee"],
     });
-    expect(whyOf(facts, "approved")).toBe(
-      "a review is still asked of @kim and @lee: it waits until @kim and @lee review the head or a person withdraws the request; no one but its author and Tend has approved it",
+    expect(shut(unapproved)).toEqual(["approved"]);
+    expect(whyOf(unapproved, "approved")).toBe(
+      "no one but its author and Tend has approved it",
     );
+    expect(shutUnder(unapproved, lenient)).toEqual([]);
   });
 
   test("names who holds it by login beside the words: each change request that stands and each person a review is still asked of", () => {
@@ -386,7 +381,7 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
     ).toEqual([]);
   });
 
-  test("the person's press waives only the ADR gate: GitHub's decision and an asked review still hold", () => {
+  test("the person's press waives only the ADR gate: GitHub's decision still holds", () => {
     const facts = handFacts({
       labels: ["adr"],
       decision: "CHANGES_REQUESTED",
@@ -394,10 +389,10 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
     });
     expect(
       landBlocks(facts, DEFAULT_RULINGS, true, NOW).map((one) => one.gate),
-    ).toEqual(["approved", "changesAnswered"]);
+    ).toEqual(["changesAnswered"]);
     expect(
       landBlocks(facts, DEFAULT_RULINGS, false, NOW).map((one) => one.gate),
-    ).toEqual(["approved", "changesAnswered", "notAdr"]);
+    ).toEqual(["changesAnswered", "notAdr"]);
     expect(
       landBlocks(handFacts({ labels: ["adr"] }), DEFAULT_RULINGS, true, NOW),
     ).toEqual([]);

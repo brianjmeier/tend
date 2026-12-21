@@ -84,28 +84,7 @@ const askedOfPeople = (facts: PrFacts): readonly string[] =>
       (facts.tend === null || !sameLogin(login, facts.tend)),
   );
 
-const stillAsked = (logins: readonly string[]): string => {
-  const named = together(logins.map((login) => `@${login}`));
-  return `a review is still asked of ${named}: it waits until ${named} ${logins.length === 1 ? "reviews" : "review"} the head or a person withdraws the request`;
-};
-
-const approved = (
-  facts: PrFacts,
-  rulings: Rulings,
-  asked: readonly string[],
-): Gate => {
-  const approval = approvalOf(facts, rulings);
-  if (asked.length === 0) return approval;
-  return gate(
-    "approved",
-    false,
-    approval.passes
-      ? stillAsked(asked)
-      : `${stillAsked(asked)}; ${approval.why}`,
-  );
-};
-
-const approvalOf = (facts: PrFacts, rulings: Rulings): Gate => {
+const approved = (facts: PrFacts, rulings: Rulings): Gate => {
   if (!rulings.landNeedsApproval)
     return gate(
       "approved",
@@ -359,11 +338,10 @@ export const gates = (
   rulings: Rulings,
   now: number,
 ): GateReport => {
-  const asked = askedOfPeople(facts);
   const standing = standingChangeRequests(facts);
   const all = [
     readWhole(facts),
-    approved(facts, rulings, asked),
+    approved(facts, rulings),
     changesAnswered(facts, standing, rulings),
     ciGreen(facts),
     noConflict(facts),
@@ -381,7 +359,7 @@ export const gates = (
   return {
     lands: all.every((one) => one.passes),
     gates: all,
-    reviewers: { changes, waiting: asked },
+    reviewers: { changes, waiting: askedOfPeople(facts) },
   };
 };
 

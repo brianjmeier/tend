@@ -2613,7 +2613,7 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
     ] as never);
   });
 
-  test("the person's pick lifts only the ADR gate: a change request GitHub shows, a review asked of a person, another head, red CI or a block still hold it", async () => {
+  test("the person's pick lifts only the ADR gate: a change request GitHub shows, another head, red CI or a block still hold it, and a review asked of a person holds nothing", async () => {
     const held = async (
       shown: readonly Pull[],
       before: (g: Garden, fixer: TendyId) => Promise<unknown> = async () =>
@@ -2663,7 +2663,7 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
       await held([], (g, fixer) => blockAs(g.tendOf(fixer), "preview")),
     ]).toEqual([
       ["denied", 0, false],
-      ["denied", 0, false],
+      ["done", 1, false],
       ["invalid", 0, false],
       ["denied", 0, false],
       ["denied", 0, false],
