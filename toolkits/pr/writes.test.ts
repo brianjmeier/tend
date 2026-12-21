@@ -907,6 +907,8 @@ describe("pr.dismiss", () => {
     );
     expect(action?.label).toContain("@kim");
     expect(before?.actions[0]?.call.tool).toBe("pr.confirmDismissal");
+    expect(action?.confirm).toContain("this garden's machine");
+    expect(action?.confirm).toContain("Nothing is posted to GitHub.");
     expect(
       (await call(g.wear("fixer"), action!.call.tool, action!.call.input)).kind,
     ).toBe("refused");
