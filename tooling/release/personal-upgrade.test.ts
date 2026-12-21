@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-const run = (fault: string) =>
+const run = (fault: string, previous = "0.0.21") =>
   Bun.spawnSync(
     [
       "python3",
@@ -13,6 +13,7 @@ with tempfile.TemporaryDirectory() as tmp:
     root = pathlib.Path(tmp)
     profile = root / "data"
     fault = sys.argv[1]
+    previous = tuple(map(int, sys.argv[2].split(".")))
     saved = {}
     def ask(name, values):
         if name == "writeHere":
@@ -24,13 +25,16 @@ with tempfile.TemporaryDirectory() as tmp:
         return {"kind": "current", "folder": str(saved["path"]), "refused": [], "toolkits": [] if saved.get("missing") else [title]}
     def wait(test, what, child):
         if not test(): raise RuntimeError(what)
-    edited = edit_toolkit(root, profile, ask, wait, None)
+    edited = edit_toolkit(root, profile, ask, wait, None, previous)
     kit = next((saved["path"] / "toolkits").glob("*.ts"))
     if fault == "overwrite": kit.write_text("replaced")
+    if fault in ("brought", "unbrought") and "jobs: [],\\n" in kit.read_text(): raise RuntimeError("the sample already has jobs")
+    if fault == "brought": kit.write_text(kit.read_text().replace("defineToolkit({\\n", "defineToolkit({\\n  jobs: [],\\n"))
     if fault == "missing": saved["missing"] = True
     require_edited_toolkit(edited, profile, ask, wait, None)
 `,
       fault,
+      previous,
     ],
     { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" },
   );
@@ -44,4 +48,15 @@ test("the desktop upgrade needs both the original personal source and a successf
     expect(rejected.exitCode).not.toBe(0);
     expect(rejected.stderr.toString()).toContain("personal toolkit");
   }
+});
+
+test("a toolkit written for a build before jobs must come back from the upgrade with jobs added and nothing else changed", () => {
+  const brought = run("brought", "0.0.20");
+  expect(brought.stderr.toString()).toBe("");
+  expect(brought.exitCode).toBe(0);
+  const unbrought = run("unbrought", "0.0.20");
+  expect(unbrought.exitCode).not.toBe(0);
+  expect(unbrought.stderr.toString()).toContain(
+    "changed personal toolkit file: lantern.ts",
+  );
 });

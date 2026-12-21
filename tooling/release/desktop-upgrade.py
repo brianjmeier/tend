@@ -320,7 +320,7 @@ def exercise(root, old, new, previous, version_name, driver, systemd, asked):
             saved = old_ask('keep', marker)
             if saved['kind'] != 'done':
                 raise RuntimeError('old daemon did not persist the test value')
-            edited = edit_toolkit(root, data, old_ask, until, first)
+            edited = edit_toolkit(root, data, old_ask, until, first, version(previous))
             with feed(archive, target, manifest) as port:
                 proof = '--systemd' if systemd else str(first.pid)
                 subprocess.run([driver, root, previous, after, port, key, proof], check=True, timeout=420)

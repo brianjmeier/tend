@@ -9,30 +9,45 @@ export default defineToolkit({
   settings: [], secrets: [], listens: [], words: {}, publishes: {},
   tools: { read: { says: "Reads the label.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("label", label) } },
   base: false, supervises: null, skills: [], components: {},
-  ...{ results: [], jobs: [] }, ended: async () => {},
+  ...{ results: [] }, ended: async () => {},
 })
 '''
 
+OPENS = 'export default defineToolkit({\n'
 
-def edit_toolkit(root, data, ask, until, daemon):
+JOBS = '  jobs: [],\n'
+
+JOBS_FROM = (0, 0, 21)
+
+
+def written_for(previous):
+    return TOOLKIT if previous < JOBS_FROM else TOOLKIT.replace(OPENS, OPENS + JOBS)
+
+
+def edit_toolkit(root, data, ask, until, daemon, previous):
     folder = root / 'personal'
     (folder / 'toolkits').mkdir(parents=True)
     entry = folder / 'toolkits' / 'lantern.ts'
     label = folder / 'label.ts'
-    entry.write_text(TOOLKIT)
+    written = written_for(previous)
+    entry.write_text(written)
     label.write_text('export const label = "Lantern"\n')
     title = f"My lantern {secrets.token_hex(10)}"
     label.write_text(f'export const label = "{title}"\n')
-    edited = title, {file: file.read_bytes() for file in (entry, label)}
+    before = {file: file.read_bytes() for file in (entry, label)}
+    after = {**before, entry: written_for(JOBS_FROM).encode()}
     chosen = ask('writeHere', {'id': 'code.own', 'value': str(folder)})
     if chosen['kind'] != 'done':
         raise RuntimeError('old daemon refused the personal toolkit folder')
-    require_edited_toolkit(edited, data, ask, until, daemon)
-    return edited
+    require_toolkit(title, before, data, ask, until, daemon)
+    return title, after
 
 
 def require_edited_toolkit(edited, data, ask, until, daemon):
-    title, files = edited
+    require_toolkit(*edited, data, ask, until, daemon)
+
+
+def require_toolkit(title, files, data, ask, until, daemon):
 
     def loaded():
         report = ask('yours', {'machine': 'local'})

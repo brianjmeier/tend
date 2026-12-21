@@ -61,6 +61,20 @@ export default defineToolkit({
 })
 "#;
 
+const TOOLKIT_OPENS: &str = "export default defineToolkit({\n";
+
+const TOOLKIT_JOBS: &str = "  jobs: [],\n";
+
+const JOBS_FROM: SemVer = SemVer { major: 0, minor: 0, patch: 21 };
+
+fn personal_toolkit(previous: SemVer) -> String {
+    if previous < JOBS_FROM {
+        PERSONAL_TOOLKIT.to_string()
+    } else {
+        PERSONAL_TOOLKIT.replacen(TOOLKIT_OPENS, &format!("{TOOLKIT_OPENS}{TOOLKIT_JOBS}"), 1)
+    }
+}
+
 const REQUIRED_PARAMS: &[(&str, &[&str])] = &[
     ("tendies", &[]),
     ("startHome", &["machine"]),
@@ -403,7 +417,7 @@ pub async fn run_desktop_probe(args: DesktopProbeArgs) -> Result<DesktopProbeRep
         if saved.get("kind").and_then(|v| v.as_str()) != Some("done") {
             bail!("old daemon did not persist the test value: {saved}");
         }
-        let edited = edit_personal_toolkit(&root, &data, &old_requests, &first_alive).await?;
+        let edited = edit_personal_toolkit(&root, &data, &old_requests, &first_alive, args.previous).await?;
 
         // 3. Serve update feed in-process and invoke the updater driver.
         let feed = FeedServer::start(&archive, target.clone(), manifest).await?;
@@ -676,19 +690,27 @@ async fn edit_personal_toolkit(
     data: &Path,
     catalog: &RequestCatalog,
     daemon_alive: &Arc<AtomicBool>,
+    previous: SemVer,
 ) -> Result<EditedToolkit> {
     let folder = root.join("personal");
     fs::create_dir_all(folder.join("toolkits"))?;
     let entry = folder.join("toolkits/lantern.ts");
     let label = folder.join("label.ts");
-    fs::write(&entry, PERSONAL_TOOLKIT)?;
+    fs::write(&entry, personal_toolkit(previous))?;
     let title = format!("My lantern {}", random_hex(10)?);
     fs::write(&label, format!("export const label = \"{title}\"\n"))?;
 
+    let written = EditedToolkit {
+        title: title.clone(),
+        files: vec![
+            (entry.clone(), fs::read(&entry)?),
+            (label.clone(), fs::read(&label)?),
+        ],
+    };
     let edited = EditedToolkit {
         title,
         files: vec![
-            (entry.clone(), fs::read(&entry)?),
+            (entry.clone(), personal_toolkit(JOBS_FROM).into_bytes()),
             (label.clone(), fs::read(&label)?),
         ],
     };
@@ -706,7 +728,7 @@ async fn edit_personal_toolkit(
     if chosen.get("kind").and_then(|v| v.as_str()) != Some("done") {
         bail!("old daemon refused the personal toolkit folder: {chosen}");
     }
-    require_edited_toolkit(&edited, data, catalog, daemon_alive).await?;
+    require_edited_toolkit(&written, data, catalog, daemon_alive).await?;
     Ok(edited)
 }
 
@@ -1231,6 +1253,17 @@ async fn terminate_child(child: &mut Child) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_toolkit_written_for_a_build_before_jobs_is_expected_back_with_jobs_added() {
+        let before = SemVer::parse("0.0.20").unwrap_or_else(|e| panic!("{e}"));
+        let after = SemVer::parse("0.0.21").unwrap_or_else(|e| panic!("{e}"));
+        assert!(!personal_toolkit(before).contains(TOOLKIT_JOBS));
+        assert_eq!(
+            personal_toolkit(after),
+            personal_toolkit(before).replacen(TOOLKIT_OPENS, &format!("{TOOLKIT_OPENS}{TOOLKIT_JOBS}"), 1)
+        );
+    }
 
     #[test]
     fn request_catalog_fills_whole_and_inline_placeholders() {
