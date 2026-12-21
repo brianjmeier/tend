@@ -119,6 +119,8 @@ import type { Linked } from "./machines";
 import { NO_REPOSITORY_TO_FETCH, NOT_CLONED_WORDS } from "../fetched";
 import { pageBodyRefusal } from "../../../protocol/src/page-check";
 
+const AT_HEAD = "00000000000000000000000000000000000000a1" as CommitId;
+
 export type Seen = "nothing" | "skipped" | "acting" | "crashed";
 
 export type Looked = {
@@ -2666,8 +2668,8 @@ export const supervisors = (make: MakeBench): void => {
       };
       const answers = await asSupervisorAndToolkit(async (tend) => [
         await tend.push(edge),
-        await tend.squash("main" as Branch, "Squash the changes."),
-        await tend.rebase("main" as Branch),
+        await tend.squash("main" as Branch, "Squash the changes.", AT_HEAD),
+        await tend.rebase("main" as Branch, AT_HEAD),
       ]);
       const bySupervisor = refused("invalid", noWorktreeWords("supervisor"));
       const byToolkit = refused("invalid", noWorktreeWords("toolkit"));

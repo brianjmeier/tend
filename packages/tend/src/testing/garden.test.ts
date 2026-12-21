@@ -38,6 +38,7 @@ import {
   parseBranch,
   parseRefName,
   type Branch,
+  type CommitId,
   type RefName,
 } from "../../../world/src/index";
 import { CallName, type ListenerId } from "../ids";
@@ -1366,6 +1367,7 @@ describe("listeners, draws and the repository", () => {
     const squashed = await tend.squash(
       parseBranch("main") as Branch,
       "Plan the week",
+      g.commitIn(tendyOf(tend)),
     );
     expect(String(field(squashed, "squashed"))).toMatch(/^[0-9a-f]{40}$/);
     const record = g.record();
@@ -1710,7 +1712,11 @@ describe("the person's press", () => {
         to: parseRefName("refs/heads/plan") as RefName,
         lease: null,
       }),
-      await person.squash(parseBranch("main") as Branch, "Plan"),
+      await person.squash(
+        parseBranch("main") as Branch,
+        "Plan",
+        "00000000000000000000000000000000000000a1" as CommitId,
+      ),
     ];
     expect(answers.map(kindOf)).toEqual([
       "invalid",

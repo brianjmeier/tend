@@ -904,12 +904,13 @@ describe("a tended pull request's card rebases and squashes it in its tender's w
     const taker = fixer(g, ORIGIN);
     shows(g, 1, {});
     await taker.call("pr.take", ONE);
-    shows(g, 1, {});
+    const at = g.commitIn(idOf(taker));
+    shows(g, 1, { headRefOid: at });
     const card = await g.wordDetail(g.home, "#1");
     const offered = (card?.actions ?? []).filter((one) => one.by !== null);
-    shows(g, 1, {});
+    shows(g, 1, { headRefOid: at });
     const rebased = await g.pressWord(g.home, "#1", "Rebase on main", null);
-    shows(g, 1, {});
+    shows(g, 1, { headRefOid: at });
     const squashed = await g.pressWord(g.home, "#1", "Squash commits", null);
     expect([
       offered.map((one) => [
@@ -936,8 +937,8 @@ describe("a tended pull request's card rebases and squashes it in its tender's w
       [{ by: taker.caller.who, base: "main" }],
       [{ by: taker.caller.who, base: "main", message: pull(1, 1).title }],
       [
-        [taker.caller.who, { to: "refs/heads/robin/pr-1", lease: head(1, 1) }],
-        [taker.caller.who, { to: "refs/heads/robin/pr-1", lease: head(1, 1) }],
+        [taker.caller.who, { to: "refs/heads/robin/pr-1", lease: at }],
+        [taker.caller.who, { to: "refs/heads/robin/pr-1", lease: at }],
       ],
     ] as never);
   });
@@ -948,5 +949,39 @@ describe("a tended pull request's card rebases and squashes it in its tender's w
     shows(g, 1, {});
     const card = await g.wordDetail(g.home, "https://github.com/o/r/pull/1");
     expect((card?.actions ?? []).filter((one) => one.by !== null)).toEqual([]);
+  });
+});
+
+describe("a card press rewrites only the branch its tender's worktree stands on, at the head the card read", () => {
+  test("a tender that took a second pull request since stands elsewhere, so a press on the first one's card squashes and rebases nothing", async () => {
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    shows(g, 2, {});
+    await taker.call("pr.take", ONE);
+    await taker.call("pr.take", TWO);
+    const pressed = [];
+    for (const label of ["Squash commits", "Rebase on main"]) {
+      shows(g, 1, {});
+      pressed.push(kindOf(await g.pressWord(g.home, "#1", label, null)));
+    }
+    const { squashes, rebases, pushes } = g.record();
+    expect([await standsOn(taker), pressed, squashes, rebases, pushes]).toEqual(
+      ["robin/pr-2", ["invalid", "invalid"], [], [], []],
+    );
+  });
+
+  test("a worktree that has not caught up with a commit on GitHub stands behind the card's head, so nothing is rewritten or pushed over it", async () => {
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    shows(g, 1, {});
+    await taker.call("pr.take", ONE);
+    shows(g, 1, { headRefOid: head(1, 2) });
+    const pressed = await g.pressWord(g.home, "#1", "Rebase on main", null);
+    expect([kindOf(pressed), g.record().rebases, g.record().pushes]).toEqual([
+      "invalid",
+      [],
+      [],
+    ]);
   });
 });

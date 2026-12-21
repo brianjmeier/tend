@@ -238,9 +238,10 @@ const hostFor = (
     listeners: absent("listeners"),
     push: async (tend, by, push) => acts.push(by, push, tend.signal),
     land: absent("land"),
-    squash: async (tend, by, base, message) =>
-      acts.squash(by, base, message, tend.signal),
-    rebase: async (tend, by, base) => acts.rebase(by, base, tend.signal),
+    squash: async (tend, by, base, message, head) =>
+      acts.squash(by, base, message, head, tend.signal),
+    rebase: async (tend, by, base, head) =>
+      acts.rebase(by, base, head, tend.signal),
     worktree: absent("worktree"),
     moveWorktree: absent("moveWorktree"),
     moveReading: absent("moveReading"),

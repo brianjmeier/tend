@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import {
   branchRef,
+  elsewhereWords,
   parseBranch,
   parseCommitId,
   succeeded,
@@ -1075,6 +1076,7 @@ export const gitRepo = (
   const rebase = (
     at: string,
     base: Branch,
+    asked: CommitId,
     signal: AbortSignal | null,
   ): Promise<
     { readonly kind: "rebased"; readonly commit: CommitId } | RepoFault
@@ -1084,6 +1086,8 @@ export const gitRepo = (
       if ("kind" in found) return found;
       const head = await headOf(found, "write");
       if (typeof head !== "string") return head;
+      if (head !== asked)
+        return refusedBy(elsewhereWords(found.kept.branch, head, asked));
       const dirty = await changed(found, "HEAD");
       if (typeof dirty !== "boolean") return dirty;
       if (dirty) return { kind: "dirty", path: at };
@@ -1135,6 +1139,7 @@ export const gitRepo = (
     at: string,
     base: Branch,
     message: string,
+    asked: CommitId,
   ): Promise<
     { readonly kind: "squashed"; readonly commit: CommitId } | RepoFault
   > =>
@@ -1143,6 +1148,8 @@ export const gitRepo = (
       if ("kind" in found) return found;
       const head = await headOf(found, "write");
       if (typeof head !== "string") return head;
+      if (head !== asked)
+        return refusedBy(elsewhereWords(found.kept.branch, head, asked));
       const theirs = await resolve(found.clone, `refs/remotes/origin/${base}`);
       if (theirs === null)
         return refusedBy(`${found.origin} has no branch ${base}`);

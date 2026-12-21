@@ -1,5 +1,6 @@
 import {
   branchRef,
+  elsewhereWords,
   type Branch,
   type CommitId,
   type Files,
@@ -527,9 +528,14 @@ export const fakeRepo = (): FakeRepo => {
       found.local.fetched.set(DEFAULT, found.tip);
       return { kind: "landed", branch: MAIN, commit: found.tip };
     },
-    squash: async (at, base) => {
+    squash: async (at, base, _message, asked) => {
       const found = head(at, "write");
       if ("kind" in found) return found;
+      if (found.tip !== asked)
+        return {
+          kind: "refused",
+          why: elsewhereWords(found.branch, found.tip, asked),
+        };
       const theirs = found.local.fetched.get(branchRef(base));
       if (theirs === undefined)
         return {
@@ -552,10 +558,15 @@ export const fakeRepo = (): FakeRepo => {
       found.local.branches.set(found.branch, squashed);
       return { kind: "squashed", commit: squashed };
     },
-    rebase: async (at, base, signal) => {
+    rebase: async (at, base, asked, signal) => {
       signal?.throwIfAborted();
       const found = head(at, "write");
       if ("kind" in found) return found;
+      if (found.tip !== asked)
+        return {
+          kind: "refused",
+          why: elsewhereWords(found.branch, found.tip, asked),
+        };
       if (trees.get(at)?.dirty) return { kind: "dirty", path: at };
       const reached = upstream(found.local.remote);
       if (reached === null) return unreachable(found.local.remote);

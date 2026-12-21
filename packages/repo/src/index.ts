@@ -210,12 +210,14 @@ export type Repo = {
     at: string,
     base: Branch,
     message: string,
+    head: CommitId,
   ): Promise<
     { readonly kind: "squashed"; readonly commit: CommitId } | RepoFault
   >;
   rebase(
     at: string,
     base: Branch,
+    head: CommitId,
     signal: AbortSignal | null,
   ): Promise<
     { readonly kind: "rebased"; readonly commit: CommitId } | RepoFault
