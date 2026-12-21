@@ -68,6 +68,7 @@ const PASSED_ON = [
 export const checkEnv = (
   own: Readonly<Record<string, string | undefined>>,
   home: string,
+  bunCache: string,
   temp: string,
 ): Record<string, string> => ({
   ...Object.fromEntries(
@@ -78,7 +79,7 @@ export const checkEnv = (
   ),
   CARGO_HOME: own.CARGO_HOME ?? join(home, ".cargo"),
   RUSTUP_HOME: own.RUSTUP_HOME ?? join(home, ".rustup"),
-  BUN_INSTALL_CACHE_DIR: join(home, "Library", "Caches", "bun"),
+  BUN_INSTALL_CACHE_DIR: bunCache,
   CI: "true",
   HOME: join(temp, "home"),
   RUNNER_TEMP: temp,
@@ -189,6 +190,7 @@ const runJob = async (
   commit: string,
   scratch: string,
   cache: string,
+  bunCache: string,
   logs: string,
 ): Promise<string | null> => {
   const checkout = join(scratch, job.id);
@@ -210,7 +212,7 @@ const runJob = async (
   mkdirSync(join(checkout, ".cache"), { recursive: true });
   if (existsSync(kept)) renameSync(kept, cargo);
   const env = {
-    ...checkEnv(withBunOnPath(), homedir(), temp),
+    ...checkEnv(withBunOnPath(), homedir(), bunCache, temp),
     ...job.env,
   };
   try {
@@ -285,6 +287,7 @@ if (import.meta.main) {
   ]);
   const cache = join(homedir(), ".cache", "tend-ci");
   const receipts = join(cache, "passed");
+  const bunCache = await text([process.execPath, "pm", "cache"]);
   mkdirSync(receipts, { recursive: true });
   const tools = await Promise.all([
     text(["sw_vers", "-buildVersion"]),
@@ -319,7 +322,7 @@ if (import.meta.main) {
     try {
       if (pull !== null) await report(repository, head, "pending", tree);
       const ended = await Promise.allSettled(
-        jobs.map((job) => runJob(job, commit, scratch, cache, logs)),
+        jobs.map((job) => runJob(job, commit, scratch, cache, bunCache, logs)),
       );
       passed =
         !stopped &&
