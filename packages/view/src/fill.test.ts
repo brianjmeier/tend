@@ -1983,6 +1983,42 @@ describe("which Tendies a row started", () => {
     expect(startedRows(data, REED, FIXTURE_NOW)).toEqual([]);
   });
 
+  test("the gardens Tend keeps for Settings are in no tree, no list of what Home started, and no count of Home's Tendies", () => {
+    const moss = data.tendies.find((tendy) => tendy.id === MOSS)!;
+    const settings = {
+      ...moss,
+      id: TendyId.spelled("t-settings"),
+      name: "Settings",
+      parent: JUNIPER,
+      kept: { kind: "settings" } as const,
+    };
+    const kept = {
+      ...data,
+      tendies: [
+        ...data.tendies,
+        settings,
+        {
+          ...moss,
+          id: TendyId.spelled("t-safety"),
+          name: "Safety",
+          parent: settings.id,
+          kept: { kind: "job", job: "safety" } as const,
+        },
+      ],
+    };
+    expect([
+      viewOf(filled(kept, HOME), "gardens", "tendies").tendies.map(
+        (row) => row.id,
+      ),
+      gardenTreeOf(kept, FIXTURE_NOW)!.gardens.map((row) => row.id),
+      gardenFactsOf(HOME, kept, FIXTURE_NOW).header.facts,
+    ]).toEqual([
+      [MOSS, FERN],
+      gardenTreeOf(data, FIXTURE_NOW)!.gardens.map((row) => row.id),
+      ["8 Tendies"],
+    ]);
+  });
+
   test("the count of a garden's Tendies leaves its helpers out", () => {
     expect(
       [opened(FERN), opened(REED), HOME].map(

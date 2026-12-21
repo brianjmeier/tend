@@ -797,6 +797,7 @@ describe("only that exact call, by that Tendy, closes its Safety ask", () => {
     worktree: null,
     state: { kind: "idle" },
     helping: null,
+    kept: { kind: "none" },
     turns: 0,
     result: null,
     runsOn: null,

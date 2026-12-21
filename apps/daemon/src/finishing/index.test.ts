@@ -140,6 +140,7 @@ const entry = (
   worktree: null,
   state,
   helping: null,
+  kept: { kind: "none" },
   turns: 1,
   result,
   runsOn: null,

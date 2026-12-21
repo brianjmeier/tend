@@ -1,11 +1,13 @@
 import {
   canonical,
+  isListed,
   type Answer,
   type At,
   type CheckId,
   type Deletion,
   type Hand,
   type Json,
+  type KeptPlace,
   type Pressed,
   type Refusal,
   type RoleId,
@@ -61,6 +63,7 @@ export type RosterEntry = {
   readonly worktree: string | null;
   readonly state: WorkState;
   readonly helping: ToolkitId | null;
+  readonly kept: KeptPlace;
   readonly turns: number;
   readonly result: TendyResult | null;
   readonly runsOn: RunsOn | null;
@@ -277,7 +280,7 @@ export const peersOf = (roster: Roster, of: TendyId): RosterEntry[] => {
   const reads = (entry: RosterEntry): boolean =>
     tendyAbove(entry) === tendyAbove(own) || under.has(entry.id);
   return roster.entries.filter(
-    (entry) => entry.id !== of && entry.helping === null && reads(entry),
+    (entry) => entry.id !== of && isListed(entry) && reads(entry),
   );
 };
 
@@ -309,7 +312,7 @@ export const seenBy = (roster: Roster, who: Hand): Roster =>
   who.kind === "tendy"
     ? {
         entries: roster.entries.filter(
-          (entry) => entry.helping === null || entry.id === who.tendy,
+          (entry) => isListed(entry) || entry.id === who.tendy,
         ),
       }
     : roster;

@@ -751,6 +751,7 @@ describe("reachTendy", () => {
     worktree: null,
     state: { kind: "idle" },
     helping: helping === null ? null : ToolkitId.spelled(helping),
+    kept: { kind: "none" },
     turns: 0,
     result: null,
     runsOn: null,

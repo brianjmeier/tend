@@ -2,6 +2,7 @@ import type { Drawn as GraphDrawn } from "../../kit/src/parts/graph/graph";
 import {
   A_FREE_TURN,
   callTally,
+  isListed,
   NEEDS_YOU,
   workWords,
   roleNameOf,
@@ -88,7 +89,7 @@ export {
   type Sendable,
   type Typed,
 } from "./press";
-export { unseenEscaped } from "../../protocol/src/index";
+export { isListed, unseenEscaped } from "../../protocol/src/index";
 
 export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly line: string;
@@ -150,9 +151,6 @@ export const homeOf = (data: Data): Tendy | null =>
 
 export const isHelper = (tendy: Pick<Tendy, "helping">): boolean =>
   tendy.helping !== null;
-
-export const isListed = (tendy: Pick<Tendy, "helping">): boolean =>
-  !isHelper(tendy);
 
 export const listedAt = (data: Pick<Data, "tendies">, id: TendyId): TendyId => {
   const tendy = data.tendies.find((one) => one.id === id);

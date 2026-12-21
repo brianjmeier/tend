@@ -220,6 +220,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,

@@ -164,6 +164,8 @@ describe("a Tendy's line and its result", () => {
     expect(lines.map((line) => line.result)).toEqual([
       null,
       { id: "r-1", outcome: "approved", at: "2026-10-28T10:02:00Z" },
+      null,
+      null,
     ]);
   });
 
@@ -175,6 +177,7 @@ describe("a Tendy's line and its result", () => {
       parent: null,
       machine: "mac",
       helping: null,
+      kept: { kind: "none" },
       state: { kind: "idle" },
       turns: 0,
       result,
@@ -206,7 +209,29 @@ describe("a Tendy's line and its result", () => {
       lines.map((line) => line.turns),
       decodeWith(tendyLine, without).kind,
       decodeWith(tendyLine, { ...lines[1]!, turns: 1.5 }).kind,
-    ]).toEqual([[0, 3], "refused", "refused"]);
+    ]).toEqual([[0, 3, 0, 0], "refused", "refused"]);
+  });
+
+  test("a line says whether it is a garden Tend keeps, and which, and a line without it is refused", async () => {
+    const lines = (await fixture("tendy-line")) as readonly Record<
+      string,
+      unknown
+    >[];
+    const { kept: _kept, ...without } = lines[0]!;
+    expect([
+      lines.map((line) => line.kept),
+      decodeWith(tendyLine, without).kind,
+      decodeWith(tendyLine, { ...lines[3]!, kept: { kind: "job" } }).kind,
+    ]).toEqual([
+      [
+        { kind: "none" },
+        { kind: "none" },
+        { kind: "settings" },
+        { kind: "job", job: "safety" },
+      ],
+      "refused",
+      "refused",
+    ]);
   });
 
   test("no work state is done: the decoder refuses it and no fixture holds one", async () => {

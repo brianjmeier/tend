@@ -21,8 +21,10 @@ import {
   moveRefusal,
   replantRefusal,
   SNOOZED_BOARD,
+  NOT_KEPT,
   SETTING_JOB_WORDS,
   type KeptGarden,
+  type KeptPlace,
   type After,
   orderedAfter,
   orderRefusal,
@@ -1364,6 +1366,10 @@ const roster = (
   let woke = wokenIn(writer.doc());
   let backyardId = backyardIn(writer.doc());
   let settingsKept = settingsGardensIn(writer.doc());
+  const keptHere = (id: TendyId): KeptPlace =>
+    keptGardenIn(settingsKept, id) ?? NOT_KEPT;
+  const keptElsewhere = (id: TendyId): KeptPlace =>
+    options.elsewhere().find((one) => one.id === id)?.kept ?? NOT_KEPT;
   let hostedRoot =
     first.find((record) => record.kind === "live" && record.parent === null)
       ?.id ?? null;
@@ -1673,6 +1679,7 @@ const roster = (
     parent: entry.parent,
     machine: entry.machine,
     helping: entry.helping,
+    kept: keptHere(entry.id),
     state: state(entry.id),
     turns: entry.turns,
     result: markOf(entry.result),
@@ -1777,8 +1784,9 @@ const roster = (
   };
 
   const keptRefusal = (id: TendyId, act: KeptAct): Refusal | null => {
-    const garden = keptGardenIn(settingsKept, id);
-    if (garden !== null) return keptGardenRefusal(parentName(id), garden, act);
+    const place = find(id) === null ? keptElsewhere(id) : keptHere(id);
+    if (place.kind !== "none")
+      return keptGardenRefusal(parentName(id), place, act);
     const far =
       act.kind === "startedIn" && options.backyardsElsewhere().includes(id);
     if ((id !== backyardId && !far) || act.kind === "renamed") return null;
@@ -5281,6 +5289,7 @@ const roster = (
     worktree: entry.worktree,
     state: currentState,
     helping: entry.helping,
+    kept: keptHere(entry.id),
     turns: entry.turns,
     result: entry.result,
     runsOn: runsOnOf(entry.routes?.on ?? null, names(gardenOf(entry))),
@@ -5443,6 +5452,7 @@ const roster = (
         parent: entry.parent,
         machine: entry.machine,
         helping: entry.helping,
+        kept: keptHere(entry.id),
         state: currentState,
       };
       return {

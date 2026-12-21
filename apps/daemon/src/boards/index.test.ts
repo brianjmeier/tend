@@ -1370,6 +1370,7 @@ describe("what each Tendy holds, as a garden's board reads it", () => {
     worktree: null,
     state: { kind: "idle" },
     helping: null,
+    kept: { kind: "none" },
     turns: 0,
     result: null,
     runsOn: null,

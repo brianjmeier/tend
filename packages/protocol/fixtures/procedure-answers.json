@@ -402,6 +402,7 @@
       "parent": null,
       "machine": "mac",
       "helping": null,
+      "kept": { "kind": "none" },
       "state": {
         "kind": "idle"
       },
@@ -415,6 +416,7 @@
       "parent": "t-juniper",
       "machine": "devbox",
       "helping": null,
+      "kept": { "kind": "none" },
       "state": {
         "kind": "working",
         "verb": "reading",

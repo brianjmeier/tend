@@ -7,6 +7,7 @@ import {
   gardensAbove,
   getTendy,
   inReach,
+  isListed,
   parsePlace,
   placeWords,
   refused,
@@ -52,8 +53,7 @@ const ownLive = (tend: Tend): readonly Own[] =>
   tend
     .roster()
     .entries.filter(
-      (entry) =>
-        tendyAbove(entry) === actsFor(tend.caller) && entry.helping === null,
+      (entry) => tendyAbove(entry) === actsFor(tend.caller) && isListed(entry),
     );
 
 const ownEnded = (tend: Tend): readonly Own[] => tend.archived();
@@ -161,7 +161,7 @@ const inSight = (tend: Tend, own: readonly Own[]): Sight => {
     roster,
     you,
     seen: inReach(roster, { kind: "tendy", tendy: you }).filter(
-      (entry) => entry.helping === null && !mine.has(entry.id),
+      (entry) => isListed(entry) && !mine.has(entry.id),
     ),
   };
 };

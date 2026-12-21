@@ -13,11 +13,13 @@ import {
   keptStaysWords,
   TEND_GIVES_WORDS,
 } from "./tendies/kept";
+import { fakeSecretStore } from "./settings/fake";
 import {
   buildersAtHome,
   buildersOn,
   cleanupScratch,
   FAKE_REPO,
+  homeCallerOn,
   homeOf,
   kindOfBody,
   launched,
@@ -268,6 +270,29 @@ describe("what the gardens Tend keeps for Settings refuse", () => {
     expect(seen).toEqual([
       expected(settings, { kind: "settings" }),
       expected(safety, { kind: "job", job: "safety" }),
+    ]);
+  });
+});
+
+describe("who sees the gardens Tend keeps for Settings", () => {
+  test("Home's Tendy finds neither among its peers, though the roster holds both", async () => {
+    const { daemon, call } = await homeCallerOn(
+      await realRolesCode(),
+      fakeSecretStore(),
+    );
+    const peers = await call("garden.peers", {});
+    const lines = await linesOf(daemon);
+    await daemon.stop();
+    expect([
+      peers.kind === "done"
+        ? (peers.done.peers as readonly { readonly id: string }[]).map(
+            (one) => one.id,
+          )
+        : peers,
+      lines.filter((one) => one.kept.kind !== "none").map((one) => one.kept),
+    ]).toEqual([
+      [daemon.home, daemon.builder],
+      [{ kind: "settings" }, { kind: "job", job: "safety" }],
     ]);
   });
 });
