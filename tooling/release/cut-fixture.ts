@@ -151,33 +151,31 @@ const github = (
           },
         ],
       });
-    if (scenario === "flaky in progress" && minutes < 1)
-      return json({
-        attempt: 1,
-        status: "in_progress",
-        conclusion: "",
-        url,
-        jobs: [
-          {
-            name: phone,
+    if (scenario === "flaky in progress") {
+      const running = (attempt: number, ...failures: string[]) =>
+        json({
+          attempt,
+          status: "in_progress",
+          conclusion: "",
+          url,
+          jobs: failures.map((name) => ({
+            name,
             conclusion: "failure",
-            url: `${url}/job/iphone`,
-          },
-          {
-            name: "Desktop and linked upgrade · macos-arm64",
-            conclusion: "",
-            url: `${url}/job/mac`,
-          },
-        ],
-      });
-    if (scenario === "flaky in progress" && minutes < 2)
-      return failed(1, phone, "Upgrade gate");
+            url: `${url}/job/${name.length}`,
+          })),
+        });
+      if (minutes === 0) return running(1, phone);
+      if (minutes < 1) return failed(1, phone, "Upgrade gate");
+      if (minutes === 1) return running(2, "Upgrade gate");
+      if (minutes < 2) return failed(2, phone, "Upgrade gate");
+      if (minutes === 2) return running(3, phone, "Upgrade gate");
+    }
     if (
       scenario === "retry refused" ||
       scenario === "still flaky" ||
       (scenario === "flaky" && minutes < 2)
     )
-      return failed(minutes + 1, phone, "Upgrade gate");
+      return failed(Math.floor(minutes) + 1, phone, "Upgrade gate");
   }
   if (id === "222") {
     if (scenario === "publish pending") return pending;
@@ -186,11 +184,9 @@ const github = (
   }
   return json({
     attempt:
-      id === "111" && scenario === "flaky"
+      id === "111" && (scenario === "flaky" || scenario === "flaky in progress")
         ? 3
-        : id === "111" && scenario === "flaky in progress"
-          ? 2
-          : 1,
+        : 1,
     status: "completed",
     conclusion: "success",
     jobs: [],

@@ -134,7 +134,7 @@ test("a deterministic failure in an in-progress run fails fast and cancels remai
   expect(repo.summary()).not.toContain("iPad · in-place upgrade");
 });
 
-test("an in-progress run with only a retryable flaky failure waits to finish before rerunning failed jobs", async () => {
+test("phone retries wait for completion even while the jobs list still shows the last failed gate or phone", async () => {
   using repo = checkout("flaky in progress");
   expect(await land(repo.io, setup, repo.cut)).toEqual({
     kind: "tagged",

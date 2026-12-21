@@ -187,11 +187,10 @@ const failedJobs = (jobs: readonly Job[]): Job[] =>
       one.conclusion !== "" &&
       !["success", "skipped", "neutral"].includes(one.conclusion),
   );
+const stopsEarly = (one: Job): boolean =>
+  !FLAKY.includes(one.name) && !FOLLOWS_FLAKY.includes(one.name);
 const flakyOnly = (failed: readonly Job[]): boolean =>
-  failed.some((one) => FLAKY.includes(one.name)) &&
-  failed.every(
-    (one) => FLAKY.includes(one.name) || FOLLOWS_FLAKY.includes(one.name),
-  );
+  failed.some((one) => FLAKY.includes(one.name)) && !failed.some(stopsEarly);
 
 const gated = async (io: Io, ends: number, id: string): Promise<Gate> => {
   for (let attempt = 1; ; attempt += 1) {
@@ -210,10 +209,7 @@ const gated = async (io: Io, ends: number, id: string): Promise<Gate> => {
       );
       if (one.attempt < attempt) return null;
       if (one.status === "completed") return one;
-      const failed = failedJobs(one.jobs);
-      if (failed.length > 0 && (attempt > RERUNS || !flakyOnly(failed)))
-        return one;
-      return null;
+      return failedJobs(one.jobs).some(stopsEarly) ? one : null;
     });
     if (seen === null) return { kind: "late" };
     if (seen.status === "completed" && seen.conclusion === "success")
