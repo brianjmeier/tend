@@ -29,7 +29,7 @@ export const reviewerGoneTrouble = (
           lean: true,
           whole: null,
           call: {
-            tool: "review-loop.reviewAgain",
+            tool: "build-and-land.reviewAgain",
             input: { tendy, head, round },
           },
         },
@@ -76,7 +76,7 @@ export const landsByYouTrouble = (
   key: `lands-by-you-${number}-${head}`,
   holdsUp: `${url}, which lands only once you act`,
   context: [
-    `${url} passed the loop's review at ${shortOf(head)}, and Tend does not merge it while one of these stands, as only you can clear it:`,
+    `${url} passed review in Build and land at ${shortOf(head)}, and Tend does not merge it while one of these stands, as only you can clear it:`,
     ...reasons.map((one) => `- ${one}`),
   ].join("\n"),
   questions: [
@@ -107,9 +107,9 @@ const contextOf = (
   if (head !== approvedAt)
     return `${url} moved to ${shortOf(head)} after it was approved at ${shortOf(approvedAt)}, and its Builder ended, so nobody reviews or merges it. Review it and merge it yourself at ${url}, or leave it.`;
   if (reasons.length === 0)
-    return `${url} passed the loop's review at ${shortOf(head)} and nothing holds it, but its Builder ended, so Tend merges it only on your word.`;
+    return `${url} passed review in Build and land at ${shortOf(head)} and nothing holds it, but its Builder ended, so Tend merges it only on your word.`;
   return [
-    `${url} passed the loop's review at ${shortOf(head)}, but its Builder ended, so Tend does not merge it. Only you can clear what holds it:`,
+    `${url} passed review in Build and land at ${shortOf(head)}, but its Builder ended, so Tend does not merge it. Only you can clear what holds it:`,
     ...reasons.map((one) => `- ${one}`),
     `Clear them and merge it yourself at ${url}, or leave it.`,
   ].join("\n");
@@ -149,7 +149,7 @@ export const builderEndedTrouble = (
                 consequence: `Tend merges it at ${shortOf(head)} by squash, or joins the merge queue there, and the board reads it landed once GitHub has merged it.`,
                 lean: true,
                 whole: null,
-                call: { tool: "review-loop.merge", input: { number, head } },
+                call: { tool: "build-and-land.merge", input: { number, head } },
               },
               LEAVE_IT,
             ]
@@ -187,7 +187,7 @@ export const adrMergeTrouble = (
 ): Trouble => ({
   key: adrAskKey(owner, repo, number, head),
   holdsUp: `${url}, an ADR that merges only on your word`,
-  context: `${url} is an ADR. It passed the loop's review at ${shortOf(head)}, and nothing else holds it: it is approved, ready, green, mergeable and unblocked. Tend merges an ADR only if you say so here.`,
+  context: `${url} is an ADR. It passed review in Build and land at ${shortOf(head)}, and nothing else holds it: it is approved, ready, green, mergeable and unblocked. Tend merges an ADR only if you say so here.`,
   questions: [
     {
       question: `Should Tend merge the ADR ${url}?`,
@@ -198,7 +198,7 @@ export const adrMergeTrouble = (
           lean: false,
           whole: null,
           call: {
-            tool: "review-loop.mergeAdr",
+            tool: "build-and-land.mergeAdr",
             input: { owner, repo, number, head },
           },
         },
@@ -221,7 +221,7 @@ export const NO_REVIEW_WAITS_WHY =
   "its Builder ended or its pull request is no longer open, so nothing waits on the Reviewer that ended";
 
 export const PICKED_BY_THE_PERSON =
-  "this runs on the person's word, picked on the loop's ask or called by them, never routed by a Tendy";
+  "this runs on the person's word, picked on Build and land's ask or called by them, never routed by a Tendy";
 
 export const STILL_DRAFT = "it is still a draft: mark it ready for review";
 
@@ -333,19 +333,19 @@ export const notTenderWords = (
   holder: string | null,
 ): string =>
   holder === null
-    ? `Nobody tends ${link}. ${name} can enter the review loop once it takes the pull request with pr.take.`
-    : `${holder} tends ${link}. Only the Tendy that tends it can enter the review loop for it. ${name} was not added.`;
+    ? `Nobody tends ${link}. ${name} can go into Build and land once it takes the pull request with pr.take.`
+    : `${holder} tends ${link}. Only the Tendy that tends it can go into Build and land for it. ${name} was not added.`;
 
 export const otherPullWords = (name: string, link: string): string =>
-  `${name}'s work is in the loop on ${link} already, so no other is put in for it`;
+  `${name}'s work is in Build and land on ${link} already, so no other is put in for it`;
 
-export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds all the Builder needs, since it starts from that brief alone. Asked again with the same key and brief it answers the Builder it started and starts none. waitsOn names, by key, the tickets of the same plan it waits on, or none: a ticket that waits starts no Builder until the last one it waits on lands. Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass and merges once nothing holds it, or the person is asked when only they can clear what does. Start a Builder with this, not \`garden.start\`, whose Builder nothing reviews; a Tendy already started that tends a pull request goes in with review-loop.take. After your last start, tell the person in one line that the Builders stand on your board's graph, where they speak to each one: do not relay what a Builder says.`;
+export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds all the Builder needs, since it starts from that brief alone. Asked again with the same key and brief it answers the Builder it started and starts none. waitsOn names, by key, the tickets of the same plan it waits on, or none: a ticket that waits starts no Builder until the last one it waits on lands. Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass and merges once nothing holds it, or the person is asked when only they can clear what does. Start a Builder with this, not \`garden.start\`, whose Builder nothing reviews; a Tendy already started that tends a pull request goes in with build-and-land.take. After your last start, tell the person in one line that the Builders stand on your board's graph, where they speak to each one: do not relay what a Builder says.`;
 
 export const DROP_SAYS =
   "Drops a ticket of yours that waits, by its key, once the person asks you to: it starts no Builder, leaves your board's graph, and the ask about it closes. A ticket another one waits on is dropped after that one.";
 
 export const TAKE_SAYS =
-  "Puts work already in progress in the loop: tendy is a Tendy one level down in your garden that tends the pull request owner/repo#number, such as a Fixer on one that already exists. It keeps its role, and a Reviewer is assigned that pull request now and at each new head it shows, posting its review on it.";
+  "Puts work already in progress in Build and land: tendy is a Tendy one level down in your garden that tends the pull request owner/repo#number, such as a Fixer on one that already exists. It keeps its role, and a Reviewer is assigned that pull request now and at each new head it shows, posting its review on it.";
 
 export const REVIEW_AGAIN_SAYS =
   "Runs when the person picks Hand it in again on the ask a Reviewer gone raised: a new Reviewer under your garden reads the work tendy handed in at head, round round. The same again answers the same Reviewer, and work that moved since is refused. It runs on the person's word only, never yours.";
@@ -354,7 +354,7 @@ export const MERGE_SAYS =
   "Runs when the person picks Merge it on the ask a Builder that ended raised: the approved pull request number of your garden is merged by squash at head through pr.merge, once nothing holds it. Merged already it answers so, and one that moved since, or that someone tends now, is refused. It runs on the person's word only, never yours.";
 
 export const MERGE_ADR_SAYS =
-  "Runs only when the person picks Merge it on the ask the loop raised about an ADR: the ADR owner/repo#number of your garden, approved in the loop at head, is merged by squash at that head, or joins its merge queue, through pr.merge with the person's consent. Refused unless that ask stands at that head, it is still an ADR, nothing else holds it, it is on no train and its tender is the one the loop holds or nobody. Neither you nor any other ask can call it, and nobody's word that the person agreed counts.";
+  "Runs only when the person picks Merge it on the ask Build and land raised about an ADR: the ADR owner/repo#number of your garden, approved in Build and land at head, is merged by squash at that head, or joins its merge queue, through pr.merge with the person's consent. Refused unless that ask stands at that head, it is still an ADR, nothing else holds it, it is on no train and its tender is the one Build and land holds or nobody. Neither you nor any other ask can call it, and nobody's word that the person agreed counts.";
 
 export const FLOW_NAME = "Who builds what";
 
@@ -364,7 +364,7 @@ export const NOTHING_STARTED =
   "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket.";
 
 export const FLOW_SAYS =
-  "Each change the loop holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside the loop reads stalled at its address, as the loop neither reviews it nor knows if it is still open: check it, and put it in with review-loop.take if it still needs review. Approved in the loop is not approved on GitHub: a line that says not on GitHub names the reviewers who still hold it and who clears that, and Tend neither merges nor asks the person to land it meanwhile. The person reads the same graph, so do not tell them what it shows.";
+  "Each change Build and land holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside Build and land reads stalled at its address, as Build and land neither reviews it nor knows if it is still open: check it, and put it in with build-and-land.take if it still needs review. Approved in Build and land is not approved on GitHub: a line that says not on GitHub names the reviewers who still hold it and who clears that, and Tend neither merges nor asks the person to land it meanwhile. The person reads the same graph, so do not tell them what it shows.";
 
 export const leftOutName = (count: number): string =>
   `${FLOW_NAME}, ${count} left out`;
@@ -392,10 +392,10 @@ export const noReviewerLetter = (
   head: string,
   why: string,
 ): string =>
-  `No Reviewer starts for ${name}'s hand-in at ${shortOf(head)} on ${url}: ${why}. The loop tries again at each look and tells you again only if the cause changes. Clear the cause; nothing lands unreviewed meanwhile.`;
+  `No Reviewer starts for ${name}'s hand-in at ${shortOf(head)} on ${url}: ${why}. Build and land tries again at each look and tells you again only if the cause changes. Clear the cause; nothing lands unreviewed meanwhile.`;
 
 export const UNLOOPED_LINE =
-  "handed in outside this loop: check it, then review-loop.take it if still open";
+  "handed in outside Build and land: check it, then build-and-land.take it if still open";
 
 export const idleLine = (name: string): string =>
   `${name} idle · changes asked`;
@@ -450,7 +450,7 @@ export const PLAN_TO_BUILDERS = "from-a-plan-to-builders";
 export const PLAN_TO_BUILDERS_WHEN =
   "Read when the person agrees a plan of tickets, or asks you to build some of them: how one Builder is started for each ticket, and what you do after.";
 
-export const PLAN_TO_BUILDERS_BODY = `When the person agrees a plan, start one Builder for each ticket with \`review-loop.start\`. When they ask for some tickets only, start those only. Start nothing before they agree, and nothing for a question about the plan: what is left, what a ticket means or how long it takes is answered in words.
+export const PLAN_TO_BUILDERS_BODY = `When the person agrees a plan, start one Builder for each ticket with \`build-and-land.start\`. When they ask for some tickets only, start those only. Start nothing before they agree, and nothing for a question about the plan: what is left, what a ticket means or how long it takes is answered in words.
 
 Each start takes:
 
@@ -458,4 +458,4 @@ Each start takes:
 - brief: all the Builder needs to build that ticket alone, since it starts from the brief and not from this conversation: what the ticket asks and why, what done looks like, where in the code to begin, and what must not change.
 - waitsOn: the keys of the tickets it waits on, empty when it waits on none. Start those first. A ticket that waits starts its Builder by itself once the last one it waits on lands.
 
-Start every ticket asked for in one turn. The Builder and Reviewer handle ordinary corrections. If a step-back review sends you a blocker, settle it with the worker and agree on a concrete next step. Bring the person only a decision that requires them. Each Builder hands its work to a Reviewer, and an approved pull request leaves draft by itself once its checks pass and merges once nothing holds it; when only the person can clear what holds it, they are asked. Tell the person in one line that the Builders stand on this garden's graph, then stop. Do not forward routine reviews or answer for the workers: the person speaks to each one directly. When you need to know where each stands, read \`review-loop.flow\`.`;
+Start every ticket asked for in one turn. The Builder and Reviewer handle ordinary corrections. If a step-back review sends you a blocker, settle it with the worker and agree on a concrete next step. Bring the person only a decision that requires them. Each Builder hands its work to a Reviewer, and an approved pull request leaves draft by itself once its checks pass and merges once nothing holds it; when only the person can clear what holds it, they are asked. Tell the person in one line that the Builders stand on this garden's graph, then stop. Do not forward routine reviews or answer for the workers: the person speaks to each one directly. When you need to know where each stands, read \`build-and-land.flow\`.`;

@@ -41,7 +41,7 @@ import { allSent, graphqlOk } from "../pr/fixtures";
 import { FORKED_PULL } from "../pr/reviewing";
 import { graphOf } from "../../packages/kit/src/parts/graph/graph";
 import review from "../review/index";
-import reviewLoop, {
+import buildAndLand, {
   ADR_DRAFT,
   adrAskKey,
   BACK_TO_DRAFT,
@@ -167,8 +167,8 @@ const role = (
     offeredFirst: false,
   });
 
-const LEAD = role("lead", ["seam.ask"], "folder", "review-loop.head", [
-  "review-loop",
+const LEAD = role("lead", ["seam.ask"], "folder", "build-and-land.head", [
+  "build-and-land",
 ]);
 
 const ROLES = [
@@ -219,7 +219,7 @@ type Shown = {
 const loopGarden = () => {
   receipts.length = 0;
   const g = garden({
-    toolkits: [reviewLoop, github, pr, build, review, SEAM],
+    toolkits: [buildAndLand, github, pr, build, review, SEAM],
     roles: ROLES,
   });
   signedIn(g.world.processes, "t0ken");
@@ -229,8 +229,9 @@ const loopGarden = () => {
   const entry = (id: TendyId) => getTendy(g.roster.roster(), id);
   const start = async (key: string, brief: string): Promise<TendyId> => {
     const builder = String(
-      doneOf(await lead.call("review-loop.start", { key, brief, waitsOn: [] }))
-        .started,
+      doneOf(
+        await lead.call("build-and-land.start", { key, brief, waitsOn: [] }),
+      ).started,
     ) as TendyId;
     if (
       !g
@@ -417,7 +418,7 @@ const loopGarden = () => {
             .includes("markPullRequestReadyForReview"),
       ).length;
   const flow = async (): Promise<Json> =>
-    doneOf(await lead.call("review-loop.flow", {})).flow ?? null;
+    doneOf(await lead.call("build-and-land.flow", {})).flow ?? null;
   const standOf = (read: Json, title: string): readonly Json[] | null => {
     const node = (
       read as { readonly nodes: readonly (readonly Json[])[] }
@@ -660,7 +661,7 @@ const postedOn = async (
   ];
 };
 
-describe("review-loop.start gives each ticket's work to a Builder through build.assign", () => {
+describe("build-and-land.start gives each ticket's work to a Builder through build.assign", () => {
   test("a Builder's hand-in and its stop tell the head nothing, and its free result is refused", async () => {
     const loop = loopGarden();
     const { g, start, shows, look, toHead } = loop;
@@ -686,7 +687,7 @@ describe("review-loop.start gives each ticket's work to a Builder through build.
   test("it starts one Builder under the head, named from the key, telling nobody, from the brief alone; the same key and brief start none and send no letter", async () => {
     const { g, lead, head, entry, start } = loopGarden();
     const built = await start("shelf", "Build the shelf.");
-    const again = await lead.call("review-loop.start", {
+    const again = await lead.call("build-and-land.start", {
       key: "shelf",
       brief: "Build the shelf.",
       waitsOn: [],
@@ -716,9 +717,9 @@ describe("review-loop.start gives each ticket's work to a Builder through build.
     const skills = (who: TendyId) =>
       g.holds(entry(who)!).skills.map((one) => String(one.name));
     expect([
-      tools(head).includes("review-loop.start"),
+      tools(head).includes("build-and-land.start"),
       skills(head).includes(PLAN_TO_BUILDERS),
-      tools(built).filter((one) => one.startsWith("review-loop.")),
+      tools(built).filter((one) => one.startsWith("build-and-land.")),
       skills(built).includes(PLAN_TO_BUILDERS),
     ]).toEqual([true, true, [], false] as never);
   });
@@ -873,7 +874,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     ] as never);
   });
 
-  test("a Builder assigned through build alone whose result goes to a receiver of its own is not drawn stalled outside this loop while its release fails, and the same hand-in after a restart leaves it without calling that receiver again or reading GitHub", async () => {
+  test("a Builder assigned through build alone whose result goes to a receiver of its own is not drawn stalled outside Build and land while its release fails, and the same hand-in after a restart leaves it without calling that receiver again or reading GitHub", async () => {
     const loop = loopGarden();
     const { g, lead, entry, look, flow, standOf } = loop;
     const builder = String(
@@ -1118,12 +1119,12 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       expect((await loop.post(reviewer, built, "changes")).kind).toBe("done");
       g.breakOnce(
         interruption === "saving the handoff"
-          ? { keep: "review-loop" }
+          ? { keep: "build-and-land" }
           : "mail",
         0,
       );
       if (interruption === "saving a refused delivery")
-        g.breakOnce({ keep: "review-loop" }, 1);
+        g.breakOnce({ keep: "build-and-land" }, 1);
       shows(built);
       await look();
       expect(standOf(await flow(), "shelf")?.[1]).not.toContain(
@@ -1192,8 +1193,8 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     await handIn(built, "Secure the hinge");
     const key = roundsKey(built);
     const previous = defineToolkit({
-      id: "review-loop",
-      name: "Review loop",
+      id: "build-and-land",
+      name: "Build and land",
       needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
@@ -1253,10 +1254,10 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     });
     g.swap({ kind: "toolkit", toolkit: previous });
     expect(
-      (await lead.call("seam.ask", { call: "review-loop.limit", input: {} }))
+      (await lead.call("seam.ask", { call: "build-and-land.limit", input: {} }))
         .kind,
     ).toBe("queued");
-    g.swap({ kind: "toolkit", toolkit: reviewLoop });
+    g.swap({ kind: "toolkit", toolkit: buildAndLand });
     return { loop, built, reviewer, ask: loop.asked(key)[0]! };
   };
 
@@ -1278,7 +1279,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
   test("a failed save before resuming leaves the original question answerable and respects a choice to wait", async () => {
     const { loop, built, reviewer, ask } = await previousRoundLimit();
     const before = mailedTo(loop, reviewer);
-    loop.g.breakOnce({ keep: "review-loop" }, 0);
+    loop.g.breakOnce({ keep: "build-and-land" }, 0);
     await loop.look();
     expect((await loop.g.answer(ask.id, "Wait for me")).kind).toBe("done");
     loop.shows(built);
@@ -1290,7 +1291,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
   for (const after of [0, 1])
     test(`an interruption after ${after} saves when retiring the old question cannot strand a change`, async () => {
       const { loop, built, reviewer } = await previousRoundLimit();
-      loop.g.breakOnce({ keep: "review-loop" }, after);
+      loop.g.breakOnce({ keep: "build-and-land" }, after);
       for (let i = 0; i < 2; i++) {
         loop.shows(built);
         await loop.look();
@@ -1311,18 +1312,18 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       ...tend,
       close: async (...args) => {
         answers.push(await g.answer(ask.id, "Wait for me"));
-        g.breakOnce({ keep: "review-loop" }, 0);
+        g.breakOnce({ keep: "build-and-land" }, 0);
         return tend.close(...args);
       },
     });
-    const listens = reviewLoop.listens.map((listener) => ({
+    const listens = buildAndLand.listens.map((listener) => ({
       ...listener,
       then: (tend: Tend, seen: Parameters<typeof listener.then>[1]) =>
         listener.then(answerDuringClose(tend), seen),
     }));
-    g.swap({ kind: "toolkit", toolkit: { ...reviewLoop, listens } });
+    g.swap({ kind: "toolkit", toolkit: { ...buildAndLand, listens } });
     await loop.look();
-    g.swap({ kind: "toolkit", toolkit: reviewLoop });
+    g.swap({ kind: "toolkit", toolkit: buildAndLand });
     loop.shows(built);
     await loop.look();
     expect(answers.map((answer) => answer.kind)).toEqual(["done"]);
@@ -1488,7 +1489,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     const reviewer = await firstRound(loop, built);
     await post(reviewer, built, "changes");
     g.breakOnce("mail", 0);
-    g.breakOnce({ keep: "review-loop" }, 1);
+    g.breakOnce({ keep: "build-and-land" }, 1);
     shows(built);
     await look();
     shows(built);
@@ -1614,7 +1615,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     shows(built);
     await look();
     const raised = asked(reviewerGoneKey(built));
-    const routed = await lead.call("review-loop.reviewAgain", {
+    const routed = await lead.call("build-and-land.reviewAgain", {
       tendy: built,
       head: heads.get(built)!,
       round: 1,
@@ -1623,14 +1624,16 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     shows(built);
     await look();
     const fresh = reviewers().filter((one) => one !== gone);
-    const again = await g.press(head).call("review-loop.reviewAgain", {
+    const again = await g.press(head).call("build-and-land.reviewAgain", {
       tendy: built,
       head: heads.get(built)!,
       round: 1,
     });
-    const moved = await g
-      .press(head)
-      .call("review-loop.reviewAgain", { tendy: built, head: BASE, round: 1 });
+    const moved = await g.press(head).call("build-and-land.reviewAgain", {
+      tendy: built,
+      head: BASE,
+      round: 1,
+    });
     shows(built);
     await look();
     expect([
@@ -1672,7 +1675,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       asked(reviewerGoneKey(built))[0]!.id,
       "Hand it in again",
     );
-    const again = await g.press(head).call("review-loop.reviewAgain", {
+    const again = await g.press(head).call("build-and-land.reviewAgain", {
       tendy: built,
       head: heads.get(built)!,
       round: 1,
@@ -1787,7 +1790,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     const built = await start("shelf", "Build the shelf.");
     const reviewer = await firstRound(loop, built);
     await g.leave(reviewer, { kind: "person" });
-    g.breakOnce({ keep: "review-loop" }, 0);
+    g.breakOnce({ keep: "build-and-land" }, 0);
     shows(built);
     await look();
     const first = [asked(reviewerGoneKey(built)).length, toHead()];
@@ -1817,7 +1820,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     const loop = loopGarden();
     const built = await loop.start("shelf", "Build the shelf.");
     await firstRound(loop, built);
-    loop.g.breakOnce({ keep: "review-loop" }, 0);
+    loop.g.breakOnce({ keep: "build-and-land" }, 0);
     for (const _ of [1, 2]) {
       loop.shows(built, { state: "MERGED" });
       await loop.look();
@@ -2161,7 +2164,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     ]).toEqual([1, true, 2, [], 0] as never);
   });
 
-  test("the loop's approval is not GitHub's: an ADR that a change request and a review still asked of named people hold raises no ask and no merge, the flow names them, and once they clear one ask names the ADR", async () => {
+  test("Build and land's approval is not GitHub's: an ADR that a change request and a review still asked of named people hold raises no ask and no merge, the flow names them, and once they clear one ask names the ADR", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);
     loop.g.roster.put({
@@ -2722,19 +2725,19 @@ describe("the flow lands what it approved, from the head's look", () => {
     await lookedAs(loop, built, LANDABLE, 2);
     const at = loop.heads.get(built)!;
     const raised = loop.asked(builderEndedKey(1, at));
-    const routed = await loop.lead.call("review-loop.merge", {
+    const routed = await loop.lead.call("build-and-land.merge", {
       number: 1,
       head: at,
     });
     const moved = await loop.g
       .press(loop.head)
-      .call("review-loop.merge", { number: 1, head: BASE });
+      .call("build-and-land.merge", { number: 1, head: BASE });
     Array.from({ length: 2 }).forEach(() => loop.shows(built, LANDABLE));
     const picked = await loop.g.answer(raised[0]!.id, "Merge it");
     loop.shows(built, { ...LANDABLE, state: "MERGED" });
     const again = await loop.g
       .press(loop.head)
-      .call("review-loop.merge", { number: 1, head: at });
+      .call("build-and-land.merge", { number: 1, head: at });
     const step = await lookedAs(
       loop,
       built,
@@ -2760,7 +2763,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     ] as never);
   });
 
-  test("Merge it, picked while a push lands between the loop's read and the merge, merges nothing: the merge names the head the person was asked about, and GitHub shows another", async () => {
+  test("Merge it, picked while a push lands between Build and land's read and the merge, merges nothing: the merge names the head the person was asked about, and GitHub shows another", async () => {
     const { loop, built } = await endedFixer();
     await lookedAs(loop, built, LANDABLE, 2);
     const at = loop.heads.get(built)!;
@@ -2845,7 +2848,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     Array.from({ length: 2 }).forEach(() => loop.shows(built, waits));
     const again = await loop.g
       .press(loop.head)
-      .call("review-loop.merge", { number: 1, head: at });
+      .call("build-and-land.merge", { number: 1, head: at });
     const queued = await lookedAs(loop, built, waits, 1);
     const left = await lookedAs(loop, built, inQueue, 1);
     await lookedAs(loop, built, inQueue, 2);
@@ -3128,7 +3131,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     );
     Array.from({ length: 2 }).forEach(() => answer(g.world.http, shown));
     doneOf(
-      await lead.call("review-loop.take", {
+      await lead.call("build-and-land.take", {
         tendy: fixer,
         owner: "o",
         repo: "r",
@@ -3163,8 +3166,8 @@ describe("the flow lands what it approved, from the head's look", () => {
   test("a loop kept before its later fields were, its Fixer ended, still settles and raises its one ask", async () => {
     const { loop, built } = await endedFixer();
     const older = defineToolkit({
-      id: "review-loop",
-      name: "Review loop",
+      id: "build-and-land",
+      name: "Build and land",
       needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
@@ -3209,11 +3212,11 @@ describe("the flow lands what it approved, from the head's look", () => {
     loop.g.swap({ kind: "toolkit", toolkit: older });
     doneOf(
       await loop.lead.call("seam.ask", {
-        call: "review-loop.older",
+        call: "build-and-land.older",
         input: {},
       }),
     );
-    loop.g.swap({ kind: "toolkit", toolkit: reviewLoop });
+    loop.g.swap({ kind: "toolkit", toolkit: buildAndLand });
     const step = await lookedAs(loop, built, LANDABLE, 2);
     expect([
       loop.asked(builderEndedKey(1, loop.heads.get(built)!)).length,
@@ -3306,10 +3309,10 @@ describe("the flow lands what it approved, from the head's look", () => {
     await lookedAs(loop, built, ADR_READY, 2);
     const at = loop.heads.get(built)!;
     const input = { owner: "o", repo: "r", number: 1, head: at };
-    const routed = await loop.lead.call("review-loop.mergeAdr", input);
+    const routed = await loop.lead.call("build-and-land.mergeAdr", input);
     const unasked = await loop.g
       .press(loop.head)
-      .call("review-loop.mergeAdr", input);
+      .call("build-and-land.mergeAdr", input);
     Array.from({ length: PICK }).forEach(() => loop.shows(built, ADR_READY));
     loop.g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: at }));
     const picked = await loop.g.answer(adrAsked(loop, at)[0]!.id, "Merge it");
@@ -3985,23 +3988,23 @@ describe("the plan says what waits on what", () => {
     const { g, lead, start, look, shows } = loop;
     const first = await start("shelf", "Build the shelf.");
     const waits = doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
       }),
     );
-    const unknown = await lead.call("review-loop.start", {
+    const unknown = await lead.call("build-and-land.start", {
       key: "lids",
       brief: "Lid the jars.",
       waitsOn: ["nope"],
     });
-    const looping = await lead.call("review-loop.start", {
+    const looping = await lead.call("build-and-land.start", {
       key: "shelf",
       brief: "Build the shelf.",
       waitsOn: ["jars"],
     });
-    const bare = await lead.call("review-loop.start", {
+    const bare = await lead.call("build-and-land.start", {
       key: "lids",
       brief: "Lid the jars.",
     });
@@ -4040,25 +4043,25 @@ describe("the plan says what waits on what", () => {
     const { g, lead, start } = loop;
     await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
       }),
     );
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "lids",
         brief: "Lid the jars.",
         waitsOn: ["jars"],
       }),
     );
-    const round = await lead.call("review-loop.start", {
+    const round = await lead.call("build-and-land.start", {
       key: "shelf",
       brief: "Build the shelf.",
       waitsOn: ["lids"],
     });
-    const itself = await lead.call("review-loop.start", {
+    const itself = await lead.call("build-and-land.start", {
       key: "cups",
       brief: "Stack the cups.",
       waitsOn: ["cups"],
@@ -4081,7 +4084,7 @@ describe("the plan says what waits on what", () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);
     doneOf(
-      await loop.lead.call("review-loop.start", {
+      await loop.lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
@@ -4111,7 +4114,7 @@ describe("the plan says what waits on what", () => {
     const { g, lead, start, look, shows, post, flow } = loop;
     const first = await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
@@ -4159,7 +4162,7 @@ describe("the plan says what waits on what", () => {
     const shelf = await start("shelf", "Build the shelf.");
     const desk = await start("desk", "Build the desk.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf", "desk"],
@@ -4216,7 +4219,7 @@ describe("the plan says what waits on what", () => {
     const shelf = await start("shelf", "Build the shelf.");
     const desk = await start("desk", "Build the desk.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf", "desk"],
@@ -4257,8 +4260,8 @@ describe("the plan says what waits on what", () => {
     const { g, lead, head, start, look, shows, flow, standOf } = loop;
     const shelf = await start("shelf", "Build the shelf.");
     const earlier = defineToolkit({
-      id: "review-loop",
-      name: "Review loop",
+      id: "build-and-land",
+      name: "Build and land",
       needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
@@ -4296,8 +4299,8 @@ describe("the plan says what waits on what", () => {
       },
     });
     g.swap({ kind: "toolkit", toolkit: earlier });
-    await lead.call("seam.ask", { call: "review-loop.keep", input: {} });
-    g.swap({ kind: "toolkit", toolkit: reviewLoop });
+    await lead.call("seam.ask", { call: "build-and-land.keep", input: {} });
+    g.swap({ kind: "toolkit", toolkit: buildAndLand });
     await look();
     await look();
     const kept = [
@@ -4311,7 +4314,7 @@ describe("the plan says what waits on what", () => {
     expect([
       kept,
       g.record().starts.filter((one) => one.brief.includes("jars")).length,
-      (await g.keys("review-loop")).includes(`wait/${head}/lids`),
+      (await g.keys("build-and-land")).includes(`wait/${head}/lids`),
     ]).toEqual([
       [["waiting", "Waiting for shelf to land", ""], 0],
       1,
@@ -4325,14 +4328,14 @@ describe("the plan says what waits on what", () => {
       const { g, lead, start, look, shows } = loop;
       const shelf = await start("shelf", "Build the shelf.");
       doneOf(
-        await lead.call("review-loop.start", {
+        await lead.call("build-and-land.start", {
           key: "jars",
           brief: "Put the jars on the shelf.",
           waitsOn: ["shelf"],
         }),
       );
       await firstRound(loop, shelf);
-      g.breakOnce({ keep: "review-loop" }, after);
+      g.breakOnce({ keep: "build-and-land" }, after);
       for (let i = 0; i < 4; i++) {
         shows(shelf, { state: "MERGED" });
         await look();
@@ -4347,7 +4350,7 @@ describe("the plan says what waits on what", () => {
     const { g, lead, start, look, shows, found, asked, flow, stepOf } = loop;
     const shelf = await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
@@ -4405,7 +4408,7 @@ describe("the plan says what waits on what", () => {
     const { g, lead, start, look, asked } = loop;
     const first = await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
@@ -4429,7 +4432,7 @@ describe("the plan says what waits on what", () => {
     const { g, lead, start, look, shows, found, asked } = loop;
     const first = await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
@@ -4458,14 +4461,14 @@ describe("the plan says what waits on what", () => {
     const { lead, start, look, shows, asked, flow } = loop;
     const first = await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
       }),
     );
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "lids",
         brief: "Lid the jars.",
         waitsOn: ["jars"],
@@ -4477,7 +4480,7 @@ describe("the plan says what waits on what", () => {
     await look();
     const lids = asked("waits-on-closed-lids").map((one) => one.context);
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: [],
@@ -4499,7 +4502,7 @@ describe("the plan says what waits on what", () => {
     const { g, lead, start, look, shows, asked } = loop;
     const first = await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
@@ -4520,7 +4523,7 @@ describe("the plan says what waits on what", () => {
     const { g, lead, start, look, asked } = loop;
     const first = await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
@@ -4540,13 +4543,13 @@ describe("the plan says what waits on what", () => {
     const { g, lead, start, look, shows, flow, stepOf } = loop;
     const first = await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
       }),
     );
-    const dropped = await lead.call("review-loop.drop", { key: "jars" });
+    const dropped = await lead.call("build-and-land.drop", { key: "jars" });
     await firstRound(loop, first);
     shows(first, { state: "MERGED" });
     await look();
@@ -4566,21 +4569,21 @@ describe("the plan says what waits on what", () => {
     const { g, lead, start, look, shows, asked, flow, stepOf } = loop;
     const first = await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
       }),
     );
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "lids",
         brief: "Lid the jars.",
         waitsOn: ["jars"],
       }),
     );
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "pegs",
         brief: "Hang the pegs.",
         waitsOn: ["shelf"],
@@ -4595,14 +4598,14 @@ describe("the plan says what waits on what", () => {
       asked("waits-on-closed-lids")[0]!.id,
       asked("waits-on-closed-pegs")[0]!.id,
     ];
-    const waitedOn = await lead.call("review-loop.drop", { key: "jars" });
-    const nothing = await lead.call("review-loop.drop", { key: "shelf" });
+    const waitedOn = await lead.call("build-and-land.drop", { key: "jars" });
+    const nothing = await lead.call("build-and-land.drop", { key: "shelf" });
     const drops = [
-      await lead.call("review-loop.drop", { key: "lids" }),
-      await lead.call("review-loop.drop", { key: "jars" }),
+      await lead.call("build-and-land.drop", { key: "lids" }),
+      await lead.call("build-and-land.drop", { key: "jars" }),
     ];
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "pegs",
         brief: "Hang the pegs.",
         waitsOn: [],
@@ -4640,7 +4643,7 @@ describe("the plan says what waits on what", () => {
     const shelf = await start("shelf", "Build the shelf.");
     await start("desk", "Build the desk.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Old brief.",
         waitsOn: ["shelf"],
@@ -4662,9 +4665,9 @@ describe("the plan says what waits on what", () => {
             : null;
         if (!replaced && query === PULL_HEAD_QUERY) {
           replaced = true;
-          doneOf(await lead.call("review-loop.drop", { key: "jars" }));
+          doneOf(await lead.call("build-and-land.drop", { key: "jars" }));
           doneOf(
-            await lead.call("review-loop.start", {
+            await lead.call("build-and-land.start", {
               key: "jars",
               brief: "New brief.",
               waitsOn: ["desk"],
@@ -4690,7 +4693,7 @@ describe("the plan says what waits on what", () => {
     const { g, lead, start, look, found, shows, flow, stepOf } = loop;
     const shelf = await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Old brief.",
         waitsOn: ["shelf"],
@@ -4717,8 +4720,8 @@ describe("the plan says what waits on what", () => {
             : null;
         if (replaced.length === 0 && query === PULL_HEAD_QUERY)
           replaced.push(
-            await lead.call("review-loop.drop", { key: "jars" }),
-            await lead.call("review-loop.start", {
+            await lead.call("build-and-land.drop", { key: "jars" }),
+            await lead.call("build-and-land.start", {
               key: "jars",
               brief: "New brief.",
               waitsOn: ["shelf"],
@@ -4750,7 +4753,7 @@ describe("the plan says what waits on what", () => {
       const { g, lead, start, look, found, shows, asked, flow, stepOf } = loop;
       const first = await start("shelf", "Build the shelf.");
       doneOf(
-        await lead.call("review-loop.start", {
+        await lead.call("build-and-land.start", {
           key: "jars",
           brief: "Put the jars on the shelf.",
           waitsOn: ["shelf"],
@@ -4776,7 +4779,7 @@ describe("the plan says what waits on what", () => {
                 ).query
               : null;
           if (drops.length === 0 && query === PULL_HEAD_QUERY)
-            drops.push(await lead.call("review-loop.drop", { key: "jars" }));
+            drops.push(await lead.call("build-and-land.drop", { key: "jars" }));
           return send(request, signal);
         },
       });
@@ -4809,7 +4812,7 @@ describe("the plan says what waits on what", () => {
       const loop = loopGarden();
       const first = await loop.start("shelf", "Build the shelf.");
       doneOf(
-        await loop.lead.call("review-loop.start", {
+        await loop.lead.call("build-and-land.start", {
           key: "jars",
           brief: "Put the jars on the shelf.",
           waitsOn: ["shelf"],
@@ -4830,7 +4833,7 @@ describe("the plan says what waits on what", () => {
       ) as TendyId;
       await firstRound(loop, first);
       loop.shows(first, { state: "MERGED" });
-      if (breaks !== null) loop.g.breakOnce({ keep: "review-loop" }, breaks);
+      if (breaks !== null) loop.g.breakOnce({ keep: "build-and-land" }, breaks);
       await loop.look();
       return { loop, other };
     };
@@ -4840,7 +4843,7 @@ describe("the plan says what waits on what", () => {
         .starts.filter((one) => String(one.role) === "builder")
         .map((one) => one.brief);
     const dropping = await shelfLanded(null);
-    const dropped = await dropping.loop.lead.call("review-loop.drop", {
+    const dropped = await dropping.loop.lead.call("build-and-land.drop", {
       key: "jars",
     });
     const starting = await shelfLanded(2);
@@ -4875,7 +4878,7 @@ describe("the plan says what waits on what", () => {
             call: async (tend, input) => {
               if (drops.length === 0 && input.key === "jars")
                 drops.push(
-                  await lead.call("review-loop.drop", { key: "jars" }),
+                  await lead.call("build-and-land.drop", { key: "jars" }),
                 );
               return build.tools.assign.call(
                 tend,
@@ -4888,7 +4891,7 @@ describe("the plan says what waits on what", () => {
     });
     const first = await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
@@ -4917,19 +4920,19 @@ describe("the plan says what waits on what", () => {
     const { g, lead, start, look, asked } = loop;
     await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
       }),
     );
     const both = await Promise.all([
-      lead.call("review-loop.start", {
+      lead.call("build-and-land.start", {
         key: "lids",
         brief: "Lid the jars.",
         waitsOn: ["jars"],
       }),
-      lead.call("review-loop.drop", { key: "jars" }),
+      lead.call("build-and-land.drop", { key: "jars" }),
     ]);
     await look();
     await look();
@@ -4945,7 +4948,7 @@ describe("the plan says what waits on what", () => {
   });
 });
 
-describe("review-loop.take puts work already in progress in", () => {
+describe("build-and-land.take puts work already in progress in", () => {
   const plantedFixer = async (
     loop: ReturnType<typeof loopGarden>,
     name: string,
@@ -4978,7 +4981,7 @@ describe("review-loop.take puts work already in progress in", () => {
         doneOf(await lead.call("seam.ask", { call: "pr.tender", input: ref }))
           .tender;
       const enter = () =>
-        lead.call("review-loop.take", { ...ref, tendy: next });
+        lead.call("build-and-land.take", { ...ref, tendy: next });
       expect(await holder()).toBe(first);
       expect(refusedAs(await enter())[1]).toContain("Shelf");
       await g.leave(
@@ -5013,7 +5016,7 @@ describe("review-loop.take puts work already in progress in", () => {
       doneOf(await g.tendOf(fixer).call("seam.take", ref));
       answer(g.world.http, shown);
       answer(g.world.http, shown);
-      doneOf(await lead.call("review-loop.take", { ...ref, tendy: fixer }));
+      doneOf(await lead.call("build-and-land.take", { ...ref, tendy: fixer }));
     };
     const first = await plantedFixer(loop, "Shelf");
     await enter(first);
@@ -5038,7 +5041,7 @@ describe("review-loop.take puts work already in progress in", () => {
     const { g, lead, flow } = loop;
     const first = await fixerOf(loop);
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
@@ -5050,7 +5053,7 @@ describe("review-loop.take puts work already in progress in", () => {
     doneOf(await g.tendOf(next).call("seam.take", ref));
     loop.shows(first);
     loop.shows(first);
-    doneOf(await lead.call("review-loop.take", { ...ref, tendy: next }));
+    doneOf(await lead.call("build-and-land.take", { ...ref, tendy: next }));
     const read = await flow();
     const { nodes, edges } = read as {
       readonly nodes: readonly (readonly Json[])[];
@@ -5104,7 +5107,7 @@ describe("review-loop.take puts work already in progress in", () => {
     const stale = shownAs(heldOnGitHub(offered.commit));
     answer(g.world.http, clear);
     doneOf(
-      await lead.call("review-loop.take", {
+      await lead.call("build-and-land.take", {
         tendy: fixer,
         owner: "o",
         repo: "r",
@@ -5219,7 +5222,7 @@ describe("review-loop.take puts work already in progress in", () => {
     answer(g.world.http, unapproved);
     answer(g.world.http, unapproved);
     doneOf(
-      await lead.call("review-loop.take", {
+      await lead.call("build-and-land.take", {
         tendy: fixer,
         owner: "o",
         repo: "r",
@@ -5292,13 +5295,13 @@ describe("review-loop.take puts work already in progress in", () => {
         .tendOf(fixer)
         .call("seam.take", { owner: "o", repo: "r", number: 1 }),
     );
-    const notBelow = await lead.call("review-loop.take", {
+    const notBelow = await lead.call("build-and-land.take", {
       tendy: stranger,
       owner: "o",
       repo: "r",
       number: 1,
     });
-    const notTender = await lead.call("review-loop.take", {
+    const notTender = await lead.call("build-and-land.take", {
       tendy: other,
       owner: "o",
       repo: "r",
@@ -5316,7 +5319,7 @@ describe("review-loop.take puts work already in progress in", () => {
       { login: TEND },
     );
     answer(g.world.http, shown);
-    const taken = await lead.call("review-loop.take", {
+    const taken = await lead.call("build-and-land.take", {
       tendy: fixer,
       owner: "o",
       repo: "r",
@@ -5385,7 +5388,7 @@ describe("review-loop.take puts work already in progress in", () => {
     );
     answer(g.world.http, forked);
     answer(g.world.http, forked);
-    const taken = await lead.call("review-loop.take", {
+    const taken = await lead.call("build-and-land.take", {
       tendy: fixer,
       owner: "o",
       repo: "r",
@@ -5393,7 +5396,7 @@ describe("review-loop.take puts work already in progress in", () => {
     });
     answer(g.world.http, forked);
     answer(g.world.http, forked);
-    const again = await lead.call("review-loop.take", {
+    const again = await lead.call("build-and-land.take", {
       tendy: fixer,
       owner: "o",
       repo: "r",
@@ -5446,7 +5449,7 @@ describe("review-loop.take puts work already in progress in", () => {
     answer(g.world.http, shown);
     answer(g.world.http, shown);
     doneOf(
-      await lead.call("review-loop.take", {
+      await lead.call("build-and-land.take", {
         tendy: fixer,
         owner: "o",
         repo: "r",
@@ -5509,7 +5512,7 @@ describe("review-loop.take puts work already in progress in", () => {
     };
     const first = g.offer(REMOTE).commit;
     answer(g.world.http, shownAt(first));
-    await lead.call("review-loop.take", {
+    await lead.call("build-and-land.take", {
       tendy: fixer,
       owner: "o",
       repo: "r",
@@ -5561,7 +5564,7 @@ const startIn = async (
 ): Promise<TendyId> => {
   const builder = String(
     doneOf(
-      await loop.g.tendOf(garden).call("review-loop.start", {
+      await loop.g.tendOf(garden).call("build-and-land.start", {
         key,
         brief: `Build the ${key}.`,
         waitsOn: [],
@@ -5573,13 +5576,13 @@ const startIn = async (
 };
 
 const flowAt = async (tend: Tend): Promise<Json> =>
-  doneOf(await tend.call("review-loop.flow", {})).flow ?? null;
+  doneOf(await tend.call("build-and-land.flow", {})).flow ?? null;
 
 describe("the flow on the head's board", () => {
   test("with nothing started it draws no Tendy and says in one line how a Builder is started", async () => {
     const { g, head } = loopGarden();
     await g.advance(FLOW_EVERY_MS);
-    const read = g.reading(head, "review-loop.flow", {});
+    const read = g.reading(head, "build-and-land.flow", {});
     expect(read !== null && read.kind === "read" ? read.value : null).toEqual({
       name: FLOW_NAME,
       none: NOTHING_STARTED,
@@ -5770,7 +5773,7 @@ describe("the flow on the head's board", () => {
     const closing = loopGarden();
     const first = await closing.start("shelf", "Build the shelf.");
     doneOf(
-      await closing.lead.call("review-loop.start", {
+      await closing.lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
@@ -6042,7 +6045,7 @@ describe("the flow on the head's board", () => {
     return builder;
   };
 
-  test("a Builder assigned through build alone that handed in a pull request reads stalled outside this loop at its address, and the flow's words say to check it and put it in with review-loop.take; one still building is not drawn", async () => {
+  test("a Builder assigned through build alone that handed in a pull request reads stalled outside Build and land at its address, and the flow's words say to check it and put it in with build-and-land.take; one still building is not drawn", async () => {
     const loop = loopGarden();
     const { flow, standOf } = loop;
     const handed = await assignAlone(loop, "shelf");
@@ -6051,11 +6054,11 @@ describe("the flow on the head's board", () => {
     const read = await flow();
     expect([
       standOf(read, "shelf")?.[0],
-      String(standOf(read, "shelf")?.[1]).includes("outside this loop"),
+      String(standOf(read, "shelf")?.[1]).includes("outside Build and land"),
       String(standOf(read, "shelf")?.[1]).includes("no Reviewer"),
       standOf(read, "shelf")?.[2],
       standOf(read, "desk"),
-      FLOW_SAYS.includes("review-loop.take"),
+      FLOW_SAYS.includes("build-and-land.take"),
       FLOW_SAYS.includes("no Reviewer"),
     ]).toEqual(["stalled", true, false, LINK, null, true, false] as never);
   });
@@ -6133,7 +6136,7 @@ describe("the flow on the head's board", () => {
     ]).toEqual([null, LINK]);
   });
 
-  test("two Builders outside the loop that handed in the same pull request read as one change, and one that stopped is not drawn", async () => {
+  test("two Builders outside Build and land that handed in the same pull request read as one change, and one that stopped is not drawn", async () => {
     const loop = loopGarden();
     const { flow, standOf, numbers } = loop;
     const first = await assignAlone(loop, "shelf");
@@ -6206,14 +6209,14 @@ describe("the flow on the head's board", () => {
     const { g, lead, head, entry, start, flow } = loopGarden();
     const built = await start("shelf", "Build the shelf.");
     doneOf(
-      await lead.call("review-loop.start", {
+      await lead.call("build-and-land.start", {
         key: "jars",
         brief: "Put the jars on the shelf.",
         waitsOn: ["shelf"],
       }),
     );
     await g.advance(FLOW_EVERY_MS);
-    const read = g.reading(head, "review-loop.flow", {});
+    const read = g.reading(head, "build-and-land.flow", {});
     const lane = `${entry(head)!.name}'s garden`;
     expect([
       await flow(),
@@ -6373,7 +6376,7 @@ describe("the flow on the head's board", () => {
     g.swap({
       kind: "role",
       role: role("lead", ["seam.ask"], "folder", "board.garden", [
-        "review-loop",
+        "build-and-land",
       ]),
     });
     await start("seed", "Order the seed.");
@@ -6390,7 +6393,7 @@ describe("the flow on the head's board", () => {
             id: "flow",
             title:
               "Who builds what: each Builder, its Reviewer and where it stands",
-            component: "review-loop.flow",
+            component: "build-and-land.flow",
           },
         },
       ],
@@ -6406,8 +6409,8 @@ describe("the flow on the head's board", () => {
   });
 });
 
-test("the loop's look is every two minutes and is the toolkit's one listener", () => {
-  expect(reviewLoop.listens.map((one) => [one.id, one.every])).toEqual([
+test("Build and land's look is every two minutes and is the toolkit's one listener", () => {
+  expect(buildAndLand.listens.map((one) => [one.id, one.every])).toEqual([
     ["look", LOOK_MS],
   ] as never);
 });
