@@ -4486,6 +4486,33 @@ describe("which garden is Home, said once for every line that names a garden", (
   });
 });
 
+describe("the gardens asleep in a Backyard", () => {
+  test("the tree hands every machine's snoozed gardens as one list, soonest wake first, apart from the gardens under Home and beside each machine's Backyard", () => {
+    const data = backyardsFixture();
+    const wakes = (garden: TendyId) =>
+      data.snoozes.find((one) => one.garden === garden)!.until;
+    const swapped = { [EMBER]: QUIET_HERON, [QUIET_HERON]: EMBER };
+    const sooner = {
+      ...data,
+      snoozes: data.snoozes.map((one) =>
+        one.garden in swapped
+          ? { ...one, until: wakes(swapped[one.garden]!) }
+          : one,
+      ),
+    };
+    const tree = gardenTreeOf(sooner, FIXTURE_NOW)!;
+    expect([
+      tree.snoozed.map((row) => row.id),
+      tree.backyards.map((row) => row.name),
+      tree.gardens.map((row) => row.id),
+    ]).toEqual([
+      [EMBER, FERN, QUIET_HERON],
+      ["Backyard", "Backyard · devbox"],
+      [MOSS],
+    ]);
+  });
+});
+
 describe("a Tendy whose role is not listed, refused or gone", () => {
   test("its row and its line on the path wear no role's colours and not Home's, and the row names its role in words that say it is not loaded", () => {
     const shown = fixture();

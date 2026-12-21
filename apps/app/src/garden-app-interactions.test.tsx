@@ -3251,7 +3251,7 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     ]).toEqual(["Juniper", "Home"]);
   });
 
-  test("the Backyard is never renamed or archived from the keys: its head's name is plain, R opens no field on its board or its row, and ⌫ on its row ends nothing", async () => {
+  test("the Backyard is never renamed or archived from the keys: its head's name is plain, R opens no field on its board or its shelf, and ⌫ on its shelf ends nothing", async () => {
     const { client } = mountedIn(BACKYARD, {
       stream: [templated(snoozedFixture())],
       script: {
@@ -3273,15 +3273,16 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
         ),
     );
     const onBoard = field(head());
-    const line = sideLine(BACKYARD);
-    line.focus();
-    await act(async () => void fireEvent.keyDown(line, { key: "r" }));
-    await act(async () => void fireEvent.keyDown(line, { key: "Backspace" }));
+    const shelf = document.querySelector<HTMLElement>("[data-shelf]")!;
+    const fold = within(shelf).getByRole("button", { name: "Backyard" });
+    fold.focus();
+    await act(async () => void fireEvent.keyDown(fold, { key: "r" }));
+    await act(async () => void fireEvent.keyDown(fold, { key: "Backspace" }));
     expect([
       pressable.filter((one) => one?.startsWith("Rename")),
       onBoard,
       field(head()),
-      field(sideLine(BACKYARD)),
+      field(shelf),
       callsTo(client, "tendies.end"),
     ]).toEqual([[], null, null, null, []]);
   });

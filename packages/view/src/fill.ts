@@ -536,6 +536,10 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     index.backyardsCache.set(id, result);
     return result;
   };
+  const asleepOf = (id: TendyId): readonly Tendy[] =>
+    backyardsOf(id)
+      .flatMap((yard) => startedOf(yard.id))
+      .sort((a, b) => wakeOf(a) - wakeOf(b));
   const helpersOf = (id: TendyId): readonly Tendy[] => {
     const kept = index.helpersCache.get(id);
     if (kept !== undefined) return kept;
@@ -776,6 +780,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     childrenOf,
     startedOf,
     backyardsOf,
+    asleepOf,
     helpersOf,
     insideOf,
     placeOf,
@@ -860,6 +865,7 @@ export type GardenTree = {
   readonly home: TendyRowView;
   readonly gardens: readonly TendyRowView[];
   readonly backyards: readonly TendyRowView[];
+  readonly snoozed: readonly TendyRowView[];
   readonly lineOf: (row: TendyRowView) => GardenLine;
 };
 
@@ -871,11 +877,16 @@ export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
     index.treeCache.set(now, null);
     return null;
   }
-  const { startedOf, backyardsOf, rowOf } = lookupsOf(data, now, home);
+  const { startedOf, backyardsOf, asleepOf, rowOf } = lookupsOf(
+    data,
+    now,
+    home,
+  );
   const tree: GardenTree = {
     home: rowOf(home),
     gardens: startedOf(home.id).map(rowOf),
     backyards: backyardsOf(home.id).map(rowOf),
+    snoozed: asleepOf(home.id).map(rowOf),
     lineOf: (row) => lineIn(home.id, row),
   };
   index.treeCache.set(now, tree);

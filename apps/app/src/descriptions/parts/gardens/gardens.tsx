@@ -1,8 +1,11 @@
 import { NewGarden } from "../../../shell/garden-draft";
 import {
+  Fragment,
   memo,
   useCallback,
   useEffect,
+  useId,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -28,8 +31,16 @@ import {
   type Palette,
   type TendyRowView,
 } from "../../../../../../packages/view/src/index";
+import { readKept } from "../../../composer/stash";
 import { cx, Icon } from "../../../kit/icons";
-import { navGround, navRowClass } from "../../../kit/primitives";
+import {
+  MenuButton,
+  menuGroups,
+  type MenuEntry,
+  type MenuItem,
+} from "../../../kit/menu";
+import { FOCUS_RING, navGround, navRowClass } from "../../../kit/primitives";
+import type { Place } from "../../../shell/tabs";
 import {
   usePointerDrag,
   type Point,
@@ -47,12 +58,18 @@ import { useScroll } from "../../../transcript/scroll";
 import { usePhoneApp } from "../../../kit/offered";
 import { Leaf } from "../../../kit/leaf";
 import { HeldCalls } from "../../region-kinds/regions";
-import { movingWhy, RowMenu } from "../../region-kinds/tendy-menu";
+import {
+  movingWhy,
+  RowMenu,
+  useTendyMenus,
+} from "../../region-kinds/tendy-menu";
 import { useGardenChosen } from "../../garden-chosen";
 import { useHomeDrop, type HomeSeat } from "../../home-drop";
 import { callingRows, Reading, type Live } from "../../live";
 import { drawn } from "../drawing";
+import { useKeeping } from "../keeping";
 import { NameInPlace, sideSpot } from "../../name-in-place";
+import { useWindowPorts } from "../../window";
 import { glyphPressClass } from "../../../kit/glyph-press";
 import { Tip } from "../../../kit/tip";
 import {
@@ -125,9 +142,10 @@ type Band = {
   readonly width: number;
 };
 
-type Measured = Band & {
+type Box = Band & { readonly height: number };
+
+type Measured = Box & {
   readonly id: TendyId;
-  readonly height: number;
   readonly level: number;
   readonly indent: number;
 };
@@ -136,14 +154,14 @@ type Drop =
   | { readonly kind: "order"; readonly after: After; readonly line: Band }
   | { readonly kind: "into"; readonly parent: Choice<TendyId> }
   | { readonly kind: "wake"; readonly parent: Choice<TendyId> }
-  | { readonly kind: "snooze"; readonly backyard: TendyId };
+  | { readonly kind: "snooze" };
 
 const EDGE = 0.25;
 
 const sameDrop = (a: Drop | null, b: Drop | null): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
-const boxOf = (element: HTMLElement) => {
+const boxOf = (element: HTMLElement): Box => {
   const { left, top, width, height } = element.getBoundingClientRect();
   return { left, top, width, height };
 };
@@ -188,15 +206,21 @@ const orderLine = (
   };
 };
 
+const isOver = (at: Point, box: Box): boolean =>
+  at.y >= box.top && at.y < box.top + box.height;
+
 const dropAt = (
   at: Point,
   rows: readonly Measured[],
+  shelf: Box | null,
   row: TendyRowView,
 ): Drop | null => {
+  if (shelf !== null && isOver(at, shelf))
+    return row.snooze.kind === "snoozable" && row.snooze.backyard !== null
+      ? { kind: "snooze" }
+      : null;
   const beside = row.moves.beside;
-  const under = rows.find(
-    (one) => at.y >= one.top && at.y < one.top + one.height,
-  );
+  const under = rows.find((one) => isOver(at, one));
   if (under === undefined || under.id === row.id) return null;
   const part = (at.y - under.top) / under.height;
   if ((part < EDGE || part > 1 - EDGE) && beside.includes(under.id)) {
@@ -210,8 +234,6 @@ const dropAt = (
       ? null
       : { kind: "order", after, line: orderLine(rows, under, above) };
   }
-  if (row.snooze.kind === "snoozable" && row.snooze.backyard === under.id)
-    return { kind: "snooze", backyard: under.id };
   if (row.snooze.kind === "snoozed") {
     const into = row.snooze.wakesInto.find((one) => one.value === under.id);
     return into === undefined ? null : { kind: "wake", parent: into };
@@ -222,10 +244,8 @@ const dropAt = (
   return parent === undefined ? null : { kind: "into", parent };
 };
 
-const droppedOn = (drop: Drop | null): TendyId | null => {
-  if (drop === null || drop.kind === "order") return null;
-  return drop.kind === "snooze" ? drop.backyard : drop.parent.value;
-};
+const droppedOn = (drop: Drop | null): TendyId | null =>
+  drop?.kind === "into" || drop?.kind === "wake" ? drop.parent.value : null;
 
 type Asking =
   | {
@@ -267,6 +287,7 @@ const BESIDE_MARK = 22;
 type LineProps = {
   readonly seen: Seen;
   readonly line: ListedLine;
+  readonly heads: boolean;
   readonly look: LeafLook;
   readonly stop: boolean;
   readonly onStop: (tendy: TendyId) => void;
@@ -288,6 +309,7 @@ const sameLineProps = (prev: LineProps, next: LineProps): boolean => {
       : null;
   return (
     prev.stop === next.stop &&
+    prev.heads === next.heads &&
     prev.onStop === next.onStop &&
     prev.onFold === next.onFold &&
     prev.onAsk === next.onAsk &&
@@ -307,6 +329,7 @@ const sameLineProps = (prev: LineProps, next: LineProps): boolean => {
 const Line = memo(function Line({
   seen,
   line,
+  heads,
   look,
   stop,
   onStop,
@@ -332,7 +355,6 @@ const Line = memo(function Line({
   const moving = row.moves.moving;
   const held = drag.held?.dragged.id === row.id;
   const into = droppedOn(drag.target) === row.id;
-  const yard = row.snooze.kind === "backyard";
   const wakes =
     row.snooze.kind === "snoozed"
       ? wakeWhen(row.snooze.until, seen.clock)
@@ -361,13 +383,13 @@ const Line = memo(function Line({
         tabIndex={stop ? 0 : -1}
         data-garden={row.id}
         data-name-spot={sideSpot(row.id)}
-        data-group={depth === 1 ? "" : undefined}
+        data-group={heads ? "" : undefined}
         style={{ paddingLeft: `${indentOf(depth)}px` }}
         className={cx(
           navRowClass("window"),
           "group/line relative pr-1",
           mobile ? "min-h-14! gap-3 rounded-press py-1.5" : "min-h-10!",
-          depth === 1 && "font-semibold",
+          heads && "font-semibold",
           ground,
           held && "opacity-50",
         )}
@@ -375,7 +397,7 @@ const Line = memo(function Line({
           if (!drag.swallowsClick()) opened(seen, row);
         }}
         onPointerDown={(event) => {
-          if (said.subject.kind !== "home" && !yard)
+          if (said.subject.kind !== "home")
             drag.begin(event, row, event.currentTarget);
         }}
         onFocus={() => onStop(row.id)}
@@ -425,7 +447,7 @@ const Line = memo(function Line({
             mobile ? "flex-col" : "flex-wrap items-baseline gap-x-2",
           )}
         >
-          {said.subject.kind === "home" || yard ? (
+          {said.subject.kind === "home" ? (
             name
           ) : (
             <NameInPlace
@@ -498,6 +520,73 @@ const Line = memo(function Line({
   );
 }, sameLineProps);
 
+const SHELF = "Backyard";
+
+const SHELF_KEY = "tend.side.backyard";
+
+type Shelf = "open" | "folded";
+
+const shelfKept = (place: Place): Shelf =>
+  readKept(place) === "folded" ? "folded" : "open";
+
+const asleepWords = (asleep: number): string => {
+  if (asleep === 0) return "No gardens asleep";
+  return asleep === 1 ? "1 garden asleep" : `${asleep} gardens asleep`;
+};
+
+const isItem = (entry: MenuEntry): entry is MenuItem =>
+  entry.kind !== "separator" && entry.kind !== "group";
+
+function ShelfMenu({
+  yards,
+  act,
+}: {
+  readonly yards: readonly TendyRowView[];
+  readonly act: Live["act"];
+}) {
+  const menus = useTendyMenus(
+    yards.map((row) => ({ row, home: false, spot: sideSpot(row.id) })),
+  );
+  const offered = yards.map((row, at) =>
+    menuGroups(
+      [
+        {
+          kind: "glyph",
+          label: `Open ${row.name}`,
+          icon: "arrow_ur",
+          onSelect: () =>
+            void act({
+              kind: "open",
+              subject: { kind: "tendy", tendy: row.id },
+            }),
+        },
+      ],
+      ...menus[at]!.groups,
+    ),
+  );
+  const items: readonly MenuEntry[] =
+    offered.length === 1
+      ? offered[0]!
+      : offered.map((entries, at) => ({
+          kind: "group",
+          label: yards[at]!.name,
+          items: entries.filter(isItem),
+        }));
+  return (
+    <>
+      <MenuButton
+        items={items}
+        label={`More: ${SHELF}`}
+        width={280}
+        disabled={false}
+      />
+      {menus.map((menu, at) => (
+        <Fragment key={yards[at]!.id}>{menu.held}</Fragment>
+      ))}
+    </>
+  );
+}
+
 function Tree({
   name,
   tree,
@@ -513,10 +602,16 @@ function Tree({
   const calling = callingRows(live);
   const seen: Seen = { live, chosen, calling, tree, clock: useSnoozeClock() };
   const listed = listedAt(live.data, live.here);
+  const { stashes } = useWindowPorts();
+  const shelfPlace = useMemo(() => stashes(SHELF_KEY), [stashes]);
+  const [shelf, setShelf] = useState<Shelf>(() => shelfKept(shelfPlace));
+  useKeeping(shelfPlace, shelf);
+  const shelfId = useId();
   const [arrived, setArrived] = useState(listed);
   if (arrived !== listed) {
     const above = new Set(pathTo(live.data, listed).map((one) => one.id));
     setArrived(listed);
+    if (tree.backyards.some((yard) => above.has(yard.id))) setShelf("open");
     setHeld(
       (was) =>
         new Map(
@@ -533,20 +628,18 @@ function Tree({
       ...held,
     ]),
   };
-  const lines = [
+  const gardens = [
     homeLine(tree),
     ...treeLines(tree.gardens, 1, folds, calling),
-    ...treeLines(tree.backyards, 1, folds, calling),
   ];
-  const stop =
-    [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ??
-    tree.home.id;
+  const asleep = treeLines(tree.snoozed, 0, folds, calling);
   const fold = useCallback(
     (tendy: TendyId, folded: boolean) =>
       setHeld((was) => new Map([...was, [tendy, folded]])),
     [],
   );
   const root = useRef<HTMLDivElement | null>(null);
+  const shelfBox = useRef<HTMLDivElement | null>(null);
   const scroll = useScroll();
   useEffect(() => {
     const row = root.current?.querySelector<HTMLElement>(
@@ -558,7 +651,12 @@ function Tree({
   const homeDrop = useHomeDrop();
   const drag = usePointerDrag<TendyRowView, Drop>({
     targetAt: (at, row) =>
-      dropAt(at, measured(root.current, homeDrop?.seat.current ?? null), row),
+      dropAt(
+        at,
+        measured(root.current, homeDrop?.seat.current ?? null),
+        shelfBox.current === null ? null : boxOf(shelfBox.current),
+        row,
+      ),
     same: sameDrop,
     onDrop: (row, drop) => {
       if (drop?.kind === "order")
@@ -590,25 +688,34 @@ function Tree({
         why: words,
       });
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const items = [
-      ...event.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]'),
-    ];
-    const at = items.indexOf(event.target as HTMLElement);
-    const step = at === -1 ? null : stepOf(lines, at, event.key);
-    if (step === null) return;
-    event.preventDefault();
-    if (step.kind === "go") items[step.to]?.focus();
-    if (step.kind === "fold") fold(step.tendy, step.folded);
-    if (step.kind === "open") opened(seen, lines[at]!.row);
-  };
-  return (
-    <>
-      <NewGarden />
+  const rowsOf = (
+    label: string,
+    lines: readonly ListedLine[],
+    heading: number | null,
+    controlledAs: string | null,
+  ) => {
+    const stop =
+      [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ??
+      lines[0]?.row.id;
+    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+      const items = [
+        ...event.currentTarget.querySelectorAll<HTMLElement>(
+          '[role="treeitem"]',
+        ),
+      ];
+      const at = items.indexOf(event.target as HTMLElement);
+      const step = at === -1 ? null : stepOf(lines, at, event.key);
+      if (step === null) return;
+      event.preventDefault();
+      if (step.kind === "go") items[step.to]?.focus();
+      if (step.kind === "fold") fold(step.tendy, step.folded);
+      if (step.kind === "open") opened(seen, lines[at]!.row);
+    };
+    return (
       <div
-        ref={root}
+        id={controlledAs ?? undefined}
         role="tree"
-        aria-label={name}
+        aria-label={label}
         className="@container flex flex-col garden-rows"
         onKeyDown={onKeyDown}
       >
@@ -617,6 +724,7 @@ function Tree({
             key={line.row.id}
             seen={seen}
             line={line}
+            heads={line.depth === heading}
             look={lookOf(line, seen.calling, (one) =>
               activityOf(seen.live.data, one.id),
             )}
@@ -627,6 +735,68 @@ function Tree({
             onAsk={setAsking}
           />
         ))}
+      </div>
+    );
+  };
+  const open = shelf === "open";
+  return (
+    <>
+      <NewGarden />
+      <div ref={root} className="flex grow flex-col">
+        {rowsOf(name, gardens, 1, null)}
+        {tree.backyards.length === 0 ? null : (
+          <div
+            ref={shelfBox}
+            data-shelf={shelf}
+            className="mt-auto flex flex-col pt-2"
+          >
+            <div
+              data-shelf-head=""
+              className={cx(
+                "group/line flex min-h-8 items-center rounded-row pr-1 touch:min-h-11",
+                drag.target?.kind === "snooze"
+                  ? "bg-accent-wash ring-1 ring-inset ring-accent"
+                  : navGround(
+                      "window",
+                      tree.backyards.some((yard) => yard.id === chosen),
+                    ),
+              )}
+            >
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={open ? shelfId : undefined}
+                aria-description={asleepWords(tree.snoozed.length)}
+                className={cx(
+                  "flex min-w-0 flex-1 cursor-pointer select-none items-center self-stretch rounded-row text-left text-eyebrow uppercase text-faint hover:text-ink",
+                  FOCUS_RING,
+                )}
+                onClick={() => setShelf(open ? "folded" : "open")}
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex w-5 flex-none justify-center"
+                >
+                  <Icon name={open ? "chevron_d" : "chevron_r"} size={CARET} />
+                </span>
+                <span className="[overflow-wrap:anywhere]">{SHELF}</span>
+                {tree.snoozed.length === 0 ? null : (
+                  <span
+                    data-shelf-count=""
+                    aria-hidden="true"
+                    className="ml-2 tabular-nums"
+                  >
+                    {tree.snoozed.length}
+                  </span>
+                )}
+              </button>
+              <span className={cx("flex flex-none", REACHED)}>
+                <ShelfMenu yards={tree.backyards} act={live.act} />
+              </span>
+            </div>
+            {open ? rowsOf(SHELF, asleep, null, shelfId) : null}
+          </div>
+        )}
       </div>
       {drag.target?.kind === "order" ? (
         <div
