@@ -35,7 +35,7 @@ import { MenuButton, menuGroups, type MenuItem } from "../kit/menu";
 import { ModalLayer, ModalPanel } from "../kit/modal-layer";
 import { choiceClass, labelledPress } from "../kit/primitives";
 import { useCover } from "../kit/use-overlay-focus";
-import { isCommit, TEND_ACTION } from "../shell/keys";
+import { COMMIT_SHORTCUTS, isCommit, TEND_ACTION } from "../shell/keys";
 import {
   glyphOf,
   useDraftAnswering,
@@ -503,6 +503,7 @@ function Answer({ view, act, drafts, onHeld, onClose, onNext }: AnswerProps) {
         <button
           type="button"
           aria-busy={busy || undefined}
+          aria-keyshortcuts={COMMIT_SHORTCUTS}
           disabled={
             replies === null || held || pressed !== null || sent !== null
           }

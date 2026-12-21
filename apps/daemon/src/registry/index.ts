@@ -762,12 +762,9 @@ const jobNotes = (
       .filter((one) => here(toolkits, one.toolkit))
       .map((one) => one.words),
     ...ours.flatMap((one) => keeperClashWords(one.value, held, keeperHolds)),
-    ...[...toolkits.values()]
-      .filter((one) => one.code === code)
-      .sort((a, b) => a.value.id.localeCompare(b.value.id))
-      .flatMap((one) =>
-        unheldWords(held.jobs, one.value.name, one.value.settings),
-      ),
+    ...ours.flatMap((one) =>
+      unheldWords(held.jobs, one.value.name, one.value.settings),
+    ),
     ...infos
       .filter((info) => here(roles, info.id))
       .sort((a, b) => a.id.localeCompare(b.id))

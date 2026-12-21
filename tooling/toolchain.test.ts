@@ -4,18 +4,16 @@ import { bunVersionRefusal, meetsMinimumBun } from "./bun-version";
 import {
   candidateBunPaths,
   pinnedBunVersion,
-  pinnedRustVersion,
   withBunOnPath,
 } from "./toolchain";
 
 describe("toolchain version parsing and discovery", () => {
-  test("parses pinned Bun and Rust versions from mise.toml", () => {
+  test("parses the pinned Bun version from mise.toml", () => {
     const sample = `[tools]
 rust = { version = "1.99.1", components = "rust-src,rust-analyzer,rustfmt,clippy" }
 bun = "1.5.0"
 `;
     expect(pinnedBunVersion(sample)).toBe("1.5.0");
-    expect(pinnedRustVersion(sample)).toBe("1.99.1");
   });
 
   test("checks minimum Bun version and gives an actionable refusal for older binaries", () => {

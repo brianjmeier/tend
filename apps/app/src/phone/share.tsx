@@ -22,6 +22,7 @@ import {
   type Share,
   type Surface,
 } from "./surface";
+import { base64Of, bytesOf } from "../terminal/port";
 
 export type SharedFile = {
   readonly kind: "shared";
@@ -70,16 +71,6 @@ const PICTURE_MOST = 8 * 1024 * 1024;
 
 const shownAsPicture = (file: FileFacts): boolean =>
   isImage(file) && file.sizeBytes <= PICTURE_MOST;
-
-const bytesOf = (data: string): Uint8Array =>
-  Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
-
-const base64Of = (bytes: Uint8Array): string => {
-  const letters: string[] = [];
-  for (let at = 0; at < bytes.length; at += 0x8000)
-    letters.push(String.fromCharCode(...bytes.subarray(at, at + 0x8000)));
-  return btoa(letters.join(""));
-};
 
 const pictureOf = async (
   read: Surface["piece"],

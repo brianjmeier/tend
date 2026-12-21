@@ -1339,7 +1339,6 @@ function Shell(props: ShellProps) {
     inView,
     act: onAct,
   });
-  const waitingAfter = (): Waiting | null => nearestWaiting(nextLive());
   const doing = (act: Act): Promise<void> | void => {
     if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_COMPUTER);
     if (act.kind === "ask") return openAsk(act);
@@ -2631,7 +2630,9 @@ function Shell(props: ShellProps) {
         data={data}
         now={now}
         wide={wide}
-        nextWaits={questions.opened !== null && waitingAfter() !== null}
+        nextWaits={
+          questions.opened !== null && nearestWaiting(nextLive()) !== null
+        }
         act={onAct}
       >
         <div
