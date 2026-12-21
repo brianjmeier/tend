@@ -17,9 +17,19 @@ type Release = {
   body: string | null;
 };
 
-// The release job publishes this exact body only after TestFlight succeeds.
+export class NotOnTestFlight extends Error {
+  constructor(tag: string) {
+    super(`Missing successful testflight job for ${tag}`);
+  }
+}
+
+// The desktop publish job writes this exact body for a signed release.
 // Unsigned releases have a different body, even if they have the same APK.
 export function nextUpdate(releases: Release[], live: string) {
+  return updatesAfter(releases, live)[0];
+}
+
+function updatesAfter(releases: Release[], live: string) {
   const current = mobileCode(live);
   const candidates = releases.flatMap((release) => {
     const source = /^Source commit ([a-f0-9]{40})$/.exec(release.body ?? "");
@@ -35,7 +45,7 @@ export function nextUpdate(releases: Release[], live: string) {
     if (number <= current) return [];
     return [{ version, number, sha: source[1]! }];
   });
-  return candidates.sort((a, b) => a.number - b.number)[0];
+  return candidates.sort((a, b) => a.number - b.number);
 }
 
 // A release page can be edited. Check the trusted desktop and mobile workflows too.
@@ -70,13 +80,11 @@ export async function requireSignedDelivery(
   const mobileRun = mobileRuns.workflow_runs.find(
     (one) => one.display_title === tag,
   );
-  if (!mobileRun)
-    throw new Error(`Missing successful testflight job for ${tag}`);
+  if (!mobileRun) throw new NotOnTestFlight(tag);
   const mobileJobs: Jobs = await get(
     `actions/runs/${mobileRun.id}/jobs?per_page=100`,
   );
-  if (!hasJob(mobileJobs.jobs, "testflight"))
-    throw new Error(`Missing successful testflight job for ${tag}`);
+  if (!hasJob(mobileJobs.jobs, "testflight")) throw new NotOnTestFlight(tag);
 }
 
 type Version = {
@@ -138,6 +146,21 @@ const idOf = (resource: { id?: string; type?: string }, type: string) => {
   return resource.id;
 };
 
+async function deliveredOf(
+  candidates: ReturnType<typeof updatesAfter>,
+  verify: (version: string, sha: string) => Promise<void>,
+) {
+  for (const one of candidates) {
+    try {
+      await verify(one.version, one.sha);
+      return one;
+    } catch (error) {
+      if (!(error instanceof NotOnTestFlight)) throw error;
+    }
+  }
+  return undefined;
+}
+
 export async function submitUpdate(
   api: Api,
   releases: Release[],
@@ -181,10 +204,11 @@ export async function submitUpdate(
   const live = ready.get(Math.max(...ready.keys()));
   if (!live) throw new Error("No iOS version is ready for distribution");
   const current = live.attributes.versionString;
-  const next = nextUpdate(releases, current);
-  if (!next) return `The App Store is up to date at ${current}.`;
+  const after = updatesAfter(releases, current);
+  if (after.length === 0) return `The App Store is up to date at ${current}.`;
+  const next = await deliveredOf(after, verify);
+  if (!next) return `No release after ${current} has reached TestFlight yet.`;
   const { version, number, sha } = next;
-  await verify(version, sha);
   const draft = drafts[0];
   if (
     drafts.length > 1 ||

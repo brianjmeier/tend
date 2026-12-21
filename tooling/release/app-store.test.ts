@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   nextUpdate,
+  NotOnTestFlight,
   requireSignedDelivery,
   submitUpdate,
   whatsNew,
@@ -189,6 +190,37 @@ test("multiple ready versions select the newest release by build number in eithe
     ).toContain("Checked Tend 0.0.19 (2019)");
     expect(writes).toEqual([]);
   }
+});
+
+test("a release that never reached TestFlight is passed over for the next one that did, and any other failed check still stops", async () => {
+  const { api, responses, writes } = apple("0.0.19", "2019");
+  responses.builds = [
+    { ...valid, attributes: { ...valid.attributes, version: "2019" } },
+  ];
+  const checked: string[] = [];
+  const verify = async (candidate: string) => {
+    checked.push(candidate);
+    if (candidate === "0.0.18") throw new NotOnTestFlight("v0.0.18");
+  };
+  expect(
+    await submitUpdate(
+      api,
+      [release("0.0.19"), release("0.0.18")],
+      verify,
+      true,
+    ),
+  ).toContain("Checked Tend 0.0.19 (2019)");
+  expect([checked, writes]).toEqual([["0.0.18", "0.0.19"], []]);
+  await expect(
+    submitUpdate(
+      api,
+      [release("0.0.19"), release("0.0.18")],
+      async () => {
+        throw new Error("No successful release workflow for v0.0.18");
+      },
+      true,
+    ),
+  ).rejects.toThrow("No successful release workflow");
 });
 
 test("the screenshot comparison reads the highest ready version's listing", async () => {
