@@ -343,6 +343,7 @@ export const defineToolkit = <
       words.length === 0 &&
       supervises === null &&
       skills.length === 0 &&
+      jobs.length === 0 &&
       Object.keys(components).length === 0
     )
       fault("tools", HOLDS_NOTHING);
@@ -532,7 +533,7 @@ const needsOf = (declared: unknown, fault: Fault): string =>
     : fault("needs", NEEDS_WORDS);
 
 const HOLDS_NOTHING =
-  "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill or a component";
+  "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill, a job or a component";
 
 const SKILLS_WORDS =
   "must be a list of the skills every Tendy that carries this toolkit, or holds it as a base toolkit, holds, each { name, description, body }: [] when the toolkit gives none";

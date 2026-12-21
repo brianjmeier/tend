@@ -1013,8 +1013,27 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       'toolkit "hours": tools.now.input',
     );
     expect(() => defineToolkit(toolkit({ tools: {} }))).toThrow(
-      'toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill or a component',
+      'toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill, a job or a component',
     );
+  });
+
+  test("a toolkit that declares a job and its settings and no tool loads, for another to build on", () => {
+    const declared = defineToolkit(
+      toolkit({
+        tools: {},
+        jobs: [
+          {
+            id: "hours",
+            name: "Working hours",
+            skill: { name: "hours", description: "When.", body: "How." },
+          },
+        ],
+      }),
+    );
+    expect([
+      declared.jobs.map((job): string => job.id),
+      declared.settings.length,
+    ]).toEqual([["hours"], 1]);
   });
 
   test("a toolkit that holds a listener, a published value or a supervisor and no tool loads, for a role to carry", () => {
