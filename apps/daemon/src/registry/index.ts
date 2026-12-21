@@ -710,19 +710,58 @@ const unheldWords = (
         `${setting.id} of ${owner} names the job ${setting.job}, which no loaded toolkit declares: it is listed under ${TEND_JOBS.gardens.name} until a toolkit that declares ${setting.job} loads`,
     );
 
+const keeperClashWords = (
+  toolkit: Toolkit,
+  held: JobsHeld,
+  keeperHolds: (skill: string) => string | null,
+): readonly string[] =>
+  toolkit.jobs.flatMap((job) => {
+    const holder = keeperHolds(job.skill.name);
+    return held.skills.get(job.id) !== job.skill || holder === null
+      ? []
+      : [
+          `${job.name} (${job.id}), a job of ${toolkit.name} (${toolkit.id}), gives its Tendy the skill ${job.skill.name}, which the gardens Tend keeps for Settings already hold from ${holder}: they keep that one, so give the job's skill another name for its Tendy to get it`,
+        ];
+  });
+
+const keeperHoldsIn =
+  (code: Registry) =>
+  (skill: string): string | null => {
+    const role = code.role(SETTINGS_ROLE);
+    if (role === null) return null;
+    if (role.skills.some((one) => one.name === skill)) return "their role";
+    const toolkit = roleHeld(code, SETTINGS_ROLE)
+      .toolkits.map((id) => code.toolkit(id))
+      .find(
+        (one) =>
+          one !== null &&
+          [...one.skills, ...one.toolSkills.map((ts) => ts.skill)].some(
+            (one) => one.name === skill,
+          ),
+      );
+    return toolkit === undefined || toolkit === null
+      ? null
+      : `${toolkit.name} (${toolkit.id})`;
+  };
+
 const jobNotes = (
   held: JobsHeld,
   toolkits: ReadonlyMap<string, Found<Toolkit>>,
   roles: ReadonlyMap<string, Found<Role>>,
   infos: readonly RoleInfo[],
   code: string,
+  keeperHolds: (skill: string) => string | null,
 ): readonly string[] => {
   const here = <T>(found: ReadonlyMap<string, Found<T>>, id: string) =>
     found.get(id)?.code === code;
+  const ours = [...toolkits.values()]
+    .filter((one) => one.code === code)
+    .sort((a, b) => a.value.id.localeCompare(b.value.id));
   return [
     ...held.taken
       .filter((one) => here(toolkits, one.toolkit))
       .map((one) => one.words),
+    ...ours.flatMap((one) => keeperClashWords(one.value, held, keeperHolds)),
     ...[...toolkits.values()]
       .filter((one) => one.code === code)
       .sort((a, b) => a.value.id.localeCompare(b.value.id))
@@ -1161,7 +1200,14 @@ export const loadRegistry = async (
         toolkits: idsFrom(foundToolkits, code),
         notes: [
           ...offeredFirstNotes(infos, found, code),
-          ...jobNotes(held, foundToolkits, found, infos, code),
+          ...jobNotes(
+            held,
+            foundToolkits,
+            found,
+            infos,
+            code,
+            keeperHoldsIn(registry),
+          ),
         ],
       }),
     };

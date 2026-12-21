@@ -100,6 +100,8 @@ export const keepersHolding = <H extends Holding>(
   holds: (entry) => {
     const held = holding.holds(entry);
     const skill = entry.kept.kind === "job" ? skillOf(entry.kept.job) : null;
-    return skill === null ? held : { ...held, skills: [...held.skills, skill] };
+    return skill === null || held.skills.some((one) => one.name === skill.name)
+      ? held
+      : { ...held, skills: [...held.skills, skill] };
   },
 });

@@ -6,6 +6,7 @@ import {
   type TendyLine,
 } from "../../../packages/protocol/src/index";
 import { refused } from "../../../packages/tend/src/answers";
+import { VISUAL_KIT_SKILL } from "../../../toolkits/board/visual-kit";
 import { JOB_SKILLS } from "./settings/job-skills";
 import { BEAT_MS } from "./loader/index";
 import { fakeSecretStore } from "./settings/fake";
@@ -374,5 +375,46 @@ test("a job whose toolkit was removed while Tend was off has its waiting proposa
     });
   } finally {
     await running.stop();
+  }
+});
+
+test("a job whose skill is named like one its keeper already holds from a toolkit it carries launches the keeper with the skill it held, once", async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    const folder = await scratch();
+    await mkdir(`${folder}/toolkits`);
+    await writeFile(
+      `${folder}/toolkits/pots.ts`,
+      POTS.replace('name: "watering"', 'name: "visual-kit"'),
+    );
+    await rpcAnswer(daemon, "settings.writeHere", daemon.app, {
+      id: "code.own",
+      path: [],
+      value: folder,
+    });
+    const garden = (
+      await until(
+        async () => {
+          daemon.clock.advance(BEAT_MS);
+          return linesOf(daemon);
+        },
+        (lines) =>
+          lines.some(
+            (one) => one.kept.kind === "job" && one.kept.job === "pots",
+          ),
+      )
+    ).find((one) => one.kept.kind === "job" && one.kept.job === "pots")!;
+    await callerIn(daemon, garden.id);
+    const kits = daemon.program
+      .launches()
+      .at(-1)!
+      .skills.filter((skill) => String(skill.name) === "visual-kit")
+      .map((skill) => skill.body.endsWith(VISUAL_KIT_SKILL.body));
+    expect(kits).toEqual([true]);
+  } finally {
+    await daemon.stop();
   }
 });

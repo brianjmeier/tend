@@ -1821,6 +1821,55 @@ describe("the registry over several folders", () => {
     ] as never);
   });
 
+  test("a job of yours whose skill is named like one the gardens Tend keeps for Settings already hold loads, and a note names the job, the skill and what holds it", async () => {
+    const kit = defineToolkit({
+      id: "kit",
+      name: "Kit",
+      needs: "Needs nothing beside it.",
+      jobs: [],
+      settings: [],
+      secrets: [],
+      tools: {
+        peek: {
+          says: "Peeks.",
+          input: {},
+          onlyReads: true,
+          calledBy: "anyone",
+          call: async () => done("peeked", true),
+        },
+      },
+      listens: [],
+      words: {},
+      publishes: {},
+      base: false,
+      supervises: null,
+      skills: [
+        {
+          name: "keeping",
+          description: "Keeps the kit.",
+          body: "Use the kit.",
+        },
+      ],
+      components: {},
+      results: [],
+      ended: async () => {},
+    });
+    const held = await heldWith({
+      "/code/toolkits/kit.ts": { default: kit },
+      "/code/roles/settings-keeper.ts": {
+        default: carrying("settings-keeper", [], ["kit"]),
+      },
+      "/mine/toolkits/pots.ts": { default: pots },
+    });
+    expect([held.toolkits, held.notes, held.refused]).toEqual([
+      ["pots"],
+      [
+        "Watering (pots), a job of Pots (pots), gives its Tendy the skill keeping, which the gardens Tend keeps for Settings already hold from Kit (kit): they keep that one, so give the job's skill another name for its Tendy to get it",
+      ],
+      [],
+    ] as never);
+  });
+
   test("a toolkit or role of yours holding a file that is a copy of one Tend ships is refused for yours alone, naming the file it copies, under any id", async () => {
     const helper = new TextEncoder().encode(
       "export const shelved = (item: string): string => `${item} is on the shelf`\n",
