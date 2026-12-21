@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import {
   ComponentId,
   GARDENER,
+  JobId,
   own,
   RoleId,
   type Region,
@@ -23,6 +24,7 @@ import { MAIN_REGIONS } from "../../../../packages/protocol/test-support/garden-
 import {
   entries,
   foldersOf,
+  jobsHeld,
   loadRegistry,
   toolkitsPicked,
   type Folder,
@@ -1749,32 +1751,61 @@ describe("the registry over several folders", () => {
     ] as never);
   });
 
-  test("a job already declared, by Tend or another toolkit, stays its first owner's: the second declaration is named in a note on its folder, and both toolkits load", async () => {
-    const planter = {
-      ...pots,
-      id: ToolkitId.spelled("planter"),
-      name: "Planter",
+  const heldWith = async (mine: Readonly<Record<string, unknown>>) => {
+    const { files, load } = await planted({
+      "/code/toolkits/shelf.ts": { default: shelf },
+      "/code/roles/gardener.ts": { default: bare(GARDENER, []) },
+      ...mine,
+    });
+    const loaded = await loadRegistry(files, load, ["/code", "/mine"], []);
+    if (loaded.kind === "refused") throw new Error(loaded.why);
+    const held = jobsHeld(loaded.registry.toolkits());
+    return {
+      toolkits: loaded.from("/mine").toolkits,
+      notes: loaded.from("/mine").notes,
+      refused: loaded.refused,
+      named: (job: string) => held.jobs.get(JobId.spelled(job))?.name ?? null,
     };
+  };
+
+  test("a toolkit whose id is one of Tend's jobs and declares that job loads, Tend's job keeps its name, and a note on its folder names the toolkit and the job", async () => {
     const look = holding(
       "look",
       "Look",
       [{ id: "look", name: "My look" }],
       "look",
     );
-    expect(
-      await notesWith({
-        "/mine/toolkits/pots.ts": { default: pots },
-        "/mine/toolkits/planter.ts": { default: planter },
-        "/mine/toolkits/look.ts": { default: look },
-      }),
-    ).toEqual({
-      toolkits: ["look", "planter", "pots"],
-      notes: [
+    const held = await heldWith({
+      "/mine/toolkits/look.ts": { default: look },
+    });
+    expect([
+      held.toolkits,
+      held.notes,
+      held.refused,
+      held.named("look"),
+    ]).toEqual([
+      ["look"],
+      [
         "Look (look) declares the job look, which Tend already declares: a job has one owner, so this declaration of it is not taken",
+      ],
+      [],
+      "Look and keys",
+    ] as never);
+  });
+
+  test("a toolkit of yours built by copying another under a new id declares that one's job again: the job stays with the toolkit whose id it is under, whichever id sorts first, and the copy is named in a note", async () => {
+    const copy = { ...pots, id: ToolkitId.spelled("planter"), name: "Planter" };
+    const held = await heldWith({
+      "/mine/toolkits/pots.ts": { default: pots },
+      "/mine/toolkits/planter.ts": { default: copy },
+    });
+    expect([held.toolkits, held.notes, held.refused]).toEqual([
+      ["planter", "pots"],
+      [
         "Planter (planter) declares the job pots, which Pots (pots) already declares: a job has one owner, so this declaration of it is not taken",
       ],
-      refused: [],
-    } as never);
+      [],
+    ] as never);
   });
 
   test("a toolkit or role of yours holding a file that is a copy of one Tend ships is refused for yours alone, naming the file it copies, under any id", async () => {
