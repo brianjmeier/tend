@@ -492,18 +492,18 @@ describe("the composer box", () => {
     ]);
   });
 
-  test("a route with no model of its own draws the program's own choice whole, never cut, and a press with no route says there is no model to run on", () => {
+  test("a route with no model of its own draws Auto whole, never cut, and a press with no route says there is no model to run on", () => {
     const own = composing(
       false,
       chosen(on({ program: "work-pi", model: null, kind: "pi" })),
     );
     const press = own.view.getByRole("button", {
-      name: "Choose the program and model. Runs on work-pi · the program's own choice.",
+      name: "Choose the program and model. Runs on work-pi · Auto.",
     });
     expect([
       drawn(press),
       press.querySelector("[data-route-model]")!.classList.contains("truncate"),
-    ]).toEqual([["the program's own choice", null], false]);
+    ]).toEqual([["Auto", null], false]);
     cleanup();
     const bare = composing(false);
     expect(
@@ -535,7 +535,7 @@ describe("the composer box", () => {
     ).toEqual(["claude-sonnet-4-5", null]);
   });
 
-  test("the program's own choice is drawn as the model the program last ran on, and the name and tip say it is the program's own choice", () => {
+  test("the press draws the model the program last ran on, and the name and tip say it is automatic", () => {
     const { view } = composing(
       false,
       chosen(
@@ -550,7 +550,7 @@ describe("the composer box", () => {
     expect(
       drawn(
         view.getByRole("button", {
-          name: "Choose the program and model. Runs on Claude Code · claude-opus-9 (the program's own choice).",
+          name: "Choose the program and model. Runs on Claude Code · claude-opus-9 (auto).",
         }),
       ),
     ).toEqual(["claude-opus-9", null]);
@@ -650,7 +650,7 @@ describe("the composer box", () => {
       why: "nothing answers at the daemon's address",
     });
     const press = stale.view.getByRole("button", {
-      name: "Choose the program and model. Runs on work-pi · the program's own choice.",
+      name: "Choose the program and model. Runs on work-pi · Auto.",
     });
     expect(press.getAttribute("title")).toBeNull();
     expect(
@@ -712,7 +712,7 @@ describe("the composer box", () => {
       chosen(on({ program: "stand-in", model: null, kind: "claude-code" })),
     );
     const press = view.getByRole("button", {
-      name: "Choose the program and model. Runs on stand-in · the program's own choice.",
+      name: "Choose the program and model. Runs on stand-in · Auto.",
     });
     expect([
       press.classList.contains("h-7"),

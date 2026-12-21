@@ -830,6 +830,35 @@ describe("Pi's widgets (from pi-transport.ts)", () => {
 });
 
 describe("Pi's facts under the box", () => {
+  test("the running model comes from Pi's own reply and stays through stats and extension updates", () => {
+    const follow = following(NO_SIGNS);
+    const reply = { role: "assistant", model: "lab/Opus X" };
+    const model = { id: "model", label: "model", value: "Opus X", gauge: null };
+    expect(follow(line({ type: "message_start", message: reply }))).toEqual([
+      { kind: "facts", facts: [model] },
+    ]);
+    expect(follow(ended(reply))).toEqual([]);
+    expect(follow(ended({ role: "user", model: "other" }))).toEqual([]);
+    expect(
+      follow(
+        line({
+          type: "message_end",
+          parentToolCallId: "inner",
+          message: { ...reply, model: "child" },
+        }),
+      ),
+    ).toEqual([]);
+    expect(follow(status("model", "not a model"))).toEqual([]);
+    for (const update of [stats(RECORDED_STATS), status("lsp", "ready")]) {
+      const [event] = follow(update);
+      expect(event?.kind === "facts" && event.facts[0]).toEqual(model);
+    }
+    const [changed] = follow(ended({ ...reply, model: "Haiku X" }));
+    expect(changed?.kind === "facts" && changed.facts[0]?.value).toBe(
+      "Haiku X",
+    );
+  });
+
   test("its session stats are the context against the window with Pi's own share, the cost, and the cache's share of what was read, in that order", () => {
     expect(following(NO_SIGNS)(stats(RECORDED_STATS))).toEqual([
       {
