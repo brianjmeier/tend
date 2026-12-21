@@ -250,7 +250,7 @@ test("a toolkit's job lists its settings and another toolkit's that name it unde
     await rm(`${folder}/toolkits/pots.ts`);
     await rm(`${folder}/roles/potter.ts`);
     const missing = await settled(daemon, asked, reached(UNDECLARED));
-    await writeFile(`${folder}/toolkits/pots.ts`, `${POTS}\n`);
+    await writeFile(`${folder}/toolkits/pots.ts`, POTS);
     await writeFile(`${folder}/roles/potter.ts`, wearing("potter", "pots"));
     const back = await settled(daemon, asked, reached(DECLARED));
     expect([declared, missing, back]).toEqual([DECLARED, UNDECLARED, DECLARED]);

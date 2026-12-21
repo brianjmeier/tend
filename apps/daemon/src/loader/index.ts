@@ -603,6 +603,10 @@ export const loadCode = async (
       signal,
     );
     if (next.kind === "cancelled") return;
+    if (
+      !same(await fingerprintIn(world.files, paths, files, dependencies), files)
+    )
+      stale = true;
     if (!sameList(await asking(), paths)) {
       state = was;
       stale = true;
