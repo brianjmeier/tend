@@ -88,6 +88,14 @@ const inventedTsc =
           found.push(
             `${relative(command.cwd, file)}(${at + 1},10): error TS2305: Module '"tend"' has no exported member '${name}'.`,
           );
+        if (
+          exports.includes("export const jobsRequired ") &&
+          line.includes("defineToolkit({") &&
+          !lines.some((one) => one.includes("jobs: []"))
+        )
+          found.push(
+            `${relative(command.cwd, file)}(${at + 1},30): error TS2345: Argument of type '{ id: string; }' is not assignable to parameter of type 'ToolkitDeclaration'. Property 'jobs' is missing.`,
+          );
         if (line.includes('const count: number = "'))
           found.push(
             `${relative(command.cwd, file)}(${at + 1},7): error TS2322: Type 'string' is not assignable to type 'number'.`,
@@ -116,7 +124,7 @@ const bench = async (
   await write(
     fake.files,
     `${MINE}/toolkits/greet/index.ts`,
-    'import { defineToolkit, done } from "tend"\nconst count: number = "an old mistake"\nexport default defineToolkit({ count, done })\n',
+    'import { defineToolkit, done } from "tend"\nconst count: number = "an old mistake"\nexport default defineToolkit({ jobs: [], count, done })\n',
   );
   const digested = await sdkDigest(fake.files, CODE);
   if (digested.kind === "refused") throw new Error(digested.why);
@@ -195,5 +203,64 @@ describe("the first update from a shell that names no running SDK compares with 
     expect(result.said.join("")).toContain(
       `toolkits/greet/index.ts (1 error, first TS2322 at 2:7: Type 'string' is not assignable to type 'number'.). Whether the running build has these errors too is unknown (no running SDK was named, and ${UNDER}/installs/previous is missing), so they all count.`,
     );
+  });
+});
+
+const OLD_TOOLKIT =
+  'import { defineToolkit } from "tend"\nexport default defineToolkit({\n  id: "greet",\n})\n';
+
+describe("a toolkit written before jobs is brought up to the new SDK by the build that carries it", () => {
+  const writtenBefore = async (
+    text: string,
+    staged: readonly string[],
+  ): Promise<Bench> => {
+    const bench_ = await bench(staged, ["defineToolkit", "done"]);
+    await write(bench_.fake.files, `${MINE}/toolkits/greet/index.ts`, text);
+    await write(bench_.fake.files, `${MINE}/.tend/.gitignore`, "*\n");
+    return bench_;
+  };
+
+  test("a toolkit that misses only jobs lets the update go ahead, says what the new build adds, and is not touched by the dry run", async () => {
+    const bench_ = await writtenBefore(OLD_TOOLKIT, [
+      "defineToolkit",
+      "done",
+      "jobsRequired",
+    ]);
+    const result = await ran(bench_);
+    expect([result.exit, result.runs]).toEqual([0, 3]);
+    expect(result.said.join("")).toContain(
+      `the code in ${MINE} type-checks against the SDK it carries once build ${BUILD} adds, when it starts, toolkits/greet/index.ts: jobs: [], at line 3.`,
+    );
+    expect(
+      decoded(await bench_.fake.files.read(`${MINE}/toolkits/greet/index.ts`)),
+    ).toBe(OLD_TOOLKIT);
+  });
+
+  test("a toolkit with another new type error still waits, as before", async () => {
+    const bench_ = await writtenBefore(
+      OLD_TOOLKIT.replace("{ defineToolkit }", "{ defineToolkit, done }"),
+      ["defineToolkit", "jobsRequired"],
+    );
+    const result = await ran(bench_);
+    expect([result.exit, result.runs]).toEqual([1, 4]);
+    expect(result.said.join("")).toContain(
+      "toolkits/greet/index.ts (2 errors, first TS2305 at 1:10: Module '\"tend\"' has no exported member 'done'.). Ask Home to review these files against the new SDK, then try the update again.",
+    );
+  });
+
+  test("a toolkit already brought up to the SDK is checked once and goes ahead as it is", async () => {
+    const ported = OLD_TOOLKIT.replace("{\n", "{\n  jobs: [],\n");
+    const bench_ = await writtenBefore(ported, [
+      "defineToolkit",
+      "done",
+      "jobsRequired",
+    ]);
+    expect(await ran(bench_)).toEqual({
+      exit: 0,
+      runs: 1,
+      said: [
+        `out: ${STATE} opens under build ${BUILD} as it is, and the code in ${MINE} type-checks against the SDK it carries.\n`,
+      ],
+    });
   });
 });

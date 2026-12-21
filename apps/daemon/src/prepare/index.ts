@@ -5,6 +5,7 @@ import { stateDir, installUnder } from "../../../../packages/world/src/install";
 import { chosenHere } from "../settings/index";
 import { CODE_OWN, ownFoldersOf } from "../settings/tend";
 import { copiedState, openWriter, writtenByNewer } from "../state/index";
+import { movesDue, movesIn, movesWords, WHY_MOVED } from "../porting/sdk-moves";
 import {
   checkedCode,
   clipped,
@@ -170,17 +171,30 @@ export const prepare = async (
         kind: "opens",
         said: `${preparing.state} opens under build ${preparing.build} as it is.`,
       };
-    return codeWords(
-      preparing,
+    const checking = {
+      moves: "none" as const,
+      compiler: preparing.compiler,
+      against: preparing.against,
+      build: preparing.build,
       folder,
-      await checkedCode(world, {
-        compiler: preparing.compiler,
-        against: preparing.against,
-        build: preparing.build,
-        folder,
-        work,
-      }),
-    );
+    };
+    const asIs = await checkedCode(world, { ...checking, work });
+    if (asIs.kind !== "breaks") return codeWords(preparing, folder, asIs);
+    const moved = (await movesDue(world.files, folder))
+      ? await movesIn(world.files, folder)
+      : [];
+    if (moved.length === 0) return codeWords(preparing, folder, asIs);
+    const whenMoved = await checkedCode(world, {
+      ...checking,
+      moves: "apply",
+      work: `${work}/moved`,
+    });
+    return whenMoved.kind === "breaks" || whenMoved.kind === "unknown"
+      ? codeWords(preparing, folder, asIs)
+      : {
+          kind: "opens",
+          said: `${preparing.state} opens under build ${preparing.build} as it is, and the code in ${folder} type-checks against the SDK it carries once build ${preparing.build} adds, when it starts, ${movesWords(moved)}. ${WHY_MOVED}`,
+        };
   } finally {
     await world.files.remove(work);
   }

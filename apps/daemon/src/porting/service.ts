@@ -26,6 +26,7 @@ import {
   type Ported,
 } from "./index";
 import { gitFolder, sdkChange } from "./git";
+import { broughtWords, type Brought } from "./bring-up";
 
 type Pairs = readonly (readonly [string, string])[];
 
@@ -63,6 +64,7 @@ export type PortingOptions = {
 
 export type Porting = {
   port(build: BuildId): Promise<Answer>;
+  told(brought: Brought): Promise<void>;
   resulted(tendy: TendyId): void;
   reminders(other: InName): InName;
 };
@@ -85,6 +87,9 @@ export const callWords = (call: PortCall): string => {
       : ` The agent's edits to ${call.changed.join(", ")} stay in the folder, not committed, for you to review.`;
   return `Tend could not port ${call.folder} to the SDK of build ${call.build}: ${leftWords(call.left)}.${kept} The update waits until the folder type-checks against the new SDK.`;
 };
+
+export const broughtAskWords = (brought: Brought): string =>
+  `${broughtWords(brought)} Look over what Tend added in my toolkit folder with me: where a setting's value is never run as a command or code, its runs should say "never".`;
 
 export const askWords = (call: PortCall): string =>
   `Tend tried to port my toolkit folder ${call.folder} to the SDK of build ${call.build} with a local agent and could not finish: ${leftWords(call.left)}.${call.changed.length === 0 ? "" : ` Its edits to ${call.changed.join(", ")} are in the folder, not committed.`} Help me finish the port so the folder type-checks against the new SDK, then I will try the update again.`;
@@ -149,7 +154,12 @@ export const porting = (options: PortingOptions): Porting => {
   const running = new Map<BuildId, Promise<Answer>>();
   const asked = new Map<string, string>();
 
-  const ask = async (call: PortCall): Promise<void> => {
+  const remind = async (
+    facts: readonly string[],
+    context: string,
+    question: string,
+    words: string,
+  ): Promise<void> => {
     const home = options.home();
     const asks = options.asks();
     if (home === null || asks === null) return;
@@ -157,25 +167,31 @@ export const porting = (options: PortingOptions): Porting => {
       PORT_PREFIX +
       hexOf(
         await world.crypto.digest(
-          new TextEncoder().encode(JSON.stringify([call.folder, call.build])),
+          new TextEncoder().encode(JSON.stringify(facts)),
         ),
       );
     const stated = reminderStated(
       key,
-      callWords(call),
+      context,
       {
-        question: "Ask Home to finish the port?",
-        options: [
-          { label: ASK, consequence: askWords(call), lean: false, whole: null },
-        ],
+        question,
+        options: [{ label: ASK, consequence: words, lean: false, whole: null }],
         several: false,
         settings: null,
       },
       world.clock.now(),
     );
-    asked.set(key, askWords(call));
+    asked.set(key, words);
     await asks.stateAs(home, key, stated, "reminder", "keep");
   };
+
+  const ask = (call: PortCall): Promise<void> =>
+    remind(
+      [call.folder, call.build],
+      callWords(call),
+      "Ask Home to finish the port?",
+      askWords(call),
+    );
 
   const ported = async (build: BuildId): Promise<Answer> => {
     const folder = options.folder();
@@ -210,6 +226,7 @@ export const porting = (options: PortingOptions): Porting => {
       const work = `${options.under}/porting/${world.ids.mint()}`;
       try {
         return await checkedCode(world, {
+          moves: "none",
           compiler,
           against: { kind: "against", code: options.sdk },
           build,
@@ -277,6 +294,13 @@ export const porting = (options: PortingOptions): Porting => {
       running.set(build, work);
       return work;
     },
+    told: (brought) =>
+      remind(
+        [brought.folder, "brought", broughtWords(brought)],
+        broughtWords(brought),
+        "Ask Home to look over what Tend added?",
+        broughtAskWords(brought),
+      ),
     resulted: (tendy) => results.resulted(tendy),
     reminders: (other) => ({
       answering: async (call, chose) => {

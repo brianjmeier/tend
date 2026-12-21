@@ -78,7 +78,7 @@ const linked = async (
   await files.rename(next, link);
 };
 
-const ignored = async (files: Files, path: string): Promise<void> => {
+export const ignored = async (files: Files, path: string): Promise<void> => {
   const there =
     (await files.kind(path)).kind === "file"
       ? decoder.decode(await files.read(path))

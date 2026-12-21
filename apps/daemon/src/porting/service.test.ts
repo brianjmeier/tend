@@ -2,14 +2,20 @@ import { describe, expect, test } from "bun:test";
 
 import {
   BuildId,
+  CallId,
   TendyId,
   type Answer,
+  type Call,
   type TendyStart,
 } from "../../../../packages/protocol/src/index";
+import { done } from "../../../../packages/tend/src/answers";
+import type { Asks, InName, Stated } from "../asks/index";
+import { broughtWords, type Brought } from "./bring-up";
 import { refused } from "../../../../packages/tend/src/answers";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import {
   awaitingResults,
+  broughtAskWords,
   callWords,
   porting,
   PORT_WITHIN_MS,
@@ -98,5 +104,82 @@ describe("the porting service", () => {
     expect(words).toContain(
       "roles/upkeep.ts stay in the folder, not committed",
     );
+  });
+});
+
+describe("what Tend added to bring a folder up to its SDK is told to the person on Home", () => {
+  const HOME = TendyId.spelled("t-home");
+  const BROUGHT: Brought = {
+    folder: "/home/someone/gardens",
+    moved: [
+      {
+        file: "toolkits/lantern.ts",
+        moves: [{ line: 4, added: "jobs: [],", about: "jobs" }],
+        text: "",
+      },
+    ],
+    kept: {
+      kind: "outside",
+      why: "/home/someone/gardens is not in a git repository, so an edit there could not be told apart from yours or undone",
+    },
+  };
+
+  test("one reminder on Home says what was added where and how to undo it, and Ask Home hands Home the same words", async () => {
+    const stated: Stated[] = [];
+    const said: string[] = [];
+    const fake = fakeWorld(FAKE_START);
+    const service = porting({
+      world: fake.world,
+      under: UNDER,
+      sdk: "/Applications/Tend.app/Contents/Resources/code",
+      reach: () => [],
+      folder: () => BROUGHT.folder,
+      home: () => HOME,
+      start: async () => NOT_HERE,
+      resultOf: () => NOT_HERE,
+      asks: () =>
+        ({
+          stateAs: async (_tendy: TendyId, _key: string, one: Stated) => {
+            stated.push(one);
+          },
+        }) as unknown as Asks,
+      say: async (_tendy, words) => {
+        said.push(words);
+        return done("said", true);
+      },
+    });
+    await service.told(BROUGHT);
+    await service.told(BROUGHT);
+    expect(stated.map((one) => one.context)).toEqual([
+      broughtWords(BROUGHT),
+      broughtWords(BROUGHT),
+    ]);
+    expect(stated[0]!.key).toBe(stated[1]!.key);
+    expect(stated[0]!.context).toContain(
+      "toolkits/lantern.ts: jobs: [], at line 4",
+    );
+    expect(stated[0]!.context).toContain("deleting the added text undoes it");
+    const other: InName = {
+      answering: async () => ({ kind: "spoken" }),
+      clearing: () => {},
+      ended: () => {},
+    };
+    const call: Call = {
+      id: CallId.spelled("c-1"),
+      from: HOME,
+      askedBy: "reminder",
+      key: stated[0]!.key,
+      version: 1,
+      changes: [],
+      context: stated[0]!.context,
+      raisedAt: stated[0]!.answerBy,
+      wants: { kind: "nothing" } as unknown as Call["wants"],
+    };
+    expect(
+      await service
+        .reminders(other)
+        .answering(call, [{ labels: ["Ask Home"], edits: [] }]),
+    ).toEqual({ kind: "spoken" });
+    expect(said).toEqual([broughtAskWords(BROUGHT)]);
   });
 });

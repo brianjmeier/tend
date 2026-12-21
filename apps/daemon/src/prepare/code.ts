@@ -19,6 +19,7 @@ import {
   treeAbove,
   type HeldSdk,
 } from "../loader/sdk";
+import { movedSource } from "../porting/sdk-moves";
 import { entries, holdsCode } from "../registry/index";
 
 export type Compiler = {
@@ -60,6 +61,7 @@ export type CodeChecked =
   | { readonly kind: "unknown"; readonly why: string };
 
 export type Checking = {
+  readonly moves: "apply" | "none";
   readonly compiler: Compiler;
   readonly against: Against;
   readonly build: BuildId;
@@ -754,6 +756,17 @@ export const checkedCode = async (
     return unknown(
       `the SDK in ${compiler.sdk.root} is not the one build ${build} was made with`,
     );
+  if (checking.moves === "apply")
+    for (const entry of snap.entries) {
+      const moved = movedSource(
+        new TextDecoder().decode(await world.files.read(entry)),
+      );
+      if (moved.moves.length > 0)
+        await world.files.writePrivate(
+          entry,
+          new TextEncoder().encode(moved.text),
+        );
+    }
   const bytes = await configOf(world.files, compiler.sdk.root, snap, code);
   if (!(bytes instanceof Uint8Array)) return bytes;
   const candidate = await ran(world, compiler, {
