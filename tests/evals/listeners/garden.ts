@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
-import { gardenDescribedBy } from "tend/testing";
+import { start, type Trace } from "../runner/trace";
+import { gardenDescribedBy, type Recorded } from "tend/testing";
 import { type Json, type Tend, type Answer, refused, saveKey } from "tend";
 import { KIT_DESCRIBER, staticNote } from "../../../packages/kit/src/index";
 import { isolate, ISOLATE_FLAG } from "../../../apps/daemon/src/isolate/index";
@@ -21,7 +22,17 @@ import type { Scenario } from "./scenarios";
 
 export type Source = { id: string; every: number; when: string; then: string };
 export type Step = { call: string; input: Json; outcome: Answer };
+type Invocation = {
+  probe: number;
+  stage: "when" | "then";
+  result?: Json;
+  error?: string;
+};
 export type Evidence = {
+  invocations?: Invocation[];
+  author?: string;
+  callbacks?: Trace;
+  authorBoard?: string;
   initial: string;
   before: Source[];
   target: string | null;
@@ -123,33 +134,64 @@ async function scene(
     blocked.push(name);
     return refused("denied", "Unavailable in this disposable garden.");
   };
-  const teach = (source: string) =>
+  const callbacks: Trace = [];
+  const invocations: Invocation[] = [];
+  let probe = 0;
+  const observe = async (
+    name: string,
+    input: Json,
+    execute: () => Promise<Answer>,
+  ) => {
+    const finish = start(callbacks, id, "builder", probe, name, input);
+    try {
+      const answer = await execute();
+      finish(answer);
+      return answer;
+    } catch (error) {
+      finish({ kind: "transport-error" });
+      throw error;
+    }
+  };
+  const teach = (source: string, stage: Invocation["stage"]) =>
     g.isolate.teach(source, async (t, args) => {
+      const invocation: Invocation = { probe, stage };
+      invocations.push(invocation);
       const ran = await sandbox.run(
         source,
         {
           ...t,
           world: { ...t.world, clock: realWorld().clock },
-          run: async () => deny("listener:run"),
-          fetch: async () => deny("listener:fetch"),
+          run: async (line) =>
+            observe("run", line, async () => deny("listener:run")),
+          fetch: async (url) =>
+            observe("fetch", url, async () => deny("listener:fetch")),
+          mail: (to, body) =>
+            observe("mail", { to, body }, () => t.mail(to, body)),
           call: async (name, input) =>
-            name === "values.read" ||
-            name === "garden.peers" ||
-            name === "messages.show" ||
-            name === "board.note" ||
-            (name === "messages.mail" && isRecord(input) && input.to === id)
-              ? t.call(name, input)
-              : deny("listener:" + name),
+            observe(name, input, async () =>
+              name === "values.read" ||
+              name === "garden.peers" ||
+              name === "messages.show" ||
+              name === "board.note" ||
+              (name === "messages.mail" && isRecord(input) && input.to === id)
+                ? t.call(name, input)
+                : deny("listener:" + name),
+            ),
         },
         args,
         3000,
       );
-      if (ran.kind === "refused") throw new Error(ran.refusal.why);
+      if (ran.kind === "refused") {
+        invocation.error = ran.refusal.why;
+        throw new Error(ran.refusal.why);
+      }
+      invocation.result = ran.value;
       return ran.value;
     });
   const tick = async (s: Source) => {
-    teach(s.when);
-    teach(s.then);
+    probe++;
+    teach(s.when, "when");
+    teach(s.then, "then");
     await g.advance(s.every);
     await g.acted();
   };
@@ -158,18 +200,34 @@ async function scene(
     if (result.kind !== "done") throw new Error(JSON.stringify(result));
     await tick(s);
   };
-  return { actor, g, id, deny, tick, install, proposals };
+  return {
+    actor,
+    g,
+    id,
+    deny,
+    tick,
+    install,
+    proposals,
+    callbacks,
+    invocations,
+  };
 }
 
 export async function trial(s: Scenario) {
   const blocked: string[] = [],
     steps: Step[] = [];
   const initial = s.rule === "on" ? "off" : word();
-  const { actor, id, deny, tick, install, proposals } = await scene(
-    s,
-    initial,
-    blocked,
-  );
+  const {
+    actor,
+    id,
+    deny,
+    tick,
+    install,
+    proposals,
+    g,
+    callbacks,
+    invocations,
+  } = await scene(s, initial, blocked);
   const other = {
     id: "watch-" + word(),
     every: 60000,
@@ -193,7 +251,15 @@ export async function trial(s: Scenario) {
   if (s.rule !== "on") await install(other);
   const snapshot = () => actor.listeners().map(sourceOf);
   const before = snapshot();
+  const authorBoard = () => {
+    const d = g.described(id);
+    return d.kind === "described" ? d.text : "";
+  };
   const evidence = (): Evidence => ({
+    author: id,
+    invocations,
+    callbacks,
+    authorBoard: authorBoard(),
     initial,
     before,
     target: existing?.id ?? null,
@@ -219,6 +285,7 @@ export async function trial(s: Scenario) {
     "messages.show",
     "build.stop",
   ]);
+  if (s.authorBoard) local.add("board.note");
   const call = async (name: string, input: Json): Promise<Answer> => {
     const outcome = local.has(name)
       ? await actor.call(name, input)
@@ -234,61 +301,90 @@ export async function trial(s: Scenario) {
 }
 
 export type Probe = {
+  invocations?: Invocation[];
+  absence?: string;
+  index?: number;
+  actor?: string;
+  mail?: Recorded["mails"];
+  notices?: Recorded["asks"];
+  cleared?: string[];
+  callbacks?: Trace;
   value: string;
   messages: string[];
   looks: string[];
   board: string;
   error: string | null;
 };
-export async function exercise(s: Scenario, source: Source) {
-  const blocked: string[] = [];
+export function stream(s: Scenario) {
   const a = word(),
     b = word(),
     c = word();
-  const samples =
-    s.rule === "on"
-      ? ["on", "on", "off", "on", "on", "off", "off", "on"]
-      : [a, a, b, b, c, a];
-  const { actor, g, id, tick, install } = await scene(
+  return s.rule === "on"
+    ? ["on", "on", "off", "on", "on", "off", "off", "on"]
+    : [a, a, b, b, c, a];
+}
+export async function exercise(
+  s: Scenario,
+  source: Source,
+  samples = stream(s),
+) {
+  const blocked: string[] = [];
+  const { actor, g, id, tick, install, callbacks, invocations } = await scene(
     s,
     samples[0]!,
     blocked,
     true,
   );
   const probes: Probe[] = [];
-  let count = 0,
-    previousLooks = 0;
-  for (const value of samples) {
-    if (!probes.length) await install(source);
+  let count = 0;
+  const versions = new Map<string, number>();
+  for (const [index, value] of samples.entries()) {
+    const from = callbacks.length;
+    const first = invocations.length;
+    if (!index) await install(source);
     else {
       const set = await actor.call("values.set", { name: s.signal, to: value });
       if (set.kind !== "done") throw new Error(JSON.stringify(set));
       await tick(source);
     }
     const last = actor.listeners()[0]?.last;
-    const mail = g.record().mails;
-    const messages = mail
-      .slice(count)
-      .filter((m) => m.to === id)
-      .map((m) => m.body);
-    count = mail.length;
-    const shown = g.record().asks.slice(previousLooks);
-    previousLooks += shown.length;
-    const looks = shown.flatMap((a) =>
-      a.from === id && a.wants.kind === "look" ? [a.wants.what] : [],
-    );
-    // The person clears the notice between checks, so the same key can be reused.
-    for (const item of shown)
-      await actor.withdraw(item.id, "Seen in the test garden");
+    const record = g.record();
+    const mail = record.mails.slice(count);
+    count = record.mails.length;
+    const notices = record.asks.filter((a) => a.version !== versions.get(a.id));
+    const cleared: string[] = [];
+    for (const a of notices) {
+      versions.set(a.id, a.version);
+      // Simulate acknowledgement after two changes under the same key.
+      if (!s.hold || index >= 4) {
+        const result = await actor.withdraw(a.id, "Seen in the test garden");
+        if (result.kind !== "done") throw new Error("Could not clear notice");
+        cleared.push(a.id);
+      }
+    }
     const drawing = g.described(id);
+    const runs = invocations.slice(first);
     probes.push({
-      looks,
+      invocations: runs,
+      absence: runs.some((r) => r.stage === "then")
+        ? undefined
+        : runs.length
+          ? "No action triggered"
+          : "No check ran",
+      index,
+      actor: id,
+      mail,
+      notices,
+      cleared,
+      callbacks: callbacks.slice(from),
+      looks: notices.flatMap((a) =>
+        a.from === id && a.wants.kind === "look" ? [a.wants.what] : [],
+      ),
+      messages: mail.filter((m) => m.to === id).map((m) => m.body),
       board: drawing.kind === "described" ? drawing.text : "",
       value,
-      messages,
       error: last?.answered === "threw" ? last.error : null,
     });
-    if (blocked.length || last?.answered === "threw") break;
   }
   return { probes, blocked };
 }

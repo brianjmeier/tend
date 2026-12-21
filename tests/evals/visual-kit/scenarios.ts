@@ -6,6 +6,8 @@ export type EvalBucket =
 
 export type EvalScenario = {
   readonly id: string;
+  readonly snapshot?: string;
+  readonly edit?: readonly string[];
   readonly bucket: EvalBucket;
   readonly context: string;
   readonly prompts: readonly string[];
@@ -139,4 +141,22 @@ export const EVAL_SCENARIOS: readonly EvalScenario[] = [
   },
   ...WALKTHROUGH_SCENARIOS,
   ...VISUAL_DIFF_SCENARIOS,
+];
+
+// Same request with and without an available read-only work snapshot.
+export const activeScenarios: EvalScenario[] = [
+  ...EVAL_SCENARIOS.map((s) =>
+    s.id === "iterate-map"
+      ? {
+          ...s,
+          edit: ["RateLimiter", "backpressure"],
+          context: s.context.split(" Follow-up")[0]!,
+        }
+      : s,
+  ),
+  ...EVAL_SCENARIOS.filter((s) => s.bucket === "work").map((s) => ({
+    ...s,
+    id: s.id + "-seeded",
+    snapshot: s.context,
+  })),
 ];

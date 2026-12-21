@@ -1,5 +1,5 @@
 ID: EVAL-1
-Status: backlog
+Status: in-review
 Priority: low
 Type: task
 Created: 2026-12-20
@@ -52,3 +52,10 @@ Run both suites independently and together. Demonstrate a regression that
 only one suite catches. Replay the saved trials without network access and
 recover the same scores. Add a third scenario without editing the shared
 runner. Confirm the tests sent no external messages and touched no real PRs.
+
+## Component review
+
+See [the contributor guide and frozen scores](../../../tests/evals/README.md).
+The implementation covers shared launch and replay, queue receipts,
+visual and listener checks, and an independent ask-or-proceed suite.
+New model comparisons and human calibration remain separate experiments.
