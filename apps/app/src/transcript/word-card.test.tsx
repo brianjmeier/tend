@@ -253,3 +253,37 @@ test("pointing at a chip twice reads its card once", async () => {
   opening.warm();
   expect(calls).toHaveLength(1);
 });
+
+test("a press made on a kept card while it is read again shows the card as it is after the press", async () => {
+  const before = Promise.withResolvers<WordOpened>();
+  const done: WordCard = { ...detail, status: { words: "Done", tone: "ok" } };
+  let reads = 0;
+  const { ask, calls } = askOf(
+    () => {
+      reads += 1;
+      if (reads === 1) return { kind: "card", detail };
+      if (reads === 2) return before.promise;
+      return { kind: "card", detail: done };
+    },
+    () => ({ kind: "ran" }),
+  );
+  const first = mountWith(ask, found);
+  await first.view.findByText(detail.title);
+  first.view.unmount();
+  const again = mountWith(ask, found);
+  again.click("Move to Done");
+  fireEvent.click(again.view.getByRole("button", { name: "Move to Done" }));
+  await again.view.findByText("Updated");
+  before.resolve({ kind: "card", detail });
+  await waitFor(
+    () =>
+      expect(calls.map((one) => (one as { kind: string }).kind)).toEqual([
+        "openWord",
+        "openWord",
+        "pressWord",
+        "openWord",
+      ]),
+    { timeout: 500 },
+  );
+  await again.view.findByText("Done");
+});

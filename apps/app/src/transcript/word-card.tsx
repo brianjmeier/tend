@@ -177,7 +177,7 @@ function ConnectedPanel({
   refreshed.current = onRefresh;
   useEffect(() => {
     let active = true;
-    void opened.open().then((next) => {
+    void (version === 0 ? opened.open() : opened.reread()).then((next) => {
       if (!active) return;
       check(false);
       if (next.kind === "failed" && opened.kept() !== null)
