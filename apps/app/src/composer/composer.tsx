@@ -423,24 +423,26 @@ function BoxFiles({
       data-box-files=""
     >
       {files.flatMap((slot) =>
-        slot.kind === "attached" || slot.kind === "shared"
+        slot.kind === "shared" && slot.picture !== null
           ? [
               <span
                 key={slot.key}
-                className="inline-flex min-w-0 max-w-full items-center"
+                className="relative inline-flex flex-none"
+                data-box-picture=""
               >
-                <FileChip
-                  icon="paperclip"
-                  tone="plain"
-                  label={attachmentLabel(slot.file)}
-                >
-                  {attachmentLabel(slot.file)}
-                </FileChip>
+                <img
+                  src={slot.picture}
+                  alt={slot.file.name}
+                  className="size-16 rounded-press border border-line object-cover"
+                />
                 <button
                   type="button"
                   title="Remove"
                   aria-label={`Remove ${slot.file.name}`}
-                  className={REMOVE_PRESS}
+                  className={cx(
+                    REMOVE_PRESS,
+                    "absolute -top-1 -right-1 rounded-full bg-surface text-muted touch:size-8",
+                  )}
                   disabled={locked}
                   onClick={() => onRemove(slot.key)}
                 >
@@ -448,7 +450,32 @@ function BoxFiles({
                 </button>
               </span>,
             ]
-          : [],
+          : slot.kind === "attached" || slot.kind === "shared"
+            ? [
+                <span
+                  key={slot.key}
+                  className="inline-flex min-w-0 max-w-full items-center"
+                >
+                  <FileChip
+                    icon="paperclip"
+                    tone="plain"
+                    label={attachmentLabel(slot.file)}
+                  >
+                    {attachmentLabel(slot.file)}
+                  </FileChip>
+                  <button
+                    type="button"
+                    title="Remove"
+                    aria-label={`Remove ${slot.file.name}`}
+                    className={REMOVE_PRESS}
+                    disabled={locked}
+                    onClick={() => onRemove(slot.key)}
+                  >
+                    <Icon name="x" size={10} />
+                  </button>
+                </span>,
+              ]
+            : [],
       )}
       {cards.map((line, at) => (
         <span
@@ -1250,7 +1277,7 @@ export function Composer(props: ComposerProps) {
       <div className="@container/strip" onMouseDown={keepFocus}>
         <div
           data-route-line=""
-          className="flex flex-wrap items-center justify-between gap-x-3 pt-1.5 touch:px-3"
+          className="flex flex-wrap items-center justify-between gap-x-3 pt-1.5 touch:px-3 keyboard:hidden"
         >
           {shared !== null || routing === null ? (
             <span />

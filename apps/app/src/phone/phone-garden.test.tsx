@@ -1868,7 +1868,7 @@ test("the Tendy alone opens the conversation and focuses the message field even 
   expect(
     document.activeElement === dialog.getByRole("textbox", { name: "Message" }),
   ).toBe(true);
-  fireEvent.click(dialog.getByRole("button", { name: "Fold Linden's bubble" }));
+  fireEvent.click(body().getByRole("button", { name: "Fold Linden's bubble" }));
   await settled();
   expect(
     document.activeElement ===

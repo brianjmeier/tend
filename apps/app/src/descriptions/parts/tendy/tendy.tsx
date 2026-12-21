@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
 
 import type { TendyId } from "../../../../../../packages/protocol/src/index";
 import { ageOf } from "../../../../../../packages/view/src/age";
@@ -46,6 +47,7 @@ import {
 import { useSeats } from "../../seats";
 import { useWindowPorts } from "../../window";
 import { useKeeping } from "../keeping";
+import { useShellRoom } from "../shell/shell";
 import {
   aboveSmallest,
   bubbleKey,
@@ -301,6 +303,8 @@ export const Corner = memo(function Corner({
   const arriving = shared !== null && shared.tendy === tendy ? shared : null;
   const fullTurn = coversPane(kept, pane) && onPhone(pane);
   const fullPhone = fullTurn && mobile;
+  const { talkHead } = useShellRoom();
+  const headInBar = fullPhone && talkHead !== null;
   const [touchedDown, setTouchedDown] = useState(false);
   const hanging = arriving !== null && !fullPhone && !touchedDown;
   const down = useCallback(() => setTouchedDown(true), []);
@@ -445,45 +449,63 @@ export const Corner = memo(function Corner({
             )}
             onKeyDown={escaped}
           >
-            <div
-              className="flex min-w-0 flex-none items-center gap-1 border-b border-line pt-3 pr-2 pb-2 pl-5 touch:pr-1 touch:pl-4"
-              onKeyDown={(event) => {
-                if (
-                  event.key.toLowerCase() !== "s" ||
-                  event.metaKey ||
-                  event.ctrlKey ||
-                  event.shiftKey ||
-                  event.altKey ||
-                  event.defaultPrevented ||
-                  event.nativeEvent.isComposing
-                )
-                  return;
-                event.preventDefault();
-                focusMessage();
-              }}
-            >
-              <BubbleTitle tendy={planted} name={named} />
-              <TipGroup>
-                <GlyphPress
-                  glyph={step.grows ? "grow" : "shrink"}
-                  words={step.words}
-                  keys={null}
-                  look="quiet"
-                  current={false}
-                  disabled={false}
-                  onPress={() => keep(step.to)}
-                />
-                <GlyphPress
-                  glyph="fold"
-                  words={`Fold ${named}'s bubble`}
-                  keys={foldKeys}
-                  look="quiet"
-                  current={false}
-                  disabled={false}
-                  onPress={fold}
-                />
-              </TipGroup>
-            </div>
+            {headInBar ? (
+              createPortal(
+                <>
+                  <BubbleTitle tendy={planted} name={named} />
+                  <GlyphPress
+                    glyph="fold"
+                    words={`Fold ${named}'s bubble`}
+                    keys={foldKeys}
+                    look="square"
+                    current={false}
+                    disabled={false}
+                    onPress={fold}
+                  />
+                </>,
+                talkHead,
+              )
+            ) : (
+              <div
+                className="flex min-w-0 flex-none items-center gap-1 border-b border-line pt-3 pr-2 pb-2 pl-5 touch:pr-1 touch:pl-4"
+                onKeyDown={(event) => {
+                  if (
+                    event.key.toLowerCase() !== "s" ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey ||
+                    event.defaultPrevented ||
+                    event.nativeEvent.isComposing
+                  )
+                    return;
+                  event.preventDefault();
+                  focusMessage();
+                }}
+              >
+                <BubbleTitle tendy={planted} name={named} />
+                <TipGroup>
+                  <GlyphPress
+                    glyph={step.grows ? "grow" : "shrink"}
+                    words={step.words}
+                    keys={null}
+                    look="quiet"
+                    current={false}
+                    disabled={false}
+                    onPress={() => keep(step.to)}
+                  />
+                  <GlyphPress
+                    glyph="fold"
+                    words={`Fold ${named}'s bubble`}
+                    keys={foldKeys}
+                    look="quiet"
+                    current={false}
+                    disabled={false}
+                    onPress={fold}
+                  />
+                </TipGroup>
+              </div>
+            )}
             <div
               className={cx(
                 "flex min-h-0 flex-1 flex-col overflow-hidden",
