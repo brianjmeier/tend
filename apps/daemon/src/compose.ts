@@ -1783,12 +1783,16 @@ const composeIn = async (
             programTools,
             wordsHeld(holding.tools.map((one) => one.call)),
           );
+        const shipped = loaded.code.shipped();
         await readAtLaunch.heard(
           tendy,
           entry.role,
           {
             held: readOf(held.holds(entry)),
-            role: readOf(roleHeld(registry(), entry.role)),
+            shipped: () =>
+              shipped.role(entry.role) === null
+                ? null
+                : readOf(roleHeld(shipped, entry.role)),
           },
           how,
         );
