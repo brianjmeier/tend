@@ -1990,6 +1990,36 @@ test("a full conversation puts its name in Tend's bar only while the bar is fold
   ]);
 });
 
+test("a full conversation on a phone keeps its step press in Tend's bar, and a press on it steps the conversation down so it no longer fills the phone", async () => {
+  const scroll = fakeScroll();
+  scroll.wide = 360;
+  scroll.sizeOf = (element) =>
+    element.firstElementChild?.hasAttribute("data-shell")
+      ? { width: 360, height: 800 }
+      : null;
+  mountedAs({
+    ...ON_A_PHONE,
+    data: templated(fixture()),
+    scroll: () => scroll,
+  });
+  await waitFor(() => expect(gardenLine(WREN)).not.toBeNull());
+  fireEvent.click(gardenLine(WREN)!);
+  await settled();
+  fireEvent.click(
+    body().getByRole("button", { name: /^Say something to Linden/ }),
+  );
+  await settled();
+  const smaller = body().getByRole("button", { name: "Make it smaller" });
+  const inBar = smaller.closest("[data-talk-head]") !== null;
+  fireEvent.click(smaller);
+  await settled();
+  expect([
+    inBar,
+    document.querySelector("[data-phone-talk]") !== null,
+    document.querySelector("[data-bubble] [data-bubble-name]") !== null,
+  ]).toEqual([true, false, true]);
+});
+
 test("a conversation that fills its pane fills it edge to edge in a wider frame too, and the Tendy's press row folds away on the eased frame instead of vanishing", async () => {
   const scroll = fakeScroll();
   scroll.wide = 360;

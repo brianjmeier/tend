@@ -460,6 +460,15 @@ export const Corner = memo(function Corner({
                 <>
                   <BubbleTitle tendy={planted} name={named} />
                   <GlyphPress
+                    glyph={step.grows ? "grow" : "shrink"}
+                    words={step.words}
+                    keys={null}
+                    look="square"
+                    current={false}
+                    disabled={false}
+                    onPress={() => keep(step.to)}
+                  />
+                  <GlyphPress
                     glyph="fold"
                     words={`Fold ${named}'s bubble`}
                     keys={foldKeys}

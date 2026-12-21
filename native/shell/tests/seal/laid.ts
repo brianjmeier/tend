@@ -1109,9 +1109,9 @@ const arrowsFound = async (
 
 const stepPress = (holder: HTMLElement): HTMLElement | undefined =>
   [
-    ...(holder
-      .querySelector("[data-bubble]")
-      ?.querySelectorAll<HTMLElement>("button") ?? []),
+    ...holder.querySelectorAll<HTMLElement>(
+      "[data-bubble] button, [data-talk-head] button",
+    ),
   ].find((one) =>
     /^Make it (bigger|smaller)$/.test(one.getAttribute("aria-label") ?? ""),
   );
