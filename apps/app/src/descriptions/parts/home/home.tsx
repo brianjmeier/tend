@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { Home } from "../../../../../../packages/kit/src/parts/home/home";
 import {
   gardenTreeOf,
   homePoseOf,
@@ -19,13 +20,14 @@ import { useGardenChosen } from "../../garden-chosen";
 import { useHomeDrop } from "../../home-drop";
 import { useLive, waitersIn } from "../../live";
 import { COUNT_VOICE } from "../../region-kinds/count-voice";
+import { drawn } from "../drawing";
 import { AskedMove, RefusingMove } from "../gardens/asked-move";
 
 const HOME_OPENED = { kind: "open", subject: { kind: "home" } } as const;
 
 const UNDER_THE_NAME = 42;
 
-export function HomePress({ word }: { readonly word: string }) {
+function HomePress({ word }: { readonly word: string }) {
   const live = useLive();
   const mobile = usePhoneApp();
   const drop = useHomeDrop();
@@ -90,3 +92,7 @@ export function HomePress({ word }: { readonly word: string }) {
     </>
   );
 }
+
+export const DrawnHome = drawn(Home, ({ props }) => (
+  <HomePress word={props.word} />
+));

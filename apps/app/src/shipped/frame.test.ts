@@ -73,7 +73,7 @@ test("the frame opens Home from the head of its sidebar, between the wordmark an
   expect(
     [ON_THE_MAC, THROUGH_THE_RELAY].map((offered) =>
       frameFor(offered, true).includes(
-        'Wordmark("Tend", "sprout", "initial"), Open("Home", "home", "home"), Jump("Jump")',
+        'Wordmark("Tend", "sprout", "initial"), Home("Home"), Jump("Jump")',
       ),
     ),
   ).toEqual([true, true]);

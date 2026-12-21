@@ -9,8 +9,8 @@ import { createPortal } from "react-dom";
 
 import { placedIn } from "../../../../../../packages/kit/src/index";
 import { Bar } from "../../../../../../packages/kit/src/parts/bar/bar";
+import { Home } from "../../../../../../packages/kit/src/parts/home/home";
 import { Jump } from "../../../../../../packages/kit/src/parts/jump/jump";
-import { Open } from "../../../../../../packages/kit/src/parts/open/open";
 import { Steps } from "../../../../../../packages/kit/src/parts/steps/steps";
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar";
 import { Wordmark } from "../../../../../../packages/kit/src/parts/wordmark/wordmark";
@@ -27,7 +27,6 @@ import { drawn, Nothing } from "../drawing";
 import { PressButton, PressShapeContext } from "../press/press";
 import { useShellRoom } from "../shell/shell";
 import { PeekingSteps } from "../steps/steps";
-import { HomePress } from "./home";
 import { GlyphPress } from "../../../kit/glyph-press";
 
 const HIDE = "Hide";
@@ -158,10 +157,7 @@ const isJump = isA(Jump.name);
 
 const isSteps = isA(Steps.name);
 
-const isHome = (child: unknown): boolean => {
-  const placed = placedIn(child);
-  return placed?.part === Open.name && placed.props.page === "home";
-};
+const isHome = isA(Home.name);
 
 const inTheColumn = (child: unknown): boolean =>
   !isBar(child) &&
@@ -196,7 +192,7 @@ function TendPress() {
   );
 }
 
-export const DrawnSidebar = drawn(Sidebar, ({ props, held, kept }) => {
+export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   const { side: shown, screen, turnSide, restSide } = useFrame();
   const { unfold, narrow } = useShellRoom();
   const mobile = usePhoneApp();
@@ -249,7 +245,6 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held, kept }) => {
     restSide("keys");
     if (!sheet) folded.current?.querySelector("button")?.focus();
   };
-  const home = kept(props.children.filter(isHome), Open)[0];
   const collapse = (): void => {
     if (laid === "sheet") return restSide("press");
     if (peek === "out") {
@@ -428,14 +423,14 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held, kept }) => {
               ) : null}
             </div>
           </div>
-          {home === undefined ? null : (
+          {props.children.some(isHome) ? (
             <div
               data-side-home=""
               className="flex min-w-0 flex-none flex-col pr-2"
             >
-              <HomePress word={home.props.word} />
+              {held(props.children.filter(isHome))}
             </div>
-          )}
+          ) : null}
           {props.children.some(isJump) ? (
             <div
               data-side-jump=""

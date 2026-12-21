@@ -654,7 +654,7 @@ test("a row dragged into a garden nested deeper asks to grow there, and Escape a
 });
 
 const UNDER_HOME =
-  'root = Stack("stack", [Sidebar("Gardens", [Open("Home", "home", "home"), Gardens("Gardens")])])';
+  'root = Stack("stack", [Sidebar("Gardens", [Home("Home"), Gardens("Gardens")])])';
 
 test("a row held over Home at the sidebar's head marks it as where the row lands, and dropped there it asks to grow at the top level", async () => {
   const { view, seen } = drawnLive(UNDER_HOME, fixture());
