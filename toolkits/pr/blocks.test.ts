@@ -265,11 +265,8 @@ describe("who removes a block", () => {
   });
 
   test("an action for the person is lifted by the person, its setter or the Tendy that started its setter, and by no other Tendy", () => {
-    const blocked = book(
-      [set("person: play with the dashboard", "tendy:t-1")],
-      {},
-    );
-    const action = blockOf("person: play with the dashboard");
+    const blocked = book([set("person: try the new page", "tendy:t-1")], {});
+    const action = blockOf("person: try the new page");
     expect([
       left(lifted(blocked, action, setting("tendy:t-1", false))),
       left(lifted(blocked, action, setting("tendy:t-2", false, ["tendy:t-1"]))),
@@ -279,7 +276,7 @@ describe("who removes a block", () => {
       [],
       [],
       [],
-      'only the person marks "the person: play with the dashboard" done',
+      'only the person marks "the person: try the new page" done',
     ]);
   });
 

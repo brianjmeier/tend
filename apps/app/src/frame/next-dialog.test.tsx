@@ -27,13 +27,13 @@ test("when the Tendy here is the one that waits, the dialog names it instead of 
   const view = render(
     <NextDialog
       waiting={null}
-      waitsHere="Workspace purge"
+      waitsHere="Moss"
       onGo={() => {}}
       onStay={() => {}}
     />,
   );
   expect(view.getByRole("dialog").textContent).toContain(
-    "Only Workspace purge needs you here.",
+    "Only Moss needs you here.",
   );
   expect(view.getByRole("dialog").textContent).not.toContain(
     "Nothing in this garden needs you.",

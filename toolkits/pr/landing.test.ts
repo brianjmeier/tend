@@ -684,13 +684,13 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
   test("it waits only for a ticket or a pull request; a hold on the person or a check is refused toward an ask, and nothing is sent", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
-    const person = await waitAs(fixer, "person: play with the dashboard");
+    const person = await waitAs(fixer, "person: try the new page");
     const check = await waitAs(fixer, "check: e2e");
     expect([
       [kindOf(person), why(person)],
       [kindOf(check), why(check)],
     ]).toEqual([
-      ["invalid", notWorkWords("person: play with the dashboard")],
+      ["invalid", notWorkWords("person: try the new page")],
       ["invalid", notWorkWords("check: e2e")],
     ]);
     expect(g.world.http.sent()).toEqual([]);
@@ -710,7 +710,7 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     const { g } = planted();
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
-    shows(g, { headRefName: "robin/gar-12-purge" });
+    shows(g, { headRefName: "robin/gar-12-export" });
     const byBranch = await waitAs(fixer, "GAR-12");
     expect([kindOf(byBranch), why(byBranch)]).toEqual([
       "invalid",
@@ -721,9 +721,9 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
 
   test("a branch names its own ticket alone: not one whose key it only starts, nor one inside a longer word", () => {
     expect([
-      namesTicket("robin/gar-12-purge", "GAR-12"),
+      namesTicket("robin/gar-12-export", "GAR-12"),
       namesTicket("gar-12", "GAR-12"),
-      namesTicket("robin/gar-123-purge", "GAR-12"),
+      namesTicket("robin/gar-123-export", "GAR-12"),
       namesTicket("robin/ab-12-x", "AB-1"),
       namesTicket("robin/xgar-12", "GAR-12"),
     ]).toEqual([true, true, false, false, false]);
@@ -1976,17 +1976,14 @@ describe("pr.unblock takes any block as pr.view shows it (fix round)", () => {
     const fixer = g.wear("fixer");
     shows(g, DRAFT);
     comments(g, 1);
-    doneOf(await blockAs(fixer, "person: play with the dashboard"));
+    doneOf(await blockAs(fixer, "person: try the new page"));
     const card = g.record().asks.at(-1)!;
     shows(g, DRAFT);
     const panel = await g.wordDetail(g.home, "#1");
     shows(g, DRAFT);
     comments(g, 1);
     const answered = await g.answer(card.id, DONE);
-    const again = await unblockAs(
-      g.press(g.home),
-      "person: play with the dashboard",
-    );
+    const again = await unblockAs(g.press(g.home), "person: try the new page");
     expect([
       card.key,
       panel?.actions.some((one) => one.call.tool === "pr.unblock"),
@@ -1996,7 +1993,7 @@ describe("pr.unblock takes any block as pr.view shows it (fix round)", () => {
       holdKey(ONE, {
         kind: "action",
         doer: "person",
-        what: "play with the dashboard",
+        what: "try the new page",
         startedBy: null,
       }),
       true,
@@ -2010,14 +2007,14 @@ describe("pr.unblock takes any block as pr.view shows it (fix round)", () => {
     const fixer = g.wear("fixer");
     shows(g, DRAFT);
     comments(g, 1);
-    doneOf(await blockAs(fixer, "person: play with the dashboard"));
+    doneOf(await blockAs(fixer, "person: try the new page"));
     shows(g, DRAFT);
     comments(g, 1);
-    doneOf(await blockAs(fixer, "person: play with the dashboard"));
+    doneOf(await blockAs(fixer, "person: try the new page"));
     const cards = g.record().asks.map((one) => one.id);
     shows(g, DRAFT);
     comments(g, 1);
-    doneOf(await unblockAs(fixer, "person: play with the dashboard"));
+    doneOf(await unblockAs(fixer, "person: try the new page"));
     expect(cards.length).toBe(1);
     expect(g.record().closes.map((one) => [one.ask, one.why])).toEqual([
       [cards[0]!, LIFTED_ELSEWHERE],
