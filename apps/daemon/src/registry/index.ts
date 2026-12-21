@@ -725,11 +725,13 @@ const jobNotes = (
       .map((one) => one.words),
     ...[...toolkits.values()]
       .filter((one) => one.code === code)
+      .sort((a, b) => a.value.id.localeCompare(b.value.id))
       .flatMap((one) =>
         unheldWords(held.jobs, one.value.name, one.value.settings),
       ),
     ...infos
       .filter((info) => here(roles, info.id))
+      .sort((a, b) => a.id.localeCompare(b.id))
       .flatMap((info) =>
         unheldWords(held.jobs, info.name, roles.get(info.id)!.value.settings),
       ),

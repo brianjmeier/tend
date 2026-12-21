@@ -1751,6 +1751,19 @@ describe("the registry over several folders", () => {
     ] as never);
   });
 
+  test("the notes of settings whose job no toolkit declares come in the order of their toolkits' ids, whatever their files are named", async () => {
+    const held = await notesWith({
+      "/mine/toolkits/a.ts": {
+        default: holding("zinnia", "Zinnia", [], "pots"),
+      },
+      "/mine/toolkits/b.ts": { default: holding("aster", "Aster", [], "pots") },
+    });
+    expect(held.notes).toEqual([
+      "aster.mode of Aster names the job pots, which no loaded toolkit declares: it is listed under Gardens and roles until a toolkit that declares pots loads",
+      "zinnia.mode of Zinnia names the job pots, which no loaded toolkit declares: it is listed under Gardens and roles until a toolkit that declares pots loads",
+    ]);
+  });
+
   const heldWith = async (mine: Readonly<Record<string, unknown>>) => {
     const { files, load } = await planted({
       "/code/toolkits/shelf.ts": { default: shelf },
