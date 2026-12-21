@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { defineRole, type TendyId } from "tend";
+import { defineRole, getTendy, type TendyId } from "tend";
 import { garden, type Garden } from "tend/testing";
 
 import github from "../github/index";
@@ -78,6 +78,25 @@ const briefAt = (
   );
 
 describe("reviewers, carried by the Lookout of a garden, reviews what others open in its repository", () => {
+  test("carrying both PR toolkits offers the garden's actions and keeps the internal receivers off its tool list", () => {
+    const { g, head } = planted(true);
+    expect(g.carry(idOf(head), "lead", "pr").kind).toBe("done");
+    const lead = getTendy(head.roster(), idOf(head))!;
+    const calls = g.holds(lead).tools.map((one) => String(one.call));
+    expect(calls).toContain("pr.assignReview");
+    expect(calls).toContain("reviewers.request");
+    const receivers = [
+      "pr.handedIn",
+      "pr.reviewed",
+      "pr.judged",
+      "reviewers.progress",
+      "reviewers.reviewed",
+      "reviewers.finishCheck",
+      "reviewers.hold",
+    ];
+    expect(calls.filter((call) => receivers.includes(call))).toEqual([]);
+  });
+
   test("the watcher reads its own garden even when Home has watching and Auto Review off", async () => {
     let watched = "";
     const settings = settingsFor((garden, id, inherited) => {

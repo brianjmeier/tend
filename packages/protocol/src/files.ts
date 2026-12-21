@@ -1,6 +1,6 @@
-import { message, type MessageOf } from "./message";
-import { list, refined, struct, text, union, whole } from "./decode";
-import { refusal, type Refusal } from "./answer";
+import { message, variants, type MessageOf } from "./message";
+import { list, refined, struct, text, whole } from "./decode";
+import { refusal } from "./answer";
 import { GRAMMAR, idKind, passes, TendyId, type Id } from "./ids";
 
 export type FileId = Id<"FileId">;
@@ -63,11 +63,8 @@ export const uploadStart = message({
   sizeBytes: whole,
 });
 
-export type Begun =
-  | { readonly kind: "begun"; readonly upload: UploadId }
-  | { readonly kind: "refused"; readonly refusal: Refusal };
-
-export const begun = union<Begun>({
+export type Begun = MessageOf<typeof begun>;
+export const begun = variants({
   begun: { upload: UploadId },
   refused: { refusal },
 });
@@ -80,11 +77,8 @@ export const uploadPiece = message({
   data: piece,
 });
 
-export type Appended =
-  | { readonly kind: "appended"; readonly received: number }
-  | { readonly kind: "refused"; readonly refusal: Refusal };
-
-export const appended = union<Appended>({
+export type Appended = MessageOf<typeof appended>;
+export const appended = variants({
   appended: { received: whole },
   refused: { refusal },
 });
@@ -93,11 +87,8 @@ export type UploadOf = { readonly tendy: TendyId; readonly upload: UploadId };
 
 export const uploadOf = struct<UploadOf>({ tendy: TendyId, upload: UploadId });
 
-export type Completed =
-  | { readonly kind: "kept"; readonly file: KeptFile }
-  | { readonly kind: "refused"; readonly refusal: Refusal };
-
-export const completed = union<Completed>({
+export type Completed = MessageOf<typeof completed>;
+export const completed = variants({
   kept: { file: keptFile },
   refused: { refusal },
 });
@@ -106,11 +97,8 @@ export type FileOf = { readonly tendy: TendyId; readonly file: FileId };
 
 export const fileOf = struct<FileOf>({ tendy: TendyId, file: FileId });
 
-export type Discarded =
-  | { readonly kind: "discarded" }
-  | { readonly kind: "refused"; readonly refusal: Refusal };
-
-export const fileDiscarded = union<Discarded>({
+export type Discarded = MessageOf<typeof fileDiscarded>;
+export const fileDiscarded = variants({
   discarded: {},
   refused: { refusal },
 });

@@ -89,6 +89,7 @@ export const RELEASING = [
   "pr.trainUnedge",
   "pr.trainOff",
   "pr.dismiss",
+  "pr.confirmDismissal",
   "pr.resolve",
 ] as const;
 
@@ -295,7 +296,7 @@ export const trainAdd = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     return now.kind === "train" ? unedited(null) : now;
   });
   if (checked.kind === "refused") return checked;
-  const found = await fresh(client(tend), ref, "all");
+  const found = await fresh(tend, ref, "all");
   if (found.kind === "refused") return found;
   if (found.facts.state !== "open")
     return {
@@ -400,14 +401,14 @@ const githubRefusal = async (
 ): Promise<Refused | null> => {
   if (kind === "after" && steps.length === 0) return null;
   const github = client(tend);
-  const source = await fresh(github, from, "all");
+  const source = await fresh(tend, from, "all", github);
   if (source.kind === "refused") return source;
   if (steps.length > 0 && source.facts.state === "merged")
     return refusedWith(
       `${named(from)} merged already: its steps would never run`,
     );
   if (kind === "after") return null;
-  const waiting = await fresh(github, to, "all");
+  const waiting = await fresh(tend, to, "all", github);
   if (waiting.kind === "refused") return waiting;
   return waiting.facts.baseRef === source.facts.headRef
     ? null

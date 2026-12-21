@@ -70,7 +70,7 @@ const show = async (
       return wroteRefusal(edited.fault, ref, "the progress comment's edit");
   }
   if (standing === null) {
-    const found = await fresh(github, ref, "all");
+    const found = await fresh(tend, ref, "all", github);
     if (found.kind !== "found") return found;
   }
   const posted = await sentOnce(tend, github, (within) =>

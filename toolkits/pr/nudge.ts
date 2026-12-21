@@ -8,6 +8,7 @@ import {
   refusesNothing,
   struct,
   text,
+  TOOL_DEADLINE_MS,
   whole,
   words,
   type Json,
@@ -18,6 +19,7 @@ import {
 
 import { client, faultWords, type Client } from "../github/client";
 import {
+  COMMENT_WINDOW,
   loginKey,
   sameLogin,
   tends,
@@ -53,6 +55,7 @@ import {
   answeredRefusal,
   blank,
   commentsPath,
+  postedOf,
   invalid,
   lost,
   sentOnce,
@@ -214,7 +217,12 @@ type Due = Omit<PrFacts, "comments" | "threads" | "reviews">;
 
 type BotSeen = { readonly whole: boolean; readonly heads: readonly string[] };
 
-type Uncertain = { readonly before: readonly string[]; readonly body: string };
+type Uncertain = {
+  readonly attempts: number;
+  readonly before: readonly string[];
+  readonly body: string;
+  readonly sending: string | null;
+};
 type Slot = {
   readonly at: number;
   readonly sent: boolean;
@@ -228,7 +236,15 @@ const ASKS_PREFIX = "bot-asks:";
 const asksKey = (ref: PrRef): string =>
   `${ASKS_PREFIX}${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}#${ref.number}`;
 
-const uncertain = struct<Uncertain>({ before: list(text), body: text });
+const uncertain = filledSince(
+  { sending: null, attempts: 1 },
+  struct<Uncertain>({
+    attempts: whole,
+    before: list(text),
+    body: text,
+    sending: nullable(text),
+  }),
+);
 const keptSlot = filledSince(
   { uncertain: null },
   struct<Slot>({ at: whole, sent: flag, uncertain: nullable(uncertain) }),
@@ -295,50 +311,82 @@ const changeAsks = async <T>(
 const slotsAt = (asks: Asks | null, head: string): readonly Slot[] =>
   asks !== null && asks.head === head ? asks.slots : [];
 
-const lastWaitedOn = (slots: readonly Slot[]): Slot | null =>
-  slots.filter((one) => one.uncertain === null).at(-1) ?? null;
-
-const lastAskYoung = (slots: readonly Slot[], now: number): boolean => {
-  const last = lastWaitedOn(slots);
-  return last !== null && now - last.at < RETRY_AFTER_MS;
-};
-
 const secondOf = (at: number): number => Math.floor(at / 1000) * 1000;
 
-const seenSent = (
+const confirmed = (at: number): Slot => ({ at, sent: true, uncertain: null });
+
+// An unanswered write is neither a confirmed comment nor permission to post
+// again. Require a read spanning the attempt, and keep live senders exclusive.
+const reconcile = (
   asks: Asks | null,
   facts: PrFacts,
   ask: string,
+  readAt: number,
+  complete = false,
 ): Asks | null => {
   if (asks === null || asks.head !== facts.head || facts.tend === null)
     return asks;
-  const evidence = facts.comments.filter(
-    (one) =>
-      tends(facts, one.by) &&
-      one.body.trim() === ask &&
-      madeSinceHead(facts, one.at),
-  );
-  const slots = asks.slots.map((slot, index): Slot => {
+  const slots = asks.slots.flatMap((slot, index): Slot[] => {
+    if (slot.sent) return [slot];
     const pending = slot.uncertain;
-    if (pending === null || pending.body !== ask) return slot;
+    const inFlight = pending === null || pending.sending !== null;
+    // The HTTP timer starts only after the claim commits. A live sender
+    // owns the claim until it settles or its enclosing tool is cancelled.
+    if (inFlight && readAt - slot.at < TOOL_DEADLINE_MS) return [slot];
+    const before = new Set(pending?.before);
+    const body = pending?.body ?? ask;
     const next = asks.slots[index + 1];
-    const matched = evidence.find((comment) => {
-      if (comment.at === null || pending.before.includes(comment.id))
-        return false;
-      const at = Date.parse(comment.at);
-      return (
-        at >= secondOf(slot.at) &&
-        (next === undefined || at < secondOf(next.at))
-      );
-    });
-    if (!matched || matched.at === null) return slot;
-    return {
-      at: Math.max(slot.at, Date.parse(matched.at)),
-      sent: true,
-      uncertain: null,
-    };
+    // The last surviving ID preserves order across clock skew and deletions.
+    // Use local time only for old slots or a missing page boundary.
+    let boundary = -1;
+    for (const [i, comment] of facts.comments.entries())
+      if (before.has(comment.id)) boundary = i;
+    // A short page contained every old ID, so a new ID remains evidence
+    // even if all the old comments were deleted.
+    const ordered =
+      pending !== null && (before.size < COMMENT_WINDOW || boundary >= 0);
+    const matched = facts.comments.find(
+      (comment, index) =>
+        comment.at !== null &&
+        tends(facts, comment.by) &&
+        comment.body.trim() === body &&
+        (ordered
+          ? index > boundary
+          : madeSinceHead(facts, comment.at) &&
+            Date.parse(comment.at) >= secondOf(slot.at)) &&
+        (!next || Date.parse(comment.at) < secondOf(next.at)),
+    );
+    if (matched?.at)
+      return [confirmed(Math.max(slot.at, Date.parse(matched.at)))];
+    // A second lost reply backs off transport retries, independently of
+    // confirmed asks. A visible receipt always settles immediately.
+    if (
+      pending &&
+      pending.attempts >= 2 &&
+      readAt - slot.at < MINUTE_MS * 2 ** Math.min(6, pending.attempts - 2)
+    )
+      return [slot];
+    // A regular look reads only the latest comments. Only a complete
+    // read at the point of retry can establish absence.
+    return complete ? [] : [slot];
   });
-  return { head: asks.head, slots };
+  return slots.length === asks.slots.length &&
+    slots.every((one, i) => one === asks.slots[i])
+    ? asks
+    : { head: asks.head, slots };
+};
+
+const CHECKING = "Tend is checking whether the previous request reached GitHub";
+
+const countAt = (asks: Asks | null, head: string, now: number) => {
+  const slots = slotsAt(asks, head);
+  const posted = slots.filter((one) => one.sent);
+  const last = posted.at(-1);
+  return {
+    asked: posted.length,
+    checking: posted.length !== slots.length,
+    wait: last === undefined ? 0 : Math.max(0, last.at + RETRY_AFTER_MS - now),
+  };
 };
 
 const othersGreen = (checks: readonly CheckSeen[], bot: string): boolean =>
@@ -386,12 +434,12 @@ const askGates = (
 
 const askCount = (
   head: string,
-  slots: readonly Slot[],
-  now: number,
+  count: ReturnType<typeof countAt>,
 ): string | null => {
-  if (slots.length >= MOST_ASKS)
+  if (count.checking) return CHECKING;
+  if (count.asked >= MOST_ASKS)
     return `the review bot was asked three times at ${short(head)}`;
-  if (lastAskYoung(slots, now))
+  if (count.wait > 0)
     return `the last ask at ${short(head)} is less than 15 minutes old`;
   return null;
 };
@@ -399,17 +447,13 @@ const askCount = (
 const resolveRipe = (
   facts: Due,
   seen: BotSeen,
-  asks: Asks | null,
+  count: ReturnType<typeof countAt>,
   bot: string,
-  now: number,
-): boolean => {
-  const slots = slotsAt(asks, facts.head);
-  return (
-    slots.filter((one) => one.sent).length >= MOST_ASKS &&
-    !lastAskYoung(slots, now) &&
-    botStop(facts, seen, bot) === null
-  );
-};
+): boolean =>
+  !count.checking &&
+  count.asked >= MOST_ASKS &&
+  !count.wait &&
+  botStop(facts, seen, bot) === null;
 
 const theBot =
   (bot: string) =>
@@ -428,13 +472,21 @@ const seenOf = async (
   ref: PrRef,
   facts: PrFacts,
   bot: string,
-): Promise<{ readonly kind: "seen"; readonly seen: BotSeen } | Refused> => {
+): Promise<
+  | {
+      readonly kind: "seen";
+      readonly seen: BotSeen;
+      readonly lastComment: string | null;
+    }
+  | Refused
+> => {
   const read = await github.within(BOT_REVIEWS_WITHIN_MS, (bounded) =>
     reviewsBy(bounded, ref, ref.number, loginKey(bot)),
   );
   if (read.kind === "fault") return readRefusal(ref, read.fault);
   return {
     kind: "seen",
+    lastComment: read.value.lastComment,
     seen: {
       whole:
         read.value.whole &&
@@ -446,6 +498,7 @@ const seenOf = async (
 
 export type BotNext =
   | { readonly kind: "reviewed" }
+  | { readonly kind: "checking"; readonly asked: number }
   | { readonly kind: "young"; readonly asked: number; readonly ms: number }
   | { readonly kind: "resolves"; readonly asked: number }
   | { readonly kind: "used"; readonly asked: number }
@@ -478,23 +531,16 @@ const botNext = (
   resolving: boolean,
 ): BotNext => {
   if (seen.heads.includes(facts.head)) return { kind: "reviewed" };
-  const slots = slotsAt(asks, facts.head);
-  const last = lastWaitedOn(slots);
-  if (last !== null && lastAskYoung(slots, now))
-    return {
-      kind: "young",
-      asked: slots.length,
-      ms: last.at + RETRY_AFTER_MS - now,
-    };
-  if (slots.length >= MOST_ASKS)
-    return resolving && resolveRipe(facts, seen, asks, bot, now)
-      ? { kind: "resolves", asked: slots.length }
-      : { kind: "used", asked: slots.length };
-  return {
-    kind: "asks",
-    asked: slots.length,
-    stop: askGates(facts, seen, bot, now, afterMs),
-  };
+  const count = countAt(asks, facts.head, now);
+  const { asked, wait, checking } = count;
+  const stop = askGates(facts, seen, bot, now, afterMs);
+  if (checking && stop === null) return { kind: "checking", asked };
+  if (wait > 0) return { kind: "young", asked, ms: wait };
+  if (asked >= MOST_ASKS)
+    return resolving && resolveRipe(facts, seen, count, bot)
+      ? { kind: "resolves", asked }
+      : { kind: "used", asked };
+  return { kind: "asks", asked, stop };
 };
 
 export const botLookAt = (
@@ -533,7 +579,12 @@ export const botLookOf = async (
     record,
     bot,
     asks.kind === "moved"
-      ? seenSent(asks.value, facts, settingOf(tend, BOT_ASK))
+      ? reconcile(
+          asks.value,
+          facts,
+          settingOf(tend, BOT_ASK),
+          tend.world.clock.now(),
+        )
       : null,
     tend.world.clock.now(),
     afterMs,
@@ -549,20 +600,17 @@ export const settingOf = (tend: Tend, id: string): string => {
 const nothing = (ref: PrRef, why: string): Wrote =>
   wrote({ posted: null, done: `#${ref.number}: ${why}; nothing was posted` });
 
-const claimed = (asks: Asks | null, head: string, now: number): Asks => ({
-  head,
-  slots: [...slotsAt(asks, head), { at: now, sent: false, uncertain: null }],
-});
-
 const settledClaim = (
   asks: Asks | null,
   head: string,
-  now: number,
+  sending: string,
   result: Slot | null,
 ): Asks | null => {
-  if (asks === null || asks.head !== head) return asks;
-  const last = asks.slots.at(-1);
-  if (!last || last.at !== now || last.sent || last.uncertain !== null)
+  if (
+    !asks ||
+    asks.head !== head ||
+    asks.slots.at(-1)?.uncertain?.sending !== sending
+  )
     return asks;
   const earlier = asks.slots.slice(0, -1);
   return { head, slots: result === null ? earlier : [...earlier, result] };
@@ -591,9 +639,18 @@ export const askBot = async (
       `the value chosen for ${NUDGE_AFTER} is not one of ${NUDGE_AFTER_MINUTES.join(", ")}; choose it again in settings`,
     );
   const github = client(tend);
+  const readAt = tend.world.clock.now();
   const snapshot = await readAsks(tend, ref);
   if (snapshot.kind === "refused") return snapshot;
-  const before = await fresh(github, ref, "all");
+  const unresolved = slotsAt(snapshot.value, head).filter((slot) => !slot.sent);
+  const pendingReceipt = unresolved.length > 0;
+  const previous = unresolved[0]?.uncertain;
+  const before = await fresh(
+    tend,
+    ref,
+    pendingReceipt ? { since: new Set(previous?.before) } : "all",
+    github,
+  );
   if (before.kind !== "found") return before;
   const facts = before.facts;
   if (facts.head !== head)
@@ -603,7 +660,26 @@ export const askBot = async (
   const now = tend.world.clock.now();
   const stop = askGates(facts, seen.seen, bot, now, afterMs);
   if (stop !== null) return nothing(ref, stop);
+  // The final bot review query also observes the newest comment. A newer
+  // ID invalidates an earlier observation of absence.
+  if (
+    pendingReceipt &&
+    seen.lastComment !== null &&
+    !facts.comments.some((c) => c.id === seen.lastComment)
+  )
+    return nothing(ref, CHECKING);
   const key = asksKey(ref);
+  const sending = tend.world.ids.mint();
+  const evidence = {
+    attempts: (previous?.attempts ?? 0) + 1,
+    before: facts.comments.slice(-COMMENT_WINDOW).map((one) => one.id),
+    body: ask,
+  };
+  const pending: Slot = {
+    at: now,
+    sent: false,
+    uncertain: { ...evidence, sending },
+  };
   const claim = await commitWaits<string | null>(tend, ref, (repo) => {
     const kept = byWatch(tend) ? recordOf(repo, ref) : null;
     if (kept?.kind === "refused") return kept;
@@ -619,15 +695,18 @@ export const askBot = async (
       return unedited(
         "the asks changed while this pull request was being read",
       );
-    const asks = seenSent(read.value, facts, ask);
-    const why = askCount(facts.head, slotsAt(asks, facts.head), now);
+    const asks = reconcile(read.value, facts, ask, readAt, pendingReceipt);
+    const why = askCount(facts.head, countAt(asks, facts.head, now));
     return {
       ...unedited(why),
       others: new Map([
         [
           key,
           (why === null
-            ? claimed(asks, facts.head, now)
+            ? {
+                head: facts.head,
+                slots: [...slotsAt(asks, facts.head), pending],
+              }
             : asks) as unknown as Json,
         ],
       ]),
@@ -638,50 +717,38 @@ export const askBot = async (
   const sent = await sentOnce(tend, github, (within) =>
     within.rest("POST", commentsPath(ref), { body: ask }),
   );
-  if (sent.kind === "read") {
-    const sentMarked = await changeAsks(tend, ref, (asks) => ({
-      asks: settledClaim(asks, facts.head, now, {
-        at: now,
-        sent: true,
-        uncertain: null,
-      }),
-      value: null,
-    }));
+  const posted = sent.kind === "read" ? postedOf(sent.value) : null;
+  const uncertain =
+    sent.kind === "read"
+      ? posted === null
+      : lost(sent.fault) || sent.fault.kind === "decode";
+  const result: Slot | null =
+    posted !== null
+      ? confirmed(now)
+      : uncertain
+        ? { at: now, sent: false, uncertain: { ...evidence, sending: null } }
+        : null;
+  const kept = await changeAsks(tend, ref, (asks) => ({
+    asks: settledClaim(asks, facts.head, sending, result),
+    value: null,
+  }));
+  if (posted !== null) {
     const done = `Asked the review bot for a review on #${ref.number} at ${short(facts.head)}`;
     return wrote({
-      posted: urlOf(sent.value),
+      posted: posted.url,
       done:
-        sentMarked.kind === "refused"
-          ? `${done}; it could not be kept as taken by GitHub, so it counts toward three asks and not toward the resolve`
+        kept.kind === "refused"
+          ? `${done}. Tend will check GitHub before retrying because it could not save the response.`
           : done,
     });
   }
-  if (lost(sent.fault) || sent.fault.kind === "decode") {
-    const uncertain = {
-      before: facts.comments.map((one) => one.id),
-      body: ask,
-    };
-    const kept = await changeAsks(tend, ref, (asks) => ({
-      asks: settledClaim(asks, facts.head, now, {
-        at: now,
-        sent: false,
-        uncertain,
-      }),
-      value: null,
-    }));
-    if (kept.kind === "refused") return kept;
+  if (kept.kind === "refused") return kept;
+  if (uncertain || sent.kind === "read")
     return wrote({
       posted: null,
-      uncertain: `${faultWords(sent.fault)}, so ${ASK_WHAT} may or may not be on #${ref.number}. It counts toward three asks and starts no wait: the next ask looks for it on the pull request first, and posts again only if GitHub shows no such comment`,
+      uncertain: `${sent.kind === "read" ? "GitHub did not identify the posted comment" : faultWords(sent.fault)}, so ${ASK_WHAT} may or may not be on #${ref.number}. No ask or wait counts until GitHub confirms the comment. Tend checks before retrying.`,
     });
-  }
-  const given = await changeAsks(tend, ref, (asks) => ({
-    asks: settledClaim(asks, facts.head, now, null),
-    value: null,
-  }));
-  return given.kind === "refused"
-    ? given
-    : watchNo(tend, answeredRefusal(sent.fault, ref, ASK_WHAT));
+  return watchNo(tend, answeredRefusal(sent.fault, ref, ASK_WHAT));
 };
 
 export const askedLetter = (
@@ -707,14 +774,25 @@ const lookOf = async (
 ): Promise<Looked> => {
   const seen = await seenOf(client(tend), ref, facts, bot);
   if (seen.kind === "refused") return seen;
-  const asks = await readAsks(tend, ref);
-  return asks.kind === "refused"
-    ? asks
-    : {
-        kind: "looked",
-        seen: seen.seen,
-        asks: seenSent(asks.value, facts, settingOf(tend, BOT_ASK)),
-      };
+  const snapshot = await readAsks(tend, ref);
+  if (snapshot.kind === "refused") return snapshot;
+  const asks = reconcile(
+    snapshot.value,
+    facts,
+    settingOf(tend, BOT_ASK),
+    tend.world.clock.now(),
+  );
+  if (asks === snapshot.value) return { kind: "looked", seen: seen.seen, asks };
+  const kept = await changeAsks(tend, ref, (current) => {
+    const next =
+      JSON.stringify(current) === JSON.stringify(snapshot.value)
+        ? asks
+        : current;
+    return { asks: next, value: next };
+  });
+  return kept.kind === "refused"
+    ? kept
+    : { kind: "looked", seen: seen.seen, asks: kept.value };
 };
 
 const resolveHeld = (
@@ -735,7 +813,12 @@ const resolveHeld = (
   if (bot === null || seen === null)
     return `${BOT_ASK} does not name one review bot with @`;
   return resolvingOf(facts, record, resolve, bot) &&
-    resolveRipe(facts, seen, seenSent(asks, facts, ask), bot, now)
+    resolveRipe(
+      facts,
+      seen,
+      countAt(reconcile(asks, facts, ask, now), facts.head, now),
+      bot,
+    )
     ? null
     : `no resolve is due at ${short(facts.head)}`;
 };
@@ -788,7 +871,7 @@ export const resolveOnClockFrom = async (
 };
 
 const resolveOnClock = async (tend: Tend, tended: Tended): Promise<Outcome> => {
-  const again = await fresh(client(tend), tended, "all");
+  const again = await fresh(tend, tended, "all");
   if (again.kind !== "found") return failedOf(again);
   const kept = await readRecord(tend, tended);
   if (kept.kind === "refused") return failedOf(kept);
@@ -821,7 +904,8 @@ export const askOnClock = async (
     resolvingOf(facts, record, resolve, bot),
   );
   if (next.kind === "resolves") return resolveOnClock(tend, tended);
-  return next.kind === "asks" && next.stop === null
+  return next.kind === "checking" ||
+    (next.kind === "asks" && next.stop === null)
     ? callOnClock(tend, tended, facts.head, ASK_BOT, letter)
     : SETTLED;
 };
@@ -893,7 +977,7 @@ export const resolveBot = async (
       `${BOT_NUDGE} is empty: no comment asks the review bot to resolve its threads; the person sets it in settings`,
     );
   const github = client(tend);
-  const before = await fresh(github, ref, "all");
+  const before = await fresh(tend, ref, "all", github);
   if (before.kind !== "found") return before;
   const facts = before.facts;
   if (facts.head !== head)
@@ -920,7 +1004,7 @@ export const resolveBot = async (
       posted: urlOf(sent.value),
       done: `Asked the review bot to resolve its threads on #${ref.number} at ${short(head)}`,
     });
-  const after = await fresh(github, ref, "all");
+  const after = await fresh(tend, ref, "all", github);
   if (
     after.kind === "found" &&
     nudgesOf(after.facts, body) > nudgesOf(facts, body)

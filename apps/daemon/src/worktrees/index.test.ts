@@ -134,6 +134,35 @@ describe("worktrees", () => {
     ]);
   });
 
+  test("restore preserves an attached checkout in a merge while writes remain refused", async () => {
+    const fake = served();
+    const kept = over(fake);
+    const spec = {
+      remote,
+      branch: branch("merge"),
+      from: "kept-or-default",
+    } as const;
+    const first = tree(await kept.checkout(ash, spec, null));
+    fake.begin(first.at, "merge");
+    expect((await kept.checkout(ash, spec, null)).kind).toBe("checked-out");
+    expect((await kept.release(first, null)).kind).toBe("refused");
+  });
+
+  test("restoring a Tendy cannot report success from a stale assignment after detach", async () => {
+    const fake = served();
+    const kept = over(fake);
+    const spec = {
+      remote,
+      branch: branch("owned"),
+      from: "kept-or-default",
+    } as const;
+    const first = tree(await kept.checkout(ash, spec, null));
+    fake.detach(first.at);
+    fake.commit(first.at);
+    expect((await kept.checkout(ash, spec, null)).kind).toBe("refused");
+    expect((await heldBy(kept)).length).toBe(1);
+  });
+
   test("a branch another Tendy holds is refused naming the holder", async () => {
     const kept = over(served());
     tree(

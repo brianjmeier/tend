@@ -611,7 +611,7 @@ const TENDER = defineRole({
 
 const ASSIGNER = defineRole({
   id: "assigner",
-  tools: ["pr.assignReview", "relay.reviewed"],
+  tools: ["pr.assignReview", "relay.reviewed", "review.relay"],
   listens: [],
   skills: [],
   settings: [],
@@ -682,6 +682,16 @@ const RELAY = defineToolkit({
   ended: async () => {},
 });
 
+// The same test call from review and from an unrelated toolkit exercises
+// the reviewer and toolkit checks independently.
+const ASSIGNMENT_TOOLKITS = [
+  gardenToolkit,
+  github,
+  pr,
+  { ...review, tools: { ...review.tools, relay: RELAY.tools.reviewed } },
+  RELAY,
+];
+
 const ASSIGNED = {
   ...ONE,
   role: "reviewer",
@@ -701,7 +711,7 @@ const assignedGarden = async (
   more = "",
 ) => {
   const g = garden({
-    toolkits: [gardenToolkit, github, pr, review, RELAY],
+    toolkits: ASSIGNMENT_TOOLKITS,
     roles: [
       ASSIGNER,
       TENDER,
@@ -989,7 +999,7 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
 
   test("when that a Reviewer reviews the pull request cannot be kept, the refusal says to assign it again, and the same assignment again lets its review post", async () => {
     const g = garden({
-      toolkits: [gardenToolkit, github, pr, review, RELAY],
+      toolkits: ASSIGNMENT_TOOLKITS,
       roles: [ASSIGNER, reviewer],
     });
     signedIn(g.world.processes, "t0ken");
@@ -1115,7 +1125,7 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
     ]).toEqual([["comment", OWN_PULL], ["COMMENT"]] as never);
   });
 
-  test("a key pr did not assign and a caller that is not its Reviewer are refused, and GitHub is not written", async () => {
+  test("only review can deliver a review, for the assigned key and Reviewer", async () => {
     const { g, lead, commit } = await assignedGarden();
     const other = g.wear("relayer");
     const elsewhere = await other.call("relay.assign", { head: commit });
@@ -1125,13 +1135,18 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
       ) as TendyId,
     );
     const unassigned = await postAt(stranger, commit, "approve", []);
-    const notIts = await lead.call("relay.reviewed", {
-      key: LINK,
-      head: commit,
-    });
-    expect([refusal(unassigned), refusal(notIts), posts(g)]).toEqual([
+    const input = { key: LINK, head: commit };
+    const notIts = await lead.call("review.relay", input);
+    const unrelated = await lead.call("relay.reviewed", input);
+    expect([
+      refusal(unassigned),
+      refusal(notIts),
+      refusal(unrelated),
+      posts(g),
+    ]).toEqual([
       `denied: ${NOT_ASSIGNED_HERE}`,
       `denied: ${notItsReviewerWords(LINK)}`,
+      "denied: pr.reviewed is called only from toolkits' own code, never directly",
       [],
     ] as never);
   });

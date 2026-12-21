@@ -12,7 +12,6 @@ import {
   type WorktreeLeaving,
 } from "tend";
 
-import { client } from "../github/client";
 import { actingOf, UNDRAWN_WORDS, type AdrConsent } from "./acting";
 
 import {
@@ -334,9 +333,29 @@ const whyOf = (answer: Answer): string =>
     ? answer.refusal.why
     : "Tend did not answer whether the worktree moved";
 
+const matchesRepository = (repo: string | null, ref: PrRef) =>
+  repo?.toLowerCase() === `${ref.owner}/${ref.repo}`.toLowerCase();
 const isRepository = (remote: string, ref: PrRef): boolean =>
-  repositoryIn(remote)?.toLowerCase() ===
-  `${ref.owner}/${ref.repo}`.toLowerCase();
+  matchesRepository(repositoryIn(remote), ref);
+
+export const branchConflict = async (
+  tend: Tend,
+  by: string,
+  repository: string,
+  branch: string,
+): Promise<string | null> => {
+  for (const { tending } of await known(tend)) {
+    if (
+      tending.branch !== branch ||
+      !matchesRepository(repository, tending.pull)
+    )
+      continue;
+    const owner = tenderOf(tend, tending);
+    if (owner !== null && owner !== by)
+      return `${nameOf(tend, owner)} tends ${named(tending.pull)} on ${branch}. Leave the pull request before handing off its branch.`;
+  }
+  return null;
+};
 
 const staysWords = (ref: PrRef, branch: Branch, remote: string): string =>
   `you tend ${named(ref)}, but your worktree stays on ${branch}: it is a worktree of ${remote}, not of ${ref.owner}/${ref.repo}, so push.push cannot push ${named(ref)}'s branch from it`;
@@ -356,7 +375,7 @@ const unreadWords = (ref: PrRef, why: string): string =>
   `GitHub could not be read, so pr cannot tell whether ${named(ref)} landed, and moves no worktree off its branch: ${why}. Try again once GitHub answers`;
 
 const landingOf = async (tend: Tend, ref: PrRef): Promise<Landing> => {
-  const found = await fresh(client(tend), ref, "all");
+  const found = await fresh(tend, ref, "all");
   if (found.kind !== "found")
     return { kind: "unread", why: unreadWords(ref, found.why) };
   return {
@@ -421,7 +440,7 @@ const takeOnto = async (
       refusing: "denied",
       why: tendedWords(tend, ref, other),
     };
-  const found = await fresh(client(tend), ref, "all");
+  const found = await fresh(tend, ref, "all");
   if (found.kind !== "found") return found;
   if (found.facts.fork) return invalid(forkWords(ref));
   if (found.facts.state !== "open")

@@ -38,6 +38,7 @@ type Spec =
   | { readonly role: string; readonly tools: readonly string[] }
   | {
       readonly toolkit: string;
+      readonly base: boolean;
       readonly tools: readonly string[];
       readonly says: string | null;
     };
@@ -49,7 +50,8 @@ const toolkitFile = (
   id: string,
   tools: readonly string[],
   says: string | null,
-): string => JSON.stringify({ toolkit: id, tools, says });
+  base = false,
+): string => JSON.stringify({ toolkit: id, tools, says, base });
 
 const moduleOf = async (files: Files, text: string): Promise<unknown> => {
   const spec = JSON.parse(text) as Spec;
@@ -98,7 +100,7 @@ const moduleOf = async (files: Files, text: string): Promise<unknown> => {
       listens: [],
       words: {},
       publishes: {},
-      base: false,
+      base: spec.base,
       supervises: null,
       skills: [],
       components: { garden: [] },
@@ -588,6 +590,25 @@ describe("the loader over your folder beside the shipped one", () => {
   const LIGHTER = roleFile("lighter", ["lamp.on", "shelf.peek"]);
   const lighterCalls = (registry: Registry): readonly string[] =>
     registry.listing(RoleId.spelled("lighter")).map((one) => one.call);
+
+  test("the shipped role omits a personal base toolkit and follows changes to the shipped code", async () => {
+    const { files, clock, code, stop } = await planted(
+      { "/mine/toolkits/lamp.ts": toolkitFile("lamp", ["on"], null, true) },
+      [],
+      BOTH,
+    );
+    expect(builderCalls(code.now())).toEqual(["shelf.peek", "lamp.on"]);
+    expect(builderCalls(code.shipped())).toEqual(["shelf.peek"]);
+    await write(
+      files,
+      "/code/roles/builder.ts",
+      roleFile("builder", ["shelf.count"]),
+    );
+    await beat(clock);
+    stop.abort();
+    expect(builderCalls(code.now())).toEqual(["shelf.count", "lamp.on"]);
+    expect(builderCalls(code.shipped())).toEqual(["shelf.count"]);
+  });
 
   test("an entry of your folder refused at the start, by a broken file or by an id the shipped folder holds, is refused by name while the shipped code loads, and the refusal is kept in words for your folder alone", async () => {
     const broken = await planted(

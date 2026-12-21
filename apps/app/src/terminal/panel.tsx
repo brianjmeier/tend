@@ -123,18 +123,6 @@ const takeBoundedChunk = (
   return { chunk: input, rest: "" };
 };
 
-export const sendTerminalInput = async (
-  send: (input: string) => Promise<void>,
-  input: string,
-): Promise<void> => {
-  let remaining = input;
-  while (remaining.length > 0) {
-    const { chunk, rest } = takeBoundedChunk(remaining);
-    remaining = rest;
-    await send(chunk);
-  }
-};
-
 export type InputQueue = {
   readonly write: (input: string) => Promise<void>;
   readonly drain: () => Promise<void>;
@@ -175,28 +163,6 @@ export const createTerminalInputQueue = (
     },
     drain: () => flushing ?? Promise.resolve(),
   };
-};
-
-export const handleTerminalCopyShortcut = (
-  event: Pick<
-    KeyboardEvent,
-    "type" | "key" | "ctrlKey" | "metaKey" | "preventDefault"
-  >,
-  hasSelection: boolean,
-  copy: () => void,
-): boolean => {
-  if (
-    event.type !== "keydown" ||
-    event.key.toLowerCase() !== "c" ||
-    !hasSelection
-  )
-    return false;
-  const macCopy = event.metaKey && !event.ctrlKey;
-  const ctrlCopy = event.ctrlKey && !event.metaKey;
-  if (!macCopy && !ctrlCopy) return false;
-  event.preventDefault();
-  copy();
-  return true;
 };
 
 export const applyTerminalAppearance = (

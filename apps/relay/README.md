@@ -185,8 +185,9 @@ in the code:
 The relay's address is a host with no path, such as
 `https://relay.example.com`, so the relay sits at the root of its host.
 
-Without the app, with a copy of Tend's repository and Bun 1.4.2 or newer, the
-same relay runs from the repository's root:
+The released app runs the relay as a separate native process with
+`tend-daemon relay`. To run the relay from the repository during development,
+use Bun 1.5.0 and run this command in the repository root.
 
 ```sh
 bun run relay --port 8080
@@ -261,17 +262,14 @@ docker build -f apps/relay/Dockerfile -t tend-relay .
 docker run -d --name tend-relay -p 127.0.0.1:8080:8080 tend-relay --public-url https://relay.example.com
 ```
 
-The image holds exactly the files the relay imports, from `apps/relay`,
-`packages/protocol` and `packages/world`, on Bun 1.4.2, and installs
-nothing. Inside it the relay listens on every address at `$PORT`,
-8080 unless the host sets another; words after the image's name go to the
-relay. Put `https` in front as above, or with the host's own.
-`apps/relay/src/image.test.ts` fails if the image holds a file the relay does
-not import, or lacks one it does.
+The build stage uses Bun 1.5.0 to compile the relay for the target CPU.
+The final image runs the standalone executable as an unprivileged user.
+It listens on every address at `$PORT`, which defaults to 8080. Arguments
+after the image name go to the relay. Put an HTTPS proxy in front of it.
 
-Run here: the image built, and run with
-`-p 127.0.0.1:8792:8080 tend-relay --public-url http://127.0.0.1:8792`, a
-daemon on this computer pointed at it came up.
+To build the standalone relay outside Docker, run
+`bun compile --no-script apps/relay/src/main.ts --outfile .cache/tend-relay`
+from the repository root. Start it with `.cache/tend-relay --port 8080`.
 
 ### Cloudflare
 

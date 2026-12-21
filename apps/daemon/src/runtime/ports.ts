@@ -41,6 +41,9 @@ export const rosterLookup = (
     while (at !== null) {
       at = await changes.after(at, life);
       if (at !== null && watchers.size > 0) {
+        // The snapshot already includes touches after the wakeup. Keep any
+        // new touches during the read or a watcher for the next pass.
+        at = changes.sequence();
         const now = roster();
         [...watchers].forEach((watcher) => told(watcher, () => now));
       }

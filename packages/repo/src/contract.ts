@@ -311,6 +311,156 @@ export const repoClauses: Readonly<
       done("removeWorktree", await repo.removeWorktree(tracking));
     },
 
+  "a hand switch onto another target is reported as taken": async (subject) => {
+    const { repo, bench } = subject;
+    const target = branch(WORK + "-other");
+    const old = bench.base + "/old";
+    await bench.advance(target);
+    const dir = await worktree(subject, old, branch(WORK));
+    await bench.byHand(old, target);
+    same(
+      "addWorktree",
+      await repo.addWorktree(
+        dir,
+        target,
+        bench.base + "/new",
+        "kept-or-default",
+      ),
+      { kind: "taken", branch: target, at: old },
+      "manual holder was missed",
+    );
+  },
+
+  "a clean detached checkout at a published commit can be retired without using its former branch":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const at = bench.base + "/retire";
+      const target = branch(WORK + "-retire");
+      await bench.advance(target);
+      await worktree(subject, at, target);
+      await bench.detach(at);
+      await worktree(subject, bench.base + "/new", target);
+      await bench.commit(bench.base + "/new");
+      same(
+        "unpushed",
+        await unpushed(subject, at),
+        [],
+        "counted someone else's work",
+      );
+      done("removeWorktree", await repo.removeWorktree(at));
+      const left = await unpushed(subject, bench.base + "/new");
+      same(
+        "unpushed",
+        left.length,
+        1,
+        "removing the old checkout changed its successor",
+      );
+    },
+
+  "a private detached tip cannot be lost or published by cleanup": async (
+    subject,
+  ) => {
+    const { repo, bench } = subject;
+    const at = bench.base + "/private";
+    await worktree(subject, at, branch(WORK));
+    await bench.detach(at);
+    const tip = await bench.commit(at);
+    same(
+      "unpushed",
+      await unpushed(subject, at),
+      [tip],
+      "missed the private commit",
+    );
+    faulted(
+      await repo.push(at, push(ref("refs/tend/archive/private"), null), null),
+      "refused",
+      "private commit was published",
+    );
+    faulted(
+      await repo.removeWorktree(at),
+      "refused",
+      "private commit was removed",
+    );
+    same(
+      "unpushed",
+      await unpushed(subject, at),
+      [tip],
+      "private commit was lost",
+    );
+  },
+
+  "a detached checkout frees the branch for a take without authorizing writes from the old checkout":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const target = branch(`${WORK}-target`);
+      const old = `${bench.base}/old`;
+      const next = `${bench.base}/next`;
+      await bench.advance(target);
+      const dir = await worktree(subject, old, target);
+      await worktree(subject, next, branch(WORK));
+      await bench.detach(old);
+      await bench.commit(old);
+      done("move", await repo.move(next, target, "refuse", "open", null));
+      same(
+        "addWorktree",
+        await repo.addWorktree(dir, target, `${bench.base}/third`, "kept"),
+        { kind: "taken", branch: target, at: next },
+        "the branch was not held by its current checkout",
+      );
+      faulted(
+        await repo.push(old, push(branchRef(target), null), null),
+        "refused",
+        "a detached checkout pushed the new holder's branch",
+      );
+      faulted(
+        await repo.squash(old, branch(MAIN), "Old"),
+        "refused",
+        "a detached checkout squashed the new holder's branch",
+      );
+      faulted(
+        await repo.removeWorktree(old),
+        "refused",
+        "the detached checkout lost its private commit",
+      );
+    },
+
+  "a detached checkout that is rebasing keeps its branch": async (subject) => {
+    const { repo, bench } = subject;
+    const target = branch(`${WORK}-rebasing`);
+    const old = `${bench.base}/old`;
+    const dir = await worktree(subject, old, target);
+    await bench.detach(old);
+    await bench.begin(old, "rebase");
+    same(
+      "addWorktree",
+      await repo.addWorktree(dir, target, `${bench.base}/next`, "kept"),
+      { kind: "taken", branch: target, at: old },
+      "an active rebase lost its branch",
+    );
+  },
+
+  "a branch left by switching the detached checkout to a rescue branch stays free":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const target = branch(`${WORK}-target`);
+      const rescue = branch(`${WORK}-rescue`);
+      const old = `${bench.base}/old`;
+      await bench.advance(target);
+      await bench.advance(rescue);
+      const dir = await worktree(subject, old, target);
+      await bench.detach(old);
+      await bench.byHand(old, rescue);
+      done(
+        "addWorktree",
+        await repo.addWorktree(dir, target, `${bench.base}/new`, "kept"),
+      );
+      faulted(
+        await repo.push(old, push(branchRef(target), null), null),
+        "refused",
+        "the rescue checkout could publish the reclaimed branch",
+      );
+    },
+
   "a worktree's new commits are unpushed, newest first, until a ref holds them, archive refs included, and a remote cut off is unreachable to unpushed and to a push":
     async (subject) => {
       const { repo, bench } = subject;

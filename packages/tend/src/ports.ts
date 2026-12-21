@@ -569,6 +569,7 @@ export type Ruling =
       readonly kind: "refuse";
       readonly reason: string;
       readonly stands: Stands;
+      readonly remember?: false;
     }
   | { readonly kind: "review"; readonly answer: Reviewed };
 
@@ -630,6 +631,7 @@ export type Weighed =
       readonly reason: string;
       readonly by: ToolkitId;
       readonly stands: Stands;
+      readonly remember?: false;
     };
 
 export const standsOf = (refusals: readonly Stands[]): Stands =>
@@ -656,13 +658,28 @@ export const weigh = (ruled: readonly Ruled[]): Weighed => {
   }));
   const refusing = heard.flatMap(({ by, ruling }) =>
     ruling.kind === "refuse"
-      ? [{ by, reason: ruling.reason, stands: ruling.stands }]
+      ? [
+          {
+            by,
+            reason: ruling.reason,
+            stands: ruling.stands,
+            remember: ruling.remember,
+          },
+        ]
       : [],
   );
   const stands = standsOf(refusing.map((one) => one.stands));
   const shown = refusing.find((one) => one.stands === stands) ?? refusing[0];
   if (shown !== undefined)
-    return { kind: "refused", reason: shown.reason, by: shown.by, stands };
+    return {
+      kind: "refused",
+      reason: shown.reason,
+      by: shown.by,
+      stands,
+      ...(refusing.some((one) => one.remember === false)
+        ? { remember: false as const }
+        : {}),
+    };
   return {
     kind: "allowed",
     allowed: heard.flatMap(({ by, ruling }): Allowed[] =>
@@ -680,6 +697,7 @@ export type Checked =
       readonly reason: string;
       readonly by: ToolkitId | null;
       readonly stands: Stands;
+      readonly remember?: false;
     };
 
 export type Checker = {
