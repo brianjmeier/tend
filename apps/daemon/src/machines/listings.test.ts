@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import {
+  JobId,
   tendJobId,
   CallId,
   NO_NOTE_FACTS,
@@ -833,6 +834,31 @@ describe("Home keeps the last listing of each linked machine", () => {
       kind: "decoded",
       value: { ...expected, turns: 3, result: null },
     });
+  });
+
+  test("a peer that reads kept gardens but no job records sees the gardens kept for Tend's jobs and none kept for a toolkit's job or inside one; one that reads job records sees them all", () => {
+    const kept = (id: string, job: string, parent: string): FarTendy => ({
+      ...tendy(id),
+      parent: TendyId.spelled(parent),
+      kept: { kind: "job", job: JobId.spelled(job) },
+    });
+    const listing = liveOnly(
+      [
+        kept("t-safety", "safety", "t-settings"),
+        kept("t-pots", "pots", "t-settings"),
+        tendy("t-under-pots"),
+      ].map((one) =>
+        one.id === "t-under-pots"
+          ? { ...one, parent: TendyId.spelled("t-pots") }
+          : one,
+      ),
+    );
+    const ids = (asked: Json) =>
+      listingFor(asked, listing).live.map((one): string => one.id);
+    expect([
+      ids({ reads: "stalls", quiet: "working", kept: true }),
+      ids(READS),
+    ]).toEqual([["t-safety"], ["t-safety", "t-pots", "t-under-pots"]]);
   });
 
   test("a listing kept in the shape main writes today, its lines without troubles or components, reads after a reopen as lines in no trouble", async () => {

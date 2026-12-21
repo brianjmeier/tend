@@ -5,6 +5,7 @@ import { BuildId } from "../../../../packages/protocol/src/health";
 import { TendyId } from "../../../../packages/protocol/src/ids";
 import {
   decodeWith,
+  JobId,
   PROCEDURES,
   SettingId,
   type Json,
@@ -1450,6 +1451,69 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
     await advertise(READS);
     expect(await ask("tendies.settings")).toEqual(expectRows(row));
   });
+  const pots = { ...row, job: { id: JobId.spelled("pots"), name: "Watering" } };
+  test("a peer that reads jobs as words receives Tend's job as its word and a toolkit's as Gardens and roles; one that reads job records receives them whole", async () => {
+    const peer = farServed(
+      { [FAR_LISTED]: async () => ({ kind: "snapshot", value: {} }) },
+      [
+        reading("settings.listOn", "app", async () => ({
+          kind: "read",
+          answer: [row, pots],
+        })),
+      ],
+      noFrames,
+      nobodyClaims,
+      freshApplied(),
+      CAUGHT_UP,
+    );
+    const signal = new AbortController().signal;
+    const ask = () =>
+      peer.call(
+        "s",
+        { kind: "person" },
+        "settings.listOn",
+        { machine: devbox },
+        signal,
+        home,
+        LISTED,
+      );
+    const advertise = (input: Json) =>
+      peer.call("r", TEND_HAND, FAR_LISTED, input, signal, home, LISTED);
+    await advertise({ reads: "stalls", quiet: "working", kept: true });
+    const words = await ask();
+    await advertise(READS);
+    const named = await ask();
+    expect([words, named]).toEqual([
+      {
+        kind: "answered",
+        value: {
+          kind: "read",
+          answer: [
+            { ...row, job: "look" },
+            { ...pots, job: "gardens" },
+          ],
+        },
+      },
+      { kind: "answered", value: { kind: "read", answer: [row, pots] } },
+    ]);
+  });
+  test("rows from a peer that sends jobs as words read as this machine's jobs, an unknown word as Gardens and roles", () => {
+    for (const name of ["tendies.settings", "settings.listOn"] as const) {
+      const read = peerRows(name, PROCEDURES[name].answer, () => null);
+      expect(
+        decodeWith(read, [
+          { ...row, job: "look" },
+          { ...row, job: "pots" },
+        ]),
+      ).toEqual({
+        kind: "decoded",
+        value: [row, { ...row, job: tendJobListed("gardens") }],
+      });
+      expect(decodeWith(read, [{ ...row, job: "two words" }]).kind).toBe(
+        "refused",
+      );
+    }
+  });
   test("an old listing uses known declarations and every other response remains strict", () => {
     for (const name of ["tendies.settings", "settings.listOn"] as const) {
       const rows = PROCEDURES[name].answer;
@@ -1470,7 +1534,7 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
       for (const broken of [
         [row, prior],
         [{ ...prior, setting: { ...prior.setting, id: "unknown.flag" } }],
-        [{ ...prior, job: "bad" }],
+        [{ ...prior, job: 7 }],
         [{ ...prior, chosen: "yes" }],
         [{ ...prior, unknown: true }],
       ])
