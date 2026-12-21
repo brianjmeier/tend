@@ -541,11 +541,13 @@ const check = async (given: Given): Promise<number> => {
     const squashed = await pushCall("squash", branch.tools.squash, {
       base: given.base,
       message: "Scratch: the proof run's one commit",
+      branch: given.branch,
+      head: second,
     });
     const commit = field(squashed, "squashed");
     if (
       !step(
-        "4. branch.squash { base, message }",
+        "4. branch.squash { base, message, branch, head }",
         "done squashed <a commit>",
         answerWords(squashed),
         typeof commit === "string",

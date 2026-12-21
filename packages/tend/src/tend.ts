@@ -59,7 +59,6 @@ import {
   within,
   type Branch,
   type BuiltFrom,
-  type CommitId,
   type BranchAt,
   type MachineId,
   type Push,
