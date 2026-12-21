@@ -552,7 +552,7 @@ export type Tendies = {
   above(tendy: TendyId, at: AboveAt | null): Promise<Above>;
   waitsFor(tendy: TendyId, why: HeldWhy): string;
   backyard(): TendyId | null;
-  kept(id: TendyId): KeptPlace;
+  keptHere(id: TendyId): KeptPlace;
   keptRefusal(id: TendyId, act: KeptAct): Refusal | null;
   plantKept(): Promise<void>;
   sleepers(): readonly Pick<Live, "id" | "helping">[];
@@ -5857,7 +5857,7 @@ const roster = (
 
   return {
     backyard: () => backyardId,
-    kept: keptPlace,
+    keptHere,
     keptRefusal,
     plantKept,
     sleepers: () => alive().filter((entry) => asleepAbove(entry.id) !== null),

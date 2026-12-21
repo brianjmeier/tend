@@ -180,9 +180,7 @@ export const reviewersGardenByAskingHome: Scenario = {
         {
           ask: card.id,
           version: card.version,
-          replies: [
-            { kind: "picked", labels: ["Change 3 settings"], words: "" },
-          ],
+          replies: [{ kind: "picked", labels: ["Save"], words: "" }],
         },
         PERSON,
       ),

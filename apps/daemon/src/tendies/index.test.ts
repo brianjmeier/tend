@@ -18275,4 +18275,33 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
       },
     });
   });
+
+  test("a garden another machine lists as kept for Safety is kept here only by this machine's own record, so it reaches nothing by that listing, and acts on it are still refused", async () => {
+    const far: RosterEntry = {
+      id: TendyId.spelled("t-far-safety"),
+      name: "Safety",
+      role: SETTINGS_ROLE,
+      parent: TendyId.spelled("t-far-settings"),
+      machine: "devbox" as MachineId,
+      worktree: null,
+      state: { kind: "idle" },
+      helping: null,
+      kept: { kind: "job", job: "safety" },
+      turns: 0,
+      result: null,
+      runsOn: null,
+      snooze: { kind: "awake" },
+      owing: "nothing",
+      generation: 0,
+      stall: null,
+    };
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, elsewhere: [far] });
+    const here = b.roster.keptHere(far.id);
+    const ended = b.roster.keptRefusal(far.id, { kind: "ended" });
+    await b.stop();
+    expect([here, ended?.why]).toEqual([
+      { kind: "none" },
+      keptStaysWords(far.name, { kind: "job", job: "safety" }, "ended"),
+    ]);
+  });
 });

@@ -97,6 +97,8 @@ import { serially } from "../scope/serial";
 export const SETTINGS_PROPOSED =
   "Nothing is written yet: the set waits as one question on your proposals card, drawn as the settings' own rows, where the person may change any of them and then picks Save to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set, and nothing is written when a value moved since.";
 
+export const SAVE = "Save";
+
 export type Changer =
   | { readonly kind: "page" }
   | { readonly kind: "proposed"; readonly by: TendyId }
@@ -608,8 +610,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (reach.kind !== "job") return true;
     const run = runChangeOf(String(id), options.offered(garden).roles);
     if (run !== null) return runHeld(reach, run.role);
-    const declared = settings.declared(id);
-    return declared === null || declared.job === reach.job;
+    return settings.declared(id)?.job === reach.job;
   };
 
   const outsideRefusal = (
@@ -1603,7 +1604,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
           ...lines,
         ].join("\n"),
         yes: {
-          label: `Change ${many}`,
+          label: SAVE,
           consequence: servers
             ? "Apply these changes."
             : "Each is written as its row stands.",

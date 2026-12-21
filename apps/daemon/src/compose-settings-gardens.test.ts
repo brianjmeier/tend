@@ -19,6 +19,7 @@ import {
   UNPLANTED_WORDS,
 } from "./tendies/kept";
 import { fakeSecretStore } from "./settings/fake";
+import { NO_SET_WAITS, SAVE, SETTINGS_WITHDRAWN } from "./settings/change";
 import {
   answerCard,
   buildersAtHome,
@@ -435,7 +436,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
     await answerCard(daemon, safety, ["Drop"]);
     const dropped = await homeHolds(daemon, "gate.safety");
     await safetyCall("settings.change", set);
-    const saved = await answerCard(daemon, safety, ["Change 1 setting"]);
+    const saved = await answerCard(daemon, safety, [SAVE]);
     const written = await until(
       () => homeHolds(daemon, "gate.safety"),
       (seen) => seen?.[1] === true,
@@ -443,7 +444,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
     const told = await toldOf(
       daemon,
       safety,
-      "Change 1 setting in Home → Change 1 setting",
+      "Change 1 setting in Home → Save",
     );
     await daemon.stop();
     expect([
@@ -458,7 +459,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
     ]).toEqual([
       done("proposed", SETTINGS_PROPOSED),
       "Change 1 setting in Home",
-      ["Change 1 setting", "Drop"],
+      [SAVE, "Drop"],
       before,
       before,
       "done",
@@ -536,6 +537,107 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       done("proposed", SETTINGS_PROPOSED),
       "Change 2 settings in Home",
     ]);
+  });
+
+  test("Safety's Tendy is refused another role's run part, Fallbacks whole and a setting nothing declares, and a search that finds only other jobs' settings, or one of a toolkit no role carries, says nothing here matches", async () => {
+    const { daemon, safety, safetyCall } = await keptCallers();
+    const propose = (id: string, value: Json) =>
+      safetyCall("settings.change", {
+        garden: "home",
+        changes: [{ id, value, was: null }],
+      });
+    const gardener = await propose("roles.gardener.models", [
+      { model: null, effort: null },
+    ]);
+    const fallbacks = await propose("models.ladders", []);
+    const undeclared = await propose("no.such", true);
+    const [pull, uncarried] = await Promise.all([
+      safetyCall("settings.read", { garden: "home", find: "pull request" }),
+      safetyCall("settings.read", {
+        garden: "home",
+        find: "databases.checkout",
+      }),
+    ]);
+    const card = await settingsCard(daemon, safety);
+    await daemon.stop();
+    const none = (find: string) =>
+      doneAll({
+        garden: "Home",
+        find,
+        none: `no setting of Home matches "${find}": nothing here is about it`,
+      });
+    expect([
+      gardener,
+      fallbacks,
+      undeclared,
+      pull,
+      uncarried,
+      card.words,
+    ]).toEqual([
+      refused("denied", notThisGardens("roles.gardener.models")),
+      refused("denied", notThisGardens("Fallbacks")),
+      refused("denied", notThisGardens("no.such")),
+      none("pull request"),
+      none("databases.checkout"),
+      [],
+    ]);
+  });
+
+  test("Safety's Tendy withdraws only its own waiting set: Home's Tendy's set still waits", async () => {
+    const { daemon, call, safety, safetyCall } = await keptCallers();
+    await safetyCall("settings.change", {
+      garden: "home",
+      changes: [await gateFlipped(daemon)],
+    });
+    await call("settings.change", { garden: "home", changes: [LANDING] });
+    const withdrawn = await safetyCall("settings.withdraw", {});
+    const again = await safetyCall("settings.withdraw", {});
+    const [own, home] = [
+      await settingsCard(daemon, safety),
+      await settingsCard(daemon, daemon.home),
+    ];
+    await daemon.stop();
+    expect([withdrawn, again, own.words, home.words[0]]).toEqual([
+      done("withdrawn", SETTINGS_WITHDRAWN("Home")),
+      refused("gone", NO_SET_WAITS),
+      [],
+      "Change 1 setting in Home",
+    ]);
+  });
+
+  test("Safety's Tendy proposes what Safety's reviewer runs on: after Save the reviewer runs on it at Home, and every other role runs as before", async () => {
+    const { daemon, call, safety, safetyCall } = await keptCallers();
+    const accountsOf = async (role: string): Promise<Json> => {
+      const read = await call("settings.read", {
+        garden: "home",
+        find: `roles.${role}.accounts`,
+      });
+      return read.kind === "done"
+        ? (
+            read.done.runs as readonly {
+              readonly accounts: { readonly now: Json };
+            }[]
+          )[0]!.accounts.now
+        : read;
+    };
+    const roles = ["safety-reviewer", "builder", "gardener", "reviewer"];
+    const before = await Promise.all(roles.map(accountsOf));
+    const only = [{ program: "stand-in", account: { kind: "own" } }];
+    const proposed = await safetyCall("settings.change", {
+      garden: "home",
+      changes: [
+        { id: "roles.safety-reviewer.accounts", value: only, was: before[0]! },
+      ],
+    });
+    const saved = await answerCard(daemon, safety, [SAVE]);
+    const after = await Promise.all(roles.map(accountsOf));
+    await daemon.stop();
+    expect([proposed, saved.kind, after]).toEqual([
+      done("proposed", SETTINGS_PROPOSED),
+      "done",
+      [only, ...before.slice(1)],
+    ]);
+    expect(before[0]).not.toEqual(only);
   });
 
   test("a project Gardener is still refused at Home, and Home's Tendy still reads and proposes every job there", async () => {
