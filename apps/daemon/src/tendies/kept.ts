@@ -80,7 +80,7 @@ export const keptStaysWords = (
   kept: KeptGarden,
   act: string,
 ): string =>
-  `${name} is ${keptWhat(kept)}, and is never ${act}: change its settings on the Settings page, or tell its Tendy what to change`;
+  `${name} is ${keptWhat(kept)}, and is never ${act}: what it holds is changed on the Settings page`;
 
 export const intoKeptWords = (name: string, kept: KeptGarden): string =>
   `${name} is ${keptWhat(kept)}, and holds only the gardens Tend plants in it`;
