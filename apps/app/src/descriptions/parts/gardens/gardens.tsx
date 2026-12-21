@@ -27,6 +27,7 @@ import {
   activityOf,
   listedAt,
   type Choice,
+  type Data,
   type MoveAsked,
   type Palette,
   type TendyRowView,
@@ -39,7 +40,12 @@ import {
   type MenuEntry,
   type MenuItem,
 } from "../../../kit/menu";
-import { FOCUS_RING, navGround, navRowClass } from "../../../kit/primitives";
+import {
+  DROP_GROUND,
+  FOCUS_RING,
+  navGround,
+  navRowClass,
+} from "../../../kit/primitives";
 import type { Place } from "../../../shell/tabs";
 import {
   usePointerDrag,
@@ -70,7 +76,7 @@ import { drawn } from "../drawing";
 import { useKeeping } from "../keeping";
 import { NameInPlace, sideSpot } from "../../name-in-place";
 import { useWindowPorts } from "../../window";
-import { glyphPressClass } from "../../../kit/glyph-press";
+import { GlyphPress, glyphPressClass } from "../../../kit/glyph-press";
 import { Tip } from "../../../kit/tip";
 import {
   SnoozeDialog,
@@ -348,11 +354,7 @@ const Line = memo(function Line({
     row.snooze.kind === "snoozed"
       ? wakeWhen(row.snooze.until, seen.clock)
       : null;
-  const ground = into
-    ? "bg-accent-wash ring-1 ring-inset ring-accent"
-    : held
-      ? ""
-      : navGround("window", here);
+  const ground = into ? DROP_GROUND : held ? "" : navGround("window", here);
   return (
     <>
       <div
@@ -514,6 +516,19 @@ const asleepWords = (asleep: number): string => {
   return asleep === 1 ? "1 garden asleep" : `${asleep} gardens asleep`;
 };
 
+const shelfWords = (
+  asleep: number,
+  waiting: readonly TendyRowView[],
+): string =>
+  waiting.length === 0
+    ? asleepWords(asleep)
+    : `${asleepWords(asleep)}, waits on you: ${named(waiting)}`;
+
+const isOnShelf = (data: Data, tree: GardenTree, garden: TendyId): boolean => {
+  const above = pathTo(data, garden);
+  return tree.backyards.some((yard) => above.some((one) => one.id === yard.id));
+};
+
 const isItem = (entry: MenuEntry): entry is MenuItem =>
   entry.kind !== "separator" && entry.kind !== "group";
 
@@ -527,33 +542,39 @@ function ShelfMenu({
   const menus = useTendyMenus(
     yards.map((row) => ({ row, home: false, spot: sideSpot(row.id) })),
   );
-  const offered = yards.map((row, at) =>
-    menuGroups(
-      [
-        {
-          kind: "glyph",
-          label: `Open ${row.name}`,
-          icon: "arrow_ur",
-          onSelect: () =>
-            void act({
-              kind: "open",
-              subject: { kind: "tendy", tendy: row.id },
-            }),
-        },
-      ],
-      ...menus[at]!.groups,
-    ),
+  const opens = yards.map((row) => ({
+    kind: "glyph" as const,
+    label: `Open ${row.name}`,
+    icon: "arrow_ur" as const,
+    onSelect: () =>
+      void act({ kind: "open", subject: { kind: "tendy", tendy: row.id } }),
+  }));
+  const offered = yards.map((_, at) =>
+    menuGroups([opens[at]!], ...menus[at]!.groups),
   );
+  const [first] = offered;
+  if (first !== undefined && offered.length === 1 && first.length === 1)
+    return (
+      <GlyphPress
+        glyph={opens[0]!.icon}
+        words={opens[0]!.label}
+        keys={null}
+        look="row"
+        current={false}
+        disabled={false}
+        onPress={opens[0]!.onSelect}
+      />
+    );
   const items: readonly MenuEntry[] =
-    offered.length === 1
-      ? offered[0]!
+    first !== undefined && offered.length === 1
+      ? first
       : offered.map((entries, at) => ({
           kind: "group",
           label: yards[at]!.name,
           items: entries.filter(isItem),
         }));
   return (
-    <>
+    <span className="flex" onClick={keep} onKeyDown={keep}>
       <MenuButton
         items={items}
         label={`More: ${SHELF}`}
@@ -563,7 +584,7 @@ function ShelfMenu({
       {menus.map((menu, at) => (
         <Fragment key={yards[at]!.id}>{menu.held}</Fragment>
       ))}
-    </>
+    </span>
   );
 }
 
@@ -584,14 +605,16 @@ function Tree({
   const listed = listedAt(live.data, live.here);
   const { stashes } = useWindowPorts();
   const shelfPlace = useMemo(() => stashes(SHELF_KEY), [stashes]);
-  const [shelf, setShelf] = useState<Shelf>(() => shelfKept(shelfPlace));
+  const [shelf, setShelf] = useState<Shelf>(() =>
+    isOnShelf(live.data, tree, listed) ? "open" : shelfKept(shelfPlace),
+  );
   useKeeping(shelfPlace, shelf);
   const shelfId = useId();
   const [arrived, setArrived] = useState(listed);
   if (arrived !== listed) {
     const above = new Set(pathTo(live.data, listed).map((one) => one.id));
     setArrived(listed);
-    if (tree.backyards.some((yard) => above.has(yard.id))) setShelf("open");
+    if (isOnShelf(live.data, tree, listed)) setShelf("open");
     setHeld(
       (was) =>
         new Map(
@@ -647,7 +670,10 @@ function Tree({
   });
   const aimHome = homeDrop?.aim;
   const into = droppedOn(drag.target);
-  useEffect(() => aimHome?.(into), [aimHome, into]);
+  useEffect(() => {
+    aimHome?.(into);
+    return () => aimHome?.(null);
+  }, [aimHome, into]);
   const answered = (words: string) => {
     setAsking(null);
     if (asking?.kind === "move")
@@ -716,6 +742,8 @@ function Tree({
     );
   };
   const open = shelf === "open";
+  const yardInView = tree.backyards.some((yard) => yard.id === chosen);
+  const waitingOnShelf = tree.backyards.filter((row) => calling.has(row.id));
   return (
     <>
       <NewGarden />
@@ -732,23 +760,27 @@ function Tree({
               className={cx(
                 "group/line flex min-h-8 items-center rounded-row pr-1 touch:min-h-11",
                 drag.target?.kind === "snooze"
-                  ? "bg-accent-wash ring-1 ring-inset ring-accent"
-                  : navGround(
-                      "window",
-                      tree.backyards.some((yard) => yard.id === chosen),
-                    ),
+                  ? DROP_GROUND
+                  : navGround("window", yardInView),
               )}
             >
               <button
                 type="button"
                 aria-expanded={open}
                 aria-controls={open ? shelfId : undefined}
-                aria-description={asleepWords(tree.snoozed.length)}
+                aria-current={yardInView ? "page" : undefined}
+                aria-description={shelfWords(
+                  tree.snoozed.length,
+                  waitingOnShelf,
+                )}
                 className={cx(
                   "flex min-w-0 flex-1 cursor-pointer select-none items-center self-stretch rounded-row text-left text-eyebrow uppercase text-faint hover:text-ink",
                   FOCUS_RING,
                 )}
-                onClick={() => setShelf(open ? "folded" : "open")}
+                onClick={(event) => {
+                  keep(event);
+                  setShelf(open ? "folded" : "open");
+                }}
               >
                 <span
                   aria-hidden="true"
@@ -765,6 +797,13 @@ function Tree({
                   >
                     {tree.snoozed.length}
                   </span>
+                )}
+                {waitingOnShelf.length === 0 ? null : (
+                  <span
+                    data-shelf-waits=""
+                    aria-hidden="true"
+                    className="ml-2 size-2 flex-none rounded-full bg-waits"
+                  />
                 )}
               </button>
               <span className={cx("flex flex-none", REACHED)}>

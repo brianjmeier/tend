@@ -1,10 +1,14 @@
-import "../../../../test-support/dom";
+import { openMenu } from "../../../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
-import { cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, within } from "@testing-library/react";
 
 import { TendyId } from "../../../../../../packages/protocol/src/index";
-import { FIXTURE_AT, fixture } from "../../../../../../packages/view/src/fake";
+import {
+  FIXTURE_AT,
+  fixture,
+  snoozedFixture,
+} from "../../../../../../packages/view/src/fake";
 import {
   drawnLive,
   drawnLiveAt,
@@ -330,5 +334,37 @@ test("a move that waits on Home is asked under Home at the head, with Agree and 
       answer: "refuse",
       words: "Home is full",
     },
+  ]);
+});
+
+test("in an opened sheet folding the Backyard shelf or opening its menu keeps the sheet, and a press on Home or on a garden asleep puts it away", async () => {
+  const { view } = drawnLive(
+    'root = Stack("stack", [Shell([Sidebar("Gardens", [Open("Home", "home", "home"), Gardens("Gardens")]), Text("Body")])])',
+    snoozedFixture(),
+  );
+  const open = () =>
+    fireEvent.click(view.getByRole("button", { name: "Gardens" }));
+  const shelf = () =>
+    within(view.container.querySelector<HTMLElement>("[data-shelf]")!);
+  open();
+  fireEvent.click(shelf().getByRole("button", { name: "Backyard" }));
+  const folded = [
+    sideIs(view.container),
+    shelf().queryByRole("tree", { name: "Backyard" }),
+  ];
+  fireEvent.click(shelf().getByRole("button", { name: "Backyard" }));
+  await act(async () =>
+    openMenu(shelf().getByRole("button", { name: "More: Backyard" })),
+  );
+  const withMenu = sideIs(view.container);
+  fireEvent.click(shelf().getByRole("treeitem", { name: /^Rowan/ }));
+  const afterRow = sideIs(view.container);
+  open();
+  fireEvent.click(homeIn(view.container));
+  expect([folded, withMenu, afterRow, sideIs(view.container)]).toEqual([
+    ["turned", null],
+    "turned",
+    "by width",
+    "by width",
   ]);
 });

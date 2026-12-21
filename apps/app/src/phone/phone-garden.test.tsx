@@ -49,6 +49,7 @@ import {
   FIXTURE_NOW,
   fixture,
   fixtureBodies,
+  snoozedFixture,
 } from "../../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../../packages/world/src/fake";
 import { NO_ALERTS } from "../asks/alerts";
@@ -797,6 +798,35 @@ describe("the garden through the phone's door", () => {
       body().queryByRole("tabpanel", { name: "Home" }) !== null,
       document.querySelector<HTMLElement>("[data-side]")!.dataset.side,
     ]).toEqual([null, "page", true, "by width"]);
+  });
+
+  test("on a phone the Backyard shelf folds without putting the sheet away, offers no menu, and its one press opens the Backyard and puts the sheet away", async () => {
+    mountedAs({ ...ON_A_PHONE, data: templated(snoozedFixture()) });
+    await waitFor(() =>
+      expect(document.querySelector("[data-shell]")).not.toBeNull(),
+    );
+    await settled();
+    fireEvent.click(
+      within(
+        document.querySelector<HTMLElement>("[data-shell-top]")!,
+      ).getByRole("button", { name: "Gardens" }),
+    );
+    const side = () => document.querySelector<HTMLElement>("[data-side]")!;
+    const shelf = () =>
+      within(document.querySelector<HTMLElement>("[data-shelf]")!);
+    fireEvent.click(shelf().getByRole("button", { name: "Backyard" }));
+    const folded = [
+      side().dataset.side,
+      shelf().queryByRole("tree", { name: "Backyard" }),
+      shelf().queryByRole("button", { name: /^More/ }),
+    ];
+    fireEvent.click(shelf().getByRole("button", { name: "Open Backyard" }));
+    await settled();
+    expect([
+      folded,
+      side().dataset.side,
+      body().queryByRole("tabpanel", { name: "Backyard" }) !== null,
+    ]).toEqual([["turned", null, null], "by width", true]);
   });
 
   test("the list offers nothing a phone may not do: no row menu, no terminal, no deciding proposals, no dropping a waiting call, no way into the computer's settings", async () => {

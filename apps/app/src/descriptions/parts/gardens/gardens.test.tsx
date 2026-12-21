@@ -17,6 +17,9 @@ import {
   fixture,
   snoozedFixture,
 } from "../../../../../../packages/view/src/fake";
+import { PHONE_CALLS } from "../../../../../../packages/protocol/src/phone";
+import { offeredBy } from "../../../../../../packages/view/src/offered";
+import { WINDOW_REACH } from "../../../kit/offered";
 import { GARDEN_IN_VIEW } from "../../live";
 import {
   portsFor,
@@ -1088,6 +1091,69 @@ test("the shelf folds on a press of its header and stays folded when the sidebar
   expect(shown(drawnAgain())).toEqual(["true", true]);
 });
 
+test("drawn with a garden asleep in view, the shelf is open though it was kept folded", () => {
+  const stashes = memoryStashes();
+  stashes("tend.side.backyard").write(JSON.stringify("folded"));
+  const window = windowOf({ ...windowFactsOn(UNSCRIPTED, []), stashes });
+  const drawnAt = (here: string) =>
+    drawnWith(GARDENS, {
+      ...portsFor(
+        {
+          data: backyardsFixture(),
+          now: FIXTURE_NOW,
+          here: at(here),
+          inView: GARDEN_IN_VIEW,
+        },
+        recordedPresses(UNSCRIPTED).presses,
+        () => {},
+      ),
+      window,
+    });
+  const atHome = drawnAt("t-juniper");
+  expect(shelfHead(atHome).getAttribute("aria-expanded")).toBe("false");
+  atHome.unmount();
+  const asleepInView = drawnAt("t-fern");
+  expect(
+    asleep(asleepInView)
+      .getByRole("treeitem", { name: /^Fern/ })
+      .getAttribute("aria-current"),
+  ).toBe("page");
+});
+
+test("the shelf's header says when a Backyard's own Tendy waits on the person, and is marked while a Backyard is the garden in view", () => {
+  const data = backyardsFixture();
+  const asking = {
+    ...data,
+    asks: [
+      ...data.asks,
+      {
+        ...data.asks[1]!,
+        id: CallId.spelled("ask-backyard"),
+        from: at("t-backyard"),
+      },
+    ],
+  };
+  const quiet = shelfHead(drawnLive(GARDENS, data).view);
+  const seen = [
+    quiet.querySelector("[data-shelf-waits]"),
+    quiet.getAttribute("aria-description"),
+    quiet.getAttribute("aria-current"),
+  ];
+  cleanup();
+  const called = shelfHead(drawnLiveAt(GARDENS, asking, at("t-backyard")).view);
+  expect([
+    seen,
+    called.querySelector("[data-shelf-waits]") !== null,
+    called.getAttribute("aria-description"),
+    called.getAttribute("aria-current"),
+  ]).toEqual([
+    [null, "3 gardens asleep", null],
+    true,
+    "3 gardens asleep, waits on you: Backyard",
+    "page",
+  ]);
+});
+
 test("going into a garden asleep on a folded shelf unfolds the shelf, so the garden in view shows", () => {
   const { view, wentTo } = drawnLive(GARDENS, backyardsFixture());
   fireEvent.click(shelfHead(view));
@@ -1252,6 +1318,36 @@ test("the shelf's menu holds what a Backyard offers: opening it, its terminal an
   ]);
 });
 
+test("where opening a Backyard is all that is offered, as on the phone, the shelf's one offer is a press of its own and no menu of one", () => {
+  const recorded = recordedPresses(UNSCRIPTED);
+  const window = windowOf({
+    ...windowFactsOn(UNSCRIPTED, []),
+    granted: {
+      ...WINDOW_REACH,
+      offered: offeredBy((name) => PHONE_CALLS.has(name)),
+    },
+  });
+  const view = drawnWith(GARDENS, {
+    ...portsFor(
+      {
+        data: snoozedFixture(),
+        now: FIXTURE_NOW,
+        here: at("t-juniper"),
+        inView: GARDEN_IN_VIEW,
+      },
+      recorded.presses,
+      () => {},
+    ),
+    window,
+  });
+  const shelf = within(shelfOf(view));
+  expect(shelf.queryByRole("button", { name: "More: Backyard" })).toBeNull();
+  fireEvent.click(shelf.getByRole("button", { name: "Open Backyard" }));
+  expect(recorded.seen).toEqual([
+    { kind: "open", subject: { kind: "tendy", tendy: at("t-backyard") } },
+  ]);
+});
+
 test("with a Backyard on more than one machine the shelf's menu holds each under its own name", async () => {
   const { view, seen } = drawnLive(GARDENS, backyardsFixture());
   await shelfMenu(view);
@@ -1377,7 +1473,30 @@ test("the shelf takes a garden only into its own machine's Backyard: one whose m
   expect([seen.acts, view.queryByRole("alertdialog")]).toEqual([[], null]);
 });
 
-test("a snoozed garden dragged off the shelf onto a garden wakes it and asks why it moves there; it can be dropped on no garden asleep", async () => {
+test("a snoozed garden dragged off the shelf onto Home at the sidebar's head wakes it and asks why it moves to the top level", async () => {
+  const { view, seen } = drawnLive(UNDER_HOME, backyardsFixture());
+  await draggedFrom(
+    asleep(view).getByRole("treeitem", { name: /^Rowan/ }),
+    view.container.querySelector<HTMLElement>("[data-home-press]")!,
+    MIDDLE,
+  );
+  await answered(
+    view,
+    "Wake Rowan and move it into Home?",
+    "it stands on its own now",
+    "Wake and move",
+  );
+  expect(seen.acts).toEqual([
+    {
+      kind: "wakeInto",
+      tendy: at("t-quiet-heron"),
+      parent: at("t-juniper"),
+      why: "it stands on its own now",
+    },
+  ]);
+});
+
+test("a snoozed garden dragged off the shelf onto a garden wakes it and asks why it moves there; dropped on a garden asleep it is asked nothing", async () => {
   const { view, seen } = drawnLive(GARDENS, backyardsFixture());
   unfolded(view, /^Rowan/);
   const fern = asleep(view).getByRole("treeitem", { name: /^Fern/ });

@@ -9,7 +9,7 @@ import type { MoveAsked } from "../../../../../../packages/view/src/index";
 import { Sprite } from "../../../face/sprite";
 import { cx } from "../../../kit/icons";
 import { usePhoneApp } from "../../../kit/offered";
-import { navGround, navRowClass } from "../../../kit/primitives";
+import { DROP_GROUND, navGround, navRowClass } from "../../../kit/primitives";
 import { useGardenChosen } from "../../garden-chosen";
 import { useHomeDrop } from "../../home-drop";
 import { useLive, waitersIn } from "../../live";
@@ -48,10 +48,8 @@ export function HomePress({ word }: { readonly word: string }) {
         className={cx(
           navRowClass("window"),
           "pr-2 pl-3 font-semibold",
-          mobile ? "min-h-14 gap-3 rounded-press py-1.5" : "min-h-10",
-          drop?.aimed
-            ? "bg-accent-wash ring-1 ring-inset ring-accent"
-            : navGround("window", here),
+          mobile ? "min-h-14! gap-3 rounded-press py-1.5" : "min-h-10!",
+          drop?.aimed ? DROP_GROUND : navGround("window", here),
         )}
         onClick={() => void live.act(HOME_OPENED)}
       >
