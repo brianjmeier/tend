@@ -112,6 +112,7 @@ import {
 import {
   NO_SETTINGS,
   openedFor,
+  sectionKeptBy,
   sectionCallsOf,
   Surface,
   type FirstSection,
@@ -673,6 +674,7 @@ const BoardSurface = memo(function BoardSurface({
       onShown: NOTHING_TOLD,
       garden: tendy,
       critical: "asks first",
+      talk: null,
     }),
     [sections, appearance, updates, overlay, tendy],
   );
@@ -1166,6 +1168,8 @@ function Shell(props: ShellProps) {
   }, [wantedTalk]);
   const openFromNotice = (tendy: TendyId): void => {
     hideDraft();
+    const kept = sectionKeptBy(data, tendy);
+    if (kept !== null) return settingsOn(kept);
     tabs.open(tendy === home.id ? HOME : { kind: "tendy", tendy });
   };
   const arrived = useSyncExternalStore(arrivals.watch, arrivals.next);
@@ -2096,6 +2100,7 @@ function Shell(props: ShellProps) {
       onShown: (first) => setSettingsAt((was) => ({ ...was, first })),
       garden: openedFor(settingsAt.first),
       critical: phoneApp ? "asks first" : "writes at once",
+      talk: beside.talk,
     }),
     [
       phoneApp,
@@ -2103,6 +2108,7 @@ function Shell(props: ShellProps) {
       appearance,
       updates,
       overlay,
+      beside.talk,
       settingsAt.first,
       settingsAt.lands,
       settingsAt.times,
@@ -2864,6 +2870,7 @@ function OutSettings({
     onShown: () => {},
     garden: null,
     critical: "writes at once",
+    talk: null,
   };
   return (
     <>

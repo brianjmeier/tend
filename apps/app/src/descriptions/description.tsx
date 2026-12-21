@@ -68,6 +68,7 @@ export {
   NO_SETTINGS,
   openedFor,
   sectionCallsOf,
+  sectionKeptBy,
   type FirstSection,
   type SettingsPort,
 } from "./settings-port";

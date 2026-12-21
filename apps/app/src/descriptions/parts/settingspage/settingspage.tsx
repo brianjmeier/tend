@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -45,17 +46,23 @@ import {
 import { PHONE_JOBS } from "../../../../../../packages/protocol/src/phone";
 import {
   isNamed,
+  keeperOf,
   openedFor,
   SECTION_OF_JOB,
   useSettingsPort,
   type FirstSection,
   type NamedSection,
 } from "../../settings-port";
-import { homeOf } from "../../../../../../packages/view/src/index";
-import { useLive } from "../../live";
+import {
+  homeOf,
+  type Palette,
+} from "../../../../../../packages/view/src/index";
+import { Leaf, LEAF_INK } from "../../../kit/leaf";
+import { useLive, waitersIn, whoIn } from "../../live";
 import { drawn, type Given } from "../drawing";
 import { FromLive } from "../settingrow/settingrow";
 import { Elsewhere, type OpenPort } from "../settings/opened";
+import { TalksBeside, WAITS_WORDS, type Beside } from "./talk-beside";
 
 type Section = {
   readonly part: Part;
@@ -201,11 +208,13 @@ export function SettingsSection({
 function Rail({
   sections,
   named,
+  waiting,
   current,
   onGo,
 }: {
   readonly sections: readonly NamedSection[];
   readonly named: (kind: NamedSection) => string;
+  readonly waiting: (kind: NamedSection) => Palette | null;
   readonly current: NamedSection | null;
   readonly onGo: (kind: NamedSection) => void;
 }) {
@@ -225,6 +234,9 @@ function Rail({
               <button
                 type="button"
                 aria-current={kind === current ? "location" : undefined}
+                {...(waiting(kind) === null
+                  ? {}
+                  : { "aria-description": WAITS_WORDS })}
                 className={cx(
                   navRowClass("page"),
                   "min-h-9 gap-2.5 px-3",
@@ -234,7 +246,7 @@ function Rail({
                 )}
                 onClick={() => onGo(kind)}
               >
-                <Icon name={sectionNamed(kind).icon} size={16} />
+                <RailGlyph kind={kind} waits={waiting(kind)} />
                 {named(kind)}
               </button>
             </li>
@@ -242,6 +254,26 @@ function Rail({
         </ul>
       </nav>
     </div>
+  );
+}
+
+function RailGlyph({
+  kind,
+  waits,
+}: {
+  readonly kind: NamedSection;
+  readonly waits: Palette | null;
+}) {
+  const icon = sectionNamed(kind).icon;
+  if (waits === null) return <Icon name={icon} size={16} />;
+  return (
+    <Leaf
+      glyph={icon}
+      current={false}
+      look="waits"
+      palette={waits}
+      ink={LEAF_INK[waits]}
+    />
   );
 }
 
@@ -305,6 +337,7 @@ function SettingsFrame({
   rail,
   watch,
   find,
+  beside,
   children,
 }: {
   readonly title: string;
@@ -312,10 +345,11 @@ function SettingsFrame({
   readonly rail: ReactNode;
   readonly watch: Watch | null;
   readonly find: Find | null;
+  readonly beside: Beside | null;
   readonly children: ReactNode;
 }) {
   const touched = watch?.onTouched;
-  return (
+  const page = (
     <div
       ref={watch?.page}
       data-settings=""
@@ -352,9 +386,12 @@ function SettingsFrame({
       </div>
     </div>
   );
+  return <TalksBeside beside={beside}>{page}</TalksBeside>;
 }
 
 const LIT_MS = 1600;
+
+const SETTLED_MS = 300;
 
 const lit = (row: HTMLElement, timers: Timers): (() => void) => {
   row.setAttribute("data-landed", "");
@@ -439,6 +476,7 @@ function OwnSettings({
       rail={null}
       watch={null}
       find={null}
+      beside={null}
     >
       <div ref={card} className="contents">
         <ThisPhoneGroup phone={phone} lands={lands} />
@@ -479,6 +517,7 @@ function SectionedPage({
   asked,
   home,
   onShown,
+  talk,
   children,
 }: {
   readonly title: string;
@@ -489,6 +528,7 @@ function SectionedPage({
   readonly asked: number;
   readonly home: TendyId;
   readonly onShown: (shown: FirstSection) => void;
+  readonly talk: Beside["talk"] | null;
   readonly children: ReactNode;
 }) {
   const opened = useRef(openedFor(first) ?? home);
@@ -507,6 +547,23 @@ function SectionedPage({
   const lighted = useRef(false);
   const top = kinds[0];
   const [current, setCurrent] = useState<NamedSection>(() => sectionOf(first));
+  const [seated, setSeated] = useState<NamedSection>(() => sectionOf(first));
+  const settling = useRef<unknown>(null);
+  const seat = (kind: NamedSection, when: "now" | "settled"): void => {
+    if (settling.current !== null) timers.clearTimeout(settling.current);
+    settling.current = null;
+    if (when === "now") return setSeated(kind);
+    settling.current = timers.setTimeout(() => {
+      settling.current = null;
+      setSeated(kind);
+    }, SETTLED_MS);
+  };
+  useEffect(
+    () => () => {
+      if (settling.current !== null) timers.clearTimeout(settling.current);
+    },
+    [timers],
+  );
   const [finding, setFinding] = useState("");
   const found = finding.trim();
   const searching = found !== "";
@@ -529,7 +586,10 @@ function SectionedPage({
         const section = namedOf(
           row.closest<HTMLElement>("[data-settings-section]") ?? undefined,
         );
-        if (section !== null) setCurrent(section);
+        if (section !== null) {
+          setCurrent(section);
+          setSeated(section);
+        }
         return light(row);
       }
       const section =
@@ -554,6 +614,7 @@ function SectionedPage({
     lighted.current = false;
     setFinding("");
     setCurrent(sectionOf(first));
+    setSeated(sectionOf(first));
     reveal("glide");
   }, [asked, first, lands, home, reveal]);
   useLayoutEffect(() => {
@@ -573,6 +634,7 @@ function SectionedPage({
   const goTo = (kind: NamedSection): void => {
     held.current = { kind: "section", section: kind };
     setCurrent(kind);
+    seat(kind, "now");
     // The destination may be hidden. Let the layout effect reveal it after clearing the filter.
     if (searching) setFinding("");
     else reveal("glide");
@@ -584,7 +646,10 @@ function SectionedPage({
     kept.current = keptAt(scroll, page);
     const kind = inView(scroll, page);
     if (kind === null) return;
-    if (held.current === null) setCurrent(kind);
+    if (held.current === null) {
+      setCurrent(kind);
+      seat(kind, "settled");
+    }
     report(shownOf(kind, opened.current, home));
   };
   const watch: Watch = {
@@ -593,6 +658,15 @@ function SectionedPage({
     onTouched: () => void (held.current = null),
   };
   const tally = useFindingTally(found);
+  const live = useLive();
+  const keeper = keeperOf(live.data, seated);
+  const waiters = waitersIn(live);
+  const waiting = (kind: NamedSection): Palette | null => {
+    const keeps = keeperOf(live.data, kind);
+    return keeps === null || !waiters.includes(keeps)
+      ? null
+      : (whoIn(live.data, keeps)?.palette ?? null);
+  };
   return (
     <SettingsFrame
       title={title}
@@ -601,12 +675,14 @@ function SectionedPage({
         <Rail
           sections={kinds}
           named={named}
+          waiting={waiting}
           current={searching ? null : current}
           onGo={goTo}
         />
       }
       watch={watch}
       find={{ finding, onFind: setFinding }}
+      beside={talk === null || keeper === null ? null : { tendy: keeper, talk }}
     >
       {searching && tally.found === 0 ? (
         <p
@@ -651,6 +727,7 @@ function PhoneSettings({
       asked={port.asked}
       home={home.id}
       onShown={port.onShown}
+      talk={port.talk}
     >
       <ThisPhoneGroup phone={phone} lands={port.lands} />
       {children}
@@ -687,6 +764,7 @@ function PageOf({
         rail={null}
         watch={null}
         find={null}
+        beside={null}
       >
         {only("every")}
       </SettingsFrame>
@@ -703,6 +781,7 @@ function PageOf({
           asked={port.asked}
           home={at.facts.home}
           onShown={port.onShown}
+          talk={port.talk}
         >
           {only("every")}
         </SectionedPage>
