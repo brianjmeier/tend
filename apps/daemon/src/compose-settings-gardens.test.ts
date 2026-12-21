@@ -190,7 +190,7 @@ export default defineRole({
 `;
 
 describe("the gardens Tend keeps for Settings, when Home moves", () => {
-  test("are dropped by the machine Home leaves and planted on the machine it moves to, so one Settings stands, under Home", async () => {
+  test("keep their identities on the machine Home moves to", async () => {
     const code = await rootCode();
     await writeFile(`${code}/roles/settings-keeper.ts`, SETTINGS_ROLE_FILE);
     const pair = await linkedPairOn(code, BUILT, FAKE_REPO, "yolo", "dialing");
@@ -218,14 +218,14 @@ describe("the gardens Tend keeps for Settings, when Home moves", () => {
       after.map((one) => one.name),
       settings?.parent,
       after.find((one) => one.name === "Safety")?.parent,
-      after.some((one) => before.some((was) => was.id === one.id)),
+      after.map((one) => one.id),
     ]).toEqual([
       "done",
       ["local", "local"],
       ["Settings", "Safety"],
       root,
       settings?.id,
-      false,
+      before.map((one) => one.id),
     ]);
   });
 });

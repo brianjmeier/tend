@@ -1,5 +1,7 @@
 import {
   decodeWith,
+  filledSince,
+  keptPlace,
   isRecord,
   json,
   list,
@@ -30,22 +32,29 @@ import { KEPT_TOOLKITS } from "../settings/kept-toolkits";
 import { HOME_PART, type SecretGiven } from "../settings/index";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
 import { above, actsHome, sameStamp, type Stamp } from "./home-rule";
-import type { Tendies } from "./index";
+import type { HomeHeld, HomeGarden, Tendies } from "./index";
 
 export const crossesHome = (
   tendy: TendyId,
   key: string,
   value: Json | null,
+  withHome?: (id: string) => boolean,
 ): boolean => {
   if (key === HOME_PART || key === KEPT_TOOLKITS || key === KEPT_AUTOMATIONS)
     return true;
+  const owns = (id: string) => id === tendy || withHome?.(id) === true;
   if (key.startsWith("asks/"))
-    return isRecord(value) && isRecord(value.ask) && value.ask.from === tendy;
+    return (
+      isRecord(value) &&
+      isRecord(value.ask) &&
+      typeof value.ask.from === "string" &&
+      owns(value.ask.from)
+    );
   return (
-    key.split("/").includes(tendy) &&
     !key.startsWith("roster/") &&
     !key.startsWith("models/tendies/") &&
-    !key.startsWith("moved/")
+    !key.startsWith("moved/") &&
+    key.split("/").some(owns)
   );
 };
 
@@ -53,7 +62,10 @@ export type SentPart = { readonly key: string; readonly value: Json };
 
 export type SentFile = { readonly path: string; readonly bytes: string };
 
+export type SentGarden = HomeGarden & { readonly files: readonly SentFile[] };
+
 export type Sent = {
+  readonly gardens: readonly SentGarden[];
   readonly record: Json;
   readonly from: string;
   readonly at: Stamp;
@@ -68,14 +80,26 @@ export const stampCodec = struct<Stamp>({
   generation: whole,
 });
 
-export const sentCodec = struct<Sent>({
-  record: json,
-  from: text,
-  at: stampCodec,
-  parts: list(struct<SentPart>({ key: text, value: json })),
-  files: list(struct<SentFile>({ path: text, bytes: text })),
-  secrets: list(struct<SecretGiven>({ id: SettingId, label: text })),
-});
+const sentFiles = list(struct<SentFile>({ path: text, bytes: text }));
+export const sentCodec = filledSince(
+  { gardens: [] },
+  struct<Sent>({
+    gardens: list(
+      struct<SentGarden>({
+        id: TendyId,
+        record: json,
+        kept: keptPlace,
+        files: sentFiles,
+      }),
+    ),
+    record: json,
+    from: text,
+    at: stampCodec,
+    parts: list(struct<SentPart>({ key: text, value: json })),
+    files: sentFiles,
+    secrets: list(struct<SecretGiven>({ id: SettingId, label: text })),
+  }),
+);
 
 export type Copy = { readonly revision: string; readonly home: Sent };
 
@@ -102,6 +126,7 @@ const walkedIn = async <T>(
 };
 
 export const climbs = (path: string): boolean =>
+  path.includes("\0") ||
   path.includes("\\") ||
   path
     .split("/")
@@ -146,8 +171,23 @@ const homeIn = (copy: Copy): TendyId | null => {
 };
 
 const unsoundWhy = (copy: Copy): string | null => {
-  if (homeIn(copy) === null) return "the copy of Home names no Home";
-  const climbing = copy.home.files.find((file) => climbs(file.path));
+  const home = homeIn(copy);
+  if (home === null) return "the copy of Home names no Home";
+  const ids = new Set([home]);
+  for (const garden of copy.home.gardens) {
+    if (
+      ids.has(garden.id) ||
+      !isRecord(garden.record) ||
+      garden.record.id !== garden.id ||
+      garden.kept.kind === "none"
+    )
+      return "the copy names an invalid Settings garden";
+    ids.add(garden.id);
+  }
+  const climbing = [
+    ...copy.home.files,
+    ...copy.home.gardens.flatMap((garden) => garden.files),
+  ].find((file) => climbs(file.path));
   return climbing === undefined
     ? null
     : `the conversation sent with Home names ${climbing.path}, which is not a path inside its folder`;
@@ -222,43 +262,53 @@ export type HomeCopyOptions = {
   readonly conversations: string;
   readonly state: string;
   readonly secrets: () => readonly SecretGiven[];
+  readonly drain: (tendy: TendyId) => Promise<void>;
 };
 
 export type HomeCopy = {
   keysOf(tendy: TendyId): readonly PartKey[];
   payloadOf(at: Stamp): Promise<Sent | null>;
-  keep(input: Json): Promise<string>;
+  keep(input: Json, sender: string): Promise<string>;
   read(): Promise<Copy | null>;
   reads(name: ProcedureName, input: unknown): Promise<Read<unknown> | null>;
   stand(tendy: TendyId): Promise<CopiedStand | null>;
   unreached(others: readonly MachineEntry[]): Unreached | null;
-  setAside(tendy: TendyId, by: Stamp): Promise<void>;
+  setAside(
+    tendy: TendyId,
+    by: Stamp,
+    gardens: readonly TendyId[],
+  ): Promise<void>;
   send(
     peers: readonly string[],
     ask: (peer: string, input: Json) => Promise<Json | null>,
   ): Promise<void>;
 };
 
-type Held = {
-  readonly tendy: TendyId;
-  readonly at: Stamp;
-  readonly keys: readonly string[];
-  readonly record: Json;
-};
+type Held = HomeHeld & { readonly keys: readonly string[] };
 
 export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
   const { machine, roster, writer, files, conversations } = options;
 
+  const membersOf = (tendy: TendyId) => {
+    const held = roster.homeHeld();
+    return held?.tendy === tendy
+      ? [tendy, ...held.gardens.map((one) => one.id)]
+      : [tendy];
+  };
+
   const keysOf = (tendy: TendyId): readonly PartKey[] => {
     const doc = writer.doc();
+    const members = membersOf(tendy);
     const own = doc
       .keys()
-      .filter(
-        (key) => key !== HOME_PART && crossesHome(tendy, key, doc.part(key)),
+      .filter((key) =>
+        members.some((id) => crossesHome(id, key, doc.part(key))),
       );
-    const home = doc.part(HOME_PART) === null ? [] : [HOME_PART];
     return [
-      ...new Set([...own, ...home, ...(options.asks()?.keysOf(tendy) ?? [])]),
+      ...new Set([
+        ...own,
+        ...members.flatMap((id) => options.asks()?.keysOf(id) ?? []),
+      ]),
     ];
   };
 
@@ -281,21 +331,30 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     return held === null ? null : { ...held, keys: keysOf(held.tendy) };
   };
 
+  const filesOf = async (id: TendyId): Promise<readonly SentFile[]> => {
+    await options.drain(id);
+    const folder = conversationOf(id);
+    return walkedIn(files, folder, folder, async (path, at) => ({
+      path,
+      bytes: Buffer.from(await files.read(at)).toString("base64"),
+    }));
+  };
+
   const payloadOf = async (at: Stamp): Promise<Sent | null> => {
     const held = heldNow();
     if (held === null || !sameStamp(held.at, at)) return null;
-    const folder = conversationOf(held.tendy);
-    const sent = await walkedIn(
-      files,
-      folder,
-      folder,
-      async (path, at): Promise<SentFile> => ({
-        path,
-        bytes: Buffer.from(await files.read(at)).toString("base64"),
-      }),
+    const gardens = await Promise.all(
+      held.gardens.map(async (garden) => ({
+        ...garden,
+        files: await filesOf(garden.id),
+      })),
     );
+    const sent = await filesOf(held.tendy);
+    const current = heldNow();
+    if (current === null || !sameStamp(current.at, at)) return null;
     return {
       record: held.record,
+      gardens,
       from: machine,
       at,
       parts: partsOf(held.keys),
@@ -310,6 +369,7 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     readonly revision: string;
     readonly at: Stamp;
     readonly home: TendyId;
+    readonly gardens: readonly TendyId[];
   };
 
   let known: Known | null = null;
@@ -328,15 +388,22 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     known =
       copy === null || home === null
         ? null
-        : { revision: copy.revision, at: copy.home.at, home };
+        : {
+            revision: copy.revision,
+            at: copy.home.at,
+            home,
+            gardens: copy.home.gardens.map((g) => g.id),
+          };
     return copy;
   };
 
-  const keep = async (input: Json): Promise<string> => {
+  const keep = async (input: Json, sender: string): Promise<string> => {
     const decoded = decodeWith(copyCodec, input);
     if (decoded.kind === "refused")
       throw new Error(`the copy of Home does not read: ${decoded.why}`);
     const copy = decoded.value;
+    if (sender !== copy.home.from)
+      throw new Error("The copy of Home names a different sender.");
     const unsound = unsoundWhy(copy);
     const home = homeIn(copy);
     if (unsound !== null || home === null)
@@ -353,7 +420,12 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
       new TextEncoder().encode(JSON.stringify(copy)),
     );
     await files.flushFolder(options.state);
-    known = { revision: copy.revision, at: copy.home.at, home };
+    known = {
+      revision: copy.revision,
+      at: copy.home.at,
+      home,
+      gardens: copy.home.gardens.map((g) => g.id),
+    };
     return copy.revision;
   };
 
@@ -366,13 +438,22 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     const held = roster.homeHeld();
     const here = held === null ? undefined : roster.homes()[held.tendy];
     if (held === null || here === undefined || !actsHome(here)) return;
-    const folder = conversationOf(held.tendy);
-    const stamps = await walkedIn(files, folder, folder, async (path, at) => [
-      path,
-      await files.stamp(at),
-    ]);
+    const stamps = await Promise.all(
+      membersOf(held.tendy).map(async (id) => {
+        const folder = conversationOf(id);
+        return walkedIn(files, folder, folder, async (path, at) => [
+          path,
+          await files.stamp(at),
+        ]);
+      }),
+    );
     const revision = Bun.hash(
-      JSON.stringify([held.record, partsOf(keysOf(held.tendy)), stamps]),
+      JSON.stringify([
+        held.record,
+        held.gardens,
+        partsOf(keysOf(held.tendy)),
+        stamps,
+      ]),
     ).toString(36);
     const due = peers.filter((peer) => acked.get(peer) !== revision);
     const home = due.length === 0 ? null : await payloadOf(held.at);
@@ -383,9 +464,13 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
         acked.set(peer, revision);
   };
 
-  const setAside = async (tendy: TendyId, by: Stamp): Promise<void> => {
+  const setAside = async (
+    tendy: TendyId,
+    by: Stamp,
+    gardens: readonly TendyId[],
+  ): Promise<void> => {
     const aside = `${options.state}/${asideFolderOf(by)}`;
-    const folder = conversationOf(tendy);
+    const members = [tendy, ...gardens];
     const parts = `${aside}/parts.json`;
     const now = partsOf(keysOf(tendy));
     const was =
@@ -404,48 +489,65 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
         ]),
       ),
     );
-    await walkedIn(files, folder, folder, async (path, at) => {
-      const to = `${aside}/conversation/${path}`;
-      await files.createDirAll(to.slice(0, to.lastIndexOf("/")));
-      await files.writeDurable(to, await files.read(at));
-    });
+    for (const id of members) {
+      await options.drain(id);
+      const folder = conversationOf(id);
+      const dest =
+        id === tendy ? `${aside}/conversation` : `${aside}/gardens/${id}`;
+      await walkedIn(files, folder, folder, async (path, at) => {
+        const to = `${dest}/${path}`;
+        await files.createDirAll(to.slice(0, to.lastIndexOf("/")));
+        await files.writeDurable(to, await files.read(at));
+      });
+    }
   };
 
   const unpackedUnder = `${options.state}/home-copy`;
 
   let opened: {
     readonly revision: string;
-    readonly read: Promise<CopyRead | null>;
+    readonly read: Promise<Map<TendyId, CopyRead>>;
   } | null = null;
 
   const openedOf = async (
     revision: string,
     home: TendyId,
-  ): Promise<CopyRead | null> => {
+  ): Promise<Map<TendyId, CopyRead>> => {
     const copy = await read();
-    if (copy === null || copy.revision !== revision) return null;
-    const folder = `${unpackedUnder}/${Bun.hash(revision).toString(36)}`;
-    await unpacked(files, folder, copy.home.files);
+    const views = new Map<TendyId, CopyRead>();
+    if (copy === null || copy.revision !== revision) return views;
+    const root = `${unpackedUnder}/${Bun.hash(revision).toString(36)}`;
+    for (const member of [
+      { id: home, files: copy.home.files },
+      ...copy.home.gardens,
+    ]) {
+      const folder = `${root}/${member.id}`;
+      await unpacked(files, folder, member.files);
+      const board = copy.home.parts.find(
+        (part) => part.key === drawsKey(member.id),
+      );
+      views.set(member.id, {
+        home: member.id,
+        revision,
+        transcript: transcript(
+          files,
+          options.clock,
+          `${folder}/rows.ndjson`,
+          WHOLES_BYTES,
+        ),
+        pages: board === undefined ? new Map() : pagesInPart(board.value),
+        draft: () => readDraft(files, `${folder}/${DRAFT_FILE}`),
+      });
+    }
     if ((await files.kind(unpackedUnder)).kind === "folder")
       for (const other of await files.list(unpackedUnder))
-        if (other !== folder) await cleared(files, other);
-    const board = copy.home.parts.find((part) => part.key === drawsKey(home));
-    return {
-      home,
-      revision,
-      transcript: transcript(
-        files,
-        options.clock,
-        `${folder}/rows.ndjson`,
-        WHOLES_BYTES,
-      ),
-      pages: board === undefined ? new Map() : pagesInPart(board.value),
-      draft: () => readDraft(files, `${folder}/${DRAFT_FILE}`),
-    };
+        if (other !== root) await cleared(files, other);
+    return views;
   };
 
-  const reader = async (): Promise<CopyRead | null> => {
-    if (known === null) return null;
+  const reader = async (id: TendyId): Promise<CopyRead | null> => {
+    if (known === null || (known.home !== id && !known.gardens.includes(id)))
+      return null;
     if (opened === null || opened.revision !== known.revision) {
       const opening = {
         revision: known.revision,
@@ -456,7 +558,7 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
         if (opened === opening) opened = null;
       });
     }
-    return opened.read;
+    return (await opened.read).get(id) ?? null;
   };
 
   const reads = async (
@@ -464,16 +566,20 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     input: unknown,
   ): Promise<Read<unknown> | null> => {
     const answering = copiedOf(name);
-    if (answering === null || !isRecord(input) || input.tendy !== known?.home)
+    if (
+      answering === null ||
+      !isRecord(input) ||
+      typeof input.tendy !== "string"
+    )
       return null;
-    const copy = await reader();
+    const copy = await reader(input.tendy as TendyId);
     return copy === null
       ? null
       : answering(input as { readonly tendy: TendyId }, copy);
   };
 
   const stand = async (tendy: TendyId): Promise<CopiedStand | null> => {
-    const copy = tendy === known?.home ? await reader() : null;
+    const copy = await reader(tendy);
     return copy === null
       ? null
       : {

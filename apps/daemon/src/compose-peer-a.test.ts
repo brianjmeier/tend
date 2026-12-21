@@ -1928,6 +1928,11 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     await cycled(pair);
     await cycled(pair);
     const whileOlder = sentOf(pair, FAR_HOME_COPY) - before;
+    expect(
+      pair.reports.filter((line) =>
+        line.includes("backup on devbox is out of date"),
+      ),
+    ).toHaveLength(1);
     pair.older(false);
     await cutOff(pair);
     pair.mend();
