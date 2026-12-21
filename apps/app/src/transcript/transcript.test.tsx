@@ -378,6 +378,114 @@ describe("the person's own words", () => {
 });
 
 describe("an agent's answer", () => {
+  const summary =
+    'Background command "Wait 130s without changes" completed (exit 0)';
+  const task = (status: string, description: string) =>
+    [
+      "<task-notification>",
+      "<task-id>task-123</task-id>",
+      `<status>${status}</status>`,
+      `<summary>${description}</summary>`,
+      "</task-notification>",
+    ].join("\n");
+  const notification = task("completed", summary);
+
+  test("shows a background command's summary between paragraphs without its task markup", () => {
+    const view = drawn(
+      page([
+        {
+          kind: "agent",
+          words: `Waiting on **step 1**.\n\n${notification}\nBack to \`work\`.`,
+          ended: { kind: "whole" },
+        },
+      ]),
+      [],
+    );
+    const turn = view.container.querySelector("[data-turn='agent']")!;
+    expect(turn.querySelector("strong")?.textContent).toBe("step 1");
+    expect(turn.querySelector("code")?.textContent).toBe("work");
+    expect([...turn.querySelectorAll("p")].map((p) => p.textContent)).toEqual([
+      "Waiting on step 1.",
+      summary,
+      "Back to work.",
+    ]);
+    expect(view.getByText(summary).closest("p")?.className).toContain(
+      "text-muted",
+    );
+  });
+
+  test("keeps notification fields out of a streaming reply and shows a failure once complete", () => {
+    const failed = task("failed", 'Background command "Build" failed (exit 1)');
+    const writing = (words: string) => (
+      <Writing open={{ kind: "message", item: "m", words }} nameOf={nameOf} />
+    );
+    const view = wrapped(writing(`${notification}\n<task-noti`));
+    expect(view.container.textContent).toBe(summary);
+    const update = (next: string) =>
+      view.rerender(
+        held(writing(`${notification}\n${next}`), fakeScroll(), NOTHING_KEPT),
+      );
+    update(failed.slice(0, -10));
+    expect(view.container.textContent).toBe(summary);
+    update(failed);
+    expect(
+      [...view.container.querySelectorAll("p")].map((p) => p.textContent),
+    ).toEqual([summary, 'Background command "Build" failed (exit 1)']);
+    expect(view.getByRole("img", { name: "failed" }).className).toContain(
+      "text-red",
+    );
+  });
+
+  test("leaves task markup in pasted text, code and incomplete saved examples alone", () => {
+    const incomplete = notification.split("\n</task-notification>")[0]!;
+    const view = drawn(
+      page([
+        {
+          kind: "person",
+          words: notification,
+          id: null,
+          files: [],
+          pointed: [],
+          how: { kind: "typed" },
+        },
+        {
+          kind: "agent",
+          words: `\`\`\`xml\n${notification}\n\`\`\`\n\n${incomplete}`,
+          ended: { kind: "whole" },
+        },
+      ]),
+      [],
+    );
+    expect(view.container.querySelector(".bg-turn")?.textContent).toContain(
+      notification,
+    );
+    expect(view.container.querySelector("pre code")?.textContent).toBe(
+      notification,
+    );
+    expect(
+      view.container.querySelector("[data-turn='agent'] p")?.textContent,
+    ).toBe(incomplete.replaceAll("\n", " "));
+  });
+
+  test("formats a single-line stopped task and keeps an inline code example literal", () => {
+    const description = 'Background command "Build" stopped';
+    const stopped = task("stopped", description).replaceAll("\n", "");
+    const view = drawn(
+      page([
+        {
+          kind: "agent",
+          words: `\`${stopped}\`\n\n${stopped}`,
+          ended: { kind: "whole" },
+        },
+      ]),
+      [],
+    );
+    expect(view.container.querySelector("code")?.textContent).toBe(stopped);
+    expect(
+      view.getByRole("img", { name: "stopped" }).closest("p")?.textContent,
+    ).toBe(description);
+  });
+
   test("is markdown on the page's own side, with no bubble", () => {
     const view = drawn(
       page([
