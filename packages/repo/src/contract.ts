@@ -413,7 +413,12 @@ export const repoClauses: Readonly<
         "a detached checkout pushed the new holder's branch",
       );
       faulted(
-        await repo.squash(old, branch(MAIN), "Old"),
+        await repo.squash(
+          old,
+          branch(MAIN),
+          "Old",
+          (await bench.tip(branch(MAIN)))!,
+        ),
         "refused",
         "a detached checkout squashed the new holder's branch",
       );
@@ -799,15 +804,20 @@ export const repoClauses: Readonly<
       await bench.touch(at);
       same(
         "rebase",
-        await repo.rebase(at, main, null),
+        await repo.rebase(at, main, (await unpushed(subject, at))[0]!, null),
         { kind: "dirty", path: at },
         "a rebase with uncommitted changes went",
       );
       const mine = await bench.commit(at);
       faulted(
-        await repo.rebase(at, branch(`${WORK}-nowhere`), null),
+        await repo.rebase(at, branch(`${WORK}-nowhere`), mine, null),
         "refused",
         "a rebase onto a branch the remote does not have went",
+      );
+      faulted(
+        await repo.rebase(at, main, moved, null),
+        "refused",
+        "a rebase asked at a head the branch does not stand at went",
       );
       same(
         "unpushed",
@@ -815,7 +825,10 @@ export const repoClauses: Readonly<
         mine,
         "a refused rebase changed the branch",
       );
-      const rebased = done("rebase", await repo.rebase(at, main, null)).commit;
+      const rebased = done(
+        "rebase",
+        await repo.rebase(at, main, mine, null),
+      ).commit;
       const now = await unpushed(subject, at);
       same(
         "unpushed",
@@ -834,7 +847,7 @@ export const repoClauses: Readonly<
         "the rebase does not sit on main as it was after it moved",
       );
       faulted(
-        await repo.rebase(`${bench.base}/nowhere`, main, null),
+        await repo.rebase(`${bench.base}/nowhere`, main, mine, null),
         "missing",
         "a rebase where no worktree is did not answer missing",
       );
@@ -847,7 +860,7 @@ export const repoClauses: Readonly<
       const [main, at] = [branch(MAIN), `${bench.base}/squash`];
       await worktree(subject, at, branch(`${WORK}-squash`));
       faulted(
-        await repo.squash(at, main, "Squashed"),
+        await repo.squash(at, main, "Squashed", (await bench.tip(main))!),
         "refused",
         "a branch with no commits since it left main was squashed",
       );
@@ -856,7 +869,7 @@ export const repoClauses: Readonly<
       await bench.advance(main);
       done("an ensure after main moved", await repo.ensure(bench.remote, null));
       faulted(
-        await repo.squash(at, branch(`${WORK}-nowhere`), "Squashed"),
+        await repo.squash(at, branch(`${WORK}-nowhere`), "Squashed", second),
         "refused",
         "a squash onto a branch the clone does not have went",
       );
@@ -866,10 +879,15 @@ export const repoClauses: Readonly<
         [second, first],
         "a refused squash changed the branch",
       );
+      faulted(
+        await repo.squash(at, main, "Squashed", first),
+        "refused",
+        "a squash asked at a head the branch does not stand at went",
+      );
       await bench.touch(at);
       const squashed = done(
         "squash",
-        await repo.squash(at, main, "Squashed"),
+        await repo.squash(at, main, "Squashed", second),
       ).commit;
       same(
         "unpushed",
@@ -889,7 +907,7 @@ export const repoClauses: Readonly<
         "the squash did not leave the uncommitted changes as they were",
       );
       faulted(
-        await repo.squash(`${bench.base}/nowhere`, main, "Squashed"),
+        await repo.squash(`${bench.base}/nowhere`, main, "Squashed", second),
         "missing",
         "a squash where no worktree is did not answer missing",
       );

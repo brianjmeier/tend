@@ -118,27 +118,31 @@ export default defineToolkit({
       },
     },
     rebase: {
-      says: "Rebases your branch onto base as the remote has it now, and answers the commit your branch then stands at; push it afterwards with branch.push, its lease the head the branch had before the rebase. Refused, changing nothing, while your worktree has uncommitted changes, and when the rebase conflicts: then the answer names the conflicting files, the rebase is undone, and you rebase with git and resolve them yourself.",
-      input: { base: "string" },
+      says: "Rebases your branch onto base as the remote has it now, and answers the commit your branch then stands at; head is the commit your branch stands at now, and push afterwards with branch.push, its lease that head. Refused, changing nothing, when your branch stands anywhere but head, while your worktree has uncommitted changes, and when the rebase conflicts: then the answer names the conflicting files, the rebase is undone, and you rebase with git and resolve them yourself.",
+      input: { base: "string", head: "string" },
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         const base = parseBranch(input.base);
         if (isRefusal(base)) return named(base);
-        return tend.rebase(base satisfies Branch);
+        const head = parseCommitId(input.head);
+        if (isRefusal(head)) return named(head);
+        return tend.rebase(base satisfies Branch, head);
       },
     },
     squash: {
-      says: "Squashes your branch into one commit, with the message given, on the point where it left base as last fetched, and answers that commit; push it afterwards with branch.push, its lease the head the branch had before the squash.",
-      input: { base: "string", message: "string" },
+      says: "Squashes your branch into one commit, with the message given, on the point where it left base as last fetched, and answers that commit; head is the commit your branch stands at now, and push afterwards with branch.push, its lease that head. Refused, changing nothing, when your branch stands anywhere but head.",
+      input: { base: "string", message: "string", head: "string" },
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         const base = parseBranch(input.base);
         if (isRefusal(base)) return named(base);
+        const head = parseCommitId(input.head);
+        if (isRefusal(head)) return named(head);
         return (
           messageRefusal(input.message) ??
-          tend.squash(base satisfies Branch, input.message)
+          tend.squash(base satisfies Branch, input.message, head)
         );
       },
     },

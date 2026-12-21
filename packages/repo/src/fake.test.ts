@@ -205,9 +205,9 @@ const bent = (bend: Bend): RepoSubject => {
       return fake.push(at, forced, signal);
     },
     landHead: (at, signal) => fake.landHead(at, signal),
-    squash: async (at, base, message) => {
+    squash: async (at, base, message, head) => {
       const before = await fake.unpushed(at, null);
-      const answer = await fake.squash(at, base, message);
+      const answer = await fake.squash(at, base, message, head);
       if (
         answer.kind === "squashed" &&
         bend === "answers-the-old-head" &&
@@ -217,7 +217,7 @@ const bent = (bend: Bend): RepoSubject => {
         return { kind: "squashed", commit: before.commits[0] };
       }
       if (answer.kind === "refused" && bend === "squashes-onto-main")
-        return fake.squash(at, branch("main"), message);
+        return fake.squash(at, branch("main"), message, head);
       return answer;
     },
     move: (at, to, absent, leaving, signal) =>

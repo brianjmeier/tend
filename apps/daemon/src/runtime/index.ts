@@ -1538,9 +1538,10 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     unlisten: (tend, id) => unlisten(tend.caller, id),
     listeners: (tend) => asTendy(tend.caller, [], listening),
     push: async (tend, by, push) => worktree.push(by, push, tend.signal),
-    squash: async (tend, by, base, message) =>
-      worktree.squash(by, base, message, tend.signal),
-    rebase: async (tend, by, base) => worktree.rebase(by, base, tend.signal),
+    squash: async (tend, by, base, message, head) =>
+      worktree.squash(by, base, message, head, tend.signal),
+    rebase: async (tend, by, base, head) =>
+      worktree.rebase(by, base, head, tend.signal),
     land: async (tend, by) => worktree.land(by, tend.signal),
     worktree: async (tend) =>
       asTendy(

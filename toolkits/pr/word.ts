@@ -220,7 +220,10 @@ const branchActions = (facts: PrFacts, at: string, worker: Worker): Actions => {
     label: `Rebase on ${facts.baseRef}`,
     confirm: `Rebase ${at} onto ${facts.baseRef} ${where} and push it?`,
     prompt: null,
-    call: { tool: "branch.rebase", input: { base: facts.baseRef } },
+    call: {
+      tool: "branch.rebase",
+      input: { base: facts.baseRef, head: facts.head },
+    },
     then: [pushed],
     by: worker.tendy,
   };
@@ -230,7 +233,7 @@ const branchActions = (facts: PrFacts, at: string, worker: Worker): Actions => {
     prompt: null,
     call: {
       tool: "branch.squash",
-      input: { base: facts.baseRef, message: facts.title },
+      input: { base: facts.baseRef, message: facts.title, head: facts.head },
     },
     then: [pushed],
     by: worker.tendy,

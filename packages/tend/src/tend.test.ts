@@ -17,6 +17,7 @@ import {
   parseBranch,
   parseRefName,
   type Branch,
+  type CommitId,
   type RefName,
 } from "../../world/src/index";
 import { done, doneAll, refused } from "./answers";
@@ -60,6 +61,8 @@ import {
   type Store,
   type Tend,
 } from "./tend";
+
+const AT_HEAD = "00000000000000000000000000000000000000a1" as CommitId;
 
 describe("a start's place", () => {
   test("reads inside and beside, and nothing else", () => {
@@ -286,12 +289,13 @@ describe("a verb only a Tendy may ask", () => {
     ],
     [
       "squash",
-      (tend) => tend.squash(parseBranch("main") as Branch, "Squashed."),
+      (tend) =>
+        tend.squash(parseBranch("main") as Branch, "Squashed.", AT_HEAD),
       worktreeWords(PERSON_HOLDS_NO_WORKTREE),
     ],
     [
       "rebase",
-      (tend) => tend.rebase(parseBranch("main") as Branch),
+      (tend) => tend.rebase(parseBranch("main") as Branch, AT_HEAD),
       worktreeWords(PERSON_HOLDS_NO_WORKTREE),
     ],
     ["land", (tend) => tend.land(), landWords],

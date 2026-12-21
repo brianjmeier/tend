@@ -693,6 +693,13 @@ export const parseRefName = (text: string): RefName | NameRefusal =>
 export const parseCommitId = (text: string): CommitId | NameRefusal =>
   COMMIT.test(text) ? (text as CommitId) : refused("commit id", text);
 
+export const elsewhereWords = (
+  branch: Branch,
+  head: string,
+  asked: string,
+): string =>
+  `${branch} stands at ${head}, not at ${asked}, so nothing changed: read where it stands again before asking`;
+
 export const branchRef = (branch: Branch): RefName =>
   `refs/heads/${branch}` as RefName;
 

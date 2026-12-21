@@ -190,6 +190,14 @@ describe("a push from a Tendy's worktree", () => {
   });
 });
 
+const SOME_HEAD = "00000000000000000000000000000000000000a1" as CommitId;
+
+const tipOf = async (b: { readonly repo: FakeRepo }): Promise<CommitId> => {
+  const left = await b.repo.unpushed(AT, null);
+  if (left.kind !== "unpushed") throw new Error(`no head at ${AT}`);
+  return left.commits[0]!;
+};
+
 describe("a squash in a Tendy's worktree", () => {
   test("answers the one commit it made", async () => {
     const b = await bench();
@@ -197,6 +205,7 @@ describe("a squash in a Tendy's worktree", () => {
       BUILDER,
       "main" as Branch,
       "one commit",
+      await tipOf(b),
       live(),
     );
     expect(kindOf(answer)).toBe("done");
@@ -208,9 +217,9 @@ describe("a squash in a Tendy's worktree", () => {
     const squashes: string[] = [];
     const b = await bench((repo) => ({
       ...repo,
-      squash: (at, base, message) => {
+      squash: (at, base, message, head) => {
         squashes.push(at);
-        return repo.squash(at, base, message);
+        return repo.squash(at, base, message, head);
       },
     }));
     const stop = new AbortController();
@@ -219,6 +228,7 @@ describe("a squash in a Tendy's worktree", () => {
       BUILDER,
       "main" as Branch,
       "one commit",
+      SOME_HEAD,
       stop.signal,
     );
     expect([kindOf(answer), whyOf(answer), squashes]).toEqual([
@@ -330,25 +340,36 @@ describe("a landing from a Tendy's worktree", () => {
 describe("a rebase in a Tendy's worktree", () => {
   test("answers the commit the branch then stands at", async () => {
     const b = await bench();
-    const answer = await b.acts.rebase(BUILDER, "main" as Branch, live());
-    const left = await b.repo.unpushed(AT, null);
-    expect(answer).toEqual(
-      done("rebased", left.kind === "unpushed" ? left.commits[0]! : left.kind),
+    const before = await tipOf(b);
+    const answer = await b.acts.rebase(
+      BUILDER,
+      "main" as Branch,
+      before,
+      live(),
     );
+    expect([kindOf(answer), await tipOf(b)]).toEqual([
+      "done",
+      answer.kind === "done" ? String(answer.done.rebased) : before,
+    ]);
   });
 
   test("a cancelled call never reaches the repository", async () => {
     const rebases: string[] = [];
     const b = await bench((repo) => ({
       ...repo,
-      rebase: (at, base, signal) => {
+      rebase: (at, base, head, signal) => {
         rebases.push(at);
-        return repo.rebase(at, base, signal);
+        return repo.rebase(at, base, head, signal);
       },
     }));
     const stop = new AbortController();
     stop.abort(new Error("the person cancelled it"));
-    const answer = await b.acts.rebase(BUILDER, "main" as Branch, stop.signal);
+    const answer = await b.acts.rebase(
+      BUILDER,
+      "main" as Branch,
+      SOME_HEAD,
+      stop.signal,
+    );
     expect([kindOf(answer), rebases]).toEqual(["gone", []]);
   });
 });
@@ -366,6 +387,7 @@ describe("whose worktree", () => {
         BUILDER,
         "main" as Branch,
         "one commit",
+        SOME_HEAD,
         live(),
       );
       return [kindOf(pushed), whyOf(pushed), kindOf(squashed), whyOf(squashed)];

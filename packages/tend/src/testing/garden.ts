@@ -144,6 +144,7 @@ import {
 } from "../../../world/src/fake";
 import {
   branchRef,
+  elsewhereWords,
   FROM_UNKNOWN,
   parseBranch,
   parseCommitId,
@@ -2237,6 +2238,15 @@ export const gardenDescribedBy = (
       readonly head: CommitId;
     }
   >();
+
+  const standsElsewhere = (by: TendyId, head: CommitId): Answer | null => {
+    const own = worktrees.get(by);
+    if (own === undefined)
+      return refused("invalid", `${worktreeName(by)} has no worktree`);
+    return own.head === head
+      ? null
+      : refused("invalid", elsewhereWords(own.branch, own.head, head));
+  };
   const parents = new Map<CommitId, CommitId | null>();
   const mains = new Map<string, CommitId>();
   const strandedOntoWords = (
@@ -3024,11 +3034,15 @@ export const gardenDescribedBy = (
       kept.pushes.push({ by: tend.caller.who, push });
       return done("pushed", push.to);
     },
-    squash: async (tend, _by, base, message) => {
+    squash: async (tend, by, base, message, head) => {
+      const elsewhere = standsElsewhere(by, head);
+      if (elsewhere !== null) return elsewhere;
       kept.squashes.push({ by: tend.caller.who, base, message });
       return done("squashed", mint().toString(16).padStart(40, "0"));
     },
-    rebase: async (tend, _by, base) => {
+    rebase: async (tend, by, base, head) => {
+      const elsewhere = standsElsewhere(by, head);
+      if (elsewhere !== null) return elsewhere;
       kept.rebases.push({ by: tend.caller.who, base });
       return done("rebased", mint().toString(16).padStart(40, "0"));
     },

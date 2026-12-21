@@ -669,9 +669,8 @@ describe("the git repo", () => {
     await plant();
     answered(await repo.worktrees(dir), "worktrees");
     await plant();
-    expect(
-      answered(await repo.unpushed(at, null), "unpushed").commits,
-    ).toHaveLength(3);
+    const three = answered(await repo.unpushed(at, null), "unpushed").commits;
+    expect(three).toHaveLength(3);
     await plant();
     answered(
       await repo.push(
@@ -682,7 +681,10 @@ describe("the git repo", () => {
       "pushed",
     );
     await plant();
-    answered(await repo.squash(at, branch("main"), "Squashed"), "squashed");
+    answered(
+      await repo.squash(at, branch("main"), "Squashed", three[0]!),
+      "squashed",
+    );
     await plant();
     expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
     await rm(join(at, "README"));
@@ -781,13 +783,13 @@ describe("the git repo", () => {
       await repo.addWorktree(dir, branch("plain"), at, "kept-or-default"),
       "added",
     );
-    await bench.commit(at);
+    const made = await bench.commit(at);
     expect(
       (await repo.push(at, { to: hostile as RefName, lease: null }, null)).kind,
     ).not.toBe("pushed");
-    expect((await repo.squash(at, hostile as Branch, "Squashed")).kind).toBe(
-      "refused",
-    );
+    expect(
+      (await repo.squash(at, hostile as Branch, "Squashed", made)).kind,
+    ).toBe("refused");
 
     const touched = [
       ...(await readdir(folder)),

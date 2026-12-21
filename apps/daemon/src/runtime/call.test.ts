@@ -173,6 +173,8 @@ const kept = <T extends string>(found: T | NameRefusal): T => {
   return found;
 };
 
+const AT_HEAD = kept(parseCommitId("00000000000000000000000000000000000000a1"));
+
 const ref = (text: string): RefName => kept(parseRefName(text));
 
 const planted = (
@@ -497,14 +499,15 @@ const planted = (
         onlyReads: false,
         calledBy: "anyone",
         call: async (tend, input) =>
-          tend.squash(kept(parseBranch(input.base)), "one commit"),
+          tend.squash(kept(parseBranch(input.base)), "one commit", AT_HEAD),
       },
       rebase: {
         says: "Rebases.",
         input: { base: "string" },
         onlyReads: false,
         calledBy: "anyone",
-        call: async (tend, input) => tend.rebase(kept(parseBranch(input.base))),
+        call: async (tend, input) =>
+          tend.rebase(kept(parseBranch(input.base)), AT_HEAD),
       },
       land: {
         says: "Lands.",
@@ -850,7 +853,7 @@ const benchOn = async (
         );
         return done("pushed", push.to);
       },
-      squash: async (tendy, base, message, signal) => {
+      squash: async (tendy, base, message, _head, signal) => {
         acted.push(
           `squash ${tendy} onto ${base}: ${message} ${signal.aborted ? "cancelled" : "live"}`,
         );
@@ -859,7 +862,7 @@ const benchOn = async (
           "builder-1 has no commits since it left main",
         );
       },
-      rebase: async (tendy, base, signal) => {
+      rebase: async (tendy, base, _head, signal) => {
         acted.push(
           `rebase ${tendy} onto ${base} ${signal.aborted ? "cancelled" : "live"}`,
         );
@@ -2214,7 +2217,7 @@ describe("push, squash and rebase", () => {
       b.calls.toolkitHand(BUILDER, git),
       async (tend) => [
         await tend.push({ to: ref("refs/heads/builder-1"), lease: null }),
-        await tend.squash(kept(parseBranch("main")), "one commit"),
+        await tend.squash(kept(parseBranch("main")), "one commit", AT_HEAD),
       ],
     );
     const supervisor = await withTend(

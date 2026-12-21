@@ -59,6 +59,7 @@ import {
   within,
   type Branch,
   type BuiltFrom,
+  type CommitId,
   type MachineId,
   type Push,
   type ReadingAt,
@@ -439,8 +440,8 @@ export type Tend = {
   unlisten(id: string): Promise<Answer>;
   listeners(): readonly ListenerHeld[];
   push(push: Push): Promise<Answer>;
-  squash(base: Branch, message: string): Promise<Answer>;
-  rebase(base: Branch): Promise<Answer>;
+  squash(base: Branch, message: string, head: CommitId): Promise<Answer>;
+  rebase(base: Branch, head: CommitId): Promise<Answer>;
   land(): Promise<Answer>;
   worktree(): Promise<WorktreeHere>;
   fetched(): Promise<Fetched>;
@@ -617,8 +618,14 @@ export type Host = {
     by: TendyId,
     base: Branch,
     message: string,
+    head: CommitId,
   ): Promise<Answer>;
-  rebase(tend: Tend, by: TendyId, base: Branch): Promise<Answer>;
+  rebase(
+    tend: Tend,
+    by: TendyId,
+    base: Branch,
+    head: CommitId,
+  ): Promise<Answer>;
   land(tend: Tend, by: TendyId): Promise<Answer>;
   worktree(tend: Tend): Promise<WorktreeHere>;
   fetched(tend: Tend): Promise<Fetched>;
@@ -1335,16 +1342,16 @@ export const openTend = (opening: Opening): Opened => {
           host.push(tend, by, push),
         ),
       ),
-    squash: (base, message) =>
+    squash: (base, message, head) =>
       notThePerson(PERSON_HOLDS_NO_WORKTREE, () =>
         byATendy(refused("invalid", noWorktreeWords(caller.kind)), (by) =>
-          host.squash(tend, by, base, message),
+          host.squash(tend, by, base, message, head),
         ),
       ),
-    rebase: (base) =>
+    rebase: (base, head) =>
       notThePerson(PERSON_HOLDS_NO_WORKTREE, () =>
         byATendy(refused("invalid", noWorktreeWords(caller.kind)), (by) =>
-          host.rebase(tend, by, base),
+          host.rebase(tend, by, base, head),
         ),
       ),
     land: () =>
