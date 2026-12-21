@@ -223,7 +223,17 @@ impl Cas {
 /// Held while the cache is in use: shared by any number of rehearsals, or by one prune alone.
 #[derive(Debug)]
 pub struct CacheLock {
-    _file: File,
+    file: File,
+}
+
+impl Drop for CacheLock {
+    /// Unlock by name: closing the file is not enough while a process being
+    /// started still holds its inherited copy.
+    fn drop(&mut self) {
+        if let Err(err) = self.file.unlock() {
+            eprintln!("warning: could not unlock the rehearsal cache: {err}");
+        }
+    }
 }
 
 impl CacheLock {
@@ -231,13 +241,13 @@ impl CacheLock {
     pub fn for_rehearsal(cache_dir: &Path) -> Result<Self> {
         let file = lock_file(cache_dir)?;
         file.lock_shared().context("lock the rehearsal cache")?;
-        Ok(Self { _file: file })
+        Ok(Self { file })
     }
 
     pub fn for_prune(cache_dir: &Path) -> Result<Self> {
         let file = lock_file(cache_dir)?;
         match file.try_lock() {
-            Ok(()) => Ok(Self { _file: file }),
+            Ok(()) => Ok(Self { file }),
             Err(TryLockError::WouldBlock) => bail!(
                 "a rehearsal is using {}: prune once it has finished",
                 cache_dir.display()
@@ -258,7 +268,13 @@ fn lock_file(cache_dir: &Path) -> Result<File> {
 
 /// Folders beside the stage cache that `cache prune --all` clears too: saved Cargo
 /// output, the Linux builder's caches, and scratch left by `--keep-scratch`.
-const REBUILDABLE: &[&str] = &["cargo-seed", "linux-cargo", "linux-bun", "work"];
+const REBUILDABLE: &[&str] = &[
+    "cargo-seed",
+    "linux-cargo",
+    "linux-cargo-registry",
+    "linux-bun",
+    "work",
+];
 
 /// Remove every cached stage and rebuildable folder, returning the bytes they held.
 pub fn prune_all(cache_dir: &Path) -> Result<u64> {

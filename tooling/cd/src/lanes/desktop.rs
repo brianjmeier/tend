@@ -159,7 +159,7 @@ async fn run_inner(
 
     // 1. Prepare `old` (baseline), `new` (candidate), and (if CAS-cached) `next` concurrently!
     let next_already_cached = !opts.skip_forward && cas.has("desktop-new-macos", &next_cas_key);
-    let (old_step, new_step, cached_next_step) = tokio::try_join!(
+    let (old_step, new_step, cached_next_step) = tokio::join!(
         prepare_baseline(
             env,
             cas,
@@ -208,10 +208,10 @@ async fn run_inner(
             .await?;
             Ok(Some(step))
         },
-    )?;
-    steps.push(old_step);
-    steps.push(new_step);
-    if let Some(s) = cached_next_step {
+    );
+    steps.push(old_step?);
+    steps.push(new_step?);
+    if let Some(s) = cached_next_step? {
         steps.push(s);
     }
 
@@ -270,7 +270,8 @@ async fn run_inner(
             .await?;
             Ok(Some(step))
         };
-        tokio::try_join!(p1, ssh1)
+        let (p1, ssh1) = tokio::join!(p1, ssh1);
+        Ok::<_, anyhow::Error>((p1?, ssh1?))
     };
 
     let forward_pipeline_fut = async {
@@ -339,20 +340,22 @@ async fn run_inner(
             .await?;
             Ok(Some(step))
         };
-        let (p2_step, ssh2_step) = tokio::try_join!(p2, ssh2)?;
-        fwd_steps.push(p2_step);
-        if let Some(s) = ssh2_step {
+        let (p2_step, ssh2_step) = tokio::join!(p2, ssh2);
+        fwd_steps.push(p2_step?);
+        if let Some(s) = ssh2_step? {
             fwd_steps.push(s);
         }
         Ok(fwd_steps)
     };
 
-    let ((p1_step, ssh1_step), fwd_steps) = tokio::try_join!(old_to_new_fut, forward_pipeline_fut)?;
+    // Join, not try_join: a dropped build leaves its compiler writing into scratch being deleted.
+    let (old_to_new, fwd_steps) = tokio::join!(old_to_new_fut, forward_pipeline_fut);
+    let (p1_step, ssh1_step) = old_to_new?;
     steps.push(p1_step);
     if let Some(s) = ssh1_step {
         steps.push(s);
     }
-    steps.extend(fwd_steps);
+    steps.extend(fwd_steps?);
 
     let summary = if opts.skip_forward {
         format!(
@@ -495,7 +498,8 @@ async fn prepare_baseline(
             Ok::<(), anyhow::Error>(())
         };
 
-        tokio::try_join!(dl_fut, page_and_driver_fut)?;
+        let (downloaded, built) = tokio::join!(dl_fut, page_and_driver_fut);
+        downloaded.and(built)?;
         clone_path(
             &checkout.path().join(".cache/cargo/release/examples/upgrade"),
             &out_dir.join("driver"),

@@ -394,6 +394,7 @@ find /out -type f -exec chmod a+r {{}} +
     let mut docker_args = vec![
         "run".to_string(),
         "--rm".to_string(),
+        "--init".to_string(),
         "--platform".to_string(),
         docker_platform.to_string(),
         "-v".to_string(),

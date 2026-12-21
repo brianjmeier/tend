@@ -88,20 +88,19 @@ impl CmdSpec {
         let stdout = Captured::from(child.stdout.take());
         let stderr = Captured::from(child.stderr.take());
 
-        let finish = async {
-            let status = child.wait().await;
-            stdout.ended().await;
-            stderr.ended().await;
-            status
-        };
         let finished = match self.timeout {
-            Some(limit) => tokio::time::timeout(limit, finish).await.ok(),
-            None => Some(finish.await),
+            Some(limit) => tokio::time::timeout(limit, child.wait()).await.ok(),
+            None => Some(child.wait().await),
         };
         let ran_for = started.elapsed();
         if finished.is_none() {
             stop_tree(&mut child, STOP_GRACE).await;
         }
+        let last_words = async {
+            stdout.ended().await;
+            stderr.ended().await;
+        };
+        drop(tokio::time::timeout(PIPE_GRACE, last_words).await);
 
         let status_code = match &finished {
             Some(status) => status
@@ -196,6 +195,10 @@ impl CmdResult {
 /// How long a timed-out command gets to clean up. The mobile scripts delete
 /// their simulator or emulator on SIGTERM, which takes several seconds.
 const STOP_GRACE: Duration = Duration::from_secs(90);
+
+/// How long to read on once a command has ended. A process it left running can
+/// hold the pipe open for good, so waiting for the end would never finish.
+const PIPE_GRACE: Duration = Duration::from_secs(1);
 
 /// One output pipe, readable at any time, so a timed-out command keeps what it said.
 struct Captured {
@@ -362,6 +365,17 @@ mod tests {
         assert_eq!(cleaned, "cleaned\n");
         assert!(logged.contains("timed out") && logged.contains("booted"), "{logged}");
         assert!(err.contains("iOS upgrade") && err.contains("timed out"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn a_command_ends_with_its_own_status_though_a_child_holds_the_pipe() {
+        let ran = CmdSpec::new("bash", &std::env::temp_dir())
+            .args(["-c", "echo done; sleep 4 & exit 3"])
+            .timeout(Duration::from_secs(3))
+            .run()
+            .await
+            .unwrap_or_else(|e| panic!("{e:#}"));
+        assert_eq!((ran.status_code, ran.stdout.as_str()), (3, "done\n"));
     }
 
     #[test]

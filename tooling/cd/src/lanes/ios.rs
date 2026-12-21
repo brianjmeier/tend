@@ -181,7 +181,8 @@ async fn run_inner(
         opts.keep_scratch,
     );
 
-    let (ui_step, new_step) = tokio::try_join!(ui_fut, new_fut)?;
+    let (ui_step, new_step) = tokio::join!(ui_fut, new_fut);
+    let (ui_step, new_step) = (ui_step?, new_step?);
     prepare_isolated_checkout(
         env,
         &plan.baseline_sha,
