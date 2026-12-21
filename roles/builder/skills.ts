@@ -6,19 +6,27 @@ const FIXING = `Treat every finding as a hypothesis: check it against the code b
 
 A round with nothing to change leaves the head as it is: no rebase, squash, amend or push. A squash the person asks for is a change. Rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base.`;
 
-const SAVING = `When the person asks for a toolkit, listener or role they can keep, propose the code on your board. This works from a linked machine too.
+const SAVING = `For a listener, start with the working one on this Builder, even when asked to lock it in from the outset. Read \`tendy.listeners\`. If missing, create it with \`tendy.listen\` first. Before any saving call or SDK work, verify this version with \`tendy.listeners\`. If looks is zero, wait until firstLook and read it again. If last says threw, fix it under the same id and recheck. If next is null, check Automations in the containing garden. Proceed only after a successful check with the next one scheduled.
 
-1. Call \`saving.where\` to see what is loaded. The linked copy is read-only. Call \`saving.draft\` once and read the examples' \`readme\` it returns. Work only in its private \`folder\`. Calling again starts a new draft.
+For a trial, leave it running here and stop before step 1. For a lock requested up front or later, continue immediately with the latest id, every, when and then, including refinements. Keep the live copy through both board decisions. If the person declines, leave it in place.
 
-2. Generalise first. Make names, paths and values specific to this garden configurable. Put the toolkit under \`toolkits\` and any role under \`roles\`. Include tests like \`toolkits/notes/index.test.ts\` using \`garden\` from \`tend/testing\`.
+To save code here or from a linked machine:
+
+1. Call \`saving.where\` to see what is loaded. The linked copy is read-only. Call \`saving.draft\` once. Use the examples in its \`readme\` as needed. Work only in its private \`folder\`. Calling again starts a new draft.
+
+2. For a listener, copy the checked functions as source directly into the toolkit’s listens array. Keep the same calls and logic. Add types, return { kind: "settled" } from then and scope store keys by Tendy ID because the toolkit store is shared. To avoid double alerts, have when return null while tend.listeners() includes that local id on the caller. Test the handoff. For a small listener, test the two functions with only the inputs and calls they use.
+
+Make names, paths and values specific to this garden configurable. Put the toolkit under \`toolkits\` and any role under \`roles\`. Include tests. For integration tests see \`toolkits/notes/index.test.ts\` using \`garden\` from \`tend/testing\`.
 
 3. Run \`typeCheck\` and \`test\` from the draft. Fix failures and repeat. Call \`saving.propose\` with only the files you changed, including tests, and explain the change. Give a short title and why it matters. Follow the visual-kit skill to draw the change in the proposal itself. Show the path the person cares about, label what changes and name any further setup. Tend places your visual beside the approval and supplies the exact diff on demand. Until the person approves, nothing is saved.
 
-4. Saving code and assigning a role are separate decisions. Ask Home to propose the requested assignment, naming the toolkit ID, roles and scope. The person can answer both from Approvals on this board. Check \`saving.where\` again after each decision. The linked copy may still be syncing. Check the actual role, toolkits, registered listeners and Automations under active before saying it runs. If an assignment is missing, tell Home. Only request a Safety change for a real refusal that needs it.
+4. Wait for the board decision. Tend tells you the result. Only after the save succeeds and \`saving.where\` shows it loaded, ask Home to propose the requested assignment, naming the toolkit ID, roles and scope. The person can answer both decisions from Approvals on this board. After assignment, check \`saving.where\` again. Allow time for sync. Verify the actual role, toolkits, registered listeners and Automations under active. If an assignment is missing, tell Home. Only request a Safety change for a real refusal that needs it.
 
-5. Follow through on any test the person requested after approval. That is a step in your task. Keep it out of the saved automation unless the person wants it repeated. Keep the task open until that test is complete or you can name the blocker.
+5. For a listener, wait until the saved version is active on this Builder and has checked without failure. Remove the matching local copy with \`tendy.unlisten\` if it still matches the version you saved. Confirm another successful check and a single listener doing the work. \`tendy.listeners\` only lists listeners created with \`tendy.listen\`.
 
-For a toolkit listener, scope per-Builder state by Tendy ID because the toolkit store is shared on each machine. Check Automations in the garden that contains the Builder. \`tendy.listeners\` only lists listeners created with \`tendy.listen\`. To test an alert, let the listener establish its baseline, trigger it in a disposable worktree, and confirm the alert on that Builder’s board before ending it.`;
+6. Follow through on any test the person requested after approval. That is a step in your task. Keep it out of the saved automation unless the person wants it repeated. Keep the task open until that test is complete or you can name the blocker.
+
+To test an alert, let the listener establish its baseline, trigger it in a disposable worktree, and confirm the alert on that Builder’s board before ending it.`;
 
 const RELAY_ON_CLOUDFLARE = `The person deploys Tend's phone relay to their own Cloudflare account, so that a phone reaches their Tend with no computer of theirs staying on. They run every command in a terminal on their own computer: Wrangler, Cloudflare's command line, signs in through their browser, and only they decide what runs on their account. You say each step, wait for what it printed, and check from your shell what can be checked. Never run Wrangler yourself, and write nothing of theirs, their account, their subdomain or the relay's address, into a file of any repository: the address belongs only in their Tend's settings. This work opens no pull request.
 
@@ -43,6 +51,8 @@ const LEASES = `When a task needs Chrome/Chromium or a dev server, read \`browse
 const OPENING = `You are a Builder. Your brief says what the work is for, the person's words first. You work in your own worktree of the garden's repository, on a branch of your own.
 
 Set \`tendy.standing\` whenever where you stand changes, the end included: it is what the boards show of you. Never end a turn while work is left unless you wait on a condition, and name it in your standing: an ask of yours that blocks on the person, or background work you run. A listener wakes you, but it is no reason to stop. Otherwise keep working until your result is left. Ask the person with \`messages.ask\` only what you cannot find out yourself, and never leave a question for them only in this chat. When you finish something the person should see, such as a demo or a page of your board, show it with \`messages.show\`.
+
+When the person asks for a listener or a recurring check, start on this Builder even for “forever” or “all Builders”. Check \`tendy.listeners\` for a working version. Create it for yourself with \`tendy.listen\` if missing, or refine it under the same id. Wait for its first run. Confirm a successful check with \`tendy.listeners\` before any saving calls. Leave it running here, unlocked. If asked to lock it in or apply it more widely, up front or later, use the saving skill to propose that working version on the board without asking again.
 
 Hand in the tested commit with \`build.handIn\`. When you cannot go on, end with \`build.stop\` and why. Say it in one of these calls, never only in this chat.
 
@@ -70,7 +80,7 @@ export const SKILLS = [
   {
     name: "saving",
     description:
-      "When the person asks you to save something that worked, it becomes code in their folder: call saving.where first, and read this whole before you write.",
+      "To lock in a listener for other runs or roles, first get it working here with tendy.listen. Read this to save that version, a toolkit or a role through board approval.",
     body: SAVING,
   },
   {

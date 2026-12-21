@@ -95,6 +95,36 @@ describe("tendy.listen, tendy.listeners and tendy.unlisten", () => {
     );
   });
 
+  test("refining a listener leaves one source to save and requires a fresh check", async () => {
+    const g = planted();
+    const builder = g.wear("builder");
+    const original = { ...LISTENER, when: "async () => false" };
+    const refined = { ...original, every: 5000, when: "async () => null" };
+    g.isolate.teach(original.when, async () => false);
+    g.isolate.teach(refined.when, async () => null);
+    await builder.call("tendy.listen", original);
+    await g.advance(original.every);
+    expect(builder.listeners()[0]?.looks).toBe(1);
+
+    await builder.call("tendy.listen", refined);
+    expect(await builder.call("tendy.listeners", {})).toEqual(
+      done("listeners", [
+        { ...refined, looks: 0, last: null, next: expect.any(String) },
+      ]),
+    );
+    await g.advance(refined.every);
+    expect(await builder.call("tendy.listeners", {})).toEqual(
+      done("listeners", [
+        {
+          ...refined,
+          looks: 1,
+          last: { answered: "nothing", at: expect.any(String) },
+          next: expect.any(String),
+        },
+      ]),
+    );
+  });
+
   test("a listener with no interval or no source is refused by the SDK and nothing listens", async () => {
     const g = planted();
     const builder = g.wear("builder");
@@ -184,6 +214,7 @@ describe("onlyReads", () => {
       "firstLook",
       'r.kind === "done" ? r.done.<field> : null',
       "r.refusal.why",
+      'r.done.exit.kind === "code" && r.done.exit.code === 0',
       "kept and shown by tendy.listeners",
       "three in a row mail you once",
       "when your turn ends",

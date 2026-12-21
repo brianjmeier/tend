@@ -494,7 +494,9 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
         "Your work ends only when your change is committed, its tests and typechecks have run, and it is handed in",
       ),
       fixing: expect.stringContaining("Treat every finding as a hypothesis"),
-      saving: expect.stringContaining("Generalise first."),
+      saving: expect.stringMatching(
+        /\btendy\.listeners\b.*\btendy\.listen\b.*looks is zero.*successful check.*including refinements.*saving\.draft.*saving\.propose.*Only after the save succeeds.*ask Home.*tendy\.unlisten/s,
+      ),
       "relay-on-cloudflare": expect.stringContaining("tend-phone-relay"),
       "speaking-as-tendy": expect.stringContaining("In Slack"),
       advising: expect.stringContaining("Change nothing."),

@@ -230,7 +230,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     draft: {
-      says: "Start a private draft of the person's toolkits and roles on this machine. Use it for changes they can review on the board, including on a linked machine. Each call starts fresh. Edit only the returned draft folder, check it, then call saving.propose.",
+      says: "For a listener, only start a draft when asked to keep it and after tendy.listeners shows a successful run of the current version. With zero checks, wait and check again. Start a private draft of the person's toolkits and roles on this machine. Use it for changes they can review on the board, including on a linked machine. Each call starts fresh. Edit only the returned draft folder, check it, then call saving.propose.",
       input: {},
       onlyReads: false,
       calledBy: "anyone",
