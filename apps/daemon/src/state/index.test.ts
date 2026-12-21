@@ -151,9 +151,12 @@ const named = async (files: Files, under: string): Promise<readonly string[]> =>
 const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 describe("part keys", () => {
-  test("lower-case segments joined by a slash are keys; anything a path could misread is refused", () => {
+  test("lower-case segments joined by a slash are keys, however long; anything a path could misread is refused", () => {
     expect(parsePartKey("tendies/t-builder/brief")).toBe(
       key("tendies/t-builder/brief"),
+    );
+    expect(parsePartKey(`starts/${"x".repeat(4096)}`)).toBe(
+      key(`starts/${"x".repeat(4096)}`),
     );
     for (const text of [
       "",
@@ -166,7 +169,6 @@ describe("part keys", () => {
       ".hidden",
       "a b",
       "a\\b",
-      "x".repeat(513),
     ]) {
       expect(parsePartKey(text)).toEqual({
         kind: "refused",

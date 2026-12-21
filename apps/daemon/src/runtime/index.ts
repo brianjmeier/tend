@@ -169,12 +169,7 @@ import { outages, type HeldOutage } from "../gate/outage";
 import { REVIEWER_ROLE } from "../../../../packages/view/src/safety-setup";
 import { toolkitsInUse, type Registry } from "../registry/index";
 import type { Report } from "../scope/task";
-import {
-  PART_KEY_LONGEST,
-  type Claim,
-  type PartKey,
-  type Writer,
-} from "../state/index";
+import type { Claim, PartKey, Writer } from "../state/index";
 import type { WorktreeActs } from "../worktrees/acts";
 import { ASK_AGAIN_MS } from "../machines/waiting";
 import {
@@ -232,7 +227,7 @@ import {
   type Once,
   type StartedOnce,
 } from "../../../../packages/tend/src/once";
-import { partKey, partKeyIn, storeOver } from "./stores";
+import { partKey, storeOver } from "./stores";
 import type { Fate } from "../worktrees/index";
 import { serially } from "../scope/serial";
 import { openRecentCalls } from "./calls";
@@ -538,8 +533,6 @@ type Known = {
 };
 
 export const UNFINISHED = partKey(["endings", "unfinished"]);
-
-export const START_KEY_TOO_LONG = `the key is too long to keep: a start is kept under its key and who started it, in at most ${PART_KEY_LONGEST} characters of the state document, and a key can take more than two characters a byte there; give a shorter key`;
 
 export const UNFINISHED_AT_MOST = 256;
 
@@ -1070,8 +1063,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     key: string,
     run: (claim: Claim | null) => Promise<Answer>,
   ): Promise<Answer> => {
-    const part = partKeyIn(["starts", ...scope, key]);
-    if (part === null) return refused("invalid", START_KEY_TOO_LONG);
+    const part = partKey(["starts", ...scope, key]);
     const first = keptOf(writer.doc().part(part));
     if (first !== null) return startedAgain(key, first, asked, alive(first));
     return run((tendy) => [part, { tendy, ...asked }]);

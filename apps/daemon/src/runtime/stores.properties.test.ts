@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import type { Random } from "../../../../packages/world/src/index";
 import { seededRandom } from "../../../../packages/world/src/fake";
-import { partKeyIn, unsegment } from "./stores";
+import { parsePartKey } from "../state/index";
+import { partKey, unsegment } from "./stores";
 
 const CASES = 20_000;
 const SEED = 20261204n;
@@ -58,11 +59,7 @@ const keys = (() => {
   return [...new Set(Array.from({ length: CASES }, () => keyDrawn(draw)))];
 })();
 
-const spelled = (key: string): string => {
-  const part = partKeyIn([key]);
-  if (part === null) throw new Error(`${JSON.stringify(key)} has no part key`);
-  return part;
-};
+const spelled = (key: string): string => partKey([key]);
 
 const escaped = (key: string): string => JSON.stringify(key);
 
@@ -71,7 +68,9 @@ describe("a store's key, spelled as a part of the state document, over drawn key
     expect(
       keys
         .filter(
-          (key) => partKeyIn([key]) === null || spelled(key).includes("/"),
+          (key) =>
+            typeof parsePartKey(spelled(key)) !== "string" ||
+            spelled(key).includes("/"),
         )
         .map(escaped)
         .slice(0, 8),
@@ -108,8 +107,8 @@ describe("a store's key, spelled as a part of the state document, over drawn key
       pairs
         .filter(
           ([scope, key]) =>
-            partKeyIn([scope, key])
-              ?.split("/")
+            partKey([scope, key])
+              .split("/")
               .map(unsegment)
               .join("\u0000") !== `${scope}\u0000${key}`,
         )
