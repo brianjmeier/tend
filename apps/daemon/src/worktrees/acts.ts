@@ -69,6 +69,9 @@ type Found =
     }
   | { readonly kind: "refused"; readonly answer: Answer };
 
+const cancelled = (signal: AbortSignal): Answer =>
+  refused("gone", `the call was cancelled: ${wordsOf(signal.reason)}`);
+
 const faulted = (fault: RepoFault): Answer => {
   if (fault.kind === "unreachable") return refused("unreachable", fault.why);
   if (fault.kind === "missing")
@@ -241,11 +244,7 @@ export const worktreeActs = (
     squash: async (tendy, base, message, head, signal) => {
       const from = await worktreeOf(tendy, signal);
       if (from.kind === "refused") return from.answer;
-      if (signal.aborted)
-        return refused(
-          "gone",
-          `the call was cancelled: ${wordsOf(signal.reason)}`,
-        );
+      if (signal.aborted) return cancelled(signal);
       const squashed = await repo.squash(from.at, base, message, head);
       return squashed.kind === "squashed"
         ? done("squashed", squashed.commit)
@@ -254,11 +253,7 @@ export const worktreeActs = (
     rebase: async (tendy, base, head, signal) => {
       const from = await worktreeOf(tendy, signal);
       if (from.kind === "refused") return from.answer;
-      if (signal.aborted)
-        return refused(
-          "gone",
-          `the call was cancelled: ${wordsOf(signal.reason)}`,
-        );
+      if (signal.aborted) return cancelled(signal);
       const rebased = await repo.rebase(from.at, base, head, signal);
       return rebased.kind === "rebased"
         ? done("rebased", rebased.commit)

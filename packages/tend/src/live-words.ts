@@ -20,7 +20,7 @@ import {
 import { refused } from "./answers";
 import { callsRefusal, type OfferedCall } from "./offer";
 import type { Timers } from "../../world/src/index";
-import { toolOf, type CallName, type ToolkitId } from "./ids";
+import { toolkitOf, toolOf, type CallName, type ToolkitId } from "./ids";
 import { readSource, type Opening } from "./tend";
 import type { LiveWords, Toolkit } from "./toolkit";
 
@@ -120,17 +120,51 @@ type Pick = (
 
 const CALLS_AT_MOST = 4;
 
-const callsOf = (action: WordAction): readonly OfferedCall[] => [
-  action.call,
-  ...action.then,
-];
+const callsOf = (
+  action: WordAction,
+): readonly [OfferedCall, ...OfferedCall[]] => [action.call, ...action.then];
 
-const anyoneCalls = (toolkits: readonly Toolkit[], tool: string): boolean =>
-  toolkits.some(
-    (one) =>
-      tool.startsWith(`${one.id}.`) &&
-      declaredIn(one.tools, toolOf(tool as CallName))?.calledBy === "anyone",
+const anyoneCalls = (toolkits: readonly Toolkit[], tool: string): boolean => {
+  const call = tool as CallName;
+  const owner = toolkits.find((one) => one.id === toolkitOf(call));
+  return (
+    owner !== undefined &&
+    declaredIn(owner.tools, toolOf(call))?.calledBy === "anyone"
   );
+};
+
+const actionRefused = (
+  toolkits: readonly Toolkit[],
+  action: WordAction,
+): boolean => {
+  const calls = callsOf(action);
+  if (!action.label.trim() || !action.confirm.trim()) return true;
+  if (calls.length > CALLS_AT_MOST) return true;
+  if (
+    action.by !== null &&
+    !calls.every((call) => anyoneCalls(toolkits, call.tool))
+  )
+    return true;
+  if (action.prompt === null) return false;
+  return (
+    !action.prompt.trim() ||
+    action.then.length > 0 ||
+    !isRecord(action.call.input) ||
+    "body" in action.call.input
+  );
+};
+
+export const runChain = async (
+  [first, ...rest]: readonly [OfferedCall, ...OfferedCall[]],
+  run: (call: OfferedCall) => Promise<Answer>,
+): Promise<Answer> => {
+  let answer = await run(first);
+  for (const call of rest) {
+    if (answer.kind !== "done") return answer;
+    answer = await run(call);
+  }
+  return answer;
+};
 
 const validUrl = (text: string): boolean => {
   if (!URL.canParse(text)) return false;
@@ -176,19 +210,7 @@ export const detailOfWord = async (
     !shown.provider ||
     !shown.reference ||
     actions.length > 32 ||
-    actions.some(
-      (one) =>
-        !one.label.trim() ||
-        !one.confirm.trim() ||
-        callsOf(one).length > CALLS_AT_MOST ||
-        (one.by !== null &&
-          !callsOf(one).every((call) => anyoneCalls(toolkits, call.tool))) ||
-        (one.prompt !== null &&
-          (!one.prompt.trim() ||
-            one.then.length > 0 ||
-            !isRecord(one.call.input) ||
-            "body" in one.call.input)),
-    )
+    actions.some((one) => actionRefused(toolkits, one))
   ) {
     throw new Error("The provider returned an invalid card.");
   }
@@ -294,14 +316,8 @@ export const pressWord = async (
       "This card has changed. Refresh it before trying again.",
     );
   const { call, prompt, by } = selected;
-  if (prompt === null && body === null) {
-    let answer: Answer = refused("invalid", "The action runs nothing.");
-    for (const one of callsOf(selected)) {
-      answer = await pick(offer.toolkit, one, by);
-      if (answer.kind !== "done") return answer;
-    }
-    return answer;
-  }
+  if (prompt === null && body === null)
+    return runChain(callsOf(selected), (one) => pick(offer.toolkit, one, by));
   if (prompt === null || body === null || !isRecord(call.input))
     return refused("invalid", "The message does not match this action.");
   return pick(

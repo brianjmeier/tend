@@ -973,6 +973,13 @@ export const openTend = (opening: Opening): Opened => {
       ? verb()
       : Promise.resolve(refused("invalid", NAMED_AFTER_THE_PLACE));
 
+  const fromOwnWorktree = (
+    run: (by: TendyId) => Promise<Answer>,
+  ): Promise<Answer> =>
+    notThePerson(PERSON_HOLDS_NO_WORKTREE, () =>
+      byATendy(refused("invalid", noWorktreeWords(caller.kind)), run),
+    );
+
   const placed = (
     place: Place,
     verb: () => Promise<Answer>,
@@ -1336,24 +1343,11 @@ export const openTend = (opening: Opening): Opened => {
         spelled(ListenerId, id, (listener) => host.unlisten(tend, listener)),
       ),
     listeners: () => host.listeners(tend),
-    push: (push) =>
-      notThePerson(PERSON_HOLDS_NO_WORKTREE, () =>
-        byATendy(refused("invalid", noWorktreeWords(caller.kind)), (by) =>
-          host.push(tend, by, push),
-        ),
-      ),
+    push: (push) => fromOwnWorktree((by) => host.push(tend, by, push)),
     squash: (base, message, head) =>
-      notThePerson(PERSON_HOLDS_NO_WORKTREE, () =>
-        byATendy(refused("invalid", noWorktreeWords(caller.kind)), (by) =>
-          host.squash(tend, by, base, message, head),
-        ),
-      ),
+      fromOwnWorktree((by) => host.squash(tend, by, base, message, head)),
     rebase: (base, head) =>
-      notThePerson(PERSON_HOLDS_NO_WORKTREE, () =>
-        byATendy(refused("invalid", noWorktreeWords(caller.kind)), (by) =>
-          host.rebase(tend, by, base, head),
-        ),
-      ),
+      fromOwnWorktree((by) => host.rebase(tend, by, base, head)),
     land: () =>
       notThePerson(PERSON_LANDS_NOTHING, () => {
         const by = itsTendy();

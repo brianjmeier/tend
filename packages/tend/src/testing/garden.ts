@@ -289,6 +289,7 @@ import {
 import {
   findWords,
   detailOfWord,
+  runChain,
   type Words as WordSources,
 } from "../live-words";
 import {
@@ -4103,12 +4104,9 @@ export const gardenDescribedBy = (
         body === null || !isRecord(call.input)
           ? call
           : { tool: call.tool, input: { ...call.input, body } };
-      let answer: Answer = refused("invalid", "The action runs nothing.");
-      for (const one of [first, ...then]) {
-        answer = await tend.call(one.tool, one.input);
-        if (answer.kind !== "done") return answer;
-      }
-      return answer;
+      return runChain([first, ...then], (one) =>
+        tend.call(one.tool, one.input),
+      );
     },
     again: againFor,
     sources: toolSources,

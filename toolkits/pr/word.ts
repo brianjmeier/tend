@@ -3,6 +3,7 @@ import {
   REPOSITORY,
   text,
   type Chip,
+  type Json,
   type LiveWord,
   type Tend,
   type TendyId,
@@ -208,37 +209,42 @@ type Actions = WordDetail["actions"];
 type Worker = { readonly tendy: TendyId; readonly name: string };
 
 const branchActions = (facts: PrFacts, at: string, worker: Worker): Actions => {
-  const pushed = {
-    tool: "branch.push",
-    input: {
-      branch: facts.headRef,
-      lease: { kind: "lease", commit: facts.head },
-    },
-  };
   const where = `in ${worker.name}'s worktree`;
-  const rebase = {
-    label: `Rebase on ${facts.baseRef}`,
-    confirm: `Rebase ${at} onto ${facts.baseRef} ${where} and push it?`,
+  const viaWorker = (
+    label: string,
+    confirm: string,
+    tool: string,
+    input: { readonly [field: string]: Json },
+  ): Actions[number] => ({
+    label,
+    confirm: `${confirm} ${where} and push it?`,
     prompt: null,
-    call: {
-      tool: "branch.rebase",
-      input: { base: facts.baseRef, head: facts.head },
-    },
-    then: [pushed],
+    call: { tool, input: { ...input, base: facts.baseRef, head: facts.head } },
+    then: [
+      {
+        tool: "branch.push",
+        input: {
+          branch: facts.headRef,
+          lease: { kind: "lease", commit: facts.head },
+        },
+      },
+    ],
     by: worker.tendy,
-  };
-  const squash = {
-    label: "Squash commits",
-    confirm: `Squash ${at} into one commit, “${facts.title}”, ${where} and push it?`,
-    prompt: null,
-    call: {
-      tool: "branch.squash",
-      input: { base: facts.baseRef, message: facts.title, head: facts.head },
-    },
-    then: [pushed],
-    by: worker.tendy,
-  };
-  return facts.behindBase === 0 ? [squash] : [rebase, squash];
+  });
+  const squash = viaWorker(
+    "Squash commits",
+    `Squash ${at} into one commit, “${facts.title}”,`,
+    "branch.squash",
+    { message: facts.title },
+  );
+  if (facts.behindBase === 0) return [squash];
+  const rebase = viaWorker(
+    `Rebase on ${facts.baseRef}`,
+    `Rebase ${at} onto ${facts.baseRef}`,
+    "branch.rebase",
+    {},
+  );
+  return [rebase, squash];
 };
 
 const offered = (

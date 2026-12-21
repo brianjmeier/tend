@@ -845,7 +845,8 @@ const daemon = async (
       ended: () => {},
     };
     const offers = toolkitOffers({
-      pick: (garden, toolkit, call) => calls.pickOffered(garden, toolkit, call),
+      pick: (garden, toolkit, call) =>
+        calls.pickOffered(garden, toolkit, call, null),
       alive: (tendy) => getTendy(roster.roster(), tendy) !== null,
       changed: (tendy) => proposals.changed(tendy),
     });
@@ -876,7 +877,8 @@ const daemon = async (
       programAsks,
       touched: changes.touch,
       wakes: () => null,
-      pick: (tendy, toolkit, call) => calls.pickOffered(tendy, toolkit, call),
+      pick: (tendy, toolkit, call) =>
+        calls.pickOffered(tendy, toolkit, call, null),
       inName: {
         proposal: proposals,
         safety: refusedHeld,
