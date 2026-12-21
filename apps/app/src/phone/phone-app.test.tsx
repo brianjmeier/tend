@@ -73,6 +73,7 @@ import {
 import { fakeClient } from "../../../../packages/client/src/fake";
 import { isRecord, TendyId } from "../../../../packages/protocol/src/index";
 import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone";
+import type { Data } from "../../../../packages/view/src/index";
 import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./start";
 import { devPhoneShell } from "./dev-shell";
 import {
@@ -1654,58 +1655,86 @@ describe("the page in the phone app's shell", () => {
 describe("settings on the phone", () => {
   const JUNIPER = TendyId.spelled("t-juniper");
 
-  const settingsAs = (reach: GardenReach) => {
+  const settingsAs = (reach: GardenReach, data: Data) => {
     const client = fakeClient({
       reachable: true,
       script: {},
       stream: [],
       live: [],
     });
-    drawnSettingsReached(
-      reach,
-      JUNIPER,
-      settingsData(JUNIPER, [], "local", []),
-      {
-        call: client.call,
-        opensOn: "signins",
-        appearance: RESTING_APPEARANCE,
-        updates: null,
-        onShown: () => {},
-      },
-    );
+    drawnSettingsReached(reach, JUNIPER, data, {
+      call: client.call,
+      opensOn: "signins",
+      appearance: RESTING_APPEARANCE,
+      updates: null,
+      onShown: () => {},
+    });
     return client;
   };
 
-  test("through the relay, settings is this phone alone: its pairing is forgotten there, and nothing of the computer's is drawn or read", () => {
+  const IPHONE = (forget: () => Promise<void>) =>
+    relayReach({
+      name: "iPhone",
+      relay: "https://relay.test",
+      words: PHONE_WORDS,
+      versions: { here: "0.0.1", computer: null },
+      forget,
+    });
+
+  const railWords = (): readonly (string | null)[] =>
+    within(body().getByRole("navigation", { name: "Settings sections" }))
+      .getAllByRole("button")
+      .map((one) => one.textContent);
+
+  test("through the relay, settings is this phone and then Home's Safety: its pairing is forgotten there, and none of the computer's other sections is drawn or read", () => {
     const forgot: string[] = [];
     const client = settingsAs(
-      relayReach({
-        name: "iPhone",
-        relay: "https://relay.test",
-        words: PHONE_WORDS,
-        versions: { here: "0.0.1", computer: null },
-        forget: async () => {
-          forgot.push("forgot");
-        },
+      IPHONE(async () => {
+        forgot.push("forgot");
       }),
+      settingsData(JUNIPER, [], "local", []),
     );
     expect([
-      body().queryByRole("navigation", { name: "Settings sections" }),
+      railWords(),
       body().queryByText("Appearance"),
       body()
         .getByRole("region", { name: "This phone" })
         .textContent?.includes("iPhone"),
-    ]).toEqual([null, null, true]);
+      body().getByRole("region", { name: "Safety" }) !== null,
+    ]).toEqual([["This phone", "Safety"], null, true, true]);
     expect([
       body().queryByRole("region", { name: "Sign-ins" }),
+      body().queryByRole("region", { name: "Gardens" }),
       body().queryByRole("region", { name: "Fallbacks" }),
       document.querySelector("[data-fallback-map]"),
-    ]).toEqual([null, null, null]);
+    ]).toEqual([null, null, null, null]);
     forgetConfirmed();
-    expect([forgot, client.calls]).toEqual([["forgot"], []]);
+    expect([
+      forgot,
+      [...new Set(client.calls.map((call) => call.name))].sort(),
+    ]).toEqual([["forgot"], ["settings.list"]]);
   });
 
-  test("on a phone, settings is headed once, and its one section is a single column as wide as the screen", async () => {
+  test("through the relay with no Home to reach, settings is this phone alone, with nothing down the side and nothing refused", () => {
+    const client = settingsAs(
+      IPHONE(async () => {}),
+      {
+        ...settingsData(JUNIPER, [], "local", []),
+        tendies: [],
+      },
+    );
+    expect([
+      body().queryByRole("navigation", { name: "Settings sections" }),
+      body()
+        .getByRole("region", { name: "This phone" })
+        .textContent?.includes("iPhone"),
+      body().queryByRole("region", { name: "Safety" }),
+      body().queryByRole("alert"),
+      client.calls.map((call) => call.name),
+    ]).toEqual([null, true, null, null, []]);
+  });
+
+  test("on a phone, settings is headed once, This phone and Safety run in a single column as wide as the screen, and the only width set is the page's cap, wider than any phone", async () => {
     await mounted(true);
     await waitFor(() => expect(gardenShown()).toBe(true));
     fireEvent.click(
@@ -1719,11 +1748,14 @@ describe("settings on the phone", () => {
     const panel = document.querySelector(
       '[role="tabpanel"][aria-label="Settings"]',
     ) as HTMLElement;
-    const sized = [panel, ...panel.querySelectorAll<HTMLElement>("*")].filter(
-      (one) =>
-        /(^|\s)(min-|max-)?w-\[/.test(one.className) ||
-        one.style.maxWidth !== "" ||
-        one.style.width !== "",
+    const sized = [panel, ...panel.querySelectorAll<HTMLElement>("*")].flatMap(
+      (one) => [
+        ...one.className
+          .split(/\s+/)
+          .filter((token) => /^(min-|max-)?w-\[/.test(token)),
+        ...(one.style.maxWidth === "" ? [] : [one.style.maxWidth]),
+        ...(one.style.width === "" ? [] : [one.style.width]),
+      ],
     );
     const headings = [
       ...document.querySelectorAll("h1, h2, h3, [data-page-title]"),
@@ -1731,12 +1763,16 @@ describe("settings on the phone", () => {
     expect([
       headings.filter((said) => said === "Settings").length,
       headings.includes("This phone"),
-      sized.length,
-    ]).toEqual([1, true, 0]);
+      headings.includes("Safety"),
+      sized,
+    ]).toEqual([1, true, true, ["max-w-[1120px]"]]);
   });
 
   test("on the Mac Settings has its sections down the side, and none of them is this phone's", async () => {
-    await act(async () => void settingsAs(WINDOW_REACH));
+    await act(
+      async () =>
+        void settingsAs(WINDOW_REACH, settingsData(JUNIPER, [], "local", [])),
+    );
     expect([
       body().getByRole("navigation", { name: "Settings sections" }) !== null,
       body().queryByRole("region", { name: "This phone" }),

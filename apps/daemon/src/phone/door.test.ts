@@ -6,22 +6,37 @@ import { sealFingerprint } from "../../../../packages/protocol/src/seal";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import type { Serve } from "../../../../packages/world/src/index";
 import type { Device } from "./devices";
-import { DOOR_REQUESTS } from "../../../../packages/protocol/src/phone";
+import {
+  DOOR_REQUESTS,
+  mayNotCall,
+  PHONE_CALLS,
+} from "../../../../packages/protocol/src/phone";
+import {
+  PROCEDURES,
+  type ProcedureName,
+} from "../../../../packages/protocol/src/procedures";
 import {
   BROKEN_CODE,
   DONE_CODE,
   NOT_REMOVED,
+  NOT_HOME_FROM_A_PHONE,
+  onTheComputer,
   REFUSED_CODE,
   phoneWay,
   sealedDoor,
+  undeclaredFromAPhone,
   type DoorDevices,
+  type PhoneReach,
 } from "./door";
+import { TendyId } from "../../../../packages/protocol/src/index";
+import { GATE_SAFETY_SETTING, MODELS_LADDERS_SETTING } from "../settings/tend";
 import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone";
 import { TOLD } from "./told";
 import { relayLink } from "./link";
 import { relayInProcess } from "../../../relay/test-support/recording";
 import { sealedClient, type SealedClient } from "./test-support/phone";
 import { turn } from "./test-support/waits";
+import { NOTHING_REACHED } from "./test-support/reach";
 
 const RELAY = "http://relay.test";
 
@@ -50,6 +65,73 @@ test("a paired phone can operate OpenUI cards and change a Tendy's program witho
   ]) {
     expect(way(name)).toBe("refused");
   }
+});
+
+const BEFORE_HOME_SETTINGS = [
+  "tendies.list",
+  "tendies.state",
+  "boards.phonePage",
+  "tendies.transcript",
+  "tendies.above",
+  "tendies.whole",
+  "tendies.draft",
+  "tendies.sent",
+  "asks.list",
+  "tendies.say",
+  "tendies.steer",
+  "tendies.keepDraft",
+  "asks.answer",
+  "asks.dismiss",
+  "comments.send",
+  "comments.reply",
+  "comments.resolve",
+  "comments.delete",
+  "comments.clear",
+  "phone.push",
+  "person.activity",
+  "shares.receive",
+  "shares.begin",
+  "shares.append",
+  "shares.complete",
+  "shares.media",
+  "phone.unpair",
+  "stored.read",
+  "stored.write",
+  "stored.next",
+  "tendies.hosting",
+  "tendies.picks",
+  "tendies.pin",
+  "tendies.unpin",
+  "models.recents",
+  "models.recent",
+  "models.askAgain",
+  "gardens.press",
+];
+
+const HOME_SETTINGS = ["settings.list", "settings.change", "models.startsOn"];
+
+test("a paired phone may read and change Home's settings and ask where its reviewer starts, and nothing else is added: every other call stays refused at the door in words", () => {
+  const passing = (Object.keys(PROCEDURES) as ProcedureName[]).filter(
+    (name) => phoneWay("POST", `/v1/rpc/${name}`).kind === "app",
+  );
+  const refused = phoneWay("POST", "/v1/rpc/settings.write");
+  const served =
+    refused.kind === "refused" && refused.served.kind === "whole"
+      ? [
+          refused.served.status,
+          JSON.parse(new TextDecoder().decode(refused.served.body)),
+        ]
+      : null;
+  expect([[...passing].sort(), [...PHONE_CALLS].sort(), served]).toEqual([
+    [...BEFORE_HOME_SETTINGS, ...HOME_SETTINGS].sort(),
+    [...BEFORE_HOME_SETTINGS, ...HOME_SETTINGS].sort(),
+    [
+      403,
+      {
+        error: { kind: "unauthorized", why: mayNotCall("settings.write") },
+      },
+    ],
+  ]);
 });
 
 test("a device that stops being held is refused its next call in words, even while its line stays open", async () => {
@@ -107,6 +189,7 @@ test("a device that stops being held is refused its next call in words, even whi
         serve,
         app: "the-app-credential",
         devices: kept,
+        reach: NOTHING_REACHED,
         carrier,
         report: () => {},
       }),
@@ -202,6 +285,7 @@ test("an ask refused because the door is busy has its body dropped, and the line
         serve,
         app: "the-app-credential",
         devices: kept,
+        reach: NOTHING_REACHED,
         carrier,
         report: () => {},
       }),
@@ -283,6 +367,7 @@ test("an answer the machine cannot make is cut in words that name no daemon", as
         serve,
         app: "the-app-credential",
         devices: kept,
+        reach: NOTHING_REACHED,
         carrier,
         report: () => {},
       }),
@@ -395,6 +480,7 @@ const unpairing = async (): Promise<Unpairing> => {
         serve,
         app: "the-app-credential",
         devices: kept,
+        reach: NOTHING_REACHED,
         carrier,
         report: () => {},
       }),
@@ -492,4 +578,127 @@ test("an unpairing the Mac could not carry out says so to the phone and ends tha
     { code: BROKEN_CODE, reason: TOLD.lineDone },
     true,
   ]);
+});
+
+const HOME = "t-home-Kq4Wd8Ns2Lx";
+const GARDEN = "t-plot-Bv7Mc3Hr9Tz";
+
+const DECLARED = [GATE_SAFETY_SETTING, MODELS_LADDERS_SETTING];
+
+const HOME_REACHED: PhoneReach = {
+  home: () => TendyId.spelled(HOME),
+  declared: (id) => DECLARED.find((one) => one.id === id) ?? null,
+};
+
+const pairedAtTheDoor = async (reach: PhoneReach) => {
+  const fake = fakeWorld(FAKE_START);
+  const { crypto, random } = fake.world;
+  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random, crypto });
+  const signing = await crypto.mint("sign");
+  const agreement = await crypto.mint("agree");
+  const fingerprint = await sealFingerprint(crypto, agreement.public);
+  const phoneKey = await crypto.mint("sign");
+  const device: Device = {
+    id: "the-phone",
+    push: { kind: "off" },
+    name: "the phone",
+    paired: "2026-11-23T09:00:00.000Z",
+    seen: "2026-11-23T09:00:00.000Z",
+    key: base64UrlOf(phoneKey.public),
+  };
+  const kept: DoorDevices = {
+    pair: async () => ({ kind: "paired", device }),
+    draw: () => ({ kind: "refused", why: "no code" }),
+    ask: async () => ({ kind: "refused", why: "no asks" }),
+    known: async () => device,
+    holds: () => true,
+    seen: async () => {},
+    subscribe: async () => true,
+    opened: () => () => {},
+    unpair: async () => false,
+  };
+  const served: unknown[] = [];
+  const serve: Serve = async (asked) => {
+    served.push(JSON.parse(new TextDecoder().decode(asked.body)));
+    return {
+      kind: "whole",
+      status: 200,
+      headers: [],
+      body: new TextEncoder().encode('{"kind":"done"}'),
+    };
+  };
+  const link = relayLink({
+    relay: RELAY,
+    key: signing,
+    route: await routeIdOf(crypto, signing.public),
+    lines: fake.lines,
+    clock: fake.clock,
+    crypto,
+    door: (carrier) =>
+      sealedDoor({
+        crypto,
+        random,
+        key: agreement,
+        fingerprint,
+        clock: fake.clock,
+        serve,
+        app: "the-app-credential",
+        devices: kept,
+        reach,
+        carrier,
+        report: () => {},
+      }),
+    changed: () => {},
+    report: () => {},
+  });
+  for (let at = 0; at < 2_000 && link.state().kind !== "up"; at += 1)
+    await turn();
+  const state = link.state();
+  if (state.kind !== "up") throw new Error("the link is not up");
+  const client = await sealedClient(
+    fake.lines,
+    crypto,
+    state.pipes,
+    fingerprint,
+  );
+  await client.pair("ABCD2345", phoneKey, "the phone", fingerprint);
+  const change = async (garden: string, ids: readonly string[]) => {
+    const asked = await client.request("POST", "/v1/rpc/settings.change", {
+      garden,
+      changes: ids.map((id) => ({ id, value: "yolo", was: null })),
+    });
+    return [asked.status, JSON.parse(new TextDecoder().decode(asked.body))];
+  };
+  return { change, served, stop: () => link.stop() };
+};
+
+test("a phone's change of Home's Safety passes the door and reaches the daemon; a setting of a job the phone does not reach, another garden, or a set mixing both is refused whole in words and reaches nothing", async () => {
+  const door = await pairedAtTheDoor(HOME_REACHED);
+  const answers = [
+    await door.change(HOME, ["gate.safety"]),
+    await door.change(HOME, ["models.ladders"]),
+    await door.change(GARDEN, ["gate.safety"]),
+    await door.change(HOME, ["gate.safety", "models.ladders"]),
+    await door.change(HOME, ["made.up"]),
+  ];
+  door.stop();
+  const refused = (why: string) => [403, { error: { kind: "denied", why } }];
+  expect([answers, door.served]).toEqual([
+    [
+      [200, { kind: "done" }],
+      refused(onTheComputer("Fallbacks")),
+      refused(NOT_HOME_FROM_A_PHONE),
+      refused(onTheComputer("Fallbacks")),
+      refused(undeclaredFromAPhone("made.up")),
+    ],
+    [
+      {
+        garden: HOME,
+        changes: [{ id: "gate.safety", value: "yolo", was: null }],
+      },
+    ],
+  ]);
+  expect(onTheComputer("Fallbacks")).toBe(
+    "Fallbacks is changed on the computer: a phone changes only Home's Safety settings, so nothing was changed.",
+  );
 });

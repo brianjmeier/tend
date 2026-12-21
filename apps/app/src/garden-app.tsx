@@ -1011,10 +1011,12 @@ function Shell(props: ShellProps) {
     client,
     jumping !== null && offered.readArchive,
   );
+  const phoneApp = reach.settings.kind === "own";
   const findable = useSettingsWhileOpen(
     client,
     home.id,
-    jumping !== null && offered.readSettings,
+    jumping !== null && (offered.readSettings || phoneApp),
+    phoneApp ? "phone" : "every",
   );
   const remembered = usePaletteHistory(
     client,
@@ -2088,9 +2090,10 @@ function Shell(props: ShellProps) {
       asked: settingsAt.times,
       onShown: (first) => setSettingsAt((was) => ({ ...was, first })),
       garden: openedFor(settingsAt.first),
-      critical: "writes at once",
+      critical: phoneApp ? "asks first" : "writes at once",
     }),
     [
+      phoneApp,
       sections,
       appearance,
       updates,

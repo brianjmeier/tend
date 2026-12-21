@@ -78,6 +78,7 @@ import { NEARBY_EVERY_MS, NONE_FOUND_MS } from "./nearby";
 import { PAIRED_BEAT_MS, PhoneApp, type Links } from "./phone-app";
 import { SCAN_EVERY_MS } from "./pairing-screen";
 import type { Nearby, NearbyComputer, Surface, SurfaceAsk } from "./surface";
+import { NOTHING_REACHED } from "../../../daemon/src/phone/test-support/reach";
 
 afterEach(cleanup);
 
@@ -296,6 +297,7 @@ const computerOn = async (): Promise<Computer> => {
     folder: FOLDER,
     serve: front,
     app: APP,
+    reach: NOTHING_REACHED,
     relayHere: relayHereIn(fake.world.processes),
     changed: () => {},
     report: () => {},

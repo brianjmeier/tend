@@ -1,3 +1,4 @@
+import { PHONE_JOBS } from "../../../../packages/protocol/src/phone";
 import {
   useContext,
   useEffect,
@@ -256,36 +257,53 @@ const keptIn = (
     : NO_SETTINGS;
 };
 
+export type SettingsFound = "every" | "phone";
+
+const homeSettingsOf = (
+  called: readonly ListedSetting[] | Refused | Waits,
+  home: TendyId,
+  found: SettingsFound,
+): readonly PaletteSetting[] =>
+  keptIn(
+    called,
+    HOME_NAME,
+    (one) =>
+      drawnOnThePage({ kind: "chosen", at: home })(one) &&
+      (found === "every" || PHONE_JOBS.includes(one.job)),
+  );
+
 export const useSettingsWhileOpen = (
   client: Client,
   home: TendyId,
   open: boolean,
+  found: SettingsFound,
 ): readonly PaletteSetting[] => {
   const [settings, setSettings] = useState(NO_SETTINGS);
   useEffect(() => {
     setSettings(NO_SETTINGS);
     if (!open) return;
     const held = { open: true };
-    void Promise.all([
-      client.call("settings.list", {}),
-      client.call("settings.listHere", {}),
-    ]).then(([atHome, here]) => {
-      if (held.open)
-        setSettings([
-          ...keptIn(
-            atHome,
-            HOME_NAME,
-            drawnOnThePage({ kind: "chosen", at: home }),
-          ),
-          ...keptIn(
-            here,
-            machineHeadingOf(THIS_MACHINE_WORDS),
-            drawnOnThePage(ON_THIS_MACHINE),
-          ),
-        ]);
-    });
+    if (found === "phone")
+      void client.call("settings.list", {}).then((atHome) => {
+        if (held.open) setSettings(homeSettingsOf(atHome, home, found));
+      });
+    else
+      void Promise.all([
+        client.call("settings.list", {}),
+        client.call("settings.listHere", {}),
+      ]).then(([atHome, here]) => {
+        if (held.open)
+          setSettings([
+            ...homeSettingsOf(atHome, home, found),
+            ...keptIn(
+              here,
+              machineHeadingOf(THIS_MACHINE_WORDS),
+              drawnOnThePage(ON_THIS_MACHINE),
+            ),
+          ]);
+      });
     return () => void (held.open = false);
-  }, [client, home, open]);
+  }, [client, home, open, found]);
   return settings;
 };
 

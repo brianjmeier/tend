@@ -3217,6 +3217,10 @@ const composeIn = async (
     serve: (arrived) => door(arrived),
     app,
     relayHere,
+    reach: {
+      home: () => roster.root(),
+      declared: (id) => settings.declared(id),
+    },
     changed: () => changes.touch(),
     report,
   });

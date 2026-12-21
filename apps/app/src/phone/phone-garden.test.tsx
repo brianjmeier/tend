@@ -687,8 +687,10 @@ describe("the garden through the phone's door", () => {
     await settled();
     await settled();
     expect(
-      body().queryByRole("navigation", { name: "Settings sections" }),
-    ).toBeNull();
+      within(body().getByRole("navigation", { name: "Settings sections" }))
+        .getAllByRole("button")
+        .map((one) => one.textContent),
+    ).toEqual(["This phone", "Safety"]);
 
     expect(
       client.calls.filter((call) => call.name === "tendies.say").length,

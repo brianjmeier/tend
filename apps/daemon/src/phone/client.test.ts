@@ -53,6 +53,7 @@ import {
 } from "./index";
 import { relayInProcess } from "../../../relay/test-support/recording";
 import { relayHereIn } from "./test-support/relay-here";
+import { NOTHING_REACHED } from "./test-support/reach";
 
 const TOO_BIG = phoneWordsFor("phone").tooBig;
 
@@ -215,6 +216,7 @@ const sideOf = async (): Promise<Side> => {
     folder: FOLDER,
     serve: front,
     app: APP,
+    reach: NOTHING_REACHED,
     relayHere: relayHereIn(fake.world.processes),
     changed: () => {},
     report: () => {},

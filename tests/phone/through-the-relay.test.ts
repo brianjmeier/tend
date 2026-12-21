@@ -19,6 +19,7 @@ import {
   BuildId,
   SayId,
   RoleId,
+  SettingId,
   TendyId,
   type DaemonHealth,
   type LiveLine,
@@ -47,6 +48,7 @@ import { DONE_CODE } from "../../apps/daemon/src/phone/door";
 import { TOLD } from "../../apps/daemon/src/phone/told";
 import { relayClient } from "../../packages/client/src/relay";
 import { relayHereIn } from "../../apps/daemon/src/phone/test-support/relay-here";
+import { NOTHING_REACHED } from "../../apps/daemon/src/phone/test-support/reach";
 
 const RELAY = "https://relay.test";
 const FOLDER = "/daemon/phone";
@@ -72,7 +74,7 @@ const ASKED = "t-asked-Rv3Hn8Xc2Lq";
 const ANSWERED = "answered Bm5Tj9Ds6Gy";
 const STREAMED = "streamed Fw2Nc7Qk4Pz";
 const CALLED = "tendies.draft";
-const REFUSED_CALL = "settings.list";
+const REFUSED_CALL = "settings.write";
 const REFUSED_WORDS = "is not one a phone may call";
 const PAST_ONE_ACK = 70_000;
 const TAG_BYTES = 16;
@@ -198,6 +200,7 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
     folder: FOLDER,
     serve: front,
     app: APP,
+    reach: NOTHING_REACHED,
     relayHere: relayHereIn(fake.world.processes),
     changed: () => {},
     report: () => {},
@@ -257,7 +260,12 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
       text: shared,
     }),
   ).toEqual(done("accepted", true));
-  const refused = await client.call(REFUSED_CALL, {});
+  const refused = await client.call(REFUSED_CALL, {
+    tendy: TendyId.spelled(ASKED),
+    id: SettingId.spelled("gate.safety"),
+    path: [],
+    value: "yolo",
+  });
   const left = await unpairFrom(client, fake.clock);
   for (let at = 0; at < 50; at += 1) await turn();
   const listed = await owner.devices();
