@@ -6,6 +6,7 @@ import { cleanup, fireEvent } from "@testing-library/react";
 import {
   questionsOf,
   withQuestions,
+  CallId,
   TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { fixture } from "../../../../../../packages/view/src/fake";
@@ -31,8 +32,9 @@ test("a Need shows the question its garden's own helper asks, and its Open press
   fireEvent.click(view.getByRole("button", { name: "Open" }));
   expect(seen.acts).toEqual([
     {
-      kind: "open",
-      subject: { kind: "tendy", tendy: TendyId.spelled("t-tidal-wren") },
+      kind: "ask",
+      tendy: TendyId.spelled("t-tidal-wren"),
+      ask: CallId.spelled("ask-cap"),
     },
   ]);
 });

@@ -256,21 +256,74 @@ const tendiesShown = async () => {
 };
 
 describe("the garden through the phone's door", () => {
-  test("Tend in the phone bar reaches the next waiting card with the keyboard and conversation closed", async () => {
+  test("Tend in the phone bar opens the nearest waiting question in its sheet, over the page, with the conversation closed, and the same press inside the card goes on to what waits next, closing the card for a Tendy that waits without a question", async () => {
     mountedOnPhone(templated(fixture()));
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
     const bar = document.querySelector<HTMLElement>("[data-shell-top]")!;
-    const next = within(bar).getByRole("button", {
-      name: "Tend: go to what waits on you",
-    });
-    const need = document.querySelector<HTMLElement>(
-      "[data-shell-body] [data-need]",
-    )!;
-    expect(need).not.toBeNull();
-    fireEvent.click(next);
+    fireEvent.click(
+      within(bar).getByRole("button", {
+        name: "Tend: go to what waits on you",
+      }),
+    );
     await settled();
-    expect(document.activeElement).toBe(need);
-    expect(document.querySelector("[data-bubble]")).toBeNull();
+    const answering = () =>
+      document
+        .querySelector("[data-question-sheet] [data-answering]")
+        ?.getAttribute("data-answering") ?? null;
+    const first = answering();
+    expect([
+      first !== null,
+      body().getByRole("tabpanel", { name: "Home" }) !== null,
+      document.querySelector("[data-bubble]"),
+    ]).toEqual([true, true, null]);
+    fireEvent.click(
+      within(body().getByRole("dialog")).getByRole("button", {
+        name: "Tend: go to what waits on you",
+      }),
+    );
+    await settled();
+    expect([
+      first,
+      document.querySelector("[data-question-sheet]"),
+      body().getByRole("tabpanel", { name: "Thistle" }) !== null,
+    ]).toEqual(["ask-cap", null, true]);
+  });
+
+  test("when the next thing waiting is another question, Tend inside the card swaps the card to it and keeps the first question's draft", async () => {
+    mountedOnPhone({ ...templated(fixture()), waiting: [] });
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    const bar = document.querySelector<HTMLElement>("[data-shell-top]")!;
+    const tend = (inside: HTMLElement) =>
+      fireEvent.click(
+        within(inside).getByRole("button", {
+          name: "Tend: go to what waits on you",
+        }),
+      );
+    const answering = () =>
+      document
+        .querySelector("[data-question-sheet] [data-answering]")
+        ?.getAttribute("data-answering") ?? null;
+    tend(bar);
+    await settled();
+    const first = answering();
+    fireEvent.click(
+      within(body().getByRole("dialog")).getByRole("radio", {
+        name: "Per plan",
+      }),
+    );
+    tend(body().getByRole("dialog"));
+    await settled();
+    const second = answering();
+    tend(body().getByRole("dialog"));
+    await settled();
+    expect([
+      first,
+      second,
+      answering(),
+      within(body().getByRole("dialog"))
+        .getByRole("radio", { name: "Per plan" })
+        .getAttribute("aria-checked"),
+    ]).toEqual(["ask-cap", "ask-gate", "ask-cap", "true"]);
   });
 
   test.each(["Close", "Escape", "Back"])(
@@ -1818,6 +1871,31 @@ test("a question tapped on Home opens the specific question even when its Tendy 
       .filter((call) => call.name === "asks.answer")
       .map((call) => (call.input as { readonly ask: string }).ask),
   ).toEqual(["ask-date"]);
+});
+
+test("a question's line under a Tendy opens the same sheet on the phone, and the page stays where it was", async () => {
+  const client = mountedOnPhone(templated(fixture()));
+  await tendiesShown();
+  await settled();
+  fireEvent.click(
+    body().getByRole("button", {
+      name: "Linden asks: Cap per endpoint, or per plan?",
+    }),
+  );
+  await settled();
+  const sheet = within(body().getByRole("dialog"));
+  expect([
+    document.querySelector("[data-answering]")?.getAttribute("data-answering"),
+    body().getByRole("tabpanel", { name: "Home" }) !== null,
+  ]).toEqual(["ask-cap", true]);
+  fireEvent.click(sheet.getByRole("radio", { name: "Per plan" }));
+  fireEvent.click(sheet.getByRole("button", { name: "Answer Linden" }));
+  await settled();
+  expect(
+    client.calls
+      .filter((call) => call.name === "asks.answer")
+      .map((call) => (call.input as { readonly ask: string }).ask),
+  ).toEqual(["ask-cap"]);
 });
 
 test("a Tendy's message button opens an inline reply and never navigates to its board", async () => {

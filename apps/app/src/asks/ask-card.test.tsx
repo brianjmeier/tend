@@ -77,7 +77,7 @@ const CARD: AskView = {
     },
   },
   clearAll: null,
-  open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
+  open: { kind: "ask", tendy: WREN, ask: CAP },
   argument: null,
   waitsFor: null,
   wentAheadOn: null,

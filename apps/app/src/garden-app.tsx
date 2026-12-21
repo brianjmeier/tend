@@ -19,6 +19,13 @@ import {
 } from "react";
 import { namingIn } from "./comments/naming";
 import { TouchSheets, useTouchBack } from "./screen/back";
+import { askIn } from "./descriptions/live";
+import {
+  AnswerSheetHost,
+  answersHere,
+  useAnswerSheet,
+  useWide,
+} from "./asks/answer-sheet";
 
 import {
   type Client,
@@ -75,6 +82,7 @@ import {
   offeredOn,
   shownNameOf,
   type Act,
+  type AskOpen,
   type Data,
   type Tendy,
 } from "../../../packages/view/src/index";
@@ -93,7 +101,7 @@ import {
 } from "../../../packages/world/src/index";
 import type { Alerts } from "./asks/alerts";
 import { AskNotices } from "./asks/notices";
-import { turnOpen } from "../../../packages/view/src/asks";
+import { tendyAsks, turnOpen } from "../../../packages/view/src/asks";
 import {
   footOf,
   GARDEN_IN_VIEW,
@@ -1025,6 +1033,8 @@ function Shell(props: ShellProps) {
     jumping !== null && offered.readArchive,
   );
   const phoneApp = reach.settings.kind === "own";
+  const questions = useAnswerSheet();
+  const wide = useWide();
   const findable = useSettingsWhileOpen(
     client,
     home.id,
@@ -1189,7 +1199,7 @@ function Shell(props: ShellProps) {
     if (purpose === "question") {
       const questions = data.asks.filter((one) => one.from === tendy);
       const ask = questions.length === 1 ? questions[0] : null;
-      if (ask) shows.want({ tendy, view: { kind: "ask", ask: ask.id } });
+      if (ask) return openAsk({ kind: "ask", tendy, ask: ask.id });
     }
     if (purpose === "talk") setTalkWanted(tendy);
     tabs.open(tendy === home.id ? HOME : { kind: "tendy", tendy });
@@ -1296,8 +1306,28 @@ function Shell(props: ShellProps) {
     (called: BoardChanged | Refused | Waits): void =>
       setNotice(changeNoticeOf(called, wordsOf("boards.drop", tendy)));
 
+  const openAsk = (act: AskOpen): void => {
+    const view = askIn({ data, now }, act.ask);
+    if (phoneApp && !wide && view !== null && answersHere(data, view))
+      return questions.show(view);
+    questions.close();
+    shows.want({ tendy: act.tendy, view: { kind: "ask", ask: act.ask } });
+    gardenOpened(act.tendy);
+  };
+  const waitingAfter = (): Waiting | null =>
+    nearestWaiting({
+      data,
+      now,
+      here:
+        data.asks.find((one) => one.id === questions.opened)?.from ??
+        foot ??
+        onScreen,
+      inView,
+      act: onAct,
+    });
   const doing = (act: Act): Promise<void> | void => {
     if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_COMPUTER);
+    if (act.kind === "ask") return openAsk(act);
     if (
       act.kind === "open" ||
       act.kind === "settings" ||
@@ -1736,17 +1766,17 @@ function Shell(props: ShellProps) {
       kind: "open",
       subject: tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy },
     });
+  const askerOpened = (tendy: TendyId): void => {
+    const ask = tendyAsks(data, tendy, now)[0];
+    if (ask !== undefined) return openAsk(ask.open);
+    questions.close();
+    gardenOpened(tendy);
+  };
   const nextThatNeedsYou = (target: EventTarget | null): void => {
-    if (nextNeedFrom(target)) return;
-    const waiting = nearestWaiting({
-      data,
-      now,
-      here: foot ?? onScreen,
-      inView,
-      act: onAct,
-    });
-    if (waiting !== null && waiting.inside)
-      return gardenOpened(waiting.asker.id);
+    if (!phoneApp && nextNeedFrom(target)) return;
+    const waiting = waitingAfter();
+    if (waiting !== null && (waiting.inside || phoneApp))
+      return askerOpened(waiting.asker.id);
     setNexting({ kind: "open", waiting });
   };
   const stepOut = (): void => {
@@ -2585,113 +2615,124 @@ function Shell(props: ShellProps) {
 
   const workspace = (
     <WindowGiven window={windowPorts}>
-      <div
-        className={cx(
-          "relative flex h-full flex-col",
-          layout === "panes" ? "" : SAFE_EDGES,
-        )}
-        data-app=""
+      <AnswerSheetHost
+        sheet={questions}
+        data={data}
+        now={now}
+        wide={wide}
+        nextWaits={questions.opened !== null && waitingAfter() !== null}
+        act={onAct}
       >
-        <AboveTheFrame at={layout === "panes" ? "in the strip" : "in the page"}>
-          {lost === null ? (
-            <OutOfReachBanners
+        <div
+          className={cx(
+            "relative flex h-full flex-col",
+            layout === "panes" ? "" : SAFE_EDGES,
+          )}
+          data-app=""
+        >
+          <AboveTheFrame
+            at={layout === "panes" ? "in the strip" : "in the page"}
+          >
+            {lost === null ? (
+              <OutOfReachBanners
+                machines={data.machines}
+                naming={naming}
+                redial={offered.reconnectMachines ? redial : null}
+                signIn={
+                  offered.signInMachines
+                    ? (machine) => machineSignInCalls(client.call, machine)
+                    : null
+                }
+                onRefuse={setRefusal}
+              />
+            ) : null}
+          </AboveTheFrame>
+          <GardenDraft.Provider value={gardenDraftValue}>
+            <div
+              data-frame-host=""
+              className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full"
+            >
+              <Surface
+                text={frame}
+                ports={portsOf(
+                  drawing,
+                  "tend",
+                  { data, now, here: onScreen, inView },
+                  NOTHING_TOLD,
+                  frameSeats,
+                  IN_THE_WINDOW,
+                  NOTHING_COVERED,
+                  sharedFrame,
+                  frameListing,
+                  NO_SETTINGS,
+                )}
+              />
+            </div>
+          </GardenDraft.Provider>
+          {jumping === null ? null : (
+            <JumpPalette
+              platform={platform}
+              layout={layout}
+              offered={offered}
+              view={paletteView(jumping.query, {
+                data,
+                home,
+                onScreen,
+                history: remembered.history,
+                archived,
+                now,
+                offered,
+                arrange: arrangeOf(
+                  layout,
+                  focusedLeaf(tabs.tabs.workspace).active,
+                ),
+                moves:
+                  foot !== null &&
+                  offered.tendTendies &&
+                  movableRow(data, now, foot) !== null
+                    ? foot
+                    : null,
+                settings: findable,
+              })}
+              query={jumping.query}
+              onQuery={(query) => setJumping({ query })}
+              draftingGarden={draftingGarden}
+              onRun={(row, opens) => chooseJump({ row, opens })}
+              onCommand={(order) => chooseJump({ order })}
+              onClose={() => setJumping(null)}
+            />
+          )}
+          {nexting.kind === "closed" ? null : (
+            <NextDialog
+              waiting={nexting.waiting}
+              onGo={(waiting) => {
+                setNexting(NOT_NEXTING);
+                askerOpened(waiting.asker.id);
+              }}
+              onStay={() => setNexting(NOT_NEXTING)}
+            />
+          )}
+          {lost === null || !tellsTheLine ? null : (
+            <LostLine lost={lost} now={now} viewer={viewer} />
+          )}
+          {alerts.kind === "none" ? null : (
+            <OutOfReachNotes
               machines={data.machines}
+              notifier={alerts.notifier}
               naming={naming}
-              redial={offered.reconnectMachines ? redial : null}
-              signIn={
-                offered.signInMachines
-                  ? (machine) => machineSignInCalls(client.call, machine)
-                  : null
-              }
+            />
+          )}
+          {alerts.kind === "none" || !offered.readSettings ? null : (
+            <PhoneAsks
+              call={client.call}
+              machines={phoneMachines}
+              notifier={alerts.pairing}
+              focus={alerts.focus}
               onRefuse={setRefusal}
             />
-          ) : null}
-        </AboveTheFrame>
-        <GardenDraft.Provider value={gardenDraftValue}>
-          <div
-            data-frame-host=""
-            className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full"
-          >
-            <Surface
-              text={frame}
-              ports={portsOf(
-                drawing,
-                "tend",
-                { data, now, here: onScreen, inView },
-                NOTHING_TOLD,
-                frameSeats,
-                IN_THE_WINDOW,
-                NOTHING_COVERED,
-                sharedFrame,
-                frameListing,
-                NO_SETTINGS,
-              )}
-            />
-          </div>
-        </GardenDraft.Provider>
-        {jumping === null ? null : (
-          <JumpPalette
-            platform={platform}
-            layout={layout}
-            offered={offered}
-            view={paletteView(jumping.query, {
-              data,
-              home,
-              onScreen,
-              history: remembered.history,
-              archived,
-              now,
-              offered,
-              arrange: arrangeOf(
-                layout,
-                focusedLeaf(tabs.tabs.workspace).active,
-              ),
-              moves:
-                foot !== null &&
-                offered.tendTendies &&
-                movableRow(data, now, foot) !== null
-                  ? foot
-                  : null,
-              settings: findable,
-            })}
-            query={jumping.query}
-            onQuery={(query) => setJumping({ query })}
-            draftingGarden={draftingGarden}
-            onRun={(row, opens) => chooseJump({ row, opens })}
-            onCommand={(order) => chooseJump({ order })}
-            onClose={() => setJumping(null)}
-          />
-        )}
-        {nexting.kind === "closed" ? null : (
-          <NextDialog
-            waiting={nexting.waiting}
-            onGo={(waiting) => {
-              setNexting(NOT_NEXTING);
-              gardenOpened(waiting.asker.id);
-            }}
-            onStay={() => setNexting(NOT_NEXTING)}
-          />
-        )}
-        {lost === null || !tellsTheLine ? null : (
-          <LostLine lost={lost} now={now} viewer={viewer} />
-        )}
-        {alerts.kind === "none" ? null : (
-          <OutOfReachNotes
-            machines={data.machines}
-            notifier={alerts.notifier}
-            naming={naming}
-          />
-        )}
-        {alerts.kind === "none" || !offered.readSettings ? null : (
-          <PhoneAsks
-            call={client.call}
-            machines={phoneMachines}
-            notifier={alerts.pairing}
-            focus={alerts.focus}
-            onRefuse={setRefusal}
-          />
-        )}
-      </div>
+          )}
+        </div>
+      </AnswerSheetHost>
     </WindowGiven>
   );
   return (

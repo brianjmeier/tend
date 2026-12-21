@@ -83,8 +83,9 @@ test("a card that holds a question from a Tendy inside it carries it in a need b
   fireEvent.click(within(need).getByRole("button", { name: "Open" }));
   expect(seen.acts).toEqual([
     {
-      kind: "open",
-      subject: { kind: "tendy", tendy: TendyId.spelled("t-calm-moth") },
+      kind: "ask",
+      tendy: TendyId.spelled("t-calm-moth"),
+      ask: CallId.spelled("ask-gate"),
     },
   ]);
 });
