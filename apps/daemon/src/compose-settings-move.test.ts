@@ -7,11 +7,13 @@ import {
   tendJobId,
   type KeptPlace,
   type TendyId,
+  type TendyLine,
   type Json,
 } from "../../../packages/protocol/src/index";
 import { installUnder } from "../../../packages/world/src/install";
 import { realWorld } from "../../../packages/world/src/real";
 import { FAR_HOME, homeOlderWords } from "./tendies/home-move";
+import { jobGoneWords } from "./tendies/kept";
 import { asideFolderOf } from "./tendies/home-copy";
 import {
   cleanupScratch,
@@ -25,6 +27,7 @@ import {
   leapedUntil,
   linesOf,
   linkedPairOn,
+  linkedPairWith,
   listingNear,
   socketPipe,
   linkKind,
@@ -34,6 +37,7 @@ import {
   rpc,
   rpcAnswer,
   sayOf,
+  scratch,
   shaping,
   stateValuesOf,
   tendyToken,
@@ -56,6 +60,7 @@ import {
   raised,
   textUnder,
 } from "./test-support/compose-peer-harness";
+import { POTS, wearing } from "./test-support/job-toolkits";
 
 afterEach(cleanupScratch);
 
@@ -830,6 +835,118 @@ test("a pending Safety proposal moves with its owner and still requires a person
         (seen) => seen?.[1] === value,
       ),
     ).toEqual(["gate.safety", value, true]);
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+const isPots = (one: { readonly kept: KeptPlace }): boolean =>
+  one.kept.kind === "job" && one.kept.job === "pots";
+
+const potsIn = async (folder: string): Promise<void> => {
+  await mkdir(`${folder}/toolkits`, { recursive: true });
+  await mkdir(`${folder}/roles`, { recursive: true });
+  await writeFile(`${folder}/toolkits/pots.ts`, POTS);
+  await writeFile(`${folder}/roles/potter.ts`, wearing("potter", "pots"));
+};
+
+const HANDED = "Pots4Jobs0";
+
+const potsHanded = async (own: string): Promise<void> => {
+  await potsIn(`${own}/${HANDED}`);
+  await writeFile(`${own}/handed`, `${HANDED}\n${"a".repeat(64)}\n/pots\n`);
+};
+
+const keptOn = (
+  pair: Severable,
+  d: Daemon,
+  holds: (rows: readonly TendyLine[]) => boolean,
+) =>
+  leapedUntil(
+    pair.clock,
+    async () => (await linesOf(d)).filter((row) => row.kept.kind !== "none"),
+    holds,
+  );
+
+const startOwning = async (farOwn: string) => {
+  const pair = await linkedPairWith(
+    await realRolesCode(),
+    BUILT,
+    FAKE_REPO,
+    "yolo",
+    "dialing",
+    farOwn,
+  );
+  await homeIdle(pair.home, await homeOf(pair.home));
+  return { pair, before: await planted(pair, pair.home, "local") };
+};
+
+test("Home reaches a machine that does not declare a toolkit's job with that job's garden archived, and the same garden comes back when the machine declares it", async () => {
+  const farOwn = await scratch();
+  const { pair, before } = await startOwning(farOwn);
+  try {
+    const own = await scratch();
+    await potsIn(own);
+    await rpcAnswer(pair.home, "settings.writeHere", pair.home.app, {
+      id: "code.own",
+      path: [],
+      value: own,
+    });
+    const pots = (
+      await keptOn(pair, pair.home, (rows) => rows.some(isPots))
+    ).find(isPots)!;
+    await message(pair.home, pots.id, "water daily");
+    expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
+    await homeOnly(pair, pair.home, "devbox");
+    const arrived = await planted(pair, pair.far(), "devbox");
+    const archived = (
+      await rpcAnswer(pair.far(), "tendies.archived", pair.far().app, {})
+    ).find((one) => one.id === pots.id);
+    await potsHanded(farOwn);
+    const back = (
+      await keptOn(pair, pair.far(), (rows) => rows.some(isPots))
+    ).find(isPots);
+    expect([
+      arrived.map((row) => row.id),
+      archived?.why,
+      back?.id,
+      back?.machine,
+      back?.parent,
+      personWords(await rowsOf(pair.far(), pots.id)),
+    ]).toEqual([
+      before.map((row) => row.id),
+      jobGoneWords("Watering"),
+      pots.id,
+      "devbox",
+      arrived.find((row) => row.kept.kind === "settings")!.id,
+      ["water daily"],
+    ]);
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+test("Home reaches a machine that declares a job the sending machine does not, and that machine plants the job's garden", async () => {
+  const farOwn = await scratch();
+  await potsHanded(farOwn);
+  const { pair, before } = await startOwning(farOwn);
+  try {
+    expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
+    await homeOnly(pair, pair.home, "devbox");
+    const after = await keptOn(
+      pair,
+      pair.far(),
+      (rows) =>
+        rows.length === KEPT + 1 &&
+        rows.every((row) => row.machine === "devbox"),
+    );
+    expect([
+      after.filter((row) => !isPots(row)).map((row) => row.id),
+      after.find(isPots)?.parent,
+    ]).toEqual([
+      before.map((row) => row.id),
+      after.find((row) => row.kept.kind === "settings")!.id,
+    ]);
   } finally {
     await pair.stop();
   }

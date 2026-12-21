@@ -27,51 +27,9 @@ import {
   type Builders,
 } from "./test-support/compose-harness";
 import { personWords } from "./test-support/compose-peer-harness";
+import { LAMP, POTS, wearing } from "./test-support/job-toolkits";
 
 afterEach(cleanupScratch);
-
-const toolkit = (
-  id: string,
-  name: string,
-  jobs: string,
-  job: string,
-) => `import { defineToolkit, done, refusesNothing } from "tend"
-
-export default defineToolkit({
-  id: "${id}",
-  name: "${name}",
-  needs: "Needs nothing beside it.",
-  jobs: ${jobs},
-  settings: [{ shownOn: "page", job: "${job}", id: "${id}.mode", label: "${name} mode", default: "on", control: { kind: "text", trims: true }, refuses: refusesNothing, critical: null }],
-  secrets: [],
-  tools: { look: { says: "Looks.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("looked", true) } },
-  listens: [],
-  words: {}, publishes: {},
-  base: false,
-  supervises: null,
-  skills: [],
-  components: {},
-  results: [],
-  ended: async () => {},
-})
-`;
-
-const POTS = toolkit(
-  "pots",
-  "Pots",
-  `[{ id: "pots", name: "Watering", skill: { name: "watering", description: "Keeps the watering settings.", body: "Read the watering settings and propose changes." } }]`,
-  "pots",
-);
-
-const LAMP = toolkit("lamp", "Lamp", "[]", "pots");
-
-const wearing = (
-  role: string,
-  toolkit: string,
-) => `import { defineRole } from "tend"
-
-export default defineRole({ id: "${role}", tools: ["${toolkit}.look"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
-`;
 
 const MISSING =
   "lamp.mode of Lamp names the job pots, which no loaded toolkit declares: it is listed under Gardens and roles until a toolkit that declares pots loads";

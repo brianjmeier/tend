@@ -2849,17 +2849,15 @@ const roster = (
     const sent = taking.gardens;
     if (!sent.length) return { home, gardens: [], mapping: null };
     const settings = sent.find((one) => one.kept.kind === "settings");
-    const known = jobsGardened();
-    if (
-      !settings ||
-      sent.length !== known.length + 1 ||
-      registry().role(SETTINGS_ROLE) === null
-    )
-      return "unread";
     const jobs = sent.flatMap((one) =>
       one.kept.kind === "job" ? [{ job: one.kept.job, garden: one.id }] : [],
     );
-    if (!known.every(({ id }) => jobs.some((one) => one.job === id)))
+    if (
+      !settings ||
+      jobs.length !== sent.length - 1 ||
+      new Set(jobs.map((one) => one.job)).size !== jobs.length ||
+      registry().role(SETTINGS_ROLE) === null
+    )
       return "unread";
     const ids = new Set([home.id]);
     const gardens: Live[] = [];
@@ -2935,13 +2933,9 @@ const roster = (
       keptUnread = null;
     }
     revised();
-    if (!mapping)
-      await settingsPlanted().catch((error: unknown) =>
-        report(
-          "planting the gardens Tend keeps for Settings under Home",
-          error,
-        ),
-      );
+    await settingsPlanted().catch((error: unknown) =>
+      report("planting the gardens Tend keeps for Settings under Home", error),
+    );
     return home.id;
   };
 
@@ -3231,6 +3225,7 @@ const roster = (
     if (decided.kind !== "kept" || decided.changed) touched();
     if (decided.kind === "stepped") return decided;
     if (decided.kind === "kept") {
+      if (decided.changed) await plantKept();
       const moving = homeMoving();
       if (event.kind === "press" && moving !== null)
         for (const id of [moving.tendy, ...moving.gardens.map((one) => one.id)])
@@ -4046,9 +4041,10 @@ const roster = (
 
   const jobsArchived = (): Promise<void> =>
     archiving(async () => {
+      const home = hostedHome();
       if (
-        hostedHome() === null ||
-        homeMoving() !== null ||
+        home === null ||
+        homeStill(home.id) !== null ||
         registry().role(SETTINGS_ROLE) === null
       )
         return;
