@@ -208,7 +208,7 @@ export async function submitUpdate(
   if (after.length === 0) return `The App Store is up to date at ${current}.`;
   const next = await deliveredOf(after, verify);
   if (!next) return `No release after ${current} has reached TestFlight yet.`;
-  const { version, number, sha } = next;
+  const { version, number } = next;
   const draft = drafts[0];
   if (
     drafts.length > 1 ||
