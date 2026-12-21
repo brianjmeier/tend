@@ -323,14 +323,18 @@ export const sshPipe = (
     path: string,
     signal: AbortSignal | null,
   ): Promise<Handed> => {
-    const bytes = source instanceof Uint8Array ? source : null;
-    const size = source instanceof Uint8Array ? source.length : source.bytes;
-    const offset = source instanceof Uint8Array ? undefined : source.resumeAt;
+    const file = !(source instanceof Uint8Array);
+    const size = file ? source.bytes : source.length;
+    const offset = file ? source.resumeAt : 0;
     if (
-      offset !== undefined &&
-      (!Number.isSafeInteger(offset) || offset < 0 || offset > size)
+      file &&
+      (!Number.isSafeInteger(size) ||
+        size <= 0 ||
+        !Number.isSafeInteger(offset) ||
+        offset < 0 ||
+        offset > size)
     )
-      return refused("Invalid peer archive offset");
+      return refused("Invalid peer archive length or offset");
     const late = new AbortController();
     const deadline = handMs(size);
     const timer = world.clock.setTimeout(() => late.abort(), deadline);
@@ -338,15 +342,15 @@ export const sshPipe = (
       signal === null ? late.signal : AbortSignal.any([signal, late.signal]);
     // Peer and personal-code archives are already gzip streams. Do not
     // compress them a second time on the daemon's main thread.
-    const raw = !bytes || (bytes[0] === 0x1f && bytes[1] === 0x8b);
-    const script = offset !== undefined ? PEER_ARCHIVE : raw ? RAW_HAND : HAND;
+    const raw = !file && source[0] === 0x1f && source[1] === 0x8b;
+    const script = file ? PEER_ARCHIVE : raw ? RAW_HAND : HAND;
     const remote = [
       "/bin/sh",
       "-c",
       script,
       "tend-hand",
       path,
-      ...(offset === undefined ? [] : [String(offset), String(size)]),
+      ...(file ? [String(offset), String(size)] : []),
     ]
       .map(shellWord)
       .join(" ");
@@ -354,18 +358,18 @@ export const sshPipe = (
       const cmd = sshCommand(
         alias,
         remote,
-        bytes === null
+        file
           ? new Uint8Array()
           : raw
-            ? bytes
-            : Bun.gzipSync(bytes as Uint8Array<ArrayBuffer>, {
+            ? source
+            : Bun.gzipSync(source as Uint8Array<ArrayBuffer>, {
                 level: HAND_LEVEL,
               }),
       );
       // Feed a cached file directly into SSH. Pass the file and command as
       // separate arguments so the local shell never interprets either.
       const output = await world.processes.run(
-        source instanceof Uint8Array
+        !file
           ? cmd
           : {
               ...cmd,
@@ -384,6 +388,7 @@ export const sshPipe = (
             },
         both,
       );
+      both.throwIfAborted();
       if (output.exit.kind === "not-started")
         return refused(`ssh could not start: ${output.exit.why}`);
       if (output.exit.kind === "signal") return UNREACHABLE;
@@ -394,12 +399,10 @@ export const sshPipe = (
         `${path} was not handed to ${machine}: ${decoder.decode(output.stderr).trim()}`,
       );
     } catch (error) {
-      if (late.signal.aborted && !(signal?.aborted ?? false))
-        return offset === undefined
-          ? UNREACHABLE
-          : refused(
-              `Sending ${size - offset} bytes of the Tend archive to ${machine} timed out after ${Math.ceil(deadline / 1000)} s. Retry to resume the transfer.`,
-            );
+      if (late.signal.aborted && !signal?.aborted)
+        return refused(
+          `Sending ${size - offset} bytes to ${machine} timed out after ${Math.ceil(deadline / 1000)} s. ${file ? "Retry to resume the archive transfer." : "Retry the transfer."}`,
+        );
       throw error;
     } finally {
       world.clock.clearTimeout(timer);

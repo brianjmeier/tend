@@ -164,9 +164,29 @@ rm -rf -- "$1"
 
 export const SWEEP = `set -eu
 cd -- "$1"
-rm -f -- "$2.tar.gz.tend-handing"
+for t in *.tar.gz.tend-handing *.tar.gz.tend-handing.????????; do
+  [ -f "$t" ] && [ ! -L "$t" ] || continue
+  if [ "$t" = "$2.tar.gz.tend-handing" ]; then
+    rm -f -- "$t"
+    continue
+  fi
+  stage=$t
+  case "$t" in
+    *.tend-handing.????????)
+      case "\${t#*.tend-handing.}" in *[!A-Za-z0-9]*) continue ;; esac
+      stage=\${t%.*} ;;
+  esac
+  if [ "$stage" != "$2.tar.gz.tend-handing" ]; then
+    case "$stage" in *[!A-Za-z0-9.+-]*) continue ;; esac
+    printf '%s\\n' "$stage" | LC_ALL=C grep -Eq '^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}[+][0-9a-f]{12}[.]tar[.]gz[.]tend-handing$' || continue
+  fi
+  # Another Home may still be sending a different build.
+  find "./$t" -maxdepth 0 -type f -mmin +30 -delete || [ ! -e "$t" ]
+done
 for d in */; do
   d=\${d%/}
+  [ ! -L "$d" ] || continue
+  case "$d" in *.tar.gz.tend-handing*) continue ;; esac
   if [ "$d" != "$2" ] && [ "$d" != '*' ]; then rm -rf -- "$d"; fi
 done
 `;
@@ -427,7 +447,7 @@ export const placer = ({
               signal,
             );
       if (handed.kind === "unreachable")
-        return `The SSH connection to ${machine} ended while sending the Tend archive. Retry the transfer.`;
+        return `The SSH transfer of the Tend archive to ${machine} stopped. Retry the transfer.`;
       if (handed.kind !== "handed") return faultWords(machine, handed);
       const unpacked = await ran(
         scriptOf(PLACE, [handing.handedTo, resolved.sha256, handing.folder]),

@@ -9,6 +9,7 @@ import {
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 
@@ -254,6 +255,54 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     ]).toEqual([["daemon.log", "home-1", "other.tar.gz.tend-handing"], true]);
   });
 
+  test("a confirmed link sweeps stale Tend transfers and temporary copies, leaving live and unrelated paths alone", async () => {
+    const base = "0.0.19+012345abcdef.tar.gz.tend-handing";
+    const fresh = "0.0.21+123456abcdef.tar.gz.tend-handing";
+    const untouched = [
+      "other.tar.gz.tend-handing",
+      "0.0.19+012345abcdef.tar.gz",
+      "0.0.19+012345abcdeg.tar.gz.tend-handing",
+      "0.0.19+012345abcdef0.tar.gz.tend-handing",
+      base + ".backup",
+      base + ".a12b3456789",
+      base + ".xx.zz123",
+      "home-1.tar.gz.tend-handing.xx.zz123",
+      "01.2.3+012345abcdef.tar.gz.tend-handing",
+      "0.0.19+012345abcdef.tar.gz.tend-handing.X!123456",
+      "unrelated\n" + base,
+    ];
+    const removed = [
+      base,
+      base + ".aB12eX34",
+      "home-1.tar.gz.tend-handing.xL12yX45",
+    ];
+    const recent = [fresh, fresh + ".AbcDef09"];
+    for (const file of [...removed, ...untouched, ...recent]) {
+      const path = `${ROOT()}/${file}`;
+      await writeFile(path, "waiting");
+      if (!recent.includes(file)) await utimes(path, 0, 0);
+    }
+    const directory = `${ROOT()}/${base}.Dir00001`;
+    await mkdir(directory);
+    await writeFile(directory + "/mine", "mine");
+    const link = `${ROOT()}/${base}.Symlink9`;
+    await symlink(`${ROOT()}/daemon.log`, link);
+    const folderLink = `${ROOT()}/${base}.Link0000`;
+    await symlink(`${ROOT()}/home-1`, folderLink);
+    const reached = placed(ships, "tend-sha256sum");
+    expect((await ready(reached)).kind).toBe("ready");
+    expect((await reached.linked(new AbortController().signal)).kind).toBe(
+      "done",
+    );
+    const names = await readdir(ROOT());
+    for (const file of removed) expect(names).not.toContain(file);
+    for (const file of [...untouched, ...recent])
+      expect(await readFile(`${ROOT()}/${file}`, "utf8")).toBe("waiting");
+    expect(await readFile(directory + "/mine", "utf8")).toBe("mine");
+    expect(await exists(link)).toBe(true);
+    expect(await exists(folderLink)).toBe(true);
+  });
+
   test("a short archive transfer stays private and a retry sends only the tail, even after restarting Home", async () => {
     const held = { ...ships, build: BuildId.spelled("home-3") };
     const send = () => ready(placed(held, "tend-measure"));
@@ -282,7 +331,7 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     const send = () => ready(placed(held, "tend-measure"));
     const lost = await ready(placed(held, "tend-lost"));
     expect(lost.kind === "refused" && lost.why).toContain(
-      "SSH connection to devbox",
+      "SSH transfer of the Tend archive to devbox",
     );
     const partial = `${ROOT()}/home-4.tar.gz.tend-handing`;
     await writeFile(partial, "wrong");

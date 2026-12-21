@@ -39,8 +39,7 @@ export type Handed = { readonly kind: "handed" } | LinkFault;
 export type HandFile = {
   readonly path: string;
   readonly bytes: number;
-  // Only the peer installer checks the whole archive after reusing an untrusted prefix.
-  readonly resumeAt?: number;
+  readonly resumeAt: number;
 };
 
 export type Pipe = {
