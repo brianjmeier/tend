@@ -117,6 +117,18 @@ describe("a toolkit renamed in code is renamed in the kept state too", () => {
     });
   });
 
+  test("a folder, branch or remote that only shares the old name keeps its name", () => {
+    const kept: Readonly<Record<string, Json>> = {
+      [`worktrees/${LOOP}`]: {
+        branch: "tend/review-loop",
+        remote: "https://github.com/acme/review-loop.git",
+        folder: "/Users/x/dev/review-loop",
+        pr: "fix/review-loop",
+      },
+    };
+    expect(renamedParts(docOf(kept)).size).toBe(0);
+  });
+
   test("state that names no renamed toolkit is left as it is, so a second start changes nothing", () => {
     const once = applied(before, renamedParts(docOf(before)));
     expect(renamedParts(docOf(once)).size).toBe(0);

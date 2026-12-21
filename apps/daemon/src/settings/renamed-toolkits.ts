@@ -30,7 +30,7 @@ const escaped = (id: string): string =>
   id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const named = (one: Renamed): RegExp =>
-  new RegExp(`(?<![\\w-])${escaped(one.from)}(?![\\w-])`, "g");
+  new RegExp(`(?<![\\w./-])${escaped(one.from)}(?![\\w/-]|\\.git\\b)`, "g");
 
 const called = (one: Renamed): RegExp =>
   new RegExp(`(?<![\\w-])${escaped(one.was)}(?![\\w-])`, "g");
