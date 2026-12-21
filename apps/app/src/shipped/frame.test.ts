@@ -68,3 +68,13 @@ test("the sidebar's foot opens Settings and not the kit, which opens from Settin
     [true, false],
   ]);
 });
+
+test("the frame opens Home from the head of its sidebar, between the wordmark and Jump, whatever the client may do", () => {
+  expect(
+    [ON_THE_MAC, THROUGH_THE_RELAY].map((offered) =>
+      frameFor(offered, true).includes(
+        'Wordmark("Tend", "sprout", "initial"), Open("Home", "home", "home"), Jump("Jump")',
+      ),
+    ),
+  ).toEqual([true, true]);
+});

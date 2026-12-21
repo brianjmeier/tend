@@ -488,11 +488,16 @@ test("a Tendy's Safety reviewer has no row, and with the reviewer open the Tendy
 
 const ROW_HEIGHT = 32;
 
+const BOXES = "[data-home-press], [data-garden]";
+
+const slotOf = (element: Element): number =>
+  [...document.querySelectorAll(BOXES)].indexOf(element);
+
 const laidOut = () => {
   const real = HTMLElement.prototype.getBoundingClientRect;
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-    if (this.dataset.garden === undefined) return real.call(this);
-    const at = [...document.querySelectorAll("[data-garden]")].indexOf(this);
+    if (!this.matches(BOXES)) return real.call(this);
+    const at = slotOf(this);
     const box = {
       left: 0,
       top: at * ROW_HEIGHT,
@@ -521,15 +526,19 @@ beforeEach(() => {
 
 afterEach(() => restored());
 
-const rowAt = (view: View, name: RegExp | string): number =>
-  tree(view)
-    .getAllByRole("treeitem")
-    .indexOf(tree(view).getByRole("treeitem", { name }));
+type Onto = RegExp | string | HTMLElement;
+
+const rowAt = (view: View, onto: Onto): number =>
+  slotOf(
+    onto instanceof HTMLElement
+      ? onto
+      : tree(view).getByRole("treeitem", { name: onto }),
+  );
 
 const held = async (
   view: View,
   from: RegExp | string,
-  onto: RegExp | string,
+  onto: Onto,
   part: number,
 ): Promise<number> => {
   const y = (rowAt(view, onto) + part) * ROW_HEIGHT;
@@ -560,7 +569,7 @@ const held = async (
 const dragged = async (
   view: View,
   from: RegExp | string,
-  onto: RegExp | string,
+  onto: Onto,
   part: number,
 ) => {
   const y = await held(view, from, onto, part);
@@ -640,6 +649,43 @@ test("a row dragged onto Home or into a garden nested deeper asks to grow there,
       parent: at("t-tidal-wren"),
       why: "Linden now runs the planting",
     },
+  ]);
+});
+
+const UNDER_HOME =
+  'root = Stack("stack", [Sidebar("Gardens", [Open("Home", "home", "home"), Gardens("Gardens")])])';
+
+test("a row held over Home at the sidebar's head marks it as where the row lands, and dropped there it asks to grow at the top level", async () => {
+  const { view, seen } = drawnLive(UNDER_HOME, fixture());
+  const home = view.container.querySelector<HTMLElement>("[data-home-press]")!;
+  const y = await held(view, /^Maple/, home, MIDDLE);
+  expect(home.className).toContain("ring-accent");
+  await act(
+    async () =>
+      void fireEvent.pointerUp(window, {
+        pointerId: 1,
+        clientX: 40,
+        clientY: y,
+      }),
+  );
+  expect(home.className).not.toContain("ring-accent");
+  await answered(
+    view,
+    "Move Maple into Home?",
+    "it stands on its own now",
+    "Ask to move",
+  );
+  await dragged(view, "Moss", home, MIDDLE);
+  expect([seen.acts, view.queryByRole("alertdialog")]).toEqual([
+    [
+      {
+        kind: "move",
+        tendy: at("t-calm-moth"),
+        parent: at("t-juniper"),
+        why: "it stands on its own now",
+      },
+    ],
+    null,
   ]);
 });
 

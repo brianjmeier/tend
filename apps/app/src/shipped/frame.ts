@@ -17,6 +17,6 @@ export const frameFor = (offered: Offered, reached: boolean): string =>
   lines(
     'root = Stack("stack", [frame])',
     "frame = Shell([side, Outlet()])",
-    'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Jump("Jump"), Steps(), Gardens("Gardens"), sideFoot])',
+    'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Open("Home", "home", "home"), Jump("Jump"), Steps(), Gardens("Gardens"), sideFoot])',
     `sideFoot = Bar("foot", [${footOf(offered, reached).join(", ")}])`,
   );

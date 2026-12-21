@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { placedIn } from "../../../../../../packages/kit/src/index";
 import { Bar } from "../../../../../../packages/kit/src/parts/bar/bar";
 import { Jump } from "../../../../../../packages/kit/src/parts/jump/jump";
+import { Open } from "../../../../../../packages/kit/src/parts/open/open";
 import { Steps } from "../../../../../../packages/kit/src/parts/steps/steps";
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar";
 import { Wordmark } from "../../../../../../packages/kit/src/parts/wordmark/wordmark";
@@ -20,11 +21,13 @@ import { useTimers } from "../../../kit/timers";
 import { printedFor, TEND_ACTION } from "../../../shell/keys";
 import { DRAGS, ROOM_DOWN, ROOM_START_IN_SIDE } from "../../../window-room";
 import { useFrame, type FrameScreen, type Side } from "../../frame-state";
+import { HomeDropIn } from "../../home-drop";
 import { footOf, useLive } from "../../live";
 import { drawn, Nothing } from "../drawing";
 import { PressButton, PressShapeContext } from "../press/press";
 import { useShellRoom } from "../shell/shell";
 import { PeekingSteps } from "../steps/steps";
+import { HomePress } from "./home";
 import { GlyphPress } from "../../../kit/glyph-press";
 
 const HIDE = "Hide";
@@ -155,8 +158,17 @@ const isJump = isA(Jump.name);
 
 const isSteps = isA(Steps.name);
 
+const isHome = (child: unknown): boolean => {
+  const placed = placedIn(child);
+  return placed?.part === Open.name && placed.props.page === "home";
+};
+
 const inTheColumn = (child: unknown): boolean =>
-  !isBar(child) && !isMark(child) && !isJump(child) && !isSteps(child);
+  !isBar(child) &&
+  !isMark(child) &&
+  !isJump(child) &&
+  !isSteps(child) &&
+  !isHome(child);
 
 const goes = (event: MouseEvent<HTMLElement>): boolean => {
   const target = event.target as Element;
@@ -184,7 +196,7 @@ function TendPress() {
   );
 }
 
-export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
+export const DrawnSidebar = drawn(Sidebar, ({ props, held, kept }) => {
   const { side: shown, screen, turnSide, restSide } = useFrame();
   const { unfold, narrow } = useShellRoom();
   const mobile = usePhoneApp();
@@ -237,6 +249,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     restSide("keys");
     if (!sheet) folded.current?.querySelector("button")?.focus();
   };
+  const home = kept(props.children.filter(isHome), Open)[0];
   const collapse = (): void => {
     if (laid === "sheet") return restSide("press");
     if (peek === "out") {
@@ -297,142 +310,156 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
       </div>
     );
   return (
-    <div
-      data-side={shown}
-      className={cx("flex min-h-0 min-w-0 max-w-full flex-none", ROOT_AT[laid])}
-    >
-      {unfold === null
-        ? screen === "window"
-          ? null
-          : press
-        : createPortal(press, unfold)}
-      {laid === "sheet" ? (
-        <div
-          data-side-dim=""
-          aria-hidden="true"
-          className="dims-in fixed inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block"
-          onClick={() => restSide("press")}
-        />
-      ) : null}
-      {floating ? (
-        <div
-          data-side-edge=""
-          aria-hidden="true"
-          className="absolute inset-y-0 left-0 z-[7] w-2"
-          onPointerEnter={peeking.arrive}
-          onPointerLeave={() => {
-            peeking.leftEdge();
-            peeking.leave();
-          }}
-        />
-      ) : null}
-      <nav
-        ref={nav}
-        aria-label={props.name}
-        data-peek={peek}
+    <HomeDropIn>
+      <div
+        data-side={shown}
         className={cx(
-          "flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in text-ink",
-          NAV_AT[laid],
-          mobile ? "gap-4! bg-surface! tablet:w-[272px]" : "gap-3!",
-          mobile && laid === "by width" && UNDER_THE_BARS,
-          mobile && sheet && "phone:rounded-r-[24px]",
+          "flex min-h-0 min-w-0 max-w-full flex-none",
+          ROOT_AT[laid],
         )}
-        onKeyDown={onKeyDown}
-        onPointerEnter={peeking.stay}
-        onPointerLeave={peeking.leave}
-        onTransitionEnd={(event) => {
-          if (event.target === event.currentTarget) peeking.slid();
-        }}
-        onTransitionCancel={(event) => {
-          if (event.target === event.currentTarget) peeking.slid();
-        }}
-        onClick={(event) => {
-          if (shown === "turned" && !floating && goes(event)) restSide("press");
-        }}
       >
-        <div
-          data-side-head=""
-          data-tauri-drag-region={DRAGS}
-          className={cx(
-            "flex min-w-0 flex-none items-center justify-between pr-2",
-            peek === "in" ? "gap-0" : "gap-2",
-            HEAD_DOWN[screen],
-            ROOM_START_IN_SIDE,
-          )}
-        >
-          <div className="min-w-0 text-accent-text">
-            {held(props.children.filter(isMark))}
-          </div>
-          {mobile ? (
-            <span className="ml-auto">
-              <TendPress />
-            </span>
-          ) : null}
+        {unfold === null
+          ? screen === "window"
+            ? null
+            : press
+          : createPortal(press, unfold)}
+        {laid === "sheet" ? (
           <div
-            data-side-hide=""
+            data-side-dim=""
+            aria-hidden="true"
+            className="dims-in fixed inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block"
+            onClick={() => restSide("press")}
+          />
+        ) : null}
+        {floating ? (
+          <div
+            data-side-edge=""
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 z-[7] w-2"
+            onPointerEnter={peeking.arrive}
+            onPointerLeave={() => {
+              peeking.leftEdge();
+              peeking.leave();
+            }}
+          />
+        ) : null}
+        <nav
+          ref={nav}
+          aria-label={props.name}
+          data-peek={peek}
+          className={cx(
+            "flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in text-ink",
+            NAV_AT[laid],
+            mobile ? "gap-4! bg-surface! tablet:w-[272px]" : "gap-3!",
+            mobile && laid === "by width" && UNDER_THE_BARS,
+            mobile && sheet && "phone:rounded-r-[24px]",
+          )}
+          onKeyDown={onKeyDown}
+          onPointerEnter={peeking.stay}
+          onPointerLeave={peeking.leave}
+          onTransitionEnd={(event) => {
+            if (event.target === event.currentTarget) peeking.slid();
+          }}
+          onTransitionCancel={(event) => {
+            if (event.target === event.currentTarget) peeking.slid();
+          }}
+          onClick={(event) => {
+            if (shown === "turned" && !floating && goes(event))
+              restSide("press");
+          }}
+        >
+          <div
+            data-side-head=""
+            data-tauri-drag-region={DRAGS}
             className={cx(
-              "flex flex-none items-center",
-              peek === "in" ? "gap-1" : "gap-3",
+              "flex min-w-0 flex-none items-center justify-between pr-2",
+              peek === "in" ? "gap-0" : "gap-2",
+              HEAD_DOWN[screen],
+              ROOM_START_IN_SIDE,
             )}
           >
+            <div className="min-w-0 text-accent-text">
+              {held(props.children.filter(isMark))}
+            </div>
             {mobile ? (
-              <GlyphPress
-                glyph="x"
-                words={HIDE}
-                keys={null}
-                look="square"
-                current={false}
-                disabled={false}
-                onPress={() => turnSide("press")}
-              />
+              <span className="ml-auto">
+                <TendPress />
+              </span>
             ) : null}
-            {!mobile && screen === "window" ? (
-              <GlyphPress
-                glyph="tree"
-                words={peek === "in" ? PIN : COLLAPSE}
-                keys={SIDEBAR_KEY}
-                look="square"
-                current={false}
-                disabled={false}
-                onPress={collapse}
-              />
-            ) : null}
-            {!mobile && screen === "touch" ? (
-              <PressButton
-                look="ghost"
-                glyph="tree"
-                word={HIDE}
-                onPress={() => turnSide("press")}
-              />
-            ) : null}
-            {peek === "in" && props.children.some(isSteps) ? (
-              <PeekingSteps />
-            ) : null}
+            <div
+              data-side-hide=""
+              className={cx(
+                "flex flex-none items-center",
+                peek === "in" ? "gap-1" : "gap-3",
+              )}
+            >
+              {mobile ? (
+                <GlyphPress
+                  glyph="x"
+                  words={HIDE}
+                  keys={null}
+                  look="square"
+                  current={false}
+                  disabled={false}
+                  onPress={() => turnSide("press")}
+                />
+              ) : null}
+              {!mobile && screen === "window" ? (
+                <GlyphPress
+                  glyph="tree"
+                  words={peek === "in" ? PIN : COLLAPSE}
+                  keys={SIDEBAR_KEY}
+                  look="square"
+                  current={false}
+                  disabled={false}
+                  onPress={collapse}
+                />
+              ) : null}
+              {!mobile && screen === "touch" ? (
+                <PressButton
+                  look="ghost"
+                  glyph="tree"
+                  word={HIDE}
+                  onPress={() => turnSide("press")}
+                />
+              ) : null}
+              {peek === "in" && props.children.some(isSteps) ? (
+                <PeekingSteps />
+              ) : null}
+            </div>
           </div>
-        </div>
-        {props.children.some(isJump) ? (
-          <div
-            data-side-jump=""
-            className="flex min-w-0 flex-none flex-col pr-2"
-          >
-            {held(props.children.filter(isJump))}
-          </div>
-        ) : null}
-        <div className="-my-0.5 -ml-0.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto py-0.5 pr-2 pl-0.5">
-          {held(props.children.filter(inTheColumn)) ?? <Nothing />}
-        </div>
-        <div
-          data-side-foot=""
-          className={cx(
-            "mr-2 flex min-w-0 flex-col gap-1 border-t pt-2",
-            "border-line",
+          {home === undefined ? null : (
+            <div
+              data-side-home=""
+              className="flex min-w-0 flex-none flex-col pr-2"
+            >
+              <HomePress word={home.props.word} />
+            </div>
           )}
-        >
-          <PressShapeContext.Provider value={mobile ? "words" : "glyph"}>
-            {held(props.children.filter(isBar))}
-          </PressShapeContext.Provider>
-        </div>
-      </nav>
-    </div>
+          {props.children.some(isJump) ? (
+            <div
+              data-side-jump=""
+              className="flex min-w-0 flex-none flex-col pr-2"
+            >
+              {held(props.children.filter(isJump))}
+            </div>
+          ) : null}
+          <div className="-my-0.5 -ml-0.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto py-0.5 pr-2 pl-0.5">
+            {held(props.children.filter(inTheColumn)) ?? <Nothing />}
+          </div>
+          <div
+            data-side-foot=""
+            className={cx(
+              "mr-2 flex min-w-0 flex-col gap-1 border-t pt-2",
+              "border-line",
+            )}
+          >
+            <PressShapeContext.Provider value={mobile ? "words" : "glyph"}>
+              {held(props.children.filter(isBar))}
+            </PressShapeContext.Provider>
+          </div>
+        </nav>
+      </div>
+    </HomeDropIn>
   );
 });

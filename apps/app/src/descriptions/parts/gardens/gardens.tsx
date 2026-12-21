@@ -49,6 +49,7 @@ import { Leaf } from "../../../kit/leaf";
 import { HeldCalls } from "../../region-kinds/regions";
 import { movingWhy, RowMenu } from "../../region-kinds/tendy-menu";
 import { useGardenChosen } from "../../garden-chosen";
+import { useHomeDrop, type HomeSeat } from "../../home-drop";
 import { callingRows, Reading, type Live } from "../../live";
 import { drawn } from "../drawing";
 import { NameInPlace, sideSpot } from "../../name-in-place";
@@ -142,22 +143,27 @@ const EDGE = 0.25;
 const sameDrop = (a: Drop | null, b: Drop | null): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
-const measured = (root: HTMLElement | null): readonly Measured[] =>
-  [...(root?.querySelectorAll<HTMLElement>("[data-garden]") ?? [])].map(
-    (element) => {
-      const box = element.getBoundingClientRect();
-      const indent = parseFloat(element.style.paddingLeft);
-      return {
-        id: element.dataset.garden as TendyId,
-        left: box.left,
-        top: box.top,
-        width: box.width,
-        height: box.height,
-        level: Number(element.getAttribute("aria-level")),
-        indent,
-      };
-    },
-  );
+const boxOf = (element: HTMLElement) => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return { left, top, width, height };
+};
+
+const measured = (
+  root: HTMLElement | null,
+  home: HomeSeat | null,
+): readonly Measured[] => [
+  ...(home === null
+    ? []
+    : [{ id: home.garden, ...boxOf(home.element), level: 0, indent: 0 }]),
+  ...[...(root?.querySelectorAll<HTMLElement>("[data-garden]") ?? [])].map(
+    (element) => ({
+      id: element.dataset.garden as TendyId,
+      ...boxOf(element),
+      level: Number(element.getAttribute("aria-level")),
+      indent: parseFloat(element.style.paddingLeft),
+    }),
+  ),
+];
 
 const lastInside = (rows: readonly Measured[], under: Measured): Measured => {
   const at = rows.indexOf(under);
@@ -549,8 +555,10 @@ function Tree({
     if (row) scroll.reveal(row, "nearest");
   }, [listed, scroll]);
   const [asking, setAsking] = useState<Asking | null>(null);
+  const homeDrop = useHomeDrop();
   const drag = usePointerDrag<TendyRowView, Drop>({
-    targetAt: (at, row) => dropAt(at, measured(root.current), row),
+    targetAt: (at, row) =>
+      dropAt(at, measured(root.current, homeDrop?.seat.current ?? null), row),
     same: sameDrop,
     onDrop: (row, drop) => {
       if (drop?.kind === "order")
@@ -562,6 +570,9 @@ function Tree({
       if (drop?.kind === "snooze") setAsking({ kind: "snooze", row });
     },
   });
+  const aimHome = homeDrop?.aim;
+  const into = droppedOn(drag.target);
+  useEffect(() => aimHome?.(into), [aimHome, into]);
   const answered = (words: string) => {
     setAsking(null);
     if (asking?.kind === "move")
