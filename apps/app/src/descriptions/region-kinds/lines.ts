@@ -88,6 +88,9 @@ export const gardenLines = (
     ];
   });
 
+const leadsTo = (row: TendyRowView, current: TendyId | null): boolean =>
+  row.id === current || below(row).some((each) => each.id === current);
+
 export const treeLines = (
   rows: readonly TendyRowView[],
   depth: number,
@@ -95,10 +98,21 @@ export const treeLines = (
   calling: ReadonlySet<TendyId>,
 ): readonly ListedLine[] =>
   rows.flatMap((row) => {
-    const line = foldedLine(row, depth, folds, (each) => calling.has(each.id));
-    return line.fold === "open"
-      ? [line, ...treeLines(row.started, depth + 1, folds, calling)]
-      : [line];
+    const folding = below(row);
+    const fold = foldOf(
+      row,
+      folding,
+      { current: null, folds: folds.folds },
+      (each) => calling.has(each.id),
+    );
+    const kept =
+      fold === "open"
+        ? row.started
+        : row.started.filter((each) => leadsTo(each, folds.current));
+    const shown = treeLines(kept, depth + 1, folds, calling);
+    const seen = new Set(shown.map((line) => line.row.id));
+    const hides = folding.filter((each) => !seen.has(each.id));
+    return [{ row, depth, fold, hides }, ...shown];
   });
 
 export type LeafLook = {

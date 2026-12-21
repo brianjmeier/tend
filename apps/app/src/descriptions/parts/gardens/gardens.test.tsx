@@ -294,30 +294,70 @@ test("the tree's keys: one stop, on the first garden while Home is in view; arro
   ]);
 });
 
-test("going into a garden whose gardens above were folded by hand, at every depth, unfolds them so the garden in view shows, and a fold made after that stays", () => {
+test("going into a garden under folded ones shows only the path down to it, folds nothing open by hand, and the path closes again when the person leaves", () => {
   const { view, wentTo } = drawnLive(GARDENS, fixture());
   const row = (id: string) =>
     view.container.querySelector<HTMLElement>(`[data-garden="${id}"]`);
+  const shown = () =>
+    tree(view)
+      .getAllByRole("treeitem")
+      .map((one) => one.dataset.garden);
   fireEvent.keyDown(row("t-quiet-heron")!, { key: "ArrowLeft" });
-  expect([
-    row("t-quiet-heron")?.getAttribute("aria-expanded"),
-    row("t-calm-moth"),
-  ]).toEqual(["false", null]);
   fireEvent.keyDown(tree(view).getByRole("treeitem", { name: "Moss" }), {
     key: "ArrowLeft",
   });
-  expect(row("t-quiet-heron")).toBeNull();
+  expect(shown()).toEqual(["t-moss", "t-fern", "t-ember"]);
   wentTo(at("t-calm-moth"));
+  expect(shown()).toEqual([
+    "t-moss",
+    "t-quiet-heron",
+    "t-calm-moth",
+    "t-fern",
+    "t-ember",
+  ]);
   expect([
     row("t-moss")?.getAttribute("aria-expanded"),
     row("t-quiet-heron")?.getAttribute("aria-expanded"),
     row("t-calm-moth")?.getAttribute("aria-current"),
-  ]).toEqual(["true", "true", "page"]);
-  fireEvent.keyDown(row("t-moss")!, { key: "ArrowLeft" });
+  ]).toEqual(["false", "false", "page"]);
+  wentTo(at("t-ember"));
+  expect(shown()).toEqual(["t-moss", "t-fern", "t-ember"]);
+  fireEvent.keyDown(row("t-moss")!, { key: "ArrowRight" });
+  wentTo(at("t-calm-moth"));
+  expect(shown()).toEqual([
+    "t-moss",
+    "t-tidal-wren",
+    "t-quiet-heron",
+    "t-calm-moth",
+    "t-dusk-otter",
+    "t-reed",
+    "t-fern",
+    "t-ember",
+  ]);
+});
+
+test("going into a garden leaves it folded: only a press of its own unfolds it", () => {
+  const MAPLE = TendyId.spelled("t-calm-moth");
+  const base = fixture();
+  const data = {
+    ...base,
+    asks: base.asks.filter((ask) => ask.from !== MAPLE),
+    tendies: base.tendies.map((tendy) =>
+      tendy.id === MAPLE
+        ? { ...tendy, state: { kind: "idle" as const } }
+        : tendy,
+    ),
+  };
+  const { view, wentTo } = drawnLive(GARDENS, data);
+  wentTo(at("t-quiet-heron"));
+  const heron = view.container.querySelector<HTMLElement>(
+    '[data-garden="t-quiet-heron"]',
+  )!;
   expect([
-    row("t-moss")?.getAttribute("aria-expanded"),
-    row("t-calm-moth"),
-  ]).toEqual(["false", null]);
+    heron.getAttribute("aria-current"),
+    heron.getAttribute("aria-expanded"),
+    view.container.querySelector('[data-garden="t-calm-moth"]'),
+  ]).toEqual(["page", "false", null]);
 });
 
 test("going into a garden keeps every fold made by hand elsewhere, and a garden unfolded by hand stays open after the person leaves it", () => {
