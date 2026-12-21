@@ -123,6 +123,43 @@ export const HAND = handScript(true);
 const RAW_HAND = handScript(false);
 const HAND_LEVEL = 1;
 
+// Preserve interrupted peer uploads for the next try. A fresh private file
+// keeps any earlier writer on its old inode. PLACE still checks the full digest.
+const PEER_ARCHIVE = `set -eu
+umask 077
+p=$1
+t="$p.tend-handing"
+mkdir -p -- "\${p%/*}/"
+if [ -d "$t" ] || [ -d "$p" ]; then
+  echo "the peer archive path is a directory" >&2
+  exit 1
+fi
+next=$(mktemp "$t.XXXXXXXX")
+trap 'rm -f -- "$next"' EXIT
+trap 'exit 1' HUP INT TERM
+if [ "$2" -gt 0 ]; then
+  if [ -L "$t" ] || [ ! -f "$t" ] || [ "$(wc -c < "$t")" -ne "$2" ]; then
+    echo "the partial archive changed before the transfer could resume" >&2
+    exit 1
+  fi
+  cat "$t" > "$next"
+  if [ "$(wc -c < "$next")" -ne "$2" ]; then
+    echo "the partial archive changed during the copy" >&2
+    exit 1
+  fi
+fi
+exec 3>>"$next"
+mv -f -- "$next" "$t"
+cat >&3
+exec 3>&-
+n=$(wc -c < "$t")
+if [ "$n" -ne "$3" ]; then
+  printf 'received %d of %d bytes of the peer archive\\n' "$n" "$3" >&2
+  exit 1
+fi
+mv -f -- "$t" "$p"
+`;
+
 const UNREACHABLE: LinkFault = { kind: "unreachable" };
 
 const refused = (why: string): LinkFault => ({ kind: "refused", why });
@@ -287,17 +324,30 @@ export const sshPipe = (
     signal: AbortSignal | null,
   ): Promise<Handed> => {
     const bytes = source instanceof Uint8Array ? source : null;
+    const size = source instanceof Uint8Array ? source.length : source.bytes;
+    const offset = source instanceof Uint8Array ? undefined : source.resumeAt;
+    if (
+      offset !== undefined &&
+      (!Number.isSafeInteger(offset) || offset < 0 || offset > size)
+    )
+      return refused("Invalid peer archive offset");
     const late = new AbortController();
-    const timer = world.clock.setTimeout(
-      () => late.abort(),
-      handMs(source instanceof Uint8Array ? source.length : source.bytes),
-    );
+    const deadline = handMs(size);
+    const timer = world.clock.setTimeout(() => late.abort(), deadline);
     const both =
       signal === null ? late.signal : AbortSignal.any([signal, late.signal]);
     // Peer and personal-code archives are already gzip streams. Do not
     // compress them a second time on the daemon's main thread.
     const raw = !bytes || (bytes[0] === 0x1f && bytes[1] === 0x8b);
-    const remote = ["/bin/sh", "-c", raw ? RAW_HAND : HAND, "tend-hand", path]
+    const script = offset !== undefined ? PEER_ARCHIVE : raw ? RAW_HAND : HAND;
+    const remote = [
+      "/bin/sh",
+      "-c",
+      script,
+      "tend-hand",
+      path,
+      ...(offset === undefined ? [] : [String(offset), String(size)]),
+    ]
       .map(shellWord)
       .join(" ");
     try {
@@ -322,9 +372,12 @@ export const sshPipe = (
               program: "/bin/sh",
               args: [
                 "-c",
-                'file=$1; shift; exec "$@" < "$file"',
+                offset
+                  ? 'file=$1; start=$2; shift 2; tail -c "+$start" < "$file" | "$@"'
+                  : 'file=$1; shift; exec "$@" < "$file"',
                 "tend-hand",
                 source.path,
+                ...(offset ? [String(offset + 1)] : []),
                 cmd.program,
                 ...cmd.args,
               ],
@@ -342,7 +395,11 @@ export const sshPipe = (
       );
     } catch (error) {
       if (late.signal.aborted && !(signal?.aborted ?? false))
-        return UNREACHABLE;
+        return offset === undefined
+          ? UNREACHABLE
+          : refused(
+              `Sending ${size - offset} bytes of the Tend archive to ${machine} timed out after ${Math.ceil(deadline / 1000)} s. Retry to resume the transfer.`,
+            );
       throw error;
     } finally {
       world.clock.clearTimeout(timer);

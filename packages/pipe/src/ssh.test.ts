@@ -702,6 +702,42 @@ describe("a hand-over is one more ssh", () => {
     ]);
   });
 
+  test("a peer archive timeout names the deadline and the bytes still to transfer", async () => {
+    const made = reaching();
+    made.fake.processes.script("/bin/sh", { kind: "runs" });
+    const file = {
+      path: "/cached/archive",
+      bytes: 169818367,
+      resumeAt: 158826496,
+    };
+    const handing = made.pipe.handFile!(devbox, file, PATH_THERE, null);
+    await Promise.resolve();
+    made.fake.clock.advance(handMs(file.bytes) - 1);
+    expect((await settles(handing)).settled).toBe(false);
+    made.fake.clock.advance(1);
+    const fault = await handing;
+    expect(fault.kind === "refused" && fault.why).toContain("384 s");
+    expect(fault.kind === "refused" && fault.why).toContain("devbox");
+    expect(fault.kind === "refused" && fault.why).toContain("10991871");
+    expect(made.fake.clock.pending()).toEqual([]);
+  });
+
+  test("cancelling a peer archive transfer keeps the caller’s reason and ends the subprocess", async () => {
+    const made = reaching();
+    made.fake.processes.script("/bin/sh", { kind: "runs" });
+    const stop = new AbortController();
+    const handing = made.pipe.handFile!(
+      devbox,
+      { path: "/cached/archive", bytes: 1000, resumeAt: 5 },
+      PATH_THERE,
+      stop.signal,
+    );
+    stop.abort("stopped by caller");
+    await expect(handing).rejects.toBe("stopped by caller");
+    expect(made.fake.processes.live()).toEqual([]);
+    expect(made.fake.clock.pending()).toEqual([]);
+  });
+
   test("a hand-over whose caller gives up rejects with the reason", async () => {
     const made = reaching();
     const stop = new AbortController();

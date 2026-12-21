@@ -99,6 +99,11 @@ uname -sm
 `;
 
 export const HELD = `set -eu
+if [ "$#" -eq 3 ]; then
+  bytes=0
+  if [ ! -L "$3.tend-handing" ] && [ -f "$3.tend-handing" ]; then bytes=$(wc -c < "$3.tend-handing"); fi
+  printf 'partial %d\\n' "$bytes"
+fi
 if [ -f "$1" ] && [ -f "$2" ]; then cat -- "$2"; fi
 `;
 
@@ -159,6 +164,7 @@ rm -rf -- "$1"
 
 export const SWEEP = `set -eu
 cd -- "$1"
+rm -f -- "$2.tar.gz.tend-handing"
 for d in */; do
   d=\${d%/}
   if [ "$d" != "$2" ] && [ "$d" != '*' ]; then rm -rf -- "$d"; fi
@@ -385,21 +391,33 @@ export const placer = ({
       signal: AbortSignal,
     ): Promise<string | null> => {
       const held = await ran(
-        scriptOf(HELD, [program, `${handing.folder}/${PLACED}`]),
+        scriptOf(HELD, [
+          program,
+          `${handing.folder}/${PLACED}`,
+          handing.handedTo,
+        ]),
         signal,
       );
       if (held.kind === "refused") return held.why;
-      const current = ranOk(held.output)
-        ? decoder.decode(held.output.stdout).trim()
+      const status = ranOk(held.output)
+        ? decoder.decode(held.output.stdout)
         : "";
+      const partial = /^partial (\d+)\n/.exec(status);
+      const current = status.slice(partial?.[0].length ?? 0).trim();
       if (current !== "" && current === handing.sha256) return null;
       const resolved = await handing.resolve();
       if (resolved.kind === "refused") return resolved.why;
       if (current !== "" && current === resolved.sha256) return null;
       signal.throwIfAborted();
+      const bytes = Number(partial?.[1] ?? 0);
       const handed =
         resolved.kind === "file" && sh.handFile
-          ? await sh.handFile(machine, resolved, handing.handedTo, signal)
+          ? await sh.handFile(
+              machine,
+              { ...resolved, resumeAt: bytes <= resolved.bytes ? bytes : 0 },
+              handing.handedTo,
+              signal,
+            )
           : await sh.hand(
               machine,
               resolved.kind === "file"
@@ -408,6 +426,8 @@ export const placer = ({
               handing.handedTo,
               signal,
             );
+      if (handed.kind === "unreachable")
+        return `The SSH connection to ${machine} ended while sending the Tend archive. Retry the transfer.`;
       if (handed.kind !== "handed") return faultWords(machine, handed);
       const unpacked = await ran(
         scriptOf(PLACE, [handing.handedTo, resolved.sha256, handing.folder]),
