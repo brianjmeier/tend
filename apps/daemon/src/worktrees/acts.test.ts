@@ -418,6 +418,12 @@ const moves = async (): Promise<Moves> => {
 const onHead = { kind: "branch", branch: HEAD } as const;
 
 describe("a Tendy's worktree moved onto a branch", () => {
+  test("a detached checkout cannot report the former branch as its own", async () => {
+    const m = await moves();
+    m.repo.detach(FIXER_AT);
+    expect((await m.acts.here(FIXER)).kind).toBe("none");
+  });
+
   test("pushes that branch under a lease from then on, and no longer its own", async () => {
     const m = await moves();
     const moved = await m.acts.move(FIXER, onHead, "open", live());

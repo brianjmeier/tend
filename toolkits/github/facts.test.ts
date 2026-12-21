@@ -1826,6 +1826,23 @@ describe("facts kept as github.pulls answers them", () => {
     expect(decoded).toEqual({ kind: "decoded", value: facts });
   });
 
+  test("serializing a claimed confirmation cannot turn it into a human decision", () => {
+    const facts = handFacts({
+      dismissals: [
+        {
+          review: "R2",
+          was: "CHANGES_REQUESTED",
+          by: person(TEND),
+          confirmedByPerson: true,
+        },
+      ],
+    });
+    const read = decodeWith(keptFacts, JSON.parse(JSON.stringify(facts)));
+    expect(read.kind).toBe("decoded");
+    if (read.kind === "decoded")
+      expect(dismissedByPerson(read.value, "R2")).toBe(false);
+  });
+
   test("a field missing, or one these facts do not have, is refused", () => {
     const facts = handFacts({});
     const { draft: _dropped, ...missing } = facts;

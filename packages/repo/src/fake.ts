@@ -10,6 +10,7 @@ import {
 import {
   absentWords,
   defaultWords,
+  attachmentOf,
   detachedWords,
   noDefaultWords,
   strandedOntoWords,
@@ -65,7 +66,7 @@ type Tree = {
   branch: Branch;
   on: Branch;
   dirty: boolean;
-  detached: boolean;
+  detached: CommitId | null;
   underway: Underway | null;
 };
 type Reading = { readonly dir: string; readonly tip: CommitId; dirty: boolean };
@@ -174,7 +175,7 @@ export const fakeRepo = (): FakeRepo => {
 
   const head = (
     at: string,
-    use: "observe" | "write" | "land",
+    use: "observe" | "write" | "land" | "inspect" | "remove",
   ): Head | RepoFault => {
     const tree = trees.get(at);
     const local = tree === undefined ? undefined : clones.get(tree.dir);
@@ -188,6 +189,15 @@ export const fakeRepo = (): FakeRepo => {
     });
     if (use !== "observe" && tree.underway !== null)
       return stopped(underwayWords(tree.underway, tree.branch));
+    if (use === "inspect" || use === "remove") {
+      const actual = tree.detached ?? local.branches.get(tree.on);
+      if (!actual) return { kind: "missing", path: at };
+      if (
+        use === "inspect" ||
+        newer(actual, [...local.fetched.values()]).length === 0
+      )
+        return { dir: tree.dir, local, branch: tree.on, tip: actual };
+    }
     if (tree.detached) return stopped(detachedWords(tree.branch));
     if (use !== "observe" && tree.on !== tree.branch)
       return { kind: "refused", why: switchedWords(tree.branch, tree.on) };
@@ -259,11 +269,15 @@ export const fakeRepo = (): FakeRepo => {
     commit: (at) => {
       const tree = trees.get(at);
       const local = tree === undefined ? undefined : clones.get(tree.dir);
-      const tip = tree === undefined ? undefined : local?.branches.get(tree.on);
+      const tip =
+        tree === undefined
+          ? undefined
+          : (tree.detached ?? local?.branches.get(tree.on));
       if (tree === undefined || local === undefined || tip === undefined)
         return { kind: "missing", path: at };
       const commit = mint(tip);
-      if (!tree.detached) local.branches.set(tree.on, commit);
+      if (tree.detached === null) local.branches.set(tree.on, commit);
+      else tree.detached = commit;
       tree.dirty = false;
       return { kind: "committed", commit };
     },
@@ -277,13 +291,13 @@ export const fakeRepo = (): FakeRepo => {
         return { kind: "refused", why: `${local.remote} has no branch ${on}` };
       local.branches.set(on, start);
       tree.on = on;
-      tree.detached = false;
+      tree.detached = null;
       return { kind: "switched" };
     },
     detach: (at) => {
       const tree = trees.get(at);
       if (tree === undefined) return { kind: "missing", path: at };
-      tree.detached = true;
+      tree.detached ??= clones.get(tree.dir)?.branches.get(tree.on) ?? null;
       return { kind: "detached" };
     },
     begin: (at, underway) => {
@@ -410,7 +424,7 @@ export const fakeRepo = (): FakeRepo => {
         branch,
         on: branch,
         dirty: false,
-        detached: false,
+        detached: null,
         underway: null,
       });
       return { kind: "added" };
@@ -424,6 +438,12 @@ export const fakeRepo = (): FakeRepo => {
         kind: "worktrees",
         worktrees: listed.map(([at, tree]) => ({ at, branch: tree.branch })),
       };
+    },
+    attached: async (at) => {
+      const tree = trees.get(at);
+      return tree
+        ? attachmentOf(tree.branch, tree.detached ? null : tree.on)
+        : { kind: "missing", path: at };
     },
     checkout: async (at) => {
       const found = head(at, "observe");
@@ -444,7 +464,7 @@ export const fakeRepo = (): FakeRepo => {
     removeWorktree: async (at) => {
       const tree = trees.get(at);
       if (tree === undefined) return { kind: "missing", path: at };
-      const checked = head(at, "write");
+      const checked = head(at, "remove");
       if ("kind" in checked) return checked;
       if (tree.dirty) return { kind: "dirty", path: at };
       trees.delete(at);
@@ -452,7 +472,7 @@ export const fakeRepo = (): FakeRepo => {
     },
     unpushed: async (at, signal) => {
       signal?.throwIfAborted();
-      const found = head(at, "write");
+      const found = head(at, "inspect");
       if ("kind" in found) return found;
       const fetched = ensure(found.local.remote);
       if (fetched.kind !== "ensured") return fetched;

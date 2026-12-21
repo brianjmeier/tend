@@ -18,6 +18,7 @@ import {
   absentWords,
   checkoutWords,
   defaultWords,
+  attachmentOf,
   detachedWords,
   noDefaultWords,
   parseRemote,
@@ -572,6 +573,10 @@ export const gitRepo = (
     return { commit, ref };
   };
 
+  const protectedTree = async (gitdir: string) =>
+    (await files.kind(`${gitdir}/BISECT_START`)).kind !== "missing" ||
+    (await files.kind(`${gitdir}/locked`)).kind !== "missing";
+
   // The ledger remembers what Tend assigned. Only Git can say whether
   // that checkout still occupies the branch. A rebase temporarily detaches it.
   const holder = async (
@@ -579,7 +584,36 @@ export const gitRepo = (
     trees: readonly Kept[],
     target: Branch,
     at: string,
+    exists = true,
   ) => {
+    // A hand switch can occupy a branch that the ledger never assigned.
+    // Ask Git once for all worktrees instead of spawning git for every folder.
+    if (
+      exists &&
+      trees.some((tree) => tree.at !== at && tree.branch !== target)
+    ) {
+      const listing = await done({ kind: "clone", clone }, [
+        "worktree",
+        "list",
+        "--porcelain",
+        "-z",
+      ]);
+      if (typeof listing === "string") {
+        for (const block of listing.split("\0\0")) {
+          const [path, ...fields] = block.split("\0");
+          if (
+            !path?.startsWith("worktree ") ||
+            !fields.includes(`branch ${branchRef(target)}`)
+          )
+            continue;
+          const actual = trees.find(
+            (tree) =>
+              tree.at === path.slice("worktree ".length) && tree.at !== at,
+          );
+          if (actual) return actual;
+        }
+      }
+    }
     for (const tree of trees) {
       if (tree.at === at || tree.branch !== target) continue;
       if (!(await present(tree))) return tree;
@@ -588,8 +622,7 @@ export const gitRepo = (
         !on ||
         on.ref === branchRef(target) ||
         (await underwayIn(tree.gitdir)) !== null ||
-        (await files.kind(`${tree.gitdir}/BISECT_START`)).kind !== "missing" ||
-        (await files.kind(`${tree.gitdir}/locked`)).kind !== "missing"
+        (await protectedTree(tree.gitdir))
       )
         return tree;
     }
@@ -598,7 +631,7 @@ export const gitRepo = (
 
   const headOf = async (
     found: Found,
-    use: "observe" | "write" | "land",
+    use: "observe" | "write" | "land" | "inspect" | "remove",
   ): Promise<string | RepoFault> => {
     if (!(await present(found.kept)))
       return { kind: "missing", path: found.kept.at };
@@ -611,6 +644,23 @@ export const gitRepo = (
     }
     const on = await attachment(found.clone, found.kept);
     if (!on) return refusedBy(`Git could not verify HEAD at ${found.kept.at}`);
+    // Retirement follows the actual commit. This never authorizes a push.
+    if (use === "inspect") return on.commit;
+    if (use === "remove") {
+      if (await protectedTree(found.kept.gitdir))
+        return refusedBy(
+          "Finish the bisect or unlock the worktree before removing it.",
+        );
+      if (on.ref !== branchRef(branch)) {
+        const privateCount = await counted(found.clone, [
+          on.commit,
+          "--not",
+          ...HELD,
+        ]);
+        if (typeof privateCount !== "number") return privateCount;
+        if (privateCount === 0) return on.commit;
+      }
+    }
     if (on.ref === "HEAD") return stopped(detachedWords(branch));
     if (on.ref === branchRef(branch)) return on.commit;
     if (use !== "observe")
@@ -785,8 +835,6 @@ export const gitRepo = (
       if (record.readings.some((each) => each.at === at))
         return refusedBy(`${at} is already in use`);
       const others = record.worktrees.filter((each) => each.at !== at);
-      const held = await holder(clone, others, branch, at);
-      if (held !== null) return { kind: "taken", branch, at: held.at };
       if ((await files.kind(at)).kind !== "missing")
         return refusedBy(`${at} is already in use`);
       const where: Where = { kind: "clone", clone };
@@ -796,6 +844,8 @@ export const gitRepo = (
         clone,
         [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`, DEFAULT],
       );
+      const held = await holder(clone, others, branch, at, local !== null);
+      if (held !== null) return { kind: "taken", branch, at: held.at };
       if (local === null && from === "kept")
         return { kind: "no-branch", branch };
       const start = local === null ? (theirs ?? main) : null;
@@ -898,7 +948,7 @@ export const gitRepo = (
         await forget(found);
         return { kind: "missing", path: at };
       }
-      const head = await headOf(found, "write");
+      const head = await headOf(found, "remove");
       if (typeof head !== "string") return head;
       const dirty = await changed(found, head);
       if (typeof dirty !== "boolean") return dirty;
@@ -920,7 +970,7 @@ export const gitRepo = (
     serially(async () => {
       const found = await find(at, "remote");
       if ("kind" in found) return found;
-      const head = await headOf(found, "write");
+      const head = await headOf(found, "inspect");
       if (typeof head !== "string") return head;
       const unfetched = await fetch(found.clone, found.origin, signal);
       if (unfetched !== null) return unfetched;
@@ -1555,6 +1605,17 @@ export const gitRepo = (
     clones,
     addWorktree,
     worktrees,
+    attached: async (at) => {
+      const found = await find(at, "local");
+      if ("kind" in found) return found;
+      if (!(await present(found.kept))) return { kind: "missing", path: at };
+      const on = await attachment(found.clone, found.kept);
+      if (!on) return refusedBy(`Git could not verify HEAD at ${at}`);
+      return attachmentOf(
+        found.kept.branch,
+        on.ref === "HEAD" ? null : on.ref.slice("refs/heads/".length),
+      );
+    },
     checkout,
     removeWorktree,
     unpushed,
