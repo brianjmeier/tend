@@ -204,15 +204,14 @@ const shownBy = (
   beside: Beside,
 ): Camera => {
   if (moved !== null) return moved;
-  const camera = kept === null ? null : cameraOf(kept, pane);
-  return camera !== null && showsAny(camera, extent, pane)
-    ? camera
-    : fitOf(extent, pane, beside);
+  const fit = fitOf(extent, pane, beside);
+  const camera = kept === null ? null : cameraOf(kept, pane, fit);
+  return camera !== null && showsAny(camera, extent, pane) ? camera : fit;
 };
 
-const movedTo = (was: Viewed, camera: Camera): Viewed => ({
+const movedTo = (was: Viewed, camera: Camera, beside: Beside): Viewed => ({
   ...was,
-  kept: keptOf(camera, was.pane),
+  kept: keptOf(camera, was.pane, fitOf(was.extent, was.pane, beside)),
   moved: camera,
 });
 
@@ -243,7 +242,13 @@ const resized = (
   };
   if (!showsAny(camera, extent, pane))
     return { ...was, pane, extent, kept: null, moved: null };
-  return { ...was, pane, extent, kept: keptOf(camera, pane), moved: camera };
+  return {
+    ...was,
+    pane,
+    extent,
+    kept: keptOf(camera, pane, fitOf(extent, pane, beside)),
+    moved: camera,
+  };
 };
 
 const sameBox = (one: Box, other: Box): boolean =>
@@ -980,7 +985,7 @@ function Canvas({
     );
     if (target.x !== cur.x || target.y !== cur.y || target.scale !== cur.scale)
       cameraOnly.current = true;
-    setViewed((was) => movedTo(was, target));
+    setViewed((was) => movedTo(was, target, now.current.talk));
   }, []);
   useLayoutEffect(() => {
     const element = ground.current;
@@ -1165,7 +1170,7 @@ function Canvas({
         mobile ? latest.current.covered : null,
       );
       if (still.x === shown.x && still.y === shown.y) return was;
-      return movedTo(was, still);
+      return movedTo(was, still, now.current.talk);
     });
     const cover = element.querySelector<HTMLElement>(
       "[data-bubble], [data-board-dock]",
@@ -1190,10 +1195,14 @@ function Canvas({
         setViewed((was) =>
           before === null && (was.moved !== null || was.kept !== null)
             ? was
-            : movedTo(was, {
-                ...shownBy(was, now.current.talk),
-                y: shownBy(was, now.current.talk).y + grew,
-              }),
+            : movedTo(
+                was,
+                {
+                  ...shownBy(was, now.current.talk),
+                  y: shownBy(was, now.current.talk).y + grew,
+                },
+                now.current.talk,
+              ),
         );
     }
     const selected = content.querySelector<HTMLElement>("[data-selected]");
@@ -1739,7 +1748,9 @@ function Canvas({
       },
       land: () => ground.current?.focus({ preventScroll: true }),
       stay: () =>
-        setViewed((was) => movedTo(was, shownBy(was, now.current.talk))),
+        setViewed((was) =>
+          movedTo(was, shownBy(was, now.current.talk), now.current.talk),
+        ),
     }),
     [
       seatRoom.width,

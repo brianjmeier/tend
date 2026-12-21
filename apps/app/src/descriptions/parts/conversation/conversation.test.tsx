@@ -1300,7 +1300,7 @@ test("when the sidebar is kept open or folded the canvas's left edge moves in th
   expect([folded, pinnedAgain]).toEqual([pinned, pinned]);
 });
 
-test("a pan is kept on this device once, 300 ms after it ends, as the content's point at the pane's top left in shares of the column's measure with the zoom as its percent and the pane's width it was kept at, never as pixels", () => {
+test("a pan is kept on this device once, 300 ms after it ends, as the content's point at the pane's top left in shares of the column's measure with the zoom, the fit when nobody chose one, and the pane's width it was kept at, never as pixels", () => {
   const { stashes, writes } = keptIn({});
   const { view, clock } = drawnKept(
     MOSS_GARDEN,
@@ -1321,16 +1321,52 @@ test("a pan is kept on this device once, 300 ms after it ends, as the content's 
   const shares = writes[0]![1] as {
     readonly across: number;
     readonly down: number;
-    readonly zoom: number;
+    readonly zoom: number | "fit";
     readonly width: number;
   };
-  expect(
-    [shares.across, shares.down, shares.zoom, shares.width].map(
+  expect([
+    [shares.across, shares.down, shares.width].map(
       (one) => Math.round(one * 1e4) / 1e4,
     ),
-  ).toEqual(
-    [0, 200 / COLUMN_PX, 1, 1000].map((one) => Math.round(one * 1e4) / 1e4),
-  );
+    shares.zoom,
+  ]).toEqual([
+    [0, 200 / COLUMN_PX, 1000].map((one) => Math.round(one * 1e4) / 1e4),
+    "fit",
+  ]);
+});
+
+test("a garden panned while it shows its fit opens next time at the fit its content needs then, so a board once fitted small does not stay small; a zoom someone chose stays", () => {
+  const { stashes, writes } = keptIn({});
+  const narrow = drawnKept(MOSS_GARDEN, { width: 500, height: 600 }, stashes);
+  const fitted = cameraOf(narrow.view).scale;
+  fireEvent.wheel(canvasOf(narrow.view), {
+    deltaX: 0,
+    deltaY: 100,
+    deltaMode: 0,
+  });
+  act(() => narrow.clock.advance(300));
+  cleanup();
+  const wide = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes);
+  const reopened = cameraOf(wide.view).scale;
+  fireEvent.wheel(canvasOf(wide.view), {
+    deltaX: 0,
+    deltaY: 100,
+    deltaMode: 0,
+    ctrlKey: true,
+    clientX: 500,
+    clientY: 300,
+  });
+  act(() => wide.clock.advance(300));
+  const chosen = cameraOf(wide.view).scale;
+  cleanup();
+  const again = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes);
+  expect([
+    fitted < 1,
+    (writes[0]![1] as { readonly zoom: unknown }).zoom,
+    reopened,
+    chosen < 1,
+    cameraOf(again.view).scale === chosen,
+  ]).toEqual([true, "fit", 1, true, true]);
 });
 
 test("a pan not yet kept when the garden closes is kept as it closes", () => {
