@@ -76,6 +76,10 @@ const NAMED_SECTIONS = [
 
 export type NamedSection = (typeof NAMED_SECTIONS)[number];
 
+export type SectionKey = NamedSection | JobId;
+
+export const GARDENS_SECTION: SectionKey = "gardens";
+
 export const SECTION_OF_JOB: Readonly<Record<TendJob, NamedSection>> = {
   models: "gardens",
   safety: "safety",
@@ -99,7 +103,7 @@ const ownJobOf = (section: NamedSection): TendJob | null => {
 
 export const keepersOf = (data: Data, phone: boolean) => {
   const home = homeOf(data);
-  const jobs = new Map<NamedSection, TendyId>();
+  const jobs = new Map<SectionKey, TendyId>();
   let shared: TendyId | null = null;
   for (const { kept, machine, id } of data.tendies) {
     if (machine !== home?.machine) continue;
@@ -110,10 +114,10 @@ export const keepersOf = (data: Data, phone: boolean) => {
     if (ownJobOf(section) === job) jobs.set(section, id);
   }
   return {
-    at: (section: NamedSection): TendyId | null => jobs.get(section) ?? shared,
+    at: (section: SectionKey): TendyId | null => jobs.get(section) ?? shared,
     // The general keeper chats across sections. One question needs one destination.
-    marked: (section: NamedSection): TendyId | null =>
-      jobs.get(section) ?? (section === "gardens" ? shared : null),
+    marked: (section: SectionKey): TendyId | null =>
+      jobs.get(section) ?? (section === GARDENS_SECTION ? shared : null),
   };
 };
 
@@ -122,7 +126,7 @@ export const sectionKeptBy = (
   tendy: TendyId,
   phone: boolean,
 ):
-  | { readonly section: NamedSection; readonly keeper: TendyId }
+  | { readonly section: SectionKey; readonly keeper: TendyId }
   | "computer"
   | null => {
   const asker = data.tendies.find((item) => item.id === tendy);
@@ -137,13 +141,23 @@ export const sectionKeptBy = (
   return phone ? "computer" : null;
 };
 
-export type FirstSection = NamedSection | TendyId;
+export type OpensAt =
+  | { readonly kind: "top" }
+  | { readonly kind: "section"; readonly section: SectionKey }
+  | { readonly kind: "garden"; readonly garden: TendyId };
 
-export const isNamed = (first: FirstSection): first is NamedSection =>
-  NAMED_SECTIONS.some((kind) => kind === first);
+export const AT_THE_TOP: OpensAt = { kind: "top" };
 
-export const openedFor = (first: FirstSection): TendyId | null =>
-  isNamed(first) ? null : first;
+export const openingAt = (section: SectionKey): OpensAt => ({
+  kind: "section",
+  section,
+});
+
+export const gardenOpening = (garden: TendyId, home: TendyId): OpensAt =>
+  garden === home ? openingAt(GARDENS_SECTION) : { kind: "garden", garden };
+
+export const openedFor = (opening: OpensAt): TendyId | null =>
+  opening.kind === "garden" ? opening.garden : null;
 
 export type MachineSettingsCalls = {
   readonly read: ReadListing;
@@ -470,10 +484,10 @@ export type SettingsPort =
       readonly appearance: Appearances;
       readonly updates: UpdatesPort | null;
       readonly overlay: OverlaySwitch | null;
-      readonly opensAt: FirstSection;
+      readonly opensAt: OpensAt;
       readonly lands: SettingId | null;
       readonly asked: number;
-      readonly onShown: (shown: FirstSection) => void;
+      readonly onShown: (shown: OpensAt) => void;
       readonly garden: TendyId | null;
       readonly critical: CriticalPresses;
       readonly talk: Beside["talk"];

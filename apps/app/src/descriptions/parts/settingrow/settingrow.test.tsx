@@ -36,7 +36,11 @@ import { outcomeOf } from "../../../outcome";
 import { Surface } from "../../description";
 import { GARDEN_IN_VIEW } from "../../live";
 import { windowOf } from "../../window";
-import { sectionCallsOf, type SettingsPort } from "../../settings-port";
+import {
+  AT_THE_TOP,
+  sectionCallsOf,
+  type SettingsPort,
+} from "../../settings-port";
 import { keptAppearance } from "../../../settings/appearance";
 import {
   DAEMON_HOLDS_NOTHING,
@@ -297,7 +301,7 @@ const drawnOpen = async (text: string, call: Call, room: Room) => {
     appearance,
     updates: null,
     overlay: null,
-    opensAt: "signins",
+    opensAt: AT_THE_TOP,
     lands: null,
     asked: 0,
     onShown: () => {},

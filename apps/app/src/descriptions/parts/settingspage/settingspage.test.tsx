@@ -33,6 +33,7 @@ import { keptAppearance } from "../../../settings/appearance";
 import { MACHINE_SETTINGS, SETTINGS } from "../../../shipped/settings";
 import type { UpdatesPort } from "../../../updates/updates";
 import {
+  AT_THE_TOP,
   NO_SETTINGS,
   sectionCallsOf,
   type SettingsPort,
@@ -66,7 +67,7 @@ const portOn = async (call: Call): Promise<SettingsPort> => ({
   ),
   updates: STILL,
   overlay: null,
-  opensAt: "signins",
+  opensAt: AT_THE_TOP,
   lands: null,
   asked: 0,
   onShown: () => {},

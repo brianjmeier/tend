@@ -28,7 +28,12 @@ import {
 } from "../../../../../../packages/view/src/fake";
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live";
-import { boardOf, drawnSettings } from "../../../../test-support/settings-page";
+import {
+  boardOf,
+  drawnSettings,
+  inGarden,
+} from "../../../../test-support/settings-page";
+import { openingAt } from "../../settings-port";
 import type { UpdatesPort } from "../../../updates/updates";
 
 afterEach(cleanup);
@@ -154,7 +159,7 @@ test("on the shipped Settings page, the same press on Safety writes at once, wit
   const view = await act(async () =>
     drawnSettings(fixture(), {
       call: client.call,
-      opensOn: "safety",
+      opensOn: openingAt("safety"),
       appearance: RESTING_APPEARANCE,
       updates: null,
       onShown: () => {},
@@ -262,7 +267,7 @@ test("a SettingsPage on a board opens at its top and scrolls the board to no sec
   const page = await act(async () =>
     drawnSettings(fixture(), {
       call: client.call,
-      opensOn: MOSS,
+      opensOn: inGarden(MOSS),
       appearance: RESTING_APPEARANCE,
       updates: null,
       onShown: () => {},

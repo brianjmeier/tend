@@ -42,7 +42,7 @@ function SafetyOpened({ port, at }: Opened) {
     void presses.send({ kind: "open", subject: { kind: "tendy", tendy } });
   };
   return (
-    <SettingsSection kind="safety" named="seen" note={null}>
+    <SettingsSection section="safety" words="Safety" named="seen" note={null}>
       <HomeHeard />
       {led !== null && led.none ? (
         <SafetyOff at={home} chosen={led} as="banner" />

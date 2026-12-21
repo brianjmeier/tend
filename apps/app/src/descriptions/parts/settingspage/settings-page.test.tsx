@@ -69,9 +69,16 @@ import {
 } from "../../../../test-support/garden-settings";
 import { keptAppearance } from "../../../settings/appearance";
 import { LINKS_EVERY_MS } from "../../../use-machine-links";
-import type { FirstSection } from "../../settings-port";
+import {
+  AT_THE_TOP,
+  gardenOpening,
+  openingAt,
+  type OpensAt,
+} from "../../settings-port";
 import {
   drawnSettings,
+  inGarden,
+  placed,
   settingsData,
   type Planted,
 } from "../../../../test-support/settings-page";
@@ -345,7 +352,13 @@ const connected = async (declared: readonly Declared[], depth = 0) => {
   );
   const open = async (at = home, via = client) => {
     cleanup();
-    await drawnIn(data, via, at === home ? "signins" : at, null, () => {});
+    await drawnIn(
+      data,
+      via,
+      at === home ? AT_THE_TOP : inGarden(at),
+      null,
+      () => {},
+    );
     await everyRowOf(at);
   };
   const read = async (id: string, tendy = home) => {
@@ -544,9 +557,9 @@ const LOCAL = [{ value: "local", label: "the machine you sit at" }];
 const drawnIn = async (
   data: Data,
   client: Client,
-  first: FirstSection,
+  first: OpensAt,
   updates: UpdatesPort | null,
-  onShown: (shown: FirstSection) => void,
+  onShown: (shown: OpensAt) => void,
 ) => {
   const appearance = await keptAppearance(
     fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false),
@@ -568,7 +581,7 @@ const pageIn = async (client: Client, data: Data) => {
   const drawn = await act(async () =>
     drawnSettings(data, {
       call: client.call,
-      opensOn: "signins",
+      opensOn: AT_THE_TOP,
       appearance,
       updates: null,
       onShown: () => {},
@@ -587,7 +600,7 @@ const homeOn = (machine: string, data: Data): Data => ({
 });
 
 const pageOn = async (client: Client, machines: readonly Machine[]) =>
-  (await drawnIn(dataOn("local", machines), client, "signins", null, () => {}))
+  (await drawnIn(dataOn("local", machines), client, AT_THE_TOP, null, () => {}))
     .view;
 
 const press = (element: HTMLElement): Promise<void> =>
@@ -616,7 +629,7 @@ const openGardenOn = async (
   await drawnIn(
     dataOn("local", machines),
     client,
-    name === "Home" ? "gardens" : gardenId(name),
+    gardenOpening(gardenId(name), HOME),
     null,
     () => {},
   );
@@ -690,7 +703,7 @@ const STILL_PORT: UpdatesPort = {
 };
 
 const shownOn = async (
-  first: FirstSection,
+  first: OpensAt,
   client: Client,
   updates: UpdatesPort | null,
 ): Promise<FakeScroll> =>
@@ -726,7 +739,7 @@ const headings = (): readonly string[] =>
 
 describe("the one page", () => {
   test("its sections run in order, Updates only with an update port, each named again on a press with a glyph down the side, and no tab anywhere", async () => {
-    await shownOn("signins", atHome([], ALWAYS).client, STILL_PORT);
+    await shownOn(AT_THE_TOP, atHome([], ALWAYS).client, STILL_PORT);
     const rail = within(
       within(document.body).getByRole("navigation", {
         name: "Settings sections",
@@ -738,7 +751,7 @@ describe("the one page", () => {
       within(document.body).queryAllByRole("tab").length,
     ];
     cleanup();
-    await shownOn("signins", atHome([], ALWAYS).client, null);
+    await shownOn(AT_THE_TOP, atHome([], ALWAYS).client, null);
     expect([withPort, headings()]).toEqual([
       [
         [
@@ -777,7 +790,12 @@ describe("the one page", () => {
 
   test("the page opens scrolled to the section it is sent to, and a garden sent to opens Gardens with that garden shown first", async () => {
     const opened: (readonly string[])[] = [];
-    for (const first of ["look", "machines", "gardens", BUILDER] as const) {
+    for (const first of [
+      openingAt("look"),
+      openingAt("machines"),
+      openingAt("gardens"),
+      inGarden(BUILDER),
+    ]) {
       const scroll = await shownOn(first, atHome([SOUND], ALWAYS).client, null);
       opened.push([...revealed(scroll), ...shownGardens()]);
       cleanup();
@@ -791,11 +809,11 @@ describe("the one page", () => {
   });
 
   test("a press down the side scrolls to its section and says that section is shown; the garden the page opened for is said while Gardens is shown", async () => {
-    const said: FirstSection[] = [];
+    const said: OpensAt[] = [];
     const { scroll } = await drawnIn(
       dataOn("local", LOCAL),
       atHome([SOUND], ALWAYS).client,
-      INNER,
+      inGarden(INNER),
       null,
       (shown) => void said.push(shown),
     );
@@ -808,7 +826,7 @@ describe("the one page", () => {
     await press(rail.getByRole("button", { name: "Machines" }));
     await press(rail.getByRole("button", { name: "Gardens" }));
     await press(rail.getByRole("button", { name: "Phone" }));
-    expect([revealed(scroll), said]).toEqual([
+    expect([revealed(scroll), said.map(placed)]).toEqual([
       ["machines", "gardens", "phone"],
       ["machines", INNER, "phone"],
     ]);
@@ -816,7 +834,7 @@ describe("the one page", () => {
 
   test("opened at a section, the page keeps that section at the top while the sections above it fill in, until the person scrolls; a press down the side keeps its own section the same way", async () => {
     const scroll = await shownOn(
-      "machines",
+      openingAt("machines"),
       atHome([SOUND], ALWAYS).client,
       null,
     );
@@ -847,7 +865,7 @@ describe("the one page", () => {
 
   test("a press down the side glides to its section, while opening at a section and holding it there as the page fills in jump", async () => {
     const scroll = await shownOn(
-      "machines",
+      openingAt("machines"),
       atHome([SOUND], ALWAYS).client,
       null,
     );
@@ -869,7 +887,7 @@ describe("the one page", () => {
 
   test("a press on the first section down the side glides back to the page's title, never to just under it", async () => {
     const scroll = await shownOn(
-      "machines",
+      openingAt("machines"),
       atHome([SOUND], ALWAYS).client,
       null,
     );
@@ -903,7 +921,7 @@ describe("the one page", () => {
     const { scroll } = await drawnIn(
       dataOn("local", LOCAL),
       atHome([SOUND], ALWAYS).client,
-      "secrets",
+      openingAt("secrets"),
       null,
       () => {},
     );
@@ -944,7 +962,7 @@ describe("the one page", () => {
     await drawnIn(
       dataOn("local", LOCAL),
       atHome([SOUND], ALWAYS).client,
-      "secrets",
+      openingAt("secrets"),
       null,
       () => {},
     );
@@ -992,7 +1010,7 @@ describe("the one page", () => {
     const { scroll } = await drawnIn(
       dataOn("local", LOCAL),
       atHome([SOUND], ALWAYS).client,
-      "secrets",
+      openingAt("secrets"),
       null,
       () => {},
     );
@@ -1030,7 +1048,7 @@ describe("the one page", () => {
     const { scroll } = await drawnIn(
       dataOn("local", LOCAL),
       atHome([SOUND], ALWAYS).client,
-      "signins",
+      AT_THE_TOP,
       null,
       () => {},
     );
@@ -1064,7 +1082,7 @@ describe("the one page", () => {
   });
 
   test("scrolled by hand, it says the section whose heading has reached the top of the page, and the last section once the page is at its end", async () => {
-    const said: FirstSection[] = [];
+    const said: OpensAt[] = [];
     const TOPS: Readonly<Record<string, number>> = {
       signins: 0,
       secrets: 400,
@@ -1077,7 +1095,7 @@ describe("the one page", () => {
     const { scroll } = await drawnIn(
       dataOn("local", LOCAL),
       atHome([SOUND], ALWAYS).client,
-      "signins",
+      AT_THE_TOP,
       null,
       (shown) => void said.push(shown),
     );
@@ -1100,7 +1118,12 @@ describe("the one page", () => {
     await scrolledTo(1590);
     await scrolledTo(100);
     await scrolledTo(2600);
-    expect(said).toEqual(["gardens", "machines", "signins", "look"]);
+    expect(said.map(placed)).toEqual([
+      "gardens",
+      "machines",
+      "signins",
+      "look",
+    ]);
   });
 
   test("Gardens holds Home's settings, its programs, models and when a rested Tendy's program stops among them, with the garden it opened for first, with its own", async () => {
@@ -1136,7 +1159,7 @@ describe("the one page", () => {
 
   test("Gardens lists Home, then every garden that sets something itself with only what it sets, in garden order, and a garden that sets nothing has no block", async () => {
     const client = plantedIn(new Map([[INNER, true]]));
-    await shownOn("signins", client, null);
+    await shownOn(AT_THE_TOP, client, null);
     await waitFor(() => expect(gardensRead(client)).toEqual([BUILDER, INNER]));
     await waitFor(() => expect(shownGardens()).toEqual([HOME, INNER]));
     const inner = gardenShown(INNER)!;
@@ -1173,7 +1196,13 @@ describe("the one page", () => {
 
   test("opened for a garden, Gardens shows that garden first, even when it sets nothing itself, then Home and every other garden that sets something", async () => {
     const client = plantedIn(new Map([[INNER, true]]));
-    await drawnIn(dataOn("local", LOCAL), client, BUILDER, null, () => {});
+    await drawnIn(
+      dataOn("local", LOCAL),
+      client,
+      inGarden(BUILDER),
+      null,
+      () => {},
+    );
     await waitFor(() => expect(shownGardens()).toEqual([BUILDER, HOME, INNER]));
     expect(
       within(section("Gardens"))
@@ -1237,7 +1266,7 @@ describe("the one page", () => {
         return client.call(name, input);
       },
     };
-    await shownOn("signins", held, null);
+    await shownOn(AT_THE_TOP, held, null);
     await waitFor(() => expect(shownGardens()).toEqual([HOME]));
     const status = (): string | null =>
       document.querySelector("[data-nothing-found]")?.textContent ?? null;
@@ -1270,7 +1299,7 @@ describe("the one page", () => {
 
   test("nothing is said twice: no group heading repeats its section, no row says the same words twice, and no row at its default marks where it comes from", async () => {
     await shownOn(
-      "signins",
+      AT_THE_TOP,
       atHome([SOUND, RELEASE, PROGRAMS_DECLARED, REPOSITORY, DECISIONS], ALWAYS)
         .client,
       STILL_PORT,
@@ -1321,7 +1350,7 @@ describe("the Phone section", () => {
     await drawnIn(
       dataOn(null, []),
       atHome([], ALWAYS).client,
-      "signins",
+      AT_THE_TOP,
       null,
       () => {},
     );
@@ -1753,7 +1782,13 @@ describe("Safety, said for each machine in reach", () => {
       (one) => one.textContent ?? "",
     );
   const openSafetyOn = async (client: Client): Promise<void> => {
-    await drawnIn(dataOn("local", MACHINES), client, "safety", null, () => {});
+    await drawnIn(
+      dataOn("local", MACHINES),
+      client,
+      openingAt("safety"),
+      null,
+      () => {},
+    );
     await waitFor(() => expect(row("gate.safety")).not.toBeNull());
   };
   const SAID = [
@@ -2218,7 +2253,7 @@ describe("Home's row on each linked machine", () => {
         ]),
       ),
       client,
-      "signins",
+      AT_THE_TOP,
       null,
       () => {},
     );
@@ -2256,7 +2291,7 @@ describe("each machine is one row", () => {
           : one,
       ),
     };
-    await drawnIn(working, client, "signins", null, () => {});
+    await drawnIn(working, client, AT_THE_TOP, null, () => {});
     const sub = (machine: string) =>
       document.querySelector(`[data-machine-row="${machine}"] [data-row-sub]`)
         ?.textContent ?? null;
@@ -2289,7 +2324,7 @@ describe("Home's row for this machine", () => {
     const { view } = await drawnIn(
       homeOn("devbox", dataOn("local", [{ value: "devbox", label: "devbox" }])),
       client,
-      "signins",
+      AT_THE_TOP,
       null,
       () => {},
     );
@@ -2645,7 +2680,13 @@ describe("a garden's settings", () => {
   test("a garden holding Safety itself lists that one row, set here, and a press for the rest, which lists them, each as Home", async () => {
     const shown = await connected([REPOSITORY, SOUND], 1);
     await shown.set(SAFETY.id, "yolo", shown.builder);
-    await drawnIn(shown.data, shown.client, shown.builder, null, () => {});
+    await drawnIn(
+      shown.data,
+      shown.client,
+      inGarden(shown.builder),
+      null,
+      () => {},
+    );
     const more = await waitFor(() =>
       within(gardenShown(shown.builder)!).getByRole("button", {
         name: MORE_AS_HOME,
@@ -2687,7 +2728,13 @@ describe("a garden's settings", () => {
     const shown = await connected([SOUND], 1);
     await shown.set(SAFETY.id, "yolo");
     await shown.set(SAFETY.id, "reviewing", shown.builder);
-    await drawnIn(shown.data, shown.client, shown.builder, null, () => {});
+    await drawnIn(
+      shown.data,
+      shown.client,
+      inGarden(shown.builder),
+      null,
+      () => {},
+    );
     await waitFor(() =>
       expect(rowsOf(shown.builder)).toEqual([["Safety", "set here"]]),
     );
@@ -4063,7 +4110,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
   const WITH_DEVBOX = dataOn("local", [{ value: "devbox", label: "devbox" }]);
 
   const openOn = async (client: Client) =>
-    drawnIn(WITH_DEVBOX, client, "signins", null, () => {});
+    drawnIn(WITH_DEVBOX, client, AT_THE_TOP, null, () => {});
 
   test("Machines holds This machine's own settings under its name, then each linked machine under its name with its own settings after it", async () => {
     const client = fakeClient({
@@ -4470,7 +4517,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
       ),
     };
     const { client, accountsRead } = linked("answers");
-    await drawnIn(away, client, "signins", null, () => {});
+    await drawnIn(away, client, AT_THE_TOP, null, () => {});
     const row = await waitFor(
       () =>
         section("Sign-ins").querySelector(
@@ -4493,7 +4540,7 @@ describe("the kit", () => {
     const { seen } = await drawnIn(
       dataOn("local", LOCAL),
       atHome([], ALWAYS).client,
-      "signins",
+      AT_THE_TOP,
       null,
       () => {},
     );

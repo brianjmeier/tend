@@ -36,6 +36,7 @@ import {
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
 import {
   drawnSettings,
+  inGarden,
   settingsData,
 } from "../../../../test-support/settings-page";
 
@@ -187,7 +188,7 @@ const opened = async (
       ),
       {
         call: client.call,
-        opensOn: OUTER,
+        opensOn: inGarden(OUTER),
         appearance: RESTING_APPEARANCE,
         updates: null,
         onShown: () => {},

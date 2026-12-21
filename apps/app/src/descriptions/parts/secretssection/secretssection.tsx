@@ -58,7 +58,12 @@ function Secrets({
 export const DrawnSecretsSection = drawn(SecretsSection, () => (
   <InSettings>
     {({ port, at }) => (
-      <SettingsSection kind="secrets" named="seen" note={ONLY_KEPT}>
+      <SettingsSection
+        section="secrets"
+        words="Secrets"
+        named="seen"
+        note={ONLY_KEPT}
+      >
         <Secrets secrets={port.sections.secrets} at={at} />
       </SettingsSection>
     )}

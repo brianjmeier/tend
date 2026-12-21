@@ -12,9 +12,10 @@ import type { Data, Tendy } from "../../../packages/view/src/index";
 import { Surface } from "../src/descriptions/description";
 import { GARDEN_IN_VIEW } from "../src/descriptions/live";
 import {
+  AT_THE_TOP,
   openedFor,
   sectionCallsOf,
-  type FirstSection,
+  type OpensAt,
   type SettingsPort,
 } from "../src/descriptions/settings-port";
 import { windowOf } from "../src/descriptions/window";
@@ -34,10 +35,26 @@ export type Planted = {
 
 export type Opened = {
   readonly call: Call;
-  readonly opensOn: FirstSection;
+  readonly opensOn: OpensAt;
   readonly appearance: Appearances;
   readonly updates: UpdatesPort | null;
-  readonly onShown: (shown: FirstSection) => void;
+  readonly onShown: (shown: OpensAt) => void;
+};
+
+export const inGarden = (garden: TendyId): OpensAt => ({
+  kind: "garden",
+  garden,
+});
+
+export const placed = (shown: OpensAt): string => {
+  switch (shown.kind) {
+    case "top":
+      return "top";
+    case "section":
+      return shown.section;
+    case "garden":
+      return shown.garden;
+  }
 };
 
 const PICKED: ReadonlySet<string> = new Set([
@@ -160,7 +177,7 @@ export const boardOf = (
   appearance,
   updates,
   overlay: null,
-  opensAt: "signins",
+  opensAt: AT_THE_TOP,
   lands: null,
   asked: 0,
   onShown: () => {},

@@ -36,6 +36,7 @@ import {
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance";
 import {
   drawnSettings,
+  inGarden,
   settingsData,
   type Planted,
 } from "../../../../test-support/settings-page";
@@ -244,7 +245,7 @@ const openedOn = async (
   const drawn = await act(async () =>
     drawnSettings(data, {
       call: client.call,
-      opensOn: first,
+      opensOn: inGarden(first),
       appearance: RESTING_APPEARANCE,
       updates: null,
       onShown: () => {},

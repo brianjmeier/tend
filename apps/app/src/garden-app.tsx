@@ -109,12 +109,15 @@ import {
   type Talking,
 } from "./descriptions/seats";
 import {
+  AT_THE_TOP,
+  gardenOpening,
   NO_SETTINGS,
   openedFor,
+  openingAt,
   sectionKeptBy,
   sectionCallsOf,
   Surface,
-  type FirstSection,
+  type OpensAt,
   type FrameHeld,
   type SettingsPort,
   type Offers,
@@ -669,7 +672,7 @@ const BoardSurface = memo(function BoardSurface({
       appearance,
       updates,
       overlay,
-      opensAt: "signins",
+      opensAt: AT_THE_TOP,
       lands: null,
       asked: 0,
       onShown: NOTHING_TOLD,
@@ -1009,11 +1012,11 @@ function Shell(props: ShellProps) {
   );
   const [nexting, setNexting] = useState<Nexting>(NOT_NEXTING);
   const [settingsAt, setSettingsAt] = useState<{
-    readonly first: FirstSection;
+    readonly first: OpensAt;
     readonly times: number;
     readonly notice: TendyId | null;
     readonly lands: SettingId | null;
-  }>({ first: "signins", times: 0, lands: null, notice: null });
+  }>({ first: AT_THE_TOP, times: 0, lands: null, notice: null });
   const [aim, setAim] = useState<Aim | null>(null);
   const frameListing = useFolds(null);
   const sections = useMemo(() => sectionCallsOf(client.call), [client]);
@@ -1182,7 +1185,7 @@ function Shell(props: ShellProps) {
       return;
     }
     hideDraft();
-    if (kept !== null) return settingsOn(kept.section, kept.keeper);
+    if (kept !== null) return settingsOn(openingAt(kept.section), kept.keeper);
     if (purpose === "question") {
       const questions = data.asks.filter((one) => one.from === tendy);
       const ask = questions.length === 1 ? questions[0] : null;
@@ -1404,7 +1407,7 @@ function Shell(props: ShellProps) {
         .call("boards.place", { tendy: act.tendy, place: act.place })
         .then(saidOrThrown);
     if (act.kind === "settings")
-      return settingsOn(act.garden === home.id ? "gardens" : act.garden, null);
+      return settingsOn(gardenOpening(act.garden, home.id), null);
     const board = { kind: "tendy", tendy: act.tendy } as const;
     if (act.kind === "discard")
       return client.call("boards.discard", { board }).then(changed(act.tendy));
@@ -1422,7 +1425,7 @@ function Shell(props: ShellProps) {
 
   const onAct: Send = presses.send;
 
-  const settingsOn = (first: FirstSection, notice: TendyId | null): void => {
+  const settingsOn = (first: OpensAt, notice: TendyId | null): void => {
     setSettingsAt((was) => ({
       first,
       times: was.times + 1,
@@ -1434,7 +1437,7 @@ function Shell(props: ShellProps) {
 
   const settingLanded = (id: SettingId): void => {
     setSettingsAt((was) => ({
-      first: "gardens",
+      first: openingAt("gardens"),
       times: was.times + 1,
       lands: id,
       notice: null,
@@ -1445,7 +1448,7 @@ function Shell(props: ShellProps) {
   const programsOf = (garden: TendyId): void => {
     if (!actOffered({ kind: "settings", garden }, offered))
       return setRefusal(DONE_ON_THE_COMPUTER);
-    settingsOn(garden === home.id ? "gardens" : garden, null);
+    settingsOn(gardenOpening(garden, home.id), null);
   };
 
   const archive = (tendy: TendyId, why: string): Promise<void> => {
@@ -2913,7 +2916,7 @@ function OutSettings({
     appearance,
     updates: app.updates,
     overlay: app.overlay,
-    opensAt: "machines",
+    opensAt: openingAt("machines"),
     lands: null,
     asked: 0,
     onShown: () => {},

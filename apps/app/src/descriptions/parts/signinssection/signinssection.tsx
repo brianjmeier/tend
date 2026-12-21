@@ -77,7 +77,12 @@ export const DrawnSignInsSection = drawn(SignInsSection, () => {
       {({ port, at, here }) => {
         const every = everyMachineOf(at.facts.machines, here);
         return (
-          <SettingsSection kind="signins" named="seen" note={null}>
+          <SettingsSection
+            section="signins"
+            words="Sign-ins"
+            named="seen"
+            note={null}
+          >
             <SettingsCard>
               {every.map((machine) => {
                 const unreached = reachStatusOf(

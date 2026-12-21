@@ -23,7 +23,12 @@ function MachinesOpened({ port }: { readonly port: OpenPort }) {
   const { viewer } = useWindowPorts();
   const here = hereMachineOf(data);
   return (
-    <SettingsSection kind="machines" named="seen" note={null}>
+    <SettingsSection
+      section="machines"
+      words="Machines"
+      named="seen"
+      note={null}
+    >
       <Machines
         sections={port.sections}
         here={here}

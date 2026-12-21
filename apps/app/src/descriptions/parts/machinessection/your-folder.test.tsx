@@ -26,6 +26,7 @@ import {
   drawnSettings,
   settingsData,
 } from "../../../../test-support/settings-page";
+import { openingAt } from "../../settings-port";
 import { YOUR_FOLDER_EVERY_MS } from "../../../settings/your-folder";
 
 afterEach(cleanup);
@@ -122,7 +123,7 @@ const openedAt = async (
   const drawn = await act(async () =>
     drawnSettings(data, {
       call: client.call,
-      opensOn: "machines",
+      opensOn: openingAt("machines"),
       appearance: RESTING_APPEARANCE,
       updates: null,
       onShown: () => {},

@@ -6,6 +6,7 @@ import {
 } from "../../../../../../tests/acceptance/steps";
 import type { Client } from "../../../../../../packages/client/src/index";
 import { everyRowOf } from "../../../../test-support/garden-settings";
+import { inGarden } from "../../../../test-support/settings-page";
 import { offeredIn } from "../../../../test-support/menus";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
@@ -42,9 +43,10 @@ import { drawnShippedCalling } from "../../../../test-support/descriptions/seen-
 import { KEY_ROWS } from "../../../shell/keys";
 import { keptAppearance } from "../../../settings/appearance";
 import {
+  AT_THE_TOP,
   openedFor,
   sectionCallsOf,
-  type FirstSection,
+  type OpensAt,
 } from "../../settings-port";
 import { SETTINGS } from "../../../shipped/settings";
 
@@ -329,11 +331,7 @@ const daemon = () => {
   return { client };
 };
 
-const openAt = async (
-  client: Client,
-  first: FirstSection,
-  data = ONE_MACHINE,
-) => {
+const openAt = async (client: Client, first: OpensAt, data = ONE_MACHINE) => {
   const appearance = await keptAppearance(
     fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false),
   );
@@ -358,7 +356,7 @@ const openAt = async (
 };
 
 const open = (client: ReturnType<typeof daemon>["client"]) =>
-  openAt(client, "signins");
+  openAt(client, AT_THE_TOP);
 
 const press = (element: Element): Promise<void> =>
   act(async () => void fireEvent.click(element));
@@ -483,16 +481,16 @@ describe("every row of the inventory can be read and set on the one page", () =>
 
   test("a garden's settings opened show every inherited row under Home's once the rest are listed, its own programs and models among them", async () => {
     const shown = daemon();
-    await openAt(shown.client, BUILDER);
+    await openAt(shown.client, inGarden(BUILDER));
     await everyRowOf(BUILDER);
-    const inGarden = (): readonly string[] =>
+    const inBuilder = (): readonly string[] =>
       [
         ...document.querySelectorAll(
           `[data-garden-settings="${BUILDER}"] [data-setting]`,
         ),
       ].map((one) => one.getAttribute("data-setting") ?? "");
-    await waitFor(() => expect(inGarden()).toContain("programs"));
-    const shownInGarden = inGarden();
+    await waitFor(() => expect(inBuilder()).toContain("programs"));
+    const shownInGarden = inBuilder();
     expect(shownInGarden).toEqual(
       [
         ...INHERITED.filter(
@@ -533,7 +531,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
         (await local.call("tendies.settings", { tendy }, PERSON)).find(
           (one) => one.setting.id === id,
         );
-      await openAt(client, "signins", data);
+      await openAt(client, AT_THE_TOP, data);
       await waitFor(() => expect(inSection("safety")).toContain("gate.safety"));
       await choose("gate.safety", "Lets every call through");
       await waitFor(async () =>
@@ -543,7 +541,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
         }),
       );
       cleanup();
-      await openAt(client, garden, data);
+      await openAt(client, inGarden(garden), data);
       await everyRowOf(garden);
       expect(await read(garden, "gate.safety")).toMatchObject({
         chosen: false,

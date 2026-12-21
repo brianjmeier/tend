@@ -46,13 +46,14 @@ import {
 } from "../../../transcript/scroll";
 import { PHONE_JOBS } from "../../../../../../packages/protocol/src/phone";
 import {
-  isNamed,
+  AT_THE_TOP,
+  GARDENS_SECTION,
   keepersOf,
   openedFor,
   SECTION_OF_JOB,
   useSettingsPort,
-  type FirstSection,
-  type NamedSection,
+  type OpensAt,
+  type SectionKey,
 } from "../../settings-port";
 import {
   homeOf,
@@ -65,39 +66,48 @@ import { FromLive } from "../settingrow/settingrow";
 import { Elsewhere, type OpenPort } from "../settings/opened";
 import { TalksBeside, WAITS_WORDS, type Beside } from "./talk-beside";
 
-type Section = {
-  readonly part: Part;
-  readonly kind: NamedSection;
+export type Entry = {
+  readonly key: SectionKey;
   readonly words: string;
   readonly icon: IconName;
 };
 
-const SECTIONS: readonly Section[] = [
-  { part: SignInsSection, kind: "signins", words: "Sign-ins", icon: "person" },
-  { part: SecretsSection, kind: "secrets", words: "Secrets", icon: "key" },
-  { part: SafetySection, kind: "safety", words: "Safety", icon: "shield" },
-  { part: GardensSection, kind: "gardens", words: "Gardens", icon: "sprout" },
+const SECTIONS: readonly { readonly part: Part; readonly entry: Entry }[] = [
+  {
+    part: SignInsSection,
+    entry: { key: "signins", words: "Sign-ins", icon: "person" },
+  },
+  {
+    part: SecretsSection,
+    entry: { key: "secrets", words: "Secrets", icon: "key" },
+  },
+  {
+    part: SafetySection,
+    entry: { key: "safety", words: "Safety", icon: "shield" },
+  },
+  {
+    part: GardensSection,
+    entry: { key: "gardens", words: "Gardens", icon: "sprout" },
+  },
   {
     part: MachinesSection,
-    kind: "machines",
-    words: "Machines",
-    icon: "monitor",
+    entry: { key: "machines", words: "Machines", icon: "monitor" },
   },
-  { part: PhoneSection, kind: "phone", words: "Phone", icon: "phone" },
-  { part: LookSection, kind: "look", words: "Look and keys", icon: "eye" },
-  { part: UpdatesSection, kind: "updates", words: "Updates", icon: "download" },
+  {
+    part: PhoneSection,
+    entry: { key: "phone", words: "Phone", icon: "phone" },
+  },
+  {
+    part: LookSection,
+    entry: { key: "look", words: "Look and keys", icon: "eye" },
+  },
+  {
+    part: UpdatesSection,
+    entry: { key: "updates", words: "Updates", icon: "download" },
+  },
 ];
 
-const SECTION_KINDS: readonly NamedSection[] = SECTIONS.map(
-  (section) => section.kind,
-);
-
-const sectionNamed = (kind: NamedSection): Section =>
-  SECTIONS.find((section) => section.kind === kind)!;
-
-const wordsOf = (kind: NamedSection): string => sectionNamed(kind).words;
-
-const ON_A_PHONE: readonly NamedSection[] = PHONE_JOBS.map(
+const ON_A_PHONE: readonly SectionKey[] = PHONE_JOBS.map(
   (job) => SECTION_OF_JOB[job],
 );
 
@@ -106,36 +116,69 @@ const SETTINGS_TITLE = "Settings";
 const SETTINGS_SUB =
   "Tendies change these for you. Anything here you can also change by hand.";
 
-const sectionOf = (first: FirstSection): NamedSection =>
-  isNamed(first) ? first : "gardens";
+const sectionOf = (first: OpensAt, keys: readonly SectionKey[]): SectionKey => {
+  switch (first.kind) {
+    case "top":
+      return keys[0]!;
+    case "section":
+      return first.section;
+    case "garden":
+      return GARDENS_SECTION;
+  }
+};
 
 const heldAtOpen = (
-  first: FirstSection,
-): { readonly kind: "section"; readonly section: NamedSection } | null =>
-  sectionOf(first) === SECTION_KINDS[0]
+  first: OpensAt,
+  keys: readonly SectionKey[],
+): { readonly kind: "section"; readonly section: SectionKey } | null =>
+  sectionOf(first, keys) === keys[0]
     ? null
-    : { kind: "section", section: sectionOf(first) };
+    : { kind: "section", section: sectionOf(first, keys) };
 
 const shownOf = (
-  section: NamedSection,
+  section: SectionKey,
   garden: TendyId,
   home: TendyId,
-): FirstSection =>
-  section === "gardens" && garden !== home ? garden : section;
+): OpensAt =>
+  section === GARDENS_SECTION && garden !== home
+    ? { kind: "garden", garden }
+    : { kind: "section", section };
+
+const placeOf = (opening: OpensAt): string => {
+  switch (opening.kind) {
+    case "top":
+      return "";
+    case "section":
+      return opening.section;
+    case "garden":
+      return opening.garden;
+  }
+};
+
+const sameOpensAt = (one: OpensAt, other: OpensAt): boolean =>
+  one.kind === other.kind && placeOf(one) === placeOf(other);
 
 const sectionAt = (
   page: HTMLElement,
-  section: NamedSection,
+  section: SectionKey,
 ): HTMLElement | null =>
-  page.querySelector<HTMLElement>(`[data-settings-section="${section}"]`);
+  page.querySelector<HTMLElement>(
+    `[data-settings-section="${CSS.escape(section)}"]`,
+  );
 
 const HEADING_BAND_PX = 96;
 
-const namedOf = (section: HTMLElement | undefined): NamedSection | null =>
-  SECTION_KINDS.find((kind) => kind === section?.dataset["settingsSection"]) ??
-  null;
+const keyIn =
+  (keys: readonly SectionKey[]) =>
+  (section: HTMLElement | undefined): SectionKey | null =>
+    keys.find((key) => key === section?.dataset["settingsSection"]) ?? null;
 
-const inView = (scroll: Scroll, page: HTMLElement): NamedSection | null => {
+const inView = (
+  scroll: Scroll,
+  page: HTMLElement,
+  keys: readonly SectionKey[],
+): SectionKey | null => {
+  const namedOf = keyIn(keys);
   const drawn = [
     ...page.querySelectorAll<HTMLElement>("[data-settings-section]"),
   ];
@@ -167,12 +210,14 @@ const FRAMED = cx(
 );
 
 export function SettingsSection({
-  kind,
+  section,
+  words,
   named,
   note,
   children,
 }: {
-  readonly kind: NamedSection;
+  readonly section: SectionKey;
+  readonly words: string;
   readonly named: "seen" | "unseen";
   readonly note: string | null;
   readonly children: ReactNode;
@@ -182,7 +227,7 @@ export function SettingsSection({
   return (
     <section
       aria-labelledby={heading}
-      data-settings-section={kind}
+      data-settings-section={section}
       hidden={scope.hidden}
       className={cx(GROUP, LANDS)}
     >
@@ -190,13 +235,13 @@ export function SettingsSection({
         <Eyebrow
           level="h2"
           id={heading}
-          name={sectionNamed(kind).words}
+          name={words}
           note={note}
           press={null}
         />
       ) : (
         <h2 id={heading} className="sr-only">
-          {sectionNamed(kind).words}
+          {words}
         </h2>
       )}
       <FindingContext.Provider value={scope.within}>
@@ -207,17 +252,15 @@ export function SettingsSection({
 }
 
 function Rail({
-  sections,
-  named,
+  entries,
   waiting,
   current,
   onGo,
 }: {
-  readonly sections: readonly NamedSection[];
-  readonly named: (kind: NamedSection) => string;
-  readonly waiting: (kind: NamedSection) => Palette | null;
-  readonly current: NamedSection | null;
-  readonly onGo: (kind: NamedSection) => void;
+  readonly entries: readonly Entry[];
+  readonly waiting: (key: SectionKey) => Palette | null;
+  readonly current: SectionKey | null;
+  readonly onGo: (key: SectionKey) => void;
 }) {
   const scroll = useScroll();
   const row = useShowsMore<HTMLUListElement>();
@@ -230,25 +273,25 @@ function Rail({
     <div className={RAIL_COLUMN}>
       <nav aria-label="Settings sections" className={RAIL}>
         <ul ref={row.ref} className={RAIL_ROWS}>
-          {sections.map((kind) => {
-            const waits = waiting(kind);
+          {entries.map(({ key, words, icon }) => {
+            const waits = waiting(key);
             return (
-              <li key={kind} className="flex-none">
+              <li key={key} className="flex-none">
                 <button
                   type="button"
-                  aria-current={kind === current ? "location" : undefined}
+                  aria-current={key === current ? "location" : undefined}
                   aria-description={waits === null ? undefined : WAITS_WORDS}
                   className={cx(
                     navRowClass("page"),
                     "min-h-9 gap-2.5 px-3",
-                    kind === current
+                    key === current
                       ? "bg-selected font-semibold [&_svg]:text-accent-text"
                       : "hover:bg-hover hover:text-ink",
                   )}
-                  onClick={() => onGo(kind)}
+                  onClick={() => onGo(key)}
                 >
-                  <RailGlyph kind={kind} waits={waits} />
-                  {named(kind)}
+                  <RailGlyph icon={icon} waits={waits} />
+                  {words}
                 </button>
               </li>
             );
@@ -260,13 +303,12 @@ function Rail({
 }
 
 function RailGlyph({
-  kind,
+  icon,
   waits,
 }: {
-  readonly kind: NamedSection;
+  readonly icon: IconName;
   readonly waits: Palette | null;
 }) {
-  const icon = sectionNamed(kind).icon;
   if (waits === null) return <Icon name={icon} size={16} />;
   return (
     <Leaf
@@ -508,7 +550,7 @@ const keptAt = (scroll: Scroll, page: HTMLElement): Kept | null => {
 };
 
 type Held =
-  | { readonly kind: "section"; readonly section: NamedSection }
+  | { readonly kind: "section"; readonly section: SectionKey }
   | { readonly kind: "row"; readonly id: SettingId };
 
 const NOTHING_FOUND = (finding: string): string =>
@@ -516,8 +558,7 @@ const NOTHING_FOUND = (finding: string): string =>
 
 function SectionedPage({
   title,
-  kinds,
-  named,
+  entries,
   first,
   lands,
   asked,
@@ -527,42 +568,48 @@ function SectionedPage({
   children,
 }: {
   readonly title: string;
-  readonly kinds: readonly NamedSection[];
-  readonly named: (kind: NamedSection) => string;
-  readonly first: FirstSection;
+  readonly entries: readonly Entry[];
+  readonly first: OpensAt;
   readonly lands: SettingId | null;
   readonly asked: number;
   readonly home: TendyId;
-  readonly onShown: (shown: FirstSection) => void;
+  readonly onShown: (shown: OpensAt) => void;
   readonly talk: Beside["talk"] | null;
   readonly children: ReactNode;
 }) {
+  const keys = useMemo(() => entries.map((entry) => entry.key), [entries]);
+  const keysNow = useRef(keys);
+  keysNow.current = keys;
   const opened = useRef(openedFor(first) ?? home);
-  const reported = useRef<FirstSection>(first);
+  const reported = useRef<OpensAt>(first);
   const scroll = useScroll();
   const pageRef = useRef<HTMLDivElement | null>(null);
-  const report = (shown: FirstSection): void => {
-    if (reported.current === shown) return;
+  const report = (shown: OpensAt): void => {
+    if (sameOpensAt(reported.current, shown)) return;
     reported.current = shown;
     onShown(shown);
   };
   const timers = useTimers();
   const held = useRef<Held | null>(
-    lands === null ? heldAtOpen(first) : { kind: "row", id: lands },
+    lands === null ? heldAtOpen(first, keys) : { kind: "row", id: lands },
   );
   const lighted = useRef(false);
-  const top = kinds[0];
-  const [current, setCurrent] = useState<NamedSection>(() => sectionOf(first));
-  const [seated, setSeated] = useState<NamedSection>(() => sectionOf(first));
+  const top = keys[0];
+  const [current, setCurrent] = useState<SectionKey>(() =>
+    sectionOf(first, keys),
+  );
+  const [seated, setSeated] = useState<SectionKey>(() =>
+    sectionOf(first, keys),
+  );
   const settling = useRef<unknown>(null);
   const seat = useCallback(
-    (kind: NamedSection, when: "now" | "settled"): void => {
+    (key: SectionKey, when: "now" | "settled"): void => {
       if (settling.current !== null) timers.clearTimeout(settling.current);
       settling.current = null;
-      if (when === "now") return setSeated(kind);
+      if (when === "now") return setSeated(key);
       settling.current = timers.setTimeout(() => {
         settling.current = null;
-        setSeated(kind);
+        setSeated(key);
       }, SETTLED_MS);
     },
     [timers],
@@ -592,7 +639,7 @@ function SectionedPage({
         );
         if (row === null) return;
         scroll.reveal(row, "glide");
-        const section = namedOf(
+        const section = keyIn(keysNow.current)(
           row.closest<HTMLElement>("[data-settings-section]") ?? undefined,
         );
         if (section !== null) {
@@ -614,16 +661,17 @@ function SectionedPage({
   useLayoutEffect(() => {
     if (answered.current === asked) return;
     answered.current = asked;
+    const at = sectionOf(first, keysNow.current);
     opened.current = openedFor(first) ?? home;
     reported.current = first;
     held.current =
       lands === null
-        ? { kind: "section", section: sectionOf(first) }
+        ? { kind: "section", section: at }
         : { kind: "row", id: lands };
     lighted.current = false;
     setFinding("");
-    setCurrent(sectionOf(first));
-    seat(sectionOf(first), "now");
+    setCurrent(at);
+    seat(at, "now");
     reveal("glide");
   }, [asked, first, lands, home, reveal, seat]);
   useLayoutEffect(() => {
@@ -640,26 +688,26 @@ function SectionedPage({
     hold();
     return measure === null ? undefined : scroll.resized(measure, hold);
   }, [reveal, scroll, searching]);
-  const goTo = (kind: NamedSection): void => {
-    held.current = { kind: "section", section: kind };
-    setCurrent(kind);
-    seat(kind, "now");
+  const goTo = (key: SectionKey): void => {
+    held.current = { kind: "section", section: key };
+    setCurrent(key);
+    seat(key, "now");
     // The destination may be hidden. Let the layout effect reveal it after clearing the filter.
     if (searching) setFinding("");
     else reveal("glide");
-    report(shownOf(kind, opened.current, home));
+    report(shownOf(key, opened.current, home));
   };
   const scrolled = (): void => {
     const page = pageRef.current;
     if (page === null) return;
     kept.current = keptAt(scroll, page);
-    const kind = inView(scroll, page);
-    if (kind === null) return;
+    const key = inView(scroll, page, keys);
+    if (key === null) return;
     if (held.current === null) {
-      setCurrent(kind);
-      seat(kind, "settled");
+      setCurrent(key);
+      seat(key, "settled");
     }
-    report(shownOf(kind, opened.current, home));
+    report(shownOf(key, opened.current, home));
   };
   const watch: Watch = {
     page: pageRef,
@@ -678,8 +726,8 @@ function SectionedPage({
   const waits = (id: TendyId) =>
     waiters.has(id) ||
     helpersOf(live.data, id).some((helper) => waiters.has(helper));
-  const waiting = (kind: NamedSection): Palette | null => {
-    const keeps = keepers.marked(kind);
+  const waiting = (key: SectionKey): Palette | null => {
+    const keeps = keepers.marked(key);
     return keeps === null || !waits(keeps)
       ? null
       : (whoIn(live.data, keeps)?.palette ?? null);
@@ -690,8 +738,7 @@ function SectionedPage({
       sub={SETTINGS_SUB}
       rail={
         <Rail
-          sections={kinds}
-          named={named}
+          entries={entries}
           waiting={waiting}
           current={searching ? null : current}
           onGo={goTo}
@@ -724,12 +771,12 @@ function SectionedPage({
 function PhoneSettings({
   phone,
   port,
-  kinds,
+  entries,
   children,
 }: {
   readonly phone: ThisPhone;
   readonly port: OpenPort;
-  readonly kinds: readonly NamedSection[];
+  readonly entries: readonly Entry[];
   readonly children: ReactNode;
 }) {
   const home = homeOf(useLive().data);
@@ -737,13 +784,18 @@ function PhoneSettings({
     return (
       <OwnSettings title={SETTINGS_TITLE} phone={phone} lands={port.lands} />
     );
-  const shown: readonly NamedSection[] = ["phone", ...kinds];
+  const shown: readonly Entry[] = [
+    { key: "phone", words: phone.words.title, icon: "phone" },
+    ...entries,
+  ];
+  const keys = shown.map((entry) => entry.key);
   return (
     <SectionedPage
       title={SETTINGS_TITLE}
-      kinds={shown}
-      named={(kind) => (kind === "phone" ? phone.words.title : wordsOf(kind))}
-      first={shown.includes(sectionOf(port.opensAt)) ? port.opensAt : "phone"}
+      entries={shown}
+      first={
+        keys.includes(sectionOf(port.opensAt, keys)) ? port.opensAt : AT_THE_TOP
+      }
       lands={port.lands}
       asked={port.asked}
       home={home.id}
@@ -756,26 +808,29 @@ function PhoneSettings({
   );
 }
 
+const keysOf = (entries: readonly Entry[]): readonly SectionKey[] =>
+  entries.map((entry) => entry.key);
+
 function PageOf({
-  kinds,
+  entries,
   only,
 }: {
-  readonly kinds: readonly NamedSection[];
-  readonly only: (kinds: readonly NamedSection[] | "every") => ReactNode;
+  readonly entries: readonly Entry[];
+  readonly only: (keys: readonly SectionKey[] | "every") => ReactNode;
 }) {
   const port = useSettingsPort();
   const reach = useReach().settings;
   if (port.kind === "none") return <Elsewhere />;
   if (reach.kind === "own") {
-    const reached = kinds.filter((kind) => ON_A_PHONE.includes(kind));
+    const reached = entries.filter((entry) => ON_A_PHONE.includes(entry.key));
     return (
-      <PhoneSettings phone={reach.phone} port={port} kinds={reached}>
-        {only(reached)}
+      <PhoneSettings phone={reach.phone} port={port} entries={reached}>
+        {only(keysOf(reached))}
       </PhoneSettings>
     );
   }
-  const shown = kinds.filter(
-    (kind) => kind !== "updates" || port.updates !== null,
+  const shown = entries.filter(
+    (entry) => entry.key !== "updates" || port.updates !== null,
   );
   if (shown.length < 2)
     return (
@@ -795,8 +850,7 @@ function PageOf({
       {(at) => (
         <SectionedPage
           title={SETTINGS_TITLE}
-          kinds={shown}
-          named={wordsOf}
+          entries={shown}
           first={port.opensAt}
           lands={port.lands}
           asked={port.asked}
@@ -813,29 +867,34 @@ function PageOf({
 
 type KeptOf = Given<typeof SettingsPage.props>["kept"];
 
-const kindsOf = (child: unknown, kept: KeptOf): readonly NamedSection[] =>
+const entriesOf = (child: unknown, kept: KeptOf): readonly Entry[] =>
   SECTIONS.filter((section) => kept([child], section.part).length > 0).map(
-    (section) => section.kind,
+    (section) => section.entry,
   );
 
-const kindsIn = (
+const entriesIn = (
   children: readonly unknown[],
   kept: KeptOf,
-): readonly NamedSection[] => [
-  ...new Set(children.flatMap((child) => kindsOf(child, kept))),
-];
+): readonly Entry[] => {
+  const every = children.flatMap((child) => entriesOf(child, kept));
+  return every.filter(
+    (entry, at) => every.findIndex((one) => one.key === entry.key) === at,
+  );
+};
 
 export const DrawnSettingsPage = drawn(
   SettingsPage,
   ({ props, held, kept }) => (
     <PageOf
-      kinds={kindsIn(props.children, kept)}
-      only={(kinds) =>
+      entries={entriesIn(props.children, kept)}
+      only={(keys) =>
         held(
-          kinds === "every"
+          keys === "every"
             ? props.children
             : props.children.filter((child) =>
-                kindsOf(child, kept).some((kind) => kinds.includes(kind)),
+                entriesOf(child, kept).some((entry) =>
+                  keys.includes(entry.key),
+                ),
               ),
         )
       }

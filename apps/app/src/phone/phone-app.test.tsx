@@ -70,6 +70,7 @@ import {
   drawnSettingsReached,
   settingsData,
 } from "../../test-support/settings-page";
+import { AT_THE_TOP } from "../descriptions/settings-port";
 import { fakeClient } from "../../../../packages/client/src/fake";
 import { isRecord, TendyId } from "../../../../packages/protocol/src/index";
 import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone";
@@ -1664,7 +1665,7 @@ describe("settings on the phone", () => {
     });
     drawnSettingsReached(reach, JUNIPER, data, {
       call: client.call,
-      opensOn: "signins",
+      opensOn: AT_THE_TOP,
       appearance: RESTING_APPEARANCE,
       updates: null,
       onShown: () => {},

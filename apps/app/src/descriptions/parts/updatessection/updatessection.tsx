@@ -50,7 +50,12 @@ export const DrawnUpdatesSection = drawn(UpdatesSection, () => (
   <InSettings>
     {({ port, at, here }) =>
       port.updates === null ? null : (
-        <SettingsSection kind="updates" named="seen" note={null}>
+        <SettingsSection
+          section="updates"
+          words="Updates"
+          named="seen"
+          note={null}
+        >
           <Updates
             port={port.updates}
             sections={port.sections}

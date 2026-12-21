@@ -18,7 +18,12 @@ function GardensOpened({ port, at }: Opened) {
       ? null
       : (at.facts.gardens.find((one) => one.id === opened) ?? null);
   return (
-    <SettingsSection kind="gardens" named="unseen" note={null}>
+    <SettingsSection
+      section="gardens"
+      words="Gardens"
+      named="unseen"
+      note={null}
+    >
       <div className={GROUPS}>
         <HomeHeard />
         {garden === null ? null : (

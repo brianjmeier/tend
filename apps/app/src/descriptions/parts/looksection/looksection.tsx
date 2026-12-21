@@ -34,7 +34,12 @@ function LookOpened() {
   return (
     <InSettings>
       {({ port }) => (
-        <SettingsSection kind="look" named="seen" note={null}>
+        <SettingsSection
+          section="look"
+          words="Look and keys"
+          named="seen"
+          note={null}
+        >
           <Look appearance={port.appearance} overlay={port.overlay} />
         </SettingsSection>
       )}

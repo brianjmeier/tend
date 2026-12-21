@@ -50,6 +50,7 @@ import {
   settingsData,
   type Opened,
 } from "../../../../test-support/settings-page";
+import { openingAt } from "../../settings-port";
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live";
 
 afterEach(cleanup);
@@ -190,7 +191,7 @@ const MAC = settingsData(HOME, [], "mac", []);
 
 const openedBy = (client: ReturnType<typeof daemon>["client"]): Opened => ({
   call: client.call,
-  opensOn: "machines",
+  opensOn: openingAt("machines"),
   appearance: RESTING_APPEARANCE,
   updates: null,
   onShown: () => {},

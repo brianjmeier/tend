@@ -32,6 +32,7 @@ import {
   drawnSettings,
   settingsData,
 } from "../../../../test-support/settings-page";
+import { AT_THE_TOP } from "../../settings-port";
 import type { UpdateSnapshot, UpdatesPort } from "../../../updates/updates";
 
 afterEach(cleanup);
@@ -190,7 +191,7 @@ const onPage = (client: Client, updates: UpdatesPort | null) =>
   act(async () =>
     drawnSettings(settingsData(HOME, [], "mac", []), {
       call: client.call,
-      opensOn: "signins",
+      opensOn: AT_THE_TOP,
       appearance: RESTING_APPEARANCE,
       updates,
       onShown: () => {},
