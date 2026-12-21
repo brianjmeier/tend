@@ -59,6 +59,21 @@ through the API, that the tag names that commit and that it is on main. A
 request that fails these checks spends its tag. Every build and artifact
 transfer takes place in the trusted run.
 
+## Upgrading from 0.0.19 to Leasehold
+
+Include these steps in the release notes before distributing the first
+[Leasehold](leases.md) update. Check the desktop and each linked machine.
+
+1. Back up any data to keep, including stopped Supabase databases. Release
+   browser, database and development server leases in the previous version
+   and verify cleanup before upgrading. Releasing a database deletes its data.
+2. Check that Tend can find Node.js 22.18 or newer on each machine that
+   provides leases. The app includes the worker and requires Node to run it.
+3. If an update already happened with old leases, review the earlier
+   resources on the affected machine with the person who owns them.
+   Leasehold leaves the old records in place and cannot reclaim them.
+   Preserve the data before arranging cleanup with the previous version.
+
 ## Using a desktop update
 
 In the desktop app, **Updates** is the fourth button in the sidebar footer.
