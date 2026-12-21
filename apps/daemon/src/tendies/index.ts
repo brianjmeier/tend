@@ -4053,6 +4053,11 @@ const roster = (
         !declared.some(({ id }) => id === one.job) && records.has(one.garden),
     );
     const taken = new Set<TendyId>(gone.map((one) => one.garden));
+    const held = new Set<TendyId>(
+      (settingsKept?.jobs ?? [])
+        .filter((one) => declared.some(({ id }) => id === one.job))
+        .map((one) => one.garden),
+    );
     const leaving =
       homeStill(home.id) === null
         ? gone.flatMap(({ garden }) => leavingOf(garden))
@@ -4086,7 +4091,7 @@ const roster = (
       const free = keepers.filter((one) => !taken.has(one.id));
       const found =
         free.find((one) => one.id === id) ??
-        free.find((one) => one.name === name);
+        free.find((one) => one.name === name && !held.has(one.id));
       if (found === undefined) {
         const made = plantedOf(name, parent, SETTINGS_ROLE);
         planted.push(made);

@@ -18407,14 +18407,14 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
 });
 
 describe("the garden of a job no loaded toolkit declares", () => {
-  const potsNamed = (job: string) =>
+  const kitNamed = (id: string, job: string) =>
     defineToolkit({
-      id: "pots",
+      id,
       name: "Pots",
       needs: "Needs nothing beside it.",
       jobs: [
         {
-          id: "pots",
+          id,
           name: job,
           skill: {
             name: "watering",
@@ -18445,20 +18445,27 @@ describe("the garden of a job no loaded toolkit declares", () => {
       ended: async () => {},
     });
 
+  const potsNamed = (job: string) => kitNamed("pots", job);
+
   const declaring = () => {
     const kept = keepingSettings(REGISTRY);
     let on = true;
     let pots = potsNamed("Watering");
+    let beside: readonly ReturnType<typeof kitNamed>[] = [];
     return {
       registry: {
         ...kept,
-        toolkits: () => (on ? [...kept.toolkits(), pots] : kept.toolkits()),
+        toolkits: () =>
+          on ? [...kept.toolkits(), ...beside, pots] : kept.toolkits(),
       } satisfies Registry,
       declared: (now: boolean) => {
         on = now;
       },
       named: (job: string) => {
         pots = potsNamed(job);
+      },
+      besides: (kits: readonly ReturnType<typeof kitNamed>[]) => {
+        beside = kits;
       },
     };
   };
@@ -18638,6 +18645,27 @@ describe("the garden of a job no loaded toolkit declares", () => {
     ];
     await b.stop();
     expect(after).toEqual(["ended", "live", true, false]);
+  });
+
+  test("a job newly declared under the name of another job's garden gets a garden of its own, and the other job keeps its garden", async () => {
+    const jobs = declaring();
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      registry: jobs.registry,
+    });
+    const pots = potsOf(b);
+    jobs.besides([kitNamed("hose", "Watering")]);
+    await b.roster.reloaded();
+    const lines = b.roster.lines();
+    const gardenOf = (job: string) =>
+      lines.find((one) => one.kept.kind === "job" && one.kept.job === job)?.id;
+    const hose = gardenOf("hose");
+    await b.stop();
+    expect([gardenOf("pots"), hose === undefined, hose === pots]).toEqual([
+      pots,
+      false,
+      false,
+    ]);
   });
 
   test("a garden revived while its archive cleanup waits still holds the folder its run works in", async () => {
