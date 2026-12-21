@@ -3,10 +3,15 @@ import { rename, writeFile } from "node:fs/promises";
 
 import { NONE } from "../../../packages/programs/src/index";
 import {
+  isListed,
+  tendJobId,
+  TEND_JOB_IDS,
+  TEND_JOBS,
   startedBy,
   type Answer,
   type Json,
   type KeptGarden,
+  type TendJob,
   type RoleInfo,
   type TendyId,
   type TendyLine,
@@ -18,6 +23,7 @@ import {
   TEND_GIVES_WORDS,
   UNPLANTED_WORDS,
 } from "./tendies/kept";
+import { JOB_SKILLS } from "../../../roles/settings-keeper/jobs";
 import { fakeSecretStore } from "./settings/fake";
 import { NO_SET_WAITS, SAVE, SETTINGS_WITHDRAWN } from "./settings/change";
 import {
@@ -31,7 +37,9 @@ import {
   SETTINGS_PROPOSED,
   toldOf,
   FAKE_REPO,
+  heldAtHome,
   homeCallerOn,
+  type HeldAtHome,
   homeOf,
   kindOfBody,
   launched,
@@ -44,6 +52,7 @@ import {
   rpcAnswer,
   sayOf,
   scratch,
+  settingsIn,
   until,
   type Builders,
   type Daemon,
@@ -107,7 +116,12 @@ const shapeOf = (lines: readonly TendyLine[]): readonly Shape[] => {
 
 const PLANTED: readonly Shape[] = [
   ["Settings", "Home", "settings-keeper", 0],
-  ["Safety", "Settings", "settings-keeper", 0],
+  ...TEND_JOB_IDS.map((job): Shape => [
+    TEND_JOBS[job].name,
+    "Settings",
+    "settings-keeper",
+    0,
+  ]),
 ];
 
 const homeNamed = (lines: readonly TendyLine[]): readonly TendyLine[] =>
@@ -208,7 +222,8 @@ describe("the gardens Tend keeps for Settings, when Home moves", () => {
           (one) => one.role === "settings-keeper",
         ),
       (seen) =>
-        seen.length === 2 && seen.every((one) => one.machine === "devbox"),
+        seen.length === PLANTED.length &&
+        seen.every((one) => one.machine === "devbox"),
     );
     const settings = after.find((one) => one.name === "Settings");
     await pair.stop();
@@ -221,8 +236,8 @@ describe("the gardens Tend keeps for Settings, when Home moves", () => {
       after.map((one) => one.id),
     ]).toEqual([
       "done",
-      ["local", "local"],
-      ["Settings", "Safety"],
+      PLANTED.map(() => "local"),
+      PLANTED.map(([name]) => name),
       root,
       settings?.id,
       before.map((one) => one.id),
@@ -231,11 +246,10 @@ describe("the gardens Tend keeps for Settings, when Home moves", () => {
 });
 
 describe("what the gardens Tend keeps for Settings refuse", () => {
-  test("neither is ended, snoozed, moved, ordered, renamed or given another role, nothing starts inside one or moves into one, and each refusal says what the garden is", async () => {
+  test("none is ended, snoozed, moved, ordered, renamed or given another role, nothing starts inside one or moves into one, and each refusal says what the garden is", async () => {
     const daemon = await buildersAtHome();
     const lines = await linesOf(daemon);
-    const settings = lines.find((one) => one.name === "Settings")!;
-    const safety = lines.find((one) => one.name === "Safety")!;
+    const kept = lines.filter((one) => one.kept.kind !== "none");
     const builder = lines.find((one) => one.id === daemon.builder)!;
     const why = async (procedure: string, input: Json): Promise<string> =>
       refusedWhy((await rpc(daemon, procedure, daemon.app, input)).body);
@@ -272,7 +286,8 @@ describe("what the gardens Tend keeps for Settings refuse", () => {
         why: "tidy",
       }),
     ];
-    const seen = [await refusals(settings), await refusals(safety)];
+    const seen = [];
+    for (const garden of kept) seen.push(await refusals(garden));
     await daemon.stop();
     const expected = (garden: TendyLine, kept: KeptGarden) => [
       keptStaysWords(garden.name, kept, "ended"),
@@ -284,15 +299,15 @@ describe("what the gardens Tend keeps for Settings refuse", () => {
       `${intoKeptWords(garden.name, kept)}: start it in a garden`,
       `${intoKeptWords(garden.name, kept)}: give ${builder.name} another garden`,
     ];
-    expect(seen).toEqual([
-      expected(settings, { kind: "settings" }),
-      expected(safety, { kind: "job", job: "safety" }),
+    expect([kept.length, seen]).toEqual([
+      PLANTED.length,
+      kept.map((garden) => expected(garden, garden.kept as KeptGarden)),
     ]);
   });
 });
 
 describe("who sees the gardens Tend keeps for Settings", () => {
-  test("Home's Tendy finds neither among its peers, though the roster holds both", async () => {
+  test("Home's Tendy finds none among its peers, though the roster holds them all, and none is listed", async () => {
     const { daemon, call } = await homeCallerOn(
       await realRolesCode(),
       fakeSecretStore(),
@@ -307,9 +322,17 @@ describe("who sees the gardens Tend keeps for Settings", () => {
           )
         : peers,
       lines.filter((one) => one.kept.kind !== "none").map((one) => one.kept),
+      lines.filter((one) => one.kept.kind !== "none").some(isListed),
     ]).toEqual([
       [daemon.home, daemon.builder],
-      [{ kind: "settings" }, { kind: "job", job: "safety" }],
+      [
+        { kind: "settings" },
+        ...TEND_JOB_IDS.map((job): KeptGarden => ({
+          kind: "job",
+          job: tendJobId(job),
+        })),
+      ],
+      false,
     ]);
   });
 });
@@ -364,6 +387,116 @@ const LANDING = { id: "pr.landNeedsApproval", value: false, was: null };
 
 const notThisGardens = (label: string): string =>
   `${label} is not this garden's to change: it keeps only Home's settings for Safety, and the Settings page or Home's Tendy changes this one, so nothing was changed`;
+
+describe("what a keeper is launched with", () => {
+  test("each job's Tendy holds the opening and its own job's skill and no other job's, and the Settings garden's Tendy holds the opening alone", async () => {
+    const { daemon } = await homeCallerOn(
+      await realRolesCode(),
+      fakeSecretStore(),
+    );
+    try {
+      const kept = (await linesOf(daemon)).filter(
+        (one) => one.kept.kind !== "none",
+      );
+      const seen: (readonly [KeptGarden, readonly string[]])[] = [];
+      for (const garden of kept) {
+        await callerIn(daemon, garden.id);
+        seen.push([
+          garden.kept as KeptGarden,
+          daemon.program
+            .launches()
+            .at(-1)!
+            .skills.map((skill) => String(skill.name)),
+        ]);
+      }
+      const opening = seen[0]![1];
+      expect([opening.includes("role"), seen]).toEqual([
+        true,
+        [
+          [{ kind: "settings" }, opening],
+          ...TEND_JOB_IDS.map(
+            (job): readonly [KeptGarden, readonly string[]] => [
+              { kind: "job", job: tendJobId(job) },
+              [...opening, JOB_SKILLS[job].name],
+            ],
+          ),
+        ],
+      ]);
+    } finally {
+      await daemon.stop();
+    }
+  });
+});
+
+describe("what each job's garden reaches at Home", () => {
+  test("each job's Tendy reads exactly the settings of its job and is refused another job's in words; Safety holds the reviewer's picks and Models and accounts every other role's", async () => {
+    const { daemon } = await homeCallerOn(
+      await realRolesCode(),
+      fakeSecretStore(),
+    );
+    try {
+      const listed = settingsIn(
+        (await rpc(daemon, "settings.list", daemon.app, {})).body,
+      );
+      const lines = await linesOf(daemon);
+      const gardenOf = (job: TendJob): TendyId =>
+        lines.find(
+          (one) => one.kept.kind === "job" && one.kept.job === tendJobId(job),
+        )!.id;
+      const settings = lines.find((one) => one.kept.kind === "settings")!;
+      const every = await heldAtHome(
+        await callerIn(daemon, settings.id),
+        listed,
+      );
+      const seen: (readonly [HeldAtHome, Answer])[] = [];
+      const refusals: Answer[] = [];
+      for (const job of TEND_JOB_IDS) {
+        const keeper = await callerIn(daemon, gardenOf(job));
+        const other = listed.find(
+          (one) =>
+            one.job.id !== tendJobId(job) &&
+            one.setting.control.kind !== "secret" &&
+            every.settings.includes(String(one.setting.id)),
+        )!;
+        seen.push([
+          await heldAtHome(keeper, listed),
+          await keeper("settings.change", {
+            garden: "home",
+            changes: [{ id: other.setting.id, value: true, was: null }],
+          }),
+        ]);
+        refusals.push(
+          refused(
+            "denied",
+            `${other.setting.label} is not this garden's to change: it keeps only Home's settings for ${TEND_JOBS[job].name}, and the Settings page or Home's Tendy changes this one, so nothing was changed`,
+          ),
+        );
+      }
+      const ofJob = (job: TendJob): readonly string[] =>
+        every.settings.filter(
+          (id) =>
+            listed.find((one) => String(one.setting.id) === id)?.job.id ===
+            tendJobId(job),
+        );
+      const picks = (job: TendJob): readonly string[] =>
+        job === "safety"
+          ? ["safety-reviewer"]
+          : job === "models"
+            ? every.picks.filter((role) => role !== "safety-reviewer")
+            : [];
+      expect(seen).toEqual(
+        TEND_JOB_IDS.map((job, at) => [
+          { settings: ofJob(job), picks: picks(job) },
+          refusals[at]!,
+        ]),
+      );
+      expect(every.picks).toContain("safety-reviewer");
+      expect(every.picks.length).toBeGreaterThan(1);
+    } finally {
+      await daemon.stop();
+    }
+  });
+});
 
 describe("what a garden Tend keeps for Settings reaches at Home", () => {
   test("Safety's Tendy reads Home's Safety and what Safety's reviewer runs on, and a read with no search lists only those and what each machine offers", async () => {
@@ -730,7 +863,7 @@ describe("when Tend cannot plant the gardens it keeps for Settings", () => {
     daemon.clock.advance(BEAT_MS);
     const planted = await until(
       async () => shapeOf(homeNamed(await linesOf(daemon))),
-      (seen) => seen.length === 2,
+      (seen) => seen.length === PLANTED.length,
     );
     await daemon.stop();
     expect([said.includes(UNPLANTED_WORDS), planted]).toEqual([true, PLANTED]);

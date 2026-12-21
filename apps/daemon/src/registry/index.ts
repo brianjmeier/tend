@@ -21,13 +21,18 @@ import {
   type Region,
   type RoleId,
   type RoleInfo,
+  type Skill,
   type SourceCatalogue,
 } from "../../../../packages/protocol/src/index";
 import {
   expandToJsonSchema,
   type ToolJsonSchema,
 } from "../../../../packages/tend/src/tool-schema";
-import { shownWorksIn, type Role } from "../../../../packages/tend/src/role";
+import {
+  shownWorksIn,
+  skillOf,
+  type Role,
+} from "../../../../packages/tend/src/role";
 import type { Tool } from "../../../../packages/tend/src/tool";
 import {
   isUnder,
@@ -70,7 +75,8 @@ import {
   type Files,
 } from "../../../../packages/world/src/index";
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
-import { TEND_PLANTS } from "../tendies/kept";
+import { JOB_SKILLS } from "../../../../roles/settings-keeper/jobs";
+import { SETTINGS_ROLE, TEND_PLANTS } from "../tendies/kept";
 
 export type Load = (path: string) => Promise<unknown>;
 
@@ -636,18 +642,30 @@ const offeredFirstNotes = (
 
 export type JobsHeld = {
   readonly jobs: ReadonlyMap<JobId, ListedJob>;
+  readonly skills: ReadonlyMap<JobId, Skill>;
   readonly taken: readonly {
     readonly toolkit: ToolkitId;
     readonly words: string;
   }[];
 };
 
+type JobHeld = {
+  readonly job: ListedJob;
+  readonly skill: Skill;
+  readonly by: string;
+};
+
+const TEND_HELD: readonly JobHeld[] = TEND_JOB_IDS.map((job) => ({
+  job: tendJobListed(job),
+  skill: skillOf(JOB_SKILLS[job], `${SETTINGS_ROLE} ${job}`, (field, why) => {
+    throw new Error(`${field} ${why}`);
+  }),
+  by: "Tend",
+}));
+
 export const jobsHeld = (toolkits: readonly Toolkit[]): JobsHeld => {
-  const held = new Map<JobId, { readonly job: ListedJob; readonly by: string }>(
-    TEND_JOB_IDS.map((one) => {
-      const job = tendJobListed(one);
-      return [job.id, { job, by: "Tend" }];
-    }),
+  const held = new Map<JobId, JobHeld>(
+    TEND_HELD.map((one) => [one.job.id, one]),
   );
   const declared = toolkits
     .flatMap((toolkit) => toolkit.jobs.map((job) => ({ toolkit, job })))
@@ -662,7 +680,11 @@ export const jobsHeld = (toolkits: readonly Toolkit[]): JobsHeld => {
     const by = `${toolkit.name} (${toolkit.id})`;
     const holder = held.get(job.id);
     if (holder === undefined)
-      held.set(job.id, { job: { id: job.id, name: job.name }, by });
+      held.set(job.id, {
+        job: { id: job.id, name: job.name },
+        skill: job.skill,
+        by,
+      });
     else
       taken.push({
         toolkit: toolkit.id,
@@ -671,6 +693,7 @@ export const jobsHeld = (toolkits: readonly Toolkit[]): JobsHeld => {
   }
   return {
     jobs: new Map([...held].map(([id, one]) => [id, one.job])),
+    skills: new Map([...held].map(([id, one]) => [id, one.skill])),
     taken,
   };
 };
@@ -684,7 +707,7 @@ const unheldWords = (
     .filter((setting) => !jobs.has(setting.job))
     .map(
       (setting) =>
-        `${setting.id} of ${owner} names the job ${setting.job}, which no loaded toolkit declares: it is listed under ${TEND_JOBS.gardens} until a toolkit that declares ${setting.job} loads`,
+        `${setting.id} of ${owner} names the job ${setting.job}, which no loaded toolkit declares: it is listed under ${TEND_JOBS.gardens.name} until a toolkit that declares ${setting.job} loads`,
     );
 
 const jobNotes = (

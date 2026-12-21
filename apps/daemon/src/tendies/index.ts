@@ -24,7 +24,6 @@ import {
   replantRefusal,
   SNOOZED_BOARD,
   NOT_KEPT,
-  TEND_JOBS,
   type KeptGarden,
   type KeptPlace,
   type After,
@@ -190,7 +189,7 @@ import {
   type Models,
   type Spawn,
 } from "../models/index";
-import { loadedCatalogue, type Registry } from "../registry/index";
+import { jobsHeld, loadedCatalogue, type Registry } from "../registry/index";
 import {
   opensRole,
   type History,
@@ -275,7 +274,6 @@ import {
 } from "./snoozes";
 import {
   intoKeptWords,
-  JOB_GARDENS,
   keeperHoldsWords,
   keptGardenIn,
   keptStaysWords,
@@ -2822,16 +2820,17 @@ const roster = (
     const sent = taking.gardens;
     if (!sent.length) return { home, gardens: [], mapping: null };
     const settings = sent.find((one) => one.kept.kind === "settings");
+    const known = jobsGardened();
     if (
       !settings ||
-      sent.length !== JOB_GARDENS.length + 1 ||
+      sent.length !== known.length + 1 ||
       registry().role(SETTINGS_ROLE) === null
     )
       return "unread";
     const jobs = sent.flatMap((one) =>
       one.kept.kind === "job" ? [{ job: one.kept.job, garden: one.id }] : [],
     );
-    if (!JOB_GARDENS.every(({ job }) => jobs.some((one) => one.job === job)))
+    if (!known.every(({ id }) => jobs.some((one) => one.job === id)))
       return "unread";
     const ids = new Set([home.id]);
     const gardens: Live[] = [];
@@ -3877,6 +3876,8 @@ const roster = (
     await commitRoster(rest, null, ids, [ended], null);
   };
 
+  const jobsGardened = () => [...jobsHeld(registry().toolkits()).jobs.values()];
+
   const plantedOf = (name: string, parent: TendyId, role: RoleId): Live => {
     const id = TendyId.spelled(`t-${world.ids.mint()}`);
     return {
@@ -3943,11 +3944,11 @@ const roster = (
       SETTINGS_NAME,
       home.id,
     );
-    const jobs = JOB_GARDENS.map(({ job }) => ({
-      job,
+    const jobs = jobsGardened().map(({ id, name }) => ({
+      job: id,
       garden: standing(
-        settingsKept?.jobs.find((one) => one.job === job)?.garden ?? null,
-        TEND_JOBS[job],
+        settingsKept?.jobs.find((one) => one.job === id)?.garden ?? null,
+        name,
         settings,
       ),
     }));

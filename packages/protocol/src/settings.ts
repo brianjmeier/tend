@@ -565,14 +565,26 @@ export type ListItem = { readonly value: Json; readonly from: From };
 
 export const listItem = struct<ListItem>({ value: json, from });
 
+export type JobPicks =
+  | { readonly kind: "none" }
+  | { readonly kind: "roles"; readonly roles: readonly RoleId[] }
+  | { readonly kind: "rest" };
+
+type TendJobDeclared = { readonly name: string; readonly picks: JobPicks };
+
+const NO_PICKS: JobPicks = { kind: "none" };
+
 export const TEND_JOBS = {
-  models: "Models and accounts",
-  safety: "Safety",
-  pullRequests: "Pull requests and review",
-  gardens: "Gardens and roles",
-  machines: "Machines and phone",
-  look: "Look and keys",
-} as const;
+  models: { name: "Models and accounts", picks: { kind: "rest" } },
+  safety: {
+    name: "Safety",
+    picks: { kind: "roles", roles: [RoleId.spelled("safety-reviewer")] },
+  },
+  pullRequests: { name: "Pull requests and review", picks: NO_PICKS },
+  gardens: { name: "Gardens and roles", picks: NO_PICKS },
+  machines: { name: "Machines and phone", picks: NO_PICKS },
+  look: { name: "Look and keys", picks: NO_PICKS },
+} as const satisfies { readonly [job: string]: TendJobDeclared };
 
 export type TendJob = keyof typeof TEND_JOBS;
 
@@ -583,6 +595,31 @@ export const tendJob = words<TendJob>(TEND_JOB_IDS);
 export const tendJobOf = (job: JobId): TendJob | null =>
   TEND_JOB_IDS.find((one) => one === job) ?? null;
 
+const picksOf = (job: JobId): JobPicks => {
+  const own = tendJobOf(job);
+  return own === null ? NO_PICKS : TEND_JOBS[own].picks;
+};
+
+const namedPicks = (role: string): boolean =>
+  TEND_JOB_IDS.some((job) => {
+    const picks: JobPicks = TEND_JOBS[job].picks;
+    return picks.kind === "roles" && picks.roles.some((one) => one === role);
+  });
+
+export const holdsPicks = (job: JobId): boolean => picksOf(job).kind !== "none";
+
+export const picksHeld = (job: JobId, role: string): boolean => {
+  const picks = picksOf(job);
+  switch (picks.kind) {
+    case "none":
+      return false;
+    case "roles":
+      return picks.roles.some((one) => one === role);
+    case "rest":
+      return !namedPicks(role);
+  }
+};
+
 export const tendJobId = (job: TendJob): JobId => JobId.spelled(job);
 
 export type ListedJob = { readonly id: JobId; readonly name: string };
@@ -591,7 +628,7 @@ export const listedJob = struct<ListedJob>({ id: JobId, name: text });
 
 export const tendJobListed = (job: TendJob): ListedJob => ({
   id: tendJobId(job),
-  name: TEND_JOBS[job],
+  name: TEND_JOBS[job].name,
 });
 
 export type ListedSetting = {

@@ -3093,6 +3093,28 @@ export const callerIn = async (
   return (name, input) =>
     rpcAnswer(daemon, "tools.call", token, { call: name, input });
 };
+export type HeldAtHome = {
+  readonly settings: readonly string[];
+  readonly picks: readonly string[];
+};
+const PICKS = /^roles\.(.+)\.(models|accounts)$/;
+export const heldAtHome = async (
+  call: HomeCaller["call"],
+  listed: readonly ListedSetting[],
+): Promise<HeldAtHome> => {
+  const read = await call("settings.read", { garden: "home", find: null });
+  if (read.kind !== "done") throw new Error(JSON.stringify(read));
+  const ids = (
+    read.done.sections as readonly {
+      readonly items: readonly { readonly id: string }[];
+    }[]
+  ).flatMap((one) => one.items.map((item) => item.id));
+  const settings = new Set(listed.map((one) => String(one.setting.id)));
+  return {
+    settings: ids.filter((id) => !PICKS.test(id) && settings.has(id)).sort(),
+    picks: [...new Set(ids.flatMap((id) => PICKS.exec(id)?.[1] ?? []))].sort(),
+  };
+};
 export const homeCallerOn = async (
   code: string,
   secrets: SecretStore,

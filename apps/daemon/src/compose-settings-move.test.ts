@@ -3,6 +3,9 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   isRecord,
+  TEND_JOB_IDS,
+  tendJobId,
+  type KeptPlace,
   type TendyId,
   type Json,
 } from "../../../packages/protocol/src/index";
@@ -56,12 +59,18 @@ import {
 
 afterEach(cleanupScratch);
 
+const KEPT = 1 + TEND_JOB_IDS.length;
+
+const isSafety = (one: { readonly kept: KeptPlace }): boolean =>
+  one.kept.kind === "job" && one.kept.job === tendJobId("safety");
+
 const planted = (pair: Severable, daemon: Daemon, machine: string) =>
   leapedUntil(
     pair.clock,
     async () =>
       (await linesOf(daemon)).filter((row) => row.kept.kind !== "none"),
-    (rows) => rows.length === 2 && rows.every((row) => row.machine === machine),
+    (rows) =>
+      rows.length === KEPT && rows.every((row) => row.machine === machine),
   );
 
 const start = async () => {
@@ -79,7 +88,7 @@ const start = async () => {
     pair,
     root,
     before,
-    safety: before.find((row) => row.kept.kind === "job")!,
+    safety: before.find(isSafety)!,
   };
 };
 
@@ -417,9 +426,7 @@ test("a live reviewer still has a parent after a move and restart", async () => 
     "devbox",
   );
   try {
-    const safety = (await planted(pair, pair.far(), "devbox")).find(
-      (r) => r.kept.kind === "job",
-    )!;
+    const safety = (await planted(pair, pair.far(), "devbox")).find(isSafety)!;
     await message(pair.far(), safety.id, "Please review");
     const { reviewer } = await judgedTwice(pair, 1);
     expect(reviewer.parent).toBe(safety.id);
@@ -523,12 +530,15 @@ test("a bad keeper identity, role, parent, file or part cannot install any membe
     await cycled(pair);
     const saved = await until(
       () => keptCopyOn(pair.far()),
-      (one) => one?.home.gardens.length === 2,
+      (one) => one?.home.gardens.length === KEPT,
     );
     const home = saved!.home;
-    const [settings, safety] = home.gardens;
+    const settings = home.gardens.find((one) => one.kept.kind === "settings");
+    const safety = home.gardens.find(isSafety);
     if (!settings || !safety || !isRecord(safety.record))
       throw new Error("missing keeper fixture");
+    const instead = (one: typeof safety) =>
+      home.gardens.map((garden) => (garden === safety ? one : garden));
     await pair.home.stop();
     const far = pair.far();
     const near = listingNear(
@@ -538,24 +548,24 @@ test("a bad keeper identity, role, parent, file or part cannot install any membe
     );
     const prior = await stateValuesOf(far);
     const variants = [
-      { gardens: [settings, settings] },
+      { gardens: instead(settings) },
       {
-        gardens: [
-          settings,
-          { ...safety, record: { ...safety.record, parent: root } },
-        ],
+        gardens: instead({
+          ...safety,
+          record: { ...safety.record, parent: root },
+        }),
       },
       {
-        gardens: [
-          settings,
-          { ...safety, record: { ...safety.record, role: "builder" } },
-        ],
+        gardens: instead({
+          ...safety,
+          record: { ...safety.record, role: "builder" },
+        }),
       },
       {
-        gardens: [
-          settings,
-          { ...safety, files: [{ path: "../stray.txt", bytes: btoa("none") }] },
-        ],
+        gardens: instead({
+          ...safety,
+          files: [{ path: "../stray.txt", bytes: btoa("none") }],
+        }),
       },
       { parts: [{ key: "settings/machine", value: {} }] },
       { from: "some-other-machine" },
@@ -622,7 +632,10 @@ test("a root-only payload from an older peer gets new Settings gardens under its
       await near.request("legacy", { kind: "tend" }, FAR_HOME, sent, null),
     ).toMatchObject({ kind: "answered", value: { kind: "taken" } });
     const kept = await planted(pair, far, "devbox");
-    expect(kept.map((row) => row.parent)).toEqual([root, kept[0]!.id]);
+    expect(kept.map((row) => row.parent)).toEqual([
+      root,
+      ...TEND_JOB_IDS.map(() => kept[0]!.id),
+    ]);
     const next = {
       ...sent,
       at: { ...sent.at, generation: sent.at.generation + 1 },

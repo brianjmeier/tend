@@ -133,7 +133,7 @@ export type PhoneReach = {
   ) => { readonly label: string; readonly job: ListedJob } | null;
 };
 
-const REACHED_WORDS = PHONE_JOBS.map((job) => TEND_JOBS[job]).join(", ");
+const REACHED_WORDS = PHONE_JOBS.map((job) => TEND_JOBS[job].name).join(", ");
 
 export const NOT_HOME_FROM_A_PHONE =
   "A phone changes only Home's settings, so nothing was changed.";

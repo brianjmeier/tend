@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import {
+  tendJobId,
   CallId,
   NO_NOTE_FACTS,
   noteFacts,
@@ -2751,7 +2752,7 @@ test("a peer that predates kept gardens receives the ordinary roster and no keep
     ...settings,
     id: TendyId.spelled("t-safety"),
     parent: settings.id,
-    kept: { kind: "job", job: "safety" },
+    kept: { kind: "job", job: tendJobId("safety") },
   } as const;
   const helper = {
     ...tendy("t-helper"),

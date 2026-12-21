@@ -2,11 +2,16 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 
 import { type Json } from "../../../packages/protocol/src/index";
+import { refused } from "../../../packages/tend/src/answers";
+import { JOB_SKILLS } from "../../../roles/settings-keeper/jobs";
 import { BEAT_MS } from "./loader/index";
 import { fakeSecretStore } from "./settings/fake";
 import {
+  callerIn,
   cleanupScratch,
+  heldAtHome,
   homeCallerOn,
+  linesOf,
   realRolesCode,
   rpc,
   rpcAnswer,
@@ -119,6 +124,90 @@ const settled = (
     daemon.clock.advance(BEAT_MS);
     return seenOn(daemon, call);
   }, holds);
+
+test("a toolkit's job gets a garden under Settings whose Tendy reads exactly the settings that name its job, another toolkit's included, and is refused a setting of Tend's jobs and any role's picks", async () => {
+  const { daemon } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    const folder = await scratch();
+    await mkdir(`${folder}/toolkits`);
+    await mkdir(`${folder}/roles`);
+    await writeFile(`${folder}/toolkits/pots.ts`, POTS);
+    await writeFile(`${folder}/toolkits/lamp.ts`, LAMP);
+    await writeFile(`${folder}/roles/potter.ts`, wearing("potter", "pots"));
+    await writeFile(`${folder}/roles/lighter.ts`, wearing("lighter", "lamp"));
+    await rpcAnswer(daemon, "settings.writeHere", daemon.app, {
+      id: "code.own",
+      path: [],
+      value: folder,
+    });
+    const lines = await until(
+      async () => {
+        daemon.clock.advance(BEAT_MS);
+        return linesOf(daemon);
+      },
+      (seen) =>
+        seen.some((one) => one.kept.kind === "job" && one.kept.job === "pots"),
+    );
+    const named = new Map(lines.map((one) => [one.id, one.name]));
+    const garden = lines.find(
+      (one) => one.kept.kind === "job" && one.kept.job === "pots",
+    )!;
+    const listed = settingsIn(
+      (await rpc(daemon, "settings.list", daemon.app, {})).body,
+    );
+    const keeper = await callerIn(daemon, garden.id);
+    const skills = daemon.program
+      .launches()
+      .at(-1)!
+      .skills.map((skill) => String(skill.name));
+    const gate = listed.find((one) => one.setting.id === "gate.safety")!;
+    const refusing = (label: string) =>
+      refused(
+        "denied",
+        `${label} is not this garden's to change: it keeps only Home's settings for Watering, and the Settings page or Home's Tendy changes this one, so nothing was changed`,
+      );
+    expect([
+      garden.name,
+      named.get(garden.parent!),
+      garden.role,
+      garden.turns,
+      skills.includes("watering"),
+      skills.some((name) =>
+        Object.values(JOB_SKILLS).some((one) => one.name === name),
+      ),
+      await heldAtHome(keeper, listed),
+      await keeper("settings.change", {
+        garden: "home",
+        changes: [{ id: "gate.safety", value: "yolo", was: null }],
+      }),
+      await keeper("settings.change", {
+        garden: "home",
+        changes: [
+          {
+            id: "roles.gardener.models",
+            value: [{ model: null, effort: null }],
+            was: null,
+          },
+        ],
+      }),
+    ]).toEqual([
+      "Watering",
+      "Settings",
+      "settings-keeper",
+      0,
+      true,
+      false,
+      { settings: ["lamp.mode", "pots.mode"], picks: [] },
+      refusing(gate.setting.label),
+      refusing("roles.gardener.models"),
+    ]);
+  } finally {
+    await daemon.stop();
+  }
+});
 
 test("a toolkit's job lists its settings and another toolkit's that name it under the job's name; with its toolkit gone they list under Gardens and roles and your folder says which job is missing, and loading it again moves them back", async () => {
   const { daemon, call } = await homeCallerOn(

@@ -2,6 +2,7 @@ import { render } from "@testing-library/react";
 
 import type { Call } from "../../../packages/client/src/index";
 import {
+  tendJobId,
   RoleId,
   TendyId,
   type KeptPlace,
@@ -123,7 +124,7 @@ export const keptGardensOn = (data: Data, machine: string): Data => {
       kept(SETTINGS_KEEPER, "Settings", home.id, { kind: "settings" }),
       kept(SAFETY_KEEPER, "Safety", SETTINGS_KEEPER, {
         kind: "job",
-        job: "safety",
+        job: tendJobId("safety"),
       }),
     ],
   };

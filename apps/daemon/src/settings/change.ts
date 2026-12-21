@@ -11,6 +11,8 @@ import {
   modelOfTarget,
   REPOSITORY,
   sameJson,
+  holdsPicks,
+  picksHeld,
   TEND_JOBS,
   valueAt,
   settingsChange,
@@ -30,8 +32,8 @@ import {
   SettingId,
   type SettingsAsked,
   type SettingsChange,
+  type JobId,
   type KeptPlace,
-  type TendJob,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import {
@@ -91,7 +93,6 @@ import type { FallbackItem } from "../models/routing";
 import type { SecretsAsking } from "../asks/index";
 import { decidedBy, type Choice, type Decided } from "../proposals/index";
 import type { HandleRefusal, Handles } from "./handles";
-import { runsHeldBy } from "../tendies/kept";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
 import { serially } from "../scope/serial";
 
@@ -251,7 +252,8 @@ type Reach =
   | { readonly kind: "every" }
   | {
       readonly kind: "job";
-      readonly job: TendJob;
+      readonly job: JobId;
+      readonly name: string;
       readonly roles: Offered["roles"];
     }
   | { readonly kind: "refused"; readonly answer: Answer };
@@ -259,7 +261,7 @@ type Reach =
 const EVERY: Reach = { kind: "every" };
 
 const runHeld = (reach: Reach, role: string): boolean =>
-  reach.kind !== "job" || runsHeldBy(reach.job).some((held) => held === role);
+  reach.kind !== "job" || picksHeld(reach.job, role);
 
 const SECRETS = "Secrets";
 
@@ -269,7 +271,7 @@ const TOOLKITS = "Toolkits";
 
 const BOARDS = "Boards";
 
-const RUNS = TEND_JOBS.models;
+const RUNS = TEND_JOBS.models.name;
 
 const SUMMED_AT = 400;
 
@@ -621,7 +623,12 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         answer: { kind: "refused", refusal: hosting.refusal },
       };
     return kept.kind === "job"
-      ? { kind: "job", job: kept.job, roles: options.offered(garden).roles }
+      ? {
+          kind: "job",
+          job: kept.job,
+          name: options.named(changer.tendy),
+          roles: options.offered(garden).roles,
+        }
       : EVERY;
   };
 
@@ -642,7 +649,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (outside === undefined) return null;
     return refused(
       "denied",
-      `${labelOf(outside)} is not this garden's ${OUTSIDE_TO[nothing]}: it keeps only Home's settings for ${TEND_JOBS[reach.job]}, and the Settings page or Home's Tendy changes this one, so nothing was ${nothing}`,
+      `${labelOf(outside)} is not this garden's ${OUTSIDE_TO[nothing]}: it keeps only Home's settings for ${reach.name}, and the Settings page or Home's Tendy changes this one, so nothing was ${nothing}`,
     );
   };
 
@@ -994,8 +1001,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
           role: run.role,
         })),
       );
-    const offersMachines =
-      reach.kind !== "job" || runsHeldBy(reach.job).length > 0;
+    const offersMachines = reach.kind !== "job" || holdsPicks(reach.job);
     const machines = (
       offersMachines ? (runs.machines as unknown as readonly MachineRead[]) : []
     ).map((one): Found => ({

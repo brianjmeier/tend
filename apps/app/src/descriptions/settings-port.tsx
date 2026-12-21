@@ -104,10 +104,10 @@ export const keepersOf = (data: Data, phone: boolean) => {
   for (const { kept, machine, id } of data.tendies) {
     if (machine !== home?.machine) continue;
     if (kept.kind === "settings" && !phone) shared = id;
-    if (kept.kind !== "job" || (phone && !PHONE_JOBS.includes(kept.job)))
-      continue;
-    const section = SECTION_OF_JOB[kept.job];
-    if (ownJobOf(section) === kept.job) jobs.set(section, id);
+    const job = kept.kind === "job" ? tendJobOf(kept.job) : null;
+    if (job === null || (phone && !PHONE_JOBS.includes(job))) continue;
+    const section = SECTION_OF_JOB[job];
+    if (ownJobOf(section) === job) jobs.set(section, id);
   }
   return {
     at: (section: NamedSection): TendyId | null => jobs.get(section) ?? shared,

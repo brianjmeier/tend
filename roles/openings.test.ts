@@ -180,7 +180,7 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
     ]);
   });
 
-  test("the settings keeper's is its one skill: it keeps the Home settings settings.read lists for it, which holds for a job's garden and for Settings alike, proposes them with settings.change, the person picks Save or Drop, it shows them in the Settings page's parts, and names the Settings page for a setting not listed for it", () => {
+  test("the settings keeper's is its one skill: it keeps the Home settings settings.read lists for it, which holds for a job's garden and for Settings alike, proposes them with settings.change, the person picks Save or Drop, it shows them in the Settings page's parts, names the Settings page for a setting not listed for it, and says nothing of any one job", () => {
     const body = opening(settingsKeeper)!.body;
     expect([
       settingsKeeper.skills.map((skill) => String(skill.name)),
@@ -191,15 +191,16 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
         "`settings.change`",
         "Save",
         "Drop",
-        "SafetySection()",
         "SettingRow(garden, id)",
         "A setting `settings.read` does not list for you is not yours to change",
         "they change it on the Settings page",
       ].filter((words) => !body.includes(words)),
+      body.includes("Safety"),
     ]).toEqual([
       ["role"],
       "You keep the Home settings settings.read lists for you: propose changes with settings.change, and the person picks Save or Drop.",
       [],
+      false,
     ]);
   });
 

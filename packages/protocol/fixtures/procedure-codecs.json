@@ -6479,14 +6479,7 @@
                 "settings": {},
                 "job": {
                   "job": {
-                    "words": [
-                      "gardens",
-                      "look",
-                      "machines",
-                      "models",
-                      "pullRequests",
-                      "safety"
-                    ]
+                    "id": "JobId"
                   }
                 }
               }

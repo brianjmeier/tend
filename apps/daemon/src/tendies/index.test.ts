@@ -14,6 +14,10 @@ import { resolve } from "node:path";
 
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import {
+  tendJobId,
+  TEND_JOB_IDS,
+  TEND_JOBS,
+  type TendyLine,
   NO_NOTE_FACTS,
   TEND_HAND,
   CallId,
@@ -18042,6 +18046,9 @@ describe("a garden snoozed in this machine's Backyard", () => {
   });
 });
 
+const isSafety = (one: TendyLine): boolean =>
+  one.kept.kind === "job" && one.kept.job === tendJobId("safety");
+
 const keepingSettings = (registry: Registry): Registry => {
   const keeper = { ...registry.role(BUILDER)!, id: SETTINGS_ROLE };
   return {
@@ -18080,7 +18087,7 @@ describe("starts under the gardens Tend keeps for Settings", () => {
       ...OPEN,
       registry: keepingSettings(helpedBySafety(REGISTRY)),
     });
-    const safety = b.roster.lines().find((one) => one.kept.kind === "job")!;
+    const safety = b.roster.lines().find(isSafety)!;
     const helper = await startUnder(
       b,
       safety.id,
@@ -18095,7 +18102,7 @@ describe("starts under the gardens Tend keeps for Settings", () => {
       ordinary.kind === "refused" ? ordinary.refusal.why : ordinary.kind,
     ]).toEqual([
       "done",
-      `${intoKeptWords(safety.name, { kind: "job", job: "safety" })}: start it in a garden`,
+      `${intoKeptWords(safety.name, { kind: "job", job: tendJobId("safety") })}: start it in a garden`,
     ]);
   });
 });
@@ -18125,7 +18132,7 @@ describe("the gardens Tend keeps for Settings take back what strayed", () => {
     const fake = fakeWorld(FAKE_START);
     const b = await bench(fake, KEEPING);
     const before = keptShape(b);
-    const safety = b.roster.lines().find((one) => one.kept.kind === "job")!;
+    const safety = b.roster.lines().find(isSafety)!;
     const record = b.writer.doc().part(recordKey(safety.id)) as Record<
       string,
       Json
@@ -18155,13 +18162,73 @@ describe("the gardens Tend keeps for Settings take back what strayed", () => {
     expect(after).toEqual(before);
   });
 
+  test("an install whose part names only Safety's garden keeps Settings and Safety with their ids, and is given every other job's garden at start", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, KEEPING);
+    const lines = b.roster.lines();
+    const settings = lines.find((one) => one.kept.kind === "settings")!;
+    const safety = lines.find(
+      (one) => one.kept.kind === "job" && one.kept.job === tendJobId("safety"),
+    )!;
+    const others = lines.filter(
+      (one) => one.kept.kind === "job" && one.id !== safety.id,
+    );
+    const index = b.writer.doc().part(partKey(["roster", "index"])) as {
+      readonly ids: readonly TendyId[];
+    };
+    await b.writer.commit(
+      () =>
+        new Map<PartKey, Json | null>([
+          ...others.map((one): [PartKey, null] => [recordKey(one.id), null]),
+          [
+            partKey(["roster", "index"]),
+            {
+              ids: index.ids.filter(
+                (id) => !others.some((one) => one.id === id),
+              ),
+            },
+          ],
+          [
+            SETTINGS_GARDENS,
+            {
+              settings: settings.id,
+              jobs: [{ job: "safety", garden: safety.id }],
+            },
+          ],
+        ]),
+    );
+    await b.stop();
+    const again = await bench(fake, KEEPING);
+    const after = keptShape(again);
+    await again.stop();
+    expect([
+      after.map((one) => one.slice(1)),
+      after.find((one) => one[0] === settings.id)?.[1],
+      after.find((one) => one[0] === safety.id)?.[1],
+      after.some((one) => others.some((other) => other.id === one[0])),
+    ]).toEqual([
+      [
+        ["Settings", "Home", { kind: "settings" }],
+        ["Safety", "Settings", { kind: "job", job: tendJobId("safety") }],
+        ...TEND_JOB_IDS.filter((job) => job !== "safety").map((job) => [
+          TEND_JOBS[job].name,
+          "Settings",
+          { kind: "job" as const, job: tendJobId(job) },
+        ]),
+      ],
+      "Settings",
+      "Safety",
+      false,
+    ]);
+  });
+
   test("a Safety garden whose Settings garden is gone grows under the Settings garden planted in its place, with its id", async () => {
     const fake = fakeWorld(FAKE_START);
     const b = await bench(fake, KEEPING);
     const settings = b.roster
       .lines()
       .find((one) => one.kept.kind === "settings")!;
-    const safety = b.roster.lines().find((one) => one.kept.kind === "job")!;
+    const safety = b.roster.lines().find(isSafety)!;
     const index = b.writer.doc().part(partKey(["roster", "index"])) as {
       readonly ids: readonly TendyId[];
     };
@@ -18180,8 +18247,13 @@ describe("the gardens Tend keeps for Settings take back what strayed", () => {
     const after = keptShape(again);
     await again.stop();
     expect([after.length, after.find((one) => one[0] === safety.id)]).toEqual([
-      2,
-      [safety.id, "Safety", "Settings", { kind: "job", job: "safety" }],
+      1 + TEND_JOB_IDS.length,
+      [
+        safety.id,
+        "Safety",
+        "Settings",
+        { kind: "job", job: tendJobId("safety") },
+      ],
     ]);
   });
 });
@@ -18235,7 +18307,7 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
 
   test("the Tendy of a garden Tend keeps proposing a name of its own is refused, in words that say what the garden is", async () => {
     const b = await bench(fakeWorld(FAKE_START), KEEPING);
-    const safety = b.roster.lines().find((one) => one.kept.kind === "job")!;
+    const safety = b.roster.lines().find(isSafety)!;
     const proposed = await b.roster.proposeName(safety.id, "Fern");
     await b.stop();
     expect(proposed).toEqual({
@@ -18244,7 +18316,7 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
         kind: { kind: "denied" },
         why: keptStaysWords(
           safety.name,
-          { kind: "job", job: "safety" },
+          { kind: "job", job: tendJobId("safety") },
           "renamed",
         ),
       },
@@ -18292,7 +18364,7 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
-      kept: { kind: "job", job: "safety" },
+      kept: { kind: "job", job: tendJobId("safety") },
       turns: 0,
       result: null,
       runsOn: null,
@@ -18307,7 +18379,11 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
     await b.stop();
     expect([here, ended?.why]).toEqual([
       { kind: "none" },
-      keptStaysWords(far.name, { kind: "job", job: "safety" }, "ended"),
+      keptStaysWords(
+        far.name,
+        { kind: "job", job: tendJobId("safety") },
+        "ended",
+      ),
     ]);
   });
 });

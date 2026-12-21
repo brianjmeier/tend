@@ -267,6 +267,7 @@ import {
   type Words,
 } from "../../../packages/tend/src/live-words";
 import {
+  jobsHeld,
   listedOf,
   loadedCatalogue,
   mcpName,
@@ -274,6 +275,7 @@ import {
   type Listed,
   type Registry,
 } from "./registry/index";
+import { keepersHolding } from "./tendies/kept";
 import { runs, workFolder, type Helper } from "./runs/index";
 import {
   guidanceHeld,
@@ -1097,10 +1099,13 @@ const composeIn = async (
     );
   };
   const registry = (): Registry => loaded.code.now();
-  const held = holdingWithServers(
-    registry,
-    (entry) => keptIn(settings.items(entry.id, ROLES_CARRY), registry()),
-    configuredServers,
+  const held = keepersHolding(
+    holdingWithServers(
+      registry,
+      (entry) => keptIn(settings.items(entry.id, ROLES_CARRY), registry()),
+      configuredServers,
+    ),
+    (job) => jobsHeld(registry().toolkits()).skills.get(job) ?? null,
   );
   const declared = declarationsOf(registry(), TEND_SETTINGS);
   if (declared.kind === "refused")

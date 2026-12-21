@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { answered, fakeClient } from "../../../../packages/client/src/fake";
 import { isRefused } from "../../../../packages/client/src/index";
 import {
+  tendJobId,
   ProgramName,
   TendyId,
   type ProgramAccounts,
@@ -298,7 +299,7 @@ test("a job garden for a job whose settings sit with others under Gardens keeps 
   const models = {
     ...safety,
     id: TendyId.spelled("t-models-kept"),
-    kept: { kind: "job", job: "models" } as const,
+    kept: { kind: "job", job: tendJobId("models") } as const,
   };
   expect(keepers({ ...kept, tendies: [...kept.tendies, models] })).toEqual(
     EVERY_BUT_SAFETY(SETTINGS_KEEPER, SAFETY_KEEPER),

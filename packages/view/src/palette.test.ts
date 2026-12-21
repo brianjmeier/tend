@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  tendJobId,
   GARDENER,
   NO_NOTE_FACTS,
   NOT_KEPT,
@@ -259,7 +260,7 @@ describe("the palette's rows", () => {
               settings.id,
               RoleId.spelled("settings-keeper"),
             ),
-            kept: { kind: "job", job: "safety" } as const,
+            kept: { kind: "job", job: tendJobId("safety") } as const,
           },
         ],
       },
