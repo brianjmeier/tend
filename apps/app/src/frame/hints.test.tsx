@@ -23,19 +23,14 @@ const GARDEN_STRIP = 'root = Stack("stack", [Head([])])';
 
 afterEach(cleanup);
 
-const hintOf = (press: HTMLElement): string | null =>
-  press.querySelector("kbd")?.textContent ?? null;
-
-test("each of the frame's presses shows its key as the keys' one table prints it, and Out in a garden's strip shows it as a key in its tip, never a browser title: Jump and Out", async () => {
+test("each of the frame's presses says its key in its tip as the keys' one table prints it, never a browser title: Jump in the sidebar and Out in a garden's strip", async () => {
   const { view } = drawnLiveAt(FRAME, fixture(), TendyId.spelled("t-moss"));
-  const frameHints = [
-    hintOf(
-      within(view.getByRole("navigation", { name: "Gardens" })).getByRole(
-        "button",
-        { name: /^Jump/ },
-      ),
-    ),
-  ];
+  const jump = within(
+    view.getByRole("navigation", { name: "Gardens" }),
+  ).getByRole("button", { name: "Jump" });
+  await act(async () => void fireEvent.focus(jump));
+  const jumpTip = tipSaid(await view.findByRole("tooltip"));
+  const titled = [jump.hasAttribute("title")];
   cleanup();
   const line = drawnLiveAt(
     GARDEN_STRIP,
@@ -45,13 +40,13 @@ test("each of the frame's presses shows its key as the keys' one table prints it
   const out = within(line.container).getByRole("button", { name: "Out" });
   fireEvent.focus(out);
   expect([
-    ...frameHints,
+    jumpTip,
     tipSaid(await line.findByRole("tooltip")),
-    out.hasAttribute("title"),
+    [...titled, out.hasAttribute("title")],
   ]).toEqual([
-    printedFor("palette", "⌘"),
+    ["Jump", printedFor("palette", "⌘")],
     ["Out", printedFor("out", "none")],
-    false,
+    [false, false],
   ]);
   expect([printedFor("talk", "none"), printedFor("next", "none")]).toEqual([
     "S",
@@ -59,13 +54,9 @@ test("each of the frame's presses shows its key as the keys' one table prints it
   ]);
 });
 
-test("on a touch screen the frame's presses show no keys, since nothing there has them", () => {
+test("the frame's presses keep their keys in their tips and draw no key chip on themselves, so a touch screen shows no key", () => {
   const { view } = drawnLiveAt(FRAME, fixture(), TendyId.spelled("t-moss"));
-  const hints = [...view.container.querySelectorAll("kbd")].map(
-    (kbd) => kbd.parentElement!.className,
-  );
-  expect(hints.length).toBeGreaterThan(0);
-  expect(hints.every((held) => held.includes("touch:hidden"))).toBe(true);
+  expect(view.container.querySelectorAll("kbd").length).toBe(0);
 });
 
 test("the sidebar's foot draws Settings and Archive as glyphs alone, each named for a reader, and Settings says its name and key in its tip", async () => {
@@ -93,12 +84,14 @@ test("the sidebar's foot draws Settings and Archive as glyphs alone, each named 
   ]);
 });
 
-test("the sidebar's foot presses share the foot's whole width in equal cells, as tall as Jump on a desk and a finger's height on a phone", () => {
+test("the sidebar's foot presses share the foot's whole width in equal cells, and Jump is a glyph at the end of Home's one line, a finger's height on a phone", () => {
   const { view } = drawnLiveAt(FRAME, fixture(), TendyId.spelled("t-moss"));
   const nav = view.getByRole("navigation", { name: "Gardens" });
   const foot = nav.querySelector<HTMLElement>("[data-side-foot]")!;
-  const jump = within(nav).getByRole("button", { name: /^Jump/ });
+  const jump = within(nav).getByRole("button", { name: "Jump" });
+  const home = nav.querySelector<HTMLElement>("[data-home-press]")!;
   const bar = foot.querySelector<HTMLElement>('[data-bar="foot"]')!;
+  const line = home.closest("[data-side-home]")!.parentElement!;
   const laid = (env: DrawnEnv) => ({
     inset: computedStyleOf(bar, env).get("padding-inline-start") ?? "none",
     presses: within(foot)
@@ -109,7 +102,14 @@ test("the sidebar's foot presses share the foot's whole width in equal cells, as
         computedStyleOf(press, env).get("width") ?? "shared",
         boxHeightPx(press, env),
       ]),
-    jump: boxHeightPx(jump, env),
+    line: [
+      computedStyleOf(line, env).get("display"),
+      computedStyleOf(line, env).get("flex-direction") ?? "row",
+      line.contains(jump),
+      jump.textContent,
+      boxHeightPx(home, env),
+      boxHeightPx(jump, env),
+    ],
   });
   expect([laid(DESKTOP_LIGHT), laid(PHONE_LIGHT)]).toEqual([
     {
@@ -118,7 +118,7 @@ test("the sidebar's foot presses share the foot's whole width in equal cells, as
         ["1", "0px", "shared", 30],
         ["1", "0px", "shared", 30],
       ],
-      jump: 30,
+      line: ["flex", "row", true, "", 32, 28],
     },
     {
       inset: "none",
@@ -126,7 +126,7 @@ test("the sidebar's foot presses share the foot's whole width in equal cells, as
         ["1", "0px", "shared", 44],
         ["1", "0px", "shared", 44],
       ],
-      jump: 44,
+      line: ["flex", "row", true, "", 44, 44],
     },
   ]);
 });

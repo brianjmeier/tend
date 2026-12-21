@@ -3995,7 +3995,7 @@ describe("each pane says where it is, under its tabs", () => {
     ]);
   });
 
-  test("on a narrow desktop window the top band holds Gardens and Jump, Gardens opens the sidebar as a sheet over the frame with a dim behind it, and the dim, Esc or a press inside it puts it away", async () => {
+  test("on a narrow desktop window the top band holds Gardens and Jump as glyphs alone, Gardens opens the sidebar as a sheet over the frame with a dim behind it, and the dim, Esc or a press inside it puts it away", async () => {
     const mount = mountedOn(described, openingOf([FERN_TAB], FERN_TAB), {
       runs: [],
     });
@@ -4017,8 +4017,14 @@ describe("each pane says where it is, under its tabs", () => {
       topOf().className.split(" ").includes("@max-[720px]/shell:flex"),
       within(topOf())
         .getAllByRole("button")
-        .map((press) => press.textContent),
-    ]).toEqual([true, ["Gardens", "Jump⌘K"]]);
+        .map((press) => [press.getAttribute("aria-label"), press.textContent]),
+    ]).toEqual([
+      true,
+      [
+        ["Gardens", ""],
+        ["Jump", ""],
+      ],
+    ]);
     await open();
     const sheet = sideOf().className.split(" ");
     expect([

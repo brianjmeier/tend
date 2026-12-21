@@ -24,7 +24,7 @@ import {
 import {
   fillBoard,
   gardenFactsOf,
-  homePoseOf,
+  waitingPoseOf,
   tendyRowOf,
 } from "../../../../packages/view/src/fill";
 import {
@@ -225,8 +225,8 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
     const data = emberStopped({ kind: "refused", why: GONE_ROLE }, "on", "on");
     expect([
       troublesOn(data, FERN),
-      homePoseOf(data),
-      homePoseOf(quiet()),
+      waitingPoseOf(data),
+      waitingPoseOf(quiet()),
     ]).toEqual([
       [
         {

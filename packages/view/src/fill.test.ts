@@ -58,7 +58,7 @@ import {
   gardenPathOf,
   gardenTreeOf,
   homeKnownOf,
-  homePoseOf,
+  waitingPoseOf,
   stateWordsOf,
   staysWords,
   linkedWith,
@@ -338,7 +338,7 @@ describe("the board filled for Home", () => {
     });
   });
 
-  test("Home's resting pose presents while anything waits on you and is quiet otherwise", () => {
+  test("the waiting pose presents while anything waits on you and is quiet otherwise", () => {
     const calm: Data = {
       ...data,
       asks: [],
@@ -349,7 +349,7 @@ describe("the board filled for Home", () => {
           : tendy,
       ),
     };
-    expect([homePoseOf(data), homePoseOf(calm)]).toEqual([
+    expect([waitingPoseOf(data), waitingPoseOf(calm)]).toEqual([
       "presenting",
       "quiet",
     ]);
