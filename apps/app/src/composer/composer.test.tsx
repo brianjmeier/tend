@@ -1299,6 +1299,24 @@ describe("the @ menu over the box", () => {
     box.done();
   });
 
+  test("the IME keeps Enter while a multi-word mention matches", () => {
+    const box = menuing(false, "");
+    box.type("ask @moss ta");
+    expect(box.rows("Tendies")).toEqual(["@Moss Tayberry"]);
+    const untouched = fireEvent.keyDown(box.field, {
+      key: "Enter",
+      isComposing: true,
+    });
+    expect([untouched, box.field.value, box.sent]).toEqual([
+      true,
+      "ask @moss ta",
+      [],
+    ]);
+    fireEvent.keyDown(box.field, { key: "Enter" });
+    expect(box.field.value).toBe("ask @Moss Tayberry ");
+    box.done();
+  });
+
   test("a space keeps matching names open and Enter completes the whole query at the caret", () => {
     const box = menuing(false, "");
     box.type("ask @moss ");
