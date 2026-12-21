@@ -426,6 +426,7 @@ import {
 import { holdingWithServers, redefining } from "./mcp-proxy/redefined";
 import { providedToolkits } from "./registry/provided";
 import { gitReach } from "./git-reach";
+import { bringUp } from "./porting/bring-up";
 import { carriersIn } from "./plugins/carriers";
 import { gitFetch, GIT_TRANSPORTS } from "./plugins/git";
 import type { HeldRepositories } from "./tendies/place";
@@ -1080,6 +1081,16 @@ const composeIn = async (
       linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON))),
     views: () => viewing,
   });
+  const [ownFolder] = here.kind === "dialing" ? named() : [];
+  const brought =
+    ownFolder === undefined
+      ? null
+      : await bringUp(world, ownFolder, () => gitReach(world.env)).catch(
+          (error: unknown) => {
+            report("bringing your toolkit folder up to the SDK", error);
+            return null;
+          },
+        );
   const loaded = await loadCode(
     world,
     build,
@@ -2008,6 +2019,13 @@ const composeIn = async (
     life: life.signal,
   });
   asking = asks;
+  if (brought !== null)
+    ownTask(
+      runtime.scope("runs"),
+      "telling what Tend added to your toolkit folder",
+      report,
+      () => porter.told(brought),
+    );
   homeGate = homeWritesGate(roster, machine);
   const copy = homeCopy({
     machine,

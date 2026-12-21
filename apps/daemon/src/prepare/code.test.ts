@@ -81,7 +81,7 @@ const own = async (files: Files): Promise<void> => {
   await write(
     files,
     `${MINE}/toolkits/greet/index.ts`,
-    'import { defineToolkit } from "tend"\nimport { hello } from "../../lib/hello"\nimport words from "./words.json"\nimport { legacy } from "./legacy.js"\nimport { m } from "../../lib/mod.mjs"\nexport default defineToolkit({ id: "greet", name: "Greet", tools: { hello } })\n',
+    'import { defineToolkit } from "tend"\nimport { hello } from "../../lib/hello"\nimport words from "./words.json"\nimport { legacy } from "./legacy.js"\nimport { m } from "../../lib/mod.mjs"\nexport default defineToolkit({ id: "greet", name: "Greet", jobs: [], tools: { hello } })\n',
   );
   await write(
     files,
