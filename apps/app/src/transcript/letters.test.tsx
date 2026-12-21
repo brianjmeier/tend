@@ -559,7 +559,7 @@ describe("a letter about comments", () => {
     ]);
   });
 
-  test("a place on a page drawn beside is a press that opens that thread; on a page not drawn, or with nowhere to open it, it is words and no press", () => {
+  test("a place on a page drawn alongside is a press that opens that thread; on a page not drawn, or with nowhere to open it, it is words and no press", () => {
     const { places, opened } = placesSeeing([PLAN]);
     const view = held(
       <Entry

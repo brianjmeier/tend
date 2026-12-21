@@ -416,14 +416,8 @@ function Waits({
   );
 }
 
-export function WaitingHere({ reach }: { readonly reach: Reach }) {
-  return (
-    <Reading find={(live) => waitingIn(live, reach)} missing={NOT_HERE}>
-      {(waiting, live) => <Waits waiting={waiting} live={live} />}
-    </Reading>
-  );
-}
-
 export const DrawnAsks = drawn(Asks, ({ props }) => (
-  <WaitingHere reach={props.reach} />
+  <Reading find={(live) => waitingIn(live, props.reach)} missing={NOT_HERE}>
+    {(waiting, live) => <Waits waiting={waiting} live={live} />}
+  </Reading>
 ));
