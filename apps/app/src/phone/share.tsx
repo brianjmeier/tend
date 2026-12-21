@@ -8,6 +8,7 @@ import {
 
 import type { Call } from "../../../../packages/client/src/index";
 import {
+  isImage,
   SayId,
   type FileFacts,
   type FileId,
@@ -27,6 +28,7 @@ export type SharedFile = {
   readonly key: string;
   readonly index: number;
   readonly file: FileFacts;
+  readonly picture: string | null;
 };
 
 type Draft = {
@@ -59,9 +61,65 @@ const draftOf = (share: Share): Draft => ({
           key: String(index),
           index,
           file,
+          picture: null,
         }))
       : [],
 });
+
+const PICTURE_MOST = 8 * 1024 * 1024;
+
+const shownAsPicture = (file: FileFacts): boolean =>
+  isImage(file) && file.sizeBytes <= PICTURE_MOST;
+
+const bytesOf = (data: string): Uint8Array =>
+  Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+
+const base64Of = (bytes: Uint8Array): string => {
+  const letters: string[] = [];
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    letters.push(String.fromCharCode(...bytes.subarray(at, at + 0x8000)));
+  return btoa(letters.join(""));
+};
+
+const pictureOf = async (
+  read: Surface["piece"],
+  id: string,
+  { file, index }: SharedFile,
+): Promise<string> => {
+  const bytes = new Uint8Array(file.sizeBytes);
+  for (let offset = 0; offset < file.sizeBytes; offset += PIECE_LIMIT) {
+    const length = Math.min(PIECE_LIMIT, file.sizeBytes - offset);
+    bytes.set(bytesOf(await read({ id, index, offset, length })), offset);
+  }
+  return `data:${file.mimeType};base64,${base64Of(bytes)}`;
+};
+
+const usePictures = (
+  draft: Draft | null,
+  read: Surface["piece"],
+): ReadonlyMap<string, string> => {
+  const [pictures, setPictures] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  const id = draft?.id ?? null;
+  useEffect(() => {
+    setPictures(new Map());
+    if (draft === null) return;
+    let shown = true;
+    for (const shared of draft.files.filter((one) => shownAsPicture(one.file)))
+      void pictureOf(read, draft.id, shared).then(
+        (picture) => {
+          if (shown)
+            setPictures((held) => new Map(held).set(shared.key, picture));
+        },
+        () => undefined,
+      );
+    return () => {
+      shown = false;
+    };
+  }, [id]);
+  return pictures;
+};
 
 type Upload = {
   readonly call: Call;
@@ -142,6 +200,7 @@ export function Sharing({ share, read, call, ack, later, children }: Props) {
   const [failure, setFailure] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const busy = useRef(false);
+  const pictures = usePictures(active, read);
   const id = share?.id;
   useEffect(() => {
     if (busy.current || active?.id === id) return;
@@ -203,6 +262,10 @@ export function Sharing({ share, read, call, ack, later, children }: Props) {
       ? null
       : {
           ...active,
+          files: active.files.map((shared) => ({
+            ...shared,
+            picture: pictures.get(shared.key) ?? null,
+          })),
           status,
           failure,
           delivered: deliveries.current.get(active.id)?.delivered === true,

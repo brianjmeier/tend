@@ -955,27 +955,31 @@ describe("a share from another app in Home’s conversation", () => {
     expect(surface.asks).toEqual([]);
   });
 
-  test("media only needs no caption, can remove a file, and waits for Send before reading bytes or making any upload", async () => {
+  test("media only needs no caption, shows a shared image as its picture, can remove a file, and reads no other file or makes any upload before Send", async () => {
     const { surface, daemon } = await mounted(
       { share: { ...share, text: "", files: [file, photo] } },
       uploads,
     );
     await waitFor(() => expect(message().value).toBe(""));
+    await waitFor(() =>
+      expect(
+        incoming().getByRole("img", { name: "Garden.png" }).getAttribute("src"),
+      ).toBe("data:image/png;base64,AAEC"),
+    );
     expect(
       incoming().getByRole("button", { name: "Remove Garden.png" }),
     ).toBeDefined();
     fireEvent.click(
       incoming().getByRole("button", { name: "Remove Notes.pdf" }),
     );
+    const read = { id: SHARE_ID, index: 1, offset: 0, length: 3 };
     expect([surface.pieces, rpcBodies(daemon, "shares.begin")]).toEqual([
-      [],
+      [read],
       [],
     ]);
     sending();
     await closed();
-    expect(surface.pieces).toEqual([
-      { id: SHARE_ID, index: 1, offset: 0, length: 3 },
-    ]);
+    expect(surface.pieces).toEqual([read, read]);
     expect(rpcBodies(daemon, "shares.begin")).toEqual([photo]);
     expect(rpcBodies(daemon, "shares.append")).toEqual([
       { upload: "upload-1", offset: 0, data: "AAEC" },
@@ -1061,9 +1065,10 @@ describe("a share from another app in Home’s conversation", () => {
     await closed();
     expect([
       surface.pieces.length,
+      rpcBodies(daemon, "shares.append").length,
       rpcBodies(daemon, "shares.media").length,
       surface.asks.length,
-    ]).toEqual([1, 2, 1]);
+    ]).toEqual([2, 1, 2, 1]);
   });
 
   test("opening from another garden does not overwrite an existing Home draft, and Later restores it", async () => {
@@ -1110,11 +1115,13 @@ describe("a share from another app in Home’s conversation", () => {
     await waitFor(() => expect(message().value).toBe(share.text));
     fireEvent.click(incoming().getByRole("button", { name: "Discard" }));
     await closed();
+    const shown = { id: SHARE_ID, index: 0, offset: 0, length: 3 };
     expect([
       surface.pieces,
+      rpcBodies(daemon, "shares.begin"),
       rpcBodies(daemon, "shares.media"),
       surface.asks,
-    ]).toEqual([[], [], [{ kind: "ack", id: SHARE_ID }]]);
+    ]).toEqual([[shown, shown], [], [], [{ kind: "ack", id: SHARE_ID }]]);
   });
 });
 

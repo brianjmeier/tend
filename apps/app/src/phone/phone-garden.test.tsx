@@ -1946,12 +1946,83 @@ test("the Tendy alone opens the conversation and focuses the message field even 
   expect(
     document.activeElement === dialog.getByRole("textbox", { name: "Message" }),
   ).toBe(true);
-  fireEvent.click(dialog.getByRole("button", { name: "Fold Linden's bubble" }));
+  fireEvent.click(body().getByRole("button", { name: "Fold Linden's bubble" }));
   await settled();
   expect(
     document.activeElement ===
       body().getByRole("button", { name: "Say something to Linden" }),
   ).toBe(true);
+});
+
+test("a full conversation puts its name in Tend's bar only while the bar is folded down to the phone's one row; in a wider frame, beside the gardens, the name stays in the conversation", async () => {
+  const nameShown = async (frameWidth: number) => {
+    const scroll = fakeScroll();
+    scroll.wide = 360;
+    scroll.sizeOf = (element) =>
+      element.firstElementChild?.hasAttribute("data-shell")
+        ? { width: frameWidth, height: 800 }
+        : null;
+    mountedAs({
+      ...ON_A_PHONE,
+      data: templated(fixture()),
+      scroll: () => scroll,
+    });
+    await waitFor(() => expect(gardenLine(WREN)).not.toBeNull());
+    fireEvent.click(gardenLine(WREN)!);
+    await settled();
+    fireEvent.click(
+      body().getByRole("button", { name: /^Say something to Linden/ }),
+    );
+    await settled();
+    const dialog = body().getByRole("dialog", { name: "Talking to Linden" });
+    const name = document.querySelector("[data-bubble-name]");
+    const where = [
+      name?.textContent,
+      name !== null && dialog.contains(name),
+      name?.closest("[data-talk-head]") !== null,
+    ];
+    cleanup();
+    return where;
+  };
+  expect([await nameShown(360), await nameShown(900)]).toEqual([
+    ["Linden", false, true],
+    ["Linden", true, false],
+  ]);
+});
+
+test("a conversation that fills its pane fills it edge to edge in a wider frame too, and the Tendy's press row folds away on the eased frame instead of vanishing", async () => {
+  const scroll = fakeScroll();
+  scroll.wide = 360;
+  scroll.sizeOf = (element) =>
+    element.firstElementChild?.hasAttribute("data-shell")
+      ? { width: 900, height: 800 }
+      : null;
+  mountedAs({
+    ...ON_A_PHONE,
+    data: templated(fixture()),
+    scroll: () => scroll,
+  });
+  await waitFor(() => expect(gardenLine(WREN)).not.toBeNull());
+  fireEvent.click(gardenLine(WREN)!);
+  await settled();
+  fireEvent.click(
+    body().getByRole("button", { name: /^Say something to Linden/ }),
+  );
+  await settled();
+  const bubble = document.querySelector<HTMLElement>("[data-bubble]")!;
+  const row = document.querySelector<HTMLElement>("[data-tendy-press-row]")!;
+  const frame = bubble.parentElement!;
+  expect([
+    ["w-full!", "h-full!", "rounded-none"].every((one) =>
+      bubble.classList.contains(one),
+    ),
+    frame.classList.contains("inset-0!"),
+    row.hasAttribute("inert"),
+    row.getAttribute("aria-hidden"),
+    [frame, row].every((one) =>
+      one.className.includes("motion-safe:duration-(--duration-glide)"),
+    ),
+  ]).toEqual([true, true, true, "true", true]);
 });
 
 test("the keyboard lifts an inline reply into view without keeping that lift as the phone's board position", async () => {

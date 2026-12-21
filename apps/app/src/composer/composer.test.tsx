@@ -398,6 +398,25 @@ describe("the composer box", () => {
     press.querySelector("[data-route-effort]")?.textContent ?? null,
   ];
 
+  test("while a phone's keyboard is up, the line under the box gives its row back to the conversation", () => {
+    const { view } = composing(
+      false,
+      chosen(
+        on({
+          program: "work-pi",
+          model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)",
+          effort: "high",
+          kind: "pi",
+        }),
+      ),
+    );
+    expect(
+      view.container
+        .querySelector("[data-route-line]")!
+        .classList.contains("keyboard:hidden"),
+    ).toBe(true);
+  });
+
   test("the route sits under the box as one borderless press: the program as its mark alone, the model in medium weight, then the effort faint", () => {
     const { view } = composing(
       false,

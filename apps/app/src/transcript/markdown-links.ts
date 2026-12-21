@@ -162,6 +162,22 @@ const parsed = (candidate: string): URL | null => {
   }
 };
 
+const GITHUB_NUMBERED = /^\/([^/]+)\/([^/]+)\/(?:pull|issues)\/(\d+)\/?$/;
+
+const githubPartOf = (hash: string): string => {
+  if (/^#(issuecomment|discussion_r)/.test(hash)) return " (comment)";
+  if (hash.startsWith("#pullrequestreview")) return " (review)";
+  return "";
+};
+
+const githubWordsOf = (url: URL): string | null => {
+  if (url.hostname !== "github.com" || url.search !== "") return null;
+  const numbered = GITHUB_NUMBERED.exec(url.pathname);
+  if (numbered === null) return null;
+  const [, owner, repo, number] = numbered;
+  return `${owner}/${repo}#${number}${githubPartOf(url.hash)}`;
+};
+
 export const resolveAutolink = (raw: string): Autolink | null => {
   const angled = raw.startsWith("<") && raw.endsWith(">");
   const consumed = angled ? raw : trimProse(raw);
@@ -175,5 +191,10 @@ export const resolveAutolink = (raw: string): Autolink | null => {
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   if (url.hostname === "") return null;
-  return { consumed, text, href: url.href, file: null };
+  return {
+    consumed,
+    text: githubWordsOf(url) ?? text,
+    href: url.href,
+    file: null,
+  };
 };

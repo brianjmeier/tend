@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
 
 import type { TendyId } from "../../../../../../packages/protocol/src/index";
 import { ageOf } from "../../../../../../packages/view/src/age";
@@ -46,6 +47,7 @@ import {
 import { useSeats } from "../../seats";
 import { useWindowPorts } from "../../window";
 import { useKeeping } from "../keeping";
+import { useShellRoom } from "../shell/shell";
 import {
   aboveSmallest,
   bubbleKey,
@@ -88,6 +90,9 @@ const GRIPS: Readonly<Record<Grip, string>> = {
 const WIDE_GRIPS: readonly Grip[] = ["corner", "top", "side"];
 
 const PHONE_GRIPS: readonly Grip[] = ["top"];
+
+const EASED_FRAME =
+  "motion-safe:transition-[inset,gap,max-height,opacity] motion-safe:duration-(--duration-glide) motion-safe:ease-(--ease-out)";
 
 export type Bubble = {
   readonly unkept: boolean;
@@ -301,6 +306,8 @@ export const Corner = memo(function Corner({
   const arriving = shared !== null && shared.tendy === tendy ? shared : null;
   const fullTurn = coversPane(kept, pane) && onPhone(pane);
   const fullPhone = fullTurn && mobile;
+  const { talkHead } = useShellRoom();
+  const headInBar = fullPhone && talkHead !== null;
   const [touchedDown, setTouchedDown] = useState(false);
   const hanging = arriving !== null && !fullPhone && !touchedDown;
   const down = useCallback(() => setTouchedDown(true), []);
@@ -417,8 +424,9 @@ export const Corner = memo(function Corner({
       <div
         className={cx(
           "absolute flex flex-col items-end justify-end touch:[container-type:size]",
+          EASED_FRAME,
           fullTurn && "keyboard:inset-0! keyboard:gap-0!",
-          fullPhone && "phone:inset-0! phone:gap-0!",
+          fullPhone && "inset-0! gap-0!",
         )}
         style={{
           top: INSET_PX,
@@ -439,51 +447,69 @@ export const Corner = memo(function Corner({
             className={cx(
               "pointer-events-auto relative z-[1] flex max-h-full min-w-0 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-pop select-text",
               fullPhone &&
-                "phone:w-full! phone:h-full! phone:max-h-full! phone:rounded-none phone:border-0 phone:shadow-none",
+                "w-full! h-full! max-h-full! rounded-none border-0 shadow-none",
               fullTurn &&
                 "keyboard:w-full! keyboard:h-full! keyboard:max-h-full! keyboard:rounded-none keyboard:border-0 keyboard:shadow-none",
             )}
             onKeyDown={escaped}
           >
-            <div
-              className="flex min-w-0 flex-none items-center gap-1 border-b border-line pt-3 pr-2 pb-2 pl-5 touch:pr-1 touch:pl-4"
-              onKeyDown={(event) => {
-                if (
-                  event.key.toLowerCase() !== "s" ||
-                  event.metaKey ||
-                  event.ctrlKey ||
-                  event.shiftKey ||
-                  event.altKey ||
-                  event.defaultPrevented ||
-                  event.nativeEvent.isComposing
-                )
-                  return;
-                event.preventDefault();
-                focusMessage();
-              }}
-            >
-              <BubbleTitle tendy={planted} name={named} />
-              <TipGroup>
-                <GlyphPress
-                  glyph={step.grows ? "grow" : "shrink"}
-                  words={step.words}
-                  keys={null}
-                  look="quiet"
-                  current={false}
-                  disabled={false}
-                  onPress={() => keep(step.to)}
-                />
-                <GlyphPress
-                  glyph="fold"
-                  words={`Fold ${named}'s bubble`}
-                  keys={foldKeys}
-                  look="quiet"
-                  current={false}
-                  disabled={false}
-                  onPress={fold}
-                />
-              </TipGroup>
-            </div>
+            {headInBar ? (
+              createPortal(
+                <>
+                  <BubbleTitle tendy={planted} name={named} />
+                  <GlyphPress
+                    glyph="fold"
+                    words={`Fold ${named}'s bubble`}
+                    keys={foldKeys}
+                    look="square"
+                    current={false}
+                    disabled={false}
+                    onPress={fold}
+                  />
+                </>,
+                talkHead,
+              )
+            ) : (
+              <div
+                className="flex min-w-0 flex-none items-center gap-1 border-b border-line pt-3 pr-2 pb-2 pl-5 touch:pr-1 touch:pl-4"
+                onKeyDown={(event) => {
+                  if (
+                    event.key.toLowerCase() !== "s" ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey ||
+                    event.defaultPrevented ||
+                    event.nativeEvent.isComposing
+                  )
+                    return;
+                  event.preventDefault();
+                  focusMessage();
+                }}
+              >
+                <BubbleTitle tendy={planted} name={named} />
+                <TipGroup>
+                  <GlyphPress
+                    glyph={step.grows ? "grow" : "shrink"}
+                    words={step.words}
+                    keys={null}
+                    look="quiet"
+                    current={false}
+                    disabled={false}
+                    onPress={() => keep(step.to)}
+                  />
+                  <GlyphPress
+                    glyph="fold"
+                    words={`Fold ${named}'s bubble`}
+                    keys={foldKeys}
+                    look="quiet"
+                    current={false}
+                    disabled={false}
+                    onPress={fold}
+                  />
+                </TipGroup>
+              </div>
+            )}
             <div
               className={cx(
                 "flex min-h-0 flex-1 flex-col overflow-hidden",
@@ -511,7 +537,16 @@ export const Corner = memo(function Corner({
             ))}
           </div>
         ) : null}
-        {fullPhone ? null : (
+        <div
+          data-tendy-press-row=""
+          inert={fullPhone}
+          aria-hidden={fullPhone ? true : undefined}
+          className={cx(
+            "flex flex-none justify-end",
+            EASED_FRAME,
+            fullPhone ? "max-h-0 overflow-hidden opacity-0" : "max-h-14",
+          )}
+        >
           <Tip detail={null} text={words} keys={keys}>
             <button
               ref={press}
@@ -539,7 +574,7 @@ export const Corner = memo(function Corner({
                   ahead={null}
                 />
               </span>
-              {arriving !== null && kept.open ? (
+              {arriving !== null && kept.open && !fullPhone ? (
                 <TendyArrival
                   palette={who.palette}
                   arriving={arriving}
@@ -557,7 +592,7 @@ export const Corner = memo(function Corner({
               ) : null}
             </button>
           </Tip>
-        )}
+        </div>
       </div>
     </div>
   );
