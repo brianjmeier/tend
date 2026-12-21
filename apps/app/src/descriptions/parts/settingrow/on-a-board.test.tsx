@@ -153,7 +153,7 @@ test("on the shipped Settings page, the same press on Safety writes at once, wit
   const view = await act(async () =>
     drawnSettings(fixture(), {
       call: client.call,
-      opensOn: "gardens",
+      opensOn: "safety",
       appearance: RESTING_APPEARANCE,
       updates: null,
       onShown: () => {},
@@ -161,7 +161,7 @@ test("on the shipped Settings page, the same press on Safety writes at once, wit
   );
   const row = await waitFor(() => {
     const found = view.view.container.querySelector<HTMLElement>(
-      '[data-garden-settings="t-juniper"] [data-setting="gate.safety"]',
+      '[data-settings-section="safety"] [data-setting="gate.safety"]',
     );
     if (found === null) throw new Error("Safety is not drawn yet");
     return found;

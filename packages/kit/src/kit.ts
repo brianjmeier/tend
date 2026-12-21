@@ -120,6 +120,7 @@ import { GardenSettings } from "./parts/gardensettings/gardensettings";
 import { SettingsPage } from "./parts/settingspage/settingspage";
 import { SignInsSection } from "./parts/signinssection/signinssection";
 import { SecretsSection } from "./parts/secretssection/secretssection";
+import { SafetySection } from "./parts/safetysection/safetysection";
 import { GardensSection } from "./parts/gardenssection/gardenssection";
 import { MachinesSection } from "./parts/machinessection/machinessection";
 import { PhoneSection } from "./parts/phonesection/phonesection";
@@ -246,6 +247,7 @@ const GARDEN_PARTS = [
   SettingsPage,
   SignInsSection,
   SecretsSection,
+  SafetySection,
   GardensSection,
   MachinesSection,
   PhoneSection,

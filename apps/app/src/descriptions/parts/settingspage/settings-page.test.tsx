@@ -52,6 +52,7 @@ import {
   type MachineLink,
   type SecretGiving,
   type SettingChoice,
+  type SettingJob,
 } from "../../../../../../packages/protocol/src/index";
 import {
   DAEMON_HOLDS_NOTHING,
@@ -93,6 +94,7 @@ const GARDENS: readonly Planted[] = [
 type Declared = {
   readonly id: string;
   readonly heading: string;
+  readonly job: SettingJob;
   readonly label: string;
   readonly control: Control;
   readonly default: Json;
@@ -101,6 +103,7 @@ type Declared = {
 const SAFETY: Declared = {
   id: "gate.safety",
   heading: "Tend",
+  job: "safety",
   label: "Safety",
   control: {
     kind: "gate",
@@ -114,6 +117,7 @@ const SAFETY: Declared = {
 const FOLDER: Declared = {
   id: "builder.folder",
   heading: "Builder",
+  job: "gardens",
   label: "The folder each Builder starts in",
   control: { kind: "folder" },
   default: "",
@@ -121,6 +125,7 @@ const FOLDER: Declared = {
 const REPOSITORY: Declared = {
   id: "builder.mirror",
   heading: "Builder",
+  job: "gardens",
   label: "The mirror each Builder fetches from",
   control: { kind: "text", trims: false },
   default: "",
@@ -186,6 +191,7 @@ const DECISION_FIELDS: readonly ItemField[] = [
 const DECISIONS: Declared = {
   id: "safety-rules.decisions",
   heading: "Safety rules",
+  job: "safety",
   label: "What Safety allows or refuses",
   control: {
     kind: "list",
@@ -199,6 +205,7 @@ const DECISIONS: Declared = {
 const SOUND: Declared = {
   id: "agents.sound",
   heading: "Agents",
+  job: "gardens",
   label: "Sound",
   control: { kind: "toggle" },
   default: true,
@@ -206,6 +213,7 @@ const SOUND: Declared = {
 const CHECKOUT: Declared = {
   id: "databases.checkout",
   heading: "Databases",
+  job: "gardens",
   label: "How a checkout is pointed at its database and seeded",
   control: { kind: "json" },
   default: {
@@ -219,6 +227,7 @@ const CHECKOUT: Declared = {
 const PACE: Declared = {
   id: "agents.pace",
   heading: "Agents",
+  job: "gardens",
   label: "Pace",
   control: {
     kind: "select",
@@ -235,6 +244,7 @@ const PACE: Declared = {
 const RELEASE: Declared = {
   id: "models.release",
   heading: "Tend",
+  job: "gardens",
   label: "Stop a rested Tendy's program",
   control: {
     kind: "select",
@@ -251,6 +261,7 @@ const RELEASE: Declared = {
 const TOKEN: Declared = {
   id: "github.token",
   heading: "GitHub",
+  job: "gardens",
   label: "GitHub token",
   control: { kind: "secret" },
   default: null,
@@ -266,14 +277,14 @@ const connected = async (declared: readonly Declared[], depth = 0) => {
     const rows = declared.filter((one) => one.id.startsWith(`${prefix}.`));
     const settings = rows
       .filter((one) => one.control.kind !== "secret")
-      .map(({ id, label, control, default: value }) => ({
+      .map(({ id, label, control, default: value, job }) => ({
         id,
         label,
         control,
         default: value,
         critical: null,
         shownOn: "page",
-        job: "gardens",
+        job,
       }));
     const secrets = rows
       .filter((one) => one.control.kind === "secret")
@@ -408,7 +419,7 @@ const daemon = (
         value: each.default,
       },
       heading: each.heading,
-      job: "gardens",
+      job: each.job,
       chosen: each.id === TOKEN.id && here === HOME,
       from:
         each.id === TOKEN.id
@@ -469,7 +480,7 @@ const soundIn = (garden: TendyId, own: boolean): readonly ListedSetting[] => {
       value,
     },
     heading: each.heading,
-    job: "gardens",
+    job: each.job,
     chosen: at.kind === "chosen" && at.at === garden,
     from: at,
     above: { kind: "chosen", at: HOME },
@@ -616,8 +627,13 @@ const openGarden = (client: Client, name: string): Promise<void> =>
 const row = (id: string): HTMLElement =>
   document.querySelector<HTMLElement>(`[data-setting="${id}"]`)!;
 
-const mark = (id: string): string =>
-  row(id).querySelector("[data-source-mark]")?.textContent ?? "";
+const rowAt = (garden: TendyId, id: string): HTMLElement =>
+  gardenShown(garden)!.querySelector<HTMLElement>(`[data-setting="${id}"]`)!;
+
+const markOf = (shown: HTMLElement): string =>
+  shown.querySelector("[data-source-mark]")?.textContent ?? "";
+
+const mark = (id: string): string => markOf(row(id));
 
 const keptLine = (id: string): string | null =>
   within(row(id)).queryByText(/^Kept/)?.textContent ?? null;
@@ -636,6 +652,7 @@ const unmarked = (node: Node | null): string => {
 const PROGRAMS_DECLARED: Declared = {
   id: "programs",
   heading: "Tend",
+  job: "gardens",
   label: "Programs",
   control: {
     kind: "programs",
@@ -725,6 +742,7 @@ describe("the one page", () => {
         [
           "Sign-ins",
           "Secrets",
+          "Safety",
           "Gardens",
           "Machines",
           "Phone",
@@ -734,6 +752,7 @@ describe("the one page", () => {
         [
           ["Sign-ins", true],
           ["Secrets", true],
+          ["Safety", true],
           ["Gardens", true],
           ["Machines", true],
           ["Phone", true],
@@ -742,7 +761,15 @@ describe("the one page", () => {
         ],
         0,
       ],
-      ["Sign-ins", "Secrets", "Gardens", "Machines", "Phone", "Look and keys"],
+      [
+        "Sign-ins",
+        "Secrets",
+        "Safety",
+        "Gardens",
+        "Machines",
+        "Phone",
+        "Look and keys",
+      ],
     ]);
   });
 
@@ -865,6 +892,7 @@ describe("the one page", () => {
     const TOPS: Readonly<Record<string, number>> = {
       signins: 0,
       secrets: 400,
+      safety: 600,
       gardens: 800,
       machines: 1600,
       phone: 2400,
@@ -953,6 +981,7 @@ describe("the one page", () => {
     const TOPS: Readonly<Record<string, number>> = {
       signins: 0,
       secrets: 400,
+      safety: 600,
       gardens: 800,
       machines: 1600,
       phone: 2400,
@@ -1037,6 +1066,7 @@ describe("the one page", () => {
     const TOPS: Readonly<Record<string, number>> = {
       signins: 0,
       secrets: 400,
+      safety: 600,
       gardens: 800,
       machines: 1600,
       phone: 2400,
@@ -1147,13 +1177,14 @@ describe("the one page", () => {
       within(section("Gardens"))
         .getAllByRole("heading", { level: 3 })
         .map((one) => one.textContent),
-    ).toEqual(["builder 1", "Home", "fixer 2", "Safety's reviewers"]);
+    ).toEqual(["builder 1", "Home", "fixer 2"]);
   });
 
   test("a word only a garden other than Home sets says nothing matches only once that garden's settings have answered", async () => {
     const TEMPO: Declared = {
       id: "agents.tempo",
       heading: "Agents",
+      job: "gardens",
       label: "Tempo",
       control: { kind: "toggle" },
       default: false,
@@ -1347,7 +1378,7 @@ describe("Home's settings, as they are declared", () => {
       [...section("Gardens").querySelectorAll("h3")].map(
         (one) => one.textContent,
       ),
-    ).toEqual(["Home", "Safety's reviewers"]);
+    ).toEqual(["Home"]);
     expect(within(row("gate.safety")).getByText("Safety")).toBeDefined();
     expect(mark("gate.safety")).toBe("");
   });
@@ -1404,63 +1435,168 @@ describe("Home's settings, as they are declared", () => {
   });
 });
 
-describe("Safety that reviews each call where no reviewer is chosen", () => {
-  const LADDERS_DECLARED: Declared = {
-    id: "models.ladders",
-    heading: "Tend",
-    label: "Fallbacks",
-    control: {
-      kind: "fallbacks",
-      list: {
-        kind: "list",
-        titledBy: "name",
-        shows: [],
-        starts: {},
-        fields: [],
-      },
+const RULE_FIELDS: readonly ItemField[] = [
+  {
+    path: ["kind"],
+    label: "Calls",
+    control: { kind: "text", trims: false },
+    when: null,
+  },
+  {
+    path: ["tier"],
+    label: "Then",
+    control: { kind: "text", trims: false },
+    when: null,
+  },
+  {
+    path: ["pattern"],
+    label: "Pattern",
+    control: { kind: "text", trims: false },
+    when: null,
+  },
+];
+const RULES: Declared = {
+  id: "safety-rules.rules",
+  heading: "Safety rules",
+  job: "safety",
+  label: "The rules Safety judges every call by",
+  control: {
+    kind: "list",
+    titledBy: "pattern",
+    shows: [],
+    starts: { kind: "command", tier: "allow", pattern: "" },
+    fields: RULE_FIELDS,
+  },
+  default: [],
+};
+const LADDERS_DECLARED: Declared = {
+  id: "models.ladders",
+  heading: "Tend",
+  job: "gardens",
+  label: "Fallbacks",
+  control: {
+    kind: "fallbacks",
+    list: {
+      kind: "list",
+      titledBy: "name",
+      shows: [],
+      starts: {},
+      fields: [],
     },
-    default: [],
-  };
-  const OFFER = {
-    id: "fern-large",
-    name: "Fern Large",
-    efforts: [],
-    defaultEffort: null,
-    preferred: false,
-    route: null,
-    price: null,
-    context: null,
-    output: null,
-    reasoning: null,
-    images: null,
-  };
-  const ENTRIES = [
-    {
-      name: "pi",
-      kind: "pi",
-      shown: "Pi",
-      on: true,
-      models: {
-        listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" },
-        failed: null,
-      },
-      accounts: [],
+  },
+  default: [],
+};
+const OFFER = {
+  id: "fern-large",
+  name: "Fern Large",
+  efforts: [],
+  defaultEffort: null,
+  preferred: false,
+  route: null,
+  price: null,
+  context: null,
+  output: null,
+  reasoning: null,
+  images: null,
+};
+const ENTRIES = [
+  {
+    name: "pi",
+    kind: "pi",
+    shown: "Pi",
+    on: true,
+    models: {
+      listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" },
+      failed: null,
     },
-  ];
-  const NONE_STARTS =
-    "Safety is off for Home because no reviewer is chosen, so every call runs unchecked.";
-  const servedWhen =
-    (served: boolean) =>
-    (asked: unknown): Frame =>
-      answered({
-        entries: ENTRIES,
-        ladders:
-          (asked as { readonly kind: string }).kind === "start" && served
-            ? ["safety-reviewer"]
-            : [],
-      });
+    accounts: [],
+  },
+];
+const NONE_STARTS =
+  "Safety is off for Home because no reviewer is chosen, so every call runs unchecked.";
+const servedWhen =
+  (served: boolean) =>
+  (asked: unknown): Frame =>
+    answered({
+      entries: ENTRIES,
+      ladders:
+        (asked as { readonly kind: string }).kind === "start" && served
+          ? ["safety-reviewer"]
+          : [],
+    });
 
-  test("says beside the choice that Safety is off and every call runs unchecked, with the picker of what the reviewer runs on", async () => {
+const SAFETY_IDS = [SAFETY.id, RULES.id, DECISIONS.id];
+
+const settingsIn = (kind: string): readonly string[] =>
+  [
+    ...document.querySelectorAll(
+      `[data-settings-section="${kind}"] [data-setting]`,
+    ),
+  ].map((one) => one.getAttribute("data-setting") ?? "");
+
+const sectionHidden = (kind: string): boolean =>
+  document.querySelector<HTMLElement>(`[data-settings-section="${kind}"]`)!
+    .hidden === true;
+
+describe("the Safety section", () => {
+  const unreviewed = () =>
+    daemon(
+      [SAFETY, RULES, DECISIONS, SOUND, LADDERS_DECLARED],
+      ALWAYS,
+      ALWAYS,
+      servedWhen(false),
+      NOT_SERVED,
+    );
+
+  test("stands above Gardens down the side, leads with Safety being off while no reviewer is chosen, then holds Home's Safety, its rules and its decisions once each, which Gardens no longer holds", async () => {
+    await page(unreviewed().client);
+    await waitFor(() => expect(settingsIn("safety")).toEqual(SAFETY_IDS));
+    const safety = section("Safety");
+    await within(safety).findAllByText(NONE_STARTS);
+    const rail = within(
+      within(document.body).getByRole("navigation", {
+        name: "Settings sections",
+      }),
+    )
+      .getAllByRole("button")
+      .map((one) => one.textContent);
+    expect([
+      rail.indexOf("Safety") + 1 === rail.indexOf("Gardens"),
+      safety.textContent?.startsWith(`Safety${NONE_STARTS}`),
+      within(safety).getAllByText(NONE_STARTS).length,
+      settingsIn("gardens").filter((id) => SAFETY_IDS.includes(id)),
+      within(safety)
+        .getAllByRole("heading", { level: 3 })
+        .map((one) => one.textContent),
+      within(section("Gardens"))
+        .queryAllByRole("heading", { level: 3 })
+        .map((one) => one.textContent),
+    ]).toEqual([true, true, 1, [], ["Reviewed now"], ["Home"]]);
+  });
+
+  test("searching safety finds Home's Safety, its rules and its decisions in the Safety section, and hides Gardens", async () => {
+    await page(unreviewed().client);
+    await waitFor(() => expect(settingsIn("safety")).toEqual(SAFETY_IDS));
+    await act(
+      async () =>
+        void fireEvent.change(
+          within(document.body).getByRole("searchbox", {
+            name: "Search settings",
+          }),
+          { target: { value: "safety" } },
+        ),
+    );
+    await waitFor(() => expect(sectionHidden("gardens")).toBe(true));
+    expect([
+      settingsIn("safety"),
+      sectionHidden("safety"),
+      document.querySelector("[data-nothing-found]"),
+    ]).toEqual([SAFETY_IDS, false, null]);
+  });
+});
+
+describe("Safety that reviews each call where no reviewer is chosen", () => {
+  test("leads the Safety section saying Safety is off and every call runs unchecked, with the picker of what the reviewer runs on", async () => {
     const shown = daemon(
       [SAFETY, LADDERS_DECLARED],
       ALWAYS,
@@ -1470,10 +1606,10 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     );
     await openHome(shown.client);
     expect(
-      (await within(row("gate.safety")).findByText(NONE_STARTS)).tagName,
+      (await within(section("Safety")).findByText(NONE_STARTS)).tagName,
     ).toBe("P");
     expect(
-      within(row("gate.safety"))
+      within(section("Safety"))
         .getByRole("button", { name: "Choose what the reviewer runs on" })
         .querySelector("svg"),
     ).not.toBeNull();
@@ -1484,7 +1620,7 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     await shown.set(LADDERS_DECLARED.id, []);
     await shown.open();
     await press(
-      await within(row("gate.safety")).findByRole("button", {
+      await within(section("Safety")).findByRole("button", {
         name: "Choose what the reviewer runs on",
       }),
     );
@@ -1496,7 +1632,7 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
       within(picker).getByRole("option", { name: "the program's own choice" }),
     );
     await waitFor(() =>
-      expect(within(row("gate.safety")).queryByText(NONE_STARTS)).toBeNull(),
+      expect(within(section("Safety")).queryByText(NONE_STARTS)).toBeNull(),
     );
     expect((await shown.read(LADDERS_DECLARED.id)).setting.value).toEqual(
       ["accounts", "models"].map((kind) =>
@@ -1509,7 +1645,7 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     );
   });
 
-  test("a pick the daemon refuses says why on Home's Fallbacks", async () => {
+  test("a pick the daemon refuses says why at the pick, and not again on Home's Fallbacks", async () => {
     const shown = daemon(
       [SAFETY, LADDERS_DECLARED],
       (choice) =>
@@ -1522,7 +1658,7 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     );
     await openHome(shown.client);
     await press(
-      await within(row("gate.safety")).findByRole("button", {
+      await within(section("Safety")).findByRole("button", {
         name: "Choose what the reviewer runs on",
       }),
     );
@@ -1531,11 +1667,18 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     });
     await press(within(picker).getByRole("option", { name: /^Pi/ }));
     await press(within(picker).getByRole("option", { name: "Fern Large" }));
-    await waitFor(() =>
-      expect(row("models.ladders").textContent).toContain(
+    const refused = await waitFor(() =>
+      within(section("Safety")).getByRole("alert"),
+    );
+    expect([
+      refused.textContent?.includes(
         "the map names an account Home does not hold",
       ),
-    );
+      refused.closest("[data-reviewer-missing]") !== null,
+      row("models.ladders").textContent?.includes(
+        "the map names an account Home does not hold",
+      ),
+    ]).toEqual([true, true, false]);
   });
 
   test("says nothing more where a reviewer can start, or where Safety lets every call through", async () => {
@@ -1549,7 +1692,7 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
       ).client,
     );
     await act(async () => {});
-    expect(within(row("gate.safety")).queryByText(NONE_STARTS)).toBeNull();
+    expect(within(section("Safety")).queryByText(NONE_STARTS)).toBeNull();
     cleanup();
     const letting = daemon(
       [{ ...SAFETY, default: "yolo" }, LADDERS_DECLARED],
@@ -1561,8 +1704,8 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     await openHome(letting.client);
     await act(async () => {});
     expect([
-      within(row("gate.safety")).queryByText(NONE_STARTS),
-      within(row("gate.safety")).queryByRole("button", {
+      within(section("Safety")).queryByText(NONE_STARTS),
+      within(section("Safety")).queryByRole("button", {
         name: "Choose what the reviewer runs on",
       }),
     ]).toEqual([null, null]);
@@ -1605,10 +1748,14 @@ describe("Safety, said for each machine in reach", () => {
         }),
       (asked) => STARTS[asked.machine]!,
     );
-  const lines = (): readonly string[] =>
-    [...row("gate.safety").querySelectorAll("[data-reviewer-on]")].map(
+  const lines = (shown: HTMLElement): readonly string[] =>
+    [...shown.querySelectorAll("[data-reviewer-on]")].map(
       (one) => one.textContent ?? "",
     );
+  const openSafetyOn = async (client: Client): Promise<void> => {
+    await drawnIn(dataOn("local", MACHINES), client, "safety", null, () => {});
+    await waitFor(() => expect(row("gate.safety")).not.toBeNull());
+  };
   const SAID = [
     "On this machine the reviewer runs on pi.",
     "Safety is off on devbox because no account of everyday runs there, so every call there runs unchecked. Add an account that runs on devbox to everyday under Fallbacks.",
@@ -1619,8 +1766,8 @@ describe("Safety, said for each machine in reach", () => {
 
   test("one line for each machine: what the reviewer runs on there, that Safety is off there and what to do, that the machine cannot be heard, why the reviewer cannot start there, or a refusal in its own words", async () => {
     const daemon = shown();
-    await openGardenOn(daemon.client, "Home", MACHINES);
-    await waitFor(() => expect(lines()).toEqual(SAID));
+    await openSafetyOn(daemon.client);
+    await waitFor(() => expect(lines(row("gate.safety"))).toEqual(SAID));
     expect(
       [...row("gate.safety").querySelectorAll("[data-reviewer-on]")].map(
         (one) => one.tagName,
@@ -1631,7 +1778,9 @@ describe("Safety, said for each machine in reach", () => {
   test("a garden says the same for each machine, read for that garden", async () => {
     const daemon = shown();
     await openGardenOn(daemon.client, "builder 1", MACHINES);
-    await waitFor(() => expect(lines()).toEqual(SAID));
+    await waitFor(() =>
+      expect(lines(rowAt(BUILDER, "gate.safety"))).toEqual(SAID),
+    );
   });
 
   test("says nothing per machine where Safety lets every call through", async () => {
@@ -1642,9 +1791,9 @@ describe("Safety, said for each machine in reach", () => {
       NO_PICKS,
       NOT_SERVED,
     );
-    await openGardenOn(made.client, "Home", MACHINES);
+    await openSafetyOn(made.client);
     await act(async () => {});
-    expect(lines()).toEqual([]);
+    expect(lines(row("gate.safety"))).toEqual([]);
   });
 });
 
@@ -1882,6 +2031,7 @@ const typeInto = async (id: string, words: string): Promise<void> => {
 const LINKED: Declared = {
   id: "machines.linked",
   heading: "Tend",
+  job: "gardens",
   label: "Linked machines",
   control: { kind: "json" },
   default: {},
@@ -1927,7 +2077,7 @@ const listedOn = (
     value: kept ?? declared.default,
   },
   heading: declared.heading,
-  job: "gardens",
+  job: declared.job,
   chosen: kept !== null || given,
   from: kept !== null || given ? { kind: "machine" } : { kind: "default" },
   above: { kind: "default" },
@@ -2542,7 +2692,7 @@ describe("a garden's settings", () => {
       expect(rowsOf(shown.builder)).toEqual([["Safety", "set here"]]),
     );
     await press(
-      within(row(SAFETY.id)).getByRole("radio", {
+      within(rowAt(shown.builder, SAFETY.id)).getByRole("radio", {
         name: "Lets every call through",
       }),
     );
@@ -2554,7 +2704,7 @@ describe("a garden's settings", () => {
       from: { kind: "chosen", at: shown.home },
     });
     expect(
-      within(row(SAFETY.id))
+      within(rowAt(shown.builder, SAFETY.id))
         .getByRole("radio", { name: "Lets every call through" })
         .getAttribute("aria-checked"),
     ).toBe("true");
@@ -2733,6 +2883,7 @@ const secretField = (): HTMLInputElement =>
 const LINEAR_KEY: Declared = {
   id: "tickets.linear.token",
   heading: "Tickets",
+  job: "gardens",
   label: "Linear API key",
   control: { kind: "secret" },
   default: null,
@@ -2945,6 +3096,7 @@ describe("a list", () => {
   const NOTES: Declared = {
     id: "agents.notes",
     heading: "Agents",
+    job: "gardens",
     label: "Notes",
     control: {
       kind: "list",
@@ -2981,11 +3133,13 @@ describe("a list", () => {
     until: "2099-01-01T00:00:00.000Z",
   };
 
-  const items = (id: string): readonly HTMLElement[] =>
-    within(row(id)).queryAllByRole("listitem");
+  const items = (shown: HTMLElement): readonly HTMLElement[] =>
+    within(shown).queryAllByRole("listitem");
 
-  const seen = (id: string): readonly (readonly [string, string, boolean])[] =>
-    items(id).map((item) => [
+  const seen = (
+    shown: HTMLElement,
+  ): readonly (readonly [string, string, boolean])[] =>
+    items(shown).map((item) => [
       unmarked(item.querySelector("[data-record-title]")),
       item.querySelector("[data-source-mark]")?.textContent ?? "",
       within(item).queryByRole("button", { name: /^Remove / }) !== null,
@@ -2997,14 +3151,14 @@ describe("a list", () => {
     expect(
       within(row(DECISIONS.id)).getByRole("button", { name: "Add" }),
     ).toBeDefined();
-    expect(items(DECISIONS.id)).toEqual([]);
+    expect(items(row(DECISIONS.id))).toEqual([]);
   });
 
   test("Home's own items are rows titled by the declared field, with no mark of where they come from, each with Remove, and each opens to edit", async () => {
     const shown = await connected([DECISIONS]);
     await shown.set(DECISIONS.id, [RUN, READ]);
     await shown.open();
-    expect(seen(DECISIONS.id)).toEqual([
+    expect(seen(row(DECISIONS.id))).toEqual([
       ["Run the tests.", "", true],
       ["Read the docs.", "", true],
     ]);
@@ -3017,9 +3171,11 @@ describe("a list", () => {
     const shown = await connected([DECISIONS], 1);
     await shown.set(DECISIONS.id, [RUN]);
     await shown.open(shown.builder);
-    expect(seen(DECISIONS.id)).toEqual([["Run the tests.", "as Home", false]]);
+    expect(seen(rowAt(shown.builder, DECISIONS.id))).toEqual([
+      ["Run the tests.", "as Home", false],
+    ]);
     expect(
-      within(row(DECISIONS.id)).queryByRole("button", {
+      within(rowAt(shown.builder, DECISIONS.id)).queryByRole("button", {
         name: "Run the tests.",
       }),
     ).toBeNull();
@@ -3031,7 +3187,7 @@ describe("a list", () => {
     await shown.set(NOTES.id, [{ says: "From the builder." }], shown.builder);
     await shown.set(NOTES.id, [{ says: "Mine." }], shown.inner);
     await shown.open(shown.inner);
-    expect(seen(NOTES.id)).toEqual([
+    expect(seen(row(NOTES.id))).toEqual([
       ["Mine.", "set here", true],
       ["From the builder.", "as builder 1", false],
       ["From Home.", "as Home", false],
@@ -3043,7 +3199,7 @@ describe("a list", () => {
     const shown = await connected([NOTES]);
     await shown.set(NOTES.id, [{ grants: { kind: "readOnlyGit" } }, 7]);
     await shown.open();
-    expect(seen(NOTES.id).map(([title]) => title)).toEqual([
+    expect(seen(row(NOTES.id)).map(([title]) => title)).toEqual([
       '{"grants":{"kind":"readOnlyGit"}}',
       "7",
       "Keep it short.",
@@ -3108,9 +3264,11 @@ describe("a list", () => {
       "These rules replace the ones from Home today. Once they are saved, the ones from Home apply here too.";
     await openGarden(client, "builder 1");
     const onGarden = [
-      seen("safety-rules.rules"),
-      within(row("safety-rules.rules")).queryByText(REPLACES) !== null,
-      row("safety-rules.rules").textContent?.includes("bash") ?? true,
+      seen(rowAt(BUILDER, "safety-rules.rules")),
+      within(rowAt(BUILDER, "safety-rules.rules")).queryByText(REPLACES) !==
+        null,
+      rowAt(BUILDER, "safety-rules.rules").textContent?.includes("bash") ??
+        true,
     ];
     cleanup();
     await openHome(client);
@@ -3123,7 +3281,7 @@ describe("a list", () => {
       false,
     ]);
     expect([
-      seen("safety-rules.rules").length,
+      seen(row("safety-rules.rules")).length,
       within(row("safety-rules.rules")).queryByText(REPLACES),
     ]).toEqual([2, null]);
   });
@@ -3172,8 +3330,8 @@ describe("a list", () => {
         })),
       },
     ];
-    const adds = (): readonly string[] =>
-      within(row("safety-rules.rules"))
+    const adds = (shown: HTMLElement): readonly string[] =>
+      within(shown)
         .queryAllByText(/^These rules add to /)
         .map((line) => line.textContent ?? "");
     const said = async (
@@ -3193,9 +3351,10 @@ describe("a list", () => {
         },
       });
       await openGarden(client, section);
+      const there = rowAt(gardenId(section), "safety-rules.rules");
       const seenThere = [
-        adds(),
-        row("safety-rules.rules").textContent!.includes("These rules replace"),
+        adds(there),
+        there.textContent!.includes("These rules replace"),
       ] as const;
       cleanup();
       return seenThere;
@@ -3211,7 +3370,7 @@ describe("a list", () => {
         },
       });
       await openHome(client);
-      return adds();
+      return adds(row("safety-rules.rules"));
     };
     const underHome = await said(
       "builder 1",
@@ -3276,6 +3435,7 @@ describe("a list", () => {
         {
           id: "safety-rules.rules",
           heading: "Safety rules",
+          job: "safety",
           label: "The rules Safety judges every call by",
           control,
           default: [],
@@ -3301,15 +3461,16 @@ describe("a list", () => {
           ? legacy.call(name, input)
           : garden.client.call(name, input),
     });
+    const rules = rowAt(garden.builder, "safety-rules.rules");
     const shown = [
-      row("safety-rules.rules").textContent?.includes("{") ?? true,
-      within(row("safety-rules.rules")).queryByText(
+      rules.textContent?.includes("{") ?? true,
+      within(rules).queryByText(
         "These rules cannot be read, because they were kept in an older shape that holds something other than rules.",
       ) !== null,
-      items("safety-rules.rules").length,
+      items(rules).length,
     ];
     await press(
-      within(row("safety-rules.rules")).getByRole("button", {
+      within(rules).getByRole("button", {
         name: "Remove these rules",
       }),
     );
@@ -3474,7 +3635,7 @@ describe("a list", () => {
       within(row(DECISIONS.id)).getByRole("button", { name: "Save" }),
     );
     await waitFor(() =>
-      expect(seen(DECISIONS.id).map(([title]) => title)).toEqual([
+      expect(seen(row(DECISIONS.id)).map(([title]) => title)).toEqual([
         "Run the tests.",
         "Never deploy.",
       ]),
@@ -3506,6 +3667,7 @@ describe("a list", () => {
     const SHAPES: Declared = {
       id: "agents.shapes",
       heading: "Agents",
+      job: "gardens",
       label: "Shapes",
       control: {
         kind: "list",
@@ -3542,7 +3704,7 @@ describe("a list", () => {
     type(SHAPES.id, "Name", "wide");
     await press(within(row(SHAPES.id)).getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(seen(SHAPES.id).map(([title]) => title)).toEqual(["wide"]),
+      expect(seen(row(SHAPES.id)).map(([title]) => title)).toEqual(["wide"]),
     );
     expect([drawn, (await shown.read(SHAPES.id)).setting.value]).toEqual([
       ['{"columns":2}', null],
@@ -3596,7 +3758,7 @@ describe("a list", () => {
         .getByRole("radio", { name: "Refuse" })
         .getAttribute("aria-checked"),
     ).toBe("true");
-    expect(items(DECISIONS.id)).toEqual([]);
+    expect(items(row(DECISIONS.id))).toEqual([]);
     await press(
       within(entry(DECISIONS.id)).getByRole("radio", { name: "Allow" }),
     );
@@ -3604,7 +3766,7 @@ describe("a list", () => {
       within(row(DECISIONS.id)).getByRole("button", { name: "Save" }),
     );
     await waitFor(() =>
-      expect(seen(DECISIONS.id).map(([title]) => title)).toEqual([
+      expect(seen(row(DECISIONS.id)).map(([title]) => title)).toEqual([
         "Run the tests.",
       ]),
     );
@@ -3672,8 +3834,8 @@ describe("a list", () => {
     );
     expect(typed(DECISIONS.id, "Pattern").value).toBe(" ");
     expect([
-      items(DECISIONS.id).length,
-      items(DECISIONS.id)[1]!.contains(entry(DECISIONS.id)),
+      items(row(DECISIONS.id)).length,
+      items(row(DECISIONS.id))[1]!.contains(entry(DECISIONS.id)),
       within(row(DECISIONS.id)).getAllByRole("alert").length,
     ]).toEqual([2, true, 1]);
   });
@@ -3702,22 +3864,23 @@ describe("a list", () => {
     await shown.set(DECISIONS.id, [DEPLOY]);
     await shown.set(DECISIONS.id, [RUN, READ], shown.builder);
     await shown.open(shown.builder);
+    const decisions = (): HTMLElement => rowAt(shown.builder, DECISIONS.id);
     await press(
-      within(items(DECISIONS.id)[0]!).getByRole("button", { name: /^Remove / }),
+      within(items(decisions())[0]!).getByRole("button", { name: /^Remove / }),
     );
     await waitFor(() =>
-      expect(seen(DECISIONS.id)).toEqual([
+      expect(seen(decisions())).toEqual([
         ["Read the docs.", "set here", true],
         ["Never deploy.", "as Home", false],
       ]),
     );
     await press(
-      within(items(DECISIONS.id)[0]!).getByRole("button", { name: /^Remove / }),
+      within(items(decisions())[0]!).getByRole("button", { name: /^Remove / }),
     );
     await waitFor(() =>
-      expect(seen(DECISIONS.id)).toEqual([["Never deploy.", "as Home", false]]),
+      expect(seen(decisions())).toEqual([["Never deploy.", "as Home", false]]),
     );
-    expect(mark(DECISIONS.id)).toBe("as Home");
+    expect(markOf(decisions())).toBe("as Home");
     expect(await shown.read(DECISIONS.id, shown.builder)).toMatchObject({
       chosen: false,
       setting: { value: [DEPLOY] },
@@ -3750,7 +3913,7 @@ describe("a list", () => {
       within(row(DECISIONS.id)).getByRole("button", { name: "Save" }),
     );
     await waitFor(() =>
-      expect(seen(DECISIONS.id).map(([title]) => title)).toEqual([
+      expect(seen(row(DECISIONS.id)).map(([title]) => title)).toEqual([
         "Run the tests.",
         "Read the docs and the notes.",
       ]),
@@ -4062,6 +4225,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     const OVERLAY_ON: Declared = {
       id: "overlay.on",
       heading: "Tend",
+      job: "gardens",
       label: "Home's Tendy over your other windows",
       control: {
         kind: "select",
@@ -4075,6 +4239,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     const OVERLAY_KEYS: Declared = {
       id: "overlay.keys",
       heading: "Tend",
+      job: "gardens",
       label: "The keys that open Home's Tendy",
       control: { kind: "text", trims: true },
       default: "Control+Option+Space",
@@ -4227,6 +4392,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     const MCP_PROXY: Declared = {
       id: "mcpProxy.servers",
       heading: "Tend",
+      job: "gardens",
       label: "MCP servers",
       control: MCP_PROXY_SERVERS_LIST,
       default: [],
@@ -4343,39 +4509,6 @@ describe("the kit", () => {
 });
 
 describe("Home's Safety rules are imported whole from a file the person picks", () => {
-  const RULE_FIELDS: readonly ItemField[] = [
-    {
-      path: ["kind"],
-      label: "Calls",
-      control: { kind: "text", trims: false },
-      when: null,
-    },
-    {
-      path: ["tier"],
-      label: "Then",
-      control: { kind: "text", trims: false },
-      when: null,
-    },
-    {
-      path: ["pattern"],
-      label: "Pattern",
-      control: { kind: "text", trims: false },
-      when: null,
-    },
-  ];
-  const RULES: Declared = {
-    id: "safety-rules.rules",
-    heading: "Safety rules",
-    label: "The rules Safety judges every call by",
-    control: {
-      kind: "list",
-      titledBy: "pattern",
-      shows: [],
-      starts: { kind: "command", tier: "allow", pattern: "" },
-      fields: RULE_FIELDS,
-    },
-    default: [],
-  };
   const OLD = {
     bash: { allow: ["ls*", "wc*"], deny: ["drop *"], check: ["hg push*"] },
     tend: { read: { allow: ["*"], denyAbsolute: ["~/.ssh/*"] } },
@@ -4403,8 +4536,8 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
     );
     return home;
   };
-  const importPress = () =>
-    within(row("safety-rules.rules")).queryByRole("button", {
+  const importPress = (shown: HTMLElement) =>
+    within(shown).queryByRole("button", {
       name: "Import rules from a file",
     });
   const writePress = () =>
@@ -4430,7 +4563,7 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
 
   test("the rules list keeps Import next to Add in the same header", async () => {
     await opened();
-    const header = importPress()!.closest<HTMLElement>(
+    const header = importPress(row("safety-rules.rules"))!.closest<HTMLElement>(
       "[data-record-heading]",
     )!;
     expect(within(header).getByRole("button", { name: "Add" })).toBeDefined();
@@ -4691,10 +4824,12 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
 
   test("the import press is on Home's Safety rules only: a garden's row does not offer it", async () => {
     const home = await opened(null, 1);
-    expect(importPress()).not.toBeNull();
+    expect(importPress(row("safety-rules.rules"))).not.toBeNull();
     cleanup();
     await home.open(home.builder);
-    await waitFor(() => expect(row("safety-rules.rules")).not.toBeNull());
-    expect(importPress()).toBeNull();
+    await waitFor(() =>
+      expect(rowAt(home.builder, "safety-rules.rules")).not.toBeNull(),
+    );
+    expect(importPress(rowAt(home.builder, "safety-rules.rules"))).toBeNull();
   });
 });

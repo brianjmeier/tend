@@ -204,7 +204,15 @@ describe("the Settings tab", () => {
       gardensShown(panel),
       within(panel).queryByRole("button", { name: "Garden" }),
     ]).toEqual([
-      ["Sign-ins", "Secrets", "Gardens", "Machines", "Phone", "Look and keys"],
+      [
+        "Sign-ins",
+        "Secrets",
+        "Safety",
+        "Gardens",
+        "Machines",
+        "Phone",
+        "Look and keys",
+      ],
       [JUNIPER],
       null,
     ]);
@@ -996,6 +1004,72 @@ describe("the palette", () => {
         ?.getAttribute("data-settings-section"),
       row.hasAttribute("data-landed"),
     ]).toEqual(["machines", true]);
+  });
+
+  test("⌘K lands on Home's Safety in its row under Safety, the press down the side saying Safety is where you are", async () => {
+    const gate = {
+      setting: {
+        id: "gate.safety",
+        path: [],
+        label: "Safety",
+        value: "yolo",
+        control: {
+          kind: "gate",
+          options: [
+            { value: "reviewing", words: "Reviews each call" },
+            { value: "yolo", words: "Lets every call through" },
+          ],
+        },
+      },
+      heading: "Tend",
+      job: "safety",
+      chosen: true,
+      from: { kind: "default" },
+      above: { kind: "default" },
+      critical: null,
+      aboveValue: "reviewing",
+      default: "reviewing",
+      items: null,
+    };
+    const { scroll } = mounted({
+      script: {
+        ...NO_TRANSCRIPT,
+        "settings.list": () => answered([gate, ...HOME_RUNS]),
+        "settings.listHere": () => answered([]),
+      },
+    });
+    await waitFor(() => gardenLine(MOSS));
+    await act(async () => commandK());
+    await typed("lets every call");
+    await waitFor(() =>
+      expect(labels()).toContainEqual(["Settings", ["Safety"]]),
+    );
+    await act(async () =>
+      fireEvent.click(
+        [
+          ...document.querySelectorAll<HTMLElement>(
+            '[role="group"][aria-label="Settings"] [role="option"]',
+          ),
+        ][0]!,
+      ),
+    );
+    act(() => scroll.resize());
+    const row = await waitFor(() => {
+      const found = scroll.revealed.find(
+        (one) => one.element.getAttribute("data-setting") === "gate.safety",
+      );
+      expect(found?.way).toBe("glide");
+      return found!.element;
+    });
+    expect([
+      row
+        .closest("[data-settings-section]")
+        ?.getAttribute("data-settings-section"),
+      row.hasAttribute("data-landed"),
+      document.querySelector(
+        'nav[aria-label="Settings sections"] [aria-current]',
+      )?.textContent,
+    ]).toEqual(["safety", true, "Safety"]);
   });
 
   test("a Tendy's row opens its tab", async () => {
@@ -3864,7 +3938,7 @@ describe("the garden shell on the daemon's data", () => {
       const SAYS =
         "Safety checks each call a Tendy makes before it runs: first by your rules, then by a reviewer, a second Tendy that reads the call and allows or refuses it.";
       const SKIPPED =
-        "If you skip Safety, Tendies can run calls without review. You can turn it on later in Settings › Gardens.";
+        "If you skip Safety, Tendies can run calls without review. You can turn it on later in Settings › Safety.";
       const safetyQuestion = () =>
         body().findByRole("heading", { name: SAFETY_QUESTION });
       const WRITTEN = (input: unknown) =>

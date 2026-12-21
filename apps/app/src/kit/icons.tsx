@@ -65,6 +65,7 @@ import {
   Server,
   Settings,
   Shapes,
+  Shield,
   Square,
   SquareTerminal,
   SquareX,
@@ -187,6 +188,7 @@ const ICONS = {
   shrink: Minimize2,
   fold: ArrowDownRight,
   swap: ArrowRightLeft,
+  shield: Shield,
 } as const;
 
 export type IconName = keyof typeof ICONS;

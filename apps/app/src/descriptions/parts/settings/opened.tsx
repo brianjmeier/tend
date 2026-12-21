@@ -2,9 +2,11 @@ import type { ReactNode } from "react";
 
 import type { Choice } from "../../../../../../packages/view/src/index";
 import {
+  homeSettingsWords,
   machineHeadingOf,
   THIS_MACHINE_WORDS,
 } from "../../../../../../packages/view/src/machines";
+import { LastHeard } from "../../../kit/heard";
 import { useLive } from "../../live";
 import { useSettingsPort, type SettingsPort } from "../../settings-port";
 import { FromLive, type SettingsAt } from "../settingrow/settingrow";
@@ -36,6 +38,16 @@ export function Elsewhere() {
   return (
     <p data-settings-elsewhere="" className="m-0 text-meta text-muted">
       {SETTINGS_ELSEWHERE}
+    </p>
+  );
+}
+
+export function HomeHeard() {
+  const { data, now } = useLive();
+  const heard = homeSettingsWords(data, now);
+  return heard === null ? null : (
+    <p role="status" className="m-0">
+      <LastHeard words={heard} className="" />
     </p>
   );
 }

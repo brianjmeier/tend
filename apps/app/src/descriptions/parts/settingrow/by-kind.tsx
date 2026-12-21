@@ -109,7 +109,6 @@ export function ByKind({
     case "gate":
       return (
         <SafetyRow
-          listed={listed}
           state={state}
           at={at}
           row={(below) => (
