@@ -188,6 +188,21 @@ fn copy_recursive(src: &Path, dst: &Path) -> io::Result<()> {
     ))
 }
 
+/// Query available free bytes on the filesystem containing `path`.
+pub fn available_bytes(path: &Path) -> Option<u64> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let c_path = CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: Valid NUL-terminated path and writable statvfs struct.
+    if unsafe { libc::statvfs(c_path.as_ptr(), &mut stat) } != 0 {
+        return None;
+    }
+    let avail = stat.f_bavail as u64;
+    let frsize = stat.f_frsize as u64;
+    avail.checked_mul(frsize)
+}
+
 /// Generate `n_bytes` of cryptographically random lowercase hex (`2 * n_bytes` chars).
 pub fn random_hex(n_bytes: usize) -> Result<String> {
     use std::io::Read;

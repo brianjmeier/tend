@@ -16,7 +16,8 @@ use crate::apfs::{ScratchDir, clone_path};
 use crate::cas::{Cas, hash_inputs};
 use crate::exec::CmdSpec;
 use crate::lanes::{
-    LaneResult, LaneStatus, StepTiming, prepare_isolated_checkout, refresh_cargo_seed,
+    CargoSeedProfile, LaneResult, LaneStatus, StepTiming, prepare_isolated_checkout,
+    refresh_cargo_seed,
 };
 use crate::plan::{RehearsalPlan, SemVer};
 use crate::toolchain::Environment;
@@ -162,19 +163,8 @@ async fn run_inner(
         );
     }
 
-    // Prepare baseline checkout (always needed for `BASE_DIR/tooling/release/mobile-peer.ts`),
-    // UI runner cache, old simulator .app, and new simulator .app in parallel!
-    let base_checkout_fut = async {
-        prepare_isolated_checkout(
-            env,
-            &plan.baseline_sha,
-            &base_src,
-            None,
-            &cargo_seed,
-            &log_dir.join("base"),
-        )
-        .await
-    };
+    // Build UI runner and candidate (`new`) simulator app concurrently first so `new`
+    // warms `cargo-seed/ios-sim` (and drops its scratch tree) before `old` clones it.
     let ui_fut = prepare_ui_runner(env, cas, &ui_key, &ui_cache_dir, log_dir);
     let new_fut = prepare_sim_app(
         env,
@@ -191,7 +181,17 @@ async fn run_inner(
         opts.keep_scratch,
     );
 
-    let ((), ui_step, new_step) = tokio::try_join!(base_checkout_fut, ui_fut, new_fut)?;
+    let (ui_step, new_step) = tokio::try_join!(ui_fut, new_fut)?;
+    prepare_isolated_checkout(
+        env,
+        &plan.baseline_sha,
+        &base_src,
+        None,
+        &cargo_seed,
+        CargoSeedProfile::IosSim,
+        &log_dir.join("base"),
+    )
+    .await?;
     let old_step = prepare_sim_app_from_existing_checkout(
         env,
         cas,
@@ -205,6 +205,9 @@ async fn run_inner(
         "old",
     )
     .await?;
+    // Reclaim baseline build intermediates before booting parallel simulators (keep tooling/release for mobile-peer.ts).
+    drop(crate::apfs::remove_any(&base_src.join(".cache/cargo")));
+    drop(crate::apfs::remove_any(&base_src.join("native/shell/gen")));
 
     let mut steps = vec![ui_step, old_step, new_step];
 
@@ -269,8 +272,26 @@ async fn run_inner(
         }));
     }
 
+    // Await ALL parallel simulator runs before returning any error so each
+    // `mobile-upgrade.sh` EXIT trap finishes deleting its disposable simulator.
+    let mut first_err: Option<anyhow::Error> = None;
     for handle in handles {
-        steps.push(handle.await??);
+        match handle.await {
+            Ok(Ok(step)) => steps.push(step),
+            Ok(Err(err)) => {
+                if first_err.is_none() {
+                    first_err = Some(err);
+                }
+            }
+            Err(join_err) => {
+                if first_err.is_none() {
+                    first_err = Some(join_err.into());
+                }
+            }
+        }
+    }
+    if let Some(err) = first_err {
+        return Err(err);
     }
 
     Ok((
@@ -355,6 +376,7 @@ async fn prepare_sim_app(
         checkout.path(),
         repin.then_some(version),
         cargo_seed,
+        CargoSeedProfile::IosSim,
         &log_dir.join(tag),
     )
     .await?;
@@ -453,7 +475,11 @@ async fn prepare_sim_app_from_existing_checkout(
         bail!("missing built simulator app at {}", built_app.display());
     }
     clone_path(&built_app, &out_dir.join("Tend.app"))?;
-    refresh_cargo_seed(&checkout.join(".cache/cargo"), cargo_seed);
+    refresh_cargo_seed(
+        &checkout.join(".cache/cargo"),
+        cargo_seed,
+        CargoSeedProfile::IosSim,
+    );
     drop(cas.store("ios-sim-app", cas_key, out_dir));
 
     Ok(StepTiming {

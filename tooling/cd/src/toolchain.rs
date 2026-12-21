@@ -9,7 +9,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
-use crate::apfs::probe_apfs_clonefile;
+use crate::apfs::{available_bytes, probe_apfs_clonefile};
 
 const MIN_BUN: (u64, u64, u64) = (1, 5, 0);
 
@@ -50,6 +50,7 @@ pub struct Environment {
     pub repo_root: PathBuf,
     pub home: PathBuf,
     pub cache_dir: PathBuf,
+    pub cache_free_bytes: Option<u64>,
     pub apfs_clonefile: bool,
     pub bun: Option<ToolInfo>,
     pub rustc: Option<ToolInfo>,
@@ -76,6 +77,7 @@ impl Environment {
         fs::create_dir_all(&cache_dir)
             .with_context(|| format!("create cache dir {}", cache_dir.display()))?;
 
+        let cache_free_bytes = available_bytes(&cache_dir);
         let apfs_clonefile = probe_apfs_clonefile(&cache_dir);
         let bun = find_qualifying_bun(&repo_root, &home);
         let rustc = find_rustc(&repo_root);
@@ -92,6 +94,7 @@ impl Environment {
             repo_root,
             home,
             cache_dir,
+            cache_free_bytes,
             apfs_clonefile,
             bun,
             rustc,

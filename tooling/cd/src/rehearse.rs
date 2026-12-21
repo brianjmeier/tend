@@ -85,11 +85,22 @@ pub async fn run_rehearsal(env: &Environment, opts: RehearseOptions) -> Result<R
             if plan.repin { " (repin in scratch)" } else { "" },
         );
         println!(
-            "  cache: {} · apfs-clonefile: {} · logs: {}",
+            "  cache: {} · apfs-clonefile: {} · free: {} · logs: {}",
             if opts.no_cache { "disabled" } else { "enabled" },
             env.apfs_clonefile,
+            env.cache_free_bytes
+                .map(crate::cas::fmt_bytes)
+                .unwrap_or_else(|| "?".into()),
             run_dir.display()
         );
+        if let Some(free) = env.cache_free_bytes
+            && free < 4 * 1024 * 1024 * 1024
+        {
+            eprintln!(
+                "warning: only {} free on cache volume; Rust/mobile builds may fail (run `bun run cd -- cache prune --all` to reclaim space)",
+                crate::cas::fmt_bytes(free)
+            );
+        }
     }
 
     let mut handles: Vec<tokio::task::JoinHandle<LaneResult>> = Vec::new();

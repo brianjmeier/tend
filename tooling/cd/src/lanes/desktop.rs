@@ -15,7 +15,7 @@ use crate::archive::{create_tar_gz_with_sha256, extract_tar_gz, verify_minisign_
 use crate::cas::{Cas, hash_inputs};
 use crate::exec::{CmdSpec, fmt_duration};
 use crate::lanes::{
-    LaneResult, LaneStatus, StepTiming, download_https, find_single_build_dir,
+    CargoSeedProfile, LaneResult, LaneStatus, StepTiming, download_https, find_single_build_dir,
     prepare_isolated_checkout, refresh_cargo_seed,
 };
 use crate::plan::{RehearsalPlan, SemVer, resolve_updater_pubkey};
@@ -401,6 +401,7 @@ async fn prepare_baseline(
         checkout.path(),
         None,
         cargo_seed,
+        CargoSeedProfile::MacosRelease,
         &log_dir.join("baseline"),
     )
     .await?;
@@ -485,6 +486,8 @@ async fn prepare_baseline(
                     ".cache/cargo",
                 ])
                 .env("PATH", &augmented_path)
+                .env("CARGO_PROFILE_RELEASE_LTO", "thin")
+                .env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16")
                 .log_file(log_dir.join("baseline-driver.log"))
                 .timeout(Duration::from_secs(600))
                 .run_checked("baseline cargo build --example upgrade")
@@ -523,7 +526,11 @@ async fn prepare_baseline(
         .run_checked("baseline requests-beside.ts")
         .await?;
 
-    refresh_cargo_seed(&checkout.path().join(".cache/cargo"), cargo_seed);
+    refresh_cargo_seed(
+        &checkout.path().join(".cache/cargo"),
+        cargo_seed,
+        CargoSeedProfile::MacosRelease,
+    );
     drop(cas.store("desktop-old-macos", cas_key, out_dir));
 
     Ok(StepTiming {
@@ -579,6 +586,7 @@ async fn prepare_candidate(
         checkout.path(),
         repin.then_some(version),
         cargo_seed,
+        CargoSeedProfile::MacosRelease,
         &log_dir.join(tag),
     )
     .await?;
@@ -619,7 +627,11 @@ async fn prepare_candidate(
         format!("{}  update.tar.gz\n", archive_summary.sha256),
     )?;
 
-    refresh_cargo_seed(&checkout.path().join(".cache/cargo"), cargo_seed);
+    refresh_cargo_seed(
+        &checkout.path().join(".cache/cargo"),
+        cargo_seed,
+        CargoSeedProfile::MacosRelease,
+    );
     drop(cas.store("desktop-new-macos", cas_key, out_dir));
 
     Ok(StepTiming {

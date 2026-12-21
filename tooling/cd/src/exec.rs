@@ -1,8 +1,7 @@
 //! Async Tokio command execution helpers with log capture, timeouts, and concise failure tails.
 
 use std::ffi::OsStr;
-use std::fs::{self, File};
-use std::io::Write;
+use std::fs;
 use std::path::Path;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -108,25 +107,22 @@ impl CmdSpec {
         let status_code = output.status.code().unwrap_or(-1);
 
         if let Some(log_path) = &self.log_file {
-            if let Some(parent) = log_path.parent() {
-                drop(fs::create_dir_all(parent));
+            let mut log = format!(
+                "$ {} {}\n(cwd: {}, exit: {}, elapsed: {:.2}s)\n\n",
+                self.program.to_string_lossy(),
+                self.args.join(" "),
+                self.cwd.display(),
+                status_code,
+                elapsed.as_secs_f64()
+            );
+            if !stdout.is_empty() {
+                log.push_str(&format!("--- stdout ---\n{stdout}\n"));
             }
-            if let Ok(mut f) = File::create(log_path) {
-                drop(writeln!(
-                    f,
-                    "$ {} {}\n(cwd: {}, exit: {}, elapsed: {:.2}s)\n",
-                    self.program.to_string_lossy(),
-                    self.args.join(" "),
-                    self.cwd.display(),
-                    status_code,
-                    elapsed.as_secs_f64()
-                ));
-                if !stdout.is_empty() {
-                    drop(writeln!(f, "--- stdout ---\n{stdout}"));
-                }
-                if !stderr.is_empty() {
-                    drop(writeln!(f, "--- stderr ---\n{stderr}"));
-                }
+            if !stderr.is_empty() {
+                log.push_str(&format!("--- stderr ---\n{stderr}\n"));
+            }
+            if let Err(err) = write_log(log_path, &log) {
+                eprintln!("warning: could not write {}: {err}", log_path.display());
             }
         }
 
@@ -146,7 +142,7 @@ impl CmdSpec {
             .unwrap_or_default();
         let res = self.run().await?;
         if res.status_code != 0 {
-            let tail = tail_lines(
+            let tail = failure_summary(
                 if !res.stderr.trim().is_empty() {
                     &res.stderr
                 } else {
@@ -158,6 +154,28 @@ impl CmdSpec {
         }
         Ok(res)
     }
+}
+
+fn write_log(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, text)
+}
+
+/// The last `max_lines` lines, led by any earlier line in which a release script
+/// named its cause (`<script> failed: …` or `<script> refused: …`), since those
+/// scripts print their evidence after the cause.
+fn failure_summary(text: &str, max_lines: usize) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines.len().saturating_sub(max_lines);
+    lines[..start]
+        .iter()
+        .filter(|line| line.contains(" failed: ") || line.contains(" refused: "))
+        .chain(&lines[start..])
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub fn tail_lines(text: &str, max_lines: usize) -> String {
@@ -177,5 +195,34 @@ pub fn fmt_duration(d: Duration) -> String {
         let mins = d.as_secs() / 60;
         let rem = d.as_secs() % 60;
         format!("{mins}m {rem:02}s")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::failure_summary;
+
+    #[test]
+    fn failure_summary_keeps_a_cause_printed_before_long_evidence() {
+        let evidence: Vec<String> = (0..60).map(|n| format!("t = {n}s step")).collect();
+        let text = format!(
+            "booting\nmobile-upgrade failed: no space left\n{}",
+            evidence.join("\n")
+        );
+
+        let summary = failure_summary(&text, 2);
+
+        assert_eq!(
+            summary,
+            "mobile-upgrade failed: no space left\nt = 58s step\nt = 59s step"
+        );
+    }
+
+    #[test]
+    fn failure_summary_says_a_cause_in_the_tail_once() {
+        assert_eq!(
+            failure_summary("one\ntwo\nx failed: y", 2),
+            "two\nx failed: y"
+        );
     }
 }

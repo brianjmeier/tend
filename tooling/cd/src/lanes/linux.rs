@@ -374,10 +374,11 @@ if [[ ! -e /work/base/native/shell/examples/upgrade.rs ]]; then
   mkdir -p /work/base/native/shell/examples
   cp /work/cand/native/shell/examples/upgrade.rs /work/base/native/shell/examples/
 fi
-(cd /work/base && cargo build --release --locked --manifest-path native/shell/Cargo.toml --example upgrade --target-dir .cache/cargo)
+(cd /work/base && CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release --locked --manifest-path native/shell/Cargo.toml --example upgrade --target-dir .cache/cargo)
 cp /cargo-target/release/examples/upgrade /out/driver
-chmod +x /out/driver
-chmod -R a+rX /out
+chmod a+rx /out/driver
+find /out -type d -exec chmod a+rx {{}} +
+find /out -type f -exec chmod a+r {{}} +
 "#,
         head_sha = plan.head_sha,
         base_sha = plan.baseline_sha,

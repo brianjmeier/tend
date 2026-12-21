@@ -44,15 +44,29 @@ pub struct LaneResult {
     pub log_dir: PathBuf,
 }
 
+/// Which Cargo target subdirectories a lane needs seeded (avoids copying huge
+/// unrelated `debug/` test artifacts into release or mobile builds).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CargoSeedProfile {
+    /// Desktop macOS release builds only need `release/`.
+    MacosRelease,
+    /// iOS simulator builds keep their own isolated seed (`cargo-seed/ios-sim`).
+    IosSim,
+    /// Android builds keep their own isolated seed (`cargo-seed/android`).
+    Android,
+}
+
 /// Create an isolated local git checkout at `commit_sha` inside `dest_dir`,
 /// sharing `node_modules` (when `bun.lock` matches) and zero-copy APFS-cloning
-/// a warm Cargo target directory so incremental Rust builds finish in seconds.
+/// a target-scoped Cargo target directory so incremental Rust builds stay fast
+/// without bloating disk usage with unrelated profiles.
 pub async fn prepare_isolated_checkout(
     env: &Environment,
     commit_sha: &str,
     dest_dir: &Path,
     repin_to: Option<SemVer>,
     cargo_seed_dir: &Path,
+    seed_profile: CargoSeedProfile,
     log_path: &Path,
 ) -> Result<()> {
     let bun = env.require_bun()?;
@@ -100,16 +114,11 @@ pub async fn prepare_isolated_checkout(
             .await?;
     }
 
-    // Seed `.cache/cargo` via zero-copy APFS clonefile so Cargo compiles incrementally
-    // without ever contending on the main workspace's `.cargo-lock`.
+    // Seed `.cache/cargo` via zero-copy APFS clonefile scoped to the lane's profile
+    // so Cargo compiles incrementally without copying unrelated 10+ GiB `debug/` test trees.
     let dest_cargo = dest_dir.join(".cache/cargo");
-    fs::create_dir_all(dest_dir.join(".cache"))?;
-    let seed_source = pick_cargo_seed(env, cargo_seed_dir);
-    if let Some(src) = seed_source {
-        drop(clone_path(&src, &dest_cargo));
-    } else {
-        fs::create_dir_all(&dest_cargo)?;
-    }
+    fs::create_dir_all(&dest_cargo)?;
+    seed_cargo_profile(env, cargo_seed_dir, &dest_cargo, seed_profile);
 
     if let Some(ver) = repin_to {
         write_pins(dest_dir, ver)?;
@@ -137,28 +146,64 @@ pub async fn prepare_isolated_checkout(
     Ok(())
 }
 
-fn pick_cargo_seed(env: &Environment, cargo_seed_dir: &Path) -> Option<PathBuf> {
-    if cargo_seed_dir.join("release").is_dir() {
-        return Some(cargo_seed_dir.to_path_buf());
+fn seed_cargo_profile(
+    env: &Environment,
+    cargo_seed_dir: &Path,
+    dest_cargo: &Path,
+    profile: CargoSeedProfile,
+) {
+    match profile {
+        CargoSeedProfile::MacosRelease => {
+            let candidates = [
+                cargo_seed_dir.join("release"),
+                env.repo_root.join(".cache/cargo/release"),
+            ];
+            if let Some(src) = candidates.into_iter().find(|p| p.is_dir()) {
+                drop(clone_path(&src, &dest_cargo.join("release")));
+            }
+        }
+        CargoSeedProfile::IosSim | CargoSeedProfile::Android => {
+            if cargo_seed_dir.is_dir() {
+                drop(remove_any(dest_cargo));
+                drop(clone_path(cargo_seed_dir, dest_cargo));
+            }
+        }
     }
-    let repo_cargo = env.repo_root.join(".cache/cargo");
-    if repo_cargo.join("release").is_dir() {
-        return Some(repo_cargo);
-    }
-    if cargo_seed_dir.is_dir() {
-        return Some(cargo_seed_dir.to_path_buf());
-    }
-    if repo_cargo.is_dir() {
-        return Some(repo_cargo);
-    }
-    None
 }
 
-/// Persist a warm Cargo target directory back into `~/.cache/tend-cd/cargo-seed/...`
-/// using zero-copy APFS clonefile so future rehearsals stay incremental.
-pub fn refresh_cargo_seed(built_cargo_dir: &Path, cargo_seed_dir: &Path) {
-    if built_cargo_dir.join("release").is_dir() {
-        drop(clone_replace(built_cargo_dir, cargo_seed_dir));
+/// Minimum free bytes required on the cache volume before persisting multi-GiB Cargo seeds.
+const MIN_FREE_FOR_CARGO_SEED: u64 = 12 * 1024 * 1024 * 1024;
+
+/// Persist a target-scoped Cargo cache back into `~/.cache/tend-cd/cargo-seed/...`
+/// using zero-copy APFS clonefile so future rehearsals stay incremental without
+/// storing unrelated `debug/` desktop test artifacts or filling tight disks.
+pub fn refresh_cargo_seed(
+    built_cargo_dir: &Path,
+    cargo_seed_dir: &Path,
+    profile: CargoSeedProfile,
+) {
+    let probe_dir = cargo_seed_dir
+        .parent()
+        .filter(|p| p.exists())
+        .unwrap_or(built_cargo_dir);
+    if crate::apfs::available_bytes(probe_dir).is_some_and(|free| free < MIN_FREE_FOR_CARGO_SEED) {
+        return;
+    }
+    match profile {
+        CargoSeedProfile::MacosRelease => {
+            let rel = built_cargo_dir.join("release");
+            if rel.is_dir() {
+                drop(fs::create_dir_all(cargo_seed_dir));
+                drop(clone_replace(&rel, &cargo_seed_dir.join("release")));
+                // Clean up any legacy `debug/` tree if present from earlier runs.
+                drop(remove_any(&cargo_seed_dir.join("debug")));
+            }
+        }
+        CargoSeedProfile::IosSim | CargoSeedProfile::Android => {
+            if built_cargo_dir.is_dir() {
+                drop(clone_replace(built_cargo_dir, cargo_seed_dir));
+            }
+        }
     }
 }
 

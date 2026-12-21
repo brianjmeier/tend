@@ -10,7 +10,8 @@ use crate::apfs::{ScratchDir, clone_path};
 use crate::cas::{Cas, hash_inputs};
 use crate::exec::CmdSpec;
 use crate::lanes::{
-    LaneResult, LaneStatus, StepTiming, prepare_isolated_checkout, refresh_cargo_seed,
+    CargoSeedProfile, LaneResult, LaneStatus, StepTiming, prepare_isolated_checkout,
+    refresh_cargo_seed,
 };
 use crate::plan::{RehearsalPlan, SemVer};
 use crate::toolchain::Environment;
@@ -141,18 +142,9 @@ async fn run_inner(
         );
     }
 
-    // Prepare baseline checkout (needed for BASE_DIR/tooling/release/mobile-peer.ts)
-    // and build new APK concurrently.
-    let base_log = log_dir.join("base");
-    let base_fut = prepare_isolated_checkout(
-        env,
-        &plan.baseline_sha,
-        &base_src,
-        None,
-        &cargo_seed,
-        &base_log,
-    );
-    let new_fut = prepare_apk_fresh_checkout(
+    // Build `new` APK first so it warms `cargo-seed/android` (and frees its scratch tree)
+    // before `old` clones the warm seed for an incremental build.
+    let new_step = prepare_apk_fresh_checkout(
         env,
         android_home,
         cas,
@@ -166,8 +158,19 @@ async fn run_inner(
         log_dir,
         "new",
         opts.keep_scratch,
-    );
-    let ((), new_step) = tokio::try_join!(base_fut, new_fut)?;
+    )
+    .await?;
+    let base_log = log_dir.join("base");
+    prepare_isolated_checkout(
+        env,
+        &plan.baseline_sha,
+        &base_src,
+        None,
+        &cargo_seed,
+        CargoSeedProfile::Android,
+        &base_log,
+    )
+    .await?;
     let old_step = prepare_apk_from_checkout(
         env,
         android_home,
@@ -182,6 +185,9 @@ async fn run_inner(
         "old",
     )
     .await?;
+    // Reclaim baseline build intermediates before launching the Android emulator (keep tooling/release for mobile-peer.ts).
+    drop(crate::apfs::remove_any(&base_src.join(".cache/cargo")));
+    drop(crate::apfs::remove_any(&base_src.join("native/shell/gen")));
 
     let mut steps = vec![old_step, new_step];
 
@@ -271,6 +277,7 @@ async fn prepare_apk_fresh_checkout(
         checkout.path(),
         repin.then_some(version),
         cargo_seed,
+        CargoSeedProfile::Android,
         &log_dir.join(tag),
     )
     .await?;
@@ -339,7 +346,11 @@ async fn prepare_apk_from_checkout(
         bail!("missing built APK at {}", built.display());
     }
     clone_path(&built, out_apk)?;
-    refresh_cargo_seed(&checkout.join(".cache/cargo"), cargo_seed);
+    refresh_cargo_seed(
+        &checkout.join(".cache/cargo"),
+        cargo_seed,
+        CargoSeedProfile::Android,
+    );
     drop(cas.store("android-apk", cas_key, out_apk));
 
     Ok(StepTiming {

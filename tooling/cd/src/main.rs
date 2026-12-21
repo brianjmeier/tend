@@ -211,7 +211,13 @@ async fn run(cli: Cli) -> Result<bool> {
             } else {
                 println!("tend-cd doctor");
                 println!("  repo:           {}", env.repo_root.display());
-                println!("  cache dir:      {}", env.cache_dir.display());
+                println!(
+                    "  cache dir:      {}{}",
+                    env.cache_dir.display(),
+                    env.cache_free_bytes
+                        .map(|b| format!(" ({} free)", fmt_bytes(b)))
+                        .unwrap_or_default()
+                );
                 println!(
                     "  APFS clonefile: {}",
                     if env.apfs_clonefile { "enabled (<1ms zero-copy)" } else { "fallback copy" }
@@ -348,6 +354,11 @@ async fn run(cli: Cli) -> Result<bool> {
                         bail!("specify --keep-days <N> or --all");
                     }
                     let (removed, freed) = cas.prune(keep_days, all)?;
+                    if all {
+                        for extra in ["cargo-seed", "linux-cargo", "linux-bun", "work"] {
+                            drop(apfs::remove_any(&env.cache_dir.join(extra)));
+                        }
+                    }
                     println!("Pruned {removed} CAS entries ({} freed).", fmt_bytes(freed));
                     Ok(true)
                 }
