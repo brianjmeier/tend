@@ -193,10 +193,12 @@ export const tendiesWords = (count: number): string =>
 
 export const homePoseOf = (data: Data): Pose =>
   restingPose(
-    bubbleOf(data.tendies.filter((tendy) => callsOnYou(data, tendy)).length),
+    waitsOnYouWords(
+      data.tendies.filter((tendy) => callsOnYou(data, tendy)).length,
+    ),
   );
 
-const bubbleOf = (calling: number): string | null => {
+export const waitsOnYouWords = (calling: number): string | null => {
   if (calling === 0) return null;
   return calling === 1
     ? "1 Tendy waits on you."
@@ -864,7 +866,7 @@ export const gardenPathOf = (
 export type GardenTree = {
   readonly home: TendyRowView;
   readonly gardens: readonly TendyRowView[];
-  readonly backyards: readonly TendyRowView[];
+  readonly backyards: readonly TendyRowHead[];
   readonly snoozed: readonly TendyRowView[];
 };
 
@@ -876,7 +878,7 @@ export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
     index.treeCache.set(now, null);
     return null;
   }
-  const { startedOf, backyardsOf, asleepOf, rowOf } = lookupsOf(
+  const { startedOf, backyardsOf, asleepOf, rowHeadOf, rowOf } = lookupsOf(
     data,
     now,
     home,
@@ -884,7 +886,7 @@ export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
   const tree: GardenTree = {
     home: rowOf(home),
     gardens: startedOf(home.id).map(rowOf),
-    backyards: backyardsOf(home.id).map(rowOf),
+    backyards: backyardsOf(home.id).map(rowHeadOf),
     snoozed: asleepOf(home.id).map(rowOf),
   };
   index.treeCache.set(now, tree);

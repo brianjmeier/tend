@@ -1135,7 +1135,7 @@ test("the shelf's header says when a Backyard's own Tendy waits on the person, a
   };
   const quiet = shelfHead(drawnLive(GARDENS, data).view);
   const seen = [
-    quiet.querySelector("[data-shelf-waits]"),
+    quiet.querySelector('[data-state="needs"]'),
     quiet.getAttribute("aria-description"),
     quiet.getAttribute("aria-current"),
   ];
@@ -1143,7 +1143,7 @@ test("the shelf's header says when a Backyard's own Tendy waits on the person, a
   const called = shelfHead(drawnLiveAt(GARDENS, asking, at("t-backyard")).view);
   expect([
     seen,
-    called.querySelector("[data-shelf-waits]") !== null,
+    called.querySelector('[data-state="needs"]') !== null,
     called.getAttribute("aria-description"),
     called.getAttribute("aria-current"),
   ]).toEqual([

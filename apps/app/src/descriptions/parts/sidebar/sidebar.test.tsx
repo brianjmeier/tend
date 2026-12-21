@@ -257,7 +257,7 @@ test("Home at the head is Tendy's face, small and still, the name, and how many 
     home.querySelector("[data-home-waits]")?.textContent,
     home.getAttribute("aria-description"),
     home.getAttribute("aria-current"),
-  ]).toEqual(["home", "22.5px", null, "3", "3 Tendies wait on you", "page"]);
+  ]).toEqual(["home", "22.5px", null, "3", "3 Tendies wait on you.", "page"]);
   fireEvent.click(home);
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "home" } }]);
 });

@@ -4796,7 +4796,7 @@ describe("the gardens a Backyard holds", () => {
       under(backyardsFixture(), { [TIDAL_WREN]: QUIET_HERON }),
       FIXTURE_NOW,
     )!;
-    const steps = everyRow(tree.backyards)
+    const steps = everyRow(tree.snoozed)
       .filter((row) => row.id === TIDAL_WREN || row.id === CALM_MOTH)
       .map(({ moves }) => [moves.up, moves.down, moves.beside]);
     expect(steps).toEqual([
@@ -4810,11 +4810,13 @@ describe("the gardens a Backyard holds", () => {
       under(backyardsFixture(), { [REED]: BACKYARD, [DUSK_OTTER]: BACKYARD }),
       FIXTURE_NOW,
     )!;
-    expect(
-      tree.backyards
-        .find((row) => row.id === BACKYARD)!
-        .started.map((row) => row.id),
-    ).toEqual([QUIET_HERON, FERN, DUSK_OTTER, REED]);
+    expect(tree.snoozed.map((row) => row.id)).toEqual([
+      QUIET_HERON,
+      FERN,
+      EMBER,
+      DUSK_OTTER,
+      REED,
+    ]);
   });
 });
 
