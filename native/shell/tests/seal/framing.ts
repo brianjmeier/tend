@@ -101,6 +101,7 @@ import {
   NO_PRINT_LINE,
   type PrintLine,
 } from "../../../../apps/app/src/composer/print-line";
+import type { VineLayer } from "../../../../apps/app/src/kit/usage-vine";
 import {
   NOT_POINTING,
   NOTHING_HELD,
@@ -438,35 +439,50 @@ const FELL_BACK: Fallen = {
   moved: { kind: "still" },
 };
 
+const CONTEXT_USED: VineLayer = {
+  label: "Context",
+  short: "Context",
+  share: 0.04,
+  value: "4%",
+  tone: "calm",
+  note: "8.1k of 200k tokens",
+};
+
+const WEEK_LEFT: VineLayer = {
+  label: "Weekly limit",
+  short: "Week",
+  share: 0.18,
+  value: "18% left",
+  tone: "near",
+  note: "resets Sat 8:00",
+};
+
 const PRINTED: PrintLine = {
   facts: [
     { words: "$0.04", whenNarrow: "stays" },
     { words: "125 tok/s", whenNarrow: "hides" },
   ],
-  rings: [
+  vines: [
     {
       kind: "context",
       title: null,
-      layers: [
-        {
-          label: "Context",
-          share: 0.04,
-          tone: "calm",
-          note: "8.1k of 200k tokens",
-        },
-      ],
+      lead: CONTEXT_USED,
+      layers: [CONTEXT_USED],
     },
     {
       kind: "usage",
       title: "Claude Code · team-seat",
+      lead: WEEK_LEFT,
       layers: [
+        WEEK_LEFT,
         {
-          label: "Weekly limit",
-          share: 0.82,
-          tone: "near",
-          note: "resets Sat 8:00",
+          label: "5h limit",
+          short: "5h",
+          share: 0.7,
+          value: "70% left",
+          tone: "calm",
+          note: "resets 16:30",
         },
-        { label: "5h limit", share: 0.3, tone: "calm", note: "resets 16:30" },
       ],
     },
   ],

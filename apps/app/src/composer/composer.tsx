@@ -33,7 +33,7 @@ import {
   NAV_GLYPH,
 } from "../kit/primitives";
 import { printedFor, printedForBox, type Platform } from "../shell/keys";
-import { UsageRing } from "../kit/usage-ring";
+import { UsageVine } from "../kit/usage-vine";
 import type { SharedDraft, SharedFile } from "../phone/share";
 import { attachmentLabel, pastedFiles, type Slot } from "./attachments";
 import {
@@ -604,6 +604,11 @@ const SHED = {
   account: "@max-[540px]/strip:hidden",
   effort: "@max-[470px]/strip:hidden",
   facts: "@max-[480px]/strip:hidden",
+  vine: {
+    drawing: "@max-[620px]/strip:hidden",
+    label: "@max-[440px]/strip:hidden",
+    short: "hidden @max-[440px]/strip:inline",
+  },
 } as const;
 
 function RoutePress({
@@ -1270,10 +1275,10 @@ export function Composer(props: ComposerProps) {
                 ))}
               </p>
             )}
-            {printLine.rings.length === 0 ? null : (
+            {printLine.vines.length === 0 ? null : (
               <span className="flex flex-none items-center gap-1.5">
-                {printLine.rings.map((ring) => (
-                  <UsageRing key={ring.kind} ring={ring} />
+                {printLine.vines.map((vine) => (
+                  <UsageVine key={vine.kind} vine={vine} shed={SHED.vine} />
                 ))}
               </span>
             )}
