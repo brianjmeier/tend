@@ -128,6 +128,12 @@ test("on a wide board a Graph keeps its natural size, and on a phone its lanes a
   expect(parseFloat(footprint.style.width)).toBeCloseTo(300);
 });
 
+test("where a Graph fits its room, the room takes its width from what holds it and never from its own drawing, so a region card sized by what it holds is not widened past the board's column", () => {
+  const view = drawnOnCanvasOf(WORK, { width: 400, height: 1600 });
+  const room = view.container.querySelector<HTMLElement>("[data-graph-room]")!;
+  expect(room.className.split(" ")).toContain("[contain:inline-size]");
+});
+
 test("on a canvas, a card holding a Graph is as wide as its drawing, not the board's column", () => {
   const view = drawnOnCanvasOf(WORK.replace("[work]", "[Card([work])]"), {
     width: 1400,

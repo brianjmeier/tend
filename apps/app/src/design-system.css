@@ -1042,9 +1042,8 @@
 }
 
 :root[data-phone] [data-described]:has([data-phone-talk]) [data-garden-strip],
-:root[data-phone][data-keyboard]
-  [data-shell]:has([data-phone-talk] textarea:focus)
-  [data-shell-top] {
+[data-side-folded]:has([data-talk-head]:not(:empty))
+  :is([data-mark-slot], [data-pane-steps]) {
   display: none;
 }
 

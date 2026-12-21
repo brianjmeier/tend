@@ -37,6 +37,8 @@ const partOf = (child: unknown): string => placedIn(child)?.part ?? "";
 
 const WIDE_FROM = 720;
 
+const FOLDS_UNDER = 720;
+
 const BAND_BESIDE_SIDE: Readonly<
   Record<FrameScreen, Readonly<Record<Side, string>>>
 > = {
@@ -64,9 +66,16 @@ type Body = { readonly flush: boolean; readonly drawn: ReactNode };
 type ShellRoom = {
   readonly unfold: HTMLElement | null;
   readonly narrow: boolean;
+  readonly talkHead: HTMLElement | null;
+  readonly holdTalkHead: (head: HTMLElement | null) => void;
 };
 
-const OUTSIDE_A_SHELL: ShellRoom = { unfold: null, narrow: false };
+const OUTSIDE_A_SHELL: ShellRoom = {
+  unfold: null,
+  narrow: false,
+  talkHead: null,
+  holdTalkHead: () => {},
+};
 
 const ShellRoomHeld = createContext<ShellRoom>(OUTSIDE_A_SHELL);
 
@@ -91,11 +100,30 @@ function Framed({
 }) {
   const [unfold, setUnfold] = useState<HTMLElement | null>(null);
   const [narrow, setNarrow] = useState(false);
-  const shellRoom = useMemo(() => ({ unfold, narrow }), [unfold, narrow]);
+  const [talkHead, holdTalkHead] = useState<HTMLElement | null>(null);
+  const [folding, setFolding] = useState(false);
   const { side: shown, restSide } = useFrame();
+  const barHolds = folding && shown === "by width";
+  const shellRoom = useMemo(
+    () => ({
+      unfold,
+      narrow,
+      talkHead: barHolds ? talkHead : null,
+      holdTalkHead,
+    }),
+    [unfold, narrow, talkHead, barHolds],
+  );
   const mobile = usePhoneApp();
   const scroll = useScroll();
   const room = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const element = room.current;
+    if (element === null) return;
+    const read = (): void =>
+      setFolding(scroll.size(element).width <= FOLDS_UNDER);
+    read();
+    return scroll.resized(element, read);
+  }, [scroll]);
   useLayoutEffect(() => {
     const element = room.current;
     if (element === null || shown !== "turned") return;
@@ -123,70 +151,70 @@ function Framed({
           >
             {side}
           </div>
-        </ShellRoomHeld.Provider>
-        <div
-          data-shell-column=""
-          data-tauri-drag-region=""
-          className="relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col bg-chrome"
-        >
           <div
-            data-shell-top=""
-            data-ground="chrome"
-            data-tauri-drag-region={DRAGS}
-            className={cx(
-              "min-w-0 items-center gap-2 pr-1.5 @max-[720px]/shell:flex-wrap @max-[720px]/shell:gap-1.5",
-              top.at,
-              mobile
-                ? "min-h-11 border-b border-line px-2 [&_[data-glyph]]:size-5 [&_[data-pane-steps]_button[aria-disabled=true]]:hidden"
-                : cx(ROOM_DOWN, ROOM_START),
-            )}
+            data-shell-column=""
+            data-tauri-drag-region=""
+            className="relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col bg-chrome"
           >
             <div
-              ref={setUnfold}
-              data-shell-unfold=""
-              className={cx("flex min-w-0 empty:hidden", mobile && "flex-1")}
-            />
-            <div className="flex min-w-0 flex-1 flex-col gap-1 empty:hidden @max-[720px]/shell:contents">
-              {top.bars}
-            </div>
-          </div>
-          <div
-            data-shell-pane=""
-            className={cx(
-              "relative flex min-h-0 flex-1 flex-col overflow-hidden bg-paper text-ink",
-              mobile
-                ? "tablet:rounded-l-[22px] tablet:border-l tablet:border-line"
-                : "mt-1.5 mr-1.5 mb-1.5 rounded-pane outline-1 -outline-offset-1 outline-chrome-edge @max-[720px]/shell:ml-1.5",
-            )}
-          >
-            <div className="relative flex min-h-0 flex-1 flex-col">
-              <main
-                data-shell-body=""
-                className={cx(
-                  "min-h-0 flex-1 overflow-y-auto",
-                  !body.flush && "px-6 py-5 @max-[560px]/shell:px-4",
-                  body.flush && "flex flex-col",
-                )}
-              >
-                {body.drawn}
-              </main>
+              data-shell-top=""
+              data-ground="chrome"
+              data-tauri-drag-region={DRAGS}
+              className={cx(
+                "min-w-0 items-center gap-2 pr-1.5 @max-[720px]/shell:flex-wrap @max-[720px]/shell:gap-1.5",
+                top.at,
+                mobile
+                  ? "min-h-11 border-b border-line px-2 [&_[data-glyph]]:size-5 [&_[data-pane-steps]_button[aria-disabled=true]]:hidden"
+                  : cx(ROOM_DOWN, ROOM_START),
+              )}
+            >
               <div
-                data-shell-toast=""
-                className="pointer-events-none absolute inset-x-0 top-[60%] bottom-3 z-[4] flex flex-col items-center justify-end gap-2 touch:bottom-16 touch:[[data-shell-pane]:has([data-board-dock])_&]:bottom-24"
-              >
-                {toast}
+                ref={setUnfold}
+                data-shell-unfold=""
+                className={cx("flex min-w-0 empty:hidden", mobile && "flex-1")}
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-1 empty:hidden @max-[720px]/shell:contents">
+                {top.bars}
               </div>
             </div>
-            {foot === null ? null : (
-              <div
-                data-shell-foot=""
-                className="relative z-[2] flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-4 py-2.5 @max-[560px]/shell:px-3"
-              >
-                {foot}
+            <div
+              data-shell-pane=""
+              className={cx(
+                "relative flex min-h-0 flex-1 flex-col overflow-hidden bg-paper text-ink",
+                mobile
+                  ? "tablet:rounded-l-[22px] tablet:border-l tablet:border-line"
+                  : "mt-1.5 mr-1.5 mb-1.5 rounded-pane outline-1 -outline-offset-1 outline-chrome-edge @max-[720px]/shell:ml-1.5",
+              )}
+            >
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                <main
+                  data-shell-body=""
+                  className={cx(
+                    "min-h-0 flex-1 overflow-y-auto",
+                    !body.flush && "px-6 py-5 @max-[560px]/shell:px-4",
+                    body.flush && "flex flex-col",
+                  )}
+                >
+                  {body.drawn}
+                </main>
+                <div
+                  data-shell-toast=""
+                  className="pointer-events-none absolute inset-x-0 top-[60%] bottom-3 z-[4] flex flex-col items-center justify-end gap-2 touch:bottom-16 touch:[[data-shell-pane]:has([data-board-dock])_&]:bottom-24"
+                >
+                  {toast}
+                </div>
               </div>
-            )}
+              {foot === null ? null : (
+                <div
+                  data-shell-foot=""
+                  className="relative z-[2] flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-4 py-2.5 @max-[560px]/shell:px-3"
+                >
+                  {foot}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        </ShellRoomHeld.Provider>
         {over}
       </div>
     </div>

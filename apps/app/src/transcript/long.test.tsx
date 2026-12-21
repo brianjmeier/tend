@@ -502,6 +502,20 @@ describe("mail a Tendy sent", () => {
     ]);
   });
 
+  test("on a phone its folded line names only the verb and who sent it, and the words wait behind the fold", () => {
+    const shown = drawnRow(
+      2,
+      sent(MAIL_CALL, { to: FERN, body: "The shelf is full." }),
+    );
+    const gist = shown.container.querySelector(
+      "[data-turn='sent'] [data-folded-gist]",
+    )!;
+    expect([gist.textContent, gist.className.split(" ")]).toEqual([
+      "The shelf is full.",
+      expect.arrayContaining(["phone:hidden"]),
+    ]);
+  });
+
   const pressedParty = (row: TranscriptRow) => {
     const tendies: TendyId[] = [];
     const words: Words = {
