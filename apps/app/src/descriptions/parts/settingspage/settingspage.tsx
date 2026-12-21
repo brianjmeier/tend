@@ -81,7 +81,8 @@ import {
   whoIn,
 } from "../../live";
 import { WAITING_ON_YOU } from "../../../shipped/garden";
-import { Corner, useBubble } from "../tendy/tendy";
+import { Corner, useBubble, type Bubble } from "../tendy/tendy";
+import { besideOf, CLOSED, type Kept as KeptBubble } from "../tendy/sizes";
 import { drawn, type Given } from "../drawing";
 import {
   jobIconOf,
@@ -400,9 +401,27 @@ type Seat = {
   readonly shown: (keeper: TendyId) => () => void;
 };
 
-function Seated({ seat, pane }: { readonly seat: Seat; readonly pane: Size }) {
+const SETTINGS_BUBBLE = "tend.settings.bubble";
+
+const folded = (): KeptBubble => CLOSED;
+
+const ROWS_LEAST_PX = 720;
+
+const roomFor = (kept: KeptBubble, pane: Size): number => {
+  const beside = besideOf(kept, pane);
+  return pane.width - beside >= ROWS_LEAST_PX ? beside : 0;
+};
+
+function Seated({
+  seat,
+  pane,
+  bubble,
+}: {
+  readonly seat: Seat;
+  readonly pane: Size;
+  readonly bubble: Bubble;
+}) {
   const { keeper, shown } = seat;
-  const bubble = useBubble(keeper);
   useLayoutEffect(() => shown(keeper), [shown, keeper]);
   return <Corner tendy={keeper} pane={pane} bubble={bubble} />;
 }
@@ -417,14 +436,17 @@ function KeptBy({
   const scroll = useScroll();
   const [held, setHeld] = useState<HTMLDivElement | null>(null);
   const pane = useSizeOf(held, scroll.size);
+  const bubble = useBubble(SETTINGS_BUBBLE, folded);
+  const room = seat === null ? 0 : roomFor(bubble.keptIn(pane), pane);
   return (
     <div
       ref={setHeld}
+      style={room === 0 ? undefined : { paddingRight: room }}
       className="relative flex min-h-0 w-full flex-1 has-[[data-tendy-corner]]:[&>[data-settings]]:pb-24"
     >
       {children}
       {seat === null ? null : (
-        <Seated key={seat.keeper} seat={seat} pane={pane} />
+        <Seated key={seat.keeper} seat={seat} pane={pane} bubble={bubble} />
       )}
     </div>
   );

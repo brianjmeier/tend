@@ -54,7 +54,9 @@ import { Corner, useBubble, type Bubble } from "../tendy/tendy";
 import {
   aboveSmallest,
   besideOf,
+  bubbleKey,
   coversPane,
+  firstBubbleIn,
   onPhone,
   smallerOf,
   smallestOf,
@@ -2032,7 +2034,7 @@ function Canvas({
 }
 
 function Laid(parts: BoardParts) {
-  const bubble = useBubble(parts.tendy);
+  const bubble = useBubble(bubbleKey(parts.tendy), firstBubbleIn);
   return <Canvas {...parts} bubble={bubble} />;
 }
 

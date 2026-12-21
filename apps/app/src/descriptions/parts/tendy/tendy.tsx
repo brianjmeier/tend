@@ -53,7 +53,6 @@ import {
   CLOSED,
   coversPane,
   draggedTo,
-  firstBubbleIn,
   GAP_PX,
   grippedAt,
   INSET_PX,
@@ -101,9 +100,12 @@ export const openBubble = (stashes: Stashes, tendy: TendyId): void => {
   writeKept(place, readingOf(keptBubbleOf(readKept(place)) ?? CLOSED));
 };
 
-export const useBubble = (tendy: TendyId): Bubble => {
+export const useBubble = (
+  key: string,
+  firstIn: (pane: Size) => Kept,
+): Bubble => {
   const { stashes } = useWindowPorts();
-  const place = useMemo(() => stashes(bubbleKey(tendy)), [stashes, tendy]);
+  const place = useMemo(() => stashes(key), [stashes, key]);
   const [held, setHeld] = useState<Kept | null>(() =>
     keptBubbleOf(readKept(place)),
   );
@@ -114,8 +116,8 @@ export const useBubble = (tendy: TendyId): Bubble => {
     setHeld(next);
   }, []);
   const keptIn = useCallback(
-    (pane: Size): Kept => shown ?? held ?? firstBubbleIn(pane),
-    [shown, held],
+    (pane: Size): Kept => shown ?? held ?? firstIn(pane),
+    [shown, held, firstIn],
   );
   const unkept = held === null;
   return useMemo(

@@ -1654,6 +1654,55 @@ describe("Settings with the Tendy that keeps each job in the garden's corner", (
     ]);
   });
 
+  test("Settings opens with its Tendy folded in the corner, one press opens it, and the one bubble stays folded or open as the job in view changes, on that job's Tendy", async () => {
+    pageOn(keptGardensIn(fixture()), SETTINGS);
+    await settingsFromTheFoot();
+    const shown = (): string | null =>
+      page()
+        .queryAllByRole("dialog")
+        .find((one) => one.hasAttribute("data-bubble"))
+        ?.getAttribute("aria-label") ?? null;
+    const atOpen = [await inCorner(), shown()];
+    await rail("Safety");
+    const foldedOn = [await inCorner(), shown()];
+    await talkOpened("Safety");
+    await rail("Gardens and roles");
+    const openOn = [await inCorner(), shown()];
+    await press(
+      within(
+        page().getByRole("dialog", { name: "Talking to Gardens and roles" }),
+      ).getByRole("button", { name: "Fold Gardens and roles's bubble" }),
+    );
+    await rail("Machines and phone");
+    expect([atOpen, foldedOn, openOn, [await inCorner(), shown()]]).toEqual([
+      ["Settings", null],
+      ["Safety", null],
+      ["Gardens and roles", "Talking to Gardens and roles"],
+      ["Machines and phone", null],
+    ]);
+  });
+
+  test("with the bubble open where the pane has room for the rows beside it, the page lays its rows out left of the bubble, and where it has not the bubble lies over the page", async () => {
+    const room = async (wide: number) => {
+      const { scroll } = pageOn(keptGardensIn(fixture()), SETTINGS);
+      scroll.wide = wide;
+      await settingsFromTheFoot();
+      await rail("Safety");
+      const bubble = await talkOpened("Safety");
+      const held =
+        panel().querySelector<HTMLElement>("[data-settings]")!.parentElement!;
+      const made = [
+        held.style.paddingRight,
+        `${Number.parseInt(bubble.style.width, 10) + 16}px`,
+      ];
+      cleanup();
+      return made;
+    };
+    const [wide, wideBubble] = await room(1440);
+    const [narrow] = await room(1000);
+    expect([wide, narrow]).toEqual([wideBubble, ""]);
+  });
+
   test("with no Settings garden of its own, the page draws no Settings entry down the side", async () => {
     const data = keptGardensIn(fixture());
     pageOn(
