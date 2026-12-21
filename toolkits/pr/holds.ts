@@ -1,6 +1,6 @@
 import { done, stampOf, type Answer, type Tend } from "tend";
 
-import { byWords, isHold, type Hold, type Names } from "./blocks";
+import { byWords, type Hold, type Names } from "./blocks";
 import type { PrRef } from "./reads";
 import { named } from "./send";
 
@@ -65,5 +65,3 @@ export const closeHold = async (
       ? tend.withdraw(one.ask, LIFTED_ELSEWHERE)
       : tend.close(one.ask, LIFTED_ELSEWHERE, null));
 };
-
-export { isHold };

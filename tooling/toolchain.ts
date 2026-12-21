@@ -2,16 +2,17 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-import { bunVersionRefusal, meetsMinimumBun } from "./bun-version";
+import {
+  bunVersionRefusal,
+  meetsMinimumBun,
+  MINIMUM_BUN_VERSION,
+} from "./bun-version";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const REEXEC_ENV = "TEND_BUN_REEXEC";
 
 export const pinnedBunVersion = (miseToml: string): string | null =>
   /^bun\s*=\s*"([^"]+)"/m.exec(miseToml)?.[1] ?? null;
-
-export const pinnedRustVersion = (miseToml: string): string | null =>
-  /^rust\s*=\s*\{\s*version\s*=\s*"([^"]+)"/m.exec(miseToml)?.[1] ?? null;
 
 const readMisePinnedBun = (repoRoot: string): string | null => {
   try {
@@ -155,7 +156,7 @@ export const ensurePinnedBun = async (
   const found = findQualifyingBun(repoRoot);
   if (found === null) {
     console.error(
-      `${refusal}\nNo Bun >= 1.5.0 was found in mise installs or ~/.cache; install the pinned toolchain with \`mise install\`.`,
+      `${refusal}\nNo Bun >= ${MINIMUM_BUN_VERSION} was found in mise installs or ~/.cache; install the pinned toolchain with \`mise install\`.`,
     );
     process.exit(1);
   }
