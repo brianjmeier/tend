@@ -263,12 +263,10 @@ const isolated = async (
   return ran.value;
 };
 
-const writtenKey = (
-  tendy: TendyId,
-  source: ListenerSource,
-  sdk: number,
-): string =>
-  `written:${tendy}:${source.id}:${JSON.stringify([source.every, source.when, source.then, sdk])}`;
+const writtenKey = (source: ListenerSource, sdk: number) => {
+  const version = JSON.stringify([source.every, source.when, source.then, sdk]);
+  return (tendy: TendyId) => `written:${tendy}:${source.id}:${version}`;
+};
 
 const peersAsWritten = (answer: Answer, sdk: number): Answer => {
   const peers = answer.kind === "done" ? answer.done["peers"] : undefined;
@@ -297,18 +295,11 @@ const writtenAgainst = (tend: Tend, sdk: number): Tend =>
             : tend.call(call, input),
       };
 
-const writing = (
-  entry: RosterEntry,
-  source: ListenerSource,
-  sdk: number,
-  isolate: Isolate,
-): Listening => ({
-  kind: "listener",
-  key: writtenKey(entry.id, source, sdk),
-  named: source.id,
-  looker: { kind: "tendy", entry, from: { kind: "written" } },
-  every: source.every,
-  listener: {
+// Prepare a shared listener once per roster pass. Its code and version
+// are identical for all Builders, but each has its own clock and store.
+const writing = (source: ListenerSource, sdk: number, isolate: Isolate) => {
+  const key = writtenKey(source, sdk);
+  const listener: Listener = {
     id: source.id,
     every: source.every,
     when: (tend) =>
@@ -319,58 +310,68 @@ const writing = (
       ]);
       return { kind: "settled" };
     },
-  },
-  part: lookPart(entry.id, source.id),
-  ran: writtenRanPart(entry.id, source.id),
-  retired: null,
-});
+  };
+  return (entry: RosterEntry, locked: boolean): Listening => ({
+    kind: "listener",
+    key: key(entry.id),
+    named: source.id,
+    looker: { kind: "tendy", entry, from: { kind: "written" } },
+    every: source.every,
+    listener,
+    part: lookPart(entry.id, source.id),
+    ran: writtenRanPart(entry.id, source.id),
+    retired: null,
+    locked,
+  });
+};
 
-// Promotion keeps the written key, clock, isolate, store and any in-flight
-// action. Only the owner of the schedule changes. A different local edit
-// with the same id is left alone until its author removes it.
+// The same key preserves the schedule and any in-flight action on promotion.
+// A different local edit with the same id still takes precedence.
 const writtenUnits = (
   doc: Doc,
   entries: readonly RosterEntry[],
   isolate: Isolate,
   locked: readonly LockedListener[],
   adopted: Map<PartKey, Json>,
-): readonly Listening[] =>
-  entries.flatMap((entry) => {
-    const shared = new Map(
-      locked
-        .filter((one) => one.role === entry.role)
-        .map((one) => [one.id, one]),
-    );
-    const own = writtenBy(doc, entry.id).flatMap((source) => {
-      const active = shared.get(source.id);
+): readonly Listening[] => {
+  const shared = locked.map((one) => ({
+    ...one,
+    schedule: writing(
+      { ...one, id: ListenerId.spelled(one.id) },
+      one.sdk,
+      isolate,
+    ),
+  }));
+  const units: Listening[] = [];
+  for (const entry of entries) {
+    const own = writtenBy(doc, entry.id);
+    for (const source of own) {
       const sdk = writtenForIn(doc, entry.id, source.id);
-      if (
-        active &&
-        source.every === active.every &&
-        source.when === active.when &&
-        source.then === active.then &&
-        sdk === active.sdk
-      ) {
+      const promoted = shared.some(
+        (one) =>
+          one.role === entry.role &&
+          one.id === source.id &&
+          source.every === one.every &&
+          source.when === one.when &&
+          source.then === one.then &&
+          sdk === one.sdk,
+      );
+      if (promoted) {
         const key = writtenPart(entry.id, source.id);
         adopted.set(key, doc.part(key));
-        return [];
       }
-      shared.delete(source.id);
-      return [writing(entry, source, sdk, isolate)];
-    });
-    return [
-      ...own,
-      ...[...shared.values()].map((one) => ({
-        ...writing(
-          entry,
-          { ...one, id: ListenerId.spelled(one.id) },
-          one.sdk,
-          isolate,
-        ),
-        locked: true,
-      })),
-    ];
-  });
+      units.push(writing(source, sdk, isolate)(entry, promoted));
+    }
+    for (const one of shared) {
+      if (
+        one.role === entry.role &&
+        !own.some((source) => source.id === one.id)
+      )
+        units.push(one.schedule(entry, true));
+    }
+  }
+  return units;
+};
 
 const retiring = (
   units: readonly Listening[],
@@ -1104,10 +1105,9 @@ export const listeners = (options: ListenersOptions): Listeners => {
       writtenBy(writer.doc(), tendy).map((source) => {
         const unit = {
           key: writtenKey(
-            tendy,
             source,
             writtenForIn(writer.doc(), tendy, source.id),
-          ),
+          )(tendy),
           ran: writtenRanPart(tendy, source.id),
           part: lookPart(tendy, source.id),
         };
