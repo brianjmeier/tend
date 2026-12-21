@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 
 import {
@@ -24,6 +25,7 @@ import {
   rpcAnswer,
   scratch,
   settingsIn,
+  stateValuesOf,
   until,
   type Builders,
   type Restarting,
@@ -354,6 +356,11 @@ test("a job whose toolkit was removed while Tend was off has its waiting proposa
       () => proposalsOf(daemon, garden.id),
       (one) => one !== null,
     ))!;
+    const checkout = (
+      (await stateValuesOf(daemon)).get(`roster/tendies/${garden.id}`) as {
+        readonly worktree: string | null;
+      }
+    ).worktree;
     await rm(`${folder}/toolkits/pots.ts`);
     await rm(`${folder}/roles/potter.ts`);
     running = await daemon.restart();
@@ -362,17 +369,25 @@ test("a job whose toolkit was removed while Tend was off has its waiting proposa
       () => proposalsOf(now, garden.id),
       (one) => one === null,
     );
+    const given = await until(
+      async () => checkout !== null && !existsSync(checkout),
+      (gone) => gone,
+    );
     const answered = await rpc(now, "asks.answer", now.app, {
       ask: ask.id,
       version: ask.version,
       replies: [{ kind: "picked", labels: ["Save"], words: "" }],
     });
-    expect(answered.body).toEqual({
-      error: {
-        kind: "gone",
-        why: `${ask.id} is closed: ${jobGoneClosedWords("Watering")}`,
+    expect([answered.body, given, now.reports]).toEqual([
+      {
+        error: {
+          kind: "gone",
+          why: `${ask.id} is closed: ${jobGoneClosedWords("Watering")}`,
+        },
       },
-    });
+      true,
+      [],
+    ]);
   } finally {
     await running.stop();
   }

@@ -1993,7 +1993,6 @@ const composeIn = async (
     life: life.signal,
   });
   asking = asks;
-  await roster.plantKept();
   homeGate = homeWritesGate(roster, machine);
   const copy = homeCopy({
     machine,
@@ -4438,6 +4437,7 @@ const composeIn = async (
       ),
   );
   await steps.next("the revive");
+  await roster.plantKept();
   await shelf?.start();
   await snoozing.wakeDue();
   ownTask(runtime.scope("serve"), "waking snoozed gardens", report, (signal) =>
