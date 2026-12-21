@@ -429,6 +429,7 @@ function Proposal({
         </div>
         {clearing.confirm}
         {clearingOne.confirm}
+        {answering.asking}
       </section>
     </CardFace>
   );
@@ -592,6 +593,7 @@ function SecretsAsk({
         </div>
         {clearing.confirm}
         {clearingOne.confirm}
+        {answering.asking}
       </section>
     </CardFace>
   );
@@ -778,6 +780,7 @@ function Deciding({
           )}
           {clearing.confirm}
           {clearingOne.confirm}
+          {answering.asking}
           {argument === null ? null : (
             <ShowPress shown={argument} asker={view.who.name} live={live} />
           )}

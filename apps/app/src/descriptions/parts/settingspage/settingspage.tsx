@@ -13,6 +13,7 @@ import {
 
 import type { Part } from "../../../../../../packages/kit/src/index";
 import { GardensSection } from "../../../../../../packages/kit/src/parts/gardenssection/gardenssection";
+import { JobSection } from "../../../../../../packages/kit/src/parts/jobsection/jobsection";
 import { LookSection } from "../../../../../../packages/kit/src/parts/looksection/looksection";
 import { MachinesSection } from "../../../../../../packages/kit/src/parts/machinessection/machinessection";
 import { PhoneSection } from "../../../../../../packages/kit/src/parts/phonesection/phonesection";
@@ -20,12 +21,19 @@ import { SafetySection } from "../../../../../../packages/kit/src/parts/safetyse
 import { SecretsSection } from "../../../../../../packages/kit/src/parts/secretssection/secretssection";
 import { SettingsPage } from "../../../../../../packages/kit/src/parts/settingspage/settingspage";
 import { SignInsSection } from "../../../../../../packages/kit/src/parts/signinssection/signinssection";
+import { ToolkitJobs } from "../../../../../../packages/kit/src/parts/toolkitjobs/toolkitjobs";
 import { UpdatesSection } from "../../../../../../packages/kit/src/parts/updatessection/updatessection";
-import type {
-  SettingId,
-  TendyId,
+import {
+  JobId,
+  tendJobId,
+  tendJobOf,
+  type ListedJob,
+  type SettingId,
+  type TendJob,
+  type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { cx, Icon, type IconName } from "../../../kit/icons";
+import type { Size } from "../../../kit/measure";
 import { usePhoneApp, useReach, type ThisPhone } from "../../../kit/offered";
 import { navRowClass } from "../../../kit/primitives";
 import { useShowsMore } from "../../../kit/shows-more";
@@ -41,115 +49,213 @@ import { ThisPhoneSection } from "../../../phone/this-phone";
 import { Eyebrow, GROUP, GROUPS, SettingsCard } from "../../../settings/group";
 import {
   useScroll,
+  useSizeOf,
   type RevealWay,
   type Scroll,
 } from "../../../transcript/scroll";
-import { PHONE_JOBS } from "../../../../../../packages/protocol/src/phone";
+import { isPhoneJob } from "../../../../../../packages/protocol/src/phone";
 import {
-  isNamed,
+  AT_THE_TOP,
+  GARDENS_SECTION,
   keepersOf,
   openedFor,
-  SECTION_OF_JOB,
+  SETTINGS_GARDEN,
+  THIS_PHONE,
   useSettingsPort,
-  type FirstSection,
-  type NamedSection,
+  type Keepers,
+  type OpensAt,
+  type SectionKey,
 } from "../../settings-port";
 import {
+  HOME_NAME,
   homeOf,
   type Palette,
 } from "../../../../../../packages/view/src/index";
 import { Leaf, LEAF_INK } from "../../../kit/leaf";
-import { helpersOf, useLive, waitersIn, whoIn } from "../../live";
+import {
+  GARDEN_IN_VIEW,
+  helpersOf,
+  LiveData,
+  useLive,
+  waitersIn,
+  whoIn,
+} from "../../live";
+import { WAITING_ON_YOU } from "../../../shipped/garden";
+import { Corner, useBubble, type Bubble } from "../tendy/tendy";
+import { besideOf, CLOSED, type Kept as KeptBubble } from "../tendy/sizes";
 import { drawn, type Given } from "../drawing";
-import { FromLive } from "../settingrow/settingrow";
-import { Elsewhere, type OpenPort } from "../settings/opened";
-import { TalksBeside, WAITS_WORDS, type Beside } from "./talk-beside";
+import {
+  jobIconOf,
+  jobNameOf,
+  useHomeListing,
+  useJobsKnown,
+} from "../jobsection/jobsection";
+import { FromLive, Refused, type SettingsAt } from "../settingrow/settingrow";
+import {
+  ReadAgainRefused,
+  ReadingHome,
+} from "../gardensettings/gardensettings";
+import {
+  Elsewhere,
+  HomeHeard,
+  HomeShownBy,
+  type OpenPort,
+} from "../settings/opened";
+import { LANDS, WaitsAt } from "./settings-section";
 
-type Section = {
-  readonly part: Part;
-  readonly kind: NamedSection;
+type Entry = {
+  readonly key: SectionKey;
   readonly words: string;
   readonly icon: IconName;
 };
 
-const SECTIONS: readonly Section[] = [
-  { part: SignInsSection, kind: "signins", words: "Sign-ins", icon: "person" },
-  { part: SecretsSection, kind: "secrets", words: "Secrets", icon: "key" },
-  { part: SafetySection, kind: "safety", words: "Safety", icon: "shield" },
-  { part: GardensSection, kind: "gardens", words: "Gardens", icon: "sprout" },
+type JobEntry = Entry & { readonly job: JobId };
+
+const OLD_SECTIONS: readonly {
+  readonly part: Part;
+  readonly entry: Entry;
+  readonly job: TendJob;
+}[] = [
+  {
+    part: SignInsSection,
+    entry: { key: "signins", words: "Sign-ins", icon: "person" },
+    job: "models",
+  },
+  {
+    part: SecretsSection,
+    entry: { key: "secrets", words: "Secrets", icon: "key" },
+    job: "gardens",
+  },
+  {
+    part: SafetySection,
+    entry: { key: "safety", words: "Safety", icon: "shield" },
+    job: "safety",
+  },
+  {
+    part: GardensSection,
+    entry: { key: "gardens", words: "Gardens", icon: "sprout" },
+    job: "gardens",
+  },
   {
     part: MachinesSection,
-    kind: "machines",
-    words: "Machines",
-    icon: "monitor",
+    entry: { key: "machines", words: "Machines", icon: "monitor" },
+    job: "machines",
   },
-  { part: PhoneSection, kind: "phone", words: "Phone", icon: "phone" },
-  { part: LookSection, kind: "look", words: "Look and keys", icon: "eye" },
-  { part: UpdatesSection, kind: "updates", words: "Updates", icon: "download" },
+  {
+    part: PhoneSection,
+    entry: { key: "phone", words: "Phone", icon: "phone" },
+    job: "machines",
+  },
+  {
+    part: LookSection,
+    entry: { key: "look", words: "Look and keys", icon: "eye" },
+    job: "look",
+  },
+  {
+    part: UpdatesSection,
+    entry: { key: "updates", words: "Updates", icon: "download" },
+    job: "look",
+  },
 ];
-
-const SECTION_KINDS: readonly NamedSection[] = SECTIONS.map(
-  (section) => section.kind,
-);
-
-const sectionNamed = (kind: NamedSection): Section =>
-  SECTIONS.find((section) => section.kind === kind)!;
-
-const wordsOf = (kind: NamedSection): string => sectionNamed(kind).words;
-
-const ON_A_PHONE: readonly NamedSection[] = PHONE_JOBS.map(
-  (job) => SECTION_OF_JOB[job],
-);
 
 const SETTINGS_TITLE = "Settings";
 
-const SETTINGS_SUB =
-  "Tendies change these for you. Anything here you can also change by hand.";
+const WAITS_WORDS = "waits on you";
 
-const sectionOf = (first: FirstSection): NamedSection =>
-  isNamed(first) ? first : "gardens";
+const SETTINGS_ENTRY: Entry = {
+  key: SETTINGS_GARDEN,
+  words: SETTINGS_TITLE,
+  icon: "settings",
+};
+
+const SETTINGS_SUB =
+  "These are Home's settings, and every garden starts from them. Tendies change them for you, and you can change any of them by hand.";
+
+const placedAt = (first: OpensAt, keys: readonly SectionKey[]): SectionKey => {
+  switch (first.kind) {
+    case "top":
+      return keys[0]!;
+    case "section":
+      return first.section;
+    case "garden":
+      return GARDENS_SECTION;
+  }
+};
+
+const sectionOf = (first: OpensAt, keys: readonly SectionKey[]): SectionKey => {
+  const at = placedAt(first, keys);
+  return keys.includes(at) ? at : keys[0]!;
+};
+
+const heldOf = (first: OpensAt, keys: readonly SectionKey[]): Held => {
+  if (first.kind === "garden") return { kind: "garden", garden: first.garden };
+  return { kind: "section", section: sectionOf(first, keys) };
+};
 
 const heldAtOpen = (
-  first: FirstSection,
-): { readonly kind: "section"; readonly section: NamedSection } | null =>
-  sectionOf(first) === SECTION_KINDS[0]
+  first: OpensAt,
+  keys: readonly SectionKey[],
+): Held | null =>
+  first.kind !== "garden" && sectionOf(first, keys) === keys[0]
     ? null
-    : { kind: "section", section: sectionOf(first) };
+    : heldOf(first, keys);
 
 const shownOf = (
-  section: NamedSection,
+  section: SectionKey,
   garden: TendyId,
   home: TendyId,
-): FirstSection =>
-  section === "gardens" && garden !== home ? garden : section;
+): OpensAt =>
+  section === GARDENS_SECTION && garden !== home
+    ? { kind: "garden", garden }
+    : { kind: "section", section };
+
+const placeOf = (opening: OpensAt): string => {
+  switch (opening.kind) {
+    case "top":
+      return "";
+    case "section":
+      return opening.section;
+    case "garden":
+      return opening.garden;
+  }
+};
+
+const sameOpensAt = (one: OpensAt, other: OpensAt): boolean =>
+  one.kind === other.kind && placeOf(one) === placeOf(other);
 
 const sectionAt = (
   page: HTMLElement,
-  section: NamedSection,
+  section: SectionKey,
 ): HTMLElement | null =>
-  page.querySelector<HTMLElement>(`[data-settings-section="${section}"]`);
+  page.querySelector<HTMLElement>(
+    `[data-settings-section="${CSS.escape(section)}"]`,
+  );
 
 const HEADING_BAND_PX = 96;
 
-const namedOf = (section: HTMLElement | undefined): NamedSection | null =>
-  SECTION_KINDS.find((kind) => kind === section?.dataset["settingsSection"]) ??
-  null;
+const keyIn =
+  (keys: readonly SectionKey[]) =>
+  (section: HTMLElement | undefined): SectionKey | null =>
+    keys.find((key) => key === section?.dataset["settingsSection"]) ?? null;
 
-const inView = (scroll: Scroll, page: HTMLElement): NamedSection | null => {
+const inView = (
+  scroll: Scroll,
+  page: HTMLElement,
+  keys: readonly SectionKey[],
+): SectionKey | null => {
+  const namedOf = keyIn(keys);
   const drawn = [
     ...page.querySelectorAll<HTMLElement>("[data-settings-section]"),
   ];
   const at = scroll.position(page);
   if (at >= scroll.end(page)) return namedOf(drawn.at(-1));
-  return namedOf(
-    drawn
-      .filter((section) => scroll.box(section, page).y <= at + HEADING_BAND_PX)
-      .at(-1),
+  const reached = drawn.filter(
+    (section) => scroll.box(section, page).y <= at + HEADING_BAND_PX,
   );
+  if (reached.length === 0 && keys[0] === SETTINGS_GARDEN)
+    return SETTINGS_GARDEN;
+  return namedOf(reached.at(-1));
 };
-
-const LANDS =
-  "scroll-mt-6 @max-[720px]/settings:scroll-mt-16 @max-[720px]/settings:touch:scroll-mt-19";
 
 const RAIL_COLUMN = "contents @min-[720px]/settings:block [grid-area:rail]";
 
@@ -163,61 +269,19 @@ const RAIL_ROWS =
 
 const FRAMED = cx(
   "grid max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-y-3 [grid-template-areas:'head'_'rail'_'body']",
-  "@min-[720px]/settings:grid-cols-[11rem_minmax(0,1fr)] @min-[720px]/settings:grid-rows-[auto_1fr] @min-[720px]/settings:gap-x-8 @min-[720px]/settings:gap-y-6 @min-[720px]/settings:[grid-template-areas:'rail_head'_'rail_body']",
+  "@min-[720px]/settings:grid-cols-[16rem_minmax(0,1fr)] @min-[720px]/settings:grid-rows-[auto_1fr] @min-[720px]/settings:gap-x-8 @min-[720px]/settings:gap-y-6 @min-[720px]/settings:[grid-template-areas:'rail_head'_'rail_body']",
 );
 
-export function SettingsSection({
-  kind,
-  named,
-  note,
-  children,
-}: {
-  readonly kind: NamedSection;
-  readonly named: "seen" | "unseen";
-  readonly note: string | null;
-  readonly children: ReactNode;
-}) {
-  const heading = useId();
-  const scope = useFindingScope();
-  return (
-    <section
-      aria-labelledby={heading}
-      data-settings-section={kind}
-      hidden={scope.hidden}
-      className={cx(GROUP, LANDS)}
-    >
-      {named === "seen" ? (
-        <Eyebrow
-          level="h2"
-          id={heading}
-          name={sectionNamed(kind).words}
-          note={note}
-          press={null}
-        />
-      ) : (
-        <h2 id={heading} className="sr-only">
-          {sectionNamed(kind).words}
-        </h2>
-      )}
-      <FindingContext.Provider value={scope.within}>
-        <div className={GROUPS}>{children}</div>
-      </FindingContext.Provider>
-    </section>
-  );
-}
-
 function Rail({
-  sections,
-  named,
+  entries,
   waiting,
   current,
   onGo,
 }: {
-  readonly sections: readonly NamedSection[];
-  readonly named: (kind: NamedSection) => string;
-  readonly waiting: (kind: NamedSection) => Palette | null;
-  readonly current: NamedSection | null;
-  readonly onGo: (kind: NamedSection) => void;
+  readonly entries: readonly Entry[];
+  readonly waiting: (key: SectionKey) => Palette | null;
+  readonly current: SectionKey | null;
+  readonly onGo: (key: SectionKey) => void;
 }) {
   const scroll = useScroll();
   const row = useShowsMore<HTMLUListElement>();
@@ -230,25 +294,25 @@ function Rail({
     <div className={RAIL_COLUMN}>
       <nav aria-label="Settings sections" className={RAIL}>
         <ul ref={row.ref} className={RAIL_ROWS}>
-          {sections.map((kind) => {
-            const waits = waiting(kind);
+          {entries.map(({ key, words, icon }) => {
+            const waits = waiting(key);
             return (
-              <li key={kind} className="flex-none">
+              <li key={key} className="flex-none">
                 <button
                   type="button"
-                  aria-current={kind === current ? "location" : undefined}
+                  aria-current={key === current ? "location" : undefined}
                   aria-description={waits === null ? undefined : WAITS_WORDS}
                   className={cx(
                     navRowClass("page"),
                     "min-h-9 gap-2.5 px-3",
-                    kind === current
+                    key === current
                       ? "bg-selected font-semibold [&_svg]:text-accent-text"
                       : "hover:bg-hover hover:text-ink",
                   )}
-                  onClick={() => onGo(kind)}
+                  onClick={() => onGo(key)}
                 >
-                  <RailGlyph kind={kind} waits={waits} />
-                  {named(kind)}
+                  <RailGlyph icon={icon} waits={waits} />
+                  {words}
                 </button>
               </li>
             );
@@ -260,13 +324,12 @@ function Rail({
 }
 
 function RailGlyph({
-  kind,
+  icon,
   waits,
 }: {
-  readonly kind: NamedSection;
+  readonly icon: IconName;
   readonly waits: Palette | null;
 }) {
-  const icon = sectionNamed(kind).icon;
   if (waits === null) return <Icon name={icon} size={16} />;
   return (
     <Leaf
@@ -333,13 +396,69 @@ function FindField({ finding, onFind }: Find) {
   );
 }
 
+type Seat = {
+  readonly keeper: TendyId;
+  readonly shown: (keeper: TendyId) => () => void;
+};
+
+const SETTINGS_BUBBLE = "tend.settings.bubble";
+
+const folded = (): KeptBubble => CLOSED;
+
+const ROWS_LEAST_PX = 720;
+
+const roomFor = (kept: KeptBubble, pane: Size): number => {
+  const beside = besideOf(kept, pane);
+  return pane.width - beside >= ROWS_LEAST_PX ? beside : 0;
+};
+
+function Seated({
+  seat,
+  pane,
+  bubble,
+}: {
+  readonly seat: Seat;
+  readonly pane: Size;
+  readonly bubble: Bubble;
+}) {
+  const { keeper, shown } = seat;
+  useLayoutEffect(() => shown(keeper), [shown, keeper]);
+  return <Corner tendy={keeper} pane={pane} bubble={bubble} />;
+}
+
+function KeptBy({
+  seat,
+  children,
+}: {
+  readonly seat: Seat | null;
+  readonly children: ReactNode;
+}) {
+  const scroll = useScroll();
+  const [held, setHeld] = useState<HTMLDivElement | null>(null);
+  const pane = useSizeOf(held, scroll.size);
+  const bubble = useBubble(SETTINGS_BUBBLE, folded);
+  const room = seat === null ? 0 : roomFor(bubble.keptIn(pane), pane);
+  return (
+    <div
+      ref={setHeld}
+      style={room === 0 ? undefined : { paddingRight: room }}
+      className="relative flex min-h-0 w-full flex-1 has-[[data-tendy-corner]]:[&>[data-settings]]:pb-24"
+    >
+      {children}
+      {seat === null ? null : (
+        <Seated key={seat.keeper} seat={seat} pane={pane} bubble={bubble} />
+      )}
+    </div>
+  );
+}
+
 function SettingsFrame({
   title,
   sub,
   rail,
   watch,
   find,
-  beside,
+  seat,
   children,
 }: {
   readonly title: string;
@@ -347,7 +466,7 @@ function SettingsFrame({
   readonly rail: ReactNode;
   readonly watch: Watch | null;
   readonly find: Find | null;
-  readonly beside: Beside | null;
+  readonly seat: Seat | null;
   readonly children: ReactNode;
 }) {
   const touched = watch?.onTouched;
@@ -388,7 +507,7 @@ function SettingsFrame({
       </div>
     </div>
   );
-  return <TalksBeside beside={beside}>{page}</TalksBeside>;
+  return <KeptBy seat={seat}>{page}</KeptBy>;
 }
 
 const LIT_MS = 1600;
@@ -433,7 +552,7 @@ function ThisPhoneGroup({
   return (
     <div
       ref={group}
-      data-settings-section="phone"
+      data-settings-section={THIS_PHONE}
       hidden={scope.hidden}
       className={cx(GROUP, LANDS)}
     >
@@ -478,7 +597,7 @@ function OwnSettings({
       rail={null}
       watch={null}
       find={null}
-      beside={null}
+      seat={null}
     >
       <div ref={card} className="contents">
         <ThisPhoneGroup phone={phone} lands={lands} />
@@ -508,7 +627,8 @@ const keptAt = (scroll: Scroll, page: HTMLElement): Kept | null => {
 };
 
 type Held =
-  | { readonly kind: "section"; readonly section: NamedSection }
+  | { readonly kind: "section"; readonly section: SectionKey }
+  | { readonly kind: "garden"; readonly garden: TendyId }
   | { readonly kind: "row"; readonly id: SettingId };
 
 const NOTHING_FOUND = (finding: string): string =>
@@ -516,53 +636,74 @@ const NOTHING_FOUND = (finding: string): string =>
 
 function SectionedPage({
   title,
-  kinds,
-  named,
+  entries,
   first,
   lands,
   asked,
   home,
   onShown,
-  talk,
+  seats,
+  onYou,
   children,
 }: {
   readonly title: string;
-  readonly kinds: readonly NamedSection[];
-  readonly named: (kind: NamedSection) => string;
-  readonly first: FirstSection;
+  readonly entries: readonly Entry[];
+  readonly first: OpensAt;
   readonly lands: SettingId | null;
   readonly asked: number;
   readonly home: TendyId;
-  readonly onShown: (shown: FirstSection) => void;
-  readonly talk: Beside["talk"] | null;
+  readonly onShown: (shown: OpensAt) => void;
+  readonly seats: Keepers;
+  readonly onYou: ReactNode;
   readonly children: ReactNode;
 }) {
+  const live = useLive();
+  const phone = usePhoneApp();
+  const keepers = useMemo(
+    () => keepersOf(live.data, phone),
+    [live.data, phone],
+  );
+  const shared = keepers.shared;
+  const shown = useMemo(
+    () =>
+      seats.kind === "none" || shared === null
+        ? entries
+        : [SETTINGS_ENTRY, ...entries],
+    [seats.kind, shared, entries],
+  );
+  const keys = useMemo(() => shown.map((entry) => entry.key), [shown]);
+  const keysNow = useRef(keys);
+  keysNow.current = keys;
   const opened = useRef(openedFor(first) ?? home);
-  const reported = useRef<FirstSection>(first);
+  const reported = useRef<OpensAt>(first);
   const scroll = useScroll();
   const pageRef = useRef<HTMLDivElement | null>(null);
-  const report = (shown: FirstSection): void => {
-    if (reported.current === shown) return;
+  const report = (shown: OpensAt): void => {
+    if (sameOpensAt(reported.current, shown)) return;
     reported.current = shown;
     onShown(shown);
   };
   const timers = useTimers();
   const held = useRef<Held | null>(
-    lands === null ? heldAtOpen(first) : { kind: "row", id: lands },
+    lands === null ? heldAtOpen(first, keys) : { kind: "row", id: lands },
   );
   const lighted = useRef(false);
-  const top = kinds[0];
-  const [current, setCurrent] = useState<NamedSection>(() => sectionOf(first));
-  const [seated, setSeated] = useState<NamedSection>(() => sectionOf(first));
+  const top = keys[0];
+  const [current, setCurrent] = useState<SectionKey>(() =>
+    sectionOf(first, keys),
+  );
+  const [seated, setSeated] = useState<SectionKey>(() =>
+    sectionOf(first, keys),
+  );
   const settling = useRef<unknown>(null);
   const seat = useCallback(
-    (kind: NamedSection, when: "now" | "settled"): void => {
+    (key: SectionKey, when: "now" | "settled"): void => {
       if (settling.current !== null) timers.clearTimeout(settling.current);
       settling.current = null;
-      if (when === "now") return setSeated(kind);
+      if (when === "now") return setSeated(key);
       settling.current = timers.setTimeout(() => {
         settling.current = null;
-        setSeated(kind);
+        setSeated(key);
       }, SETTLED_MS);
     },
     [timers],
@@ -592,7 +733,7 @@ function SectionedPage({
         );
         if (row === null) return;
         scroll.reveal(row, "glide");
-        const section = namedOf(
+        const section = keyIn(keysNow.current)(
           row.closest<HTMLElement>("[data-settings-section]") ?? undefined,
         );
         if (section !== null) {
@@ -601,11 +742,15 @@ function SectionedPage({
         }
         return light(row);
       }
-      const section =
-        at.section === top
-          ? page.querySelector<HTMLElement>("[data-settings-top]")
-          : sectionAt(page, at.section);
-      if (section !== null) scroll.reveal(section, way);
+      const target =
+        at.kind === "garden"
+          ? (page.querySelector<HTMLElement>(
+              `[data-garden-settings="${CSS.escape(at.garden)}"]`,
+            ) ?? sectionAt(page, GARDENS_SECTION))
+          : at.section === top
+            ? page.querySelector<HTMLElement>("[data-settings-top]")
+            : sectionAt(page, at.section);
+      if (target !== null) scroll.reveal(target, way);
     },
     [scroll, top, seat],
   );
@@ -614,16 +759,17 @@ function SectionedPage({
   useLayoutEffect(() => {
     if (answered.current === asked) return;
     answered.current = asked;
+    const at = sectionOf(first, keysNow.current);
     opened.current = openedFor(first) ?? home;
     reported.current = first;
     held.current =
       lands === null
-        ? { kind: "section", section: sectionOf(first) }
+        ? heldOf(first, keysNow.current)
         : { kind: "row", id: lands };
     lighted.current = false;
     setFinding("");
-    setCurrent(sectionOf(first));
-    seat(sectionOf(first), "now");
+    setCurrent(at);
+    seat(at, "now");
     reveal("glide");
   }, [asked, first, lands, home, reveal, seat]);
   useLayoutEffect(() => {
@@ -640,26 +786,26 @@ function SectionedPage({
     hold();
     return measure === null ? undefined : scroll.resized(measure, hold);
   }, [reveal, scroll, searching]);
-  const goTo = (kind: NamedSection): void => {
-    held.current = { kind: "section", section: kind };
-    setCurrent(kind);
-    seat(kind, "now");
+  const goTo = (key: SectionKey): void => {
+    held.current = { kind: "section", section: key };
+    setCurrent(key);
+    seat(key, "now");
     // The destination may be hidden. Let the layout effect reveal it after clearing the filter.
     if (searching) setFinding("");
     else reveal("glide");
-    report(shownOf(kind, opened.current, home));
+    report(shownOf(key, opened.current, home));
   };
   const scrolled = (): void => {
     const page = pageRef.current;
     if (page === null) return;
     kept.current = keptAt(scroll, page);
-    const kind = inView(scroll, page);
-    if (kind === null) return;
+    const key = inView(scroll, page, keys);
+    if (key === null) return;
     if (held.current === null) {
-      setCurrent(kind);
-      seat(kind, "settled");
+      setCurrent(key);
+      seat(key, "settled");
     }
-    report(shownOf(kind, opened.current, home));
+    report(shownOf(key, opened.current, home));
   };
   const watch: Watch = {
     page: pageRef,
@@ -667,31 +813,36 @@ function SectionedPage({
     onTouched: () => void (held.current = null),
   };
   const tally = useFindingTally(found);
-  const live = useLive();
-  const phone = usePhoneApp();
-  const keepers = useMemo(
-    () => keepersOf(live.data, phone),
-    [live.data, phone],
-  );
-  const keeper = keepers.at(seated);
+  const keeper = searching && shared !== null ? shared : keepers.at(seated);
   const waiters = useMemo(() => new Set(waitersIn(live)), [live]);
   const waits = (id: TendyId) =>
     waiters.has(id) ||
     helpersOf(live.data, id).some((helper) => waiters.has(helper));
-  const waiting = (kind: NamedSection): Palette | null => {
-    const keeps = keepers.marked(kind);
+  const waiting = (key: SectionKey): Palette | null => {
+    const keeps = keepers.marked(key);
     return keeps === null || !waits(keeps)
       ? null
       : (whoIn(live.data, keeps)?.palette ?? null);
   };
+  const waitsAt = (section: SectionKey): ReactNode => {
+    const keeps = keepers.marked(section);
+    return keeps === null ? null : (
+      <LiveData
+        key={keeps}
+        live={{ ...live, here: keeps, inView: GARDEN_IN_VIEW }}
+      >
+        {onYou}
+      </LiveData>
+    );
+  };
+  const seating = seats.kind === "none" ? null : seats;
   return (
     <SettingsFrame
       title={title}
       sub={SETTINGS_SUB}
       rail={
         <Rail
-          sections={kinds}
-          named={named}
+          entries={shown}
           waiting={waiting}
           current={searching ? null : current}
           onGo={goTo}
@@ -699,12 +850,13 @@ function SectionedPage({
       }
       watch={watch}
       find={{ finding, onFind: setFinding }}
-      beside={
-        talk === null || keeper === null
+      seat={
+        seating === null || keeper === null
           ? null
-          : { tendy: keeper, talk, waits: waits(keeper) }
+          : { keeper, shown: seating.shown }
       }
     >
+      {seating === null ? null : waitsAt(SETTINGS_GARDEN)}
       {searching && tally.found === 0 ? (
         <p
           role="status"
@@ -715,7 +867,9 @@ function SectionedPage({
         </p>
       ) : null}
       <FindingContext.Provider value={tally.within}>
-        <div className={GROUPS}>{children}</div>
+        <WaitsAt.Provider value={seating === null ? null : waitsAt}>
+          <div className={GROUPS}>{children}</div>
+        </WaitsAt.Provider>
       </FindingContext.Provider>
     </SettingsFrame>
   );
@@ -724,12 +878,14 @@ function SectionedPage({
 function PhoneSettings({
   phone,
   port,
-  kinds,
+  entries,
+  onYou,
   children,
 }: {
   readonly phone: ThisPhone;
   readonly port: OpenPort;
-  readonly kinds: readonly NamedSection[];
+  readonly entries: readonly JobEntry[];
+  readonly onYou: ReactNode;
   readonly children: ReactNode;
 }) {
   const home = homeOf(useLive().data);
@@ -737,75 +893,155 @@ function PhoneSettings({
     return (
       <OwnSettings title={SETTINGS_TITLE} phone={phone} lands={port.lands} />
     );
-  const shown: readonly NamedSection[] = ["phone", ...kinds];
-  return (
-    <SectionedPage
-      title={SETTINGS_TITLE}
-      kinds={shown}
-      named={(kind) => (kind === "phone" ? phone.words.title : wordsOf(kind))}
-      first={shown.includes(sectionOf(port.opensAt)) ? port.opensAt : "phone"}
-      lands={port.lands}
-      asked={port.asked}
-      home={home.id}
-      onShown={port.onShown}
-      talk={port.talk}
-    >
-      <ThisPhoneGroup phone={phone} lands={port.lands} />
-      {children}
-    </SectionedPage>
-  );
-}
-
-function PageOf({
-  kinds,
-  only,
-}: {
-  readonly kinds: readonly NamedSection[];
-  readonly only: (kinds: readonly NamedSection[] | "every") => ReactNode;
-}) {
-  const port = useSettingsPort();
-  const reach = useReach().settings;
-  if (port.kind === "none") return <Elsewhere />;
-  if (reach.kind === "own") {
-    const reached = kinds.filter((kind) => ON_A_PHONE.includes(kind));
-    return (
-      <PhoneSettings phone={reach.phone} port={port} kinds={reached}>
-        {only(reached)}
-      </PhoneSettings>
-    );
-  }
-  const shown = kinds.filter(
-    (kind) => kind !== "updates" || port.updates !== null,
-  );
-  if (shown.length < 2)
-    return (
-      <SettingsFrame
-        title={SETTINGS_TITLE}
-        sub={SETTINGS_SUB}
-        rail={null}
-        watch={null}
-        find={null}
-        beside={null}
-      >
-        {only("every")}
-      </SettingsFrame>
-    );
+  const shown: readonly Entry[] = [
+    { key: THIS_PHONE, words: phone.words.title, icon: "phone" },
+    ...entries,
+  ];
+  const keys = shown.map((entry) => entry.key);
   return (
     <FromLive>
       {(at) => (
         <SectionedPage
           title={SETTINGS_TITLE}
-          kinds={shown}
-          named={wordsOf}
-          first={port.opensAt}
+          entries={shown}
+          first={
+            keys.includes(placedAt(port.opensAt, keys))
+              ? port.opensAt
+              : AT_THE_TOP
+          }
           lands={port.lands}
           asked={port.asked}
-          home={at.facts.home}
+          home={home.id}
           onShown={port.onShown}
-          talk={port.talk}
+          seats={port.keepers}
+          onYou={onYou}
         >
-          {only("every")}
+          <HomeShownOnce at={at}>
+            <ThisPhoneGroup phone={phone} lands={port.lands} />
+            {children}
+          </HomeShownOnce>
         </SectionedPage>
+      )}
+    </FromLive>
+  );
+}
+
+function HomeShownOnce({
+  at,
+  children,
+}: {
+  readonly at: SettingsAt;
+  readonly children: ReactNode;
+}) {
+  const { listing, again } = useHomeListing(at);
+  return (
+    <>
+      <HomeHeard />
+      {listing.kind === "reading" ? <ReadingHome name={HOME_NAME} /> : null}
+      {listing.kind === "refused" ? <Refused why={listing.why} /> : null}
+      <ReadAgainRefused name={HOME_NAME} why={again} />
+      <HomeShownBy.Provider value="by the page">
+        {children}
+      </HomeShownBy.Provider>
+    </>
+  );
+}
+
+type EntriesWith = (
+  listed: readonly ListedJob[],
+  updates: boolean,
+) => readonly JobEntry[];
+
+type Only = (keys: readonly SectionKey[] | "every") => ReactNode;
+
+function OneColumn({ children }: { readonly children: ReactNode }) {
+  return (
+    <SettingsFrame
+      title={SETTINGS_TITLE}
+      sub={SETTINGS_SUB}
+      rail={null}
+      watch={null}
+      find={null}
+      seat={null}
+    >
+      {children}
+    </SettingsFrame>
+  );
+}
+
+function ListedPage({
+  at,
+  port,
+  entriesWith,
+  only,
+  onYou,
+}: {
+  readonly at: SettingsAt;
+  readonly port: OpenPort;
+  readonly entriesWith: EntriesWith;
+  readonly only: Only;
+  readonly onYou: ReactNode;
+}) {
+  const known = useJobsKnown(at);
+  const entries = entriesWith(known, port.updates !== null);
+  if (entries.length < 2) return <OneColumn>{only("every")}</OneColumn>;
+  return (
+    <SectionedPage
+      title={SETTINGS_TITLE}
+      entries={entries}
+      first={port.opensAt}
+      lands={port.lands}
+      asked={port.asked}
+      home={at.facts.home}
+      onShown={port.onShown}
+      seats={port.keepers}
+      onYou={onYou}
+    >
+      <HomeShownOnce at={at}>{only("every")}</HomeShownOnce>
+    </SectionedPage>
+  );
+}
+
+function PageOf({
+  entriesWith,
+  listsToolkits,
+  only,
+  onYou,
+}: {
+  readonly entriesWith: EntriesWith;
+  readonly listsToolkits: boolean;
+  readonly only: Only;
+  readonly onYou: ReactNode;
+}) {
+  const port = useSettingsPort();
+  const reach = useReach().settings;
+  if (port.kind === "none") return <Elsewhere />;
+  const known = entriesWith([], port.updates !== null);
+  if (reach.kind === "own") {
+    const reached = known.filter((entry) => isPhoneJob(entry.job));
+    return (
+      <PhoneSettings
+        phone={reach.phone}
+        port={port}
+        entries={reached}
+        onYou={onYou}
+      >
+        {only(reached.map((entry) => entry.key))}
+      </PhoneSettings>
+    );
+  }
+  if (!listsToolkits && known.length < 2)
+    return <OneColumn>{only("every")}</OneColumn>;
+  return (
+    <FromLive>
+      {(at) => (
+        <ListedPage
+          at={at}
+          port={port}
+          entriesWith={entriesWith}
+          only={only}
+          onYou={onYou}
+        />
       )}
     </FromLive>
   );
@@ -813,29 +1049,62 @@ function PageOf({
 
 type KeptOf = Given<typeof SettingsPage.props>["kept"];
 
-const kindsOf = (child: unknown, kept: KeptOf): readonly NamedSection[] =>
-  SECTIONS.filter((section) => kept([child], section.part).length > 0).map(
-    (section) => section.kind,
-  );
+const jobEntry = (
+  job: JobId,
+  known: readonly ListedJob[],
+): readonly JobEntry[] => {
+  const words = jobNameOf(job, known);
+  return words === null ? [] : [{ key: job, words, icon: jobIconOf(job), job }];
+};
 
-const kindsIn = (
-  children: readonly unknown[],
+const entriesOf = (
+  child: unknown,
   kept: KeptOf,
-): readonly NamedSection[] => [
-  ...new Set(children.flatMap((child) => kindsOf(child, kept))),
+  listed: readonly ListedJob[],
+  updates: boolean,
+): readonly JobEntry[] => [
+  ...kept([child], JobSection).flatMap((one) => {
+    const parsed = JobId.parse(one.props.job);
+    return parsed.kind === "id" ? jobEntry(parsed.id, listed) : [];
+  }),
+  ...(kept([child], ToolkitJobs).length === 0
+    ? []
+    : listed
+        .filter((job) => tendJobOf(job.id) === null)
+        .flatMap((job) => jobEntry(job.id, listed))),
+  ...OLD_SECTIONS.filter(
+    (one) =>
+      kept([child], one.part).length > 0 &&
+      (one.part !== UpdatesSection || updates),
+  ).map((one) => ({ ...one.entry, job: tendJobId(one.job) })),
 ];
+
+const entriesIn =
+  (children: readonly unknown[], kept: KeptOf): EntriesWith =>
+  (listed, updates) => {
+    const every = children.flatMap((child) =>
+      entriesOf(child, kept, listed, updates),
+    );
+    return every.filter(
+      (entry, at) => every.findIndex((one) => one.key === entry.key) === at,
+    );
+  };
 
 export const DrawnSettingsPage = drawn(
   SettingsPage,
   ({ props, held, kept }) => (
     <PageOf
-      kinds={kindsIn(props.children, kept)}
-      only={(kinds) =>
+      entriesWith={entriesIn(props.children, kept)}
+      listsToolkits={kept(props.children, ToolkitJobs).length > 0}
+      onYou={held(WAITING_ON_YOU)}
+      only={(keys) =>
         held(
-          kinds === "every"
+          keys === "every"
             ? props.children
             : props.children.filter((child) =>
-                kindsOf(child, kept).some((kind) => kinds.includes(kind)),
+                entriesOf(child, kept, [], true).some((entry) =>
+                  keys.includes(entry.key),
+                ),
               ),
         )
       }

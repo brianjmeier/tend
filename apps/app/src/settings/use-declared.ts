@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import type {
   Call,
   Refused,
@@ -18,11 +16,11 @@ import type { Notice } from "../kit/refusal";
 import { noticeOf } from "../outcome";
 import type { Edit, Edits } from "./edits";
 import {
-  settingsStore,
   useHeld,
   type AsksFirst,
   type SecretCalls,
   type SettingsSource,
+  type SettingsStore,
 } from "./readers";
 
 export type Listing =
@@ -50,6 +48,7 @@ export type SaveResult =
 
 export type DeclaredState = {
   readonly listing: Listing;
+  readonly again: string | null;
   readonly edits: Edits;
   readonly notes: ReadonlyMap<SettingId, Notice>;
   readonly write: (
@@ -70,15 +69,15 @@ export const secretCallsOf = (call: Call): SecretCalls => ({
 });
 
 export const useDeclared = (
+  store: SettingsStore,
   secrets: SecretCalls,
   writeSetting: WriteSetting,
   name: string,
   readListing: ReadListing,
   asks: AsksFirst,
 ): DeclaredState => {
-  const [store] = useState(settingsStore);
   const source: SettingsSource = {
-    key: name,
+    key: `on ${name}`,
     name,
     read: async () => settingsAnswerOf(await readListing()),
     change: async ({ id, value, was }) =>

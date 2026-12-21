@@ -521,7 +521,11 @@ const shippedRefused = (
 const sameList = (one: readonly string[], other: readonly string[]): boolean =>
   one.length === other.length && one.every((path, at) => other[at] === path);
 
-type Settled = { readonly paths: readonly string[]; readonly tried: Attempt };
+type Settled = {
+  readonly paths: readonly string[];
+  readonly tried: Attempt;
+  readonly read: Fingerprint;
+};
 
 const settled = async (
   files: World["files"],
@@ -531,14 +535,16 @@ const settled = async (
   signal: AbortSignal,
 ): Promise<Settled> => {
   let paths = await asking();
+  let read = await fingerprintIn(files, paths, new Map(), []);
   let tried = await attempt(files, build, paths, provided, new Map(), signal);
   let now = await asking();
   while (tried.kind === "joined" && !sameList(now, paths)) {
     paths = now;
+    read = await fingerprintIn(files, paths, read, []);
     tried = await attempt(files, build, paths, provided, new Map(), signal);
     now = await asking();
   }
-  return { paths, tried };
+  return { paths, tried, read };
 };
 
 export const loadCode = async (
@@ -558,7 +564,8 @@ export const loadCode = async (
   if (first.kind === "refused") return first;
   let asked = settling.paths;
   let dependencies = first.joined.dependencies;
-  let seen = await fingerprintIn(world.files, asked, new Map(), dependencies);
+  const after = await fingerprintIn(world.files, asked, settling.read, []);
+  let seen = await fingerprintIn(world.files, asked, after, dependencies);
   let current = first.joined.served;
   let alone = first.joined.alone;
   let running = asked;
@@ -568,7 +575,7 @@ export const loadCode = async (
     since: nowAt(world.clock),
     folders,
   };
-  let stale = false;
+  let stale = !same(after, settling.read);
   const hearing = new Set<(registry: Registry) => void>();
   const loads = new Set<(load: LoadReport) => void>();
   const report = (files: Fingerprint): LoadReport => ({
@@ -603,6 +610,10 @@ export const loadCode = async (
       signal,
     );
     if (next.kind === "cancelled") return;
+    if (
+      !same(await fingerprintIn(world.files, paths, files, dependencies), files)
+    )
+      stale = true;
     if (!sameList(await asking(), paths)) {
       state = was;
       stale = true;

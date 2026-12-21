@@ -515,6 +515,7 @@ function Answer({ view, act, drafts, onHeld, onClose, onNext }: AnswerProps) {
           />
         )}
         {clearing.confirm}
+        {answering.asking}
       </footer>
     </section>
   );

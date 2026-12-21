@@ -1,14 +1,19 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   isRecord,
+  TEND_JOB_IDS,
+  tendJobId,
+  type KeptPlace,
   type TendyId,
+  type TendyLine,
   type Json,
 } from "../../../packages/protocol/src/index";
 import { installUnder } from "../../../packages/world/src/install";
 import { realWorld } from "../../../packages/world/src/real";
 import { FAR_HOME, homeOlderWords } from "./tendies/home-move";
+import { jobGoneWords } from "./tendies/kept";
 import { asideFolderOf } from "./tendies/home-copy";
 import {
   cleanupScratch,
@@ -22,6 +27,7 @@ import {
   leapedUntil,
   linesOf,
   linkedPairOn,
+  linkedPairWith,
   listingNear,
   socketPipe,
   linkKind,
@@ -31,6 +37,7 @@ import {
   rpc,
   rpcAnswer,
   sayOf,
+  scratch,
   shaping,
   stateValuesOf,
   tendyToken,
@@ -53,15 +60,22 @@ import {
   raised,
   textUnder,
 } from "./test-support/compose-peer-harness";
+import { POTS, wearing } from "./test-support/job-toolkits";
 
 afterEach(cleanupScratch);
+
+const KEPT = 1 + TEND_JOB_IDS.length;
+
+const isSafety = (one: { readonly kept: KeptPlace }): boolean =>
+  one.kept.kind === "job" && one.kept.job === tendJobId("safety");
 
 const planted = (pair: Severable, daemon: Daemon, machine: string) =>
   leapedUntil(
     pair.clock,
     async () =>
       (await linesOf(daemon)).filter((row) => row.kept.kind !== "none"),
-    (rows) => rows.length === 2 && rows.every((row) => row.machine === machine),
+    (rows) =>
+      rows.length === KEPT && rows.every((row) => row.machine === machine),
   );
 
 const start = async () => {
@@ -79,7 +93,7 @@ const start = async () => {
     pair,
     root,
     before,
-    safety: before.find((row) => row.kept.kind === "job")!,
+    safety: before.find(isSafety)!,
   };
 };
 
@@ -417,9 +431,7 @@ test("a live reviewer still has a parent after a move and restart", async () => 
     "devbox",
   );
   try {
-    const safety = (await planted(pair, pair.far(), "devbox")).find(
-      (r) => r.kept.kind === "job",
-    )!;
+    const safety = (await planted(pair, pair.far(), "devbox")).find(isSafety)!;
     await message(pair.far(), safety.id, "Please review");
     const { reviewer } = await judgedTwice(pair, 1);
     expect(reviewer.parent).toBe(safety.id);
@@ -523,12 +535,15 @@ test("a bad keeper identity, role, parent, file or part cannot install any membe
     await cycled(pair);
     const saved = await until(
       () => keptCopyOn(pair.far()),
-      (one) => one?.home.gardens.length === 2,
+      (one) => one?.home.gardens.length === KEPT,
     );
     const home = saved!.home;
-    const [settings, safety] = home.gardens;
+    const settings = home.gardens.find((one) => one.kept.kind === "settings");
+    const safety = home.gardens.find(isSafety);
     if (!settings || !safety || !isRecord(safety.record))
       throw new Error("missing keeper fixture");
+    const instead = (one: typeof safety) =>
+      home.gardens.map((garden) => (garden === safety ? one : garden));
     await pair.home.stop();
     const far = pair.far();
     const near = listingNear(
@@ -538,24 +553,24 @@ test("a bad keeper identity, role, parent, file or part cannot install any membe
     );
     const prior = await stateValuesOf(far);
     const variants = [
-      { gardens: [settings, settings] },
+      { gardens: instead(settings) },
       {
-        gardens: [
-          settings,
-          { ...safety, record: { ...safety.record, parent: root } },
-        ],
+        gardens: instead({
+          ...safety,
+          record: { ...safety.record, parent: root },
+        }),
       },
       {
-        gardens: [
-          settings,
-          { ...safety, record: { ...safety.record, role: "builder" } },
-        ],
+        gardens: instead({
+          ...safety,
+          record: { ...safety.record, role: "builder" },
+        }),
       },
       {
-        gardens: [
-          settings,
-          { ...safety, files: [{ path: "../stray.txt", bytes: btoa("none") }] },
-        ],
+        gardens: instead({
+          ...safety,
+          files: [{ path: "../stray.txt", bytes: btoa("none") }],
+        }),
       },
       { parts: [{ key: "settings/machine", value: {} }] },
       { from: "some-other-machine" },
@@ -622,7 +637,10 @@ test("a root-only payload from an older peer gets new Settings gardens under its
       await near.request("legacy", { kind: "tend" }, FAR_HOME, sent, null),
     ).toMatchObject({ kind: "answered", value: { kind: "taken" } });
     const kept = await planted(pair, far, "devbox");
-    expect(kept.map((row) => row.parent)).toEqual([root, kept[0]!.id]);
+    expect(kept.map((row) => row.parent)).toEqual([
+      root,
+      ...TEND_JOB_IDS.map(() => kept[0]!.id),
+    ]);
     const next = {
       ...sent,
       at: { ...sent.at, generation: sent.at.generation + 1 },
@@ -817,6 +835,203 @@ test("a pending Safety proposal moves with its owner and still requires a person
         (seen) => seen?.[1] === value,
       ),
     ).toEqual(["gate.safety", value, true]);
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+const isPots = (one: { readonly kept: KeptPlace }): boolean =>
+  one.kept.kind === "job" && one.kept.job === "pots";
+
+const potsIn = async (folder: string): Promise<void> => {
+  await mkdir(`${folder}/toolkits`, { recursive: true });
+  await mkdir(`${folder}/roles`, { recursive: true });
+  await writeFile(`${folder}/toolkits/pots.ts`, POTS);
+  await writeFile(`${folder}/roles/potter.ts`, wearing("potter", "pots"));
+};
+
+const HANDED = "Pots4Jobs0";
+
+const potsHanded = async (own: string): Promise<void> => {
+  await potsIn(`${own}/${HANDED}`);
+  await writeFile(`${own}/handed`, `${HANDED}\n${"a".repeat(64)}\n/pots\n`);
+};
+
+const keptOn = (
+  pair: Severable,
+  d: Daemon,
+  holds: (rows: readonly TendyLine[]) => boolean,
+) =>
+  leapedUntil(
+    pair.clock,
+    async () => (await linesOf(d)).filter((row) => row.kept.kind !== "none"),
+    holds,
+  );
+
+const startOwning = async (farOwn: string) => {
+  const pair = await linkedPairWith(
+    await realRolesCode(),
+    BUILT,
+    FAKE_REPO,
+    "yolo",
+    "dialing",
+    farOwn,
+  );
+  await homeIdle(pair.home, await homeOf(pair.home));
+  return { pair, before: await planted(pair, pair.home, "local") };
+};
+
+test("Home reaches a machine that does not declare a toolkit's job with that job's garden archived, and the same garden comes back when the machine declares it", async () => {
+  const farOwn = await scratch();
+  const { pair, before } = await startOwning(farOwn);
+  try {
+    const own = await scratch();
+    await potsIn(own);
+    await rpcAnswer(pair.home, "settings.writeHere", pair.home.app, {
+      id: "code.own",
+      path: [],
+      value: own,
+    });
+    const pots = (
+      await keptOn(pair, pair.home, (rows) => rows.some(isPots))
+    ).find(isPots)!;
+    await message(pair.home, pots.id, "water daily");
+    expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
+    await homeOnly(pair, pair.home, "devbox");
+    const arrived = await planted(pair, pair.far(), "devbox");
+    const archived = (
+      await rpcAnswer(pair.far(), "tendies.archived", pair.far().app, {})
+    ).find((one) => one.id === pots.id);
+    await potsHanded(farOwn);
+    const back = (
+      await keptOn(pair, pair.far(), (rows) => rows.some(isPots))
+    ).find(isPots);
+    expect([
+      arrived.map((row) => row.id),
+      archived?.why,
+      back?.id,
+      back?.machine,
+      back?.parent,
+      personWords(await rowsOf(pair.far(), pots.id)),
+    ]).toEqual([
+      before.map((row) => row.id),
+      jobGoneWords("Watering"),
+      pots.id,
+      "devbox",
+      arrived.find((row) => row.kept.kind === "settings")!.id,
+      ["water daily"],
+    ]);
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+test("Home reaches a machine that declares a job the sending machine does not, and that machine plants the job's garden", async () => {
+  const farOwn = await scratch();
+  await potsHanded(farOwn);
+  const { pair, before } = await startOwning(farOwn);
+  try {
+    expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
+    await homeOnly(pair, pair.home, "devbox");
+    const after = await keptOn(
+      pair,
+      pair.far(),
+      (rows) =>
+        rows.length === KEPT + 1 &&
+        rows.every((row) => row.machine === "devbox"),
+    );
+    expect([
+      after.filter((row) => !isPots(row)).map((row) => row.id),
+      after.find(isPots)?.parent,
+    ]).toEqual([
+      before.map((row) => row.id),
+      after.find((row) => row.kept.kind === "settings")!.id,
+    ]);
+  } finally {
+    await pair.stop();
+  }
+}, 30000);
+
+test("a linked machine ending Safety's garden in Tend's hand is refused, and the garden stays", async () => {
+  const { pair, safety } = await start();
+  const life = new AbortController();
+  try {
+    expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
+    await homeOnly(pair, pair.home, "devbox");
+    await planted(pair, pair.far(), "devbox");
+    const near = listingNear(
+      socketPipe(
+        installUnder(pair.far().under).linkSocket,
+        realWorld().sockets,
+      ),
+      pair.credential(),
+      life.signal,
+    );
+    const ended = await near.request(
+      "end-safety",
+      { kind: "tend" },
+      "tendies.end",
+      { tendy: safety.id, why: "tidying up" },
+      null,
+    );
+    const still = (await linesOf(pair.far())).some(
+      (row) => row.id === safety.id,
+    );
+    expect([ended, still]).toMatchObject([
+      {
+        kind: "answered",
+        value: {
+          answer: { kind: "refused", refusal: { kind: { kind: "denied" } } },
+        },
+      },
+      true,
+    ]);
+  } finally {
+    life.abort();
+    await pair.stop();
+  }
+}, 30000);
+
+test("a job's garden archived before Home moves goes with Home as archived, stays out of the sender's archive, and comes back with its conversation once the receiver declares the job", async () => {
+  const farOwn = await scratch();
+  const { pair, before } = await startOwning(farOwn);
+  try {
+    const own = await scratch();
+    await potsIn(own);
+    await rpcAnswer(pair.home, "settings.writeHere", pair.home.app, {
+      id: "code.own",
+      path: [],
+      value: own,
+    });
+    const pots = (
+      await keptOn(pair, pair.home, (rows) => rows.some(isPots))
+    ).find(isPots)!;
+    await message(pair.home, pots.id, "water daily");
+    await rm(`${own}/toolkits/pots.ts`);
+    await rm(`${own}/roles/potter.ts`);
+    await planted(pair, pair.home, "local");
+    expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
+    await homeOnly(pair, pair.home, "devbox");
+    await planted(pair, pair.far(), "devbox");
+    const archivedOn = async (d: Daemon) =>
+      (await rpcAnswer(d, "tendies.archived", d.app, {}))
+        .filter((one) => one.id === pots.id)
+        .map((one) => one.machine);
+    const away = [
+      (await stateValuesOf(pair.home)).has("roster/tendies/" + pots.id),
+      await archivedOn(pair.far()),
+    ];
+    await potsHanded(farOwn);
+    const back = (
+      await keptOn(pair, pair.far(), (rows) => rows.some(isPots))
+    ).find(isPots);
+    expect([
+      away,
+      back?.id,
+      back?.machine,
+      personWords(await rowsOf(pair.far(), pots.id)),
+      before.length,
+    ]).toEqual([[false, ["devbox"]], pots.id, "devbox", ["water daily"], KEPT]);
   } finally {
     await pair.stop();
   }

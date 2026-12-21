@@ -23,6 +23,7 @@ import type { Notice } from "../kit/refusal";
 import { FOLDERS_NOWHERE } from "../kit/folder-picker";
 import type { ItemOffers } from "./item-entry";
 import { ListRows } from "./list-items";
+import { memoryStashes } from "../../test-support/bubbles";
 import { Timed } from "../../test-support/descriptions/seen";
 
 const SET_HERE = { words: "set here", tone: "accent" } as const;
@@ -83,6 +84,7 @@ const shown = (items: readonly Json[]) => {
   }));
   render(
     <ListRows
+      kept={memoryStashes()}
       actions={null}
       label="Shifts"
       titledBy="name"
@@ -146,6 +148,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
     ].map((value) => ({ value, from: { kind: "chosen", at: HOME } }));
     render(
       <ListRows
+        kept={memoryStashes()}
         actions={null}
         label="Shifts"
         titledBy="name"
@@ -190,6 +193,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
     ).map((value) => ({ value, from: { kind: "chosen", at: HOME } }));
     render(
       <ListRows
+        kept={memoryStashes()}
         actions={null}
         label="Errors"
         titledBy="says"
@@ -247,6 +251,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
     ).map((value) => ({ value, from: { kind: "chosen", at: HOME } }));
     render(
       <ListRows
+        kept={memoryStashes()}
         actions={null}
         label="Shifts"
         titledBy="name"
@@ -420,6 +425,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
     };
     render(
       <ListRows
+        kept={memoryStashes()}
         actions={null}
         label="Programs"
         titledBy="name"
@@ -617,6 +623,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
     ];
     render(
       <ListRows
+        kept={memoryStashes()}
         actions={null}
         label="Shifts"
         titledBy="name"
@@ -763,6 +770,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
     };
     render(
       <ListRows
+        kept={memoryStashes()}
         actions={null}
         label="Notes"
         titledBy="name"

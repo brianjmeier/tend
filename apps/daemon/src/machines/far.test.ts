@@ -5,9 +5,11 @@ import { BuildId } from "../../../../packages/protocol/src/health";
 import { TendyId } from "../../../../packages/protocol/src/ids";
 import {
   decodeWith,
+  JobId,
   PROCEDURES,
   SettingId,
   type Json,
+  tendJobListed,
 } from "../../../../packages/protocol/src/index";
 import { FAR_LISTED, READS } from "./listings";
 import { peerRows } from "./settings-rows";
@@ -1395,7 +1397,7 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
       control: { kind: "toggle" },
     },
     heading: "Tend",
-    job: "look",
+    job: tendJobListed("look"),
     chosen: false,
     from: { kind: "default" },
     above: { kind: "default" },
@@ -1449,30 +1451,170 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
     await advertise(READS);
     expect(await ask("tendies.settings")).toEqual(expectRows(row));
   });
+  const pots = { ...row, job: { id: JobId.spelled("pots"), name: "Watering" } };
+  test("a peer that reads jobs as words receives Tend's job as its word and a toolkit's as Gardens and roles; one that reads job records receives them whole", async () => {
+    const peer = farServed(
+      { [FAR_LISTED]: async () => ({ kind: "snapshot", value: {} }) },
+      [
+        reading("settings.listOn", "app", async () => ({
+          kind: "read",
+          answer: [row, pots],
+        })),
+      ],
+      noFrames,
+      nobodyClaims,
+      freshApplied(),
+      CAUGHT_UP,
+    );
+    const signal = new AbortController().signal;
+    const ask = () =>
+      peer.call(
+        "s",
+        { kind: "person" },
+        "settings.listOn",
+        { machine: devbox },
+        signal,
+        home,
+        LISTED,
+      );
+    const advertise = (input: Json) =>
+      peer.call("r", TEND_HAND, FAR_LISTED, input, signal, home, LISTED);
+    await advertise({ reads: "stalls", quiet: "working", kept: true });
+    const words = await ask();
+    await advertise(READS);
+    const named = await ask();
+    expect([words, named]).toEqual([
+      {
+        kind: "answered",
+        value: {
+          kind: "read",
+          answer: [
+            { ...row, job: "look" },
+            { ...pots, job: "gardens" },
+          ],
+        },
+      },
+      { kind: "answered", value: { kind: "read", answer: [row, pots] } },
+    ]);
+  });
+  test("rows from a peer that sends jobs as words read as this machine's jobs, an unknown word as Gardens and roles", () => {
+    for (const name of ["tendies.settings", "settings.listOn"] as const) {
+      const read = peerRows(name, PROCEDURES[name].answer, () => null);
+      expect(
+        decodeWith(read, [
+          { ...row, job: "look" },
+          { ...row, job: "pots" },
+        ]),
+      ).toEqual({
+        kind: "decoded",
+        value: [row, { ...row, job: tendJobListed("gardens") }],
+      });
+      expect(decodeWith(read, [{ ...row, job: "two words" }]).kind).toBe(
+        "refused",
+      );
+    }
+  });
   test("an old listing uses known declarations and every other response remains strict", () => {
     for (const name of ["tendies.settings", "settings.listOn"] as const) {
       const rows = PROCEDURES[name].answer;
       const read = peerRows(name, rows, (id) =>
-        id === row.setting.id ? "look" : null,
+        id === row.setting.id ? tendJobListed("look") : null,
       );
       expect(decodeWith(rows, [prior]).kind).toBe("refused");
       expect(decodeWith(read, [prior])).toEqual({
         kind: "decoded",
         value: [row],
       });
-      expect(decodeWith(read, [{ ...row, job: "safety" }])).toEqual({
+      expect(
+        decodeWith(read, [{ ...row, job: tendJobListed("safety") }]),
+      ).toEqual({
         kind: "decoded",
-        value: [{ ...row, job: "safety" }],
+        value: [{ ...row, job: tendJobListed("safety") }],
       });
       for (const broken of [
         [row, prior],
         [{ ...prior, setting: { ...prior.setting, id: "unknown.flag" } }],
-        [{ ...prior, job: "bad" }],
+        [{ ...prior, job: 7 }],
         [{ ...prior, chosen: "yes" }],
         [{ ...prior, unknown: true }],
       ])
         expect(decodeWith(read, broken).kind).toBe("refused");
-      expect(peerRows("settings.write", rows, () => "look")).toBe(rows);
+      expect(
+        peerRows("settings.write", rows, () => tendJobListed("look")),
+      ).toBe(rows);
+    }
+  });
+  const script = {
+    ...row,
+    critical: { why: "it names the script run on this Mac", runs: "later" },
+  } as const;
+  const said = { ...script, critical: "it names the script run on this Mac" };
+  test("a peer from before Tend said what it runs later receives a critical row's reason alone; one that reads it receives the whole record", async () => {
+    const peer = farServed(
+      { [FAR_LISTED]: async () => ({ kind: "snapshot", value: {} }) },
+      [
+        reading("settings.listOn", "app", async () => ({
+          kind: "read",
+          answer: [script],
+        })),
+      ],
+      noFrames,
+      nobodyClaims,
+      freshApplied(),
+      CAUGHT_UP,
+    );
+    const signal = new AbortController().signal;
+    const ask = () =>
+      peer.call(
+        "s",
+        { kind: "person" },
+        "settings.listOn",
+        { machine: devbox },
+        signal,
+        home,
+        LISTED,
+      );
+    const advertise = (input: Json) =>
+      peer.call("r", TEND_HAND, FAR_LISTED, input, signal, home, LISTED);
+    await advertise({ reads: "stalls", quiet: "working", kept: true });
+    const words = await ask();
+    await advertise({
+      reads: "stalls",
+      quiet: "working",
+      kept: true,
+      jobs: true,
+    });
+    const records = await ask();
+    await advertise(READS);
+    const runs = await ask();
+    expect([words, records, runs]).toEqual([
+      {
+        kind: "answered",
+        value: { kind: "read", answer: [{ ...said, job: "look" }] },
+      },
+      { kind: "answered", value: { kind: "read", answer: [said] } },
+      { kind: "answered", value: { kind: "read", answer: [script] } },
+    ]);
+  });
+  test("a critical row from a peer from before Tend said what it runs later reads as one Tend never runs, whichever way that peer sends its job", () => {
+    const never = {
+      ...script,
+      critical: { why: "it names the script run on this Mac", runs: "never" },
+    };
+    const { job: _scriptJob, ...jobless } = said;
+    for (const name of ["tendies.settings", "settings.listOn"] as const) {
+      const read = peerRows(name, PROCEDURES[name].answer, () =>
+        tendJobListed("look"),
+      );
+      for (const sent of [said, { ...said, job: "look" }, jobless])
+        expect(decodeWith(read, [sent])).toEqual({
+          kind: "decoded",
+          value: [never],
+        });
+      expect(decodeWith(read, [script])).toEqual({
+        kind: "decoded",
+        value: [script],
+      });
     }
   });
 });

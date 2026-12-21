@@ -57,6 +57,7 @@ import {
   type TendyStart,
   type View,
   type ReportedGroup,
+  SAFETY_REVIEWER,
 } from "../../../../packages/protocol/src/index";
 import { growsFrom } from "../../../../packages/protocol/src/garden-tree";
 import {
@@ -168,7 +169,6 @@ import {
   type Safety,
 } from "../gate/index";
 import { outages, type HeldOutage } from "../gate/outage";
-import { REVIEWER_ROLE } from "../../../../packages/view/src/safety-setup";
 import { toolkitsInUse, type Registry } from "../registry/index";
 import type { Report } from "../scope/task";
 import type { Claim, PartKey, Writer } from "../state/index";
@@ -793,7 +793,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return entry === null ? subject : standsIn(entry);
     },
     isSafety: (toolkit) =>
-      (registry().role(REVIEWER_ROLE)?.tools ?? []).some(
+      (registry().role(SAFETY_REVIEWER)?.tools ?? []).some(
         (call) => toolkitOf(call) === toolkit,
       ),
   });

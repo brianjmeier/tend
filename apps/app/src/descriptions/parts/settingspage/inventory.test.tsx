@@ -5,7 +5,11 @@ import {
   start,
 } from "../../../../../../tests/acceptance/steps";
 import type { Client } from "../../../../../../packages/client/src/index";
-import { everyRowOf } from "../../../../test-support/garden-settings";
+import {
+  everyRowOf,
+  gardenShown,
+} from "../../../../test-support/garden-settings";
+import { inGarden } from "../../../../test-support/settings-page";
 import { offeredIn } from "../../../../test-support/menus";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
@@ -24,12 +28,13 @@ import {
   MCP_PROXY_SERVERS_LIST,
   SettingId,
   TendyId,
+  tendJobListed,
   type Control,
   type From,
   type Json,
   type ListControl,
   type ListedSetting,
-  type SettingJob,
+  type TendJob,
 } from "../../../../../../packages/protocol/src/index";
 import { fixture } from "../../../../../../packages/view/src/fake";
 import type { Data } from "../../../../../../packages/view/src/index";
@@ -41,9 +46,11 @@ import { drawnShippedCalling } from "../../../../test-support/descriptions/seen-
 import { KEY_ROWS } from "../../../shell/keys";
 import { keptAppearance } from "../../../settings/appearance";
 import {
+  AT_THE_TOP,
   openedFor,
   sectionCallsOf,
-  type FirstSection,
+  type OpensAt,
+  NO_KEEPERS,
 } from "../../settings-port";
 import { SETTINGS } from "../../../shipped/settings";
 
@@ -84,7 +91,7 @@ const LIST = (titledBy: string): ListControl => ({
 type Row = {
   readonly id: string;
   readonly heading: string;
-  readonly job: SettingJob;
+  readonly job: TendJob;
   readonly label: string;
   readonly control: Control;
   readonly default: Json;
@@ -283,7 +290,7 @@ const listedOf = (
       value: kept.get(row.id) ?? row.default,
     },
     heading: row.heading,
-    job: row.job,
+    job: tendJobListed(row.job),
     chosen: kept.has(row.id),
     from: kept.has(row.id) ? from : { kind: "default" },
     above: { kind: "default" },
@@ -328,11 +335,7 @@ const daemon = () => {
   return { client };
 };
 
-const openAt = async (
-  client: Client,
-  first: FirstSection,
-  data = ONE_MACHINE,
-) => {
+const openAt = async (client: Client, first: OpensAt, data = ONE_MACHINE) => {
   const appearance = await keptAppearance(
     fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false),
   );
@@ -350,14 +353,13 @@ const openAt = async (
         onShown: () => {},
         garden: openedFor(first),
         critical: "writes at once",
-        talk: null,
-        notice: null,
+        keepers: NO_KEEPERS,
       }).view,
   );
 };
 
 const open = (client: ReturnType<typeof daemon>["client"]) =>
-  openAt(client, "signins");
+  openAt(client, AT_THE_TOP);
 
 const press = (element: Element): Promise<void> =>
   act(async () => void fireEvent.click(element));
@@ -378,7 +380,7 @@ const choose = async (id: string, words: string): Promise<void> => {
 };
 
 describe("every row of the inventory can be read and set on the one page", () => {
-  test("each section holds its rows of the settings inventory, each setting once, none of the rows kept apart, and no tab to press", async () => {
+  test("each job holds its rows of the settings inventory and its own things, each setting once, none of the rows kept apart, and no tab to press", async () => {
     const shown = daemon();
     const view = await open(shown.client);
     await waitFor(() => expect(inSection("safety")).toContain("gate.safety"));
@@ -390,9 +392,17 @@ describe("every row of the inventory can be read and set on the one page", () =>
       tabs: view.queryAllByRole("tab").length,
       signins:
         document.querySelector(
-          '[data-settings-section="signins"] [data-accounts="local"]',
+          '[data-settings-section="models"] [data-accounts="local"]',
         ) !== null,
-      secrets: inSection("secrets"),
+      secrets: [
+        ...within(
+          document.querySelector<HTMLElement>(
+            '[data-settings-section="gardens"]',
+          )!,
+        )
+          .getByRole("region", { name: "Secrets" })
+          .querySelectorAll("[data-setting]"),
+      ].map((one) => one.getAttribute("data-setting")),
       safety: inSection("safety"),
       gardens: inSection("gardens"),
       machines: inSection("machines"),
@@ -406,7 +416,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
       ).includes("Health of every machine"),
       phone:
         document.querySelector(
-          '[data-settings-section="phone"] [data-phone="local"]',
+          '[data-settings-section="machines"] [data-phone="local"]',
         ) !== null,
       look: [
         within(
@@ -437,6 +447,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
         "roles.board",
         "pr.followUps",
         "models.ladders",
+        "github.token",
       ],
       machines: ["machines.linked", "mcpProxy.servers", "code.own"],
       health: true,
@@ -482,16 +493,16 @@ describe("every row of the inventory can be read and set on the one page", () =>
 
   test("a garden's settings opened show every inherited row under Home's once the rest are listed, its own programs and models among them", async () => {
     const shown = daemon();
-    await openAt(shown.client, BUILDER);
+    await openAt(shown.client, inGarden(BUILDER));
     await everyRowOf(BUILDER);
-    const inGarden = (): readonly string[] =>
+    const inBuilder = (): readonly string[] =>
       [
         ...document.querySelectorAll(
           `[data-garden-settings="${BUILDER}"] [data-setting]`,
         ),
       ].map((one) => one.getAttribute("data-setting") ?? "");
-    await waitFor(() => expect(inGarden()).toContain("programs"));
-    const shownInGarden = inGarden();
+    await waitFor(() => expect(inBuilder()).toContain("programs"));
+    const shownInGarden = inBuilder();
     expect(shownInGarden).toEqual(
       [
         ...INHERITED.filter(
@@ -532,7 +543,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
         (await local.call("tendies.settings", { tendy }, PERSON)).find(
           (one) => one.setting.id === id,
         );
-      await openAt(client, "signins", data);
+      await openAt(client, AT_THE_TOP, data);
       await waitFor(() => expect(inSection("safety")).toContain("gate.safety"));
       await choose("gate.safety", "Lets every call through");
       await waitFor(async () =>
@@ -542,7 +553,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
         }),
       );
       cleanup();
-      await openAt(client, garden, data);
+      await openAt(client, inGarden(garden), data);
       await everyRowOf(garden);
       expect(await read(garden, "gate.safety")).toMatchObject({
         chosen: false,
@@ -552,7 +563,13 @@ describe("every row of the inventory can be read and set on the one page", () =>
         chosen: false,
         setting: { value: "on" },
       });
-      await choose("automations", "Off");
+      await press(
+        within(
+          gardenShown(garden)!.querySelector<HTMLElement>(
+            '[data-setting="automations"]',
+          )!,
+        ).getByRole("radio", { name: "Off" }),
+      );
       await waitFor(async () =>
         expect(await read(garden, "automations")).toMatchObject({
           chosen: true,

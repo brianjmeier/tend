@@ -10,8 +10,10 @@ import {
   type Json,
   type ListedSetting,
   NOT_KEPT,
-  type SettingJob,
+  type TendJob,
   type SettingsChange,
+  tendJobListed,
+  tendJobOf,
 } from "../../../../packages/protocol/src/index";
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import type { Tend } from "../../../../packages/tend/src/tend";
@@ -168,9 +170,9 @@ describe("a Tendy's set with a setting the question says as code or not in words
     label,
     heading: "Tend",
     control,
-    critical: critical === null ? null : { why: critical },
+    critical: critical === null ? null : { why: critical, runs: "never" },
     here,
-    job: "gardens",
+    job: tendJobListed("gardens"),
   });
   const DECLARED = [
     shownOf("garden.kit", "Kit", { kind: "toolkit" }, null),
@@ -218,13 +220,13 @@ describe("a Tendy's set with a setting the question says as code or not in words
     control: Control,
     value: Json,
     heading: string,
-    job: SettingJob,
+    job: TendJob,
     chosen: boolean,
     from: From,
   ): ListedSetting => ({
     setting: { id: SettingId.spelled(id), path: [], label, control, value },
     heading,
-    job,
+    job: tendJobListed(job),
     chosen,
     from,
     above: { kind: "default" },
@@ -493,7 +495,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
         GATE_SAFETY_SETTING.control,
         null,
         "Tend",
-        GATE_SAFETY_SETTING.job,
+        tendJobOf(GATE_SAFETY_SETTING.job)!,
         false,
         { kind: "default" },
       ),
@@ -503,7 +505,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
         rules.control,
         [],
         "Safety rules",
-        rules.job,
+        tendJobOf(rules.job)!,
         false,
         { kind: "default" },
       ),

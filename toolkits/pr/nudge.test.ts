@@ -120,6 +120,7 @@ const notNow = (rulings: Ruling[]): Toolkit =>
     id: "not-now",
     name: "Not now",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {},

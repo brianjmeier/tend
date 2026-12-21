@@ -1,16 +1,15 @@
 import {
   decodeWith,
+  JobId,
   list,
   RoleId,
-  settingJob,
   struct,
   TendyId,
-  SETTING_JOB_WORDS,
   type Json,
   type KeptGarden,
-  type SettingJob,
+  type Skill,
 } from "../../../../packages/protocol/src/index";
-import { REVIEWER_ROLE } from "../../../../packages/view/src/safety-setup";
+import type { Holding } from "../../../../packages/tend/src/holding";
 import { partKey } from "../runtime/stores";
 import type { Doc } from "../state/index";
 
@@ -23,19 +22,7 @@ export const TEND_GIVES_WORDS =
 
 export const SETTINGS_NAME = "Settings";
 
-export type JobHeld = {
-  readonly job: SettingJob;
-  readonly runs: readonly RoleId[];
-};
-
-export const JOB_GARDENS: readonly JobHeld[] = [
-  { job: "safety", runs: [REVIEWER_ROLE] },
-];
-
-export const runsHeldBy = (job: SettingJob): readonly RoleId[] =>
-  JOB_GARDENS.flatMap((one) => (one.job === job ? one.runs : []));
-
-export type JobGarden = { readonly job: SettingJob; readonly garden: TendyId };
+export type JobGarden = { readonly job: JobId; readonly garden: TendyId };
 
 export type SettingsGardens = {
   readonly settings: TendyId;
@@ -46,7 +33,7 @@ export const SETTINGS_GARDENS = partKey(["roster", "settings"]);
 
 const settingsGardens = struct<SettingsGardens>({
   settings: TendyId,
-  jobs: list(struct<JobGarden>({ job: settingJob, garden: TendyId })),
+  jobs: list(struct<JobGarden>({ job: JobId, garden: TendyId })),
 });
 
 export type SettingsGardensRead =
@@ -68,6 +55,12 @@ export const UNPLANTED_WORDS = `Tend planted no Settings garden under Home: the 
 export const unreadKeptWords = (why: string): string =>
   `Tend could not read which gardens it keeps for Settings (${why}), so it planted them again under Home.`;
 
+export const jobGoneWords = (name: string): string =>
+  `The toolkit that declares the job ${name} is not loaded, so Tend archived its garden. Load that toolkit again and the garden comes back.`;
+
+export const jobGoneClosedWords = (name: string): string =>
+  `the toolkit that declares the job ${name} is not loaded, so nothing ${name} proposed was written: load that toolkit again and its garden comes back`;
+
 export const settingsGardensPart = (gardens: SettingsGardens): Json =>
   gardens as unknown as Json;
 
@@ -81,20 +74,34 @@ export const keptGardenIn = (
   return job === undefined ? null : { kind: "job", job: job.job };
 };
 
-const keptWhat = (kept: KeptGarden): string =>
+const keptWhat = (name: string, kept: KeptGarden): string =>
   kept.kind === "settings"
     ? "the garden Tend keeps under Home for Settings"
-    : `the garden Tend keeps in Settings for ${SETTING_JOB_WORDS[kept.job]}`;
+    : `the garden Tend keeps in Settings for ${name}`;
 
 export const keptStaysWords = (
   name: string,
   kept: KeptGarden,
   act: string,
 ): string =>
-  `${name} is ${keptWhat(kept)}, and is never ${act}: what it holds is changed on the Settings page`;
+  `${name} is ${keptWhat(name, kept)}, and is never ${act}: what it holds is changed on the Settings page`;
 
 export const intoKeptWords = (name: string, kept: KeptGarden): string =>
-  `${name} is ${keptWhat(kept)}, and holds only the gardens Tend plants in it`;
+  `${name} is ${keptWhat(name, kept)}, and holds only the gardens Tend plants in it`;
 
 export const keeperHoldsWords = (name: string): string =>
   `${name} wears ${SETTINGS_ROLE}, the role of the gardens Tend keeps for Settings, and holds only the gardens Tend plants in it`;
+
+export const keepersHolding = <H extends Holding>(
+  holding: H,
+  skillOf: (job: JobId) => Skill | null,
+): H => ({
+  ...holding,
+  holds: (entry) => {
+    const held = holding.holds(entry);
+    const skill = entry.kept.kind === "job" ? skillOf(entry.kept.job) : null;
+    return skill === null || held.skills.some((one) => one.name === skill.name)
+      ? held
+      : { ...held, skills: [...held.skills, skill] };
+  },
+});

@@ -28,6 +28,7 @@ const setup = () => {
     id: "reviewers",
     name: "Reviewers",
     needs: "Test",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {

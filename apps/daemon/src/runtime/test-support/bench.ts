@@ -726,6 +726,15 @@ const daemon = async (
       dismissAsks: async (tendy) => {
         await asking?.dismissAll(tendy, SAID_INSTEAD);
       },
+      leaveAsks: (tendy, why) => {
+        if (asking === null) return false;
+        asking.leaving(tendy, why);
+        return true;
+      },
+      stayAsks: (tendy) => asking?.stays(tendy),
+      background: (_what, work) => {
+        void work(new AbortController().signal);
+      },
       holds: () => HOLDS_NOTHING,
       holding: held,
       owes: (role, under) =>

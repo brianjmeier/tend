@@ -47,6 +47,7 @@ const deck = defineToolkit({
   id: "deck",
   name: "Deck",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {},
@@ -1110,6 +1111,7 @@ describe("code that runs on one machine for a garden hosted on another", () => {
     id: "keeper",
     name: "Keeper",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {

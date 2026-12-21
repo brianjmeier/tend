@@ -4,6 +4,7 @@ import {
   plainOf,
   whyAlone,
   type Json,
+  type ListedCritical,
   type ListedSetting,
   type Setting,
   type SettingChange,
@@ -27,6 +28,7 @@ export type GardenAt = {
 
 export type Held = {
   readonly listing: Listing;
+  readonly again: string | null;
   readonly edits: Edits;
   readonly notes: ReadonlyMap<SettingId, Notice>;
 };
@@ -77,14 +79,55 @@ const changeTitle = (
     ? `Change ${label} in ${where}?`
     : `Change ${label} in ${where} to ${to}?`;
 
+const RUNS_LATER =
+  "Tend runs it later, and Safety does not review it when it runs";
+
+export const criticalWords = (critical: ListedCritical): string =>
+  critical.runs === "later" ? `${critical.why}. ${RUNS_LATER}` : critical.why;
+
+const whyOf = (critical: ListedCritical | null): string | null =>
+  critical === null ? null : criticalWords(critical);
+
 export const askedChangeOf = (
   listed: ListedSetting,
   where: string,
   value: Json,
 ): AskedChange => ({
   title: changeTitle(listed.setting.label, where, toWords(listed, value)),
-  why: listed.critical,
+  why: whyOf(listed.critical),
 });
+
+export type Saved = { readonly listed: ListedSetting; readonly value: Json };
+
+const savedWords = ({ listed, value }: Saved): string =>
+  toWords(listed, value) ?? JSON.stringify(value);
+
+export const savedChangeOf = (
+  saved: readonly Saved[],
+  where: string,
+): AskedChange => {
+  const critical = saved.flatMap(({ listed, value }) =>
+    listed.critical === null
+      ? []
+      : [{ listed, value, critical: listed.critical }],
+  );
+  const [only] = critical;
+  if (only === undefined) return { title: `Save in ${where}?`, why: null };
+  if (critical.length === 1)
+    return {
+      title: changeTitle(only.listed.setting.label, where, savedWords(only)),
+      why: criticalWords(only.critical),
+    };
+  return {
+    title: `Change ${critical.length} settings in ${where}?`,
+    why: critical
+      .map(
+        (one) =>
+          `${one.listed.setting.label} to ${savedWords(one)}: ${criticalWords(one.critical)}`,
+      )
+      .join(". "),
+  };
+};
 
 const listedIn = (listing: Listing, setting: Setting): ListedSetting | null =>
   listing.kind === "read"
@@ -113,7 +156,7 @@ const replacedIn = (
   where: string,
 ): AskedChange => ({
   title: `Replace ${setting.label} in ${where}?`,
-  why: listedIn(listing, setting)?.critical ?? null,
+  why: whyOf(listedIn(listing, setting)?.critical ?? null),
 });
 
 export type SettingsStore = {
@@ -160,6 +203,7 @@ type Reader = {
 
 const READING: Held = {
   listing: { kind: "reading" },
+  again: null,
   edits: new Map(),
   notes: new Map(),
 };
@@ -212,14 +256,16 @@ export const settingsStore = (): SettingsStore => {
     const answer = await source.read();
     if (mine !== reader.reads) return;
     if (answer.kind === "refused")
-      return change(source.key, (held) => ({
-        ...held,
-        listing: { kind: "refused", why: answer.why },
-      }));
+      return change(source.key, (held) =>
+        held.listing.kind === "read"
+          ? { ...held, again: answer.why }
+          : { ...held, listing: { kind: "refused", why: answer.why } },
+      );
     const listed = answer.listed;
     change(source.key, (held) => ({
       ...held,
       listing: { kind: "read", listed },
+      again: null,
       edits: pendingEdits(held.edits, listed),
     }));
   };
@@ -278,6 +324,7 @@ export const settingsStore = (): SettingsStore => {
     held: (key) => readerOf(key).held,
     subscribe: (key, heard) => {
       const reader = readerOf(key);
+      if (reader.heard.size === 0) reader.moved = null;
       reader.heard.add(heard);
       return () => void reader.heard.delete(heard);
     },
@@ -308,10 +355,11 @@ export const settingsStore = (): SettingsStore => {
 };
 
 export const settingsReaders = (
+  store: SettingsStore,
   ask: () => Ask,
   asks: AsksFirst,
 ): SettingsReaders => ({
-  store: settingsStore(),
+  store,
   asks,
   sourceOf: (at) => ({
     key: at.id,

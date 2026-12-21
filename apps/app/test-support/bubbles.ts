@@ -13,3 +13,11 @@ export const bubblesFolded: Stashes = (key) => ({
   read: () => foldedIfBubble(key),
   write: () => {},
 });
+
+export const memoryStashes = (): Stashes => {
+  const stashed = new Map<string, string>();
+  return (key) => ({
+    read: () => stashed.get(key) ?? foldedIfBubble(key),
+    write: (text) => void stashed.set(key, text),
+  });
+};

@@ -375,6 +375,7 @@ export default defineToolkit({
   id: "safety-rules",
   name: "Safety rules",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [
     {
       shownOn: "page",
@@ -385,7 +386,10 @@ export default defineToolkit({
       control: RULES_LIST,
       refuses: rulesRefusal,
       older: olderRows,
-      critical: { why: "it is the fence every call of a Tendy passes" },
+      critical: {
+        why: "it is the fence every call of a Tendy passes",
+        runs: "never",
+      },
     },
     {
       shownOn: "page",
@@ -395,7 +399,10 @@ export default defineToolkit({
       default: [],
       control: DECISIONS_LIST,
       refuses: decisionsRefusal,
-      critical: { why: "it is the fence every call of a Tendy passes" },
+      critical: {
+        why: "it is the fence every call of a Tendy passes",
+        runs: "never",
+      },
     },
     {
       shownOn: "agent",
@@ -405,7 +412,10 @@ export default defineToolkit({
       default: "",
       control: { kind: "text", trims: false },
       refuses: refusesNothing,
-      critical: { why: "it is the fence every call of a Tendy passes" },
+      critical: {
+        why: "it is the fence every call of a Tendy passes",
+        runs: "never",
+      },
     },
   ],
   secrets: [],

@@ -85,7 +85,7 @@ describe("the bring scene on the landing page", () => {
   });
 });
 
-test("the phone opens Sign-ins with the programs it found", async () => {
+test("the phone opens Models and accounts with the programs it found", async () => {
   const { playing } = playedScene(BRING, heldScreens("phone", "one"));
   await waitFor(() =>
     expect(document.querySelector("[data-shell-body]")).not.toBeNull(),

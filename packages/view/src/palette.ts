@@ -1,5 +1,4 @@
 import {
-  SETTING_JOB_WORDS,
   SettingId,
   type ArchivedLine,
   type ListedSetting,
@@ -167,7 +166,7 @@ const settingsGroup = (
     id: idOf(one),
     icon: "settings",
     label: one.listed.setting.label,
-    sub: `${SETTING_JOB_WORDS[one.listed.job]} · ${one.where}`,
+    sub: `${one.listed.job.name} · ${one.where}`,
     keywords: [],
     knownBy: [],
     identity: [],

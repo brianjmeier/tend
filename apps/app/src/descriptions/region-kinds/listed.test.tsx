@@ -305,7 +305,7 @@ describe("a press on a row of a list a toolkit's source reads", () => {
     ]).toEqual([true, true]);
   });
 
-  test("a row's second press is drawn beside its first, and sends its own place among the list's presses", async () => {
+  test("a row's second press is drawn next to its first, and sends its own place among the list's presses", async () => {
     const sent: unknown[] = [];
     const script: Script = {
       "boards.press": (input) => {

@@ -69,6 +69,7 @@ const messageRefusal = (message: string): Answer | null => {
 export default defineToolkit({
   id: "branch",
   name: "Branch",
+  jobs: [],
   needs:
     "Carried by a role that works in a worktree of the garden's repository.",
   settings: [],

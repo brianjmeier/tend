@@ -19,6 +19,7 @@ import {
   type From,
   type Json,
   type ListedSetting,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake";
 import { manualClock } from "../../../../../../packages/world/src/fake";
@@ -61,7 +62,7 @@ const toggle = (
     value,
   },
   heading,
-  job: "gardens",
+  job: tendJobListed("gardens"),
   chosen: from.kind === "chosen" && from.at === MOSS.at,
   from,
   above: from === MOSS ? DEFAULT : from,

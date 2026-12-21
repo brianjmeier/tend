@@ -57,6 +57,7 @@ import {
   type PlaceFacts,
 } from "../settings/places";
 import { ByKind, routesPicks, standsApart } from "./by-kind";
+import type { Stashes } from "../../../composer/stash";
 
 export type SettingsAt = {
   readonly readers: SettingsReaders;
@@ -98,6 +99,7 @@ const useSettingsAt = (
   facts: PlaceFacts,
   moved: unknown,
   here: TendyId | null,
+  stashes: Stashes,
 ): SettingsAt => {
   const readers = useSettingsReaders();
   const calls = useMemo(
@@ -107,7 +109,7 @@ const useSettingsAt = (
   return {
     readers,
     facts,
-    places: gardenPlaces(calls, facts, readers),
+    places: gardenPlaces(calls, facts, readers, stashes),
     moved,
     here,
   };
@@ -123,7 +125,7 @@ function LiveAt({
   readonly children: (at: SettingsAt) => ReactNode;
 }) {
   const port = useSettingsPort();
-  const { viewer } = useWindowPorts();
+  const { viewer, stashes } = useWindowPorts();
   const machine =
     live.data.machines.find((one) => one.kind === "here")?.machine ?? null;
   return children(
@@ -133,6 +135,7 @@ function LiveAt({
       factsOf(live.data, home, live.now, viewer),
       live.data,
       live.here,
+      stashes,
     ),
   );
 }

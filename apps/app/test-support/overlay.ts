@@ -3,6 +3,7 @@ import {
   SettingId,
   type ListedSetting,
   type Control,
+  tendJobListed,
 } from "../../../packages/protocol/src/index";
 import type { Glance } from "../../../packages/protocol/src/overlay";
 import { macHelperOf } from "../../../packages/world/src/index";
@@ -22,7 +23,7 @@ export const overlaySetting = (
 ): ListedSetting => ({
   setting: { id: SettingId.spelled(id), path: [], label: id, control, value },
   heading: "Tend",
-  job: "look",
+  job: tendJobListed("look"),
   chosen: true,
   from: { kind: "machine" },
   above: { kind: "default" },

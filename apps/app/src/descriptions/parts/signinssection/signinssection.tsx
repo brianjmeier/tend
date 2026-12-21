@@ -12,8 +12,8 @@ import { useLive } from "../../live";
 import type { SectionCalls } from "../../settings-port";
 import { drawn } from "../drawing";
 import { AccountsSection, type AccountsWhere } from "../settings/accounts";
-import { everyMachineOf, InSettings } from "../settings/opened";
-import { SettingsSection } from "../settingspage/settingspage";
+import { everyMachineOf, InSettings, type Opened } from "../settings/opened";
+import { SettingsSection } from "../settingspage/settings-section";
 
 function Accounts({
   sections,
@@ -70,48 +70,53 @@ const entryOf = (
 ): MachineEntry | null =>
   entries.find((one) => one.machine === machine) ?? null;
 
-export const DrawnSignInsSection = drawn(SignInsSection, () => {
+export function SignIns({ port, at, here }: Opened) {
   const entries = useLive().data.machines;
+  const every = everyMachineOf(at.facts.machines, here);
   return (
-    <InSettings>
-      {({ port, at, here }) => {
-        const every = everyMachineOf(at.facts.machines, here);
+    <SettingsCard>
+      {every.map((machine) => {
+        const unreached = reachStatusOf(entryOf(entries, machine.value));
+        if (unreached !== null)
+          return (
+            <Unreached
+              key={machine.value}
+              machine={machine.value}
+              name={machineHeadingOf(machine.label)}
+              status={unreached}
+            />
+          );
         return (
-          <SettingsSection kind="signins" named="seen" note={null}>
-            <SettingsCard>
-              {every.map((machine) => {
-                const unreached = reachStatusOf(
-                  entryOf(entries, machine.value),
-                );
-                if (unreached !== null)
-                  return (
-                    <Unreached
-                      key={machine.value}
-                      machine={machine.value}
-                      name={machineHeadingOf(machine.label)}
-                      status={unreached}
-                    />
-                  );
-                return (
-                  <Accounts
-                    key={machine.value}
-                    sections={port.sections}
-                    machine={machine.value}
-                    on={every.length > 1 ? machine.label : null}
-                    where={
-                      machine.value === here
-                        ? { kind: "here" }
-                        : { kind: "away", name: machine.label }
-                    }
-                    now={at.facts.now}
-                    viewer={at.facts.viewer}
-                  />
-                );
-              })}
-            </SettingsCard>
-          </SettingsSection>
+          <Accounts
+            key={machine.value}
+            sections={port.sections}
+            machine={machine.value}
+            on={every.length > 1 ? machine.label : null}
+            where={
+              machine.value === here
+                ? { kind: "here" }
+                : { kind: "away", name: machine.label }
+            }
+            now={at.facts.now}
+            viewer={at.facts.viewer}
+          />
         );
-      }}
-    </InSettings>
+      })}
+    </SettingsCard>
   );
-});
+}
+
+export const DrawnSignInsSection = drawn(SignInsSection, () => (
+  <InSettings>
+    {(opened) => (
+      <SettingsSection
+        section="signins"
+        words="Sign-ins"
+        named="seen"
+        note={null}
+      >
+        <SignIns {...opened} />
+      </SettingsSection>
+    )}
+  </InSettings>
+));

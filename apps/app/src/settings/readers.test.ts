@@ -6,7 +6,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { settingsFixture } from "../../../../packages/view/src/fake";
 import type { Answers, AnyQuestion, Ask, Question } from "../descriptions/acts";
-import { settingsReaders, type GardenAt } from "./readers";
+import { settingsReaders, settingsStore, type GardenAt } from "./readers";
 
 type Asked = {
   readonly question: AnyQuestion;
@@ -26,6 +26,7 @@ const asking = () => {
   return {
     asked,
     readers: settingsReaders(
+      settingsStore(),
       () => ask,
       async () => true,
     ),

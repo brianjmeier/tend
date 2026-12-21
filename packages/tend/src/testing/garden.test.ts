@@ -106,6 +106,7 @@ const hours = defineToolkit({
   id: "hours",
   name: "Hours",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [
     {
       shownOn: "page",
@@ -249,6 +250,7 @@ const reads = defineToolkit({
   id: "reads",
   name: "Reads",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [],
   secrets: [],
   tools: {
@@ -420,6 +422,7 @@ describe("a toolkit's own tool on a machine it names", () => {
     id: "relay",
     name: "Relay",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -584,6 +587,7 @@ describe("a toolkit's tool that calls tend.land() on the fake repository", () =>
     id: "shelf",
     name: "Shelf",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -682,6 +686,7 @@ describe("a toolkit's tool that calls tend.land() on the fake repository", () =>
         id: "listening",
         name: "Listening",
         needs: "Needs nothing beside it.",
+        jobs: [],
         settings: [],
         secrets: [],
         words: {},
@@ -839,6 +844,7 @@ describe("settings", () => {
       id: "late",
       name: "Late",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [
         {
           shownOn: "page",
@@ -907,6 +913,7 @@ describe("settings", () => {
       id: "notes",
       name: "Notes",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [
         {
           shownOn: "page",
@@ -975,6 +982,7 @@ describe("settings", () => {
       id: "stray",
       name: "Stray",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -1011,6 +1019,7 @@ describe("settings", () => {
       id: "stray",
       name: "Stray",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -1300,6 +1309,7 @@ describe("listeners, draws and the repository", () => {
       id: "stuck",
       name: "Stuck",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -1454,6 +1464,7 @@ describe("the role book", () => {
       id: "lamp",
       name: "Lamp",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -1512,6 +1523,7 @@ describe("the person's press", () => {
     id: "relay",
     name: "Relay",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -1552,6 +1564,7 @@ describe("the person's press", () => {
     id: "refuses",
     name: "Refuses",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -1789,6 +1802,7 @@ describe("a supervisor's helpers", () => {
     id: "watch",
     name: "Watch",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -1827,6 +1841,7 @@ describe("a supervisor's helpers", () => {
     id: "keeper",
     name: "Keeper",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {
@@ -2135,6 +2150,7 @@ describe("a break of a store", () => {
       id,
       name: id,
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -2199,6 +2215,7 @@ describe("a fake garden made with no kit, as a toolkit in a person's folder make
     id: "writing",
     name: "Writing",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {

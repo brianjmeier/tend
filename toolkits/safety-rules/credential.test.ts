@@ -239,6 +239,7 @@ describe("the window's credential is never a Tendy's to read", () => {
       id: "reader",
       name: "Reader",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -317,6 +318,7 @@ describe("the window's credential is never a Tendy's to read", () => {
       id: "asking",
       name: "Asking",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -395,6 +397,7 @@ describe("the window's credential is never a Tendy's to read", () => {
       id: "reader",
       name: "Reader",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {

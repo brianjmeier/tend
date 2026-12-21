@@ -130,7 +130,10 @@ export const BOT_ASK_SETTING: SettingDeclaration = {
   default: "",
   control: { kind: "text", trims: true },
   refuses: refusesUnnamed,
-  critical: { why: "it is posted on pull requests in your name" },
+  critical: {
+    why: "it is posted on pull requests in your name",
+    runs: "never",
+  },
 };
 
 const isBot = (facts: PrFacts, who: Author | null): boolean =>

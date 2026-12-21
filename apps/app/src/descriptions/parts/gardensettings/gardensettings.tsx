@@ -6,9 +6,9 @@ import {
 } from "../../../../../../packages/kit/src/parts/gardensettings/gardensettings";
 import {
   plainOf,
+  type JobId,
   type ListedSetting,
   type SettingId,
-  type SettingJob,
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { HOME_NAME } from "../../../../../../packages/view/src/index";
@@ -43,8 +43,8 @@ import {
   useFindingScope,
   useFoundHere,
 } from "../../../settings/finding";
-import { SECTION_OF_JOB } from "../../settings-port";
 import { drawn } from "../drawing";
+import { useHomeShown, type HomeShown } from "../settings/opened";
 import {
   ByKind,
   PlainRow,
@@ -63,13 +63,45 @@ export type Shows = (typeof GARDEN_SHOWS)[number];
 
 export type RowOf = (listed: ListedSetting) => ReactNode;
 
+export type Unlisted =
+  | { readonly kind: "said here" }
+  | {
+      readonly kind: "home's";
+      readonly shown: HomeShown;
+      readonly empty: ReactNode;
+    };
+
+export const SAID_HERE: Unlisted = { kind: "said here" };
+
+export function ReadAgainRefused({
+  name,
+  why,
+}: {
+  readonly name: string;
+  readonly why: string | null;
+}) {
+  return why === null ? null : (
+    <p role="status" className="m-0 break-words text-meta text-muted">
+      {`${name}'s settings could not be read again, so these are as last read: ${why}`}
+    </p>
+  );
+}
+
+export function ReadingHome({ name }: { readonly name: string }) {
+  return (
+    <EmptyState icon="settings">{`Reading ${name}'s settings.`}</EmptyState>
+  );
+}
+
 function Listed({
   settings,
   name,
+  unlisted,
   children,
 }: {
   readonly settings: DeclaredState;
   readonly name: string;
+  readonly unlisted: Unlisted;
   readonly children: (listed: readonly ListedSetting[]) => ReactNode;
 }) {
   const { listing } = settings;
@@ -80,16 +112,27 @@ function Listed({
       : foundIn(finding, listing.listed);
   useFoundHere(listing.kind === "reading" ? "reading" : found.length);
   if (finding !== "") return found.length === 0 ? null : children(found);
+  const onThePage =
+    unlisted.kind === "home's" && unlisted.shown === "by the page";
   if (listing.kind === "reading")
-    return (
-      <EmptyState icon="settings">{`Reading ${name}'s settings.`}</EmptyState>
-    );
-  if (listing.kind === "refused") return <Refused why={listing.why} />;
+    return onThePage ? null : <ReadingHome name={name} />;
+  if (listing.kind === "refused")
+    return onThePage ? null : <Refused why={listing.why} />;
+  const again = onThePage ? null : (
+    <ReadAgainRefused name={name} why={settings.again} />
+  );
   if (listing.listed.length === 0)
-    return (
+    return unlisted.kind === "home's" ? (
+      unlisted.empty
+    ) : (
       <EmptyState icon="settings">{`Nothing declares a setting for ${name}.`}</EmptyState>
     );
-  return children(listing.listed);
+  return (
+    <>
+      {again}
+      {children(listing.listed)}
+    </>
+  );
 }
 
 type Divided = "by toolkit" | "plain";
@@ -157,13 +200,15 @@ export function SettingRows({
   settings,
   name,
   row,
+  unlisted,
 }: {
   readonly settings: DeclaredState;
   readonly name: string;
   readonly row: RowOf;
+  readonly unlisted: Unlisted;
 }) {
   return (
-    <Listed settings={settings} name={name}>
+    <Listed settings={settings} name={name} unlisted={unlisted}>
       {(listed) =>
         tendFirst(groupsOf(listed))
           .flatMap((group) => group.listed)
@@ -179,15 +224,17 @@ function SettingGroups({
   row,
   divided,
   frame,
+  unlisted,
 }: {
   readonly settings: DeclaredState;
   readonly name: string;
   readonly row: RowOf;
   readonly divided: Divided;
   readonly frame: Frame;
+  readonly unlisted: Unlisted;
 }) {
   return (
-    <Listed settings={settings} name={name}>
+    <Listed settings={settings} name={name} unlisted={unlisted}>
       {(listed) => (
         <div className={GROUPS}>
           {listed.some((one) => !standsApart(one)) ? (
@@ -230,11 +277,13 @@ function GardenGroups({
   at,
   divided,
   frame,
+  unlisted,
 }: {
   readonly settings: DeclaredState;
   readonly at: GardenRowAt;
   readonly divided: Divided;
   readonly frame: Frame;
+  readonly unlisted: Unlisted;
 }) {
   const picks = useRouted(
     settings,
@@ -251,6 +300,7 @@ function GardenGroups({
       )}
       divided={divided}
       frame={frame}
+      unlisted={unlisted}
     />
   );
 }
@@ -381,25 +431,28 @@ function OnBoard({
   );
 }
 
+export type Keeps = (listed: ListedSetting) => boolean;
+
+export const EVERY_ROW: Keeps = () => true;
+
 function GardenIn({
   at,
   garden,
   shows,
   face,
+  keeps,
 }: {
   readonly at: SettingsAt;
   readonly garden: TendyId;
   readonly shows: Shows;
   readonly face: Face;
+  readonly keeps: Keeps;
 }) {
   const named = at.places.atOf(garden);
   const rowAt = at.places.rowAtOf(garden);
-  const sectioned = named.home && face.kind === "page";
   const settings = only(
     useGardenSettings(at.readers, named, at.moved, KEPT_UNDER_SECRETS),
-    (listed) =>
-      !isSecret(listed) &&
-      (!sectioned || SECTION_OF_JOB[listed.job] === "gardens"),
+    (listed) => !isSecret(listed) && keeps(listed),
   );
   const [held, setHeld] = useState<Held>(
     shows === "all" ? { kind: "all" } : { kind: "own", ids: new Set() },
@@ -454,6 +507,7 @@ function GardenIn({
           at={rowAt}
           divided={held.kind === "all" ? "by toolkit" : "plain"}
           frame={face.kind === "page" ? "card" : "bare"}
+          unlisted={SAID_HERE}
         />
       ),
   };
@@ -488,7 +542,13 @@ export function GardenIfSet({
     setListed(true);
   useFoundHere(!listed && settings.listing.kind === "reading" ? "reading" : 0);
   return listed ? (
-    <GardenIn at={at} garden={garden} shows="set here" face={PAGE} />
+    <GardenIn
+      at={at}
+      garden={garden}
+      shows="set here"
+      face={PAGE}
+      keeps={EVERY_ROW}
+    />
   ) : null;
 }
 
@@ -497,11 +557,13 @@ export function GardenSettingsAt({
   garden,
   shows,
   face,
+  keeps,
 }: {
   readonly at: SettingsAt;
   readonly garden: string;
   readonly shows: Shows;
   readonly face: Face;
+  readonly keeps: Keeps;
 }) {
   const named = gardenNamed(at.places, garden);
   return named.kind === "refused" ? (
@@ -513,6 +575,7 @@ export function GardenSettingsAt({
       garden={named.garden}
       shows={shows}
       face={face}
+      keeps={keeps}
     />
   );
 }
@@ -520,14 +583,17 @@ export function GardenSettingsAt({
 export function JobRows({
   at,
   job,
+  empty,
 }: {
   readonly at: SettingsAt;
-  readonly job: SettingJob;
+  readonly job: JobId;
+  readonly empty: ReactNode;
 }) {
   const home = at.places.atOf(at.facts.home);
+  const shown = useHomeShown();
   const settings = only(
     useGardenSettings(at.readers, home, at.moved, KEPT_UNDER_SECRETS),
-    (listed) => !isSecret(listed) && listed.job === job,
+    (listed) => !isSecret(listed) && listed.job.id === job,
   );
   return (
     <GardenGroups
@@ -535,6 +601,7 @@ export function JobRows({
       at={at.places.rowAtOf(home.id)}
       divided="by toolkit"
       frame="card"
+      unlisted={{ kind: "home's", shown, empty }}
     />
   );
 }
@@ -551,7 +618,13 @@ function DrawnBy({
   return (
     <FromLive>
       {(at) => (
-        <GardenSettingsAt at={at} garden={garden} shows={shows} face={face} />
+        <GardenSettingsAt
+          at={at}
+          garden={garden}
+          shows={shows}
+          face={face}
+          keeps={EVERY_ROW}
+        />
       )}
     </FromLive>
   );

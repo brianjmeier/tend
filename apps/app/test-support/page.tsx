@@ -32,7 +32,7 @@ import { fakeScroll, type FakeScroll } from "./scroll";
 import { memoryNotes } from "./starts";
 import { fakeVisibility, type FakeVisibility } from "./visibility";
 import { fakeStored } from "../src/stored/fake";
-import { bubblesFolded } from "./descriptions/ports";
+import { memoryStashes } from "./bubbles";
 
 export const ON_THE_PAGE: Script = {
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
@@ -83,7 +83,7 @@ const mounted = ({
   const view = render(
     <GardenApp
       practice={null}
-      stashes={bubblesFolded}
+      stashes={memoryStashes()}
       stored={fakeStored()}
       starts={memoryNotes().notes}
       client={client}

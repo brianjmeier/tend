@@ -38,6 +38,7 @@ import {
   SayId,
   shownRegions,
   startedBy,
+  tendJobId,
   whenWords,
   type Answer,
   type At,
@@ -56,8 +57,6 @@ import { onCanvas } from "../../../packages/kit/src/presses";
 import { movableRow } from "../../../packages/view/src/fill";
 import { asksCalling } from "../../../packages/view/src/calls";
 import {
-  hereMachineOf,
-  homeSettingsWords,
   machineChoices,
   machineWords,
 } from "../../../packages/view/src/machines";
@@ -119,12 +118,17 @@ import {
   type Talking,
 } from "./descriptions/seats";
 import {
+  AT_THE_TOP,
+  gardenOpening,
+  NO_KEEPERS,
   NO_SETTINGS,
   openedFor,
+  openingAt,
   sectionKeptBy,
   sectionCallsOf,
   Surface,
-  type FirstSection,
+  type Keepers,
+  type OpensAt,
   type FrameHeld,
   type SettingsPort,
   type Offers,
@@ -221,8 +225,7 @@ import {
   useFirstHome,
 } from "./first-home";
 import { SetupTourPlace } from "./setup-tour";
-import { useHomeOpening } from "./use-set-up";
-import { HomeSafety } from "./frame/home-safety";
+import { homeNeedsSetUp } from "./use-set-up";
 import type { ShellCommand } from "./shell/keys";
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands";
 import { alongFrom, moveFrom, nextNeedFrom, openStop } from "./frame/reach";
@@ -420,15 +423,12 @@ const createHoldStore = (): HoldStore => {
 
 function HeldTalk({
   store,
-  showing,
   tendy,
   ...rest
 }: Omit<Parameters<typeof PointingTalk>[0], "held" | "onHeld"> & {
   readonly store: HoldStore;
-  readonly showing: ((id: TendyId) => () => void) | null;
 }) {
   const tendyId = tendy.id;
-  useLayoutEffect(() => showing?.(tendyId), [showing, tendyId]);
   const subscribe = useCallback(
     (listener: () => void) => store.subscribe(tendyId, listener),
     [store, tendyId],
@@ -441,6 +441,8 @@ function HeldTalk({
   );
   return <PointingTalk {...rest} tendy={tendy} held={held} onHeld={onHeld} />;
 }
+
+const NOTHING_SHOWN = (): (() => void) => () => {};
 
 const NO_TENDIES: Data["tendies"] = [];
 
@@ -684,14 +686,13 @@ const BoardSurface = memo(function BoardSurface({
       appearance,
       updates,
       overlay,
-      opensAt: "signins",
+      opensAt: AT_THE_TOP,
       lands: null,
       asked: 0,
       onShown: NOTHING_TOLD,
       garden: tendy,
       critical: "asks first",
-      talk: null,
-      notice: null,
+      keepers: NO_KEEPERS,
     }),
     [sections, appearance, updates, overlay, tendy],
   );
@@ -765,7 +766,7 @@ type ShippedSurfaceProps = {
   readonly insideFrame: FrameHeld;
   readonly frameListing: Listing;
   readonly settings: SettingsPort;
-  readonly openBesideHome: (tendy: TendyId) => void;
+  readonly besideHome: Beside;
 };
 
 const ShippedSurface = memo(function ShippedSurface({
@@ -775,7 +776,7 @@ const ShippedSurface = memo(function ShippedSurface({
   insideFrame,
   frameListing,
   settings,
-  openBesideHome,
+  besideHome,
 }: ShippedSurfaceProps) {
   const { data, now } = useLive();
   const base = shippedPortsOf(
@@ -790,11 +791,8 @@ const ShippedSurface = memo(function ShippedSurface({
     () =>
       settings.kind !== "open"
         ? base.seats
-        : {
-            ...base.seats,
-            beside: { ...NOTHING_BESIDE, open: openBesideHome },
-          },
-    [settings.kind, base.seats, openBesideHome],
+        : { ...base.seats, beside: besideHome },
+    [settings.kind, base.seats, besideHome],
   );
   return (
     <Surface
@@ -1024,11 +1022,10 @@ function Shell(props: ShellProps) {
   );
   const [nexting, setNexting] = useState<Nexting>(NOT_NEXTING);
   const [settingsAt, setSettingsAt] = useState<{
-    readonly first: FirstSection;
+    readonly first: OpensAt;
     readonly times: number;
-    readonly notice: TendyId | null;
     readonly lands: SettingId | null;
-  }>({ first: "signins", times: 0, lands: null, notice: null });
+  }>({ first: AT_THE_TOP, times: 0, lands: null });
   const [aim, setAim] = useState<Aim | null>(null);
   const frameListing = useFolds(null);
   const sections = useMemo(() => sectionCallsOf(client.call), [client]);
@@ -1199,7 +1196,10 @@ function Shell(props: ShellProps) {
       return;
     }
     hideDraft();
-    if (kept !== null) return settingsOn(kept.section, kept.keeper);
+    if (kept !== null) {
+      setTalkWanted(kept.keeper);
+      return settingsOn(kept.opensAt);
+    }
     if (purpose === "question") {
       const questions = data.asks.filter((one) => one.from === tendy);
       const ask = questions.length === 1 ? questions[0] : null;
@@ -1239,6 +1239,13 @@ function Shell(props: ShellProps) {
     setShownKeepers((was) => [...was, entry]);
     return () => setShownKeepers((was) => was.filter((one) => one !== entry));
   }, []);
+  const seatedKeepers = useMemo<Keepers>(
+    () => ({
+      kind: "seated",
+      shown: alerts.kind === "main" ? showingKeeper : NOTHING_SHOWN,
+    }),
+    [alerts.kind, showingKeeper],
+  );
   const visibleGardens = useMemo(
     () =>
       new Set(
@@ -1292,9 +1299,13 @@ function Shell(props: ShellProps) {
 
   const openFromNoticeRef = useRef(openFromNotice);
   openFromNoticeRef.current = openFromNotice;
-  const openBesideHome = useCallback((tendy: TendyId): void => {
-    openFromNoticeRef.current(tendy, "talk");
-  }, []);
+  const besideHome = useMemo<Beside>(
+    () => ({
+      ...beside,
+      open: (tendy) => openFromNoticeRef.current(tendy, "talk"),
+    }),
+    [beside],
+  );
 
   const insideFrame = useMemo<FrameHeld>(
     () => ({ kind: "inside", acts: frameActs, screen: frameState.screen }),
@@ -1445,7 +1456,7 @@ function Shell(props: ShellProps) {
         .call("boards.place", { tendy: act.tendy, place: act.place })
         .then(saidOrThrown);
     if (act.kind === "settings")
-      return settingsOn(act.garden === home.id ? "gardens" : act.garden, null);
+      return settingsOn(gardenOpening(act.garden, home.id));
     const board = { kind: "tendy", tendy: act.tendy } as const;
     if (act.kind === "discard")
       return client.call("boards.discard", { board }).then(changed(act.tendy));
@@ -1463,22 +1474,20 @@ function Shell(props: ShellProps) {
 
   const onAct: Send = presses.send;
 
-  const settingsOn = (first: FirstSection, notice: TendyId | null): void => {
+  const settingsOn = (first: OpensAt): void => {
     setSettingsAt((was) => ({
       first,
       times: was.times + 1,
       lands: null,
-      notice,
     }));
     tabs.open({ kind: "settings" });
   };
 
   const settingLanded = (id: SettingId): void => {
     setSettingsAt((was) => ({
-      first: "gardens",
+      first: AT_THE_TOP,
       times: was.times + 1,
       lands: id,
-      notice: null,
     }));
     tabs.open({ kind: "settings" });
   };
@@ -1486,7 +1495,11 @@ function Shell(props: ShellProps) {
   const programsOf = (garden: TendyId): void => {
     if (!actOffered({ kind: "settings", garden }, offered))
       return setRefusal(DONE_ON_THE_COMPUTER);
-    settingsOn(garden === home.id ? "gardens" : garden, null);
+    settingsOn(
+      garden === home.id
+        ? openingAt(tendJobId("models"))
+        : gardenOpening(garden, home.id),
+    );
   };
 
   const archive = (tendy: TendyId, why: string): Promise<void> => {
@@ -2082,11 +2095,6 @@ function Shell(props: ShellProps) {
     return (
       <HeldTalk
         key={tendy}
-        showing={
-          shown.asks === "drawn beside" && alerts.kind === "main"
-            ? showingKeeper
-            : null
-        }
         store={holdStore}
         platform={platform}
         asked={shown.asks}
@@ -2176,16 +2184,7 @@ function Shell(props: ShellProps) {
       onShown: (first) => setSettingsAt((was) => ({ ...was, first })),
       garden: openedFor(settingsAt.first),
       critical: phoneApp ? "asks first" : "writes at once",
-      talk: beside.talk,
-      notice: settingsAt.notice
-        ? {
-            tendy: settingsAt.notice,
-            opened: () =>
-              setSettingsAt((was) =>
-                was.times === settingsAt.times ? { ...was, notice: null } : was,
-              ),
-          }
-        : null,
+      keepers: seatedKeepers,
     }),
     [
       phoneApp,
@@ -2193,11 +2192,10 @@ function Shell(props: ShellProps) {
       appearance,
       updates,
       overlay,
-      beside.talk,
+      seatedKeepers,
       settingsAt.first,
       settingsAt.lands,
       settingsAt.times,
-      settingsAt.notice,
     ],
   );
   const liveBoardIds = useMemo(() => {
@@ -2217,7 +2215,7 @@ function Shell(props: ShellProps) {
             insideFrame={insideFrame}
             frameListing={frameListing}
             settings={settingsPagePort}
-            openBesideHome={openBesideHome}
+            besideHome={besideHome}
           />
         );
       if (tab.kind === "archive")
@@ -2230,7 +2228,7 @@ function Shell(props: ShellProps) {
               insideFrame={insideFrame}
               frameListing={frameListing}
               settings={NO_SETTINGS}
-              openBesideHome={openBesideHome}
+              besideHome={besideHome}
             />
           </ArchiveSearchKept.Provider>
         );
@@ -2243,7 +2241,7 @@ function Shell(props: ShellProps) {
             insideFrame={insideFrame}
             frameListing={frameListing}
             settings={NO_SETTINGS}
-            openBesideHome={openBesideHome}
+            besideHome={besideHome}
           />
         );
       if (tab.kind === "kit")
@@ -2279,7 +2277,7 @@ function Shell(props: ShellProps) {
       insideFrame,
       frameListing,
       settingsPagePort,
-      openBesideHome,
+      besideHome,
       archiveSearch,
       terminalHosts,
       liveBoardIds,
@@ -2971,14 +2969,13 @@ function OutSettings({
     appearance,
     updates: app.updates,
     overlay: app.overlay,
-    opensAt: "machines",
+    opensAt: openingAt(tendJobId("machines")),
     lands: null,
     asked: 0,
     onShown: () => {},
     garden: null,
     critical: "writes at once",
-    talk: null,
-    notice: null,
+    keepers: NO_KEEPERS,
   };
   return (
     <>
@@ -3106,25 +3103,25 @@ export function GardenApp(props: GardenAppProps) {
         homeId !== completedSetup &&
         attempt.kind !== "starting" &&
         (attempt.kind !== "kept" || attempt.home !== homeId);
-  const safety = useHomeOpening(
-    props.client,
+  useEffect(() => {
+    if (!recoverSetup || homeId === null || props.reach.homeElsewhere !== null)
+      return;
+    let live = true;
+    void homeNeedsSetUp(props.client).then((needs) => {
+      if (!live) return;
+      if (firstWindow === "main") setUnfinished(needs ? homeId : null);
+      else if (needs) setUpBy("needed");
+    });
+    return () => {
+      live = false;
+    };
+  }, [
     homeId,
-    daemon.kind === "ready" &&
-      known?.kind === "home" &&
-      homeSettingsWords(daemon.data, now) === null &&
-      (props.reach.offered.readSettings || props.reach.settings.kind === "own")
-      ? hereMachineOf(daemon.data)
-      : null,
-    daemon.kind === "ready" &&
-      recoverSetup &&
-      props.reach.homeElsewhere === null
-      ? (id, needs) => {
-          if (firstWindow === "main") setUnfinished(needs ? id : null);
-          else if (needs) setUpBy("needed");
-        }
-      : null,
-    listed?.answered,
-  );
+    recoverSetup,
+    props.client,
+    props.reach.homeElsewhere,
+    firstWindow,
+  ]);
   const holding: Holding = useCallback(
     (tendy: TendyId) => (change: (held: Held) => Held) =>
       holdStore.update(tendy, change),
@@ -3266,24 +3263,22 @@ export function GardenApp(props: GardenAppProps) {
     return (
       <NewHome.Provider value={fresh}>
         <SetupTourPlace>
-          <HomeSafety.Provider value={safety}>
-            <Shell
-              {...props}
-              practice={canPractice ? props.practice : null}
-              pages={pages}
-              drafting={drafting}
-              data={data}
-              home={shown.home}
-              tabs={tabs}
-              holdStore={holdStore}
-              holding={holding}
-              lost={lost}
-              archiving={archiving}
-              ordering={ordering}
-              layout={screen.layout}
-              {...WALKING_ON[screen.kind]}
-            />
-          </HomeSafety.Provider>
+          <Shell
+            {...props}
+            practice={canPractice ? props.practice : null}
+            pages={pages}
+            drafting={drafting}
+            data={data}
+            home={shown.home}
+            tabs={tabs}
+            holdStore={holdStore}
+            holding={holding}
+            lost={lost}
+            archiving={archiving}
+            ordering={ordering}
+            layout={screen.layout}
+            {...WALKING_ON[screen.kind]}
+          />
         </SetupTourPlace>
       </NewHome.Provider>
     );

@@ -127,6 +127,7 @@ const supervising = (id: string, covers: Covers | null): Toolkit =>
     id,
     name: `Toolkit ${id}`,
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {

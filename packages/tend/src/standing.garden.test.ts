@@ -133,6 +133,7 @@ const errands = (reads: boolean) =>
     id: "errands",
     name: "Errands",
     needs: "Needs nothing beside it.",
+    jobs: [],
     settings: [],
     secrets: [],
     tools: {

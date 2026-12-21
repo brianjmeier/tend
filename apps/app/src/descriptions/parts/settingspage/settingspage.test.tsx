@@ -21,7 +21,10 @@ import {
 } from "../../../../../../packages/view/src/fake";
 import {
   SettingId,
+  TEND_JOB_IDS,
+  TEND_JOBS,
   type ListedSetting,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import {
   DAEMON_HOLDS_NOTHING,
@@ -32,9 +35,11 @@ import { keptAppearance } from "../../../settings/appearance";
 import { MACHINE_SETTINGS, SETTINGS } from "../../../shipped/settings";
 import type { UpdatesPort } from "../../../updates/updates";
 import {
+  AT_THE_TOP,
   NO_SETTINGS,
   sectionCallsOf,
   type SettingsPort,
+  NO_KEEPERS,
 } from "../../settings-port";
 import { SETTINGS_ELSEWHERE } from "../settings/opened";
 
@@ -65,14 +70,13 @@ const portOn = async (call: Call): Promise<SettingsPort> => ({
   ),
   updates: STILL,
   overlay: null,
-  opensAt: "signins",
+  opensAt: AT_THE_TOP,
   lands: null,
   asked: 0,
   onShown: () => {},
   garden: null,
   critical: "writes at once",
-  talk: null,
-  notice: null,
+  keepers: NO_KEEPERS,
 });
 
 const openPage = (text: string, call: Call) =>
@@ -93,33 +97,26 @@ const railIn = (page: HTMLElement): readonly HTMLElement[] =>
 const glyphOf = (press: HTMLElement | undefined): string | null =>
   press?.querySelector("[data-glyph]")?.getAttribute("data-glyph") ?? null;
 
-test("the shipped settings draw eight sections under their headings and a rail of eight presses on the first draw, Secrets with the key, Sign-ins with the person and Safety with the shield", async () => {
+const JOB_NAMES = TEND_JOB_IDS.map((job) => TEND_JOBS[job].name);
+
+test("the shipped settings draw Tend's six jobs under their names and a rail of the same six on the first draw, each with its glyph", async () => {
   const client = daemonOf({});
   const { view } = await openPage(SETTINGS, client.call);
-  const words = [
-    "Sign-ins",
-    "Secrets",
-    "Safety",
-    "Gardens",
-    "Machines",
-    "Phone",
-    "Look and keys",
-    "Updates",
-  ];
   const rail = railIn(view.container);
-  const named = (word: string) =>
-    rail.find((press) => press.textContent === word);
   expect([
     view.container.querySelector("[data-settings] h1")?.textContent,
     headingsIn(view.container),
     rail.map((press) => press.textContent),
-    glyphOf(named("Secrets")),
-    glyphOf(named("Sign-ins")),
-    glyphOf(named("Safety")),
-  ]).toEqual(["Settings", words, words, "key", "person", "shield"]);
+    rail.map(glyphOf),
+  ]).toEqual([
+    "Settings",
+    JOB_NAMES,
+    JOB_NAMES,
+    ["users", "shield", "comment", "sprout", "monitor", "eye"],
+  ]);
 });
 
-test("the page's title is the page heading with a line under it saying Tendies change these and a person can too", async () => {
+test("the page's title is the page heading with one line under it saying these are Home's settings, every garden starts from them, and Tendies and a person change them", async () => {
   const client = daemonOf({});
   const { view } = await openPage(SETTINGS, client.call);
   const title =
@@ -129,25 +126,22 @@ test("the page's title is the page heading with a line under it saying Tendies c
     title.nextElementSibling?.textContent,
   ]).toEqual([
     ["text-page-heading", "text-ink"],
-    "Tendies change these for you. Anything here you can also change by hand.",
+    "These are Home's settings, and every garden starts from them. Tendies change them for you, and you can change any of them by hand.",
   ]);
 });
 
-test("Machines is marked with a monitor and Look and keys with an eye in the rail, and the Secrets heading notes it lists only the ones already kept", async () => {
+test("Secrets sit under Gardens and roles, headed as a group that notes it lists only the ones already kept", async () => {
   const client = daemonOf({});
   const { view } = await openPage(SETTINGS, client.call);
-  const rail = railIn(view.container);
-  const named = (word: string) =>
-    rail.find((press) => press.textContent === word);
-  const secrets = view.container.querySelector<HTMLElement>(
-    '[data-settings-section="secrets"]',
+  const gardens = view.container.querySelector<HTMLElement>(
+    '[data-settings-section="gardens"]',
   )!;
+  const secrets = within(gardens).getByRole("region", { name: "Secrets" });
   expect([
-    glyphOf(named("Machines")),
-    glyphOf(named("Look and keys")),
+    within(gardens).getByRole("heading", { level: 2 }).textContent,
+    within(secrets).getByRole("heading", { level: 3 }).textContent,
     secrets.querySelector("[data-heading-note]")?.textContent,
-    within(secrets).getByRole("heading", { level: 2 }).textContent,
-  ]).toEqual(["monitor", "eye", "only ones already kept", "Secrets"]);
+  ]).toEqual(["Gardens and roles", "Secrets", "only ones already kept"]);
 });
 
 test("the page's title is read before the list of its sections", async () => {
@@ -162,7 +156,7 @@ test("the page's title is read before the list of its sections", async () => {
   ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
-test("a SettingsPage holding Secrets, a line of text and Updates draws all three in its column and a rail of the two sections", async () => {
+test("a SettingsPage holding the old Secrets and Updates sections and a line of text draws all three in its column, each section under its own heading and named down the side by it", async () => {
   const client = daemonOf({});
   const text =
     'root = Stack("stack", [SettingsPage([secrets, note, updates])])\nsecrets = SecretsSection()\nnote = Text("Ask Home\'s Tendy for the rest.")\nupdates = UpdatesSection()';
@@ -173,6 +167,26 @@ test("a SettingsPage holding Secrets, a line of text and Updates draws all three
     within(view.container).queryByText("Ask Home's Tendy for the rest.") !==
       null,
   ]).toEqual([["Secrets", "Updates"], ["Secrets", "Updates"], true]);
+});
+
+test("a SettingsPage holding two old sections of one job, Machines and Phone, keeps a rail and a search with a press for each, as it did", async () => {
+  const client = daemonOf({});
+  const { view } = await openPage(
+    'root = Stack("stack", [SettingsPage([MachinesSection(), PhoneSection()])])',
+    client.call,
+  );
+  expect([
+    railIn(view.container).map((press) => [press.textContent, glyphOf(press)]),
+    within(view.container).queryByRole("searchbox", {
+      name: "Search settings",
+    }) !== null,
+  ]).toEqual([
+    [
+      ["Machines", "monitor"],
+      ["Phone", "phone"],
+    ],
+    true,
+  ]);
 });
 
 test("a SettingsPage of one section draws it under the page's title with no rail", async () => {
@@ -251,7 +265,7 @@ const SPENT: ListedSetting = {
     value: [],
   },
   heading: "Models",
-  job: "models",
+  job: tendJobListed("models"),
   chosen: true,
   from: { kind: "default" },
   above: { kind: "default" },
@@ -289,7 +303,7 @@ const searched = async () => {
   return { view, field, rows, status, shownSections };
 };
 
-test("a word typed in Search settings narrows the page to the settings it finds, by a list field's label too, and the garden over them keeps its eyebrow", async () => {
+test("a word typed in Search settings narrows the page to the settings it finds, by a list field's label too, and to the job that holds them", async () => {
   const { view, field, rows, shownSections } = await searched();
   const reviewers = (): boolean =>
     within(view.container).queryByRole("heading", {
@@ -299,24 +313,11 @@ test("a word typed in Search settings narrows the page to the settings it finds,
   fireEvent.change(field, { target: { value: "spent" } });
   const spent = rows();
   fireEvent.change(field, { target: { value: "status" } });
-  const home = view.container.querySelector<HTMLElement>(
-    "[data-garden-settings]",
-  )!;
-  expect([
-    every,
-    spent,
-    rows(),
-    within(home).getByRole("heading", { level: 3 }).textContent,
-    home.hidden,
-    shownSections(),
-    reviewers(),
-  ]).toEqual([
-    [["gate.safety", "agents.sound", "models.spent"], true],
+  expect([every, spent, rows(), shownSections(), reviewers()]).toEqual([
+    [["models.spent", "gate.safety", "agents.sound"], true],
     ["models.spent"],
     ["models.spent"],
-    "Home",
-    false,
-    ["gardens"],
+    ["models"],
     false,
   ]);
 });
@@ -337,7 +338,7 @@ test("a word no setting holds says so in plain words, and Esc in the field bring
   ]).toEqual([
     [[], []],
     "",
-    ["gate.safety", "agents.sound", "models.spent"],
+    ["models.spent", "gate.safety", "agents.sound"],
     null,
     every,
   ]);

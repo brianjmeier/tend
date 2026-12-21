@@ -33,6 +33,7 @@ import { RecordLine } from "../kit/records";
 import { MenuButton } from "../kit/menu";
 import type { Mark } from "../kit/source-mark";
 import { LABEL, MARK, SUB } from "./row";
+import { useKept } from "./kept-entry";
 
 export const countWords = (count: number): string =>
   count === 1 ? "1 model" : `${count} models`;
@@ -226,6 +227,9 @@ function OfferRow({
   );
 }
 
+const isByPath = (kept: unknown): boolean | null =>
+  typeof kept === "boolean" ? kept : null;
+
 function ProgramOffers({
   rowAt,
   kept,
@@ -237,7 +241,8 @@ function ProgramOffers({
   readonly fields: readonly ItemField[];
   readonly adding: Adding;
 }) {
-  const [byPath, setByPath] = useState(false);
+  const byPathKept = useKept(adding.kept("byPath"), false, isByPath);
+  const byPath = byPathKept.value;
   const [notice, setNotice] = useState<Notice | null>(null);
   const group = useRef<HTMLDivElement>(null);
   const reads = useReadings(
@@ -258,6 +263,7 @@ function ProgramOffers({
         offers={offersOf(rowAt)}
         onSave={adding.onSave}
         onCancel={adding.onCancel}
+        kept={adding.kept("new")}
       />
     );
   const shown = programOffersOf(rowAt.facts.machines, reads, kept);
@@ -299,7 +305,7 @@ function ProgramOffers({
       ))}
       <Note notice={notice} />
       <div className="flex items-center gap-2">
-        <Press kind="quiet" icon="pencil" onClick={() => setByPath(true)}>
+        <Press kind="quiet" icon="pencil" onClick={() => byPathKept.set(true)}>
           Add one by its path
         </Press>
         <Press kind="ghost" icon="x" onClick={adding.onCancel}>

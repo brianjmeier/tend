@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  tendJobId,
   questionsOf,
   withQuestions,
   addRegion,
@@ -2027,7 +2028,7 @@ describe("which Tendies a row started", () => {
           id: TendyId.spelled("t-safety"),
           name: "Safety",
           parent: settings.id,
-          kept: { kind: "job", job: "safety" } as const,
+          kept: { kind: "job", job: tendJobId("safety") } as const,
         },
       ],
     };

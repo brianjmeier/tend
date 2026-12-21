@@ -325,6 +325,8 @@ export type Asks = {
   undo(ask: CallId): Promise<Refusal>;
   dismiss(ask: CallId): Promise<Answer>;
   dismissAll(tendy: TendyId, why: string): Promise<void>;
+  leaving(tendy: TendyId, why: string): void;
+  stays(tendy: TendyId): void;
   withdraw(by: Hand, ask: CallId, why: string): Promise<Answer>;
   close(
     by: Hand,
@@ -2243,21 +2245,36 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     );
   };
 
+  const reasons = new Map<TendyId, string>();
+
+  const leaving = (tendy: TendyId, why: string): void => {
+    reasons.set(tendy, why);
+  };
+
+  const stays = (tendy: TendyId): void => {
+    reasons.delete(tendy);
+  };
+
   const left = (roster: Roster): void => {
     const gone = openParts.filter(
       (part) => getTendy(roster, part.ask.from) === null,
     );
+    const why = new Map(
+      [...reasons].filter(([tendy]) => getTendy(roster, tendy) === null),
+    );
+    why.forEach((_why, tendy) => reasons.delete(tendy));
     if (gone.length === 0) return;
     void serial(async () => {
       const still = gone.filter(
         (part) => parts.get(part.ask.id)?.state.kind === "open",
       );
       if (still.length === 0) return;
-      await settleAll(still, (_part, at, order) => ({
-        kind: "ended",
-        at,
-        order,
-      }));
+      await settleAll(still, (part, at, order) => {
+        const said = why.get(part.ask.from);
+        return said === undefined
+          ? { kind: "ended", at, order }
+          : { kind: "settled", at, why: said, order };
+      });
       still.forEach((part) => heldOf(part.ask)?.ended(part.ask));
     }).catch((error: unknown) =>
       report("the asks of a Tendy that ended were not closed", error),
@@ -2299,6 +2316,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     undo,
     dismiss,
     dismissAll,
+    leaving,
+    stays,
     withdraw,
     close,
     cleared,

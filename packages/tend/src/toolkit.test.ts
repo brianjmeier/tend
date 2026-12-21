@@ -28,6 +28,7 @@ const toolkit = (
   id: "hours",
   name: "Working hours",
   needs: "Needs nothing beside it.",
+  jobs: [],
   settings: [
     {
       id: "hours.week",
@@ -402,13 +403,40 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     ).toThrow('role "builder": settings[0].refuses must be a function');
   });
 
+  test("a critical setting that does not say whether Tend runs its value later is refused by its id, in words that say what to add", () => {
+    const script = {
+      id: "hours.script",
+      label: "The script that rings the hour",
+      shownOn: "page",
+      job: "gardens",
+      critical: { why: "it names the script run each hour" },
+      default: "",
+      control: { kind: "text", trims: true },
+      refuses: refusesNothing,
+    } as const;
+    expect(() =>
+      defineToolkit(toolkit({ settings: [script as never] })),
+    ).toThrow(
+      'toolkit "hours": settings[0].critical.runs hours.script does not say whether Tend runs its value later as a command or code: add runs: "later" to its critical when it does, or runs: "never" when it does not',
+    );
+    expect(
+      defineToolkit(
+        toolkit({
+          settings: [
+            { ...script, critical: { ...script.critical, runs: "later" } },
+          ],
+        }),
+      ).settings[0]!.critical,
+    ).toEqual({ why: "it names the script run each hour", runs: "later" });
+  });
+
   test("a setting says whether a press on it on a board asks the person first and a move that changes it is told to them, and one that leaves it out is refused in words that say what to write", () => {
     const zone = {
       id: "hours.zone",
       label: "Zone",
       shownOn: "page",
       job: "gardens",
-      critical: { why: "it moves every clock of the garden" },
+      critical: { why: "it moves every clock of the garden", runs: "never" },
       default: "UTC",
       control: { kind: "text", trims: false },
       refuses: refusesNothing,
@@ -417,15 +445,18 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     const { critical: _left, ...unsaid } = zone;
     expect(declared!.critical).toEqual({
       why: "it moves every clock of the garden",
+      runs: "never",
     });
     expect(() =>
       defineToolkit(toolkit({ settings: [unsaid as never] })),
     ).toThrow(
-      `toolkit "hours": settings[0].critical is missing: a setting says why a press on it on a board asks the person before it is written and a move of a garden that changes it is told to them, like critical: { why: "it posts reviews in your name" }, or null when neither is`,
+      `toolkit "hours": settings[0].critical is missing: a setting says why a press on it on a board asks the person before it is written and a move of a garden that changes it is told to them, and whether Tend runs its value later as a command or code, like critical: { why: "it posts reviews in your name", runs: "never" }, or null when neither is`,
     );
     expect(() =>
       defineToolkit(
-        toolkit({ settings: [{ ...zone, critical: { why: "" } }] }),
+        toolkit({
+          settings: [{ ...zone, critical: { why: "", runs: "never" } }],
+        }),
       ),
     ).toThrow('toolkit "hours": settings[0].critical.why must say something');
     expect(() =>
@@ -433,11 +464,11 @@ describe("defineToolkit checks the declaration when the file loads", () => {
         toolkit({ settings: [{ ...zone, critical: "yes" as never }] }),
       ),
     ).toThrow(
-      `toolkit "hours": settings[0].critical must be null when a press on it on a board is written at once and a move that changes it is told to no one, or why that press asks the person first and such a move is told to them, like critical: { why: "it posts reviews in your name" }`,
+      `toolkit "hours": settings[0].critical must be null when a press on it on a board is written at once and a move that changes it is told to no one, or why that press asks the person first and such a move is told to them, and whether Tend runs its value later as a command or code, like critical: { why: "it posts reviews in your name", runs: "never" }`,
     );
   });
 
-  test("a setting names the job it does, and one that names none, or one of no job, is refused by its id in words that list the six", () => {
+  test("a setting names any job by its id, Tend's own or one a toolkit declares, and one that names none, or no id, is refused by its id", () => {
     const zone = {
       id: "hours.zone",
       label: "Zone",
@@ -448,18 +479,98 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       control: { kind: "text", trims: false },
       refuses: refusesNothing,
     } as const;
-    const [declared] = defineToolkit(toolkit({ settings: [zone] })).settings;
+    const jobOf = (job: unknown) =>
+      defineToolkit(toolkit({ settings: [{ ...zone, job: job as never }] }))
+        .settings[0]!.job;
     const { job: _left, ...jobless } = zone;
-    const refusal = `toolkit "hours": settings[0].job hours.zone names no job: name the one it does, one of models, safety, pullRequests, gardens, machines or look`;
     expect([
-      declared!.job,
+      jobOf("gardens"),
+      jobOf("pots.watering"),
       thrownBy(() => defineToolkit(toolkit({ settings: [jobless as never] }))),
+      thrownBy(() => jobOf("two words")),
+    ]).toEqual([
+      "gardens",
+      "pots.watering",
+      `toolkit "hours": settings[0].job hours.zone names no job: name the one it does, one of Tend's (models, safety, pullRequests, gardens, machines or look) or one a toolkit declares`,
+      `toolkit "hours": settings[0].job not a JobId: "two words" (1 to 134 letters, digits, '.', '_', ':' or '-', starting with a letter or digit)`,
+    ]);
+  });
+
+  test("a toolkit declares each job it owns under its own id, with the name a person reads and the skill its Tendy gets", () => {
+    const watering = {
+      id: "hours.watering",
+      name: "Watering",
+      skill: {
+        name: "watering",
+        description: "Keeps the watering settings.",
+        body: "Read them and propose changes.",
+      },
+    };
+    const declared = defineToolkit(toolkit({ jobs: [watering] })).jobs;
+    expect(declared.map((job) => [job.id, job.name, job.skill.name])).toEqual([
+      ["hours.watering", "Watering", "watering"],
+    ]);
+    expect(declared[0]!.skill.body).toContain("Read them and propose changes.");
+  });
+
+  test("a job's skill named role, as every role's opening is, or as one of the toolkit's own skills or another job's, is refused naming the job and the clash", () => {
+    const job = (id: string, skill: string) => ({
+      id,
+      name: "Watering",
+      skill: { name: skill, description: "When.", body: "How." },
+    });
+    expect([
+      thrownBy(() => defineToolkit(toolkit({ jobs: [job("hours", "role")] }))),
       thrownBy(() =>
         defineToolkit(
-          toolkit({ settings: [{ ...zone, job: "chores" as never }] }),
+          toolkit({
+            jobs: [job("hours", "clock")],
+            skills: [{ name: "clock", description: "When.", body: "How." }],
+          }),
         ),
       ),
-    ]).toEqual(["gardens", refusal, refusal]);
+      thrownBy(() =>
+        defineToolkit(
+          toolkit({
+            jobs: [job("hours", "keeping"), job("hours.more", "keeping")],
+          }),
+        ),
+      ),
+    ]).toEqual([
+      "toolkit \"hours\": jobs[0].skill.name is role, the name of every role's opening, which the Tendy keeping hours also holds: name the job's skill for the job",
+      'toolkit "hours": jobs[0].skill.name is clock, the name of a skill this toolkit gives, which the Tendy keeping hours may also hold: name the job\'s skill for the job',
+      'toolkit "hours": jobs[1].skill.name is keeping, the name of the skill of the job hours: name the job\'s skill for the job',
+    ]);
+  });
+
+  test("a job outside the toolkit's own id, one named twice, one with no name or skill, or no jobs list at all, is refused naming the toolkit and what to write", () => {
+    const watering = {
+      id: "hours.watering",
+      name: "Watering",
+      skill: { name: "watering", description: "When.", body: "How." },
+    };
+    const { jobs: _none, ...jobless } = toolkit({});
+    expect([
+      thrownBy(() =>
+        defineToolkit(toolkit({ jobs: [{ ...watering, id: "pots" }] })),
+      ),
+      thrownBy(() => defineToolkit(toolkit({ jobs: [watering, watering] }))),
+      thrownBy(() =>
+        defineToolkit(toolkit({ jobs: [{ ...watering, name: "" }] })),
+      ),
+      thrownBy(() =>
+        defineToolkit(
+          toolkit({ jobs: [{ ...watering, skill: undefined as never }] }),
+        ),
+      ),
+      thrownBy(() => defineToolkit(jobless as never)),
+    ]).toEqual([
+      'toolkit "hours": jobs[0].id pots is not declared under hours: name it hours or hours.<name>',
+      'toolkit "hours": jobs names hours.watering twice',
+      'toolkit "hours": jobs[0].name must say something',
+      'toolkit "hours": jobs[0].skill must be the skill the Tendy keeping this job gets, { name, description, body }',
+      `toolkit "hours": jobs is missing: a toolkit lists the jobs it owns, each { id, name, skill }, its id the toolkit's id or under it, like jobs: [{ id: "hours.watering", name: "Watering", skill: { name: "watering", description: "...", body: "..." } }], or jobs: [] when it owns none`,
+    ]);
   });
 
   test("a list setting may say how a value kept in an older shape reads as its items, and only a list may", () => {
@@ -962,8 +1073,27 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       'toolkit "hours": tools.now.input',
     );
     expect(() => defineToolkit(toolkit({ tools: {} }))).toThrow(
-      'toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill or a component',
+      'toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill, a job or a component',
     );
+  });
+
+  test("a toolkit that declares a job and its settings and no tool loads, for another to build on", () => {
+    const declared = defineToolkit(
+      toolkit({
+        tools: {},
+        jobs: [
+          {
+            id: "hours",
+            name: "Working hours",
+            skill: { name: "hours", description: "When.", body: "How." },
+          },
+        ],
+      }),
+    );
+    expect([
+      declared.jobs.map((job): string => job.id),
+      declared.settings.length,
+    ]).toEqual([["hours"], 1]);
   });
 
   test("a toolkit that holds a listener, a published value or a supervisor and no tool loads, for a role to carry", () => {
@@ -1315,6 +1445,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "typed",
       name: "Typed",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {
@@ -1366,6 +1497,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       id: "typed",
       name: "Typed",
       needs: "Needs nothing beside it.",
+      jobs: [],
       settings: [],
       secrets: [],
       tools: {

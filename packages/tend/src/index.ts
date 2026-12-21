@@ -47,6 +47,7 @@ export type {
   ComponentsDeclaration,
   Covers,
   Ending,
+  JobDeclaration,
   LiveWords,
   PublishDeclaration,
   Published,
@@ -59,6 +60,7 @@ export type {
   SupervisingDeclaration,
   Toolkit,
   ToolkitDeclaration,
+  ToolkitJob,
   WordRead,
   WordsDeclaration,
 } from "./toolkit";

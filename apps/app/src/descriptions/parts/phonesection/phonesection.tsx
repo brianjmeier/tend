@@ -7,8 +7,8 @@ import { PhoneSection as PhoneSettings } from "../../../settings/phone-section";
 import { useWords } from "../../../transcript/markdown";
 import type { SectionCalls } from "../../settings-port";
 import { drawn } from "../drawing";
-import { everyMachineOf, InSettings } from "../settings/opened";
-import { SettingsSection } from "../settingspage/settingspage";
+import { everyMachineOf, InSettings, type Opened } from "../settings/opened";
+import { SettingsSection } from "../settingspage/settings-section";
 
 function Phone({
   sections,
@@ -34,30 +34,32 @@ function Phone({
   );
 }
 
+export function Phones({ port, at, here }: Opened) {
+  const every = everyMachineOf(at.facts.machines, here);
+  return every.length === 0 ? (
+    <p role="status" className="m-0 break-words text-meta text-muted">
+      The phone appears when this machine answers.
+    </p>
+  ) : (
+    <SettingsCard>
+      {every.map((machine) => (
+        <Phone
+          key={machine.value}
+          sections={port.sections}
+          machine={machine}
+          now={at.facts.now}
+        />
+      ))}
+    </SettingsCard>
+  );
+}
+
 export const DrawnPhoneSection = drawn(PhoneSection, () => (
   <InSettings>
-    {({ port, at, here }) => {
-      const every = everyMachineOf(at.facts.machines, here);
-      return (
-        <SettingsSection kind="phone" named="seen" note={null}>
-          {every.length === 0 ? (
-            <p role="status" className="m-0 break-words text-meta text-muted">
-              The phone appears when this machine answers.
-            </p>
-          ) : (
-            <SettingsCard>
-              {every.map((machine) => (
-                <Phone
-                  key={machine.value}
-                  sections={port.sections}
-                  machine={machine}
-                  now={at.facts.now}
-                />
-              ))}
-            </SettingsCard>
-          )}
-        </SettingsSection>
-      );
-    }}
+    {(opened) => (
+      <SettingsSection section="phone" words="Phone" named="seen" note={null}>
+        <Phones {...opened} />
+      </SettingsSection>
+    )}
   </InSettings>
 ));

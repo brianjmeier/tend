@@ -23,6 +23,7 @@ import {
   type Json,
   type ListedSetting,
   type ProposedRow,
+  tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import {
   fallbacksFixture,
@@ -122,7 +123,7 @@ const SHELF_LISTED: ListedSetting = {
     value: "shelf",
   },
   heading: "Agents",
-  job: "look",
+  job: tendJobListed("look"),
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
@@ -150,11 +151,11 @@ const LADDERS: ListedSetting = {
     value: [],
   },
   heading: "Tend",
-  job: "gardens",
+  job: tendJobListed("gardens"),
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
-  critical: "it changes what every Tendy runs on",
+  critical: { why: "it changes what every Tendy runs on", runs: "never" },
   aboveValue: [],
   default: [],
   items: [],
@@ -244,6 +245,18 @@ const pressSave = async (view: View) =>
     async () =>
       void fireEvent.click(view.getByRole("button", { name: "Save" })),
   );
+
+const savedThroughCover = async (view: View) => {
+  await pressSave(view);
+  await act(
+    async () =>
+      void fireEvent.click(
+        within(view.getByRole("alertdialog")).getByRole("button", {
+          name: "Change",
+        }),
+      ),
+  );
+};
 
 const answersOf = (seen: ReturnType<typeof onBoard>["seen"]) =>
   seen.acts.filter((one) => one.kind === "answer");
@@ -630,17 +643,20 @@ const CHECKOUT_LISTED: ListedSetting = {
     value: RECIPE_NOW,
   },
   heading: "Databases",
-  job: "machines",
+  job: tendJobListed("machines"),
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
-  critical: "it names the command run to seed each database",
+  critical: {
+    why: "it names the command run to seed each database",
+    runs: "never",
+  },
   aboveValue: NO_RECIPE,
   default: NO_RECIPE,
   items: null,
 };
 
-test("a Tendy's change to a JSON setting stands on the card as code: what is proposed with one Copy, what it holds now whole behind a closed Was, no box to type into, and Save sends it as proposed", async () => {
+test("a Tendy's change to a JSON setting stands on the card as code: what is proposed with one Copy, what it holds now whole behind a closed Was, no box to type into, and Save, once confirmed, sends it as proposed", async () => {
   const proposed = {
     envFile: ".env",
     env: {},
@@ -683,7 +699,7 @@ test("a Tendy's change to a JSON setting stands on the card as code: what is pro
     row.textContent?.includes("`"),
     within(row).queryByRole("textbox"),
   ];
-  await pressSave(view);
+  await savedThroughCover(view);
   expect([shown, answersOf(seen)]).toEqual([
     [
       [JSON.stringify(proposed), JSON.stringify(RECIPE_NOW)],
@@ -860,17 +876,20 @@ const HOME_RULES: ListedSetting = {
     value: [GIT],
   },
   heading: "Safety rules",
-  job: "safety",
+  job: tendJobListed("safety"),
   chosen: true,
   from: { kind: "chosen", at: JUNIPER },
   above: { kind: "default" },
-  critical: "it is the fence every call of a Tendy passes",
+  critical: {
+    why: "it is the fence every call of a Tendy passes",
+    runs: "never",
+  },
   aboveValue: [],
   default: [],
   items: [{ value: GIT, from: { kind: "chosen", at: JUNIPER } }],
 };
 
-test("importing a file on Home's held Safety rules changes only what the answer carries: nothing is written, no ask, and picking Change sends the imported rules", async () => {
+test("importing a file on Home's held Safety rules changes only what the answer carries: nothing is written and the import asks nothing, and Save, once confirmed, sends the imported rules", async () => {
   const client = daemon([...settingsFixture("home"), HOME_RULES], []);
   const ask = proposalsOf(JUNIPER, [
     { kind: "setting", id: RULES, value: [GIT], now: "1 rule" },
@@ -905,7 +924,7 @@ test("importing a file on Home's held Safety rules changes only what the answer 
       ),
   );
   const changed = row.hasAttribute("data-changed-by-you");
-  await pressSave(view);
+  await savedThroughCover(view);
   expect([
     changed,
     client.calls.filter((call) => call.name === "settings.change"),
@@ -972,4 +991,173 @@ test("a Builder can edit and approve Home's proposal without opening Home or wri
   fireEvent.click(view.getByRole("button", { name: "Close" }));
   expect(view.queryByRole("dialog")).toBeNull();
   expect(view.queryByRole("button", { name: /Approvals/ })).toBeNull();
+});
+
+const SCRIPT = SettingId.spelled("tunnels.script");
+
+const SCRIPT_WHY = "it names the script run on this Mac";
+
+const SCRIPT_LISTED: ListedSetting = {
+  setting: {
+    id: SCRIPT,
+    path: [],
+    label: "The tunnel script on this Mac",
+    control: { kind: "text", trims: true },
+    value: "/Users/you/bin/tunnels.sh",
+  },
+  heading: "Tunnels",
+  job: tendJobListed("machines"),
+  chosen: false,
+  from: { kind: "default" },
+  above: { kind: "default" },
+  critical: { why: SCRIPT_WHY, runs: "later" },
+  aboveValue: "",
+  default: "",
+  items: null,
+};
+
+const scriptProposed = (value: string) =>
+  proposalsOf(MOSS, [
+    {
+      kind: "setting",
+      id: SCRIPT,
+      value,
+      now: "/Users/you/bin/tunnels.sh",
+    },
+  ]);
+
+const withScript = () =>
+  daemon(settingsFixture("home"), [...settingsFixture(MOSS), SCRIPT_LISTED]);
+
+const coverOf = (view: View): HTMLElement | null =>
+  view.queryByRole("alertdialog");
+
+test("a critical row on a card says why it asks first, under the row, for a setting held anywhere, and a setting Tend runs later says so", async () => {
+  const { view } = onBoard(
+    withScript(),
+    proposalsOf(MOSS, [
+      {
+        kind: "setting",
+        id: SCRIPT,
+        value: "/tmp/up.sh",
+        now: "/Users/you/bin/tunnels.sh",
+      },
+      { kind: "setting", id: SAFETY, value: "yolo", now: "Reviews each call" },
+    ]),
+  );
+  const said = async (id: SettingId) =>
+    (await heldRow(view, id)).querySelector("[data-critical-why]")?.textContent;
+  expect([await said(SCRIPT), await said(SAFETY)]).toEqual([
+    "It names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs.",
+    "It is the fence every call of a Tendy passes.",
+  ]);
+});
+
+test("Save on a set holding a critical setting asks first, naming the setting, where, the value saved and why; Cancel writes nothing and leaves the card, and the cover's own press sends Save", async () => {
+  const { view, seen } = onBoard(withScript(), scriptProposed("/tmp/up.sh"));
+  await heldRow(view, SCRIPT);
+  await pressSave(view);
+  const cover = coverOf(view)!;
+  const asked = [
+    cover.getAttribute("aria-label"),
+    cover.querySelector("p")?.textContent,
+    answersOf(seen),
+  ];
+  await act(
+    async () =>
+      void fireEvent.click(
+        within(cover).getByRole("button", { name: "Cancel" }),
+      ),
+  );
+  const cancelled = [
+    coverOf(view),
+    answersOf(seen),
+    view.queryByRole("button", { name: "Save" }) !== null,
+  ];
+  await pressSave(view);
+  await act(
+    async () =>
+      void fireEvent.click(
+        within(coverOf(view)!).getByRole("button", { name: "Change" }),
+      ),
+  );
+  expect([asked, cancelled, answersOf(seen)]).toEqual([
+    [
+      "Change The tunnel script on this Mac in Moss to /tmp/up.sh?",
+      "It names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs.",
+      [],
+    ],
+    [null, [], true],
+    [
+      {
+        kind: "answer",
+        ask: CallId.spelled("ask-proposals"),
+        version: 1,
+        replies: [{ kind: "picked", labels: ["Save"], words: "" }],
+      },
+    ],
+  ]);
+});
+
+test("Save on Safety's gate asks first with its reason alone, never saying Tend runs it later", async () => {
+  const { view } = onBoard(
+    withScript(),
+    proposalsOf(MOSS, [
+      { kind: "setting", id: SAFETY, value: "yolo", now: "Reviews each call" },
+    ]),
+  );
+  await heldRow(view, SAFETY);
+  await pressSave(view);
+  expect(coverOf(view)?.querySelector("p")?.textContent).toBe(
+    "It is the fence every call of a Tendy passes.",
+  );
+});
+
+test("a set with no critical setting saves in one press, with nothing asked", async () => {
+  const { view, seen } = onBoard(mossDaemon(), proposals);
+  await soundRow(view);
+  await pressSave(view);
+  expect([coverOf(view), answersOf(seen).length]).toEqual([null, 1]);
+});
+
+test("a critical row the person edits on the card is named on the cover as they left it", async () => {
+  const { view } = onBoard(withScript(), scriptProposed("/tmp/up.sh"));
+  const row = await heldRow(view, SCRIPT);
+  const field = within(row).getByRole("textbox");
+  await act(async () => {
+    fireEvent.change(field, { target: { value: "/tmp/down.sh" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+  });
+  await pressSave(view);
+  expect(coverOf(view)?.getAttribute("aria-label")).toBe(
+    "Change The tunnel script on this Mac in Moss to /tmp/down.sh?",
+  );
+});
+
+test("a set of two critical settings asks once, naming each with its value and why", async () => {
+  const { view } = onBoard(
+    withScript(),
+    proposalsOf(MOSS, [
+      {
+        kind: "setting",
+        id: SCRIPT,
+        value: "/tmp/up.sh",
+        now: "/Users/you/bin/tunnels.sh",
+      },
+      { kind: "setting", id: SAFETY, value: "yolo", now: "Reviews each call" },
+    ]),
+  );
+  await heldRow(view, SCRIPT);
+  await heldRow(view, SAFETY);
+  await pressSave(view);
+  const cover = coverOf(view)!;
+  expect([
+    view.queryAllByRole("alertdialog").length,
+    cover.getAttribute("aria-label"),
+    cover.querySelector("p")?.textContent,
+  ]).toEqual([
+    1,
+    "Change 2 settings in Moss?",
+    "The tunnel script on this Mac to /tmp/up.sh: it names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs. Safety to Lets every call through: it is the fence every call of a Tendy passes.",
+  ]);
 });

@@ -2,19 +2,27 @@ import { render } from "@testing-library/react";
 
 import type { Call } from "../../../packages/client/src/index";
 import {
+  TEND_JOB_IDS,
+  TEND_JOBS,
+  tendJobId,
   RoleId,
   TendyId,
+  type JobId,
   type KeptPlace,
+  type TendJob,
 } from "../../../packages/protocol/src/index";
 import { fixture, FIXTURE_NOW } from "../../../packages/view/src/fake";
 import type { Data, Tendy } from "../../../packages/view/src/index";
 import { Surface } from "../src/descriptions/description";
 import { GARDEN_IN_VIEW } from "../src/descriptions/live";
 import {
+  AT_THE_TOP,
   openedFor,
+  openingAt,
   sectionCallsOf,
-  type FirstSection,
+  type OpensAt,
   type SettingsPort,
+  NO_KEEPERS,
 } from "../src/descriptions/settings-port";
 import { windowOf } from "../src/descriptions/window";
 import type { GardenReach } from "../src/kit/offered";
@@ -33,10 +41,28 @@ export type Planted = {
 
 export type Opened = {
   readonly call: Call;
-  readonly opensOn: FirstSection;
+  readonly opensOn: OpensAt;
   readonly appearance: Appearances;
   readonly updates: UpdatesPort | null;
-  readonly onShown: (shown: FirstSection) => void;
+  readonly onShown: (shown: OpensAt) => void;
+};
+
+export const atJob = (job: TendJob): OpensAt => openingAt(tendJobId(job));
+
+export const inGarden = (garden: TendyId): OpensAt => ({
+  kind: "garden",
+  garden,
+});
+
+export const placed = (shown: OpensAt): string => {
+  switch (shown.kind) {
+    case "top":
+      return "top";
+    case "section":
+      return shown.section;
+    case "garden":
+      return shown.garden;
+  }
 };
 
 const PICKED: ReadonlySet<string> = new Set([
@@ -96,9 +122,34 @@ export const SETTINGS_KEEPER = TendyId.spelled("t-settings-kept");
 
 export const SAFETY_KEEPER = TendyId.spelled("t-safety-kept");
 
+export const JOB_KEEPERS: Readonly<Record<TendJob, TendyId>> = {
+  models: TendyId.spelled("t-models-kept"),
+  safety: SAFETY_KEEPER,
+  pullRequests: TendyId.spelled("t-pull-requests-kept"),
+  gardens: TendyId.spelled("t-gardens-kept"),
+  machines: TendyId.spelled("t-machines-kept"),
+  look: TendyId.spelled("t-look-kept"),
+};
+
 const KEEPER = RoleId.spelled("settings-keeper");
 
-export const keptGardensOn = (data: Data, machine: string): Data => {
+export type KeptJob = {
+  readonly id: TendyId;
+  readonly job: JobId;
+  readonly name: string;
+};
+
+const TEND_KEPT: readonly KeptJob[] = TEND_JOB_IDS.map((job) => ({
+  id: JOB_KEEPERS[job],
+  job: tendJobId(job),
+  name: TEND_JOBS[job].name,
+}));
+
+export const keptJobsOn = (
+  data: Data,
+  machine: string,
+  jobs: readonly KeptJob[],
+): Data => {
   const home = data.tendies.find((one) => one.parent === null)!;
   const listed = data.tendies.find((one) => one.parent === home.id)!;
   const kept = (
@@ -121,13 +172,15 @@ export const keptGardensOn = (data: Data, machine: string): Data => {
     tendies: [
       ...data.tendies,
       kept(SETTINGS_KEEPER, "Settings", home.id, { kind: "settings" }),
-      kept(SAFETY_KEEPER, "Safety", SETTINGS_KEEPER, {
-        kind: "job",
-        job: "safety",
-      }),
+      ...jobs.map((one) =>
+        kept(one.id, one.name, SETTINGS_KEEPER, { kind: "job", job: one.job }),
+      ),
     ],
   };
 };
+
+export const keptGardensOn = (data: Data, machine: string): Data =>
+  keptJobsOn(data, machine, TEND_KEPT);
 
 export const keptGardensIn = (data: Data): Data =>
   keptGardensOn(data, data.tendies.find((one) => one.parent === null)!.machine);
@@ -144,8 +197,7 @@ export const openedOn = (opened: Opened): SettingsPort => ({
   onShown: opened.onShown,
   garden: openedFor(opened.opensOn),
   critical: "writes at once",
-  talk: null,
-  notice: null,
+  keepers: NO_KEEPERS,
 });
 
 export const boardOf = (
@@ -159,14 +211,13 @@ export const boardOf = (
   appearance,
   updates,
   overlay: null,
-  opensAt: "signins",
+  opensAt: AT_THE_TOP,
   lands: null,
   asked: 0,
   onShown: () => {},
   garden,
   critical: "asks first",
-  talk: null,
-  notice: null,
+  keepers: NO_KEEPERS,
 });
 
 export const drawnSettings = (data: Data, opened: Opened) =>

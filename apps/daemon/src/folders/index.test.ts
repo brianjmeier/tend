@@ -6,6 +6,7 @@ import {
   type Json,
   type ListedSetting,
   type TendyId,
+  tendJobListed,
 } from "../../../../packages/protocol/src/index";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import {
@@ -215,7 +216,7 @@ describe("the folders Tend knows on a machine", () => {
   ): ListedSetting => ({
     setting: { id: SettingId.spelled(id), path: [], label: id, control, value },
     heading: "Tend",
-    job: "gardens",
+    job: tendJobListed("gardens"),
     chosen: true,
     from: { kind: "machine" },
     above: { kind: "default" },

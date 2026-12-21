@@ -8,16 +8,15 @@ import {
   idRefusalWords,
   isRecord,
   orJoined,
+  JobId,
   SettingId,
-  settingJob,
-  SETTING_JOBS,
+  TEND_JOB_IDS,
   TENDS_OWN_KINDS,
   type Control,
   type FieldControl,
   type IdKind,
   type Json,
   type ListControl,
-  type SettingJob,
 } from "../../protocol/src/index";
 import type { Outcome } from "./answers";
 import { ListenerId } from "./ids";
@@ -36,28 +35,31 @@ export const cannotTake = (
 
 export type OlderItems = (kept: Json) => readonly Json[];
 
-export type Critical = { readonly why: string } | null;
+export type Critical = {
+  readonly why: string;
+  readonly runs: "later" | "never";
+} | null;
 
 export type ShownOn = "page" | "agent";
 
-type Declares<Id> = {
+type Declares<Id, Job> = {
   readonly id: Id;
   readonly label: string;
-  readonly job: SettingJob;
+  readonly job: Job;
   readonly default: Json;
   readonly refuses: Refuses;
   readonly critical: Critical;
   readonly shownOn: ShownOn;
 };
 
-type Declaring<Id> =
-  | (Declares<Id> & { readonly control: Control })
-  | (Declares<Id> & {
+type Declaring<Id, Job> =
+  | (Declares<Id, Job> & { readonly control: Control })
+  | (Declares<Id, Job> & {
       readonly control: ListControl;
       readonly older: OlderItems;
     });
 
-export type SettingDecl = Declaring<SettingId>;
+export type SettingDecl = Declaring<SettingId, JobId>;
 
 export type Kept =
   | { readonly kind: "grows"; readonly items: readonly Json[] }
@@ -82,7 +84,7 @@ export type Listener<T = unknown> = {
   then(tend: Tend, seen: T): Promise<Outcome>;
 };
 
-export type SettingDeclaration = Declaring<string>;
+export type SettingDeclaration = Declaring<string, string>;
 
 export type SecretDeclaration = { readonly id: string; readonly label: string };
 
@@ -154,7 +156,7 @@ export const once = (
   if (twice !== undefined) fault(field, `names ${twice} twice`);
 };
 
-const isUnder = (owner: string, id: string): boolean =>
+export const isUnder = (owner: string, id: string): boolean =>
   id === owner || id.startsWith(`${owner}.`);
 
 const deepFreeze = <T>(value: T): T => {
@@ -250,21 +252,43 @@ const undrawnIn = (control: unknown, at: string): Undrawn | null => {
 };
 
 const UNCRITICAL =
-  'is missing: a setting says why a press on it on a board asks the person before it is written and a move of a garden that changes it is told to them, like critical: { why: "it posts reviews in your name" }, or null when neither is';
+  'is missing: a setting says why a press on it on a board asks the person before it is written and a move of a garden that changes it is told to them, and whether Tend runs its value later as a command or code, like critical: { why: "it posts reviews in your name", runs: "never" }, or null when neither is';
 
 const MISSHAPEN_CRITICAL =
-  'must be null when a press on it on a board is written at once and a move that changes it is told to no one, or why that press asks the person first and such a move is told to them, like critical: { why: "it posts reviews in your name" }';
+  'must be null when a press on it on a board is written at once and a move that changes it is told to no one, or why that press asks the person first and such a move is told to them, and whether Tend runs its value later as a command or code, like critical: { why: "it posts reviews in your name", runs: "never" }';
+
+const RUNS: readonly ("later" | "never")[] = ["later", "never"];
+
+const unrun = (id: SettingId): string =>
+  `${id} does not say whether Tend runs its value later as a command or code: add runs: "later" to its critical when it does, or runs: "never" when it does not`;
+
+const runsOf = (
+  id: SettingId,
+  runs: unknown,
+  field: string,
+  fault: Fault,
+): "later" | "never" =>
+  (RUNS as readonly unknown[]).includes(runs)
+    ? (runs as "later" | "never")
+    : fault(field, unrun(id));
 
 const criticalOf = (
+  id: SettingId,
   critical: unknown,
   field: string,
   fault: Fault,
 ): Critical => {
   if (critical === undefined) return fault(field, UNCRITICAL);
   if (critical === null) return null;
-  if (!isRecord(critical) || Object.keys(critical).length !== 1)
+  if (
+    !isRecord(critical) ||
+    Object.keys(critical).some((key) => key !== "why" && key !== "runs")
+  )
     return fault(field, MISSHAPEN_CRITICAL);
-  return { why: oneLine(critical.why, `${field}.why`, fault) };
+  return {
+    why: oneLine(critical.why, `${field}.why`, fault),
+    runs: runsOf(id, critical.runs, `${field}.runs`, fault),
+  };
 };
 
 const SHOWN_ON: readonly ShownOn[] = ["page", "agent"];
@@ -282,15 +306,13 @@ const jobOf = (
   job: unknown,
   field: string,
   fault: Fault,
-): SettingJob => {
-  const named = decodeWith(settingJob, job);
-  return named.kind === "decoded"
-    ? named.value
+): JobId =>
+  typeof job === "string"
+    ? spelledAs(JobId, job, field, fault)
     : fault(
         field,
-        `${id} names no job: name the one it does, one of ${orJoined(SETTING_JOBS)}`,
+        `${id} names no job: name the one it does, one of Tend's (${orJoined(TEND_JOB_IDS)}) or one a toolkit declares`,
       );
-};
 
 const settingsOf = (
   owner: string,
@@ -348,7 +370,7 @@ const settingsOf = (
         job: jobOf(id, setting.job, `${field}.job`, fault),
         default: structuredClone(setting.default),
         refuses,
-        critical: criticalOf(setting.critical, `${field}.critical`, fault),
+        critical: criticalOf(id, setting.critical, `${field}.critical`, fault),
         shownOn: shownOf(setting.shownOn, `${field}.shownOn`, fault),
       };
       if (!("older" in setting))
