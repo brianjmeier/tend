@@ -151,8 +151,8 @@ describe("where a build folder keeps its daemon, code and ships", () => {
     });
   });
 
-  test("a folder holding only the released Tend.app is read from inside the app", async () => {
-    const { bench, at, files } = await benched("0.1.78+def");
+  test("a 0.0.19 app with a bundled archive sends the exact archive it carries", async () => {
+    const { bench, at, files } = await benched("0.0.19+def");
     await files.app([
       ["macos-arm64", ARCHIVE],
       ["linux-x64", LINUX],
@@ -162,6 +162,7 @@ describe("where a build folder keeps its daemon, code and ships", () => {
     expect(
       laid.kind === "laid"
         ? [
+            laid.layout.archive.sha256,
             laid.layout.from,
             laid.layout.daemon,
             laid.layout.code,
@@ -169,11 +170,49 @@ describe("where a build folder keeps its daemon, code and ships", () => {
           ]
         : laid,
     ).toEqual([
+      sha256(ARCHIVE),
       "Tend.app",
       `${contents}/MacOS/tend-daemon`,
       `${contents}/Resources/code`,
       `${contents}/Resources/ships`,
     ]);
+  });
+
+  test("a signed Mac app repacks the current daemon even when its earlier archive is embedded", async () => {
+    const { bench, at, files } = await benched("0.0.20+signed");
+    await files.app([["macos-arm64", ARCHIVE]]);
+    const contents = `${at}/Tend.app/Contents`;
+    const daemon = `${contents}/MacOS/tend-daemon`;
+    await bench.files.writeProgram(daemon, encoded("signed daemon"));
+    const laid = await laidOut(
+      bench.files,
+      at,
+      "macos-arm64",
+      async (binary, code, runtime) =>
+        (await packedHere(bench.files, binary, code, runtime)).sha256,
+    );
+    const packed = await packedHere(
+      bench.files,
+      daemon,
+      `${contents}/Resources/code`,
+    );
+    expect(packed.sha256).not.toBe(sha256(ARCHIVE));
+    expect(laid.kind === "laid" && laid.layout.archive.sha256).toBe(
+      packed.sha256,
+    );
+  });
+
+  test("a Mac app with an altered embedded archive is refused before any local repack", async () => {
+    const { bench, at, files } = await benched("0.0.20+signed");
+    await files.app([["macos-arm64", ARCHIVE]]);
+    await bench.files.writeAtomic(
+      `${at}/Tend.app/Contents/Resources/ships/macos-arm64.tar.gz`,
+      encoded("tampered"),
+    );
+    const laid = await laidOut(bench.files, at, "macos-arm64", async () => {
+      throw new Error("unexpected repack");
+    });
+    expect(laid.kind === "refused" && laid.why).toContain("has sha256");
   });
 
   test("a released Tend.app that lists this machine's archive without carrying it expects the far to hold its own daemon packed here, not the listed archive", async () => {
