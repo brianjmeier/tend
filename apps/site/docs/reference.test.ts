@@ -147,3 +147,24 @@ test("the built front page carries a code that opens the phone page", () => {
   expect(front).toContain(`<path d="${qrPathOf(qrCodeOf(PHONE)!)}"`);
   expect(COPIED).toContain("phone");
 });
+
+test("the toolkits guide links to a playable listener demo in the public build", async () => {
+  expect(COPIED).toContain("demos");
+  const link = page("toolkits").querySelector('a[href="../demos/listeners/"]');
+  expect(link).not.toBeNull();
+  const demo = new URL("../demos/listeners/index.html", import.meta.url);
+  const doc = new browser.DOMParser().parseFromString(
+    await Bun.file(demo).text(),
+    "text/html",
+  );
+  const video = doc.querySelector("video")!;
+  expect(video.hasAttribute("controls")).toBe(true);
+  expect(video.hasAttribute("playsinline")).toBe(true);
+  for (const attribute of ["src", "poster"]) {
+    const path = video.getAttribute(attribute)!;
+    expect(path).toStartWith("/demos/listeners/");
+    expect(
+      Bun.file(new URL(".." + path, import.meta.url)).size,
+    ).toBeGreaterThan(0);
+  }
+});

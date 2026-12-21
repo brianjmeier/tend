@@ -168,6 +168,7 @@ export const COPIED = [
   "tendy",
   "scenes",
   "phone",
+  "demos",
 ];
 
 if (import.meta.main) {
