@@ -574,11 +574,13 @@ type TendJobDeclared = { readonly name: string; readonly picks: JobPicks };
 
 const NO_PICKS: JobPicks = { kind: "none" };
 
+export const SAFETY_REVIEWER = RoleId.spelled("safety-reviewer");
+
 export const TEND_JOBS = {
   models: { name: "Models and accounts", picks: { kind: "rest" } },
   safety: {
     name: "Safety",
-    picks: { kind: "roles", roles: [RoleId.spelled("safety-reviewer")] },
+    picks: { kind: "roles", roles: [SAFETY_REVIEWER] },
   },
   pullRequests: { name: "Pull requests and review", picks: NO_PICKS },
   gardens: { name: "Gardens and roles", picks: NO_PICKS },

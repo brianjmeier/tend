@@ -1,6 +1,7 @@
 import { writtenForIn } from "./runtime/written";
 import {
   isApproval,
+  SAFETY_REVIEWER,
   SAVE_REVIEW,
   ROLE_LISTENERS,
   tendJobId,
@@ -552,8 +553,6 @@ export type Composed =
       readonly swapped: Promise<void>;
     }
   | { readonly kind: "refused"; readonly why: string };
-
-const SAFETY_REVIEWER = RoleId.spelled("safety-reviewer");
 
 const DECISIONS_SETTING = SettingId.spelled(DECISIONS);
 

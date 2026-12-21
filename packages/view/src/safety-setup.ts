@@ -6,14 +6,14 @@ import {
   pairOfChain,
   pickedCredential,
   poolOfChain,
-  RoleId,
+  SAFETY_REVIEWER,
   samePicked,
   targetOf,
   type Json,
   type Picked,
 } from "../../protocol/src/index";
 
-export const REVIEWER_ROLE = RoleId.spelled("safety-reviewer");
+export const REVIEWER_ROLE = SAFETY_REVIEWER;
 
 const REVIEWER_MAP = LadderName.spelled("safety-reviewer");
 
