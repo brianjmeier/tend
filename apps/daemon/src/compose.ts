@@ -918,6 +918,7 @@ const composeIn = async (
   let catalogued: Catalogs | null = null;
   let followed: Promise<void> = Promise.resolve();
   let strayed: Promise<void> = Promise.resolve();
+  let drainTalks: (() => Promise<void>) | null = null;
   const unrouting = new AbortController();
   runtime.scope("serve").own(async () => {
     unrouting.abort();
@@ -927,6 +928,7 @@ const composeIn = async (
     await catalogued?.stop();
     await calls?.stop();
     await asking?.stop();
+    await drainTalks?.();
     await writer.close();
   });
   await recoverHomeInstall({
@@ -1361,7 +1363,7 @@ const composeIn = async (
       waitsFor: (tendy, why) => roster.waitsFor(tendy, why),
     },
     callOf(registry),
-    life.signal,
+    unrouting.signal,
     changes.touch,
     async (tendy, to, handover) => {
       const moved = await ran.replace(tendy, to, handover);
@@ -1372,6 +1374,7 @@ const composeIn = async (
     routeNames,
     diagnostics.held,
   );
+  drainTalks = talks.drain;
   const updating = updates(
     {
       tendies: () => roster.atWork(),
