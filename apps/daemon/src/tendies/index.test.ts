@@ -1,4 +1,11 @@
-import { intoKeptWords, SETTINGS_GARDENS, SETTINGS_ROLE } from "./kept";
+import {
+  intoKeptWords,
+  keeperHoldsWords,
+  keptStaysWords,
+  SETTINGS_GARDENS,
+  SETTINGS_ROLE,
+  TEND_GIVES_WORDS,
+} from "./kept";
 import { describe, expect, test } from "bun:test";
 import type { Finishing } from "./finishing";
 import { ADAPTERS } from "../../../../packages/programs/src/adapters";
@@ -18198,5 +18205,74 @@ describe("a garden of the person's already called Settings", () => {
       [true, BUILDER, { kind: "none" }],
       [false, SETTINGS_ROLE, { kind: "settings" }],
     ]);
+  });
+});
+
+describe("what the role of the gardens Tend keeps for Settings refuses", () => {
+  const KEEPING: Setup = { ...OPEN, registry: keepingSettings(REGISTRY) };
+
+  test("the person giving a Tendy that role is refused, in words that say Tend alone gives it", async () => {
+    const b = await bench(fakeWorld(FAKE_START), KEEPING);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const taken = await b.roster.takeRole(
+      { tendy, role: SETTINGS_ROLE },
+      PERSON,
+      CALLER,
+    );
+    await b.stop();
+    expect(
+      taken.kind === "refused"
+        ? taken.refusal.why.startsWith(`${SETTINGS_ROLE} ${TEND_GIVES_WORDS}: `)
+        : taken,
+    ).toBe(true);
+  });
+
+  test("the Tendy of a garden Tend keeps proposing a name of its own is refused, in words that say what the garden is", async () => {
+    const b = await bench(fakeWorld(FAKE_START), KEEPING);
+    const safety = b.roster.lines().find((one) => one.kept.kind === "job")!;
+    const proposed = await b.roster.proposeName(safety.id, "Fern");
+    await b.stop();
+    expect(proposed).toEqual({
+      kind: "refused",
+      refusal: {
+        kind: { kind: "denied" },
+        why: keptStaysWords(
+          safety.name,
+          { kind: "job", job: "safety" },
+          "renamed",
+        ),
+      },
+    });
+  });
+
+  test("a start under a garden on another machine that wears it is refused, even when this machine's listing of it does not yet say Tend keeps it", async () => {
+    const far: RosterEntry = {
+      id: TendyId.spelled("t-far-settings"),
+      name: "Settings",
+      role: SETTINGS_ROLE,
+      parent: TendyId.spelled("t-home"),
+      machine: "devbox" as MachineId,
+      worktree: null,
+      state: { kind: "idle" },
+      helping: null,
+      kept: { kind: "none" },
+      turns: 0,
+      result: null,
+      runsOn: null,
+      snooze: { kind: "awake" },
+      owing: "nothing",
+      generation: 0,
+      stall: null,
+    };
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, elsewhere: [far] });
+    const started = await startUnder(b, far.id, BUILDER, PERSON, null);
+    await b.stop();
+    expect(started).toEqual({
+      kind: "refused",
+      refusal: {
+        kind: { kind: "invalid" },
+        why: `${keeperHoldsWords(far.name)}: start it in a garden`,
+      },
+    });
   });
 });

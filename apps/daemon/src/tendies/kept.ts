@@ -84,3 +84,6 @@ export const keptStaysWords = (
 
 export const intoKeptWords = (name: string, kept: KeptGarden): string =>
   `${name} is ${keptWhat(kept)}, and holds only the gardens Tend plants in it`;
+
+export const keeperHoldsWords = (name: string): string =>
+  `${name} wears ${SETTINGS_ROLE}, the role of the gardens Tend keeps for Settings, and holds only the gardens Tend plants in it`;

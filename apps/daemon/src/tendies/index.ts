@@ -274,6 +274,7 @@ import {
 import {
   intoKeptWords,
   JOB_GARDENS,
+  keeperHoldsWords,
   keptGardenIn,
   keptStaysWords,
   SETTINGS_GARDENS,
@@ -1831,6 +1832,15 @@ const roster = (
     const stands = asked.helping !== null || asked.beside;
     const far =
       own === null ? elsewhere().find((one) => one.id === id) : undefined;
+    if (
+      far !== undefined &&
+      far.role === SETTINGS_ROLE &&
+      asked.helping === null
+    )
+      return refusal(
+        "invalid",
+        `${keeperHoldsWords(far.name)}: ${startElsewhereWords(by)}`,
+      );
     if (far !== undefined) return farParentRefusal(far, by, stands);
     const underPeer = own === null && alive().some((one) => one.parent === id);
     if (underPeer && stands) return null;
