@@ -98,7 +98,6 @@ const OWN: Pairs = [
   ["GIT_CONFIG_NOSYSTEM", "1"],
   ["GIT_CONFIG_GLOBAL", "/dev/null"],
   ["GIT_ATTR_NOSYSTEM", "1"],
-  ["GIT_ATTR_SOURCE", EMPTY_TREE],
   ["GIT_TERMINAL_PROMPT", "0"],
   ["GIT_ALLOW_PROTOCOL", "file:http:https:ssh"],
   ["GIT_NO_REPLACE_OBJECTS", "1"],
@@ -257,7 +256,7 @@ export const gitRepo = (
   under: string,
   reach: () => Pairs,
   origins: Origins,
-  where: string,
+  machine: string,
 ): Repo => {
   const { processes, files } = world;
   handedOn(reach());
@@ -309,6 +308,8 @@ export const gitRepo = (
       program: "git",
       args: [
         "--no-pager",
+        // Older Git silently ignores GIT_ATTR_SOURCE. The command flag fails closed.
+        `--attr-source=${EMPTY_TREE}`,
         ...switches.flatMap((setting) => ["-c", setting]),
         ...args,
       ],
@@ -326,7 +327,10 @@ export const gitRepo = (
       ok: code === 0,
       code,
       stdout: decoder.decode(output.stdout).trim(),
-      stderr,
+      stderr:
+        code === 129 && stderr.includes("--attr-source")
+          ? `Tend needs Git with --attr-source to manage worktrees. Update Git on ${machine} to 2.41 or newer.`
+          : stderr,
     };
   };
 
@@ -471,7 +475,7 @@ export const gitRepo = (
     remote,
     cli: origins.cli,
     state,
-    where,
+    where: machine,
   });
 
   const unreached = async (

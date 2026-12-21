@@ -1008,7 +1008,6 @@ describe("the git repo", () => {
       "GIT_CONFIG_NOSYSTEM",
       "GIT_CONFIG_GLOBAL",
       "GIT_ATTR_NOSYSTEM",
-      "GIT_ATTR_SOURCE",
       "GIT_TERMINAL_PROMPT",
       "GIT_ALLOW_PROTOCOL",
       "GIT_NO_REPLACE_OBJECTS",
@@ -1035,6 +1034,40 @@ describe("the git repo", () => {
           path !== at,
       ),
     ).toEqual([]);
+  });
+
+  test("a Git without attribute isolation is refused before it creates a managed clone", async () => {
+    const served = await serve();
+    const commands: Command[] = [];
+    const older: Processes = {
+      ...world.processes,
+      run: (cmd, signal) => {
+        commands.push(cmd);
+        const attr = cmd.args.find((arg) => arg.startsWith("--attr-source="));
+        return attr === undefined
+          ? world.processes.run(cmd, signal)
+          : Promise.resolve({
+              exit: { kind: "code", code: 129 },
+              stdout: new Uint8Array(),
+              stderr: encoder.encode(
+                `unknown option: ${attr}\nusage: git [--version]\n`,
+              ),
+            });
+      },
+    };
+    const repo = gitRepo(
+      { processes: older, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    expect(await repo.ensure(served.remote, null)).toEqual({
+      kind: "refused",
+      why: "Tend needs Git with --attr-source to manage worktrees. Update Git on the bench machine to 2.41 or newer.",
+    });
+    expect(commands).toHaveLength(1);
+    expect(await world.files.list(served.under)).toEqual([]);
   });
 
   test("a filter planted in the clone's config after Tend rewrote it, just before git runs, still does not run", async () => {
@@ -1189,7 +1222,10 @@ describe("the git repo", () => {
           (cmd) =>
             cmd.args.filter(
               (arg, at, all) =>
-                arg !== "--no-pager" && arg !== "-c" && all[at - 1] !== "-c",
+                arg !== "--no-pager" &&
+                !arg.startsWith("--attr-source=") &&
+                arg !== "-c" &&
+                all[at - 1] !== "-c",
             )[0] ?? "",
         );
     };

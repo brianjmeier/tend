@@ -59,6 +59,13 @@ through the API, that the tag names that commit and that it is on main. A
 request that fails these checks spends its tag. Every build and artifact
 transfer takes place in the trusted run.
 
+## Git for managed worktrees
+
+Check for Git 2.41 or newer on every machine where Tend manages worktrees.
+Tend uses Git’s `--attr-source` option to isolate its commands from checkout
+filters. An older Git refuses that option. Upgrade Git on that machine before
+retrying. This leaves the filters used by a person’s own Git commands intact.
+
 ## Upgrading settings from 0.0.19
 
 Include the [setting declaration change](../apps/site/docs/own-toolkit.html#setting-jobs)
