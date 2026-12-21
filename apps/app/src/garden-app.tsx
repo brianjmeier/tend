@@ -227,7 +227,7 @@ import type { ShellCommand } from "./shell/keys";
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands";
 import { alongFrom, moveFrom, nextNeedFrom, openStop } from "./frame/reach";
 import { useFrameActs, useFrameState } from "./descriptions/frame-state";
-import { nearestWaiting, type Waiting } from "./frame/next";
+import { nearestWaiting, waitingHere, type Waiting } from "./frame/next";
 import { NextDialog } from "./frame/next-dialog";
 import { ThemePress } from "./frame/theme-press";
 import { dataOf, useDaemon } from "./use-daemon";
@@ -457,7 +457,11 @@ const NOTHING_OFFERED: Offers = { folders: null, routes: null };
 
 type Nexting =
   | { readonly kind: "closed" }
-  | { readonly kind: "open"; readonly waiting: Waiting | null };
+  | {
+      readonly kind: "open";
+      readonly waiting: Waiting | null;
+      readonly waitsHere: string | null;
+    };
 
 const NOT_NEXTING: Nexting = { kind: "closed" };
 
@@ -1314,17 +1318,17 @@ function Shell(props: ShellProps) {
     shows.want({ tendy: act.tendy, view: { kind: "ask", ask: act.ask } });
     gardenOpened(act.tendy);
   };
-  const waitingAfter = (): Waiting | null =>
-    nearestWaiting({
-      data,
-      now,
-      here:
-        data.asks.find((one) => one.id === questions.opened)?.from ??
-        foot ??
-        onScreen,
-      inView,
-      act: onAct,
-    });
+  const nextLive = () => ({
+    data,
+    now,
+    here:
+      data.asks.find((one) => one.id === questions.opened)?.from ??
+      foot ??
+      onScreen,
+    inView,
+    act: onAct,
+  });
+  const waitingAfter = (): Waiting | null => nearestWaiting(nextLive());
   const doing = (act: Act): Promise<void> | void => {
     if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_COMPUTER);
     if (act.kind === "ask") return openAsk(act);
@@ -1427,6 +1431,10 @@ function Shell(props: ShellProps) {
     if (act.kind === "dropWaiting")
       return client
         .call("waiting.drop", { id: act.waiting })
+        .then(saidOrThrown);
+    if (act.kind === "unstall")
+      return client
+        .call("tendies.unstall", { tendy: act.tendy, how: act.how })
         .then(saidOrThrown);
     if (act.kind === "erase")
       return client
@@ -1774,10 +1782,15 @@ function Shell(props: ShellProps) {
   };
   const nextThatNeedsYou = (target: EventTarget | null): void => {
     if (!phoneApp && nextNeedFrom(target)) return;
-    const waiting = waitingAfter();
+    const live = nextLive();
+    const waiting = nearestWaiting(live);
     if (waiting !== null && (waiting.inside || phoneApp))
       return askerOpened(waiting.asker.id);
-    setNexting({ kind: "open", waiting });
+    setNexting({
+      kind: "open",
+      waiting,
+      waitsHere: waitingHere(live)?.name ?? null,
+    });
   };
   const stepOut = (): void => {
     if (foot !== null && runInBox(foot, { kind: "abort" })) return;
@@ -2705,6 +2718,7 @@ function Shell(props: ShellProps) {
           {nexting.kind === "closed" ? null : (
             <NextDialog
               waiting={nexting.waiting}
+              waitsHere={nexting.waitsHere}
               onGo={(waiting) => {
                 setNexting(NOT_NEXTING);
                 askerOpened(waiting.asker.id);

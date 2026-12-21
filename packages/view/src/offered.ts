@@ -39,6 +39,7 @@ export const OFFERS = {
   ],
   readHosting: ["tendies.hosting"],
   stopTurns: ["tendies.stop"],
+  unstallTendies: ["tendies.unstall"],
   continueTurns: ["tendies.continue"],
   compactTurns: ["tendies.compact"],
   editSent: ["tendies.goBack", "tendies.withdraw"],
@@ -196,6 +197,7 @@ const ACT_NEEDS: Readonly<Record<Exclude<Act["kind"], "open">, Offer | null>> =
     discard: "arrangeBoards",
     lock: "arrangeBoards",
     dropWaiting: "dropWaiting",
+    unstall: "unstallTendies",
   };
 
 export const actOffered = (act: Act, offered: Offered): boolean => {

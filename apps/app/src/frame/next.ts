@@ -43,3 +43,9 @@ export const nearestWaiting = (live: Live): Waiting | null => {
     ? null
     : { asker: nearest.asker, top: nearest.top, inside: nearest.inside };
 };
+
+// The Tendy here, when it is one that waits on the person: T must not say nothing here needs them.
+export const waitingHere = (live: Live): Tendy | null =>
+  waitersIn(live).includes(live.here)
+    ? (live.data.tendies.find((tendy) => tendy.id === live.here) ?? null)
+    : null;

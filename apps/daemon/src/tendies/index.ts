@@ -311,6 +311,7 @@ import {
   excuses,
   finishedOf,
   finishingIn,
+  stallTold,
   owedWords,
   finishingKey,
   finishingPart,
@@ -1691,7 +1692,9 @@ const roster = (
     const stall = finishedOf(kept).stall;
     if (kept === "none" || stall === null) return null;
     const starter =
-      stall.of === null && kept.starter !== null ? find(kept.starter) : null;
+      kept.starter === null || (stall.of !== null && !stallTold(kept))
+        ? null
+        : find(kept.starter);
     const owedTo = starter?.kind === "live" ? starter.name : null;
     return {
       kind: "missed",

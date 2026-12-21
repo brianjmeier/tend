@@ -11,12 +11,19 @@ const whereWords = (waiting: Waiting): string =>
     ? `The nearest other one is ${waiting.asker.name}'s.`
     : `The nearest other one is ${waiting.asker.name}'s, in ${waiting.top.name}.`;
 
+const firstWords = (waitsHere: string | null): string =>
+  waitsHere === null
+    ? "Nothing in this garden needs you."
+    : `Only ${waitsHere} needs you here.`;
+
 export function NextDialog({
   waiting,
+  waitsHere,
   onGo,
   onStay,
 }: {
   readonly waiting: Waiting | null;
+  readonly waitsHere: string | null;
   readonly onGo: (waiting: Waiting) => void;
   readonly onStay: () => void;
 }) {
@@ -34,9 +41,7 @@ export function NextDialog({
         className="flex w-[380px] max-w-[calc(100vw-32px)] flex-col gap-1 rounded-palette bg-surface p-4 text-ink shadow-pop"
         onClick={(event) => event.stopPropagation()}
       >
-        <p className="m-0 text-ui font-semibold">
-          Nothing in this garden needs you.
-        </p>
+        <p className="m-0 text-ui font-semibold">{firstWords(waitsHere)}</p>
         <p className="m-0 text-ui text-muted">
           {waiting === null
             ? "Nothing anywhere else does either."

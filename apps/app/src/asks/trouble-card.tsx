@@ -11,26 +11,67 @@ import { cx, Icon } from "../kit/icons";
 import { Loader } from "../kit/loader";
 import { FACT } from "../kit/list-row";
 import { useOffered } from "../kit/offered";
-import { pressClass } from "../kit/primitives";
+import { FOCUS_RING, pressClass } from "../kit/primitives";
 
 function TroubleLine({
   trouble,
 }: {
   readonly trouble: Extract<TroubleShown, { readonly kind: "state" }>;
 }) {
+  const offers = useOffered();
+  const acts = offers.unstallTendies ? trouble.acts : [];
   return (
     <div
       data-trouble={trouble.who}
-      className="flex h-8 min-w-0 items-center gap-2 text-ui"
+      data-stop=""
+      data-need=""
+      tabIndex={0}
+      aria-label={`${trouble.who}: ${trouble.words}`}
+      className={cx(
+        "flex min-h-8 min-w-0 flex-wrap items-center gap-2 rounded-press py-1 text-ui",
+        FOCUS_RING,
+      )}
     >
       <span className="flex w-[30px] flex-none justify-center text-amber">
         <Icon name="wrench" size={14} />
       </span>
       <b className="ml-1 flex-none font-medium text-ink">{trouble.who}</b>
-      <span className="min-w-0 [overflow-wrap:anywhere] text-amber">
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-amber">
         {trouble.words}
       </span>
+      {acts.length === 0 ? null : (
+        <span className="flex flex-none gap-2">
+          {acts.map((one) => (
+            <TroublePress key={one.word} word={one.word} act={one.act} />
+          ))}
+        </span>
+      )}
     </div>
+  );
+}
+
+function TroublePress({
+  word,
+  act,
+}: {
+  readonly word: string;
+  readonly act: Act;
+}) {
+  const { going, press } = usePressedOnce();
+  return (
+    <button
+      type="button"
+      aria-busy={going || undefined}
+      className={pressClass("ghost")}
+      onClick={() => press(act)}
+    >
+      {going ? (
+        <span className="-mx-[3px] inline-flex">
+          <Loader />
+        </span>
+      ) : null}
+      {word}
+    </button>
   );
 }
 

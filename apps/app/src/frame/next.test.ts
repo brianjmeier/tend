@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { TendyId } from "../../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import type { Data } from "../../../../packages/view/src/index";
-import { nearestWaiting as nearestIn } from "./next";
+import { nearestWaiting as nearestIn, waitingHere } from "./next";
 import { GARDEN_IN_VIEW } from "../descriptions/live";
 
 const nearestWaiting = (data: Data, here: TendyId) =>
@@ -57,5 +57,28 @@ describe("the nearest thing that waits on you", () => {
         at("t-fern"),
       ),
     ).toBeNull();
+  });
+});
+
+describe("the Tendy here that waits on you", () => {
+  const live = (data: Data, here: TendyId) => ({
+    data,
+    now: FIXTURE_NOW,
+    here,
+    inView: GARDEN_IN_VIEW,
+    act: () => {},
+  });
+
+  test("an asker in view is the one here that waits, so T never says nothing here needs you", () => {
+    const own = {
+      ...fixture(),
+      asks: fixture().asks.filter((ask) => ask.from === at("t-tidal-wren")),
+      waiting: [],
+    };
+    expect([
+      nearestWaiting(own, at("t-tidal-wren")),
+      waitingHere(live(own, at("t-tidal-wren")))?.id ?? null,
+      waitingHere(live(own, at("t-fern"))),
+    ]).toEqual([null, at("t-tidal-wren"), null]);
   });
 });

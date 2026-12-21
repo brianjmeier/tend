@@ -10,8 +10,15 @@ import {
   type Review,
   type Thread,
 } from "../github/facts";
+import { sameBlock } from "./blocks";
 import { approvedByPerson, byAuthor, byPerson, latestOpinions } from "./hands";
-import type { FindingVerdict, Judged, Wait } from "./record";
+import {
+  type Block,
+  type FindingVerdict,
+  type Judged,
+  type PrRecord,
+  type Wait,
+} from "./record";
 import type { Rulings } from "./rulings";
 
 export type Owing = "fix" | "answer" | "rebase";
@@ -359,7 +366,7 @@ const endedWhy = (
     ? `it is ${state}`
     : `it is merged, and its approval stood when it merged, so the ${followUps.length} things people left on it are follow-ups`;
 
-type Sorted = {
+export type Sorted = {
   readonly owed: Owed;
   readonly unread: readonly Finding[];
   readonly readAsNothing: readonly Finding[];
@@ -442,6 +449,96 @@ const sorted = (
 };
 
 export const findings = sorted;
+
+export type Upstream = Extract<Block, { readonly kind: "pr" | "ticket" }>;
+
+const isUpstream = (block: Block): block is Upstream =>
+  block.kind === "pr" || block.kind === "ticket";
+
+// How long a wait excuses its tender: past it the work is owed again, and the tender says again what it waits for if it still does.
+const WAIT_LASTS_DAYS = 3;
+
+export const WAIT_LASTS_MS = WAIT_LASTS_DAYS * 24 * 60 * 60_000;
+
+export const WAIT_LASTS_WORDS = `${WAIT_LASTS_DAYS} days`;
+
+type Age = "fresh" | "expired";
+
+// Work that must land first: a ticket or pull request set by hand, not an arrow the merge train drew nor a block kept from before reasons were.
+const waitsAged = (
+  record: PrRecord,
+  now: number,
+  age: Age,
+): readonly Upstream[] => {
+  const book = record.blocked;
+  if (book === null) return [];
+  return book.blocks.flatMap((set) => {
+    const hands = set.reasons.filter((reason) => reason.kind === "hand");
+    if (
+      !isUpstream(set.block) ||
+      hands.length === 0 ||
+      !book.unmet.some((one) => sameBlock(one, set.block))
+    )
+      return [];
+    const fresh = hands.some((reason) => now - reason.at < WAIT_LASTS_MS);
+    return fresh === (age === "fresh") ? [set.block] : [];
+  });
+};
+
+export const upstreamOf = (
+  record: PrRecord,
+  now: number,
+): readonly Upstream[] => waitsAged(record, now, "fresh");
+
+export const expiredOf = (record: PrRecord, now: number): readonly Upstream[] =>
+  waitsAged(record, now, "expired");
+
+export const upstreamWords = (upstream: readonly Upstream[]): string =>
+  upstream
+    .map((block) => (block.kind === "ticket" ? block.ticket : `#${block.pr}`))
+    .join(" and ");
+
+export const waitingWhy = (upstream: readonly Upstream[]): string =>
+  `it waits for ${upstreamWords(upstream)}, so nothing is owed until that ends or ${WAIT_LASTS_WORDS} pass; what still stands is owed again then`;
+
+const waitingOn = (found: Sorted, upstream: readonly Upstream[]): Sorted => {
+  const held = found.owed.kind === "owed" ? found.owed.debts : [];
+  if (upstream.length === 0 || (held.length === 0 && found.unread.length === 0))
+    return found;
+  return {
+    owed: {
+      kind: "nothing",
+      why: waitingWhy(upstream),
+      followUps: found.owed.followUps,
+    },
+    unread: [],
+    readAsNothing: found.readAsNothing,
+    standing: [
+      ...new Set([
+        ...found.standing,
+        ...held.map((debt) => debt.id),
+        ...found.unread.map((one) => one.id),
+      ]),
+    ],
+  };
+};
+
+// What its tender owes now, as every reader of the record judges it: nothing while it waits for work upstream.
+export const owedFindings = (
+  facts: PrFacts,
+  rulings: Rulings,
+  record: PrRecord,
+  now: number,
+): Sorted =>
+  waitingOn(
+    sorted(
+      facts,
+      rulings,
+      record.verdicts,
+      lapsedOf(record.waits, facts.head, now),
+    ),
+    facts.state === "open" ? upstreamOf(record, now) : [],
+  );
 
 export const owes = (
   facts: PrFacts,

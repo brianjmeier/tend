@@ -4,6 +4,7 @@ import { BLOCK_FORMS } from "../blocks";
 import {
   autoMerge,
   blockBy,
+  waitFor,
   BOT_NUDGE,
   draft,
   GIVEN_SCHEMA,
@@ -16,6 +17,7 @@ import {
   unblock,
 } from "../landing";
 import { askBot, resolveBot } from "../nudge";
+import { WAIT_LASTS_WORDS } from "../owes";
 import { answered, PR, refOf } from "./answers";
 
 const nudgeOf = (tend: Tend): string | null => {
@@ -36,15 +38,30 @@ const HEAD = {
 
 export const landingTools = {
   block: defineTool({
-    says: `Block a pull request by one thing, written in by as ${BLOCK_FORMS}. While anything blocks it Tend takes it out of the merge queue, turns auto-merge off and keeps it a draft, and no one merges, closes or readies it, the person included; once nothing blocks it Tend marks the draft it made ready and turns auto-merge on again. A pull request blocks until it merges, a ticket until it closes, a check until it passes at the head, an action until its doer or the person marks it done with pr.unblock. A ticket already closed or unknown is refused.`,
+    says: `Block a pull request by one thing, written in by as ${BLOCK_FORMS}. While anything blocks it Tend takes it out of the merge queue, turns auto-merge off and keeps it a draft, and no one merges, closes or readies it, the person included; once nothing blocks it Tend marks the draft it made ready and turns auto-merge on again. A pull request blocks until it merges, a ticket until it closes, a check until it passes at the head, an action until its doer or the person marks it done with pr.unblock. An action for the person also puts one card in their garden whose Done lifts it, so never ask them to go and mark it done. A ticket already closed or unknown is refused.`,
     input: { ...PR, by: BY },
     onlyReads: false,
     calledBy: "anyone",
     call: async (tend, input) =>
       answered(await blockBy(tend, refOf(input), input.by)),
   }),
+  waitFor: defineTool({
+    says: `Say that a pull request you tend waits for work that must land first: on is a ticket like GAR-12, until it closes, or a pull request like #41, until it merges. While it waits it owes you nothing for ${WAIT_LASTS_WORDS}, stays a draft out of the merge queue, and you are mailed when that work ends; after ${WAIT_LASTS_WORDS} what it owes comes back, and saying the wait again renews it. The ticket its own branch names is refused, as it closes only when this pull request merges. Anything else you need from the person is an ask, not a wait. Stop waiting with pr.unblock.`,
+    input: {
+      ...PR,
+      on: {
+        type: "string",
+        description:
+          "The ticket like GAR-12 or the pull request like #41 it waits for.",
+      },
+    },
+    onlyReads: false,
+    calledBy: "anyone",
+    call: async (tend, input) =>
+      answered(await waitFor(tend, refOf(input), input.on)),
+  }),
   unblock: defineTool({
-    says: "Remove one thing a pull request waits for, written as pr.view lists it. An action is removed by its doer or the person; a check by the person, or by itself when it passes; anything else by the person, whoever set it or the Tendy that started its setter. One wait can stand for several hands at once: yours lifts only your reason, and while another stands the wait stays and stillWaits says whose. A reason the merge train draws comes off only with its arrow, by pr.trainUnedge. The person's removal lifts every reason and takes the arrow off too.",
+    says: "Remove one thing a pull request waits for, written as pr.view lists it. An action is removed by its doer or the person, and one for the person also by whoever set it or the Tendy that started its setter, once the person says it is done; a check by the person, or by itself when it passes; anything else by the person, whoever set it or the Tendy that started its setter. One wait can stand for several hands at once: yours lifts only your reason, and while another stands the wait stays and stillWaits says whose. A reason the merge train draws comes off only with its arrow, by pr.trainUnedge. The person's removal lifts every reason and takes the arrow off too.",
     input: { ...PR, by: BY },
     onlyReads: false,
     calledBy: "anyone",

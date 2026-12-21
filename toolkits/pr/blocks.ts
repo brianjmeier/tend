@@ -283,9 +283,19 @@ export const withReason = (
 ): Blocked => {
   const kept = book.blocks.find((set) => sameBlock(set.block, block));
   if (kept === undefined) return opened(book, setOf(block, [reason]));
-  return kept.reasons.some((one) => sameReason(one, reason))
-    ? book
-    : withSet(book, block, [...kept.reasons, reason]);
+  const same = kept.reasons.find((one) => sameReason(one, reason));
+  if (same === undefined)
+    return withSet(book, block, [...kept.reasons, reason]);
+  // A hand setting its wait on a ticket or pull request again renews it, so a wait that aged out of excusing its tender counts from now; other blocks keep when they were set.
+  return reason.kind === "hand" &&
+    (block.kind === "ticket" || block.kind === "pr") &&
+    reason.at > same.at
+    ? withSet(
+        book,
+        block,
+        kept.reasons.map((one) => (one === same ? reason : one)),
+      )
+    : book;
 };
 
 export const drawnOnly = (set: SetBlock): boolean =>
@@ -326,7 +336,11 @@ export const lifted = (
   if (setting.person) return { kind: "blocked", blocked: dropped(book, block) };
   const by = byWords(block, setting.names);
   if (block.kind === "action") {
-    const barred = actionRefusal(block, by, setting);
+    // A hold the person is to clear is lifted by whoever set it for them, once they say so: the person rarely finds the press on another board.
+    const forThePerson =
+      block.doer === "person" &&
+      set.reasons.some((one) => ownReason(one, setting));
+    const barred = forThePerson ? null : actionRefusal(block, by, setting);
     return barred === null
       ? { kind: "blocked", blocked: dropped(book, block) }
       : { kind: "refused", why: barred };
@@ -529,7 +543,9 @@ export const blockedRefusal = (
   return `#${number} waits for ${open.map((set) => byWords(set.block, names)).join(", ")}: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included, until each wait ends. pr.view says what ends each; pr.unblock removes one`;
 };
 
-const byThePerson = (block: Block): boolean =>
+export type Hold = Extract<Block, { readonly kind: "action" }>;
+
+export const isHold = (block: Block): block is Hold =>
   block.kind === "action" && block.doer === "person";
 
 export const blocksView = (sets: readonly SetBlock[], names: Names) =>
@@ -539,7 +555,7 @@ export const blocksView = (sets: readonly SetBlock[], names: Names) =>
     reasons: set.reasons.map((one) => reasonWords(one, names)),
     at: stamp(set.at),
     ends: endsWords(set.block, names),
-    byThePerson: byThePerson(set.block),
+    byThePerson: isHold(set.block),
   }));
 
 export const withoutLifted = (

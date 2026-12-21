@@ -1425,6 +1425,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.archived": DAEMON,
   "tendies.restore": tendy("t-builder-1"),
   "tendies.forget": tendy("t-builder-1"),
+  "tendies.unstall": tendy("t-builder-1"),
   "tendies.start": machine("mac"),
   "tendies.startHome": machine("mac"),
   "tendies.moveHome": ROOT,
@@ -1667,6 +1668,7 @@ describe("what a link that gives no answer means", () => {
       "tendies.startHome",
       "tendies.restore",
       "tendies.forget",
+      "tendies.unstall",
       "waiting.drop",
     ];
     expect(refusedOnes.map((name) => [name, PROCEDURES[name].silent])).toEqual(
