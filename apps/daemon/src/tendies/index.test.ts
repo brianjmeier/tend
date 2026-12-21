@@ -18804,6 +18804,24 @@ describe("the garden of a job no loaded toolkit declares", () => {
     expect([during, after]).toEqual(["live", "ended"]);
   });
 
+  test("a garden whose helper is launching when its job goes is archived once that launch finishes, with no other pass", async () => {
+    const jobs = declaring();
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      registry: helpedBySafety(jobs.registry),
+    });
+    const pots = potsOf(b);
+    const launching = helperOf(b, pots);
+    jobs.declared(false);
+    await b.roster.plantKept();
+    const during = recordOf(b, pots).kind;
+    await launching;
+    await settled();
+    const after = recordOf(b, pots).kind;
+    await b.stop();
+    expect([during, after]).toEqual(["live", "ended"]);
+  });
+
   test("a keeper still starting when its job goes is archived once it has started, with no other pass", async () => {
     const jobs = declaring();
     const b = await bench(fakeWorld(FAKE_START), {
