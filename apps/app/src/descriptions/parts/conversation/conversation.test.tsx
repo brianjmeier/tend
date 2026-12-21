@@ -1756,7 +1756,7 @@ test("revealing Answer at 300% keeps the last checked option in sight", () => {
   scroll.boxOf = (element) => {
     if (element.dataset.option === "B")
       return { x: 400, y: 200, width: 250, height: 60 };
-    if (element.querySelector(':scope > [aria-keyshortcuts="Enter"]'))
+    if (element.querySelector(':scope > [aria-keyshortcuts~="Enter"]'))
       return { x: 0, y: 320, width: 720, height: 42 };
     return { x: 0, y: 0, width: 0, height: 0 };
   };
@@ -1785,7 +1785,7 @@ test("a growing custom answer and its submit button stay above the zoom bar with
       return { x: 12, y: 546, width: 170, height: 42 };
     if (element.hasAttribute("data-aside-words"))
       return { x: 0, y: 470, width: 720, height };
-    if (element.querySelector(':scope > [aria-keyshortcuts="Enter"]'))
+    if (element.querySelector(':scope > [aria-keyshortcuts~="Enter"]'))
       return { x: 0, y: 482 + height, width: 720, height: 42 };
     return { x: 0, y: 0, width: 0, height: 0 };
   };

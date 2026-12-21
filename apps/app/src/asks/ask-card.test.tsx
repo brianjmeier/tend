@@ -267,28 +267,41 @@ test("a card of a Tendy's question offers Skip question and My own answer: skipp
   ]);
 });
 
+const TWO_QUESTIONS: AskView = {
+  ...CARD,
+  sendsOnPick: false,
+  questions: [
+    { ...CARD.questions[0]!, ownWords: "each option" },
+    {
+      key: "cap-1",
+      words: "Who reviews it?",
+      options: [
+        { key: "A", label: "Fern", consequence: "", lean: false },
+        { key: "B", label: "Moss", consequence: "", lean: true },
+      ],
+      several: false,
+      ownWords: "each option",
+      asides: "none",
+      settings: null,
+    },
+  ],
+};
+
+const BOTH_ANSWERED: Act = {
+  kind: "answer",
+  ask: CAP,
+  version: 3,
+  replies: [
+    { kind: "picked", labels: ["Per endpoint"], words: "" },
+    { kind: "picked", labels: ["Moss"], words: "after lunch" },
+  ],
+};
+
 test("on a card of several questions, words written under an option pick it, and a final Enter sends the whole card", () => {
   const acts: Act[] = [];
-  const second = {
-    key: "cap-1",
-    words: "Who reviews it?",
-    options: [
-      { key: "A", label: "Fern", consequence: "", lean: false },
-      { key: "B", label: "Moss", consequence: "", lean: true },
-    ],
-    several: false,
-    ownWords: "each option" as const,
-    asides: "none" as const,
-    settings: null,
-  };
-  const two: AskView = {
-    ...CARD,
-    sendsOnPick: false,
-    questions: [{ ...CARD.questions[0]!, ownWords: "each option" }, second],
-  };
   const view = render(
     <AskCard
-      ask={two}
+      ask={TWO_QUESTIONS}
       onAct={(act) => void acts.push(act)}
       opens={false}
       rows={null}
@@ -303,17 +316,48 @@ test("on a card of several questions, words written under an option pick it, and
   });
   expect(acts).toEqual([]);
   fireEvent.keyDown(document.activeElement!, { key: "Enter" });
-  expect(acts).toEqual([
-    {
-      kind: "answer",
-      ask: CAP,
-      version: 3,
-      replies: [
-        { kind: "picked", labels: ["Per endpoint"], words: "" },
-        { kind: "picked", labels: ["Moss"], words: "after lunch" },
-      ],
-    },
-  ]);
+  expect(acts).toEqual([BOTH_ANSWERED]);
+});
+
+test.each([
+  ["Cmd", { metaKey: true }],
+  ["Ctrl", { ctrlKey: true }],
+])(
+  "%s+Enter while writing sends a card of several questions at once",
+  (_, chord) => {
+    const acts: Act[] = [];
+    const view = render(
+      <AskCard
+        ask={TWO_QUESTIONS}
+        onAct={(act) => void acts.push(act)}
+        opens={false}
+        rows={null}
+      />,
+    );
+    fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }));
+    const words = view.getByRole("textbox", { name: "Your words on Moss" });
+    fireEvent.change(words, { target: { value: "after lunch" } });
+    fireEvent.keyDown(words, { key: "Enter", ...chord });
+    expect(acts).toEqual([BOTH_ANSWERED]);
+  },
+);
+
+test("Cmd+Enter before every question is answered sends nothing and picks nothing", () => {
+  const acts: Act[] = [];
+  const view = render(
+    <AskCard
+      ask={TWO_QUESTIONS}
+      onAct={(act) => void acts.push(act)}
+      opens={false}
+      rows={null}
+    />,
+  );
+  const words = view.getByRole("textbox", { name: "Your words on Moss" });
+  fireEvent.change(words, { target: { value: "after lunch" } });
+  fireEvent.keyDown(words, { key: "Enter", metaKey: true });
+  const fern = view.getByRole("radio", { name: /Fern/ });
+  fireEvent.keyDown(fern, { key: "Enter", metaKey: true });
+  expect([acts, fern.getAttribute("aria-checked")]).toEqual([[], "false"]);
 });
 
 test("the words field takes lines: Shift+Enter writes a new line and sends nothing, and the field rests at one row", () => {
