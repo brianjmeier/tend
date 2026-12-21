@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { readdirSync } from "node:fs";
 import {
   buildFilters,
+  requireManualTestFlight,
   requireUnusedBuild,
   waitForTestFlight,
 } from "./testflight";
@@ -100,4 +101,27 @@ test("the TestFlight query distinguishes a build number from the app's marketing
     expect(() => buildFilters(id, "0.0.1", "2001")).toThrow();
   expect(() => buildFilters("12345", "", "2001")).toThrow();
   expect(() => buildFilters("12345", "0.0.1", "2001,2002")).toThrow();
+});
+
+test("Candidates refuse any automatic or unclear TestFlight distribution", async () => {
+  const manual = {
+    attributes: { isInternalGroup: true, hasAccessToAllBuilds: false },
+  };
+  const external = {
+    attributes: { ...manual.attributes, isInternalGroup: false },
+  };
+  expect(() => requireManualTestFlight([manual, external])).not.toThrow();
+  for (const group of [
+    {},
+    { attributes: { isInternalGroup: true } },
+    ...[true, false].map((isInternalGroup) => ({
+      attributes: { isInternalGroup, hasAccessToAllBuilds: true },
+    })),
+  ])
+    expect(() => requireManualTestFlight([manual, group])).toThrow();
+  expect(() => requireManualTestFlight([external])).toThrow();
+  const source = await Bun.file(resolve(workflows, "update.yml")).text();
+  const privacy = source.indexOf("testflight.ts private");
+  expect(privacy).toBeGreaterThan(source.indexOf("altool --validate-app"));
+  expect(privacy).toBeLessThan(source.indexOf("altool --upload-app"));
 });

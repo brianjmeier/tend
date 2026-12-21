@@ -196,8 +196,23 @@ test("the release is published for the tag cut from the pull request", async () 
   expect(repo.summary()).toContain(release);
 });
 
+test("a verified Candidate leaves the public feed unchanged while QA reviews the pending deployment", async () => {
+  using repo = checkout("candidate");
+  expect(
+    await watch(repo.io, setup, { version: "0.0.12", sha: repo.landed }),
+  ).toEqual({
+    kind: "candidate",
+    url: runUrl("222"),
+  });
+  expect(repo.summary()).toContain("Candidate v0.0.12");
+  expect(repo.summary()).toContain("not published");
+  expect(repo.summary()).not.toContain("## Released");
+  expect(repo.elapsed()).toBe(0);
+});
+
 for (const [scenario, detail] of [
   ["publish failed", "Sign desktop"],
+  ["candidate failed", "Authorize private TestFlight QA"],
   ["other tag", "No trusted"],
   ["publish pending", "may still publish"],
 ] as const) {

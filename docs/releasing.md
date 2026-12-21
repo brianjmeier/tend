@@ -5,8 +5,9 @@ On a push to main, [the main workflow](../.github/workflows/main.yml) reuses a s
 only for the same tree and base commit. Otherwise it runs CI again.
 [Upgrade and release](../.github/workflows/update.yml) runs the platform upgrade
 checks as part of delivery. A maintainer can also start a manual rehearsal
-without signing or publishing. Only a new stable version tag starts delivery. The maintainer’s push is the approval.
-No separate GitHub App or second approver is needed for a tagged release.
+without signing or publishing. Only a new stable version tag starts delivery.
+By default the maintainer’s push approves publication. To test the final
+downloads privately before publishing, opt into [Candidate and Stable](#candidate-and-stable).
 Upgrade and release never creates a source tag. [Cut a release](../.github/workflows/cut-release.yml)
 pushes it with the maintainer's token on a main commit that has passed a rehearsal.
 Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
@@ -266,7 +267,7 @@ before moving to signed builds.
    Pull requests and Actions read and write. Its pushes start workflows,
    which the job token's pushes do not. Without the secret the cut fails at once.
 6. Restrict `upgrade-macos-arm64`, `upgrade-linux-x64` and
-   `upgrade-linux-arm64` to main. These environments require no secrets.
+   `upgrade-linux-arm64` to main. Direct delivery requires no secrets in these environments.
    Each signed upgrade uses a new hosted runner of the target architecture.
    It checks the archive signature, checksum, prior trust root and release
    manifest before running the actual update against a disposable profile.
@@ -295,6 +296,194 @@ Linux x64 and arm64 ship as tarballs with detached Tauri updater signatures.
 The Mac archive uses the same updater key in addition to its separate Apple
 signature and notarization in signed mode. This workflow does not produce
 a signed Debian or RPM repository.
+
+## Candidate and Stable
+
+**Candidate** is the next signed build under review. **Stable** is the public
+release. These names describe what the team has verified and work for cuts
+made on demand or on a schedule. Both use the same version, updater identity
+and signed files. There is no new client setting or background update channel.
+
+The normal cut still lands a version pin and spends a source tag. On a public
+repository the tag, source, workflow logs, approval comments, unsigned build
+inputs and simulator test artifacts can be public. Keep private QA notes
+elsewhere. [Readers can download Actions artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts),
+so Candidate encrypts all signed archives, signatures, APK, Play bundle and
+IPA in transit between jobs. The verified distribution files go into a
+[GitHub release draft visible to people with push access](https://docs.github.com/en/rest/releases/releases#list-releases)
+on the downloads repository. Trust everyone with that access. A GitHub
+prerelease would expose the files publicly. Keep writers out of the draft
+during QA. The final byte comparison and the publication call are separate
+requests. Consider [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+to protect the files after publication.
+
+### Enable private QA
+
+1. Create a GitHub environment named `stable` in the source repository.
+   In signed Apple mode, create a second one named `candidate-ios`.
+   In each, allow only the branch `main`, disable administrator bypass and add required
+   reviewers as individual users. Choose a reviewer with push access to the
+   downloads repository. Enable prevention of self-review when a second person
+   handles QA. Both review environments hold no secrets. The workflow checks
+   the branch and reviewer rules before building. It refuses bypass when
+   GitHub reports it enabled. Even when that setting is absent from the API,
+   the workflow requires the [actual review for this run](https://docs.github.com/en/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run)
+   after approval. Team membership alone cannot approve a Candidate.
+2. Generate one fresh 32-byte transfer key with a trusted password manager
+   (64 lowercase hex characters). Save it securely and set the same
+   `TEND_CANDIDATE_KEY` environment secret in `release`, `phone-android`,
+   `upgrade-macos-arm64`, `upgrade-linux-x64`, `upgrade-linux-arm64` and,
+   for signed Apple builds, `phone-ios` and `deliver-ios`. Keep it separate
+   from signing keys and out of repository secrets, logs and reviewer machines.
+   The protected jobs need GnuPG with loopback pinentry and
+   `--no-symkey-cache`. Run `bash tooling/release/candidate-transfer.sh check`
+   on `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15`, `macos-26` and, for
+   signed Apple builds, `xcode-27` before rollout. The custom `xcode-27` job
+   also checks before building. Recheck changed images. A missing or
+   mismatched key may surface only after signing or notarization, when
+   the version is already spent.
+3. For signed Apple builds, review [TestFlight access](phone-betas.md#testflight-access)
+   with the account owner before changing any settings. Record the current
+   group settings and automation. Apple gives the built-in
+   [App Store Connect Users group](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-testers-to-builds)
+   access to eligible builds automatically. Confirm every member is
+   authorized for private QA. If the audience is unknown or includes
+   anyone else, **keep direct delivery in place**.
+
+   Between releases, pause other build assignment automation, configure a
+   manual internal QA group and disable automatic distribution everywhere
+   it is configurable. These settings affect every upload for this app.
+   Before spending a tag, have an authorized operator run the read-only
+   `bun tooling/release/testflight.ts private` check in an isolated, trusted
+   checkout with the existing protected delivery credentials. It uses
+   `ASC_KEY_ID`, `ASC_ISSUER`, `ASC_KEY_PATH`, `VERSION` and `BUILD_NUMBER`.
+   Use the pinned app version and its build number. Keep credentials in
+   the protected environment. This command only reads the app and group
+   configuration. It cannot verify the tester roster.
+
+   Require a complete [beta group list](https://developer.apple.com/documentation/appstoreconnectapi/get-v1-apps-_id_-betagroups)
+   with at least one internal group. Each group must report a boolean
+   `isInternalGroup` and explicitly report `hasAccessToAllBuilds` as
+   `false`. Stop if a group has automatic access, a flag is missing or
+   null (including on external groups), results span more than one page
+   or the check is unavailable. If this account cannot meet the conditions, restore the
+   recorded settings and leave `TEND_RELEASE_TRACK` unset or `direct`.
+   Never infer private access from an empty group or a missing flag.
+
+4. Before the next cut, set the repository variable `TEND_RELEASE_TRACK` to
+   `candidate`. Both daily and manual cuts now pause for QA. The default
+   (unset or `direct`) keeps the existing flow. Other values stop delivery.
+   Keep the mode and key fixed through the entire run, including retries.
+   Manual rehearsals and standalone phone betas are separate workflows.
+
+### Review and promote
+
+1. Run **Cut a release** as usual. After the signed desktop and Android
+   upgrade checks and draft comparison, the cut signs off with a link to
+   **Upgrade and release**. Follow that run for both review and the final
+   result. The previous public feed stays live. Authorize any signed iOS
+   upload before the IPA artifact expires seven days after signing.
+2. From a trusted checkout of the reviewed source with Bun and authenticated
+   GitHub CLI, run `bun install --frozen-lockfile --ignore-scripts`. Copy the
+   complete command from **Candidate ready for QA** in the run summary.
+   It has this form.
+
+   ```sh
+   bun tooling/release/candidate.ts fetch OWNER/REPO TAG SOURCE_SHA DRAFT_ID DIGEST IPA_ID_OR_none
+   ```
+
+   The command checks the private draft ID, every file name and byte against
+   the tested set, and the manifest version and commit. It prints a fresh
+   temporary folder and the exact approval comments. Each identifies the
+   repository, tag, source commit, draft ID, file digest and IPA artifact ID
+   (or `none`). The command never installs an app or changes the updater feed.
+   Keep the folder private and remove it after testing.
+
+3. Use disposable OS accounts or VMs and test data. These builds share the
+   real production identity. Never start them against a live Tend profile.
+   Extract the matching desktop archive, open Tend, check settings and
+   conversations, start and reconnect a Tendy, exercise built-in and edited
+   toolkits, link an isolated peer, then restart. On a spare Android device
+   upgrade the previous APK and verify pairing survives. Check the fresh-runner
+   Mac and both Linux upgrade reports and iPhone and iPad simulator results.
+   Record the tested version, commit, digest, scenarios and findings.
+
+   For signed Mac builds, test first launch on a fresh Mac VM as well. Use
+   a browser to download the same archive from the authenticated draft.
+   Compare it to the verified file with `cmp` before expanding it in Finder.
+   Confirm `xattr -p com.apple.quarantine Tend.app` shows a quarantine
+   attribute and run `syspolicy_check distribution Tend.app` on macOS 14 or
+   newer. Open it in Finder. Treat a missing quarantine attribute as an
+   incomplete test. Never clear the attribute to work around a failure.
+
+4. In signed Apple mode, recheck the tester list, including App Store
+   Connect Users. Confirm all other assignment automation remains paused.
+   In **Review deployments**, choose `candidate-ios` and paste
+   the verified `Allow private TestFlight for` line. This authorizes only
+   TestFlight transfer. Immediately before upload the workflow repeats
+   the group checks using the delivery key. Keep the settings fixed through
+   QA. Apple account holders can still grant access independently.
+5. Wait for **testflight** to pass. In App Store Connect, manually assign
+   that exact version and build to the reviewed internal group only. Install
+   it via TestFlight on a spare iPhone and iPad with a prior paired version.
+   Confirm pairing, conversations, background reconnect, notifications and
+   widget behavior. Record the device results before approval. The Apple
+   distribution IPA is separate from the download draft. Unsigned Apple
+   mode skips steps 4 and 5.
+6. Once QA passes, choose **Review deployments**, select `stable`
+   and paste the exact `Promote` line. Both gates check the actual reviewer,
+   protections and unchanged baseline. Before publishing, the workflow
+   rechecks the baseline, draft identity, metadata, inventory and downloaded
+   bytes, then promotes the original draft as latest without rebuilding.
+   Confirm **publish** passed and check the public manifest and app update.
+7. After a signed Stable release, [manually assign that build](phone-betas.md#testflight-access)
+   to approved regular TestFlight groups. Publication leaves group access
+   unchanged. Keep automatic distribution disabled for the next Candidate.
+
+Mac notarization still contacts Apple during a signed build. App Store
+submission uses the existing published-release checks. The Play bundle
+stays encrypted in Actions and Play delivery remains manual. See
+[Phone betas](phone-betas.md).
+
+### Reject or recover
+
+For a mistyped approval comment or a temporary API failure in a review
+job, rerun failed jobs in the same run with unchanged inputs and approve
+again with the correct verified line. The workflow requires a matching
+approval for this gate and these bytes. Any rejection in the run blocks
+promotion, regardless of the order GitHub returns reviews.
+
+If **testflight** timed out after upload, inspect the app, platform,
+marketing version and build number in App Store Connect. Even if processing
+later succeeds, the workflow refuses to upload an existing build again.
+Do not rerun the upload or promote the draft manually. Treat the tag as
+spent. Stop testing and expire any uploaded build, including a build that
+appears later, then follow the higher-patch recovery below.
+
+Choose **Reject** on the pending deployment if QA fails. The public updater
+stays on the previous Stable release. Inspect the unpublished draft and
+any TestFlight uploads. If an iOS build was uploaded, stop testing it and
+expire it in App Store Connect. Remove the test installs and keep the source
+tag. Never publish a rejected draft or recycle its version. Fix the issue
+on main and run **Cut a release** with `retry` for a higher patch. Use this
+recovery for an expired artifact or changed draft. After publication, revert
+or correct the problem on main and ship a higher patch through the gates.
+Changing a tag cannot roll back installed clients.
+
+### Return to direct delivery
+
+1. Between cuts, finish or reject every pending Candidate and wait for
+   the runs to end. Keep rejected runs closed. Check for uploads still
+   processing and confirm that every rejected or abandoned Candidate
+   uploaded to TestFlight has expired before restoring automatic access.
+2. Set `TEND_RELEASE_TRACK` to `direct` or remove the variable. This changes
+   future GitHub cuts only.
+3. For signed Apple builds, review the current TestFlight group roster and
+   eligible builds with the account owner. Restore the recorded settings,
+   re-enabling automatic distribution only for previously automatic groups
+   whose access is still approved. Resume any previously authorized build
+   assignment automation. Leave manual groups manual. Verify the intended
+   audience of the next direct release in App Store Connect.
 
 ## Cut a release
 
@@ -371,8 +560,10 @@ After the checks, CD notarizes the Mac app in signed Apple mode.
 Both modes sign each desktop archive
 and the APK. The signed remote and Android checks must succeed before a
 GitHub draft is created. The workflow compares the downloaded draft to
-the tested bytes. Signed Apple delivery then validates and uploads the IPA
-and waits for TestFlight processing. Both paths check the baseline and
+the tested bytes. Candidate mode waits here for review. Signed Apple
+delivery then validates and uploads the IPA and waits for TestFlight
+processing. In signed Candidate mode, physical-device QA and Stable approval
+follow processing. Both paths check the baseline and
 draft bytes again and publish the
 draft as latest. The release contains three desktop archives with detached
 signatures, `latest.json`, `SHA256SUMS`, the APK and its checksum.

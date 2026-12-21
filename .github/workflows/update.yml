@@ -36,6 +36,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       apple: ${{ steps.mode.outputs.apple }}
+      candidate: ${{ steps.mode.outputs.candidate }}
       tag: ${{ steps.plan.outputs.tag }}
       current: ${{ steps.plan.outputs.current }}
       baseline: ${{ steps.plan.outputs.baseline }}
@@ -55,6 +56,7 @@ jobs:
         if: github.event_name == 'workflow_run'
         env:
           TEND_APPLE_DISTRIBUTION: ${{ vars.TEND_APPLE_DISTRIBUTION }}
+          TEND_RELEASE_TRACK: ${{ vars.TEND_RELEASE_TRACK }}
           CHANNEL_TOKEN: ${{ github.token }}
           NOTARY_ID: ${{ vars.NOTARY_API_KEY_ID }}
           TESTFLIGHT_ID: ${{ vars.TESTFLIGHT_API_KEY_ID }}
@@ -64,6 +66,7 @@ jobs:
             [[ -n "$NOTARY_ID" && -n "$TESTFLIGHT_ID" && "$NOTARY_ID" != "$TESTFLIGHT_ID" ]] || exit 1
           fi
           bun tooling/release/protection.ts release "$apple"
+          APPLE_MODE="$apple" bun tooling/release/candidate.ts plan
           echo "apple=$apple" >> "$GITHUB_OUTPUT"
           bun tooling/release/desktop.ts key >/dev/null
       - id: plan
@@ -604,10 +607,13 @@ jobs:
   mobile:
     name: Verify source and sign eligible phones
     needs: [plan, ready, ci]
-    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
+    if: >-
+      github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' &&
+      (needs.plan.outputs.candidate == 'false' || needs.plan.outputs.candidate == 'true')
     uses: ./.github/workflows/phone-beta.yml
     # Environment-only secrets still need a named binding across workflow_call.
     secrets:
+      TEND_CANDIDATE_KEY: ${{ secrets.TEND_CANDIDATE_KEY }}
       ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -621,6 +627,7 @@ jobs:
       platform: ${{ needs.plan.outputs.apple == 'unsigned' && 'android' || 'both' }}
       build_number: ${{ needs.plan.outputs.number }}
       verified: true
+      candidate: ${{ needs.plan.outputs.candidate == 'true' }}
 
   sign:
     needs: [plan, ready, ci, package-mac, package-linux]
@@ -701,6 +708,12 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.PUBLIC_UPDATER_SIGNING_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.PUBLIC_UPDATER_PASSWORD }}
         run: bash tooling/release/sign-desktop.sh
+      - id: transfer
+        name: Protect signed desktop and updater files
+        if: needs.plan.outputs.candidate == 'true'
+        env:
+          CANDIDATE_KEY: ${{ secrets.TEND_CANDIDATE_KEY }}
+        run: bash tooling/release/candidate-transfer.sh seal "$GITHUB_WORKSPACE/.cache/tend/release/v$VERSION"
       - id: signed
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -758,6 +771,12 @@ jobs:
           artifact-ids: ${{ needs.sign.outputs.artifact }}
           merge-multiple: true
           path: ${{ runner.temp }}/signed
+      - id: transfer
+        name: Open the Candidate for the signed upgrade test
+        if: needs.plan.outputs.candidate == 'true'
+        env:
+          CANDIDATE_KEY: ${{ secrets.TEND_CANDIDATE_KEY }}
+        run: bash tooling/release/candidate-transfer.sh open "$RUNNER_TEMP/signed"
       - run: |
           bun install --frozen-lockfile --ignore-scripts
           bash tooling/release/restore-package.sh
@@ -791,6 +810,12 @@ jobs:
           artifact-ids: ${{ needs.mobile.outputs.apk }}
           merge-multiple: true
           path: ${{ runner.temp }}/phone-android
+      - id: transfer
+        name: Open the Candidate for the signed Android test
+        if: needs.plan.outputs.candidate == 'true'
+        env:
+          CANDIDATE_KEY: ${{ secrets.TEND_CANDIDATE_KEY }}
+        run: bash tooling/release/candidate-transfer.sh open "$RUNNER_TEMP/phone-android"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -854,6 +879,13 @@ jobs:
     env:
       BUILD_NUMBER: ${{ needs.plan.outputs.number }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.plan.outputs.candidate == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+          sparse-checkout: tooling/release/candidate-transfer.sh
+          sparse-checkout-cone-mode: false
       - id: require-artifacts
         name: Require the signing jobs’ artifact IDs
         env:
@@ -872,6 +904,12 @@ jobs:
           artifact-ids: ${{ needs.mobile.outputs.apk }}
           merge-multiple: true
           path: out
+      - id: transfer
+        name: Open the signed Candidate files for the private draft
+        if: needs.plan.outputs.candidate == 'true'
+        env:
+          CANDIDATE_KEY: ${{ secrets.TEND_CANDIDATE_KEY }}
+        run: bash tooling/release/candidate-transfer.sh open out
       - id: stage
         env:
           APPLE_MODE: ${{ needs.plan.outputs.apple }}
@@ -896,14 +934,72 @@ jobs:
           gh release download "$RELEASE_TAG" --repo "$DISTRIBUTION" --dir "$compare"
           for name in *; do cmp "$name" "$compare/$name"; done
           echo "assets=$(printf '%s\n' * | jq -R . | jq -sc 'sort')" >> "$GITHUB_OUTPUT"
+          export LC_ALL=C
           echo "digest=$(shasum -a 256 ./* | shasum -a 256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           id=$(gh release view "$RELEASE_TAG" --repo "$DISTRIBUTION" --json databaseId --jq '.databaseId')
           [[ "$id" =~ ^[0-9]+$ ]] || exit 1
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
+  candidate:
+    name: Candidate ready for QA
+    permissions: { contents: read }
+    needs: [plan, draft, mobile]
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' && needs.plan.outputs.candidate == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.5.0 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Give reviewers the verified Candidate download command
+        env:
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          APPLE_MODE: ${{ needs.plan.outputs.apple }}
+          IPA_ID: ${{ needs.mobile.outputs.ipa }}
+          ID: ${{ needs.draft.outputs.release_id }}
+          DIGEST: ${{ needs.draft.outputs.digest }}
+        run: bun tooling/release/candidate.ts summary
+
+  candidate-ios:
+    name: Authorize private TestFlight QA
+    needs: [plan, draft, mobile, candidate]
+    if: >-
+      github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
+      needs.plan.outputs.release == 'true' && needs.plan.outputs.candidate == 'true' && needs.plan.outputs.apple == 'signed'
+    environment: candidate-ios
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps: &candidate-review
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.5.0 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Verify approval for this draft and recheck the release baseline
+        env:
+          CHANNEL_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          APPLE_MODE: ${{ needs.plan.outputs.apple }}
+          IPA_ID: ${{ needs.mobile.outputs.ipa }}
+          ID: ${{ needs.draft.outputs.release_id }}
+          DIGEST: ${{ needs.draft.outputs.digest }}
+          EXPECT_CURRENT: v${{ needs.plan.outputs.current }}
+        run: |
+          bun tooling/release/candidate.ts approve
+          bun tooling/release/protection.ts release "$APPLE_MODE"
+          bun tooling/release/upgrade.ts plan
+
   testflight:
-    needs: [plan, ready, mobile, draft]
-    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' && needs.plan.outputs.apple == 'signed'
+    needs: [plan, ready, mobile, draft, candidate-ios]
+    if: >-
+      !cancelled() &&
+      github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' &&
+      needs.plan.result == 'success' && needs.ready.result == 'success' && needs.draft.result == 'success' && needs.mobile.result == 'success' &&
+      ((needs.plan.outputs.candidate == 'false' && needs.candidate-ios.result == 'skipped') ||
+       (needs.plan.outputs.candidate == 'true' && needs.candidate-ios.result == 'success')) &&
+      needs.plan.outputs.apple == 'signed'
     environment: deliver-ios
     runs-on: macos-26
     timeout-minutes: 90
@@ -930,11 +1026,18 @@ jobs:
           artifact-ids: ${{ needs.mobile.outputs.ipa }}
           merge-multiple: true
           path: ${{ runner.temp }}/verified
+      - id: transfer
+        name: Open the approved Candidate for TestFlight
+        if: needs.plan.outputs.candidate == 'true'
+        env:
+          CANDIDATE_KEY: ${{ secrets.TEND_CANDIDATE_KEY }}
+        run: bash tooling/release/candidate-transfer.sh open "$RUNNER_TEMP/verified"
       - run: |
           cd "$RUNNER_TEMP/verified"
           shasum -a 256 -c "Tend-$BUILD_NUMBER.ipa.sha256"
       - name: Validate and upload the approved IPA
         env:
+          CANDIDATE: ${{ needs.plan.outputs.candidate }}
           ASC_KEY_ID: ${{ vars.TESTFLIGHT_API_KEY_ID }}
           ASC_ISSUER: ${{ vars.TESTFLIGHT_API_ISSUER }}
           ASC_PRIVATE_KEY: ${{ secrets.TESTFLIGHT_API_PRIVATE_KEY }}
@@ -952,16 +1055,38 @@ jobs:
           auth=(--api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER")
           ASC_KEY_PATH="$key" bun tooling/release/testflight.ts check
           xcrun altool --validate-app "$ipa" "${auth[@]}"
+          case "$CANDIDATE" in
+            true) ASC_KEY_PATH="$key" bun tooling/release/testflight.ts private ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
           xcrun altool --upload-app -f "$ipa" --wait "${auth[@]}"
           ASC_KEY_PATH="$key" bun tooling/release/testflight.ts wait
 
+  stable:
+    name: Promote Candidate after QA
+    needs: [plan, draft, mobile, candidate, testflight]
+    if: >-
+      !cancelled() &&
+      github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
+      needs.plan.outputs.release == 'true' && needs.plan.outputs.candidate == 'true' &&
+      needs.candidate.result == 'success' &&
+      ((needs.plan.outputs.apple == 'signed' && needs.testflight.result == 'success') ||
+       (needs.plan.outputs.apple == 'unsigned' && needs.testflight.result == 'skipped'))
+    environment: stable
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps: *candidate-review
+
   publish:
     permissions: { contents: write, actions: read }
-    needs: [plan, ready, draft, testflight]
+    needs: [plan, ready, draft, stable, testflight]
     if: >-
       !cancelled() &&
       github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' &&
       needs.plan.result == 'success' && needs.ready.result == 'success' && needs.draft.result == 'success' &&
+      ((needs.plan.outputs.candidate == 'false' && needs.stable.result == 'skipped') ||
+       (needs.plan.outputs.candidate == 'true' && needs.stable.result == 'success')) &&
       ((needs.plan.outputs.apple == 'signed' && needs.testflight.result == 'success') ||
        (needs.plan.outputs.apple == 'unsigned' && needs.testflight.result == 'skipped'))
     runs-on: ubuntu-24.04
@@ -989,10 +1114,12 @@ jobs:
         run: |
           [[ "$ID" =~ ^[0-9]+$ ]] || exit 1
           gh api "repos/$DISTRIBUTION/releases/$ID" | jq -e --arg tag "$RELEASE_TAG" --arg notes "$NOTES" --argjson assets "$ASSETS" \
-            '.tag_name == $tag and .draft and .body == $notes and ([.assets[].name] | sort) == $assets'
+            '.tag_name == $tag and .draft == true and .prerelease == false and .body == $notes and ([.assets[].name] | sort) == $assets'
+          [[ "$(gh release view "$RELEASE_TAG" --repo "$DISTRIBUTION" --json databaseId --jq '.databaseId')" == "$ID" ]] || exit 1
           compare=$(mktemp -d)
           gh release download "$RELEASE_TAG" --repo "$DISTRIBUTION" --dir "$compare"
           [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          export LC_ALL=C
           [[ "$(cd "$compare" && shasum -a 256 ./* | shasum -a 256 | cut -d' ' -f1)" == "$DIGEST" ]] || exit 1
           gh api --method PATCH "repos/$DISTRIBUTION/releases/$ID" -F draft=false -f make_latest=true |
             jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false and .prerelease == false'

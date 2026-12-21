@@ -4,7 +4,12 @@
 before delivery. Manual builds from main stop at CI artifacts for QA.
 Anyone signed in with repository read access can
 [download those artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
-On public source, treat uploaded builds as public.
+On public source, treat manual beta uploads as public. The opt-in
+[Candidate flow](releasing.md#candidate-and-stable) encrypts signed files
+for tagged releases. Signed Candidates pause before TestFlight for
+a tester access review and again before publication for device QA.
+Check [TestFlight access](#testflight-access) before enabling this flow.
+Some Apple accounts cannot isolate a Candidate from regular testers.
 
 ## Build
 
@@ -62,7 +67,11 @@ install and pairing. Check a second upgrade on the same phone and verify
 the old pairing still works.
 
 The separate `tend-play-<build number>` Actions artifact holds the signed
-AAB and its checksum for seven days. To update the existing Google Play
+AAB and its checksum for seven days. With Candidate enabled the transfer
+key custodian must first verify the Stable promotion, download the matching
+artifact and decrypt both files with GnuPG on a trusted machine. Keep the
+key in the password manager and enter it at the GnuPG prompt.
+To update the existing Google Play
 closed test, verify the artifact digest and bundle checksum, then upload
 the AAB to the Alpha track for `dev.tend.window`. Review the version code
 and release notes before sending the rollout to Google. Play App Signing
@@ -78,11 +87,53 @@ job checks for an existing build of the same app, platform, marketing version
 and build number. If one exists, review the earlier upload before retrying.
 Otherwise it validates the IPA, uploads it and waits for TestFlight to process it.
 [App Store delivery](releasing.md#app-store-updates) follows successful publication
-of the signed release. Enable automatic distribution for the
-[internal testing group](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/).
-Allow time for Apple's review when using external testers.
-[TestFlight](https://testflight.apple.com/) supports automatic updates
+of the signed release. Allow time for Apple's review when using external
+testers. [TestFlight](https://testflight.apple.com/) supports automatic updates
 for testers who opt in. Each build expires after 90 days.
+
+### TestFlight access
+
+App Store Connect controls build access per app and group. Its settings
+apply across direct releases, Candidates and separately uploaded betas.
+The standalone phone workflow stops at artifacts. A later manual upload
+uses the same app settings. Changing `TEND_RELEASE_TRACK` leaves those
+settings alone.
+
+**Direct delivery.** Follow the existing tester policy. An internal group
+with [automatic distribution](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)
+enabled can receive new builds as they process. For a manual group, an
+authorized operator must assign each build separately.
+
+**Before enabling signed Candidates.** Record the current group settings,
+membership and any automation that adds builds. Check the built-in **App
+Store Connect Users** group separately. Apple says its members
+[automatically receive access to eligible builds](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-testers-to-builds).
+Turning off distribution for other groups cannot exclude them. If anyone
+in that group is outside the approved QA roster, or membership cannot be
+verified, keep direct delivery in place. Do not remove people or change
+account permissions to force a Candidate through.
+
+For an eligible account, use a dedicated manual internal QA group and
+follow the [account checks](releasing.md#enable-private-qa). While Candidate
+is enabled, leave automatic distribution off for every group and pause
+other automation that assigns testers. The workflow refuses any reported
+all-build access, even for an empty group or one containing only approved
+testers. If Apple's API cannot confirm the required flags on every group,
+including external groups, stay on direct delivery.
+
+**Before Stable.** After the `candidate-ios` review and successful processing,
+open the app in App Store Connect. Under **TestFlight → Builds → iOS**,
+select the matching version and build number. Verify the groups and
+individuals with access, then use **Groups → +** to add only the reviewed
+internal QA group. Never add external testers or use a public link for a
+Candidate. Verify the actual audience before device QA.
+
+**After Stable.** Once **publish** succeeds, manually add the same build
+to the intended regular tester groups. Check each group's membership
+first and follow Apple's external testing review process where required.
+Stable promotion never assigns TestFlight groups. Keep automatic delivery
+off for future Candidates. To restore earlier settings, follow
+[Return to direct delivery](releasing.md#return-to-direct-delivery).
 
 ## Acceptance
 

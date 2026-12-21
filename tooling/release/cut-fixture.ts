@@ -52,6 +52,8 @@ export type Scenario =
   | "dispatch refused"
   | "retry refused"
   | "other tag"
+  | "candidate"
+  | "candidate failed"
   | "publish pending";
 
 const github = (
@@ -178,6 +180,29 @@ const github = (
       return failed(Math.floor(minutes) + 1, phone, "Upgrade gate");
   }
   if (id === "222") {
+    if (scenario === "candidate" || scenario === "candidate failed")
+      return json({
+        attempt: 1,
+        status: "waiting",
+        conclusion: "",
+        url,
+        jobs: [
+          {
+            name: "Candidate ready for QA",
+            conclusion: "success",
+            url: url + "/job/900",
+          },
+          ...(scenario === "candidate failed"
+            ? [
+                {
+                  name: "Authorize private TestFlight QA",
+                  conclusion: "failure",
+                  url: url + "/job/901",
+                },
+              ]
+            : []),
+        ],
+      });
     if (scenario === "publish pending") return pending;
     if (scenario === "publish failed")
       return minutes === 0 ? failed(1, phone) : failed(2, "Sign desktop");

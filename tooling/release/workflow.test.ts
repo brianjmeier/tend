@@ -145,6 +145,7 @@ test("the release passes each protected phone secret by its exact name and nothi
       ),
     );
   const names = [
+    "TEND_CANDIDATE_KEY",
     "ANDROID_KEYSTORE",
     "ANDROID_KEY_ALIAS",
     "ANDROID_KEYSTORE_PASSWORD",
@@ -159,7 +160,9 @@ test("the release passes each protected phone secret by its exact name and nothi
     Object.fromEntries(names.map((key) => [key, "${{ secrets." + key + " }}"])),
   );
   expect(phone.on.workflow_call.secrets).toEqual(
-    Object.fromEntries(names.map((key) => [key, { required: true }])),
+    Object.fromEntries(
+      names.map((key) => [key, { required: key !== "TEND_CANDIDATE_KEY" }]),
+    ),
   );
 });
 
@@ -542,9 +545,10 @@ test("signed upgrades run on fresh native runners and exercise real SSH without 
     { target: "linux-arm64", runner: "ubuntu-24.04-arm" },
   ]);
   expect(remote["runs-on"]).toBe("${{ matrix.runner }}");
-  expect(JSON.stringify(remote)).not.toMatch(
-    /secrets\.|TEND_UPGRADE_|REMOTE_HOST/,
-  );
+  expect(JSON.stringify(remote).match(/secrets\.\w+/g)).toEqual([
+    "secrets.TEND_CANDIDATE_KEY",
+  ]);
+  expect(JSON.stringify(remote)).not.toMatch(/TEND_UPGRADE_|REMOTE_HOST/);
   const preflight = "bash tooling/release/hosted-linux.sh";
   expect(runs("package-linux")).toContain(preflight);
   expect(runs("remote")).toContain(preflight);
@@ -630,7 +634,7 @@ test("delivery builds the tagged commit, while every job that checks whether to 
       );
     const checks = (steps: readonly { run?: string }[]): boolean =>
       steps.some((each) =>
-        /tooling\/release\/(upgrade\.ts plan|protection\.ts)/.test(
+        /tooling\/release\/(upgrade\.ts plan|protection\.ts|candidate\.ts summary)/.test(
           each.run ?? "",
         ),
       );

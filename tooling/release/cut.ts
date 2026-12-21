@@ -56,7 +56,9 @@ export type Bumped =
   | ({ readonly kind: "gating"; readonly overrode: readonly string[] } & Cut);
 export type Landed = Stopped | Failed | ({ readonly kind: "tagged" } & Tagged);
 export type Watched =
-  { readonly kind: "released"; readonly url: string } | Failed;
+  | { readonly kind: "released"; readonly url: string }
+  | { readonly kind: "candidate"; readonly url: string }
+  | Failed;
 
 export const BUDGET_MINUTES: { readonly [P in Phase]: number } = {
   land: 330,
@@ -145,7 +147,11 @@ const viewed = z.object({
 type Job = z.infer<typeof job>;
 type Found = { readonly id: string; readonly url: string };
 type Gate =
-  | { readonly kind: "passed"; readonly url: string }
+  | {
+      readonly kind: "passed";
+      readonly url: string;
+      readonly candidate: boolean;
+    }
   | {
       readonly kind: "failed";
       readonly url: string;
@@ -192,7 +198,12 @@ const stopsEarly = (one: Job): boolean =>
 const flakyOnly = (failed: readonly Job[]): boolean =>
   failed.some((one) => FLAKY.includes(one.name)) && !failed.some(stopsEarly);
 
-const gated = async (io: Io, ends: number, id: string): Promise<Gate> => {
+const gated = async (
+  io: Io,
+  ends: number,
+  id: string,
+  phase: Phase,
+): Promise<Gate> => {
   for (let attempt = 1; ; attempt += 1) {
     const seen = await until(io.clock, ends, async () => {
       const one = viewed.parse(
@@ -209,12 +220,26 @@ const gated = async (io: Io, ends: number, id: string): Promise<Gate> => {
       );
       if (one.attempt < attempt) return null;
       if (one.status === "completed") return one;
-      return failedJobs(one.jobs).some(stopsEarly) ? one : null;
+      const failed = failedJobs(one.jobs);
+      if (failed.some(stopsEarly)) return one;
+      if (
+        phase === "watch" &&
+        failed.length === 0 &&
+        one.jobs.some(
+          (job) =>
+            job.name === "Candidate ready for QA" &&
+            job.conclusion === "success",
+        )
+      )
+        return one;
+      return null;
     });
     if (seen === null) return { kind: "late" };
-    if (seen.status === "completed" && seen.conclusion === "success")
-      return { kind: "passed", url: seen.url };
     const failed = failedJobs(seen.jobs);
+    if (seen.status === "completed" && seen.conclusion === "success")
+      return { kind: "passed", url: seen.url, candidate: false };
+    if (seen.status !== "completed" && failed.length === 0)
+      return { kind: "passed", url: seen.url, candidate: true };
     if (attempt > RERUNS || !flakyOnly(failed)) {
       if (seen.status !== "completed")
         await io.run(["gh", "run", "cancel", id]);
@@ -430,7 +455,7 @@ const landed = async (io: Io, setup: Setup, cut: Cut): Promise<Landed> => {
   ]);
   if (ci === null)
     return late("land", `waiting for CI to start on ${cut.pr}`, unmerged);
-  const checked = await gated(io, ends, ci.id);
+  const checked = await gated(io, ends, ci.id, "land");
   if (checked.kind === "late")
     return late("land", `CI was still running on ${cut.pr}`, unmerged);
   if (checked.kind === "failed")
@@ -497,7 +522,7 @@ const rehearsedAndTagged = async (
       `waiting for the ${UPDATE} rehearsal to start on ${rehearsal}`,
       kept,
     );
-  const gate = await gated(io, ends, run.id);
+  const gate = await gated(io, ends, run.id, "land");
   if (gate.kind === "late")
     return late("land", `the rehearsal of ${sha} was still running`, kept);
   if (gate.kind === "failed")
@@ -603,7 +628,7 @@ const watched = async (
       kind: "failed",
       why: `No trusted ${UPDATE} run started for ${tag} at ${tagged.sha}. ${spent}`,
     };
-  const gate = await gated(io, ends, run.id);
+  const gate = await gated(io, ends, run.id, "watch");
   if (gate.kind === "late")
     return late(
       "watch",
@@ -615,6 +640,7 @@ const watched = async (
       kind: "failed",
       why: `The trusted release run for ${tag} failed: ${gate.url}\n\n${jobLines(gate.jobs)}\n\n${spent}`,
     };
+  if (gate.candidate) return { kind: "candidate", url: gate.url };
   return {
     kind: "released",
     url: await must(io, [
@@ -641,7 +667,9 @@ export const watch = async (
   io.report.summary(
     result.kind === "released"
       ? `## Released Tend ${tagged.version}\n\n${result.url}`
-      : `## Release of Tend ${tagged.version} failed\n\n${result.why}`,
+      : result.kind === "candidate"
+        ? `## Candidate ${releaseTag(tagged.version)} is ready for QA and not published\n\n[Check the draft and review the pending deployments](${result.url}). The source tag is spent. Follow that run for final delivery.`
+        : `## Release of Tend ${tagged.version} failed\n\n${result.why}`,
   );
   return result;
 };
@@ -722,7 +750,7 @@ const verbs = {
         version: needed("VERSION"),
         sha: needed("SHA"),
       })
-    ).kind === "released",
+    ).kind !== "failed",
 };
 
 if (import.meta.main) {

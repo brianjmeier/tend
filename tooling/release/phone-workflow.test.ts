@@ -99,7 +99,7 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
     );
   });
 
-  test("secrets reach only one step of a protected job that waits for CI", async () => {
+  test("signing credentials and Candidate transfer keys reach separate protected steps after CI", async () => {
     expect(jobs.android).toMatchObject({
       needs: ["protections", "verify"],
       "runs-on": "ubuntu-24.04",
@@ -140,6 +140,7 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
           "ANDROID_KEY_PASSWORD",
         ],
       ],
+      ["transfer", ["CANDIDATE_KEY"]],
     ]);
     expect(secretSteps("phone-ios")).toEqual([
       [
@@ -152,6 +153,7 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
           "IOS_WIDGET_PROVISION",
         ],
       ],
+      ["transfer", ["CANDIDATE_KEY"]],
     ]);
     for (const name of Object.keys(jobs)) {
       const { steps, ...rest } = jobs[name]!;

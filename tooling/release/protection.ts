@@ -73,6 +73,24 @@ type Protection = {
   };
 };
 
+export function requireMainOnly(
+  policy: Protection["environment"]["deployment_branch_policy"],
+  policies: Protection["policies"],
+) {
+  const [branch] = policies.branch_policies;
+  if (
+    !policy ||
+    policy.custom_branch_policies !== true ||
+    policy.protected_branches !== false ||
+    policies.total_count !== 1 ||
+    policies.branch_policies.length !== 1 ||
+    branch?.type !== "branch" ||
+    branch.name !== "main"
+  ) {
+    throw new Error("Only the main branch may deploy to this environment");
+  }
+}
+
 export const checkProtection = (
   { main, rules, environment, policies }: Protection,
   request: SigningRequest,
@@ -97,19 +115,7 @@ export const checkProtection = (
     )
       throw new Error("Missing tag protection for " + required);
   }
-  const policy = environment.deployment_branch_policy;
-  const [branch] = policies.branch_policies;
-  if (
-    !policy ||
-    policy.custom_branch_policies !== true ||
-    policy.protected_branches !== false ||
-    policies.total_count !== 1 ||
-    policies.branch_policies.length !== 1 ||
-    branch?.type !== "branch" ||
-    branch.name !== "main"
-  ) {
-    throw new Error("Only the main branch may deploy to this environment");
-  }
+  requireMainOnly(environment.deployment_branch_policy, policies);
   if (
     request.kind === "tag" &&
     !environment.protection_rules.some(
