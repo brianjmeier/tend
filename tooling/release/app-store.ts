@@ -38,25 +38,45 @@ export function nextUpdate(releases: Release[], live: string) {
   return candidates.sort((a, b) => a.number - b.number)[0];
 }
 
-// A release page can be edited. Check the successful trusted workflow too.
+// A release page can be edited. Check the trusted desktop and mobile workflows too.
 export async function requireSignedDelivery(
   get: ReturnType<typeof repositoryReader>,
   tag: string,
 ) {
-  const {
-    workflow_runs,
-  }: { workflow_runs: { id: number; display_title: string }[] } = await get(
+  type Runs = { workflow_runs: { id: number; display_title: string }[] };
+  type Jobs = { jobs: { name: string; conclusion: string }[] };
+  const hasJob = (jobs: Jobs["jobs"], name: string) =>
+    jobs.some((job) => job.name === name && job.conclusion === "success");
+
+  const desktopRuns: Runs = await get(
     "actions/workflows/update.yml/runs?event=workflow_run&branch=main&status=success&per_page=100",
   );
-  const run = workflow_runs.find((one) => one.display_title === tag);
-  if (!run) throw new Error("No successful release workflow for " + tag);
-  const { jobs }: { jobs: { name: string; conclusion: string }[] } = await get(
-    `actions/runs/${run.id}/jobs?per_page=100`,
+  const desktopRun = desktopRuns.workflow_runs.find(
+    (one) => one.display_title === tag,
   );
-  for (const name of ["testflight", "publish"]) {
-    if (!jobs.some((job) => job.name === name && job.conclusion === "success"))
-      throw new Error(`Missing successful ${name} job for ${tag}`);
-  }
+  if (!desktopRun) throw new Error("No successful release workflow for " + tag);
+  const desktopJobs: Jobs = await get(
+    `actions/runs/${desktopRun.id}/jobs?per_page=100`,
+  );
+  if (!hasJob(desktopJobs.jobs, "publish"))
+    throw new Error(`Missing successful publish job for ${tag}`);
+  if (hasJob(desktopJobs.jobs, "testflight")) return;
+
+  // Split delivery runs iOS signing and TestFlight in mobile-release.yml so
+  // desktop releases are never blocked by mobile, and iOS is never blocked by Android.
+  const mobileRuns: Runs = await get(
+    "actions/workflows/mobile-release.yml/runs?event=workflow_run&branch=main&per_page=100",
+  );
+  const mobileRun = mobileRuns.workflow_runs.find(
+    (one) => one.display_title === tag,
+  );
+  if (!mobileRun)
+    throw new Error(`Missing successful testflight job for ${tag}`);
+  const mobileJobs: Jobs = await get(
+    `actions/runs/${mobileRun.id}/jobs?per_page=100`,
+  );
+  if (!hasJob(mobileJobs.jobs, "testflight"))
+    throw new Error(`Missing successful testflight job for ${tag}`);
 }
 
 type Version = {

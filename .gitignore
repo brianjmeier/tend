@@ -6,7 +6,7 @@ dist/
 .playwright-cli/
 .playwright-mcp/
 .cache/
-.claude/worktrees/
+.claude/
 .env
 .env.*
 *.p12

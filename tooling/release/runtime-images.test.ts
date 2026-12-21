@@ -25,10 +25,18 @@ const images = z
   .parse(
     Bun.YAML.parse(await Bun.file(`${workflows}/runtime-images.yml`).text()),
   );
+const distroOnly = z.looseObject({
+  distro: z.array(z.string()),
+});
 const update = z
   .looseObject({
     jobs: z.looseObject({
-      linux: z.looseObject({ strategy: z.looseObject({ matrix }) }),
+      "linux-x64": z.looseObject({
+        strategy: z.looseObject({ matrix: distroOnly }),
+      }),
+      "linux-arm64": z.looseObject({
+        strategy: z.looseObject({ matrix: distroOnly }),
+      }),
     }),
   })
   .parse(Bun.YAML.parse(await Bun.file(`${workflows}/update.yml`).text()));
@@ -60,7 +68,15 @@ const dockerfile = (distro: string) => {
 
 test("an image is built for every distro and architecture the release installs on, except Nix, which brings its own store", () => {
   const built = pairs(images.jobs.image.strategy!.matrix, []);
-  expect(built).toEqual(pairs(update.jobs.linux.strategy.matrix, ["nix"]));
+  const releasePairs = [
+    ...update.jobs["linux-x64"].strategy.matrix.distro
+      .filter((one) => one !== "nix")
+      .map((distro) => `${distro} linux-x64`),
+    ...update.jobs["linux-arm64"].strategy.matrix.distro
+      .filter((one) => one !== "nix")
+      .map((distro) => `${distro} linux-arm64`),
+  ].sort();
+  expect(built).toEqual(releasePairs);
   expect(built.length).toBeGreaterThan(0);
   expect(
     images.jobs.pins.steps.map((one) => one.run ?? "").join("\n"),

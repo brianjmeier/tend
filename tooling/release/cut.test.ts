@@ -17,6 +17,8 @@ const setup: Setup = {
 };
 const rehearsal = "codex/public/rehearse-0.0.12";
 const tag = "v0.0.12";
+const cutTest = (name: string, fn: () => Promise<void>) =>
+  test.concurrent(name, fn, 20_000);
 
 for (const [scenario, state, why] of [
   ["unchanged", "stopped", "nothing new since v0.0.11"],
@@ -25,19 +27,22 @@ for (const [scenario, state, why] of [
   ["untagged", "failed", "main pins 0.0.12 with no v0.0.12 tag"],
   ["tried", "failed", "was already tried on main"],
 ] as const) {
-  test(`a scheduled cut leaves every remote ref alone when ${scenario}`, async () => {
-    using repo = checkout(scenario);
-    const refs = repo.remote("show-ref");
-    expect((await bump(repo.io, setup, "first")).kind).toBe(state);
-    expect(repo.outputs).toEqual({ state });
-    expect(repo.summary()).toContain(why);
-    if (state === "failed") expect(repo.summary()).toContain("retry");
-    if (scenario === "spent")
-      expect(repo.summary()).toContain("A person must look");
-    if (scenario === "untagged")
-      expect(repo.summary()).toContain("re-cut on top of main as 0.0.13");
-    expect(repo.remote("show-ref")).toBe(refs);
-  });
+  cutTest(
+    `a scheduled cut leaves every remote ref alone when ${scenario}`,
+    async () => {
+      using repo = await checkout(scenario);
+      const refs = repo.remote("show-ref");
+      expect((await bump(repo.io, setup, "first")).kind).toBe(state);
+      expect(repo.outputs).toEqual({ state });
+      expect(repo.summary()).toContain(why);
+      if (state === "failed") expect(repo.summary()).toContain("retry");
+      if (scenario === "spent")
+        expect(repo.summary()).toContain("A person must look");
+      if (scenario === "untagged")
+        expect(repo.summary()).toContain("re-cut on top of main as 0.0.13");
+      expect(repo.remote("show-ref")).toBe(refs);
+    },
+  );
 }
 
 for (const [scenario, attempt, version, reason] of [
@@ -51,37 +56,42 @@ for (const [scenario, attempt, version, reason] of [
   ["tried", "retry", "0.0.12", "already tried on main"],
   ["stale", "first", "0.0.12", null],
 ] as const) {
-  test(`a ${attempt} cut over a ${scenario} release publishes the ${version} branch above main`, async () => {
-    using repo = checkout(scenario);
-    const result = await bump(repo.io, setup, attempt);
-    const branch = `codex/public/release-${version}`;
-    const head = repo.remote("rev-parse", branch);
-    const main = repo.remote("rev-parse", "main");
-    expect(repo.remote("rev-parse", `${head}^`)).toBe(main);
-    expect(result).toMatchObject({
-      kind: "gating",
-      main,
-      branch,
-      head,
-      pr,
-      version,
-    });
-    expect(repo.outputs).toEqual({
-      state: "gating",
-      version,
-      branch,
-      main,
-      head,
-      pr,
-    });
-    if (reason === null) expect(repo.summary()).not.toContain("overrode");
-    else expect(repo.summary()).toContain(reason);
-    for (const [file, text] of Object.entries(pins))
-      expect(repo.remote("show", `${head}:${file}`)).toBe(text(version).trim());
-    expect(JSON.parse(repo.remote("show", `${head}:${released}`)).release).toBe(
-      version,
-    );
-  });
+  cutTest(
+    `a ${attempt} cut over a ${scenario} release publishes the ${version} branch above main`,
+    async () => {
+      using repo = await checkout(scenario);
+      const result = await bump(repo.io, setup, attempt);
+      const branch = `codex/public/release-${version}`;
+      const head = repo.remote("rev-parse", branch);
+      const main = repo.remote("rev-parse", "main");
+      expect(repo.remote("rev-parse", `${head}^`)).toBe(main);
+      expect(result).toMatchObject({
+        kind: "gating",
+        main,
+        branch,
+        head,
+        pr,
+        version,
+      });
+      expect(repo.outputs).toEqual({
+        state: "gating",
+        version,
+        branch,
+        main,
+        head,
+        pr,
+      });
+      if (reason === null) expect(repo.summary()).not.toContain("overrode");
+      else expect(repo.summary()).toContain(reason);
+      for (const [file, text] of Object.entries(pins))
+        expect(repo.remote("show", `${head}:${file}`)).toBe(
+          text(version).trim(),
+        );
+      expect(
+        JSON.parse(repo.remote("show", `${head}:${released}`)).release,
+      ).toBe(version);
+    },
+  );
 }
 
 for (const [scenario, detail] of [
@@ -89,72 +99,89 @@ for (const [scenario, detail] of [
   ["ci pending", "CI was still running"],
   ["not mergeable", "not mergeable"],
 ] as const) {
-  test(`${scenario} leaves the pull request unmerged and identifies the problem`, async () => {
-    using repo = checkout(scenario);
-    const refs = repo.remote("show-ref");
-    expect((await land(repo.io, setup, repo.cut)).kind).toBe("failed");
-    for (const part of [detail, pr, "Nothing was merged"])
-      expect(repo.summary()).toContain(part);
-    if (scenario === "ci pending")
-      expect(repo.elapsed()).toBe(BUDGET_MINUTES.land * minute);
-    if (scenario === "ci failed")
-      expect(repo.summary()).toContain(runUrl("333"));
-    expect(repo.remote("show-ref")).toBe(refs);
-  });
+  cutTest(
+    `${scenario} leaves the pull request unmerged and identifies the problem`,
+    async () => {
+      using repo = await checkout(scenario);
+      const refs = repo.remote("show-ref");
+      expect((await land(repo.io, setup, repo.cut)).kind).toBe("failed");
+      for (const part of [detail, pr, "Nothing was merged"])
+        expect(repo.summary()).toContain(part);
+      if (scenario === "ci pending")
+        expect(repo.elapsed()).toBe(BUDGET_MINUTES.land * minute);
+      if (scenario === "ci failed")
+        expect(repo.summary()).toContain(runUrl("333"));
+      expect(repo.remote("show-ref")).toBe(refs);
+    },
+  );
 }
 
 for (const scenario of ["ordinary", "queued", "flaky"] as const) {
-  test(`a ${scenario} release tags the landed commit, not a newer main, and removes the rehearsal branch`, async () => {
-    using repo = checkout(scenario);
+  cutTest(
+    `a ${scenario} release tags the landed commit, not a newer main, and removes the rehearsal branch`,
+    async () => {
+      using repo = await checkout(scenario);
+      expect(await land(repo.io, setup, repo.cut)).toEqual({
+        kind: "tagged",
+        version: "0.0.12",
+        sha: repo.landed,
+      });
+      expect(repo.outputs).toEqual({
+        state: "tagged",
+        version: "0.0.12",
+        sha: repo.landed,
+      });
+      expect(repo.remote("rev-parse", `${tag}^{commit}`)).toBe(repo.landed);
+      expect(repo.remote("cat-file", "-t", tag)).toBe("tag");
+      expect(repo.remote("rev-parse", "main")).toBe(repo.tip);
+      expect(repo.remote("branch", "--list", rehearsal)).toBe("");
+      if (scenario === "queued")
+        expect(repo.elapsed()).toBeGreaterThanOrEqual(3 * minute);
+    },
+  );
+}
+
+cutTest(
+  "a deterministic failure in an in-progress run fails fast and cancels remaining jobs",
+  async () => {
+    using repo = await checkout("desktop failed early");
+    expect((await land(repo.io, setup, repo.cut)).kind).toBe("failed");
+    expect(repo.cancelled()).toEqual(["111"]);
+    expect(repo.elapsed()).toBe(0);
+    expect(repo.summary()).toContain(
+      "Desktop and linked upgrade · macos-arm64",
+    );
+    expect(repo.summary()).not.toContain("iPad · in-place upgrade");
+  },
+);
+
+cutTest(
+  "phone retries wait for completion even while the jobs list still shows the last failed gate or phone",
+  async () => {
+    using repo = await checkout("flaky in progress");
     expect(await land(repo.io, setup, repo.cut)).toEqual({
       kind: "tagged",
       version: "0.0.12",
       sha: repo.landed,
     });
-    expect(repo.outputs).toEqual({
-      state: "tagged",
-      version: "0.0.12",
-      sha: repo.landed,
-    });
-    expect(repo.remote("rev-parse", `${tag}^{commit}`)).toBe(repo.landed);
-    expect(repo.remote("cat-file", "-t", tag)).toBe("tag");
-    expect(repo.remote("rev-parse", "main")).toBe(repo.tip);
-    expect(repo.remote("branch", "--list", rehearsal)).toBe("");
-    if (scenario === "queued")
-      expect(repo.elapsed()).toBeGreaterThanOrEqual(3 * minute);
-  });
-}
-
-test("a deterministic failure in an in-progress run fails fast and cancels remaining jobs", async () => {
-  using repo = checkout("desktop failed early");
-  expect((await land(repo.io, setup, repo.cut)).kind).toBe("failed");
-  expect(repo.cancelled()).toEqual(["111"]);
-  expect(repo.elapsed()).toBe(0);
-  expect(repo.summary()).toContain("Desktop and linked upgrade · macos-arm64");
-  expect(repo.summary()).not.toContain("iPad · in-place upgrade");
-});
-
-test("phone retries wait for completion even while the jobs list still shows the last failed gate or phone", async () => {
-  using repo = checkout("flaky in progress");
-  expect(await land(repo.io, setup, repo.cut)).toEqual({
-    kind: "tagged",
-    version: "0.0.12",
-    sha: repo.landed,
-  });
-  expect(repo.cancelled()).toEqual([]);
-});
+    expect(repo.cancelled()).toEqual([]);
+  },
+);
 
 for (const [scenario, detail] of [
   ["dispatch refused", "Dispatch not permitted"],
   ["retry refused", "Retry not permitted"],
 ] as const) {
-  test(`GitHub ${scenario}: the rehearsal cannot pass and the landed commit stays untagged`, async () => {
-    using repo = checkout(scenario);
-    expect((await land(repo.io, setup, repo.cut)).kind).toBe("failed");
-    expect(repo.summary()).toContain(detail);
-    expect(repo.remote("rev-parse", rehearsal)).toBe(repo.landed);
-    expect(repo.remote("tag", "--list", tag)).toBe("");
-  });
+  cutTest(
+    `GitHub ${scenario}: the rehearsal cannot pass and the landed commit stays untagged`,
+    async () => {
+      using repo = await checkout(scenario);
+      expect((await land(repo.io, setup, repo.cut)).kind).toBe("failed");
+      expect(repo.summary()).toContain(detail);
+      expect(repo.remote("rev-parse", rehearsal)).toBe(repo.landed);
+      expect(repo.remote("tag", "--list", tag)).toBe("");
+    },
+  );
 }
 
 for (const [scenario, detail] of [
@@ -164,45 +191,51 @@ for (const [scenario, detail] of [
   ["tooling changed", "changed on main after"],
   ["missing merge", "HTTP 502"],
 ] as const) {
-  test(`${scenario} leaves main untagged and tells the person how to retry`, async () => {
-    using repo = checkout(scenario);
-    expect((await land(repo.io, setup, repo.cut)).kind).toBe("failed");
-    expect(repo.outputs).toEqual({ state: "failed" });
-    for (const part of [detail, "main pins 0.0.12 untagged", "retry"])
-      expect(repo.summary()).toContain(part);
-    expect(repo.remote("tag", "--list", tag)).toBe("");
-    if (
-      scenario === "desktop failed" ||
-      scenario === "still flaky" ||
-      scenario === "tooling changed"
-    ) {
-      expect(repo.remote("rev-parse", rehearsal)).toBe(repo.landed);
-      expect(repo.summary()).toContain(`${rehearsal} stays for inspection`);
-    }
-  });
+  cutTest(
+    `${scenario} leaves main untagged and tells the person how to retry`,
+    async () => {
+      using repo = await checkout(scenario);
+      expect((await land(repo.io, setup, repo.cut)).kind).toBe("failed");
+      expect(repo.outputs).toEqual({ state: "failed" });
+      for (const part of [detail, "main pins 0.0.12 untagged", "retry"])
+        expect(repo.summary()).toContain(part);
+      expect(repo.remote("tag", "--list", tag)).toBe("");
+      if (
+        scenario === "desktop failed" ||
+        scenario === "still flaky" ||
+        scenario === "tooling changed"
+      ) {
+        expect(repo.remote("rev-parse", rehearsal)).toBe(repo.landed);
+        expect(repo.summary()).toContain(`${rehearsal} stays for inspection`);
+      }
+    },
+  );
 }
 
-test("the release is published for the tag cut from the pull request", async () => {
-  using repo = checkout("ordinary");
-  const cut = await bump(repo.io, setup, "first");
-  if (cut.kind !== "gating") throw new Error(cut.why);
-  const tagged = await land(repo.io, setup, cut);
-  if (tagged.kind !== "tagged") throw new Error(tagged.why);
-  expect(repo.remote("rev-parse", `${tag}^{commit}`)).toBe(tagged.sha);
-  expect(await watch(repo.io, setup, tagged)).toEqual({
-    kind: "released",
-    url: release,
-  });
-  expect(repo.summary()).toContain(release);
-});
+cutTest(
+  "the release is published for the tag cut from the pull request",
+  async () => {
+    using repo = await checkout("ordinary");
+    const cut = await bump(repo.io, setup, "first");
+    if (cut.kind !== "gating") throw new Error(cut.why);
+    const tagged = await land(repo.io, setup, cut);
+    if (tagged.kind !== "tagged") throw new Error(tagged.why);
+    expect(repo.remote("rev-parse", `${tag}^{commit}`)).toBe(tagged.sha);
+    expect(await watch(repo.io, setup, tagged)).toEqual({
+      kind: "released",
+      url: release,
+    });
+    expect(repo.summary()).toContain(release);
+  },
+);
 
 for (const [scenario, detail] of [
   ["publish failed", "Sign desktop"],
   ["other tag", "No trusted"],
   ["publish pending", "may still publish"],
 ] as const) {
-  test(`${scenario} does not report a successful release`, async () => {
-    using repo = checkout(scenario);
+  cutTest(`${scenario} does not report a successful release`, async () => {
+    using repo = await checkout(scenario);
     expect(
       (await watch(repo.io, setup, { version: "0.0.12", sha: repo.landed }))
         .kind,

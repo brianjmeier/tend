@@ -2,7 +2,7 @@ name: Publish iOS updates
 
 on:
   workflow_run:
-    workflows: [Upgrade and release]
+    workflows: [Mobile upgrade and release]
     types: [completed]
     branches: [main]
   # Apple can still be reviewing an earlier update when the next tag ships.
@@ -26,7 +26,7 @@ jobs:
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.event == 'workflow_run' &&
         github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.path == '.github/workflows/update.yml' &&
+        github.event.workflow_run.path == '.github/workflows/mobile-release.yml' &&
         github.event.workflow_run.head_repository.full_name == github.repository))
     environment: deliver-app-store
     runs-on: ubuntu-24.04

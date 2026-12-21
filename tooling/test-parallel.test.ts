@@ -1,10 +1,21 @@
 import { describe, expect, test } from "bun:test";
 
-import { batches, chosen, type Machine } from "./test-parallel";
+import {
+  batches,
+  chosen,
+  conciseArgs,
+  MOST,
+  type Machine,
+} from "./test-parallel";
 
-const machine = (cores: number, minuteLoad: number): Machine => ({
+const machine = (
+  cores: number,
+  minuteLoad: number,
+  busyCores?: number | null,
+): Machine => ({
   cores: () => cores,
   minuteLoad: () => minuteLoad,
+  ...(busyCores === undefined ? {} : { busyCores: () => busyCores }),
   use: "shared",
 });
 
@@ -53,18 +64,31 @@ describe("the tests run as many at a time as the machine has cores free", () => 
     ]).toEqual([2, 2, 1]);
   });
 
-  test("cores less the last minute's load, rounded down", () => {
+  test("cores less the last minute's load, rounded down, when CPU sampling is absent", () => {
     expect([
       chosen(machine(16, 10.4), "suite").parallel,
       chosen(machine(16, 12.9), "suite").parallel,
     ]).toEqual([5, 3]);
   });
 
-  test("an idle machine runs the suite 8 at a time and the lane 2 at a time, and no more", () => {
+  test("sampled CPU utilization ignores inflated macOS load averages while still throttling saturated CPUs", () => {
+    // 16-core Mac with loadavg 17.0 (Spotlight/I/O) but only 3 busy cores runs full local cap.
+    expect(chosen(machine(16, 17.0, 3.0), "suite").parallel).toBe(MOST.suite);
+    // 16-core Mac with 10 busy cores runs 6 workers.
+    expect(chosen(machine(16, 14.0, 10.0), "suite").parallel).toBe(6);
+    // 16-core Mac genuinely >90% saturated throttles down to 1 worker.
+    expect(chosen(machine(16, 20.0, 15.5), "suite").parallel).toBe(1);
+    // Explicit override takes precedence.
+    expect(chosen(machine(16, 20.0, 15.5), "suite", 6).parallel).toBe(6);
+    // Lane never exceeds MOST.lane even when the multi-core floor is higher.
+    expect(chosen(machine(16, 8.0, 4.0), "lane").parallel).toBe(MOST.lane);
+  });
+
+  test("an idle machine runs the suite up to its cap and the lane 2 at a time, and no more", () => {
     expect([
       chosen(machine(16, 0.5), "suite").parallel,
       chosen(machine(16, 0.5), "lane").parallel,
-    ]).toEqual([8, 2]);
+    ]).toEqual([MOST.suite, 2]);
   });
 
   test("a machine loaded past its cores still runs one at a time", () => {
@@ -76,8 +100,30 @@ describe("the tests run as many at a time as the machine has cores free", () => 
 
   test("says what it chose and from what", () => {
     expect(chosen(machine(16, 12.94), "suite").words).toBe(
-      "bun test runs 3 at a time: 16 cores, 12.9 load over the last minute, at most 8 for the suite",
+      `bun test runs 3 at a time: 16 cores, 12.9 load over the last minute, at most ${MOST.suite} for the suite`,
     );
+    expect(chosen(machine(16, 14.2, 3.4), "suite").words).toBe(
+      `bun test runs ${MOST.suite} at a time: 16 cores, 3.4 busy (14.2 load), at most ${MOST.suite} for the suite`,
+    );
+  });
+});
+
+describe("non-TTY local runs default to concise failure-only output", () => {
+  test("adds --only-failures when piped outside CI, unless verbose or custom reporter is requested", () => {
+    expect(conciseArgs(["./apps"], false, {})).toEqual([
+      "--only-failures",
+      "./apps",
+    ]);
+    expect(conciseArgs(["./apps"], true, {})).toEqual(["./apps"]);
+    expect(conciseArgs(["./apps"], false, { CI: "true" })).toEqual(["./apps"]);
+    expect(conciseArgs(["--verbose", "./apps"], false, {})).toEqual(["./apps"]);
+    expect(conciseArgs(["./apps"], false, { TEND_TEST_VERBOSE: "1" })).toEqual([
+      "./apps",
+    ]);
+    expect(conciseArgs(["--dots", "./apps"], false, {})).toEqual([
+      "--dots",
+      "./apps",
+    ]);
   });
 });
 

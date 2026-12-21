@@ -1,8 +1,5 @@
 [test]
-preload = [
-  "./tooling/bun-version-guard.ts",
-  "./apps/app/test-support/test-dom.ts",
-]
+preload = ["./tooling/bun-version-guard.ts", "./tooling/test-dom-preload.ts"]
 
 [lint.rules]
 "no-unused-vars" = "error"

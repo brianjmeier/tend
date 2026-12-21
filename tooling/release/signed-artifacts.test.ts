@@ -37,6 +37,7 @@ const read = async (name: string) =>
       ),
     );
 const update = await read("update");
+const mobile = await read("mobile-release");
 const phones = await read("phone-beta");
 
 test("only the designated signed APK, IPA and desktop uploads supply artifact IDs to the release", () => {
@@ -70,11 +71,11 @@ test("only the designated signed APK, IPA and desktop uploads supply artifact ID
 });
 const targets = [
   ["package-mac", "macos-arm64"],
-  ["package-linux", "linux-x64"],
-  ["package-linux", "linux-arm64"],
+  ["package-linux-x64", "linux-x64"],
+  ["package-linux-arm64", "linux-arm64"],
 ] as const;
 
-test("each desktop upload exposes its own ID even when matrix jobs finish out of order", () => {
+test("each desktop upload exposes its own ID independently per target", () => {
   for (const [producerName, target] of targets) {
     const producer = job.parse(update.jobs[producerName]);
     const upload = producer.steps.find((s) => s.id === "upload")!;
@@ -104,16 +105,16 @@ test("each desktop upload exposes its own ID even when matrix jobs finish out of
 });
 
 test("only a first release can use its own unsigned bootstrap APK, verified before signing", () => {
-  const build = job.parse(update.jobs["android-build"]);
-  const sign = job.parse(update.jobs["signed-android"]);
+  const build = job.parse(mobile.jobs["android-build"]);
+  const sign = job.parse(mobile.jobs["signed-android"]);
   expect(build.outputs?.bootstrap).toBe(
     "${{ steps.bootstrap.outputs.artifact-id }}",
   );
   expect(build.steps.find((s) => s.id === "bootstrap")?.if).toContain(
-    "needs.plan.outputs.published == 'false'",
+    "needs.plan.outputs.android_published == 'false'",
   );
   const check = sign.steps.find((s) => s.id === "verify-bootstrap")!;
-  expect(check.if).toBe("needs.plan.outputs.published == 'false'");
+  expect(check.if).toBe("needs.plan.outputs.android_published == 'false'");
   expect(check.env?.DIGEST).toBe("${{ needs.android-build.outputs.digest }}");
   expect(check.run).toContain("shasum -a 256 -c -");
   expect(sign.steps.indexOf(check)).toBeLessThan(
@@ -121,18 +122,20 @@ test("only a first release can use its own unsigned bootstrap APK, verified befo
   );
   expect(
     sign.steps.find((s) => s.run?.includes("android-sign.sh"))?.env?.VERSION,
-  ).toBe("${{ needs.plan.outputs.current }}");
+  ).toBe("${{ needs.plan.outputs.android_current }}");
   expect(job.parse(phones.jobs["phone-android"]).env).toMatchObject({
     VERSION: "${{ needs.android.outputs.version }}",
   });
 });
 
 const desktop = "${{ needs.sign.outputs.artifact }}";
-const apk = "${{ needs.mobile.outputs.apk }}";
-const ipa = "${{ needs.mobile.outputs.ipa }}";
-const linuxPackageId = "${{ needs.package-linux.outputs[matrix.target] }}";
+const apk = "${{ needs.mobile-android.outputs.apk }}";
+const ipa = "${{ needs.mobile-ios.outputs.ipa }}";
+const linuxX64PackageId = "${{ needs.package-linux-x64.outputs.linux-x64 }}";
+const linuxArm64PackageId =
+  "${{ needs.package-linux-arm64.outputs.linux-arm64 }}";
 const remotePackageId =
-  "${{ matrix.target == 'macos-arm64' && needs.package-mac.outputs.macos-arm64 || needs.package-linux.outputs[matrix.target] }}";
+  "${{ matrix.target == 'macos-arm64' && needs.package-mac.outputs.macos-arm64 || (matrix.target == 'linux-x64' && needs.package-linux-x64.outputs.linux-x64 || needs.package-linux-arm64.outputs.linux-arm64) }}";
 const bootstrap = "${{ needs.android-build.outputs.bootstrap }}";
 const androidOld = "${{ needs.android-build.outputs.old }}";
 const androidNew = "${{ needs.android-build.outputs.new }}";
@@ -143,22 +146,22 @@ const allPackages = targets
   )
   .join(",");
 
-for (const [name, expected] of [
-  ["linux", [linuxPackageId]],
-  ["android", [androidOld, androidNew]],
-  ["sign", [allPackages]],
-  ["remote", [remotePackageId, desktop]],
-  ["phone-android", ["${{ needs.android.outputs.artifact }}"]],
-  ["signed-android", [apk, bootstrap]],
-  ["draft", [desktop, apk]],
-  ["testflight", [ipa]],
+for (const [sourceWorkflow, name, expected] of [
+  [update, "linux-x64", [linuxX64PackageId]],
+  [update, "linux-arm64", [linuxArm64PackageId]],
+  [update, "sign", [allPackages]],
+  [update, "remote", [remotePackageId, desktop]],
+  [update, "draft", [desktop]],
+  [phones, "phone-android", ["${{ needs.android.outputs.artifact }}"]],
+  [mobile, "android", [androidOld, androidNew]],
+  [mobile, "signed-android", [apk, bootstrap]],
+  [mobile, "publish-android", [apk]],
+  [mobile, "testflight", [ipa]],
 ] as const) {
   test(
     name + " validates artifact IDs before downloading the exact uploads",
     () => {
-      const { steps } = job.parse(
-        name === "phone-android" ? phones.jobs[name] : update.jobs[name],
-      );
+      const { steps } = job.parse(sourceWorkflow.jobs[name]);
       const downloads = steps.filter((s) =>
         s.uses?.startsWith("actions/download-artifact@"),
       );

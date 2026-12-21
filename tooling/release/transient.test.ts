@@ -1,43 +1,46 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-const attempt = (cause: string, succeedsOn: number) => {
-  const folder = mkdtempSync(join(tmpdir(), "tend-transient-"));
+const attempt = async (cause: string, succeedsOn: number) => {
+  const folder = await mkdtemp(join(tmpdir(), "tend-transient-"));
   try {
-    writeFileSync(
-      join(folder, "download"),
-      `#!/bin/bash
+    await Promise.all([
+      writeFile(
+        join(folder, "download"),
+        `#!/bin/bash
 [[ "$*" == 'one two' ]] || exit 2
 echo attempt >> attempts
 if [[ $(grep -c "^attempt$" attempts) -eq ${succeedsOn} ]]; then exit 0; fi
 echo "$CAUSE" >&2
 exit 7
 `,
-      { mode: 0o700 },
-    );
-    writeFileSync(
-      join(folder, "sleep"),
-      '#!/bin/bash\necho "sleep $1" >> attempts\n',
-      { mode: 0o700 },
-    );
-    writeFileSync(join(folder, "attempts"), "");
-    const done = Bun.spawnSync(
+        { mode: 0o700 },
+      ),
+      writeFile(
+        join(folder, "sleep"),
+        '#!/bin/bash\necho "sleep $1" >> attempts\n',
+        { mode: 0o700 },
+      ),
+      writeFile(join(folder, "attempts"), ""),
+    ]);
+    const proc = Bun.spawn(
       ["bash", join(import.meta.dir, "transient.sh"), "download", "one", "two"],
       {
         cwd: folder,
         env: { CAUSE: cause, PATH: `${folder}:/usr/bin:/bin`, TMPDIR: folder },
-        stdout: "pipe",
-        stderr: "pipe",
+        stdout: "ignore",
+        stderr: "ignore",
       },
     );
+    const exitCode = await proc.exited;
     return [
-      done.exitCode,
-      readFileSync(join(folder, "attempts"), "utf8").trim().split("\n"),
+      exitCode,
+      (await readFile(join(folder, "attempts"), "utf8")).trim().split("\n"),
     ];
   } finally {
-    rmSync(folder, { recursive: true, force: true });
+    await rm(folder, { recursive: true, force: true });
   }
 };
 
@@ -60,24 +63,29 @@ const passing = {
   sdk: "Warning: An error occurred while preparing SDK package Android Emulator: Error reading Zip content from a SeekableByteChannel.",
 };
 
-test.each(Object.entries(passing))(
+test.concurrent.each(Object.entries(passing))(
   "a %s failure retries, then gives up with the command's status",
-  (_, cause) => {
-    expect(attempt(cause, 2)).toEqual([0, ["attempt", "sleep 20", "attempt"]]);
-    expect(attempt(cause, 4)).toEqual([
+  async (_, cause) => {
+    const [ok, gaveUp] = await Promise.all([
+      attempt(cause, 2),
+      attempt(cause, 4),
+    ]);
+    expect(ok).toEqual([0, ["attempt", "sleep 20", "attempt"]]);
+    expect(gaveUp).toEqual([
       7,
       ["attempt", "sleep 20", "attempt", "sleep 60", "attempt"],
     ]);
   },
 );
 
-test("a failure of the work itself never retries", () => {
-  for (const cause of [
-    "E: Unable to locate package libwebkit2gtk-4.1-0",
-    "Error: Failed to find package 'emulator-nightly'",
-    "ERROR: failed to solve: public.ecr.aws/docker/library/ubuntu:99.04: public.ecr.aws/docker/library/ubuntu:99.04: not found",
-    passing.docker.replace("429 Too Many Requests", "401 Unauthorized"),
-  ]) {
-    expect(attempt(cause, 2)).toEqual([7, ["attempt"]]);
-  }
+test.concurrent("a failure of the work itself never retries", async () => {
+  const results = await Promise.all(
+    [
+      "E: Unable to locate package libwebkit2gtk-4.1-0",
+      "Error: Failed to find package 'emulator-nightly'",
+      "ERROR: failed to solve: public.ecr.aws/docker/library/ubuntu:99.04: public.ecr.aws/docker/library/ubuntu:99.04: not found",
+      passing.docker.replace("429 Too Many Requests", "401 Unauthorized"),
+    ].map((cause) => attempt(cause, 2)),
+  );
+  for (const result of results) expect(result).toEqual([7, ["attempt"]]);
 });

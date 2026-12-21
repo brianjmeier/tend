@@ -2,7 +2,9 @@
 /* global KEY, NET, tendFraming */
 const SAME_ORIGIN = "allow-same-origin";
 const WORDS_LOAD_MS = 5_000;
-const WORDS_SETTLE_MS = 1_500;
+const WORDS_SETTLE_MS = 600;
+const CLICK_SETTLE_MS = 100;
+const LINK_SETTLE_MS = 450;
 const FRAME_WIDTH = 320;
 const BLOCK = { width: 300, height: 420, grown: 200, widened: 480 };
 
@@ -152,7 +154,12 @@ const wordsFrame = (name, html) =>
     wordsFrames[name] = frame;
   });
 
-const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const settle = (ms) =>
+  window.__TAURI_INTERNALS__
+    ? window.__TAURI_INTERNALS__
+        .invoke("daemon_call", { name: "seal.wait", body: String(ms) })
+        .then(() => undefined)
+    : new Promise((resolve) => setTimeout(resolve, ms));
 
 const until = (target, done, ms) =>
   new Promise((resolve) => {
@@ -203,7 +210,7 @@ const APP_HUGE = `<body style="margin: 0"><div style="width: ${HUGE.width}px; he
 const APP_FOLLOWS = `<body><div style="height: 100vh"></div></body>`;
 const APP_DOUBLES = `<body><div style="height: 200vh"></div></body>`;
 const CEILING = 40000;
-const APP_SCRIPTED = `<body style="margin: 0">${DRAWING}<script>setTimeout(() => { const more = document.createElement("div"); more.style.height = "${PAGE.grown}px"; document.body.append(more) }, 400)</script></body>`;
+const APP_SCRIPTED = `<body style="margin: 0">${DRAWING}<script>setTimeout(() => { const more = document.createElement("div"); more.style.height = "${PAGE.grown}px"; document.body.append(more) }, 150)</script></body>`;
 
 const boxOf = (frame) =>
   `${parseInt(frame.style.width, 10)}x${parseInt(frame.style.height, 10)}`;
@@ -221,7 +228,7 @@ const roomOf = (card) => {
 
 const changed = async (frame, from) => {
   await until(frame, () => boxOf(frame) !== from, CHANGE_MS);
-  await settle(300);
+  await settle(100);
   return boxOf(frame);
 };
 
@@ -282,7 +289,7 @@ const appFramed = async () => {
   wordsFrames["words-app-links"] = links;
   await changed(links, PAGE.unmeasured);
   linksDrawn.card.click();
-  await settle(300);
+  await settle(CLICK_SETTLE_MS);
   const frameBox = links.getBoundingClientRect();
   const scale = frameBox.width / links.offsetWidth;
   const pressedLinks = SELECTED_LINKS.map(([id]) => {
@@ -330,7 +337,7 @@ const appFramed = async () => {
     hands.every(([id, cursor]) => (id === "web") === (cursor === "pointer")),
     `the cursor is ${hands.map(([id, cursor]) => `${cursor} over ${id}`).join(", ")}`,
   );
-  await settle(WORDS_SETTLE_MS);
+  await settle(LINK_SETTLE_MS);
   appRow(
     "words-app-links",
     "once its card is selected the frame still takes no pointer, and of a web link, a tauri: link, a file: link and a relative link pressed over it only the web link opens, through the app's opener",
@@ -362,7 +369,7 @@ const appFramed = async () => {
   wordsFrames["words-app-spot"] = spotFrame;
   await changed(spotFrame, PAGE.unmeasured);
   spotDrawn.card.click();
-  await settle(300);
+  await settle(CLICK_SETTLE_MS);
   const pressAt = (x, y) => {
     const under = document.elementFromPoint(x, y);
     under?.dispatchEvent(
@@ -388,13 +395,13 @@ const appFramed = async () => {
       view: window,
     }),
   );
-  await settle(300);
+  await settle(CLICK_SETTLE_MS);
   const spotBox = spotFrame.getBoundingClientRect();
   const aimed = pressAt(spotBox.left + 60, spotBox.top + 40);
   await until(
     spotDrawn.card,
     () => spotDrawn.card.querySelector("[data-spot-pin]") !== null,
-    WORDS_SETTLE_MS,
+    1_500,
   );
   const pin = spotDrawn.card.querySelector("[data-spot-pin]");
   const pinBox = pin?.getBoundingClientRect();
@@ -402,7 +409,7 @@ const appFramed = async () => {
     pinBox === undefined
       ? null
       : pressAt(pinBox.left + pinBox.width / 2, pinBox.top + pinBox.height / 2);
-  await settle(WORDS_SETTLE_MS);
+  await settle(LINK_SETTLE_MS);
   const overLink =
     pinBox !== undefined &&
     pinBox.top + pinBox.height / 2 > spotBox.top &&
@@ -419,13 +426,47 @@ const appFramed = async () => {
     `Comment was ${commentPress === null ? "not on the bar" : "pressed"}; the spot's press hit ${aimed?.tagName ?? "nothing"}${aimed?.hasAttribute("data-spot-layer") ? " (the clear layer)" : ""}; ${pin === null ? "no pin stood" : `the pin stood at ${Math.round(pinBox.left)},${Math.round(pinBox.top)} and its press hit ${pinned === pin ? "the pin" : (pinned?.tagName ?? "nothing")}`}; the app's opener was given ${spotDrawn.opened.length === 0 ? "nothing" : spotDrawn.opened.join(", ")}`,
   );
   spotDrawn.remove();
-  const wideDrawn = await tendFraming.drawPage(
-    { kind: "html", html: APP_WIDE },
-    "words-app-wide",
-  );
+  const [wideDrawn, hugeDrawn, followsDrawn, doublesDrawn] = await Promise.all([
+    tendFraming.drawPage({ kind: "html", html: APP_WIDE }, "words-app-wide"),
+    tendFraming.drawPage({ kind: "html", html: APP_HUGE }, "words-app-huge"),
+    tendFraming.drawPage(
+      { kind: "html", html: APP_FOLLOWS },
+      "words-app-follows",
+    ),
+    tendFraming.drawPage(
+      { kind: "html", html: APP_DOUBLES },
+      "words-app-doubles",
+    ),
+  ]);
   const wide = wideDrawn.frame;
   wordsFrames["words-app-wide"] = wide;
-  const drawnWide = await changed(wide, PAGE.unmeasured);
+  const huge = hugeDrawn.frame;
+  wordsFrames["words-app-huge"] = huge;
+  const follows = followsDrawn.frame;
+  wordsFrames["words-app-follows"] = follows;
+  const doubles = doublesDrawn.frame;
+  wordsFrames["words-app-doubles"] = doubles;
+  const restOf = (card) =>
+    [...(card?.querySelectorAll("button") ?? [])].find((press) =>
+      press.textContent?.startsWith("Show the rest of"),
+    ) ?? null;
+  const atCeiling = () => boxOf(doubles).endsWith(`x${CEILING}`);
+  const [drawnWide, ceiled, held, followsOffered, doublesStopped] =
+    await Promise.all([
+      changed(wide, PAGE.unmeasured),
+      changed(huge, PAGE.unmeasured),
+      changed(follows, PAGE.unmeasured),
+      until(
+        followsDrawn.card,
+        () => restOf(followsDrawn.card) !== null,
+        CHANGE_MS,
+      ),
+      until(
+        doublesDrawn.card,
+        () => atCeiling() && restOf(doublesDrawn.card) !== null,
+        CHANGE_MS,
+      ),
+    ]);
   const edge = wideDrawn.card.getBoundingClientRect();
   const cardStyle = getComputedStyle(wideDrawn.card);
   const room =
@@ -442,17 +483,6 @@ const appFramed = async () => {
     `the frame is styled ${drawnWide} and drawn ${Math.round(shown.width)} px wide, its right edge at ${Math.round(shown.right)} where the card's room ends at ${Math.round(room)}`,
   );
   wideDrawn.remove();
-  const hugeDrawn = await tendFraming.drawPage(
-    { kind: "html", html: APP_HUGE },
-    "words-app-huge",
-  );
-  const huge = hugeDrawn.frame;
-  wordsFrames["words-app-huge"] = huge;
-  const ceiled = await changed(huge, PAGE.unmeasured);
-  const restOf = (card) =>
-    [...(card?.querySelectorAll("button") ?? [])].find((press) =>
-      press.textContent?.startsWith("Show the rest of"),
-    ) ?? null;
   const hugeRest = restOf(hugeDrawn.card);
   hugeRest?.click();
   const whole = await changed(huge, ceiled);
@@ -483,32 +513,6 @@ const appFramed = async () => {
     `the frame is styled ${ceiled} first${hugeRest === null ? " with no press for the rest" : ""}, then ${whole} and drawn ${Math.round(drawnTall)} px tall; its last line ends at ${last === undefined ? "nowhere" : Math.round(last.bottom)}; it is drawn ${Math.round(hugeShown.width)} wide, its right edge at ${Math.round(hugeShown.right)} where the card's room ends at ${Math.round(hugeEdge)}`,
   );
   hugeDrawn.remove();
-  const followsDrawn = await tendFraming.drawPage(
-    { kind: "html", html: APP_FOLLOWS },
-    "words-app-follows",
-  );
-  const follows = followsDrawn.frame;
-  wordsFrames["words-app-follows"] = follows;
-  const doublesDrawn = await tendFraming.drawPage(
-    { kind: "html", html: APP_DOUBLES },
-    "words-app-doubles",
-  );
-  const doubles = doublesDrawn.frame;
-  wordsFrames["words-app-doubles"] = doubles;
-  const atCeiling = () => boxOf(doubles).endsWith(`x${CEILING}`);
-  const [held, followsOffered, doublesStopped] = await Promise.all([
-    changed(follows, PAGE.unmeasured),
-    until(
-      followsDrawn.card,
-      () => restOf(followsDrawn.card) !== null,
-      CHANGE_MS,
-    ),
-    until(
-      doublesDrawn.card,
-      () => atCeiling() && restOf(doublesDrawn.card) !== null,
-      CHANGE_MS,
-    ),
-  ]);
   const within = `${(CHANGE_MS / 1000).toFixed(1)} s`;
   appRow(
     "words-app-follows",
@@ -572,7 +576,7 @@ const appFramed = async () => {
     `its sandbox is "${tokensOf(scripted)}"`,
   );
   window.postMessage({ kind: "size", width: 700, height: 3000 }, "*");
-  await settle(300);
+  await settle(150);
   appRow(
     "scripted-app",
     "a size posted by the top window, not the page's frame, changes nothing",
@@ -877,7 +881,7 @@ const wordsSealed = async () => {
   await reportedPast(first);
   const second = sizes.length;
   measured.style.width = `${BLOCK.widened}px`;
-  await settle(300);
+  await settle(150);
   observer.disconnect();
   const said = sizes.map((one) => `${one.width}x${one.height}`).join(", then ");
   const at = (from, to) => sizes.slice(from, to).at(-1);
