@@ -23,7 +23,7 @@ import {
   why,
 } from "../github/fixtures";
 import push from "../push/index";
-import { doneOf, keeping } from "./fixtures";
+import { doneOf, keeping, opening, scriptOpen } from "./fixtures";
 import pr from "./index";
 import { EMPTY, keyOf } from "./record";
 
@@ -178,6 +178,23 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     expect((await first.worktree()).kind).toBe("none");
     expect(kindOf(await first.call("push.stand", { branch }))).toBe("denied");
     expect((await second.call("push.stand", { branch })).kind).toBe("done");
+  });
+
+  test("opening a PR reserves the branch until its tender leaves, even after detaching", async () => {
+    const g = planted();
+    const owner = fixer(g, ORIGIN);
+    const other = fixer(g, "https://github.com/O/R.git");
+    const branch = "robin/pr-1";
+    expect((await owner.call("push.stand", { branch })).kind).toBe("done");
+    scriptOpen(g, 1);
+    expect((await owner.call("pr.open", opening(1))).kind).toBe("done");
+    g.worktree(idOf(owner), ORIGIN, null);
+    expect(kindOf(await other.call("push.stand", { branch }))).toBe("denied");
+    shows(g, 1, {});
+    expect((await owner.call("pr.leave", { ...ONE, why: "done" })).kind).toBe(
+      "done",
+    );
+    expect((await other.call("push.stand", { branch })).kind).toBe("done");
   });
 
   test("a direct stand respects a live PR owner after its checkout moves away, and a release frees it", async () => {

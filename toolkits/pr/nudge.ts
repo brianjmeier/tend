@@ -21,6 +21,7 @@ import { client, faultWords, type Client } from "../github/client";
 import {
   COMMENT_WINDOW,
   loginKey,
+  sameIdentity,
   sameLogin,
   tends,
   type Author,
@@ -219,6 +220,7 @@ type BotSeen = { readonly whole: boolean; readonly heads: readonly string[] };
 
 type Uncertain = {
   readonly attempts: number;
+  readonly login: string | null;
   readonly before: readonly string[];
   readonly body: string;
   readonly sending: string | null;
@@ -237,9 +239,10 @@ const asksKey = (ref: PrRef): string =>
   `${ASKS_PREFIX}${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}#${ref.number}`;
 
 const uncertain = filledSince(
-  { sending: null, attempts: 1 },
+  { sending: null, attempts: 1, login: null },
   struct<Uncertain>({
     attempts: whole,
+    login: nullable(text),
     before: list(text),
     body: text,
     sending: nullable(text),
@@ -324,8 +327,8 @@ const reconcile = (
   readAt: number,
   complete = false,
 ): Asks | null => {
-  if (asks === null || asks.head !== facts.head || facts.tend === null)
-    return asks;
+  const login = facts.tend;
+  if (asks === null || asks.head !== facts.head || login === null) return asks;
   const slots = asks.slots.flatMap((slot, index): Slot[] => {
     if (slot.sent) return [slot];
     const pending = slot.uncertain;
@@ -335,6 +338,7 @@ const reconcile = (
     if (inFlight && readAt - slot.at < TOOL_DEADLINE_MS) return [slot];
     const before = new Set(pending?.before);
     const body = pending?.body ?? ask;
+    const sender = { login: pending?.login ?? login, bot: false };
     const next = asks.slots[index + 1];
     // The last surviving ID preserves order across clock skew and deletions.
     // Use local time only for old slots or a missing page boundary.
@@ -348,7 +352,7 @@ const reconcile = (
     const matched = facts.comments.find(
       (comment, index) =>
         comment.at !== null &&
-        tends(facts, comment.by) &&
+        sameIdentity(comment.by, sender) &&
         comment.body.trim() === body &&
         (ordered
           ? index > boundary
@@ -672,6 +676,7 @@ export const askBot = async (
   const sending = tend.world.ids.mint();
   const evidence = {
     attempts: (previous?.attempts ?? 0) + 1,
+    login: facts.tend,
     before: facts.comments.slice(-COMMENT_WINDOW).map((one) => one.id),
     body: ask,
   };

@@ -223,11 +223,26 @@ export const startTending = async (
   ref: PrRef,
   garden: string,
   tendy: TendyId | null,
+  head: string,
 ): Promise<Refused | null> => {
+  const here = tendy === null ? null : await tend.worktree();
+  const branch =
+    here?.kind === "worktree" &&
+    here.branch === head &&
+    isRepository(here.remote, ref)
+      ? here.branch
+      : null;
   const changed = await changeAt(tend, keyOf(ref), (record) => ({
     record: {
       ...record,
-      tending: tendedNow(ref, garden, tendy, record.tending, keptFixers, null),
+      tending: tendedNow(
+        ref,
+        garden,
+        tendy,
+        record.tending,
+        keptFixers,
+        branch,
+      ),
     },
     value: null,
   }));
