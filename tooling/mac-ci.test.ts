@@ -67,13 +67,14 @@ test("the checks get the person's tools but none of their tokens, settings or ho
       RUSTUP_TOOLCHAIN: "nightly",
     },
     "/Users/me",
+    "/bun-cache",
     "/scratch",
   );
   expect(env).toEqual({
     PATH: "/bun:/usr/bin",
     CARGO_HOME: "/Users/me/.cargo",
     RUSTUP_HOME: "/Users/me/.rustup",
-    BUN_INSTALL_CACHE_DIR: "/Users/me/Library/Caches/bun",
+    BUN_INSTALL_CACHE_DIR: "/bun-cache",
     CI: "true",
     HOME: "/scratch/home",
     RUNNER_TEMP: "/scratch",
