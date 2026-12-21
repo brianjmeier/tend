@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { UNPLANTED_WORDS } from "./tendies/kept";
 import {
   chmod,
   cp,
@@ -1073,7 +1074,10 @@ describe("the daemon's account of itself", () => {
       lastSeen: STARTED,
       giveUp: null,
     } as never);
-    expect(older.map((group) => group.kind)).toEqual(["start"]);
+    expect(older.map((group) => [group.kind, group.words])).toEqual([
+      ["error", UNPLANTED_WORDS],
+      ["start", older[1]!.words],
+    ]);
   });
 
   test("a Tendy compacts its own conversation with tendy.compact: its program is told to compact with the note", async () => {
