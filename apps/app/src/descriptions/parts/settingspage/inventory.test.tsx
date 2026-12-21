@@ -351,6 +351,7 @@ const openAt = async (
         garden: openedFor(first),
         critical: "writes at once",
         talk: null,
+        notice: null,
       }).view,
   );
 };

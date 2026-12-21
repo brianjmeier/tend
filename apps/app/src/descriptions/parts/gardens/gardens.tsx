@@ -340,6 +340,7 @@ const Line = memo(function Line({
   const mobile = usePhoneApp();
   const leaf = (
     <Leaf
+      glyph={null}
       current={here}
       look={look.look}
       palette={row.palette}

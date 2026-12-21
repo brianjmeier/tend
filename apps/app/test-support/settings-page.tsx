@@ -145,6 +145,7 @@ export const openedOn = (opened: Opened): SettingsPort => ({
   garden: openedFor(opened.opensOn),
   critical: "writes at once",
   talk: null,
+  notice: null,
 });
 
 export const boardOf = (
@@ -165,6 +166,7 @@ export const boardOf = (
   garden,
   critical: "asks first",
   talk: null,
+  notice: null,
 });
 
 export const drawnSettings = (data: Data, opened: Opened) =>

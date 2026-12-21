@@ -192,13 +192,6 @@ function Seated({
 }) {
   const live = useLive();
   const [open, setOpen] = useState(false);
-  const port = useSettingsPort();
-  const notice = port.kind === "open" ? port.notice : null;
-  useLayoutEffect(() => {
-    if (notice?.tendy !== tendy || width === 0) return;
-    if (width < FITS_PX) setOpen(true);
-    notice.opened();
-  }, [notice, tendy, width]);
   const press = useRef<HTMLButtonElement | null>(null);
   const opened = useRef<HTMLDivElement | null>(null);
   const moves = useRef<"field" | "press" | null>(null);
@@ -211,6 +204,16 @@ function Seated({
         ?.querySelector<HTMLElement>(COMPOSER)
         ?.focus({ preventScroll: true });
   }, [open]);
+  const port = useSettingsPort();
+  const notice = port.kind === "open" ? port.notice : null;
+  useLayoutEffect(() => {
+    if (notice?.tendy !== tendy || width === 0) return;
+    if (width < FITS_PX && !open) {
+      moves.current = "field";
+      setOpen(true);
+    }
+    notice.opened();
+  }, [notice, tendy, width, open]);
   const planted = tendyIn(live.data, tendy);
   const who = whoIn(live.data, tendy);
   if (planted === null || who === null) return null;

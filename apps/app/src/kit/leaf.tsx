@@ -80,7 +80,7 @@ export const LEAF_INK: Readonly<Record<Palette, string>> = {
 };
 
 export type LeafProps = {
-  readonly glyph?: IconName;
+  readonly glyph: IconName | null;
   readonly current: boolean;
   readonly look: Look;
   readonly palette: Palette;
@@ -98,7 +98,7 @@ export function Leaf({ glyph, current, look, palette, ink }: LeafProps) {
       data-swaying={swaying ? "" : undefined}
       className={cx("leaf", ink)}
     >
-      {glyph === undefined ? (
+      {glyph === null ? (
         <span
           data-part="sprout"
           className={WORN[palette].look}

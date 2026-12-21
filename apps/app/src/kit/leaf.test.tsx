@@ -9,7 +9,15 @@ afterEach(cleanup);
 
 test("the sidebar draws Tendy's sprout wearing the scarf of the Tendy in the row", () => {
   const sheetOf = (palette: Palette) =>
-    render(<Leaf current={false} look="resting" palette={palette} ink="" />)
+    render(
+      <Leaf
+        glyph={null}
+        current={false}
+        look="resting"
+        palette={palette}
+        ink=""
+      />,
+    )
       .container.querySelector<HTMLElement>('[data-part="sprout"]')!
       .style.getPropertyValue("--sheet");
   const scarves = (
@@ -37,6 +45,7 @@ test("the sidebar draws Tendy's sprout wearing the scarf of the Tendy in the row
 test("a selected sprout sways immediately while working and stops on every other state, even mid-gust", () => {
   const sprout = (look: Look, current = true) => (
     <Leaf
+      glyph={null}
       current={current}
       look={look}
       palette="role-1"

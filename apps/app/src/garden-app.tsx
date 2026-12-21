@@ -675,6 +675,7 @@ const BoardSurface = memo(function BoardSurface({
       garden: tendy,
       critical: "asks first",
       talk: null,
+      notice: null,
     }),
     [sections, appearance, updates, overlay, tendy],
   );
@@ -1009,9 +1010,9 @@ function Shell(props: ShellProps) {
   const [settingsAt, setSettingsAt] = useState<{
     readonly first: FirstSection;
     readonly times: number;
-    readonly notice?: TendyId | null;
+    readonly notice: TendyId | null;
     readonly lands: SettingId | null;
-  }>({ first: "signins", times: 0, lands: null });
+  }>({ first: "signins", times: 0, lands: null, notice: null });
   const [aim, setAim] = useState<Aim | null>(null);
   const frameListing = useFolds(null);
   const sections = useMemo(() => sectionCallsOf(client.call), [client]);
@@ -1169,7 +1170,7 @@ function Shell(props: ShellProps) {
   }, [wantedTalk]);
   const openFromNotice = (
     tendy: TendyId,
-    purpose: "question" | "talk" | "tendy" = "tendy",
+    purpose: "question" | "talk" | "tendy",
   ): void => {
     const kept = sectionKeptBy(data, tendy, phoneApp);
     if (kept === "computer") {
@@ -1195,9 +1196,9 @@ function Shell(props: ShellProps) {
     arrivals.taken(arrived);
     if (arrived.kind === "share") {
       setTalkWanted(home.id);
-      return openFromNotice(home.id);
+      return openFromNotice(home.id, "tendy");
     }
-    if (arrived.kind === "home") return openFromNotice(home.id);
+    if (arrived.kind === "home") return openFromNotice(home.id, "tendy");
     if (arrived.kind === "elsewhere")
       return setNotice({ words: ARRIVED_ELSEWHERE, tone: "info" });
     if (!data.tendies.some((one) => one.id === arrived.tendy))
@@ -1392,7 +1393,7 @@ function Shell(props: ShellProps) {
         .call("boards.place", { tendy: act.tendy, place: act.place })
         .then(saidOrThrown);
     if (act.kind === "settings")
-      return settingsOn(act.garden === home.id ? "gardens" : act.garden);
+      return settingsOn(act.garden === home.id ? "gardens" : act.garden, null);
     const board = { kind: "tendy", tendy: act.tendy } as const;
     if (act.kind === "discard")
       return client.call("boards.discard", { board }).then(changed(act.tendy));
@@ -1410,10 +1411,7 @@ function Shell(props: ShellProps) {
 
   const onAct: Send = presses.send;
 
-  const settingsOn = (
-    first: FirstSection,
-    notice: TendyId | null = null,
-  ): void => {
+  const settingsOn = (first: FirstSection, notice: TendyId | null): void => {
     setSettingsAt((was) => ({
       first,
       times: was.times + 1,
@@ -1428,6 +1426,7 @@ function Shell(props: ShellProps) {
       first: "gardens",
       times: was.times + 1,
       lands: id,
+      notice: null,
     }));
     tabs.open({ kind: "settings" });
   };
@@ -1435,7 +1434,7 @@ function Shell(props: ShellProps) {
   const programsOf = (garden: TendyId): void => {
     if (!actOffered({ kind: "settings", garden }, offered))
       return setRefusal(DONE_ON_THE_COMPUTER);
-    settingsOn(garden === home.id ? "gardens" : garden);
+    settingsOn(garden === home.id ? "gardens" : garden, null);
   };
 
   const archive = (tendy: TendyId, why: string): Promise<void> => {
@@ -2479,8 +2478,8 @@ function Shell(props: ShellProps) {
             notifier={alerts.notifier}
             focus={alerts.focus}
             still={leaves.still()}
-            onOpenTendy={(tendy) => openFromNoticeRef.current(tendy)}
-            onOpenAll={() => openFromNoticeRef.current(home.id)}
+            onOpenTendy={(tendy) => openFromNoticeRef.current(tendy, "tendy")}
+            onOpenAll={() => openFromNoticeRef.current(home.id, "tendy")}
           />
         )}
       </>
@@ -2896,6 +2895,7 @@ function OutSettings({
     garden: null,
     critical: "writes at once",
     talk: null,
+    notice: null,
   };
   return (
     <>
