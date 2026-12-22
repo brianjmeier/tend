@@ -12,7 +12,9 @@ export const refusing = (reason: string): Ruling => ({
 export const commandJudge = () => {
   const judged: string[] = [];
   const folders: { [line: string]: string } = {};
-  const rules: { now: (line: string) => Ruling } = { now: () => ALLOWED };
+  const rules: { now: (line: string) => Ruling | Promise<Ruling> } = {
+    now: () => ALLOWED,
+  };
   const toolkit = defineToolkit({
     id: "judge",
     name: "Judge",

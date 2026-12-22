@@ -194,9 +194,13 @@ const scriptFor = async (
     };
   const may = await mayRun(tend, script.value, works);
   const opener = opened ?? script.value;
+  // A call that has just put the opener to Safety waits for that answer.
+  const waits =
+    opener === script.value && works.every((one) => one.unasked !== true);
   const closes =
     may.kind !== "done" &&
     opened !== undefined &&
+    !waits &&
     (await mayRun(tend, opener, works, "ends")).kind === "done";
   if (may.kind !== "done" && !closes) return { kind: "refused", answer: may };
   const program = closes ? opener : script.value;

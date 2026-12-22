@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { TendyId } from "../../../../packages/protocol/src/index";
 import { defineRole } from "../../../../packages/tend/src/role";
 import { defineToolkit } from "../../../../packages/tend/src/toolkit";
+import type { Ruling } from "../../../../packages/tend/src/ports";
 import type { Tend } from "../../../../packages/tend/src/tend";
 import type { Output } from "../../../../packages/world/src/index";
 import {
@@ -12,6 +13,7 @@ import {
 } from "../../../../toolkits/safety-rules/fixtures";
 import tunnels from "../../../../toolkits/tunnels/index";
 import { safetyDaemon } from "../runtime/test-support/bench";
+import { CHECK_WAIT_MS } from "./index";
 
 const SCRIPT = "tunnels.script";
 
@@ -133,6 +135,7 @@ const planted = async () => {
     judge,
     uses,
     builder,
+    ranIn,
     within: (garden: TendyId) => inside.includes(garden),
     opens: () => ranIn(() => builder.call("tunnels.tunnel", { port: 3000 })),
     closes: () => ranIn(() => builder.call("closer.close", {})),
@@ -247,6 +250,54 @@ describe("closing a tunnel when nobody asks in a call of their own", () => {
       [["reach.sh stop 3000"], []],
       [["other.sh stop 3000"], ["other.sh"]],
     ]);
+  });
+});
+
+describe("a Tendy closing a tunnel in a call of its own", () => {
+  test("the script its setting holds waits for the review that call asked for, also once that ends with no verdict, and another script that opened the tunnel closes it meanwhile", async () => {
+    const closes = async (
+      opener: "another script" | "the same script" | "not kept",
+      review: "open" | "no verdict",
+    ) => {
+      const p = await planted();
+      p.b.reviews("yolo");
+      await p.opens();
+      if (opener === "not kept")
+        await p.b.storedAsBefore("tunnels", "opener:3000", {
+          by: idOf(p.builder),
+          pid: 7,
+        });
+      if (opener !== "the same script") p.uses("other.sh");
+      p.b.reviews("reviewing");
+      const lands = Promise.withResolvers<Ruling>();
+      const unjudged: Ruling = {
+        kind: "review",
+        answer: { kind: "unjudged", reason: "its reviewer did not answer" },
+      };
+      p.judge.rules.now = () => (review === "open" ? lands.promise : unjudged);
+      const answers: string[] = [];
+      const ran = await p.ranIn(async () => {
+        const closing = p.builder.call("tunnels.closeTunnel", { port: 3000 });
+        if (review === "open") await p.b.advance(CHECK_WAIT_MS + 1);
+        answers.push((await closing).kind);
+        lands.resolve(unjudged);
+      });
+      return [...answers, ran];
+    };
+    const by = async (opener: Parameters<typeof closes>[0]) => [
+      await closes(opener, "open"),
+      await closes(opener, "no verdict"),
+    ];
+    const waits = [
+      ["queued", []],
+      ["refused", []],
+    ];
+    const done = ["done", ["reach.sh stop 3000"]];
+    expect([
+      await by("not kept"),
+      await by("the same script"),
+      await by("another script"),
+    ]).toEqual([waits, waits, [done, done]]);
   });
 });
 
