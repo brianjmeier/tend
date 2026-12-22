@@ -138,4 +138,38 @@ describe("BannedModelsEditor", () => {
     await waitFor(() => expect(written.length).toBe(1));
     expect(written[0]).toEqual([]);
   });
+
+  test("the form opens in its field, Enter adds once however often it is pressed, and Escape closes it", async () => {
+    const written: (readonly Json[])[] = [];
+    let finish = (): void => {};
+    render(
+      <BannedModelsEditor
+        items={[]}
+        pools={[]}
+        picks={PICKS}
+        readOnly={false}
+        write={(next) => {
+          written.push(next);
+          return new Promise((resolve) => (finish = () => resolve(null)));
+        }}
+      />,
+    );
+    const page = within(document.body);
+    const field = () =>
+      page.queryByRole("combobox", { name: "Model or pattern" });
+    fireEvent.click(page.getByRole("button", { name: /Add banned model/i }));
+    expect(document.activeElement).toBe(field());
+    fireEvent.change(field()!, { target: { value: "opus" } });
+    fireEvent.keyDown(field()!, { key: "Enter" });
+    fireEvent.keyDown(field()!, { key: "Enter" });
+    finish();
+    await waitFor(() => expect(field()).toBeNull());
+    expect([written, page.queryByRole("alert")]).toEqual([
+      [[{ model: "opus" }]],
+      null,
+    ]);
+    fireEvent.click(page.getByRole("button", { name: /Add banned model/i }));
+    fireEvent.keyDown(field()!, { key: "Escape" });
+    expect(field()).toBeNull();
+  });
 });

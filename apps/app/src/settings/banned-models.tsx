@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 import {
   banJson,
@@ -157,7 +157,14 @@ export function BannedModelsEditor({
     return true;
   };
 
+  const saving = useRef(false);
+  const cancel = (): void => {
+    setAdding(false);
+    setNotice(null);
+  };
+
   const submit = async (): Promise<void> => {
+    if (saving.current) return;
     const trimmed = pattern.trim();
     if (trimmed === "") {
       setNotice({
@@ -211,7 +218,9 @@ export function BannedModelsEditor({
       });
       return;
     }
+    saving.current = true;
     const ok = await saveBans([...own, checked.value]);
+    saving.current = false;
     if (ok) {
       setPattern("");
       setAdding(false);
@@ -268,15 +277,25 @@ export function BannedModelsEditor({
           role="group"
           aria-label="Add banned model"
           className="flex flex-col gap-2.5 rounded-tab border border-line bg-turn p-3"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            cancel();
+          }}
         >
           <input
             type="text"
+            autoFocus
             list={listId}
             aria-label="Model or pattern"
             placeholder="Model id or pattern (e.g. glm-*, opus)"
             className={FIELD}
             value={pattern}
             onChange={(event) => setPattern(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing)
+                void submit();
+            }}
           />
           <datalist id={listId}>
             {suggestedModels.map((id) => (
@@ -365,14 +384,7 @@ export function BannedModelsEditor({
             <Press kind="primary" icon="check" onClick={() => void submit()}>
               Add ban
             </Press>
-            <Press
-              kind="quiet"
-              icon="x"
-              onClick={() => {
-                setAdding(false);
-                setNotice(null);
-              }}
-            >
+            <Press kind="quiet" icon="x" onClick={cancel}>
               Cancel
             </Press>
           </div>
