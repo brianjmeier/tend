@@ -59,6 +59,12 @@ import {
   withoutGitHubSignIn,
   type Waiting,
 } from "../../tests/tracer/daemon";
+import {
+  type Closers,
+  Refused as RefusedCheck,
+  runCheck,
+  unlessStopped,
+} from "./gate";
 import type { HomeRequest, HomeRequests } from "./requests";
 import { requestsIn } from "./requests-beside";
 
@@ -423,6 +429,7 @@ const until = async <T>(
   const ends = Date.now() + waitMs;
   let seen = await look();
   while (!holds(seen) && Date.now() < ends) {
+    unlessStopped();
     await Bun.sleep(LOOK_MS);
     seen = await look();
   }
@@ -1394,6 +1401,7 @@ const cleaned = async (
 export const gate = async (
   asked: Extract<Asked, { readonly kind: "asked" }>,
   git: GateGit,
+  closers: Closers,
 ): Promise<Passed> => {
   const target = hostTarget(process.platform, process.arch);
   if (target === null)
@@ -1408,6 +1416,10 @@ export const gate = async (
   if (pair.kind === "refused") throw new Gate(pair.why);
   const root = await mkdtemp("/tmp/tl-");
   let reach: Reach | null = null;
+  closers.push(async () => {
+    const left = await cleaned(root, reach);
+    if (left !== null) console.error(`linked-upgrade: ${left}`);
+  });
   try {
     const near = `${root}/near`;
     const farHome = `${root}/far`;
@@ -1448,34 +1460,15 @@ export const gate = async (
     for (const log of logs)
       console.error(`--- ${log}\n${await tailOf(`${root}/logs/${log}`)}`);
     throw error;
-  } finally {
-    const left = await cleaned(root, reach);
-    if (left !== null) console.error(`linked-upgrade: ${left}`);
   }
 };
 
-if (import.meta.main) {
-  const asked = askedOf(process.argv.slice(2));
-  if (asked.kind === "refused") {
-    console.error(asked.why);
-    process.exit(2);
-  }
-  const git = gateGitOf(process.env.TEND_GATE_GIT);
-  if (typeof git !== "string") {
-    console.error(git.why);
-    process.exit(2);
-  }
-  const outcome = await gate(asked, git).then(
-    (passed) => ({ kind: "passed" as const, passed }),
-    (error: unknown) => ({
-      kind: "failed" as const,
-      why: error instanceof Error ? error.message : String(error),
-    }),
-  );
-  if (outcome.kind === "failed") {
-    console.error(`linked-upgrade: FAILED: ${outcome.why}`);
-    process.exit(1);
-  }
-  console.log(`linked-upgrade: PASSED ${JSON.stringify(outcome.passed)}`);
-  process.exit(0);
-}
+if (import.meta.main)
+  await runCheck("linked-upgrade", async (closers) => {
+    const asked = askedOf(process.argv.slice(2));
+    if (asked.kind === "refused") throw new RefusedCheck(asked.why);
+    const git = gateGitOf(process.env.TEND_GATE_GIT);
+    if (typeof git !== "string") throw new RefusedCheck(git.why);
+    const passed = await gate(asked, git, closers);
+    console.log(`linked-upgrade: PASSED ${JSON.stringify(passed)}`);
+  });
