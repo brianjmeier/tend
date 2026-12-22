@@ -216,6 +216,8 @@ describe("where the window finds the daemon, and the launch agent that keeps it"
       data: "Library/Application Support/dev.tend",
       socket: "daemon.sock",
       credential: "credentials/app",
+      worktrees: "Library/Application Support/dev.tend/worktrees",
+      log: "Library/Logs/dev.tend/daemon.log",
     });
     const mac = installForHome(HOME, "macos");
     expect([

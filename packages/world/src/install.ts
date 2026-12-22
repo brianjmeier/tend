@@ -59,6 +59,14 @@ const dataOf = (bundle: string, system: System): string =>
     ? `Library/Application Support/${bundle}`
     : `.local/share/${bundle}`;
 
+const worktreesOf = (bundle: string, system: System): string =>
+  system === "macos"
+    ? `${dataOf(bundle, system)}/worktrees`
+    : `tend-worktrees/${bundle}`;
+
+const logsOf = (system: System): string =>
+  system === "macos" ? `Library/Logs/${BUNDLE}` : `.local/state/${BUNDLE}`;
+
 const named = (
   home: string,
   bundle: string,
@@ -69,10 +77,7 @@ const named = (
   const install: Install = {
     bundleId: bundle,
     dataDir,
-    worktrees:
-      system === "macos"
-        ? `${dataDir}/worktrees`
-        : `${home}/tend-worktrees/${bundle}`,
+    worktrees: `${home}/${worktreesOf(bundle, system)}`,
     socket: `${dataDir}/${SOCKET}`,
     linkSocket: `${dataDir}/${LINK_SOCKET}`,
     ports: { gateway, onNetwork: true },
@@ -134,12 +139,16 @@ export type DaemonPlace = {
   readonly data: string;
   readonly socket: string;
   readonly credential: string;
+  readonly worktrees: string;
+  readonly log: string;
 };
 
 export const daemonPlace = (system: System): DaemonPlace => ({
   data: dataOf(BUNDLE, system),
   socket: SOCKET,
   credential: CREDENTIAL,
+  worktrees: worktreesOf(BUNDLE, system),
+  log: `${logsOf(system)}/daemon.log`,
 });
 
 export type LaunchAgent = {
@@ -151,7 +160,7 @@ export type LaunchAgent = {
 
 export const launchAgentOf = (home: string): LaunchAgent => {
   const label = `${BUNDLE}.daemon`;
-  const logs = `${home}/Library/Logs/${BUNDLE}`;
+  const logs = `${home}/${logsOf("macos")}`;
   return {
     label,
     plist: `${home}/Library/LaunchAgents/${label}.plist`,
@@ -172,7 +181,7 @@ export type SystemdUnit = {
 
 export const systemdUnitOf = (home: string): SystemdUnit => {
   const name = `${BUNDLE}.daemon.service`;
-  const logs = `${home}/.local/state/${BUNDLE}`;
+  const logs = `${home}/${logsOf("other")}`;
   return {
     name,
     unit: `${home}/.config/systemd/user/${name}`,

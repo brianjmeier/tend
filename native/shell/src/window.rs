@@ -14,6 +14,7 @@ use tauri_plugin_notification::NotificationExt;
 use tokio::sync::oneshot;
 
 use crate::{
+    daemon_start::Start,
     door::{self, Called, Door, Ended, LINE_BOUND, Pool, Route},
     download, machine_file,
     notify::{Note, Notices, Permission, Poster},
@@ -40,14 +41,15 @@ pub struct Shell {
     streams: Mutex<HashMap<(String, u32), oneshot::Sender<()>>>,
     downloads: Result<PathBuf, String>,
     notices: Notices,
+    start: Start,
 }
 
 impl Shell {
-    pub fn placed(place: &Place, told: &Told, home: Option<PathBuf>) -> Shell {
+    pub fn placed(place: &Place, told: &Told, home: Option<PathBuf>, start: Start) -> Shell {
         let downloads = home.filter(|home| home.is_absolute()).map(|home| home.join(download::DOWNLOADS)).ok_or_else(|| "Tend shows a download in its folder under your home folder, and HOME is not an absolute path".to_owned());
         let door = place::door_of(place, told);
         let pool = Pool::new(door.clone());
-        Shell { door, pool, data: place::data_of(place, told), store: store_of(told), streams: Mutex::default(), downloads, notices: Notices::default() }
+        Shell { door, pool, data: place::data_of(place, told), store: store_of(told), streams: Mutex::default(), downloads, notices: Notices::default(), start }
     }
 
     fn stop(&self, label: &str, stream: u32) {
@@ -149,6 +151,10 @@ pub(crate) fn daemon_stream(window: WebviewWindow, shell: State<'_, Arc<Shell>>,
             drop(stopped.await);
         };
         let ended = door::stream(&shell.door, route, LINE_BOUND, stop, |text| lines.send(Heard::Line { text }).is_ok()).await;
+        let ended = match ended {
+            Ended::Unreachable => shell.start.why_not().map_or(Ended::Unreachable, |why| Ended::Unstarted { why }),
+            ended => ended,
+        };
         shell.stop(&key.0, key.1);
         drop(lines.send(Heard::Ended { ended }));
     });
@@ -221,17 +227,14 @@ pub(crate) async fn own_window(app: AppHandle, shell: State<'_, Arc<Shell>>, nam
         .map_err(|error| format!("the window of {title} could not be opened: {error}"))
 }
 
-fn place_file() -> Result<PathBuf, String> {
-    let program = std::env::current_exe().map_err(|error| format!("Tend could not find where it runs from: {error}"))?;
-    place::place_file_for(&program)
-}
-
 fn shell() -> Result<Shell, String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let told = place::told(&args, home.clone())?;
-    let place = place::read_place(&place_file()?)?;
-    Ok(Shell::placed(&place, &told, home))
+    let program = std::env::current_exe().map_err(|error| format!("Tend could not find where it runs from: {error}"))?;
+    let place = place::read_place(&place::place_file_for(&program)?)?;
+    let start = Start::begin(&place, &told, move |place, home| platform::start_daemon(&program, place, home));
+    Ok(Shell::placed(&place, &told, home, start))
 }
 
 pub fn app(shell: Arc<Shell>) -> Builder<Wry> {

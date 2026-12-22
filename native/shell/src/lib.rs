@@ -1,6 +1,8 @@
 #[cfg(desktop)]
 pub mod builds;
 #[cfg(desktop)]
+pub mod daemon_start;
+#[cfg(desktop)]
 pub mod door;
 #[cfg(desktop)]
 pub mod download;

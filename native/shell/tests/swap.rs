@@ -8,7 +8,9 @@ use std::{
 };
 
 use tend_window::{
+    daemon_start::Start,
     door::Door,
+    place::{Place, Told},
     update_hold::{HOLD_KEEPALIVE, hold_when_idle},
     update_stager::running_build_id,
     updater::{Hold, HoldFailure},
@@ -60,20 +62,26 @@ fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn daemon_from_source() -> Daemon {
-    let scratch = tempfile::Builder::new().prefix("tend-swap-").tempdir_in("/tmp").expect("a scratch folder is made");
-    let under = scratch.path().join("under");
+fn from_source(under: &Path) -> Command {
     let repository = repository();
-    let child = Command::new("bun")
-        .arg(repository.join("apps/daemon/src/tend-daemon.ts"))
+    let mut command = Command::new("bun");
+    command
+        .arg("apps/daemon/src/tend-daemon.ts")
         .arg("--under")
-        .arg(&under)
+        .arg(under)
         .arg("--code")
         .arg(&repository)
         .args(["--build", BUILD])
         .current_dir(&repository)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::null());
+    command
+}
+
+fn daemon_from_source() -> Daemon {
+    let scratch = tempfile::Builder::new().prefix("tend-swap-").tempdir_in("/tmp").expect("a scratch folder is made");
+    let under = scratch.path().join("under");
+    let child = from_source(&under)
         .stderr(Stdio::null())
         .spawn()
         .expect("bun starts the daemon from source");
@@ -107,4 +115,19 @@ async fn a_real_daemon_refuses_the_hold_to_a_credential_that_is_not_the_apps_in_
     let door = Door { socket: daemon.door.socket.clone(), credential: stranger };
     let refused = hold_when_idle(door, Hold::WhenIdle, HOLD_KEEPALIVE, Arc::new(|_| {})).await.err();
     assert_eq!(refused, Some(HoldFailure::Refused("The update hold is the app's, with its own credential.".into())));
+}
+
+#[test]
+fn a_real_daemon_that_refuses_to_start_is_quoted_by_the_window() {
+    let home = tempfile::tempdir().expect("a home folder is made");
+    let log = std::fs::File::create(home.path().join("log")).expect("the log is made");
+    let ended = from_source(&home.path().join("under"))
+        .args(["--ships", "/nowhere"])
+        .stderr(log)
+        .status()
+        .expect("bun runs the daemon from source");
+    assert!(!ended.success());
+    let place = Place { data: "under".into(), socket: "daemon.sock".into(), credential: "credentials/app".into(), worktrees: "worktrees".into(), log: "log".into() };
+    let why = Start::begin(&place, &Told::Installed { home: home.path().to_path_buf() }, |_, _| Ok(())).why_not();
+    assert!(why.as_deref().is_some_and(|why| why.starts_with("Tend's daemon did not start: --ships /nowhere/manifest.json could not be read")), "{why:?}");
 }
