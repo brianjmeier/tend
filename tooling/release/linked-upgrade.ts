@@ -918,7 +918,7 @@ const say = async (
   return id;
 };
 
-const LANTERN = `import { defineToolkit, done } from "tend"
+export const LANTERN = `import { defineToolkit, done } from "tend"
 import { label } from "../label"
 
 export default defineToolkit({
@@ -937,7 +937,7 @@ export default defineToolkit({
 })
 `;
 
-type Personal = {
+export type Personal = {
   readonly folder: string;
   readonly label: string;
   readonly sources: Readonly<Record<string, string>>;
@@ -947,10 +947,11 @@ export const editPersonal = async (
   files: Pick<Files, "writeAtomic">,
   folder: string,
   stamp: string,
+  toolkit: string,
 ): Promise<Personal> => {
   const label = "My lantern " + stamp;
   const sources = {
-    "toolkits/lantern.ts": LANTERN,
+    "toolkits/lantern.ts": toolkit,
     "label.ts": `export const label = ${JSON.stringify(label)}\n`,
   };
   await files.writeAtomic(
@@ -1170,6 +1171,7 @@ const upgraded = async (
     bench.files,
     `${bench.near}/personal`,
     crypto.randomUUID(),
+    LANTERN,
   );
   done(
     "code.own",

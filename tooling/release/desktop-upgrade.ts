@@ -408,6 +408,34 @@ const openWindow = async (
   return { ...window, stop };
 };
 
+const BEFORE_JOBS = `import { defineToolkit, done } from "tend"
+import { label } from "../label"
+
+export default defineToolkit({
+  id: "lantern", name: label, needs: "Uses the local label.",
+  settings: [{
+    shownOn: "page", job: "machines", id: "lantern.wick", label: "The lantern's wick", default: "wick",
+    control: { kind: "text", trims: true }, refuses: () => null, critical: { why: "it names the wick" },
+  }],
+  secrets: [], listens: [], words: {}, publishes: {},
+  tools: { read: { says: "Reads the label.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("label", label) } },
+  base: false, supervises: null, skills: [], components: {},
+  ...{ results: [] }, ended: async () => {},
+})
+`;
+
+/** The person's toolkit as the SDK of `version` has it; 0.0.21 added jobs and when a critical setting runs. */
+export const toolkitFor = (version: string): string =>
+  Bun.semver.order(version, "0.0.21") < 0
+    ? BEFORE_JOBS
+    : BEFORE_JOBS.replace(
+        "defineToolkit({\n",
+        "defineToolkit({\n  jobs: [],\n",
+      ).replace(
+        'why: "it names the wick" }',
+        'why: "it names the wick", runs: "later" }',
+      );
+
 type Manifest = {
   readonly version: string;
   readonly notes: string;
@@ -599,6 +627,7 @@ const exercise = async (root: string, asked: Asked): Promise<void> => {
           files,
           `${root}/personal`,
           crypto.randomUUID().slice(0, 8),
+          toolkitFor(asked.previous),
         );
         const chosen = (await old.send(
           old.requests.writeHere({ id: "code.own", value: edited.folder }),
@@ -629,7 +658,13 @@ const exercise = async (root: string, asked: Asked): Promise<void> => {
         }
         if ((await window.ended()) !== null)
           throw new Error("the original window crashed during the update");
-        return edited;
+        return {
+          ...edited,
+          sources: {
+            ...edited.sources,
+            "toolkits/lantern.ts": toolkitFor(asked.version),
+          },
+        };
       } finally {
         await window.stop();
       }
