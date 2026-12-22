@@ -786,6 +786,18 @@ describe("Home's Tendy over your other windows", () => {
     expect(await home.rows()).toEqual([]);
   });
 
+  test("listening turned on in Settings while the chat stays closed is taken up at once", async () => {
+    const home = await connected();
+    home.listen();
+    const { asked } = renderOverlay(home.client, home.clock, () => NOWHERE);
+    await waitFor(() => expect(asked).toContain("holds talk"));
+    expect(body().getByRole("button", { name: "Talk to Home" })).toBeDefined();
+    await act(() => home.write(OVERLAY_LISTEN, true));
+    const mic = await home.microphone();
+    await act(() => mic.speak("Hey Tendy, open the chat."));
+    await waitFor(() => expect(asked).toContain("press"));
+  });
+
   test("listening, a calm Tendy is starting until the microphone is ready, then attentive with its level bars", async () => {
     let heard = 0;
     mountedWith(calm(fixture()), () => NOWHERE, {

@@ -13,7 +13,7 @@ import {
 } from "../../../packages/protocol/src/index";
 import { TEND_BUNDLE } from "../../../packages/protocol/src/overlay";
 import { NEEDS_MAC } from "./overlay/index";
-import { LOOKED, OVERLAY_OFF } from "./overlay/look";
+import { LOOKED, OVERLAY_AWAY, OVERLAY_OFF } from "./overlay/look";
 import {
   ACCEPTANCE,
   cleanupScratch,
@@ -380,7 +380,23 @@ const looked = async (daemon: Daemon, token: string): Promise<Pictured> => {
   return (response.body as { result: Pictured }).result;
 };
 
-test("Home's Tendy on another machine looks at the Mac's screen without the excluded apps; no garden inside it holds the call, and with the overlay off, the permission missing or the Mac gone it is told so in words", async () => {
+const overlayOpened = (daemon: Daemon): (() => void) => {
+  const quits = new AbortController();
+  const staying = async (changes: number): Promise<void> => {
+    const answer = await fetch("http://tend/v1/rpc/overlay.here", {
+      unix: daemon.socket,
+      method: "POST",
+      headers: { authorization: `Bearer ${daemon.app}` },
+      body: JSON.stringify({ changes }),
+      signal: quits.signal,
+    });
+    return staying(((await answer.json()) as { changes: number }).changes);
+  };
+  void staying(0).catch(() => {});
+  return () => quits.abort();
+};
+
+test("Home's Tendy on another machine looks at the Mac's screen without the excluded apps; no garden inside it holds the call, and with the overlay off, Tend closed, the permission missing or the Mac gone it is told so in words", async () => {
   const code = await homeLooks();
   const ran: [string, Json][] = [];
   let screen = true;
@@ -466,8 +482,17 @@ test("Home's Tendy on another machine looks at the Mac's screen without the excl
 
     await write("overlay.on", "on");
     await write("overlay.excluded", "com.example.bank");
-    const picture = await looked(pair.far(), homes);
-    expect([picture.content, ran.splice(0)]).toEqual([
+    expect([await words(), ran.splice(0)]).toEqual([
+      expect.stringContaining(OVERLAY_AWAY),
+      [["dialing", { action: "allow", senses: [] }]],
+    ]);
+
+    const closed = overlayOpened(pair.home);
+    const picture = await until(
+      () => looked(pair.far(), homes),
+      (seen) => seen.content.length === 2,
+    );
+    expect([picture.content, ran.splice(0).slice(-2)]).toEqual([
       [
         { type: "text", text: LOOKED },
         {
@@ -485,8 +510,12 @@ test("Home's Tendy on another machine looks at the Mac's screen without the excl
       ],
     ]);
 
+    closed();
+    await until(words, (said) => said?.includes(OVERLAY_AWAY) ?? false);
+    overlayOpened(pair.home);
+    ran.splice(0);
     screen = false;
-    expect(await words()).toContain("Screen Recording");
+    await until(words, (said) => said?.includes("Screen Recording") ?? false);
     expect(
       ran.some(([, input]) => (input as { action: string }).action === "shot"),
     ).toBe(false);

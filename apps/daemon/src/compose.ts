@@ -249,6 +249,7 @@ import { mail } from "./mail/index";
 import { overlayOn } from "./overlay/index";
 import { homeOnHaiku, type HomeOnHaiku } from "./models/home-haiku";
 import { LOOKING, lookingOn } from "./overlay/look";
+import { overlayPageOn } from "./overlay/page";
 import { listedWords } from "../../../packages/protocol/src/overlay";
 import {
   accountOf,
@@ -1382,9 +1383,11 @@ const composeIn = async (
     clock: world.clock,
     wakeWords: () => listedWords(valueOf(settings.here(OVERLAY_WAKE_WORDS))),
   });
+  const overlayPage = overlayPageOn(world.clock);
   const lookAtScreen = lookingOn({
     root: () => roster.root(),
     on: () => valueOf(settings.here(OVERLAY_ON)),
+    shown: overlayPage.shown,
     excluded: () => valueOf(settings.here(OVERLAY_EXCLUDED)),
     overlay,
   });
@@ -2865,6 +2868,7 @@ const composeIn = async (
     before: readonly McpProxyServer[],
   ): Promise<Answer | null> => {
     if (ids.includes(MCP_PROXY_SERVERS)) await proxyFollowed(before);
+    if (ids.some((id) => OVERLAY_HERE.includes(id))) overlayPage.changed();
     if (!ids.includes(MACHINES_LINKED)) return null;
     const followed = await machines.follow(
       valueOf(settings.here(MACHINES_LINKED)),
@@ -3726,6 +3730,9 @@ const composeIn = async (
     ),
     reading("overlay.heard", "app", (input, _as, signal) =>
       overlay.heard(input.after, input.seen, signal),
+    ),
+    reading("overlay.here", "app", async (input, _as, signal) =>
+      answered(await overlayPage.here(input.changes, signal)),
     ),
     procedure("overlay.screen", "app", async ({ id, files, ...seen }) => {
       const entry = homeEntry();

@@ -648,6 +648,7 @@
     "after": 3,
     "seen": { "started": true, "ready": true, "level": 0.25 }
   },
+  "overlay.here": { "changes": 2 },
   "overlay.screen": {
     "app": "Terminal",
     "title": "tend — bun test",

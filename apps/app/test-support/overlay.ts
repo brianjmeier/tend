@@ -1,6 +1,7 @@
 import {
   SayId,
   SettingId,
+  type Json,
   type ListedSetting,
   type Control,
   tendJobListed,
@@ -42,14 +43,15 @@ export const overlayHome = async (...settings: SettingId[]) => {
   if (helper === null)
     throw new Error("The test daemon needs a computer helper");
   const program = daemons.program(0);
-  for (const id of settings) {
+  const write = async (id: SettingId, value: Json): Promise<void> => {
     const answer = await daemon.call(
       "settings.writeHere",
-      { id, path: [], value: true },
+      { id, path: [], value },
       PERSON,
     );
     if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
-  }
+  };
+  for (const id of settings) await write(id, true);
   const microphone = async () => {
     const mic = await processes.piped();
     return {
@@ -72,6 +74,7 @@ export const overlayHome = async (...settings: SettingId[]) => {
     clock,
     id: home,
     program,
+    write,
     microphone,
     stop: daemons.stop,
     listen: () => processes.scriptOnce(helper, [], { kind: "runs" }),

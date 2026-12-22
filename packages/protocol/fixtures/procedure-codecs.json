@@ -4844,6 +4844,18 @@
         }
       }
     },
+    "overlay.here": {
+      "input": {
+        "struct": {
+          "changes": "whole"
+        }
+      },
+      "answer": {
+        "struct": {
+          "changes": "whole"
+        }
+      }
+    },
     "overlay.listen": {
       "input": {
         "struct": {

@@ -55,6 +55,7 @@ import { NOW_EVERY_MS, useNow } from "../use-now";
 import { AT_REST, type TrayPort, type TrayShown } from "./tray";
 import { companionOf, companionPortsOf, type Companion } from "./companion";
 import { SenseMarks } from "./ear-level";
+import { stayHere } from "./here";
 import type { EarState, HeardShown } from "./watch";
 import type { Pose } from "../../../../packages/view/src/index";
 import {
@@ -153,9 +154,18 @@ const useCarry = (tray: TrayPort) => {
   };
 };
 
-const useCompanion = (companion: Companion, shown: TrayShown["kind"]) => {
+const useCompanion = (
+  companion: Companion,
+  shown: TrayShown["kind"],
+  client: Client,
+  clock: Timers,
+) => {
   useEffect(() => companion.stop, [companion]);
   useEffect(() => void companion.reread(), [companion, shown]);
+  useEffect(
+    () => stayHere(client.call, clock, () => void companion.reread()),
+    [client, clock, companion],
+  );
   return useSyncExternalStore(companion.watch, companion.shown);
 };
 
@@ -571,7 +581,7 @@ export function OverlayApp({
       ),
     [client, ids, clock, tray],
   );
-  const senses = useCompanion(companion, shown.kind);
+  const senses = useCompanion(companion, shown.kind, client, clock);
   const sensing = sensesOf(senses.watching, senses.ear);
   const { leaving, ended } = useLeaving(shown.kind, tray, clock);
   const stage = leaving ?? shown.kind;

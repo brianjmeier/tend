@@ -21,6 +21,7 @@ import {
   HOME_ALONE_LOOKS,
   LOOKED,
   lookingOn,
+  OVERLAY_AWAY,
   OVERLAY_OFF,
 } from "./look";
 
@@ -41,6 +42,7 @@ const never = (): AbortSignal => new AbortController().signal;
 const looking = (
   given: {
     readonly on?: Json | null;
+    readonly shown?: boolean;
     readonly excluded?: Json | null;
     readonly allows?: (senses: readonly Sense[]) => Allowed | string;
     readonly shot?: string | null;
@@ -48,6 +50,7 @@ const looking = (
 ) => {
   const {
     on = "on",
+    shown = true,
     excluded = "com.1password.1password, com.example.bank",
     allows = () => ALLOWED,
     shot = null,
@@ -56,6 +59,7 @@ const looking = (
   const look = lookingOn({
     root: () => HOME,
     on: () => on,
+    shown: () => shown,
     excluded: () => excluded,
     overlay: {
       allow: async (senses) => {
@@ -113,6 +117,11 @@ describe("Home's Tendy looking at the person's screen", () => {
       why(await look(TEND_HAND)),
       did,
     ]).toEqual([HOME_ALONE_LOOKS, HOME_ALONE_LOOKS, HOME_ALONE_LOOKS, []]);
+  });
+
+  test("with the overlay turned on but Tend closed, nothing is taken, since nobody sees Tendy there", async () => {
+    const { did, look } = looking({ shown: false });
+    expect([why(await look()), did]).toEqual([OVERLAY_AWAY, ["allow"]]);
   });
 
   test("with the overlay off, or the excluded apps unreadable, nothing is taken and macOS is asked for nothing", async () => {

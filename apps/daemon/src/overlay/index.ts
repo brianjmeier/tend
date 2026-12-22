@@ -9,7 +9,6 @@ import {
   glance as glanceCodec,
   EAR_UNSEEN,
   HEARD_KEPT,
-  HEARD_WAIT_MS,
   LEVEL_EVERY_MS,
   NOT_LISTENING,
   SHOT_MIME,
@@ -34,6 +33,7 @@ import {
 } from "../../../../packages/world/src/index";
 import { linesOf } from "../isolate/lines";
 import type { Read } from "../serve/index";
+import { waitedFor } from "./wait";
 
 export type Overlay = {
   glance(
@@ -298,24 +298,15 @@ export const overlayOn = ({
     signal: AbortSignal,
   ): Promise<Read<Hearing>> => {
     readNow();
-    if (due(after, seen) || signal.aborted) {
-      readDone();
-      return Promise.resolve(settled(after));
-    }
-    return new Promise((resolve) => {
-      const end = (): void => {
-        waiting.delete(wake);
-        clock.clearTimeout(timer);
-        signal.removeEventListener("abort", end);
+    return waitedFor({
+      clock,
+      waiting,
+      due: () => due(after, seen),
+      signal,
+      answer: () => {
         readDone();
-        resolve(settled(after));
-      };
-      const wake = (): void => {
-        if (due(after, seen)) end();
-      };
-      const timer = clock.setTimeout(end, HEARD_WAIT_MS);
-      waiting.add(wake);
-      signal.addEventListener("abort", end, { once: true });
+        return settled(after);
+      },
     });
   };
 

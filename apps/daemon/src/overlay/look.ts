@@ -32,6 +32,9 @@ export const lookToolkit = (look: (tend: Tend) => Promise<Answer>): Toolkit =>
 
 export const OVERLAY_OFF = `Home's Tendy is not over the person's other windows, so there is no overlay to look with. The person turns it on in Settings, under ${TEND_JOBS.look.name}.`;
 
+export const OVERLAY_AWAY =
+  "Tend is not open on the person's computer, so there is no overlay to look with. They open Tend to have Home's Tendy over their other windows.";
+
 export const EXCLUDED_UNREAD =
   "Tend could not read which apps the person leaves out of what it sees, so it took no picture.";
 
@@ -57,11 +60,13 @@ export const lookingOn =
   ({
     root,
     on,
+    shown,
     excluded,
     overlay,
   }: {
     readonly root: () => TendyId | null;
     readonly on: () => Json | null;
+    readonly shown: () => boolean;
     readonly excluded: () => Json | null;
     readonly overlay: Pick<Overlay, "allow" | "shot">;
   }): Looking =>
@@ -71,6 +76,7 @@ export const lookingOn =
     const allowed = await overlay.allow([], signal);
     if (allowed.kind !== "read") return unread(allowed);
     if (on() !== "on") return refused("unreachable", OVERLAY_OFF);
+    if (!shown()) return refused("unreachable", OVERLAY_AWAY);
     const left = excluded();
     if (typeof left !== "string") return refused("invalid", EXCLUDED_UNREAD);
     const missing = notAllowedOf(allowed.answer, NEEDED_BY.seeing);

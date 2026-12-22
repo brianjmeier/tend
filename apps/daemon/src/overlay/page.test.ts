@@ -1,0 +1,68 @@
+import { describe, expect, test } from "bun:test";
+
+import { HEARD_WAIT_MS } from "../../../../packages/protocol/src/overlay";
+import { FAKE_START } from "../../../../packages/world/src/fake";
+import { manualClock } from "../../../../packages/world/src/manual-clock";
+import { overlayPageOn, PAGE_GONE_MS } from "./page";
+
+const settle = async (): Promise<void> => {
+  for (let turn = 0; turn < 100; turn += 1) await Promise.resolve();
+};
+
+const made = () => {
+  const clock = manualClock(FAKE_START);
+  const page = overlayPageOn(clock);
+  const answers: number[] = [];
+  const says = (changes: number) => {
+    const quits = new AbortController();
+    void page
+      .here(changes, quits.signal)
+      .then((told) => answers.push(told.changes));
+    return quits;
+  };
+  return { clock, page, answers, says };
+};
+
+describe("the overlay's page saying it is there", () => {
+  test("it is not there until it says so, is there while it waits and between waits, and is gone once nothing has been heard from it for a while", async () => {
+    const { clock, page, answers, says } = made();
+    const seen = [page.shown()];
+    says(0);
+    seen.push(page.shown());
+    clock.advance(HEARD_WAIT_MS);
+    await settle();
+    seen.push(page.shown());
+    clock.advance(PAGE_GONE_MS - 1);
+    seen.push(page.shown());
+    clock.advance(1);
+    seen.push(page.shown());
+    expect([seen, answers]).toEqual([[false, true, true, true, false], [0]]);
+  });
+
+  test("a page that goes away while it waits is gone at once, unless another is there", async () => {
+    const { page, says } = made();
+    const first = says(0);
+    const next = says(0);
+    first.abort();
+    await settle();
+    const other = page.shown();
+    next.abort();
+    await settle();
+    expect([other, page.shown()]).toEqual([true, false]);
+  });
+
+  test("a wait answers the moment a setting of the overlay changes, and at once to a page that has not read the last change", async () => {
+    const { page, answers, says } = made();
+    says(0);
+    await settle();
+    expect(answers).toEqual([]);
+    page.changed();
+    await settle();
+    expect(answers).toEqual([1]);
+    says(0);
+    await settle();
+    says(1);
+    await settle();
+    expect(answers).toEqual([1, 1]);
+  });
+});
