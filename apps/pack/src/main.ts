@@ -64,4 +64,4 @@ for (const file of [...app.manifest.files, ...app.manifest.archives])
 process.stdout.write(
   `built ${app.manifest.build} in ${packed.at}, listed in ${MANIFEST}, with ${app.app}\n`,
 );
-process.exit(packed.failed.length === 0 ? 0 : 1);
+process.exitCode = packed.failed.length === 0 ? 0 : 1;
