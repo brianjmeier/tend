@@ -282,9 +282,11 @@ function LinkedMachine({
     () => sections.settingsOn(machine.value),
     [sections, machine.value],
   );
-  const read = useCallback(
-    async () => withoutShownApart(await on.read()),
-    [on],
+  const reached = facts.entry?.kind !== "notConnected";
+  // A link that goes or comes back makes it another reading, so what was said of a lost link does not stay.
+  const read = useMemo(
+    () => async () => withoutShownApart(await on.read()),
+    [on, reached],
   );
   const settings = useDeclared(
     sections.listings,
@@ -301,7 +303,6 @@ function LinkedMachine({
     nameOf,
     home: facts.home,
   });
-  const reached = facts.entry?.kind !== "notConnected";
   return (
     <MachineBlock
       machine={machine.value}
