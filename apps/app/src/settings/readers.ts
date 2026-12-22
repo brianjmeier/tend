@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import {
+  sameJson,
   whyAlone,
   type Json,
   type ListedSetting,
@@ -242,8 +243,8 @@ export const settingsStore = (): SettingsStore => {
     );
     if (told !== null) dropped(source.key, setting.id, edit);
     await read(source);
-    // The daemon may keep a value in other words than it was sent in, so what it lists is what shows.
-    if (readerOf(source.key).held.again === null)
+    // The daemon may keep a value in other words than it was sent in, so once what it lists has moved, that is what shows.
+    if (!sameJson(wasIn(readerOf(source.key).held.listing, setting.id), was))
       dropped(source.key, setting.id, edit);
     return told;
   };
