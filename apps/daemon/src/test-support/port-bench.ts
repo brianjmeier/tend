@@ -199,6 +199,8 @@ export const portBench = async (at: {
   const said: string[] = [];
   const results = new Set<TendyId>();
   const gone = new Set<TendyId>();
+  const nameTaken = (name: string): boolean =>
+    started.some((one) => one.name === name);
   const changes = pulse();
   const state = join(under, "state");
   const writerIn = async (): Promise<Writer> => {
@@ -215,8 +217,11 @@ export const portBench = async (at: {
       reach: () => GIT_ENV,
       folder: () => bench.chosen,
       home: () => HOME,
+      nameTaken,
       start: async (start): Promise<Answer> => {
         const { agent } = bench;
+        if (start.name !== null && nameTaken(start.name))
+          return refused("invalid", `${start.name} is taken`);
         if (agent === "refused")
           return refused("invalid", "no agent program is signed in");
         started.push(start);

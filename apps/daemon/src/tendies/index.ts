@@ -515,6 +515,7 @@ export type Tendies = {
   wake(tendy: TendyId): Promise<Woken>;
   ended(ref: string): boolean;
   known(tendy: TendyId): boolean;
+  nameTaken(name: string): boolean;
   restore(tendy: TendyId, by: Hand): Promise<Answer>;
   forget(tendy: TendyId, by: Hand): Promise<Answer>;
   sweep(): Promise<void>;
@@ -1580,8 +1581,9 @@ const roster = (
     return others.find((one) => one.id === id) ?? null;
   };
 
-  const minted = (id: TendyId): string =>
-    nameOf(id, PLANT_NAMES, (name) => holding(name, null) !== null);
+  const nameTaken = (name: string): boolean => holding(name, null) !== null;
+
+  const minted = (id: TendyId): string => nameOf(id, PLANT_NAMES, nameTaken);
 
   const refusedName = (
     name: string,
@@ -6423,6 +6425,7 @@ const roster = (
       ),
     archived,
     archivedEntries,
+    nameTaken,
     endedBy,
     fate,
     data: () => {

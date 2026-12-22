@@ -17,6 +17,7 @@ import {
   cleanupScratch,
   doneWith,
   homeOf,
+  lastToken,
   postedOn,
   realRolesCode,
   rowsOf,
@@ -31,6 +32,8 @@ import {
 afterEach(cleanupScratch);
 
 const STAGED = BuildId.spelled("9.9.9+0123456789ab");
+
+const NEWER = BuildId.spelled("9.9.10+0123456789ab");
 
 const ERROR =
   "toolkits/lantern.ts (TS2305 at 1:10: Module '\"tend\"' has no exported member 'done'.)";
@@ -68,18 +71,24 @@ const reminders = async (daemon: Daemon): Promise<readonly Call[]> =>
   );
 
 const porters = async (daemon: Daemon) =>
-  (await rpcAnswer(daemon, "tendies.list", daemon.app, {})).filter(
-    (one) => one.name === PORT_NAME,
+  (await rpcAnswer(daemon, "tendies.list", daemon.app, {})).filter((one) =>
+    one.name.startsWith(PORT_NAME),
   );
 
-const port = async (daemon: Daemon): Promise<string> =>
+const port = async (daemon: Daemon, build = STAGED): Promise<string> =>
   doneWith<string>(
-    await rpcAnswer(daemon, "updates.port", daemon.app, { build: STAGED }),
+    await rpcAnswer(daemon, "updates.port", daemon.app, { build }),
     "asked",
     text,
   );
 
-const withStagedBuild = async (): Promise<Restarting> => {
+type Staged = {
+  readonly daemon: Restarting;
+  readonly folder: string;
+  stage(build: BuildId): Promise<void>;
+};
+
+const withStagedBuild = async (): Promise<Staged> => {
   const under = await scratch();
   const folder = await scratch();
   await program(
@@ -101,15 +110,18 @@ const withStagedBuild = async (): Promise<Restarting> => {
     await realRolesCode(),
     fakeSecretStore(),
   );
-  const staged = `${under}/installs/staged/${STAGED}/Tend`;
-  await wholeSdk(realWorld().files, `${staged}/share/tend/code`);
-  await program(`${staged}/bin/tend-daemon`, TSC);
+  const stage = async (build: BuildId): Promise<void> => {
+    const staged = `${under}/installs/staged/${build}/Tend`;
+    await wholeSdk(realWorld().files, `${staged}/share/tend/code`);
+    await program(`${staged}/bin/tend-daemon`, TSC);
+  };
+  await stage(STAGED);
   await rpcAnswer(daemon, "settings.writeHere", daemon.app, {
     id: "code.own",
     path: [],
     value: folder,
   });
-  return daemon;
+  return { daemon, folder, stage };
 };
 
 const waiting = (daemon: Restarting): Promise<readonly number[]> =>
@@ -119,7 +131,7 @@ const waiting = (daemon: Restarting): Promise<readonly number[]> =>
   );
 
 test("a port whose agent stays silent ends it, asks once on Home, stays asked across a restart and still answers Ask Home", async () => {
-  let daemon = await withStagedBuild();
+  let { daemon } = await withStagedBuild();
   try {
     const home = await homeOf(daemon);
     const answering = port(daemon);
@@ -180,7 +192,7 @@ test("a port whose agent stays silent ends it, asks once on Home, stays asked ac
 });
 
 test("a port a restart cut off is waited for again by itself, and compared at once when the person ends its agent", async () => {
-  let daemon = await withStagedBuild();
+  let { daemon } = await withStagedBuild();
   try {
     void port(daemon).catch(() => null);
     await waiting(daemon);
@@ -199,6 +211,67 @@ test("a port a restart cut off is waited for again by itself, and compared at on
     );
     expect(asked).toHaveLength(1);
     expect(asked[0]!.context).toContain("it ended without a result");
+  } finally {
+    await daemon.stop();
+  }
+});
+
+const leavesResult = async (daemon: Daemon): Promise<void> => {
+  await rpcAnswer(daemon, "tools.call", lastToken(daemon), {
+    call: "garden.leaveResult",
+    input: { outcome: "done", words: "I did what I could." },
+  });
+};
+
+test("an agent whose result Tend compared is ended, and the next round starts another beside its name in the archive", async () => {
+  const { daemon, folder } = await withStagedBuild();
+  try {
+    const first = port(daemon);
+    await waiting(daemon);
+    const [before] = await porters(daemon);
+    await leavesResult(daemon);
+    expect(await first).toContain(ERROR);
+    expect(await porters(daemon)).toEqual([]);
+    const archived = await rpcAnswer(
+      daemon,
+      "tendies.archived",
+      daemon.app,
+      {},
+    );
+    expect(archived.find((one) => one.id === before!.id)?.why).toBe(
+      `Tend has checked its work against the SDK of build ${STAGED}`,
+    );
+
+    await writeFile(`${folder}/notes.md`, "kept\n");
+    git(folder, ["add", "--all"]);
+    git(folder, ["commit", "--quiet", "--message", "Keep the notes"]);
+    const second = port(daemon);
+    await waiting(daemon);
+    const [after, ...more] = await porters(daemon);
+    expect(more).toEqual([]);
+    expect(after!.id).not.toBe(before!.id);
+    await leavesResult(daemon);
+    expect(await second).toContain(ERROR);
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("a newer build ends the older build's agent and starts one of its own", async () => {
+  const { daemon, stage } = await withStagedBuild();
+  try {
+    void port(daemon).catch(() => null);
+    await waiting(daemon);
+    const [older] = await porters(daemon);
+    await stage(NEWER);
+    const newer = port(daemon, NEWER);
+    await until(
+      async () => (await porters(daemon)).map((one) => one.id),
+      (ids) => ids.length === 1 && ids[0] !== older!.id,
+    );
+    await waiting(daemon);
+    await leavesResult(daemon);
+    expect(await newer).toContain(ERROR);
   } finally {
     await daemon.stop();
   }

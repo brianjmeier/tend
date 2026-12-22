@@ -80,6 +80,9 @@ port each time. What Tend does then:
   ones and its type errors are the same, the first call stands and no second
   agent starts, also after Tend restarts. A check that could not tell the
   errors does not count as a difference.
+- Tend ends each round's agent once it has checked the agent's work. The next
+  round starts one of its own: `SDK port`, `SDK port 2` and so on, because an
+  ended Tendy keeps its name.
 - An agent that could not start is tried again at every check.
 - A call the person answered or dismissed comes back only once another agent
   has tried, or could not start for a new reason.

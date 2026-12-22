@@ -69,6 +69,7 @@ const serviceIn = (folder: string | null, started: TendyStart[] = []) => {
     reach: () => [],
     folder: () => folder,
     home: () => TendyId.spelled("t-home"),
+    nameTaken: () => false,
     start: async (start): Promise<Answer> => {
       started.push(start);
       return NOT_HERE;
@@ -212,6 +213,7 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
       reach: () => [],
       folder: () => BROUGHT.folder,
       home: () => HOME,
+      nameTaken: () => false,
       start: async () => NOT_HERE,
       resultOf: () => NOT_HERE,
       hasEnded: () => false,
@@ -276,6 +278,7 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
       reach: () => [],
       folder: () => BROUGHT.folder,
       home: () => null,
+      nameTaken: () => false,
       start: async () => NOT_HERE,
       resultOf: () => NOT_HERE,
       hasEnded: () => false,
@@ -508,7 +511,10 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
         bench.agent = writes(LANTERN, NEW_LANTERN);
       });
       expect(Object.keys(doneIn(second))).toEqual(["ported"]);
-      expect(bench.started).toHaveLength(2);
+      expect(bench.started.map((one) => one.name)).toEqual([
+        PORT_NAME,
+        `${PORT_NAME} 2`,
+      ]);
       expect(bench.reminders.open()).toEqual([]);
     }
   });
@@ -576,6 +582,9 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     while (!seen()) await Bun.sleep(5);
   };
 
+  const checkedWords = (agent: string, build: BuildId): string =>
+    `${agent} by t-home: Tend has checked its work against the SDK of build ${build}`;
+
   const lastSubject = (bench: PortBench): string =>
     bench.git(["log", "-1", "--format=%s"]);
 
@@ -586,9 +595,10 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     await bench.restart();
     await waitedFor(bench);
     bench.finish();
-    await until(() => lastSubject(bench).startsWith("Port this folder"));
+    await until(() => bench.ended.length > 0);
+    expect(lastSubject(bench)).toStartWith("Port this folder");
     expect(bench.started).toHaveLength(1);
-    expect(bench.ended).toEqual([]);
+    expect(bench.ended).toEqual([checkedWords("t-port-1", STAGED_BUILD)]);
 
     const asked = await portBench({ git: true });
     await atWork(asked);
@@ -667,6 +677,7 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     );
     expect(bench.ended).toEqual([
       `t-port-1 by t-home: Tend now prepares build ${OTHER_BUILD}, and it was porting ${bench.folder} to build ${STAGED_BUILD}`,
+      checkedWords("t-port-2", OTHER_BUILD),
     ]);
     expect(await bench.service().port(OTHER_BUILD)).toEqual(newer);
     expect(bench.reminders.open().map((one) => one.context)).toEqual([

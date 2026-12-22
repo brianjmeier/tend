@@ -1990,6 +1990,7 @@ const composeIn = async (
       here.kind === "dialing" && roster.homeOn() === machine
         ? roster.root()
         : null,
+    nameTaken: (name) => roster.nameTaken(name),
     start: (start) => roster.start(start, PERSON, null),
     resultOf: (tendy) => roster.resultOf(tendy),
     hasEnded: (tendy) => roster.endedBy(tendy) !== null,

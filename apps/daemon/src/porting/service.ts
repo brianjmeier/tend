@@ -74,6 +74,7 @@ export type PortingOptions = {
   readonly reach: () => Pairs;
   folder(): string | null;
   home(): TendyId | null;
+  nameTaken(name: string): boolean;
   start(start: TendyStart): Promise<Answer>;
   resultOf(tendy: TendyId): Answer;
   hasEnded(tendy: TendyId): boolean;
@@ -349,6 +350,14 @@ export const porting = (options: PortingOptions): Porting => {
       : options.end(tendy, home, why);
   };
 
+  // An ended Tendy keeps its name, so each round's agent needs one of its own.
+  const freeName = (): string => {
+    let name = PORT_NAME;
+    for (let next = 2; options.nameTaken(name); next += 1)
+      name = `${PORT_NAME} ${next}`;
+    return name;
+  };
+
   const finished = async (
     tendy: TendyId,
     signal: AbortSignal,
@@ -425,6 +434,7 @@ export const porting = (options: PortingOptions): Porting => {
       return null;
     };
     return {
+      agent: (): TendyId | null => last()?.agent ?? null,
       forget: async (): Promise<void> => {
         const kept = last();
         if (kept === null) return;
@@ -528,6 +538,7 @@ export const porting = (options: PortingOptions): Porting => {
     if (folder === null)
       return done("fits", "no toolkit folder is set on this machine");
     const round = roundOn(folder, build, signal);
+    let agent = round.agent();
     const unfinished = await round.unfinished();
     const staged = await stagedOf(build);
     if (staged.kind === "missing") {
@@ -578,7 +589,7 @@ export const porting = (options: PortingOptions): Porting => {
       const started = await options.start({
         role: RoleId.spelled("agent"),
         parent,
-        name: PORT_NAME,
+        name: freeName(),
         brief,
         machine: null,
         route: null,
@@ -592,8 +603,9 @@ export const porting = (options: PortingOptions): Porting => {
       const tendy = started.kind === "done" ? started.done.started : undefined;
       if (typeof tendy !== "string")
         return { kind: "unstarted", why: "Tend was given no Tendy for it" };
-      await round.started(tendy as TendyId);
-      return finished(tendy as TendyId, signal);
+      agent = tendy as TendyId;
+      await round.started(agent);
+      return finished(agent, signal);
     };
     const outcome = await portFolder(
       {
@@ -613,6 +625,11 @@ export const porting = (options: PortingOptions): Porting => {
     );
     if (outcome.kind === "fits" || outcome.kind === "ported")
       await round.forget();
+    if (agent !== null && !options.hasEnded(agent))
+      await endedByTend(
+        agent,
+        `Tend has checked its work against the SDK of build ${build}`,
+      );
     return portedAnswer(outcome);
   };
 
