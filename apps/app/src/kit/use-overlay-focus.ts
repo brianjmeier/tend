@@ -79,6 +79,15 @@ const ringedAs = (
   focusVisible: boolean,
 ): FocusOptions & { readonly focusVisible: boolean } => ({ focusVisible });
 
+const topLayer = (): HTMLElement | null =>
+  [...document.querySelectorAll<HTMLElement>('[aria-modal="true"]')].at(-1) ??
+  null;
+
+const landingOf = (opener: HTMLElement | null): HTMLElement | null =>
+  opener !== null && opener.isConnected && !opener.matches(":disabled")
+    ? opener
+    : topLayer();
+
 export const useReturnsFocus = (
   opener: HTMLElement | null,
   returnsFocus: () => boolean,
@@ -88,8 +97,7 @@ export const useReturnsFocus = (
   const [ringed] = useState(() => opener?.matches(":focus-visible") ?? false);
   useEffect(
     () => () => {
-      if (returning.current() && opener !== null && opener.isConnected)
-        opener.focus(ringedAs(ringed));
+      if (returning.current()) landingOf(opener)?.focus(ringedAs(ringed));
     },
     [],
   );
