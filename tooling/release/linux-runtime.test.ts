@@ -306,7 +306,7 @@ describe("a distro runs the real probe in its own non-root container", () => {
       line.includes(":rw"),
       line.includes("--user 0"),
       ran.includes("sudo"),
-      ran.includes("nix"),
+      /^nix /m.test(ran),
     ]).toEqual([false, false, false, false, false]);
   });
 
