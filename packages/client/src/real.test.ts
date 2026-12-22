@@ -4,8 +4,8 @@ import { TendyId } from "../../protocol/src/index";
 import { fixture } from "../../view/src/fake";
 import { clientContract } from "./contract";
 import { wireLines, type Frame, type Scene } from "./fake";
-import { WAITS_STATUS } from "./index";
-import { realClient } from "./real";
+import { refusal, WAITS_STATUS } from "./index";
+import { CUT_OFF, realClient } from "./real";
 
 const encoder = new TextEncoder();
 
@@ -210,4 +210,27 @@ describe("the real client's line of changes", () => {
       await daemon.stop();
     }
   });
+});
+
+test("an answer cut off partway is a refusal that says so, never a throw", async () => {
+  const cut = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      data: (socket) => {
+        socket.write('HTTP/1.1 200 OK\r\ncontent-length: 900\r\n\r\n[{"id":');
+        socket.end();
+      },
+    },
+  });
+  try {
+    expect(
+      await realClient(`http://127.0.0.1:${cut.port}`).call(
+        "settings.list",
+        {},
+      ),
+    ).toEqual(refusal("unreachable", CUT_OFF));
+  } finally {
+    cut.stop(true);
+  }
 });
