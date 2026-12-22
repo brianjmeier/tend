@@ -408,16 +408,19 @@ enum Mac {
     }
 
     static func main() async {
+        var daemon: URL?
         do {
             let helper = try executable(getpid())
             let parent = try executable(getppid())
             try fromDaemon(helper: helper, parent: parent)
+            daemon = parent
             let request = try Request(Data((readLine(strippingNewline: true) ?? "").utf8))
             let lock = request.action.holdsLock ? try claim(helper: helper, parent: parent) : nil
             defer { withExtendedLifetime(lock) {} }
             try await perform(request)
         } catch {
-            let message = (error as? Failure)?.reason ?? "The Mac could not complete the request. Check the display and recording permissions."
+            let failure = error as? Failure
+            let message = daemon.flatMap { failure?.words(daemon: $0, covers: Grant.covers) } ?? failure?.reason ?? "The Mac could not complete the request. Check the display and recording permissions."
             FileHandle.standardError.write(Data(message.utf8))
             exit(1)
         }

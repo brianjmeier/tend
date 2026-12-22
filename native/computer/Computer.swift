@@ -3,16 +3,55 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import NaturalLanguage
+import Security
 import UniformTypeIdentifiers
+
+enum Grant: String {
+    case screen = "Screen & System Audio Recording"
+    case accessibility = "Accessibility"
+
+    // macOS keeps a grant under the app that holds the daemon, not under the daemon.
+    static func holder(daemon: URL) -> URL {
+        let app = daemon.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return app.pathExtension == "app" ? app : daemon
+    }
+
+    static func covers(holder: URL, daemon: URL) -> Bool {
+        if holder == daemon { return true }
+        var app: SecStaticCode?
+        var program: SecStaticCode?
+        var rule: SecRequirement?
+        guard SecStaticCodeCreateWithPath(holder as CFURL, [], &app) == errSecSuccess, let app,
+              SecStaticCodeCreateWithPath(daemon as CFURL, [], &program) == errSecSuccess, let program,
+              SecCodeCopyDesignatedRequirement(app, [], &rule) == errSecSuccess, let rule else { return false }
+        let identityOnly = SecCSFlags(rawValue: kSecCSDoNotValidateExecutable | kSecCSDoNotValidateResources)
+        return SecStaticCodeCheckValidity(program, identityOnly, rule) == errSecSuccess
+    }
+
+    func steps(for holder: URL, covered: Bool) -> String {
+        guard covered else {
+            return "This build of \(holder.path) is signed so that macOS does not apply its permissions to Tend's daemon. Changing System Settings will not help. Install a signed release of Tend."
+        }
+        return "In System Settings, under Privacy & Security, \(rawValue), turn on \(holder.path). If it is already on, remove it with the minus button and add that same path again. Then try again: every try asks macOS afresh."
+    }
+}
 
 struct Failure: Error {
     let reason: String
-    init(_ reason: String) { self.reason = reason }
+    let missing: Grant?
+    init(_ reason: String, missing: Grant? = nil) {
+        self.reason = reason
+        self.missing = missing
+    }
+    func words(daemon: URL, covers: (URL, URL) -> Bool) -> String {
+        guard let missing else { return reason }
+        let holder = Grant.holder(daemon: daemon)
+        return "\(reason) \(missing.steps(for: holder, covered: covers(holder, daemon)))"
+    }
     static let invalid = Failure("Invalid Mac input.")
     static func newFrame(_ reason: String) -> Failure {
         Failure("\(reason) Look again with computer.screen.")
     }
-    static let accessibility = "Check Accessibility for Tend or its daemon in System Settings under Privacy & Security."
     static let event = Failure("macOS could not create the input event.")
 }
 
@@ -98,7 +137,7 @@ struct View: Codable {
             throw Failure("Mac Accessibility returned an invalid result for keyboard focus (\(operation.rawValue)).")
         case .failed(let operation, let error):
             let reason = "Mac Accessibility could not verify keyboard focus (\(operation.rawValue), AXError \(error.rawValue))."
-            if error == .apiDisabled { throw Failure("\(reason) \(Failure.accessibility)") }
+            if error == .apiDisabled { throw Failure(reason, missing: .accessibility) }
             throw Failure(reason)
         }
     }
@@ -503,13 +542,13 @@ enum Action: String, Decodable {
             if request() { return }
         case .glance, .shot, .listen, .allow: break
         }
-        throw Failure("The Mac needs Screen Recording for Tend or its daemon in System Settings under Privacy & Security.")
+        throw Failure("macOS refused Screen Recording.", missing: .screen)
     }
 
     func checkAccess(canPost: Bool, trusted: () -> Bool) throws {
-        guard canPost else { throw Failure("The Mac cannot post input. \(Failure.accessibility)") }
+        guard canPost else { throw Failure("The Mac cannot post input.", missing: .accessibility) }
         if (self == .key || self == .type) && !trusted() {
-            throw Failure("The Mac needs Accessibility to verify keyboard focus. \(Failure.accessibility)")
+            throw Failure("The Mac needs Accessibility to verify keyboard focus.", missing: .accessibility)
         }
     }
 }

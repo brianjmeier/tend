@@ -551,7 +551,7 @@ test("what macOS did not allow is named, with where to allow it", async () => {
   expect(page.says()).toBe("macOS said no to some. That's fine.");
   expect(
     page.view.getByText(
-      `Not allowed: Speech Recognition, Screen Recording. Allow Tend in System Settings under Privacy & Security. ${SENSES_KEPT_OFF}`,
+      `Not allowed: Speech Recognition, Screen Recording. Allow Tend in System Settings under Privacy & Security. If Tend is already on under Screen Recording, remove it there and add it again. ${SENSES_KEPT_OFF}`,
     ),
   ).toBeDefined();
 });

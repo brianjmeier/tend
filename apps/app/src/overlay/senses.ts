@@ -8,6 +8,7 @@ import {
   notAllowedOf,
   OVERLAY_LISTEN_SETTING,
   OVERLAY_WATCH_SETTING,
+  SENSE_NAMES,
   type Sense,
 } from "../../../../packages/protocol/src/overlay";
 import type { Json, SettingId } from "../../../../packages/protocol/src/index";
@@ -23,8 +24,21 @@ export const senseTurnedOn = (
   value: Json | null,
 ): Sense | null => (value === true ? (SENSE_OF[id] ?? null) : null);
 
+const READDED: readonly string[] = [
+  SENSE_NAMES.screen,
+  SENSE_NAMES.accessibility,
+];
+
+export const allowSteps = (missing: readonly string[]): string => {
+  const readded = missing.filter((one) => READDED.includes(one));
+  const allow = "Allow Tend in System Settings under Privacy & Security.";
+  return readded.length === 0
+    ? allow
+    : `${allow} If Tend is already on under ${readded.join(" or ")}, remove it there and add it again.`;
+};
+
 export const notAllowedWords = (missing: readonly string[]): string =>
-  `macOS did not allow ${missing.join(", ")}, so it stays off. Allow Tend in System Settings under Privacy & Security, then turn it on again.`;
+  `macOS did not allow ${missing.join(", ")}, so it stays off. ${allowSteps(missing)} Then turn it on again here.`;
 
 export type Allowing = (sense: Sense) => Promise<string | null>;
 
