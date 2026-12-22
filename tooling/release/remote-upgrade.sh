@@ -50,7 +50,7 @@ linked_log=$(mktemp "$RUNNER_TEMP/tend-linked-remote.XXXXXXXX")
 trap 'rm -f "$linked_log"' EXIT
 bun tooling/release/linked-upgrade.ts "$dir/old" "$dir/signed" --transport ssh >"$linked_log" 2>&1 &
 linked_pid=$!
-runner=(python3 tooling/release/desktop-upgrade.py "$dir/old" "$dir/signed" "$CURRENT" "$VERSION" "$dir/driver")
+runner=(bun tooling/release/desktop-upgrade.ts "$dir/old" "$dir/signed" "$CURRENT" "$VERSION" "$dir/driver")
 desktop_status=0
 if [[ "$TARGET" == macos-arm64 ]]; then
   "${runner[@]}" || desktop_status=$?

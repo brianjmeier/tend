@@ -7,7 +7,7 @@ linked_log=$(mktemp "$RUNNER_TEMP/tend-linked-desktop.XXXXXXXX")
 trap 'rm -f "$linked_log"' EXIT
 bun tooling/release/linked-upgrade.ts "$root/old" "$root/new" --transport ssh >"$linked_log" 2>&1 &
 linked_pid=$!
-invoke=(python3 tooling/release/desktop-upgrade.py "$root/old" "$root/new" "$CURRENT" "$VERSION" "$root/driver")
+invoke=(bun tooling/release/desktop-upgrade.ts "$root/old" "$root/new" "$CURRENT" "$VERSION" "$root/driver")
 desktop_status=0
 if [[ "$TARGET" == macos-arm64 ]]; then
   "${invoke[@]}" || desktop_status=$?
