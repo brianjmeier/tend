@@ -56,8 +56,7 @@ pub fn start_daemon(executable: &Path, place: &Place, home: &Path) -> Result<(),
     let run: Run = std::sync::Arc::new(run_bounded);
     let domain = Domain { label: AGENT, uid: unsafe { libc::getuid() } };
     let application = Shape::HOST.application_of(executable)?;
-    let ours = Shape::HOST.own_build(&application).ok();
-    let ahead = || data_ahead(&run, &Shape::HOST.daemon(&application), &home.join(&place.data), ours.as_deref());
+    let ahead = |copy: &Path| data_ahead(&run, &Shape::HOST.daemon(&application), &home.join(&place.data), Shape::HOST.own_build(copy).ok().as_deref());
     launchd::start(&run, &domain, &application, is_translocated(executable), &ahead, place, home)
 }
 

@@ -72,31 +72,40 @@ fn name_the_app(run: &Run, plist: &Path) {
     eprintln!("[tend] {} could not name its app: {}", plist.display(), why.trim());
 }
 
-fn runs_a_program(run: &Run, plist: &Path) -> Result<bool, String> {
+fn program_of(run: &Run, plist: &Path) -> Result<Option<PathBuf>, String> {
     if !plist.exists() {
-        return Ok(false);
+        return Ok(None);
     }
     let program = asked(run, "/usr/bin/plutil", &["-extract", "ProgramArguments.0", "raw", "-o", "-", &plist.display().to_string()])?;
     if !program.success {
         return Err(format!("{NOT_STARTED}: {} names no program to run.", plist.display()));
     }
-    Ok(PathBuf::from(program.stdout.trim()).is_file())
+    Ok(Some(PathBuf::from(program.stdout.trim())).filter(|program| program.is_file()))
 }
 
-pub fn start(run: &Run, domain: &Domain, application: &Path, translocated: bool, data_ahead: &dyn Fn() -> Option<String>, place: &Place, home: &Path) -> Result<(), Stopped> {
+fn outdated(background: &Path, data: &str) -> String {
+    let version = data.split('+').next().unwrap_or(data);
+    format!("The Tend at {} runs in the background, and it is older than Tend {version}, which last used your gardens. Replace it with this copy, then open Tend again.", background.display())
+}
+
+pub fn start(run: &Run, domain: &Domain, application: &Path, translocated: bool, data_ahead: &dyn Fn(&Path) -> Option<String>, place: &Place, home: &Path) -> Result<(), Stopped> {
     let plist = home.join("Library").join("LaunchAgents").join(format!("{}.plist", domain.label));
     name_the_app(run, &plist);
     if answers(place, home) {
         return Ok(());
     }
-    if let Some(data) = data_ahead() {
+    if let Some(data) = data_ahead(application) {
         return Err(Stopped::Behind(data));
     }
     let launchctl = |arguments: &[&str]| asked(run, "/bin/launchctl", arguments);
     let gui = format!("gui/{}", domain.uid);
     let service = format!("{gui}/{}", domain.label);
     let loaded = launchctl(&["print", &service])?.success;
-    if runs_a_program(run, &plist)? {
+    if let Some(program) = program_of(run, &plist)? {
+        let background = Shape::MacBundle.application_of(&program).unwrap_or(program);
+        if background != application && let Some(data) = data_ahead(&background) {
+            return Err(outdated(&background, &data).into());
+        }
         if loaded {
             return Ok(done(launchctl(&["kickstart", &service])?)?);
         }
@@ -129,7 +138,7 @@ mod tests {
     fn opened(bench: &Bench, loaded: bool, program: &str, translocated: bool) -> Result<(), Stopped> {
         let program = program.to_owned();
         let run = bench.run(move |line| if line.contains(" print ") { says(loaded, "", "") } else if line.contains("plutil") { says(true, &program, "") } else { says(true, "", "") });
-        start(&run, &DOMAIN, Path::new("/Applications/Tend.app"), translocated, &|| None, &Bench::place(), bench.home())
+        start(&run, &DOMAIN, Path::new("/Applications/Tend.app"), translocated, &|_| None, &Bench::place(), bench.home())
     }
 
     #[test]
@@ -179,12 +188,32 @@ mod tests {
         std::fs::create_dir_all(plist(&bench).parent().unwrap()).unwrap();
         let installed = format!("installed for {BELONGS_TO}");
         std::fs::write(plist(&bench), &installed).unwrap();
-        let open = |ahead: &dyn Fn() -> Option<String>| start(&bench.run(|_| says(true, "", "")), &DOMAIN, Path::new("/Applications/Tend.app"), false, ahead, &Bench::place(), bench.home());
-        assert_eq!(open(&|| Some("0.0.24+aaaaaaaaaaaa".into())), Err(Stopped::Behind("0.0.24+aaaaaaaaaaaa".into())));
+        let open = |ahead: &dyn Fn(&Path) -> Option<String>| start(&bench.run(|_| says(true, "", "")), &DOMAIN, Path::new("/Applications/Tend.app"), false, ahead, &Bench::place(), bench.home());
+        assert_eq!(open(&|_| Some("0.0.24+aaaaaaaaaaaa".into())), Err(Stopped::Behind("0.0.24+aaaaaaaaaaaa".into())));
         assert_eq!(std::fs::read_to_string(plist(&bench)).unwrap(), installed);
         let _listening = bench.listening();
-        assert_eq!(open(&|| panic!("a running daemon wrote its own data")), Ok(()));
+        assert_eq!(open(&|_| panic!("a running daemon wrote its own data")), Ok(()));
         assert_eq!(bench.lines(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_agent_that_runs_an_older_app_than_the_data_is_named_and_left_as_it_is() {
+        let bench = Bench::new();
+        let older = bench.home().join("Applications/Tend.app");
+        let program = Shape::MacBundle.daemon(&older);
+        std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+        std::fs::write(&program, "").unwrap();
+        std::fs::create_dir_all(plist(&bench).parent().unwrap()).unwrap();
+        std::fs::write(plist(&bench), "installed").unwrap();
+        for loaded in [true, false] {
+            let extracted = program.display().to_string();
+            let run = bench.run(move |line| if line.contains(" print ") { says(loaded, "", "") } else { says(true, &extracted, "") });
+            let ahead = |application: &Path| (application == older).then(|| "0.0.24+aaaaaaaaaaaa".to_owned());
+            let opened = start(&run, &DOMAIN, Path::new("/Downloads/Tend.app"), false, &ahead, &Bench::place(), bench.home());
+            assert_eq!(opened, Err(Stopped::Failed(format!("The Tend at {} runs in the background, and it is older than Tend 0.0.24, which last used your gardens. Replace it with this copy, then open Tend again.", older.display()))));
+        }
+        assert_eq!(std::fs::read_to_string(plist(&bench)).unwrap(), "installed");
+        assert!(!bench.lines().iter().any(|line| ["kickstart", "bootstrap", "bootout"].iter().any(|verb| line.contains(verb))), "{:?}", bench.lines());
     }
 
     #[test]
