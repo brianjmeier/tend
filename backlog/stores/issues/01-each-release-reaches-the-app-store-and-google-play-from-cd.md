@@ -33,7 +33,7 @@ Project: stores
 
 **Left for the person**:
 
-1. Read the first `app-store.yml` run on main after this lands. Either 0.0.19 is submitted, or the error names the state Apple returned. A state Apple does not document needs a decision, then a line in `placementStates` (`tooling/app-store/screenshots.ts`). Later releases wait behind 0.0.19.
+1. Read the first `app-store.yml` run on main after this lands. Either the newest release that reached TestFlight is submitted, or the error names the state Apple returned. A state Apple does not document needs a decision, then a line in `placementStates` (`tooling/app-store/screenshots.ts`).
 2. Copy the approved listing text and review notes, with the video's link, from the consoles into the files named in `docs/releasing.md`.
 3. Set up Play as `docs/phone-betas.md` says: the service account, the environment and its secret, then `TEND_PLAY_DELIVERY` as `check` for one tag, then `on`.
 
