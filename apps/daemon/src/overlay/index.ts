@@ -11,15 +11,12 @@ import {
   HEARD_KEPT,
   LEVEL_EVERY_MS,
   NOT_LISTENING,
-  SHOT_MIME,
-  SHOT_NAME,
   type Allowed,
   type EarSeen,
   type Glance,
   type HeardLine,
   type Hearing,
   type Sense,
-  type Shot,
 } from "../../../../packages/protocol/src/overlay";
 import { done, refused } from "../../../../packages/tend/src/answers";
 import {
@@ -40,7 +37,7 @@ export type Overlay = {
     exclude: readonly string[],
     signal: AbortSignal,
   ): Promise<Read<Glance>>;
-  shot(exclude: readonly string[], signal: AbortSignal): Promise<Read<Shot>>;
+  shot(exclude: readonly string[], signal: AbortSignal): Promise<Read<string>>;
   allow(senses: readonly Sense[], signal: AbortSignal): Promise<Read<Allowed>>;
   listen(listening: boolean): Promise<Answer>;
   rehear(): Promise<void>;
@@ -412,14 +409,7 @@ export const overlayOn = ({
       const jpeg = output.stdout;
       if (!JPEG_START.every((byte, at) => jpeg[at] === byte))
         return refusedRead("This computer returned no readable screenshot.");
-      return {
-        kind: "read",
-        answer: {
-          name: SHOT_NAME,
-          mimeType: SHOT_MIME,
-          image: Buffer.from(jpeg).toString("base64"),
-        },
-      };
+      return { kind: "read", answer: Buffer.from(jpeg).toString("base64") };
     },
     listen,
     rehear,

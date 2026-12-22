@@ -1361,7 +1361,6 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "mcpProxy.signOut": machine("mac"),
   "mcpProxy.client.keep": machine("mac"),
   "overlay.glance": DAEMON,
-  "overlay.shot": DAEMON,
   "overlay.allow": DAEMON,
   "overlay.listen": DAEMON,
   "overlay.heard": DAEMON,

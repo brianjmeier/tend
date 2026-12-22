@@ -5128,22 +5128,6 @@
         "#": "answer"
       }
     },
-    "overlay.shot": {
-      "input": {
-        "struct": {
-          "exclude": {
-            "list": "text"
-          }
-        }
-      },
-      "answer": {
-        "struct": {
-          "name": "text",
-          "mimeType": "text",
-          "image": "text"
-        }
-      }
-    },
     "palette.history": {
       "input": {
         "struct": {}

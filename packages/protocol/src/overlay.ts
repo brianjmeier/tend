@@ -208,13 +208,6 @@ export const glance = union<Glance>({
   hidden: {},
 });
 
-export const SHOT_NAME = "screen.jpg";
-
-export const SHOT_MIME = "image/jpeg";
-
-export type Shot = MessageOf<typeof shot>;
-export const shot = message({ name: text, mimeType: text, image: text });
-
 export type Allowed = MessageOf<typeof allowed>;
 export const allowed = message({
   screen: flag,

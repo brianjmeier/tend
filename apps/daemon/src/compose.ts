@@ -3730,9 +3730,6 @@ const composeIn = async (
     reading("overlay.glance", "app", (input, _as, signal) =>
       overlay.glance(input.exclude, signal),
     ),
-    reading("overlay.shot", "app", (input, _as, signal) =>
-      overlay.shot(input.exclude, signal),
-    ),
     reading("overlay.allow", "app", (input, _as, signal) =>
       overlay.allow(input.senses, signal),
     ),

@@ -65,8 +65,6 @@ const onTheMac = (): World => {
       run: async (cmd, signal) => {
         if (cmd.program !== "/test/tend-computer")
           return world.processes.run(cmd, signal);
-        if (JSON.parse(new TextDecoder().decode(cmd.stdin)).action === "shot")
-          return { ...said(""), stdout: JPEG };
         return said(
           JSON.stringify({
             kind: "seen",
@@ -80,7 +78,7 @@ const onTheMac = (): World => {
   };
 };
 
-test("the app glances at and takes a screenshot of the Mac's screen through the daemon beside the helper, and a daemon with no helper refuses in words", async () => {
+test("the app glances at the Mac's screen through the daemon beside the helper, and a daemon with no helper refuses in words", async () => {
   const mac = await startedOn(
     onTheMac(),
     ACCEPTANCE,
@@ -91,33 +89,19 @@ test("the app glances at and takes a screenshot of the Mac's screen through the 
   const away = await started("yolo");
   try {
     const glanced = await rpc(mac, "overlay.glance", mac.app, { exclude: [] });
-    const shot = await rpc(mac, "overlay.shot", mac.app, { exclude: [] });
     const refused = await rpc(away, "overlay.glance", away.app, {
       exclude: [],
     });
-    const unshot = await rpc(away, "overlay.shot", away.app, { exclude: [] });
     const deaf = await rpc(away, "overlay.listen", away.app, {
       listening: true,
     });
-    expect([
-      glanced.body,
-      shot.body,
-      refused.body,
-      unshot.body,
-      deaf.body,
-    ]).toEqual([
+    expect([glanced.body, refused.body, deaf.body]).toEqual([
       {
         kind: "seen",
         fingerprint: "AAAA",
         bundle: "com.apple.Terminal",
         ...seen,
       },
-      {
-        name: "screen.jpg",
-        mimeType: "image/jpeg",
-        image: Buffer.from(JPEG).toString("base64"),
-      },
-      { error: { kind: "invalid", why: NEEDS_MAC } },
       { error: { kind: "invalid", why: NEEDS_MAC } },
       {
         kind: "refused",

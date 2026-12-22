@@ -641,7 +641,6 @@
     "secret": "test-secret-not-real"
   },
   "overlay.glance": { "exclude": ["com.1password.1password"] },
-  "overlay.shot": { "exclude": ["com.1password.1password"] },
   "overlay.allow": { "senses": ["hearing", "seeing"] },
   "overlay.listen": { "listening": true },
   "overlay.heard": {

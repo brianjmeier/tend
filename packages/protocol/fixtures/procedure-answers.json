@@ -1522,11 +1522,6 @@
     "title": "tend — bun test",
     "text": "error: expected 2, received 3"
   },
-  "overlay.shot": {
-    "name": "screen.jpg",
-    "mimeType": "image/jpeg",
-    "image": "/9j/4AAQSkZJRgABAQ=="
-  },
   "overlay.allow": {
     "screen": true,
     "accessibility": false,

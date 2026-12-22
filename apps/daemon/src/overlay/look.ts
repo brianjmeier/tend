@@ -90,11 +90,7 @@ export const lookingOn =
       : done(MCP_PROXY_RESULT, {
           content: [
             { type: "text", text: LOOKED },
-            {
-              type: "image",
-              mimeType: shot.answer.mimeType,
-              data: shot.answer.image,
-            },
+            { type: "image", mimeType: "image/jpeg", data: shot.answer },
           ],
           isError: false,
         });

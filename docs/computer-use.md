@@ -125,8 +125,7 @@ be at the Mac when Home looks: it reads the grants and names what is missing.
 The overlay reaches the helper through the Mac's daemon, never the shell.
 A daemon with no helper beside it refuses in words.
 
-- `overlay.glance`, `overlay.shot` and `overlay.allow` run the action of the
-  same name once.
+- `overlay.glance` and `overlay.allow` run the action of the same name once.
 - `overlay.listen` starts or stops the listening helper. `overlay.heard`
   waits up to 25 s for sentences numbered after the last one read, or for the
   ear to change, or says why nothing listens. Wake words changed while it

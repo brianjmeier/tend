@@ -72,14 +72,7 @@ const looking = (
       shot: async (exclude) => {
         did.push(`shot without ${exclude.join(", ")}`);
         return shot === null
-          ? {
-              kind: "read",
-              answer: {
-                name: "screen.jpg",
-                mimeType: "image/jpeg",
-                image: "/9j/AA==",
-              },
-            }
+          ? { kind: "read", answer: "/9j/AA==" }
           : { kind: "refused", error: "invalid", why: shot };
       },
     },

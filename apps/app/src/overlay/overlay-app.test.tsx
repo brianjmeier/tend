@@ -193,9 +193,7 @@ const besideScreen = (words: string) => ({
 
 const sendsOf = (client: Pick<ReturnType<typeof fakeClient>, "calls">) =>
   client.calls.filter(({ name }) =>
-    ["tendies.say", "overlay.say", "overlay.shot", "files.begin"].includes(
-      name,
-    ),
+    ["tendies.say", "overlay.say", "files.begin"].includes(name),
   );
 
 const ALLOWED = {

@@ -224,16 +224,12 @@ describe("a screenshot from the Mac", () => {
       },
     }) as const;
 
-  test("asks the helper for a shot without the excluded apps, and answers its JPEG as an image named for the screen", async () => {
+  test("asks the helper for a shot without the excluded apps, and answers its JPEG", async () => {
     const { processes, overlay } = made(DAEMON);
     processes.script(HELPER, shotEnds(JPEG));
     expect(await overlay.shot(["com.1password.1password"], never())).toEqual({
       kind: "read",
-      answer: {
-        name: "screen.jpg",
-        mimeType: "image/jpeg",
-        image: Buffer.from(JPEG).toString("base64"),
-      },
+      answer: Buffer.from(JPEG).toString("base64"),
     });
     expect(
       processes
