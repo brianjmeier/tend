@@ -2483,6 +2483,146 @@ describe("the flow lands what it approved, from the head's look", () => {
     expect([waited, merges(loop).length]).toEqual([[[], [], []], 1] as never);
   });
 
+  test("a draft that waits only for a person's review is readied for it once, merges nothing, and a draft pressed again meanwhile asks the person nothing", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const asked: Shown = {
+      ...LANDABLE,
+      isDraft: true,
+      more: {
+        reviewRequests: { nodes: [{ requestedReviewer: { login: "kim" } }] },
+      },
+    };
+    Array.from({ length: 2 }).forEach(() => loop.shows(built, asked));
+    commented(loop, 1);
+    doneOf(
+      await pressed(loop, "pr.block", {
+        owner: "o",
+        repo: "r",
+        number: 1,
+        by: "review: kim",
+      }),
+    );
+    Array.from({ length: 3 }).forEach(() => loop.shows(built, asked));
+    mutated(loop);
+    await loop.look();
+    const readied = loop.readies();
+    Array.from({ length: 2 }).forEach(() => loop.shows(built, asked));
+    await loop.look();
+    expect([readied, loop.readies(), merges(loop), landsAsked(loop)]).toEqual([
+      1,
+      1,
+      [],
+      [],
+    ] as never);
+  });
+
+  test("while pr.ready keeps a draft whose auto-merge is still on, the look goes on: the garden's head is told of the change request that stands", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    loop.g.roster.put({
+      ...loop.entry(built)!,
+      owing: "nothing",
+      state: { kind: "idle" },
+    });
+    const held: Shown = {
+      ...LANDABLE,
+      isDraft: true,
+      more: {
+        ...heldOnGitHub(loop.heads.get(built)!),
+        reviewRequests: { nodes: [{ requestedReviewer: { login: "lee" } }] },
+      },
+    };
+    Array.from({ length: 2 }).forEach(() => loop.shows(built, held));
+    commented(loop, 1);
+    doneOf(
+      await pressed(loop, "pr.block", {
+        owner: "o",
+        repo: "r",
+        number: 1,
+        by: "review: lee",
+      }),
+    );
+    const before = loop.toHead().length;
+    Array.from({ length: 3 }).forEach(() =>
+      loop.shows(built, {
+        ...held,
+        more: {
+          ...held.more,
+          autoMergeRequest: {
+            enabledAt: "2026-01-04T00:00:00Z",
+            mergeMethod: "SQUASH",
+          },
+        },
+      }),
+    );
+    await loop.look();
+    const told = loop.toHead().slice(before);
+    expect([loop.readies(), told.length]).toEqual([0, 1]);
+    expect(told[0]).toContain("@kim");
+  });
+
+  test("not yet: approved by one person and waiting for another's review, it sends no merge; once that review is in, the next look merges", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const by = (id: string, login: string, state: string): Json => ({
+      id,
+      author: { __typename: "User", login },
+      authorAssociation: "MEMBER",
+      state,
+      submittedAt: new Date(loop.g.clock.now()).toISOString(),
+      body: "",
+      commit: { oid: loop.heads.get(built)! },
+    });
+    const asked = {
+      reviews: startOf([by("R0", "ana", "APPROVED")]),
+      reviewRequests: { nodes: [{ requestedReviewer: { login: "kim" } }] },
+    };
+    Array.from({ length: 2 }).forEach(() =>
+      loop.shows(built, { ...LANDABLE, more: asked }),
+    );
+    commented(loop, 2);
+    doneOf(
+      await pressed(loop, "pr.block", {
+        owner: "o",
+        repo: "r",
+        number: 1,
+        by: "review: kim",
+      }),
+    );
+    Array.from({ length: 2 }).forEach(() =>
+      loop.shows(built, { ...LANDABLE, more: asked }),
+    );
+    await loop.look();
+    const waited = merges(loop).length;
+    const reviewed = {
+      reviews: startOf([
+        by("R0", "ana", "APPROVED"),
+        by("R1", "kim", "COMMENTED"),
+      ]),
+    };
+    loop.shows(built, { ...LANDABLE, more: reviewed });
+    commented(loop, 2);
+    doneOf(
+      await pressed(loop, "pr.keepBlocks", {
+        owner: "o",
+        repo: "r",
+        number: 1,
+        from: { kind: "github" },
+      }),
+    );
+    Array.from({ length: 3 }).forEach(() =>
+      loop.shows(built, { ...LANDABLE, more: reviewed }),
+    );
+    loop.g.world.http.respond(
+      "PUT",
+      MERGE,
+      ok({ merged: true, sha: loop.heads.get(built)! }),
+    );
+    await loop.look();
+    expect([waited, merges(loop).length]).toEqual([0, 1]);
+  });
+
   test("only the person: their Draft press with nothing named, after the look readied it, is not undone: no ready again and no merge, and one ask at that head", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);

@@ -13,6 +13,9 @@ import {
   STOPPED_LETTER,
 } from "./index";
 import { GROUPS } from "./board";
+import { LIVE } from "./checklist";
+import { STEPS } from "./progress";
+import { UNKNOWN_WHY } from "./words";
 import {
   conflictLine,
   failingLine,
@@ -23,6 +26,7 @@ import {
   waitsWords,
 } from "./index";
 import {
+  drafting,
   leave,
   lettersTo,
   roundLetter,
@@ -155,6 +159,118 @@ describe("a review is posted only while one is still due", () => {
     expect(lettersTo(g, reviewer)).toEqual([CLEAR_LETTER]);
     expect(starts()).toHaveLength(1);
     expect(reviewsSent(g)).toEqual([]);
+  });
+
+  const reporting = async () => {
+    const planting = await reviewerOn();
+    const { g, as, reviewer } = planting;
+    g.choose(LIVE, true);
+    return {
+      ...planting,
+      report: (step: string) =>
+        as.call("review-approval.progress", {
+          head: headOf(g, 7, 1),
+          step,
+          state: "done",
+          line: `Read ${step.toLowerCase()} in src/kettle.ts`,
+        }),
+      owing: () =>
+        g.roster.roster().entries.find((one) => one.id === reviewer)?.owing,
+    };
+  };
+
+  const PAUSED = `invalid: ${waitsWords(UNKNOWN_WHY)}`;
+
+  test("a review paused at its first step says so at the next one and owes no result, and goes on once a look finds GitHub knows", async () => {
+    const { g, as, look, reviewer, report, owing } = await reporting();
+    shownAtWith(g, 1, { mergeable: "UNKNOWN" });
+    const first = await report(STEPS[0]);
+    const owed = [owing()];
+    shownAtWith(g, 1, { mergeable: "UNKNOWN" });
+    const second = await report(STEPS[1]);
+    shownAtWith(g, 1, { mergeable: "UNKNOWN" });
+    const posted = await leave(g, as, 1, "approve", "Fine.");
+    owed.push(owing());
+    await look([opened(7, 1, KIM)]);
+    owed.push(owing());
+    g.choose(LIVE, false);
+    const third = await report(STEPS[1]);
+    expect([
+      first.kind === "done" ? first.done.delayed : first,
+      refusal(second),
+      refusal(posted),
+      owed,
+      lettersTo(g, reviewer),
+      refusal(third),
+    ]).toEqual([
+      waitsWords(UNKNOWN_WHY),
+      PAUSED,
+      PAUSED,
+      ["nothing", "nothing", "open"],
+      [CLEAR_LETTER],
+      "done",
+    ] as never);
+  });
+
+  test("a review a look finds waiting owes no result while it waits, and owes it again once it can be reviewed", async () => {
+    const { g, look, lookAnswering, reviewer, owing } = await reporting();
+    await lookAnswering(
+      shownWith(opened(7, 1, KIM), { mergeable: "CONFLICTING" }),
+    );
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    const paused = owing();
+    await look([opened(7, 1, KIM)]);
+    expect([paused, owing(), lettersTo(g, reviewer)]).toEqual([
+      "nothing",
+      "open",
+      [waitLetter("it conflicts with `main`"), CLEAR_LETTER],
+    ]);
+  });
+
+  test("a review with findings left after its pause ended, before any look, is not asked for again while its findings are checked", async () => {
+    const { g, as, look, reviewer } = await reviewerOn();
+    shownAtWith(g, 1, { mergeable: "UNKNOWN" });
+    await leave(g, as, 1, "approve", "Fine.");
+    const left = await drafting(
+      g,
+      as,
+      "changes",
+      "Fix it.\nsrc/kettle.ts:1 boils dry.",
+    );
+    await look([opened(7, 1, KIM)]);
+    expect([
+      left.kind,
+      lettersTo(g, reviewer),
+      g.roster.roster().entries.find((one) => one.id === reviewer)?.owing,
+    ]).toEqual(["done", [], "nothing"] as never);
+  });
+
+  test("a paused review goes on at the Reviewer's next step once GitHub knows, before any look, and it owes its result again", async () => {
+    const { g, as, reviewer, report, owing } = await reporting();
+    shownAtWith(g, 1, { mergeable: "UNKNOWN" });
+    await report(STEPS[0]);
+    g.choose(LIVE, false);
+    shownAt(g, 1, "OPEN");
+    const kinds = [];
+    for (const step of STEPS.slice(1, -1))
+      kinds.push((await report(step)).kind);
+    const owed = owing();
+    posting(g);
+    const posted = await leave(g, as, 1, "approve", "Fine.");
+    expect([
+      new Set(kinds),
+      lettersTo(g, reviewer),
+      owed,
+      refusal(posted),
+      reviewsSent(g).map(([event]) => event),
+    ]).toEqual([
+      new Set(["done"]),
+      [CLEAR_LETTER],
+      "open",
+      "done",
+      ["APPROVE"],
+    ] as never);
   });
 
   test("with Auto Review turned off, a Reviewer it started is refused its post in words, and posts once it is on again", async () => {
@@ -336,14 +452,18 @@ describe("a review is posted only while one is still due", () => {
     ] as never);
   });
 
-  test("a Reviewer refused because Auto Review was off is told once when Auto Review is on again", async () => {
+  test("a Reviewer refused because Auto Review was off owes nothing meanwhile, and is told once when Auto Review is on again", async () => {
     const { g, as, look, reviewer } = await reviewerOn();
     g.choose(AUTO_REVIEW, false);
     shownAt(g, 1, "OPEN");
     await leave(g, as, 1, "approve", "Fine.");
+    const owing = () =>
+      g.roster.roster().entries.find((one) => one.id === reviewer)?.owing;
+    const off = owing();
     g.choose(AUTO_REVIEW, true);
     await look([opened(7, 1, KIM)]);
     await look([opened(7, 1, KIM)]);
+    expect([off, owing()]).toEqual(["nothing", "open"]);
     expect(lettersTo(g, reviewer)).toEqual([CLEAR_LETTER]);
   });
 

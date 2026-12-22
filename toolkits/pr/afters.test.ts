@@ -410,6 +410,57 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     ]).toEqual([[], false]);
   });
 
+  test("B waits for one person's review: a look before it writes nothing, and the look after it turns auto-merge on again and tells its tender; B never becomes a draft", async () => {
+    const g = planted("t0ken");
+    const tender = g.wear("fixer");
+    await tender.call("pr.take", B);
+    const asked: Pull = {
+      reviewRequests: { nodes: [{ requestedReviewer: { login: "kim" } }] },
+    };
+    shows(g, AUTO, asked);
+    shows(g, AUTO, asked);
+    mutates(g, 1);
+    comments(g, 1);
+    doneOf(await tender.call("pr.waitFor", { ...B, on: "review: kim" }));
+    const setting = didFrom(g, 0).filter((one) => !one.startsWith("comment"));
+    const from = allSent(g).length;
+    shows(g, asked);
+    await look(g);
+    const before = didFrom(g, from);
+    const reviewed: Pull = {
+      reviews: {
+        pageInfo: { hasPreviousPage: false, startCursor: null },
+        nodes: [
+          {
+            id: "R1",
+            author: { __typename: "User", login: "kim" },
+            authorAssociation: "MEMBER",
+            state: "APPROVED",
+            submittedAt: new Date(g.clock.now()).toISOString(),
+            body: "",
+            commit: { oid: head(1, 1) },
+          },
+        ],
+      },
+    };
+    shows(g, reviewed);
+    shows(g, reviewed);
+    mutates(g, 1);
+    comments(g, 1);
+    await look(g);
+    expect([
+      setting,
+      before,
+      didFrom(g, from).filter((one) => !one.startsWith("comment")),
+      lettersTo(g, idOf(tender)),
+    ]).toEqual([
+      ["autoMergeOff"],
+      [],
+      ["autoMergeOn"],
+      ["#1 no longer waits for review: kim: kim reviewed it."],
+    ]);
+  });
+
   test("a check still blocks B after A merges: the pull request block ends and nothing is written", async () => {
     const { g, tender } = await waitingOn(4, []);
     shows(g, DRAFT);

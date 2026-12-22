@@ -306,7 +306,7 @@ export const readTools = {
       ),
   }),
   gates: defineTool({
-    says: "Whether a pull request may land, judged at the head GitHub shows now: each gate, whether it passes, and one sentence why (lands and each gate's passes are true or false); reviewers, the logins whose change request still stands (changes) and the people a review is still asked of (waiting); and blocked: each thing that blocks it at its head, with who set it, when, what ends it, and byThePerson, true when only the person's own act ends it.",
+    says: "Whether a pull request may land, judged at the head GitHub shows now: each gate, whether it passes, and one sentence why (lands and each gate's passes are true or false); reviewers, the logins whose change request still stands (changes) and the people a review is still asked of (waiting); and blocked: each thing that blocks it at its head, with who set it, when, what ends it, byThePerson, true when only the person's own act ends it, and keepsDraft, false when it stays open while it waits.",
     input: PR,
     onlyReads: true,
     calledBy: "anyone",

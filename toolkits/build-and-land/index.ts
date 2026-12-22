@@ -422,10 +422,16 @@ type Blocking = {
   readonly by: string;
   readonly ends: string;
   readonly byThePerson: boolean;
+  readonly keepsDraft: boolean;
 };
 
 const blockingCodec = list(
-  shape<Blocking>({ by: text, ends: text, byThePerson: flag }),
+  shape<Blocking>({
+    by: text,
+    ends: text,
+    byThePerson: flag,
+    keepsDraft: flag,
+  }),
 );
 
 const membersCodec = list(shape<{ readonly link: string }>({ link: text }));
@@ -1167,7 +1173,7 @@ const leavesDraft = (
   gates: readonly Gate[],
   blocked: readonly Blocking[],
 ): boolean =>
-  blocked.length === 0 &&
+  !blocked.some((one) => one.keepsDraft) &&
   gates.every(
     (one) => one.passes || (one.gate !== "unstacked" && one.gate !== "ciGreen"),
   );
@@ -1409,9 +1415,10 @@ const landing = async (
     leavesDraft(gates.value, blocked.value)
   ) {
     const readied = await tend.call("pr.ready", refOf(pull));
-    return readied.kind === "done"
-      ? written(tend, key, { ...loop, readiedAt: facts.head })
-      : readied;
+    if (readied.kind === "done")
+      return written(tend, key, { ...loop, readiedAt: facts.head });
+    if (readied.kind !== "refused" || readied.refusal.kind.kind !== "denied")
+      return readied;
   }
   const holds = githubHolds(gates.value);
   const now = await heldKept(
@@ -1440,7 +1447,12 @@ const landing = async (
     adr ? gates.value.filter((one) => one.gate !== "notAdr") : gates.value,
     blocked.value,
   );
-  const reasons = [...persons, ...(backToDraft ? [BACK_TO_DRAFT] : [])];
+  const reasons = [
+    ...persons,
+    ...(backToDraft && blocked.value.every((one) => one.byThePerson)
+      ? [BACK_TO_DRAFT]
+      : []),
+  ];
   if (reasons.length > 0) {
     const asks = await adrAskClosed(tend, now.loop, pull);
     return asks.kind === "loop"

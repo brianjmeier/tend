@@ -1,6 +1,6 @@
 import { stampOf as stamp } from "tend";
 
-import type { PrFacts } from "../github/facts";
+import { sameLogin, type PrFacts } from "../github/facts";
 import {
   blocksChanged,
   movedToDraft,
@@ -18,10 +18,10 @@ import {
   type SetBlock,
   type Write,
 } from "./record";
-import { together } from "./reviewers";
+import { reviewerOf, together } from "./reviewers";
 
 export const BLOCK_FORMS =
-  "#<pr> like #41, a ticket like GAR-12, check: <check>, preview, testRecord, approvals: <n>, or <doer>: <what> where the doer is person or a Tendy's name";
+  "#<pr> like #41, a ticket like GAR-12, check: <check>, preview, testRecord, approvals: <n>, review: <login>, or <doer>: <what> where the doer is person or a Tendy's name";
 
 export const WORDS_AT_MOST = 200;
 
@@ -43,6 +43,8 @@ const fits = (words: string): boolean =>
 const parsed = (block: Block): Parsed => ({ kind: "block", block });
 
 const refusedWith = (why: string): Parsed => ({ kind: "refused", why });
+
+const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,38})$/;
 
 const TICKET = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 
@@ -78,6 +80,14 @@ const namedOf = (trimmed: string, doers: Doers): Parsed => {
           `"${trimmed}" counts no approvals: write approvals: <n>, like approvals: 2`,
         )
       : parsed({ kind: "approvals", count });
+  }
+  if (name === "review") {
+    const login = reviewerOf(value);
+    return LOGIN.test(login)
+      ? parsed({ kind: "review", login })
+      : refusedWith(
+          `"${trimmed}" names no person: write review: <login>, like review: kim`,
+        );
   }
   const doer = doers(name);
   if (doer === null)
@@ -162,6 +172,7 @@ export const byWords = (block: Block, names: Names): string => {
   if (block.kind === "action") return `${names(block.doer)}: ${block.what}`;
   if (block.kind === "check") return `check: ${block.check}`;
   if (block.kind === "approvals") return `approvals: ${block.count}`;
+  if (block.kind === "review") return `review: ${block.login}`;
   return block.kind;
 };
 
@@ -173,6 +184,7 @@ export const endsWords = (block: Block, names: Names): string => {
     return `${block.doer === "person" ? "the person" : `${names(block.doer)} or the person`} marks it done with pr.unblock`;
   if (block.kind === "check")
     return `its ${block.check} check passes at the head, or the person removes it`;
+  if (block.kind === "review") return `${block.login} reviews it`;
   if (block.kind === "preview")
     return "a preview round passes at its head and is recorded with pr.proved";
   if (block.kind === "testRecord")
@@ -191,6 +203,7 @@ const publicBy = (block: Block, names: Names): string => {
   if (block.kind === "testRecord") return "a test record at this head";
   if (block.kind === "approvals")
     return `${approvalWords(block.count)} at this head`;
+  if (block.kind === "review") return `a review by ${inert(block.login)}`;
   return byWords(block, names);
 };
 
@@ -286,9 +299,11 @@ export const withReason = (
   const same = kept.reasons.find((one) => sameReason(one, reason));
   if (same === undefined)
     return withSet(book, block, [...kept.reasons, reason]);
-  // A hand setting its wait on a ticket or pull request again renews it, so a wait that aged out of excusing its tender counts from now; other blocks keep when they were set.
+  // A hand setting its wait on a ticket, pull request or review again renews it: one that aged out of excusing its tender, or whose review was left before, counts from now; other blocks keep when they were set.
   return reason.kind === "hand" &&
-    (block.kind === "ticket" || block.kind === "pr") &&
+    (block.kind === "ticket" ||
+      block.kind === "pr" ||
+      block.kind === "review") &&
     reason.at > same.at
     ? withSet(
         book,
@@ -335,12 +350,22 @@ export const lifted = (
     };
   if (setting.person) return { kind: "blocked", blocked: dropped(book, block) };
   const by = byWords(block, setting.names);
+  const withoutOwn = (): Changed => ({
+    kind: "blocked",
+    blocked: withSet(
+      book,
+      block,
+      set.reasons.filter((one) => !ownReason(one, setting)),
+    ),
+  });
   if (block.kind === "action") {
     // A hold the person is to clear is lifted by whoever set it for them, once they say so: the person rarely finds the press on another board.
-    const forThePerson =
+    if (
       block.doer === "person" &&
-      set.reasons.some((one) => ownReason(one, setting));
-    const barred = forThePerson ? null : actionRefusal(block, by, setting);
+      set.reasons.some((one) => ownReason(one, setting))
+    )
+      return withoutOwn();
+    const barred = actionRefusal(block, by, setting);
     return barred === null
       ? { kind: "blocked", blocked: dropped(book, block) }
       : { kind: "refused", why: barred };
@@ -352,14 +377,7 @@ export const lifted = (
     };
   if (!set.reasons.some((one) => ownReason(one, setting)))
     return { kind: "refused", why: othersRefusal(set, setting) };
-  return {
-    kind: "blocked",
-    blocked: withSet(
-      book,
-      block,
-      set.reasons.filter((one) => !ownReason(one, setting)),
-    ),
-  };
+  return withoutOwn();
 };
 
 export const withProof = (book: Blocked, proof: Proof): Changed => {
@@ -384,6 +402,22 @@ export const withProof = (book: Blocked, proof: Proof): Changed => {
 export const approvalsAtHead = (facts: PrFacts): number =>
   approvedByPerson(facts).filter((review) => review.head === facts.head).length;
 
+const CLOCKS_APART_MS = 60_000;
+
+export const reviewedSince = (
+  facts: PrFacts,
+  login: string,
+  at: number,
+): boolean =>
+  facts.reviews.some(
+    (review) =>
+      review.by !== null &&
+      !review.by.bot &&
+      sameLogin(review.by.login, login) &&
+      review.state !== "PENDING" &&
+      Date.parse(review.submittedAt ?? "") >= at - CLOCKS_APART_MS,
+  );
+
 export type Judged = { readonly set: SetBlock; readonly met: boolean };
 
 export const judge = (
@@ -393,15 +427,16 @@ export const judge = (
 ): readonly Judged[] => {
   const proved = (kind: Proof["kind"]): boolean =>
     book.proofs.some((kept) => kept.kind === kind && kept.head === facts.head);
-  const met = (block: Block): boolean => {
+  const met = ({ block, at }: SetBlock): boolean => {
     if (block.kind === "pr") return merged.has(block.pr);
     if (block.kind === "approvals")
       return approvalsAtHead(facts) >= block.count;
+    if (block.kind === "review") return reviewedSince(facts, block.login, at);
     if (block.kind === "check") return facts.passedChecks.includes(block.check);
     if (block.kind === "ticket" || block.kind === "action") return false;
     return proved(block.kind);
   };
-  return book.blocks.map((set) => ({ set, met: met(set.block) }));
+  return book.blocks.map((set) => ({ set, met: met(set) }));
 };
 
 export const unmetOf = (judged: readonly Judged[]): readonly Block[] =>
@@ -417,6 +452,7 @@ export const blockedShort = (block: Block): string => {
     return block.doer === "person" ? "needs the person" : "needs a Tendy";
   if (block.kind === "check") return "needs a check";
   if (block.kind === "approvals") return `needs ${approvalWords(block.count)}`;
+  if (block.kind === "review") return `waits for ${block.login}`;
   return block.kind === "preview" ? "needs a preview" : "needs test record";
 };
 
@@ -440,19 +476,20 @@ export const movedNote = (
   names: Names,
 ): Note | null => {
   const unmet = judged.filter((one) => !one.met).map((one) => one.set);
-  if (write === "draft" && unmet.length > 0) {
+  const drafting = unmet.filter((set) => keepsDraft(set.block));
+  if (write === "draft" && drafting.length > 0) {
     const words = movedToDraft(
-      unmet.map(
+      drafting.map(
         (set) => `- ${publicBy(set.block, names)}, ${setterWords(set, names)}`,
       ),
-      together(unmet.map((set) => publicEnds(set.block, names))),
+      together(drafting.map((set) => publicEnds(set.block, names))),
     );
     return {
-      id: `${head}:draft:${idOf(unmet.map((set) => set.block))}`,
+      id: `${head}:draft:${idOf(drafting.map((set) => set.block))}`,
       words,
     };
   }
-  if (write === "ready" && judged.length > 0)
+  if (write === "ready" && judged.length > 0 && unmet.length === 0)
     return { id: `${head}:ready`, words: movedToReady };
   return null;
 };
@@ -532,6 +569,8 @@ export const openAt = (
   );
 };
 
+export const keepsDraft = (block: Block): boolean => block.kind !== "review";
+
 export const blockedRefusal = (
   number: number,
   book: Blocked | null,
@@ -540,7 +579,10 @@ export const blockedRefusal = (
 ): string | null => {
   const open = openAt(book, head);
   if (open.length === 0) return null;
-  return `#${number} waits for ${open.map((set) => byWords(set.block, names)).join(", ")}: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included, until each wait ends. pr.view says what ends each; pr.unblock removes one`;
+  const held = open.some((set) => keepsDraft(set.block))
+    ? "merge, close, leave draft or turn auto-merge on"
+    : "merge, close or turn auto-merge on";
+  return `#${number} waits for ${open.map((set) => byWords(set.block, names)).join(", ")}: it does not ${held}, for anyone, the person included, until each wait ends. pr.view says what ends each; pr.unblock removes one`;
 };
 
 export type Hold = Extract<Block, { readonly kind: "action" }>;
@@ -556,6 +598,7 @@ export const blocksView = (sets: readonly SetBlock[], names: Names) =>
     at: stamp(set.at),
     ends: endsWords(set.block, names),
     byThePerson: isHold(set.block),
+    keepsDraft: keepsDraft(set.block),
   }));
 
 export const withoutLifted = (

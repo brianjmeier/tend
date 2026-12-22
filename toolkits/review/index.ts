@@ -837,6 +837,26 @@ const post = async (
   return leave(tend, me, kept.key, newest, review, answer);
 };
 
+const pause = async (tend: Tend, why: string): Promise<Answer> => {
+  const me = callerOf(tend);
+  const key = me === null ? null : await keyOf(tend, me);
+  const newest =
+    key === null ? undefined : (await keptAt(tend, key))?.rounds.at(-1);
+  if (me === null || key === null || newest === undefined)
+    return refused("denied", NO_ASSIGNMENT);
+  const paused = done("paused", why);
+  return getTendy(tend.roster(), me)?.owing === "nothing"
+    ? paused
+    : leave(
+        tend,
+        me,
+        key,
+        newest,
+        { verdict: "waiting", summary: why },
+        paused,
+      );
+};
+
 const reviewed = async (tend: Tend, key: string): Promise<Answer> => {
   const kept = await keptAt(tend, key);
   const read: Reviewed | null =
@@ -901,6 +921,13 @@ export default defineToolkit({
       onlyReads: false,
       calledBy: "anyone",
       call: post,
+    },
+    pause: {
+      says: "Leaves waiting, and why, as the result of the Reviewer that calls it, so it owes no review until it is assigned again.",
+      input: { why: "string" },
+      onlyReads: false,
+      calledBy: "toolkit:reviewers",
+      call: (tend, input) => pause(tend, input.why),
     },
     reviewed: {
       says: "The reviews kept under a key, in order: { reviewer, change, rounds: [{ head, round, review }] }, review null while it waits, or null for a key never assigned. They are kept after the Reviewer ends.",

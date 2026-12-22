@@ -39,7 +39,8 @@ export type Block =
   | { readonly kind: "check"; readonly check: string }
   | { readonly kind: "preview" }
   | { readonly kind: "testRecord" }
-  | { readonly kind: "approvals"; readonly count: number };
+  | { readonly kind: "approvals"; readonly count: number }
+  | { readonly kind: "review"; readonly login: string };
 
 export const REASON_KINDS = ["hand", "train", "earlier"] as const;
 
@@ -246,6 +247,10 @@ const BLOCK: { readonly [K in Block["kind"]]: Decoder<Block> } = {
   approvals: struct<Extract<Block, { readonly kind: "approvals" }>>({
     kind: words(["approvals"]),
     count: whole,
+  }),
+  review: struct<Extract<Block, { readonly kind: "review" }>>({
+    kind: words(["review"]),
+    login: text,
   }),
 };
 

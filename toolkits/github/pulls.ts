@@ -49,6 +49,7 @@ import {
   rawPull,
   restRuns,
   review,
+  reviewsIn,
   REVIEWS_BY,
   shape,
   withRuns,
@@ -315,8 +316,8 @@ type ByBot = {
   readonly repository: {
     readonly pullRequest: {
       readonly comments: { readonly nodes: readonly { readonly id: string }[] };
-      readonly byBot: Paged<Review>;
-      readonly byBotApp: Paged<Review>;
+      readonly byBot: Paged<Review | null>;
+      readonly byBotApp: Paged<Review | null>;
     } | null;
   };
 };
@@ -369,7 +370,7 @@ export const reviewsBy = async (
     value: {
       lastComment: both.comments.nodes.at(-1)?.id ?? null,
       whole: isWhole(both.byBot) && isWhole(both.byBotApp),
-      reviews: [...both.byBot.nodes, ...both.byBotApp.nodes],
+      reviews: [...reviewsIn(both.byBot), ...reviewsIn(both.byBotApp)],
     },
   };
 };

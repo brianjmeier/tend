@@ -2,6 +2,7 @@ import {
   filledSince,
   flag,
   isRecord,
+  json,
   list,
   nullable,
   quoted,
@@ -54,7 +55,7 @@ query($owner: String!, $name: String!, $number: Int!) {
 }`;
 
 const REVIEW_NODES =
-  "pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state submittedAt body commit { oid } }";
+  "pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state submittedAt body commit { oid } comments(first: 10) { totalCount nodes { replyTo { id } } } }";
 
 const THREAD_NODES =
   "pageInfo { hasPreviousPage startCursor } nodes { id isResolved path line comments(first: 1) { totalCount nodes { author { __typename login } authorAssociation body pullRequestReview { state } } } latest: comments(last: 30) { nodes { author { __typename login } body } } }";
@@ -453,7 +454,26 @@ const association = absentOr(
   "OTHER",
 );
 
-export const review: Decoder<Review> = {
+export const reviewsIn = (page: Paged<Review | null>): readonly Review[] =>
+  page.nodes.filter((one) => one !== null);
+
+type Written = {
+  readonly totalCount: number;
+  readonly nodes: readonly { readonly replyTo: Json }[];
+};
+
+const onlyWrapsThreadReplies = (raw: {
+  readonly state: ReviewState;
+  readonly body: string;
+  readonly comments: Written | null;
+}): boolean =>
+  raw.state === "COMMENTED" &&
+  raw.body.trim() === "" &&
+  raw.comments !== null &&
+  raw.comments.nodes.length === raw.comments.totalCount &&
+  raw.comments.nodes.every((one) => one.replyTo !== null);
+
+export const review: Decoder<Review | null> = {
   decode: (value, where, refuse) => {
     const raw = shape<{
       readonly id: string;
@@ -463,6 +483,7 @@ export const review: Decoder<Review> = {
       readonly submittedAt: string | null;
       readonly body: string;
       readonly commit: { readonly oid: string } | null;
+      readonly comments: Written | null;
     }>({
       id: text,
       author: knownAuthor,
@@ -471,7 +492,19 @@ export const review: Decoder<Review> = {
       submittedAt: absentOr(text, null),
       body: text,
       commit: absentOr(shape<{ readonly oid: string }>({ oid: text }), null),
+      comments: absentOr(
+        shape<Written>({
+          totalCount: whole,
+          nodes: list(
+            shape<{ readonly replyTo: Json }>({
+              replyTo: absentOr(json, null),
+            }),
+          ),
+        }),
+        null,
+      ),
     }).decode(value, where, refuse);
+    if (onlyWrapsThreadReplies(raw)) return null;
     return {
       id: raw.id,
       by: raw.author,
@@ -726,7 +759,7 @@ export type RawPull = {
   readonly autoMergeRequest: Json;
   readonly commits: HeadCommit;
   readonly reviewRequests: Requests;
-  readonly reviews: Paged<Review>;
+  readonly reviews: Paged<Review | null>;
   readonly timelineItems: Paged<Dismissal | null> | null;
   readonly comments: Paged<Comment>;
   readonly reviewThreads: Paged<RawThread>;
@@ -1339,7 +1372,7 @@ export const factsOf = (
     requestedReviewers: requested.filter(
       (name): name is string => name !== null,
     ),
-    reviews: raw.reviews.nodes,
+    reviews: reviewsIn(raw.reviews),
     dismissals,
     tend,
     whole:

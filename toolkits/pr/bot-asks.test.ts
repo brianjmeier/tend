@@ -85,6 +85,16 @@ const OLD_REVIEW = reviewBy("RB", BOT, head(1, 0));
 
 const BOT_REVIEWED_HEAD = reviewBy("RH", BOT, head(1, 1));
 
+const answeredThread = (
+  body: string,
+  comments: readonly { readonly replyTo: Json }[],
+): Json => ({
+  ...(BOT_REVIEWED_HEAD as { readonly [field: string]: Json }),
+  id: "RT",
+  body,
+  comments: { totalCount: comments.length, nodes: comments },
+});
+
 const NAMESAKE_REVIEWED_HEAD = reviewBy("RN", NAMESAKE, head(1, 1));
 
 const WHOLE = { hasPreviousPage: false, startCursor: null };
@@ -570,6 +580,36 @@ describe("the review bot is asked up to three times a head by Tend's own record,
       false,
       true,
     ]);
+  });
+
+  test("the bot's reply on a thread, which GitHub wraps in a review of the head with no words, is no review: the ask goes out by hand and by the clock", async () => {
+    const wrapped = {
+      ...RIPE,
+      reviews: [OLD_REVIEW, answeredThread("", [{ replyTo: { id: "C1" } }])],
+    };
+    const hand = await watched(ASK, "");
+    posting(hand.g, 1);
+    const asked = await byHand(hand.g, hand.call, wrapped);
+    const clock = await watched(ASK, "");
+    posting(clock.g, 1);
+    await look(clock.g, wrapped);
+    expect([
+      doneOf(asked).posted !== null,
+      postsSeen(hand.g),
+      postsSeen(clock.g),
+    ]).toEqual([true, [ASK], [ASK]]);
+  });
+
+  test("a review of the head with words, or with a new comment on a line, still counts as the bot's review of it", async () => {
+    const posts = await Promise.all(
+      [
+        answeredThread("3 nitpicks", [{ replyTo: { id: "C1" } }]),
+        answeredThread("", [{ replyTo: { id: "C1" } }, { replyTo: null }]),
+      ].map((review) =>
+        finalPosts(0, { ...RIPE, reviews: [OLD_REVIEW, review] }),
+      ),
+    );
+    expect(posts).toEqual([[], []]);
   });
 
   test("a refused post gives its ask back, so the next call posts; a post whose answer was lost starts no wait, so the next call posts again when GitHub shows no such comment", async () => {
