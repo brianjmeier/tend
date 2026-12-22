@@ -27,10 +27,12 @@ tell us whether a phone needs updating.
 There are two actions here. Updating Tend changes its own app, daemon and
 SDK. Updating a toolkit to another copy changes source files and requires a
 separate review. The first action must never perform the second as a side
-effect. Updating Tend edits a person's sources in two cases only, and says so
-each time: a local agent ports what the new SDK breaks, before the switch
-(step 5 below), and the new build adds the few lines it can write itself, when
-it starts ([below](#what-the-new-build-adds-itself)).
+effect. Updating Tend edits a person's sources in two cases only: a local
+agent ports what the new SDK breaks, before the switch (step 5 below), and the
+new build adds the few lines it can write itself, when it starts
+([below](#what-the-new-build-adds-itself)). A port that succeeds shows only as
+its commit in the person's folder. Home raises a call when a port did not
+finish, and when the new build added lines.
 
 ### Before offering Refresh
 
@@ -57,23 +59,35 @@ it starts ([below](#what-the-new-build-adds-itself)).
    running daemon to port the folder (`updates.port`): a local agent edits
    the broken files with the diagnostics, the staged SDK and the SDK's
    change in hand, and leaves its result. After 20 minutes without one, Tend
-   ends the agent. Either way the same comparison runs again against the
-   staged SDK. A clean result is committed in the person's folder as their
-   own commit, holding every file changed there while the agent worked, and
-   the shell prepares the candidate again. Otherwise those edits stay
-   uncommitted, Home raises a call naming why the port stopped and the type
-   errors left, and the refusal stays. No agent starts in a folder outside
-   git or with uncommitted edits: the call names the type errors there too.
-   The shell prepares a refused build again at every check. While the build,
-   the folder's committed files, the list of its uncommitted ones and its type
-   errors are the same, the first call stands and no second agent starts, also
-   after Tend restarts. An agent that could not start is tried again at every
-   check. A call the person answered or dismissed comes back only once another
-   agent has tried, or could not start for a new reason. Other gardens remain
-   usable. After a fix, retry the same candidate. If activation still fails,
-   return to the previous bundle and its matching state before admitting work.
-   Retain the failed copy for diagnosis. Never roll an older reader over the
-   newer database.
+   ends the agent. However the agent ended, the same comparison runs again
+   against the staged SDK. A clean result is committed in the person's folder
+   as their own commit, holding every file changed there while the agent
+   worked, and the shell prepares the candidate again. Otherwise those edits
+   stay uncommitted, Home raises a call naming why the port stopped and the
+   type errors left, and the refusal stays. No agent starts in a folder
+   outside git or with uncommitted edits: the call names the type errors
+   there too. Other gardens remain usable. After a fix, retry the same
+   candidate. If activation still fails, return to the previous bundle and
+   its matching state before admitting work. Retain the failed copy for
+   diagnosis. Never roll an older reader over the newer database.
+
+### When a port runs again
+
+The shell prepares a refused build again at every check, and asks for the
+port each time. What Tend does then:
+
+- While the build, the folder's committed files, the list of its uncommitted
+  ones and its type errors are the same, the first call stands and no second
+  agent starts, also after Tend restarts. A check that could not tell the
+  errors does not count as a difference.
+- An agent that could not start is tried again at every check.
+- A call the person answered or dismissed comes back only once another agent
+  has tried, or could not start for a new reason.
+- Tend ports to one build at a time. Asked for another build, it ends the
+  agent and compares any edits it left against that build's SDK.
+- Tend finishes a port that its own restart cut off, without the shell asking
+  again. If that build is no longer staged by then, Home's call names the
+  edits the agent left in the folder.
 
 ### What the new build adds itself
 
