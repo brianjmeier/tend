@@ -755,7 +755,13 @@ export const buildForAnyRuntime = async (
   const read = (name: string) => readFileSync(join(project, name), "utf8");
   const spec = Bun.YAML.parse(read("project.yml")) as {
     include?: string[];
-    targets: Record<string, { preBuildScripts?: { name: string }[] }>;
+    targets: Record<
+      string,
+      {
+        preBuildScripts?: { name: string }[];
+        info: { properties: Record<string, unknown> };
+      }
+    >;
   };
   const app = spec.targets["tend-window_iOS"]!;
   if (
@@ -764,13 +770,15 @@ export const buildForAnyRuntime = async (
   )
     throw new Failed("Tauri's project has other build phases than expected");
   delete app.preBuildScripts;
+  const versions = {
+    CFBundleShortVersionString: version,
+    CFBundleVersion: number,
+  };
+  Object.assign(app.info.properties, versions);
   if (spec.include?.includes("surfaces.yml")) {
     const surfaces = JSON.parse(read("surfaces.yml"));
     for (const target of ["TendWidget", "TendShare"])
-      Object.assign(surfaces.targets[target].info.properties, {
-        CFBundleShortVersionString: version,
-        CFBundleVersion: number,
-      });
+      Object.assign(surfaces.targets[target].info.properties, versions);
     writeFileSync(
       join(project, "proof-surfaces.yml"),
       JSON.stringify(surfaces),
