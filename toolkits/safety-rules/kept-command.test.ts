@@ -52,7 +52,7 @@ const keeper = defineToolkit({
           setting: SCRIPT,
           line: script.value,
           adds: "a port",
-          cwd: "/work",
+          cwd: script.value.startsWith("browse") ? null : "/work",
         });
         return may.kind === "done" ? done("ran", script.value) : may;
       },
@@ -184,6 +184,22 @@ describe("what Safety makes of a command kept in a setting", () => {
     expect((await landed(g, answer, 4)).kind).toBe("done");
     expect((await run(tend)).kind).toBe("done");
     expect(g.record().mails.length).toBe(1);
+  });
+
+  test("the reviewer is told that a command given a folder of its own at each run has one, and not some folder", async () => {
+    const { g, tend } = planted([RUNS_KEEPER]);
+    g.choose(SCRIPT, "browse");
+    const {
+      answer,
+      body,
+      reviewer: of,
+      check,
+    } = await checked(g, () => run(tend));
+    await judged(g, of, check, "allow", "it opens a page");
+    await landed(g, answer, 4);
+    expect(body).toMatch(
+      /The folder it runs in:\n`+\na new folder made for each run\n/,
+    );
   });
 
   test("the reviewer's refusal is the answer, with its reason and the setting's name, and the next call wakes nobody", async () => {

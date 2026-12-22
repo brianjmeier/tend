@@ -236,7 +236,7 @@ const callParts = ({ gated, madeBy }: GatedCall): Parts => {
               madeBy.adds,
             ] as const,
           ]),
-      ["The folder it runs in:", gated.cwd],
+      ["The folder it runs in:", madeBy.folder],
     ];
   if (gated.kind === "command")
     return [

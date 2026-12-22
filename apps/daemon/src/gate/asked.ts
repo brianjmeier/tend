@@ -238,10 +238,10 @@ const fieldOut = (field: string, value: Json): readonly string[] => {
     : [`${field}:`, ...indented(lines)];
 };
 
-const madeOf = (gated: Gated): string => {
+const madeOf = (gated: Gated, folder: string | null = null): string => {
   const lines = writtenOut(
     gated.kind === "command"
-      ? { folder: gated.cwd, command: gated.line }
+      ? { folder: folder ?? gated.cwd, command: gated.line }
       : gated.input,
   );
   return lines.length === 0
@@ -281,7 +281,7 @@ export const keptTrouble = (
   return {
     key: `${KEPT_KEY}${key}`,
     holdsUp: `${name}'s work that needs this command`,
-    context: `${oneLine(name)} needs the command kept in ${label} (${kept.setting}), set in ${garden}, and Safety did not let Tend run it: ${oneLine(reason)}\n\nIt may have been set by you or by a Tendy: Tend keeps no record of who.\n\nThe command, as Tend would run it:\n${madeOf(gated)}${after}`,
+    context: `${oneLine(name)} needs the command kept in ${label} (${kept.setting}), set in ${garden}, and Safety did not let Tend run it: ${oneLine(reason)}\n\nIt may have been set by you or by a Tendy: Tend keeps no record of who.\n\nThe command, as Tend would run it:\n${madeOf(gated, kept.folder)}${after}`,
     questions: [
       {
         question: `Safety stopped the command kept in ${label}, set in ${garden}. Let Tend run it?`,

@@ -95,7 +95,7 @@ const planted = async () => {
           const may = await tend.keptCommand({
             setting: SCRIPT,
             line: script.value,
-            cwd: "/",
+            cwd: script.value.startsWith("browse") ? null : "/",
           });
           if (may.kind !== "done") return may;
           ran.push(script.value);
@@ -195,6 +195,23 @@ describe("a command kept in a setting, once Safety has judged it", () => {
       ),
     ]);
     expect([p.ran, p.judged]).toEqual([[], ["wipe-everything"]]);
+  });
+
+  test("the ask shows the folder the command runs in, or that each run gets a new one", async () => {
+    const shown = async (command: string): Promise<string> => {
+      const p = await planted();
+      p.rules.now = () => REFUSE_IT;
+      await chooseAtHome(p, command);
+      await (await p.b.wear("builder")).call(RUN, {});
+      await p.b.acted();
+      return (await onlyAsk(p)).context;
+    };
+    expect([await shown("wipe"), await shown("browse")]).toEqual([
+      expect.stringContaining("│ folder: /\n│ command: wipe"),
+      expect.stringContaining(
+        "│ folder: a new folder made for each run\n│ command: browse",
+      ),
+    ]);
   });
 
   test("the person allowing it through the ask lets the next call run, with no second reviewer, and it stays allowed after a restart", async () => {

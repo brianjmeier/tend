@@ -8,9 +8,10 @@ export const refusing = (reason: string): Ruling => ({
   stands: "until the person speaks",
 });
 
-// A supervisor of every command, for tests of the toolkits that run one. It keeps each command it was asked about.
+// A supervisor of every command, for tests of the toolkits that run one. It keeps each command it was asked about, and the folder it was told a kept one runs in.
 export const commandJudge = () => {
   const judged: string[] = [];
+  const folders: { [line: string]: string } = {};
   const rules: { now: (line: string) => Ruling } = { now: () => ALLOWED };
   const toolkit = defineToolkit({
     id: "judge",
@@ -33,8 +34,9 @@ export const commandJudge = () => {
             gated.kind === "command" && caller.kind !== "person"
               ? gated.line
               : null,
-          then: async (_tend, _call, line: string) => {
+          then: async (_tend, { madeBy }, line: string) => {
             judged.push(line);
+            if (madeBy.kind === "kept") folders[line] = madeBy.folder;
             return rules.now(line);
           },
         },
@@ -46,5 +48,5 @@ export const commandJudge = () => {
     results: [],
     ended: async () => {},
   });
-  return { toolkit, judged, rules };
+  return { toolkit, judged, folders, rules };
 };

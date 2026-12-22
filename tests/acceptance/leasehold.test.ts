@@ -336,6 +336,16 @@ for (const [id, toolkit, variant, input] of [
         [],
       ]);
     });
+    test("Safety is told the folder the command runs in: the worktree, or a new one for each browser", async () => {
+      const { w, owner, judge } = fixture();
+      await w.call(id + ".lease", input);
+      expect(judge.folders).toEqual({
+        [KEPT[id].line]:
+          id === "browsers"
+            ? "a new folder made for each run"
+            : "/work/" + owner,
+      });
+    });
     test("what Tend ships runs unjudged", async () => {
       const { g, w, judge } = fixture();
       const shipped = toolkit.settings.find(
@@ -363,6 +373,8 @@ for (const [id, toolkit, variant, input] of [
           ["/opt/supabase", KEPT.databases.line].sort(),
           [],
         ]);
+        // Leasehold runs the program from the top of the disk and names the worktree to it.
+        expect(judge.folders["/opt/supabase"]).toBe("/");
       });
       // Leasehold runs the program a ready database was started with to answer anything about it.
       const OLD = "/opt/old supabase";
