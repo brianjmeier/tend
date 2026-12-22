@@ -12,6 +12,7 @@ import type { Place } from "../shell/tabs";
 
 import {
   isRecord,
+  sameJson,
   valueAt,
   type From,
   type ItemField,
@@ -107,14 +108,20 @@ function Shown({ words }: { readonly words: readonly string[] }) {
   return <span className="text-meta text-muted">{words.join(" · ")}</span>;
 }
 
-type Opened = OpenedEntry<number>;
+// An open item is known by what it held when it was opened, since a change made elsewhere can move it.
+type Opened = OpenedEntry<Json>;
 
-const isIndex = (at: unknown): at is number =>
-  typeof at === "number" && Number.isInteger(at) && at >= 0;
+const isItem = (at: unknown): at is Json => isRecord(at);
 
 const CLOSED: Opened = { kind: "closed" };
 
 const NOTHING_LISTED = "Nothing is listed yet.";
+
+const MOVED_WHILE_OPEN: Notice = {
+  words:
+    "This changed or was removed elsewhere while it was open, so nothing was changed.",
+  tone: "error",
+};
 
 export type ListItems = {
   readonly actions: ReactNode;
@@ -150,31 +157,49 @@ export function ListRows({
   const openedKept = useKept<Opened>(
     kept("opened"),
     CLOSED,
-    keptOpened(isIndex),
+    keptOpened(isItem),
   );
   const opened = openedKept.value;
   const setOpened = openedKept.set;
   const entryKept = (one: Opened): Place =>
-    kept(one.kind === "editing" ? `item.${one.at}` : "new");
+    kept(one.kind === "editing" ? `item.${JSON.stringify(one.at)}` : "new");
   const { root, backTo } = useFocusBack();
   const own = items
     .filter((item) => isOwn(item.from))
     .map((item) => item.value);
+  const editing = opened.kind === "editing" ? opened.at : null;
+  const isOpen = (item: ListItem): boolean =>
+    editing !== null && isOwn(item.from) && sameJson(item.value, editing);
+  const openAt = items.findIndex(isOpen);
   const close = (): void => {
-    backTo(opened.kind === "editing" ? `item:${opened.at}` : "add");
+    backTo(openAt < 0 ? "add" : `item:${openAt}`);
     dropKept(entryKept(opened));
     openedKept.drop(CLOSED);
-  };
-  const removed = (next: readonly Json[]): void => {
-    dropKept(entryKept(opened));
-    openedKept.drop(CLOSED);
-    write(next);
   };
   const saved = async (next: readonly Json[]): Promise<Notice | null> => {
     const told = await save(next);
     if (told === null) close();
     return told;
   };
+  const saveEdited = async (value: Json): Promise<Notice | null> => {
+    const at = own.findIndex((one) => sameJson(one, editing));
+    return at < 0
+      ? MOVED_WHILE_OPEN
+      : saved(own.map((one, index) => (index === at ? value : one)));
+  };
+  const edited = (item: Json): ReactNode => (
+    <ItemEntry
+      label={titleOf(item, titledBy)}
+      fields={fields}
+      fixed={NOTHING_FIXED}
+      start={item}
+      extra={NO_EXTRA}
+      offers={offers}
+      onSave={saveEdited}
+      onCancel={close}
+      kept={entryKept(opened)}
+    />
+  );
   return (
     <div ref={root} className="contents">
       <Records
@@ -197,21 +222,9 @@ export function ListRows({
           </div>
         }
         rows={items.map((item, at) =>
-          opened.kind === "editing" && opened.at === at ? (
+          at === openAt ? (
             <RecordOpen key={at} marks={{}}>
-              <ItemEntry
-                label={titleOf(item.value, titledBy)}
-                fields={fields}
-                fixed={NOTHING_FIXED}
-                start={item.value}
-                extra={NO_EXTRA}
-                offers={offers}
-                onSave={(value) =>
-                  saved(own.map((one, index) => (index === at ? value : one)))
-                }
-                onCancel={close}
-                kept={kept(`item.${at}`)}
-              />
+              {edited(item.value)}
             </RecordOpen>
           ) : (
             <RecordLine
@@ -227,7 +240,9 @@ export function ListRows({
                         "min-w-0 cursor-pointer break-words border-0 bg-transparent p-0 text-left text-row-title font-semibold text-ink touch:min-h-11",
                         FOCUS_RING,
                       )}
-                      onClick={() => setOpened({ kind: "editing", at })}
+                      onClick={() =>
+                        setOpened({ kind: "editing", at: item.value })
+                      }
                     >
                       {titleOf(item.value, titledBy)}
                     </button>
@@ -248,7 +263,7 @@ export function ListRows({
                     current={false}
                     disabled={false}
                     onPress={() =>
-                      removed(own.filter((_, index) => index !== at))
+                      write(own.filter((_, index) => index !== at))
                     }
                   />
                 ) : null
@@ -263,6 +278,7 @@ export function ListRows({
         )}
         empty={NOTHING_LISTED}
       />
+      {editing !== null && openAt < 0 ? edited(editing) : null}
       {opened.kind === "adding" ? (
         <ItemEntry
           label={`New item for ${label}`}

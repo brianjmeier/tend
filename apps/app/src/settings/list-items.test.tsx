@@ -103,6 +103,38 @@ const shown = (items: readonly Json[]) => {
   return { saved };
 };
 
+const says = (value: string): Json => ({
+  name: value,
+  where: { machine: "local" },
+  who: null,
+  until: "2027-01-31T17:00:00.000Z",
+});
+
+const drawnWith = (
+  items: readonly Json[],
+  kept: ReturnType<typeof memoryStashes>,
+  save: (own: readonly Json[]) => Promise<Notice | null>,
+) => (
+  <ListRows
+    kept={kept}
+    actions={null}
+    label="Shifts"
+    titledBy="name"
+    shows={[]}
+    starts={STARTS}
+    fields={FIELDS}
+    offers={offers([])}
+    items={items.map((value) => ({
+      value,
+      from: { kind: "chosen", at: HOME },
+    }))}
+    isOwn={() => true}
+    words={() => SET_HERE}
+    write={() => {}}
+    save={save}
+  />
+);
+
 const press = (element: HTMLElement): Promise<void> =>
   act(async () => void fireEvent.click(element));
 
@@ -814,4 +846,63 @@ describe("a list's item is drawn from the fields the list declares", () => {
       ),
     ).toBe(false);
   });
+});
+
+describe("a list changed elsewhere while one of its items is open", () => {
+  const editing = async (then: readonly string[]) => {
+    const saved: (readonly Json[])[] = [];
+    const kept = memoryStashes();
+    const save = async (own: readonly Json[]): Promise<Notice | null> => {
+      saved.push(own);
+      return null;
+    };
+    const view = render(
+      drawnWith(["dawn", "noon", "dusk"].map(says), kept, save),
+      { wrapper: Timed },
+    );
+    await press(within(document.body).getByRole("button", { name: "noon" }));
+    const name = () =>
+      within(entry()).getByRole("textbox", {
+        name: "Name",
+      }) as HTMLInputElement;
+    fireEvent.change(name(), { target: { value: "midday" } });
+    view.rerender(drawnWith(then.map(says), kept, save));
+    await press(within(entry()).getByRole("button", { name: "Save" }));
+    return { saved, name };
+  };
+
+  test("the item before it goes: Save still writes the item that was opened", async () => {
+    const { saved } = await editing(["noon", "dusk"]);
+    expect(saved).toEqual([[says("midday"), says("dusk")]]);
+  });
+
+  test("the open item itself goes: Save writes nothing, says why, and keeps what was typed", async () => {
+    const { saved, name } = await editing(["dawn", "dusk"]);
+    expect([
+      saved,
+      name().value,
+      within(entry()).getByRole("alert").textContent,
+    ]).toEqual([
+      [],
+      "midday",
+      "This changed or was removed elsewhere while it was open, so nothing was changed.",
+    ]);
+  });
+});
+
+test("Save pressed twice while the first press is still saving adds the item once", async () => {
+  const saved: (readonly Json[])[] = [];
+  let finish = (_: Notice | null): void => {};
+  const save = (own: readonly Json[]): Promise<Notice | null> => {
+    saved.push(own);
+    return new Promise((resolve) => (finish = resolve));
+  };
+  render(drawnWith([says("dawn")], memoryStashes(), save), { wrapper: Timed });
+  await press(within(document.body).getByRole("button", { name: "dawn" }));
+  const button = within(entry()).getByRole("button", { name: "Save" });
+  await press(button);
+  await press(button);
+  expect(saved.length).toBe(1);
+  await act(async () => finish(null));
+  expect(entry()).toBeNull();
 });
