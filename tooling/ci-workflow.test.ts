@@ -379,3 +379,22 @@ test("the Linux gates check the release workflow and updater refusals before the
     expect(gates).toContain(`tooling/release/${name}.test.ts`);
   expect(gates).toContain("tooling/release/desktop-check.test.ts");
 });
+
+test("every file a script or workflow names is there, since bun test says nothing about one that is not", async () => {
+  const named =
+    /(?:tooling|apps|packages|tests|native|toolkits|roles)\/[\w./-]+\.(?:tsx?|sh|swift|gradle)\b/g;
+  const missing: string[] = [];
+  const workflows = [
+    ...new Bun.Glob("*.yml").scanSync(`${ROOT}/.github/workflows`),
+  ];
+  for (const file of [
+    "package.json",
+    ...workflows.map((name) => `.github/workflows/${name}`),
+  ])
+    for (const [path] of (await Bun.file(`${ROOT}/${file}`).text()).matchAll(
+      named,
+    ))
+      if (!(await Bun.file(`${ROOT}/${path}`).exists()))
+        missing.push(`${file} names ${path}`);
+  expect(missing).toEqual([]);
+});
