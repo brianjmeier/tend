@@ -857,13 +857,22 @@ test("a runner that entered its test, or failed in another way, is never started
   }
 });
 
-test("a pairing run is never retried, even when it stalls before entering its test", () => {
-  for (const failure of ["watchdog", "exit70"]) {
-    const result = runners([failure, "ready"], "pair_ios");
-    expect([result.code, result.log.includes("retrying"), result.runs]).toEqual(
-      [1, false, 1],
-    );
+test("a pairing run starts once more only if its runner never reached the test, so the offer is unused", () => {
+  for (const [failure, runs] of [
+    ["watchdog", 2],
+    ["exit70", 2],
+    ["entered70", 1],
+    ["entrystall", 1],
+    ["exit65", 1],
+  ] as const) {
+    const result = runners([failure, failure, "ready"], "pair_ios");
+    expect([failure, result.code, result.runs]).toEqual([failure, 1, runs]);
   }
+  const used = runners(
+    ["watchdog", "ready"],
+    'echo seen >"$peer/old.health"; pair_ios',
+  );
+  expect([used.code, used.runs]).toEqual([1, 1]);
 });
 
 const boots = (outcomes: readonly number[]) =>
@@ -928,6 +937,7 @@ const settled = (cpu: readonly (number | "gone")[]) =>
   probe(`
   family=iPhone
   udid=fixture
+  rm -f "$TMPDIR/reads"
   readings=(${cpu.join(" ")})
   simulator_cpu() {
     echo read >>"$TMPDIR/reads"
@@ -936,22 +946,32 @@ const settled = (cpu: readonly (number | "gone")[]) =>
     [[ "\${readings[at]}" != gone ]] || return 1
     echo "\${readings[at]}"
   }
+  stop_unused_services() { :; }
+  busiest() { echo "healthd 90%"; }
   sleep() { SECONDS=$((SECONDS + $1)); }
   warm_ios() { echo "tests start"; exit 0; }
   run_ios_device iPhone
 `);
 
-test("UI tests start once a new simulator has stayed quiet, not at its first quiet moment", () => {
-  const result = settled([414, 20, 520, 49, 10, 10]);
-  expect(result.code).toBe(0);
-  expect(result.log).toMatch(/iPhone settled in 1[5-9]s[\s\S]*tests start/);
+test("UI tests start once a new simulator is quiet or holds a steady level well below its peak", () => {
+  for (const [cpu, seconds] of [
+    [[414, 20, 520, 49, 10, 10], 15],
+    [[300, 290, 250, 110, 100, 95], 15],
+    [[300, 40, 260, 90, 200, 80, 85, 90], 21],
+  ] as const) {
+    const result = settled(cpu);
+    expect(result.code).toBe(0);
+    const [, took] = /iPhone settled at \d+% CPU in (\d+)s/.exec(result.log)!;
+    expect(Number(took)).toBeWithin(seconds, seconds + 3);
+    expect(result.log).toContain("tests start");
+  }
 });
 
-test("a simulator that never goes quiet is tested anyway, and the log says how busy it was", () => {
+test("a simulator that stays at its peak is tested anyway, and the log names what is busy", () => {
   const result = settled([300]);
   expect(result.code).toBe(0);
   expect(result.log).toMatch(
-    /iPhone is still using 300% CPU after 24\ds; testing anyway[\s\S]*tests start/,
+    /iPhone is still using 300% CPU after 12\ds; testing anyway\. Busiest: healthd 90%[\s\S]*tests start/,
   );
 });
 

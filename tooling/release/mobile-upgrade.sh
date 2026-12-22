@@ -43,7 +43,7 @@ explain_failure() {
   grep -E '^ +t = +[0-9.]+s |TEND_PAIR_REASON ' "$scratch/ui-test.log" | grep -Fv '://' | cut -c1-300 | tail -n 60 >&2
   [[ -s "$scratch/peer.log" ]] || return 0
   printf "mobile-upgrade evidence: the pairing fixture's reports\n" >&2
-  grep -E '^[0-9TZ:.-]+ (relay|phone): ' "$scratch/peer.log" | grep -Fv '://' | cut -c1-300 | tail -n 30 >&2
+  grep -E '^([0-9TZ:.-]+ (relay|phone)|error|[A-Za-z]*Error): ' "$scratch/peer.log" | grep -Fv '://' | cut -c1-300 | tail -n 30 >&2
 }
 drop_scratch() {
   if [[ -n "$scratch" && -d "$scratch" && "$(basename "$scratch")" == tend-mobile-upgrade.* ]]; then rm -rf -- "$scratch"; fi
@@ -123,7 +123,9 @@ start_peer() {
   if [[ "$step" == old ]]; then from=$BASE_DIR/tooling/release; fi
   bun "$from/mobile-peer.ts" "$peer" "$step" "$android_tls" >"$scratch/peer.log" 2>&1 &
   peer_pid=$!
-  poll 45 peer_wrote "$step.ready" || fail "the $step pairing fixture did not become ready"
+  local started=$SECONDS
+  poll 150 peer_wrote "$step.ready" || fail "the $step pairing fixture did not become ready"
+  say "the $step pairing fixture was ready in $((SECONDS - started))s"
 }
 
 connected() {
@@ -631,7 +633,15 @@ pair_ios() {
   start_peer old
   "$scratch/mobile-ios" prepare "$config" "$peer/link" >"$scratch/prepare-test.log" 2>&1 ||
     fail "the pairing test environment was not written and verified"
-  if ! ui_test pairing "$config" testAcceptOnePairing "$scratch/ui-test.log"; then
+  local passed=true
+  ui_test pairing "$config" testAcceptOnePairing "$scratch/ui-test.log" || passed=false
+  if [[ "$passed" == false && "$startup_stalled" == true && ! -s "$peer/old.health" ]]; then
+    say "$family pairing: the UI runner never reached its test, so the offer is unused; retrying once"
+    sim terminate "$udid" "$runner_bundle" >/dev/null 2>&1 || true
+    passed=true
+    ui_test pairing "$config" testAcceptOnePairing "$scratch/ui-test.log" || passed=false
+  fi
+  if [[ "$passed" == false ]]; then
     if [[ -s "$peer/old.connected" ]]; then
       fail "the old $family app authenticated but the UI test did not confirm Amber Grove"
     fi
@@ -709,24 +719,61 @@ simulator_cpu() {
     }'
 }
 
+# Services a new simulator starts that pairing and upgrading Tend never use.
+unused_services=(
+  ModelCatalogAgent ScreenTimeAgent amsengagementd appstored assetsd assistantd
+  biomed callintelligenced chronod finhealthd fitnesscoachingd fitnessintelligenced
+  gamed generativeexperiencesd healthappd healthcontentd healthd healthrecordsd homed
+  intelligencecontextd intelligenceflowd intelligenceplatformd intelligencetasksd
+  itunescloudd itunesstored knowledgeconstructiond linkd mediaanalysisd mobileassetd
+  modelcatalogd modelmanagerd newsd parsecd passd photoanalysisd remindd siriactionsd
+  siriinferenced siriknowledged sirittsd spotlightknowledged suggestd tipsd translationd
+  triald weatherd
+)
+
+stop_unused_services() {
+  local started=$SECONDS name running=0
+  for name in "${unused_services[@]}"; do
+    (
+      sim spawn "$udid" launchctl disable "system/com.apple.$name"
+      sim spawn "$udid" launchctl bootout "system/com.apple.$name"
+    ) >/dev/null 2>&1 &
+    running=$((running + 1))
+    if (( running % 6 == 0 )); then wait; fi
+  done
+  wait
+  say "$family unused services stopped in $((SECONDS - started))s"
+}
+
+busiest() { ps -axo pcpu=,comm= | sort -rn | sed -n '1,8p' | awk '{ cpu = $1; $1 = ""; sub(/.*\//, ""); printf "%s%s %d%%", sep, $0, cpu; sep = ", " }'; }
+
 # A new simulator reports that it booted, then keeps several cores busy with its
-# first-boot work. UI tests started in the middle of that time out.
+# first-boot work. UI tests started in the middle of that time out. A hosted Mac
+# never goes idle, so a steady level well below the peak counts as settled too.
 settle_ios() {
-  local started=$SECONDS quiet=0 busy
-  while (( SECONDS - started < 240 )); do
+  local started=$SECONDS peak=0 busy before=-1 earlier=-1 sum
+  while (( SECONDS - started < 120 )); do
     busy=$(simulator_cpu) || fail "the $family simulator's processes were not found"
-    if (( busy < 50 )); then quiet=$((quiet + 1)); else quiet=0; fi
-    if (( quiet == 3 )); then
-      say "$family settled in $((SECONDS - started))s"
-      return
+    if (( busy > peak )); then peak=$busy; fi
+    if (( earlier >= 0 )); then
+      sum=$((busy + before + earlier))
+      if (( busy < 50 && before < 50 && earlier < 50 )) ||
+        { (( sum * 2 < peak * 3 )) && near "$busy" "$sum" && near "$before" "$sum" && near "$earlier" "$sum"; }; then
+        say "$family settled at $busy% CPU in $((SECONDS - started))s, from a peak of $peak%"
+        return
+      fi
     fi
+    earlier=$before before=$busy
     sleep 3
   done
-  say "$family is still using $busy% CPU after $((SECONDS - started))s; testing anyway"
+  say "$family is still using $busy% CPU after $((SECONDS - started))s; testing anyway. Busiest: $(busiest)"
 }
+# Whether a reading is within a quarter of the mean of the three that add up to the sum.
+near() { (( $1 * 12 >= $2 * 3 && $1 * 12 <= $2 * 5 )); }
 
 run_ios_device() {
   family=$1
+  stop_unused_services
   settle_ios
   warm_ios
   sim install "$udid" "$old" || fail "the old app did not install on $family"
