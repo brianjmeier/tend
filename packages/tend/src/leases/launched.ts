@@ -60,7 +60,7 @@ type Run = KeptCommand & { readonly label: string };
 export type Cleared =
   | {
       readonly kind: "cleared";
-      readonly lease: KeptLease | null;
+      readonly leases: readonly KeptLease[];
       readonly launch: Launch;
     }
   | { readonly kind: "held"; readonly answer: Answer };
@@ -70,7 +70,8 @@ type Use = {
   // The launch a new lease would be given, as the settings stand when it is asked for.
   readonly launch: () => Launch;
   readonly asksFor?: string;
-  readonly lease: () => Promise<KeptLease | null>;
+  // Every lease the holder has, oldest first. Two calls made at once leave it with two, and Leasehold reads how each stands.
+  readonly leases: () => Promise<readonly KeptLease[]>;
 };
 
 export const launchedCommands = (
@@ -94,12 +95,11 @@ export const launchedCommands = (
   });
 
   const againOf = (
-    lease: KeptLease | null,
+    lease: KeptLease,
     { use, asksFor }: Use,
     launch: Launch,
   ): readonly Run[] => {
-    if (lease === null || (asksFor !== undefined && asksFor !== lease.variant))
-      return [];
+    if (asksFor !== undefined && asksFor !== lease.variant) return [];
     return every
       .filter((one) => runsAgain(one, lease, use))
       .flatMap((one) => {
@@ -124,19 +124,19 @@ export const launchedCommands = (
       : may;
   };
 
-  // Every command a call would run is judged before any of them runs, and all are asked about together, so a call waits no longer for two than for one. The lease and the settings can change while a review is open, so both are read again until nothing that would run is left to ask about, and what is launched is the last reading. The launch is read and asked about with no wait between, since a setting gone back to what Tend ships is not judged.
+  // Every command a call would run is judged before any of them runs, and all are asked about together, so a call waits no longer for two than for one. The leases and the settings can change while a review is open, so both are read again until nothing that would run is left to ask about, and what is launched is the last reading. The launch is read and asked about with no wait between, since a setting gone back to what Tend ships is not judged.
   const cleared = async (tend: Tend, asked: Use): Promise<Cleared> => {
     const allowed = new Set<string>();
     for (;;) {
-      const lease = await asked.lease();
+      const leases = await asked.leases();
       const launch = asked.launch();
       const runs = [
         ...(asked.use === "lease"
           ? every.map((one) => runOf(one, launch))
           : []),
-        ...againOf(lease, asked, launch),
+        ...leases.flatMap((lease) => againOf(lease, asked, launch)),
       ].filter((run) => !allowed.has(run.setting + "\n" + run.line));
-      if (runs.length === 0) return { kind: "cleared", lease, launch };
+      if (runs.length === 0) return { kind: "cleared", leases, launch };
       const answers = await Promise.all(runs.map((run) => judged(tend, run)));
       const answer =
         answers.find((one) => one.kind === "refused") ??

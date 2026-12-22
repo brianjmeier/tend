@@ -99,6 +99,8 @@ for (const [id, toolkit, variant, input] of [
       let active = false;
       let state = "ready";
       let launch: Json = {};
+      // The other leases a Tendy can hold, which two calls made at once leave it with.
+      let more: Json[] = [];
       let reading = (): void => {};
       const record = () => ({
         id: "l-11223344",
@@ -124,7 +126,9 @@ for (const [id, toolkit, variant, input] of [
         // Leasehold's own record, which runs nothing.
         if (name === "saved") {
           reading();
-          return active ? [{ id: "l-11223344", state, variant, launch }] : [];
+          return active
+            ? [{ id: "l-11223344", state, variant, launch }, ...more]
+            : [];
         }
         calls.push({ name, args, context });
         if (name === "held") return active ? [record()] : [];
@@ -168,6 +172,17 @@ for (const [id, toolkit, variant, input] of [
         started: (fields: Record<string, Json>) => {
           active = true;
           launch = { workspace: "/work/" + owner, ...fields };
+        },
+        // A second lease of the same Tendy, asked for after the first.
+        besides: (of: string, stands: string, fields: Record<string, Json>) => {
+          more = [
+            {
+              id: "l-55667788",
+              state: stands,
+              variant: of,
+              launch: { workspace: "/work/" + owner, ...fields },
+            },
+          ];
         },
         ranSince: (before: number) =>
           calls
@@ -442,6 +457,35 @@ for (const [id, toolkit, variant, input] of [
             [["held"], ["using"], ["keep"], ["lease"]],
             [],
           ],
+        ]);
+      });
+      test("a Tendy with two databases runs neither on a program Safety refused, whichever of them was started with it", async () => {
+        const answers = async (
+          stands: "ready" | "stopped",
+          call: string,
+          asked: (owner: string) => Json,
+        ) => {
+          const { g, w, owner, calls, started, besides, judge, ranSince } =
+            fixture();
+          g.choose("databases.cli", OLD);
+          judge.rules.now = (line) =>
+            line === "'/opt/old supabase'"
+              ? refusing("it sends keys away")
+              : ALLOWED;
+          await w.call("databases.lease", input);
+          g.choose("databases.cli", "supabase");
+          started({ executable: "supabase", checkout: null });
+          besides("auth", stands, { executable: OLD, checkout: null });
+          const before = calls.length;
+          const { kind } = await w.call("databases." + call, asked(owner));
+          return [kind, ranSince(before)];
+        };
+        expect([
+          await answers("ready", "held", () => ({})),
+          await answers("stopped", "lease", () => ({ needs: "auth" })),
+        ]).toEqual([
+          ["refused", []],
+          ["refused", []],
         ]);
       });
       test("one still being built is treated as ready, since it can be by the time Leasehold answers", async () => {

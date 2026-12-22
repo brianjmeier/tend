@@ -124,10 +124,13 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       waits: one.position === null ? null : { ahead: one.position - 1 },
     };
   }
-  const kept = async (tend: Tend, owner: string): Promise<KeptLease | null> => {
+  const kept = async (
+    tend: Tend,
+    owner: string,
+  ): Promise<readonly KeptLease[]> => {
     const rows = await tend.resources!("saved", {}, { owner });
     if (!Array.isArray(rows)) throw new Error("Expected a list of leases");
-    return rows.length ? keptLeaseOf(rows[0]) : null;
+    return rows.map(keptLeaseOf);
   };
   const commands = launchedCommands(
     options.settings,
@@ -142,7 +145,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     commands.cleared(tend, {
       use,
       launch: () => options.settingsFor(tend),
-      lease: () => kept(tend, owner),
+      leases: () => kept(tend, owner),
     });
   const execute = async (
     tend: Tend,
@@ -186,15 +189,15 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           ...(label ? { label } : {}),
         });
         const may: Cleared = temporary
-          ? { kind: "cleared", lease: null, launch: launchNow() }
+          ? { kind: "cleared", leases: [], launch: launchNow() }
           : await commands.cleared(tend, {
               use: "lease",
               launch: launchNow,
               asksFor: action.needs,
-              lease: () => kept(tend, owner),
+              leases: () => kept(tend, owner),
             });
         if (may.kind === "held") return may.answer;
-        const prior = temporary ? await held(tend, owner) : may.lease;
+        const prior = temporary ? await held(tend, owner) : may.leases[0];
         if (prior && prior.variant !== action.needs) {
           if (temporary)
             return refused(
@@ -213,12 +216,12 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         return done("lease", project(next));
       }
       const may: Cleared = temporary
-        ? { kind: "cleared", lease: null, launch: {} }
+        ? { kind: "cleared", leases: [], launch: {} }
         : await clearedToUse(tend, owner, action.kind);
       if (may.kind === "held") return may.answer;
       if (action.kind === "held")
         return done("lease", project(await held(tend, owner)));
-      const prior = temporary ? await held(tend, owner) : may.lease;
+      const prior = temporary ? await held(tend, owner) : may.leases[0];
       if (!prior) return refused("gone", "This resource is no longer held.");
       const args: Record<string, Json> = { lease: prior.id };
       if (action.kind === "keep") args.keep = action.kept;
@@ -291,7 +294,9 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           "unchecked",
           `Tend no longer checks on your ${singular}. Call ${id}.held to see whether you can still use it.${may.answer.kind === "refused" ? `\n\n${may.answer.refusal.why}` : ""}`,
         );
-      if (may.lease?.state === "ready")
+      if (
+        may.leases.some(({ id, state }) => id === one.id && state === "ready")
+      )
         await tend.resources?.("using", { lease: one.id }, { owner });
     }
     return noticed(
