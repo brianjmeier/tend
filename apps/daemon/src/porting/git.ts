@@ -4,7 +4,7 @@ import {
   command,
   outputWords,
   succeeded,
-  thrownWords,
+  within,
   type Output,
   type World,
 } from "../../../../packages/world/src/index";
@@ -26,18 +26,21 @@ export const MOST_SDK_CHANGE = 40_000;
 
 export const SDK_SOURCE = "packages/tend/src";
 
+// A commit goes on when Tend ends before it. What git and its hooks say goes to a file, because a hook that writes to a pipe nobody reads dies halfway.
+const COMMIT = `said=$(mktemp) && exec 3>"$said" 4<"$said" && rm "$said" || exit
+git commit "$@" >&3 2>&3 3>&- 4<&-
+ended=$?
+cat <&4 >&2
+exit "$ended"`;
+
 const textOf = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
 const gitIn =
   (world: Place, reach: () => Pairs) =>
-  (
-    args: readonly string[],
-    cwd: string,
-    signal: AbortSignal | null,
-  ): Promise<Output> =>
+  (args: readonly string[], cwd: string): Promise<Output> =>
     world.processes.run(
       { ...command("git", args, cwd), env: [...reach(), ...OWN] },
-      signal,
+      null,
     );
 
 const changedIn = (porcelain: string): readonly string[] =>
@@ -47,8 +50,16 @@ const changedIn = (porcelain: string): readonly string[] =>
     .map((entry) => entry.slice(3))
     .sort();
 
+const abortOf = (signal: AbortSignal): Promise<never> =>
+  new Promise((_, reject) => {
+    const aborted = (): void => reject(signal.reason);
+    if (signal.aborted) aborted();
+    else signal.addEventListener("abort", aborted, { once: true });
+  });
+
 export type GitFolder = {
   state(): Promise<FolderState>;
+  // Nothing stops a commit that has begun, because a hook may have set the person's other edits aside: after a minute, or once the signal aborts, only the wait for it ends.
   commit(
     subject: string,
     files: readonly string[],
@@ -63,7 +74,7 @@ export const gitFolder = (
 ): GitFolder => {
   const git = gitIn(world, reach);
   const rootOf = async (): Promise<string | { readonly why: string }> => {
-    const top = await git(["rev-parse", "--show-toplevel"], folder, null);
+    const top = await git(["rev-parse", "--show-toplevel"], folder);
     return succeeded(top)
       ? textOf(top.stdout).trim()
       : {
@@ -73,25 +84,30 @@ export const gitFolder = (
   const committed = async (
     subject: string,
     files: readonly string[],
-    signal: AbortSignal,
   ): Promise<Committed> => {
-    const added = await git(["add", "--all", "--", ...files], folder, signal);
+    const added = await git(["add", "--all", "--", ...files], folder);
     if (!succeeded(added))
       return {
         kind: "failed",
         why: `git could not stage the port in ${folder}: ${outputWords(added)}`,
       };
-    const made = await git(
-      ["commit", "--quiet", "--message", subject, "--", ...files],
-      folder,
-      signal,
+    const made = await world.processes.run(
+      {
+        ...command(
+          "/bin/sh",
+          ["-c", COMMIT, "sh", "--quiet", "--message", subject, "--", ...files],
+          folder,
+        ),
+        env: [...reach(), ...OWN],
+      },
+      null,
     );
     if (!succeeded(made))
       return {
         kind: "failed",
         why: `git could not commit the port in ${folder}: ${outputWords(made)}`,
       };
-    const head = await git(["rev-parse", "HEAD"], folder, signal);
+    const head = await git(["rev-parse", "HEAD"], folder);
     return succeeded(head)
       ? { kind: "committed", commit: textOf(head.stdout).trim() }
       : {
@@ -115,7 +131,6 @@ export const gitFolder = (
           ".",
         ],
         folder,
-        null,
       );
       if (!succeeded(status))
         return {
@@ -125,7 +140,6 @@ export const gitFolder = (
       const tree = await git(
         ["rev-parse", "--verify", "--quiet", "HEAD:./"],
         folder,
-        null,
       );
       return {
         kind: "repository",
@@ -135,32 +149,19 @@ export const gitFolder = (
         ),
       };
     },
-    commit: async (subject, files, signal) => {
-      const spent = new AbortController();
-      const timer = world.clock.setTimeout(
-        () => spent.abort(),
+    commit: (subject, files, signal) =>
+      within(
+        world.clock,
         COMMIT_WITHIN_MS,
-      );
-      try {
-        return await committed(
-          subject,
-          files,
-          signal === null
-            ? spent.signal
-            : AbortSignal.any([signal, spent.signal]),
-        );
-      } catch (error) {
-        signal?.throwIfAborted();
-        return {
+        Promise.race([
+          committed(subject, files),
+          ...(signal === null ? [] : [abortOf(signal)]),
+        ]),
+        () => ({
           kind: "failed",
-          why: spent.signal.aborted
-            ? `git commit did not finish within ${COMMIT_WITHIN_MS / 60_000} minute, perhaps waiting on a commit hook or a signing prompt`
-            : `git commit failed: ${thrownWords(error)}`,
-        };
-      } finally {
-        world.clock.clearTimeout(timer);
-      }
-    },
+          why: `git commit had not finished after ${COMMIT_WITHIN_MS / 60_000} minute, perhaps waiting on a commit hook or a signing prompt, so Tend left it running`,
+        }),
+      ),
   };
 };
 
@@ -180,7 +181,6 @@ export const sdkChange = async (
       `${candidate}/${SDK_SOURCE}`,
     ],
     candidate,
-    null,
   );
   if (
     diff.exit.kind !== "code" ||

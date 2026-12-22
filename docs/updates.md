@@ -94,6 +94,10 @@ port each time. What Tend does then:
   agent and compares any edits it left against that build's SDK. While that
   agent cannot be ended, as when it has Tendies under it, nothing starts or is
   committed for the other build, and the Updates row says why.
+- Tend stops no commit that has begun, because a commit hook may have set the
+  person's other edits aside and puts them back only at its end. A newer build
+  waits for the commit. After a minute, or when Tend stops, Tend leaves it
+  running. On Linux, systemd still ends it together with the daemon.
 - Tend finishes a port that its own restart cut off, without the shell asking
   again. If that build is no longer staged by then, Home's call names the
   edits the agent left in the folder. If files there changed while Tend was

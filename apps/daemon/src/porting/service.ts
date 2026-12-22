@@ -292,6 +292,7 @@ export const porting = (options: PortingOptions): Porting => {
   const cutOff = rounds.last();
   let mixedWhileOff: Promise<boolean> | null = null;
   let running: Running | null = null;
+  const stopping = new AbortController();
 
   const hashed = async (facts: readonly unknown[]): Promise<string> =>
     hexOf(
@@ -666,7 +667,7 @@ export const porting = (options: PortingOptions): Porting => {
         contents: async (files) =>
           mixed && unfinished !== null ? MIXED : contentsIn(folder, files),
         port,
-        commit: (subject, files) => at.commit(subject, files, signal),
+        commit: (subject, files) => at.commit(subject, files, stopping.signal),
         ask: round.ask,
         stood: round.stood,
       },
@@ -723,6 +724,7 @@ export const porting = (options: PortingOptions): Porting => {
           options.report("finishing the port a restart cut off", error),
         );
       await eachChange(changes, async () => results.look(), signal);
+      stopping.abort(signal.reason);
       const last = running;
       if (last === null) return;
       last.stop.abort(signal.reason);

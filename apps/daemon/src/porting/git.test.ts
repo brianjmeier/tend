@@ -21,6 +21,12 @@ const GIT_ENV: readonly (readonly [string, string])[] = [
 
 const reach = () => GIT_ENV;
 
+const COMMITS = `
+import { gitFolder } from ${JSON.stringify(join(import.meta.dir, "git.ts"))}
+import { realWorld } from ${JSON.stringify(join(import.meta.dir, "../../../../packages/world/src/real.ts"))}
+await gitFolder(realWorld(), process.argv[1], () => ${JSON.stringify(GIT_ENV)}).commit("Port", ["toolkits/upkeep.ts"], null)
+`;
+
 const git = (args: readonly string[], cwd: string): string => {
   const ran = Bun.spawnSync(["git", ...args], {
     cwd,
@@ -98,6 +104,58 @@ describe("the person's folder, through git", () => {
       "setup/gardens/toolkits/upkeep.ts",
     ]);
     expect(git(["status", "--porcelain"], root)).toBe("M elsewhere.md");
+  });
+
+  test("a commit a hook refuses is said with the hook's own words", async () => {
+    const { root, folder } = await repositoryWithFolder();
+    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    await writeFile(
+      join(root, ".git", "hooks", "pre-commit"),
+      "#!/bin/sh\necho upkeep.ts has no tests\nexit 1\n",
+      { mode: 0o755 },
+    );
+    expect(
+      await gitFolder(realWorld(), folder, reach).commit(
+        "Port",
+        ["toolkits/upkeep.ts"],
+        null,
+      ),
+    ).toEqual({
+      kind: "failed",
+      why: `git could not commit the port in ${folder}: upkeep.ts has no tests`,
+    });
+  });
+
+  test("a commit goes on when Tend ends in the middle of it, also when its hook has more to say", async () => {
+    const { root, folder } = await repositoryWithFolder();
+    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    const hook = join(root, ".git", "hooks", "pre-commit");
+    await writeFile(
+      hook,
+      `#!/bin/sh
+echo begun
+touch "${root}/begun"
+while [ -e "${root}/begun" ] && [ ! -e "${root}/gone" ]; do sleep 0.02; done
+echo checked
+touch "${root}/restored"
+`,
+      { mode: 0o755 },
+    );
+    const tend = Bun.spawn([process.execPath, "-e", COMMITS, folder], {
+      env: Object.fromEntries(GIT_ENV),
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "inherit",
+    });
+    const isThere = (name: string): Promise<boolean> =>
+      Bun.file(join(root, name)).exists();
+    while (!(await isThere("begun"))) await Bun.sleep(5);
+    tend.kill("SIGKILL");
+    await tend.exited;
+    await writeFile(join(root, "gone"), "");
+    while (git(["log", "-1", "--format=%s"], root) !== "Port")
+      await Bun.sleep(5);
+    expect(await isThere("restored")).toBe(true);
   });
 
   test("the folder's committed tree moves with its own files, not with the rest of the repository", async () => {

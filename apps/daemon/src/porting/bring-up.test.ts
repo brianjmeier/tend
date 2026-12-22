@@ -167,12 +167,15 @@ describe("the first start of a build with SDK 71 brings a folder written before 
     expect(await entry(folder)).toBe(OLD);
   });
 
-  test("a commit that hangs on a hook is stopped at its bound, and the change stays uncommitted and is said to be", async () => {
+  test("a commit that hangs on a hook is left running after a minute, and the change stays uncommitted and is said to be", async () => {
     const folder = await folderWith(OLD, true);
     inGit(folder);
     const started = join(folder, ".git", "hook-started");
     const hook = join(folder, ".git", "hooks", "pre-commit");
-    await writeFile(hook, `#!/bin/sh\ntouch "${started}"\nexec sleep 30\n`);
+    await writeFile(
+      hook,
+      `#!/bin/sh\ntouch "${started}"\nwhile [ -e "${started}" ]; do sleep 0.02; done\n`,
+    );
     await chmod(hook, 0o755);
     const brought = await bringUp(realWorld(), folder, reach);
     const fake = fakeWorld(FAKE_START);
@@ -185,7 +188,7 @@ describe("the first start of a build with SDK 71 brings a folder written before 
     const { told, logged } = await running;
     expect(told[0]!.kept.kind).toBe("beside");
     expect(logged[0]).toContain(
-      "git commit did not finish within 1 minute, perhaps waiting on a commit hook or a signing prompt",
+      "git commit had not finished after 1 minute, perhaps waiting on a commit hook or a signing prompt, so Tend left it running",
     );
     expect(logged[0]).toContain("Tend did not commit it");
     expect(git(["log", "--format=%s"], folder)).toBe("Start");
