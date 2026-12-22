@@ -35,6 +35,7 @@ import {
   LOOK_MS,
   readerFailedWords,
   readerUnstartedWords,
+  REFUSALS_AT_MOST,
   type Reach,
 } from "./look";
 import {
@@ -147,7 +148,7 @@ const fakeOf = (): { readonly fake: Fake; readonly reach: Reach } => {
         ? { kind: "refused", refusal: refusal("gone", "no such meeting") }
         : { kind: "value", value: found };
     },
-    owns: async () => ({ kind: "value", value: true }),
+    recordedFor: async () => ({ kind: "value", value: "owner" }),
   };
   return { fake, reach: () => client };
 };
@@ -675,6 +676,7 @@ describe("meetings, carried by the head of a garden of its own", () => {
           meeting: {
             ...one,
             owned: true,
+            refusals: 0,
             stage: { kind: "reading", sections: 1 },
           },
           sections: [{ n: 2, words: "Sam: hello" }],
@@ -1131,16 +1133,21 @@ describe("meetings, over Fireflies' HTTP API", () => {
 const keptByAnEarlierTend = async (
   tend: Tend,
   ids: readonly string[],
+  refusals: number,
 ): Promise<void> => {
   for (const key of await tend.store.keys())
     if (key.startsWith("meeting/") && ids.some((id) => key.endsWith(`/${id}`)))
       await tend.store.update(key, (raw) => {
-        const { owned: _, ...before } = raw as Readonly<Record<string, Json>>;
-        return before;
+        const {
+          owned: _,
+          refusals: __,
+          ...before
+        } = raw as Readonly<Record<string, Json>>;
+        return refusals === 0 ? before : { ...before, refusals };
       });
 };
 
-const updated = async (unchecked = ["m-theirs", "m-own"]) => {
+const updated = async (unchecked = ["m-theirs", "m-own"], refusals = 0) => {
   const { fake, reach } = fakeOf();
   const now = { updated: false, rowsBefore: true };
   const at = await plant(
@@ -1150,7 +1157,8 @@ const updated = async (unchecked = ["m-theirs", "m-own"]) => {
       return {
         ...real,
         list: async (since) => {
-          if (now.rowsBefore) await keptByAnEarlierTend(tend, unchecked);
+          if (now.rowsBefore)
+            await keptByAnEarlierTend(tend, unchecked, refusals);
           now.rowsBefore = false;
           return real.list(since);
         },
@@ -1280,8 +1288,8 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     expect(at.mails()).toHaveLength(1);
   });
 
-  const askedAbout = async () => {
-    const at = await updated();
+  const askedAbout = async (refusals = 0) => {
+    const at = await updated(undefined, refusals);
     await at.look();
     await at.sort([
       { section: 1, to: { kind: "new" }, kind: "fyi", reason: "New work." },
@@ -1310,6 +1318,8 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     await at.look();
     expect(await at.dropped()).toEqual(["done", "unknown"]);
   });
+
+  type Asked = Awaited<ReturnType<typeof askedAbout>>;
 
   const THEIRS_WAITS = ["Waits on you", "Recorded for a teammate", UNCHECKED];
 
@@ -1356,19 +1366,130 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     expect(await at.dropped()).toEqual(["done", "unknown"]);
   });
 
-  test("a meeting older than 7 days keeps its question while Fireflies cannot be reached to say whose it is", async () => {
-    const at = await askedAbout();
+  const refuses = (at: Asked, status: number, body: Json): void =>
+    at.g.world.http.respond("POST", FIREFLIES, {
+      kind: "response",
+      status,
+      headers: [],
+      body: new TextEncoder().encode(JSON.stringify(body)),
+    });
+
+  const LIMITED = { message: "Too many requests", code: "too_many_requests" };
+
+  const NOT_FOUND = {
+    message: "Transcript not found",
+    code: "object_not_found",
+    extensions: {
+      code: "object_not_found",
+      status: 404,
+      metadata: { objectType: "Transcript" },
+    },
+  };
+
+  const NO_ANSWERS: readonly (readonly [string, number, Json])[] = [
+    ["a server error", 503, {}],
+    [
+      "a refused key",
+      401,
+      { errors: [{ message: "No", code: "auth_failed" }] },
+    ],
+    ["a rate limit sent with HTTP 200", 200, { errors: [LIMITED] }],
+    [
+      "a rate limit on the owner alone",
+      200,
+      {
+        data: {
+          user: recordedFor(OWNER),
+          transcript: { id: "m", user: null },
+        },
+        errors: [{ ...LIMITED, path: ["transcript", "user"] }],
+      },
+    ],
+    [
+      "a key whose owner is not found",
+      200,
+      {
+        data: null,
+        errors: [
+          {
+            message: "User not found",
+            code: "object_not_found",
+            extensions: { metadata: { objectType: "User" } },
+          },
+        ],
+      },
+    ],
+    [
+      "a key whose owner is not named",
+      200,
+      { data: { user: null, transcript: { id: "m", user: null } } },
+    ],
+  ];
+
+  test.each(NO_ANSWERS)(
+    "a meeting older than 7 days keeps its question after %s, which does not say whose it is",
+    async (_, status, body) => {
+      const at = await askedAbout();
+      at.days(8);
+      for (const _ of [1, 2]) refuses(at, status, body);
+      await at.look();
+      expect((await at.board()).slice(1)).toEqual(BOTH_UNCHECKED);
+      expect(await at.dropped()).toEqual(["done", "done"]);
+    },
+  );
+
+  const ANSWERS: readonly (readonly [string, number, Json])[] = [
+    [
+      "is not there",
+      200,
+      { data: { user: recordedFor(OWNER), transcript: null } },
+    ],
+    ["is not found", 200, { data: null, errors: [NOT_FOUND] }],
+    ["is not found, with HTTP 404", 404, { errors: [NOT_FOUND] }],
+    [
+      "has an owner outside the team",
+      200,
+      {
+        data: {
+          user: recordedFor(OWNER),
+          transcript: { id: "m", user: null },
+        },
+        errors: [
+          {
+            message: "User is not in your team",
+            code: "not_in_team",
+            path: ["transcript", "user"],
+          },
+        ],
+      },
+    ],
+  ];
+
+  test.each(ANSWERS)(
+    "a meeting older than 7 days goes with its question when Fireflies says it %s",
+    async (_, status, body) => {
+      const at = await askedAbout();
+      at.days(8);
+      refuses(at, status, body);
+      at.ownerIs(OWNER);
+      await at.look();
+      expect((await at.board()).slice(1)).toEqual([OWN_WAITS]);
+      expect(await at.dropped()).toEqual(["done", "unknown"]);
+    },
+  );
+
+  test("a meeting older than 7 days whose owner Fireflies refuses to say on every look goes after a set number of refusals", async () => {
+    const at = await askedAbout(REFUSALS_AT_MOST - 2);
     at.days(8);
-    for (const _ of [1, 2])
-      at.g.world.http.respond("POST", FIREFLIES, {
-        kind: "response",
-        status: 503,
-        headers: [],
-        body: new Uint8Array(),
-      });
+    for (const _ of [1, 2]) refuses(at, 200, { errors: [LIMITED] });
     await at.look();
     expect((await at.board()).slice(1)).toEqual(BOTH_UNCHECKED);
-    expect(await at.dropped()).toEqual(["done", "done"]);
+    at.listsNothing();
+    refuses(at, 200, { errors: [LIMITED] });
+    at.ownerIs(OWNER);
+    await at.look();
+    expect((await at.board()).slice(1)).toEqual([OWN_WAITS]);
+    expect(await at.dropped()).toEqual(["done", "unknown"]);
   });
 
   test("while Fireflies does not say whose a meeting is, nothing of it is read, mailed or started, the board says so, and the next look asks again", async () => {
