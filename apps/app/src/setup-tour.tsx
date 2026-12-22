@@ -36,7 +36,6 @@ import { Loader } from "./kit/loader";
 import { Press } from "./kit/primitives";
 import { noticeOf, outcomeOf } from "./outcome";
 import { allowSteps } from "./overlay/senses";
-import { GATE_SAFETY } from "./use-set-up";
 
 type At =
   | { readonly kind: "home" }
