@@ -300,6 +300,7 @@ import {
 import type { DaemonRuntime } from "./scope/daemon-runtime";
 import { leaseDoor } from "./leasehold";
 import { warnLegacyLeases } from "./leasehold/legacy";
+import { tellOlderGit } from "./older-git/index";
 import {
   renameToolkits,
   tellRenamedToolkits,
@@ -4156,6 +4157,22 @@ const composeIn = async (
       warnLegacyLeases(
         writer,
         machine,
+        () =>
+          roster.homeOn() === machine || homeReached() ? roster.root() : null,
+        inform,
+        changes,
+        signal,
+      ),
+  );
+  ownTask(
+    runtime.scope("serve"),
+    "telling Home that Git here is older than 2.41",
+    report,
+    (signal) =>
+      tellOlderGit(
+        writer,
+        machine,
+        (until) => repo.olderGit(until),
         () =>
           roster.homeOn() === machine || homeReached() ? roster.root() : null,
         inform,

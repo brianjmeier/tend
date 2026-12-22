@@ -73,10 +73,19 @@ Ubuntu 22.04’s 2.34 and Debian 12’s 2.39, gets a line Tend keeps last in eac
 managed clone’s `info/attributes`. Tend asks `git --version` once per machine
 and refuses, in words, when it cannot read the version or keep that line. The
 person’s own lines in that file stay. The macOS 15 fresh-runner upgrade job
-runs on Apple’s Git, so older Git stays covered. On older Git that line also
-applies to a person’s own Git commands inside a worktree Tend made, so a Git
-LFS or other filter does not run there either; their own checkouts elsewhere
-keep their filters.
+sets `TEND_GATE_GIT=older-than-2.41`, so it runs on Apple’s Git and fails if
+that runner ever ships Git 2.41 or newer; every other upgrade run checks the
+isolation its machine’s own Git takes. On older Git that line also applies to
+a person’s own Git commands inside a worktree Tend made, so Git LFS and other
+filters do not run there either, and a `git add` of an LFS-tracked file
+commits the whole file. Tend tells Home once per machine the first time it
+isolates a clone there that way, and suggests updating Git. Once that machine runs Git
+2.41 or newer, Tend takes its own line out again and leaves the person’s
+lines. Their own checkouts elsewhere keep their filters.
+
+Tend sets no Git version floor for security fixes such as CVE-2022-23521.
+Apple and the distributions patch their builds while keeping the older
+version string, so a floor would refuse patched Git.
 
 ## Upgrading settings from 0.0.19
 

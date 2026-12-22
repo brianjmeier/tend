@@ -51,6 +51,7 @@ import {
   endsIsolated,
   isolationOf,
   withIsolation,
+  withoutIsolation,
   type Isolation,
 } from "./isolation";
 
@@ -100,6 +101,8 @@ type Found = {
 };
 
 type Unknown = { readonly why: string };
+
+type Probed = { readonly isolation: Isolation; readonly said: string };
 
 type Pairs = readonly (readonly [string, string])[];
 
@@ -308,9 +311,11 @@ export const gitRepo = (
     ];
   };
 
-  const isolations = new Map<string, Promise<Isolation | Unknown>>();
+  const isolations = new Map<string, Promise<Probed | Unknown>>();
+  const older = Promise.withResolvers<string>();
+  const released = new Set<string>();
 
-  const versionOf = async (): Promise<Isolation | Unknown> => {
+  const versionOf = async (): Promise<Probed | Unknown> => {
     const output = await processes.run(
       {
         program: "git",
@@ -323,29 +328,31 @@ export const gitRepo = (
     );
     const said = decoder.decode(output.stdout).trim();
     if (output.exit.kind === "not-started") return { why: output.exit.why };
-    return (
-      (succeeded(output) ? isolationOf(said) : null) ?? {
-        why: `Tend could not tell which Git runs on ${machine}: git --version said ${JSON.stringify(said || decoder.decode(output.stderr).trim())}`,
-      }
-    );
+    const isolation = succeeded(output) ? isolationOf(said) : null;
+    return isolation !== null
+      ? { isolation, said }
+      : {
+          why: `Tend could not tell which Git runs on ${machine}: git --version said ${JSON.stringify(said || decoder.decode(output.stderr).trim())}`,
+        };
   };
+
+  const pathOf = (): string => new Map(reach()).get("PATH") ?? "";
 
   // Once per git on PATH: Git 2.41 and newer take --attr-source, older Git
   // reads the isolating line Tend keeps last in the clone's info/attributes.
-  const pathOf = (): string => new Map(reach()).get("PATH") ?? "";
-
-  const isolation = async (): Promise<Isolation | Unknown> => {
+  const isolation = async (): Promise<Probed | Unknown> => {
     const path = pathOf();
     const known = isolations.get(path);
     if (known !== undefined) return known;
     const asked = versionOf();
     isolations.set(path, asked);
     const got = await asked;
-    if (typeof got !== "string") isolations.delete(path);
+    if (!("isolation" in got)) isolations.delete(path);
     return got;
   };
 
   const isolated = async (clone: string): Promise<string | null> => {
+    released.delete(clone);
     const info = `${clone}/info`;
     const file = `${info}/attributes`;
     const unisolated = (why: string): string =>
@@ -371,6 +378,23 @@ export const gitRepo = (
     }
   };
 
+  // With --attr-source Tend's line is not needed, and it would keep a
+  // person's own filters, Git LFS among them, off in Tend's worktrees.
+  const release = async (clone: string): Promise<void> => {
+    if (released.has(clone)) return;
+    const file = `${clone}/info/attributes`;
+    try {
+      if ((await files.kind(file)).kind === "file") {
+        const now = decoder.decode(await files.read(file));
+        const kept = withoutIsolation(now);
+        if (kept !== now) await files.writeAtomic(file, encoder.encode(kept));
+      }
+      released.add(clone);
+    } catch {
+      return;
+    }
+  };
+
   const gitOnce = async (
     where: Where,
     args: readonly string[],
@@ -378,14 +402,18 @@ export const gitRepo = (
     extra: Pairs,
     stdin: Uint8Array,
   ): Promise<Ran> => {
-    const by = await isolation();
-    if (typeof by !== "string")
-      return { ok: false, code: null, stdout: "", stderr: by.why };
+    const probed = await isolation();
+    if (!("isolation" in probed))
+      return { ok: false, code: null, stdout: "", stderr: probed.why };
+    const by = probed.isolation;
     if (by === "info-attributes" && where.kind !== "none") {
       const unisolated = await isolated(where.clone);
       if (unisolated !== null)
         return { ok: false, code: null, stdout: "", stderr: unisolated };
+      older.resolve(probed.said);
     }
+    if (by === "attr-source" && where.kind !== "none")
+      await release(where.clone);
     const cwd = where.kind === "worktree" ? where.kept.at : under;
     const cmd: Command = {
       program: "git",
@@ -1807,5 +1835,11 @@ export const gitRepo = (
     read,
     readings,
     unread,
+    olderGit: (signal) =>
+      new Promise((resolve) => {
+        if (signal.aborted) resolve(null);
+        signal.addEventListener("abort", () => resolve(null), { once: true });
+        void older.promise.then(resolve);
+      }),
   };
 };

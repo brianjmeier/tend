@@ -5,6 +5,7 @@ import {
   ISOLATED,
   isolationOf,
   withIsolation,
+  withoutIsolation,
 } from "./isolation";
 
 describe("which isolation a Git takes", () => {
@@ -58,5 +59,21 @@ describe("the info/attributes file", () => {
     expect(
       [once, theirs, `${ISOLATED}\n* filter=evil\n`].map(endsIsolated),
     ).toEqual([true, false, false]);
+  });
+
+  test("loses only Tend's own line once Git takes --attr-source", () => {
+    expect(
+      [
+        `*.psd filter=lfs\n${ISOLATED}\n`,
+        `${ISOLATED}\n`,
+        "* !filter\n",
+        `*.psd filter=lfs\n${ISOLATED} \n`,
+      ].map(withoutIsolation),
+    ).toEqual([
+      "*.psd filter=lfs\n",
+      "",
+      "* !filter\n",
+      `*.psd filter=lfs\n${ISOLATED} \n`,
+    ]);
   });
 });

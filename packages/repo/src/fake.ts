@@ -665,5 +665,10 @@ export const fakeRepo = (): FakeRepo => {
         ? { kind: "unread" }
         : { kind: "missing", path: at };
     },
+    olderGit: (signal) =>
+      new Promise((resolve) => {
+        if (signal.aborted) resolve(null);
+        signal.addEventListener("abort", () => resolve(null), { once: true });
+      }),
   };
 };

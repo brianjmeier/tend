@@ -246,6 +246,9 @@ export type Repo = {
     at: string,
     signal: AbortSignal | null,
   ): Promise<{ readonly kind: "unread" } | RepoFault>;
+  // What git --version said, once Git older than 2.41 first ran isolated
+  // through a clone's info/attributes; null when the signal ends first.
+  olderGit(signal: AbortSignal): Promise<string | null>;
 };
 
 const signedOutReason = (
