@@ -1260,6 +1260,15 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
         { why, runs: "never" },
       ]);
     });
+
+    test("goes on saying Safety does not review it where Fallbacks are proposed beside it in a garden that lets every call through, since they leave that so", async () => {
+      expect(
+        await promised(
+          { "gate.safety": "yolo" },
+          { "models.ladders": STAND_IN_LADDERS },
+        ),
+      ).toEqual({ why, runs: "later" });
+    });
   });
 
   test("an edit holding the proposed JSON with its fields in another order is no change: the letter says nothing of what the person changed", async () => {

@@ -1,3 +1,4 @@
+import { criticalListed } from "../../../../../../packages/view/src/setting-words";
 import "../../../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
@@ -1482,6 +1483,40 @@ test("a critical row on a card says why it asks first, under the row, for a sett
   expect([await said(SCRIPT), await said(SAFETY)]).toEqual([
     "It names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs.",
     "It is the fence every call of a Tendy passes.",
+  ]);
+});
+
+test("a proposed command whose daemon says nothing of a review, since the same proposal changes Safety or Fallbacks, has no review promised by the settings listed here, under its row or on Save's cover", async () => {
+  const { view } = onBoard(
+    daemon(settingsFixture("home"), [
+      ...settingsFixture(MOSS),
+      {
+        ...SCRIPT_LISTED,
+        critical: criticalListed({ why: SCRIPT_WHY, runs: "reviewed" }),
+      },
+    ]),
+    proposalsOf(MOSS, [
+      {
+        kind: "setting",
+        id: SCRIPT,
+        value: "/tmp/up.sh",
+        now: "/Users/you/bin/tunnels.sh",
+        says: {
+          label: "The tunnel script on this Mac",
+          to: "/tmp/up.sh",
+          effect: null,
+          critical: { why: SCRIPT_WHY, runs: "never" },
+        },
+      },
+    ]),
+  );
+  const row = await heldRow(view, SCRIPT);
+  const under = row.querySelector("[data-critical-why]")?.textContent;
+  await pressSave(view);
+  const cover = coverOf(view)?.querySelector("p")?.textContent;
+  expect([under, cover]).toEqual([
+    "It names the script run on this Mac.",
+    "It names the script run on this Mac.",
   ]);
 });
 

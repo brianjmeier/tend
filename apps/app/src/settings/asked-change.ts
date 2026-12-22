@@ -263,13 +263,21 @@ export const savedRow = (
       ? null
       : (value ?? heardAbove(listed));
   const said = whyOf(row.says?.critical ?? null);
+  // What a change of the gate or of Fallbacks does is worked out here, for the value as edited. Of any other row its daemon knows more: what the rest of the proposal does to a review.
+  const countsHere =
+    row.id === GATE_SAFETY || listed.setting.control.kind === "fallbacks";
   return {
     label: listed.setting.label,
     where: at.where,
     to:
       savedWords(listed, value) ??
       (to === null ? null : (proposed ?? JSON.stringify(to))),
-    why: row.id === GATE_SAFETY && opens === null ? null : (why ?? said),
+    why:
+      row.id === GATE_SAFETY && opens === null
+        ? null
+        : countsHere
+          ? (why ?? said)
+          : (said ?? why),
     opens,
   };
 };
