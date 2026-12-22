@@ -46,8 +46,12 @@ const GIT_ENV: readonly (readonly [string, string])[] = [
 ];
 
 const made: string[] = [];
+const live: (() => Promise<void>)[] = [];
 
+// A lock file left open is closed by the collector instead, which throws in
+// whichever test is running by then.
 export const cleanupBenches = async (): Promise<void> => {
+  for (const stop of live.splice(0)) await stop();
   for (const dir of made.splice(0))
     await rm(dir, { recursive: true, force: true });
 };
@@ -247,6 +251,12 @@ export const portBench = async (at: {
   let service = opened();
   let life = new AbortController();
   let followed = service.follow(changes, life.signal);
+  const stop = async (): Promise<void> => {
+    life.abort(new Error("Tend stopped"));
+    await followed;
+    await writer.close();
+  };
+  live.push(stop);
   const last = (): TendyId => TendyId.spelled(`t-port-${started.length}`);
   const bench: PortBench = {
     folder,
@@ -261,10 +271,8 @@ export const portBench = async (at: {
     chosen: folder,
     service: () => service,
     restart: async (meanwhile = () => {}) => {
-      life.abort(new Error("Tend stopped"));
-      await followed;
+      await stop();
       meanwhile();
-      await writer.close();
       writer = await writerIn();
       service = opened();
       life = new AbortController();
