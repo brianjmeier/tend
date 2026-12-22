@@ -122,6 +122,18 @@ const controlOf = (value: boolean | string | number): Control => {
     : { kind: "text", trims: true };
 };
 
+const LOGIN = /^[a-z\d][a-z\d_-]{0,38}(?:\[bot\])?$/i;
+
+const refusesLogins = (value: unknown): string | null => {
+  const wrong =
+    typeof value === "string"
+      ? loginsIn(value).find((one) => !LOGIN.test(one))
+      : undefined;
+  return wrong === undefined
+    ? null
+    : `"${wrong}" cannot be a GitHub login: one is letters, digits and hyphens, at most 39, like octocat`;
+};
+
 export const SETTINGS: readonly SettingDeclaration[] = DECLARED.map(
   (field) => ({
     shownOn: BY_AGENTS.includes(field) ? "agent" : "page",
@@ -130,7 +142,7 @@ export const SETTINGS: readonly SettingDeclaration[] = DECLARED.map(
     label: LABELS[field],
     default: written(DEFAULT_RULINGS[field]),
     control: controlOf(written(DEFAULT_RULINGS[field])),
-    refuses: refusesNothing,
+    refuses: field === "protectedReviewers" ? refusesLogins : refusesNothing,
     critical: CRITICAL[field],
   }),
 );
