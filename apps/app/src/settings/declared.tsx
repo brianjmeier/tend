@@ -54,7 +54,7 @@ import {
 } from "./row-at";
 import { useKeptAt } from "./kept-entry";
 
-function TextField({
+export function TextField({
   setting,
   control,
   value,
@@ -89,8 +89,12 @@ function TextField({
       onChange={(event) => setDraft(event.currentTarget.value)}
       onBlur={left}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && !event.nativeEvent.isComposing)
-          void commit();
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Enter") void commit();
+        if (event.key === "Escape" && draft !== null) {
+          event.preventDefault();
+          setDraft(null);
+        }
       }}
     />
   );
