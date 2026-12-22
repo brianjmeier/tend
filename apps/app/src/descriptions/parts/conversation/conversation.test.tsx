@@ -5,7 +5,6 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 
 import {
   questionsOf,
-  RegionId,
   TendyId,
   withQuestions,
 } from "../../../../../../packages/protocol/src/index";
@@ -14,7 +13,7 @@ import type { Stashes } from "../../../composer/stash";
 import type { Data } from "../../../../../../packages/view/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake";
 import { GARDEN_IN_VIEW } from "../../live";
-import { COLUMN_PX } from "./camera";
+import { COLUMN_PX, type Kept } from "./camera";
 import { windowOf } from "../../window";
 import {
   drawnWith,
@@ -29,7 +28,7 @@ import {
   MOSS_GARDEN,
 } from "../../../../test-support/descriptions/seen-live";
 import { fakeScroll, type FakeScroll } from "../../../../test-support/scroll";
-import type { Box } from "../../../transcript/scroll";
+import { placedOn } from "../../../../test-support/descriptions/placed";
 
 afterEach(cleanup);
 
@@ -1154,22 +1153,21 @@ const drawnKept = (
   here: TendyId,
   pane: { readonly width: number; readonly height: number },
   stashes: Stashes,
-) =>
-  drawnKeptOf(fixture(), here, stashes, TALK, (scroll) => {
-    scroll.wide = pane.width;
-    scroll.tall = pane.height;
-    scroll.extent = { width: 600, height: 900 };
-  });
+) => {
+  const scroll = fakeScroll();
+  scroll.wide = pane.width;
+  scroll.tall = pane.height;
+  scroll.extent = { width: 600, height: 900 };
+  return drawnKeptOf(fixture(), here, stashes, TALK, scroll);
+};
 
 const drawnKeptOf = (
   data: Data,
   here: TendyId,
   stashes: Stashes,
   text: string,
-  laid: (scroll: FakeScroll) => void,
+  scroll: FakeScroll,
 ) => {
-  const scroll = fakeScroll();
-  laid(scroll);
   const clock = manualClock(0);
   const beside = { ...SEEN_SEATS.beside, drawn: () => () => {} };
   const ports = {
@@ -1191,12 +1189,7 @@ const drawnKeptOf = (
 
 const keyOf = (tendy: TendyId): string => `tend.canvas.camera.${tendy}`;
 
-const kept = (shares: {
-  readonly across: number;
-  readonly down: number;
-  readonly zoom: number;
-  readonly width: number;
-}): string => JSON.stringify(shares);
+const kept = (shares: Kept): string => JSON.stringify(shares);
 
 const sharesOf = (
   view: View,
@@ -1250,30 +1243,6 @@ test("when the sidebar is kept open or folded the canvas's left edge moves in th
 
 const BOARD = 'root = Stack("stack", [Conversation("Talk", [Regions()])])';
 
-const boardWithCardAt = (x: number, y: number): Data => {
-  const data = fixture();
-  return {
-    ...data,
-    tendies: data.tendies.map((one) =>
-      one.id === MOSS_GARDEN
-        ? {
-            ...one,
-            board: {
-              ...one.board,
-              places: [
-                {
-                  card: { kind: "region", region: RegionId.spelled("plan") },
-                  x,
-                  y,
-                },
-              ],
-            },
-          }
-        : one,
-    ),
-  };
-};
-
 const WHILE_LOADING = {
   desktop: {
     first: { x: 248, y: 66, width: 1186, height: 680 },
@@ -1290,67 +1259,69 @@ const WHILE_LOADING = {
     then: { x: 6, y: 155, width: 378, height: 348 },
     column: 330,
   },
-} as const;
+};
 
-describe.each(["desktop", "iPad", "phone"] as const)("on a %s", (screen) => {
-  test.each([
-    ["far left and above", -900, -700, "fit"],
-    ["far left and above", -900, -700, 0.5],
-    ["far right", 2600, 100, "fit"],
-    ["far right", 2600, 100, 0.5],
-  ] as const)(
-    "a reload keeps the view of a board with a card %s (%d, %d) at zoom %s, though the page moves before the cards are laid out",
-    async (_where, x, y, zoom) => {
-      const { first, then, column } = WHILE_LOADING[screen];
-      const stored = {
-        across: (x + 40) / COLUMN_PX,
-        down: (y - 60) / COLUMN_PX,
-        zoom,
-        width: then.width,
-      };
-      const { stashes, writes } = keptIn({
-        [keyOf(MOSS_GARDEN)]: JSON.stringify(stored),
-      });
-      const loading = { ground: first as Box, column: 0 };
-      const { view, scroll, clock } = drawnKeptOf(
-        boardWithCardAt(x, y),
-        MOSS_GARDEN,
-        stashes,
-        BOARD,
-        (scroll) => {
-          scroll.sizeOf = () => loading.ground;
-          scroll.placeOf = () => ({ width: loading.column, height: 800 });
-          scroll.boxOf = (element) => {
-            if (element.hasAttribute("data-conversation"))
-              return loading.ground;
-            return element.hasAttribute("data-placed")
-              ? { x, y, width: loading.column, height: 110 }
-              : { x: 0, y: 0, width: 0, height: 0 };
-          };
-        },
-      );
-      expect(
-        view.container.querySelectorAll("[data-placed-layer] [data-card=plan]"),
-      ).toHaveLength(1);
-      loading.ground = then;
-      loading.column = column;
-      await act(async () => scroll.resize());
-      act(() => clock.advance(1000));
-      const { across, down } = sharesOf(view, then);
-      const widest = Math.max(x, 0) + column - Math.min(x, 0);
-      const fit = Math.max(0.25, (then.width - 48) / widest);
-      expect([across, down, writes]).toEqual([
-        expect.closeTo(stored.across, 3),
-        expect.closeTo(stored.down, 3),
-        [],
-      ]);
-      expect(exactCameraOf(view).scale).toBeCloseTo(
-        zoom === "fit" ? fit : zoom,
-        3,
-      );
-    },
-  );
-});
+describe.each(Object.entries(WHILE_LOADING))(
+  "on a %s",
+  (_screen, { first, then, column }) => {
+    test.each([
+      [-900, -700, "fit"],
+      [-900, -700, 0.5],
+      [2600, 100, "fit"],
+      [2600, 100, 0.5],
+    ] as const)(
+      "a reload keeps the view of a board with a card at %d, %d at zoom %s, though the page moves before the cards are laid out",
+      async (x, y, zoom) => {
+        const stored = {
+          across: (x + 40) / COLUMN_PX,
+          down: (y - 60) / COLUMN_PX,
+          zoom,
+          width: then.width,
+        };
+        const { stashes, writes } = keptIn({
+          [keyOf(MOSS_GARDEN)]: kept(stored),
+        });
+        const loading = { ground: first, column: 0 };
+        const scroll = fakeScroll();
+        scroll.sizeOf = () => loading.ground;
+        scroll.placeOf = () => ({ width: loading.column, height: 800 });
+        scroll.boxOf = (element) => {
+          if (element.hasAttribute("data-conversation")) return loading.ground;
+          return element.hasAttribute("data-placed")
+            ? { x, y, width: loading.column, height: 110 }
+            : { x: 0, y: 0, width: 0, height: 0 };
+        };
+        const { view, clock } = drawnKeptOf(
+          placedOn(fixture(), MOSS_GARDEN, x, y),
+          MOSS_GARDEN,
+          stashes,
+          BOARD,
+          scroll,
+        );
+        expect(
+          view.container.querySelectorAll(
+            "[data-placed-layer] [data-card=plan]",
+          ),
+        ).toHaveLength(1);
+        loading.ground = then;
+        loading.column = column;
+        await act(async () => scroll.resize());
+        act(() => clock.advance(1000));
+        const { across, down } = sharesOf(view, then);
+        const fit = Math.max(0.25, (then.width - 48) / (Math.abs(x) + column));
+        expect([across, down, writes]).toEqual([
+          expect.closeTo(stored.across, 3),
+          expect.closeTo(stored.down, 3),
+          [],
+        ]);
+        expect(exactCameraOf(view).scale).toBeCloseTo(
+          zoom === "fit" ? fit : zoom,
+          3,
+        );
+      },
+    );
+  },
+);
 
 test("a pan is kept on this device once, 300 ms after it ends, as the content's point at the pane's top left in shares of the column's measure with the zoom, the fit when nobody chose one, and the pane's width it was kept at, never as pixels", () => {
   const { stashes, writes } = keptIn({});

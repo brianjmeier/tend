@@ -45,6 +45,7 @@ import {
   recordedPresses,
 } from "../../../../test-support/descriptions/seen-live";
 import { answersBodies } from "../../../../test-support/pages";
+import { PLAN, placedOn } from "../../../../test-support/descriptions/placed";
 import { fakeScroll } from "../../../../test-support/scroll";
 
 import { readsOf } from "../../../../test-support/comments";
@@ -981,17 +982,6 @@ test("with the comment on a proposed card as a whole open, its bar still holds C
       .map((press) => press.getAttribute("aria-label"))
       .filter((name) => name !== null && /^(Comment on|Keep|Drop)/.test(name)),
   ]).toEqual([true, ["Comment on Page"]]);
-});
-
-const PLAN = { kind: "region", region: RegionId.spelled("plan") } as const;
-
-const placedOn = (data: Data, tendy: TendyId, x: number, y: number): Data => ({
-  ...data,
-  tendies: data.tendies.map((one) =>
-    one.id === tendy
-      ? { ...one, board: { ...one.board, places: [{ card: PLAN, x, y }] } }
-      : one,
-  ),
 });
 
 const standing = (card: HTMLElement) => [

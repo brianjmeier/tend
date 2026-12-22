@@ -237,7 +237,7 @@ const resized = (
       extent,
       moved: sameSize(was.pane, pane) ? was.moved : null,
     };
-  if (was.kept === null || !laidOut(was.extent))
+  if (was.kept === null || was.pane.width === 0 || !laidOut(was.extent))
     return { ...was, pane, extent, moved: null };
   const shown = shownBy(was, beside);
   const camera = {
