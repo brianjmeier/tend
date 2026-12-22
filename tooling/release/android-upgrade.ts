@@ -11,65 +11,42 @@ import {
   writeFileSync,
 } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 
 import { $ } from "bun";
+
+import {
+  type Asked,
+  askedFor,
+  boardStays,
+  type Closers,
+  CommandFailed,
+  Failed,
+  hashOf,
+  homes,
+  isFull,
+  logged,
+  needed,
+  NEW_BOARD,
+  oldSourceFor,
+  PACKAGE,
+  realClock,
+  Refused,
+  type Release,
+  runCheck,
+  untilOn,
+  writeChecksum,
+} from "./phone-upgrade";
 
 /**
  * Build the old and new Android apps, sign them alike, and install the new one
  * over the paired old one on an emulator made for this check.
  */
 
-const PACKAGE = "dev.tend.window";
 const ACTIVITY = `${PACKAGE}.MainActivity`;
-const BOARD = "Blue Orchard";
 const DATA = `/data/user/0/${PACKAGE}`;
-const VERSION =
-  /^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$/;
-const NUMBER = /^[1-9][0-9]{0,9}$/;
-
-/** The request cannot be carried out, and nothing was started. */
-class Refused extends Error {}
-/** The check ran and the app did not hold. */
-class Failed extends Error {}
-/** One command did not succeed. While waiting, that only means "not yet". */
-class CommandFailed extends Error {}
-
+const until = untilOn(realClock);
 const say = (words: string) => console.log(`android-upgrade: ${words}`);
-
-/** A failed shell command's own words, since its error holds only an exit code. */
-const wordsIn = (error: unknown): string =>
-  error instanceof $.ShellError
-    ? `${error.message}: ${error.stderr.toString().trim().split("\n").slice(-5).join(" ")}`
-    : (error as Error).message;
-
-const needed = (name: string): string => {
-  const value = process.env[name];
-  if (!value) throw new Refused(`${name} is required`);
-  return value;
-};
-
-const isFull = (path: string): boolean => {
-  if (!existsSync(path)) return false;
-  const seen = lstatSync(path);
-  return seen.isFile() && seen.size > 0;
-};
-
-export type Release = { readonly version: string; readonly number: string };
-export type Asked = { readonly old: Release; readonly next: Release };
-
-export const refusedRequest = ({ old, next }: Asked): string | null => {
-  for (const { version } of [old, next])
-    if (!VERSION.test(version))
-      return `${version} is not a version like 0.1.77`;
-  if (Bun.semver.order(next.version, old.version) !== 1)
-    return `${next.version} is not newer than ${old.version}`;
-  for (const { number } of [old, next])
-    if (!NUMBER.test(number)) return `${number} is not a build number`;
-  if (Number(next.number) <= Number(old.number))
-    return `build number ${next.number} is not above ${old.number}`;
-  return null;
-};
 
 export type Apk = {
   readonly badging: string;
@@ -156,7 +133,7 @@ export const pairButton = (dump: string): readonly [number, number] | null => {
 export const showsBoard = (dump: string): boolean =>
   shownIn(dump).some(
     (node) =>
-      wordsOf(node).some((one) => one?.includes(BOARD)) &&
+      wordsOf(node).some((one) => one?.includes(NEW_BOARD)) &&
       node["visible-to-user"] !== "false" &&
       middleOf(node) !== null,
   );
@@ -187,23 +164,6 @@ export const lostIn = (was: Installed, now: Installed): string | null => {
     : `${lost} was lost from the app's data across the update`;
 };
 
-const until = async (
-  limitMs: number,
-  otherwise: string,
-  check: () => Promise<boolean> | boolean,
-): Promise<void> => {
-  const end = performance.now() + limitMs;
-  for (;;) {
-    try {
-      if (await check()) return;
-    } catch (error) {
-      if (!(error instanceof CommandFailed)) throw error;
-    }
-    if (performance.now() >= end) throw new Failed(otherwise);
-    await Bun.sleep(500);
-  }
-};
-
 const isPortFree = (port: number): Promise<boolean> =>
   Bun.connect({ hostname: "127.0.0.1", port, socket: { data: () => {} } }).then(
     (socket) => {
@@ -212,9 +172,6 @@ const isPortFree = (port: number): Promise<boolean> =>
     },
     () => true,
   );
-
-/** Things to undo when the check ends, latest first. */
-type Closers = (() => unknown)[];
 
 const sdkTools = () => {
   const sdk = process.env["ANDROID_HOME"];
@@ -355,13 +312,14 @@ PlayStore.enabled=false
   say(`starting ${avd} as ${serial} (Android 35, ${sdk.abi})`);
   const log = join(scratch, "emulator.log");
   closers.push(() => $`${sdk.adb} kill-server`.env(env).nothrow().quiet());
-  const child = Bun.spawn(
+  const child = logged(
     [
       ...[sdk.emulator, "-avd", avd, "-port", String(port)],
       ...["-no-window", "-no-audio", "-no-boot-anim", "-no-snapshot"],
       ...["-wipe-data", "-gpu", "swiftshader_indirect", "-accel", "on"],
     ],
-    { env, stdio: ["ignore", Bun.file(log), Bun.file(log)] },
+    log,
+    env,
   );
   // The launcher hands over to another process, which only the emulator's own name finds.
   closers.push(async () => {
@@ -462,66 +420,6 @@ subjectAltName = IP:127.0.0.1
   return tls;
 };
 
-/** The old app pairs with the old release's Home, and the upgraded one finds the current one. */
-const homes = (
-  oldSource: string,
-  scratch: string,
-  tls: string,
-  closers: Closers,
-) => {
-  const folder = join(scratch, "peer");
-  const log = join(scratch, "peer.log");
-  const read = (name: string) => readFileSync(join(folder, name), "utf8");
-  const start = async (step: "old" | "new") => {
-    const from =
-      step === "old" ? join(oldSource, "tooling/release") : import.meta.dir;
-    const child = Bun.spawn(
-      ["bun", join(from, "mobile-peer.ts"), folder, step, tls],
-      { stdio: ["ignore", Bun.file(log), Bun.file(log)] },
-    );
-    const stop = async () => {
-      child.kill();
-      await child.exited;
-    };
-    closers.push(stop);
-    const wrote = (name: string) => () => {
-      if (child.exitCode !== null)
-        throw new Failed("the pairing fixture stopped before the check ended");
-      return isFull(join(folder, `${step}.${name}`));
-    };
-    await until(
-      45_000,
-      `the ${step} pairing fixture did not become ready`,
-      wrote("ready"),
-    );
-    const connected = async () => {
-      await until(
-        75_000,
-        `the ${step} app did not authenticate and open the board stream`,
-        wrote("connected"),
-      );
-      if (step === "new" && read("old.connected") !== read("new.connected"))
-        throw new Failed("the device identity changed");
-      say(`the ${step} app authenticated and opened its board stream`);
-    };
-    return { stop, connected };
-  };
-  /** The fixture's own reports. A line with a link in it could hold the pairing code. */
-  const reports = () =>
-    existsSync(log)
-      ? readFileSync(log, "utf8")
-          .split("\n")
-          .filter(
-            (line) =>
-              /^[0-9TZ:.-]+ (relay|phone): /.test(line) &&
-              !line.includes("://"),
-          )
-          .slice(-30)
-          .map((line) => line.slice(0, 300))
-      : [];
-  return { start, read, reports };
-};
-
 const upgrade = async (
   sdk: Sdk,
   asked: Asked,
@@ -535,9 +433,13 @@ const upgrade = async (
   const emulator = await startEmulator(sdk, scratch, closers);
   const { adb, shell, owned, screen } = emulator;
   const home = homes(
-    oldSource,
-    scratch,
-    await trustedCertificate(emulator, scratch),
+    {
+      sources: { old: oldSource, new: join(import.meta.dir, "../..") },
+      folder: join(scratch, "peer"),
+      tls: await trustedCertificate(emulator, scratch),
+    },
+    until,
+    say,
     closers,
   );
 
@@ -647,15 +549,11 @@ const upgrade = async (
     if (lost !== null) throw new Failed(lost);
     await launch("new", async () => {
       await (await home.start("new")).connected();
-      const board = async () => {
+      await boardStays(realClock, async () => {
         await owned();
         return showsBoard(await screen());
-      };
-      await until(60_000, `the upgraded app never displayed ${BOARD}`, board);
-      await Bun.sleep(1000);
-      if (!(await board()))
-        throw new Failed(`${BOARD} disappeared after the first frame`);
-      say(`the upgraded app kept ${BOARD} on screen`);
+      });
+      say(`the upgraded app kept ${NEW_BOARD} on screen`);
     });
   } catch (error) {
     for (const line of home.reports())
@@ -666,9 +564,6 @@ const upgrade = async (
     `passed: ${asked.old.version} (${asked.old.number}) updated in place to ${asked.next.version} (${asked.next.number}) with its data, user and signature kept`,
   );
 };
-
-const hashOf = (path: string): string =>
-  new Bun.CryptoHasher("sha256").update(readFileSync(path)).digest("hex");
 
 /** One side's unsigned APK, with its checksum, in RUNNER_TEMP. */
 const build = async (side: "old" | "new", asked: Asked): Promise<void> => {
@@ -692,10 +587,7 @@ const build = async (side: "old" | "new", asked: Asked): Promise<void> => {
   if (!isFull(built)) throw new Failed(`the ${side} build left no APK`);
   const name = `android-${side}.apk`;
   cpSync(built, join(temp, name));
-  writeFileSync(
-    join(temp, `${name}.sha256`),
-    `${hashOf(join(temp, name))}  ${name}\n`,
-  );
+  await writeChecksum(temp, name);
 };
 
 /** Sign both with one key made for this check and thrown away with it. */
@@ -745,12 +637,7 @@ const USAGE =
   "usage: bun tooling/release/android-upgrade.ts build old|new, rehearse-apks <old apk> <new apk>, or signed";
 
 const main = async (words: readonly string[], closers: Closers) => {
-  const asked: Asked = {
-    old: { version: needed("CURRENT"), number: needed("OLD_NUMBER") },
-    next: { version: needed("VERSION"), number: needed("BUILD_NUMBER") },
-  };
-  const why = refusedRequest(asked);
-  if (why !== null) throw new Refused(why);
+  const asked = askedFor();
   const [verb, first, second] = words;
   if (verb === "build" && words.length === 2)
     if (first === "old" || first === "new") return build(first, asked);
@@ -760,14 +647,7 @@ const main = async (words: readonly string[], closers: Closers) => {
   if (!isSigned)
     for (const apk of [first!, second!])
       if (!isFull(apk)) throw new Refused(`${apk} is not an APK file`);
-  const oldSource = needed("BASE_DIR");
-  if (
-    !isAbsolute(oldSource) ||
-    !existsSync(join(oldSource, "tooling/release/mobile-peer.ts"))
-  )
-    throw new Refused(
-      `BASE_DIR must name the absolute source folder of ${asked.old.version}, whose Home the old app pairs with`,
-    );
+  const oldSource = oldSourceFor(asked);
   const sdk = sdkTools();
   const scratch = await mkdtemp(
     join(needed("RUNNER_TEMP"), "tend-android-upgrade-"),
@@ -781,27 +661,7 @@ const main = async (words: readonly string[], closers: Closers) => {
 
 if (import.meta.main) {
   process.umask(0o077);
-  const closers: Closers = [];
-  const stopped = Promise.withResolvers<never>();
-  for (const signal of ["SIGINT", "SIGTERM"] as const)
-    process.once(signal, () =>
-      stopped.reject(new Failed(`stopped by ${signal}`)),
-    );
-  let code = 0;
-  try {
-    await Promise.race([main(process.argv.slice(2), closers), stopped.promise]);
-  } catch (error) {
-    code = error instanceof Refused ? 2 : 1;
-    console.error(
-      `android-upgrade ${code === 2 ? "refused" : "failed"}: ${wordsIn(error)}`,
-    );
-  }
-  for (const close of closers.reverse())
-    try {
-      await close();
-    } catch (error) {
-      console.error(`android-upgrade: clean-up: ${wordsIn(error)}`);
-      code ||= 1;
-    }
-  process.exit(code);
+  await runCheck("android-upgrade", (closers) =>
+    main(process.argv.slice(2), closers),
+  );
 }

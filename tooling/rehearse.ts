@@ -444,18 +444,13 @@ const ios = async (one: Rehearsal): Promise<void> => {
     words: readonly string[],
     extra: Rehearsal["env"] = {},
   ) =>
-    run.step(
-      "ios",
-      name,
-      ["bash", "tooling/release/ios-upgrade.sh", ...words],
-      {
-        cwd: next,
-        env: { ...env, ...extra },
-        limitMs: 20 * MINUTE,
-      },
-    );
+    run.step("ios", name, ["bun", "tooling/release/ios-upgrade.ts", ...words], {
+      cwd: next,
+      env: { ...env, ...extra },
+      limitMs: 20 * MINUTE,
+    });
   const parts = await said(
-    $`git -C ${tools} rev-parse HEAD:tooling/release/pairing HEAD:tooling/release/mobile-ios.swift HEAD:tooling/release/ios-upgrade.sh`,
+    $`git -C ${tools} rev-parse HEAD:tooling/release/pairing HEAD:tooling/release/mobile-ios.swift HEAD:tooling/release/ios-upgrade.ts`,
   );
   const runner = await kept(
     run.cache,
@@ -463,7 +458,7 @@ const ios = async (one: Rehearsal): Promise<void> => {
     "ios-runner",
     `${xcode}-${Bun.hash(parts).toString(16)}`,
     (out) =>
-      script("build the UI test runner", ["ui-runner"], {
+      script("build the UI test runner", ["runner"], {
         TEND_IOS_UI_CACHE: out,
       }),
   );
@@ -474,7 +469,7 @@ const ios = async (one: Rehearsal): Promise<void> => {
       `ios-${side}`,
       `${commit}-${at}-${xcode}-${made}`,
       async (out) => {
-        await script(`build ${at}`, [side]);
+        await script(`build ${at}`, ["build", side]);
         await $`tar -xzf ${join(temp, `sim-${side}.tar.gz`)} -C ${out}`.quiet();
       },
     );
@@ -486,14 +481,13 @@ const ios = async (one: Rehearsal): Promise<void> => {
         "ios",
         `${current} to ${version} on ${family}`,
         [
-          ...["bash", "tooling/release/mobile-upgrade.sh", "ios"],
-          ...[join(was, "Tend.app"), join(now, "Tend.app"), current, version],
+          ...["bun", "tooling/release/ios-upgrade.ts", "upgrade", family],
+          ...[join(was, "Tend.app"), join(now, "Tend.app")],
         ],
         {
           cwd: next,
           env: {
             ...phoneEnv(one, old, join(temp, family)),
-            TEND_IOS_FAMILY: family,
             TEND_IOS_UI_CACHE: runner,
           },
           limitMs: 20 * MINUTE,

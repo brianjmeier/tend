@@ -15,15 +15,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import {
-  type Asked,
   type Installed,
   lostIn,
   pairButton,
   refusedApks,
-  refusedRequest,
   showsBoard,
   showsPairing,
 } from "./android-upgrade";
+import { type Asked, refusedRequest } from "./phone-upgrade";
 
 const ASKED: Asked = {
   old: { version: "0.1.77", number: "1077" },
