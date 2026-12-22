@@ -40,7 +40,7 @@ import {
   type SettingsReaders,
 } from "../../../settings/readers";
 import type { GardenRowAt, HeldWas } from "../../../settings/row-at";
-import type { Edit } from "../../../settings/edits";
+import { without, type Edit } from "../../../settings/edits";
 import type { Notice } from "../../../kit/refusal";
 import type { DeclaredState } from "../../../settings/use-declared";
 import type { ViewerClock } from "../../../transcript/turn-time";
@@ -225,7 +225,7 @@ const heldIn = (
   id: string,
   held: Held,
   notes: ReadonlyMap<SettingId, Notice>,
-  note: (id: SettingId, notice: Notice) => void,
+  note: (id: SettingId, notice: Notice | null) => void,
 ): DeclaredState => ({
   ...state,
   edits: new Map(state.edits).set(id as SettingId, held.edit),
@@ -241,6 +241,7 @@ const heldIn = (
   replaceSecret: async () => false,
   removeSecret: async () => false,
   refuse: (setting, why) => note(setting.id, { words: why, tone: "error" }),
+  unsay: (setting) => note(setting.id, null),
 });
 
 const listedIn = (
@@ -299,8 +300,10 @@ function RowIn({
     KEPT_UNDER_SECRETS,
   );
   const [notes, setNotes] = useState<ReadonlyMap<SettingId, Notice>>(new Map());
-  const note = (one: SettingId, notice: Notice) =>
-    setNotes(new Map(notes).set(one, notice));
+  const note = (one: SettingId, notice: Notice | null) =>
+    setNotes(
+      notice === null ? without(notes, one) : new Map(notes).set(one, notice),
+    );
   const state = held === null ? live : heldIn(live, id, held, notes, note);
   const rowAt =
     held === null

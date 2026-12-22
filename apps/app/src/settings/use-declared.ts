@@ -13,7 +13,7 @@ import type {
 import { changeAnswerOf, settingsAnswerOf } from "../answers";
 import type { Confirmed } from "../kit/confirm";
 import type { Notice } from "../kit/refusal";
-import { noticeOf } from "../outcome";
+import { savedNoticeOf } from "../outcome";
 import type { AsksFirst } from "./asked-change";
 import type { Edit, Edits } from "./edits";
 import {
@@ -60,12 +60,14 @@ export type DeclaredState = {
   readonly replaceSecret: (setting: Setting, value: string) => Promise<boolean>;
   readonly removeSecret: (setting: Setting, by: Confirmed) => Promise<boolean>;
   readonly refuse: (setting: Setting, why: string) => void;
+  readonly unsay: (setting: Setting) => void;
 };
 
 export const secretCallsOf = (call: Call): SecretCalls => ({
   keep: async (id, value) =>
-    noticeOf(await call("settings.secret", { id, value })),
-  remove: async (id) => noticeOf(await call("settings.removeSecret", { id })),
+    savedNoticeOf(await call("settings.secret", { id, value })),
+  remove: async (id) =>
+    savedNoticeOf(await call("settings.removeSecret", { id })),
 });
 
 export const useDeclared = (
