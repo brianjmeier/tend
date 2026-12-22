@@ -12,6 +12,8 @@ import {
   type Hand,
   type Json,
   type LockedListener,
+  type MachineReason,
+  type RefusalKind,
   type RoleInfo,
   type SourceBinding,
 } from "../../../../packages/protocol/src/index";
@@ -312,7 +314,7 @@ type Daemon = {
   readonly told: Told[];
   touches(): number;
   commits(): number;
-  failNextWrite(): void;
+  failNextWrites(count: number): void;
   use(code: Registry): void;
   show(shown: readonly Shown[]): void;
   stop(): Promise<void>;
@@ -336,14 +338,14 @@ const startOn = async (
   const told: Told[] = [];
   let touches = 0;
   let commits = 0;
-  let failing = false;
+  let failing = 0;
   let showing: readonly Shown[] = [];
   const writer: Writer = {
     ...opened.writer,
     commit: async (change) => {
       commits += 1;
-      if (!failing) return opened.writer.commit(change);
-      failing = false;
+      if (failing === 0) return opened.writer.commit(change);
+      failing -= 1;
       throw new Error("the disk is full");
     },
   };
@@ -530,8 +532,8 @@ const startOn = async (
     told,
     touches: () => touches,
     commits: () => commits,
-    failNextWrite: () => {
-      failing = true;
+    failNextWrites: (count) => {
+      failing = count;
     },
     use: (next) => {
       code = next;
@@ -938,7 +940,7 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
   test("a look the state document cannot take is reported with the tool and the listener, and the listener looks again at its next due time", async () => {
     const t = tallied();
     const d = await daemonOf(tallyCode(t));
-    d.failNextWrite();
+    d.failNextWrites(1);
     await stepped(d, MINUTE);
     expect(t.looks).toHaveLength(0);
     expect(d.reports).toEqual([
@@ -1815,7 +1817,7 @@ describe("what a listener last did, kept beside its last look", () => {
     await d.stop();
   });
 
-  test("a listener whose act answers that it failed is kept as failed and told to its Tendy, as a crash is, never taken as having worked", async () => {
+  test("a listener whose act answers that it failed is kept as failed and told to its Tendy after three looks in a row, as a crash is, never taken as having worked", async () => {
     const t = tallied();
     t.read = async () => ({ n: 0 });
     t.then = async () => ({
@@ -1826,21 +1828,178 @@ describe("what a listener last did, kept beside its last look", () => {
       },
     });
     const d = await daemonOf(tallyCode(t));
-    await stepped(d, MINUTE);
-    await stepped(d, MINUTE);
+    await stepped(d, 2 * MINUTE);
+    const early = d.told.length;
+    await stepped(d, 2 * MINUTE);
     await d.stop();
     expect([
+      early,
       d.told.map((one) => one.words),
       d.schedule.ran(STOCKER)[0]?.failed,
     ]).toEqual([
+      0,
       [
         "The listener tally.look of the toolkit tally, which your role picks, failed: GitHub answered HTTP 502",
       ],
-      { at: ranAt(2), what: "failed", why: "GitHub answered HTTP 502" },
+      { at: ranAt(4), what: "failed", why: "GitHub answered HTTP 502" },
     ]);
   });
 
-  test("a listener that fails twice in a row tells its Tendy once, and keeps the second failure's time and words", async () => {
+  test("a listener that fails now and then, working in between, never wakes its Tendy", async () => {
+    const t = tallied();
+    t.read = async () => ({ n: 0 });
+    t.answer = async () => {
+      if (t.looks.length % 3 !== 0) throw new Error("Connection closed");
+      return null;
+    };
+    const d = await daemonOf(tallyCode(t));
+    await stepped(d, 9 * MINUTE);
+    await d.stop();
+    expect([
+      t.looks.length,
+      d.reports.length,
+      d.told,
+      d.schedule.ran(STOCKER)[0]?.failed,
+    ]).toEqual([
+      9,
+      6,
+      [],
+      {
+        at: ranAt(8),
+        what: "crashed while it looked",
+        why: "Connection closed",
+      },
+    ]);
+  });
+
+  const refusing = async (kind: RefusalKind, minutes: number) => {
+    const t = tallied();
+    t.read = async () => ({ n: 0 });
+    t.then = async () => ({
+      kind: "failed",
+      refusal: { kind, why: "not now" },
+    });
+    const d = await daemonOf(tallyCode(t));
+    await stepped(d, minutes * MINUTE);
+    await d.stop();
+    return d.told.length;
+  };
+  const faulted = (reason: MachineReason): RefusalKind => ({
+    kind: "machine",
+    fault: { id: "devbox", procedure: "tools.run", reason, waited: 0 },
+  });
+
+  test("a refusal the next look can pass is told after three in a row; one that somebody must act on is told at once", async () => {
+    const passing: readonly RefusalKind[] = [
+      { kind: "unreachable" },
+      { kind: "resting", until: "2026-01-05T10:00:00.000Z" },
+      faulted({ kind: "unreachable" }),
+      faulted({ kind: "deadline" }),
+      faulted({ kind: "refused", why: "it had not yet read it" }),
+    ];
+    const lasting: readonly RefusalKind[] = [
+      { kind: "denied" },
+      { kind: "invalid" },
+      { kind: "gone" },
+      { kind: "unknown", closest: [] },
+      faulted({ kind: "signedOut" }),
+    ];
+    const toldAfter = async (kind: RefusalKind) => [
+      await refusing(kind, 1),
+      await refusing(kind, 2),
+      await refusing(kind, 3),
+      await refusing(kind, 5),
+    ];
+    expect([
+      await Promise.all(passing.map(toldAfter)),
+      await Promise.all(lasting.map(toldAfter)),
+    ]).toEqual([
+      passing.map(() => [0, 0, 1, 1]),
+      lasting.map(() => [1, 1, 1, 1]),
+    ]);
+  });
+
+  test("a refusal somebody must act on is told at once though the looks before it failed in passing, and what fails after it is not told again", async () => {
+    const t = tallied();
+    t.read = async () => ({ n: 0 });
+    const kinds: readonly RefusalKind["kind"][] = [
+      "unreachable",
+      "denied",
+      "unreachable",
+      "denied",
+    ];
+    t.then = async () => ({
+      kind: "failed",
+      refusal: {
+        kind: { kind: kinds[t.looks.length - 1] } as RefusalKind,
+        why: `look ${t.looks.length}`,
+      },
+    });
+    const d = await daemonOf(tallyCode(t));
+    await stepped(d, 4 * MINUTE);
+    await d.stop();
+    expect(d.told.map((one) => one.words)).toEqual([
+      "The listener tally.look of the toolkit tally, which your role picks, failed: look 2",
+    ]);
+  });
+
+  test("an act that crashes each time it has something to do is told on its third crash, though the looks between them find nothing", async () => {
+    const t = tallied();
+    t.read = async () => ({ n: 0 });
+    t.answer = async () => (t.looks.length % 2 === 1 ? true : null);
+    t.then = async () => {
+      throw new Error("the jar broke");
+    };
+    const d = await daemonOf(tallyCode(t));
+    await stepped(d, 4 * MINUTE);
+    const early = d.told.length;
+    await stepped(d, MINUTE);
+    await d.stop();
+    expect([early, d.told.map((one) => one.words)]).toEqual([
+      0,
+      [
+        "The listener tally.look of the toolkit tally, which your role picks, crashed: the jar broke",
+      ],
+    ]);
+  });
+
+  test("looks missed now and then stay untold beside an act that failed once, since each next look answered", async () => {
+    const t = tallied();
+    t.read = async () => ({ n: 0 });
+    t.answer = async () => {
+      if (t.looks.length === 1) return true;
+      if (t.looks.length % 2 === 1) throw new Error("Connection closed");
+      return null;
+    };
+    t.then = async () => {
+      throw new Error("the jar broke");
+    };
+    const d = await daemonOf(tallyCode(t));
+    await stepped(d, 9 * MINUTE);
+    await d.stop();
+    expect([d.reports.length, d.told]).toEqual([5, []]);
+  });
+
+  test("a refusal somebody must act on is told even after a passing failure was, once", async () => {
+    const t = tallied();
+    t.read = async () => ({ n: 0 });
+    t.then = async () => ({
+      kind: "failed",
+      refusal: {
+        kind: { kind: t.looks.length <= 4 ? "unreachable" : "denied" },
+        why: t.looks.length <= 4 ? "GitHub is away" : "GitHub signed you out",
+      },
+    });
+    const d = await daemonOf(tallyCode(t));
+    await stepped(d, 7 * MINUTE);
+    await d.stop();
+    expect(d.told.map((one) => one.words)).toEqual([
+      "The listener tally.look of the toolkit tally, which your role picks, failed: GitHub is away",
+      "The listener tally.look of the toolkit tally, which your role picks, failed: GitHub signed you out",
+    ]);
+  });
+
+  test("a listener that keeps failing tells its Tendy once, and keeps the last failure's time and words", async () => {
     const t = tallied();
     t.read = async () => ({ n: 0 });
     const thrown = { words: "the jar broke" };
@@ -1848,13 +2007,13 @@ describe("what a listener last did, kept beside its last look", () => {
       throw new Error(thrown.words);
     };
     const d = await daemonOf(tallyCode(t));
-    await stepped(d, MINUTE);
+    await stepped(d, 3 * MINUTE);
     thrown.words = "the shelf fell";
     await stepped(d, MINUTE);
     await d.stop();
     expect([d.told.length, d.schedule.ran(STOCKER)[0]?.failed]).toEqual([
       1,
-      { at: ranAt(2), what: "crashed", why: "the shelf fell" },
+      { at: ranAt(4), what: "crashed", why: "the shelf fell" },
     ]);
   });
 
@@ -2070,6 +2229,51 @@ describe("what a listener last did, kept beside its last look", () => {
       4,
       5,
     ]);
+  });
+
+  test("a look the daemon's stop cut off is not kept as one: after the start the listener looks at once, however long its period", async () => {
+    const t = tallied();
+    t.read = async () => ({ n: 0 });
+    t.answer = () => new Promise(() => {});
+    const fake = fakeWorld(FAKE_START);
+    const roster = fakeRoster([entry(HOME, GARDENER, null), stocker]);
+    const first = await startOn(fake, roster, tallyCode(t), YOLO);
+    await stepped(first, MINUTE);
+    const cut = t.looks.length;
+    await first.stop();
+    t.answer = async () => null;
+    const second = await startOn(fake, roster, tallyCode(t), YOLO);
+    const kept = second.schedule.ran(STOCKER)[0]?.looked;
+    await jumped(second, 0);
+    await second.stop();
+    expect([cut, kept, t.looks.length]).toEqual([1, null, 2]);
+  });
+
+  test("an act the daemon's stop cut off is not started again by the start: its look stands", async () => {
+    const t = tallied();
+    t.read = async () => ({ n: 0 });
+    t.then = () => new Promise(() => {});
+    const fake = fakeWorld(FAKE_START);
+    const roster = fakeRoster([entry(HOME, GARDENER, null), stocker]);
+    const first = await startOn(fake, roster, tallyCode(t), YOLO);
+    await stepped(first, MINUTE);
+    await first.stop();
+    const second = await startOn(fake, roster, tallyCode(t), YOLO);
+    const kept = second.schedule.ran(STOCKER)[0]?.looked;
+    await jumped(second, 0);
+    await second.stop();
+    expect([kept, t.looks.length]).toEqual([ranAt(1), 1]);
+  });
+
+  test("a published read cut off by the daemon's stop is not reported as a source that could not be read", async () => {
+    const t = tallied();
+    const cut = Promise.withResolvers<Json>();
+    t.read = () => cut.promise;
+    const d = await daemonOf(tallyCode(t));
+    await d.stop();
+    cut.reject(new Error("Connection closed"));
+    await settle();
+    expect(d.reports).toEqual([]);
   });
 
   test("while automations are off a listener looks at nothing, so it keeps no look, no act and no failure", async () => {
@@ -2387,25 +2591,23 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
     await d.stop();
   });
 
-  test("a then that throws, a when past the deadline and a look the state document cannot take each tell the wearer once, naming the listener and why", async () => {
+  test("a then that throws, a when past the deadline and a look the state document cannot take, each three looks in a row, each tell the wearer once, naming the listener and why", async () => {
     const w = watched();
-    let look = 0;
-    w.answer = async () => {
-      look += 1;
-      if (look === 3) await new Promise(() => {});
-      return look === 1 ? true : null;
-    };
+    let answer: () => Promise<Json> = async () => true;
+    w.answer = () => answer();
     w.then = async () => {
       throw new Error("the plan is gone");
     };
     const d = await wearing(wornCode(w, [], []), [fern], YOLO);
+    await stepped(d, 3 * MINUTE);
+    answer = async () => null;
     await stepped(d, MINUTE);
-    await stepped(d, MINUTE);
-    await stepped(d, MINUTE);
-    await jumped(d, TOOL_DEADLINE_MS);
-    await jumped(d, 0);
-    d.failNextWrite();
-    await stepped(d, 10 * MINUTE);
+    answer = () => new Promise(() => {});
+    await stepped(d, 6 * MINUTE + 2 * STEP);
+    answer = async () => null;
+    await stepped(d, 9 * MINUTE);
+    d.failNextWrites(6);
+    await stepped(d, 4 * MINUTE);
     expect(d.told.map((one) => [one.tendy, one.words])).toEqual([
       [FERN, "Your role's listener watcher.note crashed: the plan is gone"],
       [
@@ -2417,7 +2619,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
         "Your role's listener watcher.note did not look: the disk is full",
       ],
     ]);
-    expect(d.reports.at(-1)).toBe(
+    expect(d.reports).toContain(
       "the listener watcher.note looking as Fern did not look: the disk is full",
     );
     await d.stop();

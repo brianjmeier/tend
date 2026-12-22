@@ -1009,11 +1009,14 @@ describe("a call from a peer is judged after this daemon has read what the peer 
     readonly listed: ListedHere;
     readonly asked: (readonly [MachineId, ListedAt])[];
     let(caught: boolean): void;
+    keepShut(): Promise<void>;
   };
 
   const gate = (): Gate => {
     const asked: (readonly [MachineId, ListedAt])[] = [];
     const waiting: ((caught: boolean) => void)[] = [];
+    const answerAll = (caught: boolean): void =>
+      waiting.splice(0).forEach((resolve) => resolve(caught));
     return {
       asked,
       listed: {
@@ -1026,7 +1029,15 @@ describe("a call from a peer is judged after this daemon has read what the peer 
           });
         },
       },
-      let: (caught) => waiting.splice(0).forEach((resolve) => resolve(caught)),
+      let: answerAll,
+      keepShut: async () => {
+        while (waiting.length > 0) {
+          answerAll(false);
+          await new Promise<void>((resolve) => {
+            setImmediate(resolve);
+          });
+        }
+      },
     };
   };
 
@@ -1148,11 +1159,11 @@ describe("a call from a peer is judged after this daemon has read what the peer 
         SENT,
       ),
     ];
-    g.let(false);
+    await g.keepShut();
     expect((await Promise.all(replies)).map((answer) => answer.kind)).toEqual(
       replies.map(() => "failed"),
     );
-    expect(g.asked).toHaveLength(replies.length);
+    expect(g.asked).toHaveLength(3 * replies.length);
   });
 
   test("the linked machine still checks the door, destination and shape of its report and given-file index", async () => {
@@ -1243,7 +1254,7 @@ describe("a call from a peer is judged after this daemon has read what the peer 
     ]);
   });
 
-  test("a call not caught up within the bound is refused in one sentence naming both machines, and its handler never runs", async () => {
+  test("a call whose sender's listing is read late is held for it and runs once, under the pair it was sent with, instead of being handed back to send again", async () => {
     ran.length = 0;
     const g = gate();
     const served = farServed(
@@ -1264,6 +1275,68 @@ describe("a call from a peer is judged after this daemon has read what the peer 
       SENT,
     );
     g.let(false);
+    const held = [await pending(answer), ran.length];
+    g.let(true);
+    expect([held, await answer, ran.map((one) => one.name), g.asked]).toEqual([
+      ["waiting", 0],
+      { kind: "answered", value: { kind: "read", answer: { kind: "idle" } } },
+      ["tendies.state"],
+      [
+        [home, SENT],
+        [home, SENT],
+      ],
+    ]);
+  });
+
+  test("a call its sender gave up on is not held for a listing any longer", async () => {
+    ran.length = 0;
+    const g = gate();
+    const served = farServed(
+      procedures,
+      socket,
+      noFrames,
+      nobodyClaims,
+      freshApplied(),
+      g.listed,
+    );
+    const caller = new AbortController();
+    const answer = served.call(
+      "c-1",
+      { kind: "person" },
+      "tendies.state",
+      { tendy: "t-ash" },
+      caller.signal,
+      home,
+      SENT,
+    );
+    caller.abort();
+    g.let(false);
+    expect([(await answer).kind, ran, g.asked]).toEqual([
+      "failed",
+      [],
+      [[home, SENT]],
+    ]);
+  });
+
+  test("a call not caught up within the bound is refused in one sentence naming both machines, and its handler never runs", async () => {
+    ran.length = 0;
+    const served = farServed(
+      procedures,
+      socket,
+      noFrames,
+      nobodyClaims,
+      freshApplied(),
+      { ...CAUGHT_UP, caughtUp: async () => false },
+    );
+    const answer = served.call(
+      "c-1",
+      { kind: "person" },
+      "tendies.state",
+      { tendy: "t-ash" },
+      new AbortController().signal,
+      home,
+      SENT,
+    );
     expect([await answer, ran]).toEqual([
       {
         kind: "failed",
@@ -1364,7 +1437,7 @@ describe("a call from a peer is judged after this daemon has read what the peer 
         SENT,
       );
     const first = send();
-    g.let(false);
+    await g.keepShut();
     const refusedFirst = await first;
     const second = send();
     g.let(true);

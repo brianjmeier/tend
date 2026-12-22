@@ -11,6 +11,7 @@ import {
   type LockedListener,
   type Published as PublishedLine,
   type Reading,
+  type Refusal,
   type SourceBinding,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
@@ -165,7 +166,17 @@ type Kept = { readonly held: HeldRead; readonly text: string };
 type Looked =
   { readonly kind: "looked"; readonly look: Look } | { readonly kind: "late" };
 
-type Failing = { readonly why: string; readonly what: string };
+type Failure = "next look may repair it" | "somebody must act";
+
+type Stage = "look" | "act";
+
+type Failures = { readonly inARow: number; readonly told: Failure | null };
+
+type Failing = {
+  readonly why: string;
+  readonly what: string;
+  readonly failure: Failure;
+};
 
 type Recent = {
   readonly due: number | null;
@@ -181,7 +192,27 @@ const KEPT_UNDER = { role: "roles", toolkit: "tools" } as const;
 
 const RAN = "ran";
 
-const toldAfter = (from: From): number => (from.kind === "written" ? 3 : 1);
+const LOOKS_IT_MAY_FAIL = 3;
+
+const toldAfter = (from: From, failure: Failure): number =>
+  from.kind !== "written" && failure === "somebody must act"
+    ? 1
+    : LOOKS_IT_MAY_FAIL;
+
+const failureOf = ({ kind }: Refusal): Failure => {
+  if (kind.kind === "machine")
+    return kind.fault.reason.kind === "signedOut"
+      ? "somebody must act"
+      : "next look may repair it";
+  return kind.kind === "unreachable" || kind.kind === "resting"
+    ? "next look may repair it"
+    : "somebody must act";
+};
+
+const tellsNow = (from: From, failure: Failure, run: Failures): boolean =>
+  run.told !== failure &&
+  run.told !== "somebody must act" &&
+  run.inARow >= toldAfter(from, failure);
 
 const stampedOr = (at: number | null): string | null =>
   at === null ? null : stampOf(at);
@@ -461,9 +492,17 @@ const failedOn = (
   answer: Answer,
 ): Answer => {
   if (answer.kind === "refused")
-    failings.push({ why: answer.refusal.why, what: `was refused ${named}` });
+    failings.push({
+      why: answer.refusal.why,
+      what: `was refused ${named}`,
+      failure: failureOf(answer.refusal),
+    });
   if (answer.kind === "queued" && answer.condition.on.kind === "gate")
-    failings.push({ why: UNDECIDED, what: `waited on Safety for ${named}` });
+    failings.push({
+      why: UNDECIDED,
+      what: `waited on Safety for ${named}`,
+      failure: "somebody must act",
+    });
   return answer;
 };
 
@@ -520,7 +559,11 @@ export const listeners = (options: ListenersOptions): Listeners => {
   let reads = 0;
   const running = new Set<string>();
   const checking = new Map<string, Ran>();
-  const throwing = new Map<string, number>();
+  const looking = new Map<string, ReadonlyMap<PartKey, Json | null>>();
+  const throwing: Readonly<Record<Stage, Map<string, Failures>>> = {
+    look: new Map(),
+    act: new Map(),
+  };
   const everyone = new Map<string, Kept>();
   const kept = new Map<string, Kept>();
   const unheard = new Set<string>();
@@ -580,7 +623,13 @@ export const listeners = (options: ListenersOptions): Listeners => {
       );
   };
 
-  const failed = (unit: Listening, what: string, error: unknown): void => {
+  const failed = (
+    unit: Listening,
+    stage: Stage,
+    what: string,
+    error: unknown,
+    failure: Failure,
+  ): void => {
     if (stopped) return;
     report(`the listener ${titleOf(unit)} ${what}`, error);
     const looker = unit.looker;
@@ -590,9 +639,14 @@ export const listeners = (options: ListenersOptions): Listeners => {
       ...ran,
       failed: { at, what, why: keptWords(wordsOf(error)) },
     }));
-    const inARow = (throwing.get(unit.key) ?? 0) + 1;
-    throwing.set(unit.key, inARow);
-    if (inARow !== toldAfter(looker.from)) return;
+    const before = throwing[stage].get(unit.key);
+    const run: Failures = {
+      inARow: (before?.inARow ?? 0) + 1,
+      told: before?.told ?? null,
+    };
+    const tells = tellsNow(looker.from, failure, run);
+    throwing[stage].set(unit.key, tells ? { ...run, told: failure } : run);
+    if (!tells) return;
     void tell(looker.entry.id, toldWords(looker.from, unit.named, what, error))
       .then((answer) => {
         if (answer.kind === "refused")
@@ -609,8 +663,9 @@ export const listeners = (options: ListenersOptions): Listeners => {
       );
   };
 
-  const worked = (unit: Listening): void => {
-    throwing.delete(unit.key);
+  const foundNothing = (unit: Listening): void => {
+    const acts = throwing.act.get(unit.key);
+    if (acts !== undefined && acts.told !== null) throwing.act.delete(unit.key);
   };
 
   const openingOf = (unit: Listening): Opening => {
@@ -730,9 +785,10 @@ export const listeners = (options: ListenersOptions): Listeners => {
     void Promise.resolve()
       .then(() => look(key, last, firstLook))
       .catch((error: unknown) => {
+        looking.delete(key);
         const now = units.get(key);
         if (now === undefined || now.kind !== "listener") return;
-        failed(now, "did not look", error);
+        failed(now, "look", "did not look", error, "next look may repair it");
         arm(key, last);
       });
   };
@@ -748,13 +804,33 @@ export const listeners = (options: ListenersOptions): Listeners => {
     void ran
       .then((outcome) => {
         if (outcome.kind === "crashed")
-          return failed(unit, "crashed", new Error(outcome.words));
+          return failed(
+            unit,
+            "act",
+            "crashed",
+            new Error(outcome.words),
+            "next look may repair it",
+          );
         if (outcome.kind === "failed")
-          return failed(unit, "failed", new Error(outcome.refusal.why));
-        const first = failings[0];
-        if (first !== undefined)
-          return failed(unit, first.what, new Error(first.why));
-        worked(unit);
+          return failed(
+            unit,
+            "act",
+            "failed",
+            new Error(outcome.refusal.why),
+            failureOf(outcome.refusal),
+          );
+        const worst =
+          failings.find((one) => one.failure === "somebody must act") ??
+          failings[0];
+        if (worst !== undefined)
+          return failed(
+            unit,
+            "act",
+            worst.what,
+            new Error(worst.why),
+            worst.failure,
+          );
+        throwing.act.delete(unit.key);
       })
       .finally(() => {
         running.delete(unit.key);
@@ -771,7 +847,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     firstLook: () => void,
   ): Promise<void> => {
     const unit = units.get(key);
-    if (unit === undefined || unit.kind !== "listener") return;
+    if (stopped || unit === undefined || unit.kind !== "listener") return;
     if (automations(unit.looker.entry.id) === "off") {
       arm(key, last);
       return;
@@ -783,6 +859,11 @@ export const listeners = (options: ListenersOptions): Listeners => {
     }
     const was = ranOf(unit);
     if (unit.looker.from.kind === "written") checking.set(key, was);
+    const doc = writer.doc();
+    looking.set(
+      key,
+      new Map([unit.part, unit.ran].map((part) => [part, doc.part(part)])),
+    );
     await remember(
       unit,
       last,
@@ -803,18 +884,29 @@ export const listeners = (options: ListenersOptions): Listeners => {
     // A different local edit or a locked replacement has a different key.
     // A promotion of the same source keeps its in-flight check.
     if (stopped || !units.has(key)) return;
+    looking.delete(key);
     if (looked.kind !== "looked" || looked.look.kind !== "seen")
       checking.delete(key);
     if (looked.kind === "late")
       failed(
         unit,
+        "look",
         "did not answer when it looked, so nothing ran",
         lateWords(unit.named),
+        "next look may repair it",
       );
     if (looked.kind === "looked" && looked.look.kind === "crashed")
-      failed(unit, "crashed while it looked", new Error(looked.look.words));
+      failed(
+        unit,
+        "look",
+        "crashed while it looked",
+        new Error(looked.look.words),
+        "next look may repair it",
+      );
+    if (looked.kind === "looked" && looked.look.kind !== "crashed")
+      throwing.look.delete(unit.key);
     if (looked.kind === "looked" && looked.look.kind === "nothing")
-      worked(unit);
+      foundNothing(unit);
     if (looked.kind === "looked" && looked.look.kind === "seen") {
       const seen = looked.look.seen;
       const failings: Failing[] = [];
@@ -864,7 +956,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       hands.toolkit(garden, unit.toolkit),
       (tend) => unit.published.read(tend, {}),
     );
-    if (units.get(unit.key) === undefined || !newest()) return;
+    if (stopped || units.get(unit.key) === undefined || !newest()) return;
     keepHeld(
       everyone,
       unit.named,
@@ -885,7 +977,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       hands.toolkit(unit.garden, unit.toolkit),
       (tend) => unit.published.read(tend, { ...unit.source.params }),
     );
-    if (units.get(unit.key) !== unit || !newest()) return;
+    if (stopped || units.get(unit.key) !== unit || !newest()) return;
     keepHeld(
       kept,
       unit.key,
@@ -988,7 +1080,24 @@ export const listeners = (options: ListenersOptions): Listeners => {
     since.delete(key);
     recent.delete(key);
     checking.delete(key);
-    throwing.delete(key);
+    looking.delete(key);
+    throwing.look.delete(key);
+    throwing.act.delete(key);
+  };
+
+  const forgetCutLooks = (): void => {
+    if (looking.size === 0) return;
+    const before = [...looking.values()].flatMap((parts) => [...parts]);
+    void writer
+      .commit(
+        (doc) => new Map(before.filter(([key, was]) => doc.part(key) !== was)),
+      )
+      .catch((error: unknown) =>
+        report(
+          "the looks the stop cut off could not be left to the next start",
+          error,
+        ),
+      );
   };
 
   const readHeard = (): void => {
@@ -1180,7 +1289,9 @@ export const listeners = (options: ListenersOptions): Listeners => {
         ),
       ),
     stop: () => {
+      if (stopped) return;
       stopped = true;
+      forgetCutLooks();
       life.abort();
       timers.forEach((cancel) => cancel());
       timers.clear();

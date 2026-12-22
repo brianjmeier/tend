@@ -162,6 +162,21 @@ export type ListedHere = {
   ): Promise<boolean>;
 };
 
+const LISTED_WAITS_AT_MOST = 3;
+
+const heldUntilRead = async (
+  listed: ListedHere,
+  from: MachineId,
+  sent: ListedAt,
+  signal: AbortSignal,
+): Promise<boolean> => {
+  for (let waits = 0; waits < LISTED_WAITS_AT_MOST; waits += 1) {
+    if (await listed.caughtUp(from, sent, signal)) return true;
+    if (signal.aborted) return false;
+  }
+  return false;
+};
+
 export const unreadWords = (here: MachineId, from: MachineId): string =>
   `${placeWordsOf(here)} had not yet read what ${placeWordsOf(from)} changed before this was sent, so nothing was done: send it again`;
 
@@ -226,7 +241,7 @@ export const farServed = (
           from,
           listed.machine,
         ) &&
-        !(await listed.caughtUp(from, sent, signal))
+        !(await heldUntilRead(listed, from, sent, signal))
       )
         return failed(unreadWords(listed.machine, from));
       const doubted = unbelieved(by, from, runsOn);
