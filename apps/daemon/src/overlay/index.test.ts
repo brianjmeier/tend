@@ -42,13 +42,18 @@ const seen = {
 } as const;
 const never = () => new AbortController().signal;
 
-const made = (program: string) => {
+const WAKE_WORDS = ["hey Tendy", "Tendy"];
+
+const made = (
+  program: string,
+  wakeWords: () => readonly string[] = () => WAKE_WORDS,
+) => {
   const processes = fakeProcesses();
   const clock = manualClock(FAKE_START);
   return {
     processes,
     clock,
-    overlay: overlayOn({ processes, program, clock }),
+    overlay: overlayOn({ processes, program, clock, wakeWords }),
   };
 };
 
@@ -275,7 +280,9 @@ describe("listening on the Mac", () => {
     const { answer, helper, processes } = await listening();
     expect(answer).toEqual(done("listening", true));
     expect(processes.ran().map((ran) => ran.program)).toEqual([HELPER]);
-    expect(await firstLine(helper.sent)).toBe('{"action":"listen"}\n');
+    expect(await firstLine(helper.sent)).toBe(
+      '{"action":"listen","hints":["hey Tendy","Tendy"]}\n',
+    );
   });
 
   test("each finished sentence is heard once, numbered, with its time; only the newest words still being said are kept, until a sentence finishes; lines that are not sentences are dropped", async () => {
@@ -461,6 +468,22 @@ describe("listening on the Mac", () => {
       kind: "deaf",
       why: NOT_LISTENING,
     });
+  });
+
+  test("each start tells the helper the wake words as they are then, so speech leans toward the ones the person chose", async () => {
+    let chosen = WAKE_WORDS;
+    const { overlay, processes } = made(DAEMON, () => chosen);
+    processes.script(HELPER, { kind: "runs" });
+    await overlay.listen(true);
+    const first = await processes.piped();
+    await overlay.listen(false);
+    chosen = ["hey Fern"];
+    await overlay.listen(true);
+    const next = await processes.piped();
+    expect([await firstLine(first.sent), await firstLine(next.sent)]).toEqual([
+      '{"action":"listen","hints":["hey Tendy","Tendy"]}\n',
+      '{"action":"listen","hints":["hey Fern"]}\n',
+    ]);
   });
 
   test("a retiring helper cannot supply audio or words to its replacement", async () => {

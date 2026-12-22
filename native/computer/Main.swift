@@ -17,11 +17,11 @@ enum Ear {
                            speech: SFSpeechRecognizer.authorizationStatus() == .authorized)
     }
 
-    static func listen(now: @escaping @Sendable () -> Double, tick: @escaping () async throws -> Void) async throws {
+    static func listen(hints: [String], now: @escaping @Sendable () -> Double, tick: @escaping () async throws -> Void) async throws {
         guard #available(macOS 26, *) else { throw Failure("Listening needs macOS 26 or later.") }
         try checkAccess()
         do {
-            try await hear(now: now, tick: tick)
+            try await hear(hints: hints, now: now, tick: tick)
         } catch let failure as Failure {
             throw failure
         } catch {
@@ -57,7 +57,7 @@ enum Ear {
 
     @available(macOS 26, *)
     @MainActor
-    static func hear(now: @escaping @Sendable () -> Double, tick: @escaping () async throws -> Void) async throws {
+    static func hear(hints: [String], now: @escaping @Sendable () -> Double, tick: @escaping () async throws -> Void) async throws {
         guard SpeechTranscriber.isAvailable else { throw Failure("This Mac cannot transcribe speech on device.") }
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) else {
             throw Failure("On-device speech does not support \(Locale.current.identifier).")
@@ -71,7 +71,7 @@ enum Ear {
         }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let context = AnalysisContext()
-        context.contextualStrings[.general] = WAKE_HINTS
+        context.contextualStrings[.general] = wakeHints(hints)
         try? await analyzer.setContext(context)
         try await analyzer.prepareToAnalyze(in: format)
         let (input, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
@@ -335,7 +335,7 @@ enum Mac {
 
     static func perform(_ request: Request) async throws {
         if request.action == .listen {
-            try await Ear.listen(now: { ProcessInfo.processInfo.systemUptime }, tick: { try await Task.sleep(for: .milliseconds(500)) })
+            try await Ear.listen(hints: try request.hints(), now: { ProcessInfo.processInfo.systemUptime }, tick: { try await Task.sleep(for: .milliseconds(500)) })
             return
         }
         if request.action == .allow {

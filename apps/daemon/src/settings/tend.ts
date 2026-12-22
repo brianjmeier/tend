@@ -435,6 +435,8 @@ export const OVERLAY_ON = SettingId.spelled(OVERLAY_ON_SETTING);
 
 export const OVERLAY_KEYS = SettingId.spelled(OVERLAY_KEYS_SETTING);
 
+export const OVERLAY_WAKE_WORDS = SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING);
+
 export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   {
     shownOn: "page",
@@ -485,7 +487,7 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   {
     shownOn: "page",
     job: tendJobId("look"),
-    id: SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING),
+    id: OVERLAY_WAKE_WORDS,
     label: "The words that wake Home's Tendy, joined by commas",
     default: WAKE_WORDS_DEFAULT,
     control: { kind: "text", trims: true },

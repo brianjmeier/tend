@@ -116,10 +116,12 @@ export const overlayOn = ({
   processes,
   program,
   clock,
+  wakeWords,
 }: {
   readonly processes: Processes;
   readonly program: string;
   readonly clock: Clock;
+  readonly wakeWords: () => readonly string[];
 }): Overlay => {
   const helper = macHelperOf(program);
   let ear: Ear = { kind: "off", why: NOT_LISTENING };
@@ -240,7 +242,7 @@ export const overlayOn = ({
     earNow = EAR_UNSEEN;
     try {
       await started.piped.input.write(
-        bytes(`${JSON.stringify({ action: "listen" })}\n`),
+        bytes(`${JSON.stringify({ action: "listen", hints: wakeWords() })}\n`),
       );
     } catch (error) {
       await started.piped.group.kill();

@@ -351,6 +351,10 @@ func hearingLine(_ transcript: String) throws -> Data {
 
 let WAKE_HINTS = ["Tendy", "hey Tendy"]
 
+func wakeHints(_ chosen: [String]) -> [String] {
+    WAKE_HINTS + chosen.filter { !WAKE_HINTS.contains($0) }
+}
+
 let MIC_RESTARTS = 8
 
 let MIC_CHANGED = Failure("The microphone changed or stopped delivering audio. Check your Mac’s sound input and try listening again.")
@@ -489,7 +493,7 @@ struct Request: Decodable {
     private let fields: KeyedDecodingContainer<Field>
 
     private enum Field: CodingKey {
-        case action, target, x, y, toX, toY, button, count, direction, pixels, key, modifiers, text, exclude, senses
+        case action, target, x, y, toX, toY, button, count, direction, pixels, key, modifiers, text, exclude, senses, hints
     }
 
     init(_ data: Data) throws {
@@ -507,6 +511,10 @@ struct Request: Decodable {
 
     func senses() throws -> [Sense] {
         try fields.decode([Sense].self, forKey: .senses)
+    }
+
+    func hints() throws -> [String] {
+        try fields.decodeIfPresent([String].self, forKey: .hints) ?? []
     }
 
     func events(on view: View) throws -> [CGEvent] {

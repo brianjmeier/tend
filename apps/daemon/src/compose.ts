@@ -247,6 +247,7 @@ import { openHere } from "./machines/take-over";
 import { openWaits } from "./machines/waiting";
 import { mail } from "./mail/index";
 import { overlayOn } from "./overlay/index";
+import { listedWords } from "../../../packages/protocol/src/overlay";
 import {
   accountOf,
   ANYTHING,
@@ -373,6 +374,7 @@ import {
   AUTOMATIONS_SETTING,
   OVERLAY_HERE,
   OVERLAY_SETTINGS,
+  OVERLAY_WAKE_WORDS,
   automationsOf,
   CODE_OWN,
   CODE_OWN_SETTING,
@@ -1370,6 +1372,7 @@ const composeIn = async (
     processes: world.processes,
     program: world.program,
     clock: world.clock,
+    wakeWords: () => listedWords(valueOf(settings.here(OVERLAY_WAKE_WORDS))),
   });
   const zones = zonesTold({
     stored,

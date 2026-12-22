@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { NONE } from "../../../packages/programs/src/index";
+import { fakeProcesses } from "../../../packages/world/src/fake";
 import { realWorld } from "../../../packages/world/src/real";
 import type { World } from "../../../packages/world/src/index";
 import { NEEDS_MAC } from "./overlay/index";
@@ -99,6 +100,44 @@ test("the app glances at and takes a screenshot of the Mac's screen through the 
   } finally {
     await mac.stop();
     await away.stop();
+  }
+});
+
+test("the wake words the person chose go to the helper with the listen line", async () => {
+  const mac = onTheMac();
+  const helper = fakeProcesses();
+  helper.script("/test/tend-computer", { kind: "runs" });
+  const daemon = await startedOn(
+    {
+      ...mac,
+      processes: {
+        ...mac.processes,
+        pipe: (cmd) =>
+          cmd.program === "/test/tend-computer"
+            ? helper.pipe(cmd)
+            : mac.processes.pipe(cmd),
+      },
+    },
+    ACCEPTANCE,
+    () => imported,
+    NONE,
+    "yolo",
+  );
+  try {
+    await rpc(daemon, "settings.writeHere", daemon.app, {
+      id: "overlay.wakeWords",
+      path: [],
+      value: "hey Fern, Fern",
+    });
+    await rpc(daemon, "overlay.listen", daemon.app, { listening: true });
+    const piped = await helper.piped();
+    const line = await piped.sent.getReader().read();
+    expect(new TextDecoder().decode(line.value)).toBe(
+      '{"action":"listen","hints":["hey Fern","Fern"]}\n',
+    );
+    helper.end(piped.group, { kind: "code", code: 0 });
+  } finally {
+    await daemon.stop();
   }
 });
 
