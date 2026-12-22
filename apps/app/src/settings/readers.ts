@@ -446,6 +446,7 @@ export const useHeld = (
     removeSecret: (setting) => store.removeSecret(source, setting, secrets),
     refuse: (setting, why) =>
       store.note(source.key, setting.id, { words: why, tone: "error" }),
+    unsay: (setting) => store.note(source.key, setting.id, null),
   };
 };
 

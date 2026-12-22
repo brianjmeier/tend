@@ -23,6 +23,7 @@ const drawn = () => {
       }}
       control={{ kind: "text", trims: true }}
       value="adr"
+      onPutBack={() => {}}
       onCommit={async (value) => {
         sent.push(value);
         return null;

@@ -59,11 +59,13 @@ export function TextField({
   control,
   value,
   onCommit,
+  onPutBack,
 }: {
   readonly setting: Setting;
   readonly control: DrawnControl;
   readonly value: string;
   readonly onCommit: (value: string) => Promise<Notice | null>;
+  readonly onPutBack: () => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -75,8 +77,7 @@ export function TextField({
     setDraft(null);
   };
   const left = (): void => {
-    if (draft !== null && draft === refused) return setDraft(null);
-    void commit();
+    if (draft === null || draft !== refused) void commit();
   };
   const shown = draft ?? value;
   return (
@@ -94,6 +95,8 @@ export function TextField({
         if (event.key === "Escape" && draft !== null) {
           event.preventDefault();
           setDraft(null);
+          setRefused(null);
+          onPutBack();
         }
       }}
     />
@@ -169,6 +172,7 @@ const fieldOf = ({
           control={control}
           value={typeof now.value === "string" ? now.value : ""}
           onCommit={choose}
+          onPutBack={() => state.unsay(setting)}
         />
       ),
     };

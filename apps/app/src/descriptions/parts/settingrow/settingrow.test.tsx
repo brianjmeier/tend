@@ -365,7 +365,7 @@ test("a SettingRow of the programs list draws each program and its add, and one 
   ]);
 });
 
-test("a refused write says why once under the field, without the label again, and the field keeps what was typed, trailing space and all, until it is left, which writes nothing again", async () => {
+test("a refused write says why once under the field, without the label again, and both stay when the field is left, which writes nothing again, until Escape puts the kept value back", async () => {
   const client = holding(() =>
     failed(
       400,
@@ -398,9 +398,11 @@ test("a refused write says why once under the field, without the label again, an
   await act(async () => void fireEvent.blur(field));
   expect([
     (field as HTMLInputElement).value,
+    view.queryByRole("alert")?.textContent,
     asked(client, "settings.change"),
   ]).toEqual([
-    "Juniper",
+    "Juniper tree ",
+    "A name is one word, like juniper.",
     [
       {
         garden: HOME,
@@ -408,6 +410,13 @@ test("a refused write says why once under the field, without the label again, an
       },
     ],
   ]);
+  await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
+  await act(async () => void fireEvent.blur(field));
+  expect([
+    (field as HTMLInputElement).value,
+    view.queryByRole("alert"),
+    asked(client, "settings.change").length,
+  ]).toEqual(["Juniper", null, 1]);
 });
 
 test("a refused write to the programs list says why once, without the list's label", async () => {
