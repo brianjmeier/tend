@@ -940,6 +940,7 @@ const benchOn = async (
     fate: (tendy) => c.fate(tendy),
     resultOf: async () =>
       refused("unreachable", "no result is read on this bench"),
+    chosen: () => ({ kind: "undeclared" }),
     setting: (garden, id) =>
       id === CHOSEN
         ? { chosen: garden === HOME ? "blue" : null, default: "grey" }

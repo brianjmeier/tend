@@ -202,6 +202,7 @@ export type {
   Isolate,
   Isolated,
   Listed,
+  KeptIn,
   MadeBy,
   McpTools,
   Over,
@@ -431,3 +432,4 @@ export {
 } from "../../protocol/src/saving";
 
 export * as resourcePools from "./leases/hosted";
+export { shellLine, type KeptCommand } from "./kept-command";

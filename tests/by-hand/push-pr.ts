@@ -188,6 +188,7 @@ const hostFor = (
     give: absent("give"),
     comment: absent("comment"),
     run: absent("run"),
+    keptCommand: absent("keptCommand"),
     fetch: absent("fetch"),
     start: absent("start"),
     fork: absent("fork"),

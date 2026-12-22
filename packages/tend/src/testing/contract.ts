@@ -13657,6 +13657,314 @@ export const ownActs = (make: MakeOwnActsBench): void => {
   });
 };
 
+export type KeptCommandsBench = Pick<
+  Bench,
+  "wear" | "press" | "advance" | "acted" | "asks"
+> & { choose(id: string, value: Json): void };
+
+export type MakeKeptCommandsBench = (
+  toolkits: readonly Toolkit[],
+  roles: readonly Role[],
+) => Promise<KeptCommandsBench>;
+
+export const keptCommands = (make: MakeKeptCommandsBench): void => {
+  describe("a command kept in a setting is judged once, before Tend first runs it", () => {
+    const SCRIPT = "keeper.script";
+    const keeper = (ran: string[], seen: Answer[] = []): Toolkit => {
+      const run = async (tend: Tend): Promise<Answer> => {
+        const script = tend.setting(SCRIPT, text);
+        if (script.kind === "refused") throw new Error(script.refusal.why);
+        const may = await tend.keptCommand({
+          setting: SCRIPT,
+          line: script.value,
+          cwd: "/",
+        });
+        if (may.kind !== "done") return may;
+        ran.push(script.value);
+        return done("ran", script.value);
+      };
+      return defineToolkit({
+        id: "keeper",
+        name: "Keeper",
+        needs: "Needs nothing beside it.",
+        jobs: [],
+        settings: [
+          {
+            shownOn: "page",
+            job: "machines",
+            id: SCRIPT,
+            label: "The script",
+            default: "script",
+            control: { kind: "text", trims: true },
+            refuses: () => null,
+            critical: { why: "it names the script run here", runs: "later" },
+          },
+        ],
+        tools: {
+          run: {
+            says: "Runs the script.",
+            input: {},
+            onlyReads: false,
+            calledBy: "anyone",
+            call: run,
+          },
+        },
+        listens: [
+          {
+            id: "again",
+            every: MINUTE,
+            when: async (tend: Tend) => (alone(tend) ? true : null),
+            then: async (tend: Tend) => {
+              seen.push(await run(tend));
+              return settled;
+            },
+          },
+        ],
+        secrets: [],
+        words: {},
+        publishes: {},
+        base: false,
+        supervises: null,
+        skills: [],
+        components: {},
+        results: [],
+        ended: async () => {},
+      });
+    };
+    const alone = (tend: Tend): boolean =>
+      tend.roster().entries.find((one) => one.id === actsFor(tend.caller))
+        ?.role === ("watcher" as RoleId);
+    type Heard = { readonly line: string; readonly madeBy: Json };
+    const judging = (
+      heard: Heard[],
+      rules: (line: string) => Ruling,
+    ): Toolkit =>
+      supervising(
+        "notes",
+        "owner",
+        [
+          {
+            id: "kept",
+            when: async (_tend, call) =>
+              call.gated.kind === "command" ? true : null,
+            then: async (_tend, call) => {
+              const line = call.gated.kind === "command" ? call.gated.line : "";
+              heard.push({ line, madeBy: call.madeBy as Json });
+              return rules(line);
+            },
+          },
+        ],
+        [],
+      );
+    const ALLOW: Ruling = { kind: "allow", reason: "fine", words: null };
+    const REFUSE: Ruling = {
+      kind: "refuse",
+      reason: "it deletes files",
+      stands: "until the person speaks",
+    };
+    const RUN = "keeper.run";
+    const BUILDER = role("builder", [RUN], { listens: [] });
+
+    test("the setting's own default runs unjudged, and a value someone chose is judged as the calling Tendy's, saying which setting keeps it and where it was set", async () => {
+      const ran: string[] = [];
+      const heard: Heard[] = [];
+      const b = await make(
+        [keeper(ran), judging(heard, () => ALLOW)],
+        [BUILDER],
+      );
+      const builder = await b.wear("builder");
+      const first = await builder.call(RUN, {});
+      const unheard = [...heard];
+      b.choose(SCRIPT, "my-script");
+      const second = await builder.call(RUN, {});
+      expect([first, unheard, second, ran]).toEqual([
+        done("ran", "script"),
+        [],
+        done("ran", "my-script"),
+        ["script", "my-script"],
+      ] as never);
+      expect(heard).toEqual([
+        {
+          line: "my-script",
+          madeBy: {
+            kind: "kept",
+            toolkit: "keeper",
+            setting: SCRIPT,
+            label: "The script",
+            why: "it names the script run here",
+            garden: expect.any(String),
+            gardenName: "Home",
+          },
+        },
+      ] as never);
+    });
+
+    test("an allowed value is not judged again, for another Tendy either, and a changed value is", async () => {
+      const ran: string[] = [];
+      const heard: Heard[] = [];
+      const b = await make(
+        [keeper(ran), judging(heard, () => ALLOW)],
+        [BUILDER],
+      );
+      const [builder, other] = [
+        await b.wear("builder"),
+        await b.wear("builder"),
+      ];
+      b.choose(SCRIPT, "my-script");
+      await builder.call(RUN, {});
+      await builder.call(RUN, {});
+      await other.call(RUN, {});
+      b.choose(SCRIPT, "your-script");
+      await builder.call(RUN, {});
+      expect([ran, heard.map((one) => one.line)]).toEqual([
+        ["my-script", "my-script", "my-script", "your-script"],
+        ["my-script", "your-script"],
+      ]);
+    });
+
+    test("a refused value does not run, the answer names the setting and why, and asking again gets the same answer from no second reviewer", async () => {
+      const ran: string[] = [];
+      const heard: Heard[] = [];
+      const b = await make(
+        [keeper(ran), judging(heard, () => REFUSE)],
+        [BUILDER],
+      );
+      const builder = await b.wear("builder");
+      b.choose(SCRIPT, "wipe-everything");
+      const first = await builder.call(RUN, {});
+      const again = await builder.call(RUN, {});
+      expect([kindOf(first), ownWords(first), ownWords(again), ran]).toEqual([
+        "denied",
+        "Safety refused the command kept in The script (keeper.script, set in Home), so Tend did not run it: it deletes files",
+        "Safety refused the command kept in The script (keeper.script, set in Home), so Tend did not run it: it deletes files",
+        [],
+      ] as never);
+      expect(heard.map((one) => one.line)).toEqual(["wipe-everything"]);
+    });
+
+    test("a review nobody answered refuses this call and is not kept, so the next call is judged", async () => {
+      const ran: string[] = [];
+      const heard: Heard[] = [];
+      const b = await make(
+        [
+          keeper(ran),
+          judging(heard, () => ({
+            kind: "review",
+            answer:
+              heard.length === 1
+                ? { kind: "unjudged", reason: "its reviewer did not answer" }
+                : { kind: "allow", reason: "fine", words: null },
+          })),
+        ],
+        [BUILDER],
+      );
+      const builder = await b.wear("builder");
+      b.choose(SCRIPT, "my-script");
+      const first = await builder.call(RUN, {});
+      const second = await builder.call(RUN, {});
+      expect([ownWords(first), second, ran, heard.length]).toEqual([
+        "Safety gave no verdict on the command kept in The script (keeper.script, set in Home), so Tend did not run it: its reviewer did not answer",
+        done("ran", "my-script"),
+        ["my-script"],
+        2,
+      ] as never);
+    });
+
+    test("two calls that need the same unjudged value share one review", async () => {
+      const ran: string[] = [];
+      const heard: Heard[] = [];
+      const b = await make(
+        [keeper(ran), judging(heard, () => ALLOW)],
+        [BUILDER],
+      );
+      const [builder, other] = [
+        await b.wear("builder"),
+        await b.wear("builder"),
+      ];
+      b.choose(SCRIPT, "my-script");
+      const answers = await Promise.all([
+        builder.call(RUN, {}),
+        other.call(RUN, {}),
+      ]);
+      expect([answers, heard.length]).toEqual([
+        [done("ran", "my-script"), done("ran", "my-script")],
+        1,
+      ] as never);
+    });
+
+    test("a listener, which has no Tendy asking behind it, runs only a value already allowed: until then it wakes no reviewer and asks no one, however often it fires", async () => {
+      const ran: string[] = [];
+      const heard: Heard[] = [];
+      const seen: Answer[] = [];
+      const b = await make(
+        [keeper(ran, seen), judging(heard, () => ALLOW)],
+        [BUILDER, role("watcher", [RUN], { listens: [] })],
+      );
+      await b.wear("watcher");
+      const builder = await b.wear("builder");
+      b.choose(SCRIPT, "my-script");
+      await b.advance(3 * MINUTE);
+      await b.acted();
+      const before = [seen.map(ownWords), heard.length, b.asks().length, ran];
+      expect(before).toEqual([
+        [1, 2, 3].map(
+          () =>
+            "Safety has not reviewed the command kept in The script (keeper.script, set in Home), so Tend did not run it: Safety reviews it the first time a Tendy's own call needs it",
+        ),
+        0,
+        0,
+        [],
+      ] as never);
+      await builder.call(RUN, {});
+      await b.advance(MINUTE);
+      await b.acted();
+      expect([seen.at(-1), heard.length]).toEqual([
+        done("ran", "my-script"),
+        1,
+      ] as never);
+    });
+
+    test("the person's own press runs a kept command as it runs any call the gate would judge, unreviewed, and keeps no allow for a Tendy", async () => {
+      const ran: string[] = [];
+      const heard: Heard[] = [];
+      const b = await make(
+        [
+          keeper(ran),
+          supervising(
+            "notes",
+            "owner",
+            [
+              {
+                id: "kept",
+                when: async (_tend, call) =>
+                  call.gated.kind === "command" && call.caller.kind !== "person"
+                    ? true
+                    : null,
+                then: async (_tend, call) => {
+                  heard.push({ line: call.check, madeBy: null });
+                  return REFUSE;
+                },
+              },
+            ],
+            [],
+          ),
+        ],
+        [BUILDER],
+      );
+      const builder = await b.wear("builder");
+      b.choose(SCRIPT, "my-script");
+      const pressed = await b.press(RUN, {});
+      const called = await builder.call(RUN, {});
+      expect([pressed, kindOf(called), ran, heard.length]).toEqual([
+        done("ran", "my-script"),
+        "denied",
+        ["my-script"],
+        1,
+      ] as never);
+    });
+  });
+};
+
 export const placing = (make: MakeErasingBench, board: Toolkit): void => {
   describe("a card on a board is placed by the one tool, from the Tendy's call and from the person's drag", () => {
     const CANVAS = RegionId.spelled("canvas");

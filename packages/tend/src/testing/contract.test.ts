@@ -142,6 +142,10 @@ contract.ownActs(async (toolkits, roles) => {
     acted,
   };
 });
+contract.keptCommands(async (toolkits, roles) => {
+  const g = garden({ toolkits, roles });
+  return { ...benchOf(g), choose: g.choose };
+});
 contract.programTools(owning);
 contract.refusedCalls(owning);
 contract.recentCalls(fake);

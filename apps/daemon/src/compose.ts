@@ -365,6 +365,7 @@ import {
 import { keepAutomations } from "./settings/kept-automations";
 import { keepDroppedToolkits } from "./settings/kept-toolkits";
 import {
+  chosenAt,
   SNOOZE_AT_ONCE,
   SNOOZE_AT_ONCE_SETTING,
   atOnceOf,
@@ -2262,6 +2263,7 @@ const composeIn = async (
         : done("result", listed.result as unknown as Json);
     },
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
+    chosen: chosenAt(settings, showing.roster),
     items: (garden, id) => settings.items(garden, id),
     mail: (from, to, body, code) =>
       letters.send(from, to, body, null, toldBy(code, "mail")),
@@ -2785,11 +2787,12 @@ const composeIn = async (
   const refusals = refusalAsks({
     world,
     told: (call) => toolWordsIn(registry(), call),
-    entry: (tendy) => getTendy(roster.roster(), tendy),
+    entry: (tendy) => lookup.get(tendy),
     raise: (tendy, trouble) => asks.raiseAs(tendy, trouble, "safety"),
     open: () => asks.open(),
     allowOnce: (check, by) => running.allowOnce(check, by),
     dismiss: (check, by) => running.dismiss(check, by),
+    answerKept: (value, allows, by) => running.answerKept(value, allows, by),
     clear: (ask, how) => asks.cleared(ask, how),
     alwaysAllow: alwaysAllowing(
       (garden, call, input) => running.press(garden, call, input, null),

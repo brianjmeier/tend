@@ -12,6 +12,7 @@ import {
   type Refusal,
   type RoleId,
   type RunsOn,
+  type SettingId,
   type Telling,
   type TendyId,
   type TendyResult,
@@ -469,7 +470,17 @@ export type MadeBy =
       readonly toolkit: ToolkitId;
       readonly by: TendyId;
     }
-  | { readonly kind: "toolkit"; readonly toolkit: ToolkitId };
+  | { readonly kind: "toolkit"; readonly toolkit: ToolkitId }
+  | (KeptIn & { readonly kind: "kept"; readonly toolkit: ToolkitId });
+
+// Where a command Tend is about to run is kept: the setting, what it is for, and the garden its value was set in.
+export type KeptIn = {
+  readonly setting: SettingId;
+  readonly label: string;
+  readonly why: string | null;
+  readonly garden: TendyId;
+  readonly gardenName: string;
+};
 
 export type RefusedBy =
   | { readonly kind: "tendy" }
@@ -481,7 +492,10 @@ export type JudgedAs = { readonly tendy: TendyId; readonly by: RefusedBy };
 export const judgedAs = (caller: Caller, madeBy: MadeBy): JudgedAs | null => {
   if (caller.kind === "tendy")
     return { tendy: caller.who.tendy, by: { kind: "tendy" } };
-  if (caller.kind === "person" && madeBy.kind === "pressed")
+  if (
+    caller.kind === "person" &&
+    (madeBy.kind === "pressed" || madeBy.kind === "kept")
+  )
     return { tendy: caller.garden, by: { kind: "person" } };
   if (caller.kind === "toolkit" && madeBy.kind === "toolkit")
     return {
@@ -644,6 +658,7 @@ export type Weighed =
       readonly by: ToolkitId;
       readonly stands: Stands;
       readonly remember?: false;
+      readonly unjudged?: true;
     };
 
 export const standsOf = (refusals: readonly Stands[]): Stands =>
@@ -652,6 +667,9 @@ export const standsOf = (refusals: readonly Stands[]): Stands =>
     : "until the person speaks";
 
 type Plain = Exclude<Ruling, { readonly kind: "review" }>;
+
+const isUnjudged = (ruling: Ruling): boolean =>
+  ruling.kind === "review" && ruling.answer.kind === "unjudged";
 
 const plainOf = (ruling: Ruling): Plain => {
   if (ruling.kind !== "review") return ruling;
@@ -667,8 +685,9 @@ export const weigh = (ruled: readonly Ruled[]): Weighed => {
   const heard = ruled.map(({ by, ruling }) => ({
     by,
     ruling: plainOf(ruling),
+    unjudged: isUnjudged(ruling),
   }));
-  const refusing = heard.flatMap(({ by, ruling }) =>
+  const refusing = heard.flatMap(({ by, ruling, unjudged }) =>
     ruling.kind === "refuse"
       ? [
           {
@@ -676,6 +695,7 @@ export const weigh = (ruled: readonly Ruled[]): Weighed => {
             reason: ruling.reason,
             stands: ruling.stands,
             remember: ruling.remember,
+            unjudged,
           },
         ]
       : [],
@@ -690,6 +710,9 @@ export const weigh = (ruled: readonly Ruled[]): Weighed => {
       stands,
       ...(refusing.some((one) => one.remember === false)
         ? { remember: false as const }
+        : {}),
+      ...(refusing.every((one) => one.unjudged)
+        ? { unjudged: true as const }
         : {}),
     };
   return {
@@ -710,6 +733,7 @@ export type Checked =
       readonly by: ToolkitId | null;
       readonly stands: Stands;
       readonly remember?: false;
+      readonly unjudged?: true;
     };
 
 export type Checker = {

@@ -875,6 +875,7 @@ describe("only that exact call, by that Tendy, closes its Safety ask", () => {
       open: () => opened.filter((ask) => !closed.some(([id]) => id === ask.id)),
       allowOnce: () => doneAll({}),
       dismiss: () => doneAll({}),
+      answerKept: () => doneAll({}),
       clear: async (ask, how) => {
         closed.push([ask, how]);
       },

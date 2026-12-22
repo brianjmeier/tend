@@ -63,6 +63,7 @@ import {
 } from "../../../../packages/tend/src/ports";
 import { parseRemote } from "../../../../packages/repo/src/index";
 import { refused } from "../../../../packages/tend/src/answers";
+import type { ChosenIn } from "../../../../packages/tend/src/kept-command";
 import {
   cannotTake,
   refusesNothing,
@@ -225,6 +226,28 @@ const safetyMoved = (was: Safety, becomes: Safety): MovedSetting => ({
   was: SAFETY_WORDS[was].toLowerCase(),
   becomes: SAFETY_WORDS[becomes].toLowerCase(),
 });
+
+// Where a setting's value was chosen, for a command kept in it. A value that reads the same as the declared default counts as not chosen.
+export const chosenAt =
+  (settings: Pick<Settings, "one">, roster: () => Roster) =>
+  (garden: TendyId, id: SettingId): ChosenIn => {
+    const one = settings.one(garden, id);
+    if (one === null) return { kind: "undeclared" };
+    if (one.from.kind !== "chosen" || sameJson(one.setting.value, one.default))
+      return { kind: "default" };
+    const { at } = one.from;
+    const entry = getTendy(roster(), at);
+    return {
+      kind: "chosen",
+      in: {
+        setting: id,
+        label: one.setting.label,
+        why: one.critical?.why ?? null,
+        garden: at,
+        gardenName: entry === null ? at : gardenCalled(entry),
+      },
+    };
+  };
 
 export const moveChanges =
   (

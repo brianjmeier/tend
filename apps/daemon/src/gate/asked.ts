@@ -21,6 +21,7 @@ import {
 import {
   type Gated,
   type GatedCall,
+  type KeptIn,
   type RosterEntry,
 } from "../../../../packages/tend/src/ports";
 import { stampOf, type World } from "../../../../packages/world/src/index";
@@ -39,6 +40,8 @@ export const ALLOW_ONCE = "Allow once";
 export const ALWAYS_ALLOW = "Always allow";
 
 export const REFUSE = "Refuse";
+
+export const ALLOW_VALUE = "Allow this value";
 
 const ANSWERS = [ALLOW_ONCE, ALWAYS_ALLOW, REFUSE];
 const ONCE_ONLY = [ALLOW_ONCE, REFUSE];
@@ -89,6 +92,7 @@ export type RefusalAsksOptions = {
   readonly open: () => readonly Call[];
   readonly allowOnce: (check: CheckId, by: Hand) => Answer;
   readonly dismiss: (check: CheckId, by: Hand) => Answer;
+  readonly answerKept: (value: string, allows: boolean, by: Hand) => Answer;
   readonly clear: (ask: CallId, how: ClearedByCode) => Promise<void>;
   readonly alwaysAllow: (call: GatedCall) => Promise<Answer>;
   readonly report: Report;
@@ -250,6 +254,61 @@ const SAFETY_KEY = "refused-";
 const keyOf = (gated: Gated): string =>
   `${SAFETY_KEY}${new Bun.CryptoHasher("sha256").update(callKey(gated)).digest("hex")}`;
 
+const KEPT_KEY = "kept-";
+
+const keptValueOf = (ask: Call): string | null =>
+  ask.askedBy === "safety" && ask.key?.startsWith(KEPT_KEY) === true
+    ? ask.key.slice(KEPT_KEY.length)
+    : null;
+
+// A setting's command that Safety did not let Tend run. Tend keeps no record of who chose a value, so the ask cannot name them.
+export const keptTrouble = (
+  name: string,
+  kept: KeptIn,
+  {
+    gated,
+    key,
+    reason,
+  }: Pick<Refusing, "key" | "reason"> & {
+    readonly gated: Gated;
+  },
+  now: number,
+): CodeRaising => {
+  const label = oneLine(kept.label);
+  const garden = oneLine(kept.gardenName);
+  return {
+    key: `${KEPT_KEY}${key}`,
+    holdsUp: `${name}'s work that needs this command`,
+    context: `${oneLine(name)} needs the command kept in ${label} (${kept.setting}), set in ${garden}, and Safety did not let Tend run it: ${oneLine(reason)}\n\nIt may have been set by you or by a Tendy: Tend keeps no record of who.\n\nThe command, as Tend would run it:\n${madeOf(gated)}`,
+    questions: [
+      {
+        question: `Safety stopped the command kept in ${label}, set in ${garden}. Let Tend run it?`,
+        options: [
+          {
+            label: ALLOW_VALUE,
+            consequence: `Tend runs this exact command whenever a Tendy or a toolkit needs it, until ${label} changes.`,
+            lean: false,
+            whole: null,
+          },
+          {
+            label: REFUSE,
+            consequence: `Tend never runs this command from here, and you are not asked about it again until ${label} changes.`,
+            lean: false,
+            whole: null,
+          },
+        ],
+        several: false,
+      },
+    ],
+    wait: {
+      kind: "assumption",
+      assumption:
+        "Safety stopped this command and it did not run, so go on without what needs it unless this answer allows it",
+    },
+    answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  };
+};
+
 export const refusedTrouble = (
   name: string,
   call: GatedCall,
@@ -326,6 +385,7 @@ export const refusalAsks = ({
   open,
   allowOnce,
   dismiss,
+  answerKept,
   clear,
   alwaysAllow,
   report,
@@ -389,6 +449,39 @@ export const refusalAsks = ({
     }
   };
 
+  const raiseKept = async (refused: Refusing, kept: KeptIn): Promise<void> => {
+    const by = entry(refused.tendy);
+    if (
+      by === null ||
+      by.helping !== null ||
+      raising.has(refused.key) ||
+      open().some((ask) => keptValueOf(ask) === refused.key)
+    )
+      return;
+    raising.add(refused.key);
+    try {
+      const { key, reason, call } = refused;
+      const answer = await raise(
+        refused.tendy,
+        keptTrouble(
+          by.name,
+          kept,
+          { gated: call.gated, key, reason },
+          world.clock.now(),
+        ),
+      );
+      if (raisedAsk(answer) !== null) return;
+      if (answer.kind === "refused" && answer.refusal.kind.kind === "gone")
+        return;
+      report(
+        `asking the person about the command kept in ${kept.setting}, which Safety refused`,
+        new Error(JSON.stringify(answer)),
+      );
+    } finally {
+      raising.delete(refused.key);
+    }
+  };
+
   const allowing = async (
     one: Raised,
     value: string,
@@ -399,16 +492,12 @@ export const refusalAsks = ({
   };
 
   const clearing = (
-    tendy: TendyId,
-    held: (key: string) => boolean,
+    stands: (ask: Call, key: string) => boolean,
     how: ClearedByCode,
   ): void => {
     const stale = open().filter(
       (ask) =>
-        ask.from === tendy &&
-        ask.askedBy === "safety" &&
-        ask.key !== null &&
-        held(ask.key),
+        ask.askedBy === "safety" && ask.key !== null && stands(ask, ask.key),
     );
     stale.forEach((ask) => {
       raised.delete(ask.id);
@@ -421,7 +510,10 @@ export const refusalAsks = ({
   return {
     refused: (refused) => {
       const by = entry(refused.tendy);
-      void raiseFor(refused).catch((error: unknown) =>
+      const { madeBy } = refused.call;
+      void (
+        madeBy.kind === "kept" ? raiseKept(refused, madeBy) : raiseFor(refused)
+      ).catch((error: unknown) =>
         report(
           `asking the person about ${refused.check}, which Safety refused`,
           error,
@@ -430,13 +522,20 @@ export const refusalAsks = ({
       return by === null || by.helping !== null ? "unasked" : "asked";
     },
     heard: (heard) => {
-      if (heard.kind === "ran")
+      if (heard.kind === "allowed")
         return clearing(
-          heard.tendy,
-          (key) => key === keyOf(heard.gated),
+          (ask) => heard.values.includes(keptValueOf(ask) ?? ""),
           "ran",
         );
-      return clearing(heard.tendy, () => true, "wrote");
+      if (heard.kind === "ran")
+        return clearing(
+          (ask, key) => ask.from === heard.tendy && key === keyOf(heard.gated),
+          "ran",
+        );
+      return clearing(
+        (ask) => ask.from === heard.tendy && keptValueOf(ask) === null,
+        "wrote",
+      );
     },
     cleared: (ask) => {
       const one = raised.get(ask.id);
@@ -447,6 +546,16 @@ export const refusalAsks = ({
     answering: async (ask, values) => {
       const one = raised.get(ask.id);
       const value = values[0] ?? "";
+      const kept = keptValueOf(ask);
+      if (kept !== null) {
+        if (value !== ALLOW_VALUE && value !== REFUSE)
+          return refusal(
+            "invalid",
+            `${value} is neither ${ALLOW_VALUE} nor ${REFUSE}`,
+          );
+        const answered = answerKept(kept, value === ALLOW_VALUE, PERSON);
+        return value === REFUSE ? null : refusalOf(answered);
+      }
       if (value === REFUSE) return null;
       if (one === undefined)
         return safetyRaised(ask) ? refusal("invalid", RESTARTED) : null;

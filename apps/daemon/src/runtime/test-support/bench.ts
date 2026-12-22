@@ -220,6 +220,7 @@ import { installUnder } from "../../../../../packages/world/src/install";
 import { fakeSecretStore } from "../../settings/fake";
 import { declarationsOf, settingsOn } from "../../settings/index";
 import {
+  chosenAt,
   gardenWrite,
   keptIn,
   REPOSITORY_SETTING,
@@ -450,6 +451,7 @@ export type KeepingBench = ValuesBench & {
 };
 
 type DaemonBench = {
+  reviews(now: Safety): void;
   clone(remote: string): Promise<void>;
   readonly env: FakeEnv;
   helpers(): readonly TendyId[];
@@ -552,6 +554,7 @@ const daemon = async (
   const ownPairs = new Map<TendyId, readonly Json[]>();
   const ownStarts = new Map<TendyId, readonly Json[]>();
   const chosen = new Map<string, Json>();
+  let reviews: Safety = "reviewing";
   const cloning = fakeRepo();
   const working = fakeRepo();
   let placed: string | null = null;
@@ -822,7 +825,7 @@ const daemon = async (
     if (settingsOpening.kind === "refused")
       throw new Error(settingsOpening.why);
     const settings = settingsOpening.settings;
-    const safety = (): Safety => "reviewing";
+    const safety = (): Safety => reviews;
     const agreed = movesOn({
       world,
       roster: roster.roster,
@@ -1038,6 +1041,26 @@ const daemon = async (
           ? { chosen: chosen.get(id) ?? null, default: read?.default ?? null }
           : read;
       },
+      chosen: (garden, id) =>
+        chosenAt(
+          {
+            one: (at, wanted) => {
+              const one = settings.one(at, wanted);
+              const home = roster.root();
+              return one === null || home === null || !chosen.has(wanted)
+                ? one
+                : {
+                    ...one,
+                    setting: {
+                      ...one.setting,
+                      value: chosen.get(wanted) ?? null,
+                    },
+                    from: { kind: "chosen", at: home },
+                  };
+            },
+          },
+          () => roster.roster(),
+        )(garden, id),
       items: (garden, id) => {
         const own = chosen.get(id);
         const declared = registry
@@ -1181,6 +1204,7 @@ const daemon = async (
       open: () => asks.open(),
       allowOnce: (check, by) => calls.allowOnce(check, by),
       dismiss: (check, by) => calls.dismiss(check, by),
+      answerKept: (value, allows, by) => calls.answerKept(value, allows, by),
       clear: (ask, how) => asks.cleared(ask, how),
       alwaysAllow: alwaysAllowing(
         (garden, call, input) => calls.press(garden, call, input, null),
@@ -1351,6 +1375,9 @@ const daemon = async (
     env: fake.env,
     choose: (id, value) => {
       chosen.set(id, value);
+    },
+    reviews: (now: Safety) => {
+      reviews = now;
     },
     clone: async (text) => {
       const remote = parseRemote(text);
