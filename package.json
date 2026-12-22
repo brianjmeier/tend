@@ -18,6 +18,7 @@
     "start:phone-android": "bun run apps/phone/src/main.ts start-android",
     "open:phone-android": "bun run apps/phone/src/main.ts open-android",
     "install:local": "bun run apps/install/src/main.ts",
+    "publish:local": "bun run apps/channel/src/main.ts start",
     "rollback:local": "bun run apps/install/src/rollback-main.ts",
     "bench:cross": "bun tooling/bench-cross.ts",
     "bench:backend": "bun tooling/bench-backend.ts",

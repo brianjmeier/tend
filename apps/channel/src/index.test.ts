@@ -270,7 +270,7 @@ const driven = async <T>(clock: ManualClock, work: Promise<T>): Promise<T> => {
 const commands = (ran: readonly Command[]): readonly string[] =>
   ran.map((cmd) => [cmd.program.split("/").at(-1), ...cmd.args].join(" "));
 
-describe("bun run install:local (from tooling/release/local-channel.ts)", () => {
+describe("bun run publish:local (from tooling/release/local-channel.ts)", () => {
   test("bumps the version pins in one commit, then starts the publish detached with its log, the key in its environment", async () => {
     const held = await benched();
     const started = await startInstall(held.world, CHANNEL, "changed");
@@ -580,7 +580,7 @@ describe("bun run install:local (from tooling/release/local-channel.ts)", () => 
     );
     expect(ok).toBe(false);
     expect(held.said.at(-1)).toBe(
-      `0.1.1 was not published: The build carries ffffffffffff but the tests ran on ${FIXED_DIGEST}; the tree changed while install:local ran, so nothing was published. The commit chore(release): tend 0.1.1 stays local; bun run install:local tries it again.`,
+      `0.1.1 was not published: The build carries ffffffffffff but the tests ran on ${FIXED_DIGEST}; the tree changed while publish:local ran, so nothing was published. The commit chore(release): tend 0.1.1 stays local; bun run publish:local tries it again.`,
     );
     expect(await held.bench.files.kind(`${UPDATES}/latest.json`)).toEqual({
       kind: "missing",
@@ -663,7 +663,7 @@ describe("bun run install:local (from tooling/release/local-channel.ts)", () => 
       testMode(["--untested"]),
     ]).toEqual(["changed", "full", "untested"]);
     expect(testMode(["--full", "--untested"])).toBe(
-      "usage: bun run install:local [--full | --untested], or bun run install:local remove",
+      "usage: bun run publish:local [--full | --untested]",
     );
   });
 });
@@ -692,7 +692,7 @@ describe("the guards before anything changes (from tooling/release/local-channel
       }),
     ).toEqual({
       kind: "refused",
-      why: "install:local publishes darwin-aarch64 only, and this is darwin-x64",
+      why: "publish:local publishes darwin-aarch64 only, and this is darwin-x64",
     });
     expect(
       await refusedWith(() => {}, { ...CHANNEL, bunVersion: "1.3.2" }),
@@ -747,7 +747,7 @@ describe("the guards before anything changes (from tooling/release/local-channel
       ),
     ).toEqual({
       kind: "refused",
-      why: "install:local publishes a branch that tracks one on origin, and t3/gardens tracks none; push it with git push -u origin t3/gardens first",
+      why: "publish:local publishes a branch that tracks one on origin, and t3/gardens tracks none; push it with git push -u origin t3/gardens first",
     });
     expect(
       await refusedWith(
@@ -768,7 +768,7 @@ describe("the guards before anything changes (from tooling/release/local-channel
     const bare: Channel = { ...CHANNEL, env: [["PATH", "/usr/bin:/bin"]] };
     expect(await refusedWith(() => {}, bare)).toEqual({
       kind: "refused",
-      why: `${HOME}/.tauri/tend.key is missing; install:local signs the update with it`,
+      why: `${HOME}/.tauri/tend.key is missing; publish:local signs the update with it`,
     });
     const held = await benched();
     await held.bench.files.writeAtomic(
