@@ -8,8 +8,8 @@ import {
   type TendyId,
 } from "../../protocol/src/index";
 import { done, doneAll, refused } from "./answers";
-import type { Describing } from "./describe";
 import { getTendy, type Roster } from "./ports";
+import type { Host } from "./tend";
 
 export const nothingDrawnWords = (region: string): string =>
   `nothing is drawn in ${region}, so nothing is erased: erase with kind region to take ${region} off the board`;
@@ -27,10 +27,7 @@ const erasedWords = (roster: Roster, by: Hand, card: Erased): string =>
   `${letterFromWords(by, { person: "The person", tendy: (tendy) => getTendy(roster, tendy)?.name ?? tendy })} ${doneWords(card)}.`;
 
 export type EraserOptions = {
-  readonly describe: (
-    tendy: TendyId,
-    describing: Describing,
-  ) => Promise<Answer>;
+  readonly describe: Host["describe"];
   readonly boards: {
     readonly remove: (
       tendy: TendyId,
@@ -59,7 +56,7 @@ export const eraser = ({
 }: EraserOptions): Eraser => {
   const erasing = async (tendy: TendyId, card: Erased): Promise<Answer> => {
     if (card.kind === "note")
-      return describe(tendy, { kind: "unnote", name: card.name });
+      return describe(tendy, { kind: "unnote", name: card.name }, "code");
     if (card.kind === "drawn") return draws.erase(tendy, card.region);
     const removed = await boards.remove(tendy, card.region);
     return removed.kind === "changed"

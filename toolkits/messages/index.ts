@@ -1,5 +1,8 @@
 import {
   actsFor,
+  askUnnamed,
+  lookUnnamed,
+  revisionUnnamed,
   ambiguousTendy,
   closest,
   decodeWith,
@@ -266,13 +269,17 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
   };
 };
 
+const ownWords = (tend: Tend, unnamed: string | null): string | null =>
+  tend.madeBy.kind === "caller" ? unnamed : null;
+
 const ask = async (tend: Tend, input: AskInput): Promise<Answer> => {
   const who = tend.caller.who;
   if (who.kind !== "tendy")
     return refused("denied", "an ask is raised by a Tendy");
   const raising = raisingOf(tend, input);
   if (typeof raising === "string") return refused("invalid", raising);
-  return tend.ask(raising);
+  const unnamed = ownWords(tend, askUnnamed(raising));
+  return unnamed === null ? tend.ask(raising) : refused("invalid", unnamed);
 };
 
 const revise = async (
@@ -282,7 +289,9 @@ const revise = async (
   if (input.change.trim() === "") return refused("invalid", NO_CHANGE);
   const raising = raisingOf(tend, input);
   if (typeof raising === "string") return refused("invalid", raising);
-  return tend.revise({ ...raising, change: input.change });
+  const revision = { ...raising, change: input.change };
+  const unnamed = ownWords(tend, revisionUnnamed(revision));
+  return unnamed === null ? tend.revise(revision) : refused("invalid", unnamed);
 };
 
 type AtInput =
@@ -374,7 +383,9 @@ const show = async (tend: Tend, input: ShowInput): Promise<Answer> => {
   if (input.what.trim() === "") return refused("invalid", NO_WHAT);
   const at = lookAtOf(input.at);
   if (at === null) return refused("invalid", NO_AT);
-  return tend.show({ key: input.key, what: input.what, context: "", at });
+  const look = { key: input.key, what: input.what, context: "", at };
+  const unnamed = ownWords(tend, lookUnnamed(look));
+  return unnamed === null ? tend.show(look) : refused("invalid", unnamed);
 };
 
 const option = {

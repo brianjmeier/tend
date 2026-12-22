@@ -1,11 +1,14 @@
 const PULL_LINK = String.raw`https?://github\.com/[\w.-]+/[\w.-]+/(?:pull|issues)/\d+(?:[/#?][^\s()<>\]]*[\w/])?`;
-const TICKET = String.raw`[A-Z][A-Z0-9]{1,9}-[1-9]\d{0,9}`;
+const TICKET = String.raw`[A-Z]{2,10}-[1-9]\d{0,9}`;
 const TICKET_LINK = String.raw`https?://linear\.app/[\w-]+/issue/${TICKET}(?:/[^\s()<>\]]*[\w/])?`;
-const SAID_PULL = String.raw`(?<![\p{L}\p{N}])(?:PR|[Pp]ull request) #?\d+(?![\p{L}\p{N}])`;
+const SAID_PULL = String.raw`(?<![\p{L}\p{N}])(?:PR|[Pp]ull request)(?: (?:no\. ?|number )?#?\d+|s (?:#\d+|\d{2,}))(?![\p{L}\p{N}])`;
 const REPO_PULL = String.raw`(?<![\p{L}\p{N}_./-])[\w.-]+/[\w.-]+#\d+(?![\p{L}\p{N}_])`;
-// Six digits after a bare # are a colour.
-const BARE_PULL = String.raw`(?<![\p{L}\p{N}_/#&])#[1-9]\d{0,4}(?![\p{L}\p{N}_])`;
-const NOT_TICKETS = "(?:UTF|SHA|ISO|GPT|RFC|CVE|AES|RSA|WCAG|SOC|COVID)-";
+// "#1 priority", "option #12" and "the colour #333" count or colour. A pull request that low is caught when it is called one.
+const COUNTS_OR_COLOURS =
+  "option|step|item|question|choice|part|phase|round|attempt|number|colou?r|hex";
+const BARE_PULL = String.raw`(?<![\p{L}\p{N}_/#&])(?<!\b(?:${COUNTS_OR_COLOURS}) )#[1-9]\d{1,4}(?![\p{L}\p{N}_])`;
+const NOT_TICKETS =
+  "(?:UTF|SHA|MD|ISO|IEC|RFC|PEP|CVE|CWE|HTTP|TLS|SSL|IP|USB|AES|RSA|ES|TS|GPT|WCAG|SOC|FY|EU|US|UK|COVID)-";
 const BARE_TICKET = String.raw`(?<![\p{L}\p{N}_@#/=.-])(?!${NOT_TICKETS})${TICKET}(?![\p{L}\p{N}_/@%=-]|\.[\p{L}\p{N}_])`;
 
 const REFERENCE = new RegExp(
@@ -26,6 +29,12 @@ const saysMore = (title: string): boolean =>
 const workOf = (reference: string): string =>
   new RegExp(`${TICKET}(?=/|$)`, "u").exec(reference)?.[0] ??
   /(?:\/pull\/|\/issues\/|#| )(\d+)/u.exec(reference)![1]!;
+
+const BARE = new RegExp(`${BARE_PULL}|${BARE_TICKET}`, "gu");
+
+// In code marks an error code or a step is quoted, not work given by its number.
+const outsideCode = (text: string): string =>
+  text.replace(/`[^`\n]*`/gu, (code) => code.replace(BARE, ""));
 
 const referencesIn = (text: string): readonly string[] =>
   [...text.matchAll(REFERENCE)].map((found) => found[0]);
@@ -48,7 +57,7 @@ const namedIn = (text: string): readonly Named[] =>
 export const unnamedReference = (texts: readonly string[]): string | null => {
   const titles = new Set<string>();
   const works = new Set<string>();
-  for (const text of texts) {
+  for (const text of texts.map(outsideCode)) {
     for (const { title, at } of namedIn(text)) {
       titles.add(title);
       for (const reference of referencesIn(at)) works.add(workOf(reference));

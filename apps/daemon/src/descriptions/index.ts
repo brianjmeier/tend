@@ -33,6 +33,7 @@ import {
   askedFor,
   writtenAnswer,
   type AsksHere,
+  type WrittenBy,
 } from "../../../../packages/tend/src/drawn-asks";
 import type { Doc, PartKey, Writer } from "../state/index";
 import { layouts } from "./layout";
@@ -62,7 +63,11 @@ export type DescriptionsOptions = {
 
 export type Descriptions = {
   layout(input: LayoutRequest): Promise<BoardLayout>;
-  write(tendy: TendyId, describing: Describing): Promise<Answer>;
+  write(
+    tendy: TendyId,
+    describing: Describing,
+    writtenBy: WrittenBy,
+  ): Promise<Answer>;
   read(tendy: TendyId): Described;
   press(press: GardenPress): Promise<Answer>;
   shown(live: readonly TendyId[]): readonly GardenDescription[];
@@ -143,7 +148,7 @@ export const descriptions = (options: DescriptionsOptions): Descriptions => {
   const board = layouts(options, describedIn);
   return {
     layout: board.layout,
-    write: async (tendy, asked) => {
+    write: async (tendy, asked, writtenBy) => {
       const placed = placedOf(place(tendy), tendy, "described");
       if (placed.kind === "refused") return placed.answer;
       const shown = board.shown(writer.doc(), tendy);
@@ -168,6 +173,7 @@ export const descriptions = (options: DescriptionsOptions): Descriptions => {
         shown.kind === "described" ? shown.text : "",
         asks,
         wouldWrite,
+        writtenBy,
       );
       if (written.kind === "refused") return written.answer;
       const { describing, raised } = written;

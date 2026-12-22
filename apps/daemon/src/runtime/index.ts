@@ -195,7 +195,6 @@ import {
   chooserRefusal,
   repositoryOf,
 } from "../../../../packages/tend/src/repository";
-import type { Describing } from "../../../../packages/tend/src/describe";
 import type { RoleOffered } from "../../../../packages/tend/src/role";
 import type { Offered, OfferedCall } from "../../../../packages/tend/src/offer";
 import {
@@ -406,10 +405,7 @@ export type RuntimeOptions = {
     made: Maker,
   ) => Promise<Answer>;
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>;
-  readonly describe: (
-    tendy: TendyId,
-    describing: Describing,
-  ) => Promise<Answer>;
+  readonly describe: Host["describe"];
   readonly erase: (tendy: TendyId, card: Erased, by: Hand) => Promise<Answer>;
   readonly place: (tendy: TendyId, place: CardPlace) => Promise<Answer>;
   readonly exportBoard: Host["exportBoard"];
