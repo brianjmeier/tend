@@ -27,8 +27,9 @@ const git = async (...args: string[]) => {
   if (done.code !== 0) throw new Error(done.stderr);
   return done.stdout;
 };
+const script = (from = root) => `${from}/tooling/release/nixpkgs.sh`;
 const nixpkgs = (does: "prepare" | "submit", from = root) =>
-  run(["bash", `${from}/tooling/release/nixpkgs.sh`, does]);
+  run(["bash", script(from), does]);
 const stub = async (name: string, body: string) => {
   await Bun.write(`${at}/bin/${name}`, `#!/bin/bash\n${body}\n`);
   await chmod(`${at}/bin/${name}`, 0o755);
@@ -137,10 +138,9 @@ describe("submitting a release to nixpkgs", () => {
   test("the pull request names the release that was prepared, not the one main still holds", async () => {
     const ahead = `${at}/ahead`;
     await cp(`${root}/nix`, `${ahead}/nix`, { recursive: true });
-    await cp(
-      `${root}/tooling/release/nixpkgs.sh`,
-      `${ahead}/tooling/release/nixpkgs.sh`,
-    );
+    await cp(`${root}/tooling/release`, `${ahead}/tooling/release`, {
+      recursive: true,
+    });
     await Bun.write(
       `${ahead}/nix/release.json`,
       JSON.stringify({ version: "99.0.0" }),
@@ -182,6 +182,72 @@ describe("submitting a release to nixpkgs", () => {
   test("a change that does not build in nixpkgs stops the submission", async () => {
     await stub("nix-build", "exit 1");
     expect((await nixpkgs("prepare")).code).not.toBe(0);
+  });
+
+  test("a maintainer list with no place for the entry, or a fork that cannot be read, is refused", async () => {
+    await rm(`${at}/sam`, { recursive: true });
+    const unread = await nixpkgs("prepare");
+    expect([unread.code, unread.stderr]).toEqual([
+      2,
+      expect.stringContaining(
+        "https://github.com/sam/nixpkgs cannot be read. Fork NixOS/nixpkgs there first",
+      ),
+    ]);
+    await git("init", "-q", "--bare", "sam/nixpkgs");
+    await upstreamHas({
+      "maintainers/maintainer-list.nix":
+        '{\n  adam = {\n    name = "A";\n  };\n}\n',
+    });
+    const placeless = await nixpkgs("prepare");
+    expect([placeless.code, placeless.stderr]).toEqual([
+      2,
+      expect.stringContaining("no place for brianjmeier"),
+    ]);
+  });
+
+  test("a maintainer nixpkgs already lists is not added twice", async () => {
+    await upstreamHas({
+      "maintainers/maintainer-list.nix":
+        '{\n  brianjmeier = {\n    name = "B";\n  };\n  zed = {\n  };\n}\n',
+    });
+    expect((await nixpkgs("prepare")).code).toBe(0);
+    const patch = await Bun.file(`${at}/out/nixpkgs.patch`).text();
+    expect(patch).toContain(`tend: init at ${version}`);
+    expect(patch).not.toContain("maintainer-list.nix");
+  });
+
+  test("a patch that no longer applies, or a push the fork refuses, asks GitHub for nothing", async () => {
+    await upstreamHas(packagedAt("0.0.1"));
+    await nixpkgs("prepare");
+    await upstreamHas(packagedAt("0.0.2"));
+    expect((await nixpkgs("submit")).code).not.toBe(0);
+    expect(await asked()).toBe("");
+    await nixpkgs("prepare");
+    await Bun.write(
+      `${at}/sam/nixpkgs/hooks/pre-receive`,
+      "#!/bin/bash\nexit 1\n",
+    );
+    await chmod(`${at}/sam/nixpkgs/hooks/pre-receive`, 0o755);
+    expect((await nixpkgs("submit")).code).not.toBe(0);
+    expect(await asked()).not.toContain("pr ");
+  });
+
+  test("it is refused without its inputs or with a verb it does not know", async () => {
+    const all = env;
+    expect((await run(["bash", script(), "publish"])).code).toBe(2);
+    expect((await run(["bash", script()])).code).toBe(2);
+    for (const name of ["OUT", "FORK"]) {
+      env = { ...all, [name]: "" };
+      expect((await nixpkgs("prepare")).code).not.toBe(0);
+    }
+    env = all;
+    await upstreamHas(packagedAt("0.0.1"));
+    await nixpkgs("prepare");
+    for (const name of ["GH_TOKEN", "RUN_URL"]) {
+      env = { ...all, [name]: "" };
+      expect((await nixpkgs("submit")).code).not.toBe(0);
+    }
+    expect(await asked()).toBe("");
   });
 });
 
