@@ -346,11 +346,10 @@ describe("questions first on the phone's garden board", () => {
     const finger = { pointerId: 1, pointerType: "touch", button: 0 };
     fireEvent.pointerDown(row, { ...finger, clientX: 140, clientY: 200 });
     fireEvent.pointerMove(row, { ...finger, clientX: 140, clientY: -9000 });
-    const [, y, scale] = view.container
-      .querySelector<HTMLElement>("[data-board-column]")!
-      .style.transform.match(/-?[\d.]+/g)!
-      .map(Number);
-    expect(y).toBeCloseTo(48 - 1868 * scale!, 3);
+    expect(
+      view.container.querySelector<HTMLElement>("[data-board-column]")!.style
+        .transform,
+    ).toBe(`translate(24px, ${48 - 1868}px) scale(1)`);
   });
 
   test("a removed question returns focus to the remaining list without reopening on a later update", () => {
