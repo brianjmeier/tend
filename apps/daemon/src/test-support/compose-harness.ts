@@ -1,3 +1,4 @@
+import { fakeSsh, type FakeSsh } from "../../../../toolkits/tunnels/fixtures";
 import { ISOLATE_FLAG, type IsolateCommand } from "../isolate/index";
 import { rmSync } from "node:fs";
 import {
@@ -1713,12 +1714,7 @@ export const composedAs = async (
     clock,
   };
 };
-export const TUNNEL_SCRIPT = "/stand-in/tunnel";
-export type Tunnelled = {
-  readonly under: string;
-  readonly args: readonly string[];
-  readonly env: readonly (readonly [string, string])[];
-};
+export type Tunnelled = { readonly under: string; readonly ssh: FakeSsh };
 export const tunnelled: Tunnelled[] = [];
 export const said = (stdout: string): Output => ({
   exit: { kind: "code", code: 0 },
@@ -1726,36 +1722,27 @@ export const said = (stdout: string): Output => ({
   stderr: new Uint8Array(),
 });
 export const tunnelStandIn = (world: World, under: string): World => {
-  const up = new Map<string, number>();
-  const run = async (
-    cmd: Command,
-    signal: AbortSignal | null,
-  ): Promise<Output> => {
-    if (cmd.program !== TUNNEL_SCRIPT) return world.processes.run(cmd, signal);
-    tunnelled.push({ under, args: cmd.args, env: cmd.env });
-    const [first, port] = cmd.args;
-    if (first === "ls")
-      return said(
-        [...up].map(([open, pid]) => `:${open} PID ${pid}\n`).join(""),
-      );
-    if (first === "stop") {
-      up.delete(port ?? "");
-      return said("");
-    }
-    up.set(first ?? "", up.size + 7);
-    return said(`Tunnel :${first} up (PID ${up.get(first ?? "")})\n`);
-  };
+  const ssh = fakeSsh(world.files, 7);
+  tunnelled.push({ under, ssh });
   const send = async (
     request: HttpRequest,
     signal: AbortSignal | null,
   ): Promise<HttpAnswer> => {
-    const opened = /^http:\/\/localhost:(\d+)\//.exec(request.url);
-    if (opened === null) return world.http.send(request, signal);
-    return up.has(opened[1] ?? "")
+    const port = /^http:\/\/localhost:(\d+)\//.exec(request.url)?.[1];
+    if (port === undefined) return world.http.send(request, signal);
+    return ssh.isUp(Number(port))
       ? { kind: "response", status: 200, headers: [], body: new Uint8Array() }
-      : { kind: "unreachable", why: `no stand-in tunnel on :${opened[1]}` };
+      : { kind: "unreachable", why: `no stand-in tunnel on :${port}` };
   };
-  return { ...world, processes: { ...world.processes, run }, http: { send } };
+  return {
+    ...world,
+    processes: {
+      ...world.processes,
+      run: async (cmd, signal) =>
+        (await ssh.run(cmd)) ?? world.processes.run(cmd, signal),
+    },
+    http: { send },
+  };
 };
 export const shaping: {
   world: (world: World, machine: ThisMachine) => World;
