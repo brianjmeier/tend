@@ -5124,17 +5124,17 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     await settleFor(50);
     const still = await mailRows(third, asker);
     await third.stop();
-    expect([
-      listed.map((one) => one.id),
-      mails.length,
-      once.length,
-      still.length,
-    ]).toEqual([[open.id], 1, 1, 1]);
-    expect(mails[0]).toEqual({
+    const letterRow = {
       kind: "mail",
       from: { kind: "tend" },
       words: `[tend answer] ${answered.id} — the person said Yes`,
       about: { kind: "nothing" },
+    } as const;
+    expect(listed.map((one) => one.id)).toEqual([open.id]);
+    expect({ mails, once, still }).toEqual({
+      mails: [letterRow],
+      once: [letterRow],
+      still: [letterRow],
     });
   });
 });
