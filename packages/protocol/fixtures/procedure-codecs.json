@@ -1025,6 +1025,22 @@
                     },
                     "fyi": {},
                     "answer": {},
+                    "askCleared": {
+                      "questions": {
+                        "list": "text"
+                      },
+                      "told": {
+                        "list": "text"
+                      }
+                    },
+                    "askClosed": {
+                      "questions": {
+                        "list": "text"
+                      },
+                      "told": {
+                        "list": "text"
+                      }
+                    },
                     "code": {
                       "code": {
                         "union": {
@@ -4694,6 +4710,22 @@
               },
               "fyi": {},
               "answer": {},
+              "askCleared": {
+                "questions": {
+                  "list": "text"
+                },
+                "told": {
+                  "list": "text"
+                }
+              },
+              "askClosed": {
+                "questions": {
+                  "list": "text"
+                },
+                "told": {
+                  "list": "text"
+                }
+              },
               "code": {
                 "code": {
                   "union": {

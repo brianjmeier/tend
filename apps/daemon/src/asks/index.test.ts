@@ -23,6 +23,7 @@ import {
   type Hand,
   type Json,
   type KeptReply,
+  type MailAbout,
   type Question,
   type Raising,
   type Revision,
@@ -1434,6 +1435,25 @@ describe("the person clearing an ask without answering it", () => {
         to: FERN.id,
         key: `ask-cleared-${id}`,
         body: `[cleared ask] ${id} — asked ${NOW.slice(11, 16)} UTC, while: choosing when refunds go out\nThe person cleared this question without answering it. Do not wait on an answer; ask again only if you still need one.\nYou went on assuming: nightly is fine.`,
+      },
+    ]);
+  });
+
+  test("the letter carries the question it was about and what the Tendy is told, apart from the header", async () => {
+    const abouts: MailAbout[] = [];
+    const b = await bench(async (_from, to, _body, _key, about) => {
+      abouts.push(about);
+      return done("mailed", to);
+    });
+    await b.asks.dismiss(await raised(b, FERN, BLOCKS));
+    await settle();
+    expect(abouts).toEqual([
+      {
+        kind: "askCleared",
+        questions: ["Ship the refunds page nightly?"],
+        told: [
+          "The person cleared this question without answering it. Do not wait on an answer; ask again only if you still need one.",
+        ],
       },
     ]);
   });

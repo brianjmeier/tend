@@ -48,6 +48,23 @@ describe("who wrote a letter", () => {
     ).toEqual([PAGE, COMMENTS, REPLY]);
   });
 
+  test("a Tendy's letter keeps that it closed a question, and never claims the person cleared one", () => {
+    const ended = { questions: ["Which wood?"], told: ["Closed by Fern: oak"] };
+    const closed: MailAbout = { kind: "askClosed", ...ended };
+    const cleared: MailAbout = { kind: "askCleared", ...ended };
+    const byFern = { kind: "tendy" as const, tendy: FERN };
+    expect([
+      aboutKept(byFern, closed),
+      aboutKept(byFern, cleared),
+      aboutKept({ kind: "tend" }, cleared),
+    ]).toEqual([closed, ABOUT_NOTHING, cleared]);
+    expect(
+      [closed, cleared].map((about) =>
+        decodeWith(mailAbout, JSON.parse(JSON.stringify(about))),
+      ),
+    ).toEqual([closed, cleared].map((value) => ({ kind: "decoded", value })));
+  });
+
   test("in words names the person, a Tendy and Tend, and for Tend's hand what it carries", () => {
     const named = [
       letterFrom({ kind: "person" }, ABOUT_NOTHING),

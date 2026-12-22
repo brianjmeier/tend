@@ -2,7 +2,6 @@ import {
   type AskHeld,
   TEND_HAND,
   ABOUT_ANSWER,
-  ABOUT_NOTHING,
   mailAbout,
   type MailAbout,
   ask as askCodec,
@@ -694,18 +693,31 @@ const answerBody = (
       : []),
   ].join("\n");
 
-const closeBody = (
+const endedLetter = (
+  ask: Call,
+  tag: "cleared ask" | "closed ask",
+  kind: "askCleared" | "askClosed",
+  told: readonly string[],
+): Pick<Letter, "body" | "about"> => ({
+  body: [header(tag, ask), ...told].join("\n"),
+  about: {
+    kind,
+    questions: questionsOf(ask).map((one) => one.question),
+    told,
+  },
+});
+
+const closedLetter = (
   ask: Call,
   closer: string,
   why: string,
   elsewhere: string | null,
-): string =>
-  [
-    header("closed ask", ask),
+): Pick<Letter, "body" | "about"> =>
+  endedLetter(ask, "closed ask", "askClosed", [
     `Closed by ${closer}: ${why}`,
     ...(elsewhere === null ? [] : [`Answered elsewhere: ${elsewhere}`]),
     ...assumed(ask),
-  ].join("\n");
+  ]);
 
 const secretsBody = (
   ask: Call,
@@ -748,12 +760,11 @@ const typedOf = (
 
 const WITHHELD: KeptReply = { kind: "withheld" };
 
-const clearBody = (ask: Call): string =>
-  [
-    header("cleared ask", ask),
+const clearedLetter = (ask: Call): Pick<Letter, "body" | "about"> =>
+  endedLetter(ask, "cleared ask", "askCleared", [
     "The person cleared this question without answering it. Do not wait on an answer; ask again only if you still need one.",
     ...assumed(ask),
-  ].join("\n");
+  ]);
 
 const CLEARED_WORDS: Readonly<Record<Cleared, (part: Part, at: At) => string>> =
   {
@@ -2113,8 +2124,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         ? {
             from: TEND_HAND,
             key: `ask-cleared-${part.ask.id}`,
-            body: clearBody(part.ask),
-            about: ABOUT_NOTHING,
+            ...clearedLetter(part.ask),
             handed: false,
           }
         : null;
@@ -2176,8 +2186,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         : {
             from: by,
             key: `ask-closed-${id}`,
-            body: closeBody(seen.ask, closer, why, elsewhere),
-            about: ABOUT_NOTHING,
+            ...closedLetter(seen.ask, closer, why, elsewhere),
             handed: false,
           };
       send(
