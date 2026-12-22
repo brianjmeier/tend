@@ -468,6 +468,18 @@ export const pathOf = (url: string): string => {
   return `${parsed.pathname}${parsed.search}`;
 };
 
+const LOOPBACK_V4 = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+
+export const isLoopback = (url: string): boolean => {
+  const host = new URL(url).hostname;
+  return (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "[::1]" ||
+    LOOPBACK_V4.test(host)
+  );
+};
+
 export type Served =
   | {
       readonly kind: "whole";

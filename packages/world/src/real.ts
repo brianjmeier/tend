@@ -25,6 +25,7 @@ import {
   endMarkerOf,
   FileError,
   gauge,
+  isLoopback,
   keptErrors,
   mintGroupId,
   outputBeforeMarker,
@@ -876,6 +877,8 @@ const realHttp: Http = {
         ...(carriesBody ? { body: new Uint8Array(request.body) } : {}),
         ...(signal === null ? {} : { signal }),
         ...(request.socket === null ? {} : { unix: request.socket }),
+        // A proxy would answer for this computer, or look for the address on its own.
+        ...(isLoopback(request.url) ? { proxy: false } : {}),
       });
       const headers = [...response.headers.entries()];
       const body = new Uint8Array(await response.arrayBuffer());
