@@ -160,7 +160,7 @@ type Placed = {
 };
 const placement = (group: string, id: string, image: string): Placed => ({
   id,
-  attributes: { placementGroup: group, state },
+  attributes: { placementGroup: group, state: "PARENT_PREPARE_FOR_SUBMISSION" },
   relationships: { image: { data: { id: image } } },
 });
 // `told` is what Apple answers about the draft's placements once it has been
@@ -221,7 +221,6 @@ const fixture = (told: Told = (rows) => rows) => {
         data.attributes.placementGroup,
         "new" + image,
         image,
-        fresh,
       );
       draft.unshift(row);
       return { data: row };
@@ -232,7 +231,6 @@ const fixture = (told: Told = (rows) => rows) => {
     pauses,
     draft,
     live,
-    waited: () => at,
     run: (interrupt = false) => {
       failed = interrupt;
       return placeScreenshots(api, "live", "draft", groups, {
@@ -312,14 +310,14 @@ test("a state Apple does not document is never taken as confirmed, and the error
     const { run, writes, pauses } = fixture(inState(state));
     const message = await problem(run());
     expect(message).toContain("Apple has not confirmed placements for phone");
-    expect(message).toContain("after 120 seconds");
+    expect(message).toContain("after 240 seconds");
     expect(message).toContain("Expected 2 to keep and 1 to remove");
     expect(message).toContain("Apple returned 3");
     expect(message).toContain(`to keep: ${said}`);
     expect(message).toContain("to remove: 1 PARENT_PREPARE_FOR_SUBMISSION");
     if (state) expect(message).toContain("Apple does not document ACTIVE");
     else expect(message).not.toContain("does not document");
-    expect(pauses.reduce((sum, ms) => sum + ms, 0)).toBe(120000);
+    expect(pauses.reduce((sum, ms) => sum + ms, 0)).toBe(240000);
     expect(writes.some((w) => w.startsWith("DELETE"))).toBeFalse();
   }
 });

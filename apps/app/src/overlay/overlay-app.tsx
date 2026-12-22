@@ -856,6 +856,7 @@ export function OverlayApp({
                 stops={stops}
                 onAct={onAct}
                 files={files}
+                sighting={sighting}
               />
             </LiveData>
             {notice === null ? null : (

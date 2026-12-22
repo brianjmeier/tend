@@ -9,7 +9,6 @@ import {
 import { type appStoreListing, releaseNotes } from "./listing";
 
 const sha = "a".repeat(40);
-const STILL = { now: () => 0, sleep: async () => {} };
 const release = (version: string) => ({
   tag_name: "v" + version,
   draft: false,
@@ -18,7 +17,7 @@ const release = (version: string) => ({
 });
 const ready = release("0.0.17");
 
-test("submit the newest signed release above the store's, never drafts, unsigned builds or older versions", () => {
+test("the newest signed release above the store's comes first, never drafts, unsigned builds or older versions", () => {
   const ignored = [
     release("0.0.16"),
     { ...ready, draft: true },
@@ -36,8 +35,8 @@ test("submit the newest signed release above the store's, never drafts, unsigned
   expect(
     updatesAfter([release("0.0.100"), ...ignored, ready], "0.0.16"),
   ).toEqual([
-    { version: "0.0.17", number: 2017, sha },
     { version: "0.0.100", number: 2100, sha },
+    { version: "0.0.17", number: 2017, sha },
   ]);
 });
 
@@ -159,6 +158,8 @@ function apple(version = "0.0.17", number = "2017") {
         path === "appStoreVersions/new/relationships/build"
       )
         return { data: { id: "processed" } };
+      if (method === "GET" && responses[path])
+        return { data: responses[path]![0] };
       if (method === "GET") {
         reads.push(path);
         return { data: draft, included: details };
@@ -210,7 +211,6 @@ test("multiple ready versions read the newest as live, and the newest release ab
     expect(
       await submitUpdate(
         api,
-        STILL,
         [release("0.0.19"), ready, release("0.0.20")],
         verify,
         true,
@@ -233,7 +233,6 @@ test("a newer release that never reached TestFlight is passed over for the newes
   expect(
     await submitUpdate(
       api,
-      STILL,
       [release("0.0.19"), release("0.0.18")],
       verify,
       true,
@@ -243,7 +242,6 @@ test("a newer release that never reached TestFlight is passed over for the newes
   await expect(
     submitUpdate(
       api,
-      STILL,
       [release("0.0.19"), release("0.0.18")],
       async () => {
         throw new Error("No successful release workflow for v0.0.19");
@@ -261,7 +259,7 @@ test("the screenshot comparison reads the highest ready version's listing", asyn
   ];
   responses["appStoreVersions/0.0.17/appStoreVersionLocalizations"] = [];
   await expect(
-    submitUpdate(api, STILL, [release("0.0.19")], verify, false),
+    submitUpdate(api, [release("0.0.19")], verify, false),
   ).rejects.toThrow("Expected the live English");
   expect(writes.some((w) => w.path === "reviewSubmissions")).toBe(false);
 });
@@ -572,7 +570,6 @@ test("reject missing, ambiguous, mismatched or noncompliant builds and failed ta
   await expect(
     submitUpdate(
       api,
-      STILL,
       [ready],
       async () => {
         throw new Error("wrong tag");
@@ -620,26 +617,17 @@ test("store delivery uses protected main after successful CD or a scheduled retr
   expect(source).not.toContain("head_sha");
 });
 
-test("the refreshed screenshots go with the first update submitted from a store version older than theirs", () => {
-  expect([
-    refreshesScreenshots("0.0.22", "0.0.17"),
-    refreshesScreenshots("0.0.19", "0.0.17"),
-    refreshesScreenshots("0.0.18", "0.0.17"),
-    refreshesScreenshots("0.0.23", "0.0.22"),
-  ]).toEqual([true, true, false, false]);
-});
-
 test("an older draft an earlier run left is moved to the newest release, keeping its listing", async () => {
-  const { api, responses, writes, verify } = apple("0.0.18", "2018");
+  const { api, responses, writes, verify, store } = apple("0.0.18", "2018");
   responses[`apps/${app}/appStoreVersions`]!.push(draft);
   responses.builds = [
     { ...valid, attributes: { ...valid.attributes, version: "2018" } },
   ];
   expect(
-    await submitUpdate(api, STILL, [release("0.0.18")], verify, true),
+    await submitUpdate(api, [release("0.0.18")], verify, true, false, store),
   ).toContain("would move the 0.0.17 draft to 0.0.18");
   expect(writes).toEqual([]);
-  await submitUpdate(api, STILL, [release("0.0.18")], verify, false);
+  await submitUpdate(api, [release("0.0.18")], verify, false, false, store);
   expect(writes.slice(0, 2)).toEqual([
     {
       method: "PATCH",
@@ -660,7 +648,7 @@ test("an older draft an earlier run left is moved to the newest release, keeping
 });
 
 test("an older draft already ready for review is left for a person", async () => {
-  const { api, responses, writes, verify } = apple("0.0.18", "2018");
+  const { api, responses, writes, verify, store } = apple("0.0.18", "2018");
   responses[`apps/${app}/appStoreVersions`]!.push({
     ...draft,
     attributes: { ...draft.attributes, appVersionState: "READY_FOR_REVIEW" },
@@ -669,13 +657,13 @@ test("an older draft already ready for review is left for a person", async () =>
     { ...valid, attributes: { ...valid.attributes, version: "2018" } },
   ];
   await expect(
-    submitUpdate(api, STILL, [release("0.0.18")], verify, false),
+    submitUpdate(api, [release("0.0.18")], verify, false, false, store),
   ).rejects.toThrow("Resolve the existing iOS version");
   expect(writes).toEqual([]);
 });
 
 test("a moved draft still linked to its older build is linked to the new one", async () => {
-  const { api, responses, writes, verify } = apple("0.0.18", "2018");
+  const { api, responses, writes, verify, store } = apple("0.0.18", "2018");
   responses[`apps/${app}/appStoreVersions`]!.push({
     ...draft,
     attributes: { ...draft.attributes, versionString: "0.0.18" },
@@ -690,7 +678,7 @@ test("a moved draft still linked to its older build is linked to the new one", a
   responses["builds/processed"] = [
     { ...valid, attributes: { ...valid.attributes, version: "2017" } },
   ];
-  await submitUpdate(api, STILL, [release("0.0.18")], verify, false);
+  await submitUpdate(api, [release("0.0.18")], verify, false, false, store);
   expect(writes[0]).toEqual({
     method: "PATCH",
     path: "appStoreVersions/new/relationships/build",

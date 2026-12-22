@@ -25,6 +25,7 @@ import {
   type Call,
   type ProposedSettings,
 } from "../../../../packages/protocol/src/index";
+import type { Glance } from "../../../../packages/protocol/src/overlay";
 import type { Data } from "../../../../packages/view/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../../packages/world/src/fake";

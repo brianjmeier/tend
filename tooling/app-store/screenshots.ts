@@ -275,7 +275,7 @@ const placementStates: Record<string, "placed" | "wait" | "stop"> = {
   PARENT_IN_REVIEW: "stop",
   PARENT_APPROVED: "stop",
 };
-const placementLimit = 120000;
+const placementLimit = 240000;
 
 const tally = (words: string[]) =>
   [...new Set(words)]
@@ -330,6 +330,7 @@ async function confirmPlacements(
         `. Expected ${order.length} to keep and ${old.length} to remove, Apple returned ${rows.length}` +
         `; to keep: ${tally(mine.map((p) => (moved.includes(p) ? "with another image" : stateOf(p))))}` +
         `; to remove: ${tally(rows.filter((p) => old.includes(p.id)).map(stateOf))}.` +
+        ` Placements: ${rows.map((p) => `${p.id} (image ${imageOf(p)}): ${stateOf(p)}`).join("; ") || "none"}.` +
         (unknown.size
           ? ` Apple does not document ${[...unknown].join(" or ")} as a placement state.`
           : ""),

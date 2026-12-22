@@ -24,7 +24,7 @@ Project: stores
 
 **Built, waiting for review**:
 
-- **Screenshot placement.** CD waits up to two minutes for Apple to confirm where the screenshots stand, then stops with every state Apple returned and its count. The run of 0.0.19 (50957590900) stopped here without saying what Apple answered.
+- **Screenshot placement.** CD waits up to four minutes for Apple to confirm where the screenshots stand, then stops with every state Apple returned and its count. The run of 0.0.19 (50957590900) stopped here without saying what Apple answered.
 - **Screenshots by checksum.** They live in `native/store/ios/screenshots/<display>/` and are sent only when their checksums change.
 - **Listing as files.** `native/store/ios/en-US/` and `native/store/android/en-US/`, each field held to the store's limit. A missing file sends nothing. CD sets the App Store's fields that differ; it does not send Play's texts. Release notes stay in `tooling/release/app-store-notes.json`, shared by both stores and held to Play's 500 characters.
 - **Review notes** come from `native/store/ios/review-notes.txt`. CD never reads or sends the contact, and stops when a version has no App Review details.

@@ -316,7 +316,7 @@ export const portBench = async (at: {
           clearing: () => {},
           ended: () => {},
         })
-        .answering(call, [{ labels: ["Ask Home"], edits: [] }]);
+        .answering(call, [{ labels: ["Ask Home"], edits: [], words: "" }]);
     },
   };
   return bench;

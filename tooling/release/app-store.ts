@@ -249,7 +249,6 @@ async function deliveredOf(
 
 export async function submitUpdate(
   api: Api,
-  clock: Clock,
   releases: Release[],
   verify: (version: string, sha: string) => Promise<void>,
   checkOnly: boolean,
@@ -356,7 +355,8 @@ export async function submitUpdate(
     );
 
   const whatsNew = releaseNotes(version);
-  if (draft) {
+  let relinks = moves;
+  if (draft && !moves) {
     const linked = await api.request(
       "GET",
       `appStoreVersions/${draft.id}/relationships/build`,
@@ -494,7 +494,6 @@ if (import.meta.main) {
   );
   const summary = await submitUpdate(
     appStoreConnect(needed("ASC_PRIVATE_KEY")),
-    { now: () => Date.now(), sleep: (ms) => Bun.sleep(ms) },
     releases.flat(),
     async (version, sha) => {
       const repo = needed("GITHUB_REPOSITORY");

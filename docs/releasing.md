@@ -489,12 +489,12 @@ images in this order, the draft keeps the ones it inherited.
 
 During a previous version's review, signed delivery uploads the images the
 next release needs. Once that draft is editable, the workflow places them,
-waits up to two minutes for Apple to confirm every device group, and only then
+waits up to four minutes for Apple to confirm every device group, and only then
 detaches the inherited screenshots and checks the order. The live images stay
 in the library. An unexpected draft image stops the update for inspection.
 
 If Apple does not confirm a group, the error lists the states and counts it
-returned. CD accepts only the
+returned, and each placement with its image and state. CD accepts only the
 [states Apple documents](https://developer.apple.com/documentation/appstoreconnectapi/appassetlibraryplacementstate)
 for a draft, and names any other. Decide what a new one means before adding it
 to `placementStates` in [screenshots.ts](../tooling/app-store/screenshots.ts).
