@@ -1,0 +1,86 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { startRun } from "./local-run";
+import { askedOf, imagesFor, kept } from "./rehearse";
+
+let root = "";
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), "tend-rehearse-"));
+});
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+test("the words choose the lanes, and an unknown one is refused", () => {
+  expect(askedOf([]).lanes).toEqual(["desktop"]);
+  expect(askedOf(["--ios", "--linux", "--distros", "all"])).toEqual({
+    lanes: ["linux", "ios"],
+    distros: "all",
+    targets: ["linux-arm64"],
+  });
+  expect(askedOf(["--all", "--x64"])).toMatchObject({
+    lanes: ["desktop", "linux", "ios", "android"],
+    targets: ["linux-arm64", "linux-x64"],
+  });
+  expect(() => askedOf(["--dekstop"])).toThrow("dekstop");
+});
+
+test("a distro runs only on an image pinned for that machine", () => {
+  const pinned = {
+    "arch linux-x64": "arch-x64",
+    "debian-13 linux-arm64": "debian-arm",
+    "debian-13 linux-x64": "debian-x64",
+  };
+  expect(imagesFor(pinned, "linux-arm64", "all")).toEqual([
+    ["debian-13", "debian-arm"],
+  ]);
+  expect(imagesFor(pinned, "linux-x64", ["arch"])).toEqual([
+    ["arch", "arch-x64"],
+  ]);
+  expect(() => imagesFor(pinned, "linux-arm64", ["arch"])).toThrow(
+    "no image is pinned for arch on linux-arm64",
+  );
+});
+
+test("a build is kept for its key, replaced by the next one, and never kept half made", async () => {
+  const cache = join(root, "cache");
+  let scratch = 0;
+  const make = (key: string, fails = false) => {
+    const at = join(root, `scratch-${(scratch += 1)}`);
+    mkdirSync(at);
+    return kept(cache, at, "app", key, async (out) => {
+      writeFileSync(join(out, "built"), key);
+      if (fails) throw new Error("the build failed");
+    });
+  };
+  const first = await make("one");
+  expect(await make("one", true)).toBe(first);
+  await expect(make("two", true)).rejects.toThrow("the build failed");
+  expect(readdirSync(join(cache, "kept", "app"))).toEqual(["one"]);
+  await make("two");
+  expect(readdirSync(join(cache, "kept", "app"))).toEqual(["two"]);
+});
+
+test("a step that runs out of time cleans up, keeps its log and is named with its cause", async () => {
+  const run = startRun(join(root, "run-cache"), join(root, "logs"));
+  const cleaned = join(root, "cleaned");
+  const script = `trap 'echo done > ${cleaned}; exit 1' TERM; echo booted; sleep 30 & wait`;
+  const late = run.step("ios", "boot", ["bash", "-c", script], {
+    cwd: root,
+    env: process.env,
+    limitMs: 400,
+  });
+  await expect(late).rejects.toThrow(
+    /ios: boot ran out of its 0\.4s[^]*booted/,
+  );
+  expect(existsSync(cleaned)).toBe(true);
+  expect(() => startRun(join(root, "run-cache"), join(root, "logs"))).toThrow(
+    "already running here",
+  );
+  run.close();
+  expect(readdirSync(join(root, "run-cache"))).toEqual([]);
+});

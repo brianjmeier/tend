@@ -1,58 +1,30 @@
-# Local CD Rehearsals (`tend-cd`)
+# Local rehearsals and checks
 
-`tend-cd` ([tooling/cd](../tooling/cd)) is a native Rust CLI that rehearses Tend's desktop, Linux container, iOS simulator, and Android emulator upgrade checks locally on Apple Silicon before tagging a release.
+Two commands let an Apple silicon Mac do work that GitHub otherwise does. Neither touches a signing key, and nothing built here is shipped: GitHub builds, signs and publishes every release itself.
 
-## Trust boundary (Mode A)
+## Rehearse a release
 
-Local rehearsals introduce **zero supply-chain trust regression**:
-
-- `tend-cd` never touches Apple Developer ID certificates, notarization keys, production updater signing keys, Play signing keys, or App Store Connect credentials.
-- All official shipped release binaries, signing, notarization, `remote` verification, GitHub Release promotion, and TestFlight uploads remain strictly on disposable GitHub-hosted runners triggered by pushing an annotated `vX.Y.Z` tag.
-- `tend-cd` replaces the slow pre-tag GitHub rehearsal loop locally using warm persistent caches and APFS zero-copy clones.
-
-## Quick start
+`bun run rehearse` upgrades the published release to your commit, with the same release scripts GitHub runs before a tag.
 
 ```sh
-# Inspect local toolchains, APFS clonefile, Docker/Kiri, Xcode simulators, Android SDK, and CAS cache
-bun run cd -- doctor
-
-# Fast desktop rehearsal (baseline -> candidate -> forward next, with Rust upgrade probe + loopback SSH)
+# macOS: published to this commit, then this commit to the next patch, also over SSH
 bun run rehearse
 
-# Rehearse desktop + Linux arm64 containers in parallel
-bun run rehearse -- --desktop --linux --linux-distros ubuntu-24.04,debian-13
+# Any of the others, or all four
+bun run rehearse --linux --ios --android
+bun run rehearse --all
 
-# Full Linux matrix across all pinned GHCR distros (arm64 native + x64 via Rosetta)
-bun run rehearse -- --linux --linux-distros all --linux-arch both
-
-# Rehearse iOS (iPhone + iPad concurrently) and Android HVF emulator
-bun run rehearse -- --ios --android
-
-# Run everything in parallel + static gates
-bun run rehearse -- --all --gates
-
-# Dry-run release cut (verifies clean main preconditions + runs local rehearsal)
-bun run cd -- cut
-
-# Only when ready to trigger the official GitHub-hosted release pipeline:
-bun run cd -- cut --push
+# Every pinned distro, and x64 too
+bun run rehearse --linux --distros all --x64
 ```
 
-## How `tend-cd` makes local rehearsals fast
+It tests the commit, not your uncommitted changes. If the commit still has the published version, it rehearses the next patch.
 
-1. **Content-addressed stage cache (`~/.cache/tend-cd/cas`)**: computes parallel `blake3` hashes of exact stage inputs (`desktop`, `linux-fixture`, `ios-ui-runner`, `ios-sim-app`, `android-apk`) and materializes cache hits in milliseconds via macOS `clonefile(2)`.
-2. **Zero-copy APFS scratch workspaces**: isolates `baseline`, `candidate`, and forward-probe `next` checkouts without mutating your working tree, APFS-cloning `.cache/cargo` so incremental `tend-window` and `upgrade` driver links complete in seconds.
-3. **Single-pass streaming packaging**: creates deterministic `.tar.gz` update archives and computes `SHA-256` digests in a single write pass with zero `tar` / `shasum` subprocesses.
-4. **Native Rust desktop upgrade probe (`tend-cd probe desktop`)**: drop-in Tokio + Hyper replacement for `desktop-upgrade.py` featuring APFS fixture cloning, an event-driven Unix-socket stream proxy, and an in-process `127.0.0.1:0` update feed server.
-5. **Parallel mobile and Linux fan-out**: runs iPhone and iPad simulator upgrades concurrently with cached `ios-ui-runner` products, and fans out pinned GHCR Linux distro containers from `tooling/release/runtime-images.json` in parallel under the same hardened sandbox (`--read-only`, `--cap-drop ALL`, `--network none`).
+- **Linux** needs Docker. The distros run the images pinned in `tooling/release/runtime-images.json`, without a network.
+- **iOS** needs Xcode, XcodeGen and a simulator runtime. The iPhone and the iPad run at once.
+- **Android** needs the SDK named by `ANDROID_HOME`, with the API 35 `google_apis` image for arm64.
 
-## Cache management
-
-```sh
-bun run cd -- cache status
-bun run cd -- cache prune --keep-days 14
-bun run cd -- cache prune --all
-```
+Logs are in `.cache/tend/rehearse`, one per step in the order they started. Builds are kept in `~/.cache/tend-rehearse` until the commit they came from is no longer the one rehearsed, with the Cargo output that makes the next build quick. Delete the folder whenever you need the space. Ctrl-C stops the steps and lets them remove their simulators.
 
 ## macOS CI checks on this Mac
 

@@ -31,4 +31,4 @@ await $`tar -czf /out/new/update.tar.gz -C /out/new Tend`;
 await $`bun run build:page && cargo build --release --locked --manifest-path native/shell/Cargo.toml --example upgrade --target-dir .cache/cargo`.cwd(
   "/work/old",
 );
-await $`cp /cargo/release/examples/upgrade /out/driver && chmod -R a+rX /out`;
+await $`cp /cargo/release/examples/upgrade /out/driver`;
