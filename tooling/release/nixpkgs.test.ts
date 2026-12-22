@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 
 const root = resolve(import.meta.dir, "../..");
-const script = `${root}/tooling/release/nixpkgs.sh`;
 const PACKAGE = "pkgs/by-name/te/tend";
 const { version } = z
   .looseObject({ version: z.string() })
@@ -28,7 +27,8 @@ const git = async (...args: string[]) => {
   if (done.code !== 0) throw new Error(done.stderr);
   return done.stdout;
 };
-const nixpkgs = (does: "prepare" | "submit") => run(["bash", script, does]);
+const nixpkgs = (does: "prepare" | "submit", from = root) =>
+  run(["bash", `${from}/tooling/release/nixpkgs.sh`, does]);
 const stub = async (name: string, body: string) => {
   await Bun.write(`${at}/bin/${name}`, `#!/bin/bash\n${body}\n`);
   await chmod(`${at}/bin/${name}`, 0o755);
@@ -132,6 +132,24 @@ describe("submitting a release to nixpkgs", () => {
     expect(await asked()).toContain(
       `pr create --repo NixOS/nixpkgs --base master --head sam:tend-update --title tend: 0.0.1 -> ${version}`,
     );
+  });
+
+  test("the pull request names the release that was prepared, not the one main still holds", async () => {
+    const ahead = `${at}/ahead`;
+    await cp(`${root}/nix`, `${ahead}/nix`, { recursive: true });
+    await cp(
+      `${root}/tooling/release/nixpkgs.sh`,
+      `${ahead}/tooling/release/nixpkgs.sh`,
+    );
+    await Bun.write(
+      `${ahead}/nix/release.json`,
+      JSON.stringify({ version: "99.0.0" }),
+    );
+    await upstreamHas(packagedAt("0.0.1"));
+    expect((await nixpkgs("prepare", ahead)).code).toBe(0);
+    expect((await nixpkgs("submit")).code).toBe(0);
+    expect(await asked()).toContain("--title tend: 0.0.1 -> 99.0.0");
+    expect(await asked()).toContain("/releases/tag/v99.0.0\n");
   });
 
   test("an update still open is replaced by the newer one", async () => {

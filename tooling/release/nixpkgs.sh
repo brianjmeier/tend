@@ -13,7 +13,6 @@ out=${OUT:?} fork=${FORK:?}
 remote=https://github.com/$fork
 export GIT_TERMINAL_PROMPT=0
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/nixpkgs.XXXXXXXX")
-version=$(jq -er .version "$here/nix/release.json")
 
 fork_head() { git ls-remote "$remote" "refs/heads/$1" | cut -f1; }
 
@@ -37,7 +36,8 @@ add_maintainer() {
 
 prepare() {
   clone
-  local base was
+  local base was version
+  version=$(jq -er .version "$here/nix/release.json")
   base=$(git rev-parse HEAD)
   mkdir -p "$out"
   if [[ -f "$package/release.json" ]]; then
@@ -89,7 +89,7 @@ submit() {
   git push --quiet --force-with-lease="refs/heads/$branch:$held" "$remote" "HEAD:refs/heads/$branch"
   local body open
   title=$(git log -1 --format=%s)
-  body=$(printf '%s\n' "Changelog: $releases/v$version" "" "Prepared by: $RUN_URL")
+  body=$(printf '%s\n' "Changelog: $releases/v${title##* }" "" "Prepared by: $RUN_URL")
   open=$(gh pr list --repo NixOS/nixpkgs --head "$branch" --author "${fork%%/*}" --state open --json number --jq '.[0].number // empty')
   if [[ -n "$open" ]]; then
     gh pr edit "$open" --repo NixOS/nixpkgs --title "$title" --body "$body"

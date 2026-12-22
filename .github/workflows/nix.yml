@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: tend-nix-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  group: tend-nix-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -71,6 +71,7 @@ jobs:
 
   flake:
     name: Open the flake's update here
+    concurrency: { group: tend-nix-flake, cancel-in-progress: false }
     needs: [release, build]
     if: github.event_name != 'pull_request' && needs.release.outputs.changed == 'true'
     runs-on: ubuntu-24.04
@@ -135,6 +136,8 @@ jobs:
     needs: [prepare]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.prepare.outputs.kind != 'none'
     environment: nixpkgs
+    # A newer release replaces one still waiting for its approval.
+    concurrency: { group: tend-nixpkgs-submit, cancel-in-progress: true }
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
