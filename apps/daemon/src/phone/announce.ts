@@ -2,6 +2,7 @@ import { isPairingPlace } from "../../../../packages/protocol/src/phone";
 import {
   command,
   howItEnded,
+  isLoopback,
   spawnFaultWords,
   succeeded,
   type Command,
@@ -65,18 +66,6 @@ const printable = (letter: string): boolean => {
 
 export const computerNameOf = (said: string): string =>
   cutTo([...said.trim()].filter(printable).join(""), NAME_BYTES).trim();
-
-const LOOPBACK_V4 = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
-
-export const isLoopbackRelay = (relay: string): boolean => {
-  const host = new URL(relay).hostname;
-  return (
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host === "[::1]" ||
-    LOOPBACK_V4.test(host)
-  );
-};
 
 export const announceRefusal = (shown: Shown): string | null => {
   if (!isPairingPlace(shown))
@@ -174,7 +163,7 @@ export const announcer = (options: AnnouncerOptions): Announcer => {
       options.report(ANNOUNCING, new Error(refused));
       return null;
     }
-    if (isLoopbackRelay(state.relay)) return null;
+    if (isLoopback(state.relay)) return null;
     return (await dnsSdHere()) ? state : null;
   };
 

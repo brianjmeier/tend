@@ -1,5 +1,5 @@
 ID: TUN-1
-Status: backlog
+Status: in-review
 Landed:
 Type: bug
 Created: 2026-12-22
@@ -30,3 +30,21 @@ it takes a machine that sets them itself.
   opens and a port with a program on it is refused.
 - A program that takes the connection and says nothing is still refused
   within 15 seconds.
+
+**Done**:
+
+- A request to this computer (`localhost`, `127.x.x.x`, `::1`) never goes
+  through a proxy. The rule is in the world's HTTP adapter
+  (`packages/world/src/real.ts`), so it holds for every request the daemon
+  sends to this computer, not only for tunnels. `toolkits/tunnels/index.ts`
+  did not change.
+- Tried on 22 December with real `ssh` and a throwaway `sshd` on 127.0.0.1,
+  and a proxy that answers everything. A free port opened on both addresses. A
+  port with a program on it was refused, on either address. A program that
+  says nothing was refused after 15 seconds, and so was a tunnel with nothing
+  behind it. The proxy saw no request.
+
+**Not checked**:
+
+- The installed app, and a real remote machine.
+- Linux.

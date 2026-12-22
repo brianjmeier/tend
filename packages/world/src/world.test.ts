@@ -276,6 +276,48 @@ httpContract("real", () => ({
   unreachable: "http://127.0.0.1:1",
 }));
 
+test("with a proxy set, a request to this computer goes around it, and one that leaves it does not", async () => {
+  const proxy = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: () => new Response("proxy"),
+  });
+  const before = { ...process.env };
+  process.env.HTTP_PROXY = process.env.http_proxy = proxy.url.href;
+  delete process.env.NO_PROXY;
+  delete process.env.no_proxy;
+  const saidAt = async (url: string) => {
+    const answer = await real.http.send(
+      {
+        method: "GET",
+        url,
+        socket: null,
+        headers: [],
+        body: new Uint8Array(),
+        redirects: "answer",
+      },
+      null,
+    );
+    return answer.kind === "response"
+      ? new TextDecoder().decode(answer.body)
+      : answer.kind;
+  };
+  try {
+    expect([
+      await saidAt(`http://127.0.0.1:${server.port}/ping`),
+      await saidAt(`http://localhost:${server.port}/ping`),
+      await saidAt("http://127.0.0.1:1/"),
+      await saidAt("http://[::1]:1/"),
+      await saidAt("http://outside.invalid/"),
+    ]).toEqual(["pong", "pong", "unreachable", "unreachable", "proxy"]);
+  } finally {
+    for (const name of ["HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy"])
+      if (before[name] === undefined) delete process.env[name];
+      else process.env[name] = before[name];
+    await proxy.stop(true);
+  }
+});
+
 socketsContract("real", async () => ({
   sockets: real.sockets,
   http: real.http,
