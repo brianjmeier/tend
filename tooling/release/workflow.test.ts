@@ -25,6 +25,7 @@ const job = z.looseObject({
   uses: z.string().optional(),
   environment: z.string().optional(),
   outputs: z.record(z.string(), z.string()).optional(),
+  env: z.record(z.string(), z.string()).optional(),
   steps: z.array(step).optional(),
 });
 const schema = z.looseObject({
@@ -665,10 +666,16 @@ test("only release staging, promotion and Android attachment can write the sourc
 test("signed upgrades run on fresh native runners and exercise real SSH without long-lived host keys", async () => {
   const remote = jobs.remote!;
   expect(remote.strategy?.matrix.include).toEqual([
-    { target: "macos-arm64", runner: "macos-15" },
-    { target: "linux-x64", runner: "ubuntu-24.04" },
-    { target: "linux-arm64", runner: "ubuntu-24.04-arm" },
+    { target: "macos-arm64", runner: "macos-15", git: "older-than-2.41" },
+    { target: "linux-x64", runner: "ubuntu-24.04", git: "" },
+    { target: "linux-arm64", runner: "ubuntu-24.04-arm", git: "" },
   ]);
+  expect(remote.env?.TEND_GATE_GIT).toBe("${{ matrix.git }}");
+  expect(
+    Object.entries(jobs)
+      .filter(([name]) => name !== "remote")
+      .filter(([, job]) => JSON.stringify(job).includes("TEND_GATE_GIT")),
+  ).toEqual([]);
   expect(remote["runs-on"]).toBe("${{ matrix.runner }}");
   expect(JSON.stringify(remote)).not.toMatch(
     /secrets\.|TEND_UPGRADE_|REMOTE_HOST/,

@@ -14,7 +14,9 @@ import {
   editPersonal,
   farShell,
   FAR_PROFILES,
+  gateGitOf,
   gitAheadProfile,
+  ownGitRefusal,
   laidOut,
   pairOf,
   sshdConfig,
@@ -576,6 +578,32 @@ describe("the edited toolkit on the linked Tendy", () => {
 });
 
 describe("the old build's Git", () => {
+  test("only a job that asks for older Git requires it; elsewhere the machine's own Git runs whichever isolation it takes", () => {
+    expect([undefined, "", "older-than-2.41", "newer"].map(gateGitOf)).toEqual([
+      "own",
+      "own",
+      "older-than-2.41",
+      {
+        kind: "refused",
+        why: 'TEND_GATE_GIT is older-than-2.41 or unset, and it was "newer"',
+      },
+    ]);
+    const apple = "git version 2.50.1 (Apple Git-155)";
+    expect([
+      ownGitRefusal("own", apple, "attr-source"),
+      ownGitRefusal("own", "git version 2.39.5", "info-attributes"),
+      ownGitRefusal("older-than-2.41", "git version 2.39.5", "info-attributes"),
+      ownGitRefusal("older-than-2.41", apple, "attr-source"),
+      ownGitRefusal("own", "hub version 2.14.2", null),
+    ]).toEqual([
+      null,
+      null,
+      null,
+      `this runner's own Git is ${apple}, which takes --attr-source, so the gate no longer covers Git older than 2.41: run it on a runner whose Git is older`,
+      "the far machine's own Git names no version: hub version 2.14.2",
+    ]);
+  });
+
   test("the far profiles put a newer Git first for a login shell, bash or zsh", async () => {
     const home = await realpath(await mkdtemp(join(tmpdir(), "tl-git-")));
     try {

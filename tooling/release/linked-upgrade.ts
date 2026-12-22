@@ -555,22 +555,48 @@ const gitAhead = async (bench: Bench): Promise<Git | null> => {
   return git;
 };
 
-const isolatedClones = async (dataDir: string): Promise<readonly string[]> => {
+export type GateGit = "own" | "older-than-2.41";
+
+export const gateGitOf = (told: string | undefined): GateGit | Refused =>
+  told === undefined || told === ""
+    ? "own"
+    : told === "older-than-2.41"
+      ? told
+      : refused(
+          `TEND_GATE_GIT is older-than-2.41 or unset, and it was ${JSON.stringify(told)}`,
+        );
+
+export const ownGitRefusal = (
+  wanted: GateGit,
+  said: string,
+  isolation: Isolation | null,
+): string | null =>
+  isolation === null
+    ? `the far machine's own Git names no version: ${said}`
+    : wanted === "older-than-2.41" && isolation === "attr-source"
+      ? `this runner's own Git is ${said}, which takes --attr-source, so the gate no longer covers Git older than 2.41: run it on a runner whose Git is older`
+      : null;
+
+const clonesBy = async (
+  dataDir: string,
+  isolation: Isolation,
+): Promise<readonly string[]> => {
   const repos = `${dataDir}/repos`;
   const clones = (await readdir(repos)).filter((name) => name.endsWith(".git"));
   holds(clones.length > 0, `the far home made no clone under ${repos}`);
-  const kept = await Promise.all(
-    clones.map(async (name) =>
-      endsIsolated(
+  const wrong = await Promise.all(
+    clones.map(async (name) => {
+      const lined = endsIsolated(
         await readFile(`${repos}/${name}/info/attributes`, "utf8").catch(
           () => "",
         ),
-      )
+      );
+      return lined === (isolation === "info-attributes")
         ? []
-        : [`${repos}/${name}`],
-    ),
+        : [`${repos}/${name}`];
+    }),
   );
-  return kept.flat();
+  return wrong.flat();
 };
 
 export type Reach = {
@@ -728,6 +754,7 @@ type Bench = {
   readonly reach: Reach;
   readonly cut: AbortSignal;
   readonly files: Files;
+  readonly git: GateGit;
 };
 
 const startHome = async (
@@ -1215,18 +1242,9 @@ const upgraded = async (
     await rm(`${bench.farHome}/${name}`, { force: true });
   const own = await farGit(bench);
   progress(`the far machine's own Git is ${own.said} at ${own.path}`);
-  holds(
-    own.isolation !== null,
-    `the far machine's own Git at ${own.path} names no version: ${own.said}`,
-  );
-  holds(
-    !(
-      process.env.GITHUB_ACTIONS === "true" &&
-      bench.system === "macos" &&
-      own.isolation === "attr-source"
-    ),
-    `this macOS runner's own Git is ${own.said}, which takes --attr-source, so the gate no longer covers Git older than 2.41: run it on a runner whose Git is older`,
-  );
+  const ownRefused = ownGitRefusal(bench.git, own.said, own.isolation);
+  if (ownRefused !== null) throw new Gate(ownRefused);
+  const ownIsolation = own.isolation!;
   holds(
     processes().some((one) => one.pid === before[0]!.pid),
     `the far daemon ${before[0]!.pid} ended with the old Home, before any upgrade`,
@@ -1306,15 +1324,15 @@ const upgraded = async (
     ),
   );
   holds(another !== null, `no second Tendy started on devbox on ${next.build}`);
-  if (own.isolation === "info-attributes") {
-    const open = await isolatedClones(farData.install.dataDir);
-    holds(
-      open.length === 0,
-      `${next.build} ran ${own.said} on ${open.join(", ")} without its line last in info/attributes`,
-    );
-  }
+  const wrong = await clonesBy(farData.install.dataDir, ownIsolation);
+  holds(
+    wrong.length === 0,
+    ownIsolation === "info-attributes"
+      ? `${next.build} ran ${own.said} on ${wrong.join(", ")} without its line last in info/attributes`
+      : `${next.build} wrote its older-Git line into ${wrong.join(", ")} though ${own.said} takes --attr-source`,
+  );
   progress(
-    `a second far Tendy ${another} started on ${next.build} with ${own.said}${own.isolation === "info-attributes" ? ", its clone isolated through info/attributes" : ""}`,
+    `a second far Tendy ${another} started on ${next.build} with ${own.said}, isolated through ${ownIsolation === "info-attributes" ? "info/attributes" : "--attr-source"}`,
   );
 
   await stopHome(second, "new");
@@ -1366,6 +1384,7 @@ const cleaned = async (
 
 export const gate = async (
   asked: Extract<Asked, { readonly kind: "asked" }>,
+  git: GateGit,
 ): Promise<Passed> => {
   const target = hostTarget(process.platform, process.arch);
   if (target === null)
@@ -1412,6 +1431,7 @@ export const gate = async (
       reach,
       cut: AbortSignal.timeout(WHOLE_MS),
       files,
+      git,
     };
     return await upgraded(bench, pair, target.folder, asked.transport);
   } catch (error) {
@@ -1431,7 +1451,12 @@ if (import.meta.main) {
     console.error(asked.why);
     process.exit(2);
   }
-  const outcome = await gate(asked).then(
+  const git = gateGitOf(process.env.TEND_GATE_GIT);
+  if (typeof git !== "string") {
+    console.error(git.why);
+    process.exit(2);
+  }
+  const outcome = await gate(asked, git).then(
     (passed) => ({ kind: "passed" as const, passed }),
     (error: unknown) => ({
       kind: "failed" as const,
