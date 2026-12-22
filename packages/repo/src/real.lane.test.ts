@@ -9,10 +9,11 @@ import {
   rename,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 import {
   parseBranch,
@@ -464,33 +465,176 @@ describe("the git repo", () => {
     expect(await readFile(join(at, "notes"), "utf8")).toBe("unpublished");
   });
 
-  test("a branch stays held while its worktree's folder is only out of sight, and the worktree works once it is back", async () => {
+  const treesOn = async (...names: readonly string[]) => {
     const { repo, bench, remote } = await ready();
-    const at = join(bench.base, "away");
-    const here = join(bench.base, "here");
     const dir = await ensured(repo, remote);
-    const topic = branch("topic");
-    await bench.advance(topic);
-    for (const [name, path] of [
-      [topic, at],
-      [branch("other"), here],
-    ] as const)
-      answered(
-        await repo.addWorktree(dir, name, path, "kept-or-default"),
-        "added",
-      );
-    await rename(at, `${at}.moved`);
+    const add = (name: string, path: string) =>
+      repo.addWorktree(dir, branch(name), path, "kept-or-default");
+    const at = (name: string) => join(bench.base, name);
+    for (const name of names) answered(await add(name, at(name)), "added");
+    const move = (from: string, to: string) =>
+      repo.move(at(from), branch(to), "refuse", "open", null);
+    return { repo, bench, add, at, move };
+  };
+
+  test("a worktree whose folder was deleted by hand frees its branch for the first that asks, by a move or by a new worktree", async () => {
+    const { add, at, move } = await treesOn("moved", "added", "here");
+    for (const name of ["moved", "added"])
+      await rm(at(name), { recursive: true });
+    expect([
+      (await move("here", "moved")).kind,
+      (await add("added", at("again"))).kind,
+    ]).toEqual(["moved", "added"]);
+  });
+
+  test("a deleted worktree frees its branch too when Tend reaches its folder through a link", async () => {
+    const { bench, add, at, move } = await treesOn("here");
+    await mkdir(at("real"));
+    await symlink(at("real"), at("link"));
+    for (const name of ["topic", "beside"])
+      answered(await add(name, join(bench.base, "link", name)), "added");
+    await rm(at("link/topic"), { recursive: true });
+    expect((await move("here", "topic")).kind).toBe("moved");
+  });
+
+  test("a worktree whose disk left its empty mount folder behind keeps its branch, and works once the disk is back", async () => {
+    const { repo, add, at, move } = await treesOn("mnt/topic", "here");
+    await rename(at("mnt"), at("mnt.off"));
+    await mkdir(at("mnt"));
     const asked = [
-      await repo.move(here, topic, "refuse", "open", null),
-      await repo.addWorktree(dir, topic, join(bench.base, "new"), "kept"),
+      (await move("here", "mnt/topic")).kind,
+      (await add("other", at("other"))).kind,
+      (await add("mnt/topic", at("new"))).kind,
     ];
-    await rename(`${at}.moved`, at);
-    expect([...asked, (await repo.attached(at)).kind]).toEqual([
-      { kind: "taken", branch: topic, at },
-      { kind: "taken", branch: topic, at },
+    await rm(at("mnt"), { recursive: true });
+    await rename(at("mnt.off"), at("mnt"));
+    expect([...asked, (await repo.attached(at("mnt/topic"))).kind]).toEqual([
+      "taken",
+      "added",
+      "taken",
       "attached",
     ]);
   });
+
+  test("a move that is refused drops no record, and one that goes ahead keeps the commits of a deleted worktree that stood on no branch", async () => {
+    const { bench, at, move } = await treesOn("topic", "here");
+    await bench.detach(at("topic"));
+    const alone = await bench.commit(at("topic"));
+    await rm(at("topic"), { recursive: true });
+    const unpushed = await bench.commit(at("here"));
+    const refused = await move("here", "topic");
+    await benchGit(["push", "--quiet", "origin", "HEAD"], at("here"));
+    const moved = await move("here", "topic");
+    expect([
+      refused.kind,
+      moved.kind,
+      unpushed === alone,
+      (await benchGit(["rev-list", "--all", "--reflog"], at("here")))
+        .split("\n")
+        .includes(alone),
+    ]).toEqual(["refused", "moved", false, true]);
+  });
+
+  test("a deleted worktree on its branch keeps its record when the move that asks is refused", async () => {
+    const { bench, at, move } = await treesOn("topic", "here");
+    await rm(at("topic"), { recursive: true });
+    await bench.commit(at("here"));
+    expect((await move("here", "topic")).kind).toBe("refused");
+    expect(
+      await benchGit(["worktree", "list", "--porcelain"], at("here")),
+    ).toContain(`worktree ${at("topic")}\n`);
+  });
+
+  test("a record written with a relative path frees its deleted worktree's branch, and keeps one in the middle of a rebase", async () => {
+    const { add, at, move } = await treesOn("deleted", "busy", "here");
+    await UNDERWAY.rebase(at("busy"));
+    for (const name of ["deleted", "busy"]) {
+      const pointer = await benchGit(
+        ["rev-parse", "--path-format=absolute", "--git-path", "gitdir"],
+        at(name),
+      );
+      await writeFile(
+        pointer,
+        `${relative(dirname(pointer), join(at(name), ".git"))}\n`,
+      );
+      await rename(at(name), at(`${name}.moved`));
+    }
+    expect([
+      (await move("here", "deleted")).kind,
+      (await add("busy", at("new"))).kind,
+    ]).toEqual(["moved", "taken"]);
+  });
+
+  test("a branch switched to by hand is freed too once that worktree's folder is deleted", async () => {
+    const { at, move } = await treesOn("first", "here");
+    await benchGit(["switch", "--quiet", "--create", "topic"], at("first"));
+    await rm(at("first"), { recursive: true });
+    expect((await move("here", "topic")).kind).toBe("moved");
+  });
+
+  test("a missing worktree that is locked or in the middle of a rebase keeps its branch, and works once its folder is back", async () => {
+    const { repo, add, at, move } = await treesOn("locked", "rebasing", "here");
+    await benchGit(["worktree", "lock", at("locked")], at("locked"));
+    await UNDERWAY.rebase(at("rebasing"));
+    const names = ["locked", "rebasing"];
+    for (const name of names) await rename(at(name), at(`${name}.moved`));
+    answered(await add("unrelated", at("unrelated")), "added");
+    const asked = [];
+    for (const name of names)
+      asked.push(await move("here", name), await add(name, at("new")));
+    for (const name of names) await rename(at(`${name}.moved`), at(name));
+    expect(asked).toEqual(
+      names.flatMap((name) =>
+        Array.from({ length: 2 }, () => ({
+          kind: "taken" as const,
+          branch: branch(name),
+          at: at(name),
+        })),
+      ),
+    );
+    expect((await repo.attached(at("locked"))).kind).toBe("attached");
+    expect(await benchGit(["status", "--short"], at("rebasing"))).toBeString();
+  });
+
+  test("a deleted worktree's record never takes a live one with it, though Git gave the live one the same name", async () => {
+    const { repo, add, at, move } = await treesOn(
+      "old/same",
+      "old/beside",
+      "here",
+    );
+    await rm(at("old/same"), { recursive: true });
+    await benchGit(["worktree", "prune"], at("here"));
+    answered(await add("live", at("new/same")), "added");
+    const freed = await move("here", "old/same");
+    answered(await add("away", at("disk/away")), "added");
+    await rename(at("disk"), at("disk.off"));
+    answered(await add("more", at("more")), "added");
+    expect((await repo.removeWorktree(at("old/same"))).kind).toBe("missing");
+    expect([
+      freed.kind,
+      (await repo.attached(at("new/same"))).kind,
+      await benchGit(["status", "--porcelain"], at("new/same")),
+    ]).toEqual(["moved", "attached", ""]);
+  });
+
+  for (const away of ["missing", "a link to nothing"] as const)
+    test(`with the folder that holds them ${away}, worktrees keep their branches and work once it is back, whatever is added elsewhere`, async () => {
+      const { repo, bench, add, at, move } = await treesOn("wt/first", "here");
+      const root = at("wt");
+      await rename(root, `${root}.off`);
+      if (away !== "missing") await symlink(join(bench.base, "none"), root);
+      const asked = [
+        (await add("other", at("other"))).kind,
+        (await move("here", "wt/first")).kind,
+      ];
+      if (away !== "missing") await rm(root);
+      await rename(`${root}.off`, root);
+      expect([...asked, (await repo.attached(at("wt/first"))).kind]).toEqual([
+        "added",
+        "taken",
+        "attached",
+      ]);
+    });
 
   test("a worktree on a disk that is away keeps its branch and works once the disk is back, whatever else is added and removed meanwhile, and one deleted by hand is freed unless it is locked", async () => {
     const { repo, bench, remote } = await ready();
