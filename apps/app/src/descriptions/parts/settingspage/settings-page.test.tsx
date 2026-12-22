@@ -4508,6 +4508,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
               kind: "notConnected",
               machine: "devbox",
               lastConnected: null,
+              redials: true,
               reach: {
                 kind: "down",
                 since: "2026-11-11T09:12:00.000Z",
