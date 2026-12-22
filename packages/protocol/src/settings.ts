@@ -327,6 +327,13 @@ export const itemFieldRefusal = (
 ): ItemFieldRefusal | null => {
   const value = valueAt(item, field.path);
   if (value === undefined) return null;
+  const { control } = field;
+  if (
+    value === "" &&
+    control.kind === "select" &&
+    !control.options.some((option) => option.value === "")
+  )
+    return { kind: "empty", words: EMPTY_WORDS.select! };
   const wrong = kindRefusal(field.control, value);
   if (wrong !== null) return { kind: "wrong", words: wrong };
   const empty =

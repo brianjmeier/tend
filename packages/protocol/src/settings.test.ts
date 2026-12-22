@@ -12,6 +12,7 @@ import {
   fieldControl,
   fieldsRefusal,
   itemFieldRefusal,
+  type ItemField,
   kindRefusal,
   lengthWords,
   listedSetting,
@@ -888,6 +889,20 @@ describe("a setting", () => {
       null,
       null,
     ]);
+  });
+
+  test("a choice not made yet says to choose one, not that its field cannot write it", () => {
+    const program: ItemField = {
+      path: ["program"],
+      label: "Program",
+      control: { kind: "select", options: [{ value: "pi", words: "Pi" }] },
+      when: null,
+    };
+    expect([
+      itemFieldRefusal(program, { program: "" }),
+      itemFieldRefusal(program, { program: "gone" })?.kind,
+      itemFieldRefusal(program, { program: "pi" }),
+    ]).toEqual([{ kind: "empty", words: "choose one" }, "wrong", null]);
   });
 
   const PROGRAM_EMPTIES: readonly FieldControl[] = [
