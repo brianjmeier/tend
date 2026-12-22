@@ -467,6 +467,7 @@ function Relay({
             if (event.key === "Enter") void save();
             if (event.key === "Escape" && draft !== written) {
               event.preventDefault();
+              event.stopPropagation();
               setDraft(written);
               setRefused(null);
             }

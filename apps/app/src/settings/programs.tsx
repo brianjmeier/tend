@@ -82,6 +82,7 @@ function ProgramRow({
   now,
   words,
   save,
+  remove,
 }: {
   readonly item: ListItem;
   readonly at: number | null;
@@ -91,6 +92,7 @@ function ProgramRow({
   readonly now: number;
   readonly words: Mark | null;
   readonly save: Save;
+  readonly remove: (own: readonly Json[]) => void;
 }) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const name = textOf(item.value, "name");
@@ -150,7 +152,7 @@ function ProgramRow({
                   label: "Remove",
                   icon: "trash",
                   onSelect: () =>
-                    void written(own.filter((_, index) => index !== at)),
+                    remove(own.filter((_, index) => index !== at)),
                 },
               ]}
               label={`Change ${shown ?? "this program"}`}
@@ -351,7 +353,7 @@ export function ProgramRows({
       groupOf={(item) =>
         machineHeadingOf(machineName(rowAt, textOf(item.value, "machine")))
       }
-      row={({ item, at, own, save }) => (
+      row={({ item, at, own, save, remove }) => (
         <ProgramRow
           item={item}
           at={at}
@@ -361,6 +363,7 @@ export function ProgramRows({
           now={rowAt.facts.now}
           words={words(item)}
           save={save}
+          remove={remove}
         />
       )}
       adding={(adding) => (

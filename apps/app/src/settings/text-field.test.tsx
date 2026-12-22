@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 
 import { SettingId } from "../../../../packages/protocol/src/index";
+import type { Notice } from "../kit/refusal";
 import { TextField } from "./declared";
 
 afterEach(cleanup);
@@ -123,4 +124,55 @@ test("a save that ends while more is being typed leaves the typing alone", async
   type("one more");
   await act(async () => answer.resolve(false));
   expect(field.value).toBe("one more");
+});
+
+test("an Escape that puts the value back stops there, and one with nothing to put back goes on to what the field is in", async () => {
+  const heard: string[] = [];
+  const view = render(
+    <div onKeyDown={(event) => heard.push(event.key)}>
+      <Row refuse={Promise.resolve(false)} />
+    </div>,
+  );
+  const field = view.getByRole("textbox", { name: LABEL });
+  fireEvent.change(field, { target: { value: "decision" } });
+  await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
+  const first = heard.length;
+  await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
+  expect([first, heard]).toEqual([0, ["Escape"]]);
+});
+
+test("an older value refused after a newer one was sent does not come back over it", async () => {
+  const answers = [
+    Promise.withResolvers<Notice | null>(),
+    Promise.withResolvers<Notice | null>(),
+  ];
+  let sent = 0;
+  const view = render(
+    <TextField
+      setting={{
+        path: [],
+        id: SettingId.spelled("pr.adrLabel"),
+        label: LABEL,
+        control: { kind: "text", trims: true },
+        value: "adr",
+      }}
+      control={{ kind: "text", trims: true }}
+      value="adr"
+      onPutBack={() => {}}
+      onCommit={() => answers[sent++]!.promise}
+    />,
+  );
+  const field = view.getByRole("textbox", { name: LABEL }) as HTMLInputElement;
+  const enter = async (value: string): Promise<void> => {
+    fireEvent.change(field, { target: { value } });
+    await act(async () => void fireEvent.keyDown(field, { key: "Enter" }));
+  };
+  await enter("bad");
+  await enter("good");
+  await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
+  await act(async () =>
+    answers[0]!.resolve({ words: "Tend is busy", tone: "error" }),
+  );
+  await act(async () => answers[1]!.resolve(null));
+  expect(field.value).toBe("adr");
 });

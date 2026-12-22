@@ -26,6 +26,8 @@ import { rowsSayAll } from "../../../settings/list-items";
 import type { MachinePicks } from "../../../settings/machine-picks";
 import { ProgramRows } from "../../../settings/programs";
 import type { GardenRowAt, RowAt } from "../../../settings/row-at";
+import { shown } from "../../../settings/edits";
+import { Note } from "../../../settings/note";
 import { SafetyRow } from "../../../settings/safety-row";
 import { StartRows } from "../../../settings/starting";
 import type { DeclaredState } from "../../../settings/use-declared";
@@ -114,7 +116,10 @@ export function ByKind({
 }): ReactNode {
   const removing = useRemoves();
   if (listed.setting.id === ROLE_LISTENERS && at.drawn.kind === "live") {
-    const locked = decodeWith(lockList, listed.setting.value);
+    const locked = decodeWith(
+      lockList,
+      shown(listed, state.edits.get(listed.setting.id), at.here).value,
+    );
     if (
       locked.kind === "refused" ||
       !locked.value.length ||
@@ -124,6 +129,7 @@ export function ByKind({
     return (
       <div className="flex min-w-0 flex-col gap-2">
         <span className="font-semibold">{listed.setting.label}</span>
+        <Note notice={state.notes.get(listed.setting.id) ?? null} />
         {locked.value.map((one, i) => (
           <div
             className="flex flex-wrap items-center justify-between gap-2"
@@ -138,10 +144,10 @@ export function ByKind({
               aria-label={"Remove " + one.id + " from all Builders"}
               onClick={removing(
                 () =>
-                  void state.save(
-                    listed.setting,
-                    locked.value.filter((_, j) => j !== i),
-                  ),
+                  void state.write(listed.setting, {
+                    kind: "value",
+                    value: locked.value.filter((_, j) => j !== i),
+                  }),
               )}
             >
               Remove

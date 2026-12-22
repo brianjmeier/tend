@@ -328,6 +328,7 @@ export type AddableRow = {
   readonly at: number | null;
   readonly own: readonly Json[];
   readonly save: SaveOwn;
+  readonly remove: (own: readonly Json[]) => void;
 };
 
 export type Adding = {
@@ -418,6 +419,12 @@ export function AddableRows({
                       at: isHere(item.from, at.here) ? index : null,
                       own,
                       save,
+                      // Said under the list: a removed row is gone while it saves.
+                      remove: (own) =>
+                        void state.write(setting, {
+                          kind: "value",
+                          value: [...own],
+                        }),
                     })}
                   </Fragment>,
                 ]

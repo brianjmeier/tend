@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import {
-  sameJson,
   whyAlone,
   type Json,
   type ListedSetting,
@@ -80,6 +79,9 @@ const replacedIn = (
   why: whyOf(listedIn(listing, setting)?.critical ?? null),
 });
 
+// What a setting held as the person saw it when they pressed, which is what their change is built on, and the change of theirs it came from where that one was not listed yet.
+export type Seen = { readonly value: Json; readonly edit: Edit | null };
+
 export type SettingsStore = {
   readonly held: (key: string) => Held;
   readonly subscribe: (key: string, heard: () => void) => () => void;
@@ -90,12 +92,14 @@ export type SettingsStore = {
     setting: Setting,
     edit: Edit,
     typed: string | null,
+    seen: Seen,
   ) => Promise<Notice | null>;
   readonly save: (
     source: SettingsSource,
     setting: Setting,
     value: Json,
     typed: string | null,
+    seen: Seen,
   ) => Promise<Notice | null>;
   readonly replaceSecret: (
     source: SettingsSource,
@@ -123,14 +127,13 @@ type Reader = {
   reads: number;
   latest: Promise<void>;
   readonly sending: Map<SettingId, Sending>;
+  readonly landed: WeakSet<Edit>;
+  readonly refusals: WeakMap<Edit, Notice>;
   moved: { readonly by: unknown } | null;
 };
 
 // The last change of a setting on its way: the next one waits for it, and is written over what it leaves.
-type Sending = {
-  readonly edit: Edit;
-  readonly told: Promise<Notice | null>;
-};
+type Sending = { readonly told: Promise<Notice | null> };
 
 const READING: Held = {
   listing: { kind: "reading" },
@@ -152,6 +155,17 @@ const wasIn = (listing: Listing, id: SettingId): Json => {
       ? listing.listed.find((one) => one.setting.id === id)
       : undefined;
   return listed === undefined ? null : ownOf(listed);
+};
+
+export const seenIn = (
+  held: Pick<Held, "listing" | "edits">,
+  id: SettingId,
+): Seen => {
+  const edit = held.edits.get(id) ?? null;
+  return {
+    edit,
+    value: edit === null ? wasIn(held.listing, id) : valueOf(edit),
+  };
 };
 
 const toldOf = (
@@ -179,6 +193,8 @@ export const settingsStore = (): SettingsStore => {
       reads: 0,
       latest: Promise.resolve(),
       sending: new Map(),
+      landed: new WeakSet(),
+      refusals: new WeakMap(),
       moved: null,
     };
     readers.set(key, made);
@@ -213,7 +229,10 @@ export const settingsStore = (): SettingsStore => {
       ...held,
       listing: { kind: "read", listed },
       again: null,
-      edits: pendingEdits(held.edits, listed),
+      edits: pendingEdits(
+        new Map([...held.edits].filter(([, edit]) => !reader.landed.has(edit))),
+        listed,
+      ),
     }));
   };
   const note = (key: string, id: SettingId, notice: Notice | null): void =>
@@ -245,41 +264,46 @@ export const settingsStore = (): SettingsStore => {
       source.name,
       setting,
     );
-    if (told !== null) dropped(source.key, setting.id, edit);
+    // A saved value shows until the next read that works: from then on, what the daemon lists shows.
+    const { landed, refusals } = readerOf(source.key);
+    if (told === null) landed.add(edit);
+    else dropped(source.key, setting.id, edit);
+    if (told?.tone === "error") refusals.set(edit, told);
     await read(source);
-    // The daemon may keep a value in other words than it was sent in, so once what it lists has moved, that is what shows.
-    if (!sameJson(wasIn(readerOf(source.key).held.listing, setting.id), was))
-      dropped(source.key, setting.id, edit);
     return told;
   };
-  const sentAfter = async (
-    before: Sending,
+  // Where what the person saw was refused, a list built on it is refused for the same reason, and a single value goes over what is held.
+  const sentOnSeen = (
     source: SettingsSource,
     setting: Setting,
     edit: Edit,
     typed: string | null,
+    seen: Seen,
   ): Promise<Notice | null> => {
-    const told = await before.told;
-    const refused = told?.tone === "error";
-    const built = isWhole(valueOf(edit)) || isWhole(valueOf(before.edit));
-    if (refused && built) {
-      dropped(source.key, setting.id, edit);
-      return told;
-    }
-    const { listing, again } = readerOf(source.key).held;
-    const was =
-      refused || (told === null && again === null && !built)
-        ? wasIn(listing, setting.id)
-        : valueOf(before.edit);
-    return sentOver(source, setting, edit, typed, was);
+    const { held, refusals } = readerOf(source.key);
+    const refused = seen.edit === null ? undefined : refusals.get(seen.edit);
+    if (refused === undefined)
+      return sentOver(source, setting, edit, typed, seen.value);
+    if (!isWhole(valueOf(edit)) && !isWhole(seen.value))
+      return sentOver(
+        source,
+        setting,
+        edit,
+        typed,
+        wasIn(held.listing, setting.id),
+      );
+    dropped(source.key, setting.id, edit);
+    refusals.set(edit, refused);
+    return Promise.resolve(refused);
   };
   const sent = async (
     source: SettingsSource,
     setting: Setting,
     edit: Edit,
     typed: string | null,
+    seen: Seen,
   ): Promise<Notice | null> => {
-    const { held, sending } = readerOf(source.key);
+    const { sending } = readerOf(source.key);
     const before = sending.get(setting.id);
     note(source.key, setting.id, null);
     change(source.key, (held) => ({
@@ -287,17 +311,12 @@ export const settingsStore = (): SettingsStore => {
       edits: new Map(held.edits).set(setting.id, edit),
     }));
     const mine: Sending = {
-      edit,
       told:
         before === undefined
-          ? sentOver(
-              source,
-              setting,
-              edit,
-              typed,
-              wasIn(held.listing, setting.id),
-            )
-          : sentAfter(before, source, setting, edit, typed),
+          ? sentOnSeen(source, setting, edit, typed, seen)
+          : before.told.then(() =>
+              sentOnSeen(source, setting, edit, typed, seen),
+            ),
     };
     sending.set(setting.id, mine);
     try {
@@ -334,13 +353,14 @@ export const settingsStore = (): SettingsStore => {
     },
     read,
     note,
-    write: async (source, setting, edit, typed) => {
-      const told = await sent(source, setting, edit, typed);
+    write: async (source, setting, edit, typed, seen) => {
+      const told = await sent(source, setting, edit, typed, seen);
       note(source.key, setting.id, told);
       return told;
     },
-    save: async (source, setting, value, typed) => {
-      const told = await sent(source, setting, { kind: "value", value }, typed);
+    save: async (source, setting, value, typed, seen) => {
+      const edit = { kind: "value", value } as const;
+      const told = await sent(source, setting, edit, typed, seen);
       if (told?.tone === "error") return told;
       note(source.key, setting.id, told);
       return null;
@@ -403,25 +423,33 @@ export const useHeld = (
   const asked = async <T>(
     setting: Setting,
     edit: Edit,
-    send: (typed: string | null) => Promise<T>,
+    send: (typed: string | null, seen: Seen) => Promise<T>,
     cancelled: T,
   ): Promise<T> => {
+    // Kept from the press: a change made elsewhere while the question is open is refused, not written over.
+    const seen = seenIn(held, setting.id);
     const at = writtenIn(source, held.listing);
     const change = askedIn(at, setting, edit);
     const sure = isSure(change);
     return (await asks(sure ? change : async () => change))
-      ? send(sure ? change.types : null)
+      ? send(sure ? change.types : null, seen)
       : cancelled;
   };
   return {
     ...held,
     write: (setting, written) =>
       written.kind === "confirmed"
-        ? store.write(source, setting, written.edit, null)
+        ? store.write(
+            source,
+            setting,
+            written.edit,
+            null,
+            seenIn(held, setting.id),
+          )
         : asked(
             setting,
             written,
-            (typed) => store.write(source, setting, written, typed),
+            (typed, seen) => store.write(source, setting, written, typed, seen),
             null,
           ),
     saveResult: (setting, value) => {
@@ -429,8 +457,8 @@ export const useHeld = (
       return asked<SaveResult>(
         setting,
         edit,
-        async (typed) => {
-          const notice = await store.write(source, setting, edit, typed);
+        async (typed, seen) => {
+          const notice = await store.write(source, setting, edit, typed, seen);
           return notice === null
             ? { kind: "saved" }
             : { kind: "notice", notice };
@@ -442,7 +470,7 @@ export const useHeld = (
       asked<Notice | null>(
         setting,
         { kind: "value", value },
-        (typed) => store.save(source, setting, value, typed),
+        (typed, seen) => store.save(source, setting, value, typed, seen),
         NOTHING_CHANGED,
       ),
     replaceSecret: async (setting, value) =>

@@ -46,3 +46,28 @@ test("Escape puts the kept number back in a field that was emptied", async () =>
   const { committed, field } = await typedThen("Escape", "");
   expect([field.value, committed]).toEqual(["2", []]);
 });
+
+test("an Escape that puts the number back stops there, and one with nothing to put back goes on to what the field is in", async () => {
+  const heard: string[] = [];
+  const view = render(
+    <div onKeyDown={(event) => heard.push(event.key)}>
+      <NumberField
+        label="Hours"
+        value={2}
+        least={0}
+        most={99}
+        digits={2}
+        unit="h"
+        steppers={false}
+        onCommit={() => {}}
+      />
+    </div>,
+  );
+  const field = view.getByRole("textbox", { name: "Hours" });
+  await act(async () => field.focus());
+  fireEvent.change(field, { target: { value: "7" } });
+  await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
+  const first = heard.length;
+  await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
+  expect([first, heard]).toEqual([0, ["Escape"]]);
+});

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import {
   replacedWords,
@@ -69,11 +69,15 @@ export function TextField({
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
+  // Only the last value sent says what became of the field.
+  const last = useRef(0);
   const commit = async (): Promise<void> => {
     const typed = draft === null ? null : typedOf(control, draft);
     setRefused(null);
     if (typed === null || typed === value) return setDraft(null);
+    const mine = (last.current += 1);
     const told = await onCommit(typed);
+    if (mine !== last.current) return;
     if (told?.tone === "error") {
       setRefused(draft);
       return setDraft((now) => now ?? draft);
@@ -99,6 +103,8 @@ export function TextField({
         if (event.key === "Enter") void commit();
         if (event.key === "Escape" && draft !== null) {
           event.preventDefault();
+          event.stopPropagation();
+          last.current += 1;
           setDraft(null);
           setRefused(null);
           onPutBack();
