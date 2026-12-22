@@ -153,7 +153,7 @@ jobs:
           rustup default 1.99.1
           rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
           SKIP_OLD_SOURCE="${{ matrix.revision == 'new' && 'true' || 'false' }}" bash tooling/release/prepare-source.sh
-          BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/android-upgrade.sh build "${{ matrix.revision }}"
+          BASE_DIR="$RUNNER_TEMP/current" bun tooling/release/android-upgrade.ts build "${{ matrix.revision }}"
       - name: Validate the candidate Google Play bundle without signing or uploading it
         if: matrix.revision == 'new'
         run: bash tooling/release/verify-aab.sh
@@ -232,7 +232,7 @@ jobs:
           bash tooling/release/old-source.sh
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           bash tooling/release/transient.sh sdkmanager "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
-          BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/android-upgrade.sh rehearse-apks "$RUNNER_TEMP/old/android-old.apk" "$RUNNER_TEMP/new/android-new.apk"
+          BASE_DIR="$RUNNER_TEMP/current" bun tooling/release/android-upgrade.ts rehearse-apks "$RUNNER_TEMP/old/android-old.apk" "$RUNNER_TEMP/new/android-new.apk"
 
   android-ready:
     name: Android upgrade gate
@@ -338,7 +338,7 @@ jobs:
           bash tooling/release/transient.sh sdkmanager "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
           (cd "$RUNNER_TEMP/phone-android" && shasum -a 256 -c "Tend-$BUILD_NUMBER.apk.sha256")
           bash tooling/release/old-source.sh
-          BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/android-upgrade.sh signed
+          BASE_DIR="$RUNNER_TEMP/current" bun tooling/release/android-upgrade.ts signed
 
   publish-android:
     name: Attach signed Android APK to release

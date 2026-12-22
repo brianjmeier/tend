@@ -1,273 +1,397 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
-  chmodSync,
-  copyFileSync,
+  accessSync,
+  constants,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-const replay = (
-  scenario: "hosted" | "local" | "existing" | "linked" | "scratch" | "broken",
-) => {
-  const root = mkdtempSync(join(realpathSync(tmpdir()), "tend-apk-space-"));
-  const runner = join(root, "runner");
-  const checkout = join(root, "checkout");
-  const base = join(runner, "current");
-  const tools = join(root, "bin");
-  const sdk = join(root, "sdk");
-  const release = join(checkout, "tooling/release");
-  const log = join(root, "steps");
-  const make = (file: string, body: string) => {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, "#!/bin/bash\nset -eu\n" + body + "\n");
-    chmodSync(file, 0o700);
-  };
-  try {
-    mkdirSync(base, { recursive: true });
-    mkdirSync(release, { recursive: true });
-    writeFileSync(log, "");
-    copyFileSync(
-      join(import.meta.dir, "android-upgrade.sh"),
-      join(release, "android-upgrade.sh"),
-    );
-    copyFileSync(
-      join(import.meta.dir, "transient.sh"),
-      join(release, "transient.sh"),
-    );
-    make(join(tools, "bun"), '[[ "$*" == "run build:page" ]]');
-    make(join(tools, "keytool"), 'touch "$RUNNER_TEMP/apk-test/key.jks"');
-    make(
-      join(release, "build-apk.sh"),
-      `
-echo "build $1" >> "$LOG"
-if [[ $1 == 1078 && $SCENARIO != local ]]; then
-  [[ ! -d "$BASE_DIR/.cache/cargo" && ! -d "$BASE_DIR/native/shell/gen/android" ]]
-fi
-mkdir -p .cache/cargo native/shell/gen/android .cache/tend/phone/android
-touch .cache/cargo/lib.a native/shell/gen/android/build-output
-echo "$1" >.cache/tend/phone/android/unsigned.apk
-if [[ $SCENARIO == broken ]]; then exit 17; fi`,
-    );
-    make(join(sdk, "build-tools/35.0.0/zipalign"), 'cp "$4" "$5"');
-    make(join(sdk, "build-tools/35.0.0/apksigner"), 'cp "$8" "$7"');
-    make(
-      join(tools, "sdkmanager"),
-      `
-[[ "$*" == "emulator system-images;android-35;google_apis;x86_64" ]]
-for dir in "$BASE_DIR" "$GITHUB_WORKSPACE"; do
-  [[ ! -d "$dir/.cache/cargo" && ! -d "$dir/native/shell/gen/android" ]]
-done
-echo emulator >> "$LOG"`,
-    );
-    make(
-      join(release, "mobile-upgrade.sh"),
-      `
-[[ $1 == android && $(cat "$2") == 1077 && $(cat "$3") == 1078 && "$4" == 0.1.77 && "$5" == 0.1.78 ]]
-echo probe >> "$LOG"`,
-    );
-    let inUse = join(base, ".cache/cargo/keep");
-    if (scenario === "scratch") {
-      inUse = join(root, "stale/key.jks");
-      make(inUse, "preserve");
-      symlinkSync(join(root, "stale"), join(runner, "apk-test"));
-    }
-    if (scenario === "linked") {
-      inUse = join(root, "personal/tend/phone/android/unsigned.apk");
-      make(inUse, "preserve");
-      symlinkSync(join(root, "personal"), join(base, ".cache"));
-    }
-    if (scenario === "existing") make(inUse, "exit 1");
-    const result = Bun.spawnSync(
-      ["bash", join(release, "android-upgrade.sh"), "rehearse"],
-      {
-        cwd: checkout,
-        stdout: "pipe",
-        stderr: "pipe",
-        env: {
-          HOME: root,
-          PATH: tools + ":/usr/bin:/bin",
-          LOG: log,
-          SCENARIO: scenario,
-          GITHUB_ACTIONS: scenario === "local" ? "" : "true",
-          RUNNER_ENVIRONMENT: "github-hosted",
-          RUNNER_TEMP: runner,
-          GITHUB_WORKSPACE: checkout,
-          ANDROID_HOME: sdk,
-          BASE_DIR: base,
-          OLD_NUMBER: "1077",
-          BUILD_NUMBER: "1078",
-          CURRENT: "0.1.77",
-          VERSION: "0.1.78",
-        },
-      },
-    );
-    return {
-      status: result.exitCode,
-      log: readFileSync(log, "utf8").trim().split("\n"),
-      kept:
-        existsSync(inUse) &&
-        readFileSync(inUse, "utf8").startsWith("#!/bin/bash"),
-      oldBuild: existsSync(join(base, ".cache/cargo/lib.a")),
-      oldApk: existsSync(join(base, ".cache/tend/phone/android/unsigned.apk")),
-      key: existsSync(join(runner, "apk-test/key.jks")),
-    };
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+import {
+  type Asked,
+  type Installed,
+  lostIn,
+  pairButton,
+  refusedApks,
+  refusedRequest,
+  showsBoard,
+  showsPairing,
+} from "./android-upgrade";
+
+const ASKED: Asked = {
+  old: { version: "0.1.77", number: "1077" },
+  next: { version: "0.1.78", number: "1078" },
 };
 
-test("the hosted rehearsal keeps both APKs but holds only one build tree or emulator image at a time", () => {
-  expect(replay("hosted")).toMatchObject({
-    status: 0,
-    oldApk: true,
-    oldBuild: false,
-    key: false,
-    log: ["build 1077", "build 1078", "emulator", "probe"],
-  });
+const badgingOf = (
+  version: string,
+  number: string,
+  {
+    name = "dev.tend.window",
+    abis = "'arm64-v8a' 'x86_64'",
+    activity = "dev.tend.window.MainActivity",
+  } = {},
+) =>
+  [
+    `package: name='${name}' versionCode='${number}' versionName='${version}' platformBuildVersionName='15'`,
+    `launchable-activity: name='${activity}'  label='Tend' icon=''`,
+    `native-code: ${abis}`,
+  ].join("\n");
+
+const OLD = badgingOf("0.1.77", "1077");
+const NEXT = badgingOf("0.1.78", "1078");
+const signed = (badging: string, ...certificates: readonly string[]) => ({
+  badging,
+  certificates: certificates.length > 0 ? certificates : ["a".repeat(64)],
 });
 
-test("local rehearsals leave build trees alone and never install an SDK", () => {
-  expect(replay("local")).toMatchObject({
-    status: 0,
-    oldBuild: true,
-    oldApk: true,
-    log: ["build 1077", "build 1078", "probe"],
-  });
+test("only a request to move to a newer version with a higher build number is taken", () => {
+  const refusal = (old: string, next: string, was = "1", now = "2") =>
+    refusedRequest({
+      old: { version: old, number: was },
+      next: { version: next, number: now },
+    });
+  expect(refusal("0.1.77", "0.1.78")).toBeNull();
+  expect(refusal("0.9.9", "0.10.0")).toBeNull();
+  expect(refusal("v0.1.77", "0.1.78")).toBe(
+    "v0.1.77 is not a version like 0.1.77",
+  );
+  expect(refusal("0.1.77", "0.1.077")).toBe(
+    "0.1.077 is not a version like 0.1.77",
+  );
+  for (const [old, next] of [
+    ["0.1.77", "0.1.77"],
+    ["0.2.0", "0.1.99"],
+    ["1.0.0", "0.9.9"],
+  ] as const)
+    expect(refusal(old, next)).toBe(`${next} is not newer than ${old}`);
+  expect(refusal("0.1.77", "0.1.78", "2", "2")).toBe(
+    "build number 2 is not above 2",
+  );
+  expect(refusal("0.1.77", "0.1.78", "9", "10")).toBeNull();
+  expect(refusal("0.1.77", "0.1.78", "0", "1")).toBe("0 is not a build number");
 });
 
-test("an existing output or a failed APK build stops before an emulator starts", () => {
-  expect(replay("existing")).toMatchObject({
-    status: 1,
-    kept: true,
-    key: false,
-    log: [""],
-  });
-  expect(replay("linked")).toMatchObject({
-    status: 1,
-    kept: true,
-    key: false,
-    log: [""],
-  });
-  expect(replay("scratch")).toMatchObject({ status: 1, kept: true, log: [""] });
-  expect(replay("broken")).toMatchObject({
-    status: 17,
-    key: false,
-    log: ["build 1077"],
-  });
+test("only the exact two asked builds of Tend, for every phone and signed alike, are compared", () => {
+  const refusal = (old: string, next: string) =>
+    refusedApks(signed(old), signed(next), ASKED);
+  expect(refusal(OLD, NEXT)).toBeNull();
+  expect(
+    refusal(OLD, badgingOf("0.1.78", "1078", { name: "dev.other.app" })),
+  ).toBe("the new build is dev.other.app, not dev.tend.window");
+  expect(refusal("ERROR: not an APK", NEXT)).toBe(
+    "the old build is not an app, not dev.tend.window",
+  );
+  expect(refusal(OLD, badgingOf("0.1.79", "1078"))).toBe(
+    "the new build says it is 0.1.79, not 0.1.78",
+  );
+  expect(refusal(badgingOf("0.1.77", "1076"), NEXT)).toBe(
+    "old Android build number 1076 differs from 1077",
+  );
+  expect(refusal(OLD, badgingOf("0.1.78", "1079"))).toBe(
+    "new Android build number 1079 differs from 1078",
+  );
+  expect(
+    refusal(OLD, badgingOf("0.1.78", "1078", { abis: "'arm64-v8a'" })),
+  ).toBe(
+    "the new build is not universal: it carries 'arm64-v8a', and needs both arm64-v8a and x86_64",
+  );
+  expect(
+    refusal(
+      OLD,
+      badgingOf("0.1.78", "1078", { activity: "dev.tend.window.Other" }),
+    ),
+  ).toBe("the new build does not launch dev.tend.window.MainActivity");
+  const alike = "the two builds are not signed by the same certificate";
+  expect(refusedApks(signed(OLD), signed(NEXT, "b".repeat(64)), ASKED)).toBe(
+    alike,
+  );
+  expect(
+    refusedApks(
+      { badging: OLD, certificates: [] },
+      { badging: NEXT, certificates: [] },
+      ASKED,
+    ),
+  ).toBe(alike);
 });
 
-test("parallel build mode shares the cargo cache for old, writes verified unsigned APKs, and rehearse-apks signs both with one disposable key", () => {
-  const root = mkdtempSync(join(realpathSync(tmpdir()), "tend-apk-split-"));
-  const runner = join(root, "runner");
-  const checkout = join(root, "checkout");
-  const base = join(runner, "current");
-  const tools = join(root, "bin");
-  const sdk = join(root, "sdk");
-  const release = join(checkout, "tooling/release");
-  const log = join(root, "steps");
+const screen = (...nodes: readonly string[]) =>
+  `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">${nodes.join("")}</hierarchy>`;
+const ours = (attributes: string, bounds = "[100,200][300,400]") =>
+  `<node index="0" package="dev.tend.window" ${attributes} bounds="${bounds}" />`;
+
+test("the old phone can start at discovery or at the original manual form", () => {
+  expect(
+    showsPairing(
+      screen(ours('text="Scan"'), ours('content-desc="Type a code"')),
+    ),
+  ).toBeTrue();
+  expect(
+    showsPairing(
+      screen(
+        ours('text="Pair this phone with Tend"'),
+        ours('class="android.widget.EditText"'),
+      ),
+    ),
+  ).toBeTrue();
+  expect(
+    showsPairing(screen(ours('text="Pair this phone with Tend"'))),
+  ).toBeFalse();
+  expect(
+    showsPairing(
+      screen(
+        '<node package="elsewhere" text="Scan"/>',
+        ours('text="Type a code"'),
+      ),
+    ),
+  ).toBeFalse();
+});
+
+test("the board counts only when Tend itself shows it in a whole frame", () => {
+  const board = ours('text="Blue Orchard, 3 Tendies"');
+  expect(showsBoard(screen(board))).toBeTrue();
+  expect(showsBoard(screen(board).slice(0, -8))).toBeFalse();
+  expect(showsBoard("")).toBeFalse();
+  expect(showsBoard(screen(ours('text="Amber Grove"')))).toBeFalse();
+  expect(
+    showsBoard(
+      screen(
+        '<node package="launcher" text="Blue Orchard" bounds="[0,0][9,9]"/>',
+      ),
+    ),
+  ).toBeFalse();
+  expect(
+    showsBoard(screen(ours('text="Blue Orchard"', "[100,200][100,400]"))),
+  ).toBeFalse();
+  expect(
+    showsBoard(screen(ours('text="Blue Orchard" visible-to-user="false"'))),
+  ).toBeFalse();
+});
+
+test("the tap lands in the middle of the button that pairs", () => {
+  const button = 'text="Pair with the computer"';
+  expect(
+    pairButton(screen(ours('text="Not now"', "[0,0][9,9]"), ours(button))),
+  ).toEqual([200, 300]);
+  expect(pairButton(screen(ours('text="Not now"')))).toBeNull();
+  expect(pairButton(screen(ours(button, "[0,0][0,0]")))).toBeNull();
+});
+
+test("an update keeps the app's install time, user, data folder and every file in it", () => {
+  const was: Installed = {
+    version: "0.1.77",
+    number: "1077",
+    firstInstalled: "10:00",
+    lastUpdated: "10:00",
+    user: "10190",
+    dataFolder: "4242",
+    entries: ["files", "shared_prefs"],
+    bytes: "a",
+  };
+  const now: Installed = {
+    ...was,
+    lastUpdated: "10:05",
+    entries: ["databases", "files", "shared_prefs"],
+  };
+  expect(lostIn(was, now)).toBeNull();
+  expect(lostIn(was, { ...now, firstInstalled: "10:05" })).toContain(
+    "the app was reinstalled, not updated",
+  );
+  expect(lostIn(was, { ...now, lastUpdated: "10:00" })).toContain(
+    "the last update time did not move",
+  );
+  for (const moved of [{ user: "10191" }, { dataFolder: "4243" }])
+    expect(lostIn(was, { ...now, ...moved })).toBe(
+      "the app's data folder or user changed across the update",
+    );
+  expect(lostIn(was, { ...now, entries: ["files"] })).toBe(
+    "shared_prefs was lost from the app's data across the update",
+  );
+});
+
+describe("the command", () => {
+  let root = "";
+  let checkout = "";
+  let base = "";
+  let temp = "";
+  let log = "";
   const make = (file: string, body: string) => {
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, "#!/bin/bash\nset -eu\n" + body + "\n");
-    chmodSync(file, 0o700);
+    writeFileSync(file, `#!/bin/bash\nset -eu\n${body}\n`, { mode: 0o700 });
   };
-  try {
-    mkdirSync(base, { recursive: true });
-    mkdirSync(release, { recursive: true });
+  const run = async (
+    words: readonly string[],
+    env: Readonly<Record<string, string>> = {},
+  ) => {
     writeFileSync(log, "");
-    copyFileSync(
-      join(import.meta.dir, "android-upgrade.sh"),
-      join(release, "android-upgrade.sh"),
+    const child = Bun.spawn(
+      [process.execPath, join(import.meta.dir, "android-upgrade.ts"), ...words],
+      {
+        cwd: checkout,
+        env: {
+          HOME: root,
+          PATH: `${join(root, "bin")}:/usr/bin:/bin`,
+          LOG: log,
+          RUNNER_TEMP: temp,
+          ANDROID_HOME: join(root, "sdk"),
+          BASE_DIR: base,
+          CURRENT: "0.1.77",
+          OLD_NUMBER: "1077",
+          VERSION: "0.1.78",
+          BUILD_NUMBER: "1078",
+          ...env,
+        },
+        stdio: ["ignore", "ignore", "pipe"],
+      },
     );
-    copyFileSync(
-      join(import.meta.dir, "transient.sh"),
-      join(release, "transient.sh"),
-    );
-    make(join(tools, "bun"), '[[ "$*" == "run build:page" ]]');
-    make(join(tools, "keytool"), 'touch "$RUNNER_TEMP/apk-test/key.jks"');
-    make(
-      join(release, "build-apk.sh"),
-      `
-echo "build $1" >> "$LOG"
-mkdir -p .cache/cargo .cache/tend/phone/android
-echo "$1" >.cache/cargo/built-"$1"
-echo "$1" >.cache/tend/phone/android/unsigned.apk`,
-    );
-    make(join(sdk, "build-tools/35.0.0/zipalign"), 'cp "$4" "$5"');
-    make(join(sdk, "build-tools/35.0.0/apksigner"), 'cp "$8" "$7"');
-    make(
-      join(release, "mobile-upgrade.sh"),
-      `
-[[ $1 == android && $(cat "$2") == 1077 && $(cat "$3") == 1078 && "$4" == 0.1.77 && "$5" == 0.1.78 ]]
-echo probe >> "$LOG"`,
-    );
-    const env = {
-      HOME: root,
-      PATH: tools + ":/usr/bin:/bin",
-      LOG: log,
-      RUNNER_TEMP: runner,
-      GITHUB_WORKSPACE: checkout,
-      ANDROID_HOME: sdk,
-      BASE_DIR: base,
-      OLD_NUMBER: "1077",
-      BUILD_NUMBER: "1078",
-      CURRENT: "0.1.77",
-      VERSION: "0.1.78",
-    };
-    expect(
-      Bun.spawnSync(
-        ["bash", join(release, "android-upgrade.sh"), "build", "old"],
-        { cwd: checkout, env },
-      ).exitCode,
-    ).toBe(0);
-    expect(existsSync(join(checkout, ".cache/cargo/built-1077"))).toBe(true);
-    expect(
-      Bun.spawnSync(
-        ["bash", join(release, "android-upgrade.sh"), "build", "new"],
-        { cwd: checkout, env },
-      ).exitCode,
-    ).toBe(0);
-    expect(existsSync(join(runner, "android-old.apk.sha256"))).toBe(true);
-    expect(existsSync(join(runner, "android-new.apk.sha256"))).toBe(true);
-    const { BASE_DIR: _, ...withoutOld } = env;
-    expect(
-      Bun.spawnSync(
-        [
-          "bash",
-          join(release, "android-upgrade.sh"),
-          "rehearse-apks",
-          join(runner, "android-old.apk"),
-          join(runner, "android-new.apk"),
-        ],
-        { cwd: checkout, env: withoutOld, stderr: "pipe" },
-      ).exitCode,
-    ).toBe(1);
-    expect(
-      Bun.spawnSync(
-        [
-          "bash",
-          join(release, "android-upgrade.sh"),
-          "rehearse-apks",
-          join(runner, "android-old.apk"),
-          join(runner, "android-new.apk"),
-        ],
-        { cwd: checkout, env },
-      ).exitCode,
-    ).toBe(0);
-    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
-      "build 1077",
-      "build 1078",
-      "probe",
+    const [said, code] = await Promise.all([
+      new Response(child.stderr).text(),
+      child.exited,
     ]);
-    expect(existsSync(join(runner, "apk-test/key.jks"))).toBe(false);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+    return { code, said, steps: readFileSync(log, "utf8") };
+  };
+
+  beforeAll(() => {
+    root = mkdtempSync(join(realpathSync(tmpdir()), "tend-android-test-"));
+    checkout = join(root, "checkout");
+    base = join(root, "current");
+    temp = join(root, "temp");
+    log = join(root, "steps");
+    mkdirSync(temp);
+    make(join(base, "tooling/release/mobile-peer.ts"), "");
+    make(join(root, "bin/bun"), '[[ "$*" == "run build:page" ]]');
+    make(
+      join(checkout, "tooling/release/build-apk.sh"),
+      `echo "build $1" >> "$LOG"
+[[ -z "\${BROKEN:-}" ]] || exit 17
+mkdir -p .cache/cargo .cache/tend/phone/android
+echo "$1" > .cache/cargo/built-"$1"
+echo "$1" > .cache/tend/phone/android/unsigned.apk`,
+    );
+    make(join(root, "bin/keytool"), 'echo key > "$3"');
+    const tools = join(root, "sdk/build-tools/35.0.0");
+    make(join(tools, "zipalign"), 'cp "$4" "$5"');
+    make(
+      join(tools, "apksigner"),
+      `if [[ "$1" == sign ]]; then [[ "$(cat "$3")" == key ]]; cp "\${!#}" "$7"
+else echo "Signer #1 certificate SHA-256 digest: aa"; fi`,
+    );
+    make(
+      join(tools, "aapt2"),
+      `if [[ "$(cat "$3")" == 1077 ]]; then cat <<'OLD'\n${OLD}\nOLD\nelse cat <<'NEXT'\n${NEXT}\nNEXT\nfi`,
+    );
+    make(
+      join(root, "sdk/emulator/emulator"),
+      'echo "emulator $1" >> "$LOG"; echo "no room for it"; exit 1',
+    );
+    make(join(root, "sdk/platform-tools/adb"), 'echo "adb $1" >> "$LOG"');
+    for (const abi of ["arm64-v8a", "x86_64"])
+      make(
+        join(
+          root,
+          "sdk/system-images/android-35/google_apis",
+          abi,
+          "system.img",
+        ),
+        "",
+      );
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  const old = () => join(temp, "android-old.apk");
+  const next = () => join(temp, "android-new.apk");
+
+  const kvm = (() => {
+    try {
+      accessSync("/dev/kvm", constants.R_OK | constants.W_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
+  test("builds each side from its own source with one Cargo cache, and leaves a checksum GitHub can check", async () => {
+    expect(await run(["build", "old"])).toMatchObject({
+      code: 0,
+      steps: "build 1077\n",
+    });
+    expect(existsSync(join(checkout, ".cache/cargo/built-1077"))).toBeTrue();
+    expect(await run(["build", "new"])).toMatchObject({
+      code: 0,
+      steps: "build 1078\n",
+    });
+    expect([readFileSync(old(), "utf8"), readFileSync(next(), "utf8")]).toEqual(
+      ["1077\n", "1078\n"],
+    );
+    expect(
+      Bun.spawnSync(
+        [
+          ...["shasum", "-a", "256", "-c"],
+          ...["android-old.apk.sha256", "android-new.apk.sha256"],
+        ],
+        { cwd: temp },
+      ).exitCode,
+    ).toBe(0);
+  });
+
+  test("a failed build says so and leaves no APK behind", async () => {
+    const elsewhere = join(root, "elsewhere");
+    mkdirSync(elsewhere);
+    const { code } = await run(["build", "new"], {
+      BROKEN: "yes",
+      RUNNER_TEMP: elsewhere,
+    });
+    expect([code, readdirSync(elsewhere)]).toEqual([1, []]);
+  });
+
+  test("what cannot be a rehearsal is refused before anything is signed or started", async () => {
+    writeFileSync(old(), "1077\n");
+    writeFileSync(next(), "1078\n");
+    const both = ["rehearse-apks", old(), next()];
+    const none = join(root, "none");
+    for (const [words, env, why] of [
+      [[], {}, "usage: bun tooling/release/android-upgrade.ts"],
+      [["build", "both"], {}, "usage: "],
+      [["rehearse-apks", old()], {}, "usage: "],
+      [["rehearse-apks", old(), none], {}, `${none} is not an APK file`],
+      [both, { VERSION: "0.1.77" }, "0.1.77 is not newer than 0.1.77"],
+      [both, { BASE_DIR: "" }, "BASE_DIR is required"],
+      [both, { BASE_DIR: "current" }, "BASE_DIR must name the absolute source"],
+      [both, { BASE_DIR: checkout }, "BASE_DIR must name the absolute source"],
+      [both, { ANDROID_HOME: none }, "ANDROID_HOME must name the Android SDK"],
+      [
+        both,
+        { ANDROID_HOME: checkout },
+        `${checkout}/build-tools/35.0.0/aapt2 is missing: install build-tools;35.0.0`,
+      ],
+    ] as const) {
+      const { code, said, steps } = await run(words, env);
+      expect([code, steps]).toEqual([2, ""]);
+      expect(said).toContain(`android-upgrade refused: ${why}`);
+    }
+  });
+
+  test.skipIf(process.platform === "linux" && !kvm)(
+    "an emulator that exits before booting fails in words, and the signing key and adb server go with it",
+    async () => {
+      writeFileSync(old(), "1077\n");
+      writeFileSync(next(), "1078\n");
+      const before = readdirSync(temp);
+      const { code, said, steps } = await run(["rehearse-apks", old(), next()]);
+      expect([code, said]).toEqual([
+        1,
+        "android-upgrade failed: the emulator exited: no room for it\n",
+      ]);
+      expect(steps).toContain("emulator -avd\n");
+      expect(steps).toEndWith("adb kill-server\n");
+      expect(readdirSync(temp)).toEqual(before);
+    },
+  );
 });

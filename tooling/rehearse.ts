@@ -524,7 +524,7 @@ const android = async (one: Rehearsal): Promise<void> => {
     run.step(
       "android",
       name,
-      ["bash", "tooling/release/android-upgrade.sh", ...words],
+      ["bun", "tooling/release/android-upgrade.ts", ...words],
       { cwd: next, env, limitMs: 25 * MINUTE },
     );
   const apk = (side: "new" | "old", at: string, commit: string) =>

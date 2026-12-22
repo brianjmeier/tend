@@ -155,9 +155,9 @@ test("desktop and mobile releases are split: desktop promotion never blocks on m
   expect(runs("linux-x64")).toContain("linux-runtime.sh");
   expect(runs("linux-arm64")).toContain("linux-runtime.sh");
   expect(runs("remote")).toContain("remote-upgrade.sh");
-  expect(mobileRuns("android-build")).toContain("android-upgrade.sh build");
+  expect(mobileRuns("android-build")).toContain("android-upgrade.ts build");
   expect(mobileRuns("android-build")).not.toContain("system-images;");
-  expect(mobileRuns("android")).toContain("android-upgrade.sh rehearse-apks");
+  expect(mobileRuns("android")).toContain("android-upgrade.ts rehearse-apks");
   expect(mobileRuns("signed-android")).toContain(
     "system-images;android-35;google_apis;x86_64",
   );
@@ -574,7 +574,7 @@ test("Android builds old and new in parallel, caches Cargo dependencies, and tes
   );
   expect(String(gradle?.with?.key)).toContain("matrix.revision");
   expect(mobileRuns("android-build")).toContain("prepare-source.sh");
-  expect(mobileRuns("android-build")).toContain("android-upgrade.sh build");
+  expect(mobileRuns("android-build")).toContain("android-upgrade.ts build");
   expect(mobileJobs.android!.needs).toEqual(["plan", "android-build"]);
   expect(mobileRuns("android")).not.toMatch(/rustup|ndk;|prepare-source/);
   const pulls = mobileJobs.android!.steps!.filter((step) =>
@@ -604,7 +604,7 @@ test("every phone upgrade pairs the old app with a peer from the old release's o
     expect(run).toContain("bash tooling/release/old-source.sh");
     expect(run.indexOf("old-source.sh")).toBeLessThan(
       run.search(
-        /BASE_DIR="\$RUNNER_TEMP\/current" bash tooling\/release\/(android|mobile)-upgrade\.sh/,
+        /BASE_DIR="\$RUNNER_TEMP\/current" (bun tooling\/release\/android-upgrade\.ts|bash tooling\/release\/mobile-upgrade\.sh)/,
       ),
     );
   }
