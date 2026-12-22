@@ -1124,6 +1124,19 @@ exit "$code"
     );
   });
 
+  test("a call is taken back at Tend's start once its build is no longer staged, because the update went on", async () => {
+    const bench = await portBench({ git: true });
+    await bench.service().port(STAGED_BUILD);
+    await writes(LANTERN, NEW_LANTERN)(bench.files, bench.folder);
+    await bench.restart();
+    await Bun.sleep(50);
+    expect(bench.reminders.open()).toHaveLength(1);
+    await bench.restart(() => bench.unstage(STAGED_BUILD));
+    await until(() => bench.reminders.open().length === 0);
+    await bench.restart();
+    expect(bench.started).toHaveLength(1);
+  });
+
   test("Ask Home on the reminder still hands Home its words after Tend starts again", async () => {
     const bench = await portBench({ git: true });
     await bench.service().port(STAGED_BUILD);

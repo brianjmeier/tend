@@ -251,13 +251,16 @@ export const awaitingResults = (
   };
 };
 
+const stagedAt = (under: string, build: BuildId): string =>
+  `${under}/installs/staged/${build}`;
+
 export const stagedDaemon = async (
   files: Place["files"],
   under: string,
   build: BuildId,
 ): Promise<string | null> => {
   for (const rel of STAGED_DAEMONS) {
-    const path = `${under}/installs/staged/${build}/${rel}`;
+    const path = `${stagedAt(under, build)}/${rel}`;
     if ((await files.kind(path)).kind !== "file") continue;
     const runtime = runtimeBeside(path);
     return (await files.kind(runtime)).kind === "file" ? runtime : path;
@@ -715,6 +718,15 @@ export const porting = (options: PortingOptions): Porting => {
     return work;
   };
 
+  // The shell removes a staged build once it is installed or another one is staged: the update a call held up has gone on then.
+  const takenUp = async (kept: Round): Promise<void> => {
+    if (kept.agent !== null) return void (await port(kept.build));
+    const staged = await world.files.kind(stagedAt(options.under, kept.build));
+    if (staged.kind !== "missing" || running !== null) return;
+    await rounds.keep(null);
+    await takenBack(kept);
+  };
+
   return {
     port,
     told: async (brought) =>
@@ -728,14 +740,17 @@ export const porting = (options: PortingOptions): Porting => {
     resulted: results.look,
     follow: async (changes, signal) => {
       const kept = rounds.last();
-      if (running === null && kept !== null && kept.agent !== null)
-        void port(kept.build).catch((error: unknown) =>
-          options.report("finishing the port a restart cut off", error),
-        );
+      const taken =
+        running === null && kept !== null
+          ? takenUp(kept).catch((error: unknown) =>
+              options.report("taking up the port Tend last worked on", error),
+            )
+          : null;
       await eachChange(changes, async () => results.look(), signal);
       stopping.abort(signal.reason);
       running?.stop.abort(signal.reason);
       await running?.work.catch(() => null);
+      await taken;
       const cut = rounds.last();
       if (cut !== null && cut.agent !== null && !(await isMixed()))
         await rounds.keep({ ...cut, left: await contentsNow(cut.folder) });
