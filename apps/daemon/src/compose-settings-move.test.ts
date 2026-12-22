@@ -22,6 +22,7 @@ import {
   listedOf,
   cutOff,
   FAKE_REPO,
+  firstData,
   homeOf,
   judgedTwice,
   leapedUntil,
@@ -363,6 +364,11 @@ test("an offline claim restores the keeper snapshot and sets aside divergent cha
         ) === true,
     );
     await cutOff(pair);
+    // Asked before it hears of the cut, the far machine sends the read over the lost link.
+    await until(
+      async () => (await firstData(pair.far())).data.machines,
+      (machines) => machines.some((one) => one.kind === "notConnected"),
+    );
     expect(await draft(pair.far(), settings.id)).toBe("before copy draft");
     expect(personWords(await rowsOf(pair.far(), settings.id))).toEqual([
       "before copy",
