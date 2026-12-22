@@ -207,6 +207,14 @@ const waitingIn = (
       ),
   );
 
+// A look that is refused checks no owner, so the Reader keeps only the meetings known to be the owner's.
+const takenFromReader = async (tend: Tend, garden: string): Promise<void> => {
+  const kept = await meetingsIn(tend, garden);
+  if (kept.every((one) => one.owned || one.stage.kind !== "reading")) return;
+  const owned = kept.filter((one) => one.owned);
+  await assigned(tend, garden, await waitingIn(tend, garden, owned, new Map()));
+};
+
 const NOT_THEIRS =
   "Fireflies did not record this meeting for the owner of the key, so meetings no longer keeps it";
 
@@ -238,6 +246,7 @@ export const lookThen =
   async (tend: Tend, seen: Seen): Promise<Outcome> => {
     const garden = actsFor(tend.caller);
     if (seen.kind === "failed") {
+      await takenFromReader(tend, garden);
       await looked(tend, garden, (now) => ({ ...now, why: seen.refusal.why }));
       return { kind: "failed", refusal: seen.refusal };
     }

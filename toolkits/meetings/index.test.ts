@@ -1128,16 +1128,19 @@ describe("meetings, over Fireflies' HTTP API", () => {
   });
 });
 
-const keptByAnEarlierTend = async (tend: Tend): Promise<void> => {
+const keptByAnEarlierTend = async (
+  tend: Tend,
+  ids: readonly string[],
+): Promise<void> => {
   for (const key of await tend.store.keys())
-    if (key.startsWith("meeting/"))
+    if (key.startsWith("meeting/") && ids.some((id) => key.endsWith(`/${id}`)))
       await tend.store.update(key, (raw) => {
         const { owned: _, ...before } = raw as Readonly<Record<string, Json>>;
         return before;
       });
 };
 
-const updated = async () => {
+const updated = async (unchecked = ["m-theirs", "m-own"]) => {
   const { fake, reach } = fakeOf();
   const now = { updated: false, rowsBefore: true };
   const at = await plant(
@@ -1147,7 +1150,7 @@ const updated = async () => {
       return {
         ...real,
         list: async (since) => {
-          if (now.rowsBefore) await keptByAnEarlierTend(tend);
+          if (now.rowsBefore) await keptByAnEarlierTend(tend, unchecked);
           now.rowsBefore = false;
           return real.list(since);
         },
@@ -1208,6 +1211,31 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     at.listsNothing();
     await at.look();
     expect(at.g.world.http.sent()).toHaveLength(6);
+  });
+
+  test("a look Fireflies refuses leaves the Reader only the meetings known to be the owner's", async () => {
+    const none = await updated();
+    await none.look();
+    none.update();
+    says(none.g, { data: { user: null } });
+    await none.look();
+    expect(none.g.record().ends.map((one) => one.tendy)).toEqual([
+      ...none.readers(),
+    ]);
+    expect(await none.board()).toEqual([
+      ["Fireflies", "Fireflies", NO_OWNER],
+      ["Meetings", "Recorded for a teammate", UNCHECKED],
+      ["Meetings", "Kettle catch-up", UNCHECKED],
+    ]);
+
+    const one = await updated(["m-theirs"]);
+    await one.look();
+    one.update();
+    says(one.g, { data: { user: null } });
+    await one.look();
+    expect((await one.next()).items.map((each) => each.item)).toEqual([
+      "m-own",
+    ]);
   });
 
   test("a sorted section of a teammate's meeting is neither mailed nor asked about, and the owner's own is mailed", async () => {
