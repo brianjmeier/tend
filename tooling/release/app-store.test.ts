@@ -424,3 +424,48 @@ test("the refreshed screenshots go with the first update submitted from a store 
     refreshesScreenshots("0.0.23", "0.0.22"),
   ]).toEqual([true, true, false, false]);
 });
+
+test("an older draft an earlier run left is moved to the newest release, keeping its listing", async () => {
+  const { api, responses, writes, verify } = apple("0.0.18", "2018");
+  responses[`apps/${app}/appStoreVersions`]!.push(draft);
+  responses.builds = [
+    { ...valid, attributes: { ...valid.attributes, version: "2018" } },
+  ];
+  expect(
+    await submitUpdate(api, STILL, [release("0.0.18")], verify, true),
+  ).toContain("would move the 0.0.17 draft to 0.0.18");
+  expect(writes).toEqual([]);
+  await submitUpdate(api, STILL, [release("0.0.18")], verify, false);
+  expect(writes.slice(0, 2)).toEqual([
+    {
+      method: "PATCH",
+      path: "appStoreVersions/new",
+      data: {
+        type: "appStoreVersions",
+        id: "new",
+        attributes: { versionString: "0.0.18" },
+      },
+    },
+    {
+      method: "PATCH",
+      path: "appStoreVersions/new/relationships/build",
+      data: { type: "builds", id: "processed" },
+    },
+  ]);
+  expect(writes.map((w) => w.path)).toContain("reviewSubmissions");
+});
+
+test("an older draft already ready for review is left for a person", async () => {
+  const { api, responses, writes, verify } = apple("0.0.18", "2018");
+  responses[`apps/${app}/appStoreVersions`]!.push({
+    ...draft,
+    attributes: { ...draft.attributes, appVersionState: "READY_FOR_REVIEW" },
+  });
+  responses.builds = [
+    { ...valid, attributes: { ...valid.attributes, version: "2018" } },
+  ];
+  await expect(
+    submitUpdate(api, STILL, [release("0.0.18")], verify, false),
+  ).rejects.toThrow("Resolve the existing iOS version");
+  expect(writes).toEqual([]);
+});

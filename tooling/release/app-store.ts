@@ -186,14 +186,14 @@ export async function submitUpdate(
   if (waiting) {
     const pendingVersion = waiting.attributes.versionString;
     const status = `Waiting for Apple on ${pendingVersion} (${waiting.attributes.appVersionState}).`;
-    const queued = nextUpdate(releases, pendingVersion);
+    const queued =
+      !checkOnly && delivery
+        ? await deliveredOf(updatesAfter(releases, pendingVersion), verify)
+        : undefined;
     if (
-      !checkOnly &&
-      delivery &&
       queued !== undefined &&
       refreshesScreenshots(queued.version, pendingVersion)
     ) {
-      await verify(queued.version, queued.sha);
       const groups = await stageScreenshots(api);
       return `${status} Verified ${groups.length} screenshot groups for ${storeVersion} in Tend’s asset library. No submission changed.`;
     }
@@ -221,10 +221,18 @@ export async function submitUpdate(
   if (!next) return `No release after ${current} has reached TestFlight yet.`;
   const { version, number } = next;
   const draft = drafts[0];
+  const moves =
+    drafts.length === 1 &&
+    draft !== undefined &&
+    draft.attributes.versionString !== version &&
+    draft.attributes.appVersionState === "PREPARE_FOR_SUBMISSION" &&
+    draft.attributes.releaseType === "AFTER_APPROVAL" &&
+    mobileCode(draft.attributes.versionString) < number &&
+    mobileCode(draft.attributes.versionString) > mobileCode(current);
   if (
     drafts.length > 1 ||
     (draft &&
-      (draft.attributes.versionString !== version ||
+      ((draft.attributes.versionString !== version && !moves) ||
         !["PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW"].includes(
           draft.attributes.appVersionState,
         ) ||
@@ -243,7 +251,8 @@ export async function submitUpdate(
   const existing = reviews[0];
   if (
     reviews.length > 1 ||
-    (existing && (existing.attributes.state !== "READY_FOR_REVIEW" || !draft))
+    (existing &&
+      (existing.attributes.state !== "READY_FOR_REVIEW" || !draft || moves))
   )
     throw new Error("An existing App Review submission needs attention");
 
@@ -265,7 +274,7 @@ export async function submitUpdate(
     );
 
   const text = whatsNew(version);
-  if (draft) {
+  if (draft && !moves) {
     const linked = await api.request(
       "GET",
       `appStoreVersions/${draft.id}/relationships/build`,
@@ -273,7 +282,25 @@ export async function submitUpdate(
     if (linked.data?.id !== build.id)
       throw new Error("Refusing to replace a different App Store build");
   }
-  if (checkOnly) return `Checked Tend ${version} (${number}). No changes made.`;
+  if (checkOnly)
+    return moves
+      ? `Checked Tend ${version} (${number}): would move the ${draft.attributes.versionString} draft to ${version}. No changes made.`
+      : `Checked Tend ${version} (${number}). No changes made.`;
+  if (moves) {
+    await api.request("PATCH", `appStoreVersions/${draft.id}`, {
+      type: "appStoreVersions",
+      id: draft.id,
+      attributes: { versionString: version },
+    });
+    await api.request(
+      "PATCH",
+      `appStoreVersions/${draft.id}/relationships/build`,
+      {
+        type: "builds",
+        id: build.id,
+      },
+    );
+  }
 
   const appLink = { data: { type: "apps", id: app } };
   const versionId =
