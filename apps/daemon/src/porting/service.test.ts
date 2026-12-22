@@ -1029,6 +1029,20 @@ exit "$code"
     }
   });
 
+  test("a commit that lands while Tend, started again, checks its files once more is the port", async () => {
+    const { bench, hook } = await committing();
+    bench.tsc = async () => {
+      bench.tsc = "works";
+      await hook.over(0);
+    };
+    await bench.restart();
+    expect(doneIn(await bench.service().port(STAGED_BUILD))).toEqual({
+      ported: { commit: bench.git(["rev-parse", "HEAD"]), changed: [LANTERN] },
+    });
+    expect(bench.git(["log", "--format=%s"]).split("\n")).toHaveLength(2);
+    expect(bench.reminders.raised()).toBe(0);
+  });
+
   test("a newer build waits for a commit that has begun, and nobody stops it", async () => {
     const { bench, hook, answer } = await committing();
     await bench.stage(OTHER_BUILD);

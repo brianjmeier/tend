@@ -195,6 +195,31 @@ describe("the first start of a build with SDK 71 brings a folder written before 
     expect(await entry(folder)).toBe(PORTED);
   });
 
+  test("a commit that landed after Tend ended is told as Tend's own on the next start, and one the person made of the same lines is not", async () => {
+    for (const subject of [broughtSubject, "My evening's work"]) {
+      const folder = await folderWith(OLD, true);
+      inGit(folder);
+      await bringUp(realWorld(), folder, reach);
+      git(["commit", "--quiet", "--all", "--message", subject], folder);
+      const commit = git(["rev-parse", "HEAD"], folder);
+      await writeFile(join(folder, "notes.md"), "mine\n");
+      git(["add", "--all"], folder);
+      git(["commit", "--quiet", "--message", "Notes"], folder);
+      const { told } = await settled(
+        (await bringUp(realWorld(), folder, reach))!,
+        "here",
+      );
+      expect(told[0]!.kept).toEqual(
+        subject === broughtSubject
+          ? { kind: "committed", commit }
+          : {
+              kind: "beside",
+              why: expect.stringContaining("nothing to commit"),
+            },
+      );
+    }
+  });
+
   test("outside git, the folder is still brought up, and the words name each line added, how to undo it, and what an older build refuses", async () => {
     const folder = await folderWith(CRITICAL, true);
     const brought = await bringUp(realWorld(), folder, reach);

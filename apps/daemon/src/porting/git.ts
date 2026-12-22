@@ -81,10 +81,36 @@ export const gitFolder = (
           why: `${folder} is not in a git repository, so an edit there could not be told apart from yours or undone`,
         };
   };
+  // Tend may have stopped waiting for a commit that landed since.
+  const landed = async (
+    subject: string,
+    files: readonly string[],
+  ): Promise<string | null> => {
+    const left = await git(
+      ["status", "--porcelain", "--untracked-files=all", "--", ...files],
+      folder,
+    );
+    if (!succeeded(left) || left.stdout.length > 0) return null;
+    const found = await git(
+      [
+        "rev-list",
+        "--max-count=1",
+        "--fixed-strings",
+        `--grep=${subject}`,
+        "HEAD",
+        "--",
+        ...files,
+      ],
+      folder,
+    );
+    return succeeded(found) ? textOf(found.stdout).trim() || null : null;
+  };
   const committed = async (
     subject: string,
     files: readonly string[],
   ): Promise<Committed> => {
+    const earlier = await landed(subject, files);
+    if (earlier !== null) return { kind: "committed", commit: earlier };
     const added = await git(["add", "--all", "--", ...files], folder);
     if (!succeeded(added))
       return {
