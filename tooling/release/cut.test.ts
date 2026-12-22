@@ -210,8 +210,22 @@ cutTest(
   },
 );
 
+cutTest(
+  "a Candidate ends the watch without a release, and says a person has to review it",
+  async () => {
+    using repo = await checkout("candidate");
+    expect(
+      await watch(repo.io, setup, { version: "0.0.12", sha: repo.landed }),
+    ).toEqual({ kind: "candidate", url: runUrl("222") });
+    expect(repo.summary()).toContain("Candidate v0.0.12 is ready for QA");
+    expect(repo.summary()).toContain("not published");
+    expect(repo.summary()).not.toContain("## Released");
+  },
+);
+
 for (const [scenario, detail] of [
   ["publish failed", "Sign desktop"],
+  ["candidate rejected", "Promote the Candidate after QA"],
   ["other tag", "No trusted"],
   ["publish pending", "may still publish"],
 ] as const) {

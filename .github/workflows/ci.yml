@@ -48,6 +48,7 @@ jobs:
       - name: Verify upgrade refusals, edited toolkits and delivery dependencies
         run: >-
           bun test tooling/ci-workflow.test.ts tooling/release/workflow.test.ts
+          tooling/release/candidate.test.ts
           tooling/release/upgrade.test.ts tooling/release/protection.test.ts
           tooling/release/signed-artifacts.test.ts tooling/release/verify-apk.test.ts
           tooling/release/beta-delivery.test.ts tooling/release/phone-workflow.test.ts

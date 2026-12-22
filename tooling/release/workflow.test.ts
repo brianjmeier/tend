@@ -106,6 +106,7 @@ test("desktop and mobile releases are split: desktop promotion never blocks on m
     "publish-android",
     "play",
     "testflight",
+    "candidate-ios",
   ]) {
     expect(jobs).not.toHaveProperty(mobileJob);
     expect(lineage("publish")).not.toContain(mobileJob);
@@ -673,9 +674,10 @@ test("signed upgrades run on fresh native runners and exercise real SSH without 
       .filter(([, job]) => JSON.stringify(job).includes("TEND_GATE_GIT")),
   ).toEqual([]);
   expect(remote["runs-on"]).toBe("${{ matrix.runner }}");
-  expect(JSON.stringify(remote)).not.toMatch(
-    /secrets\.|TEND_UPGRADE_|REMOTE_HOST/,
-  );
+  expect(JSON.stringify(remote).match(/secrets\.\w+/g)).toEqual([
+    "secrets.TEND_CANDIDATE_KEY",
+  ]);
+  expect(JSON.stringify(remote)).not.toMatch(/TEND_UPGRADE_|REMOTE_HOST/);
   const preflight = "bun tooling/release/hosted-linux.ts";
   expect(runs("package-linux-x64")).toContain(preflight);
   expect(runs("package-linux-arm64")).toContain(preflight);

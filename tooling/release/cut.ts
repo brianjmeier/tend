@@ -56,7 +56,9 @@ export type Bumped =
   | ({ readonly kind: "gating"; readonly overrode: readonly string[] } & Cut);
 export type Landed = Stopped | Failed | ({ readonly kind: "tagged" } & Tagged);
 export type Watched =
-  { readonly kind: "released"; readonly url: string } | Failed;
+  | { readonly kind: "released"; readonly url: string }
+  | { readonly kind: "candidate"; readonly url: string }
+  | Failed;
 
 export const BUDGET_MINUTES: { readonly [P in Phase]: number } = {
   land: 330,
@@ -143,6 +145,7 @@ type Job = z.infer<typeof job>;
 type Found = { readonly id: string; readonly url: string };
 type Gate =
   | { readonly kind: "passed"; readonly url: string }
+  | { readonly kind: "candidate"; readonly url: string }
   | {
       readonly kind: "failed";
       readonly url: string;
@@ -184,6 +187,13 @@ const failedJobs = (jobs: readonly Job[]): Job[] =>
       one.conclusion !== "" &&
       !["success", "skipped", "neutral"].includes(one.conclusion),
   );
+/** The job a Candidate's release run ends at until a person approves it. */
+export const CANDIDATE_READY = "Candidate ready for QA";
+const isCandidate = (jobs: readonly Job[]): boolean =>
+  jobs.some(
+    (one) => one.name === CANDIDATE_READY && one.conclusion === "success",
+  );
+
 const gated = async (io: Io, ends: number, id: string): Promise<Gate> => {
   const seen = await until(io.clock, ends, async () => {
     const one = viewed.parse(
@@ -198,13 +208,17 @@ const gated = async (io: Io, ends: number, id: string): Promise<Gate> => {
         ]),
       ),
     );
-    return one.status === "completed" || failedJobs(one.jobs).length > 0
+    return one.status === "completed" ||
+      failedJobs(one.jobs).length > 0 ||
+      isCandidate(one.jobs)
       ? one
       : null;
   });
   if (seen === null) return { kind: "late" };
   if (seen.status === "completed" && seen.conclusion === "success")
     return { kind: "passed", url: seen.url };
+  if (failedJobs(seen.jobs).length === 0 && isCandidate(seen.jobs))
+    return { kind: "candidate", url: seen.url };
   if (seen.status !== "completed") await io.run(["gh", "run", "cancel", id]);
   return { kind: "failed", url: seen.url, jobs: failedJobs(seen.jobs) };
 };
@@ -600,6 +614,7 @@ const watched = async (
       kind: "failed",
       why: `The trusted release run for ${tag} failed: ${gate.url}\n\n${jobLines(gate.jobs)}\n\n${spent}`,
     };
+  if (gate.kind === "candidate") return gate;
   return {
     kind: "released",
     url: await must(io, [
@@ -626,7 +641,9 @@ export const watch = async (
   io.report.summary(
     result.kind === "released"
       ? `## Released Tend ${tagged.version}\n\n${result.url}`
-      : `## Release of Tend ${tagged.version} failed\n\n${result.why}`,
+      : result.kind === "candidate"
+        ? `## Candidate ${releaseTag(tagged.version)} is ready for QA and not published\n\n[Fetch the draft and review the waiting deployment](${result.url}). Follow that run for the final result. Its tag is spent either way.`
+        : `## Release of Tend ${tagged.version} failed\n\n${result.why}`,
   );
   return result;
 };
@@ -707,7 +724,7 @@ const verbs = {
         version: needed("VERSION"),
         sha: needed("SHA"),
       })
-    ).kind === "released",
+    ).kind !== "failed",
 };
 
 if (import.meta.main) {

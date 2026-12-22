@@ -174,6 +174,23 @@ Allow time for Apple's review when using external testers.
 [TestFlight](https://testflight.apple.com/) supports automatic updates
 for testers who opt in. Each build expires after 90 days.
 
+#### Candidates
+
+With [Candidate and Stable](releasing.md#candidate-and-stable) on, a signed
+iPhone build waits for a reviewer before TestFlight. App Store Connect, not this
+workflow, then decides who gets it. Before turning it on, check with the account
+owner:
+
+- **Automatic distribution** is off for every group, external ones included,
+  and there is at least one internal group. Just before the upload, the delivery
+  job reads every group and stops if one gets all builds or does not say.
+- **App Store Connect Users.** Apple [gives this built-in group](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-testers-to-builds)
+  eligible builds by itself. If anyone in it should not see a Candidate, leave
+  this off.
+
+After TestFlight has processed the build, add it by hand to the internal group
+that tests it, and to the other groups once it is published.
+
 ## Acceptance
 
 Start with the last distributed build on a disposable paired device.
