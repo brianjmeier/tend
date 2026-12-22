@@ -1,4 +1,5 @@
 import {
+  titled,
   alive,
   askedId,
   callerOf,
@@ -606,7 +607,7 @@ const askOf = (link: string, one: Placed, now: number): Trouble => ({
   context: `${fromWords(link, one)}:\n\n${ticketQuoted(one)}`,
   questions: [
     {
-      question: `Start a Builder on ${one.ticket.filed} now?`,
+      question: `Start a Builder on ${titled(one.ticket.title, one.ticket.filed!)} now?`,
       options: [
         {
           label: START_NOW,

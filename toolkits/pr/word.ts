@@ -389,7 +389,7 @@ const offered = (
     Math.max(0, 32 - actions.length - primary.length),
   );
   for (const [index, review] of choices.entries()) {
-    const action = dismissalAction(ref, commit, review, reason);
+    const action = dismissalAction(ref, facts, review, reason);
     const confirming = review.state === "DISMISSED";
     const tag = choices.length === 1 ? "" : ` (${index + 1})`;
     (confirming ? primary : actions).push({

@@ -1,6 +1,7 @@
 import { extname, join, normalize } from "node:path";
 
 import {
+  titled,
   decodeWith,
   flag,
   isRecord,
@@ -568,12 +569,12 @@ export const requestDismissal = async (
       "That change request is no longer outstanding on this commit. Check pr.view.",
     );
   const confirmation = choice.state === "DISMISSED";
-  const action = dismissalAction(ref, head, choice, message);
+  const action = dismissalAction(ref, facts, choice, message);
   const who = mention(choice.by);
   return tend.trouble({
     key: `dismiss-${review}-${head}`,
-    holdsUp: `The change request from ${who} on ${named(ref)}`,
-    context: `${facts.url} at ${short(head)}. ${who} requested changes in review ${review}.\n\n${confirmation ? "GitHub already shows this dismissal under the shared login." : "The dismissal will be public on GitHub with this reason."}\n${quoted(message)}`,
+    holdsUp: `The change request from ${who} on ${titled(facts.title, named(ref))}`,
+    context: `${titled(facts.title, facts.url)} at ${short(head)}. ${who} requested changes in review ${review}.\n\n${confirmation ? "GitHub already shows this dismissal under the shared login." : "The dismissal will be public on GitHub with this reason."}\n${quoted(message)}`,
     questions: [
       {
         question: action.question,

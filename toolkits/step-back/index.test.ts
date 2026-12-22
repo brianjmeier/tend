@@ -624,8 +624,10 @@ describe("step-back, carried by the Fixers of a garden", () => {
     await g.acted();
     expect([
       advisors().length,
-      asks().map((one) => one.context.split(",")[0]),
-    ]).toEqual([2, [LINK, LINK_TWO]]);
+      asks().map((one) =>
+        [LINK, LINK_TWO].filter((link) => one.context.includes(link)),
+      ),
+    ]).toEqual([2, [[LINK], [LINK_TWO]]]);
   });
 
   test("the Fixer's push is refused in words while no proposal is in; once the advisor leaves its proposal as its result and the Fixer's next look has put it to the person, the same push goes through. That the very call refused is asked again, not remembered, is the daemon's: the contract row 'a refusal that rests on what it read is weighed again on the very same call' proves it", async () => {
@@ -699,7 +701,13 @@ describe("step-back, carried by the Fixers of a garden", () => {
     const name = g.roster
       .roster()
       .entries.find((one) => one.id === started)!.name;
-    const expected = proposalTrouble(name, LINK, 3, PROPOSAL, 0);
+    const expected = proposalTrouble(
+      name,
+      { link: LINK, title: "PR 1" },
+      3,
+      PROPOSAL,
+      0,
+    );
     expect([
       asks().map((one) => [
         one.context,

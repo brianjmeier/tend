@@ -1,0 +1,79 @@
+import { describe, expect, test } from "bun:test";
+
+import { titled, unnamedReference, unnamedWords } from "./references";
+
+const ADR = "https://github.com/acme/shelf/pull/5153";
+
+describe("unnamedReference", () => {
+  test.each([
+    [`Should Tend merge the ADR ${ADR}?`, ADR],
+    ["Merge #41 now, or wait?", "#41"],
+    ["Approve acme/shelf#41?", "acme/shelf#41"],
+    ["Is PR 5153 ready to land?", "PR 5153"],
+    ["Should pull request 5153 land?", "pull request 5153"],
+    ["What becomes of SHELF-4325?", "SHELF-4325"],
+    [
+      "Close https://linear.app/acme/issue/SHELF-4325/lids?",
+      "https://linear.app/acme/issue/SHELF-4325/lids",
+    ],
+    ["Merge “PR 5153” (#5153)?", "PR 5153"],
+    ["Merge [#5153](https://github.com/acme/shelf/pull/5153)?", "#5153"],
+    ["Merge the lids (#41)?", "#41"],
+  ])("%s names nothing the person knows", (question, reference) => {
+    expect(unnamedReference([question])).toBe(reference);
+  });
+
+  test.each([
+    `Should Tend merge the ADR “Keep lids shut” (${ADR})?`,
+    'Merge "Keep lids shut" (#41) now, or wait?',
+    `Merge [Keep lids shut](${ADR})?`,
+    "Start on “Lids: tables, unread index” (SHELF-4325, #41)?",
+    "Merge “fix(lids): follow SHELF-4325 (#40)” (#41)?",
+    "Is “Keep lids shut” (PR 41) ready, and does #41 wait?",
+    "Save it as UTF-8, hashed with SHA-256, for GPT-5?",
+    "Paint it #111827?",
+    "Read docs/adr/SHELF-12.md?",
+    "Ship the refunds page nightly?",
+  ])("%s is plain", (question) => {
+    expect(unnamedReference([question])).toBeNull();
+  });
+
+  test("a title said first names the same work in every later text, however it is written there", () => {
+    expect([
+      unnamedReference([`Merge “Keep lids shut” (${ADR})?`, "#5153 is green"]),
+      unnamedReference(["Merge it?", `“Keep lids shut” (${ADR})`, "#5153"]),
+    ]).toEqual([null, null]);
+  });
+
+  test("a title that itself holds a reference is known when it is said again alone", () => {
+    expect(
+      unnamedReference([
+        "Merge “Follow SHELF-9” (#41)?",
+        "“Follow SHELF-9” is green",
+      ]),
+    ).toBeNull();
+  });
+
+  test("a title said only after the question leaves the question without one", () => {
+    expect(
+      unnamedReference(["Merge #5153?", `“Keep lids shut” (${ADR})`]),
+    ).toBe("#5153");
+  });
+
+  test("the refusal shows how to write the very reference it refuses", () => {
+    expect(unnamedWords("#41")).toContain("“its title” (#41)");
+  });
+});
+
+describe("titled", () => {
+  test.each(["Keep lids shut", "Say “shut” (#40), not SHELF-9", 'A "lid"'])(
+    "names the work whatever its title holds: %s",
+    (title) => {
+      const named = titled(title, ADR);
+      expect([named.includes(ADR), unnamedReference([named])]).toEqual([
+        true,
+        null,
+      ]);
+    },
+  );
+});

@@ -1,8 +1,21 @@
-import { stampOf, type Trouble } from "tend";
+import { stampOf, titled, unnamedReference, type Trouble } from "tend";
 
 export const STEP_BACK_AFTER = 3;
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000;
+
+export type TitledPull = {
+  readonly owner: string;
+  readonly repo: string;
+  readonly number: number;
+  readonly url: string;
+  readonly title: string;
+};
+
+const byNumber = (pull: TitledPull): string =>
+  titled(pull.title, `${pull.owner}/${pull.repo}#${pull.number}`);
+
+const byLink = (pull: TitledPull): string => titled(pull.title, pull.url);
 
 const shortOf = (head: string): string => head.slice(0, 7);
 
@@ -67,25 +80,24 @@ export const reviewerGoneLetter = (name: string): string =>
 export const landedLetter = (url: string): string => `${url} landed.`;
 
 export const landsByYouTrouble = (
-  url: string,
-  number: number,
+  pull: TitledPull,
   head: string,
   reasons: readonly string[],
   now: number,
 ): Trouble => ({
-  key: `lands-by-you-${number}-${head}`,
-  holdsUp: `${url}, which lands only once you act`,
+  key: `lands-by-you-${pull.number}-${head}`,
+  holdsUp: `${byNumber(pull)}, which lands only once you act`,
   context: [
-    `${url} passed review in Build and land at ${shortOf(head)}, and Tend does not merge it while one of these stands, as only you can clear it:`,
+    `${byLink(pull)} passed review in Build and land at ${shortOf(head)}, and Tend does not merge it while one of these stands, as only you can clear it:`,
     ...reasons.map((one) => `- ${one}`),
   ].join("\n"),
   questions: [
     {
-      question: `Who clears what holds ${url}?`,
+      question: `Who clears what holds ${byNumber(pull)}?`,
       options: [
         {
           label: "I do it",
-          consequence: `You clear each one, and Tend merges ${url} once nothing else holds it.`,
+          consequence: `You clear each one, and Tend merges it once nothing else holds it.`,
           lean: true,
           whole: null,
           call: null,
@@ -99,19 +111,19 @@ export const landsByYouTrouble = (
 });
 
 const contextOf = (
-  url: string,
+  pull: TitledPull,
   head: string,
   approvedAt: string,
   reasons: readonly string[],
 ): string => {
   if (head !== approvedAt)
-    return `${url} moved to ${shortOf(head)} after it was approved at ${shortOf(approvedAt)}, and its Builder ended, so nobody reviews or merges it. Review it and merge it yourself at ${url}, or leave it.`;
+    return `${byLink(pull)} moved to ${shortOf(head)} after it was approved at ${shortOf(approvedAt)}, and its Builder ended, so nobody reviews or merges it. Review it and merge it yourself, or leave it.`;
   if (reasons.length === 0)
-    return `${url} passed review in Build and land at ${shortOf(head)} and nothing holds it, but its Builder ended, so Tend merges it only on your word.`;
+    return `${byLink(pull)} passed review in Build and land at ${shortOf(head)} and nothing holds it, but its Builder ended, so Tend merges it only on your word.`;
   return [
-    `${url} passed review in Build and land at ${shortOf(head)}, but its Builder ended, so Tend does not merge it. Only you can clear what holds it:`,
+    `${byLink(pull)} passed review in Build and land at ${shortOf(head)}, but its Builder ended, so Tend does not merge it. Only you can clear what holds it:`,
     ...reasons.map((one) => `- ${one}`),
-    `Clear them and merge it yourself at ${url}, or leave it.`,
+    `Clear them and merge it yourself, or leave it.`,
   ].join("\n");
 };
 
@@ -128,19 +140,18 @@ const LEAVE_IT = {
 };
 
 export const builderEndedTrouble = (
-  url: string,
-  number: number,
+  pull: TitledPull,
   head: string,
   approvedAt: string,
   reasons: readonly string[],
   now: number,
 ): Trouble => ({
-  key: builderEndedKey(number, head),
-  holdsUp: `${url}, which nobody carries now`,
-  context: contextOf(url, head, approvedAt, reasons),
+  key: builderEndedKey(pull.number, head),
+  holdsUp: `${byNumber(pull)}, which nobody carries now`,
+  context: contextOf(pull, head, approvedAt, reasons),
   questions: [
     {
-      question: `What becomes of ${url}?`,
+      question: `What becomes of ${byNumber(pull)}?`,
       options:
         head === approvedAt && reasons.length === 0
           ? [
@@ -149,7 +160,10 @@ export const builderEndedTrouble = (
                 consequence: `Tend merges it at ${shortOf(head)} by squash, or joins the merge queue there, and the board reads it landed once GitHub has merged it.`,
                 lean: true,
                 whole: null,
-                call: { tool: "build-and-land.merge", input: { number, head } },
+                call: {
+                  tool: "build-and-land.merge",
+                  input: { number: pull.number, head },
+                },
               },
               LEAVE_IT,
             ]
@@ -178,19 +192,16 @@ export const ADR_HELD_WHY =
   "something holds it now, so Tend merges nothing and asks again once nothing does";
 
 export const adrMergeTrouble = (
-  url: string,
-  owner: string,
-  repo: string,
-  number: number,
+  pull: TitledPull,
   head: string,
   now: number,
 ): Trouble => ({
-  key: adrAskKey(owner, repo, number, head),
-  holdsUp: `${url}, an ADR that merges only on your word`,
-  context: `${url} is an ADR. It passed review in Build and land at ${shortOf(head)}, and nothing else holds it: it is approved, ready, green, mergeable and unblocked. Tend merges an ADR only if you say so here.`,
+  key: adrAskKey(pull.owner, pull.repo, pull.number, head),
+  holdsUp: `${byNumber(pull)}, an ADR that merges only on your word`,
+  context: `${byLink(pull)} is an ADR. It passed review in Build and land at ${shortOf(head)}, and nothing else holds it: it is approved, ready, green, mergeable and unblocked. Tend merges an ADR only if you say so here.`,
   questions: [
     {
-      question: `Should Tend merge the ADR ${url}?`,
+      question: `Should Tend merge the ADR ${byNumber(pull)}?`,
       options: [
         {
           label: "Merge it",
@@ -199,7 +210,12 @@ export const adrMergeTrouble = (
           whole: null,
           call: {
             tool: "build-and-land.mergeAdr",
-            input: { owner, repo, number, head },
+            input: {
+              owner: pull.owner,
+              repo: pull.repo,
+              number: pull.number,
+              head,
+            },
           },
         },
         LEAVE_IT,
@@ -272,33 +288,50 @@ export const landsWords = (on: string): string => `${on} to land`;
 
 export const waitClosedKey = (key: string): string => `waits-on-closed-${key}`;
 
+export type Named = { readonly key: string; readonly brief: string | null };
+
+const TITLE_CHARS = 90;
+
+// A ticket's key is what the head called it. Where that is only a number, its brief's first line says what it is.
+const ticketNamed = ({ key, brief }: Named): string => {
+  const first = brief?.trim().split("\n")[0] ?? "";
+  const short =
+    first.length > TITLE_CHARS ? `${first.slice(0, TITLE_CHARS - 1)}…` : first;
+  return unnamedReference([key]) === null || short === ""
+    ? key
+    : titled(short, key);
+};
+
 export const waitClosedTrouble = (
-  key: string,
-  closed: string,
+  waiting: Named,
+  closed: Named,
   how: Unlanded,
   now: number,
-): Trouble => ({
-  key: waitClosedKey(key),
-  holdsUp: `the ticket ${key}`,
-  context: `${key} waits on ${closed}, and ${cannotLandWords(closed, how)}, so no Builder starts for ${key}.`,
-  questions: [
-    {
-      question: `What becomes of ${key}?`,
-      options: [
-        {
-          label: "I do it",
-          consequence: `${key} starts no Builder by itself: you tell this garden's Tendy to start it or drop it.`,
-          lean: true,
-          whole: null,
-          call: null,
-        },
-      ],
-      several: false,
-    },
-  ],
-  wait: { kind: "blocks" },
-  answerBy: stampOf(now + ANSWER_WITHIN_MS),
-});
+): Trouble => {
+  const { key } = waiting;
+  return {
+    key: waitClosedKey(key),
+    holdsUp: `the ticket ${ticketNamed(waiting)}`,
+    context: `${ticketNamed(waiting)} waits on ${ticketNamed(closed)}, and ${cannotLandWords(closed.key, how)}, so no Builder starts for it.`,
+    questions: [
+      {
+        question: `What becomes of ${ticketNamed(waiting)}?`,
+        options: [
+          {
+            label: "I do it",
+            consequence: `It starts no Builder by itself: you tell this garden's Tendy to start it or drop it.`,
+            lean: true,
+            whole: null,
+            call: null,
+          },
+        ],
+        several: false,
+      },
+    ],
+    wait: { kind: "blocks" },
+    answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  };
+};
 
 export const unknownWaitWords = (key: string): string =>
   `${key} is no ticket you started or that waits: start the tickets it waits on first, then this one`;

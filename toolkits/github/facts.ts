@@ -47,7 +47,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
     pullRequest(number: $number) {
-      headRefOid headRefName baseRefName baseRefOid state isDraft mergeable isCrossRepository reviewDecision
+      title headRefOid headRefName baseRefName baseRefOid state isDraft mergeable isCrossRepository reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position }
       commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
     }
@@ -924,6 +924,7 @@ export const thread: Decoder<RawThread> = {
 
 export type RawHead = Pick<
   RawPull,
+  | "title"
   | "reviewDecision"
   | "headRefOid"
   | "headRefName"
@@ -939,6 +940,7 @@ export type RawHead = Pick<
 >;
 
 const headFields = {
+  title: text,
   reviewDecision: absentOr(words<Decision>(DECISIONS), null),
   headRefOid: text,
   headRefName: text,

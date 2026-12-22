@@ -577,7 +577,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     });
     await reached(gate, keeping);
     shows(g, free);
-    Array.from({ length: 4 }).forEach(() => shows(g, AUTO, free));
+    Array.from({ length: 5 }).forEach(() => shows(g, AUTO, free));
     comments(g, 8);
     expect(
       (await person.call("pr.block", { ...ONE, by: "person: legal" })).kind,

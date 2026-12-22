@@ -102,7 +102,9 @@ test("one actionable Needs you question per held review, with no post until the 
     wants: { kind: "answer", wait: { kind: "blocks" } },
     askedBy: "tendy",
   });
-  expect(questionsOf(first)[0]!.question).toContain("#72");
+  expect(questionsOf(first)[0]!.question).toBe(
+    "Approve “Keep files private” (#72) on GitHub?",
+  );
   expect(first.context).toContain("Critical code");
   expect(first.context).toContain(held.spots[0]!);
   expect(first.context).toContain(held.words);
