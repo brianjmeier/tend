@@ -706,7 +706,13 @@ export const porting = (options: PortingOptions): Porting => {
       unfinished,
     );
     if (outcome.kind === "held") return portedAnswer(outcome);
-    if (outcome.kind === "fits" || outcome.kind === "ported")
+    // A call over a folder with no type errors is about edits left uncommitted. Nothing else names them, so it stays while there are any.
+    const about = rounds.last()?.asked?.about;
+    const named =
+      outcome.kind === "fits" &&
+      about?.errors === (await hashed(errorFactsOf([]))) &&
+      changedIn(await at.state()).length > 0;
+    if ((outcome.kind === "fits" && !named) || outcome.kind === "ported")
       await round.forget();
     if (agent !== null && !options.hasEnded(agent))
       await endedByTend(

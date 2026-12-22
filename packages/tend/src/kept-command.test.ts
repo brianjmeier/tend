@@ -8,10 +8,12 @@ import {
 } from "../../protocol/src/index";
 import type { ToolkitId } from "./ids";
 import {
+  keptCommand,
   keptId,
   keptVerdicts,
   keptVerdictsCodec,
   type KeptCall,
+  type KeptJudged,
   type KeptVerdict,
 } from "./kept-command";
 import type { Checked, GatedCall } from "./ports";
@@ -224,5 +226,50 @@ describe("a verdict an earlier Tend kept", () => {
       ["refused", 0],
       ["allowed", 1],
     ]);
+  });
+});
+
+describe("a command started before, whose setting several gardens hold", () => {
+  test("is not started again where the person refused it in one of them, whatever another allows", async () => {
+    const at = (garden: string) => ({
+      ...KEPT,
+      garden: garden as TendyId,
+      label: "The script",
+      why: null,
+      gardenName: garden,
+    });
+    const again = (answers: Readonly<Record<string, KeptJudged>>) =>
+      keptCommand(
+        {
+          stopped: new AbortController().signal,
+          mint: () => "1",
+          at: () => CALL.at,
+          entry: () => null,
+          chosen: () => ({ at: null, way: [at("t-sub"), at("t-home")] }),
+          judged: async (call) => answers[call.madeBy.garden]!,
+        },
+        {
+          caller,
+          madeBy: { kind: "caller" },
+          signal: new AbortController().signal,
+        } as never,
+        "keeper" as ToolkitId,
+        { setting: KEPT.setting, line: LINE, cwd: "/", former: true },
+      );
+    const refused: KeptJudged = {
+      kind: "refused",
+      by: "person",
+      reason: "no",
+      asked: false,
+    };
+    const kinds = [
+      await again({ "t-sub": { kind: "allowed" }, "t-home": refused }),
+      await again({ "t-sub": refused, "t-home": { kind: "allowed" } }),
+      await again({
+        "t-sub": { kind: "unreviewed" },
+        "t-home": { kind: "allowed" },
+      }),
+    ].map((one) => one.kind);
+    expect(kinds).toEqual(["refused", "refused", "done"]);
   });
 });

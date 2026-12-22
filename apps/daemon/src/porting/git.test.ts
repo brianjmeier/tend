@@ -141,6 +141,30 @@ describe("the person's folder, through git", () => {
     });
   });
 
+  test("a file whose name reads as a pattern is committed alone, not the ones the pattern finds", async () => {
+    const { root, folder } = await repositoryWithFolder();
+    await writeFile(join(folder, "toolkits", "[id].ts"), "export {}\n");
+    await writeFile(join(folder, "toolkits", "i.ts"), "my own draft\n");
+    await writeFile(
+      join(root, ".git", "hooks", "pre-commit"),
+      `#!/bin/sh\ngit diff --cached --name-only -- '*.ts' > "${root}/checked"\n`,
+      { mode: 0o755 },
+    );
+    const made = await gitFolder(realWorld(), folder, reach).commit(
+      "Port",
+      ["toolkits/[id].ts"],
+      null,
+    );
+    expect(made.kind).toBe("committed");
+    expect(git(["show", "--name-only", "--format=", "HEAD"], root)).toBe(
+      "setup/gardens/toolkits/[id].ts",
+    );
+    // The person's own hook still finds files by pattern.
+    expect(await Bun.file(join(root, "checked")).text()).toBe(
+      "setup/gardens/toolkits/[id].ts\n",
+    );
+  });
+
   test("nothing is committed where no branch would hold it", async () => {
     const { root, folder } = await repositoryWithFolder();
     git(["checkout", "--quiet", "--detach"], root);

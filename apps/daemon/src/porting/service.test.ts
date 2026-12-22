@@ -704,6 +704,15 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     await waitedFor(restarted);
     restarted.finish();
     await kept(restarted);
+
+    expect(await once.service().port(STAGED_BUILD)).toEqual(
+      done("fits", "the folder type-checks against the new SDK"),
+    );
+    expect(once.reminders.open()).toHaveLength(1);
+    once.git(["add", "--all"]);
+    once.git(["commit", "--quiet", "--message", "Mine"]);
+    await once.service().port(STAGED_BUILD);
+    expect(once.reminders.open()).toEqual([]);
   });
 
   const MIXED_WORDS =
