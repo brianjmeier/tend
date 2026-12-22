@@ -19,7 +19,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const script = resolve(import.meta.dir, "linux-runtime.sh");
-const probe = resolve(import.meta.dir, "desktop-upgrade.py");
 let sharedBin = "";
 let root = "";
 let calls = "";
@@ -48,8 +47,10 @@ const machine = (made: Machine) => {
 const fixture = (target: string) => {
   mkdirSync(join(root, "temp", target, "old"), { recursive: true });
   mkdirSync(join(root, "temp", target, "new"), { recursive: true });
-  writeFileSync(join(root, "temp", target, "driver"), "#!/bin/sh\n");
-  chmodSync(join(root, "temp", target, "driver"), 0o755);
+  for (const program of ["driver", "check"]) {
+    writeFileSync(join(root, "temp", target, program), "#!/bin/sh\n");
+    chmodSync(join(root, "temp", target, program), 0o755);
+  }
 };
 
 const ci = {
@@ -276,7 +277,7 @@ describe("a distro runs the real probe in its own non-root container", () => {
       `docker pull --platform linux/amd64 ${pins["arch linux-x64"]}`,
     );
     expect(ran).toContain(
-      "tend-linux-runtime:arch dbus-run-session -- xvfb-run -a python3 /probe/desktop-upgrade.py /fixture/old /fixture/new 0.1.77 0.1.78 /fixture/driver",
+      "tend-linux-runtime:arch dbus-run-session -- xvfb-run -a /fixture/check /fixture/old /fixture/new 0.1.77 0.1.78 /fixture/driver",
     );
     writeFileSync(calls, "");
     machine({ ...runner, arch: "aarch64" });
@@ -286,7 +287,7 @@ describe("a distro runs the real probe in its own non-root container", () => {
     expect(unsupported.ran).toBe("");
   });
 
-  test("the run is the runner's uid with the fixture and the probe read-only, and the exact probe command", () => {
+  test("the run is the runner's uid with only the fixture, read-only, and the exact probe command", () => {
     const { code, ran } = run(["debian-12"]);
     const line = ran.split("\n")[2]!;
     expect(code).toBe(0);
@@ -294,12 +295,9 @@ describe("a distro runs the real probe in its own non-root container", () => {
       "docker run --rm --pull never --platform linux/amd64 --user 1001:118 --read-only --tmpfs /tmp:exec,mode=1777 --shm-size 512m --cap-drop ALL --security-opt no-new-privileges --network none",
     );
     expect(line).toContain(`--volume ${fixtureAt("linux-x64")}:/fixture:ro`);
-    expect(line).toContain(
-      "/personal_upgrade.py:/probe/personal_upgrade.py:ro",
-    );
-    expect(line).toContain(`--volume ${probe}:/probe/desktop-upgrade.py:ro`);
+    expect(line.match(/--volume/g)).toHaveLength(1);
     expect(line).toEndWith(
-      " tend-linux-runtime:debian-12 dbus-run-session -- xvfb-run -a python3 /probe/desktop-upgrade.py /fixture/old /fixture/new 0.1.77 0.1.78 /fixture/driver",
+      " tend-linux-runtime:debian-12 dbus-run-session -- xvfb-run -a /fixture/check /fixture/old /fixture/new 0.1.77 0.1.78 /fixture/driver",
     );
     expect([
       line.includes("--privileged"),
@@ -354,9 +352,7 @@ describe("the Nix runtime has its own loader, WebKit and libraries", () => {
       "FROM scratch",
     );
     expect(ran).toContain("--volume /nix/store:/nix/store:ro");
-    expect(ran).toContain(
-      "dbus-run-session -- xvfb-run -a python3 /probe/desktop-upgrade.py",
-    );
+    expect(ran).toContain("dbus-run-session -- xvfb-run -a /fixture/check");
   });
 
   test("an unavailable Nix closure blocks the check", () => {

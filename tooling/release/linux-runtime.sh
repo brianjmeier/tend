@@ -4,7 +4,6 @@ umask 077
 
 usage="usage: bash tooling/release/linux-runtime.sh ubuntu-22.04|ubuntu-24.04|ubuntu-26.04|debian-12|debian-13|fedora-43|nix|arch (env TARGET, CURRENT, VERSION, RUNNER_TEMP)"
 here=$(cd "$(dirname "$0")" && pwd)
-probe=$here/desktop-upgrade.py
 
 refuse() { printf 'linux-runtime refused: %s\n' "$*" >&2; exit 2; }
 
@@ -47,10 +46,10 @@ is_newer "$current" "$version" || refuse "$version is not newer than $current"
 
 fixture=${RUNNER_TEMP:?}/$TARGET
 for build in old new; do [[ -d "$fixture/$build" ]] || refuse "$fixture/$build is not a build folder"; done
-[[ -f "$fixture/driver" && -x "$fixture/driver" ]] || refuse "$fixture/driver is not an executable driver"
+for program in driver check; do [[ -f "$fixture/$program" && -x "$fixture/$program" ]] || refuse "$fixture/$program is not an executable $program"; done
 
 tag=tend-linux-runtime:$distro
-mounts=(--volume "$fixture:/fixture:ro" --volume "$here/personal_upgrade.py:/probe/personal_upgrade.py:ro" --volume "$here/home_requests.py:/probe/home_requests.py:ro")
+mounts=(--volume "$fixture:/fixture:ro")
 if [[ "$manager" == nix ]]; then
   command -v nix >/dev/null || refuse "the pinned Nix installer did not run"
   root=$(nix build --no-write-lock-file --no-link --print-out-paths --impure --expr "import $here/nix-runtime.nix {}")
@@ -77,5 +76,5 @@ fi
 docker run --rm --pull never --platform "$platform" --user "$(id -u):$(id -g)" \
   --read-only --tmpfs /tmp:exec,mode=1777 --shm-size 512m \
   --cap-drop ALL --security-opt no-new-privileges --network none \
-  "${mounts[@]}" --volume "$probe:/probe/desktop-upgrade.py:ro" \
-  "$tag" dbus-run-session -- xvfb-run -a python3 /probe/desktop-upgrade.py /fixture/old /fixture/new "$current" "$version" /fixture/driver
+  "${mounts[@]}" \
+  "$tag" dbus-run-session -- xvfb-run -a /fixture/check /fixture/old /fixture/new "$current" "$version" /fixture/driver

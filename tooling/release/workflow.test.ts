@@ -355,9 +355,6 @@ test("every gate asks each Home in the words of that Home's own source, rendered
   expect(await script("probe-forward.sh")).toContain(
     'bun tooling/release/requests-beside.ts "$PWD" "$after"',
   );
-  expect(await script("linux-runtime.sh")).toContain(
-    '"$here/home_requests.py:/probe/home_requests.py:ro"',
-  );
 });
 
 test("a version tag can only make a request without credentials or checkout", async () => {
@@ -439,14 +436,12 @@ test("the hosted upgrade checks exercise personal edits and exact release inputs
   ).toBeTrue();
   const script = (name: string) =>
     Bun.file(root + "/tooling/release/" + name).text();
-  const driver = await script("desktop-upgrade.py");
-  expect(driver).toContain("edited = edit_toolkit(");
-  expect(driver).toContain("require_edited_toolkit(edited,");
+  expect(await script("desktop-upgrade.ts")).toContain("editPersonal(");
   expect(await script("desktop-package.sh")).toContain(
     "https://github.com/$DISTRIBUTION/releases/latest/download/latest.json",
   );
   expect(await script("remote-upgrade.sh")).toContain(
-    "tooling/release/desktop-upgrade.py",
+    "bun tooling/release/desktop-upgrade.ts",
   );
 });
 
@@ -466,7 +461,7 @@ test("before accepting a candidate, launch it and prove it can itself install th
     root + "/tooling/release/probe-forward.sh",
   ).text();
   expect(forward).toContain("git clone --quiet --local");
-  expect(forward).toContain('desktop-upgrade.py "$fixture/new"');
+  expect(forward).toContain('desktop-upgrade.ts "$fixture/new"');
   expect(forward).toContain('linked-upgrade.ts "$fixture/new"');
   expect(forward).not.toMatch(
     /install:local|git push|TAURI_SIGNING|--untested/,
