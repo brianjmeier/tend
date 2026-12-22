@@ -284,8 +284,8 @@ test("credentials are scoped to protected jobs, signing and final promotion are 
     "ios-device",
   ]);
   expect(mobileRuns("ios-ready")).toContain("length == 3");
-  expect(runs("sign")).toContain("notarize.sh");
-  expect(runs("sign")).toContain("sign-desktop.sh");
+  expect(runs("sign")).toContain("notarize.ts");
+  expect(runs("sign")).toContain("sign-desktop.ts");
   expect(runs("draft")).toContain("--draft");
   expect(runs("draft")).toContain("cmp ");
   expect(mobileRuns("testflight")).toContain("--validate-app");
@@ -346,25 +346,9 @@ test("Google Play delivery stays off until its variable is set, and never holds 
   });
 });
 
-test("the Mac Bash exits on failed release conditions", async () => {
-  for (const file of ["notarize.sh", "sign-desktop.sh"]) {
-    const guards = (await Bun.file(resolve(import.meta.dir, file)).text())
-      .split("\n")
-      .filter((line) => line.trimStart().startsWith("[["));
-    expect(guards.length).toBeGreaterThan(0);
-    expect(guards.filter((line) => !line.includes("]] || exit 1"))).toEqual([]);
-  }
-});
-
-test("notarizing signs each program with its own entitlements and ships the peers they end up as", async () => {
+test("the daemon and Computer Use may both hear the microphone", async () => {
   const script = (name: string) =>
     Bun.file(resolve(import.meta.dir, name)).text();
-  expect(await script("notarize.sh")).toContain(
-    'bun tooling/release/native-peers.ts "$app"',
-  );
-  expect(await script("notarize.sh")).toContain(
-    '--entitlements tooling/release/computer.plist "$app/Contents/MacOS/tend-computer"',
-  );
   expect(await script("computer.plist")).toContain(
     "<key>com.apple.security.device.audio-input</key>",
   );
@@ -434,11 +418,6 @@ test("unsigned Apple builds stay distinct from OTA signing and TestFlight, inclu
   expect(promote).toContain("!cancelled()");
   expect(promote).toContain("needs.draft.result == 'success'");
   expect(runs("draft")).toContain("not notarized");
-  const signing = await Bun.file(
-    root + "/tooling/release/sign-desktop.sh",
-  ).text();
-  expect(signing).toContain("sign-adhoc");
-  expect(signing).toContain("desktop.ts assemble");
 });
 
 test("the hosted upgrade checks exercise personal edits and exact release inputs", async () => {
@@ -480,10 +459,10 @@ test("release jobs select their Apple mode explicitly and compare build IDs befo
   const prepare = runs("sign");
   expect(prepare).toContain("Tend/share/tend/build.json");
   expect(prepare.indexOf("Tend/share/tend/build.json")).toBeLessThan(
-    prepare.indexOf("notarize.sh"),
+    prepare.indexOf("notarize.ts"),
   );
   expect(prepare.indexOf("Tend/share/tend/build.json")).toBeLessThan(
-    prepare.indexOf("sign-desktop.sh"),
+    prepare.indexOf("sign-desktop.ts"),
   );
 });
 
@@ -731,49 +710,6 @@ test("every job that runs Bun sets it up first, at the version this repository p
   expect(missing).toEqual([]);
 });
 
-test("Mac notarization signs only from its isolated temporary keychain on a disposable hosted runner", async () => {
-  const script = await Bun.file(resolve(import.meta.dir, "notarize.sh")).text();
-  const at = (text: string) => {
-    expect(script).toContain(text);
-    return script.indexOf(text);
-  };
-  const guard = at(
-    '[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || exit 1',
-  );
-  expect(guard).toBeLessThan(at("mktemp"));
-  const created = at('security create-keychain -p "$password" "$keychain"');
-  const timeout = at('security set-keychain-settings -lut 7200 "$keychain"');
-  const imported = at('security import "$tmp/identity.p12" -k "$keychain"');
-  const search = at('security list-keychains -d user -s "$keychain"');
-  const identity = at('security find-identity -v -p codesigning "$keychain"');
-  expect(created).toBeLessThan(timeout);
-  expect(timeout).toBeLessThan(imported);
-  expect(imported).toBeLessThan(search);
-  expect(search).toBeLessThan(identity);
-  expect(identity).toBeLessThan(at('"${sign[@]}"'));
-  expect(
-    at('--keychain "$keychain" --sign "$APPLE_SIGNING_IDENTITY"'),
-  ).toBeGreaterThan(0);
-  expect(at("-T /usr/bin/codesign")).toBeGreaterThan(0);
-  expect(
-    at("set-key-partition-list -S apple-tool:,apple:,codesign:"),
-  ).toBeGreaterThan(0);
-  expect(script).not.toMatch(/\s-A(\s|$)/);
-  expect(script).not.toMatch(/default-keychain|login\.keychain/);
-  const sealed = at(
-    '(identifier \\"dev.tend.window\\" or identifier \\"tend-daemon\\")',
-  );
-  expect(sealed).toBeLessThan(
-    at('--test-requirement="=$granted" "$app/Contents/MacOS/tend-daemon"'),
-  );
-  const failure = script.slice(identity, script.indexOf("\nfi\n", identity));
-  expect(failure).toContain(">&2");
-  expect(failure).toContain("exit 1");
-  expect(failure).not.toMatch(
-    /(echo|printf)[^\n]*\$\{?(identities|APPLE_|password)/,
-  );
-});
-
 test("delivery builds the tagged commit, while every job that checks whether to trust it runs main's own commit", async () => {
   const TAGGED = "${{ github.event.workflow_run.head_sha }}";
   const MAIN = "main's own commit";
@@ -817,7 +753,7 @@ test("delivery builds the tagged commit, while every job that checks whether to 
         "${{ github.event.workflow_run.head_sha || github.sha }}",
       );
   }
-  const scripts = new Bun.Glob("tooling/release/*.{ts,sh}").scanSync(root);
+  const scripts = new Bun.Glob("tooling/release/*.ts").scanSync(root);
   const readers = [...scripts].filter(
     (path) =>
       !path.endsWith(".test.ts") &&

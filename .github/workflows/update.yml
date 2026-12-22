@@ -456,7 +456,7 @@ jobs:
           APPLE_API_ISSUER: ${{ vars.NOTARY_API_ISSUER }}
           APPLE_API_KEY_ID: ${{ vars.NOTARY_API_KEY_ID }}
           APPLE_API_PRIVATE_KEY: ${{ secrets.NOTARY_API_PRIVATE_KEY }}
-        run: bash tooling/release/notarize.sh
+        run: bun tooling/release/notarize.ts
       - name: Prove the packaged daemon starts and names the tested build
         run: |
           build=$(jq -er .build .cache/tend/release/built.json)
@@ -467,7 +467,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.PUBLIC_UPDATER_SIGNING_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.PUBLIC_UPDATER_PASSWORD }}
-        run: bash tooling/release/sign-desktop.sh
+        run: bun tooling/release/sign-desktop.ts
       - id: seal
         name: Seal a Candidate's signed files before they leave this job
         if: needs.plan.outputs.candidate == 'true'

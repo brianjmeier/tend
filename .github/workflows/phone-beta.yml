@@ -229,7 +229,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
-        run: bash tooling/release/android-sign.sh
+        run: bun tooling/release/android-sign.ts
       - name: Check the signed APK's certificate and version
         env:
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
@@ -313,7 +313,7 @@ jobs:
           IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
           IOS_WIDGET_PROVISION: ${{ secrets.IOS_WIDGET_PROVISION }}
           IOS_SHARE_PROVISION: ${{ secrets.IOS_SHARE_PROVISION }}
-        run: bash tooling/release/ios-identity.sh
+        run: bun tooling/release/ios-identity.ts
       - run: bun apps/phone/src/ios-beta.ts "$BUILD_NUMBER"
       - name: Check the IPA against its checksum
         run: |

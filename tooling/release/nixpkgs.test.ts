@@ -27,9 +27,9 @@ const git = async (...args: string[]) => {
   if (done.code !== 0) throw new Error(done.stderr);
   return done.stdout;
 };
-const script = (from = root) => `${from}/tooling/release/nixpkgs.sh`;
+const script = (from = root) => `${from}/tooling/release/nixpkgs.ts`;
 const nixpkgs = (does: "prepare" | "submit", from = root) =>
-  run(["bash", script(from), does]);
+  run([process.execPath, script(from), does]);
 const stub = async (name: string, body: string) => {
   await Bun.write(`${at}/bin/${name}`, `#!/bin/bash\n${body}\n`);
   await chmod(`${at}/bin/${name}`, 0o755);
@@ -234,8 +234,8 @@ describe("submitting a release to nixpkgs", () => {
 
   test("it is refused without its inputs or with a verb it does not know", async () => {
     const all = env;
-    expect((await run(["bash", script(), "publish"])).code).toBe(2);
-    expect((await run(["bash", script()])).code).toBe(2);
+    expect((await run([process.execPath, script(), "publish"])).code).toBe(2);
+    expect((await run([process.execPath, script()])).code).toBe(2);
     for (const name of ["OUT", "FORK"]) {
       env = { ...all, [name]: "" };
       expect((await nixpkgs("prepare")).code).not.toBe(0);
