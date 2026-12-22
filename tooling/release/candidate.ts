@@ -230,7 +230,7 @@ const summaryOf = (at: Gate): string => {
       phoneReceipt(phoneHere()),
       "```",
       "",
-      "Reject to stop it. The desktop and Android are separate.",
+      "Approve within 7 days, while the signed build is kept. Reject to stop it. The desktop and Android are separate.",
       "",
     ].join("\n");
   const { distribution, tag, source, draft, digest } = desktopHere();

@@ -6,6 +6,7 @@ import {
   fakeWorld,
   type FakeWorld,
   type ManualClock,
+  type Script,
 } from "../../../packages/world/src/fake";
 import {
   installedTendFolders,
@@ -21,10 +22,12 @@ import type {
 import {
   agentDocument,
   daemonArguments,
+  DATA_BUILD_WITHIN_MS,
   GIVE_UP_AFTER_MS,
   HEALTH_WITHIN_MS,
   place,
   KILL_AFTER_MS,
+  olderThanData,
   QUIT_FIRST,
   remove,
   type Asked,
@@ -441,6 +444,35 @@ describe("what bun run install:local refuses", () => {
     expect(await removed(held)).toEqual({ kind: "failed", why: QUIT_FIRST });
   });
 
+  test("a checkout older than the data, with the installed Tend left running as it was", async () => {
+    const held = await benched({ loaded: true });
+    await held.bench.files.writeAtomic(
+      `${DEST}/Contents/Info.plist`,
+      encoded(infoPlist(CONF, "0.0.23+aaaaaaaaaaaa")),
+    );
+    held.bench.processes.scriptArgs(
+      `${PACKED}/Contents/MacOS/tend-daemon`,
+      ["--data-build", DATA],
+      { kind: "ends", output: ended(0, "0.0.23+aaaaaaaaaaaa\n") },
+    );
+    const answer = await driven(
+      held.bench.clock,
+      place(held.world, ASKED, (line) => held.said.push(line), {
+        app: PACKED,
+        build: "0.0.22+bbbbbbbbbbbb-dirty",
+      }),
+      50,
+    );
+    expect(answer).toEqual({
+      kind: "failed",
+      why: "Your gardens were last used with Tend 0.0.23, and this checkout is the older 0.0.22, which cannot open them. Nothing was replaced. Update the checkout with git pull, then install again.",
+    });
+    expect([held.launchd.loaded, held.launchd.booted]).toEqual([true, 0]);
+    expect(
+      text(await held.bench.files.read(`${DEST}/Contents/Info.plist`)),
+    ).toContain("0.0.23+aaaaaaaaaaaa");
+  });
+
   test("a folder in Applications by that name that is not this app is not replaced", async () => {
     const held = await benched();
     await held.bench.files.writeAtomic(
@@ -575,5 +607,35 @@ describe("the older Tend", () => {
       ),
     ).toEqual([]);
     expect(AGENT.label).not.toBe("dev.michiadas.tend.daemon");
+  });
+});
+
+describe("whether a build is older than the data", () => {
+  const DAEMON = "/build/tend-daemon";
+  const olderWhen = (script: Script): Promise<string | null> => {
+    const bench = fakeWorld(FAKE_START);
+    bench.processes.script(DAEMON, script);
+    const asked = olderThanData(
+      { processes: bench.processes, clock: bench.clock },
+      [],
+      DAEMON,
+      DATA,
+      "0.0.22+bbbbbbbbbbbb",
+    );
+    bench.clock.advance(DATA_BUILD_WITHIN_MS);
+    return asked;
+  };
+
+  test("is only so when the daemon names a newer one", async () => {
+    const says = (stdout: string, code = 0) =>
+      olderWhen({ kind: "ends", output: ended(code, stdout) });
+    expect(await says("0.1.0+aaaaaaaaaaaa\n")).toContain("Tend 0.1.0");
+    for (const installs of ["0.0.22+aaaaaaaaaaaa", "0.0.9+aaaaaaaaaaaa", ""])
+      expect(await says(`${installs}\n`)).toBeNull();
+    expect(await says("0.1.0+aaaaaaaaaaaa\n", 1)).toBeNull();
+  });
+
+  test("is not so when the daemon never answers", async () => {
+    expect(await olderWhen({ kind: "runs" })).toBeNull();
   });
 });

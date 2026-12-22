@@ -474,6 +474,7 @@ test("reviewers are told the exact line, and only a tag's delivery can ask for o
   const [ios, line] = say("candidate-ios", { IPA_ID: "90" });
   expect(ios).toBe(0);
   expect(line).toContain(phoneReceipt(phone));
+  expect(line).toContain("within 7 days");
   expect(say("candidate-ios", { IPA_ID: "" })).toEqual([2, ""]);
   expect(
     say("stable", {

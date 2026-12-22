@@ -6,8 +6,13 @@ import {
   type Conf,
 } from "../../pack/src/app";
 import { PROGRAM } from "../../pack/src/index";
+import { DATA_BUILD_FLAG } from "../../daemon/src/itself";
 import { SHIPS_FLAG } from "../../daemon/src/machines/placer";
-import { HEALTH_PATH } from "../../../packages/protocol/src/health";
+import {
+  HEALTH_PATH,
+  newerVersion,
+  versionOfBuild,
+} from "../../../packages/protocol/src/health";
 import {
   installForHome,
   launchAgentOf,
@@ -348,6 +353,42 @@ export const ready = async (
 
 export type Packed = { readonly app: string; readonly build: string };
 
+export const DATA_BUILD_WITHIN_MS = 30_000;
+
+/** Why this build must not replace the installed Tend, or null. A question that fails lets it install. */
+export const olderThanData = async (
+  world: Pick<InstallWorld, "processes" | "clock">,
+  env: Asked["env"],
+  daemon: string,
+  dataDir: string,
+  build: string,
+): Promise<string | null> => {
+  const stop = new AbortController();
+  const limit = world.clock.setTimeout(
+    () => stop.abort(new Error("late")),
+    DATA_BUILD_WITHIN_MS,
+  );
+  const asked = await world.processes
+    .run(
+      {
+        program: daemon,
+        args: [DATA_BUILD_FLAG, dataDir],
+        cwd: "/",
+        env,
+        stdin: new Uint8Array(),
+      },
+      stop.signal,
+    )
+    .catch(() => null);
+  world.clock.clearTimeout(limit);
+  if (asked === null || !succeeded(asked)) return null;
+  const last = versionOfBuild(decoder.decode(asked.stdout).trim());
+  const ours = versionOfBuild(build);
+  return newerVersion(last, ours)
+    ? `Your gardens were last used with Tend ${last}, and this checkout is the older ${ours}, which cannot open them. Nothing was replaced. Update the checkout with git pull, then install again.`
+    : null;
+};
+
 export const place = async (
   world: InstallWorld,
   asked: Asked,
@@ -365,6 +406,14 @@ export const place = async (
     return failed(
       `${dest} is not ${conf.name} (${conf.identifier}), so it was left as it is and nothing was installed.`,
     );
+  const older = await olderThanData(
+    world,
+    asked.env,
+    `${packed.app}/Contents/MacOS/${PROGRAM}`,
+    placed.dataDir,
+    packed.build,
+  );
+  if (older !== null) return failed(older);
   say(`Installing ${conf.name} ${packed.build} from ${packed.app}.`);
   const stuck = await stopped(context, "nothing was replaced");
   if (stuck !== null) return failed(stuck);
