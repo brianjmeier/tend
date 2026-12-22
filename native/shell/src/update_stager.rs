@@ -186,7 +186,8 @@ impl Stager {
         let supervised = (self.io.process_executable)(pid)?;
         let expected = self.layout.shape.daemon(&self.layout.application);
         if supervised != expected {
-            return Err(format!("The user service runs {}, not {}. Update Tend with its installer.", supervised.display(), expected.display()));
+            let folder = self.layout.shape.application_of(&supervised).unwrap_or(supervised);
+            return Err(format!("Tend's daemon runs from the copy in {}. Open that copy to update it.", folder.display()));
         }
         swap::check_exchange(&self.layout, &self.io.exchange)
     }
@@ -1482,6 +1483,9 @@ mod tests {
         assert!(stager.check_restart().unwrap_err().contains("No user bus"));
         stager.io.run = Arc::new(|_, _, _| Err("systemctl missing".into()));
         assert_eq!(stager.check_restart().unwrap_err(), "systemctl missing");
+        stager.io.run = Arc::new(|_, _, _| Ok(Ran { success: true, stdout: "MainPID=491\nRestart=always\n".into(), stderr: String::new() }));
+        stager.io.process_executable = Arc::new(|_| Ok("/home/sam/other/Tend/bin/tend-daemon".into()));
+        assert_eq!(stager.check_restart().unwrap_err(), "Tend's daemon runs from the copy in /home/sam/other/Tend. Open that copy to update it.");
     }
 
     #[test]
