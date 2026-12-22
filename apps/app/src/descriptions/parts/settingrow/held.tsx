@@ -1,9 +1,10 @@
 import {
   sameJson,
+  unseenEscaped,
+  type GardenProposal,
   type Json,
   type ListedSetting,
   type ProposedRow,
-  type ProposedSettings,
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import type { HeldFrame, Hold } from "../../../asks/answering";
@@ -16,8 +17,9 @@ import { GlyphPress } from "../../../kit/glyph-press";
 import { Fold } from "../../../kit/fold";
 import { JsonCode } from "../../../settings/json-code";
 import { Was } from "../../../settings/declared";
-import { criticalWords } from "../../../settings/readers";
+import { criticalWords } from "../../../../../../packages/view/src/setting-words";
 import type { Edit } from "../../../settings/edits";
+import { UNREAD_SETTING } from "../../../settings/readers";
 import { RowLabel } from "../../../settings/row-label";
 import type { HeldWas } from "../../../settings/row-at";
 import { ROW_LINE } from "../../../settings/row";
@@ -52,6 +54,11 @@ export const notKeptWords = (why: string): string =>
   `Not kept last time. ${sentenceOf(why)}`;
 
 const HIDDEN = "••••••••";
+
+const ABOVE_HOLDS = "What the garden above holds";
+
+const SAID_VALUE =
+  "row-inset m-0 pb-2 whitespace-pre-wrap text-ui text-ink [overflow-wrap:anywhere]";
 
 const editOf = (value: Json): Edit =>
   value === null ? { kind: "default" } : { kind: "value", value };
@@ -121,6 +128,57 @@ function Under({
   );
 }
 
+function CriticalWhy({ why }: { readonly why: string }) {
+  return (
+    <p
+      data-critical-why=""
+      className="row-inset m-0 -mt-1 pb-2 text-meta text-muted [overflow-wrap:anywhere]"
+    >
+      {sentenceOf(why)}
+    </p>
+  );
+}
+
+function SaidValue({ row }: { readonly row: SettingRow }) {
+  const to = row.says?.to ?? null;
+  if (to === null && row.value === null)
+    return <p className={SAID_VALUE}>{ABOVE_HOLDS}</p>;
+  if (to === null && typeof row.value !== "string")
+    return (
+      <div className="row-inset pb-2">
+        <JsonCode value={row.value} />
+      </div>
+    );
+  return (
+    <p data-held-value="" className={SAID_VALUE}>
+      {to ?? unseenEscaped(String(row.value))}
+    </p>
+  );
+}
+
+// A row this page cannot list, drawn from what the daemon says of it, with nothing on it to change.
+function SaidRow({ row }: { readonly row: SettingRow }) {
+  const { says } = row;
+  const why =
+    says === null
+      ? UNREAD_SETTING
+      : says.critical === null
+        ? null
+        : criticalWords(says.critical);
+  return (
+    <div data-held-row={row.id} className="flex min-w-0 flex-col">
+      <div className={cx(ROW_LINE, "row-inset pb-1")}>
+        <RowLabel
+          label={says?.label ?? row.id}
+          sub={<Was was={{ words: row.now, changed: false }} />}
+        />
+      </div>
+      <SaidValue row={row} />
+      {why === null ? null : <CriticalWhy why={why} />}
+    </div>
+  );
+}
+
 function HeldRow({
   at,
   garden,
@@ -134,7 +192,9 @@ function HeldRow({
   readonly value: Json;
   readonly onHold: Hold;
 }) {
-  const listed = useListed(at, garden, row.id);
+  const found = useListed(at, garden, row.id);
+  if (found.kind === "unlisted") return <SaidRow row={row} />;
+  const listed = found.kind === "listed" ? found.listed : null;
   const stays = staysAsNow(listed, value);
   const changed = !stays && !sameJson(value, row.value);
   return (
@@ -159,12 +219,7 @@ function HeldRow({
       />
       <Under listed={listed} row={row} changed={changed} stays={stays} />
       {listed === null || listed.critical === null ? null : (
-        <p
-          data-critical-why=""
-          className="row-inset m-0 -mt-1 pb-2 text-meta text-muted [overflow-wrap:anywhere]"
-        >
-          {sentenceOf(criticalWords(listed.critical))}
-        </p>
+        <CriticalWhy why={criticalWords(listed.critical)} />
       )}
     </div>
   );
@@ -225,7 +280,7 @@ export function HeldSettings({
   onHold,
   frame,
 }: {
-  readonly settings: ProposedSettings;
+  readonly settings: GardenProposal;
   readonly chosen: Chosen;
   readonly onHold: Hold;
   readonly frame: HeldFrame;

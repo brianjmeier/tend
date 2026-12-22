@@ -12,6 +12,10 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import {
+  criticalWords,
+  inlineWords,
+} from "../../../../packages/view/src/setting-words";
+import {
   settingWords,
   waitsWords,
 } from "../../../../packages/view/src/waiting";
@@ -79,13 +83,7 @@ const changeTitle = (
     ? `Change ${label} in ${where}?`
     : `Change ${label} in ${where} to ${to}?`;
 
-const RUNS_LATER =
-  "Tend runs it later, and Safety does not review it when it runs";
-
-export const criticalWords = (critical: ListedCritical): string =>
-  critical.runs === "later" ? `${critical.why}. ${RUNS_LATER}` : critical.why;
-
-const whyOf = (critical: ListedCritical | null): string | null =>
+export const whyOf = (critical: ListedCritical | null): string | null =>
   critical === null ? null : criticalWords(critical);
 
 export const askedChangeOf = (
@@ -97,35 +95,43 @@ export const askedChangeOf = (
   why: whyOf(listed.critical),
 });
 
-export type Saved = { readonly listed: ListedSetting; readonly value: Json };
+export const UNREAD_SETTING =
+  "what it does could not be read here, so check it before you save";
 
-const savedWords = ({ listed, value }: Saved): string =>
+// One setting a Save writes: `where` says its place, as "in Moss" does, and `why` is null only where it is known not to be critical.
+export type Saved = {
+  readonly label: string;
+  readonly where: string;
+  readonly to: string | null;
+  readonly why: string | null;
+};
+
+export const savedValue = (listed: ListedSetting, value: Json): string =>
   toWords(listed, value) ?? JSON.stringify(value);
 
-export const savedChangeOf = (
-  saved: readonly Saved[],
-  where: string,
-): AskedChange => {
-  const critical = saved.flatMap(({ listed, value }) =>
-    listed.critical === null
-      ? []
-      : [{ listed, value, critical: listed.critical }],
-  );
+const savedTo = ({ label, to }: Saved): string =>
+  to === null ? label : `${label} to ${inlineWords(to)}`;
+
+const sharedWhere = (saved: readonly Saved[]): string => {
+  const places = [...new Set(saved.map((one) => one.where))];
+  return places.length === 1 ? ` ${places[0]}` : "";
+};
+
+export const savedChangeOf = (saved: readonly Saved[]): AskedChange => {
+  const critical = saved.filter((one) => one.why !== null);
   const [only] = critical;
-  if (only === undefined) return { title: `Save in ${where}?`, why: null };
+  if (only === undefined) return { title: "Save?", why: null };
   if (critical.length === 1)
     return {
-      title: changeTitle(only.listed.setting.label, where, savedWords(only)),
-      why: criticalWords(only.critical),
+      title:
+        only.to === null
+          ? `Change ${only.label} ${only.where}?`
+          : `Change ${only.label} ${only.where} to ${inlineWords(only.to)}?`,
+      why: only.why,
     };
   return {
-    title: `Change ${critical.length} settings in ${where}?`,
-    why: critical
-      .map(
-        (one) =>
-          `${one.listed.setting.label} to ${savedWords(one)}: ${criticalWords(one.critical)}`,
-      )
-      .join(". "),
+    title: `Change ${critical.length} settings${sharedWhere(critical)}?`,
+    why: critical.map((one) => `${savedTo(one)}: ${one.why}`).join(". "),
   };
 };
 

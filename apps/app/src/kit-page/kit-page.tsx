@@ -403,6 +403,7 @@ const KIT_PROPOSES: Call = {
           "Nothing is written.",
         ),
         settings: {
+          kind: "garden",
           garden: KIT_MOSS,
           rows: [
             {
@@ -410,18 +411,21 @@ const KIT_PROPOSES: Call = {
               id: SettingId.spelled("gate.safety"),
               value: "yolo",
               now: "Reviews each call",
+              says: null,
             },
             {
               kind: "setting",
               id: SettingId.spelled("agents.sound"),
               value: true,
               now: "Off",
+              says: null,
             },
             {
               kind: "setting",
               id: SettingId.spelled("models.ladders"),
               value: KIT_PROPOSED_MAPS,
               now: "none",
+              says: null,
             },
           ],
         },
@@ -816,6 +820,7 @@ export function KitPage() {
       whoOf: () => "",
       naming: NO_NAMING,
       now: FIXTURE_NOW,
+      says: null,
       viewer: given.viewer,
       aim: null,
       aimAt: NOOP,
@@ -870,6 +875,7 @@ export function KitPage() {
             live: {
               data: dataOf(part.name),
               now: FIXTURE_NOW,
+              says: null,
               here: kitHere(part.name),
               inView: GARDEN_IN_VIEW,
             },

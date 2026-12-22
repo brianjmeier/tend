@@ -6,7 +6,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  type ProposedSettings,
+  gardenProposal,
+  type GardenProposal,
+  type ProposedSays,
   shownRegions,
   DRAFT_BYTES,
   DRAFT_TOO_LARGE,
@@ -271,7 +273,7 @@ describe("the person's folder is named by asking Home's Tendy", () => {
     ]).toEqual([
       [
         "Change 1 setting on this machine (local)",
-        `Your folder of toolkits/ and roles/: none → \`${own}\`; it decides what code Tend loads and runs`,
+        `Your folder of toolkits/ and roles/: none → \`${own}\`; it decides what code Tend loads and runs. Tend runs it later, and Safety does not review it when it runs`,
       ],
       ["Save", "Drop"],
       false,
@@ -1122,7 +1124,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     ]);
   });
 
-  test("a JSON setting a Tendy changes, though critical, goes up on the card as its JSON code, Change writes the person's edit, and the letter says what was proposed and set as its JSON code", async () => {
+  test("a JSON setting a Tendy changes, though critical and never on the settings page, goes up on the card as its JSON code beside its name and why it is critical, Change writes the person's edit, and the letter says what was proposed and set as its JSON code", async () => {
     const { daemon, call, shed } = await homeTendyCarryingDatabases();
     const checkout = {
       envFile: ".env",
@@ -1142,6 +1144,9 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       ],
     });
     const card = await settingsCard(daemon, daemon.home);
+    const says = (await heldOn(daemon, daemon.home))?.rows.map((row) =>
+      row.kind === "setting" ? row.says : null,
+    );
     const answered = await answerEdited(
       daemon,
       daemon.home,
@@ -1164,6 +1169,18 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       onPage,
       JSON.stringify(written).includes(JSON.stringify(set)),
     ]).toEqual(["done", true, "done", false, true]);
+    expect(says).toEqual([
+      AUTOMATIONS_SAY,
+      {
+        label:
+          "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs",
+        to: null,
+        critical: {
+          why: "it names the command run to seed each database",
+          runs: "later",
+        },
+      },
+    ]);
     expect(told).toContain(
       JSON.stringify(
         `you proposed \`${JSON.stringify(checkout)}\`, they set \`${JSON.stringify(set)}\``,
@@ -1417,6 +1434,24 @@ const secretSet = (garden: TendyId, handle: string): Json => ({
   ],
 });
 
+const AUTOMATIONS_SAY: ProposedSays = {
+  label: "Automations",
+  to: "On",
+  critical: {
+    why: "it starts work on a clock and hands pull requests on to be fixed",
+    runs: "never",
+  },
+};
+
+const fallbacksSay = (to: string): ProposedSays => ({
+  label: "Fallbacks",
+  to,
+  critical: {
+    why: "it spends your seats and names your accounts",
+    runs: "never",
+  },
+});
+
 const keptLinear = async (daemon: Daemon): Promise<boolean> =>
   (await rpcAnswer(daemon, "settings.list", daemon.app, {})).some(
     (one) => one.setting.id === LINEAR && one.from.kind === "chosen",
@@ -1425,20 +1460,21 @@ const keptLinear = async (daemon: Daemon): Promise<boolean> =>
 const heldOn = async (
   daemon: Daemon,
   tendy: TendyId,
-): Promise<ProposedSettings | null> => {
+): Promise<GardenProposal | null> => {
   const proposals = await proposalsOf(daemon, tendy);
   return proposals === null
     ? null
-    : (questionsOf(proposals).find((one) => one.settings !== null)?.settings ??
-        null);
+    : gardenProposal(
+        questionsOf(proposals).find((one) => one.settings !== null)?.settings ??
+          null,
+      );
 };
 
 const heldUntil = (
   daemon: Daemon,
   tendy: TendyId,
-  holds: (seen: ProposedSettings | null) => boolean,
-): Promise<ProposedSettings | null> =>
-  until(() => heldOn(daemon, tendy), holds);
+  holds: (seen: GardenProposal | null) => boolean,
+): Promise<GardenProposal | null> => until(() => heldOn(daemon, tendy), holds);
 
 const failingKeep = (): SecretStore => ({
   ...fakeSecretStore(),
@@ -1491,7 +1527,13 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     expect([proposed.kind, waiting?.rows]).toEqual([
       "done",
       [
-        { kind: "setting", id: "automations", value: "on", now: "Off" },
+        {
+          kind: "setting",
+          id: "automations",
+          value: "on",
+          now: "Off",
+          says: AUTOMATIONS_SAY,
+        },
         { kind: "secret", id: LINEAR, label: "Linear API key", why: null },
       ],
     ] as never);
@@ -1725,6 +1767,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     expect([saved.kind, waiting, automations, kept]).toEqual([
       "done",
       {
+        kind: "garden",
         garden: shed.shed,
         rows: [{ kind: "secret", id: LINEAR, label: "Linear API key", why }],
       },
@@ -1801,6 +1844,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
       "done",
       ["automations", "on", true],
       {
+        kind: "garden",
         garden: shed.shed,
         rows: [{ kind: "secret", id: LINEAR, label: "Linear API key", why }],
       },
@@ -2024,6 +2068,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
         "Builder's models: Lamp large · default effort → Lamp small · high effort",
       ],
       {
+        kind: "garden",
         garden: shed.shed,
         rows: [
           {
@@ -2031,6 +2076,9 @@ describe("a garden's head sets which program and model a role runs on, with sett
             id: "models.ladders",
             value: [BUILDER_ON("model-1", "lamp-small", "high")],
             now: "a value only the settings page shows",
+            says: fallbacksSay(
+              "Builder's models: Lamp large · default effort → Lamp small · high effort",
+            ),
           },
         ],
       },
@@ -2104,6 +2152,9 @@ describe("a garden's head sets which program and model a role runs on, with sett
         id: "models.ladders",
         value: [BUILDER_ON("model-1", "lamp-small", null)],
         now: "a value only the settings page shows",
+        says: fallbacksSay(
+          "Builder's models: Lamp large · default effort → Lamp small · default effort",
+        ),
       },
     ] as never);
     expect(card.words).toEqual([
@@ -2255,6 +2306,9 @@ describe("a garden's head sets which program and model a role runs on, with sett
           id: "models.ladders",
           value: [BUILDER_ON("small", "lamp-small", null)],
           now: "a value only the settings page shows",
+          says: fallbacksSay(
+            "Builder's models: Lamp large · default effort → Lamp small · default effort",
+          ),
         },
       ],
     ] as never);
@@ -2492,6 +2546,9 @@ describe("a garden's head sets which program and model a role runs on, with sett
           },
         ],
         now: "a value only the settings page shows",
+        says: fallbacksSay(
+          "Builder's accounts: lamp · The machine's own sign-in → wick · The machine's own sign-in",
+        ),
       },
     ] as never);
     expect([pressed.kind, after?.now, after?.from]).toEqual([

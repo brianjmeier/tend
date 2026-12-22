@@ -241,25 +241,34 @@ const heldIn = (
   refuse: (setting, why) => note(setting.id, { words: why, tone: "error" }),
 });
 
-const listedIn = (state: DeclaredState, id: string): ListedSetting | null =>
-  state.listing.kind === "read"
-    ? (state.listing.listed.find((one) => one.setting.id === id) ?? null)
+const listedIn = (
+  { listing }: Pick<DeclaredState, "listing">,
+  id: string,
+): ListedSetting | null =>
+  listing.kind === "read"
+    ? (listing.listed.find((one) => one.setting.id === id) ?? null)
     : null;
+
+export type ListedHere =
+  | { readonly kind: "reading" }
+  | { readonly kind: "listed"; readonly listed: ListedSetting }
+  | { readonly kind: "unlisted" };
 
 export const useListed = (
   at: SettingsAt,
   garden: TendyId,
   id: string,
-): ListedSetting | null =>
-  listedIn(
-    useGardenSettings(
-      at.readers,
-      at.places.atOf(garden),
-      at.moved,
-      KEPT_UNDER_SECRETS,
-    ),
-    id,
+): ListedHere => {
+  const state = useGardenSettings(
+    at.readers,
+    at.places.atOf(garden),
+    at.moved,
+    KEPT_UNDER_SECRETS,
   );
+  if (state.listing.kind === "reading") return { kind: "reading" };
+  const listed = listedIn(state, id);
+  return listed === null ? { kind: "unlisted" } : { kind: "listed", listed };
+};
 
 function RowIn({
   at,

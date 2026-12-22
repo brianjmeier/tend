@@ -33,11 +33,14 @@ import {
   text,
   whole,
   workState,
+  questionsOf,
+  withQuestions,
   type Call,
   type GardenBoard,
   type GardenDescription,
   type Hand,
   type Json,
+  type ProposedSettings,
   type TendyResult,
   type Thread,
 } from "../../../../packages/protocol/src/index";
@@ -977,6 +980,62 @@ describe("Home keeps the last listing of each linked machine", () => {
       then,
       [quiet, { kind: "working", verb: "reading", silentFor: null }, quiet],
     ]);
+  });
+
+  test("a machine serves a proposal as it was before a row said what its setting is to a daemon that does not say it reads one, so an earlier daemon still reads the whole listing, and whole to one that does", () => {
+    const proposing = (settings: ProposedSettings): Call => {
+      const one = askOf("ask-set", "t-a", "a set");
+      return {
+        ...one,
+        wants: withQuestions(
+          one.wants,
+          questionsOf(one).map((question) => ({ ...question, settings })),
+        ),
+      };
+    };
+    const row = {
+      kind: "setting",
+      id: SettingId.spelled("servers.command"),
+      value: "make serve",
+      now: "none",
+    } as const;
+    const says = { label: "Command", to: "make serve", critical: null };
+    const garden = proposing({
+      kind: "garden",
+      garden: TendyId.spelled("t-a"),
+      rows: [{ ...row, says }],
+    });
+    const machine = proposing({
+      kind: "machine",
+      machine: "devbox",
+      rows: [{ id: SettingId.spelled("code.own"), ...says }],
+    });
+    const listing: FarListing = {
+      ...liveOnly([tendy("t-a")]),
+      asks: [garden, machine],
+      answered: [
+        {
+          ask: garden,
+          at: garden.raisedAt,
+          replies: [{ kind: "picked", labels: ["Save"], words: "" }],
+          closed: "answered",
+        },
+      ],
+    };
+    const held = (served: ReturnType<typeof listingFor>): readonly unknown[] =>
+      [...served.asks, ...served.answered.map((one) => one.ask)].flatMap(
+        (one) => questionsOf(one).map((question) => question.settings),
+      );
+    const then = { garden: "t-a", rows: [row] };
+    const jobs = { ...(READS as object), says: false };
+    expect([
+      held(listingFor(jobs, listing)),
+      held(listingFor({}, listing)),
+    ]).toEqual([
+      [then, null, then],
+      [then, null, then],
+    ]);
+    expect(listingFor(READS, listing)).toBe(listing);
   });
 
   test("Home advertises support for stalls, quiet turns and kept gardens", async () => {

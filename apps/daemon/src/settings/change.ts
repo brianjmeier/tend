@@ -5,8 +5,10 @@ import {
   type InputOf,
   decodeWith,
   isRecord,
+  type ListedCritical,
   type ListedSetting,
   isSecretChange,
+  listOf,
   plainOf,
   modelOfTarget,
   REPOSITORY,
@@ -18,6 +20,7 @@ import {
   TEND_JOBS,
   tendJobId,
   valueAt,
+  SETTINGS_SAVE,
   settingsChange,
   type Answer,
   type ModelId,
@@ -27,7 +30,10 @@ import {
   type Json,
   type Plain,
   type ProposedChange,
+  type ProposedHere,
   type ProposedRow,
+  type ProposedSays,
+  type ProposedSettings,
   type SecretChange,
   type SecretsAsked,
   type SettingChange,
@@ -48,8 +54,10 @@ import {
 import { derivedToolkit } from "../../../../packages/tend/src/derived";
 import { mcpProposal } from "../../../../packages/view/src/mcp-proposal";
 import {
+  criticalWords,
   settingsCounted,
   valueWords,
+  wholeWords,
   type Names,
 } from "../../../../packages/view/src/setting-words";
 import {
@@ -102,8 +110,6 @@ import { serially } from "../scope/serial";
 
 export const SETTINGS_PROPOSED =
   "Nothing is written yet: the set waits as one question on your proposals card, drawn as the settings' own rows, where the person may change any of them and then picks Save to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set, and nothing is written when a value moved since.";
-
-export const SAVE = "Save";
 
 export type Changer =
   | { readonly kind: "page" }
@@ -427,6 +433,13 @@ const takesOf = (declared: Control): string => {
   if (control.kind !== "list") return fieldTakes(control);
   return `a list, each { ${control.fields.map((field) => `"${field.path.join(".")}": ${fieldTakes(field.control)}`).join(", ")} }`;
 };
+
+const UNDECLARED: ListedCritical = {
+  why: "nothing loaded now declares it, so what it does cannot be said",
+  runs: "never",
+};
+
+const MAPS_CHANGE = "the maps change, and every role runs as now";
 
 const UNSAID = "a value only the settings page shows";
 
@@ -1205,18 +1218,25 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     });
   };
 
-  const mapsLine = async (
+  const mapsWords = async (
     garden: TendyId,
     shown: SettingShown,
     value: Json,
-  ): Promise<string> => {
+  ): Promise<string | null> => {
     const runs = await runsLines(garden, settings.own(garden, shown.id), value);
     return runs.length === 0
-      ? `${shown.label}: the maps change, and every role runs as now`
+      ? null
       : runs
           .map((one) => `${one.label}: ${fromTo(one.from, one.to)}`)
           .join("; ");
   };
+
+  const mapsLine = async (
+    garden: TendyId,
+    shown: SettingShown,
+    value: Json,
+  ): Promise<string> =>
+    (await mapsWords(garden, shown, value)) ?? `${shown.label}: ${MAPS_CHANGE}`;
 
   const lineFor = async (
     input: SettingsChange,
@@ -1236,7 +1256,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       const preview = mcpProposal(
         before,
         shownValue(change),
-        shown.critical?.why ?? null,
+        shown.critical === null ? null : criticalWords(shown.critical),
       );
       if (preview !== null)
         return input.changes.length === 1
@@ -1253,7 +1273,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         names,
       ) ?? `${shown.label}: ${UNSAID_NEXT}`;
     return shown.here && shown.critical !== null
-      ? `${line}; ${shown.critical.why}`
+      ? `${line}; ${criticalWords(shown.critical)}`
       : line;
   };
 
@@ -1486,26 +1506,94 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     };
   };
 
+  const toWords = async (
+    garden: TendyId,
+    shown: SettingShown,
+    change: SettingChange,
+    names: Names,
+  ): Promise<string | null> => {
+    if (shown.control.kind === "fallbacks")
+      return (await mapsWords(garden, shown, change.value)) ?? MAPS_CHANGE;
+    const value =
+      shownValue(change) ?? settings.one(garden, change.id)?.aboveValue ?? null;
+    return value === null ? null : wholeWords(shown.control, value, names);
+  };
+
+  const saysOf = async (
+    garden: TendyId,
+    change: SettingChange,
+    names: Names,
+  ): Promise<ProposedSays | null> => {
+    const shown = settings.declared(change.id);
+    return shown === null
+      ? null
+      : {
+          label: shown.label,
+          to: await toWords(garden, shown, change, names),
+          critical: shown.critical,
+        };
+  };
+
   const rowsOf = (
     garden: TendyId,
     changes: readonly ProposedChange[],
-  ): readonly ProposedRow[] => {
+  ): Promise<readonly ProposedRow[]> => {
     const names = namesOf(options.offered(garden));
-    return changes.map((change): ProposedRow =>
-      isSecretChange(change)
-        ? {
-            kind: "secret",
-            id: change.id,
-            label: labelOf(change.id),
-            why: notKept.get(change.secret) ?? null,
-          }
-        : {
-            kind: "setting",
-            id: change.id,
-            value: shownValue(change),
-            now: rowNow(garden, change, names),
-          },
+    return Promise.all(
+      changes.map(async (change): Promise<ProposedRow> =>
+        isSecretChange(change)
+          ? {
+              kind: "secret",
+              id: change.id,
+              label: labelOf(change.id),
+              why: notKept.get(change.secret) ?? null,
+            }
+          : {
+              kind: "setting",
+              id: change.id,
+              value: shownValue(change),
+              now: rowNow(garden, change, names),
+              says: await saysOf(garden, change, names),
+            },
+      ),
     );
+  };
+
+  // A list of this machine's, such as its MCP servers, is said by the question's own lines and never here.
+  const hereRowsOf = (input: SettingsChange): readonly ProposedHere[] => {
+    const names = namesOf(options.offered(input.garden));
+    return valuesOf(input.changes).map((change) => {
+      const shown = settings.declared(change.id);
+      const value = shownValue(change);
+      return {
+        id: change.id,
+        label: labelOf(change.id),
+        to:
+          shown === null || value === null || listOf(shown.control) !== null
+            ? null
+            : wholeWords(shown.control, value, names),
+        critical: shown === null ? UNDECLARED : shown.critical,
+      };
+    });
+  };
+
+  const heldSettings = async (
+    input: SettingsChange,
+    shown: Shown,
+  ): Promise<ProposedSettings | null> => {
+    if (onMachine(input))
+      return {
+        kind: "machine",
+        machine: options.machine,
+        rows: hereRowsOf(input),
+      };
+    return shown.kind === "shown"
+      ? {
+          kind: "garden",
+          garden: input.garden,
+          rows: await rowsOf(input.garden, shown.changes),
+        }
+      : null;
   };
 
   const proposedOf = (
@@ -1705,7 +1793,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
           ...lines,
         ].join("\n"),
         yes: {
-          label: SAVE,
+          label: SETTINGS_SAVE,
           consequence: servers
             ? "Apply these changes."
             : "Each is written as its row stands.",
@@ -1713,13 +1801,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         no: { label: "Drop", consequence: "Nothing is written." },
         generation: proposal ?? null,
         tells: true,
-        settings:
-          shown.kind === "shown" && !here
-            ? {
-                garden: input.garden,
-                rows: rowsOf(input.garden, shown.changes),
-              }
-            : null,
+        settings: await heldSettings(input, shown),
         decide: (yes, edits) =>
           inTurn(() => decided(tendy, input, proposal, yes, edits)),
       },

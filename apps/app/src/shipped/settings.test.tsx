@@ -1226,6 +1226,7 @@ describe("Settings on the phone through the relay", () => {
               id: script.setting.id,
               value: "/tmp/up.sh",
               now: "/Users/you/bin/tunnels.sh",
+              says: null,
             },
             GATE_PROPOSED,
           ]),
@@ -1489,6 +1490,7 @@ const GATE_PROPOSED: ProposedRow = {
   id: SettingId.spelled("gate.safety"),
   value: "yolo",
   now: "Reviews each call",
+  says: null,
 };
 
 const proposedBy = (from: TendyId): Call => proposalOf(from, [GATE_PROPOSED]);
@@ -1524,6 +1526,7 @@ const proposalOf = (from: TendyId, rows: readonly ProposedRow[]): Call => ({
         several: false,
         ownWords: "each option",
         settings: {
+          kind: "garden",
           garden: JUNIPER,
           rows,
         },

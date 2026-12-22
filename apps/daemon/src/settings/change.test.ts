@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { ShownOn } from "../../../../packages/tend/src/declare";
 
 import {
+  MCP_PROXY_SERVERS_LIST,
   SettingId,
   TendyId,
   type Answer,
@@ -176,11 +177,24 @@ describe("a Tendy's set with a setting the question says as code or not in words
   });
   const DECLARED = [
     shownOf("garden.kit", "Kit", { kind: "toolkit" }, null),
+    {
+      ...shownOf(
+        "code.own",
+        "Your folder of toolkits/ and roles/",
+        { kind: "folder" },
+        null,
+        true,
+      ),
+      critical: {
+        why: "it decides what code Tend loads and runs",
+        runs: "later",
+      } as const,
+    },
     shownOf(
-      "code.own",
-      "Your folder of toolkits/ and roles/",
-      { kind: "folder" },
-      "it decides what code Tend loads and runs",
+      "mcpProxy.servers",
+      "MCP servers",
+      MCP_PROXY_SERVERS_LIST,
+      "Applies to every garden",
       true,
     ),
     shownOf(
@@ -736,7 +750,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     ]);
   });
 
-  test("the folder proposed by the Tendy heading a garden here waits as a question on this machine, its line says why it is critical, nothing is written before Change, and Change writes it on this machine", async () => {
+  test("the folder proposed by the Tendy heading a garden here waits as a question on this machine, its line and its row say why it is critical and that Tend runs it later, nothing is written before Change, and Change writes it on this machine", async () => {
     const changing = changingOf(new Map());
     const asked = await changing.change(tendy, {
       garden: HOME,
@@ -756,11 +770,64 @@ describe("a Tendy's set with a setting the question says as code or not in words
       writtenHere,
     ]).toEqual([
       done("proposed", SETTINGS_PROPOSED),
-      "Change 1 setting on this machine (local)\nYour folder of toolkits/ and roles/: none → `/own`; it decides what code Tend loads and runs",
-      null,
+      "Change 1 setting on this machine (local)\nYour folder of toolkits/ and roles/: none → `/own`; it decides what code Tend loads and runs. Tend runs it later, and Safety does not review it when it runs",
+      {
+        kind: "machine",
+        machine: "local",
+        rows: [
+          {
+            id: SettingId.spelled("code.own"),
+            label: "Your folder of toolkits/ and roles/",
+            to: "/own",
+            critical: {
+              why: "it decides what code Tend loads and runs",
+              runs: "later",
+            },
+          },
+        ],
+      },
       [],
       "decided",
       [["code.own", "/own"]],
+    ]);
+  });
+
+  test("the MCP servers a Tendy proposes are named critical with no value beside them, so what a server holds is said only by the question's own words", async () => {
+    const changing = changingOf(new Map());
+    await changing.change(tendy, {
+      garden: HOME,
+      changes: [
+        {
+          id: SettingId.spelled("mcpProxy.servers"),
+          value: [
+            {
+              name: "shelf",
+              url: "https://shelf.example/mcp",
+              headers: { authorization: "Bearer hush" },
+            },
+          ],
+          was: null,
+        },
+      ],
+    });
+    const [choice] = await changing.choices(HOME);
+    expect([
+      choice?.settings as unknown,
+      JSON.stringify(choice).includes("hush"),
+    ]).toEqual([
+      {
+        kind: "machine",
+        machine: "local",
+        rows: [
+          {
+            id: SettingId.spelled("mcpProxy.servers"),
+            label: "MCP servers",
+            to: null,
+            critical: { why: "Applies to every garden", runs: "never" },
+          },
+        ],
+      },
+      false,
     ]);
   });
 
@@ -925,12 +992,14 @@ describe("a Tendy's set with a setting the question says as code or not in words
           id: SettingId.spelled("hours.limits"),
           value: "six hours",
           now: "a value only the settings page shows",
+          says: { label: "Limits", to: null, critical: null },
         },
         {
           kind: "setting",
           id: SettingId.spelled("agents.sound"),
           value: true,
           now: "Off",
+          says: { label: "Sound", to: "On", critical: null },
         },
       ],
     ]);
@@ -959,6 +1028,14 @@ describe("a Tendy's set with a setting the question says as code or not in words
           id: SettingId.spelled("databases.checkout"),
           value: checkout,
           now: "`null`",
+          says: {
+            label: "How a checkout is seeded",
+            to: null,
+            critical: {
+              why: "it names the command run to seed each database",
+              runs: "never",
+            },
+          },
         },
       ],
     ]);

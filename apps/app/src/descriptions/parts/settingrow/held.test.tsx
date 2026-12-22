@@ -11,6 +11,7 @@ import {
 
 import {
   answered,
+  failed,
   fakeClient,
 } from "../../../../../../packages/client/src/fake";
 import {
@@ -23,6 +24,7 @@ import {
   type Json,
   type ListedSetting,
   type ProposedRow,
+  type ProposedSettings,
   tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
 import {
@@ -90,7 +92,7 @@ const proposalsOf = (from: TendyId, rows: readonly ProposedRow[]): Call => ({
         ],
         several: false,
         ownWords: "each option",
-        settings: { garden: from, rows },
+        settings: { kind: "garden", garden: from, rows },
       },
     ],
     wait: { kind: "nothing" },
@@ -103,7 +105,7 @@ const proposalsOf = (from: TendyId, rows: readonly ProposedRow[]): Call => ({
 });
 
 const proposals = proposalsOf(MOSS, [
-  { kind: "setting", id: SOUND, value: true, now: "Off" },
+  { kind: "setting", id: SOUND, value: true, now: "Off", says: null },
 ]);
 
 const withAsk = (ask: Call): Data => {
@@ -433,12 +435,13 @@ const builderOn = (model: string, x: number): Json => ({
 });
 
 const mapsProposed = proposalsOf(MOSS, [
-  { kind: "setting", id: SOUND, value: true, now: "Off" },
+  { kind: "setting", id: SOUND, value: true, now: "Off", says: null },
   {
     kind: "setting",
     id: LADDERS_ID,
     value: [builderOn("lamp-small", 0)],
     now: "none",
+    says: null,
   },
 ]);
 
@@ -478,7 +481,13 @@ test("a held row says what it is now in the question's own words, so a value thi
   const { view } = onBoard(
     client,
     proposalsOf(MOSS, [
-      { kind: "setting", id: SHELF, value: "lantern", now: "Shelf" },
+      {
+        kind: "setting",
+        id: SHELF,
+        value: "lantern",
+        now: "Shelf",
+        says: null,
+      },
     ]),
   );
   expect(
@@ -546,7 +555,7 @@ test("a row changed back to what was proposed is no change, and picking Change s
 
 test("a row changed back to a proposal that matches the garden above is no change either, and picking Change sends a plain pick", async () => {
   const ask = proposalsOf(MOSS, [
-    { kind: "setting", id: SOUND, value: false, now: "Off" },
+    { kind: "setting", id: SOUND, value: false, now: "Off", says: null },
   ]);
   const { view, seen } = onBoard(mossDaemon(), ask);
   await flipSound(view);
@@ -576,6 +585,7 @@ test("Safety proposed as reviewing where no reviewer is chosen offers the pick, 
         id: SAFETY,
         value: "reviewing",
         now: "Reviews each call",
+        says: null,
       },
     ]),
   );
@@ -670,6 +680,7 @@ test("a Tendy's change to a JSON setting stands on the card as code: what is pro
       id: CHECKOUT,
       value: proposed,
       now: `\`${JSON.stringify(RECIPE_NOW)}\``,
+      says: null,
     },
   ]);
   const { view, seen } = onBoard(
@@ -735,6 +746,7 @@ test("a proposed JSON value holding a zero-width space and a right-to-left overr
       id: CHECKOUT,
       value: proposed,
       now: `\`${JSON.stringify(RECIPE_NOW)}\``,
+      says: null,
     },
   ]);
   const { view } = onBoard(
@@ -753,6 +765,275 @@ test("a proposed JSON value holding a zero-width space and a right-to-left overr
   expect([code, JSON.parse(code!)]).toEqual([
     '{"envFile":".env","env":{},"seed":["make","se\\u200Bed\\u202Etxt.exe"],"seedNeeds":"db","seedRequires":""}',
     proposed,
+  ]);
+});
+
+const COMMAND = SettingId.spelled("servers.command");
+
+const RUNS_LATER =
+  "Tend runs it later, and Safety does not review it when it runs.";
+
+const COMMAND_PROPOSED: ProposedRow = {
+  kind: "setting",
+  id: COMMAND,
+  value: "make serve",
+  now: "none",
+  says: {
+    label: "The command that starts a checkout's server",
+    to: "make serve",
+    critical: {
+      why: "it names the command run in each checkout",
+      runs: "later",
+    },
+  },
+};
+
+const questioned = (
+  ask: Call,
+  settings: ProposedSettings | null,
+  words: string,
+): Call => ({
+  ...ask,
+  wants: withQuestions(
+    ask.wants,
+    questionsOf(ask).map((one) => ({ ...one, settings, question: words })),
+  ),
+});
+
+const unread = (home: readonly ListedSetting[]) =>
+  fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "settings.list": () => answered(home),
+      "tendies.settings": () =>
+        failed(502, "unreachable", "the link to devbox is down"),
+      "tendies.picks": () => answered({ entries: ENTRIES, ladders: [] }),
+    },
+  });
+
+const rowShown = (view: View, id: SettingId): Promise<HTMLElement> =>
+  waitFor(() => {
+    const found = view.container.querySelector<HTMLElement>(
+      `[data-held-row="${id}"]`,
+    );
+    if (found === null || found.textContent?.includes("Reading ") === true)
+      throw new Error("the held row is not drawn yet");
+    return found;
+  });
+
+const picksOption = async (view: View, name: string) =>
+  act(
+    async () =>
+      void fireEvent.click(
+        view.queryByRole("button", { name }) ??
+          view.getByRole("radio", { name }),
+      ),
+  );
+
+const coverAfterSave = async (view: View): Promise<readonly unknown[]> => {
+  await picksOption(view, "Save");
+  const cover = await waitFor(() => view.getByRole("alertdialog"));
+  return [
+    cover.getAttribute("aria-label"),
+    cover.querySelector("p")?.textContent,
+  ];
+};
+
+const pressChange = async (view: View) =>
+  act(
+    async () =>
+      void fireEvent.click(
+        within(view.getByRole("alertdialog")).getByRole("button", {
+          name: "Change",
+        }),
+      ),
+  );
+
+test("a proposed setting the settings page does not list is drawn with its name, what it is proposed as and why it is critical, and Save asks first with that reason and that Tend runs it later", async () => {
+  const { view, seen } = onBoard(
+    mossDaemon(),
+    proposalsOf(MOSS, [COMMAND_PROPOSED]),
+  );
+  const row = await rowShown(view, COMMAND);
+  const shown = [
+    row.querySelector("[data-row-label]")?.textContent,
+    row.querySelector("[data-held-value]")?.textContent,
+    row.querySelector("[data-critical-why]")?.textContent,
+    row.textContent?.includes("declares no setting"),
+  ];
+  const cover = await coverAfterSave(view);
+  const before = answersOf(seen);
+  await pressChange(view);
+  expect([shown, cover, before, answersOf(seen).length]).toEqual([
+    [
+      "The command that starts a checkout's servernone",
+      "make serve",
+      `It names the command run in each checkout. ${RUNS_LATER}`,
+      false,
+    ],
+    [
+      "Change The command that starts a checkout's server in Moss to make serve?",
+      `It names the command run in each checkout. ${RUNS_LATER}`,
+    ],
+    [],
+    1,
+  ]);
+});
+
+test("a proposed JSON setting the settings page does not list is drawn whole as its code", async () => {
+  const recipe = { envFile: ".env", seed: ["make", "seed"] };
+  const { view } = onBoard(
+    mossDaemon(),
+    proposalsOf(MOSS, [
+      {
+        kind: "setting",
+        id: CHECKOUT,
+        value: recipe,
+        now: "`null`",
+        says: {
+          label: CHECKOUT_LISTED.setting.label,
+          to: null,
+          critical: CHECKOUT_LISTED.critical,
+        },
+      },
+    ]),
+  );
+  const row = await rowShown(view, CHECKOUT);
+  await waitFor(() =>
+    expect(row.querySelector("[data-code-line] code")?.textContent).toBe(
+      JSON.stringify(recipe),
+    ),
+  );
+  expect(row.textContent).toContain(CHECKOUT_LISTED.setting.label);
+  expect((await coverAfterSave(view))[0]).toBe(
+    `Change ${CHECKOUT_LISTED.setting.label} in Moss to ${JSON.stringify(recipe)}?`,
+  );
+});
+
+test("a proposal for a garden whose settings cannot be read still names its critical setting before Save, and one its daemon says nothing of asks first too, saying what could not be read", async () => {
+  const known = onBoard(
+    unread(settingsFixture("home")),
+    proposalsOf(MOSS, [COMMAND_PROPOSED]),
+  );
+  await rowShown(known.view, COMMAND);
+  const named = await coverAfterSave(known.view);
+  cleanup();
+  const silent = onBoard(
+    unread(settingsFixture("home")),
+    proposalsOf(MOSS, [{ ...COMMAND_PROPOSED, says: null }]),
+  );
+  const row = await rowShown(silent.view, COMMAND);
+  const drawn = row.textContent;
+  const asked = await coverAfterSave(silent.view);
+  await pressChange(silent.view);
+  expect([named, drawn, asked, answersOf(silent.seen).length]).toEqual([
+    [
+      "Change The command that starts a checkout's server in Moss to make serve?",
+      `It names the command run in each checkout. ${RUNS_LATER}`,
+    ],
+    "servers.commandnonemake serveWhat it does could not be read here, so check it before you save.",
+    [
+      "Change servers.command in Moss to make serve?",
+      "What it does could not be read here, so check it before you save.",
+    ],
+    1,
+  ]);
+});
+
+test("a setting nothing here lists that its daemon says is not critical saves in one press", async () => {
+  const { view, seen } = onBoard(
+    unread(settingsFixture("home")),
+    proposalsOf(MOSS, [
+      {
+        kind: "setting",
+        id: SOUND,
+        value: true,
+        now: "Off",
+        says: { label: "Sound", to: "On", critical: null },
+      },
+    ]),
+  );
+  await rowShown(view, SOUND);
+  await pressSave(view);
+  await waitFor(() => expect(answersOf(seen)).toHaveLength(1));
+  expect(view.queryByRole("alertdialog")).toBeNull();
+});
+
+test("a proposal for a machine's own settings keeps its own words and Save asks first, with the reason and that Tend runs it later", async () => {
+  const words =
+    "Change 1 setting on this machine (local)\nYour folder of toolkits/ and roles/: none → `/own`";
+  const { view, seen } = onBoard(
+    mossDaemon(),
+    questioned(
+      proposals,
+      {
+        kind: "machine",
+        machine: "local",
+        rows: [
+          {
+            id: SettingId.spelled("code.own"),
+            label: "Your folder of toolkits/ and roles/",
+            to: "/own",
+            critical: {
+              why: "it decides what code Tend loads and runs",
+              runs: "later",
+            },
+          },
+        ],
+      },
+      words,
+    ),
+  );
+  const card = view.container.querySelector("[data-question]");
+  const drawn = card?.textContent?.includes(
+    "Your folder of toolkits/ and roles/: none → `/own`",
+  );
+  const cover = await coverAfterSave(view);
+  const before = answersOf(seen);
+  await pressChange(view);
+  expect([drawn, cover, before, answersOf(seen).length]).toEqual([
+    true,
+    [
+      "Change Your folder of toolkits/ and roles/ on the machine you sit at to /own?",
+      `It decides what code Tend loads and runs. ${RUNS_LATER}`,
+    ],
+    [],
+    1,
+  ]);
+});
+
+test("a Save whose question says nothing of what it writes, as one from an older Tend for a machine's settings, asks first, and any other proposal's press does not", async () => {
+  const older = onBoard(
+    mossDaemon(),
+    questioned(proposals, null, "Change MCP servers on this machine"),
+  );
+  const cover = await coverAfterSave(older.view);
+  const before = answersOf(older.seen);
+  cleanup();
+  const other = onBoard(mossDaemon(), {
+    ...proposals,
+    wants: withQuestions(
+      proposals.wants,
+      questionsOf(proposals).map((one) => ({
+        ...one,
+        question: "Archive Fern?",
+        options: one.options.map((option, at) =>
+          at === 0 ? { ...option, label: "Archive" } : option,
+        ),
+        settings: null,
+      })),
+    ),
+  });
+  await picksOption(other.view, "Archive");
+  await waitFor(() => expect(answersOf(other.seen)).toHaveLength(1));
+  expect([cover, before]).toEqual([
+    [
+      "Save this change?",
+      "What it does could not be read here, so check it before you save.",
+    ],
+    [],
   ]);
 });
 
@@ -776,7 +1057,7 @@ const secretRow = (view: View): Promise<HTMLElement> =>
 
 test("a typed secret on the card is a row of fixed words with one glyph: never a field to type into, Leave out takes it out of what Save keeps, and Keep puts it back", async () => {
   const ask = proposalsOf(MOSS, [
-    { kind: "setting", id: SOUND, value: true, now: "Off" },
+    { kind: "setting", id: SOUND, value: true, now: "Off", says: null },
     LINEAR_TYPED,
   ]);
   const { view, seen } = onBoard(mossDaemon(), ask);
@@ -892,7 +1173,7 @@ const HOME_RULES: ListedSetting = {
 test("importing a file on Home's held Safety rules changes only what the answer carries: nothing is written and the import asks nothing, and Save, once confirmed, sends the imported rules", async () => {
   const client = daemon([...settingsFixture("home"), HOME_RULES], []);
   const ask = proposalsOf(JUNIPER, [
-    { kind: "setting", id: RULES, value: [GIT], now: "1 rule" },
+    { kind: "setting", id: RULES, value: [GIT], now: "1 rule", says: null },
   ]);
   const { view, seen } = onBoard(client, ask);
   const row = await heldRow(view, RULES);
@@ -950,7 +1231,7 @@ test("importing a file on Home's held Safety rules changes only what the answer 
 test("a Builder can edit and approve Home's proposal without opening Home or writing a local setting", async () => {
   const client = mossDaemon();
   const proposal = proposalsOf(JUNIPER, [
-    { kind: "setting", id: SOUND, value: true, now: "Off" },
+    { kind: "setting", id: SOUND, value: true, now: "Off", says: null },
   ]);
   const board = drawnOnBoard(
     'root = Stack("stack", [Head([])])',
@@ -1023,6 +1304,7 @@ const scriptProposed = (value: string) =>
       id: SCRIPT,
       value,
       now: "/Users/you/bin/tunnels.sh",
+      says: null,
     },
   ]);
 
@@ -1041,8 +1323,15 @@ test("a critical row on a card says why it asks first, under the row, for a sett
         id: SCRIPT,
         value: "/tmp/up.sh",
         now: "/Users/you/bin/tunnels.sh",
+        says: null,
       },
-      { kind: "setting", id: SAFETY, value: "yolo", now: "Reviews each call" },
+      {
+        kind: "setting",
+        id: SAFETY,
+        value: "yolo",
+        now: "Reviews each call",
+        says: null,
+      },
     ]),
   );
   const said = async (id: SettingId) =>
@@ -1103,7 +1392,13 @@ test("Save on Safety's gate asks first with its reason alone, never saying Tend 
   const { view } = onBoard(
     withScript(),
     proposalsOf(MOSS, [
-      { kind: "setting", id: SAFETY, value: "yolo", now: "Reviews each call" },
+      {
+        kind: "setting",
+        id: SAFETY,
+        value: "yolo",
+        now: "Reviews each call",
+        says: null,
+      },
     ]),
   );
   await heldRow(view, SAFETY);
@@ -1143,8 +1438,15 @@ test("a set of two critical settings asks once, naming each with its value and w
         id: SCRIPT,
         value: "/tmp/up.sh",
         now: "/Users/you/bin/tunnels.sh",
+        says: null,
       },
-      { kind: "setting", id: SAFETY, value: "yolo", now: "Reviews each call" },
+      {
+        kind: "setting",
+        id: SAFETY,
+        value: "yolo",
+        now: "Reviews each call",
+        says: null,
+      },
     ]),
   );
   await heldRow(view, SCRIPT);

@@ -4,7 +4,7 @@ import type {
   CallReply,
   Json,
   ProposedRow,
-  ProposedSettings,
+  GardenProposal,
 } from "../../../../packages/protocol/src/index";
 import {
   chose,
@@ -77,7 +77,7 @@ export type Hold = (row: ProposedRow, value: Json) => void;
 export type HeldFrame = "edge" | "boxed";
 
 export type HeldDrawing = ComponentType<{
-  readonly settings: ProposedSettings;
+  readonly settings: GardenProposal;
   readonly chosen: Chosen;
   readonly onHold: Hold;
   readonly frame: HeldFrame;

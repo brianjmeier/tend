@@ -1796,6 +1796,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
       options: DELETE.options,
       several: false,
       settings: {
+        kind: "garden" as const,
         garden: HOME_ID,
         rows: [
           {
@@ -1803,6 +1804,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
             id: SettingId.spelled("pr.botNudgeAfter"),
             value: 600_000,
             now: "10 minutes",
+            says: null,
           },
         ],
       },

@@ -7,12 +7,19 @@ import {
   type FieldControl,
   type Json,
   type ListControl,
+  type ListedCritical,
   type Plain,
 } from "../../protocol/src/index";
 import { lengthPartsOf } from "./setting-kinds";
 
 export const settingsCounted = (count: number): string =>
   `${count} setting${count === 1 ? "" : "s"}`;
+
+const RUNS_LATER =
+  "Tend runs it later, and Safety does not review it when it runs";
+
+export const criticalWords = (critical: ListedCritical): string =>
+  critical.runs === "later" ? `${critical.why}. ${RUNS_LATER}` : critical.why;
 
 export type Names = {
   readonly role: (id: string) => string | null;
@@ -39,6 +46,16 @@ const asWritten = (text: string): string => {
   const chars = Array.from(text);
   if (chars.length <= SHOWN_CHARS) return quoted(text);
   return `\`${coded(chars.slice(0, SHOWN_CHARS).join(""))}…\` (${chars.length} characters in all)`;
+};
+
+// A value inside a sentence of Tend's own, on one line and cut where it is long, so it never reads as more of the sentence.
+export const inlineWords = (text: string): string => {
+  const chars = Array.from(text);
+  return unseenEscaped(
+    chars.length <= SHOWN_CHARS
+      ? text
+      : `${chars.slice(0, SHOWN_CHARS).join("")}…`,
+  );
 };
 
 const controlWords = (
@@ -122,4 +139,17 @@ export const valueWords = (
         }
       : names;
   return items.length === 0 ? "none" : itemsWords(control, items, shown);
+};
+
+// The whole of a value where valueWords would cut it. Null where only the value itself says it, as JSON does.
+export const wholeWords = (
+  declared: Control,
+  value: Json,
+  names: Names,
+): string | null => {
+  if (declared.kind === "json" || declared.kind === "secret") return null;
+  const words = valueWords(declared, value, names);
+  return typeof value === "string" && value !== "" && words === asWritten(value)
+    ? value.split("\n").map(unseenEscaped).join("\n")
+    : words;
 };

@@ -64,6 +64,78 @@ const option = (label: string, lean: boolean): unknown => ({
   whole: null,
 });
 
+const heldBy = (settings: unknown): unknown => {
+  const { wants, ...rest } = anAsk([]) as { readonly wants: object };
+  return {
+    ...rest,
+    askedBy: "proposal",
+    wants: {
+      ...wants,
+      questions: [
+        {
+          question: "Change 1 setting in Home",
+          options: [option("Save", false), option("Drop", false)],
+          several: false,
+          ownWords: "each option",
+          settings,
+        },
+      ],
+    },
+  };
+};
+
+const settingsIn = (settings: unknown): unknown => {
+  const read = decodeWith(ask, heldBy(settings));
+  return read.kind === "decoded"
+    ? questionsOf(read.value)[0]?.settings
+    : read.why;
+};
+
+const GATE_ROW = {
+  kind: "setting",
+  id: "gate.safety",
+  value: "yolo",
+  now: "Reviews each call",
+};
+
+const TYPED_ROW = { kind: "secret", id: "a.key", label: "A key", why: null };
+
+describe("the settings a question holds", () => {
+  test("a row says what its setting is called, what the value reads as and why it is critical, and a machine's own settings say the same with no value of their own", () => {
+    const critical = { why: "it is the fence", runs: "never" };
+    const garden = {
+      kind: "garden",
+      garden: "home",
+      rows: [
+        {
+          ...GATE_ROW,
+          says: { label: "Safety", to: "Lets every call through", critical },
+        },
+        TYPED_ROW,
+      ],
+    };
+    const machine = {
+      kind: "machine",
+      machine: "local",
+      rows: [{ id: "code.own", label: "Your folder", to: "/own", critical }],
+    };
+    expect([garden, machine].map(settingsIn) as unknown[]).toEqual([
+      garden,
+      machine,
+    ]);
+  });
+
+  test("a set kept or sent from before a row said what its setting is reads as one that says nothing, so nothing takes it for a setting that is not critical", () => {
+    expect(settingsIn({ garden: "home", rows: [GATE_ROW, TYPED_ROW] })).toEqual(
+      {
+        kind: "garden",
+        garden: TendyId.spelled("home"),
+        rows: [{ ...GATE_ROW, says: null }, TYPED_ROW],
+      } as never,
+    );
+  });
+});
+
 describe("an ask", () => {
   test("carries when it wants an answer by, and the asker's lean on at most one option", () => {
     const decoded = decodeWith(

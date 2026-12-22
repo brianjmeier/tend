@@ -3035,6 +3035,7 @@ export const SHED_CARD = [
   "Auto Review: Off → On",
 ];
 export const SHED_ROWS = (garden: TendyId): Json => ({
+  kind: "garden",
   garden,
   rows: [
     {
@@ -3045,15 +3046,54 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
         { role: "gardener", toolkit: "github" },
       ],
       now: "none",
+      says: {
+        label: "Each role's toolkits here",
+        to: "Gardener: Reviewers, GitHub",
+        critical: {
+          why: "it gives a role tools, listeners that run on a clock and sometimes a supervisor over its calls",
+          runs: "never",
+        },
+      },
     },
     {
       kind: "setting",
       id: "roles.board",
       value: [{ role: "gardener", component: "reviewers.desk" }],
       now: "none",
+      says: {
+        label: "The board each role starts from here",
+        to: "Gardener: Reviewers desk",
+        critical: null,
+      },
     },
-    { kind: "setting", id: "automations", value: "on", now: "Off" },
-    { kind: "setting", id: "reviewers.autoReview", value: true, now: "Off" },
+    {
+      kind: "setting",
+      id: "automations",
+      value: "on",
+      now: "Off",
+      says: {
+        label: "Automations",
+        to: "On",
+        critical: {
+          why: "it starts work on a clock and hands pull requests on to be fixed",
+          runs: "never",
+        },
+      },
+    },
+    {
+      kind: "setting",
+      id: "reviewers.autoReview",
+      value: true,
+      now: "Off",
+      says: {
+        label: "Auto Review",
+        to: "On",
+        critical: {
+          why: "it posts reviews of pull requests in your name",
+          runs: "never",
+        },
+      },
+    },
   ],
 });
 export const SETTINGS_PROPOSED =

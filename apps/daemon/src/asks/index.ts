@@ -14,6 +14,7 @@ import {
   askKeptOf,
   at as atCodec,
   closest,
+  gardenProposal,
   decodeWith,
   flag,
   isRecord,
@@ -847,7 +848,7 @@ const editsRefusal = (
   reply: CallReply | null,
 ): string | null => {
   if (reply === null || reply.kind !== "edited") return null;
-  const rows = one.settings === null ? [] : one.settings.rows;
+  const rows = gardenProposal(one.settings)?.rows ?? [];
   const idsOf = (kind: "setting" | "secret"): readonly string[] =>
     rows.flatMap((row) => (row.kind === kind ? [String(row.id)] : []));
   const secrets = idsOf("secret");
