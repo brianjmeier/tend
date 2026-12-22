@@ -271,6 +271,8 @@ export const HEARD_KEPT = 64;
 
 export const HEARD_WAIT_MS = 25_000;
 
+export const HERE_AGAIN_MS = 5_000;
+
 export const LEVEL_EVERY_MS = 50;
 
 export type EarSeen = MessageOf<typeof earSeen>;

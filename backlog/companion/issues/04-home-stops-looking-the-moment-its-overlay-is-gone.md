@@ -1,5 +1,5 @@
 ID: COMP-4
-Status: backlog
+Status: in-review
 Landed:
 Type: bug
 Created: 2026-12-22
@@ -28,3 +28,18 @@ Found by reading. It has not been seen.
 - On a controlled clock: a page whose call ended and that never calls again.
   Home's look is refused and the microphone closes within that time.
 - A page that calls again in time changes nothing.
+
+**Done**:
+
+- A page that does not call again within 8 s of its last answer counts as
+  gone. Home's look is refused from then on, and `left` runs once, which
+  closes the microphone if nobody is reading what it hears.
+- The 8 s are the 5 s the page waits before it tries again after an error
+  (`HERE_AGAIN_MS`), plus 3 s for that call to arrive. The daemon's number is
+  built from the page's, so the two cannot drift apart.
+- A page cut off during a call still ends everything at once.
+- The microphone keeps its own 60 second limit, for a page that is there but
+  stopped reading.
+
+**Not checked**: a running Tend, with a real page that dies between two calls
+or a real microphone. The tests use a controlled clock and a stand-in helper.

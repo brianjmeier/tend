@@ -156,6 +156,9 @@ A daemon with no helper beside it refuses in words.
   on the screen, and how the page hears at once that one of the overlay's
   settings changed. `overlay.there` says whether Tendy is on
   the screen.
+  A page cut off during the call is gone at once. One that does not call
+  again within 8 s of an answer is gone too, and the helper stops listening
+  if nobody is reading what it hears.
   While Tend is hidden the page neither watches nor listens for the wake
   word, and it goes on with both when Tend is back. The time limit on
   watching runs on meanwhile and turns watching off when it ends.
@@ -173,8 +176,7 @@ A daemon with no helper beside it refuses in words.
   Screen Recording, or when that Mac does not answer. A picture is dropped
   when any of the first three, or the excluded list, changed while it was
   taken. Closing or hiding Tend
-  ends it at once; a page that only falls silent counts as closed after a
-  minute.
+  ends it at once; a page that only falls silent counts as closed after 8 s.
   `computer.screen` is separate and leaves nothing out.
 
 ### What the person sees

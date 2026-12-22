@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake";
+import { HERE_AGAIN_MS } from "../../../../packages/protocol/src/overlay";
 import { FAKE_START } from "../../../../packages/world/src/fake";
 import { manualClock } from "../../../../packages/world/src/manual-clock";
 import { fakeVisibility } from "../../test-support/visibility";
-import { HERE_AGAIN_MS, stayHere } from "./here";
+import { stayHere } from "./here";
 
 const settle = async (): Promise<void> => {
   for (let turn = 0; turn < 100; turn += 1) await Promise.resolve();
