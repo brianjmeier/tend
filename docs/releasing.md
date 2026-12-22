@@ -8,7 +8,8 @@ checks and delivers desktop releases independently of mobile. [Mobile upgrade an
 runs the Android and iOS upgrade checks and delivers signed phone builds on separate,
 non-blocking tracks triggered by the same version tag, so a mobile failure never blocks a
 desktop release and Android and iOS never block each other. A maintainer can also start a manual rehearsal
-without signing or publishing. Only a new stable version tag starts delivery. The maintainer’s push is the approval.
+without signing or publishing. Only a new stable version tag starts delivery. The maintainer’s push is the approval,
+unless you turn on [Candidate and Stable](#candidate-and-stable) to test the signed files first.
 No separate GitHub App or second approver is needed for a tagged release.
 Upgrade and release never creates a source tag. [Cut a release](../.github/workflows/cut-release.yml)
 pushes it with the maintainer's token on a main commit that has passed a rehearsal.
@@ -324,7 +325,8 @@ before moving to signed builds.
    Pull requests and Actions read and write. Its pushes start workflows,
    which the job token's pushes do not. Without the secret the cut fails at once.
 6. Restrict `upgrade-macos-arm64`, `upgrade-linux-x64` and
-   `upgrade-linux-arm64` to main. These environments require no secrets.
+   `upgrade-linux-arm64` to main. These environments require no secrets, except
+   the transfer key of a [Candidate](#candidate-and-stable).
    Each signed upgrade uses a new hosted runner of the target architecture.
    It checks the archive signature, checksum, prior trust root and release
    manifest before running the actual update against a disposable profile.
@@ -353,6 +355,88 @@ Linux x64 and arm64 ship as tarballs with detached Tauri updater signatures.
 The Mac archive uses the same updater key in addition to its separate Apple
 signature and notarization in signed mode. This workflow does not produce
 a signed Debian or RPM repository.
+
+## Candidate and Stable
+
+A **Candidate** is a signed release that waits for a person. **Stable** is the
+same files, published. This is off unless the repository variable
+`TEND_RELEASE_TRACK` is `candidate`. Unset or `direct` delivers as described
+above, and any other value stops a delivery before anything is built.
+
+The desktop and the iPhone build each wait on their own, like the rest of their
+delivery:
+
+| Waits                            | Where                                   | What it holds back                                                               |
+| -------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------- |
+| Desktop, in `stable`             | Upgrade and release, after the draft    | The published release and the update feed.                                       |
+| iPhone build, in `candidate-ios` | Mobile upgrade and release, once signed | TestFlight. App Store delivery also waits, because it needs both to have passed. |
+
+**Android does not wait.** Its signed APK and Play bundle are Actions artifacts
+that anyone who can read the repository can download, as in a direct release,
+and [Google Play](phone-betas.md#google-play) delivery runs if it is on. The job
+that attaches the APK waits three hours for the desktop release. If approval
+takes longer, rerun that failed job after publishing, within the seven days its
+artifact is kept.
+
+The source, the tag, the logs, the unsigned builds, the signed iPhone archive and
+the approval comments stay readable too. Only an App Store or TestFlight
+install can use that archive. Sealed files protect the signed desktop
+downloads between jobs, and the draft is visible to people who can push to the
+downloads repository.
+
+### Turn it on
+
+1. Create the environment `stable`, and for signed Apple delivery
+   `candidate-ios`. In each, allow only the branch `main`, disable
+   administrator bypass and add the reviewers as people, not teams. They hold no
+   secrets. Whoever reviews `stable` needs push access to the downloads
+   repository.
+2. Generate 32 random bytes as 64 lowercase hex characters, for example with
+   `openssl rand -hex 32`, and keep them in a password manager. Set them as the
+   environment secret `TEND_CANDIDATE_KEY` in `release`, `upgrade-macos-arm64`,
+   `upgrade-linux-x64` and `upgrade-linux-arm64`. A missing or different key
+   fails only after signing, when the tag is already spent.
+3. For signed Apple delivery, check [who TestFlight lets in](phone-betas.md#candidates).
+4. With no release running, set `TEND_RELEASE_TRACK` to `candidate`. The daily
+   cut then waits for a person as well.
+
+### Review the desktop
+
+**Cut a release** ends at the draft and links to the waiting run. Its summary has
+a command for a trusted checkout with Bun, the packages installed and `gh`
+signed in:
+
+```sh
+bun tooling/release/candidate.ts fetch <repository> <tag> <commit> <draft> <digest>
+```
+
+It checks that the draft still holds exactly the tested files, says where it put
+them and prints the comment that approves them. It installs nothing. These
+files carry Tend's real identity, so try them in a separate account or virtual
+machine, never on a live profile.
+
+Then open **Review deployments** in the run, choose `stable` and paste that
+comment. The gate accepts it only from a named reviewer, for that repository,
+tag, commit, draft and digest, while the published release is still the one
+the upgrade was tested from. Publishing then checks the draft once more and
+makes that same draft the latest release.
+
+To approve the iPhone build, use the comment in the summary of the mobile run
+and choose `candidate-ios`.
+
+### Reject or recover
+
+**Reject** ends the run for good, whatever was approved before. Nothing is
+published and the tag is spent. Delete the draft, fix the problem on main and
+run Cut a release with `retry`. If a build did reach TestFlight, expire it in App
+Store Connect.
+
+A mistyped comment fails the gate without ending the run: rerun the failed job
+and approve again with the right line. GitHub drops a deployment nobody reviews
+within 30 days. Until a waiting run ends, no other release can start.
+
+To go back, finish or reject every waiting run, then set `TEND_RELEASE_TRACK` to
+`direct` or delete it.
 
 ## Cut a release
 
@@ -397,6 +481,7 @@ When the cut stops, its summary says why. Rows marked failed turn the run red:
 | Failed: main pins X.Y.Z without its tag                                   | As above: run by hand with `retry`.                                                                                                                                                                             |
 | Failed: vX.Y.Z is above the latest published release                      | That tag is spent: its trusted run failed. Each daily run fails the same way until a person looks at the run, any draft release and any TestFlight build, then runs by hand with `retry` to cut the next patch. |
 | Failed: the trusted release run failed                                    | The tag is spent. Inspect any draft or TestFlight build, then run by hand with `retry`.                                                                                                                         |
+| Candidate vX.Y.Z is ready for QA and not published                        | [Review it](#review-the-desktop) in the linked run.                                                                                                                                                             |
 | Failed: out of time                                                       | The summary names what was still pending. A trusted run may still publish; follow its link.                                                                                                                     |
 
 ### Tagging by hand
@@ -429,7 +514,8 @@ After the desktop checks, CD notarizes the Mac app in signed Apple mode, signs
 each desktop archive, runs the fresh-runner signed desktop and linked upgrades,
 stages a GitHub draft, compares the downloaded draft to the tested bytes, and
 promotes the desktop release as latest (`*.tar.gz`, `*.sig`, `latest.json`,
-`SHA256SUMS`) without waiting for mobile. In parallel,
+`SHA256SUMS`) without waiting for mobile. A [Candidate](#candidate-and-stable) waits
+for a person between the draft and the promotion. In parallel,
 [Mobile upgrade and release](../.github/workflows/mobile-release.yml) runs Android
 and iOS on separate tracks: Android signs, verifies in-place on the emulator, and
 attaches `Tend-$BUILD_NUMBER.apk` and its checksum to the published release; iOS

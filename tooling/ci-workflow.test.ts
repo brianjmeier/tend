@@ -370,6 +370,7 @@ test("the Linux gates check the release workflow and updater refusals before the
   expect(gates).toContain("shellcheck tooling/release/*.sh");
   expect(gates).toContain("tooling/release/workflow.test.ts");
   expect(gates).toContain("tooling/release/protection.test.ts");
+  expect(gates).toContain("tooling/release/candidate.test.ts");
   for (const name of [
     "signed-artifacts",
     "verify-apk",

@@ -102,6 +102,8 @@ export type Scenario =
   | "publish failed"
   | "dispatch refused"
   | "other tag"
+  | "candidate"
+  | "candidate rejected"
   | "publish pending";
 
 const github = (
@@ -191,6 +193,27 @@ const github = (
   }
   if (id === "222") {
     if (scenario === "publish pending") return pending;
+    if (scenario === "candidate" || scenario === "candidate rejected") {
+      const isRejected = scenario === "candidate rejected";
+      return json({
+        attempt: 1,
+        status: isRejected ? "completed" : "waiting",
+        conclusion: isRejected ? "failure" : "",
+        url,
+        jobs: [
+          {
+            name: "Candidate ready for QA",
+            conclusion: "success",
+            url: `${url}/job/900`,
+          },
+          {
+            name: "Promote the Candidate after QA",
+            conclusion: isRejected ? "failure" : "",
+            url: `${url}/job/901`,
+          },
+        ],
+      });
+    }
     if (scenario === "publish failed") return failed(1, "Sign desktop");
   }
   return json({
