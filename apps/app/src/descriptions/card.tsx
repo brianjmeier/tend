@@ -227,8 +227,8 @@ const standingStyle = (
 };
 
 const wholeAt = (at: Point): Point => ({
-  x: Math.max(0, Math.round(at.x)),
-  y: Math.max(0, Math.round(at.y)),
+  x: Math.round(at.x),
+  y: Math.round(at.y),
 });
 
 export const regionAbout = (region: string, name: string): CardAbout => {

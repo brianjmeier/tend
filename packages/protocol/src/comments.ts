@@ -1,5 +1,6 @@
 import {
   at,
+  boardCoordinate,
   droppedSince,
   filledSince,
   isRecord,
@@ -78,10 +79,6 @@ export type BoardPoint = {
   readonly y: number;
 };
 
-const coordinate = refined(real, (value) =>
-  Number.isSafeInteger(value) ? null : "a board coordinate is a whole number",
-);
-
 export type CardAbout =
   | BoardPoint
   | { readonly kind: "page"; readonly page: PageId }
@@ -98,7 +95,7 @@ const commentAbout: Shaped<CommentAbout> = shapeNamed(
   filledSince(
     { on: WHOLE },
     union<CommentAbout>({
-      board: { x: coordinate, y: coordinate, on },
+      board: { x: boardCoordinate, y: boardCoordinate, on },
       page: { page: PageId, on },
       region: { region: RegionId, on },
       part: { name: text, on },

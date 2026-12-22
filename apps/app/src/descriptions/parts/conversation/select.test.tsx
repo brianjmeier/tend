@@ -540,7 +540,7 @@ test("after a drag that began on a card and ended on the canvas that captured it
   const dragged = cameraOf(view);
   act(() => plan.focus());
   expect([dragged, selectedCards(view), cameraOf(view)]).toEqual([
-    { x: 24, y: -348, scale: 1 },
+    { x: 24, y: 24 + 40, scale: 1 },
     ["plan"],
     { x: 44, y: -544, scale: 1 },
   ]);
@@ -810,7 +810,7 @@ test("the bar goes with its card: drawn while part of the card is in the open pa
     cameraOf(view).y,
     selectedCards(view),
     barOf(view) === null,
-  ]).toEqual([true, true, 552, ["plan"], true]);
+  ]).toEqual([true, true, 749, ["plan"], true]);
 });
 
 test("a selected card with only its head in the pane, under the zoom corner's band, keeps its bar, standing inside the open part above the band", () => {
@@ -1045,6 +1045,30 @@ test("a region on the canvas is moved by Move on its bar: dragged by it, the car
       },
     ],
     camera,
+  ]);
+});
+
+test("a card is dragged past where the board starts, to its left and above it, and stays where it is let go", () => {
+  const { view, acts } = drawnIn(MOSS_GARDEN, fixture(), {
+    plan: { x: 0, y: 300, width: 600, height: 200 },
+  });
+  fireEvent.click(cardNamed(view, "plan"));
+  const move = within(barOf(view)!).getByRole("button", {
+    name: 'Move "Plan"',
+  });
+  const mouse = { pointerId: 1, button: 0, pointerType: "mouse" };
+  fireEvent.pointerDown(move, { ...mouse, clientX: 100, clientY: 100 });
+  fireEvent.pointerMove(move, { ...mouse, clientX: -100, clientY: -300 });
+  fireEvent.pointerUp(move, { ...mouse, clientX: -100, clientY: -300 });
+  expect([standing(cardNamed(view, "plan")), acts]).toEqual([
+    [true, "-200px", "-100px"],
+    [
+      {
+        kind: "place",
+        tendy: MOSS_GARDEN,
+        place: { card: PLAN, x: -200, y: -100 },
+      },
+    ],
   ]);
 });
 

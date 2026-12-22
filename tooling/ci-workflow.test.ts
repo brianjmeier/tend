@@ -19,6 +19,7 @@ type Strategy = {
 type Job = {
   readonly env?: Readonly<Record<string, string>>;
   readonly "runs-on": string;
+  readonly if?: string;
   readonly needs?: string | readonly string[];
   readonly permissions?: unknown;
   readonly strategy?: Strategy;
@@ -67,6 +68,7 @@ const MAC_SUITES = [
 ] as const;
 
 const jobs = Object.entries(WORKFLOW.jobs);
+const testing = jobs.filter(([name]) => name !== "local-mac");
 const steps = jobs.flatMap(([, job]) => job.steps);
 const runs = steps.flatMap((step) =>
   step.run === undefined ? [] : [step.run],
@@ -239,7 +241,9 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
       Bun.semver.order(pinned!, MINIMUM_BUN_VERSION),
     ).toBeGreaterThanOrEqual(0);
     const installs = runs.filter((run) => run.startsWith("bun install"));
-    expect(installs).toEqual(jobs.map(() => "bun install --frozen-lockfile"));
+    expect(installs).toEqual(
+      testing.map(() => "bun install --frozen-lockfile"),
+    );
   });
 
   test("Rust is the toolchain mise.toml names", async () => {
@@ -284,10 +288,23 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     const gateJobs = [
       ...new Set(GATES.map((script) => jobRunning(script)?.[0])),
     ];
-    for (const script of [...LINUX_SUITES, ...MAC_SUITES]) {
-      const job = jobRunning(script)![1];
-      expect([job.needs].flat()).toEqual(gateJobs);
-    }
+    for (const script of LINUX_SUITES)
+      expect([jobRunning(script)![1].needs].flat()).toEqual(gateJobs);
+    for (const script of MAC_SUITES)
+      expect([jobRunning(script)![1].needs].flat()).toEqual([
+        ...gateJobs,
+        "local-mac",
+      ]);
+  });
+
+  test("GitHub's Macs run unless a pull request of this repository has a matching result, so releases and main always use them", () => {
+    expect(WORKFLOW.jobs["local-mac"]?.if).toBe(
+      "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository",
+    );
+    for (const script of MAC_SUITES)
+      expect(jobRunning(script)![1].if).toBe(
+        "${{ !cancelled() && needs.gates.result == 'success' && needs.local-mac.outputs.verified != 'true' }}",
+      );
   });
 
   test("tests commit as a CI identity with signing off", () => {
@@ -320,7 +337,7 @@ describe("a failure is never swallowed and no suite is skipped", () => {
   });
 
   test("a failed suite does not stop the next one in its job, but a failed setup does", () => {
-    for (const [, job] of jobs) {
+    for (const [, job] of testing) {
       const suites = job.steps.filter(isSuite);
       expect(suites.slice(1).map((step) => step.if)).toEqual(
         suites

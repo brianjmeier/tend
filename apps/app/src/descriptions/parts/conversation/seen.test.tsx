@@ -975,20 +975,6 @@ test("the outline is the card's own: each changed card carries it on itself", as
   expect(cardsOutlinedIn(view)).toEqual(["canvas", "plan"]);
 });
 
-test("a fling keeps 48 px of a card in the open part, so a card always shows, not an empty corner of the column", async () => {
-  const stored = await seeded({ plan: PLAN_AT, canvas: NOTES_MARK });
-  const narrow: Boxes = {
-    plan: { x: 0, y: 0, width: 300, height: 200 },
-    canvas: { x: 0, y: 700, width: 600, height: 200 },
-    bubble: NOTHING,
-  };
-  const { view } = drawnOn(stored, withNotes(1), narrow);
-  const canvas = view.container.querySelector("[data-conversation]")!;
-  fireEvent.wheel(canvas, { deltaX: 0, deltaY: 0, deltaMode: 0 });
-  fireEvent.wheel(canvas, { deltaX: 20000, deltaY: -20000, deltaMode: 0 });
-  expect(cameraOf(view)).toEqual({ x: 48 - 300, y: 600 - 48, scale: 1 });
-});
-
 test("a sideways wheel over a box in a card that scrolls sideways, as a wide table does, scrolls that box and leaves the board where it is; an upright wheel there still moves the board", async () => {
   const stored = await seeded({ plan: PLAN_AT, canvas: NOTES_MARK });
   const { view } = drawnOn(stored, withNotes(1), {

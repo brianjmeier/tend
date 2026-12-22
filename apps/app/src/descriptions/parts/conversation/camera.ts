@@ -12,7 +12,6 @@ export const ZOOM_MAX = ZOOM_PERCENT.most / 100;
 export const ZOOM_PER_100PX = 1.2;
 export const WHEEL_LINE_PX = 16;
 export const CANVAS_IN_PX = 24;
-export const KEPT_IN_VIEW_PX = 48;
 const FIT_ZOOM_MAX = 1;
 
 export type Camera = {
@@ -143,16 +142,41 @@ const fitAcross = (extent: Size, pane: Size): number =>
     ? (pane.width - CANVAS_IN_PX * 2) / extent.width
     : FIT_ZOOM_MAX;
 
-export const reachOf = (world: Size, cards: readonly Box[]): Size => ({
-  width: Math.max(world.width, ...cards.map((card) => card.x + card.width)),
-  height: Math.max(world.height, ...cards.map((card) => card.y + card.height)),
+// The box around everything on the board, and the parts it is made of: the space between two of them holds nothing.
+export type Reach = Box & { readonly parts: readonly Box[] };
+
+export const reachOf = (world: Size, cards: readonly Box[]): Reach => {
+  const column = { x: 0, y: 0, ...world };
+  const drawn = [column, ...cards].filter(
+    (part) => part.width > 0 && part.height > 0,
+  );
+  const x = Math.min(0, ...cards.map((card) => card.x));
+  const y = Math.min(0, ...cards.map((card) => card.y));
+  return {
+    x,
+    y,
+    width:
+      Math.max(world.width, ...cards.map((card) => card.x + card.width)) - x,
+    height:
+      Math.max(world.height, ...cards.map((card) => card.y + card.height)) - y,
+    parts: drawn.length === 0 ? [column] : drawn,
+  };
+};
+
+const cornerAt = (box: Box, scale: number): Camera => ({
+  scale,
+  x: CANVAS_IN_PX - box.x * scale,
+  y: CANVAS_IN_PX - box.y * scale,
 });
 
-export const firstCamera = (extent: Size, pane: Size): Camera => ({
-  scale: clamp(fitAcross(extent, pane), LADDER[0]! / 100, FIT_ZOOM_MAX),
-  x: CANVAS_IN_PX,
-  y: CANVAS_IN_PX,
-});
+// Where the smallest zoom leaves the top left corner of it all empty, the board opens on its first part.
+export const firstCamera = (reach: Reach, pane: Size): Camera => {
+  const scale = clamp(fitAcross(reach, pane), LADDER[0]! / 100, FIT_ZOOM_MAX);
+  const camera = cornerAt(reach, scale);
+  return showsAny(camera, reach, pane)
+    ? camera
+    : cornerAt(reach.parts[0] ?? reach, scale);
+};
 
 export const COLUMN_PX = 720;
 
@@ -193,56 +217,22 @@ const overlaps = (
   span: number,
 ): boolean => from < start + span && from + length > start;
 
-export const showsAny = (camera: Camera, extent: Size, pane: Size): boolean =>
-  overlaps(camera.x, extent.width * camera.scale, 0, pane.width) &&
-  overlaps(camera.y, extent.height * camera.scale, 0, pane.height);
-
-const keptOn = (
-  at: number,
-  start: number,
-  length: number,
-  from: number,
-  span: number,
-): number => {
-  const least = Math.min(KEPT_IN_VIEW_PX, length);
-  return clamp(at + start, from + least - length, from + span - least) - start;
-};
-
-const keptBy = (camera: Camera, held: Box, open: Box): Camera => ({
-  scale: camera.scale,
-  x: keptOn(
-    camera.x,
-    held.x * camera.scale,
-    held.width * camera.scale,
-    open.x,
-    open.width,
-  ),
-  y: keptOn(
-    camera.y,
-    held.y * camera.scale,
-    held.height * camera.scale,
-    open.y,
-    open.height,
-  ),
-});
-
-const movedBy = (one: Camera, other: Camera): number =>
-  Math.hypot(one.x - other.x, one.y - other.y);
-
-export const bounded = (
-  camera: Camera,
-  extent: Size,
-  held: readonly Box[],
-  open: Box,
-): Camera => {
-  const cards = held.filter((box) => box.width > 0 && box.height > 0);
-  const kept = (cards.length === 0 ? [{ x: 0, y: 0, ...extent }] : cards).map(
-    (box) => keptBy(camera, box, open),
+export const showsAny = (camera: Camera, reach: Reach, pane: Size): boolean =>
+  reach.parts.some(
+    (part) =>
+      overlaps(
+        camera.x + part.x * camera.scale,
+        part.width * camera.scale,
+        0,
+        pane.width,
+      ) &&
+      overlaps(
+        camera.y + part.y * camera.scale,
+        part.height * camera.scale,
+        0,
+        pane.height,
+      ),
   );
-  return kept.reduce((best, one) =>
-    movedBy(one, camera) < movedBy(best, camera) ? one : best,
-  );
-};
 
 const finite = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);

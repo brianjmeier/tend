@@ -92,13 +92,13 @@ function Sheeted({
   );
 }
 
-const onPhone = (data: Data): OnPhone => {
+const onPhone = (data: Data, text = TEXT, scroll = fakeScroll()): OnPhone => {
   const recorded = recordedPresses(UNSCRIPTED);
   const window = windowOf({
     ...windowFactsOn(UNSCRIPTED, []),
     granted: RELAY,
     timers: manualClock(0),
-    scroll: fakeScroll(),
+    scroll,
     visibility: fakeVisibility(),
   });
   const portsOf = (shown: Data): Ports => ({
@@ -118,7 +118,7 @@ const onPhone = (data: Data): OnPhone => {
   });
   const drawn = (shown: Data) => (
     <Sheeted window={window} data={shown} act={recorded.presses.send}>
-      <Surface text={TEXT} ports={portsOf(shown)} />
+      <Surface text={text} ports={portsOf(shown)} />
     </Sheeted>
   );
   const view = render(drawn(data));
@@ -323,6 +323,27 @@ describe("questions first on the phone's garden board", () => {
       ).toBe("true");
       expect((reply as HTMLInputElement).value).toBe("Keep the first one");
     }
+  });
+
+  test("on the canvas, a finger pans past the last question, and the board stays where it is let go", () => {
+    const scroll = fakeScroll();
+    scroll.wide = 411;
+    scroll.tall = 600;
+    scroll.extent = { width: 363, height: 1868 };
+    const { view } = onPhone(
+      fixture(),
+      'root = Stack("stack", [Conversation("Talk", [Plots("Growing here", "cards")])])',
+      scroll,
+    );
+    const row = view.getByRole("button", { name: /^Linden/ });
+    const finger = { pointerId: 1, pointerType: "touch", button: 0 };
+    fireEvent.pointerDown(row, { ...finger, clientX: 140, clientY: 200 });
+    fireEvent.pointerMove(row, { ...finger, clientX: 140, clientY: -9000 });
+    fireEvent.pointerUp(row, { ...finger, clientX: 140, clientY: -9000 });
+    expect(
+      view.container.querySelector<HTMLElement>("[data-board-column]")!.style
+        .transform,
+    ).toBe(`translate(24px, ${24 - 9200}px) scale(1)`);
   });
 
   test("a removed question returns focus to the remaining list without reopening on a later update", () => {

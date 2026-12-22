@@ -40,6 +40,7 @@
     "cd": "bun tooling/cd-exec.ts",
     "rehearse": "bun tooling/cd-exec.ts rehearse",
     "check": "bun tooling/verify.ts --gates",
+    "ci:mac": "bun tooling/mac-ci.ts",
     "verify": "bun tooling/verify.ts",
     "check-types": "bun tooling/bun-exec.ts check --no-script",
     "check-lint": "bun tooling/bun-exec.ts lint --no-script",

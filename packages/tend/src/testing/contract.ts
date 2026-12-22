@@ -14064,8 +14064,8 @@ export const placing = (make: MakeErasingBench, board: Toolkit): void => {
         await placer.call("board.move", {
           kind: "region",
           name: "canvas",
-          x: -8,
-          y: 0.5,
+          x: 0.5,
+          y: -8,
         }),
       ];
       expect([
@@ -14080,7 +14080,7 @@ export const placing = (make: MakeErasingBench, board: Toolkit): void => {
         ["invalid", "invalid", "invalid"],
         'your board holds no note, so "plan" is not placed',
         true,
-        "a card is not placed so: value.x must be a non-negative integer",
+        "a card is not placed so: value.x: a board coordinate is a whole number",
         [],
       ] as never);
     });
