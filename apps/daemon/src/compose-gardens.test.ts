@@ -5045,11 +5045,12 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     ]);
   });
 
-  test("a garden the person answered another Tendy's question from reads that question and its answer at the head of its next turn, and is not woken for it", async () => {
+  test("a garden the person answered its parent's question from reads that question and its answer at the head of its next turn, and is not woken for it; a garden beside the asker never reads it", async () => {
     const daemon = await asking();
     const home = await homeOf(daemon);
     const asker = await startUnder(daemon, "asker", home);
     const beside = await startUnder(daemon, "builder", home);
+    const child = await startUnder(daemon, "builder", asker);
     const askerName = await nameOn(daemon, asker);
     const raised = await raiseAsk(daemon, tendyToken(daemon, 0));
     await rpc(daemon, "asks.answer", daemon.app, {
@@ -5057,30 +5058,42 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
       version: 1,
       replies: [{ kind: "picked", labels: ["No"], words: "" }],
     });
-    const told = await rpc(daemon, "asks.answeredFrom", daemon.app, {
-      ask: raised.id,
-      garden: beside,
-    });
+    const answeredIn = (garden: TendyId) =>
+      rpc(daemon, "asks.answeredFrom", daemon.app, { ask: raised.id, garden });
+    const untold = await answeredIn(beside);
+    const told = await answeredIn(child);
     const heard = () =>
       daemon.program
         .deliveries()
         .filter((one) => one.text.includes("while in your garden"));
     await settleFor(50);
     const woken = heard().length;
-    await rpc(daemon, "tendies.say", daemon.app, {
-      tendy: beside,
-      words: "as I said",
-      id: sayOf("as-i-said"),
-      goes: "now",
-      files: [],
-      pointed: [],
-    });
+    for (const [at, tendy] of [beside, child].entries())
+      await rpc(daemon, "tendies.say", daemon.app, {
+        tendy,
+        words: "as I said",
+        id: sayOf(`as-i-said-${at}`),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
     const [turn] = await until(
       async () => heard(),
       (seen) => seen.length > 0,
     );
+    await settleFor(50);
+    const reads = async (tendy: TendyId) =>
+      JSON.stringify(await rowsOf(daemon, tendy)).includes(
+        "while in your garden",
+      );
+    const read = [await reads(beside), await reads(child)];
     await daemon.stop();
-    expect([told.status, woken]).toEqual([200, 0]);
+    expect([untold.status, told.status, woken, read]).toEqual([
+      404,
+      200,
+      0,
+      [false, true],
+    ]);
     expect(turn!.text).toContain(`answered a question from ${askerName}`);
     expect(turn!.text.indexOf("→ No")).toBeLessThan(
       turn!.text.indexOf("as I said"),
