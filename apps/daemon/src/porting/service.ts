@@ -506,13 +506,17 @@ export const porting = (options: PortingOptions): Porting => {
         const { agent } = kept;
         return agent === null ? null : finished({ ...kept, agent }, signal);
       },
-      started: async (agent: TendyId): Promise<void> =>
+      started: async (
+        agent: TendyId,
+        given: readonly string[],
+      ): Promise<void> =>
         rounds.keep({
           folder,
           build,
           agent,
           ended: false,
           left: await contentsIn(folder, []),
+          given,
           asked: null,
         }),
       stood: async (
@@ -555,6 +559,7 @@ export const porting = (options: PortingOptions): Porting => {
           agent: null,
           ended: false,
           left: null,
+          given: [],
           asked: {
             said,
             about:
@@ -649,7 +654,10 @@ export const porting = (options: PortingOptions): Porting => {
         await world.files.remove(work);
       }
     };
-    const port = async (brief: string): Promise<AgentRun> => {
+    const port = async (
+      brief: string,
+      given: readonly string[],
+    ): Promise<AgentRun> => {
       signal.throwIfAborted();
       const parent = options.home();
       if (parent === null)
@@ -675,7 +683,7 @@ export const porting = (options: PortingOptions): Porting => {
       if (typeof tendy !== "string")
         return { kind: "unstarted", why: "Tend was given no Tendy for it" };
       agent = tendy as TendyId;
-      await round.started(agent);
+      await round.started(agent, given);
       return finished({ folder, build, agent }, signal);
     };
     const outcome = await portFolder(
@@ -689,6 +697,7 @@ export const porting = (options: PortingOptions): Porting => {
         state: at.state,
         contents: (files) => contentsIn(folder, files),
         left: () => rounds.last()?.left ?? null,
+        given: () => rounds.last()?.given ?? [],
         port,
         commit: (subject, files) => at.commit(subject, files, stopping.signal),
         ask: round.ask,

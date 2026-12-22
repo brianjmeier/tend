@@ -674,6 +674,38 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(bench.reminders.raised()).toBe(1);
   });
 
+  test("what the person adds beside the agent while it works is never committed as its port, also after a restart, and the update may go on", async () => {
+    const both = async (bench: PortBench): Promise<void> => {
+      await writes(LANTERN, NEW_LANTERN)(bench.files, bench.folder);
+      await writes("secret.env", "KEY=mine\n")(bench.files, bench.folder);
+    };
+    const kept = async (bench: PortBench): Promise<void> => {
+      await until(
+        () =>
+          bench.reminders.open().length > 0 || lastSubject(bench) !== "Start",
+      );
+      expect(lastSubject(bench)).toBe("Start");
+      const [call] = bench.reminders.open();
+      expect(call!.context).toContain("secret.env changed too");
+      expect(call!.context).toContain("the update goes on at the next check");
+    };
+
+    const once = await portBench({ git: true });
+    const { answer } = await atWork(once);
+    await both(once);
+    once.finish();
+    await answer;
+    await kept(once);
+
+    const restarted = await portBench({ git: true });
+    await atWork(restarted);
+    await both(restarted);
+    await restarted.restart();
+    await waitedFor(restarted);
+    restarted.finish();
+    await kept(restarted);
+  });
+
   const MIXED_WORDS =
     "files there have changed since Tend last looked, so it cannot tell your edits from the agent's";
 

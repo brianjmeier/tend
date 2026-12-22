@@ -88,6 +88,7 @@ const run = (
   const contents = (files: readonly string[]): string =>
     `${files.join()}: ${folder.held}`;
   let agentLeft = contents(folder.changed);
+  let agentGiven: readonly string[] = [TROUBLE.file];
   const parts: PortParts = {
     folder: FOLDER,
     build: BUILD,
@@ -104,8 +105,10 @@ const run = (
     state: async () => state(),
     contents: async (files) => contents(files),
     left: () => agentLeft,
-    port: async (brief) => {
+    given: () => agentGiven,
+    port: async (brief, files) => {
       briefs.push(brief);
+      agentGiven = files;
       const ended = agent(folder);
       agentLeft = contents(folder.changed);
       return ended;
@@ -162,6 +165,25 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
       "readonly repository?: string",
     ])
       expect(briefs[0]).toContain(words);
+  });
+
+  test("a file that changed beside the ones the agent was given holds back the whole commit, and the call names it", async () => {
+    const { parts, folder, calls } = run(
+      [breaks([TROUBLE]), { kind: "fits" }],
+      edits(["secret.env", TROUBLE.file]),
+    );
+    expect((await portFolder(parts, null)).kind).toBe("asked");
+    expect(folder.committed).toEqual([]);
+    expect(calls).toMatchObject([
+      {
+        left: {
+          kind: "folder",
+          why: expect.stringContaining("secret.env changed too"),
+          still: null,
+        },
+        changed: ["secret.env", TROUBLE.file],
+      },
+    ]);
   });
 
   test("files that change while Tend checks what the agent left are not committed, and the call says why", async () => {

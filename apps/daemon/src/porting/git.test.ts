@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -104,6 +111,50 @@ describe("the person's folder, through git", () => {
       "setup/gardens/toolkits/upkeep.ts",
     ]);
     expect(git(["status", "--porcelain"], root)).toBe("M elsewhere.md");
+  });
+
+  test("a folder reached through a link names its changed files as any other, and its port is committed", async () => {
+    const { root, folder } = await repositoryWithFolder();
+    const linked = join(await scratch(), "gardens");
+    await symlink(folder, linked);
+    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    const at = gitFolder(realWorld(), linked, reach);
+    expect(await at.state()).toMatchObject({
+      changed: ["toolkits/upkeep.ts"],
+    });
+    expect(await at.commit("Port", ["toolkits/upkeep.ts"], null)).toEqual({
+      kind: "committed",
+      commit: git(["rev-parse", "HEAD"], root),
+    });
+  });
+
+  test("a folder the repository around it ignores counts as outside git, so no agent edits it", async () => {
+    const root = await scratch();
+    const folder = join(root, "gardens");
+    await mkdir(folder);
+    await writeFile(join(root, ".gitignore"), "*\n");
+    await writeFile(join(folder, "upkeep.ts"), "export {}\n");
+    git(["init", "--quiet"], root);
+    expect(await gitFolder(realWorld(), folder, reach).state()).toEqual({
+      kind: "not-a-repository",
+      why: `the git repository around ${folder} ignores it, so an edit there could not be told apart from yours or undone`,
+    });
+  });
+
+  test("nothing is committed where no branch would hold it", async () => {
+    const { root, folder } = await repositoryWithFolder();
+    git(["checkout", "--quiet", "--detach"], root);
+    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    expect(
+      await gitFolder(realWorld(), folder, reach).commit(
+        "Port",
+        ["toolkits/upkeep.ts"],
+        null,
+      ),
+    ).toEqual({
+      kind: "failed",
+      why: `${folder} is on no branch, so a commit there could be lost`,
+    });
   });
 
   test("a commit a hook refuses is said with the hook's own words", async () => {

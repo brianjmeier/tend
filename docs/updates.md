@@ -61,12 +61,16 @@ finish, and when the new build added lines.
    change in hand, and leaves its result. After 20 minutes without one, Tend
    ends the agent. However the agent ended, the same comparison runs again
    against the staged SDK. A clean result is committed in the person's folder
-   as their own commit, holding every file changed there while the agent
-   worked, and the shell prepares the candidate again. Otherwise those edits
+   as their own commit, and the shell prepares the candidate again. Tend
+   commits only when every changed file is one whose type errors the agent was
+   given: anything else may be the person's, so nothing is committed and Home's
+   call names it. An edit the person makes in one of those same files while the
+   agent works cannot be told apart and goes in too. Otherwise those edits
    stay uncommitted, Home raises a call naming why the port stopped and the
    type errors left, and the refusal stays. No agent starts in a folder
-   outside git or with uncommitted edits: the call names the type errors
-   there too. Other gardens remain usable. After a fix, retry the same
+   outside git, ignored by the repository around it, or with uncommitted
+   edits: the call names the type errors there too. Nothing is committed where
+   no branch would hold it. Other gardens remain usable. After a fix, retry the same
    candidate. If activation still fails, return to the previous bundle and
    its matching state before admitting work. Retain the failed copy for
    diagnosis. Never roll an older reader over the newer database.

@@ -2,6 +2,7 @@ import {
   BuildId,
   decodedOr,
   flag,
+  list,
   nullable,
   struct,
   TendyId,
@@ -20,6 +21,8 @@ export type Round = {
   readonly agent: TendyId | null;
   readonly ended: boolean;
   readonly left: string | null;
+  // The files whose type errors the agent was given.
+  readonly given: readonly string[];
   readonly asked: {
     readonly said: string;
     readonly about: {
@@ -39,6 +42,7 @@ const round = nullable(
     agent: nullable(TendyId),
     ended: flag,
     left: nullable(text),
+    given: list(text),
     asked: nullable(
       struct<Asked>({
         said: text,

@@ -1,5 +1,3 @@
-import { relative } from "node:path";
-
 import {
   command,
   outputWords,
@@ -73,13 +71,10 @@ export const gitFolder = (
   reach: () => Pairs,
 ): GitFolder => {
   const git = gitIn(world, reach);
-  const rootOf = async (): Promise<string | { readonly why: string }> => {
-    const top = await git(["rev-parse", "--show-toplevel"], folder);
-    return succeeded(top)
-      ? textOf(top.stdout).trim()
-      : {
-          why: `${folder} is not in a git repository, so an edit there could not be told apart from yours or undone`,
-        };
+  // Where the folder stands in its repository, in git's own words: the folder's path may reach it through a link.
+  const prefixOf = async (): Promise<string | null> => {
+    const prefix = await git(["rev-parse", "--show-prefix"], folder);
+    return succeeded(prefix) ? textOf(prefix.stdout).replace(/\n$/, "") : null;
   };
   // Tend may have stopped waiting for a commit that landed since.
   const landed = async (
@@ -111,6 +106,11 @@ export const gitFolder = (
   ): Promise<Committed> => {
     const earlier = await landed(subject, files);
     if (earlier !== null) return { kind: "committed", commit: earlier };
+    if (!succeeded(await git(["symbolic-ref", "--quiet", "HEAD"], folder)))
+      return {
+        kind: "failed",
+        why: `${folder} is on no branch, so a commit there could be lost`,
+      };
     const added = await git(["add", "--all", "--", ...files], folder);
     if (!succeeded(added))
       return {
@@ -143,9 +143,12 @@ export const gitFolder = (
   };
   return {
     state: async () => {
-      const root = await rootOf();
-      if (typeof root !== "string")
-        return { kind: "not-a-repository", why: root.why };
+      const prefix = await prefixOf();
+      if (prefix === null)
+        return {
+          kind: "not-a-repository",
+          why: `${folder} is not in a git repository, so an edit there could not be told apart from yours or undone`,
+        };
       const status = await git(
         [
           "status",
@@ -167,11 +170,19 @@ export const gitFolder = (
         ["rev-parse", "--verify", "--quiet", "HEAD:./"],
         folder,
       );
+      if (
+        !succeeded(tree) &&
+        succeeded(await git(["check-ignore", "--quiet", "."], folder))
+      )
+        return {
+          kind: "not-a-repository",
+          why: `the git repository around ${folder} ignores it, so an edit there could not be told apart from yours or undone`,
+        };
       return {
         kind: "repository",
         tree: succeeded(tree) ? textOf(tree.stdout).trim() : null,
         changed: changedIn(textOf(status.stdout)).map((path) =>
-          relative(folder, `${root}/${path}`),
+          path.slice(prefix.length),
         ),
       };
     },

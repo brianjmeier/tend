@@ -73,7 +73,9 @@ export type PortParts = {
   contents(files: readonly string[]): Promise<string>;
   // The same digest from when the agent had ended, or null once nobody can tell its edits from the person's.
   left(): string | null;
-  port(brief: string): Promise<AgentRun>;
+  // The files whose type errors the agent was given.
+  given(): readonly string[];
+  port(brief: string, given: readonly string[]): Promise<AgentRun>;
   commit(subject: string, files: readonly string[]): Promise<Committed>;
   ask(call: PortCall, problem: Problem | null): Promise<void>;
   stood(
@@ -188,6 +190,18 @@ const afterAgent = async (
       meanwhile ? { ...problem, errors: null } : problem,
     );
   }
+  const others = changed.filter((file) => !parts.given().includes(file));
+  if (others.length > 0)
+    return asked(
+      parts,
+      {
+        kind: "folder",
+        why: `${others.join(", ")} changed too while the agent worked, with no type error for it to fix there, so Tend cannot tell whether you or the agent did it`,
+        still: null,
+      },
+      changed,
+      problem,
+    );
   const committed = await parts.commit(portSubject(parts.build), changed);
   if (committed.kind === "failed")
     return asked(
@@ -232,6 +246,7 @@ export const portFolder = async (
     );
   const ran = await parts.port(
     briefOf(parts, still.broken, await parts.sdkChange()),
+    still.broken.map((one) => one.file),
   );
   if (ran.kind === "held") return ran;
   return ran.kind === "unstarted"

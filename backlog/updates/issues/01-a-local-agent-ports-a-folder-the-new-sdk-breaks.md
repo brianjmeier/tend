@@ -83,9 +83,13 @@ real update between two staged builds has been ported by a signed-in agent.
   says why, and the next check tries again.
 - Tend ports to one build at a time. A newer build ends the older agent
   first and compares the edits it left.
-- Tend commits only what it can tell is the agent's work. When a file
-  changed after the agent ended, or while Tend was off, nothing is committed
-  and the call on Home names the files.
+- Tend commits only when every changed file is one whose type errors the agent
+  was given. When another file changed too, or a file changed after the agent
+  ended or while Tend was off, nothing is committed and the call on Home names
+  the files. An edit the person makes in one of the agent's own files while it
+  works cannot be told apart.
+- A folder reached through a link is ported like any other. One the repository
+  around it ignores is not edited, and nothing is committed on a detached HEAD.
 - Tend never stops a `git commit` that has begun, because a hook may have
   set the person's other edits aside. After one minute, or when Tend stops,
   only the wait for it ends. A commit that lands later counts as Tend's own.
