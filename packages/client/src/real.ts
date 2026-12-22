@@ -11,7 +11,7 @@ import {
   type Read,
 } from "./index";
 
-export const UNREACHABLE = "nothing answers at the daemon's address";
+export const UNREACHABLE = "Tend is not answering";
 
 export const CUT_OFF =
   "the answer was cut off, so whether it was done is not known";

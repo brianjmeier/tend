@@ -3115,7 +3115,7 @@ describe("the garden shell on the daemon's data", () => {
     test("a first dial that fails shows the not-reachable page and still dials again by itself, and the board comes once one answers", async () => {
       const { client, clock } = mounted({ reachable: false });
       expect((await body().findByRole("alert")).textContent).toBe(
-        "nothing answers at the daemon's address",
+        "Tend is not answering",
       );
       expect(body().getByRole("status").textContent).toBe("Trying again.");
       await waited(clock, 1_000);

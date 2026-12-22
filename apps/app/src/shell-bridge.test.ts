@@ -153,7 +153,7 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
     expect(isRefused(answer)).toBe(true);
     expect(answer).toMatchObject({
       kind: "unreachable",
-      why: "nothing answers at the daemon's address",
+      why: "Tend is not answering",
     });
   });
 

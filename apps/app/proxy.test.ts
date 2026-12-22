@@ -241,7 +241,7 @@ describe("when nothing answers at the daemon's socket", () => {
     ]);
     expect(isRefused(read) ? [read.kind, read.why] : read).toEqual([
       "unreachable",
-      "nothing answers at the daemon's address",
+      "Tend is not answering",
     ]);
   });
 

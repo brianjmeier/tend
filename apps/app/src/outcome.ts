@@ -5,6 +5,7 @@ import {
   type Refused,
   type Waits,
 } from "../../../packages/client/src/index";
+import { UNREACHABLE } from "../../../packages/client/src/real";
 import type {
   Answer,
   Pickable,
@@ -61,6 +62,16 @@ export const noticeOf = (called: Answer | Refused | Waits): string | null => {
   const waitsFor = waitsForOf(outcome);
   return waitsFor === null ? null : `It waits for ${waitsFor}.`;
 };
+
+export const NOT_SAVED = "Tend is not answering, so nothing was changed.";
+
+// What a save says: the same as any call, except that a Tend which cannot be reached changed nothing.
+export const savedNoticeOf = (
+  called: Answer | Refused | Waits,
+): string | null =>
+  isRefused(called) && called.why === UNREACHABLE
+    ? NOT_SAVED
+    : noticeOf(called);
 
 export const toldOf = (
   called: Answer | Refused | Waits,

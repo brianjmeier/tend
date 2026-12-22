@@ -539,7 +539,7 @@ describe("a page following a Tendy's line", () => {
     await settle();
     expect(live.view().transcript).toEqual({
       kind: "refused",
-      why: "nothing answers at the daemon's address",
+      why: "Tend is not answering",
     });
     expect(clock.pending()).toEqual([REDIAL_MS[0]!]);
     live.stop();

@@ -36,7 +36,7 @@ import type {
 } from "./descriptions/acts";
 import { foldersListed } from "./kit/folder-picker";
 import { asked, FAILED } from "./asked";
-import { noticeOf, outcomeOf } from "./outcome";
+import { noticeOf, outcomeOf, savedNoticeOf } from "./outcome";
 import {
   DELETE_REFUSED,
   noticeOr,
@@ -185,7 +185,7 @@ export const changeAnswerOf = (
   called: Answer | Refused | Waits,
 ): ChangeAnswer => {
   if (isWaits(called)) return { kind: "waits", machine: called.machine };
-  const why = noticeOf(called);
+  const why = savedNoticeOf(called);
   return why === null ? { kind: "done" } : { kind: "refused", why };
 };
 
