@@ -492,6 +492,48 @@ describe("the git repo", () => {
     ]);
   });
 
+  test("a worktree on a disk that is away keeps its branch and works once the disk is back, whatever else is added and removed meanwhile, and one deleted by hand is freed unless it is locked", async () => {
+    const { repo, bench, remote } = await ready();
+    const disk = join(bench.base, "disk");
+    const at = join(disk, "away");
+    const deleted = join(bench.base, "deleted");
+    const other = join(bench.base, "other");
+    const dir = await ensured(repo, remote);
+    const add = (name: string, path: string) =>
+      repo.addWorktree(dir, branch(name), path, "kept-or-default");
+    answered(await add("topic", at), "added");
+    answered(await add("dropped", deleted), "added");
+    const locked = join(bench.base, "locked");
+    answered(await add("pinned", locked), "added");
+    await benchGit(["worktree", "lock", locked], locked);
+    await rename(disk, `${disk}.off`);
+    await rm(deleted, { recursive: true });
+    await rm(locked, { recursive: true });
+    answered(await add("other", other), "added");
+    answered(await repo.removeWorktree(other), "removed");
+    answered(await add("other", other), "added");
+    const asked = [
+      await add("topic", join(bench.base, "new")),
+      await repo.move(other, branch("topic"), "refuse", "open", null),
+      await add("pinned", join(bench.base, "new")),
+    ];
+    const freed = await add("dropped", join(bench.base, "again"));
+    await rename(`${disk}.off`, disk);
+    expect([
+      ...asked,
+      freed.kind,
+      (await repo.attached(at)).kind,
+      await benchGit(["status", "--porcelain"], at),
+    ]).toEqual([
+      { kind: "taken", branch: branch("topic"), at },
+      { kind: "taken", branch: branch("topic"), at },
+      { kind: "taken", branch: branch("pinned"), at: locked },
+      "added",
+      "attached",
+      "",
+    ]);
+  });
+
   test("a worktree whose HEAD git cannot read says what git said", async () => {
     const { repo, bench, remote } = await ready();
     const at = join(bench.base, "unborn");
