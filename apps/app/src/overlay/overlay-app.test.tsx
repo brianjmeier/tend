@@ -635,6 +635,65 @@ describe("Home's Tendy over your other windows", () => {
     expect(await screens()).toEqual(["Build succeeded"]);
   });
 
+  test("Home becoming busy while a screen change is on its way hears that change after its turn, once, and only the newest of what came later", async () => {
+    const home = await connected(OVERLAY_WATCH);
+    home.show("Terminal");
+    const underWay = Promise.withResolvers<void>();
+    const arrives = Promise.withResolvers<void>();
+    const call: Client["call"] = async (name, ...input) => {
+      if (name === "overlay.screen") {
+        underWay.resolve();
+        await arrives.promise;
+      }
+      return home.client.call(name, ...input);
+    };
+    const { asked, told } = renderOverlay(
+      { ...home.client, call },
+      home.clock,
+      () => NOWHERE,
+    );
+    await body().findByRole("button", {
+      name: "Talk to Home, watching your screen",
+    });
+    const tick = () => act(async () => home.clock.advance(1_000));
+    const settle = async (title: string) => {
+      home.show(title);
+      await tick();
+      await tick();
+      await tick();
+    };
+    const screens = async () =>
+      (await home.rows()).flatMap((row) =>
+        row.kind === "screen" ? [row.title] : [],
+      );
+    await tick();
+    await settle("First failure");
+    await underWay.promise;
+    home.program.play([{ kind: "pause" }, { kind: "say", text: "Looking." }]);
+    await act(() => home.ask("why is it red?"));
+    await waitFor(async () => expect(await home.state()).toBe("working"));
+    await act(async () => arrives.resolve());
+    await settle("Second failure");
+    await settle("Build succeeded");
+    expect(await screens()).toEqual([]);
+    home.program.play([]);
+    await act(async () => home.program.carryOn());
+    await waitFor(async () =>
+      expect(await screens()).toEqual(["First failure"]),
+    );
+    await waitFor(async () => expect(await home.state()).toBe("idle"));
+    await waitFor(() => expect(asked).toContain("tell true"));
+    told({ kind: "told", left: true, up: true });
+    await body().findByRole("button", {
+      name: "Open Home's reply: Looking.",
+    });
+    fireEvent.click(
+      body().getByRole("button", { name: "Dismiss Home's reply" }),
+    );
+    for (let at = 0; at < 20; at += 1) await tick();
+    expect(await screens()).toEqual(["First failure", "Build succeeded"]);
+  });
+
   test("listening, words after hey Tendy show beside Tendy as the person's own while they speak, and words without it never show", async () => {
     let heard = 0;
     const at = new Date(FIXTURE_NOW + 1_000).toISOString();

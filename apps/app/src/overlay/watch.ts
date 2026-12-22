@@ -150,6 +150,9 @@ export const delivered = (
   sentAt: number,
 ): Watch => ({ ...watch, shown, sentAt });
 
+export const caughtUp = ({ shown, last }: Watch): boolean =>
+  shown !== null && last !== null && changeReason(shown, last) === null;
+
 export const looked = (watch: Watch, glance: Glance, now: number): Looked => {
   if (now >= watch.until) return { kind: "over" };
   const nextIn = (movedAt: number) =>

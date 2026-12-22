@@ -243,6 +243,80 @@ describe("the overlay's companion", () => {
     expect(companion.shown().said?.words).toBe("Permission needed");
   });
 
+  const underWay = async () => {
+    const clock = manualClock(START);
+    const answers: ((why: string | null) => void)[] = [];
+    const sent: string[] = [];
+    let screen = glanceOf(100, "zsh");
+    const { companion, advance } = await watching(clock, {
+      glance: async () => ({ kind: "seen", glance: screen }),
+      screen: (sight) => {
+        sent.push(sight.title);
+        return new Promise((resolve) => answers.push(resolve));
+      },
+    });
+    const pass = async (ms: number): Promise<void> => {
+      for (let at = 0; at < ms; at += 500) {
+        clock.advance(500);
+        await turned();
+      }
+    };
+    screen = glanceOf(20, "first");
+    await pass(4_000);
+    expect(sent).toEqual(["first"]);
+    companion.holdScreen(true);
+    return {
+      companion,
+      advance,
+      pass,
+      sent,
+      shows: (title: string) => {
+        screen = glanceOf(40, title);
+      },
+      answers: async (why: string | null) => {
+        answers.shift()?.(why);
+        await turned();
+      },
+    };
+  };
+
+  test("a sight on its way when Home becomes busy is sent once, and what changes meanwhile waits for Home to be free", async () => {
+    const run = await underWay();
+    await run.answers(null);
+    run.shows("second");
+    await run.pass(25_000);
+    expect([run.sent, run.companion.shown().said]).toEqual([["first"], null]);
+    run.companion.holdScreen(false);
+    await run.pass(3_000);
+    expect(run.sent).toEqual(["first", "second"]);
+  });
+
+  test("a sight refused because Home became busy says so, waits, and goes again once Home is free", async () => {
+    const run = await underWay();
+    await run.answers("Home is busy.");
+    await run.pass(10_000);
+    expect([run.sent, run.companion.shown().said?.words]).toEqual([
+      ["first"],
+      "Home is busy.",
+    ]);
+    run.companion.holdScreen(false);
+    await run.pass(3_000);
+    await run.answers(null);
+    expect([run.sent, run.companion.shown().said]).toEqual([
+      ["first", "first"],
+      null,
+    ]);
+  });
+
+  test("a refusal that no longer matters, because the screen went back to what Home has seen, stops being said", async () => {
+    const run = await underWay();
+    await run.answers("Home is busy.");
+    run.shows("zsh");
+    run.companion.holdScreen(false);
+    await run.pass(4_000);
+    expect([run.sent, run.companion.shown().said]).toEqual([["first"], null]);
+  });
+
   test("a refused sight retries without cooldown, clears on recovery and can report the same problem again", async () => {
     const clock = manualClock(START);
     const { companion, advance } = await watching(clock, {

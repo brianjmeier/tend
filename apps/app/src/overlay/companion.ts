@@ -16,6 +16,7 @@ import { sensesFirst } from "./senses";
 import {
   awake,
   AWAKE_NOT,
+  caughtUp,
   delivered,
   EAR_OFF,
   earOf,
@@ -210,6 +211,7 @@ export const companionOf = (
     );
     if (next.kind === "over") return endWatch(WATCH_OVER);
     watch = next.watch;
+    if (caughtUp(watch)) screen(null);
     if (
       next.send !== null &&
       !held &&
