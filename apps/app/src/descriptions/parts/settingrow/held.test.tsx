@@ -2180,3 +2180,40 @@ test("Home's locked listeners proposed anew are drawn as the list that Save writ
     [JSON.stringify(left), JSON.stringify(held)],
   ]);
 });
+
+test("Escape on Save's question over Approvals goes back to Approvals, so a second Escape closes it", async () => {
+  const client = mossDaemon();
+  const { view } = drawnOnBoard(
+    'root = Stack("stack", [Head([])])',
+    { ...fixture(), asks: [proposalsOf(JUNIPER, [COMMAND_PROPOSED])] },
+    MOSS,
+    client.call,
+    boardOf(client.call, MOSS, RESTING_APPEARANCE, null),
+  );
+  fireEvent.click(view.getByRole("button", { name: "Approvals, 1 waiting" }));
+  const approvals = view.getByRole("dialog", { name: "Approvals" });
+  const save = await waitFor(() =>
+    within(approvals).getByRole("button", { name: "Save" }),
+  );
+  save.focus();
+  await act(async () => void fireEvent.click(save));
+  const asked = await waitFor(() => view.getByRole("alertdialog"));
+  await act(
+    async () =>
+      void fireEvent.keyDown(
+        within(asked).getByRole("button", { name: "Cancel" }),
+        {
+          key: "Escape",
+        },
+      ),
+  );
+  const backIn = approvals.contains(document.activeElement);
+  await act(
+    async () =>
+      void fireEvent.keyDown(document.activeElement!, { key: "Escape" }),
+  );
+  expect([backIn, view.queryByRole("dialog", { name: "Approvals" })]).toEqual([
+    true,
+    null,
+  ]);
+});

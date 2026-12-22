@@ -1778,6 +1778,30 @@ test("a growing custom answer and its submit button stay above the zoom bar with
   expect(cameraOf(view).y + 482 + height + 42).toBeLessThanOrEqual(546);
 });
 
+test("Clear's question on a card opens above the zoom bar, so its presses can be reached", () => {
+  const { view, scroll } = twoQuestions();
+  scroll.boxOf = (element) => {
+    if (element.hasAttribute("data-zoom"))
+      return { x: 12, y: 546, width: 170, height: 42 };
+    if (element.hasAttribute("data-clear-asked"))
+      return { x: 0, y: 560, width: 720, height: 90 };
+    if (element.closest("[data-clear-asked]") !== null)
+      return { x: 520, y: 562, width: 90, height: 32 };
+    return { x: 0, y: 0, width: 0, height: 0 };
+  };
+  scroll.tall = 588;
+  act(() => scroll.resize());
+  fireEvent.click(
+    within(canvasOf(view)).getByRole("button", {
+      name: /^Clear without answering/,
+    }),
+  );
+  expect(
+    within(canvasOf(view)).getByRole("group", { name: /^Clear .*question\?$/ }),
+  ).toBeTruthy();
+  expect(cameraOf(view).y + 560 + 90).toBeLessThanOrEqual(546);
+});
+
 test("an Ask taller than the canvas brings keyboard picks and their fields into view without adding navigation stops", () => {
   const data = fixture();
   const ask = { ...data.asks[0]!, from: MOSS_GARDEN };
