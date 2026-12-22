@@ -27,7 +27,7 @@
     "test:changed": "bun tooling/test-parallel.ts suite --isolate=modules --changed",
     "test:mcp": "bun tooling/bun-exec.ts test ./packages/protocol/src/mcp-proxy.test.ts ./packages/programs/src/mcp.test.ts ./apps/daemon/src/compose-mcp-replacements.test.ts && bun tooling/bun-exec.ts tooling/verify-mcp.ts",
     "test:suite": "bun tooling/test-parallel.ts suite --isolate=modules --timings=.cache/tend/test-timings.json --update-timings --path-ignore-patterns='**/*.lane.test.ts' --path-ignore-patterns='**/tests/tracer/**' ./apps ./packages ./roles ./toolkits ./tests ./tooling",
-    "test:mac": "bun tooling/test-parallel.ts suite --isolate=modules --timings=.cache/tend/test-timings.json --update-timings ./tests/tracer ./apps/channel/src/real.test.ts ./apps/install/src/real.test.ts ./packages/world/src/real-terminal.test.ts ./tooling/release/mobile-upgrade.test.ts",
+    "test:mac": "bun tooling/test-parallel.ts suite --isolate=modules --timings=.cache/tend/test-timings.json --update-timings ./tests/tracer ./apps/channel/src/real.test.ts ./apps/install/src/real.test.ts ./packages/world/src/real-terminal.test.ts ./tooling/local-run.test.ts ./tooling/release/ios-upgrade.test.ts",
     "test:lane": "bun tooling/test-parallel.ts lane --isolate=modules .lane.test.ts",
     "test:landed": "bun tooling/bun-exec.ts run apps/channel/src/main.ts landed",
     "build:seal": "bun tooling/bun-exec.ts run native/shell/tests/seal/build.ts && bun tooling/bun-exec.ts build native/shell/tests/kept/starts.ts --format=iife --target=browser --outfile=.cache/seal/kept.js",
