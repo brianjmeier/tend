@@ -100,6 +100,7 @@ import {
   LANDER,
   LARGE_NOW,
   LARGE_TARGET,
+  NO_REVIEWER_LADDERS,
   ONE_OFF,
   OWN,
   POST_TOOL,
@@ -1189,47 +1190,65 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     );
   });
 
-  test("the row of a proposed command promises a review by Safety only in a garden that reviews each call, or will once the same proposal is saved", async () => {
+  describe("the row of a proposed command", () => {
+    const why = "it names the program run to build each database";
+    const reviewed = {
+      why: `${why}. Tend runs it later, and Safety reviews it before it first runs`,
+      runs: "never" as const,
+    };
     const promised = async (
-      gate: "reviewing" | "yolo",
-      becomes: "reviewing" | null = null,
+      set: Readonly<Record<string, Json>>,
+      beside: Readonly<Record<string, Json>> = {},
+      atHome: Readonly<Record<string, Json>> = {},
     ) => {
       const { daemon, call, shed } = await homeTendyIn();
-      await rpcAnswer(daemon, "settings.write", daemon.app, {
-        tendy: shed,
-        id: "gate.safety",
-        path: [],
-        value: gate,
-      });
-      await call("settings.change", {
+      for (const [tendy, values] of [
+        [shed, set],
+        [daemon.home, atHome],
+      ] as const)
+        for (const [id, value] of Object.entries(values))
+          await rpcAnswer(daemon, "settings.write", daemon.app, {
+            tendy,
+            id,
+            path: [],
+            value,
+          });
+      const proposed = await call("settings.change", {
         garden: shed,
         changes: [
           { id: "databases.cli", value: "/opt/supabase", was: null },
-          ...(becomes === null
-            ? []
-            : [{ id: "gate.safety", value: becomes, was: gate }]),
+          ...Object.entries(beside).map(([id, value]) => ({
+            id,
+            value,
+            was: set[id] ?? null,
+          })),
         ],
       });
       const row = (await heldOn(daemon, daemon.home))?.rows[0];
       await daemon.stop();
-      return row?.kind === "setting" ? row.says?.critical : row;
+      return row?.kind === "setting" ? row.says?.critical : proposed;
     };
-    const reviewed = {
-      why: "it names the program run to build each database. Tend runs it later, and Safety reviews it before it first runs",
-      runs: "never" as const,
-    };
-    expect([
-      await promised("reviewing"),
-      await promised("yolo"),
-      await promised("yolo", "reviewing"),
-    ]).toEqual([
-      reviewed,
-      {
-        why: "it names the program run to build each database",
-        runs: "later" as const,
-      },
-      reviewed,
-    ]);
+
+    test("promises a review by Safety only in a garden that reviews each call, or will once the same proposal is saved", async () => {
+      expect([
+        await promised({ "gate.safety": "reviewing" }),
+        await promised({ "gate.safety": "yolo" }),
+        await promised(
+          { "gate.safety": "yolo" },
+          { "gate.safety": "reviewing" },
+        ),
+      ]).toEqual([reviewed, { why, runs: "later" }, reviewed]);
+    });
+
+    test("promises it by the accounts of the garden it is proposed in, not by those of the garden above", async () => {
+      expect(
+        await promised(
+          { "gate.safety": "reviewing", "models.ladders": STAND_IN_LADDERS },
+          {},
+          { "models.ladders": NO_REVIEWER_LADDERS },
+        ),
+      ).toEqual(reviewed);
+    });
   });
 
   test("an edit holding the proposed JSON with its fields in another order is no change: the letter says nothing of what the person changed", async () => {

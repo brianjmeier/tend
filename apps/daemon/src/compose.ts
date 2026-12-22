@@ -1272,19 +1272,23 @@ const composeIn = async (
     laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)));
   const poolsFor = (garden: TendyId): readonly Pool[] =>
     poolsIn(valueOf(settings.read(garden, MODELS_LADDERS)));
-  const gating = gatingOf({
-    safety: (garden) => settings.read(garden, GATE_SAFETY),
-    ladders: (garden) =>
-      settings.one(standing(garden), MODELS_LADDERS)?.from ?? null,
-    served: (garden) =>
-      ["runs", "refused"].includes(
-        choices.startsOn(standing(garden), SAFETY_REVIEWER).kind,
-      ),
-  });
   const standing = (tendy: TendyId): TendyId => {
     const entry = getTendy(roster.roster(), tendy);
     return entry === null ? tendy : standsIn(entry);
   };
+  const gatingFrom = (accountsOf: (garden: TendyId) => TendyId) =>
+    gatingOf({
+      safety: (garden) => settings.read(garden, GATE_SAFETY),
+      ladders: (garden) =>
+        settings.one(accountsOf(garden), MODELS_LADDERS)?.from ?? null,
+      served: (garden) =>
+        ["runs", "refused"].includes(
+          choices.startsOn(accountsOf(garden), SAFETY_REVIEWER).kind,
+        ),
+    });
+  // A Tendy's calls are reviewed on the accounts of the garden it stands in. What a garden's settings hold runs for the Tendies in it, so that goes by its own.
+  const gating = gatingFrom(standing);
+  const gatingIn = gatingFrom((garden) => garden);
   const machineWords = (one: MachineId): string => placeWordsOf(one);
   const programsHere: ProgramsHere = {
     machine,
@@ -1716,7 +1720,7 @@ const composeIn = async (
       new Set(toolkitsInUse(registry(), held, roster.roster().entries)),
     hosts: (garden) => roster.known(garden),
     far: (garden) => farListings.settings(garden),
-    safety: (garden) => gating.safety(garden),
+    safety: (garden) => gatingIn.safety(garden),
     touched: () => {
       mcpSettingsChanged = true;
       changes.touch();
