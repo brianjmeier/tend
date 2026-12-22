@@ -16,86 +16,70 @@ edges and changes between builds. Adopt it at your own risk.
 for an Apple silicon Mac or Linux, then follow
 [Install and first run](https://tend.brianmeier.dev/docs/install.html).
 
-To build from source instead, you need
-the Bun version in [mise.toml](mise.toml) and Claude Code, Pi or OpenCode.
+To run it from source, see [Contributing](#contributing).
+
+## Contributing
+
+### Run your copy
+
+You need [Bun](https://bun.sh) 1.5 or newer and Git. To give Tend something
+to run, have Claude Code, Pi or OpenCode installed too.
 
 ```sh
 git clone https://github.com/brianjmeier/tend.git
 cd tend
 bun install --frozen-lockfile
+bun run dev
+```
+
+Open <http://127.0.0.1:5299>. Edits to the page show at once. After an edit
+to the daemon, press Ctrl+C and run `bun run dev` again.
+
+This copy keeps its own data and never touches a Tend you have installed.
+It has no desktop window, so window features such as updates are missing.
+
+### Check and send a change
+
+1. Fork the repository on GitHub and make a branch.
+2. Make the change, with a test beside it. `bun test <file>` runs one test file.
+3. Run the checks and the tests your change affects:
+
+   ```sh
+   bun run verify --changed main
+   ```
+
+4. Open a pull request. Say what was wrong, how to see it and what happens now.
+
+CI runs everything else.
+
+### Try it as the real app
+
+You only need this for a change to the desktop window or the installer.
+
+```sh
 bun run install:local
 ```
 
-## Open source
+**This replaces the Tend installed on your computer** and keeps its data.
+Quit Tend first. Uncommitted changes are included. If your computer is
+missing something, such as Rust, it lists everything at once with the
+commands to run. `bun run install:local remove` takes the app away again and
+keeps the data.
 
-### Explore the code
+To build the app without installing it, run `bun run build --dirty`. It
+prints where the app is.
+
+### Find your way around
 
 - [The daemon](apps/daemon) holds state and runs the tools.
 - [The page](apps/app) draws the boards in a [Tauri window](native/shell).
-- [The SDK](packages/tend) defines roles and toolkits.
-- [Resource leases](docs/leases.md) cover browser and database use with Leasehold.
-- [Examples](tests/own/README.md) show how a personal toolkit is put together.
+- [The SDK](packages/tend) defines roles and toolkits, with
+  [examples](tests/own/README.md).
 - [The relay](apps/relay/README.md) connects phones and daemons.
-- [Update design](docs/updates.md) and [release process](docs/releasing.md)
-  describe compatibility and distribution.
+- [Maintaining Tend](docs/maintaining.md) covers every test suite, benchmarks,
+  CI and releases.
 
-### Development
-
-Use the Bun and Rust versions in [mise.toml](mise.toml) (`rust-toolchain.toml`
-pins Rust automatically for `rustup`, and the check/test scripts re-exec onto
-the pinned Bun when installed via `mise`). The Mac suite requires the Xcode
-command line tools and a graphical login. These commands are for Apple silicon
-Macs. The Computer Use tests require macOS.
-
-```sh
-bun install --frozen-lockfile
-bun run check             # types, lint, format and architecture deps in parallel
-bun run verify --changed  # gates + tests affected by your changes
-bun run verify --fast     # gates + non-tracer test suite
-bun run verify            # gates + full Bun test suite (suite + lane)
-bun run verify --auto     # gates + full suite + shell/seal/computer/words when touched
-bun run verify --all      # everything including shell, seal and computer tests
-```
-
-Individual suites are also available directly (`bun run test`,
-`bun run test:fast`, `bun run test:shell`, `bun run test:computer`,
-`bun run test:seal`). Note that `bun run check-deps` already runs `check-tree`,
-`check-boundaries` and `check-runtime`.
-
-Use `bun run bench:backend` for [backend benchmarks](docs/backend-benchmark.md)
-with local stand-ins. The second argument sets the agent count, so
-`bun run bench:backend 3 100` runs three rounds with 100 agents.
-Use `--mixed` for inherited tools, `--boards` for a distinct board per
-agent or `--cold` to [measure peer linking](docs/backend-review.md).
-On Apple Silicon with Docker, `bun run bench:cross 3 100` measures
-[concurrent macOS to Linux links](docs/backend-cross.md) over OpenSSH.
-
-From a clean checkout, `bun run build` creates a development build under
-`.cache/tend/build/` without installing it. Keep development builds and
-public builds on separate OS accounts. [Release and upgrade notes](docs/releasing.md)
-explain why their version numbers and update channels differ.
-
-Run `bun run dev:kit 5299` to explore the UI kit. The local installer can
-replace an existing installation. Use a separate development account for
-installation and recovery testing.
-
-### Contributing
-
-Add a test beside the behavior you change. Run the relevant checks from
-the repository root. Open a pull request with the problem you saw, how to
-reproduce it and the result you expect. [CI](.github/workflows/ci.yml)
-runs on pull requests except components targeting `codex/public/pre-main`.
-On a push to main, [the main workflow](.github/workflows/main.yml) reuses a successful PR check
-only for the same tree and base commit. Otherwise it runs CI again. [Upgrade checks](.github/workflows/update.yml)
-run during delivery or when a maintainer explicitly starts a rehearsal.
-
-### License
+## License
 
 Tend is distributed under the [MIT license](LICENSE). The bundled Caveat
 and Geist fonts are covered by the [SIL Open Font License](apps/app/public/font-licenses.txt).
-
-### Test fixtures
-
-The Pi replay cases retain the event sequence from the original captures.
-The public fixtures use sample values for private text, tool descriptions
-and prompt sections. Their checksums cover the sanitized fixtures.

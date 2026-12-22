@@ -20,6 +20,7 @@ import {
   filesUnder,
   hostTarget,
   pack,
+  planHere,
   planOf,
   sdkDigest,
   shippedDigest,
@@ -257,11 +258,23 @@ describe("the build command's plan", () => {
     expect(await digest()).not.toBe(before);
   });
 
+  test("a local install takes the tree as it is, and is named -dirty only when it has changes", async () => {
+    const { dirty: _, ...own } = ASKED;
+    const named = async (porcelain: string) => {
+      const answer = await planHere((await benched(porcelain)).world, own);
+      return answer.kind === "planned" ? answer.plan.build : answer;
+    };
+    expect(await named("")).toBe(BuildId.spelled(NAME));
+    expect(await named(" M apps/daemon/src/main.ts\n")).toBe(
+      BuildId.spelled(`${NAME}-dirty`),
+    );
+  });
+
   test("a tree with changes in its source is refused, naming them and --dirty, and nothing is built", async () => {
     const bench = await benched(
       " M apps/daemon/src/main.ts\n?? toolkits/new.ts\n",
     );
-    const answer = await pack(compiling(bench, null), ASKED);
+    const answer = await planOf(compiling(bench, null), ASKED);
     expect(answer).toEqual({
       kind: "refused",
       why: "The source has changes not committed (apps/daemon/src/main.ts, toolkits/new.ts): commit them, or build with --dirty",

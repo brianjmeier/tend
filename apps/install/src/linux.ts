@@ -118,7 +118,7 @@ const onLinux = (machine: Machine): string | null =>
     ? null
     : `Tend Linux installs on linux x64 or arm64, and this machine is ${machine.platform} on ${machine.arch}.`;
 
-const notOpen = async (
+export const notOpen = async (
   world: Pick<InstallWorld, "processes">,
   asked: LinuxAsked,
 ): Promise<string | null> => {

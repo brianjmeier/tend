@@ -373,6 +373,16 @@ export const signingIn = (env: Pairs): Pairs | null => {
   ];
 };
 
+const signingKey = (home: string): string => `${home}/.tauri/tend.key`;
+
+export const holdsSigningKey = async (
+  files: Files,
+  home: string,
+  env: Pairs,
+): Promise<boolean> =>
+  signingIn(env) !== null ||
+  (await files.kind(signingKey(home))).kind !== "missing";
+
 export const signingOf = async (
   files: Files,
   home: string,
@@ -389,10 +399,10 @@ export const signingOf = async (
     return text;
   };
   return [
-    [SIGNING_VARIABLES[0], await read(`${home}/.tauri/tend.key`)],
+    [SIGNING_VARIABLES[0], await read(signingKey(home))],
     [
       SIGNING_VARIABLES[1],
-      (await read(`${home}/.tauri/tend.key.password`)).replace(/\r?\n$/, ""),
+      (await read(`${signingKey(home)}.password`)).replace(/\r?\n$/, ""),
     ],
   ];
 };
