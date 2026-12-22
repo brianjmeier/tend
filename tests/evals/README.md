@@ -11,6 +11,7 @@ bun tests/evals/run.ts --live --suite listeners --id room- --out .cache/evals/ro
 bun tests/evals/run.ts --live --suite ask-or-proceed --out .cache/evals/choice
 bun tests/evals/run.ts --live --suite named-work --out .cache/evals/named
 bun tests/evals/run.ts --live --suite no-repeat --model opus --effort medium --repeat 5 --jobs 3 --out .cache/evals/no-repeat
+bun tests/evals/run.ts --live --suite slack-voice --out .cache/evals/slack-voice
 bun tests/evals/run.ts --live --model haiku --limit 1 --repeat 2 --jobs 2 --out .cache/evals/pair
 bun tests/evals/run.ts --replay .cache/evals/pair
 bun tests/evals/run.ts --replay .cache/evals/pair --suite listeners
@@ -106,7 +107,7 @@ trials produced 13 images, eight visual passes, twelve signed-line passes
 and seven passing both. No new evidence is inferred from those scores.
 The [visual](visual-kit/README.md) and [listener](listeners/README.md)
 suites own their v2 checks. A comparison records both grades without
-overwriting either run. The route, no-repeat
+overwriting either run. The route, Slack, no-repeat
 and [named-work](named-work/suite.ts) suites have no release rubric. Named-work checks that
 a question or a look carries the real title of the pull request or ticket it is
 about, which the agent has to read. Its `firstTry` says whether that took a
@@ -118,3 +119,13 @@ when it retells it, `work` when it leaves out what it was asked to do or
 keeps back what the child needs, and `restraint` when it closes the
 question or starts or ends a Tendy. A model reads each reply for a retelling
 in other words. The two `control-` cases fail a Gardener that says nothing.
+
+## The Slack voice
+
+The [slack-voice cases](slack-voice/scenarios.ts) ask for a Slack message and
+never mention emoji. Each has its own pretend workspace: all of Tendy's emoji,
+a few, or none. The [grade](slack-voice/suite.ts) reads the message that went
+out. It checks the opening, that every Tendy emoji exists in that workspace,
+how many there are, that none clashes with the news, and that the answer is
+in it. Whether a joke lands still needs a reader. Run it after changing
+`speaking-as-tendy`.
