@@ -1,6 +1,7 @@
-import type {
-  OverlayChanges,
-  OverlayHere,
+import {
+  NONE_READ,
+  type OverlayChanges,
+  type OverlayHere,
 } from "../../../../packages/protocol/src/overlay";
 import type { Clock } from "../../../../packages/world/src/index";
 import { waitedFor } from "./wait";
@@ -21,7 +22,7 @@ export const overlayPageOn = (
   left: () => void,
 ): OverlayPage => {
   const waiting = new Set<() => void>();
-  let changes = 0;
+  let changes = NONE_READ + 1;
   let seen = false;
   let goneAt = 0;
   return {

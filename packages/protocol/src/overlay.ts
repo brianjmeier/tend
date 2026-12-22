@@ -299,6 +299,8 @@ export const hearing = union<Hearing>({
   deaf: { why: text },
 });
 
+export const NONE_READ = 0;
+
 export type OverlayHere = {
   readonly changes: number;
   readonly shown: boolean;

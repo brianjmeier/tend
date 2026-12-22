@@ -1,4 +1,5 @@
 import type { Call } from "../../../../packages/client/src/index";
+import { NONE_READ } from "../../../../packages/protocol/src/overlay";
 import type { Timers } from "../kit/timers";
 import { outcomeOf } from "../outcome";
 import type { Visibility } from "../transcript/visibility";
@@ -12,13 +13,13 @@ export const stayHere = (
   changed: () => void,
 ): (() => void) => {
   let run = 0;
-  let changes = 0;
+  let changes = NONE_READ;
   let again: unknown = null;
   const stay = async (mine: number, shown: boolean): Promise<void> => {
     const told = outcomeOf(await call("overlay.here", { changes, shown }));
     if (mine !== run) return;
     if (told.kind !== "answer") {
-      changes = 0;
+      changes = NONE_READ;
       again = clock.setTimeout(() => void stay(mine, shown), HERE_AGAIN_MS);
       return;
     }

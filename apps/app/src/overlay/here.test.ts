@@ -13,7 +13,7 @@ const settle = async (): Promise<void> => {
 const bench = () => {
   const clock = manualClock(FAKE_START);
   const visibility = fakeVisibility();
-  let changes = 0;
+  let changes = 1;
   let heard = 0;
   const client = fakeClient({
     live: [],
@@ -45,25 +45,25 @@ const here = (changes: number, shown = true) => ({ changes, shown });
 
 test("the overlay's page keeps telling the daemon it is there with the changes it has read, hears of each change once, tries again while the daemon is away, and says nothing more once it leaves", async () => {
   const { clock, visibility, client, leave, answers, told, heard } = bench();
-  await answers(0);
+  await answers(1);
   await answers(2);
-  expect([told(), heard()]).toEqual([[here(0), here(0), here(2)], 1]);
+  expect([told(), heard()]).toEqual([[here(0), here(1), here(2)], 2]);
 
   client.reaches(false);
   await answers(2);
   clock.advance(HERE_AGAIN_MS - 1);
-  expect([told(), heard()]).toEqual([[here(0), here(0), here(2)], 1]);
+  expect([told(), heard()]).toEqual([[here(0), here(1), here(2)], 2]);
   client.reaches(true);
   clock.advance(1);
   await answers(1);
-  const all = [here(0), here(0), here(2), here(0), here(1)];
-  expect([told(), heard()]).toEqual([all, 2]);
+  const all = [here(0), here(1), here(2), here(0), here(1)];
+  expect([told(), heard()]).toEqual([all, 3]);
 
   leave();
   await answers(5);
   clock.advance(HERE_AGAIN_MS);
   visibility.hide();
-  expect([told(), heard()]).toEqual([all, 2]);
+  expect([told(), heard()]).toEqual([all, 3]);
 });
 
 test("a page that is hidden says so at once without waiting for its open call, keeps hearing changes, and says it shows again the moment it does", async () => {
