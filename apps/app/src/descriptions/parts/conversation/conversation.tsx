@@ -125,6 +125,7 @@ import { askView } from "../../shows";
 import {
   CANVAS_IN_PX,
   reachOf,
+  type Reach,
   zoomed,
   cameraKey,
   cameraOf,
@@ -164,7 +165,7 @@ const sameSize = (one: Size, other: Size): boolean =>
 
 type Viewed = {
   readonly pane: Size;
-  readonly extent: Box;
+  readonly extent: Reach;
   readonly kept: Kept | null;
   readonly moved: Camera | null;
 };
@@ -189,12 +190,14 @@ const NOTHING_MEASURED_YET: Measured = {
 
 type Beside = (pane: Size) => number;
 
+const NOTHING_REACHED: Reach = { ...NO_BOX, parts: [] };
+
 const roomOf = (pane: Size, beside: Beside): Size => ({
   ...pane,
   width: pane.width - beside(pane),
 });
 
-const fitOf = (extent: Box, pane: Size, beside: Beside): Camera =>
+const fitOf = (extent: Reach, pane: Size, beside: Beside): Camera =>
   firstCamera(extent, roomOf(pane, beside));
 
 const shownBy = (
@@ -216,12 +219,12 @@ const movedTo = (was: Viewed, camera: Camera, beside: Beside): Viewed => ({
 const resized = (
   was: Viewed,
   pane: Size,
-  extent: Box,
+  extent: Reach,
   shift: Point,
   beside: Beside,
 ): Viewed => {
   const still = (shift.x === 0 && shift.y === 0) || sameSize(was.pane, pane);
-  if (still && sameSize(was.pane, pane) && sameBox(was.extent, extent))
+  if (still && sameSize(was.pane, pane) && sameReach(was.extent, extent))
     return was;
   if (still)
     return {
@@ -263,6 +266,9 @@ const sameBoxList = (one: readonly Box[], other: readonly Box[]): boolean => {
   }
   return true;
 };
+
+const sameReach = (one: Reach, other: Reach): boolean =>
+  sameBox(one, other) && sameBoxList(one.parts, other.parts);
 
 const sameCardList = (
   one: readonly Card[],
@@ -940,7 +946,7 @@ function Canvas({
   const place = useMemo(() => stashes(cameraKey(tendy)), [stashes, tendy]);
   const [viewed, setViewed] = useState<Viewed>(() => ({
     pane: NOTHING_MEASURED,
-    extent: NO_BOX,
+    extent: NOTHING_REACHED,
     kept: readCamera(place),
     moved: null,
   }));

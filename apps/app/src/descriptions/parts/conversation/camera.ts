@@ -142,7 +142,14 @@ const fitAcross = (extent: Size, pane: Size): number =>
     ? (pane.width - CANVAS_IN_PX * 2) / extent.width
     : FIT_ZOOM_MAX;
 
-export const reachOf = (world: Size, cards: readonly Box[]): Box => {
+// The box around everything on the board, and the parts it is made of: the space between two of them holds nothing.
+export type Reach = Box & { readonly parts: readonly Box[] };
+
+export const reachOf = (world: Size, cards: readonly Box[]): Reach => {
+  const column = { x: 0, y: 0, ...world };
+  const drawn = [column, ...cards].filter(
+    (part) => part.width > 0 && part.height > 0,
+  );
   const x = Math.min(0, ...cards.map((card) => card.x));
   const y = Math.min(0, ...cards.map((card) => card.y));
   return {
@@ -152,16 +159,23 @@ export const reachOf = (world: Size, cards: readonly Box[]): Box => {
       Math.max(world.width, ...cards.map((card) => card.x + card.width)) - x,
     height:
       Math.max(world.height, ...cards.map((card) => card.y + card.height)) - y,
+    parts: drawn.length === 0 ? [column] : drawn,
   };
 };
 
-export const firstCamera = (extent: Box, pane: Size): Camera => {
-  const scale = clamp(fitAcross(extent, pane), LADDER[0]! / 100, FIT_ZOOM_MAX);
-  return {
-    scale,
-    x: CANVAS_IN_PX - extent.x * scale,
-    y: CANVAS_IN_PX - extent.y * scale,
-  };
+const cornerAt = (box: Box, scale: number): Camera => ({
+  scale,
+  x: CANVAS_IN_PX - box.x * scale,
+  y: CANVAS_IN_PX - box.y * scale,
+});
+
+// Where the smallest zoom leaves the top left corner of it all empty, the board opens on its first part.
+export const firstCamera = (reach: Reach, pane: Size): Camera => {
+  const scale = clamp(fitAcross(reach, pane), LADDER[0]! / 100, FIT_ZOOM_MAX);
+  const camera = cornerAt(reach, scale);
+  return showsAny(camera, reach, pane)
+    ? camera
+    : cornerAt(reach.parts[0] ?? reach, scale);
 };
 
 export const COLUMN_PX = 720;
@@ -203,18 +217,21 @@ const overlaps = (
   span: number,
 ): boolean => from < start + span && from + length > start;
 
-export const showsAny = (camera: Camera, extent: Box, pane: Size): boolean =>
-  overlaps(
-    camera.x + extent.x * camera.scale,
-    extent.width * camera.scale,
-    0,
-    pane.width,
-  ) &&
-  overlaps(
-    camera.y + extent.y * camera.scale,
-    extent.height * camera.scale,
-    0,
-    pane.height,
+export const showsAny = (camera: Camera, reach: Reach, pane: Size): boolean =>
+  reach.parts.some(
+    (part) =>
+      overlaps(
+        camera.x + part.x * camera.scale,
+        part.width * camera.scale,
+        0,
+        pane.width,
+      ) &&
+      overlaps(
+        camera.y + part.y * camera.scale,
+        part.height * camera.scale,
+        0,
+        pane.height,
+      ),
   );
 
 const finite = (value: unknown): value is number =>
