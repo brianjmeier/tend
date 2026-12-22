@@ -294,7 +294,9 @@ const serve = async (): Promise<Served> => {
       changed: (await benchGit(["status", "--porcelain"], at)) !== "",
     }),
     byHand: async (at, on) => {
-      await benchGit(["switch", "--quiet", on], at);
+      await benchGit(["switch", "--quiet", on], at).catch(() =>
+        benchGit(["switch", "--quiet", "--create", on], at),
+      );
     },
     detach: async (at) => {
       await benchGit(["checkout", "--quiet", "--detach"], at);
@@ -452,6 +454,21 @@ describe("the git repo", () => {
     await writeFile(join(at, "notes"), "unpublished");
     expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
     expect(await readFile(join(at, "notes"), "utf8")).toBe("unpublished");
+  });
+
+  test("a worktree whose HEAD git cannot read says what git said", async () => {
+    const { repo, bench, remote } = await ready();
+    const at = join(bench.base, "unborn");
+    const dir = await ensured(repo, remote);
+    answered(
+      await repo.addWorktree(dir, branch("topic"), at, "kept-or-default"),
+      "added",
+    );
+    await benchGit(["symbolic-ref", "HEAD", "refs/heads/nowhere"], at);
+    const read = await repo.attached(at);
+    expect(read.kind === "refused" ? read.why : read.kind).toStartWith(
+      `Git could not verify HEAD at ${at}: fatal: `,
+    );
   });
 
   test("retiring a detached worktree preserves staged edits even when its files match HEAD", async () => {

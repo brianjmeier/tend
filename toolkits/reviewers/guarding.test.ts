@@ -131,6 +131,11 @@ type Guarding = "off" | "show" | "hand";
 const scripted = (g: Garden, one: Worktree): void => {
   g.world.processes.scriptArgs(
     "git",
+    ["-C", one.folder, "for-each-ref"],
+    ends("refs/remotes/origin-head\n"),
+  );
+  g.world.processes.scriptArgs(
+    "git",
     ["-C", one.folder, "rev-parse"],
     ends(`${one.branch}\n`),
   );

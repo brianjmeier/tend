@@ -302,18 +302,34 @@ const failedOf = (said: readonly Said[]): string | null => {
 const linesOf = (said: Said): readonly string[] =>
   said.kind === "said" ? said.lines : [];
 
+const DEFAULT_BRANCHES = [
+  "refs/remotes/origin-head",
+  "refs/remotes/origin/HEAD",
+];
+
+const changedIn = async (tend: Tend, folder: string): Promise<Said> => {
+  const named = await git(tend, folder, [
+    "for-each-ref",
+    "--format=%(refname)",
+    ...DEFAULT_BRANCHES,
+  ]);
+  if (named.kind === "failed") return named;
+  const base = named.lines[0];
+  return base === undefined
+    ? {
+        kind: "failed",
+        why: `the clone behind ${folder} names no default branch of origin, so what changed there cannot be told`,
+      }
+    : git(tend, folder, ["diff", "--name-only", "--merge-base", base]);
+};
+
 // What a Tendy works on is read from its worktree at the time of the read, never written by an agent: the branch, where it pushes, and the paths it changed since it left the default branch, uncommitted changes and files git does not track yet included.
 const workOf = async (tend: Tend, entry: RosterEntry): Promise<Work> => {
   if (entry.worktree === null) return { kind: "none" };
   const said = await Promise.all([
     git(tend, entry.worktree, ["rev-parse", "--abbrev-ref", "HEAD"]),
     git(tend, entry.worktree, ["remote", "get-url", "origin"]),
-    git(tend, entry.worktree, [
-      "diff",
-      "--name-only",
-      "--merge-base",
-      "origin/HEAD",
-    ]),
+    changedIn(tend, entry.worktree),
     git(tend, entry.worktree, ["ls-files", "--others", "--exclude-standard"]),
   ]);
   const failed = failedOf(said);

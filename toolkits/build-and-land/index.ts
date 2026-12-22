@@ -242,6 +242,7 @@ type Handed = { readonly branch: string; readonly head: string };
 type Loop = {
   readonly tendy: string;
   readonly assigned: Assigned;
+  readonly tookOver: string | null;
   readonly reviewer: string | null;
   readonly reviewKey: string | null;
   readonly round: number;
@@ -293,6 +294,7 @@ const pullCodec = struct<Pull>({
 
 const loopCodec = filledSince(
   {
+    tookOver: null,
     reviewKey: null,
     askedAt: null,
     toldAt: null,
@@ -310,6 +312,7 @@ const loopCodec = filledSince(
       ticket: { key: text, brief: text, findings: list(findingCodec) },
       taken: {},
     }),
+    tookOver: nullable(text),
     reviewer: nullable(text),
     reviewKey: nullable(text),
     round: whole,
@@ -1857,18 +1860,22 @@ const outranks = (tend: Tend, one: Loop, other: Loop): boolean => {
   return lives === otherLives ? one.movedAt > other.movedAt : lives;
 };
 
+const ticketKeyOf = (loop: Loop): string | null =>
+  loop.assigned.kind === "ticket" ? loop.assigned.key : loop.tookOver;
+
 const currentOf = (tend: Tend, loops: readonly Loop[]): readonly Loop[] => {
   const latest = loops.reduce<ReadonlyMap<string, Loop>>((kept, loop) => {
-    if (loop.assigned.kind === "taken") return kept;
-    const now = kept.get(loop.assigned.key);
+    const key = ticketKeyOf(loop);
+    if (key === null) return kept;
+    const now = kept.get(key);
     return now === undefined || outranks(tend, loop, now)
-      ? new Map([...kept, [loop.assigned.key, loop]])
+      ? new Map([...kept, [key, loop]])
       : kept;
   }, new Map());
-  return loops.filter(
-    (loop) =>
-      loop.assigned.kind === "taken" || latest.get(loop.assigned.key) === loop,
-  );
+  return loops.filter((loop) => {
+    const key = ticketKeyOf(loop);
+    return key === null || latest.get(key) === loop;
+  });
 };
 
 const ticketOf = async (tend: Tend, loop: Loop): Promise<Ticket> => {
@@ -1883,19 +1890,12 @@ const ticketsFrom = async (
 ): Promise<ReadonlyMap<string, Ticket>> =>
   new Map(
     await Promise.all(
-      loops.flatMap((loop) =>
-        loop.assigned.kind === "taken"
+      loops.flatMap((loop) => {
+        const key = ticketKeyOf(loop);
+        return key === null
           ? []
-          : [
-              ticketOf(tend, loop).then(
-                (ticket) =>
-                  [
-                    loop.assigned.kind === "taken" ? "" : loop.assigned.key,
-                    ticket,
-                  ] as const,
-              ),
-            ],
-      ),
+          : [ticketOf(tend, loop).then((ticket) => [key, ticket] as const)];
+      }),
     ),
   );
 
@@ -2010,11 +2010,13 @@ const waitsOf = async (
 const freshLoop = (
   tendy: string,
   assigned: Assigned,
+  tookOver: string | null,
   pull: Pull | null,
   movedAt: number,
 ): Loop => ({
   tendy,
   assigned,
+  tookOver,
   reviewer: null,
   reviewKey: null,
   round: 0,
@@ -2072,6 +2074,7 @@ const begin = async (
   const fresh = freshLoop(
     builder.value,
     { kind: "ticket", key, brief, findings: [] },
+    null,
     null,
     tend.world.clock.now(),
   );
@@ -2649,32 +2652,40 @@ const take = async (
     url: link.value,
     state: "open",
   };
-  const fresh = freshLoop(
-    input.tendy,
-    { kind: "taken" },
-    pull,
-    tend.world.clock.now(),
-  );
   const key = keyOf(head, input.tendy);
   const before = await loopAt(tend, key);
-  if (before !== null && before.pull?.url !== link.value)
+  const enters =
+    before === null ||
+    (before.pull === null &&
+      (await resultOf(tend, before))?.kind === "stopped");
+  if (!enters && before.pull?.url !== link.value)
     return refused(
       "invalid",
       otherPullWords(name, before.pull?.url ?? "its own work"),
     );
-  if (before === null) {
-    const kept = await written(tend, key, fresh);
+  if (enters) {
+    const kept = await written(
+      tend,
+      key,
+      freshLoop(
+        input.tendy,
+        { kind: "taken" },
+        before === null ? null : ticketKeyOf(before),
+        pull,
+        tend.world.clock.now(),
+      ),
+    );
     if (kept.kind !== "done") return kept;
     await placeFlow(tend, head);
   }
   const assigned = await lookAt(tend, head, key);
   if (
     assigned.kind === "refused" &&
-    before === null &&
+    enters &&
     assigned.refusal.kind.kind !== "unreachable" &&
     ((await loopAt(tend, key))?.stuck ?? null) === null
   )
-    await tend.store.remove(key);
+    await tend.store.update(key, () => before as unknown as Json);
   if (assigned.kind !== "done") return assigned;
   return done("taken", {
     link: link.value,
@@ -2884,7 +2895,8 @@ const besideOf = (roster: Roster, loop: Loop): readonly Beside[] =>
   ].filter((one) => getTendy(roster, one.tendy) !== null);
 
 const titleOf = (loop: Loop): string => {
-  if (loop.assigned.kind !== "taken") return loop.assigned.key;
+  const key = ticketKeyOf(loop);
+  if (key !== null) return key;
   return loop.pull === null
     ? loop.tendy
     : `${loop.pull.owner}/${loop.pull.repo}#${loop.pull.number}`;
@@ -2911,7 +2923,7 @@ const changeOf = async (
     : current;
   return {
     garden,
-    ticket: loop.assigned.kind === "taken" ? null : loop.assigned.key,
+    ticket: ticketKeyOf(loop),
     title: titleOf(loop),
     stands,
     address: loop.pull?.url ?? "",
@@ -2978,7 +2990,8 @@ const changesIn = async (
     const held = holders.get(url);
     if (held === undefined || outranks(tend, loop, held))
       holders.set(url, loop);
-    if (loop.assigned.kind === "ticket") tickets.set(url, loop.assigned.key);
+    const key = ticketKeyOf(loop);
+    if (key !== null) tickets.set(url, key);
   }
   const direct = await unloopedIn(tend, garden, keys, own, holders);
   const shown = loops.filter(

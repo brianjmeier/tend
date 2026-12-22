@@ -132,6 +132,34 @@ const tree = (
 };
 
 describe("worktrees over real git", () => {
+  test("a Tendy's worktree reads the remote's default branch at refs/remotes/origin-head, and has no origin/HEAD", async () => {
+    const { remote, bare, kept } = await served();
+    const { at } = tree(
+      await kept.checkout(
+        cedar,
+        { remote, branch: branch("cedar-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    expect(
+      await git(
+        [
+          "for-each-ref",
+          "--format=%(refname) %(objectname)",
+          "refs/remotes/origin-head",
+          "refs/remotes/origin/HEAD",
+        ],
+        at,
+        "",
+      ),
+    ).toBe(
+      `refs/remotes/origin-head ${await git(["--git-dir", bare, "rev-parse", "refs/heads/main"], ROOT, "")}`,
+    );
+    expect(
+      await kept.release({ at, branch: branch("cedar-work") }, null),
+    ).toEqual({ kind: "removed" });
+  });
+
   test("two Tendies share one clone, see each other's commits with no fetch, hold a branch one at a time, and a release keeps unpushed work until an archive holds it", async () => {
     const { remote, bare, kept, root } = await served();
     const mine = tree(
