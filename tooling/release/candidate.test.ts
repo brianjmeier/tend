@@ -425,7 +425,7 @@ test("a Candidate's signed desktop files are sealed before upload and opened aft
       `${one.uses} ${one.run}`.includes(text),
     );
   const seal = at("sign", "candidate-transfer.ts seal");
-  expect(seal).toBeGreaterThan(at("sign", "sign-desktop.sh"));
+  expect(seal).toBeGreaterThan(at("sign", "sign-desktop.ts"));
   expect(seal).toBeLessThan(at("sign", "actions/upload-artifact"));
   for (const [name, use] of [
     ["remote", "desktop-release.ts signed"],

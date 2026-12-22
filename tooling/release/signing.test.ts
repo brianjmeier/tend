@@ -21,9 +21,8 @@ import { dirname, join, resolve } from "node:path";
 /** The steps that hold signing keys, run whole against stand-ins for every program they start. */
 
 const release = (name: string) => [
-  // Each on the bash its runner has: 3.2 on macOS, 5 on Ubuntu.
-  /android|play/.test(name) ? Bun.which("bash")! : "/bin/bash",
-  resolve(import.meta.dir, `${name}.sh`),
+  process.execPath,
+  resolve(import.meta.dir, `${name}.ts`),
 ];
 
 /** Every stand-in writes down how it was asked, then does what its script waits for. */
@@ -213,8 +212,8 @@ esac`,
     const { code, said } = await run("notarize");
     expect([code, said]).toEqual([0, expect.any(String)]);
     expect(calls()).toEqual([
-      "openssl <rand> <-hex> <32>",
       "base64 <-D>",
+      "openssl <rand> <-hex> <32>",
       `security <create-keychain> <-p> <made-up-password> ${KEYCHAIN}`,
       `security <set-keychain-settings> <-lut> <7200> ${KEYCHAIN}`,
       `security <unlock-keychain> <-p> <made-up-password> ${KEYCHAIN}`,
@@ -656,11 +655,11 @@ esac`,
       "EARLIER=1",
       `APPLE_PROVISIONING_PROFILE=${uuid(1)}`,
     ]);
-    for (const one of ["IOS_WIDGET_PROVISION", "IOS_SHARE_PROVISION"]) {
-      rmSync(join(at, "stood/calls"));
-      await run("ios-identity", { [one]: "" });
-      expect(calls().join("\n")).not.toContain("create-keychain");
-    }
+    rmSync(join(at, "stood/calls"));
+    await refusesWithout("ios-identity", [
+      { IOS_WIDGET_PROVISION: "" },
+      { IOS_SHARE_PROVISION: "" },
+    ]);
   });
 
   test("a profile for another app, or not for the App Store, is not installed", async () => {
@@ -795,7 +794,11 @@ esac`,
   });
 
   test("a failed encryption, an empty result or being told to stop removes the keystore and says no password", async () => {
-    for (const how of [{ FAILS: "java -jar" }, { ZIP: "" }]) {
+    const ways: Record<string, string>[] = [
+      { FAILS: "java -jar" },
+      { ZIP: "" },
+    ];
+    for (const how of ways) {
       const { code, said } = await run("play-signing-key", how);
       expect(code).not.toBe(0);
       expect(said).not.toContain("secret");
@@ -818,4 +821,25 @@ esac`,
       ].map((name) => ({ [name]: "" })),
       { ANDROID_CERT_SHA256: "a".repeat(63) },
     ]));
+});
+
+test("a step that holds keys reads nothing but this checkout, so it needs no installed package", async () => {
+  const seen = new Set<string>();
+  const outside: string[] = [];
+  const read = async (path: string): Promise<void> => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    const loader = new Bun.Transpiler({ loader: "ts" });
+    for (const one of loader.scanImports(await Bun.file(path).text()))
+      if (one.path.startsWith("./"))
+        await read(resolve(dirname(path), `${one.path}.ts`));
+      else if (!/^(node:.*|bun)$/.test(one.path)) outside.push(one.path);
+  };
+  for (const name of [
+    ...["notarize", "sign-desktop", "android-sign", "ios-identity"],
+    ...["play-signing-key", "nixpkgs"],
+  ])
+    await read(resolve(import.meta.dir, `${name}.ts`));
+  expect(seen.size).toBeGreaterThan(6);
+  expect(outside).toEqual([]);
 });

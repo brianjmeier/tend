@@ -367,7 +367,7 @@ test("the Linux gates check the release workflow and updater refusals before the
     .join("\n");
   expect(gates).toContain("sha256sum -c");
   expect(gates).toContain("actionlint");
-  expect(gates).toContain("shellcheck tooling/release/*.sh");
+  expect(gates).toContain("shellcheck nix/*.sh");
   expect(gates).toContain("tooling/release/workflow.test.ts");
   expect(gates).toContain("tooling/release/protection.test.ts");
   expect(gates).toContain("tooling/release/candidate.test.ts");
