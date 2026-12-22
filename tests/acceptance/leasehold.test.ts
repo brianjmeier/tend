@@ -100,7 +100,8 @@ for (const [id, toolkit, variant, input] of [
       let state = "ready";
       let launch: Json = {};
       // The other leases a Tendy can hold, which two calls made at once leave it with.
-      let more: Json[] = [];
+      let older: Json[] = [];
+      let newer: Json[] = [];
       let reading = (): void => {};
       const record = () => ({
         id: "l-11223344",
@@ -127,7 +128,7 @@ for (const [id, toolkit, variant, input] of [
         if (name === "saved") {
           reading();
           return active
-            ? [{ id: "l-11223344", state, variant, launch }, ...more]
+            ? [...older, { id: "l-11223344", state, variant, launch }, ...newer]
             : [];
         }
         calls.push({ name, args, context });
@@ -173,16 +174,21 @@ for (const [id, toolkit, variant, input] of [
           active = true;
           launch = { workspace: "/work/" + owner, ...fields };
         },
-        // A second lease of the same Tendy, asked for after the first.
-        besides: (of: string, stands: string, fields: Record<string, Json>) => {
-          more = [
-            {
-              id: "l-55667788",
-              state: stands,
-              variant: of,
-              launch: { workspace: "/work/" + owner, ...fields },
-            },
-          ];
+        // A second lease of the same Tendy.
+        besides: (
+          of: string,
+          stands: string,
+          fields: Record<string, Json>,
+          asked: "newer" | "older" = "newer",
+        ) => {
+          const second = {
+            id: "l-55667788",
+            state: stands,
+            variant: of,
+            launch: { workspace: "/work/" + owner, ...fields },
+          };
+          if (asked === "newer") newer = [second];
+          else older = [second];
         },
         ranSince: (before: number) =>
           calls
@@ -486,6 +492,34 @@ for (const [id, toolkit, variant, input] of [
         ]).toEqual([
           ["refused", []],
           ["refused", []],
+        ]);
+      });
+      test("a stopped database on a seed nobody allowed stops no use of the ready one beside it, and is itself judged only by a call that would start it", async () => {
+        const uses = async (stopped: "newer" | "older") => {
+          const { g, w, owner, calls, judge, started, besides, ranSince } =
+            fixture();
+          const entry = g.roster
+            .roster()
+            .entries.find((one) => one.id === owner)!;
+          g.roster.put({
+            ...entry,
+            state: { kind: "working", verb: "testing", silentFor: null },
+          });
+          judge.rules.now = () => refusing("it sends keys away");
+          started({ checkout: null });
+          besides("auth", "stopped", KEPT.databases.started, stopped);
+          const before = calls.length;
+          await g.advance(5000);
+          await g.acted();
+          const looked = [ranSince(before), [...judge.judged]];
+          const { kind } = await w.call("databases.using", { tendy: owner });
+          return [looked, kind, judge.judged];
+        };
+        const looked = [["using"], []];
+        expect([await uses("newer"), await uses("older")]).toEqual([
+          [looked, "done", []],
+          // The call names the oldest one it holds, so here it would start the stopped one.
+          [looked, "refused", [KEPT.databases.line]],
         ]);
       });
       test("one still being built is treated as ready, since it can be by the time Leasehold answers", async () => {

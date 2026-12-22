@@ -293,7 +293,8 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         : { owner, body, key, version };
     };
     if (one.state === "ready" && holder && !atRest(holder.state)) {
-      const may = await clearedToUse(tend, owner, "using");
+      // It marks only a lease that is ready, so no stopped one starts again here.
+      const may = await clearedToUse(tend, owner, "held");
       if (may.kind === "held")
         return noticed(
           "unchecked",

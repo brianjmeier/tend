@@ -50,13 +50,15 @@ const runsAgain = (
   one: LaunchedCommand,
   lease: KeptLease,
   use: LeaseUse,
+  oldest: boolean,
 ): boolean => {
   // One still being built can be ready by the time Leasehold answers.
   if (["queued", "starting", "ready"].includes(lease.state))
     return one.atEachUse === true;
   return (
     lease.state === "stopped" &&
-    (use === "using" || (use === "lease" && one.remakes !== true))
+    // A call to use a lease names the oldest one, and starts no other.
+    ((use === "using" && oldest) || (use === "lease" && one.remakes !== true))
   );
 };
 
@@ -109,10 +111,11 @@ export const launchedCommands = (
     lease: KeptLease,
     { use, asksFor }: Use,
     launch: Launch | null,
+    oldest: boolean,
   ): readonly Run[] => {
     if (asksFor !== undefined && asksFor !== lease.variant) return [];
     return every
-      .filter((one) => runsAgain(one, lease, use))
+      .filter((one) => runsAgain(one, lease, use, oldest))
       .flatMap((one) => {
         const run = runOf(one, lease.launch);
         if (run.line === one.line(one.shipped)) return [];
@@ -150,8 +153,8 @@ export const launchedCommands = (
         ...(asked.use === "lease"
           ? every.map((one) => runOf(one, launch))
           : []),
-        ...leases.flatMap((lease) =>
-          againOf(lease, asked, own ? launch : null),
+        ...leases.flatMap((lease, at) =>
+          againOf(lease, asked, own ? launch : null, at === 0),
         ),
       ].filter((run) => !allowed.has(run.setting + "\n" + run.line));
       if (runs.length === 0) return { kind: "cleared", leases, launch };
