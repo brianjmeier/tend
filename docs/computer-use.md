@@ -103,6 +103,11 @@ overlay and take no lock, so input actions still run beside them.
 | `listen` | `hints`, the wake words the person chose | One line of JSON at a time until stdin closes or SIGTERM.                                                                                                                                                                                                   |
 | `allow`  | `senses`, any of `hearing` and `seeing`  | What macOS allows now: Screen Recording, Accessibility, Microphone and Speech Recognition.                                                                                                                                                                  |
 
+The helper alone decides what is left out. It places a process by its app, or
+by its program's path when macOS does not list it as a running app. While any
+app is excluded, a process it cannot place is left out too, and `glance` is
+`hidden` when that process is in front.
+
 `listen` hears with Apple's on-device
 [SpeechAnalyzer](https://developer.apple.com/documentation/speech/speechanalyzer)
 (macOS 26 and later), leaning toward "Tendy", "hey Tendy" and the hints. It
@@ -176,9 +181,9 @@ A daemon with no helper beside it refuses in words.
   `overlay.watch`, `overlay.listen`, `overlay.wakeWords` ("hey Tendy,
   Tendy"), `overlay.excluded` (apps by bundle id, or by name as the menu bar
   or Finder shows it, in any case and with or without ".app", along with
-  apps stored inside them, Tend's own window always left out) and
-  `overlay.watchFor` (30 min, at least 1 min, counted from when watching
-  started even when changed meanwhile).
+  every app and program stored inside them, Tend's own window always left
+  out) and `overlay.watchFor` (30 min, at least 1 min, counted from when
+  watching started even when changed meanwhile).
   Under Tendy, a small eye shows while the screen is watched. Beside it,
   level bars move while it listens, or a crossed-out microphone shows when it
   cannot. A calm Tendy stands attentive while it listens. Words after a wake

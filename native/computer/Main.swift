@@ -216,14 +216,6 @@ final class Capture {
 @main
 @MainActor
 enum Mac {
-    static func executable(_ pid: pid_t) throws -> URL {
-        var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else {
-            throw Failure("The Mac could not identify the process requesting computer use.")
-        }
-        return URL(fileURLWithPath: String(cString: path))
-    }
-
     private static let system = AXUIElementCreateSystemWide()
     private static let timeoutStatus = AXUIElementSetMessagingTimeout(system, 0.25)
 
@@ -303,13 +295,16 @@ enum Mac {
         return readText(readable(window as! AXUIElement))
     }
 
-    static func apps(_ application: pid_t) -> [String] {
-        let running = NSRunningApplication(processIdentifier: application)
-        return (running?.bundleURL ?? running?.executableURL).map(enclosingApps) ?? []
-    }
-
-    static func left(out excluded: [String], of content: SCShareableContent) -> [SCRunningApplication] {
-        content.applications.filter { leavesOut(excluded, bundle: $0.bundleIdentifier, name: $0.applicationName, apps: apps($0.processID)) }
+    static func left(out excluded: [String], of content: SCShareableContent) -> (apps: [SCRunningApplication], windows: [SCWindow]) {
+        let listed = content.applications.filter { leavesOut(excluded, bundle: $0.bundleIdentifier, name: $0.applicationName, apps: apps($0.processID)) }
+        // Only a window's process tells whose it is when macOS gives it no app.
+        let windows = content.windows.filter { window in
+            guard window.owningApplication == nil else { return false }
+            let rows = CGWindowListCopyWindowInfo([.optionIncludingWindow], window.windowID) as? [[String: Any]]
+            let owner = rows?.first?[kCGWindowOwnerPID as String] as? pid_t
+            return leavesOut(excluded, bundle: "", name: "", apps: owner.flatMap(apps))
+        }
+        return (listed, windows)
     }
 
     static func captured(_ view: View, excluding excluded: [String], width: Int, height: Int) async throws -> CGImage? {
@@ -318,14 +313,16 @@ enum Mac {
             throw Failure("The main display is no longer available for capture.")
         }
         let without = left(out: excluded, of: content)
-        let filter = SCContentFilter(display: display, excludingApplications: without, exceptingWindows: [])
+        let filter = SCContentFilter(display: display, excludingApplications: without.apps, exceptingWindows: without.windows)
         let config = SCStreamConfiguration()
         config.width = width
         config.height = height
         config.showsCursor = false
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
         let now = left(out: excluded, of: try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true))
-        return newlyOpened(now.map(\.processID), since: without.map(\.processID)) ? nil : image
+        let opened = newlyOpened(now.apps.map(\.processID), since: without.apps.map(\.processID))
+            || newlyOpened(now.windows.map(\.windowID), since: without.windows.map(\.windowID))
+        return opened ? nil : image
     }
 
     static func glance(_ view: View, excluding excluded: [String]) async throws -> Data {

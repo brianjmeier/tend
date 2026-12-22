@@ -1,6 +1,10 @@
+import AppKit
 import Foundation
 import CoreGraphics
 import ApplicationServices
+
+// Run with this, the tests' program only waits for its input to close.
+let WAIT = "wait"
 
 @main
 enum Tests {
@@ -87,16 +91,54 @@ enum Tests {
         try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.example.steam"], format: .xml, options: 0)
             .write(to: steam.appendingPathComponent("Contents/Info.plist"))
         for typed in ["Steam", "steam.app", "com.example.steam", "Steam Helper", "com.example.steam.helper"] {
-            precondition(leavesOut([typed], bundle: "com.example.steam.helper", name: "Steam Helper", apps: enclosingApps(nested)), "\(typed) leaves Steam's helper out")
+            precondition(leavesOut([typed], bundle: "com.example.steam.helper", name: "Steam Helper", apps: enclosingApps(nested, running: { _ in [] })), "\(typed) leaves Steam's helper out")
         }
         for typed in ["Stea", "Contents", "Frameworks", "com.example"] {
-            precondition(!leavesOut([typed], bundle: "com.example.steam.helper", name: "Steam Helper", apps: enclosingApps(nested)), "\(typed) keeps Steam's helper in")
+            precondition(!leavesOut([typed], bundle: "com.example.steam.helper", name: "Steam Helper", apps: enclosingApps(nested, running: { _ in [] })), "\(typed) keeps Steam's helper in")
         }
-        precondition(!leavesOut(["Steam Helper"], bundle: "com.example.steam", name: "Steam", apps: enclosingApps(steam)), "A helper left out keeps its app in")
-        precondition(newlyOpened([7, 9], since: [7]) && !newlyOpened([7], since: [7, 9]) && !newlyOpened([], since: []))
+        precondition(!leavesOut(["Steam Helper"], bundle: "com.example.steam", name: "Steam", apps: enclosingApps(steam, running: { _ in [] })), "A helper left out keeps its app in")
+        try insideAnExcludedApp(folder)
+        precondition(newlyOpened([7, 9], since: [7]) && !newlyOpened([7], since: [7, 9]) && !newlyOpened([pid_t](), since: []))
         precondition((try? Request(Data(#"{"action":"glance"}"#.utf8)).excluded()) == nil)
         precondition((try? Request(Data(#"{"action":"glance","exclude":"com.example.one"}"#.utf8)).excluded()) == nil)
         precondition((try? request.events(on: View(display: 1, bounds: .zero, application: 1, window: 1, windowBounds: nil))) == nil)
+    }
+
+    static func insideAnExcludedApp(_ folder: URL) throws {
+        let disk = FileManager.default
+        let app = folder.appendingPathComponent("Vault.app")
+        let programs = app.appendingPathComponent("Contents/MacOS")
+        try disk.createDirectory(at: programs, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.example.vault", "CFBundleName": "Vault Pro", "CFBundleDisplayName": "My Vault"],
+                                           format: .xml, options: 0)
+            .write(to: app.appendingPathComponent("Contents/Info.plist"))
+        let helper = programs.appendingPathComponent("vault-helper")
+        try disk.copyItem(at: executable(getpid()), to: helper)
+        let process = Process()
+        let input = Pipe()
+        process.executableURL = helper
+        process.arguments = [WAIT]
+        process.standardInput = input
+        try process.run()
+        defer {
+            try? input.fileHandleForWriting.close()
+            process.waitUntilExit()
+        }
+        precondition(NSRunningApplication(processIdentifier: process.processIdentifier) == nil, "macOS lists the bare helper as a running app")
+        let around = apps(process.processIdentifier)
+        for typed in ["Vault", "com.example.vault", "Vault Pro", "My Vault"] {
+            precondition(leavesOut([typed], bundle: "", name: "", apps: around), "\(typed) leaves out a process macOS does not list")
+        }
+        precondition(!leavesOut(["vault-helper", "Contents", "Other"], bundle: "", name: "", apps: around), "Only the apps around a process are matched")
+        let named = enclosingApps(helper, running: { $0 == "com.example.vault" ? ["Tresor"] : [] })
+        precondition(leavesOut(["Tresor"], bundle: "", name: "", apps: named), "The name the app around it runs under counts")
+
+        precondition(apps(-1) == nil, "Nothing tells whose process this is")
+        precondition(leavesOut(["Vault"], bundle: "", name: "", apps: nil), "A process nobody can place is left out while any app is")
+        precondition(!leavesOut([], bundle: "", name: "", apps: nil) && !leavesOut([".app", "\u{200E}"], bundle: "", name: "", apps: nil), "With no app left out nothing is")
+        for blank in ["", ".app", ".APP", "\u{200E}.app"] {
+            precondition(!leavesOut([blank], bundle: "", name: "", apps: []), "An entry that names nothing matches no app")
+        }
     }
 
     static func listen() throws {
@@ -213,6 +255,10 @@ enum Tests {
     }
 
     static func main() throws {
+        if CommandLine.arguments.dropFirst().first == WAIT {
+            _ = readLine()
+            return
+        }
         let helper = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
         let daemon = helper.deletingLastPathComponent().appendingPathComponent("tend-daemon")
         let installed = URL(fileURLWithPath: "/Applications/Tend.app/Contents/MacOS/tend-daemon")
