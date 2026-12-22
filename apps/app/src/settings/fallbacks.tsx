@@ -39,6 +39,7 @@ import { FIELD } from "../kit/field";
 import { fromPress } from "../kit/dropdown";
 import type { Measure } from "../kit/measure";
 import { Press } from "../kit/primitives";
+import { useRemoves } from "../kit/removes";
 import {
   kindIn,
   listedShown,
@@ -324,6 +325,7 @@ function PoolCard({
   readonly onRemove: (() => Promise<Notice | null>) | null;
 }) {
   const { pool } = row;
+  const removes = useRemoves();
   const heading = useId();
   const [editingMeta, setEditingMeta] = useState(false);
   const [draftName, setDraftName] = useState(String(pool.name));
@@ -483,7 +485,7 @@ function PoolCard({
                 <Press
                   kind="quiet"
                   icon="trash"
-                  onClick={() => void onRemove()}
+                  onClick={removes(() => void onRemove())}
                 >
                   Remove
                 </Press>
@@ -554,12 +556,15 @@ function PoolCard({
                       type="button"
                       aria-label={`Remove ${named(step.program)}`}
                       className="rounded px-1.5 py-0.5 text-meta text-muted hover:bg-hover hover:text-red"
-                      onClick={() =>
-                        void apply({
-                          ...pool,
-                          accounts: pool.accounts.filter((_, i) => i !== index),
-                        })
-                      }
+                      onClick={removes(
+                        () =>
+                          void apply({
+                            ...pool,
+                            accounts: pool.accounts.filter(
+                              (_, i) => i !== index,
+                            ),
+                          }),
+                      )}
                     >
                       ×
                     </button>
@@ -681,12 +686,13 @@ function PoolCard({
                       type="button"
                       aria-label={`Remove model ${index + 1}`}
                       className="rounded px-1.5 py-0.5 text-meta text-muted hover:bg-hover hover:text-red"
-                      onClick={() =>
-                        void apply({
-                          ...pool,
-                          models: pool.models.filter((_, i) => i !== index),
-                        })
-                      }
+                      onClick={removes(
+                        () =>
+                          void apply({
+                            ...pool,
+                            models: pool.models.filter((_, i) => i !== index),
+                          }),
+                      )}
                     >
                       ×
                     </button>

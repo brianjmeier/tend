@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type MouseEvent, type ReactNode } from "react";
 
 import { cx, Icon, type IconName } from "./icons";
 
@@ -180,7 +180,7 @@ export function Press({
   readonly kind: PressKind;
   readonly icon: IconName;
   readonly children: ReactNode;
-  readonly onClick: () => void;
+  readonly onClick: (event: MouseEvent) => void;
 }) {
   return (
     <button type="button" className={labelledPress(kind)} onClick={onClick}>
